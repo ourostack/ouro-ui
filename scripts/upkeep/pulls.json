@@ -1,7 +1,7 @@
 {
   "from": "2026-11-20",
   "to": "2026-12-22",
-  "readAt": "2026-12-28T17:59:51.889Z",
+  "readAt": "2026-12-28T22:00:48.234Z",
   "summary": [
     {
       "kit": "web",
@@ -13,7 +13,7 @@
       "medianFiles": 4,
       "medianLines": 60,
       "jobsSampled": 30,
-      "medianJobMinutes": 517.5
+      "medianJobMinutes": 650.8
     },
     {
       "kit": "apple",
@@ -25,7 +25,7 @@
       "medianFiles": 4,
       "medianLines": 87,
       "jobsSampled": 30,
-      "medianJobMinutes": 7.1
+      "medianJobMinutes": 5.4
     },
     {
       "kit": "windows",
@@ -37,7 +37,7 @@
       "medianFiles": 8,
       "medianLines": 256,
       "jobsSampled": 30,
-      "medianJobMinutes": 8.5
+      "medianJobMinutes": 8.2
     },
     {
       "kit": "android",
@@ -49,7 +49,7 @@
       "medianFiles": 11,
       "medianLines": 139,
       "jobsSampled": 30,
-      "medianJobMinutes": 8
+      "medianJobMinutes": 7.8
     }
   ]
 }

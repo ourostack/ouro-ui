@@ -12,9 +12,9 @@ The table covers the pull requests opened in each kit's repository from 20 Novem
 
 ```text
 kit      opened  merged  median time to merge  median files  median lines  median check minutes
-web      3044    2674    161 min               4             60            518
-apple    67      67      1 min                 4             87            7
-windows  38      37      8 min                 8             256           9
+web      3044    2674    161 min               4             60            651
+apple    67      67      1 min                 4             87            5
+windows  38      37      8 min                 8             256           8
 android  46      45      5 min                 11            139           8
 ```
 
@@ -22,7 +22,7 @@ android  46      45      5 min                 11            139           8
 
 - **The three native kits together merged 149 pull requests while web merged 2674.**[^pweb][^papple][^pwindows][^pandroid] Web's repository also holds the site and the shared checks, so this isn't a like-for-like comparison of kits.
 - **Time to merge starts when the pull request opens.** Work before that isn't in it, so a kit whose changes are finished before they are opened shows a short time.
-- **Check minutes** add up the jobs that ran on a pull request's last commit, for up to 30 of the most recently opened merged ones.[^minutes] Earlier commits, replaced reruns and queueing aren't counted.
+- **Check minutes** add up the jobs that finished on a pull request's last commit, for up to 30 merged ones spread evenly over the window.[^minutes] Skipped and cancelled jobs, earlier commits and the merge queue's own runs aren't counted.
 
 ### A shipping app
 
@@ -30,13 +30,13 @@ android  46      45      5 min                 11            139           8
 
 ```text
 app      opened  merged  median time to merge  median files  median lines  median check minutes
-web      306     299     160 min               6             193           60
-apple    109     99      95 min                3             54            384
+web      306     299     160 min               6             193           56
+apple    109     99      95 min                3             54            53
 ```
 
 [^sweb][^sapple]
 
-**Checking a change to the Apple app took about six times the machine minutes of one to the web app**, though the change was smaller.[^sweb][^sapple] The repositories have their own checks and their own lists of changes, so this isn't the cost of building one feature twice.
+**Checking a typical change took about as many machine minutes in the Apple app as in the web app.**[^sweb][^sapple] The repositories have their own checks and their own lists of changes, so this isn't the cost of building one feature twice.
 
 ### What would settle it
 
@@ -80,7 +80,7 @@ node scripts/upkeep/measure.mjs --core=../core --web=. --apple=../apple \
   --windows=../windows --android=../android --out=scripts/upkeep/results.json
 ```
 
-The pull request tables come from GitHub, and needs a signed-in `gh`:
+The pull request tables come from GitHub, and need a signed-in `gh`:
 
 ```sh
 node scripts/upkeep/pulls.mjs --from=2026-11-20 --to=2026-12-22 --out=scripts/upkeep/pulls.json
@@ -100,11 +100,11 @@ node scripts/upkeep/pulls.mjs --of=spoonjoy --from=2026-11-20 --to=2026-12-22 --
 [^current]: scripts/upkeep/results.json verify:equals(scripts/upkeep/results.json#latestCoreTag)=v1.1.0 verify:equals(scripts/upkeep/results.json#summary.0.currentPin)=v0.21.0 verify:equals(scripts/upkeep/results.json#summary.1.currentPin)=v0.21.0 verify:equals(scripts/upkeep/results.json#summary.2.currentPin)=v0.21.0 verify:equals(scripts/upkeep/results.json#summary.3.currentPin)=v0.21.0
 [^method]: scripts/upkeep/measure.mjs verify:testExists(scripts/upkeep/measure.test.mjs::upkeep: a kit's pins are the commits that change the core tag, with the files and lines each touched) verify:fileLine(scripts/upkeep/measure.mjs, /if \(!coreDate\) return;/) verify:fileLine(scripts/upkeep/measure.mjs, /r\.releaseLagDays \?\? 0/)
 [^pulls]: scripts/upkeep/pulls.mjs; scripts/upkeep/pulls.json verify:equals(scripts/upkeep/pulls.json#from)=2026-11-20 verify:equals(scripts/upkeep/pulls.json#to)=2026-12-22 verify:testExists(scripts/upkeep/pulls.test.mjs::upkeep pulls: the window holds its first day, not its last, reads the pages it needs and leaves probes out)
-[^minutes]: scripts/upkeep/pulls.mjs; scripts/upkeep/pulls.json verify:equals(scripts/upkeep/pulls.json#summary.0.jobsSampled)=30 verify:testExists(scripts/upkeep/pulls.test.mjs::upkeep pulls: job minutes add up the jobs that ran, over both pages, and are null with no checks)
-[^pweb]: scripts/upkeep/pulls.json verify:equals(scripts/upkeep/pulls.json#summary.0.opened)=3044 verify:equals(scripts/upkeep/pulls.json#summary.0.merged)=2674 verify:equals(scripts/upkeep/pulls.json#summary.0.medianMinutesToMerge)=160.9 verify:equals(scripts/upkeep/pulls.json#summary.0.medianFiles)=4 verify:equals(scripts/upkeep/pulls.json#summary.0.medianLines)=60 verify:equals(scripts/upkeep/pulls.json#summary.0.medianJobMinutes)=517.5
-[^papple]: scripts/upkeep/pulls.json verify:equals(scripts/upkeep/pulls.json#summary.1.opened)=67 verify:equals(scripts/upkeep/pulls.json#summary.1.merged)=67 verify:equals(scripts/upkeep/pulls.json#summary.1.medianMinutesToMerge)=0.7 verify:equals(scripts/upkeep/pulls.json#summary.1.medianFiles)=4 verify:equals(scripts/upkeep/pulls.json#summary.1.medianLines)=87 verify:equals(scripts/upkeep/pulls.json#summary.1.medianJobMinutes)=7.1
-[^pwindows]: scripts/upkeep/pulls.json verify:equals(scripts/upkeep/pulls.json#summary.2.opened)=38 verify:equals(scripts/upkeep/pulls.json#summary.2.merged)=37 verify:equals(scripts/upkeep/pulls.json#summary.2.medianMinutesToMerge)=8.1 verify:equals(scripts/upkeep/pulls.json#summary.2.medianFiles)=8 verify:equals(scripts/upkeep/pulls.json#summary.2.medianLines)=256 verify:equals(scripts/upkeep/pulls.json#summary.2.medianJobMinutes)=8.5
-[^pandroid]: scripts/upkeep/pulls.json verify:equals(scripts/upkeep/pulls.json#summary.3.opened)=46 verify:equals(scripts/upkeep/pulls.json#summary.3.merged)=45 verify:equals(scripts/upkeep/pulls.json#summary.3.medianMinutesToMerge)=5 verify:equals(scripts/upkeep/pulls.json#summary.3.medianFiles)=11 verify:equals(scripts/upkeep/pulls.json#summary.3.medianLines)=139 verify:equals(scripts/upkeep/pulls.json#summary.3.medianJobMinutes)=8
+[^minutes]: scripts/upkeep/pulls.mjs; scripts/upkeep/pulls.json verify:equals(scripts/upkeep/pulls.json#summary.0.jobsSampled)=30 verify:testExists(scripts/upkeep/pulls.test.mjs::upkeep pulls: job minutes add up the jobs that finished, over both pages, without skipped or cancelled ones, and are null with no checks)
+[^pweb]: scripts/upkeep/pulls.json verify:equals(scripts/upkeep/pulls.json#summary.0.opened)=3044 verify:equals(scripts/upkeep/pulls.json#summary.0.merged)=2674 verify:equals(scripts/upkeep/pulls.json#summary.0.medianMinutesToMerge)=160.9 verify:equals(scripts/upkeep/pulls.json#summary.0.medianFiles)=4 verify:equals(scripts/upkeep/pulls.json#summary.0.medianLines)=60 verify:equals(scripts/upkeep/pulls.json#summary.0.medianJobMinutes)=650.8
+[^papple]: scripts/upkeep/pulls.json verify:equals(scripts/upkeep/pulls.json#summary.1.opened)=67 verify:equals(scripts/upkeep/pulls.json#summary.1.merged)=67 verify:equals(scripts/upkeep/pulls.json#summary.1.medianMinutesToMerge)=0.7 verify:equals(scripts/upkeep/pulls.json#summary.1.medianFiles)=4 verify:equals(scripts/upkeep/pulls.json#summary.1.medianLines)=87 verify:equals(scripts/upkeep/pulls.json#summary.1.medianJobMinutes)=5.4
+[^pwindows]: scripts/upkeep/pulls.json verify:equals(scripts/upkeep/pulls.json#summary.2.opened)=38 verify:equals(scripts/upkeep/pulls.json#summary.2.merged)=37 verify:equals(scripts/upkeep/pulls.json#summary.2.medianMinutesToMerge)=8.1 verify:equals(scripts/upkeep/pulls.json#summary.2.medianFiles)=8 verify:equals(scripts/upkeep/pulls.json#summary.2.medianLines)=256 verify:equals(scripts/upkeep/pulls.json#summary.2.medianJobMinutes)=8.2
+[^pandroid]: scripts/upkeep/pulls.json verify:equals(scripts/upkeep/pulls.json#summary.3.opened)=46 verify:equals(scripts/upkeep/pulls.json#summary.3.merged)=45 verify:equals(scripts/upkeep/pulls.json#summary.3.medianMinutesToMerge)=5 verify:equals(scripts/upkeep/pulls.json#summary.3.medianFiles)=11 verify:equals(scripts/upkeep/pulls.json#summary.3.medianLines)=139 verify:equals(scripts/upkeep/pulls.json#summary.3.medianJobMinutes)=7.8
 [^spulls]: https://github.com/spoonjoy/spoonjoy-v2; https://github.com/spoonjoy/spoonjoy-apple; scripts/upkeep/pulls.mjs; scripts/upkeep/spoonjoy-pulls.json verify:equals(scripts/upkeep/spoonjoy-pulls.json#from)=2026-11-20 verify:equals(scripts/upkeep/spoonjoy-pulls.json#to)=2026-12-22
-[^sweb]: scripts/upkeep/spoonjoy-pulls.json verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.0.opened)=306 verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.0.merged)=299 verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.0.medianMinutesToMerge)=160.1 verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.0.medianFiles)=6 verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.0.medianLines)=193 verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.0.medianJobMinutes)=59.5 verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.0.jobsSampled)=29
-[^sapple]: scripts/upkeep/spoonjoy-pulls.json verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.1.opened)=109 verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.1.merged)=99 verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.1.medianMinutesToMerge)=95.3 verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.1.medianFiles)=3 verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.1.medianLines)=54 verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.1.medianJobMinutes)=384.1 verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.1.jobsSampled)=30
+[^sweb]: scripts/upkeep/spoonjoy-pulls.json verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.0.opened)=306 verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.0.merged)=299 verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.0.medianMinutesToMerge)=160.1 verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.0.medianFiles)=6 verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.0.medianLines)=193 verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.0.medianJobMinutes)=55.7 verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.0.jobsSampled)=29
+[^sapple]: scripts/upkeep/spoonjoy-pulls.json verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.1.opened)=109 verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.1.merged)=99 verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.1.medianMinutesToMerge)=95.3 verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.1.medianFiles)=3 verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.1.medianLines)=54 verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.1.medianJobMinutes)=52.8 verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.1.jobsSampled)=30

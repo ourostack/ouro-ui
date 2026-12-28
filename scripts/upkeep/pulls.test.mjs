@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { jobMinutes, pullsBetween, summarize } from "./pulls.mjs";
+import { jobMinutes, pullsBetween, retried, spread, summarize } from "./pulls.mjs";
 
 const pull = (number, createdAt, extra = {}) => ({ number, createdAt, mergedAt: null, closedAt: null, changedFiles: 1, additions: 1, deletions: 0, labels: { nodes: [] }, ...extra });
 
@@ -20,9 +20,9 @@ test("upkeep pulls: the window holds its first day, not its last, reads the page
   assert.deepEqual(asked, [null, "1"]);
 });
 
-test("upkeep pulls: job minutes add up the jobs that ran, over both pages, and are null with no checks", () => {
+test("upkeep pulls: job minutes add up the jobs that finished, over both pages, without skipped or cancelled ones, and are null with no checks", () => {
   const run = (minutes, extra = {}) => ({ __typename: "CheckRun", conclusion: "SUCCESS", startedAt: "2026-12-01T00:00:00Z", completedAt: `2026-12-01T00:0${minutes}:00Z`, ...extra });
-  const pages = [[run(3), run(9, { conclusion: "SKIPPED" }), { __typename: "StatusContext" }], [run(4), run(5, { completedAt: null })]];
+  const pages = [[run(3), run(9, { conclusion: "SKIPPED" }), run(8, { conclusion: "CANCELLED" }), { __typename: "StatusContext" }], [run(4), run(5, { completedAt: null })]];
   const answer = (contexts) => ({ pullRequest: { commits: { nodes: [{ commit: { statusCheckRollup: contexts && { contexts } } }] } } });
   const ask = (_, { after }) => answer({ nodes: pages[after === null ? 0 : 1], pageInfo: { hasNextPage: after === null, endCursor: "1" } });
   assert.equal(jobMinutes("kit", 1, ask), 7);
@@ -44,4 +44,23 @@ test("upkeep pulls: the summary takes its medians from merged pull requests and 
     jobsSampled: 2,
     medianJobMinutes: 7,
   });
+});
+
+test("upkeep pulls: the timed sample is spread evenly from the first merged pull request to the last", () => {
+  assert.deepEqual(spread([0, 1, 2, 3, 4, 5, 6, 7, 8], 3), [0, 4, 8]);
+  assert.deepEqual(spread([0, 1], 3), [0, 1]);
+});
+
+test("upkeep pulls: a request that fails is asked again, and one that keeps failing stops the count", () => {
+  let asked = 0;
+  const failing = (times) => () => {
+    asked++;
+    if (asked <= times) throw new Error("connection dropped");
+    return "read";
+  };
+  assert.equal(retried(failing(2), 3), "read");
+  assert.equal(asked, 3);
+  asked = 0;
+  assert.throws(() => retried(failing(9), 3), /connection dropped/);
+  assert.equal(asked, 3);
 });

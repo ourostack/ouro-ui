@@ -27,9 +27,20 @@ const CHECKS = `query($owner: String!, $name: String!, $number: Int!, $after: St
   }
 }`;
 
+/** What `read` returns, asked again up to `tries` times in all: a count makes hundreds of requests, and one dropped connection would lose it. */
+export function retried(read, tries = 5) {
+  for (let left = tries - 1; ; left--) {
+    try {
+      return read();
+    } catch (error) {
+      if (left <= 0) throw error;
+    }
+  }
+}
+
 function graphql(query, variables) {
   const flags = Object.entries(variables).flatMap(([key, value]) => (value === null ? [] : ["-F", `${key}=${value}`]));
-  return JSON.parse(execFileSync("gh", ["api", "graphql", "-f", `query=${query}`, ...flags], { encoding: "utf8", maxBuffer: 1 << 28 })).data.repository;
+  return retried(() => JSON.parse(execFileSync("gh", ["api", "graphql", "-f", `query=${query}`, ...flags], { encoding: "utf8", maxBuffer: 1 << 28 })).data.repository);
 }
 
 /** The pull requests opened from `from` up to, not including, `to`, without the probes, which are not for merging. */
@@ -45,7 +56,7 @@ export function pullsBetween(repo, from, to, ask = graphql) {
   return found.filter((pull) => !pull.labels.nodes.some((label) => label.name === "probe"));
 }
 
-/** The machine minutes of a pull request's checks on its last commit, each job counted for as long as it ran; skipped jobs count nothing. */
+/** The machine minutes of a pull request's checks on its last commit, each job counted for as long as it ran; skipped and cancelled jobs count nothing. */
 export function jobMinutes(repo, number, ask = graphql) {
   const [owner, name] = repo.split("/");
   let ms = 0;
@@ -54,7 +65,8 @@ export function jobMinutes(repo, number, ask = graphql) {
     const contexts = ask(CHECKS, { owner, name, number, after }).pullRequest.commits.nodes[0]?.commit.statusCheckRollup?.contexts;
     if (!contexts) return null;
     for (const run of contexts.nodes) {
-      if (run.__typename !== "CheckRun" || run.conclusion === "SKIPPED" || !run.startedAt || !run.completedAt) continue;
+      // GitHub gives a job cancelled while it waited for a runner a start and an end, so a cancelled job is left out.
+      if (run.__typename !== "CheckRun" || run.conclusion === "SKIPPED" || run.conclusion === "CANCELLED" || !run.startedAt || !run.completedAt) continue;
       ms += Math.max(0, Date.parse(run.completedAt) - Date.parse(run.startedAt));
     }
     after = contexts.pageInfo.hasNextPage ? contexts.pageInfo.endCursor : null;
@@ -63,6 +75,12 @@ export function jobMinutes(repo, number, ask = graphql) {
 }
 
 const tenth = (value) => (value === null ? null : Math.round(value * 10) / 10);
+
+/** Up to `count` of `pulls`, evenly spaced from the first to the last. */
+export function spread(pulls, count) {
+  if (pulls.length <= count) return pulls;
+  return Array.from({ length: count }, (_, i) => pulls[Math.round((i * (pulls.length - 1)) / Math.max(1, count - 1))]);
+}
 
 export function summarize(kit, pulls, minutes) {
   const merged = pulls.filter((pull) => pull.mergedAt);
@@ -89,8 +107,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   }
   const summary = Object.entries(chosen).map(([kit, repo]) => {
     const pulls = pullsBetween(repo, args.from, args.to);
-    const newest = pulls.filter((pull) => pull.mergedAt).slice(0, Number(args.jobs ?? 30));
-    return summarize(kit, pulls, newest.map((pull) => jobMinutes(repo, pull.number)));
+    const sample = spread(pulls.filter((pull) => pull.mergedAt), Number(args.jobs ?? 30));
+    return summarize(kit, pulls, sample.map((pull) => jobMinutes(repo, pull.number)));
   });
   const out = JSON.stringify({ from: args.from, to: args.to, readAt: new Date().toISOString(), summary }, null, 2) + "\n";
   if (args.out) writeFileSync(args.out, out);
