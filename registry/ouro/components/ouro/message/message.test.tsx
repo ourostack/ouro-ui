@@ -2568,13 +2568,16 @@ describe("Message presence", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it("names the presence label when it is missing, and still speaks the presence", async () => {
-    const props = { role: "assistant", name: "Theo Brandt", presence: "do-not-disturb", children: "Hi" } as unknown as MessageProps;
+  it.each([
+    ["do-not-disturb", "do not disturb", "Do not disturb"],
+    ["do-not-disturb-out-of-office", "do not disturb, out of office", "Do not disturb, out of office"],
+  ])("names the presence label when it is missing, and still speaks the presence (%s)", async (presence, spoken, label) => {
+    const props = { role: "assistant", name: "Theo Brandt", presence, children: "Hi" } as unknown as MessageProps;
     const { message } = await render(<Message {...props} />);
-    expect(message.querySelector('[data-ouro="avatar"]')!.getAttribute("aria-label")).toBe("do not disturb");
+    expect(message.querySelector('[data-ouro="avatar"]')!.getAttribute("aria-label")).toBe(spoken);
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith(
-      '[ouro-ui] Message: presenceLabel is missing, so screen readers hear no presence. Fix: <Message presence="do-not-disturb" presenceLabel="Do not disturb">.',
+      `[ouro-ui] Message: presenceLabel is missing, so screen readers hear no presence. Fix: <Message presence="${presence}" presenceLabel="${label}">.`,
     );
   });
 });
