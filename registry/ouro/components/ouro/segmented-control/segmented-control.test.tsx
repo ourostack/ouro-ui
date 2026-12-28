@@ -811,6 +811,49 @@ describe("SegmentedControl", () => {
       expect(r.onValueChange.mock.calls).toEqual([["list"]]);
     });
 
+    it.each([
+      ["in the same commit", false],
+      ["one commit earlier", true],
+    ])("keeps focus where the latest key put it when the old segment goes %s as the app's late answer", async (_name, first) => {
+      const onValueChange = vi.fn();
+      const ui = (shown: typeof items, value: string) => <SegmentedControl label="View" items={shown} value={value} onValueChange={onValueChange} />;
+      const r = await render(ui(items, "list"));
+      r.segments[0]!.focus();
+      await userEvent.keyboard("{ArrowRight}{ArrowRight}");
+      if (first) await r.rerender(ui([grid, map], "list"));
+      await r.rerender(ui([grid, map], "grid"));
+      expect(document.activeElement!.textContent).toBe("Map");
+      await r.rerender(ui([grid, map], "map"));
+      expect(document.activeElement!.getAttribute("aria-checked")).toBe("true");
+      expect(document.activeElement!.textContent).toBe("Map");
+      expect(onValueChange.mock.calls).toEqual([["grid"], ["map"]]);
+    });
+
+    it("moves focus to the app's new choice even when the person had been on it before", async () => {
+      function Page({ shown, forced }: { shown: SegmentedControlProps["items"]; forced?: string }) {
+        const [value, setValue] = useState("grid");
+        return <SegmentedControl label="View" items={shown} value={forced ?? value} onValueChange={setValue} />;
+      }
+      const off = { ...map, disabledReason: why };
+      const r = await render(<Page shown={[list, grid, off]} />);
+      r.segments[1]!.focus();
+      await userEvent.keyboard("{ArrowLeft}{ArrowRight}{ArrowRight}");
+      expect(document.activeElement).toBe(r.segments[2]);
+      await r.rerender(<Page shown={[list, off]} forced="list" />);
+      expect(document.activeElement).toBe(r.segments[0]);
+    });
+
+    it("keeps focus through late answers when the same keys are asked for twice", async () => {
+      const ui = (value: string) => <SegmentedControl label="View" items={items} value={value} onValueChange={() => {}} />;
+      const r = await render(ui("list"));
+      r.segments[0]!.focus();
+      await userEvent.keyboard("{ArrowRight}{ArrowRight}{ArrowLeft}{ArrowRight}");
+      for (const value of ["grid", "map", "grid", "map"]) {
+        await r.rerender(ui(value));
+        expect(document.activeElement).toBe(r.segments[2]);
+      }
+    });
+
     it("leaves the choice to an app that passes value", async () => {
       const r = await setup(items, { value: "map", defaultValue: "map" });
       await r.show([list, grid]);

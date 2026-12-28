@@ -81,8 +81,11 @@ export interface SegmentedControlProps {
   defaultValue?: string | undefined;
   /**
    * Called with the new segment's value when the person presses a segment. Pressing the pressed one does nothing.
-   * Without `value`, also called when the pressed segment goes away and another is pressed in its place.
+   * Without `value`, also called when the pressed segment goes away and another is pressed in its place, and when a
+   * control that started with nothing to press gets a segment. The segment pressed on mount is not reported.
    * @claim "also called when the pressed segment" registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx verify:testExists(registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx::SegmentedControl > when the app takes away the segment the control chose itself > chooses the first enabled segment, submits it and tells the app once)
+   * @claim "control that started with nothing to press" registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx verify:testExists(registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx::SegmentedControl > when the app takes away the segment the control chose itself > chooses once one can be pressed when it starts with %s)
+   * @claim "The segment pressed on mount is not reported" registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx verify:testExists(registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx::SegmentedControl > when the app takes away the segment the control chose itself > starts on the first segment that can be pressed, telling the app nothing)
    */
   onValueChange?: ((value: string) => void) | undefined;
   /**
@@ -326,15 +329,16 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
   // Set while an arrow, Home or End key moves focus, so the segment it lands on gets checked,
   // as a radio button does. Tab and pointer focus leave the value alone.
   const arrowed = useRef(false);
-  // The values this control asked for since focus came in, so one the app checks late, after a
-  // quicker key, still counts as the person's own and does not pull focus back.
-  const asked = useRef(new Set<string | undefined>());
+  // The values this control asked for since focus came in and has not seen checked yet, oldest first,
+  // so one the app checks late, after a quicker key, still counts as the person's own and does not
+  // pull focus back.
+  const asked = useRef<(string | undefined)[]>([]);
   // The last choice of the control's own that the app has heard of, or that a press has already replaced.
   const told = useRef(own);
   const choose = (pressed: string) => {
     // Never report the value that is already checked.
     if (pressed === selected) return;
-    asked.current.add(pressed);
+    asked.current.push(pressed);
     told.current = own;
     setOwn({ value: pressed, had: true, stood: false });
     onValueChange?.(pressed);
@@ -355,24 +359,16 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
   useEffect(() => {
     if (focused.current?.isConnected !== false || document.activeElement !== document.body) return;
     arrowed.current = false;
-    asked.current.clear();
+    asked.current = [];
     thumbRef.current!.parentElement!.querySelector<HTMLElement>('[tabindex="0"]')?.focus();
-  });
-  // The segment last checked. Once it goes away, what the person asked for before no longer keeps
-  // focus from following the check.
-  const last = useRef<string | undefined>(undefined);
-  useEffect(() => {
-    if (last.current !== undefined && !items.some((item) => item.value === last.current)) {
-      asked.current.clear();
-      last.current = undefined;
-    }
-    last.current = shown ?? last.current;
   });
   useEffect(() => {
     // The app checked another segment (a setting changed elsewhere) while a segment has focus:
     // focus follows the check, so the ring is never on a segment beside the thumb's.
     const group = thumbRef.current!.parentElement!;
-    if (!group.contains(active()) || asked.current.has(selected)) return;
+    const answered = asked.current.indexOf(selected);
+    asked.current = asked.current.slice(answered + 1);
+    if (!group.contains(active()) || answered !== -1) return;
     group.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
   }, [selected]);
   useEffect(() => {
@@ -503,7 +499,7 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
           // A window that goes to the back blurs its focused segment too, and the page still counts it as focused.
           if (active() !== event.target) focused.current = undefined;
           // It also ends what the person asked for here: a check the app makes after this is its own.
-          asked.current.clear();
+          asked.current = [];
         }}
         data-glass={glass ? "" : undefined}
         // Stryker disable next-line ConditionalExpression,LogicalOperator: fullWidth is tested on the plain group; the glass class sets its own look
