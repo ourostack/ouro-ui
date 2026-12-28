@@ -6617,7 +6617,8 @@ test("each pin workflow leaves a branch that already pins its release or a newer
 // a stand-in gh, which applies each call's own --jq, and its own event types, to GitHub's records. Its push is only recorded.
 const pinHeads = { old: "c".repeat(40), fresh: "b".repeat(40) };
 const droppedPin = [{ type: "PULL_REQUEST_COMMIT" }, { type: "ADDED_TO_MERGE_QUEUE_EVENT" }, { type: "REMOVED_FROM_MERGE_QUEUE_EVENT", reason: "failed_checks" }];
-function pinGh(dir, { number = "7", mergeable = [], ahead = 1, behind = 1, events = [], subjects = [], commitsReadable = true }) {
+function pinGh(dir, { number = "7", mergeable = [], subjects, ahead = subjects?.length ?? 1, behind = 1, events = [], commitsReadable = true }) {
+  const listed = subjects ?? Array(Number(ahead) || 0).fill("Point the Apple pages at ouro-ui-apple v1.16.0");
   const bin = join(dir, "bin");
   mkdirSync(bin);
   writeFileSync(join(dir, "answers"), mergeable.map((word) => `${word}\n`).join(""));
@@ -6638,8 +6639,8 @@ esac\n`, { mode: 0o755 });
   const env = {
     DIR: dir, OPEN: number, GITHUB_REPOSITORY: "ourostack/ouro-ui", MERGEABLE_RETRY_SECONDS: "0", GITHUB_STEP_SUMMARY: join(dir, "summary.md"),
     EVENTS: events === "fail" ? events : JSON.stringify(events),
-    COMPARE: ahead === "fail" ? ahead : JSON.stringify({ ahead_by: ahead, behind_by: behind }),
-    COMMITS: commitsReadable ? JSON.stringify(number ? [{ commits: subjects.map((messageHeadline) => ({ messageHeadline })) }] : []) : "fail",
+    COMPARE: ahead === "fail" || !commitsReadable ? "fail" : JSON.stringify({ ahead_by: ahead, behind_by: behind, commits: listed.map((message) => ({ commit: { message } })) }),
+    COMMITS: commitsReadable ? JSON.stringify(number ? [{ commits: (subjects ?? []).map((messageHeadline) => ({ messageHeadline })) }] : []) : "fail",
   };
   return { bin, env, summary: () => (existsSync(env.GITHUB_STEP_SUMMARY) ? readFileSync(env.GITHUB_STEP_SUMMARY, "utf8") : "") };
 }
@@ -6682,7 +6683,7 @@ test("Core pin and Kit pin rebuild a branch that already names the release when 
       ["rebuilt since the drop", { events: [...droppedPin, { type: "HEAD_REF_FORCE_PUSHED_EVENT" }], mergeable: ["MERGEABLE"] }],
       ["not worked out yet", { mergeable: Array(9).fill("UNKNOWN") }],
       ["no pull request, with a commit main lacks", { number: "", ahead: 1 }],
-      ["the comparison can't be read", { number: "", ahead: "fail" }],
+      ...(file === "core-pin.yml" ? [["the comparison can't be read", { number: "", ahead: "fail" }]] : []),
     ]) {
       const result = run(state);
       assert.equal(result.pushed, undefined, `${file}: ${why}`);
@@ -6698,7 +6699,7 @@ test("Core pin and Kit pin keep a commit the merge queue dropped out of the queu
   const cases = [
     ...rebuiltPins.flatMap((pin) => [
       [pin, { events: droppedPin, behind: 0 }, /main hasn't moved/],
-      [pin, { events: droppedPin, ahead: "fail" }, /couldn't say whether main has moved/],
+      ...(pin === kit ? [] : [[pin, { events: droppedPin, ahead: "fail" }, /couldn't say whether main has moved/]]),
       [pin, { number: "fail" }, /couldn't say whether docs\/point-at-\w+ has a pull request the merge queue dropped/],
       [pin, { events: "fail", mergeable: ["MERGEABLE"] }, /couldn't say whether the merge queue dropped #7 at this commit/],
     ]),
@@ -6731,6 +6732,9 @@ test("Kit pin and Docs pin keep other work on an older or conflicting pin, and s
     { holds: "1", subjects: [kitOwn, "Fix the page"] },
     { mergeable: ["CONFLICTING"], subjects: [kitOwn, "Fix the page"] },
     { holds: "1", commitsReadable: false },
+    { holds: "1", number: "", subjects: [kitOwn, "Fix the page"] },
+    { holds: "1", number: "", commitsReadable: false },
+    { holds: "1", subjects: [kitOwn], ahead: 2 },
   ]) {
     const result = pushPin(kit, state);
     assert.equal(result.pushed, undefined);
@@ -6772,7 +6776,7 @@ test("Kit pin and Docs pin do not clean up a current pin with other work or unre
       assert.equal(result.status, 0, result.calls);
       return result.calls;
     };
-    for (const state of [{ subjects: [own, "Fix the page"] }, { subjects: [own, "Merge branch 'main' into pin"] }, { commitsReadable: false }]) {
+    for (const state of [{ subjects: [own, "Fix the page"] }, { number: "", subjects: [own, "Fix the page"] }, { subjects: [own, "Merge branch 'main' into pin"] }, { commitsReadable: false }]) {
       assert.doesNotMatch(run(state), /gh pr close|git push/, file);
     }
     const calls = run({ subjects: [own] });
