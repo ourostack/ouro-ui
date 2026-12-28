@@ -837,6 +837,7 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
   // menu of Model, Effort and Context window. The menu is made anew as the two change places (or the search comes or goes), and the button, outside it,
   // stays the same, with its focus.
   const [handle] = useState(() => BaseMenu.createHandle());
+  const spaceDown = useRef(false);
   const [{ anchor, ref: anchorRef }] = useState(layoutAnchor);
   const buttonRef = useMergedRef(ref, anchorRef);
   // Stryker disable next-line BooleanLiteral: the value before the first measurement, replaced on the first render in a browser.
@@ -894,6 +895,16 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
       className={triggerClass}
       {...holdPageAtPress.listButton}
       onFocus={(event) => returnTo.onFocus(event.relatedTarget)}
+      onBlur={() => { spaceDown.current = false; }}
+      onKeyDown={(event) => {
+        if (event.key === " ") spaceDown.current = !event.defaultPrevented;
+      }}
+      onKeyUp={(event) => {
+        if (event.key === " ") {
+          if (!spaceDown.current) event.preventDefault();
+          spaceDown.current = false;
+        }
+      }}
     >
       <TouchTarget />
       {chosen?.mark && (

@@ -5,14 +5,29 @@ test("a held Space chooses a model without reopening the menu", async ({ page })
   await openStory(page, "chat-modelpicker--more-models");
   const trigger = page.getByRole("button", { name: /^Model/ });
   await trigger.click();
+  await page.getByRole("menuitem", { name: /^Model/ }).click();
+  await page.getByRole("menuitemradio", { name: /^GPT-6 mini/ }).focus();
+  await page.keyboard.press("Space", { delay: 80 });
+  await expect(trigger).toContainText("GPT-6 mini");
+  await expect(trigger).toBeFocused();
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await trigger.click();
   const sonnet = page.getByRole("menuitemradio", { name: /^Claude Sonnet 5/ });
-  await sonnet.focus();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await expect(sonnet).toBeFocused();
   await page.keyboard.press("Space", { delay: 80 });
   await expect(trigger).toContainText("Claude Sonnet 5");
   await expect(trigger).toBeFocused();
   await expect(page.getByRole("menu")).toHaveCount(0);
   await page.keyboard.press("Space");
-  await expect(page.getByRole("menuitem", { name: /^Effort/ })).toBeVisible();
+  await page.getByRole("menuitem", { name: /^Effort/ }).click();
+  await page.getByRole("menuitemradio", { name: "Low" }).focus();
+  await page.keyboard.press("Space", { delay: 80 });
+  await expect(trigger).toContainText("Low");
+  await expect(trigger).toBeFocused();
+  await expect(page.getByRole("menu")).toHaveCount(0);
 });
 
 test("picks a model in a compose box and puts the caret back in the text", async ({ page }) => {

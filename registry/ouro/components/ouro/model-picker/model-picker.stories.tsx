@@ -206,7 +206,7 @@ export const Fitting: Story = {
 };
 
 /** The models people seldom pick wait under a More models row at the end of the list; a search finds them too. */
-export const MoreModels: Story = { args: { label: "Model", models: moreModels, defaultValue: "gpt-6-mini" } };
+export const MoreModels: Story = { args: { label: "Model", models: moreModels, defaultValue: "claude-sonnet-5" } };
 
 /** A model with context windows adds a Context window row to the list. */
 export const ContextWindows: Story = {
