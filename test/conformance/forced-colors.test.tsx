@@ -178,12 +178,12 @@ function hasEdge(control: Element): boolean {
   // action does on every platform: it needs no edge of its own, or an app frame's, at rest.
   if (controlRole(control) === "button" && control.closest('[data-variant="plain"]')) return true;
   // A field with `variant="plain"` sits in a frame the app draws around it (a composer's box, a
-  // search bar's rules), which forced colours keep: the root's parent or grandparent. A plain
+  // search bar's rules), which forced colours keep: one of the three boxes around the root (a composer's text sits in a row in its body). A plain
   // button stays edgeless at any state, matching a ghost action elsewhere (#3103).
   if (control.closest('[data-variant="plain"]')) {
     if (controlRole(control) === "button") return true;
     const parent = root.parentElement;
-    return [parent, parent?.parentElement].some((node) => node && shown(node) && edged(node));
+    return [parent, parent?.parentElement, parent?.parentElement?.parentElement].some((node) => node && shown(node) && edged(node));
   }
   return false;
 }

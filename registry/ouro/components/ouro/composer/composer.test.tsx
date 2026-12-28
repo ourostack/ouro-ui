@@ -2061,6 +2061,8 @@ describe("Composer expanded motion", () => {
     const stale = frame.getBoundingClientRect().height;
     host.style.width = "600px";
     await expect.poll(() => frame.getBoundingClientRect().height).toBeLessThan(stale - 10);
+    // At rest after the rewrap: while it still shrinks the box can be taller than the expanded one, which is drawn at once.
+    await settled(frame);
     const moves: ComposerMove[] = [];
     host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
     let live = 0;

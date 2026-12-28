@@ -1794,8 +1794,12 @@ export function Composer(props: ComposerProps): JSX.Element {
       // the clip shows them, and their soft corner pixels, drawn twice, read as a heavier edge than the box has at rest.
       frame.style.borderColor = "transparent";
       frame.style.outlineColor = "transparent";
+      // Read before the parts are touched: a style read builds their animations, and WebKit then keeps the inset they first had.
+      const { backgroundColor, borderRadius } = style;
+      const contextElement = frame.querySelector<HTMLElement>("[data-ouro-composer-context]");
       for (const part of riding) {
-        part.style.setProperty("--ouro-composer-gap", `${ride}px`);
+        // The context stays at the clip's edge; the rest goes down as the toolbar opens above it.
+        part.style.setProperty("--ouro-composer-gap", `${part !== contextElement ? ride : expanded ? gap : -below}px`);
         part.style.translate = "0 var(--ouro-composer-inset)";
         part.style.animation = rideAnimation;
       }
@@ -1804,17 +1808,15 @@ export function Composer(props: ComposerProps): JSX.Element {
         textRow.style.clipPath = `inset(0 0 calc(var(--ouro-composer-inset) - ${foot}px))`;
         for (const cover of covers) {
           cover.style.zIndex = "1";
-          cover.style.backgroundColor = style.backgroundColor;
-          cover.style.borderRadius = style.borderRadius;
+          cover.style.backgroundColor = backgroundColor;
+          cover.style.borderRadius = borderRadius;
         }
       }
-      // The context stays at the clip's edge, over the toolbar, which comes and goes from under it.
-      const contextElement = frame.querySelector<HTMLElement>("[data-ouro-composer-context]");
+      // The context is over the toolbar, which comes and goes from under it.
       if (contextElement) {
-        contextElement.style.setProperty("--ouro-composer-gap", `${expanded ? gap : -below}px`);
         contextElement.style.translate = `0 calc(var(--ouro-composer-inset) + ${expanded ? 0 : toolbarHeight}px)`;
         contextElement.style.zIndex = "1";
-        contextElement.style.backgroundColor = style.backgroundColor;
+        contextElement.style.backgroundColor = backgroundColor;
       }
       // The exit is the entrance played backwards; a delay below zero starts either where the toolbar is drawn.
       if (toolbarElement)
@@ -1852,13 +1854,14 @@ export function Composer(props: ComposerProps): JSX.Element {
       frame.style.clipPath = "";
       frame.style.borderColor = "";
       frame.style.outlineColor = "";
+      // Stryker disable next-line StringLiteral: clearing the paused state or writing any other value plays the animation the same.
+      for (const element of elements) element.style.animationPlayState = "";
+      // After the paused state is cleared, which would leave an empty style behind.
       for (const part of [...riding, ...covers]) part.removeAttribute("style");
       // The edge's colours return with the transition still off and are read once, so the fade only ever runs between rest and focus, never from the transparent the move left.
       frame.getBoundingClientRect();
       frame.style.transition = "";
       for (const name of ["gap", "margin"]) frame.style.removeProperty(`--ouro-composer-${name}`);
-      // Stryker disable next-line StringLiteral: clearing the paused state or writing any other value plays the animation the same.
-      for (const element of elements) element.style.animationPlayState = "";
       ring.removeAttribute("style");
       move.current = null;
       finish();
