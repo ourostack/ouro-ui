@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { AspectRatio } from "@/registry/ouro/components/ouro/aspect-ratio/aspect-ratio";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Card } from "@/registry/ouro/components/ouro/card/card";
@@ -119,12 +119,13 @@ export const InAChatBubble: Story = {
           background: "var(--secondary)",
           color: "var(--secondary-foreground)",
           borderRadius: "calc(var(--radius-ouro-xl) + 12px)",
+          cornerShape: "var(--ouro-corner-shape)",
           padding: 12,
           maxWidth: 320,
           display: "grid",
           gap: 8,
           fontSize: 14,
-        }}
+        } as CSSProperties}
       >
         <Text style={{ color: "inherit" }}>Here&apos;s the recipe I meant:</Text>
         <Card href="#weeknight-dinners" size="sm" titleSize="inherit" title="Weeknight dinners" description="12 recipes" />

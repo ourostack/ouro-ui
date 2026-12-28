@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useState, type ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
@@ -22,7 +22,8 @@ function Page({ width, children }: { width?: number; children: ReactNode }) {
         border: "1px solid var(--border)",
         // The reply box sits 8px inside the hairline, with the controls' corner.
         borderRadius: "calc(var(--radius) + 9px)",
-      }}
+        cornerShape: "var(--ouro-corner-shape)",
+      } as CSSProperties}
     >
       {children}
     </div>
