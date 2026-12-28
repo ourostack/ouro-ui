@@ -1,1 +1,1 @@
-- New: Ouro check's `for-now` rule reports words typed into a page that are only true for now, such as a version number or what is coming. It never fails a check.
+- New: Ouro check's `for-now` rule reports words typed into a page that are only true for now, such as a version number or what is coming. It is reported under "Worth a look" and leaves the exit code alone.
