@@ -18,6 +18,7 @@ import { ALIASES, behindModal, boxOf, veiled, decodeImages, findFragmentFocusIss
 import { AUTO_PRESS, findLoadingIssues, interactionSince, listenForMeasures, markPressables, NEVER_PRESS, pressPoint } from "./measure.ts";
 import { findPanelIssues } from "./panel-check.ts";
 import { findPopupJumps, watchPopups } from "./popup-check.ts";
+import { markAnswers, readOpen } from "./stays-open-check.ts";
 import { beginTrace, findTransitionFaults, stepTrace, TRANSITION_LIMITS } from "./transition-check.ts";
 import { findRepaints, listenForMotion, markWalkables, readMotion, resetMotion, type MotionReading } from "./motion-check.ts";
 import { findOverlaps } from "./overlap-check.ts";
@@ -413,6 +414,7 @@ const LABELS: Record<string, string> = {
   "empty-modal": "empty modal",
   "signed-out-empty": "empty while signed out",
   "opens-unasked": "opens by itself",
+  "closes-on-answer": "closes on an answer",
   "lone-word": "lone last word",
   "tall-heading": "tall heading",
   "one-word-line": "one-word line",
@@ -519,6 +521,7 @@ const HINTS: Record<string, string> = {
   "blank-pane": "show what is coming while it comes: a named progress state (Spinner or Progress with a label, or words such as \"Getting your messages…\"), or the way to get it",
   "dismissable-step": "put a required step on the page (AuthLayout), not in a Dialog or Sheet; or draw the way forward behind it (its progress, or Sign in) before it can be put away",
   "empty-modal": "put the content in the dialog (what it opens for), or show a Spinner or Skeleton with a name while it loads; if there is nothing to show, don't open it, or say why in words that explain, with a way forward",
+  "closes-on-answer": "keep the dialog open while it has another question to ask, and close it from the control that says it finishes, such as Send or Save; where closing is the point, opt it out with data-ouro-allow and say so in data-ouro-allow-why",
   "opens-unasked": "open it from the control that asks for it, and put the words on the page at the moment a person would ask; where the page's own address names the dialog, opt it out with data-ouro-allow and say so in data-ouro-allow-why",
   "signed-out-empty": "signed out, replace the empty state with the way in: say the person is signed out and offer Sign in",
   "lone-word": "balance a heading or centred text (text-wrap: balance); in prose, hold the last two words together with a no-break space, as Ouro HX's text does and `ouro-check hold-words <folder>` does for a folder of HTML, since Chromium's text-wrap: pretty leaves a long word alone",
@@ -1608,6 +1611,21 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       panelsSeen.add(key);
       found++;
       await record(page, target, { ...issue, element: `opening ${opener}: ${issue.element}` }, width, height, theme);
+    }
+    // Picks an answer in the panel while it has another question, waits, and finds whether the panel stayed open.
+    const answer = await page.evaluate(markAnswers).catch(() => null);
+    const point = answer && (await aim(page, answer.answer));
+    if (answer && point) {
+      await page.mouse.click(point.x, point.y);
+      await page.waitForTimeout(800);
+      const stayed = await page.evaluate(readOpen, answer).catch(() => false);
+      const issue: PageIssue = { ref: answer.scope, rule: "closes-on-answer", element: `opening ${opener}: answering ${answer.element}`, detail: "the dialog closed or changed after an answer was picked, with another question still to answer in it" };
+      const key = JSON.stringify([target.site, target.page, width, height, theme, issue.rule, issue.element]);
+      if (!stayed && !panelsSeen.has(key)) {
+        panelsSeen.add(key);
+        found++;
+        await record(page, target, issue, width, height, theme);
+      }
     }
     return found;
   };
