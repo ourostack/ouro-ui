@@ -1,0 +1,1 @@
+- Fixed: Ouro check no longer reports inline search results moving with their sheet as a misplaced popup; separately positioned listboxes are still checked ([tests](test/check-popup-in-page.test.ts "verify:testExists(test/check-popup-in-page.test.ts::popup-first-frame > does not mistake a sheet's inline search results for a popup when they ride the sheet's entrance)")).
