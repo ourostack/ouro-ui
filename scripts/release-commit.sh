@@ -31,7 +31,7 @@ git add --force -- 'registry/ouro/*.usage.md' registry/ouro/components/ouro/READ
 # pull request deletes them after a release.
 last=$(gh release view --json tagName --jq .tagName 2>/dev/null || true)
 if [ -n "$last" ]; then
-  git fetch --quiet --no-tags --depth=1 origin "refs/tags/$last:refs/tags/$last"
+  scripts/retry.sh git fetch --quiet --no-tags --depth=1 origin "refs/tags/$last:refs/tags/$last"
   node scripts/changes.mjs assemble changes --since "$last" > CHANGES.md
 else
   node scripts/changes.mjs assemble changes > CHANGES.md

@@ -27,7 +27,7 @@ if [ "v$(node -p 'require(process.argv[1]).version ?? ""' "$root/registry.json")
 else
   ref=$tag
   if ! git -C "$root" rev-parse -q --verify "refs/tags/$tag^{commit}" >/dev/null; then
-    git -C "$root" fetch --quiet --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
+    "$root/scripts/retry.sh" git -C "$root" fetch --quiet --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
   fi
 fi
 src=${3:-$(mktemp -d)}
