@@ -29,6 +29,9 @@
 // seconds before the fail threshold could. OURO_CI_STEP_BUDGET_MS, set from that step's own timeout-minutes, lets
 // the reporter tighten its fail (and warn) threshold so the fail path, including the page diagnostic and a safety
 // margin for the exit to land, always finishes before the step's own deadline, however late a stall begins.
+// When a browser page crashes, Vitest's error says neither which test was on it nor how much memory was left (#865),
+// so the run's end names the tests that never finished in that browser and the least memory the machine had free.
+import { freemem, totalmem } from "node:os";
 import { relative, sep } from "node:path";
 import type { Reporter, ReportedHookContext, SerializedError, TestCase, TestModule, TestSpecification, TestSuite, Vitest } from "vitest/node";
 
@@ -143,6 +146,38 @@ const describeInFlight = ({ project, file, name, startedAt, phase = "running", h
   if (hook) return `${head} (in ${hook}: its setup, for ${time})`;
   return `${head} > (no test running: its setup, hooks or teardown) (running ${time})`;
 };
+
+/** The least memory the machine had free while the run was on, and all it has, in bytes. */
+export interface MemoryReading {
+  leastFree: number;
+  total: number;
+}
+
+const gigabytes = (bytes: number) => (bytes / 1024 ** 3).toFixed(1);
+
+/** The browser page error in an error or its causes: Vitest wraps a closed connection in "Failed to run the test". */
+function pageLoss(error: unknown): { message: string } | undefined {
+  for (let at = error; typeof at === "object" && at !== null; at = (at as { cause?: unknown }).cause) {
+    const { code, message } = at as { code?: unknown; message?: unknown };
+    if (code === "VITEST_BROWSER_CONNECTION_CLOSED") return { message: String(message) };
+  }
+  return undefined;
+}
+
+/**
+ * The line written at the run's end for a browser page that crashed or closed, or undefined when `error` is something
+ * else. A test on a lost page never reports a result, so it is still in `inFlight`. Vitest names the browser of a
+ * page that crashed, and only that browser's tests are listed; a closed connection names none, so all of them are.
+ */
+export function pageLossText(error: unknown, inFlight: readonly InFlight[], now: number, memory: MemoryReading): string | undefined {
+  const lost = pageLoss(error);
+  if (!lost) return undefined;
+  const browser = /^The (\w+) page crashed/.exec(lost.message)?.[1];
+  const what = browser ? `the ${browser} page crashed` : "a browser page closed while its tests ran";
+  const unfinished = browser ? inFlight.filter(({ project }) => project.endsWith(`(${browser})`)) : inFlight;
+  const list = unfinished.length === 0 ? "No test was left unfinished there." : `Never finished: ${unfinished.map((entry) => oneLine(describeInFlight(entry, now), 280)).join("; ")}.`;
+  return `[ouro-ui] Vitest: ${what}. ${list} Least memory free during the run: ${gigabytes(memory.leastFree)} of ${gigabytes(memory.total)} GB.`;
+}
 
 /**
  * What the watchdog reports at `now`, given what is in flight, when a test case last finished, and
@@ -648,6 +683,8 @@ export interface StallReporterOptions {
   exit?: (code: number) => void;
   /** How long the page diagnostic may take before the stall gives up on it. */
   diagnosticMs?: number;
+  /** Reads the memory the machine has free, in bytes. */
+  freeMemory?: () => number;
 }
 
 /** A file the run has started: its phase, when that began, and the module hook running, if any. */
@@ -667,10 +704,12 @@ export class StallReporter implements Reporter {
   readonly #pages: PageLookup;
   readonly #exit: (code: number) => void;
   readonly #diagnosticMs: number;
+  readonly #freeMemory: () => number;
   readonly #modules = new Map<string, ModuleEntry>();
   readonly #cases = new Map<string, { moduleKey: string; entry: InFlight; timeout: number; due: boolean; named: boolean }>();
   readonly #pending = new Map<string, { project: string; file: string }>();
   readonly #holds: { endedAt: number; ms: number }[] = [];
+  #leastFree = Infinity;
   #finished = 0;
   #total = 0;
   #root = process.cwd();
@@ -693,6 +732,7 @@ export class StallReporter implements Reporter {
     pages = browserPageSources,
     exit = (code: number) => process.exit(code),
     diagnosticMs = DIAGNOSTIC_DEADLINE_MS,
+    freeMemory = freemem,
   }: StallReporterOptions = {}) {
     this.#options = { warnAfter, failAfter };
     this.#budgetMs = budgetMs;
@@ -700,6 +740,7 @@ export class StallReporter implements Reporter {
     this.#pages = pages;
     this.#exit = exit;
     this.#diagnosticMs = diagnosticMs;
+    this.#freeMemory = freeMemory;
   }
 
   onInit(vitest: Vitest): void {
@@ -716,6 +757,7 @@ export class StallReporter implements Reporter {
     this.#cases.clear();
     this.#pending.clear();
     this.#holds.length = 0;
+    this.#leastFree = this.#freeMemory();
     for (const { project, moduleId } of specifications) {
       this.#pending.set(`${project.name}\0${moduleId}`, { project: project.name, file: this.#file(moduleId) });
     }
@@ -777,9 +819,14 @@ export class StallReporter implements Reporter {
     process.stderr.write(`[ouro-ui] Vitest: ${where} failed${timing}: ${failureReason(result.errors[0])}\n`);
   }
 
-  onTestRunEnd(): void {
+  onTestRunEnd(_testModules: ReadonlyArray<TestModule> = [], unhandledErrors: ReadonlyArray<SerializedError> = []): void {
     clearInterval(this.#timer);
     clearInterval(this.#ticker);
+    const memory = { leastFree: Math.min(this.#leastFree, this.#freeMemory()), total: totalmem() };
+    for (const error of unhandledErrors) {
+      const text = pageLossText(error, this.#inFlight(), Date.now(), memory);
+      if (text) process.stderr.write(`${text}\n`);
+    }
   }
 
   /** Records a tick that ran late as a hold on Node's event loop, and names a long one as it ends. */
@@ -869,6 +916,7 @@ export class StallReporter implements Reporter {
 
   #check(): void {
     const now = Date.now();
+    this.#leastFree = Math.min(this.#leastFree, this.#freeMemory());
     this.#watchCases(now);
     const pending: PendingRun = { notStarted: [...this.#pending.values()], finished: this.#finished, total: this.#total };
     const options = effectiveStallOptions(this.#options, now - this.#runStartedAt, this.#budgetMs, this.#diagnosticMs);

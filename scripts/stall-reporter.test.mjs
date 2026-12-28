@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { URL } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
-import { StallReporter, browserPageSources, browserStateText, effectiveStallOptions, holdText, pageStateText, readPageStates, readStack, slowTestText, stackText, stallReport } from "./stall-reporter.mts";
+import { StallReporter, browserPageSources, browserStateText, effectiveStallOptions, holdText, pageLossText, pageStateText, readPageStates, readStack, slowTestText, stackText, stallReport } from "./stall-reporter.mts";
 
 const options = { warnAfter: 120_000, failAfter: 300_000 };
 const now = 1_000_000_000;
@@ -377,6 +377,56 @@ test("holdText names a hold and each test in flight with its running time, or sa
     holdText(1_200, [], now),
     "[ouro-ui] Vitest: Node's event loop was held up for 1s, and a browser command answered in that time waited behind it. No test in flight.",
   );
+});
+
+const crash = { code: "VITEST_BROWSER_CONNECTION_CLOSED", message: "The webkit page crashed while running tests. This can happen if the browser ran out of memory." };
+const memory = { leastFree: 0.5 * 1024 ** 3, total: 16 * 1024 ** 3 };
+
+test("pageLossText names what never finished in the browser whose page crashed, and the least memory free (#865)", () => {
+  const inFlight = [
+    { project: "ouro-webkit (webkit)", file: "test/a.test.tsx", name: "A > scrolls", startedAt: now - 65_000 },
+    { project: "ouro-chromium (chromium)", file: "test/b.test.tsx", name: "B > opens", startedAt: now - 5_000 },
+    { project: "ouro-webkit (webkit)", file: "test/c.test.tsx", name: null, startedAt: now - 5_000, phase: "collecting" },
+  ];
+  assert.equal(
+    pageLossText(crash, inFlight, now, memory),
+    "[ouro-ui] Vitest: the webkit page crashed. Never finished: ouro-webkit (webkit) test/a.test.tsx > A > scrolls (running 1m 5s); ouro-webkit (webkit) test/c.test.tsx (loading its module for 5s). Least memory free during the run: 0.5 of 16.0 GB.",
+  );
+  assert.match(pageLossText(crash, [inFlight[1]], now, memory), /crashed\. No test was left unfinished there\. Least/);
+});
+
+test("pageLossText finds a closed connection in an error's cause and lists every browser's tests, since it names none", () => {
+  const inFlight = [
+    { project: "ouro-webkit (webkit)", file: "test/a.test.tsx", name: "A > scrolls", startedAt: now },
+    { project: "ouro-chromium (chromium)", file: "test/b.test.tsx", name: "B > opens", startedAt: now },
+  ];
+  const closed = { message: "Failed to run the test a.", cause: { code: crash.code, message: "[vitest] Browser connection was closed while running tests." } };
+  assert.match(pageLossText(closed, inFlight, now, memory), /a browser page closed while its tests ran\. Never finished: .*A > scrolls.*B > opens/);
+});
+
+test("pageLossText says nothing of an error that is not a lost page", () => {
+  for (const error of [undefined, null, "crashed", { message: crash.message }, { message: "x", cause: { message: "y" } }]) {
+    assert.equal(pageLossText(error, [], now, memory), undefined);
+  }
+});
+
+test("StallReporter names the test on a crashed page at the run's end, with the least memory free while it ran (#865)", async (t) => {
+  let free = 8 * 1024 ** 3;
+  const reporter = new StallReporter({ intervalMs: 5, freeMemory: () => free });
+  const lines = [];
+  t.mock.method(process.stderr, "write", (line) => { lines.push(String(line)); return true; });
+  reporter.onInit({ config: { root: "/repo" } });
+  reporter.onTestRunStart([specOf("a.test.tsx")]);
+  const item = caseOf("a.test.tsx", "A > scrolls");
+  const webkit = { ...item, module: { ...item.module, project: { ...item.module.project, name: "ouro-webkit (webkit)" } } };
+  reporter.onTestCaseReady(webkit);
+  free = 0.25 * 1024 ** 3;
+  await sleep(40);
+  free = 8 * 1024 ** 3;
+  lines.length = 0;
+  reporter.onTestRunEnd([], [{ message: "another error" }, crash]);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /^\[ouro-ui\] Vitest: the webkit page crashed\. Never finished: ouro-webkit \(webkit\) a\.test\.tsx > A > scrolls \(running 0s\)\. Least memory free during the run: 0\.3 of [\d.]+ GB\.\n$/);
 });
 
 test("StallReporter names a hold of a second or more as it ends, with the test in flight", async () => {
