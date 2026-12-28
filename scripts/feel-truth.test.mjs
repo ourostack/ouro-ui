@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { runModel } from '../feel/critic/critic.mts';
-import { checkWords, main, placed, toLines, toVerdicts } from '../feel/critic/truth.mts';
+import { checkWords, main, placed, toLines, toStands, toVerdicts } from '../feel/critic/truth.mts';
 import { scratchDir } from './scratch.mjs';
 
 const app = () => {
@@ -18,8 +18,9 @@ const sent = { quote: 'Everybody has your note.', at: 'src/send.ts:2', says: 'th
 const kept = { quote: 'Kept on this phone.', at: 'src/send.ts:3', says: 'it is saved here' };
 const offline = { when: 'there is no signal', reads: 'Everybody has your note.', because: 'It waits in a queue.', evidence: ['src/send.ts:1'], see: 'Turn on airplane mode and send.' };
 const verdicts = [{ line: 1, madeTrue: 'the queue', cases: [offline] }, { line: 2, madeTrue: 'the disk', cases: [] }];
-const replies = (traced = verdicts) => async ({ prompt }) =>
-  JSON.stringify(prompt.includes('List every line') ? [sent, kept] : prompt.includes('Expected defects') ? [{ id: 'note', findings: [1], note: 'same' }] : traced);
+const stands = [{ case: 1, stands: true, why: 'send.ts:1 only queues it.' }];
+const replies = (traced = verdicts, looks = stands) => async ({ prompt }) =>
+  JSON.stringify(prompt.includes('List every line') ? [sent, kept] : prompt.includes('Expected defects') ? [{ id: 'note', findings: [1], note: 'same' }] : prompt.includes('prove each one wrong') ? looks : traced);
 
 test('words against code: only a line that can be untrue is reported, with its case and how to see it', async () => {
   const { dir, code } = app();
@@ -46,6 +47,22 @@ test('words against code: a line the model never answered for is asked for again
   assert.equal(await main([code, '--out', path.join(dir, 'out2'), '--tries', '1'], async () => 'I could not say.'), 3);
   assert.equal(await main([code, '--out', path.join(dir, 'out3'), '--tries', '1'], async () => JSON.stringify([{ ...sent, quote: 'Never written.' }])), 3);
   assert.equal(await main([code, '--out', path.join(dir, 'out4'), '--tries', '1'], async () => '[]'), 3);
+});
+
+test('words against code: a second look, told to prove each case wrong, sets aside the ones that fall, and one left unanswered stays with the run incomplete', async () => {
+  const { dir, code } = app();
+  const out = path.join(dir, 'out');
+  const two = [{ ...verdicts[0], cases: [offline, { ...offline, when: 'the clock is wrong' }] }, verdicts[1]];
+  const falls = { case: 2, stands: false, why: 'Nothing reads the clock.' };
+  assert.equal(await main([code, '--out', out], replies(two, [falls, stands[0]])), 1);
+  const report = JSON.parse(fs.readFileSync(path.join(out, 'truth-report.json'), 'utf8'));
+  assert.deepEqual(report.untrue.map((u) => u.cases.map((c) => c.when)), [['there is no signal']]);
+  assert.deepEqual(report.setAside, [{ quote: sent.quote, at: sent.at, when: 'the clock is wrong', why: 'Nothing reads the clock.' }]);
+  assert.match(fs.readFileSync(path.join(out, 'truth-summary.md'), 'utf8'), /Set aside by the second look \(1\)[^]*Nothing reads the clock/);
+  assert.equal(await main([code, '--out', out], replies(verdicts, [{ ...falls, case: 1 }])), 0);
+  assert.equal(await main([code, '--out', out, '--tries', '1'], replies(two, [falls])), 3);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(out, 'truth-report.json'), 'utf8')).untrue[0].cases.length, 2);
+  for (const bad of [[falls], [falls, falls], [stands[0], { ...falls, stands: 'no' }], [stands[0], { ...falls, why: '' }], [stands[0], { ...falls, case: 3 }]]) assert.equal(toStands(bad, 2), null);
 });
 
 test('words against code: words that are not in the file, and a case with no real place in the code, are dropped and counted', () => {
@@ -79,11 +96,11 @@ test('words against code: the expected defects reach only the scoring call, and 
   };
   const report = await checkWords({ code, screens, out: path.join(dir, 'out'), app: 'Lantern', expect: [{ id: 'note', text: 'SECRET EXPECTATION' }], models });
   assert.equal(report.recall.found, 1);
-  const [list, trace, match] = calls;
-  assert.equal(calls.length, 3);
+  const [list, trace, second, match] = calls;
+  assert.equal(calls.length, 4);
   assert.deepEqual(list.images.map((f) => path.basename(f)), ['2.png', '10.png']);
-  assert.deepEqual([trace.images, match.images], [[], []]);
-  for (const c of [list, trace]) {
+  assert.deepEqual([trace.images, second.images, match.images], [[], [], []]);
+  for (const c of [list, trace, second]) {
     assert.doesNotMatch(c.prompt, /SECRET EXPECTATION/);
     assert.equal(c.code, code);
   }

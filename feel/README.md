@@ -324,7 +324,7 @@ node feel/critic/critic.mts /tmp/reader-cases-flow --out /tmp/reader-cases-revie
 
 ### Words against code
 
-The critic and its fresh reader see only the screens, so neither can tell that a line isn't so. This pass ([`critic/truth.mts`](critic/truth.mts)) has the code. It lists the lines that say something happened, is happening or will happen, then follows them to where they are made true: the server, the queue, the other person's phone. It reports only the lines a person can read when they aren't so, each with the case, the words read then, the place in the code and how to see it.[^truth-reports]
+The critic and its fresh reader see only the screens, so neither can tell that a line isn't so. This pass ([`critic/truth.mts`](critic/truth.mts)) has the code. It lists the lines that say something happened, is happening or will happen, then follows them to where they are made true: the server, the queue, the other person's phone. It reports only the lines a person can read when they aren't so, each with the case, the words read then, the place in the code and how to see it.[^truth-reports] Before a case reaches you, a second call that didn't find it tries to prove it wrong from the code; what falls is listed at the end with the reason.[^truth-second]
 
 ```sh
 node feel/critic/truth.mts path/to/app --screens screens --out /tmp/truth --app "Lantern" --purpose "organize errands"
@@ -336,6 +336,7 @@ node feel/critic/truth.mts path/to/app --screens screens --out /tmp/truth --app 
 - **Pictures help it list.** With `--screens`, the pictures go only to the listing step.[^truth-expect] `--expect` takes the same file of expected defects as the critic, and only the scoring step sees it.[^truth-expect]
 
 [^truth-reports]: test:scripts/feel-truth.test.mjs::words against code: only a line that can be untrue is reported, with its case and how to see it verify:testExists(scripts/feel-truth.test.mjs::words against code: only a line that can be untrue is reported, with its case and how to see it)
+[^truth-second]: test:scripts/feel-truth.test.mjs::words against code: a second look, told to prove each case wrong, sets aside the ones that fall, and one left unanswered stays with the run incomplete verify:testExists(scripts/feel-truth.test.mjs::words against code: a second look, told to prove each case wrong, sets aside the ones that fall, and one left unanswered stays with the run incomplete)
 [^truth-drops]: test:scripts/feel-truth.test.mjs::words against code: words that are not in the file, and a case with no real place in the code, are dropped and counted verify:testExists(scripts/feel-truth.test.mjs::words against code: words that are not in the file, and a case with no real place in the code, are dropped and counted)
 [^truth-incomplete]: test:scripts/feel-truth.test.mjs::words against code: a line the model never answered for is asked for again, then makes the run incomplete, never clean verify:testExists(scripts/feel-truth.test.mjs::words against code: a line the model never answered for is asked for again, then makes the run incomplete, never clean)
 [^truth-tools]: test:scripts/feel-truth.test.mjs::words against code: the model runs in the code folder and can only read and search it verify:testExists(scripts/feel-truth.test.mjs::words against code: the model runs in the code folder and can only read and search it)
