@@ -437,6 +437,7 @@ export function ResizableGroupFrame({
     <PanelContext.Provider value={panelState}>
       <GroupContext.Provider value={state}>
         <div
+          data-slot="resizable-panel-group"
           ref={frame}
           data-ouro="resizable"
           data-orientation={orientation}
@@ -608,6 +609,7 @@ export function ResizablePanel(props: ResizablePanelProps): JSX.Element {
   // The focus ring is a sibling drawn over the scroll box, so content that sticks to an edge inside it never covers it.
   return (
     <div
+      data-slot="resizable-panel"
       ref={panel}
       id={group.ids[index]}
       data-ouro="resizable-panel"
@@ -618,6 +620,7 @@ export function ResizablePanel(props: ResizablePanelProps): JSX.Element {
       className="relative box-border flex min-h-0 min-w-0 flex-col"
     >
       <div
+        data-slot="resizable-panel-content"
         ref={scrollRef}
         // A panel whose content overflows is a tab stop (useKeyboardScrollable), so it is a control.
         data-ouro-control="resizable"
@@ -627,6 +630,7 @@ export function ResizablePanel(props: ResizablePanelProps): JSX.Element {
         {children}
       </div>
       <span
+        data-slot="resizable-panel-focus-ring"
         aria-hidden="true"
         data-resizable-focus-ring=""
         className="pointer-events-none absolute inset-0 z-2 hidden rounded-[inherit] outline-ring -outline-offset-2 peer-focus-visible:block peer-focus-visible:outline-2 peer-focus-visible:outline-solid"
@@ -864,6 +868,7 @@ const ResizableHandleBody = memo(function ResizableHandleBody({ "aria-label": ar
 
   return (
     <div
+      data-slot="resizable-handle"
       role="separator"
       tabIndex={0}
       data-ouro-control="resizable"
@@ -891,6 +896,7 @@ const ResizableHandleBody = memo(function ResizableHandleBody({ "aria-label": ar
     >
       <TouchTarget />
       <span
+        data-slot="resizable-handle-grip"
         aria-hidden="true"
         data-ouro-resizable-grip=""
         className={cn(

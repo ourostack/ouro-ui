@@ -7,6 +7,7 @@
     "attachment",
     "attention-card",
     "auth-layout",
+    "avatar",
     "badge",
     "build-chip",
     "button",
@@ -20,6 +21,8 @@
     "collapsible",
     "color-field",
     "color-scheme-toggle",
+    "combobox",
+    "command",
     "composed-surface",
     "composer",
     "confirm-dialog",
@@ -29,9 +32,11 @@
     "css-panel",
     "description-list",
     "dialog",
+    "edit-sheet",
     "emoji",
     "emoji-picker",
     "empty",
+    "family-bar",
     "field",
     "fieldset",
     "freshness",
@@ -65,9 +70,12 @@
     "progress",
     "queue-dock",
     "radio-group",
+    "reaction-bar",
     "reorderable",
+    "resizable",
     "ring-card",
     "route-progress",
+    "row",
     "scroll-area",
     "section-header",
     "segmented-control",
@@ -112,15 +120,7 @@
     "update-surface"
   ],
   "unnamed": {
-    "avatar": 22,
-    "combobox": 32,
-    "command": 23,
-    "edit-sheet": 2,
-    "family-bar": 6,
     "message": 53,
-    "message-list": 18,
-    "reaction-bar": 5,
-    "resizable": 6,
-    "row": 1
+    "message-list": 18
   }
 }

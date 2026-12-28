@@ -491,6 +491,7 @@ function GroupSlice({ member, tint, quarter, singleMember }: { member: AvatarMem
   const [fill, ink] = memberTint ?? tint ?? hueOf(member.idForColor ?? member.name);
   return (
     <span
+      data-slot="avatar-slice"
       data-ouro-avatar-slice=""
       data-ouro-allow="near-miss"
       data-ouro-allow-why="The slices are one avatar cut apart by a hairline hole, so they sit closer than a gap by design."
@@ -508,7 +509,7 @@ function GroupSlice({ member, tint, quarter, singleMember }: { member: AvatarMem
         !loaded && !iconShown && "before:block before:whitespace-nowrap before:content-[attr(data-ouro-avatar-initials)] before:[text-box:trim-both_cap_alphabetic]",
       )}
     >
-      {loaded ? <img src={member.src} alt="" onError={onError} className="size-full object-cover" /> : iconShown ? icon : null}
+      {loaded ? <img data-slot="avatar-image" src={member.src} alt="" onError={onError} className="size-full object-cover" /> : iconShown ? icon : null}
     </span>
   );
 }
@@ -586,36 +587,36 @@ function presenceGlyph(presence: AvatarPresence, plain: boolean): JSX.Element {
   // filled rect rather than a stroke for the same reason, at every size, as it always was.
   const line = { fill: "none", strokeWidth: plain ? 2.5 : 1.75, strokeLinecap: "round", strokeLinejoin: "round" } as const;
   return (
-    <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false" className="block size-full">
+    <svg data-slot="avatar-presence-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false" className="block size-full">
       {presence === "available" && (
         <>
-          <path data-ouro-presence-shape="" d={dotFill} className={available} />
-          <path d="M4.75 8.25 7 10.5l4.25-4.5" {...line} className={availableInk} />
+          <path data-slot="avatar-presence-shape" data-ouro-presence-shape="" d={dotFill} className={available} />
+          <path data-slot="avatar-presence-mark" d="M4.75 8.25 7 10.5l4.25-4.5" {...line} className={availableInk} />
         </>
       )}
-      {presence === "busy" && <path data-ouro-presence-shape="" d={dotFill} className={busy} />}
+      {presence === "busy" && <path data-slot="avatar-presence-shape" data-ouro-presence-shape="" d={dotFill} className={busy} />}
       {presence === "do-not-disturb" && (
         <>
-          <path data-ouro-presence-shape="" d={dotFill} className={busy} />
-          <rect x="5" y="7" width="6" height="2" rx="1" className={busyInk} />
+          <path data-slot="avatar-presence-shape" data-ouro-presence-shape="" d={dotFill} className={busy} />
+          <rect data-slot="avatar-presence-mark" x="5" y="7" width="6" height="2" rx="1" className={busyInk} />
         </>
       )}
       {presence === "away" && (
         <>
-          <path data-ouro-presence-shape="" d={dotFill} className={away} />
-          <path d="M8 4.5v3.75l2.5 1.5" {...line} className={awayInk} />
+          <path data-slot="avatar-presence-shape" data-ouro-presence-shape="" d={dotFill} className={away} />
+          <path data-slot="avatar-presence-mark" d="M8 4.5v3.75l2.5 1.5" {...line} className={awayInk} />
         </>
       )}
       {presence === "offline" && (
         <>
-          <path data-ouro-presence-shape="" d={dotRing} {...line} strokeWidth={2} className={offline} />
-          <path d="m5.75 5.75 4.5 4.5m0-4.5-4.5 4.5" {...line} className={offline} />
+          <path data-slot="avatar-presence-shape" data-ouro-presence-shape="" d={dotRing} {...line} strokeWidth={2} className={offline} />
+          <path data-slot="avatar-presence-mark" d="m5.75 5.75 4.5 4.5m0-4.5-4.5 4.5" {...line} className={offline} />
         </>
       )}
       {presence === "out-of-office" && (
         <>
-          <path data-ouro-presence-shape="" d={dotRing} {...line} strokeWidth={2} className={outOfOffice} />
-          <path d="M11 8H5.25M7.5 5.5 5 8l2.5 2.5" {...line} className={outOfOffice} />
+          <path data-slot="avatar-presence-shape" data-ouro-presence-shape="" d={dotRing} {...line} strokeWidth={2} className={outOfOffice} />
+          <path data-slot="avatar-presence-mark" d="M11 8H5.25M7.5 5.5 5 8l2.5 2.5" {...line} className={outOfOffice} />
         </>
       )}
     </svg>
@@ -799,6 +800,7 @@ export function Avatar(props: AvatarProps): JSX.Element {
   const letters = image === "loaded" || group || shimmers || iconShown ? undefined : (initials ?? initialsOf(name));
   return (
     <span
+      data-slot="avatar"
       {...rest}
       style={drawn ? ({ "--ouro-bite-c": biteSizes[size][0], "--ouro-bite-r": biteSizes[size][1], ...style } as CSSProperties) : style}
       {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}
@@ -827,6 +829,7 @@ export function Avatar(props: AvatarProps): JSX.Element {
       )}
     >
       <span
+        data-slot="avatar-surface"
         data-ouro-avatar-surface=""
         data-ouro-bite={drawn ? "" : undefined}
         // The initials are drawn by the surface's own ::before, from this attribute, not written as text, so a
@@ -849,7 +852,7 @@ export function Avatar(props: AvatarProps): JSX.Element {
         )}
       >
         {image === "loaded" ? (
-          <img src={src} alt="" onError={onError} className="row-span-2 size-full object-cover" />
+          <img data-slot="avatar-image" src={src} alt="" onError={onError} className="row-span-2 size-full object-cover" />
         ) : group ? (
           slices.map((member, index) => (
             <GroupSlice
@@ -883,6 +886,7 @@ export function Avatar(props: AvatarProps): JSX.Element {
       )}
       {presence && (
         <span
+          data-slot="avatar-badge"
           data-ouro-avatar-presence=""
           className={cn("pointer-events-none absolute box-border flex", presenceBoxes[size], presenceBottoms[size], !drawn && "invisible")}
         >
@@ -949,6 +953,7 @@ export function AvatarGroup(props: AvatarGroupProps): JSX.Element {
   // (--ouro-avatar-ring, else the page's background) keeps them apart.
   return (
     <div
+      data-slot="avatar-group"
       {...rest}
       role="group"
       aria-label={label}
@@ -958,14 +963,15 @@ export function AvatarGroup(props: AvatarGroupProps): JSX.Element {
       <GroupSize value={size}>{shown}</GroupSize>
       {more > 0 && (
         <span
+          data-slot="avatar-group-count"
           data-ouro-avatar-more=""
           className={cn(
             "relative box-border inline-flex shrink-0 items-center justify-center rounded-[44%] bg-muted font-medium leading-none text-foreground",
             sizes[size],
           )}
         >
-          <span aria-hidden="true" data-ouro-avatar-count={`+${more}`} className="before:content-[attr(data-ouro-avatar-count)]" />
-          <span className="sr-only">{moreLabel(more)}</span>
+          <span data-slot="avatar-group-count-value" aria-hidden="true" data-ouro-avatar-count={`+${more}`} className="before:content-[attr(data-ouro-avatar-count)]" />
+          <span data-slot="avatar-group-count-label" className="sr-only">{moreLabel(more)}</span>
         </span>
       )}
     </div>
