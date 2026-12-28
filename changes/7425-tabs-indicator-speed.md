@@ -1,0 +1,1 @@
+- Fixed: The Tabs indicator keeps its speed when another tab is selected mid-slide ([test](registry/ouro/components/ouro/tabs/tabs.test.tsx "verify:testExists(registry/ouro/components/ouro/tabs/tabs.test.tsx::Tabs > keeps the indicator moving at its current speed when a pointer retargets mid-slide)")).

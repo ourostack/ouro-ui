@@ -57,7 +57,7 @@ function tabsShell({ transitionCss, onClickJs, initialIndex = 0 }) {
     </script>`;
 }
 
-async function runIndicatorFixture(name, scale, html, { from = "#tab-0", to = "#tab-2", reducedMotion = false, clickDelayMs = 0, preClickShift = false, click = "real", countFrames = false } = {}) {
+async function runIndicatorFixture(name, scale, html, { from = "#tab-0", to = "#tab-2", retargetWith, reducedMotion = false, clickDelayMs = 0, preClickShift = false, click = "real", countFrames = false } = {}) {
   const page = await browser.newPage({
     viewport: VIEWPORT,
     deviceScaleFactor: scale,
@@ -95,6 +95,7 @@ async function runIndicatorFixture(name, scale, html, { from = "#tab-0", to = "#
         id: `fixture#${name}`,
         fromItemSelector: from,
         toItemSelector: to,
+        ...(retargetWith ? { retargetWithSelector: retargetWith } : {}),
         indicatorSelector: "#indicator",
       });
     } catch (error) {
@@ -173,6 +174,22 @@ describe("Ouro Feel sliding indicator: missing-data controls", () => {
     frames: slideFrames(xs, running),
   });
 
+  test("keeps a measured retarget result when the slide is below the travel threshold", () => {
+    const result = judgeSlidingIndicator([
+      {
+        id: "short-retarget",
+        fromItemBox: { x: 0, y: 0, width: 40, height: 32 },
+        toItemBox: { x: 4, y: 0, width: 40, height: 32 },
+        baselineIndicatorBox: { x: 0, y: 0, width: 10, height: 2 },
+        frames: slideFrames([0, 4, 8], false),
+        retargetFrameIndex: 2,
+      },
+    ]);
+    assert.equal(result.measures.slidingIndicatorKeepsMoving, 0);
+    assert.equal(result.measuredTransitions, 0);
+    assert.match(result.unmeasured.slidingIndicatorJumps, /below minimum/);
+  });
+
   test("a late frame that repeats the last box does not hide motion that is still running", () => {
     const result = judgeSlidingIndicator([slideObs([10, 22, 36, 52, 52], true)]);
     assert.equal(result.findings[0]?.kind, "unsettled", JSON.stringify(result));
@@ -228,6 +245,20 @@ for (const scale of SCALES) {
       );
       assert.equal(result.measures.slidingIndicatorJumps, 0, JSON.stringify(result.findings));
       assert.equal(result.measuredTransitions, 1);
+    });
+
+    test(`retargeting an eased slide that drops its speed fails slidingIndicatorKeepsMoving at ${scale}x`, async () => {
+      const { result } = await runIndicatorFixture(
+        "bad-retarget-speed-drop",
+        scale,
+        tabsShell({
+          transitionCss: "transition: transform 220ms cubic-bezier(0.77,0,0.175,1), width 220ms cubic-bezier(0.77,0,0.175,1);",
+          onClickJs: "place(tab, true);",
+        }),
+        { to: "#tab-1", retargetWith: "#tab-2" },
+      );
+      assert.equal(result.measures.slidingIndicatorKeepsMoving, 1, JSON.stringify(result));
+      assert.equal(result.findings.find((finding) => finding.measure === "slidingIndicatorKeepsMoving")?.kind, "velocity-drop");
     });
 
     test(`reduced-motion immediate landing passes start, non-collapse, and settle without teleport fault at ${scale}x`, async () => {

@@ -212,6 +212,12 @@ test("the critic rubric guards sliding-indicator-jump with slidingIndicatorJumps
   assert.match(promptFor([frame("s1-f001")]), /sliding-indicator-jump/);
 });
 
+test("the critic rubric checks that sliding indicators keep their speed when retargeted", () => {
+  const entry = RUBRIC.classes.find((c) => c.id === "sliding-indicator-loses-speed");
+  assert.equal(entry?.detector, "slidingIndicatorKeepsMoving");
+  assert.match(promptFor([frame("s1-f001")]), /sliding-indicator-loses-speed/);
+});
+
 test('the critic judges cold-launch and loading frames from the first one, and words on a loading skeleton are a class its detector guards', () => {
   const prompt = promptFor([frame('s1-f001')], { craft: '' });
   assert.match(prompt, /Judge cold-launch, boot and loading frames, from the first one, by the same bar as a settled screen/);

@@ -11,6 +11,8 @@ import { devThrow } from "@/registry/ouro/lib/ouro/dev";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { oneText } from "@/registry/ouro/lib/ouro/one-text";
 import { watchRowFade } from "@/registry/ouro/lib/ouro/row-fade";
+import { spring, type SpringHandle } from "@/registry/ouro/lib/ouro/spring";
+import { useReducedMotion } from "@/registry/ouro/lib/ouro/use-reduced-motion";
 import {
   indicatorClass,
   linkListClass,
@@ -317,7 +319,93 @@ export function TabsTab(allProps: TabsTabProps): JSX.Element {
 /** Part: the line that slides to the selected tab. Put it last inside `TabsList`. */
 export const TabsIndicator = memo(function TabsIndicator(props: Omit<BaseTabs.Indicator.Props, "className">): JSX.Element {
   useTabsPart("TabsIndicator", "<TabsIndicator />");
-  return <BaseTabs.Indicator data-slot="tabs-indicator" {...props} data-ouro-tabs-indicator="" className={indicatorClass} />;
+  const reduced = useReducedMotion();
+  const own = useRef<HTMLSpanElement>(null);
+  const { ref: appRef, ...indicatorProps } = props;
+  const ref = useMergedRef(appRef, own);
+  useLayoutEffect(() => {
+    const indicator = own.current;
+    if (!indicator) return;
+    type Target = { position: number; size: number; vertical: boolean };
+    let last: Target | undefined;
+    let positionSpring: SpringHandle | undefined;
+    let sizeSpring: SpringHandle | undefined;
+    const stop = () => {
+      positionSpring?.stop();
+      sizeSpring?.stop();
+      positionSpring = undefined;
+      sizeSpring = undefined;
+      indicator.removeAttribute("data-ouro-settling");
+    };
+    const rest = () => {
+      if (!positionSpring?.running && !sizeSpring?.running) indicator.removeAttribute("data-ouro-settling");
+    };
+    const write = (position: number, size: number, vertical: boolean) => {
+      indicator.style.translate = vertical ? `0 ${position}px` : `${position}px 0`;
+      indicator.style.scale = vertical ? `1 ${size}` : `${size} 1`;
+    };
+    const update = () => {
+      const style = getComputedStyle(indicator);
+      const vertical = indicator.dataset.orientation === "vertical";
+      const position = Number.parseFloat(style.getPropertyValue(vertical ? "--active-tab-top" : "--active-tab-left"));
+      const size = Number.parseFloat(style.getPropertyValue(vertical ? "--active-tab-height" : "--active-tab-width"));
+      if (!Number.isFinite(position) || !Number.isFinite(size)) return;
+      const next = { position, size, vertical };
+      if (!last) {
+        last = next;
+        write(position, size, vertical);
+        return;
+      }
+      if (last.position === position && last.size === size && last.vertical === vertical) return;
+      const previous = last;
+      last = next;
+      if (
+        reduced ||
+        indicator.closest('[data-ouro="tabs"]')?.hasAttribute("data-ouro-keyboard") ||
+        previous.vertical !== vertical
+      ) {
+        stop();
+        write(position, size, vertical);
+        return;
+      }
+      if (positionSpring) {
+        positionSpring.retarget(position);
+      } else {
+        indicator.setAttribute("data-ouro-settling", "");
+        positionSpring = spring({
+          from: previous.position,
+          to: position,
+          reduced,
+          onRest: rest,
+          onUpdate: (value) => {
+            indicator.style.translate = vertical ? `0 ${value}px` : `${value}px 0`;
+          },
+        });
+      }
+      if (sizeSpring) {
+        sizeSpring.retarget(size);
+      } else {
+        indicator.setAttribute("data-ouro-settling", "");
+        sizeSpring = spring({
+          from: previous.size,
+          to: size,
+          reduced,
+          onRest: rest,
+          onUpdate: (value) => {
+            indicator.style.scale = vertical ? `1 ${value}` : `${value} 1`;
+          },
+        });
+      }
+    };
+    const observer = new MutationObserver(update);
+    observer.observe(indicator, { attributes: true, attributeFilter: ["style"] });
+    update();
+    return () => {
+      observer.disconnect();
+      stop();
+    };
+  }, [reduced]);
+  return <BaseTabs.Indicator data-slot="tabs-indicator" {...indicatorProps} ref={ref} data-ouro-tabs-indicator="" className={indicatorClass} />;
 });
 
 /** Props for {@link TabsPanel}. */

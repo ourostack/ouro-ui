@@ -6,8 +6,8 @@ export interface Box {
   height: number;
 }
 
-export type SlidingIndicatorMeasure = "slidingIndicatorJumps";
-export type SlidingIndicatorPhase = "start" | "collapse" | "settle";
+export type SlidingIndicatorMeasure = "slidingIndicatorJumps" | "slidingIndicatorKeepsMoving";
+export type SlidingIndicatorPhase = "start" | "collapse" | "settle" | "retarget";
 
 /** One sampled animation frame of the sliding indicator. */
 export interface IndicatorFrameSample {
@@ -43,6 +43,8 @@ export interface SlidingIndicatorObservation {
   reducedMotion?: boolean | undefined;
   /** Optional explicit expected final indicator box; inferred from baseline insets on `fromItemBox` -> `toItemBox` when omitted. */
   expectedEndBox?: Box | undefined;
+  /** Index of the first sampled frame after the probe retargeted an in-flight slide. */
+  retargetFrameIndex?: number | undefined;
 }
 
 /** Tuning thresholds for {@link judgeSlidingIndicator}. */
@@ -61,6 +63,8 @@ export interface SlidingIndicatorOptions {
   maxSettleErrorPx?: number | undefined;
   /** Maximum tolerated overshoot past the target along the slide axis as a share of travel. Defaults to `0.25`. */
   maxOvershootShare?: number | undefined;
+  /** Minimum share of the indicator's incoming speed that continues on the first frame after a retarget. Defaults to `0.5`. */
+  minRetargetVelocityShare?: number | undefined;
 }
 
 /** One detected start, collapse, or settle defect on a sliding indicator. */
@@ -77,7 +81,8 @@ export interface SlidingIndicatorFinding {
     | "visibility-drop"
     | "misaligned"
     | "unsettled"
-    | "overshoot";
+    | "overshoot"
+    | "velocity-drop";
   measurements: Record<string, number>;
 }
 
@@ -107,6 +112,7 @@ const DEFAULTS: ResolvedOptions = {
   minOpacity: 0.1,
   maxSettleErrorPx: 2.0,
   maxOvershootShare: 0.25,
+  minRetargetVelocityShare: 0.5,
 };
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
@@ -154,11 +160,14 @@ export function judgeSlidingIndicator(
     minOpacity: userOptions.minOpacity ?? DEFAULTS.minOpacity,
     maxSettleErrorPx: userOptions.maxSettleErrorPx ?? DEFAULTS.maxSettleErrorPx,
     maxOvershootShare: userOptions.maxOvershootShare ?? DEFAULTS.maxOvershootShare,
+    minRetargetVelocityShare: userOptions.minRetargetVelocityShare ?? DEFAULTS.minRetargetVelocityShare,
   };
 
   const findings: SlidingIndicatorFinding[] = [];
   const skipped: SlidingIndicatorSkipped[] = [];
   let measuredTransitions = 0;
+  let measuredRetargets = 0;
+  let unmeasuredRetarget: string | undefined;
 
   if (!observations || observations.length === 0) {
     const reason = "no sliding-indicator observations provided";
@@ -187,6 +196,43 @@ export function judgeSlidingIndicator(
     if (obs.frames.length < 2) {
       skipped.push({ target: obs.id, reason: "insufficient transition frames sampled (< 2)" });
       continue;
+    }
+
+    if (obs.retargetFrameIndex !== undefined) {
+      const index = obs.retargetFrameIndex;
+      const before = obs.frames[index - 1];
+      const prior = obs.frames[index - 2];
+      const after = obs.frames[index];
+      if (!prior?.box || !before?.box || !after?.box || prior.atMs >= before.atMs || before.atMs >= after.atMs) {
+        unmeasuredRetarget ??= "retarget needs two frames before and one after it";
+      } else {
+        const horizontal = Math.abs(centerOf(obs.toItemBox).x - centerOf(obs.fromItemBox).x) >=
+          Math.abs(centerOf(obs.toItemBox).y - centerOf(obs.fromItemBox).y);
+        const axis = horizontal ? "x" : "y";
+        const previousSpeed = (before.box[axis] - prior.box[axis]) / (before.atMs - prior.atMs);
+        const continuedSpeed = (after.box[axis] - before.box[axis]) / (after.atMs - before.atMs);
+        if (Math.abs(previousSpeed) < 0.05) {
+          unmeasuredRetarget ??= "indicator had no measurable speed immediately before the retarget";
+        } else {
+          measuredRetargets++;
+          const preservedShare = continuedSpeed / previousSpeed;
+          if (preservedShare < options.minRetargetVelocityShare) {
+            findings.push({
+              measure: "slidingIndicatorKeepsMoving",
+              target: obs.id,
+              phase: "retarget",
+              kind: "velocity-drop",
+              measurements: {
+                previousSpeedPxMs: round2(previousSpeed),
+                continuedSpeedPxMs: round2(continuedSpeed),
+                preservedShare: round2(preservedShare),
+                minPreservedShare: options.minRetargetVelocityShare,
+                frame: index,
+              },
+            });
+          }
+        }
+      }
     }
 
     const startBox = obs.baselineIndicatorBox;
@@ -419,8 +465,15 @@ export function judgeSlidingIndicator(
   if (measuredTransitions === 0) {
     const reason = skipped[0]?.reason ?? "no valid sliding-indicator transitions measured";
     return {
-      measures: {},
-      unmeasured: { slidingIndicatorJumps: reason },
+      measures: measuredRetargets > 0
+        ? {
+            slidingIndicatorKeepsMoving: findings.filter((finding) => finding.measure === "slidingIndicatorKeepsMoving").length,
+          }
+        : {},
+      unmeasured: {
+        slidingIndicatorJumps: reason,
+        ...(unmeasuredRetarget ? { slidingIndicatorKeepsMoving: unmeasuredRetarget } : {}),
+      },
       findings,
       measuredTransitions,
       skipped,
@@ -429,9 +482,12 @@ export function judgeSlidingIndicator(
 
   return {
     measures: {
-      slidingIndicatorJumps: findings.length,
+      slidingIndicatorJumps: findings.filter((finding) => finding.measure === "slidingIndicatorJumps").length,
+      ...(measuredRetargets > 0 ? {
+        slidingIndicatorKeepsMoving: findings.filter((finding) => finding.measure === "slidingIndicatorKeepsMoving").length,
+      } : {}),
     },
-    unmeasured: {},
+    unmeasured: unmeasuredRetarget ? { slidingIndicatorKeepsMoving: unmeasuredRetarget } : {},
     findings,
     measuredTransitions,
     skipped,
@@ -453,19 +509,23 @@ export interface SlidingIndicatorProbeSpec {
   toItemSelector: string;
   /** Selector for the sliding indicator / thumb / underline element. */
   indicatorSelector: string;
+  /** Optional second tab to select once the first slide is visibly underway. */
+  retargetWithSelector?: string | undefined;
   /** Maximum milliseconds to sample frames until settled. Defaults to `700`. */
   maxSampleMs?: number | undefined;
 }
 
 /**
  * Captures baseline geometry, clicks `toItemSelector`, and samples every animation frame of the sliding indicator
- * until settled (or `maxSampleMs`), returning an observation ready for {@link judgeSlidingIndicator}.
+ * until settled (or `maxSampleMs`), returning an observation ready for {@link judgeSlidingIndicator}. When
+ * `retargetWithSelector` is set, it selects that tab once the first slide has visibly started.
  */
 export async function probeSlidingIndicatorOnPage(
   page: SlidingIndicatorPage,
   spec: SlidingIndicatorProbeSpec,
 ): Promise<SlidingIndicatorObservation> {
   const maxSampleMs = spec.maxSampleMs ?? 700;
+  const retargetSel = spec.retargetWithSelector ?? null;
   const recorderKey = `__ouroSlidingRecorder${Math.random().toString(36).slice(2)}`;
 
   const baseline = await page.evaluate(
@@ -487,7 +547,11 @@ export async function probeSlidingIndicatorOnPage(
         reducedMotion,
       };
     },
-    { fromSel: spec.fromItemSelector, toSel: spec.toItemSelector, indSel: spec.indicatorSelector },
+    {
+      fromSel: spec.fromItemSelector,
+      toSel: spec.retargetWithSelector ?? spec.toItemSelector,
+      indSel: spec.indicatorSelector,
+    },
   );
 
   if (!baseline.fromItemBox || !baseline.toItemBox || !baseline.baselineIndicatorBox) {
@@ -503,8 +567,8 @@ export async function probeSlidingIndicatorOnPage(
 
   // Start the rAF recorder BEFORE clicking so frame 1 after the click is never missed on fast transitions.
   const samplingPromise = page.evaluate(
-    ({ indSel, toSel, maxMs, key }) =>
-      new Promise<IndicatorFrameSample[]>((resolve) => {
+    ({ indSel, toSel, retargetSel, fromBox, toBox, maxMs, key }) =>
+      new Promise<{ frames: IndicatorFrameSample[]; retargetFrameIndex?: number }>((resolve) => {
         const frames: IndicatorFrameSample[] = [];
         const start = globalThis.performance.now();
         let frame = 0;
@@ -517,15 +581,24 @@ export async function probeSlidingIndicatorOnPage(
         let prevBox: Box | null = null;
         // The window is counted from the input, not from when recording began: a slow click must not eat it.
         let inputAt: number | null = null;
+        let retargetAt: number | null = null;
+        let retargetFrameIndex: number | undefined;
+        let signalRetarget!: () => void;
+        const retargetReady = new Promise<void>((done) => {
+          signalRetarget = done;
+        });
         // Only the target's own input starts the window, and motion seen before it is not the slide's.
         const onInput = (event: Event) => {
-          if (inputAt !== null) return;
           const target = event.target;
-          if (!(target instanceof globalThis.Element) || !target.closest(toSel)) return;
-          inputAt = globalThis.performance.now() - start;
-          movedOnce = false;
-          stillCount = 0;
-          prevBox = null;
+          if (!(target instanceof globalThis.Element)) return;
+          if (inputAt === null && target.closest(toSel)) {
+            inputAt = globalThis.performance.now() - start;
+            movedOnce = false;
+            stillCount = 0;
+            prevBox = null;
+          } else if (retargetSel && inputAt !== null && retargetAt === null && target.closest(retargetSel)) {
+            retargetAt = globalThis.performance.now() - start;
+          }
         };
         globalThis.document.addEventListener("pointerdown", onInput, true);
         globalThis.document.addEventListener("click", onInput, true);
@@ -535,10 +608,14 @@ export async function probeSlidingIndicatorOnPage(
           globalThis.document.removeEventListener("pointerdown", onInput, true);
           globalThis.document.removeEventListener("click", onInput, true);
           delete (globalThis as Record<string, unknown>)[key];
-          resolve(frames);
+          resolve({
+            frames,
+            ...(retargetSel ? { retargetFrameIndex: retargetFrameIndex ?? -1 } : {}),
+          });
         };
         (globalThis as Record<string, unknown>)[key] = {
           sawInput: () => inputAt !== null,
+          waitForRetarget: () => retargetReady,
           abort: () => {
             frames.length = 0;
             finish();
@@ -568,12 +645,24 @@ export async function probeSlidingIndicatorOnPage(
             box = { x: r.x, y: r.y, width: r.width, height: r.height };
           }
           const frameSample: IndicatorFrameSample = { frame: frame++, atMs: now, box, opacity, visible };
+          if (retargetAt !== null && retargetFrameIndex === undefined) retargetFrameIndex = frames.length;
           if (inputAt === null && frames.length > 1) frames.pop();
           frames.push(frameSample);
           if (inputAt === null) {
             prevBox = box;
             globalThis.requestAnimationFrame(step);
             return;
+          }
+          if (retargetSel && retargetAt === null && box && fromBox && toBox) {
+            const startCenterX = fromBox.x + fromBox.width / 2;
+            const startCenterY = fromBox.y + fromBox.height / 2;
+            const targetCenterX = toBox.x + toBox.width / 2;
+            const targetCenterY = toBox.y + toBox.height / 2;
+            const horizontal = Math.abs(targetCenterX - startCenterX) >= Math.abs(targetCenterY - startCenterY);
+            const travel = horizontal ? targetCenterX - startCenterX : targetCenterY - startCenterY;
+            const position = horizontal ? box.x + box.width / 2 - startCenterX : box.y + box.height / 2 - startCenterY;
+            if (Math.sign(travel) * position >= Math.min(12, Math.abs(travel) * 0.25)) signalRetarget();
+            if (now - inputAt >= maxMs) signalRetarget();
           }
           if (prevBox && box) {
             const delta = Math.max(
@@ -646,7 +735,15 @@ export async function probeSlidingIndicatorOnPage(
         };
         globalThis.requestAnimationFrame(step);
       }),
-    { indSel: spec.indicatorSelector, toSel: spec.toItemSelector, maxMs: maxSampleMs, key: recorderKey },
+    {
+      indSel: spec.indicatorSelector,
+      toSel: spec.toItemSelector,
+      retargetSel,
+      fromBox: baseline.baselineIndicatorBox,
+      toBox: baseline.toItemBox,
+      maxMs: maxSampleMs,
+      key: recorderKey,
+    },
   );
 
   samplingPromise.catch(() => undefined);
@@ -656,6 +753,13 @@ export async function probeSlidingIndicatorOnPage(
       .catch(() => undefined);
   try {
     await page.click(spec.toItemSelector);
+    if (retargetSel) {
+      await page.evaluate((key) =>
+        (globalThis as unknown as Record<string, { waitForRetarget(): Promise<void> } | undefined>)[key]?.waitForRetarget(),
+        recorderKey,
+      );
+      await page.click(retargetSel);
+    }
   } catch (error) {
     await stopRecorder();
     throw error;
@@ -664,14 +768,17 @@ export async function probeSlidingIndicatorOnPage(
     .evaluate((key) => (globalThis as unknown as Record<string, { sawInput(): boolean } | undefined>)[key]?.sawInput() ?? true, recorderKey)
     .catch(() => false);
   if (!sawInput) await stopRecorder();
-  const frames = sawInput ? await samplingPromise : await samplingPromise.then(() => []);
+  const result: { frames: IndicatorFrameSample[]; retargetFrameIndex?: number } = sawInput
+    ? await samplingPromise
+    : await samplingPromise.then(() => ({ frames: [] }));
 
   return {
     id: spec.id,
     fromItemBox: baseline.fromItemBox,
     toItemBox: baseline.toItemBox,
     baselineIndicatorBox: baseline.baselineIndicatorBox,
-    frames,
+    frames: result.frames,
     reducedMotion: baseline.reducedMotion,
+    ...(result.retargetFrameIndex === undefined ? {} : { retargetFrameIndex: result.retargetFrameIndex }),
   };
 }
