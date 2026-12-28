@@ -94,6 +94,8 @@ describe("Ouro check's repository rules", () => {
 
     // A Mac app runs look() too. No Feel walk and a unit test of a shape are left alone.
     assert.equal(feel({ "project.yml": "platform: macOS", "UITests/FeelTests.swift": single })[0]!.element, "app (project.yml)");
+    // With no project tracked, the finding names the test.
+    assert.equal(feel({ "UITests/FeelTests.swift": single })[0]!.element, "app (UITests/FeelTests.swift)");
     assert.deepEqual(feel({ ...app, "AppUITests/HomeUITests.swift": "import XCTest" }), []);
     assert.deepEqual(feel({ ...app, "AppTests/WheelTests.swift": "import OuroFeelCore" }), []);
   });
