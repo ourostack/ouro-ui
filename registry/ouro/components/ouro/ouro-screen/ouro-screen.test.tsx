@@ -1,4 +1,4 @@
-import { Suspense, startTransition, useState, type ReactNode } from "react";
+import { Suspense, startTransition, useLayoutEffect, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -30,6 +30,154 @@ afterEach(async () => {
 });
 
 describe("OuroScreen", () => {
+  it("renders success and warning statuses with their theme colours", async () => {
+    const tree = node("root", "Stack", {}, ["success", "warning"].flatMap((tone) => [
+      node(`${tone}-badge`, "Badge", { text: tone, tone }),
+      node(`${tone}-alert`, "Alert", { title: tone, tone }),
+    ]));
+    const { host } = await mount(<OuroScreen {...props(tree)} />);
+    const reference = document.createElement("span");
+    host.append(reference);
+    for (const [index, tone] of ["success", "warning"].entries()) {
+      reference.style.backgroundColor = `var(--${tone})`;
+      expect(getComputedStyle(host.querySelectorAll<HTMLElement>('[data-slot="badge"]')[index]!).backgroundColor)
+        .toBe(getComputedStyle(reference).backgroundColor);
+      expect(host.querySelectorAll('[data-slot="alert"]')[index]!.getAttribute("data-tone")).toBe(tone);
+    }
+  });
+
+  it("gives an appearance class the screen's own actionable development message", async () => {
+    const report = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const { root } = await mount(<OuroScreen {...props(button())} className="bg-primary" />);
+      expect(report).toHaveBeenCalledWith('[ouro-ui] OuroScreen: "bg-primary" sets appearance, and className is for layout only. Fix: <OuroScreen className="max-w-md" />.');
+      await act(async () => root.render(<OuroScreen {...props(button())} className="bg-primary" />));
+      expect(report).toHaveBeenCalledOnce();
+    } finally {
+      report.mockRestore();
+    }
+  });
+
+  it.each(["inherited", "undefined"] as const)("rejects an %s app renderer instead of invoking it", async (kind) => {
+    const appCatalog = screenCatalog({ "App.Wheel": { description: "A wheel.", props: {} } });
+    const renderer = vi.fn(() => <span>Untrusted renderer</span>);
+    const components = (kind === "inherited" ? Object.create({ "App.Wheel": renderer }) : { "App.Wheel": undefined }) as NonNullable<OuroScreenProps["components"]>;
+    const report = vi.fn();
+    const { host } = await mount(<OuroScreen {...props(node("wheel", "App.Wheel"))} catalog={appCatalog} components={components} onProblems={report} />);
+    expect(renderer).not.toHaveBeenCalled();
+    expect(host.textContent).toBe("");
+    expect(report).toHaveBeenCalledWith([{ path: "/component", message: "App.Wheel needs a component in OuroScreen's components map." }]);
+  });
+
+  it("reports a catalog component without a web renderer before drawing any of its tree", async () => {
+    const extended = { ...catalog, components: { ...catalog.components, Custom: { description: "A custom display.", props: {} } } };
+    const tree = node("root", "Stack", {}, [node("custom", "Custom")]);
+    const report = vi.fn();
+    const { host } = await mount(<OuroScreen {...props(tree)} catalog={extended} onProblems={report} />);
+    expect(host.textContent).toBe("");
+    expect(report).toHaveBeenCalledWith([{ path: "/children/0/component", message: "Custom has no OuroScreen renderer." }]);
+  });
+
+  it("updates an app renderer when only the components map changes", async () => {
+    const appCatalog = screenCatalog({ "App.Wheel": { description: "A wheel.", props: {} } });
+    const tree = node("wheel", "App.Wheel");
+    const { host, root } = await mount(<OuroScreen {...props(tree)} catalog={appCatalog} components={{ "App.Wheel": () => <span>Old wheel</span> }} />);
+    await act(async () => root.render(<OuroScreen {...props(tree)} catalog={appCatalog} components={{ "App.Wheel": () => <span>New wheel</span> }} />));
+    expect(host.textContent).toBe("New wheel");
+  });
+
+  it("does not restore a removed outside control into a screen with the same node id", async () => {
+    const tree = (move: boolean) => node("root", "Stack", {}, [
+      node("left", "Stack", {}, move ? [] : [button()]),
+      node("right", "Stack", {}, move ? [button()] : []),
+    ]);
+    const { host, root } = await mount(<><button data-test-harness data-ouro-screen-node="delete">Outside</button><OuroScreen {...props(tree(false))} /></>);
+    host.querySelector("button")!.focus();
+    await act(async () => root.render(<>{null}<OuroScreen {...props(tree(true))} /></>));
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("does not steal focus assigned during a commit that moves the screen control", async () => {
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    function FocusOutside() {
+      useLayoutEffect(() => outside.focus(), []);
+      return null;
+    }
+    const tree = (move: boolean) => node("root", "Stack", {}, [
+      node("left", "Stack", {}, move ? [] : [button()]),
+      node("right", "Stack", {}, move ? [button()] : []),
+    ]);
+    try {
+      const { host, root } = await mount(<>{null}<OuroScreen {...props(tree(false))} /></>);
+      host.querySelector("button")!.focus();
+      await act(async () => root.render(<><FocusOutside /><OuroScreen {...props(tree(true))} /></>));
+      expect(document.activeElement).toBe(outside);
+    } finally {
+      outside.remove();
+    }
+  });
+
+  it("drops already queued presses and an invalid pending answer across catalog invalidation", async () => {
+    const tree = button();
+    let finish!: (tree: ComposedNode) => void;
+    const events = vi.fn<OuroScreenProps["onEvent"]>()
+      .mockImplementationOnce(() => new Promise<ComposedNode>((resolve) => { finish = resolve; }))
+      .mockReturnValue(tree);
+    const report = vi.fn();
+    const { host, root } = await mount(<OuroScreen {...props(tree, events)} onProblems={report} />);
+    await act(async () => { host.querySelector("button")!.click(); host.querySelector("button")!.click(); });
+    await expect.poll(() => events.mock.calls.length).toBe(1);
+    const restricted = { ...catalog, components: {} };
+    await act(async () => root.render(<OuroScreen {...props(tree, events)} catalog={restricted} onProblems={report} />));
+    await act(async () => root.render(<OuroScreen {...props(tree, events)} onProblems={report} />));
+    await act(async () => finish(button({ unexpected: true })));
+    expect(report).toHaveBeenCalledOnce();
+    expect(events).toHaveBeenCalledOnce();
+    await act(async () => host.querySelector("button")!.click());
+    await expect.poll(() => events.mock.calls.length).toBe(2);
+    expect(report).toHaveBeenCalledOnce();
+  });
+
+  it("keeps waiting through a callback-only commit until the answered tree is published", async () => {
+    const tree = button();
+    const busy = button({ busy: true });
+    const done = button();
+    let finish!: (tree: ComposedNode) => void;
+    const events = vi.fn<OuroScreenProps["onEvent"]>()
+      .mockImplementationOnce(() => new Promise<ComposedNode>((resolve) => { finish = resolve; }))
+      .mockReturnValue(done);
+    const report = vi.fn();
+    const { host, root } = await mount(<OuroScreen {...props(tree, events)} onProblems={report} />);
+    await act(async () => { host.querySelector("button")!.click(); host.querySelector("button")!.click(); });
+    await expect.poll(() => events.mock.calls.length).toBe(1);
+    await act(async () => root.render(<OuroScreen {...props(busy, events)} onProblems={report} />));
+    await act(async () => finish(done));
+    await act(async () => root.render(<OuroScreen {...props(busy, (event) => events(event))} onProblems={report} />));
+    expect(events).toHaveBeenCalledOnce();
+    expect(report).not.toHaveBeenCalled();
+    await act(async () => root.render(<OuroScreen {...props(done, events)} onProblems={report} />));
+    await expect.poll(() => events.mock.calls.length).toBe(2);
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it("discards a publication waiter on unmount without reporting a late problem", async () => {
+    const tree = button();
+    let finish!: (tree: ComposedNode) => void;
+    const events = vi.fn<OuroScreenProps["onEvent"]>(() => new Promise<ComposedNode>((resolve) => { finish = resolve; }));
+    const report = vi.fn();
+    const error = vi.fn();
+    const { host, root } = await mount(<OuroScreen {...props(tree, events)} onProblems={report} onError={error} />);
+    await act(async () => host.querySelector("button")!.click());
+    await expect.poll(() => events.mock.calls.length).toBe(1);
+    await act(async () => root.render(<OuroScreen {...props(button({ busy: true }), events)} onProblems={report} onError={error} />));
+    await act(async () => finish(button()));
+    await act(async () => root.unmount());
+    roots.splice(roots.indexOf(root), 1);
+    expect(report).not.toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
+  });
+
   it("draws the complete display catalog and applies defaults", async () => {
     const tree = node("root", "Card", {}, [
       node("heading", "Heading", { text: "Dinner" }),
