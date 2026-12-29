@@ -130,14 +130,19 @@ type Control = HTMLElement | SVGElement;
 /**
  * The control a name stands for. A name with a `~2` was given while another control held its place; once no control has
  * that name, the control in that place answers to it. A popup's name holds its owner's, whose own `~2` is left off the same
- * way, but only while no control in the page has that owner's name: else a popup of the control that held the place would
- * answer for it.
+ * way, but only on a render that never gave that name, and whose control under the plain name was not there from the start:
+ * else, with that owner gone or not drawn yet, a popup of the control that held the place would answer for it.
  */
 function find(target: string): Control | undefined {
   const all = controls();
   const exact = all.find((control) => describe(control) === target);
   if (exact) return exact;
-  const base = target.replace(/~\d+(?=⇢|$)/g, (copy, at: number) => at + copy.length < target.length && holdersOf.get(target.slice(0, at + copy.length))?.deref()?.isConnected ? copy : "");
+  const copies = /~\d+(?=⇢|$)/g;
+  const base = target.replace(copies, (copy, at: number) => {
+    const owner = target.slice(0, at + copy.length);
+    if (owner === target) return "";
+    return holdersOf.has(owner) || atFirst.get(owner.replace(copies, ""))?.element.deref()?.isConnected ? copy : "";
+  });
   return base === target ? undefined : all.find((control) => place(control) === base);
 }
 

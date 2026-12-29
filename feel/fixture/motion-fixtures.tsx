@@ -2583,19 +2583,24 @@ function InPlaceConfirm({ clear = false }: { clear?: boolean }) {
   );
 }
 
-/** Clear's press takes Clear away and draws Filter after Sort, in the place Sort was named by. Each opens a list of its own. */
-function InPlaceTwoOwners() {
+/**
+ * Clear's press takes Clear away and draws Filter after Sort, in the place Sort was named by. Each opens a list of its
+ * own. With `then`, a choice in Filter's list opens Sort's in its place, and Filter stays or goes. Sort's choices do nothing.
+ */
+function InPlaceTwoOwners({ then }: { then?: "stays" | "goes" }) {
   const [cleared, setCleared] = useState(false);
+  const [gone, setGone] = useState(false);
   const [open, setOpen] = useState<string>();
+  const choose = () => { if (!then || open !== "Filter") return; setOpen("Sort"); setGone(then === "goes"); };
   const trigger = (label: string) => <button key={label} type="button" aria-controls={`in-place-${label}`} aria-expanded={open === label} style={{ height: 40 }} onClick={() => setOpen(label)}>{label}</button>;
   return (
     <div style={{ position: "fixed", left: 48, top: 48, width: 300 }}>
       {!cleared && <button key="clear" type="button" style={{ height: 40 }} onClick={() => setCleared(true)}>Clear</button>}
       {trigger("Sort")}
-      {cleared && trigger("Filter")}
+      {cleared && !gone && trigger("Filter")}
       {open && (
         <div key="list" id={`in-place-${open}`}>
-          {["first", "second"].map((choice) => <button key={`${open}-${choice}`} type="button" style={{ height: 40 }}>{open} {choice}</button>)}
+          {["first", "second"].map((choice) => <button key={`${open}-${choice}`} type="button" style={{ height: 40 }} onClick={choose}>{open} {choice}</button>)}
         </div>
       )}
     </div>
@@ -3260,7 +3265,9 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/InPlaceMarkedOff": () => <InPlaceHeldOff by="data-disabled" />,
   "feel-reach-fixture/InPlaceConfirm": () => <InPlaceConfirm />,
   "feel-reach-fixture/InPlaceConfirmAfter": () => <InPlaceConfirm clear />,
-  "feel-reach-fixture/InPlaceTwoOwners": InPlaceTwoOwners,
+  "feel-reach-fixture/InPlaceTwoOwners": () => <InPlaceTwoOwners />,
+  "feel-reach-fixture/InPlaceOwnerStays": () => <InPlaceTwoOwners then="stays" />,
+  "feel-reach-fixture/InPlaceOwnerGoes": () => <InPlaceTwoOwners then="goes" />,
   "feel-reach-fixture/InPlaceSwapped": () => <InPlaceSwapped />,
   "feel-reach-fixture/InPlaceRelabelled": () => <InPlaceSwapped relabel />,
   "feel-reach-fixture/InPlaceForGood": () => <InPlaceSwapped forGood />,

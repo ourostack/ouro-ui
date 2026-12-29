@@ -284,3 +284,18 @@ test("the motion sweep tells the popups of two triggers apart when one took the 
     for (const [, counts] of choices) assert.ok(counts.click === 3 && counts.Tab && counts.Enter && counts.Space, `${motion}: ${JSON.stringify(row.controls)}`);
   }
 });
+
+for (const [story, trigger] of [["InPlaceOwnerStays", "a trigger still there"], ["InPlaceOwnerGoes", "a trigger now gone"]]) {
+  test(`the motion sweep never takes a choice in another trigger's popup for one in the popup of ${trigger} (#7577)`, { timeout: 300_000 }, async () => {
+    const { run, attempt } = await sweep([story]);
+    for (const motion of ["normal", "reduced"]) {
+      const row = attempt(story, "exercise", motion);
+      assert.deepEqual(row.incomplete, [], run.output);
+      // A choice of Filter's shuts its list, so it is pressed once; one of Sort's stays, so it is pressed three times.
+      const clicks = (name) => Object.entries(row.controls).filter(([key]) => name.test(key)).map(([, counts]) => counts.click);
+      assert.deepEqual(clicks(/button:1~2⇢div>button:[01]$/), [1, 1], `${motion}: ${JSON.stringify(row.controls)}`);
+      assert.deepEqual(clicks(/button:1⇢div>button:[01]$/), [3, 3], `${motion}: ${JSON.stringify(row.controls)}`);
+      for (const [name, counts] of Object.entries(row.controls)) if (name.includes("⇢")) assert.ok(counts.Tab && counts.Enter && counts.Space, `${motion}: ${JSON.stringify(row.controls)}`);
+    }
+  });
+}
