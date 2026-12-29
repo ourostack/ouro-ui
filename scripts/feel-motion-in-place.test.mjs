@@ -155,17 +155,19 @@ test("the motion sweep knows a control by the words its own press gave it as its
   assert.equal(row.actions.reset, undefined, JSON.stringify(row.actions));
 });
 
-test("the motion sweep knows a line without words on a fresh page while it is still drawing itself in (#7577)", { timeout: 300_000 }, async () => {
-  const { run, attempt } = await sweep(["InPlaceDrawnIn"]);
-  for (const motion of ["normal", "reduced"]) {
-    const row = attempt("InPlaceDrawnIn", "exercise", motion);
-    assert.deepEqual(row.incomplete, [], run.output);
-    const counts = extra(row);
-    // Its press takes it away, so every key needs a fresh page, where its dashes are another length.
-    assert.ok(counts?.click === 1 && counts.Tab && counts.Enter && counts.Space, `${motion}: ${JSON.stringify(row.controls)}`);
-    assert.ok(row.actions.reset > 0, `${motion}: ${JSON.stringify(row.actions)}`);
-  }
-});
+for (const [story, what] of [["InPlaceDrawnIn", "a line"], ["InPlaceBar", "a chart's bar"]]) {
+  test(`the motion sweep knows ${what} without words on a fresh page while it is still drawing itself in (#7577)`, { timeout: 300_000 }, async () => {
+    const { run, attempt } = await sweep([story]);
+    for (const motion of ["normal", "reduced"]) {
+      const row = attempt(story, "exercise", motion);
+      assert.deepEqual(row.incomplete, [], run.output);
+      const counts = extra(row);
+      // Its press takes it away, so every key needs a fresh page, where it is drawn at another length.
+      assert.ok(counts?.click === 1 && counts.Tab && counts.Enter && counts.Space, `${motion}: ${JSON.stringify(row.controls)}`);
+      assert.ok(row.actions.reset > 0, `${motion}: ${JSON.stringify(row.actions)}`);
+    }
+  });
+}
 
 test("the Feel gate's summary names each control the sweep listed but could not try (#7577)", { timeout: 300_000 }, async () => {
   const { run } = await sweep(["InPlaceOneStep", "PlayFails"], ["--gate", "motionReduced"]);

@@ -1032,14 +1032,15 @@ function hashOf(text: string): string {
   for (const char of text) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
   return (hash >>> 0).toString(36);
 }
-/** The attributes motion writes while it draws: inline styles, and the dashes a line is drawn in with (a chart's). */
+/** What an icon's look leaves out: inline styles, which motion writes, and the dashes a line is drawn in with. */
 const drawnInWith = new Set(["style", "stroke-dasharray", "stroke-dashoffset"]);
 /**
- * What an icon is drawn with: its shapes and pictures and their attributes, but for those that motion writes. So two icons
- * that differ only in their dashes (a solid line and a dashed one) look the same here. Telling dashes that are being drawn
- * from dashes that rest would take knowing how a line ends before it has: a fresh page may be looked at before it starts.
+ * How a control without words is drawn: its icon's shapes and pictures and their attributes, but for those above. So two
+ * icons that differ only in their dashes or inline styles look the same here, and one that motion draws by any other
+ * attribute looks different as it goes. A part of a drawing that takes focus itself (a chart's line, bars or area) is no
+ * icon: its shapes are its data and change as it draws itself in, so they are left out altogether.
  */
-const drawing = (element: Element) => [...element.querySelectorAll("svg, svg *, img")]
+const drawing = (element: Element) => element instanceof SVGElement ? "" : [...element.querySelectorAll("svg, svg *, img")]
   .map((shape) => `${shape.localName} ${[...shape.attributes].filter(({ name }) => !drawnInWith.has(name)).map(({ name, value }) => `${name}=${value}`).join(" ")}`).join(";");
 /** What holds words of its own. */
 const wordedControl = `button, a, input, select, textarea, summary, ${["button", "link", "option", "menuitem", "menuitemcheckbox", "menuitemradio", "tab", "checkbox", "radio", "switch", "slider", "spinbutton", "gridcell", "treeitem", "combobox"].map((role) => `[role=${role}]`).join(", ")}`;

@@ -2750,13 +2750,18 @@ function InPlaceHandover({ field = false }: { field?: boolean }) {
   );
 }
 
-/** A line without words, caught partway through drawing itself in, at another length on each page. Its press takes it away. */
-function InPlaceDrawnIn() {
+/**
+ * A line without words, caught partway through drawing itself in, at another length on each page. Its press takes it away.
+ * `bar` makes it a chart's bar, a part of its drawing that takes focus itself, at another height on each page.
+ */
+function InPlaceDrawnIn({ bar = false }: { bar?: boolean }) {
   const [length] = useState(() => performance.timeOrigin + performance.now());
   const [gone, setGone] = useState(false);
   if (gone) return <p>Gone</p>;
+  const press = () => setGone(true);
+  if (bar) return <svg width="120" height="60" viewBox="0 0 120 60"><g tabIndex={0} {...inPlacePart("extra")} onClick={press}><rect x="10" y="10" width="100" height={20 + (length % 20)} fill="currentColor" /></g></svg>;
   return (
-    <button type="button" {...inPlacePart("extra")} style={{ width: 120, height: 40 }} onClick={() => setGone(true)}>
+    <button type="button" {...inPlacePart("extra")} style={{ width: 120, height: 40 }} onClick={press}>
       <svg width="80" height="16" viewBox="0 0 80 16" fill="none" stroke="currentColor"><path d="M2 8h76" strokeDasharray={`${length}px 80px`} strokeDashoffset={length} /></svg>
     </button>
   );
@@ -3325,7 +3330,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/InPlaceSibling": InPlaceSibling,
   "feel-reach-fixture/InPlaceLate": InPlaceLate,
   "feel-reach-fixture/InPlaceOnce": InPlaceOnce,
-  "feel-reach-fixture/InPlaceDrawnIn": InPlaceDrawnIn,
+  "feel-reach-fixture/InPlaceDrawnIn": () => <InPlaceDrawnIn />,
+  "feel-reach-fixture/InPlaceBar": () => <InPlaceDrawnIn bar />,
   "feel-reach-fixture/UntilFound": UntilFound,
   "feel-reach-fixture/UntilFoundPress": UntilFoundPress,
   "feel-reach-fixture/CoveredOnHover": CoveredOnHover,
