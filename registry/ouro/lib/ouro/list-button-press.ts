@@ -1,4 +1,4 @@
-import type { FocusEvent, KeyboardEvent, PointerEvent } from "react";
+import type { KeyboardEvent, PointerEvent } from "react";
 import { holdPageAtPress } from "@/registry/ouro/lib/ouro/page-scroll-hold";
 
 export { listButtonPress };
@@ -34,7 +34,7 @@ const listButtonPress = {
     // Not left to onBlur: focus moves into the popup a moment later, and not at all when the popup closes first.
     spaceDownOn = null;
   },
-  onBlur: (_event: FocusEvent<HTMLElement>) => {
+  onBlur: () => {
     spaceDownOn = null;
   },
 };
