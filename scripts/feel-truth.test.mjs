@@ -65,8 +65,67 @@ test('words against code: a second look, told to prove each case wrong, sets asi
   assert.equal(await main([code, '--out', out], replies(verdicts, [{ ...falls, case: 1 }])), 0);
   assert.equal(await main([code, '--out', out, '--tries', '1'], replies(two, [falls])), 3);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(out, 'truth-report.json'), 'utf8')).untrue[0].cases.map((c) => c.unchecked), [true]);
-  assert.match(fs.readFileSync(path.join(out, 'truth-summary.md'), 'utf8'), /there is no signal.*No second look was taken/);
+  assert.match(fs.readFileSync(path.join(out, 'truth-summary.md'), 'utf8'), /No second look was taken \(1\)[^]*there is no signal/);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(out, 'truth-report.json'), 'utf8')).causes, []);
   for (const bad of [[], [falls, falls], [{ ...falls, stands: 'no' }], [{ ...falls, why: '' }], [{ ...falls, case: 3 }], [{ case: 2, stands: true, why: 'No word on how often.' }]]) assert.deepEqual(toStands([stands[0], ...bad], 2), [{ stands: true, everyday: true, why: stands[0].why }, null]);
+});
+
+test('words against code: a line with one case at no real place is asked for again, keeps its good case, and is incomplete while one stays unplaced', async () => {
+  const { dir, code } = app();
+  const lost = { ...offline, when: 'the note is long', evidence: ['src/none.ts:1'] };
+  const run = async (n, second) => {
+    let traces = 0;
+    const models = async (call) => {
+      if (call.prompt.includes('For each line:') && ++traces > 1) {
+        assert.ok(call.prompt.includes(sent.quote) && !call.prompt.includes(kept.quote));
+        return JSON.stringify([{ item: 1, madeTrue: 'the queue', cases: second }]);
+      }
+      return replies([{ ...verdicts[0], cases: [offline, lost] }, verdicts[1]], [1, 2].map((i) => ({ ...stands[0], case: i, everyday: false })))(call);
+    };
+    const report = await checkWords({ code, out: path.join(dir, `out${n}`), attempts: 2, models });
+    return { traces, incomplete: report.incomplete, whens: report.untrue[0].cases.map((c) => c.when) };
+  };
+  assert.deepEqual(await run(1, [offline, { ...lost, evidence: ['src/send.ts:1'] }]), { traces: 2, incomplete: false, whens: [offline.when, lost.when] });
+  assert.deepEqual(await run(2, [lost]), { traces: 2, incomplete: true, whens: [offline.when] });
+});
+
+test('words against code: cases that share a cause are printed once each under it, even when their words, place and case read the same', async () => {
+  const { dir, code } = app();
+  const out = path.join(dir, 'out');
+  const other = { ...offline, because: 'The server refuses it.' };
+  const rare = { ...offline, because: 'The queue file is lost.' };
+  const models = async (call) => {
+    if (call.prompt.includes('share a cause')) return JSON.stringify([{ cause: 'It never leaves the phone.', cases: [2, 1] }]);
+    return replies([{ ...verdicts[0], cases: [offline, other, rare] }, verdicts[1]], [stands[0], { ...stands[0], case: 2 }, { ...stands[0], case: 3, everyday: false }])(call);
+  };
+  const report = await checkWords({ code, out, models });
+  assert.deepEqual(report.causes.map((c) => c.cases.map((k) => k.id)), [[2, 1]]);
+  const [first, seldom] = fs.readFileSync(path.join(out, 'truth-summary.md'), 'utf8').split('## Seldom met (1)');
+  assert.match(first, /ordinary use: 1 cause\n[^]*1\. It never leaves the phone\./);
+  const times = (text, words) => text.split(words).length - 1;
+  assert.deepEqual([offline, other, rare].map((c) => [times(first, c.because), times(seldom, c.because)]), [[1, 0], [1, 0], [0, 1]]);
+});
+
+test('words against code: more cases than one call can join are joined by cause across the calls', async () => {
+  const { dir, code } = app();
+  const cases = Array.from({ length: 125 }, (_, i) => ({ ...offline, when: `case ${i + 1}` }));
+  const seen = [];
+  const models = async (call) => {
+    const n = (call.prompt.match(/^\d+\. "/gm) ?? []).length;
+    if (call.prompt.includes('prove each one wrong')) return JSON.stringify(Array.from({ length: n }, (_, i) => ({ ...stands[0], case: i + 1 })));
+    if (!call.prompt.includes('share a cause')) return replies([{ ...verdicts[0], cases }, verdicts[1]])(call);
+    seen.push(n);
+    return JSON.stringify([{ cause: 'It only queues.', cases: Array.from({ length: n }, (_, i) => i + 1) }]);
+  };
+  const report = await checkWords({ code, out: path.join(dir, 'out'), models });
+  assert.deepEqual(seen.sort((a, b) => a - b), [2, 5, 120]);
+  assert.deepEqual(report.causes.map((c) => new Set(c.cases.map((k) => k.id)).size), [125]);
+});
+
+test('words against code: with no line listed there is nothing to score, so no recall is claimed', async () => {
+  const { dir, code } = app();
+  const report = await checkWords({ code, out: path.join(dir, 'out'), attempts: 1, expect: [{ id: 'note', text: 'x' }], models: async () => 'Sign in first.' });
+  assert.deepEqual([report.incomplete, report.recall], [true, undefined]);
 });
 
 test('words against code: the second look gets the whole claim, and each answer goes to its own case', async () => {

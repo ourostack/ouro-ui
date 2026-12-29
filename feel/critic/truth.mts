@@ -16,6 +16,8 @@ export interface Line {
 
 /** A case a person can meet in which the line isn't so. */
 export interface Case {
+  /** Its number in this report, set once the lines are followed. */
+  id?: number;
   when: string;
   reads: string;
   because: string;
@@ -30,7 +32,7 @@ export interface Case {
 /** Cases one change would put right, and what that is. */
 export interface Cause {
   cause: string;
-  cases: { quote: string; at: string; when: string }[];
+  cases: { id: number; quote: string; at: string; when: string }[];
 }
 
 export interface Untrue extends Line {
@@ -46,6 +48,8 @@ export interface SetAside {
   why: string;
 }
 
+/** How many cases one call joins by cause: a command line holds only so much. */
+const CAUSES_AT_ONCE = 120;
 const IMAGE = /\.(jpe?g|png|webp)$/i;
 const said = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0;
 const squash = (s: string) => s.replace(/\s+/g, " ").trim();
@@ -98,7 +102,7 @@ function byNumber<T>(items: unknown[], key: string, count: number, read: (it: Re
   return answers.map((a) => (a.length === 1 ? (a[0] ?? null) : null));
 }
 
-/** The verdicts on a batch of lines, and the lines left without one. A case with no real place in the code behind it is dropped and counted; a line left with none of its cases has no verdict. */
+/** The verdicts on a batch of lines, and the lines left without one. A case with no real place in the code behind it is dropped and counted, and its line is left to ask about again, whatever other cases it has. */
 export function toVerdicts(items: unknown[], lines: Line[], code: string): { untrue: Untrue[]; rejected: number; left: Line[] } {
   let rejected = 0;
   const answers = byNumber(items, "item", lines.length, (it) => {
@@ -109,15 +113,15 @@ export function toVerdicts(items: unknown[], lines: Line[], code: string): { unt
       rejected++;
       return [];
     });
-    return it["cases"].length && !cases.length ? null : { madeTrue: it["madeTrue"], cases };
+    return { madeTrue: it["madeTrue"], cases, whole: cases.length === it["cases"].length };
   });
   return {
     untrue: lines.flatMap((line, i) => {
       const a = answers[i];
-      return a?.cases.length ? [{ ...line, ...a }] : [];
+      return a?.cases.length ? [{ ...line, madeTrue: a.madeTrue, cases: a.cases }] : [];
     }),
     rejected,
-    left: lines.filter((_, i) => !answers[i]),
+    left: lines.filter((_, i) => !answers[i]?.whole),
   };
 }
 
@@ -181,8 +185,8 @@ ${reports.map(({ line, found }, i) => `${i + 1}. ${JSON.stringify(line.quote)} a
 
 A case stands only when all of these hold:
 1. The code does what the report claims. Read the places it names and what calls them.
-2. Those words really are on show at that moment, and the app shows nothing beside them that puts it right. A later screen that corrects them doesn't make them so, and neither does another way somebody could have found out: words saying a person was told aren't so because that person could have looked.
-3. A person using the app in an ordinary way can meet it. Losing signal, putting the app away, refusing a permission and having nobody at the other end are ordinary, and so is the time just after the signal goes, before the app has noticed. A server answer nobody has seen, words gone too fast to read, or an odd file is not.
+2. Those words really are on show at that moment, exactly what they claim isn't so then, and the app shows nothing beside them that puts it right. Something close to the claim being so, or a later screen correcting it, doesn't make it so.
+3. A person using the app in an ordinary way can meet it. Losing signal, putting the app away, refusing a permission and having nobody at the other end are ordinary, and so are the moments before the app has noticed one of them. A server answer nobody has seen, words gone too fast to read, or an odd file is not.
 4. An ordinary person, taking the words the ordinary way, would then believe something false that matters to them: that something was done, sent, saved or seen when it wasn't, that it will happen when it won't, or sooner or with less from them than it will, or that somebody has, did, got or will get something they don't, didn't or won't, or something other than what is shown. Loose or friendly wording that misleads nobody does not stand.
 
 For a case that stands, say too whether it is an everyday one: people using the app as it is meant to be used will meet it within weeks, without two unusual things happening together or somebody else acting at just that moment, and a person who found out would feel misled or would have done something else.
@@ -291,7 +295,11 @@ export async function checkWords({ code, out = "truth", screens, app, purpose, b
     let left = batch;
     await ask(() => `following ${left.map((l) => l.at).join(", ")}`, `trace-${n}`, () => tracePrompt(left, context), [], true, (items) => {
       const r = toVerdicts(items, left, code);
-      found.push(...r.untrue);
+      for (const u of r.untrue) {
+        const known = found.find((f) => f.at === u.at && f.quote === u.quote);
+        if (known) known.cases.push(...u.cases.filter((c) => !known.cases.some((k) => k.when === c.when && k.because === c.because)));
+        else found.push(u);
+      }
       rejected += r.rejected;
       left = r.left;
       return left.length ? null : true;
@@ -299,6 +307,7 @@ export async function checkWords({ code, out = "truth", screens, app, purpose, b
     return found;
   });
   const reported = traced.flat();
+  reported.flatMap((u) => u.cases).forEach((c, i) => (c.id = i + 1));
   // The agent that found a case argues for it, so another one, told to prove it wrong, decides whether a person sees it.
   const setAside: SetAside[] = [];
   const dropped = new Set<Case>();
@@ -323,25 +332,27 @@ export async function checkWords({ code, out = "truth", screens, app, purpose, b
   );
   const untrue = reported.map((u) => ({ ...u, cases: u.cases.filter((c) => !dropped.has(c)) })).filter((u) => u.cases.length);
   // A long list hides the few that matter, so people meet those first, joined by what one change would put right.
-  const everyday = untrue.flatMap((line) => line.cases.filter((c) => c.everyday !== false).map((found) => ({ line, found })));
-  const causes: Cause[] = (
-    await inBatches(
-      everyday,
-      async (batch, n) => {
-        const groups = await ask(() => "joining the cases that share a cause", `causes-${n}`, () => causePrompt(batch, context), [], false, (items) => toCauses(items, batch.length));
-        return (groups ?? batch.map(({ found }, i) => ({ cause: found.because, cases: [i + 1] }))).map(({ cause, cases }) => ({
-          cause,
-          cases: cases.flatMap((k) => {
-            const c = batch[k - 1];
-            return c ? [{ quote: c.line.quote, at: c.line.at, when: c.found.when }] : [];
-          }),
-        }));
-      },
-      120,
-    )
-  ).flat();
-  // Scored on what is put first: a defect named only among the seldom met ones is one nobody would have read.
-  const first = untrue.map((u) => ({ ...u, cases: u.cases.filter((c) => c.everyday !== false) })).filter((u) => u.cases.length);
+  type Group = { cause: string; cases: { line: Line; found: Case }[] };
+  let groups: Group[] = untrue.flatMap((line) => line.cases.filter((c) => c.everyday).map((found) => ({ cause: found.because, cases: [{ line, found }] })));
+  for (let round = 1; groups.length; round++) {
+    const before = groups.length;
+    groups = (
+      await inBatches(
+        groups,
+        async (batch, n) => {
+          const shown = batch.flatMap((g) => g.cases.slice(0, 1).map(({ line, found }) => ({ line, found: { ...found, because: g.cause } })));
+          const joined = await ask(() => "joining the cases that share a cause", `causes-${round}-${n}`, () => causePrompt(shown, context), [], false, (items) => toCauses(items, batch.length));
+          return joined ? joined.map(({ cause, cases }) => ({ cause, cases: cases.flatMap((k) => batch[k - 1]?.cases ?? []) })) : batch;
+        },
+        CAUSES_AT_ONCE,
+      )
+    ).flat();
+    // Parts are joined on their own at first, so what they found is joined again until one call has seen all of it.
+    if (before <= CAUSES_AT_ONCE || groups.length === before) break;
+  }
+  const causes: Cause[] = groups.map(({ cause, cases }) => ({ cause, cases: cases.map(({ line, found }) => ({ id: found.id ?? 0, quote: line.quote, at: line.at, when: found.when })) }));
+  // Scored on what is put first: a defect named only further down is one nobody would have read.
+  const first = untrue.map((u) => ({ ...u, cases: u.cases.filter((c) => c.everyday) })).filter((u) => u.cases.length);
   const asFindings: Finding[] = first.map((u, i) => ({
     flow: "words",
     step: u.at,
@@ -372,7 +383,7 @@ export async function checkWords({ code, out = "truth", screens, app, purpose, b
     });
     return recall(asFindings, expected, joined);
   };
-  const scored = expect ? await score(expect) : null;
+  const scored = expect && lines.length ? await score(expect) : null;
   const report = {
     schema: "ouro-feel-truth/0",
     lines,
@@ -397,13 +408,15 @@ function summary(report: { lines: Line[]; gone: { quote: string; why: string }[]
   if (report.gone.length) out.push(`Listed at first, then not found in the app: ${report.gone.map((g) => `“${g.quote}” (${g.why})`).join("; ")}`, "");
   if (report.recall) out.push(`Recall against the expectation list: ${report.recall.found} of ${report.recall.expected}. Missed: ${report.recall.missed.map((m) => m.id).join(", ") || "none"}.`, "");
   const all = report.untrue.flatMap((u) => u.cases.map((c) => ({ u, c })));
-  const entry = ({ u, c }: { u: Untrue; c: Case }) => `- “${u.quote}”, ${u.at}. **When ${c.when}**, a person reads “${c.reads}”. ${c.because} (${c.evidence.join(", ")}) To see it: ${c.see}${c.unchecked ? " **No second look was taken at this one.**" : ""}`;
+  const entry = ({ u, c }: { u: Untrue; c: Case }) => `- “${u.quote}”, ${u.at}. **When ${c.when}**, a person reads “${c.reads}”. ${c.because} (${c.evidence.join(", ")}) To see it: ${c.see}`;
   if (report.causes.length) out.push(`## Met in ordinary use: ${report.causes.length} ${report.causes.length === 1 ? "cause" : "causes"}`, "");
   report.causes.forEach(({ cause, cases }, i) => {
     out.push(`### ${i + 1}. ${cause}`, "");
-    for (const k of cases) out.push(...all.filter(({ u, c }) => u.at === k.at && u.quote === k.quote && c.when === k.when).map(entry));
+    for (const k of cases) out.push(...all.filter(({ c }) => c.id === k.id).map(entry));
     out.push("");
   });
+  const unchecked = all.filter(({ c }) => c.unchecked);
+  if (unchecked.length) out.push(`## No second look was taken (${unchecked.length})`, "", ...unchecked.map(entry), "");
   const seldom = all.filter(({ c }) => c.everyday === false);
   if (seldom.length) out.push(`## Seldom met (${seldom.length})`, "", ...seldom.map(entry), "");
   if (report.setAside.length) {
