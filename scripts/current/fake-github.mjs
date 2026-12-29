@@ -81,7 +81,7 @@ export function fakeRepo(files, { mergeMethods = ["SQUASH"], latestRelease = nul
     const input = init.body ? JSON.parse(init.body) : null;
     calls.push(`${method} ${path}`);
     let match;
-    if (method === "GET" && path === "repos/o/r") return ok({ default_branch: "main", private: isPrivate, owner: { login: "o" } });
+    if (method === "GET" && path === "repos/o/r") return ok({ node_id: "R1", default_branch: "main", private: isPrivate, owner: { login: "o" } });
     if ((match = /^repos\/o\/r\/git\/ref\/heads\/(.+)$/.exec(path)) && method === "GET") {
       const name = decodeURIComponent(match[1]);
       return refs.has(name) ? ok({ object: { sha: refs.get(name) } }) : missing();
@@ -106,6 +106,7 @@ export function fakeRepo(files, { mergeMethods = ["SQUASH"], latestRelease = nul
     if (path === "repos/o/r/git/trees") {
       const base = new Map(trees.get(input.base_tree));
       for (const entry of input.tree) {
+        if (entry.sha === null && !base.has(entry.path)) return { status: 422, headers: new Map(), text: async () => JSON.stringify({ message: "GitRPC::BadObjectState" }) };
         if (entry.sha === null) base.delete(entry.path);
         else base.set(entry.path, entry.sha);
       }
@@ -180,6 +181,15 @@ export function fakeRepo(files, { mergeMethods = ["SQUASH"], latestRelease = nul
       if (!nodes) return ok({ errors: [{ message: refusal }] });
       return ok({ data: { repository: { object: { parents: { nodes: (commits.get(input.variables.oid)?.parents ?? []).slice(0, 1).map((oid) => ({ oid })) }, statusCheckRollup: { contexts: { pageInfo: { hasNextPage: false, endCursor: null }, nodes } } } } } });
     }
+    if (path === "graphql" && input.query.includes("updateRefs")) {
+      const branch = input.variables.name.replace("refs/heads/", "");
+      calls.push(`updateRefs ${branch}`);
+      // GitHub gives the same answer whether the branch moved, is gone or is in a merge queue (tried on 29 December 2026).
+      if (input.variables.id !== "R1" || queued() || refs.get(branch) !== input.variables.from) return ok({ errors: [{ message: "Something went wrong while executing your query on 2026-12-29T12:16:08Z." }] });
+      refs.set(branch, input.variables.to);
+      for (const pr of pulls) if (pr.head.ref === branch) pr.head.sha = input.variables.to;
+      return ok({ data: { updateRefs: { clientMutationId: null } } });
+    }
     if (path === "graphql") {
       const pr = pulls.find((item) => item.node_id === input.variables.id);
       if (input.query.includes("disablePullRequestAutoMerge")) {
@@ -205,7 +215,10 @@ export function fakeRepo(files, { mergeMethods = ["SQUASH"], latestRelease = nul
   const filesAt = (ref) => new Map([...trees.get(commits.get(refs.get(ref)).tree)].map(([path, sha]) => [path, blobs.get(sha)]));
   return { fetch, gh: createGitHub({ token: "t", fetch, sleep: async () => {} }), commitTree: (sha) => commits.get(sha).tree, refs, pulls, calls, fileAt, filesAt, setMain: (changes) => {
     const base = new Map(trees.get(commits.get(refs.get("main")).tree));
-    for (const [path, text] of Object.entries(changes)) text === null ? base.delete(path) : base.set(path, blob(text));
+    for (const [path, text] of Object.entries(changes)) {
+      if (text === null) base.delete(path);
+      else base.set(path, blob(text));
+    }
     const sha = id();
     commits.set(sha, { tree: tree([...base]), parents: [refs.get("main")] });
     refs.set("main", sha);

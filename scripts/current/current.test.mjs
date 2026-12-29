@@ -2691,6 +2691,9 @@ test("a pull request someone else pushed to is left to them, never force-pushed 
   assert.equal(kept.pr.edited, true);
 });
 
+/** A GitHub that refuses to move a branch, with the one answer it gives for every reason. */
+const refusingMove = (repo) => (query, variables) => (query.includes("updateRefs") ? Promise.reject(Object.assign(new Error("POST graphql: 200 Something went wrong while executing your query"), { status: 200 })) : repo.gh.graphql(query, variables));
+
 /** Pushes one commit that writes `changes` (null deletes) on top of a branch, as a person or an agent would; `merged` makes it a merge of that commit. */
 async function pushFix(repo, changes, message, merged = null) {
   const parent = repo.refs.get(BRANCH);
@@ -2846,6 +2849,95 @@ test("a push made while Ouro Current moves its own update stays, and auto-merge 
   assert.ok(repo.pulls[0].auto_merge);
 });
 
+test("a push, a deletion or a lost answer at the very write of Ouro Current's own update is told from the branch", async () => {
+  const cases = {
+    pushed: async (repo) => { await pushFix(repo, { "test.mjs": "b\n" }, "A fix"); },
+    deleted: async (repo) => { repo.refs.delete(BRANCH); },
+    lost: async (repo, query, variables) => {
+      await repo.gh.graphql(query, variables);
+      throw new Error("502 Bad Gateway");
+    },
+  };
+  for (const [what, act] of Object.entries(cases)) {
+    const repo = fakeRepo({ "Package.swift": SWIFT, "test.mjs": "a\n" });
+    await keepRepo(repo.gh, "o/r", RELEASES, {});
+    const racing = {
+      ...repo.gh,
+      graphql: async (query, variables) => {
+        if (query.includes("updateRefs")) await act(repo, query, variables);
+        return repo.gh.graphql(query, variables);
+      },
+    };
+    const start = repo.calls.length;
+    const result = await keepRepo(racing, "o/r", NEWER, {});
+    if (what === "deleted") {
+      assert.equal(result.state, "skipped");
+      assert.match(result.reason, /was deleted while this run wrote it/);
+      continue;
+    }
+    assert.equal(result.pr.edited, what === "pushed" ? true : undefined, what);
+    assert.equal(repo.fileAt(BRANCH, "test.mjs"), what === "pushed" ? "b\n" : "a\n");
+    assert.match(repo.fileAt(BRANCH, "Package.swift"), what === "pushed" ? /0\.9\.0/ : /0\.10\.0/);
+    assert.ok(repo.pulls[0].auto_merge);
+    // The one PATCH is pushFix's own.
+    assert.equal(repo.calls.slice(start).filter((call) => call.startsWith("PATCH repos/o/r/git/refs")).length, what === "pushed" ? 1 : 0);
+  }
+});
+
+test("a file only the update adds, which someone deleted, is left out of the replacement", async () => {
+  const repo = fakeRepo({ "Package.swift": SWIFT });
+  const { carryWork } = await import("./carry.mjs");
+  const main = repo.refs.get("main");
+  repo.refs.set(BRANCH, main);
+  const own = await pushFix(repo, { "changes/update.md": "- Update\n" }, "Ouro Current's");
+  const tip = await pushFix(repo, { "changes/update.md": null }, "No change note");
+  const { entries } = await carryWork(repo.gh, "o/r", [{ tip, own: { sha: own, parent: main } }], { base: "main", head: main, treeSha: repo.commitTree(main), files: { "changes/update.md": "- Newer\n" }, inWorkflows: () => false });
+  assert.deepEqual([...entries], [["changes/update.md", undefined]]);
+});
+
+test("a file someone renamed takes main's change to it along, or stays where it was and is named", async () => {
+  const lines = eightLines;
+  const cases = [
+    { main: { "old.sh": lines("one", "8") }, old: undefined, renamed: lines("one", "eight") },
+    { main: { "old.sh": lines("1", "acht") }, old: lines("1", "acht"), renamed: undefined },
+    { main: { "new.sh": "main's own\n" }, old: lines("1", "8"), renamed: "main's own\n" },
+    { main: { "other.txt": "main\n" }, old: undefined, renamed: lines("1", "eight") },
+  ];
+  for (const { main, old, renamed } of cases) {
+    const repo = fakeRepo({ "Package.swift": SWIFT, "old.sh": lines("1", "8") });
+    await keepRepo(repo.gh, "o/r", RELEASES, {});
+    const fix = await pushFix(repo, { "old.sh": null, "new.sh": lines("1", "eight"), "added.txt": "added\n" }, "Rename the script");
+    repo.setMain(main);
+    for (const releases of [NEWER, NEWEST]) {
+      repo.pulls[0].mergeable = false;
+      await keepRepo(repo.gh, "o/r", releases, {});
+      assert.equal(repo.fileAt(BRANCH, "old.sh"), old);
+      assert.equal(repo.fileAt(BRANCH, "new.sh"), renamed);
+      assert.equal(repo.fileAt(BRANCH, "added.txt"), "added\n");
+      assert.deepEqual(notesLike(repo, "Keeps this update's own"), []);
+      const left = notesLike(repo, "Leaves out someone else's rename");
+      assert.equal(left.length, old === undefined ? 0 : 1);
+      for (const note of left) {
+        assert.ok(note.includes("`old.sh` to `new.sh`") && note.includes(`/commit/${fix}`), note);
+        assert.deepEqual(lintMarkdown(note, { file: "pull request body" }), []);
+      }
+    }
+  }
+});
+
+test("a long run of commits on an update is carried over, and one too long to read says so", async () => {
+  for (const [commits, read] of [[60, true], [251, false]]) {
+    const repo = fakeRepo({ "Package.swift": SWIFT });
+    await keepRepo(repo.gh, "o/r", RELEASES, {});
+    for (let count = 1; count <= commits; count += 1) await pushFix(repo, { "count.txt": `${count}\n` }, `Commit ${count}`);
+    repo.pulls[0].mergeable = false;
+    const { pr } = await keepRepo(repo.gh, "o/r", NEWER, {});
+    assert.equal(pr.edited, read ? undefined : true);
+    assert.equal(repo.fileAt(BRANCH, "count.txt"), `${commits}\n`);
+    if (!read) assert.match(pr.note, /no longer merges, and Ouro Current's own commit is not among its last 250.*close it/);
+  }
+});
+
 test("an update branch someone rebuilt without Ouro Current's commit is replaced too when it conflicts", async () => {
   const repo = fakeRepo({ "Package.swift": SWIFT, "test.mjs": "a\n" });
   repo.setMain({ "main.txt": "main\n" });
@@ -2964,8 +3056,8 @@ test("a push to an update pull request with auto-merge on turns it off first and
   const again = await keepRepo(repo.gh, "o/r", newer, {});
   assert.equal(again.pr.autoMerge, true);
   const after = repo.refs.get(BRANCH);
-  const steps = repo.calls.slice(start).filter((call) => /^(disarm|arm) |^PATCH repos\/o\/r\/git\/refs/.test(call));
-  assert.deepEqual(steps, [`disarm 1 at ${before}`, `PATCH repos/o/r/git/refs/heads/${BRANCH}`, `arm 1 at ${after}`]);
+  const steps = repo.calls.slice(start).filter((call) => /^(disarm|arm) |^updateRefs |^PATCH repos\/o\/r\/git\/refs/.test(call));
+  assert.deepEqual(steps, [`disarm 1 at ${before}`, `updateRefs ${BRANCH}`, `arm 1 at ${after}`]);
   // Nothing to push: auto-merge is left as it is.
   const quiet = repo.calls.length;
   await keepRepo(repo.gh, "o/r", newer, {});
@@ -3054,7 +3146,7 @@ test("a run that overlaps the update pull request's merge writes nothing: no bra
 test("a branch deleted between the read and the write skips the repository for this run, not fails it (#1993)", async () => {
   const repo = fakeRepo({ "Package.swift": SWIFT });
   await keepRepo(repo.gh, "o/r", RELEASES, {});
-  const gh = { ...repo.gh, patch: async (path, input) => (path.includes("/git/refs/heads/") ? Promise.reject(Object.assign(new Error(`PATCH ${path}: 422 {"message":"Reference does not exist"}`), { status: 422 })) : repo.gh.patch(path, input)) };
+  const gh = { ...repo.gh, patch: async (path, input) => (path.includes("/git/refs/heads/") ? Promise.reject(Object.assign(new Error(`PATCH ${path}: 422 {"message":"Reference does not exist"}`), { status: 422 })) : repo.gh.patch(path, input)), graphql: refusingMove(repo) };
   const newer = { ...RELEASES, apple: { ...RELEASES.apple, tag: "v0.10.0", sha: "f".repeat(40) } };
   const gone = await keepRepo(gh, "o/r", newer, {});
   assert.equal(gone.state, "skipped");
@@ -3077,7 +3169,7 @@ const refusingOldWorkflows = (repo, move) => {
     if (stale) throw Object.assign(new Error(`${path}: 403 {"message":"Resource not accessible by integration"}`), { status: 403 });
     return send(path, input);
   };
-  return { gh: { ...repo.gh, patch: guard(repo.gh.patch), post: guard(repo.gh.post) }, writes, CHECKS };
+  return { gh: { ...repo.gh, patch: guard(repo.gh.patch), post: guard(repo.gh.post), graphql: refusingMove(repo) }, writes, CHECKS };
 };
 
 test("an update refused because main's workflows changed under it is built again on the new main (#7429)", async () => {
@@ -3139,7 +3231,7 @@ test("a refused update fails the repository when main has not moved, or moves un
 test("a branch write that fails for any other reason still fails the repository", async () => {
   const repo = fakeRepo({ "Package.swift": SWIFT });
   await keepRepo(repo.gh, "o/r", RELEASES, {});
-  const gh = { ...repo.gh, patch: async (path, input) => (path.includes("/git/refs/heads/") ? Promise.reject(Object.assign(new Error(`PATCH ${path}: 422 Reference update failed`), { status: 422 })) : repo.gh.patch(path, input)) };
+  const gh = { ...repo.gh, patch: async (path, input) => (path.includes("/git/refs/heads/") ? Promise.reject(Object.assign(new Error(`PATCH ${path}: 422 Reference update failed`), { status: 422 })) : repo.gh.patch(path, input)), graphql: refusingMove(repo) };
   const newer = { ...RELEASES, apple: { ...RELEASES.apple, tag: "v0.10.0", sha: "f".repeat(40) } };
   await assert.rejects(keepRepo(gh, "o/r", newer, {}), /Reference update failed/);
 });
