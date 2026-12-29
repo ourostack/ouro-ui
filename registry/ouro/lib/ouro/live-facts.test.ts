@@ -55,7 +55,7 @@ describe("settleHtml", () => {
   });
 
   it("reads tags only, not comments, scripts or another attribute's words", () => {
-    const html = `<!-- <p data-ouro-until="gone"> --><script>"<p data-ouro-until='gone'>"</script ><p title="data-ouro-until=gone">x</p>`;
+    const html = `<!-- <p data-ouro-until="gone"> --><script>"<p data-ouro-until='gone'>"</script ><style>/* <p data-ouro-until="gone"> */</style><p title="data-ouro-until=gone">x</p>`;
     expect(settleHtml(html, {})).toBe(html);
   });
 
