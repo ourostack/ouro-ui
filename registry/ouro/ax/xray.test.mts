@@ -4,7 +4,7 @@ import { appendFileSync, chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync
 import { execFileSync } from "node:child_process";
 import { createServer, type Server } from "node:http";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, win32 } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { CLAIM_SET } from "#ouro-ax/ax-claims.ts";
 import { ui as callUi } from "./fixtures/call-components.mts";
@@ -14,6 +14,7 @@ import {
   claimSetHash,
   compareInventory,
   harvest,
+  holdsHome,
   main,
   misspell,
   parseArgs,
@@ -245,6 +246,32 @@ test("checkSafety fails closed: a remote address, the real home, a credential, a
   assert.match((await names({ mock: `http://127.0.0.1:1/ mock=true` }))[0]!, /^mock identity: http:\/\/127\.0\.0\.1:1\/: /);
   assert.match((await names({ mock: "not-a-url mock=true" }))[0]!, /not loopback: not-a-url/);
   assert.match((await names({ mock: undefined })).at(-1)!, /no proof the target is a mock/);
+});
+
+test("an isolated home on another Windows drive is not the real home, and one that is or holds it still is", () => {
+  const real = "C:\\Users\\me";
+  const holds = (home: string) => holdsHome(home, real, win32);
+  for (const home of ["D:\\", "D:\\xray\\home", "D:\\Users\\me", "\\\\server\\share\\home", "C:\\Users\\other", "C:\\Users\\me\\xray", "C:\\Temp"]) assert.equal(holds(home), false, home);
+  for (const home of [real, "c:\\users\\ME", "C:\\Users", "C:\\"]) assert.equal(holds(home), true, home);
+  assert.equal(holdsHome("C:\\Users", "C:\\Users\\..me", win32), true);
+});
+
+test("a link to the real home, or to a folder that holds it, is not an isolated home", async () => {
+  const parent = join(scratch, "people");
+  const real = join(parent, "me");
+  mkdirSync(real, { recursive: true });
+  const link = (name: string, to: string) => {
+    symlinkSync(to, join(scratch, name), "junction");
+    return join(scratch, name);
+  };
+  assert.equal(holdsHome(link("to-me", real), real), true);
+  const people = link("to-people", parent);
+  assert.equal(holdsHome(people, real), true);
+  assert.equal(holdsHome(parent, join(people, "me")), true);
+  assert.equal(holdsHome(link("to-home", home), real), false);
+  assert.equal(holdsHome(join(scratch, "not-made-yet"), real), false);
+  const refused = (await checkSafety(base({ home: link("to-real-home", homedir()) }), false)).checks.find((c) => c.name === "isolated home");
+  assert.equal(refused?.ok, false);
 });
 
 test("a guarded file-backed MCP exercises the write tool only when the guard confirms the same fixture", async () => {
