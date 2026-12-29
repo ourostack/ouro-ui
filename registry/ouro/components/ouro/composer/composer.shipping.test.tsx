@@ -419,6 +419,7 @@ describe("Composer shipping plain links", () => {
     ["the caret in a call", "```js\nhandlers[0]‹›(event);\n```\nCheck this?", "```js\nhandlers[0](event);\n```\n\n[‹›](https://)\n\nCheck this?"],
     ["a selected Markdown link", "~~~\n‹[docs](https://d.test)›\n~~~", "~~~\n[docs](https://d.test)\n~~~\n\n[‹›](https://)"],
     ["a selected link in a block with words under it", "~~~\n‹[docs](https://d.test)›\n~~~\nthree", "~~~\n[docs](https://d.test)\n~~~\n\n[‹›](https://)\n\nthree"],
+    ["the caret in code whose last line ends in spaces", "```\na[0]‹›(b)\n```  \nthree", "```\na[0](b)\n```  \n\n[‹›](https://)\n\nthree"],
     ["the caret in a quote's code", "> ```\n> a[0]‹›(b)\n> ```\nthree", "> ```\n> a[0](b)\n> ```\n\n[‹›](https://)\n\nthree"],
     ["a link under it whose words are a private-use character", "```\na[‹›0](b)\n```\n[\uE000](https://d.test)", "```\na[0](b)\n```\n\n[‹›](https://)\n\n[\uE000](https://d.test)"],
     ["a whole block with a link in it", "‹~~~\n[docs](https://d.test)\n~~~›", "~~~\n[docs](https://d.test)\n~~~\n\n[‹›](https://)"],

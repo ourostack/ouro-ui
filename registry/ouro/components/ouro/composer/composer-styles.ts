@@ -134,7 +134,7 @@ const token = String.raw`!\[${linkWords}\]\(\s*(?:${linkAddress})${linkEnd}|@\[[
 const linkParts = new RegExp(String.raw`${code}|\\[^]|(?<token>${token})|\[(?<words>${linkWords})\]\(\s*(?<address>${linkAddress})${linkEnd}`, "g");
 const codeOrBracket = new RegExp(String.raw`${code}|\\[^]|[\\[\]]`, "g");
 const codeOrEscape = new RegExp(String.raw`${code}|\\(?:([[\]]|\\$)|[^])`, "g");
-const closingFence = /\n[ \t>]*(?:`{3,}|~{3,})[ \t]*(?=\n)/g;
+const fenceLine = /\n[ \t>]*(?:`{3,}|~{3,})[ \t]*/g;
 
 // A link to try in a draft, and the words that stand for ones not written yet.
 const triedAddress = "https://ouro.invalid/";
@@ -203,8 +203,8 @@ function linkEdit(value: string, start: number, end: number): ComposerEdit {
   const selected = value.slice(start, end);
   const words = selected.replaceAll(codeOrBracket, (part) => (part.length > 1 ? part : `\\${part}`));
   const link = (address: string) => ({ from: start, to: end, text: `[${words}](${address})` });
-  const tried = sentAs(applied(value, link(triedAddress)), true);
-  if (!tried.linked || tried.message !== sentAs(value, true).message) {
+  // A link that doesn't work leaves its address in the message, so that differs too.
+  if (sentAs(applied(value, link(triedAddress)), true).message !== sentAs(value, true).message) {
     // In a code block that never closes, no link works anywhere, so nothing changes.
     return emptyLinkEdit(value, end) ?? unchanged;
   }
@@ -224,8 +224,8 @@ function linkEdit(value: string, start: number, end: number): ComposerEdit {
 function emptyLinkEdit(value: string, at: number): ComposerEdit | undefined {
   const before = sentAs(value).message;
   const lineEnd = at + value.slice(at).search(/\n|$/);
-  // Stryker disable next-line MethodExpression: only a draft with more closed code blocks after the caret than that, and no place for a link before them, tells; the cap spares reading a long draft again for each.
-  const fences = [...value.slice(at).matchAll(closingFence)].slice(0, 20).map((fence) => at + fence.index + fence[0].length);
+  // Stryker disable next-line MethodExpression: only a draft with more fences after the caret than that, and no place for a link before them, tells; the cap spares reading a long draft again for each.
+  const fences = [...value.slice(at).matchAll(fenceLine)].slice(0, 20).map((fence) => at + fence.index + fence[0].length);
   const apart = [lineEnd, ...fences, value.trimEnd().length].map((from) => ({ from, open: "\n\n", close: from < value.length ? "\n" : "" }));
   const places = [{ from: at, open: "", close: "" }, { from: lineEnd, open: "", close: "" }, ...apart];
   const place = places.find(({ from, open, close }) => {
