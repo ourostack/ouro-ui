@@ -44,3 +44,29 @@ test("MenuBar opens File from the keyboard on its first item, reads the next ite
   await expect(menu).toBeHidden();
   await expect(file).toBeFocused();
 });
+
+test("VoiceOver's cursor goes through an open MenuBar menu's items, and Escape returns to the bar", async ({ page, sr }) => {
+  test.skip(process.platform !== "darwin", "NVDA has no cursor that moves apart from the focus in a menu");
+  await startReading(sr, page);
+  const file = page.getByRole("menuitem", { name: "File", exact: true });
+  await said(sr, () => file.focus(), "as the focus moves to File");
+  // VoiceOver drags the mouse along with its cursor; over the bar, it would open another menu.
+  await page.getByRole("menubar").evaluate((bar) => (bar.style.pointerEvents = "none"));
+  const menu = page.getByRole("menu");
+  const first = menu.getByRole("menuitem", { name: /^New recipe/ });
+  await said(sr, async () => {
+    await page.keyboard.press("Enter");
+    await expect(first).toBeFocused();
+  }, "as File opens on New recipe");
+  await menu.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)));
+  // Not through said(): its capture and the move wait in one queue, so the move would never start.
+  await sr.next({ capture: true });
+  console.log(`[sr] as the cursor moves on to Save: "${await sr.lastSpokenPhrase()}"`);
+  await expect(menu.getByRole("menuitem", { name: /^Save/ })).toBeFocused();
+  await sr.previous({ capture: true });
+  console.log(`[sr] as the cursor moves back to New recipe: "${await sr.lastSpokenPhrase()}"`);
+  await expect(first).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(file).toBeFocused();
+});
