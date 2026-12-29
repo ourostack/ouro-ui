@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-29T21:11:46.929Z",
+  "generatedAt": "2026-12-29T21:34:29.418Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -348,20 +348,17 @@
     },
     {
       "repo": "ourostack/ouro-ui-android",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "core-provenance.json",
           "follows": "core",
-          "current": "v1.17.26",
+          "current": "v1.17.27",
           "latest": "v1.17.27",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 191,
-        "url": "https://github.com/ourostack/ouro-ui-android/pull/191"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-ui-apple",
@@ -469,20 +466,17 @@
     },
     {
       "repo": "ourostack/ouroboros-website",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1436",
+          "current": "v1.3.1447",
           "latest": "v1.3.1447",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1109,
-        "url": "https://github.com/ourostack/ouroboros-website/pull/1109"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ourostack.github.io",
