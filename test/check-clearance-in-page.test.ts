@@ -143,7 +143,12 @@ describe("findClearanceIssues: clearance", () => {
     const ring = message.getBoundingClientRect();
     const style = getComputedStyle(message);
     const x = ring.right + parseFloat(style.outlineOffset) + 0.5;
-    expect(await pixelAt(host, x, ring.top + ring.height / 2)).toEqual([34, 34, 34, 255]);
+    const paint = message.querySelector("span")!;
+    const y = paint.getBoundingClientRect().top + 2;
+    const text = document.createRange();
+    text.selectNodeContents(paint);
+    expect(y).toBeLessThan(text.getBoundingClientRect().top);
+    expect(await pixelAt(host, x, y)).toEqual([34, 34, 34, 255]);
     expect(said()).toEqual([['span "10:42 today"', 'its painted box crosses the focus ring of div#message "10:42 today"']]);
   });
 
