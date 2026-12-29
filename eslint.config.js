@@ -15,7 +15,7 @@ export default tseslint.config(
     rules: { "@typescript-eslint/no-unused-vars": ["error", { ignoreRestSiblings: true }] },
   },
   {
-    files: ["test/fixtures/app-host/core-v1.17.25/src/app-host.mts"],
+    files: ["test/fixtures/app-host/core-v1.17.27/src/app-host.mts"],
     rules: { "@typescript-eslint/no-unused-vars": ["error", { varsIgnorePattern: "^_tree$" }] },
   },
   {

@@ -146,6 +146,8 @@ const isTimestamp = (value: unknown): value is Timestamp =>
 const isKeepAs = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0;
 const isCall = (message: HostMessage): message is CallMessage =>
   message.type === "device" && (message.change === "link" || message.change === "push");
+const callIsBusy = (host: AppHostModel, id: string): boolean =>
+  (host.active?.type === "errand" && host.active.id === id) || host.keptInFlight === id;
 const isLife = (message: HostMessage): message is LifeMessage =>
   message.type === "life" && ["foreground", "background", "closing"].includes(String(message.state));
 const isStoreJob = (job: JobRecord, protocol: AppHostProtocol): boolean => protocol.storeJobs.includes(job.kind);
@@ -155,6 +157,16 @@ const closing = (host: AppHostModel): boolean =>
 const callEntry = (call: CallMessage | { change: "link"; value: string }, id: string, tries = 0): InboxEntry => ({
   id, value: { [call.change]: call.value }, ...(tries > 0 ? { tries } : {}),
 });
+function keepCallOnArrival(
+  host: AppHostModel,
+  message: CallMessage | { change: "link"; value: string },
+  id: string,
+  effects: Effect[],
+): void {
+  const entry = callEntry(message, id);
+  effects.push({ type: "inbox", action: "append", entry });
+  host.inbox.push(clone(entry));
+}
 const containsNode = (tree: unknown, id: string): boolean => {
   if (!isObject(tree)) return false;
   return tree.id === id || (Array.isArray(tree.children) && tree.children.some((child) => containsNode(child, id)));
@@ -218,6 +230,13 @@ function updateTries(entry: InboxEntry, amount: 1 | -1, effects: Effect[]): void
   effects.push({ type: "inbox", action: "count", entry: clone(entry) });
 }
 
+function takeBackTries(host: AppHostModel, effects: Effect[]): void {
+  if (host.lock !== "held") return;
+  for (const entry of host.inbox) {
+    if (host.counted.includes(entry.id) && !callIsBusy(host, entry.id)) updateTries(entry, -1, effects);
+  }
+}
+
 function offerStoreInUse(host: AppHostModel, effects: Effect[]): void {
   host.inUsePage = true;
   effects.push({ type: "fallback", reason: "store-in-use" }, { type: "offer-takeover" });
@@ -228,11 +247,10 @@ function releaseLock(host: AppHostModel, effects: Effect[]): void {
   host.lockBusy = false;
   if (host.lock === "held") {
     for (const entry of host.inbox) {
-      const currentErrand = host.active?.type === "errand" && host.active.id === entry.id;
-      if (host.counted.includes(entry.id) && !currentErrand) updateTries(entry, -1, effects);
+      if (host.counted.includes(entry.id) && !callIsBusy(host, entry.id)) updateTries(entry, -1, effects);
     }
   }
-  host.counted = host.counted.filter((id) => host.active?.type === "errand" && host.active.id === id);
+  host.counted = host.counted.filter((id) => callIsBusy(host, id));
   if (host.lock !== "released") effects.push({ type: "lock", action: "release" });
   host.lock = "released";
   if (host.takeover !== null && !finished(host)) {
@@ -257,13 +275,14 @@ function forgetBrain(host: AppHostModel, effects: Effect[], protocol: AppHostPro
   host.queue = host.queue.filter((item) =>
     ("queueType" in item) || ["device", "life"].includes(item.type));
 
+  if (!stopped) takeBackTries(host, effects);
   if (stopped) {
-    if (host.activeCall) {
+    if (host.activeCall && host.platform === "web") {
       const entry = callEntry(host.activeCall.message, host.activeCall.keepAs, 1);
       effects.push({ type: "inbox", action: "append", entry });
       host.inbox.push(clone(entry));
     }
-    if (host.openedWith && host.active?.type === "start") host.openedWith.tries++;
+    if (host.openedWith && host.active?.type === "start" && host.platform === "web") host.openedWith.tries++;
     if (host.lock === "held") {
       for (const entry of host.inbox) {
         if (host.given.includes(entry.id) && !host.counted.includes(entry.id)) updateTries(entry, 1, effects);
@@ -296,19 +315,25 @@ function clearWaitingEvents(host: AppHostModel, effects: Effect[]): void {
 }
 
 function preserveWaitingCalls(host: AppHostModel, effects: Effect[]): void {
-  if (host.openedWith) {
+  if (host.platform === "web" && host.openedWith) {
     effects.push({ type: "inbox", action: "append", entry: callEntry({ change: "link", value: host.openedWith.link }, host.openedWith.keepAs, host.openedWith.tries) });
   }
   host.openedWith = null;
-  for (const item of host.queue) {
-    if (isQueuedCall(item)) {
-      effects.push({ type: "inbox", action: "append", entry: callEntry(item.message, item.keepAs) });
+  if (host.platform === "web") {
+    for (const item of host.queue) {
+      if (isQueuedCall(item)) {
+        effects.push({ type: "inbox", action: "append", entry: callEntry(item.message, item.keepAs) });
+      }
     }
   }
   host.queue = host.queue.filter((item) => !("queueType" in item && item.queueType === "call"));
 }
 
 function holdInFlightCall(host: AppHostModel, effects: Effect[]): void {
+  if (host.platform === "phone") {
+    host.activeCall = null;
+    return;
+  }
   const id = host.activeCall?.keepAs ?? host.openedWith?.keepAs;
   if (!host.active || id === undefined) return;
   if (host.activeCall) effects.push({ type: "inbox", action: "append", entry: callEntry(host.activeCall.message, id) });
@@ -318,6 +343,7 @@ function holdInFlightCall(host: AppHostModel, effects: Effect[]): void {
 }
 
 function dropToFallback(host: AppHostModel, reason: "version" | "brain-stopped" | "bad-starts", effects: Effect[], protocol: AppHostProtocol): void {
+  if (reason === "version") host.keptInFlight = null;
   forgetBrain(host, effects, protocol);
   clearWaitingEvents(host, effects);
   preserveWaitingCalls(host, effects);
@@ -357,6 +383,10 @@ function loadStore(host: AppHostModel, store: { revision: number; unprovedStarts
   host.lockBusy = false;
   host.revision = store.revision;
   host.inbox = clone(store.inbox);
+  if (host.platform === "phone") {
+    host.queue = host.queue.filter((item) =>
+      !isQueuedCall(item) || host.inbox.some((entry) => entry.id === item.keepAs && errandAvailable(entry)));
+  }
   if (host.platform === "phone") host.unprovedStarts = store.unprovedStarts;
   if (host.loadedRevision !== null && host.loadedRevision !== store.revision) {
     const closingNow = closing(host);
@@ -477,6 +507,16 @@ function settle(host: AppHostModel, now: Timestamp, effects: Effect[], protocol:
       }
     }
     const active = host.active!;
+    const call = host.activeCall?.keepAs ?? (active.type === "start" ? host.openedWith?.keepAs : undefined);
+    if (host.platform === "phone" && call !== undefined) {
+      const entry = host.inbox.find((item) => item.id === call);
+      if (entry) {
+        host.keptInFlight = call;
+        host.given.push(call);
+        host.counted.push(call);
+        updateTries(entry, 1, effects);
+      }
+    }
     if (!host.inForeground && ["wake", "errand"].includes(active.type)) host.backWork = true;
     if (!host.inForeground && host.activeCall) host.backWork = true;
     host.activeMilliseconds = 0;
@@ -788,7 +828,12 @@ export function stepAppHostModel(before: AppHostModel, input: AppHostInput, prot
       } else {
         effects.push({ type: "lock", action: "acquire" });
         if (input.start.link !== null && input.keepAs) host.openedWith = { link: input.start.link, keepAs: input.keepAs, tries: 0 };
-        loadStore(host, input.store, effects, protocol);
+        if (input.start.link !== null && input.keepAs && input.platform === "phone") {
+          keepCallOnArrival(host, { change: "link", value: input.start.link }, input.keepAs, effects);
+          loadStore(host, { ...input.store, inbox: [...input.store.inbox, ...host.inbox] }, effects, protocol);
+        } else {
+          loadStore(host, input.store, effects, protocol);
+        }
       }
       break;
 
@@ -808,11 +853,12 @@ export function stepAppHostModel(before: AppHostModel, input: AppHostInput, prot
     case "message": {
       const message = input.message;
       if (isLife(message)) host.inForeground = message.state === "foreground";
+      if (isCall(message) && host.platform === "phone") keepCallOnArrival(host, message, input.keepAs!, effects);
       if (isCall(message)) {
         const keepAs = input.keepAs;
         if (!keepAs) break;
         if (finished(host) || (closing(host) && host.lock !== "held")) {
-          effects.push({ type: "inbox", action: "append", entry: callEntry(message, keepAs) });
+          if (host.platform === "web") effects.push({ type: "inbox", action: "append", entry: callEntry(message, keepAs) });
           break;
         }
         host.queue.push({ queueType: "call", message: clone(message), keepAs });

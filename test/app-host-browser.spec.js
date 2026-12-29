@@ -6,7 +6,7 @@ async function setup(page, name) {
   await page.evaluate(async (storeName) => {
     const path = "/registry/ouro/lib/ouro/app-host-browser.ts";
     globalThis.platform = await import(path);
-    const protocolPath = "/test/fixtures/app-host/core-v1.17.25/src/app-host.mts";
+    const protocolPath = "/test/fixtures/app-host/core-v1.17.27/src/app-host.mts";
     const core = await import(protocolPath);
     globalThis.protocol = { version: core.APP_HOST_VERSION, checkReplyPart: core.replyProblems, checkMessage: core.messageProblems };
     globalThis.hostOf = (answer, more = {}) => ({ answer, committed() {}, report() {}, ...more });
@@ -319,9 +319,9 @@ for (const error of ["cancelled", "timed-out"]) {
       const stored = await store.revision(new AbortController().signal);
       await store.release();
       const { newAppHostModel, stepAppHostModel } = await import("/registry/ouro/lib/ouro/app-host-model.ts");
-      const core = await import("/test/fixtures/app-host/core-v1.17.25/src/app-host.mts");
-      const screen = await import("/test/fixtures/app-host/core-v1.17.25/src/screen.mts");
-      const { cases } = await (await fetch("/test/fixtures/app-host/core-v1.17.25.cases.json")).json();
+      const core = await import("/test/fixtures/app-host/core-v1.17.27/src/app-host.mts");
+      const screen = await import("/test/fixtures/app-host/core-v1.17.27/src/screen.mts");
+      const { cases } = await (await fetch("/test/fixtures/app-host/core-v1.17.27.cases.json")).json();
       const opening = cases.flatMap((example) => example.steps).map((step) => step.input)
         .find((input) => input.type === "open" && input.platform === "web" && input.lock === "acquired" && !input.inBack && input.start.link === null);
       const rules = {

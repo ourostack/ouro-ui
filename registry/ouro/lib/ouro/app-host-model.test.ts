@@ -8,9 +8,9 @@ import {
   replyProblems,
   replyTreeProblems,
   stringifyAppHostJson,
-} from "../../../../test/fixtures/app-host/core-v1.17.25/src/app-host.mts";
-import { screenCatalog, screenEventProblems } from "../../../../test/fixtures/app-host/core-v1.17.25/src/screen.mts";
-import casesText from "../../../../test/fixtures/app-host/core-v1.17.25.cases.json?raw";
+} from "../../../../test/fixtures/app-host/core-v1.17.27/src/app-host.mts";
+import { screenCatalog, screenEventProblems } from "../../../../test/fixtures/app-host/core-v1.17.27/src/screen.mts";
+import casesText from "../../../../test/fixtures/app-host/core-v1.17.27.cases.json?raw";
 import { newAppHostModel, stepAppHostModel, type AppHostModel, type AppHostProtocol } from "./app-host-model";
 
 type Input = Parameters<typeof stepAppHostModel>[1];
@@ -33,9 +33,9 @@ const protocol = {
 
 describe("app host core replay", () => {
   it("loads every core case and step", () => {
-    expect(cases.version).toBe("1.0.0");
-    expect(cases.cases).toHaveLength(116);
-    expect(cases.cases.reduce((count, item) => count + item.steps.length, 0)).toBe(836);
+    expect(cases.version).toBe("1.1.0");
+    expect(cases.cases).toHaveLength(126);
+    expect(cases.cases.reduce((count, item) => count + item.steps.length, 0)).toBe(892);
     expect(new Set(cases.cases.map((item) => item.id)).size).toBe(cases.cases.length);
   });
 

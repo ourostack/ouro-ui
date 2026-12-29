@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { APP_HOST_VERSION, JOB_ERRORS_BY_KIND, STORE_JOBS, messageProblems, replyProblems, replyTreeProblems, stringifyAppHostJson } from "../../../../test/fixtures/app-host/core-v1.17.25/src/app-host.mts";
-import { screenCatalog, screenEventProblems } from "../../../../test/fixtures/app-host/core-v1.17.25/src/screen.mts";
-import casesText from "../../../../test/fixtures/app-host/core-v1.17.25.cases.json?raw";
+import { APP_HOST_VERSION, JOB_ERRORS_BY_KIND, STORE_JOBS, messageProblems, replyProblems, replyTreeProblems, stringifyAppHostJson } from "../../../../test/fixtures/app-host/core-v1.17.27/src/app-host.mts";
+import { screenCatalog, screenEventProblems } from "../../../../test/fixtures/app-host/core-v1.17.27/src/screen.mts";
+import casesText from "../../../../test/fixtures/app-host/core-v1.17.27.cases.json?raw";
 import { BrowserJobs, BrowserStoreLock, browserJobModelHost, type BrowserJob, type BrowserJobHost, type BrowserJobProtocol, type BrowserResult } from "./app-host-browser";
 import { newAppHostModel, stepAppHostModel, type AppHostProtocol } from "./app-host-model";
 

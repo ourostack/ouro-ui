@@ -15,17 +15,17 @@ import {
   replyProblems,
   replyTreeProblems,
   stringifyAppHostJson,
-} from "../test/fixtures/app-host/core-v1.17.25/src/app-host.mts";
-import { screenCatalog, screenEventProblems } from "../test/fixtures/app-host/core-v1.17.25/src/screen.mts";
+} from "../test/fixtures/app-host/core-v1.17.27/src/app-host.mts";
+import { screenCatalog, screenEventProblems } from "../test/fixtures/app-host/core-v1.17.27/src/screen.mts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const base = "test/fixtures/app-host";
-const casesPath = `${base}/core-v1.17.25.cases.json`;
+const casesPath = `${base}/core-v1.17.27.cases.json`;
 const pins = {
-  [casesPath]: "cffbbfd057e7b88e3195a24da7fa06176ec5a27571461564078a26dc7dc6b5f0",
-  [`${base}/core-v1.17.25/src/app-host.mts`]: "a0f6c809bbb3ad259b031247ce9480d1453a7248c83df8fc9efd3e22547eeca5",
-  [`${base}/core-v1.17.25/src/composed.mts`]: "0de7ee4ffba7f358056fa07e24b06d000bb26eb8bebb4ce6b022cbacb9795c42",
-  [`${base}/core-v1.17.25/src/screen.mts`]: "1319043361d1d82404344f79f741591bd1daec03859b9a08a7cac8ba6802053b",
+  [casesPath]: "1a45c93885851daa66038b682254101adcceb904e2a8910b62d82dce4ab21b2c",
+  [`${base}/core-v1.17.27/src/app-host.mts`]: "a0f6c809bbb3ad259b031247ce9480d1453a7248c83df8fc9efd3e22547eeca5",
+  [`${base}/core-v1.17.27/src/composed.mts`]: "0de7ee4ffba7f358056fa07e24b06d000bb26eb8bebb4ce6b022cbacb9795c42",
+  [`${base}/core-v1.17.27/src/screen.mts`]: "1319043361d1d82404344f79f741591bd1daec03859b9a08a7cac8ba6802053b",
 };
 const cases = parseAppHostJson(readFileSync(join(root, casesPath), "utf8"));
 const protocol = {
@@ -73,15 +73,15 @@ test("the repository's PR script-test runner selects the replay", () => {
   assert.ok(scriptTestFiles().includes("scripts/app-host-model.test.mjs"));
 });
 
-test("app-host model replays every case from core v1.17.25", () => {
+test("app-host model replays every case from core v1.17.27", () => {
   for (const [path, expected] of Object.entries(pins)) {
     const actual = createHash("sha256").update(readFileSync(join(root, path))).digest("hex");
-    assert.equal(actual, expected, `${path} must stay byte-for-byte pinned to core v1.17.25`);
+    assert.equal(actual, expected, `${path} must stay byte-for-byte pinned to core v1.17.27`);
   }
 
-  assert.equal(cases.version, "1.0.0");
-  assert.equal(cases.cases.length, 116);
-  assert.equal(cases.cases.reduce((total, item) => total + item.steps.length, 0), 836);
+  assert.equal(cases.version, "1.1.0");
+  assert.equal(cases.cases.length, 126);
+  assert.equal(cases.cases.reduce((total, item) => total + item.steps.length, 0), 892);
   assert.equal(new Set(cases.cases.map((item) => item.id)).size, cases.cases.length);
 
   const failures = replayEveryCase();
