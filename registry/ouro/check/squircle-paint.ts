@@ -315,7 +315,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       throw new Error(`squircle-paint capture must cover the requested clip at CSS or device pixel scale: requested ${clip.width}x${clip.height} at ${window.devicePixelRatio}x, received ${image.width}x${image.height}`);
     }
   };
-  const differences = async (actual: string, masked: string, hidden: string, solo: string | null, withoutBadges: string | null, roundedBadgePaint: string | null, idealBodyPaint: string | null, badges: DOMRect[], clippedBadgeBackground: ((x: number, y: number) => boolean) | undefined, withoutStrokes: string | null, strokePads: { x: number; y: number }[], clip: PaintClip, rect: DOMRect, width: number, height: number, corners: Corner[], native: boolean, clipped: boolean, clippedContents: boolean, ownBorderImage: boolean, otherFragments: DOMRect[], fragmented: boolean, attributable: (x: number, y: number) => boolean, restored: string | null, withoutEffects: string | null, withoutNativePaint: string | null, roundedEffects: boolean[], clippedEffects: boolean[], withoutLines: string | null, region: PaintClip = clip) => {
+  const differences = async (actual: string, masked: string, hidden: string, solo: string | null, withoutBadges: string | null, roundedBadgePaint: string | null, idealBodyPaint: string | null, badges: DOMRect[], clippedBadgeBackground: ((x: number, y: number) => boolean) | undefined, withoutStrokes: string | null, strokePads: { x: number; y: number }[], clip: PaintClip, rect: DOMRect, width: number, height: number, corners: Corner[], native: boolean, clipped: boolean, clippedContents: boolean, ownBorderImage: boolean, fragmentRects: DOMRect[], fragmented: boolean, attributable: (x: number, y: number) => boolean, restored: string | null, withoutEffects: string | null, withoutNativePaint: string | null, roundedEffects: boolean[], clippedEffects: boolean[], withoutLines: string | null, region: PaintClip = clip) => {
     const [a, b, c, own, noBadges, roundBadges, idealBody, noStrokes, stable, noEffects, noNativePaint, noLines] = await together([pixels(actual), pixels(masked), pixels(hidden), solo ? pixels(solo) : null, withoutBadges ? pixels(withoutBadges) : null, roundedBadgePaint ? pixels(roundedBadgePaint) : null, idealBodyPaint ? pixels(idealBodyPaint) : null, withoutStrokes ? pixels(withoutStrokes) : null, restored ? pixels(restored) : null, withoutEffects ? pixels(withoutEffects) : null, withoutNativePaint ? pixels(withoutNativePaint) : null, withoutLines ? pixels(withoutLines) : null]);
     if (a.width !== b.width || a.height !== b.height || a.width !== c.width || a.height !== c.height || (own && (a.width !== own.width || a.height !== own.height)) || (noBadges && (a.width !== noBadges.width || a.height !== noBadges.height)) || (roundBadges && (a.width !== roundBadges.width || a.height !== roundBadges.height)) || (idealBody && (a.width !== idealBody.width || a.height !== idealBody.height)) || (noStrokes && (a.width !== noStrokes.width || a.height !== noStrokes.height)) || (stable && (a.width !== stable.width || a.height !== stable.height)) || (noEffects && (a.width !== noEffects.width || a.height !== noEffects.height)) || (noNativePaint && (a.width !== noNativePaint.width || a.height !== noNativePaint.height)) || (noLines && (a.width !== noLines.width || a.height !== noLines.height))) {
       throw new Error("squircle-paint screenshots changed size during measurement");
@@ -343,6 +343,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       const snapped = Math.round(edge);
       return position >= Math.min(edge, snapped) - halfPixel && position <= Math.max(edge, snapped) + halfPixel;
     };
+    const ownPlace = fragmentRects.indexOf(rect);
     for (const [cornerIndex, corner] of corners.entries()) {
       if (!corner.squircle) continue;
       const left = cornerIndex === 0 || cornerIndex === 3;
@@ -367,8 +368,15 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
           const px = clip.x + (x + 0.5) * clip.width / a.width;
           const py = clip.y + (y + 0.5) * clip.height / a.height;
           // A fragment owns the pixels nearest it, with the partly covered ones on its edge, so a glyph leaning past one line's end is not another line's corner.
+          // A pixel on no edge that is as near one fragment as another is the first one's, so exactly one checks it.
           const distance = (part: DOMRect, padX = 0, padY = 0) => Math.hypot(Math.max(part.left - padX - px, px - part.right - padX, 0), Math.max(part.top - padY - py, py - part.bottom - padY, 0));
-          if (otherFragments.some((other) => distance(other, clip.width / a.width / 2, clip.height / a.height / 2) <= distance(rect))) continue;
+          const touches = (part: DOMRect) => distance(part, clip.width / a.width / 2, clip.height / a.height / 2) === 0;
+          if (fragmentRects.some((other, place) => {
+            if (place === ownPlace) return false;
+            if (touches(other)) return true;
+            const nearer = distance(other) - distance(rect);
+            return !touches(rect) && (nearer < 0 || (nearer === 0 && place < ownPlace));
+          })) continue;
           const dx = (left ? cornerX - px : px - cornerX) / (corner.x * rect.width / width);
           const dy = (top ? cornerY - py : py - cornerY) / (corner.y * rect.height / height);
           if (dx <= 0 || dy <= 0 || dx ** 4 + dy ** 4 <= 1) continue;
@@ -1341,9 +1349,9 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
             let idealBodyPaint: string | null = null;
             const compare = async (withoutBadges: string | null, badges: DOMRect[], withoutStrokes: string | null, restored: string | null = null, withoutEffects: string | null = null, roundedEffects: boolean[] = [], withoutNativePaint: string | null = null, current = actual) => {
               try {
+                const fragmentRects = fragments.map((fragment) => fragment.rect);
                 for (const fragment of fragments) {
-                  const otherFragments = fragments.filter((other) => other !== fragment).map((other) => other.rect);
-                  const result = await differences(current, masked ?? solo!, hidden ?? masked ?? solo!, solo, withoutBadges, roundedBadgePaint, idealBodyPaint, badges, clippedBadgeBackground, withoutStrokes, strokes, clip, fragment.rect, fragment.width, fragment.height, fragment.corners, initial.native, clipped, clippedContents, ownBorderImage, otherFragments, fragmented, attributable, restored, withoutEffects, withoutNativePaint, roundedEffects, clippedEffects, withoutLines);
+                  const result = await differences(current, masked ?? solo!, hidden ?? masked ?? solo!, solo, withoutBadges, roundedBadgePaint, idealBodyPaint, badges, clippedBadgeBackground, withoutStrokes, strokes, clip, fragment.rect, fragment.width, fragment.height, fragment.corners, initial.native, clipped, clippedContents, ownBorderImage, fragmentRects, fragmented, attributable, restored, withoutEffects, withoutNativePaint, roundedEffects, clippedEffects, withoutLines);
                   checkConnected();
                   if (result) return { ...result, x: Math.round(result.x + fragment.rect.left - r.left), y: Math.round(result.y + fragment.rect.top - r.top) };
                 }

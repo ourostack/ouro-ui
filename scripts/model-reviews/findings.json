@@ -700,7 +700,7 @@
       ],
       "issue": 2298,
       "status": "changed",
-      "change": "A fair side-by-side with Agent-Native now sits in the guides: what each does, where each is stronger, when to pick which, and whether they combine, with Agent-Native's own README cited at a pinned commit."
+      "change": "A fair side-by-side with Agent-Native now sits in the guides: what each does, where each is stronger, when to pick which, and whether they combine, with Agent-Native's own documentation cited at a pinned commit, including its actions package for existing apps."
     },
     {
       "id": "a2ui-default-card-format",
@@ -1397,8 +1397,8 @@
         }
       ],
       "issue": 2316,
-      "status": "in progress",
-      "change": "A decision record sets release sets, the rule for core 1.0, a deprecation rule and a security policy (ourostack/ouro-ui-core#98), and core now writes which release of each kit meets which core (ourostack/ouro-ui-core#99). Core 1.0 waits for the first full release set."
+      "status": "changed",
+      "change": "A decision record sets release sets, the rule for core 1.0, a deprecation rule and a security policy (ourostack/ouro-ui-core#98), and core now writes which release of each kit meets which core (ourostack/ouro-ui-core#99). Core 1.0 followed the first full release set, core's releases now refresh the set (ourostack/ouro-ui-core#296), Windows is on nuget.org and Android on Maven Central, and the company guide answers what a procurement review asks. A second maintainer is still open."
     },
     {
       "id": "card-catalog-ceiling-or-queue",
