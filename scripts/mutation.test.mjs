@@ -373,7 +373,7 @@ test("runners that start together each claim a Vite cache of their own", async (
   // Every folder starts with an owner that is gone, so the runners race to take them over too.
   const gone = spawnSync(process.execPath, ["-e", ""]).pid;
   for (const slot of [1, 2, 3]) writeFileSync(join(parent, `${slot}.pid`), String(gone));
-  const module = JSON.stringify(new URL("./mutation/vite-cache.mjs", import.meta.url).href);
+  const module = JSON.stringify(import.meta.resolve("./mutation/vite-cache.mjs"));
   const script = `const { claimViteCache } = await import(${module}); process.stdout.write(claimViteCache(process.argv[1]) + "\\n"); process.stdin.resume();`;
   const runners = Array.from({ length: 6 }, () => spawn(process.execPath, ["--input-type=module", "-e", script, parent], { stdio: ["pipe", "pipe", "inherit"] }));
   try {
