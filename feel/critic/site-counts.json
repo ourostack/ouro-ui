@@ -28,9 +28,11 @@
   "findings on the well-made twins, the wording that ships": {
     "invoicing": [1, 0],
     "plant app": [3, 5],
-    "swimming pool": [5, 6],
-    "pottery": [4, 3],
     "vaccine clinic": [2, 4]
+  },
+  "findings on the faulty twins, which were counted as well-made ones until December 29, 2026": {
+    "swimming pool": [5, 6],
+    "pottery": [4, 3]
   },
   "findings on the well-made twins, earlier wordings": {
     "invoicing": [0, 0],
