@@ -82,7 +82,7 @@ export const WithMessageList: Story = {
 export const NoMatches: Story = {
   args: { label: "Find in conversation", query: "zebra", onQueryChange: () => {}, count: 0, current: null, onCurrentChange: () => {}, onClose: () => {} },
   render: (args) => (
-    <div style={{ maxWidth: 480, background: "var(--background)", color: "var(--foreground)", border: "1px solid var(--border)", padding: 8 }}>
+    <div style={{ maxWidth: 480, background: "var(--background)", color: "var(--foreground)", border: "1px solid var(--border)", padding: "var(--ouro-gap-min)" }}>
       <ConversationFind {...args} />
     </div>
   ),
