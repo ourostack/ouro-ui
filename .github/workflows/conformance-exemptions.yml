@@ -33,8 +33,52 @@ jobs:
     steps:
       - if: github.event_name == 'merge_group'
         run: echo "Checked on the pull request, against its description; nothing to check in the merge queue."
-      - if: github.event_name != 'merge_group'
+      # A checkout that stalls or fails is cleared and tried again, twice, as in ci.yml (#1765).
+      - id: checkout
+        if: github.event_name != 'merge_group'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 1
+        continue-on-error: true
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
+        with:
+          persist-credentials: false
+      - &checkout-stalled
+        name: actions/checkout stalled; clear it for one more try (#1765)
+        if: steps.checkout.outcome == 'failure'
+        run: |
+          echo "::warning title=actions/checkout stalled::Its fetch ran past 1 minute or failed; checking out once more (ourostack/ouro-ui#1765). The traces of its HTTP requests and packets follow."
+          tail -n 60 /tmp/ouro-checkout-trace.log || true
+          tail -n 60 /tmp/ouro-checkout-packets.log || true
+          rm -rf "$GITHUB_WORKSPACE/.git"
+      - id: checkout-again
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 1
+        continue-on-error: true
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
+        with:
+          persist-credentials: false
+      - &checkout-stalled-again
+        name: actions/checkout stalled again; clear it for a last try (#1765)
+        if: steps.checkout-again.outcome == 'failure'
+        run: |
+          echo "::warning title=actions/checkout stalled again::Its fetch ran past 1 minute or failed; checking out a last time (ourostack/ouro-ui#1765). The traces of its HTTP requests and packets follow."
+          tail -n 60 /tmp/ouro-checkout-trace.log || true
+          tail -n 60 /tmp/ouro-checkout-packets.log || true
+          rm -rf "$GITHUB_WORKSPACE/.git"
+      - if: steps.checkout-again.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 1
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
         with:
           persist-credentials: false
       - if: github.event_name != 'merge_group'
