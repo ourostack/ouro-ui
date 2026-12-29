@@ -1988,9 +1988,9 @@ export function Composer(props: ComposerProps): JSX.Element {
   const sendHintId = canExpand || expanded ? `${id}-send-hint` : undefined;
   const writingDescription = [describedBy, sendHintId].filter(Boolean).join(" ") || undefined;
   const writingRow = expanded || (expandable && text.includes("\n"));
-  const writingClass = writingRow ? "w-full min-w-0 flex-auto" : expandable ? "min-w-[min(6rem,100%)] flex-1" : "min-w-[min(12rem,100%)] flex-1 basis-48";
+  const writingClass = writingRow ? "w-full min-w-0 flex-auto" : expandable ? "min-w-[min(4rem,100%)] flex-1" : "min-w-[min(12rem,100%)] flex-1 basis-48";
   // A short reply asks for no more room than it needs, so it stays beside the buttons on a phone; a longer one asks for enough to read, and takes its own row where the buttons leave less.
-  const writingBasis = expandable && !writingRow ? { flexBasis: `clamp(6rem, calc(${text.length}ch + 2rem), 12rem)` } : undefined;
+  const writingBasis = expandable && !writingRow ? { flexBasis: `clamp(4rem, calc(${text.length}ch + 2rem), 12rem)` } : undefined;
   const reasonDrawn = notes[0] !== undefined && !hideSendDisabledReason;
   const reasonHidden = notes[0] !== undefined && hideSendDisabledReason;
 

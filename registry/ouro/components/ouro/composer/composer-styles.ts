@@ -122,25 +122,37 @@ function formatEdit(value: string, start: number, end: number, format: ComposerF
   return markEdit(value, start, end, marks[format]);
 }
 
-const markdownLink = /(?<!\\)\[((?:\\.|[^\\[\]\n])*)\]\(([^()\s]*)\)/g;
+// Link's grammar, as Ouro's Markdown reads it: `[words](address "title")`. A mention, `@[Name](id)`, and a picture, `![words](address)`, look alike but are no links.
+const linkAddress = String.raw`<[^<>\n]*>|[^\s()]*(?:\([^\s()]*\)[^\s()]*)*`;
+const linkTitle = String.raw`(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*`;
+const token = String.raw`(?<!\\)(?:!\[(?:\\[^]|[^\\[\]])*\]\(\s*(?:${linkAddress})${linkTitle}\)|@\[[^\]\n]+\]\((?!https?:|mailto:)[^()\s]+\))`;
+const tokenOrLink = new RegExp(String.raw`${token}|(?<!\\)\[((?:${token}|\\[^]|[^\\[\]])*)\]\(\s*(${linkAddress})${linkTitle}\)`, "g");
+const tokenOrBracket = new RegExp(String.raw`${token}|[\\[\]]`, "g");
+const tokenOrEscape = new RegExp(String.raw`${token}|\\([\\[\]])`, "g");
 
 /**
  * Links the selection and selects what is still to write: the address, or the words when the selection is the address or
- * nothing. In a link already there it selects the address, and with the address selected it leaves only the words.
+ * nothing. In a link already there it selects the address, and with the address selected it leaves only the words. A
+ * mention or a picture stays whole.
  */
 function linkEdit(value: string, start: number, end: number): ComposerEdit {
-  for (const link of value.matchAll(markdownLink)) {
-    const [whole, words, address] = link as unknown as [string, string, string];
-    const from = link.index;
+  for (const match of value.matchAll(tokenOrLink)) {
+    const [whole, words, address] = match as unknown as [string, string | undefined, string];
+    const from = match.index;
     const to = from + whole.length;
     if (from >= end || to <= start) continue;
-    const at = to - 1 - address.length;
-    if (start !== at || end !== to - 1) return { from: at, to: to - 1, text: address, start: at, end: to - 1 };
-    const text = words.replaceAll(/\\([\\[\]])/g, "$1");
+    if (words === undefined) {
+      start = Math.min(start, from);
+      end = Math.max(end, to);
+      continue;
+    }
+    const at = from + whole.indexOf(address, words.length + 3);
+    if (start !== at || end !== at + address.length) return { from: at, to: at + address.length, text: address, start: at, end: at + address.length };
+    const text = words.replaceAll(tokenOrEscape, (part: string, bracket?: string) => bracket ?? part);
     return { from, to, text, start: from, end: from + text.length };
   }
   const selected = value.slice(start, end);
-  const words = selected.replaceAll(/([\\[\]])/g, "\\$1");
+  const words = selected.replaceAll(tokenOrBracket, (part) => (part.length > 1 ? part : `\\${part}`));
   const isAddress = /^(?:https?:\/\/|mailto:)\S+$/i.test(selected);
   // A bracket in an address would end the link early.
   const address = isAddress ? selected.replaceAll("(", "%28").replaceAll(")", "%29") : "https://";

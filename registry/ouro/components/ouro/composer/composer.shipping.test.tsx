@@ -72,6 +72,19 @@ describe("Composer shipping writing modes", () => {
     await expect.poll(apart).toBeLessThan(0);
   });
 
+  it("keeps an empty reply on one row beside touch-size icon buttons on a small phone", async () => {
+    const icon = <span style={{ display: "inline-block", width: 44, height: 44 }} />;
+    const view = await render(<Composer label="Reply" actions={<>{icon}{icon}</>} defaultExpanded={false} onSend={() => {}} />, 270);
+    const row = view.host.querySelector<HTMLElement>('[data-ouro-part="text-row"]')!;
+    const oneRow = () => view.send.getBoundingClientRect().top < row.getBoundingClientRect().bottom;
+    await expect.poll(oneRow).toBe(true);
+    await userEvent.fill(view.editor, "A long, wrapped reply. ".repeat(6));
+    await expect.poll(oneRow).toBe(false);
+    expect(row.scrollWidth).toBeLessThanOrEqual(view.frame.clientWidth);
+    await userEvent.fill(view.editor, "");
+    await expect.poll(oneRow).toBe(true);
+  });
+
   it("keeps an explicit description alongside the writing keys", async () => {
     const view = await render(<Composer label="Reply" defaultExpanded description="Replies go to the thread" onSend={() => {}} />);
     const descriptions = view.editor.getAttribute("aria-describedby")!.split(" ").map((id) => document.getElementById(id)!.textContent);
@@ -215,6 +228,24 @@ describe("Composer shipping plain links", () => {
     expect(linked(value, 6, 20)).toBe("A ‹b› c");
   });
 
+  it.each([
+    ["a mention among other words", "Ask ‹@[Noor](noor) to› look", "Ask [@[Noor](noor) to](‹https://›) look", "Ask ‹@[Noor](noor) to› look"],
+    ["part of a mention, taking all of it", "Ask @[No‹or](no›or) to look", "Ask [@[Noor](noor)](‹https://›) to look", "Ask ‹@[Noor](noor)› to look"],
+    ["a caret in a picture, taking all of it", "![c‹›at](https://a.test/c_(b).png)", "[![cat](https://a.test/c_(b).png)](‹https://›)", "‹![cat](https://a.test/c_(b).png)›"],
+    ["words on two lines", "‹one\ntwo›", "[one\ntwo](‹https://›)", "‹one\ntwo›"],
+    ["words with brackets", "‹a [b] \\›", "[a \\[b\\] \\\\](‹https://›)", "‹a [b] \\›"],
+    ["a link with a title", '‹[b](https://b.test "Home")›', '[b](‹https://b.test› "Home")', "‹b›"],
+    ["a link with a title in single quotes", "‹[b]( https://b.test 'Home' )›", "[b]( ‹https://b.test› 'Home' )", "‹b›"],
+    ["a link whose address has brackets", "[‹b›](https://a.test/a_(b))", "[b](‹https://a.test/a_(b)›)", "‹b›"],
+    ["a link whose words are its address", "‹[https://a.test](https://a.test)›", "[https://a.test](‹https://a.test›)", "‹https://a.test›"],
+    ["a link after an @ that is no mention", "@[‹b›](https://b.test)", "@[b](‹https://b.test›)", "@‹b›"],
+    ["a link after an escaped exclamation mark", "\\![‹b›](https://b.test)", "\\![b](‹https://b.test›)", "\\!‹b›"],
+  ])("changes %s once, and back or off with a second press", (_, before, once, twice) => {
+    const press = (marked: string) => linked(marked.replace(/[‹›]/g, ""), marked.indexOf("‹"), marked.indexOf("›") - 1);
+    expect(press(before)).toBe(once);
+    expect(press(once)).toBe(twice);
+  });
+
   it("edits the link the selection is in, and takes the escapes off its words", () => {
     const value = "[a](https://a.test) [b\\]\\\\](https://b.test)";
     const address = value.indexOf("https://b.test");
@@ -258,7 +289,7 @@ describe("Composer shipping resize and suggestions", () => {
     );
     if (format === "rich") await expect.poll(() => view.host.querySelector("[data-lexical-editor]")).not.toBeNull();
     await userEvent.click(view.editor);
-    await userEvent.keyboard("@pe");
+    await userEvent.keyboard("Hello @pe");
     await expect.poll(() => document.querySelector('[data-ouro="autocomplete"] [role="option"]')?.textContent).toContain("Peer");
     const popup = document.querySelector<HTMLElement>('[data-ouro="autocomplete"]')!;
     const caret = () => {
@@ -268,14 +299,18 @@ describe("Composer shipping resize and suggestions", () => {
       const box = view.editor.getBoundingClientRect();
       const middle = box.top + box.height / 2;
       const half = parseFloat(style.lineHeight) / 2;
-      return { x: box.left + parseFloat(style.paddingLeft) + canvas.measureText("@pe").width, top: middle - half, bottom: middle + half };
+      return { x: box.left + parseFloat(style.paddingLeft) + canvas.measureText("Hello @pe").width, top: middle - half, bottom: middle + half };
     };
     await expect.poll(() => {
       const at = popup.getBoundingClientRect();
       const { x, top, bottom } = caret();
       return at.left <= x && at.right >= x && Math.max(at.top - bottom, top - at.bottom) <= 24;
     }).toBe(true);
-    expect(popup.getBoundingClientRect().width).toBeLessThanOrEqual(view.frame.getBoundingClientRect().width);
+    const { left } = popup.getBoundingClientRect();
+    await userEvent.keyboard("{Backspace>9/}@pe");
+    // The list moves back with the trigger, so it follows the caret and not the frame.
+    await expect.poll(() => left - (document.querySelector('[data-ouro="autocomplete"]')?.getBoundingClientRect().left ?? left)).toBeGreaterThan(20);
+    expect(document.querySelector('[data-ouro="autocomplete"]')!.getBoundingClientRect().width).toBeLessThanOrEqual(view.frame.getBoundingClientRect().width);
     expect(getComputedStyle(view.editor).borderTopWidth).toBe("0px");
     expect(view.host.querySelectorAll("[data-ouro-composer-frame]")).toHaveLength(1);
     expect(document.activeElement).toBe(view.editor);

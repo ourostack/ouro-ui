@@ -5,7 +5,7 @@ import { createEmptyHistoryState, registerHistory } from "@lexical/history";
 import { $createLinkNode, $isLinkNode, $toggleLink, LinkNode } from "@lexical/link";
 import { $createListItemNode, $createListNode, $isListItemNode, $isListNode, ListItemNode, ListNode, registerList, type ListType } from "@lexical/list";
 import { $convertFromMarkdownString, $convertToMarkdownString, registerMarkdownShortcuts, BOLD_STAR, CODE, INLINE_CODE, ITALIC_UNDERSCORE, LINK, ORDERED_LIST, QUOTE, STRIKETHROUGH, UNORDERED_LIST, type ElementTransformer, type TextFormatTransformer, type TextMatchTransformer, type Transformer } from "@lexical/markdown";
-import { $isQuoteNode, QuoteNode, registerRichText } from "@lexical/rich-text";
+import { $createQuoteNode, $isQuoteNode, QuoteNode, registerRichText } from "@lexical/rich-text";
 import { $findMatchingParent } from "@lexical/utils";
 import { $addUpdateTag, $getNodeByKey, $createLineBreakNode, $createParagraphNode, $createTextNode, $getRoot, $isLineBreakNode, $isTextNode, $getSelection, $getPreviousSelection, $isRangeSelection, $isElementNode, $createRangeSelection, $createRangeSelectionFromDom, $setSelection, $getState, $setState, createState, CLEAR_HISTORY_COMMAND, COMMAND_PRIORITY_HIGH, COMMAND_PRIORITY_LOW, INDENT_CONTENT_COMMAND, OUTDENT_CONTENT_COMMAND, KEY_DOWN_COMMAND, KEY_TAB_COMMAND, createEditor, FOCUS_COMMAND, INPUT_COMMAND, SKIP_DOM_SELECTION_TAG, SKIP_SCROLL_INTO_VIEW_TAG, FORMAT_TEXT_COMMAND, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND, KEY_ESCAPE_COMMAND, PASTE_COMMAND, type EditorState, type ElementNode, type LexicalEditor, type LexicalNode, type TextFormatType, type TextNode, type RangeSelection, type NodeKey, type SerializedLexicalNode, type Spread, CONTROLLED_TEXT_INSERTION_COMMAND, SELECTION_CHANGE_COMMAND, DecoratorNode, $isDecoratorNode, $isParagraphNode, $createTabNode, $nodesOfType } from "lexical";
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
@@ -498,22 +498,52 @@ function $draftLines(block: ElementNode, depth = 0): DraftLine[] {
     return $isListNode(nested) ? $draftLines(nested, depth + 1) : [{ block: item, list, depth, number: list === "number" ? item.getValue() : 1 }];
   });
 }
-// Moves a line's words into another kind of block, and a caret that was on the line itself, as in an empty one, with them.
-function $recast<T extends ElementNode>(from: ElementNode, to: T, { anchor, focus }: RangeSelection): T {
-  to.append(...from.getChildren());
-  for (const point of [anchor, focus]) if (point.key === from.getKey()) point.set(to.getKey(), point.offset, "element");
+// Moves a block's words, from its child at `at` on, to the end of another block, and a caret that was on the block itself, as in an empty one, with them.
+function $moveWords(from: ElementNode, to: ElementNode, { anchor, focus }: RangeSelection, at = 0) {
+  const shift = to.getChildrenSize() - at;
+  const carets = [anchor, focus].filter((point) => point.key === from.getKey() && point.offset >= at).map((point) => ({ point, offset: point.offset + shift }));
+  to.append(...from.getChildren().slice(at));
+  for (const { point, offset } of carets) point.set(to.getKey(), offset, "element");
+}
+function $recast<T extends ElementNode>(from: ElementNode, to: T, selection: RangeSelection): T {
+  $moveWords(from, to, selection);
   from.remove();
   return to;
 }
+// Splits a quote, or text with line breaks in it, into a block a line.
+function $splitLines(block: ElementNode, selection: RangeSelection): ElementNode[] {
+  const lines = [block];
+  for (const lineBreak of block.getChildren().filter($isLineBreakNode).reverse()) {
+    const line = $isQuoteNode(block) ? $createQuoteNode() : $createParagraphNode();
+    block.insertAfter(line);
+    $moveWords(block, line, selection, lineBreak.getIndexWithinParent() + 1);
+    lineBreak.remove();
+    lines.splice(1, 0, line);
+  }
+  return lines;
+}
+// Puts the lines that are still side by side back in one block.
+function $joinLines([first, ...rest]: ElementNode[], selection: RangeSelection) {
+  let into = first!;
+  for (const line of rest) {
+    if (into.getNextSibling()?.is(line)) {
+      into.append($createLineBreakNode());
+      $recast(line, into, selection);
+    } else into = line;
+  }
+}
 // Puts the lines the selection touches in a list, or takes them out when each is in one of that type already. Lexical's own commands
 // change every item of the list the selection is in, so the draft's lists are built again from its lines instead: each line
-// the selection doesn't touch keeps its type, depth and number, and each block of words is moved, not copied, so the selection stays.
+// the selection doesn't touch keeps its type and its place, and each block of words is moved, not copied, so the selection stays.
+// A code block's text is what it says, so it takes no markers.
 function $toggleList(list: ListType) {
   const selection = $rangeOrEnd();
+  if (selection.getNodes().every((node) => $findMatchingParent(node, $isCodeNode))) return;
+  const split = ($getRoot().getChildren() as ElementNode[]).filter((block) => !$isListNode(block) && !$isCodeNode(block)).map((block) => $splitLines(block, selection));
   const nodes = selection.getNodes();
   const blocks = $getRoot().getChildren() as ElementNode[];
   const lines = blocks.flatMap((block) => $draftLines(block));
-  const touched = lines.filter(({ block }) => nodes.some((node) => block.is(node) || block.isParentOf(node)));
+  const touched = lines.filter(({ block }) => !$isCodeNode(block) && nodes.some((node) => block.is(node) || block.isParentOf(node)));
   const end = selection.isBackward() ? selection.anchor : selection.focus;
   // A selection that ends before a line's first letter ends on the line above it.
   if (touched.length > 1 && end.offset === 0) {
@@ -524,26 +554,34 @@ function $toggleList(list: ListType) {
   const written = touched.filter((line) => line.list || !line.block.isEmpty());
   const chosen = new Set(written.length ? written : touched);
   const off = [...chosen].every((line) => line.list === list);
-  // The list being written at each depth.
-  const open: ListNode[] = [];
+  // The lists being written, outermost first, each with the depth its lines had. One whose parent has left the list moves out
+  // with it, since Markdown reads an indented item under no parent as text or code.
+  const open: { node: ListNode; depth: number }[] = [];
   for (const line of lines) {
+    const { depth } = line;
     const type = !chosen.has(line) ? line.list : off ? undefined : list;
     if (!type) {
       open.length = 0;
       $getRoot().append(line.list ? $recast(line.block, $createParagraphNode(), selection) : line.block);
       continue;
     }
-    open.length = Math.min(open.length, open[line.depth]?.getListType() === type ? line.depth + 1 : line.depth);
-    while (open.length <= line.depth) {
-      const inner = $createListNode(type, type === line.list ? line.number : 1);
-      const outer = open.at(-1);
-      if (outer) outer.append($createListItemNode().append(inner));
-      else $getRoot().append(inner);
-      open.push(inner);
+    let closed: ListNode | undefined;
+    for (let last = open.at(-1); last && (last.depth > depth || (last.depth === depth && last.node.getListType() !== type)); last = open.at(-1)) closed = open.pop()!.node;
+    const outer = open.at(-1);
+    if (outer?.depth !== depth) {
+      // The next item at this level goes on the list that moved out to it.
+      const same = closed?.getListType() === type;
+      const node = same ? closed! : $createListNode(type, type === line.list ? line.number : 1);
+      if (!same) {
+        if (outer) outer.node.append($createListItemNode().append(node));
+        else $getRoot().append(node);
+      }
+      open.push({ node, depth });
     }
-    open[line.depth]!.append(line.list ? line.block : $recast(line.block, $createListItemNode(), selection));
+    open.at(-1)!.node.append(line.list ? line.block : $recast(line.block, $createListItemNode(), selection));
   }
   blocks.filter($isListNode).forEach((emptied) => emptied.remove());
+  split.forEach((pieces) => $joinLines(pieces, selection));
 }
 
 // A private-use character that stands for a caret while the Markdown is written, so its place in it can be read.
@@ -1135,32 +1173,46 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
     if (!linkingRange) return;
     const frame = frameRef.current!;
     const root = rootRef.current!;
+    const viewport = window.visualViewport!;
     const measure = () => {
       const origin = frame.getBoundingClientRect();
       const box = root.getBoundingClientRect();
-      // Only what shows: the draft scrolls inside the box, and the rest of it is laid out above and below.
+      // Only what shows: the draft scrolls inside the box, and the box may be partly scrolled off the page or out of a panel.
+      let top = viewport.offsetTop;
+      let bottom = top + viewport.height;
+      for (let around: HTMLElement | null = root; around && around !== document.body; around = around.parentElement) {
+        if (getComputedStyle(around).overflowY === "visible") continue;
+        const edges = around.getBoundingClientRect();
+        top = Math.max(top, edges.top);
+        bottom = Math.min(bottom, edges.bottom);
+      }
       const shown = (rects: DOMRect[]): LinkBox[] =>
         rects
           .map((rect) => {
-            const top = Math.max(rect.top, box.top);
-            return { x: rect.left - origin.left, y: top - origin.top, width: rect.width, height: Math.max(0, Math.min(rect.bottom, box.bottom) - top) };
+            const from = Math.max(rect.top, top);
+            return { x: rect.left - origin.left, y: from - origin.top, width: rect.width, height: Math.max(0, Math.min(rect.bottom, bottom) - from) };
           })
           .filter((rect) => rect.height);
       const words = linkingRange.collapsed ? [] : shown(textRects(linkingRange));
-      const [anchor] = [...words, ...shown([linkingRange.getBoundingClientRect(), box])];
+      const [anchor] = [...words, ...shown([linkingRange.getBoundingClientRect(), box]), { x: 0, y: 0, width: origin.width, height: origin.height }];
       setLinkPlace({ anchor: anchor!, words });
     };
     // Stryker disable next-line CallExpression: the observer reports the frame's size as soon as it observes it, which measures once more.
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(frame);
-    root.addEventListener("scroll", measure);
+    // Any scroller, the box's own included: a scroll doesn't bubble, but it is captured on its way down.
+    document.addEventListener("scroll", measure, true);
+    // The on-screen keyboard changes what shows of the page.
+    viewport.addEventListener("resize", measure);
     // Stryker disable next-line BlockStatement: what is measured after the link field has closed is not drawn.
     return () => {
       // Stryker disable next-line CallExpression: what is measured after the link field has closed is not drawn.
       observer.disconnect();
+      // Stryker disable next-line CallExpression,StringLiteral,BooleanLiteral: what is measured after the link field has closed is not drawn.
+      document.removeEventListener("scroll", measure, true);
       // Stryker disable next-line CallExpression,StringLiteral: what is measured after the link field has closed is not drawn.
-      root.removeEventListener("scroll", measure);
+      viewport.removeEventListener("resize", measure);
     };
   }, [linkingRange, frameRef, rootRef]);
   const linkHref = linking ? safeHref(linking.address) : undefined;
