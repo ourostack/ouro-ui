@@ -14,11 +14,11 @@ Every Ouro HX component and every core claim, on web, Apple, Android and Windows
 
 - **Windows:** [ourostack/ouro-ui-windows v0.16.4](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.16.4 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.16.4")
 
-Components: Web has 154 of 160, Apple has 37 of 160, Android has 29 of 160, Windows has 32 of 160.[^matrix]
+Components: Web has 155 of 161, Apple has 37 of 161, Android has 29 of 161, Windows has 32 of 161.[^matrix]
 
 Claims covered: Web 11 of 20, Apple 17 of 20, Android 12 of 20, Windows 12 of 20.[^matrix]
 
-Gap cells: 416.[^matrix]
+Gap cells: 419.[^matrix]
 
 ### Components
 
@@ -178,6 +178,7 @@ Gap cells: 416.[^matrix]
 | [tree-row](https://ui.ouroboros.bot/docs/tree-row/) | `tree-row` | Not yet | Not yet | Not yet |
 | [update-surface](https://ui.ouroboros.bot/docs/update-surface/) | `update-surface` | Not yet | `OuroUpdateSurface` | Not yet |
 | [fluid-surface](https://ui.ouroboros.bot/docs/fluid-surface/) | `fluid-surface` | Not yet | Not yet | Not yet |
+| [ring](https://ui.ouroboros.bot/docs/ring/) | `ring` | Not yet | Not yet | Not yet |
 | immersive-controls | Not yet | `OuroImmersiveControls` | Not yet | Not yet |
 | pushed-page | Not yet | `OuroPushedPage` | Not yet | Not yet |
 | list-button | Not yet | Not yet | Not yet | `OuroListButton` |
