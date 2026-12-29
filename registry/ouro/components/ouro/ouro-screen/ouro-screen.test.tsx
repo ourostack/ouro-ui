@@ -55,6 +55,81 @@ describe("OuroScreen", () => {
     expect(page.getByRole("button", { name: "Delete 3 photos from album" }).element()).toBeTruthy();
   });
 
+  it("places a card's first image in its media slot and keeps later images in the body", async () => {
+    const image = (id: string, aspect?: string) => node(id, "Image", { url: `https://example.com/${id}.png`, description: id, ...(aspect ? { aspect } : {}) });
+    const tree = node("root", "Stack", {}, [
+      node("cover-card", "Card", {}, [image("cover", "portrait"), node("title", "Text", { text: "Cover story" }), image("inside", "wide")]),
+      node("body-card", "Card", {}, [node("body", "Text", { text: "Body first" }), image("later", "landscape")]),
+      node("empty-card", "Card"),
+    ]);
+    const { host } = await mount(<OuroScreen {...props(tree)} />);
+    const cards = host.querySelectorAll('[data-slot="card"]');
+    expect(cards[0]!.querySelector('[data-slot="card-media"] img')?.getAttribute("alt")).toBe("cover");
+    expect(cards[0]!.querySelector('[data-slot="card-content"] img')?.getAttribute("alt")).toBe("inside");
+    expect(cards[0]!.querySelectorAll("img")).toHaveLength(2);
+    expect(cards[1]!.querySelector('[data-slot="card-media"]')).toBeNull();
+    expect(cards[1]!.querySelector('[data-slot="card-content"] img')?.getAttribute("alt")).toBe("later");
+    expect(cards[2]!.querySelector("img")).toBeNull();
+    const frames = host.querySelectorAll<HTMLElement>('[data-slot="aspect-ratio"]');
+    expect(getComputedStyle(frames[0]!).aspectRatio).toBe("0.75 / 1");
+    expect(getComputedStyle(frames[1]!).aspectRatio).toBe("1.77778 / 1");
+    expect(getComputedStyle(frames[2]!).aspectRatio).toBe("1.33333 / 1");
+  });
+
+  it("draws horizontal and vertical stacks with their requested spacing", async () => {
+    const tree = node("root", "Stack", { "@label": "Layouts" }, [
+      node("row", "Stack", { "@label": "Horizontal", direction: "horizontal", gap: "large" }),
+      node("column", "Stack", { "@label": "Vertical", direction: "vertical", gap: "small" }),
+      node("default-row", "Stack", { "@label": "Default horizontal", direction: "horizontal" }),
+      node("none", "Stack", { "@label": "No gap", gap: "none" }),
+    ]);
+    const { host } = await mount(<OuroScreen {...props(tree)} />);
+    const style = (label: string) => getComputedStyle(host.querySelector<HTMLElement>(`[aria-label="${label}"]`)!);
+    const spacing = (steps: number) => {
+      const measure = document.createElement("div");
+      measure.style.width = `calc(var(--spacing) * ${steps})`;
+      host.append(measure);
+      const width = getComputedStyle(measure).width;
+      measure.remove();
+      return width;
+    };
+    expect(style("Horizontal").flexDirection).toBe("row");
+    expect(style("Horizontal").gap).toBe(spacing(6));
+    expect(style("Vertical").flexDirection).toBe("column");
+    expect(style("Vertical").gap).toBe(spacing(2));
+    expect(style("Default horizontal").gap).toBe(spacing(4));
+    expect(style("Layouts").gap).toBe(spacing(4));
+    expect(style("No gap").gap).toBe("0px");
+    host.style.setProperty("--spacing", "0.375rem");
+    expect(style("Horizontal").gap).toBe(spacing(6));
+    expect(style("Vertical").gap).toBe(spacing(2));
+    expect(style("Layouts").gap).toBe(spacing(4));
+  });
+
+  it("applies text, badge and alert tones without changing their content", async () => {
+    const tree = node("root", "Stack", {}, [
+      node("plain", "Text", { text: "Plain text" }),
+      node("muted", "Text", { text: "Muted text", tone: "muted" }),
+      node("default-badge", "Badge", { text: "Neutral" }),
+      node("status", "Badge", { text: "Danger", tone: "danger" }),
+      node("default-alert", "Alert", { title: "Information" }),
+      node("danger-alert", "Alert", { title: "Problem", tone: "danger" }),
+    ]);
+    const { host } = await mount(<OuroScreen {...props(tree)} />);
+    const text = host.querySelectorAll<HTMLElement>('[data-slot="ouro-screen-text"]');
+    expect(getComputedStyle(text[0]!).color).not.toBe(getComputedStyle(text[1]!).color);
+    const badges = host.querySelectorAll<HTMLElement>('[data-slot="badge"]');
+    expect(badges[0]!.textContent).toContain("Neutral");
+    expect(badges[1]!.textContent).toContain("Danger");
+    expect(getComputedStyle(badges[0]!).color).not.toBe(getComputedStyle(badges[1]!).color);
+    const alerts = host.querySelectorAll<HTMLElement>('[data-slot="alert"]');
+    expect(alerts[0]!.textContent).toContain("Information");
+    expect(alerts[1]!.textContent).toContain("Problem");
+    expect(alerts[0]!.getAttribute("data-tone")).toBe("primary");
+    expect(alerts[0]!.getAttribute("role")).toBe("status");
+    expect(alerts[1]!.getAttribute("role")).toBe("alert");
+  });
+
   it("sends the same press from pointer, keyboard and a virtual click with their origins", async () => {
     const events: ScreenEventMessage[] = [];
     const tree = button();
@@ -148,6 +223,37 @@ describe("OuroScreen", () => {
     expect(document.activeElement).toBe(host.querySelector("button"));
   });
 
+  it("restores only the matching moved control and never takes focus from outside the screen", async () => {
+    const tree = (move: boolean, include = true) => node("root", "Stack", {}, [
+      node("left", "Stack", {}, move ? [] : [button()]),
+      node("right", "Stack", {}, move ? [node("other", "Screen.Button", { label: "Other" }), ...(include ? [button()] : [])] : []),
+    ]);
+    const { host, root } = await mount(<OuroScreen {...props(tree(false))} />);
+    host.querySelector("button")!.focus();
+    await act(async () => root.render(<OuroScreen {...props(tree(true))} />));
+    expect(document.activeElement?.textContent).toContain("Delete 3 photos");
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    try {
+      outside.focus();
+      await act(async () => root.render(<OuroScreen {...props(tree(false))} />));
+      expect(document.activeElement).toBe(outside);
+      host.querySelector("button")!.focus();
+      await act(async () => root.render(<OuroScreen {...props(tree(true, false))} />));
+      expect(document.activeElement).not.toBe(host.querySelector("button"));
+    } finally {
+      outside.remove();
+    }
+  });
+
+  it("reports missing nested app renderers at their own paths", async () => {
+    const localCatalog = screenCatalog({ "App.Wheel": { description: "A wheel.", props: {} } });
+    const tree = node("root", "Stack", {}, [node("inner", "Stack", {}, [node("wheel", "App.Wheel")])]);
+    const report = vi.fn();
+    await mount(<OuroScreen {...props(tree)} catalog={localCatalog} onProblems={report} />);
+    expect(report).toHaveBeenCalledWith([{ path: "/children/0/children/0/component", message: "App.Wheel needs a component in OuroScreen's components map." }]);
+  });
+
   it("checks a second press against the async answer without waiting for React to commit", async () => {
     let finish!: () => void;
     const tree = (disabled: boolean) => node("root", "Stack", {}, [button({ disabled }), node("other", "Screen.Button", { label: "Other" })]);
@@ -218,6 +324,20 @@ describe("OuroScreen", () => {
     await act(async () => root.render(<OuroScreen {...props(next, events)} onError={reportError} />));
     await act(async () => host.querySelector("button")!.click());
     await expect.poll(() => events.mock.calls.length).toBe(2);
+  });
+
+  it("ignores an event rejection after unmount instead of reporting it", async () => {
+    let reject!: (error: Error) => void;
+    const tree = button();
+    const events = vi.fn<OuroScreenProps["onEvent"]>(() => new Promise<ComposedNode>((_resolve, fail) => { reject = fail; }));
+    const report = vi.fn();
+    const { host, root } = await mount(<OuroScreen {...props(tree, events)} onError={report} />);
+    await act(async () => host.querySelector("button")!.click());
+    await expect.poll(() => events.mock.calls.length).toBe(1);
+    await act(async () => root.unmount());
+    roots.splice(roots.indexOf(root), 1);
+    await act(async () => reject(new Error("offline")));
+    expect(report).not.toHaveBeenCalled();
   });
 
   it("drops a press made during an invalid tree even after recovery", async () => {
@@ -359,5 +479,33 @@ describe("OuroScreen", () => {
     await act(async () => { controls[1]!.click(); controls[0]!.click(); });
     await expect.poll(() => events.mock.calls.length).toBe(1);
     expect(events).toHaveBeenCalledWith({ id: "wheel", event: "spin" });
+  });
+
+  it("forwards an app part's declared event value and origin, omitting absent fields", async () => {
+    const appCatalog = screenCatalog({ "App.Wheel": {
+      description: "A wheel.", namedBy: "label",
+      props: { label: { description: "Name.", required: true, type: { kind: "string" } } },
+      events: {
+        spin: { description: "Spin." },
+        choose: { description: "Choose.", value: { choice: { description: "Choice.", type: "string" } } },
+      },
+    } });
+    const tree = node("wheel", "App.Wheel", { label: "Wheel" });
+    const events = vi.fn<OuroScreenProps["onEvent"]>(() => tree);
+    function Wheel({ emit }: OuroScreenPartProps) {
+      return <div>
+        <button data-test-harness onClick={() => emit("spin", undefined, "keyboard")}>Spin</button>
+        <button data-test-harness onClick={() => emit("choose", { choice: "blue" })}>Choose</button>
+        <button data-test-harness onClick={() => emit("choose", { choice: "red" }, "pointer")}>Choose red</button>
+      </div>;
+    }
+    const { host } = await mount(<OuroScreen catalog={appCatalog} tree={tree} components={{ "App.Wheel": Wheel }} onEvent={events} onProblems={() => {}} />);
+    await act(async () => { host.querySelectorAll("button").forEach((control) => control.click()); });
+    await expect.poll(() => events.mock.calls.length).toBe(3);
+    expect(events.mock.calls.map(([event]) => event)).toEqual([
+      { id: "wheel", event: "spin", origin: "keyboard" },
+      { id: "wheel", event: "choose", value: { choice: "blue" } },
+      { id: "wheel", event: "choose", value: { choice: "red" }, origin: "pointer" },
+    ]);
   });
 });
