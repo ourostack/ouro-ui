@@ -6,8 +6,9 @@ export type SentenceTest = RegExp | ((sentence: string) => boolean);
 // it asks for in one sentence: a control's name and its role must be said together. A
 // `SentenceTest` is a pattern or a predicate on one sentence.
 
-/** VoiceOver's usage hints ("You are currently on a button.", "To click this button, press …"), which name no control. */
-const hint = /^(you are currently (on|in)\b|to [a-z]+\b.*\bpress\b|to enter text\b|to exit\b|type text\b|press control-option\b)/i;
+/** VoiceOver's usage hints ("You are currently on a button.", "To click this button, press …"), which name no control.
+ * macOS 15 has said "actions available" ahead of one with no full stop between them (ourostack/ouro-ui#3839). */
+const hint = /^((actions available )?you are currently (on|in)\b|to [a-z]+\b.*\bpress\b|to enter text\b|to exit\b|type text\b|press control-option\b)/i;
 
 /** A phrase's sentences, split after each full stop. */
 const sentences = (phrase: string): string[] =>
