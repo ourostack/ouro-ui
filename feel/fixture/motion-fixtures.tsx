@@ -233,7 +233,9 @@ function KeyShownOpener({ other = false }: { other?: boolean }) {
       onKeyDown={(event) => { if (event.key === " " && choice === "b") { event.preventDefault(); setChosen("b"); close(); requestAnimationFrame(() => picker.current?.focus()); } }}>
       {choice.toUpperCase()}
     </button>
-  )).concat(<div key="separator" role="separator" style={{ minWidth: 24, height: 12 }} />);
+  ));
+  // Between the choices, so a press on the middle of the menu itself chooses nothing.
+  choices.splice(1, 0, <div key="separator" role="separator" style={{ minWidth: 24, height: 12 }} />);
   return (
     <div data-ouro="keyopener" style={{ display: "grid", gap: 8, justifyItems: "start", paddingBottom: 200 }}>
       <div ref={picker} role="button" tabIndex={0} {...part("trigger")} aria-haspopup="menu" aria-expanded={open} aria-controls="keyopener-menu" onClick={toggle}
