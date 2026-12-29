@@ -439,29 +439,43 @@ test("conformance requires a responding MCP server and does not count an unliste
 
   const hangingMcpInventory = join(scratch, "mcp-hanging-inventory.json");
   writeFileSync(hangingMcpInventory, JSON.stringify({ mcp: ["look", "poke"] }));
-  const hangingMcp = await xray(base({ mcp: fixture("mcp-server.mjs"), env: { MCP_MODE: "hang-call" }, inventory: hangingMcpInventory, conformance: true, timeoutMs: 100 }));
+  const hangingMcp = await xray(base({ mcp: fixture("mcp-server.mjs"), env: { MCP_MODE: "hang-call" }, inventory: hangingMcpInventory, conformance: true, timeoutMs: 2000 }));
   assert.equal(hangingMcp.conformant, false);
   assert.match(hangingMcp.target.mcp?.error ?? "", /MCP server did not answer tools\/call/);
   assert.deepEqual(hangingMcp.inventory.checked, ["mcp"]);
   assert.deepEqual(hangingMcp.inventory.unverified, []);
   const hangingMcpWithoutConformance = io();
-  assert.equal(await main(["--mcp", fixture("mcp-server.mjs"), "--env", "MCP_MODE=hang-call", "--inventory", hangingMcpInventory, "--timeout", "100"], hangingMcpWithoutConformance.io), 0);
+  assert.equal(await main(["--mcp", fixture("mcp-server.mjs"), "--env", "MCP_MODE=hang-call", "--inventory", hangingMcpInventory, "--timeout", "2000"], hangingMcpWithoutConformance.io), 0);
 
   const hangingToolsInventory = join(scratch, "tools-hanging-inventory.json");
   writeFileSync(hangingToolsInventory, JSON.stringify({ tools: ["read_note", "send_note", "poke", "wave"] }));
-  const hangingTools = await xray(base({ tools: fixture("turn-tools.mjs"), env: { TOOLS_MODE: "hang-call" }, inventory: hangingToolsInventory, conformance: true, timeoutMs: 100 }));
+  const hangingTools = await xray(base({ tools: fixture("turn-tools.mjs"), env: { TOOLS_MODE: "hang-call" }, inventory: hangingToolsInventory, conformance: true, timeoutMs: 2000 }));
   assert.equal(hangingTools.conformant, false);
   assert.match(hangingTools.target.tools?.error ?? "", /In-turn tools server did not answer tools\/call/);
   assert.deepEqual(hangingTools.inventory.checked, ["tools"]);
   assert.deepEqual(hangingTools.inventory.unverified, []);
   const hangingToolsWithoutConformance = io();
-  assert.equal(await main(["--tools", fixture("turn-tools.mjs"), "--env", "TOOLS_MODE=hang-call", "--inventory", hangingToolsInventory, "--timeout", "100"], hangingToolsWithoutConformance.io), 0);
+  assert.equal(await main(["--tools", fixture("turn-tools.mjs"), "--env", "TOOLS_MODE=hang-call", "--inventory", hangingToolsInventory, "--timeout", "2000"], hangingToolsWithoutConformance.io), 0);
 
   const healthyInventory = join(scratch, "mcp-healthy-inventory.json");
   writeFileSync(healthyInventory, JSON.stringify({ mcp: ["rooms", "read", "note", "post", "watch", "feedback"] }));
   const healthy = io();
   assert.equal(await main(["--mcp", fixture("notes-mcp.mts"), "--inventory", healthyInventory, "--conformance", "--json"], healthy.io), 0);
   assert.equal((JSON.parse(healthy.o.out) as Report).conformant, true);
+});
+
+test("one MCP call that never answers leaves the other tools judged on their own answers", async () => {
+  const report = await xray(base({ mcp: fixture("mcp-server.mjs"), env: { MCP_MODE: "hang-look" }, timeoutMs: 2000 }));
+  const note = (surface: string) => report.results.find((r) => /bad-call-teaches|unknown-tool/.test(r.claim) && r.surface === surface)!.note;
+  assert.match(note("look"), /no answer to tools\/call in 2000 ms/);
+  assert.match(note("poke"), /^ran: /);
+  assert.doesNotMatch(note("ax_xray_no_such_tool"), /no answer/);
+  assert.match(report.target.mcp?.error ?? "", /MCP server did not answer tools\/call/);
+});
+
+test("an MCP server that refuses and exits is reported in its own words, not as silent", async () => {
+  const report = await xray(base({ mcp: fixture("mcp-server.mjs"), env: { MCP_MODE: "last-words" } }));
+  assert.match(report.target.mcp?.error ?? "", /^MCP server rejected initialize: .*there is no answer to that version/);
 });
 
 test("MCP process termination and malformed or rejected replies are reported", async () => {

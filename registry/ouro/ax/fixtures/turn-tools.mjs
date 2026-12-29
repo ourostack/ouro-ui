@@ -4,8 +4,8 @@
 // its required argument (the list's shared errors card the unknown tool's code); `wave` is consequential with no confirm question, and answers a bare string, not an outcome. $TOOLS_MODE picks
 // a broken variant: "notools" lists no tools array, "error" answers tools/list with an error, "loose" has tools that
 // are not function definitions or lack a description or parameters, answers with a code no card lists, an empty
-// refusal with no code, a JSON-RPC error and, for an unknown tool, an answer with no result, and "hang-call" stops
-// answering tools/call, and writes a line that is not JSON-RPC first.
+// refusal with no code, a JSON-RPC error and, for an unknown tool, an answer with no result, and writes a line that is not JSON-RPC first, and
+// "hang-call" stops answering tools/call.
 import readline from "node:readline";
 
 const mode = process.env.TOOLS_MODE ?? "";

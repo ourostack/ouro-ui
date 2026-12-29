@@ -1643,19 +1643,27 @@ interface RpcReply {
 const MCP_MODERN = "2026-07-28";
 const MCP_LEGACY = "2025-06-18";
 
-/** A JSON-RPC client over a command's stdio, one message a line; a request left unanswered past its timeout resolves to an error. */
+/** The errors the client makes itself when no reply came, kept apart from any error a server sends. */
+const unanswered = new WeakSet<RpcReply>();
+
+function noReply(message: string): RpcReply {
+  const reply = { error: { message } };
+  unanswered.add(reply);
+  return reply;
+}
+
+/** A JSON-RPC client over a command's stdio, one message a line; a request left unanswered past its timeout, or by a server that ended, resolves to an error. */
 function rpcClient(line: string, env: Record<string, string>, timeoutMs: number) {
   const argv = splitCommand(line);
   const child = spawn(argv[0]!, argv.slice(1), { env, stdio: ["pipe", "pipe", "pipe"] });
   let buf = "";
-  let stopped: string | null = null;
+  let ended: string | null = null;
   const waiting = new Map<number, (v: RpcReply) => void>();
-  const stop = (reason: string) => {
-    if (stopped) return;
-    stopped = reason;
+  const end = (reason: string) => {
+    ended ??= reason;
     for (const [id, answer] of waiting) {
       waiting.delete(id);
-      answer({ error: { message: reason } });
+      answer(noReply(ended));
     }
   };
   child.stdout.on("data", (d: Buffer) => {
@@ -1672,22 +1680,20 @@ function rpcClient(line: string, env: Record<string, string>, timeoutMs: number)
       }
     }
   });
-  child.on("error", (e) => stop(`server process could not start: ${e.message}`));
-  child.on("exit", (code, signal) => stop(`server process exited before answering (code ${code ?? signal})`));
+  child.on("error", (e) => end(`server process could not start: ${e.message}`));
+  // `close`, not `exit`: what the server wrote just before it exited is still in the pipe at `exit`.
+  child.on("close", (code, signal) => end(`server process exited before answering (code ${code ?? signal})`));
   /* node:coverage disable */
   child.stdin.on("error", () => undefined);
   /* node:coverage enable */
   let id = 0;
   const request = (method: string, params: unknown): Promise<RpcReply> => {
-    if (stopped) return Promise.resolve({ error: { message: `${stopped}; no answer to ${method}` } });
+    if (ended) return Promise.resolve(noReply(`${ended}; no answer to ${method}`));
     return new Promise<RpcReply>((done) => {
       const my = ++id;
       const t = setTimeout(() => {
-        const message = `no answer to ${method} in ${timeoutMs} ms`;
-        if (method === "server/discover") {
-          waiting.delete(my);
-          done({ error: { message } });
-        } else stop(message);
+        waiting.delete(my);
+        done(noReply(`no answer to ${method} in ${timeoutMs} ms`));
       }, timeoutMs);
       waiting.set(my, (v) => {
         clearTimeout(t);
@@ -1700,11 +1706,8 @@ function rpcClient(line: string, env: Record<string, string>, timeoutMs: number)
   return { request, notify, kill: () => child.kill() };
 }
 
-const didNotAnswer = (reply: RpcReply) => Boolean(reply.error && /no answer to|before answering|could not start/i.test(reply.error.message ?? ""));
-
 function rpcFailure(server: string, method: string, reply: RpcReply, missing: string): string {
-  const message = reply.error?.message;
-  if (didNotAnswer(reply)) return `${server} did not answer ${method}: ${message}`;
+  if (unanswered.has(reply)) return `${server} did not answer ${method}: ${reply.error!.message}`;
   if (reply.error) return `${server} rejected ${method}: ${JSON.stringify(reply.error)}`;
   return `${server} did not return ${missing}`;
 }
@@ -1729,7 +1732,7 @@ async function checkMcp(ctx: Context) {
   let transportError: string | undefined;
   const request = async (method: string, params: unknown) => {
     const reply = await rpc.request(method, meta && method !== "initialize" ? { ...(params as Record<string, unknown>), _meta: meta } : params);
-    if (method !== "server/discover" && !transportError && didNotAnswer(reply)) transportError = rpcFailure("MCP server", method, reply, "a response");
+    if (method !== "server/discover" && !transportError && unanswered.has(reply)) transportError = rpcFailure("MCP server", method, reply, "a response");
     return reply;
   };
   const textOf = (r: RpcReply) => (r.error ? JSON.stringify(r.error) : (r.result?.content ?? []).map((c) => c.text ?? "").join(" "));
@@ -1747,7 +1750,7 @@ async function checkMcp(ctx: Context) {
       const init = await request("initialize", { protocolVersion: MCP_LEGACY, capabilities: {}, clientInfo: { name: "ax-xray", version: XRAY_VERSION } });
       if (init.error) {
         const error = rpcFailure("MCP server", "initialize", init, "an initialize response");
-        const note = didNotAnswer(init) ? error : textOf(init);
+        const note = unanswered.has(init) ? error : textOf(init);
         rec.add("mcp.tools-list", "initialize", "fail", note);
         return { tools: 0, revision: null, error };
       }
@@ -1807,7 +1810,7 @@ async function checkTools(ctx: Context) {
   let transportError: string | undefined;
   const request = async (method: string, params: unknown) => {
     const reply = await rpc.request(method, params);
-    if (!transportError && didNotAnswer(reply)) transportError = rpcFailure("In-turn tools server", method, reply, "a response");
+    if (!transportError && unanswered.has(reply)) transportError = rpcFailure("In-turn tools server", method, reply, "a response");
     return reply;
   };
   /** The call's typed outcome, or null when the answer is not one. */
