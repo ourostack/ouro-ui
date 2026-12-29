@@ -53,3 +53,15 @@ test("the motion sweep returns in place, part of the way there, to a toggle that
     assert.equal(row.actions.reset, undefined, `${motion}: ${JSON.stringify(row.actions)}`);
   }
 });
+
+test("the motion sweep keys the control its pointer reached, when another held that name as it was found (#6820)", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["InPlacePassing"]);
+  for (const motion of ["normal", "reduced"]) {
+    const row = attempt("InPlacePassing", "exercise", motion);
+    assert.deepEqual(row.incomplete, [], run.output);
+    const counts = extra(row);
+    assert.ok(counts?.click && counts.Tab && counts.Enter && counts.Space, `${motion}: ${JSON.stringify(row.controls)}`);
+    // The popup reopens on the day the pointer chose, so its keys need no fresh render.
+    assert.equal(row.actions.reset, undefined, `${motion}: ${JSON.stringify(row.actions)}`);
+  }
+});

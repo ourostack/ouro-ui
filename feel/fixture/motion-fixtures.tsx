@@ -2439,6 +2439,25 @@ function InPlaceSwap({ steady, turns, turn, pressed, press }: { steady: boolean;
   );
 }
 
+/** A calendar's shape: Next shows a day on every second press only, and choosing the day closes the popup, which reopens on that day. */
+function InPlacePassing() {
+  const [open, setOpen] = useState(false);
+  const [turns, setTurns] = useState(0);
+  const part = (name: string) => ({ "data-ouro-control": "fixture-in-place", "data-ouro-part": name });
+  return (
+    <div style={{ position: "fixed", left: 48, top: 48, width: 200 }}>
+      <button type="button" {...part("trigger")} aria-haspopup="dialog" aria-expanded={open} aria-controls="in-place-passing" style={{ height: 40 }} onClick={() => setOpen(true)}>Date</button>
+      {open && createPortal(
+        <div id="in-place-passing" role="dialog" aria-label="Date" style={{ position: "fixed", left: 48, top: 120, width: 200, display: "grid", gap: 8, padding: 8 }}>
+          <button type="button" {...part("next")} style={{ height: 40 }} onClick={() => setTurns((value) => value + 1)}>Next</button>
+          {turns > 0 && turns % 2 === 0 && <button key={turns} type="button" {...part("extra")} style={{ height: 40 }} onClick={() => setOpen(false)}>Day {turns}</button>}
+        </div>,
+        document.body,
+      )}
+    </div>
+  );
+}
+
 function InPlaceToggle({ pressed, press, close }: { pressed: boolean; press: () => void; close: () => void }) {
   return <button type="button" data-ouro-control="fixture-in-place" data-ouro-part="extra" aria-pressed={pressed} style={{ height: 40 }} onClick={press} onKeyDown={(event) => { if (event.key === "Enter") close(); }}>{pressed ? "Unpin" : "Pin"}</button>;
 }
@@ -2949,6 +2968,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/InPlaceOwnState": () => <InPlace toggle />,
   "feel-reach-fixture/InPlaceSwap": () => <InPlace swap />,
   "feel-reach-fixture/InPlaceSteady": () => <InPlace steady />,
+  "feel-reach-fixture/InPlacePassing": InPlacePassing,
   "feel-reach-fixture/UntilFound": UntilFound,
   "feel-reach-fixture/UntilFoundPress": UntilFoundPress,
   "feel-reach-fixture/CoveredOnHover": CoveredOnHover,
