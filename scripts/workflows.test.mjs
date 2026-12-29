@@ -1457,6 +1457,17 @@ test("the route profile probe runs by hand only, in WebKit, and no CI shard runs
   assert.doesNotMatch(workflow("ci.yml"), /route-profile/);
 });
 
+test("Time tests, which the shard check names for a test with no time, runs by hand, takes its files as data and keeps the times only of a run that passed", () => {
+  const times = workflow("time-tests.yml");
+  const on = times.split(/^on:\n/m)[1].split(/\n(?=\S)/)[0];
+  assert.deepEqual([...on.matchAll(/^ {2}(\w+):/gm)].map((match) => match[1]), ["workflow_dispatch"]);
+  assert.match(on, /^ {6}files:$/m);
+  assert.match(times, /^ {10}FILES: \$\{\{ inputs\.files \}\}\n {8}run: node scripts\/shard\.mjs time "\$FILES"$/m);
+  assert.equal(times.split("inputs.files").length, 2);
+  assert.match(times, /if: steps\.time\.outcome == 'success'\n {8}uses: [^\n]+\n {8}with:\n {10}name: timings\n {10}path: \.tmp\/timings\/\n {10}include-hidden-files: true\n {10}if-no-files-found: error/);
+  assert.match(readFileSync(join(root, "scripts/shard.test.mjs"), "utf8"), /gh workflow run time-tests\.yml --ref <branch> -f files=.*gh run download <run id> -n timings /);
+});
+
 test("the skeleton frame probe runs daily and by hand, never on a pull request or a push", () => {
   assert.deepEqual([...probeOn.matchAll(/^ {2}(\w+):/gm)].map((match) => match[1]), ["schedule", "workflow_dispatch"]);
   const cron = /^ {4}- cron: "(\d+) (\d+) \* \* \*"$/m.exec(probeOn);
@@ -1661,6 +1672,21 @@ test("an Apple check on main that finds nothing behind closes its open issue, an
   assert.deepEqual(run([other, { number: 42, title: "Apple pages are behind" }]), ["CALL gh issue close 42 --comment The Apple release check passed on main: https://github.com/o/r/actions/runs/1"]);
   assert.deepEqual(run([other]), [], "an issue that only resembles it stays open");
   assert.deepEqual(run([]), []);
+});
+
+test("a red Apple check labels the open Apple pin red-main-fix, so it goes to the front of the merge queue", () => {
+  const job = workflow("apple-release.yml").split("\n  report:\n")[1].split("\n  resolve:\n")[0];
+  assert.match(job, /^ {6}pull-requests: write/m);
+  const bin = scratchDir("ouro-gh-");
+  writeFileSync(join(bin, "gh"), `#!/usr/bin/env bash\nprintf 'CALL gh %s\\n' "$*" >&2\ncase "$2" in *"head=o:docs/point-at-apple") printf '%s' "$PINS" | jq -r "\${@: -1}" ;; esac\n`);
+  chmodSync(join(bin, "gh"), 0o755);
+  const labelled = (pins) => {
+    const result = runStep(stepScript(job, "Send the Apple pin to the front of the merge queue"), { PINS: JSON.stringify(pins), GITHUB_REPOSITORY: "o/r" }, { bins: [bin] });
+    assert.equal(result.status, 0, result.calls);
+    return result.calls.split("\n").filter((line) => line.includes("/labels"));
+  };
+  assert.deepEqual(labelled([{ number: 42 }]), ["CALL gh api repos/o/r/issues/42/labels -f labels[]=red-main-fix --silent"]);
+  assert.deepEqual(labelled([]), []);
 });
 
 test("Pages writes the other kits' newest releases into the parity matrix before it builds, and keeps main's copy when GitHub cannot be read", () => {
@@ -3972,7 +3998,7 @@ test("the screen-reader lane runs after the tag, and a commit that breaks it twi
   assert.match(text, /if: github\.event\.workflow_run\.event == 'push' && github\.event\.workflow_run\.conclusion == 'failure' && github\.event\.workflow_run\.head_repository\.full_name == github\.repository/);
   assert.doesNotMatch(text, /actions\/checkout/, "it runs no code from the repository");
   const decide = stepScript(text, "Did this commit break the lane?");
-  assert.ok(decide.indexOf("SR_CLASS=infrastructure") < decide.indexOf("gh run rerun"), "infrastructure reverts nothing, before any rerun");
+  assert.ok(decide.indexOf("gh run rerun") < decide.indexOf("SR_CLASS=accessibility"), "the first failure is retried before the verdict decides whether to revert");
   assert.match(decide, /if \[ "\$ATTEMPT" = 1 \]; then\n\s+gh run rerun "\$RUN_ID" --failed\n/, "a first failure reruns the failed jobs once");
   assert.match(decide, /gh run list --workflow screen-reader\.yml --commit "\$parent" --event push/, "only the first red commit is reverted");
   assert.match(decide, /--label red-main-fix --search "Revert in:title #\$pr"/, "one open revert is enough");
@@ -3982,6 +4008,55 @@ test("the screen-reader lane runs after the tag, and a commit that breaks it twi
   assert.match(revert, /gh pr merge "\$revert" --auto --merge\n/);
   assert.doesNotMatch(text, /@(?![0-9a-f]{40}\b)[a-z]|--reviewer|--assignee|gh pr comment|gh issue comment/i, "it mentions and asks no one (an action pinned by its commit hash is not a mention)");
   assert.match(text, /GH_TOKEN: \$\{\{ steps\.app\.outputs\.token \}\}/, "the Ouro Current app opens the revert, so its checks run");
+});
+
+test("the main screen-reader retry runs once for infrastructure without hiding a concurrent accessibility finding", () => {
+  const dir = scratchDir("ouro-sr-revert-");
+  const bin = join(dir, "bin");
+  const sr = join(dir, "sr");
+  mkdirSync(bin);
+  mkdirSync(sr);
+  const calls = join(dir, "calls");
+  writeFileSync(join(bin, "gh"), `#!/usr/bin/env bash
+echo "$*" >> "$CALLS"
+case "$*" in
+  "run rerun "*) ;;
+  "api repos/o/r/commits/sha/pulls "*) echo 42 ;;
+  "api repos/o/r/commits/"*) echo parent ;;
+  "run list "*) echo 1 ;;
+  "pr list "*) echo "" ;;
+  *) exit 1 ;;
+esac
+`);
+  chmodSync(join(bin, "gh"), 0o755);
+  const output = join(dir, "output");
+  const run = (attempt, classes, reported = attempt) => {
+    rmSync(sr, { recursive: true, force: true });
+    mkdirSync(sr);
+    classes.forEach((value, i) => writeFileSync(join(sr, `${i}.txt`), `SR_CLASS=${value}\nSR_ATTEMPT=${reported}\n`));
+    writeFileSync(calls, "");
+    writeFileSync(output, "");
+    const result = spawnSync("bash", ["-e", "-c", stepScript(workflow("screen-reader-revert.yml"), "Did this commit break the lane?")], {
+      encoding: "utf8",
+      env: sandboxEnv({ PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: dir, CALLS: calls, GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: join(dir, "summary"), GH_REPO: "o/r", RUN_ID: "123", ATTEMPT: String(attempt), SHA: "sha" }, [bin]),
+    });
+    assert.equal(result.status, 0, result.stderr);
+    return { calls: readFileSync(calls, "utf8"), output: readFileSync(output, "utf8") };
+  };
+  for (const classes of [["infrastructure"], ["accessibility"], ["infrastructure", "accessibility"]]) {
+    assert.equal(run(1, classes).calls, "run rerun 123 --failed\n");
+  }
+  for (const classes of [[], ["infrastructure"], ["harness"]]) {
+    assert.equal(run(2, classes).calls, "");
+  }
+  for (const classes of [["accessibility"], ["infrastructure", "accessibility"]]) {
+    const result = run(2, classes);
+    assert.doesNotMatch(result.calls, /run rerun/);
+    assert.match(result.output, /^pr=42$/m);
+  }
+  assert.equal(run(2, ["accessibility"], 1).calls, "", "a finding left by the first attempt reverts nothing when the second reported none");
+  assert.match(workflow("screen-reader-revert.yml"), /- if: github\.event\.workflow_run\.run_attempt != 1\n\s+uses: actions\/download-artifact@/, "the first failure's rerun waits for no download");
+  assert.match(stepScript(srJobs().lane, "Classify the result"), /echo "SR_ATTEMPT=\$GITHUB_RUN_ATTEMPT" >> "\$RUNNER_TEMP\/sr-class\.txt"\n/);
 });
 
 test("the screen-reader packages are pinned exactly, and test:sr runs its own config", () => {
