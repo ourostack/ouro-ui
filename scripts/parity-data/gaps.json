@@ -1,0 +1,25 @@
+{
+  "$comment": "Written by hand: the gaps in docs/platforms/parity.md that are not work to do. A gap with no entry here reads Not built yet, and a component a kit builds wins over its entry.",
+  "gaps": [
+    {"component":"skip-link","platforms":["apple","android","windows"],"kind":"doesnt-apply","why":"it jumps past a web page's repeated links"},
+    {"component":"install-prompt","platforms":["apple","android","windows"],"kind":"doesnt-apply","why":"it installs a web app"},
+    {"component":"native-select","platforms":["apple","android","windows"],"kind":"doesnt-apply","why":"it is the browser's own select"},
+    {"component":"ouro-mcp-app","platforms":["apple","android","windows"],"kind":"doesnt-apply","why":"it is a web view an MCP host frames"},
+    {"component":"scroll-area","platforms":["apple"],"kind":"covered","by":"SwiftUI's ScrollView"},
+    {"component":"scroll-area","platforms":["android"],"kind":"covered","by":"Compose's scroll modifiers and lazy lists"},
+    {"component":"scroll-area","platforms":["windows"],"kind":"covered","by":"WinUI's ScrollViewer"},
+    {"component":"stack","platforms":["apple"],"kind":"covered","by":"SwiftUI's VStack"},
+    {"component":"stack","platforms":["android"],"kind":"covered","by":"Compose's Column"},
+    {"component":"stack","platforms":["windows"],"kind":"covered","by":"WinUI's StackPanel"},
+    {"component":"row","platforms":["apple"],"kind":"covered","by":"SwiftUI's HStack"},
+    {"component":"row","platforms":["android"],"kind":"covered","by":"Compose's Row"},
+    {"component":"row","platforms":["windows"],"kind":"covered","by":"WinUI's StackPanel"},
+    {"component":"aspect-ratio","platforms":["apple"],"kind":"covered","by":"SwiftUI's aspectRatio"},
+    {"component":"aspect-ratio","platforms":["android"],"kind":"covered","by":"Compose's aspectRatio"},
+    {"component":"share-button","platforms":["apple"],"kind":"covered","by":"SwiftUI's ShareLink"},
+    {"component":"list-button","platforms":["web","apple","android"],"kind":"covered","by":"tab-bar, whose item it is"},
+    {"component":"nav-button","platforms":["web","apple","android"],"kind":"covered","by":"tabs, whose tab it is"},
+    {"component":"select-box","platforms":["web","apple","android"],"kind":"covered","by":"select, whose box it is"},
+    {"component":"sidebar-button","platforms":["web","apple","android"],"kind":"covered","by":"sidebar, whose row it is"}
+  ]
+}

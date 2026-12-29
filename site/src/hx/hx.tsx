@@ -219,7 +219,7 @@ function OneButton(): JSX.Element {
   );
 }
 
-const cell = (name: string | null) => (name ? <span className="hx-cell-name">{name}</span> : <span className="hx-cell-none">Not yet</span>);
+const cell = (row: CoverageRow, platform: Platform) => (row[platform] ? <span className="hx-cell-name">{row[platform]}</span> : <span className="hx-cell-none">{row.gaps[platform]}</span>);
 
 /** What each platform has today, component by component, from the parity matrix. */
 function Coverage(): JSX.Element {
@@ -250,10 +250,10 @@ function Coverage(): JSX.Element {
         caption={all ? "The whole matrix, by platform" : "Components a native kit has, by platform"}
         columns={[
           { key: "name", header: "Component", cell: (row) => row.name },
-          { key: "web", header: "Web", cell: (row) => cell(row.web) },
-          { key: "apple", header: "Apple", cell: (row) => cell(row.apple) },
-          { key: "windows", header: "Windows", cell: (row) => cell(row.windows) },
-          { key: "android", header: "Android", cell: (row) => cell(row.android) },
+          { key: "web", header: "Web", cell: (row) => cell(row, "web") },
+          { key: "apple", header: "Apple", cell: (row) => cell(row, "apple") },
+          { key: "windows", header: "Windows", cell: (row) => cell(row, "windows") },
+          { key: "android", header: "Android", cell: (row) => cell(row, "android") },
         ]}
         rows={rows}
         rowKey="name"

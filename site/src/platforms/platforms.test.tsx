@@ -66,11 +66,11 @@ describe("platform pages", () => {
 
   it("reads the parity matrix's component rows, and counts what each platform has", () => {
     const read = readCoverage(
-      "### Component implementations (source names only)\n\n| Component | Web name | Apple name | Android name | Windows name |\n|---|---|---|---|---|\n| [button](https://ui.ouroboros.bot/docs/button/) | `button` | `OuroButton` | Not yet | `OuroButton` |\n| nav-button | Not yet | Not yet | Not yet | `OuroNavButton` |\n\n### Claim mappings (not test results)\n",
+      "### Component implementations (source names only)\n\n| Component | Web name | Apple name | Android name | Windows name |\n|---|---|---|---|---|\n| [button](https://ui.ouroboros.bot/docs/button/) | `button` | `OuroButton` | Not built yet | `OuroButton` |\n| nav-button | Covered by tabs, whose tab it is | Doesn't apply: a reason | Not built yet | `OuroNavButton` |\n\n### Claim mappings (not test results)\n",
     );
     expect(read.rows).toEqual([
-      { name: "button", web: "button", apple: "OuroButton", android: null, windows: "OuroButton" },
-      { name: "nav-button", web: null, apple: null, android: null, windows: "OuroNavButton" },
+      { name: "button", web: "button", apple: "OuroButton", android: null, windows: "OuroButton", gaps: { android: "Not built yet" } },
+      { name: "nav-button", web: null, apple: null, android: null, windows: "OuroNavButton", gaps: { web: "Covered by tabs", apple: "Doesn't apply", android: "Not built yet" } },
     ]);
     expect(read.counts).toEqual({ web: 1, apple: 1, windows: 2, android: 0 });
     expect(coverage.counts.windows).toBe(platforms.windows.components.length);

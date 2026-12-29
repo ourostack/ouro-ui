@@ -11,6 +11,8 @@ export interface CoverageRow {
   apple: string | null;
   android: string | null;
   windows: string | null;
+  /** What an empty cell says, short: "Not built yet", "Covered by …" or "Doesn't apply". */
+  gaps: Partial<Record<Platform, string>>;
 }
 
 /**
@@ -29,7 +31,8 @@ export function readCoverage(page: string): { rows: CoverageRow[]; counts: Recor
     .filter((line) => line.startsWith("| ") && !line.startsWith("| Component") && !line.startsWith("|---"))
     .map((line) => {
       const [component = "", web = "", apple = "", android = "", windows = ""] = line.slice(1, -1).split("|").map((cell) => cell.trim());
-      return { name: /^\[([^\]]+)\]/.exec(component)?.[1] ?? component, web: value(web), apple: value(apple), android: value(android), windows: value(windows) };
+      const gaps = Object.fromEntries(Object.entries({ web, apple, android, windows }).flatMap(([platform, text]) => (value(text) ? [] : [[platform, /^[^:,]+/.exec(text)?.[0] ?? "Not built yet"]]))) as CoverageRow["gaps"];
+      return { gaps, name: /^\[([^\]]+)\]/.exec(component)?.[1] ?? component, web: value(web), apple: value(apple), android: value(android), windows: value(windows) };
     });
   const counts = Object.fromEntries(PLATFORMS.map((platform) => [platform, rows.filter((row) => row[platform]).length])) as Record<Platform, number>;
   return { rows, counts };

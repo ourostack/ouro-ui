@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { appleComponents, claimMatrix, componentMatrix, gather, gatherApple, pinnedDrift, PAGE, Unreadable, readData, renderMatrix, renderPage, kitClaims, windowsComponents, androidComponents } from "./parity-matrix.mjs";
+import { appleComponents, claimMatrix, componentMatrix, gapText, gather, gatherApple, pinnedDrift, PAGE, Unreadable, readData, renderMatrix, renderPage, kitClaims, windowsComponents, androidComponents } from "./parity-matrix.mjs";
 
 const real = (path) => readFileSync(path, "utf8");
 /** GitHub's answer: a file's text as it is, any other value as JSON. */
@@ -194,7 +194,7 @@ test("a claim is covered where core names a platform's check, or where an action
   assert.deepEqual(androidRows.map((row) => [row.id, row.android]), [["a", "checked"]]);
   assert.deepEqual(kitClaims({ "a.spec.json": '{"claims":["target.touch","name.spoken"]}', "b.spec.json": '{"claims":["name.spoken"]}', "c.spec.json": "{}" }), ["name.spoken", "target.touch"]);
   const page = renderMatrix({ web: { names: ["button"] }, platforms: { apple: { repo: "o/apple", tag: "v1.0.0", components: [] }, android: { repo: "o/android", tag: null }, windows: { repo: "o/windows", tag: null } }, componentClaims: { claims: [] }, actionClaims: { claims: [] } });
-  assert.match(page, /^\| \[button\]\(https:\/\/ui\.ouroboros\.bot\/docs\/button\/\) \| `button` \| Not yet \| Not yet \| Not yet \|$/m);
+  assert.match(page, /^\| \[button\]\(https:\/\/ui\.ouroboros\.bot\/docs\/button\/\) \| `button` \| Not built yet \| Not built yet \| Not built yet \|$/m);
   assert.match(page, /Not yet: \[o\/android\]/);
   const labeled = renderMatrix({
     web: { names: ["button"] },
@@ -205,6 +205,39 @@ test("a claim is covered where core names a platform's check, or where an action
   assert.match(labeled, /### Component implementations \(source names only\)/);
   assert.match(labeled, /### Claim mappings \(not test results\)/);
   assert.match(labeled, /\| `x` \| must \| component \| Mapped \| Not yet \| Not yet \| Not yet \|/);
+});
+
+test("a component's empty cell says whether it is not built, covered or not needed, and one a kit builds shows its name", () => {
+  const gaps = [
+    { component: "skip-link", platforms: ["apple", "android"], kind: "doesnt-apply", why: "web pages only" },
+    { component: "stack", platforms: ["apple"], kind: "covered", by: "VStack" },
+  ];
+  const page = renderMatrix({
+    web: { names: ["skip-link", "stack"] },
+    platforms: { android: { components: [{ name: "OuroSkipLink", web: "skip-link" }] } },
+    componentClaims: { claims: [] },
+    actionClaims: { claims: [] },
+    gaps,
+  });
+  assert.match(page, /\| `skip-link` \| Doesn't apply: web pages only \| `OuroSkipLink` \| Not built yet \|/);
+  assert.match(page, /\| `stack` \| Covered by VStack \| Not built yet \| Not built yet \|/);
+  assert.match(page, /Apple 0 not built yet, 1 covered, 1 not needed; Android 1 not built yet, 0 covered, 0 not needed/);
+});
+
+test("every entry in gaps.json names a component in the matrix once per platform, and says why", () => {
+  const { gaps, web, platforms } = readData();
+  const names = new Set(componentMatrix(web, platforms).map((row) => row.name));
+  const seen = new Set();
+  for (const { component, platforms: on, kind, why, by } of gaps) {
+    assert.ok(names.has(component), `${component} is not in the matrix`);
+    assert.ok(kind === "covered" ? by && !why : kind === "doesnt-apply" && why && !by, `${component}: covered needs "by", doesnt-apply needs "why"`);
+    for (const id of on) {
+      assert.ok(["web", "apple", "android", "windows"].includes(id), `${component}: ${id} is no platform`);
+      assert.ok(!seen.has(`${component} ${id}`), `${component} has two entries for ${id}`);
+      seen.add(`${component} ${id}`);
+      assert.doesNotMatch(gapText(gaps, component, id), /undefined|\|/);
+    }
+  }
 });
 
 test("gather reads Apple's components at the recorded commit, and Windows's components and claims at its newest release's commit, and notes a kit whose repository does not exist", async () => {

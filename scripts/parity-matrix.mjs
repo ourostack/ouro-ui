@@ -1,5 +1,5 @@
 // The parity matrix: every Ouro HX component and every core claim, across web, Apple, Android and Windows, with each gap
-// shown as a cell rather than kept in a backlog. docs/platforms/parity.md is rendered from three sources, none typed by hand:
+// shown as a cell rather than kept in a backlog. docs/platforms/parity.md is rendered from four sources:
 //
 // - web's components, from each folder's component.json (scripts/components.mts reads the same manifests);
 // - the other platforms' components, recorded in scripts/parity-data/platforms.json: Apple's from the SwiftUI views in
@@ -9,7 +9,8 @@
 //   (Ouro<Name>.cs, under web's name in kebab case), with the claims its vendored component specs name, which its CI
 //   checks on Windows (tools/claims.mts), and Android's from the Compose functions in ouro-ui-android's ouro-hx at its
 //   newest release (Ouro<Name>.kt, under web's name in kebab case), with the claims its vendored component specs name;
-// - core's component and action claims (scripts/parity-data/*.claims.json, the copies the Apple page's tables use).
+// - core's component and action claims (scripts/parity-data/*.claims.json, the copies the Apple page's tables use);
+// - scripts/parity-data/gaps.json, written by hand: the gaps that are not work to do, and why.
 //
 //   node scripts/parity-matrix.mjs           fail when the page differs from what the data renders (offline)
 //   node scripts/parity-matrix.mjs --render  rewrite the page from the data as it is, with no network (the Pages build runs it last)
@@ -33,6 +34,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 export const PAGE = "docs/platforms/parity.md";
 export const PLATFORMS = "scripts/parity-data/platforms.json";
 const VERSIONS = "scripts/parity-data/versions.json";
+export const GAPS = "scripts/parity-data/gaps.json";
 const COMPONENTS_DIR = "registry/ouro/components/ouro";
 const APPLE = "ourostack/ouro-ui-apple";
 const APPLE_FILES = /^Sources\/(?:OuroHX\/Components\/[^/]+|OuroA2UI\/ComposedSurface)\.swift$/;
@@ -176,14 +178,26 @@ export function claimMatrix(componentClaims, actionClaims, platforms = {}) {
 const PLATFORM_NAMES = { web: "Web", apple: "Apple", android: "Android", windows: "Windows" };
 const CLAIM_CELL = { checked: "Mapped", partly: "Partly", none: "Not yet" };
 
+/**
+ * What a component's empty cell says: that the part doesn't apply there, what covers it, or that it isn't built yet. A
+ * gap no entry names is one to build. A kit that builds the part fills the cell, so a left-over entry changes nothing.
+ */
+export function gapText(gaps, component, platform) {
+  const gap = gaps.find((entry) => entry.component === component && entry.platforms.includes(platform));
+  if (!gap) return "Not built yet";
+  return gap.kind === "covered" ? `Covered by ${gap.by}` : `Doesn't apply: ${gap.why}`;
+}
+
 /** The generated part of docs/platforms/parity.md. */
-export function renderMatrix({ web, platforms, componentClaims, actionClaims }) {
+export function renderMatrix({ web, platforms, componentClaims, actionClaims, gaps = [] }) {
   const components = componentMatrix(web, platforms);
   const claims = claimMatrix(componentClaims, actionClaims, platforms);
   const ids = ["web", "apple", "android", "windows"];
   const have = (id) => components.filter((row) => row[id]).length;
   const mapped = (id) => claims.filter((row) => row[id] === "checked").length;
-  const gaps = components.reduce((sum, row) => sum + ids.filter((id) => !row[id]).length, 0) + claims.reduce((sum, row) => sum + ids.filter((id) => row[id] !== "checked").length, 0);
+  const empty = components.flatMap((row) => ids.filter((id) => !row[id]).map((id) => ({ id, text: gapText(gaps, row.name, id) })));
+  const count = (id, start) => empty.filter((cell) => cell.id === id && cell.text.startsWith(start)).length;
+  const kinds = (id) => `${PLATFORM_NAMES[id]} ${count(id, "Not built")} not built yet, ${count(id, "Covered")} covered, ${count(id, "Doesn't")} not needed`;
   const kit = (id) => {
     if (id === "web") return "this repository";
     const platform = platforms[id];
@@ -199,13 +213,13 @@ export function renderMatrix({ web, platforms, componentClaims, actionClaims }) 
     "",
     `Claim mappings: ${ids.map((id) => `${PLATFORM_NAMES[id]} ${mapped(id)} of ${claims.length}`).join(", ")}.[^matrix]`,
     "",
-    `Missing implementation-name or claim-check entries: ${gaps}.[^matrix]`,
+    `Components with no name there: ${ids.map(kinds).join("; ")}.[^matrix]`,
     "",
     "### Component implementations (source names only)",
     "",
     `| Component | ${ids.map((id) => `${PLATFORM_NAMES[id]} name`).join(" | ")} |`,
     `|---|${ids.map(() => "---").join("|")}|`,
-    ...components.map((row) => `| ${row.web ? `[${row.name}](https://ui.ouroboros.bot/docs/${row.name}/)` : row.name} | ${ids.map((id) => (row[id] ? `\`${id === "web" ? row.name : row[id]}\`` : "Not yet")).join(" | ")} |`),
+    ...components.map((row) => `| ${row.web ? `[${row.name}](https://ui.ouroboros.bot/docs/${row.name}/)` : row.name} | ${ids.map((id) => (row[id] ? `\`${id === "web" ? row.name : row[id]}\`` : gapText(gaps, row.name, id))).join(" | ")} |`),
     "",
     "### Claim mappings (not test results)",
     "",
@@ -233,6 +247,7 @@ export function readData(read = (path) => readFileSync(join(root, path), "utf8")
     platforms: JSON.parse(read(PLATFORMS)),
     componentClaims: JSON.parse(read("scripts/parity-data/components.claims.json")),
     actionClaims: JSON.parse(read("scripts/parity-data/actions.claims.json")),
+    gaps: JSON.parse(read(GAPS)).gaps,
   };
 }
 
