@@ -1018,7 +1018,7 @@ const drawing = (element: Element) => [...element.querySelectorAll("svg, svg *, 
 /** What holds words of its own. */
 const wordedControl = `button, a, input, select, textarea, summary, ${["button", "link", "option", "menuitem", "menuitemcheckbox", "menuitemradio", "tab", "checkbox", "radio", "switch", "slider", "spinbutton", "gridcell", "treeitem", "combobox"].map((role) => `[role=${role}]`).join(", ")}`;
 /** The label a control has besides its text: its own, or the elements that label it. */
-const labelOf = (element: Element) => element.getAttribute("aria-label")
+const nameOf = (element: Element) => element.getAttribute("aria-label")
   ?? (element.getAttribute("aria-labelledby")?.split(/\s+/).map((id) => document.getElementById(id)) ?? [...((element as HTMLInputElement).labels ?? [])]).map((label) => label?.textContent?.trim() ?? "").join(" ");
 /**
  * What a control says, or how an icon without words is drawn, but not whether its attributes say it is open or pressed,
@@ -1026,7 +1026,7 @@ const labelOf = (element: Element) => element.getAttribute("aria-label")
  * known by its label alone: the words in it are its rows'.
  */
 const triggerLook = (element: Element) => {
-  const label = labelOf(element);
+  const label = nameOf(element);
   const disabled = element.getAttribute("aria-disabled") ?? "";
   if (!element.matches(wordedControl) && (element.hasAttribute("role") || element.querySelector(`${wordedControl}, [tabindex]`))) return hashOf(`\0${label}\0${disabled}`);
   const text = element.textContent?.trim() ?? "";
