@@ -519,6 +519,40 @@ test("dependencyFiles also takes what decides an outcome beyond the source: the 
   for (const path of ["pnpm-lock.yaml", "app.css", "vitest.config.ts", "scripts/mutation/setup.ts", "scripts/mutation/plugins.mjs"]) assert.ok(harnessFiles.includes(path), path);
 });
 
+test("dependencyFiles and dryRunKey include Vite raw imports and JSON fixtures", () => {
+  const mutated = ["registry/ouro/lib/ouro/model.ts"];
+  const tests = ["registry/ouro/lib/ouro/model.test.ts"];
+  const sources = {
+    [mutated[0]]: "export const model = {};",
+    [tests[0]]: [
+      'import cases from "@/test/fixtures/model.cases.json?raw";',
+      'import fixture from "@/test/fixtures/model.mts?raw";',
+      'import model from "@/test/fixtures/model.json";',
+    ].join("\n"),
+    "test/fixtures/model.cases.json": '{"cases":[]}',
+    "test/fixtures/model.mts": "export const fixture = {};",
+    "test/fixtures/model.json": '{"model":true}',
+  };
+  const options = {
+    read: (path) => sources[path],
+    exists: (path) => path in sources,
+    list: () => [],
+    harness: [],
+  };
+  const dependencies = dependencyFiles(mutated, { ...options, tests });
+  for (const fixture of ["test/fixtures/model.cases.json", "test/fixtures/model.mts", "test/fixtures/model.json"]) {
+    assert.ok(dependencies.includes(fixture), fixture);
+  }
+  const key = (changes = {}) => dryRunKey(mutated, tests, ["model.ts:1-1"], "settings", {
+    ...options,
+    read: (path) => changes[path] ?? sources[path],
+  });
+  const base = key();
+  for (const fixture of ["test/fixtures/model.cases.json", "test/fixtures/model.mts", "test/fixtures/model.json"]) {
+    assert.notEqual(key({ [fixture]: `${sources[fixture]} changed` }), base, `${fixture} changes the key`);
+  }
+});
+
 test("mergeReports makes one incremental report of the shards', renaming each test by its file and name so killedBy still names it", () => {
   const shard = (path, tests, killedBy) => ({
     schemaVersion: "2",
