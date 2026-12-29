@@ -214,31 +214,38 @@ function KeyShownShared() {
 /**
  * A picker whose menu a choice changes, as a model picker's does. A press on a choice chooses it and closes the menu. Once B
  * is chosen the menu holds, in place of the choices, Model, whose menu holds the same choices and separator, and Effort and
- * Speed, alike rows whose menus hold levels of their own. A press on any of those closes everything. Each menu is an unmarked
+ * Speed, alike rows whose menus each hold the same three levels. A press on any of those closes everything. Each menu is an unmarked
  * control itself, as Base UI's popups are. A fresh render chooses A again. With `other`, every item is a menu's plain item,
- * and B brings one row, Move, whose menu holds commands of its own.
+ * and B brings one row, Move, whose menu holds commands of its own. With `twice`, a choice takes two presses, so its menu
+ * is gone only after the second. With `stuck`, the menu opens no more once B is chosen.
  */
-function ChoiceChangesMenu({ other = false }: { other?: boolean }) {
+function ChoiceChangesMenu({ other = false, twice = false, stuck = false }: { other?: boolean; twice?: boolean; stuck?: boolean }) {
+  const pressed = useRef<string | undefined>(undefined);
   const [open, setOpen] = useState(false);
   const [chosen, setChosen] = useState("A");
   const [row, setRow] = useState<string>();
   const plain: Record<string, string> = { choice: "item", level: "item", row: "submenu-trigger" };
   const part = (name: string) => ({ "data-ouro-control": other ? "menu" : "changes", "data-ouro-part": other ? (plain[name] ?? name) : name });
   const close = () => { setRow(undefined); setOpen(false); };
-  const levels: Record<string, string[]> = other ? { Move: ["Up", "Down"] } : { Model: [], Effort: ["Low", "Medium", "High"], Speed: ["Slow", "Fast"] };
-  const choice = (name: string) => <button key={name} type="button" role="menuitem" {...part("choice")} onClick={() => { setChosen(name); close(); }}>{name}</button>;
+  const levels: Record<string, string[]> = other ? { Move: ["Up", "Down"] } : { Model: [], Effort: ["Low", "Medium", "High"], Speed: ["Low", "Medium", "High"] };
+  const choice = (name: string) => <button key={name} type="button" role="menuitem" {...part("choice")} onClick={() => {
+    if (twice && pressed.current !== name) { pressed.current = name; return; }
+    pressed.current = undefined;
+    setChosen(name);
+    close();
+  }}>{name}</button>;
   // The separator is between them, so a press on the middle of the menu itself chooses nothing.
   const choices = [choice("A"), <div key="separator" role="separator" style={{ minWidth: 24, height: 12 }} />, choice("B")];
   return (
     <div data-ouro="changes" style={{ display: "grid", gap: 8, justifyItems: "start", paddingBottom: 200 }}>
-      <button type="button" {...part("trigger")} aria-haspopup="menu" aria-expanded={open} aria-controls="changes-menu" onClick={() => { setRow(undefined); setOpen((was) => !was); }}>Picker</button>
+      <button type="button" {...part("trigger")} aria-haspopup="menu" aria-expanded={open} aria-controls="changes-menu" onClick={() => { setRow(undefined); setOpen((was) => !was && !(stuck && chosen === "B")); }}>Picker</button>
       {open ? (
-        <div id="changes-menu" role="menu" tabIndex={-1} style={{ display: "grid", gap: 4, padding: 12 }}>
+        <div data-ouro="changes-menu" id="changes-menu" role="menu" tabIndex={-1} style={{ display: "grid", gap: 4, padding: 12 }}>
           {chosen === "A" ? choices : Object.entries(levels).map(([name, items]) => (
             <div key={name} style={{ display: "flex", gap: 4 }}>
               <button type="button" role="menuitem" {...part(name === "Model" ? "model" : "row")} aria-haspopup="menu" aria-expanded={row === name} aria-controls={`changes-${name}`} onClick={() => setRow((was) => (was === name ? undefined : name))}>{name}</button>
               {row === name ? (
-                <div id={`changes-${name}`} role="menu" tabIndex={-1} style={{ display: "flex", gap: 4, padding: 12 }}>
+                <div data-ouro="changes-menu" id={`changes-${name}`} role="menu" tabIndex={-1} style={{ display: "flex", gap: 4, padding: 12 }}>
                   {name === "Model" ? choices : items.map((level) => <button key={level} type="button" role="menuitem" {...part("level")} onClick={close}>{level}</button>)}
                 </div>
               ) : null}
@@ -265,11 +272,11 @@ function ChoiceJoinsList() {
     <div data-ouro="joins" style={{ display: "grid", gap: 8, justifyItems: "start", paddingBottom: 200 }}>
       <button type="button" {...part("trigger")} aria-haspopup="menu" aria-expanded={open} aria-controls="joins-menu" onClick={() => { setMore(false); setOpen((was) => !was); }}>Picker</button>
       {open ? (
-        <div id="joins-menu" role="menu" tabIndex={-1} style={{ display: "grid", gap: 4, padding: 12 }}>
+        <div data-ouro="joins-menu" id="joins-menu" role="menu" tabIndex={-1} style={{ display: "grid", gap: 4, padding: 12 }}>
           {["A", "B", "C", "D"].filter((name) => !later.includes(name)).map(choice)}
           <div style={{ display: "flex", gap: 4 }}>
             <button type="button" role="menuitem" {...part("more")} aria-haspopup="menu" aria-expanded={more} aria-controls="joins-more" onClick={() => setMore((was) => !was)}>More</button>
-            {more ? <div id="joins-more" role="menu" tabIndex={-1} style={{ display: "flex", gap: 4, padding: 12 }}>{later.map(choice)}</div> : null}
+            {more ? <div data-ouro="joins-menu" id="joins-more" role="menu" tabIndex={-1} style={{ display: "flex", gap: 4, padding: 12 }}>{later.map(choice)}</div> : null}
           </div>
         </div>
       ) : null}
@@ -3290,6 +3297,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/KeyShownShared": KeyShownShared,
   "feel-reach-fixture/ChoiceChangesMenu": ChoiceChangesMenu,
   "feel-reach-fixture/ChoiceOpensOtherMenu": () => <ChoiceChangesMenu other />,
+  "feel-reach-fixture/ChoiceTakesTwo": () => <ChoiceChangesMenu other twice />,
+  "feel-reach-fixture/ChoiceShutsMenu": () => <ChoiceChangesMenu stuck />,
   "feel-reach-fixture/ChoiceJoinsList": ChoiceJoinsList,
   "feel-reach-fixture/ChoiceLeavesList": ChoiceLeavesList,
   "feel-reach-fixture/KeyShownUnderMenu": KeyShownUnderMenu,
