@@ -101,14 +101,12 @@ test("squircle corners: keyframes, nested rules, slash radii, longhands and var 
   assert.doesNotMatch(await run(".h{.i{border-radius:4px}}"), /--sq/);
 });
 
-test("squircle corners: a notched host's squircle takes in its box's corner on the side its notch is, as one outline, so the notch leaves no fill there", async () => {
+test("squircle corners: without corner-shape, a notched avatar's corner is masked off on the side its notch is, and only where the clip that cuts the notch is", async () => {
   const out = await run("@layer utilities{.card{border-radius:12px}}");
-  const clip = (selector) => out.split(`${selector}{--sq-clip:`)[1]?.split("}")[0];
-  const corners = (selector) => clip(selector).match(/line to calc\((?:100% - )?0px\) calc\(100% - 0px\)|line to 0px calc\(100% - 0px\)/g);
-  assert.deepEqual(corners("[data-ouro-bite]"), ["line to calc(100% - 0px) calc(100% - 0px)"]);
-  assert.deepEqual(corners('[dir="rtl"] [data-ouro-bite]'), ["line to 0px calc(100% - 0px)"]);
-  // Everything outside the box, the box, the squircle, then the notch, and nothing between.
-  for (const selector of ["[data-ouro-bite]", '[dir="rtl"] [data-ouro-bite]']) assert.equal(clip(selector).match(/\bclose\b/g).length, 4);
+  const fallback = out.slice(out.indexOf("@supports (not (corner-shape: squircle))"));
+  assert.match(fallback, /(?<!\] )\[data-ouro-bite\]\{mask:linear-gradient\(135deg, /);
+  assert.match(fallback, /\[dir="rtl"\] \[data-ouro-bite\]\{mask:linear-gradient\(225deg, /);
+  assert.equal(out.split("mask:").length, 3);
   assert.doesNotMatch(await run(".x{color:red}"), /data-ouro-bite/);
 });
 
@@ -139,10 +137,10 @@ test("squircleCornersDedupe: merges two source files' complete squircle-corners 
   const b = await run("@layer utilities{.b{border-radius:8px}.c{border-radius:4px}}");
   const bundled = a + b;
   const out = dedupe(bundled);
-  // one merged layer, one corner-shape rule and one --sq-clip rule each for hosts, for hosts with no pseudo-elements and for a notched host's two sides, covering every selector from both files
+  // one merged layer, one corner-shape rule and one --sq-clip rule each for hosts and for hosts with no pseudo-elements, covering every selector from both files
   assert.equal((out.match(/@layer squircle-corners\{/g) ?? []).length, 1);
   assert.equal((out.match(/corner-shape:squircle\}/g) ?? []).length, 1);
-  assert.equal((out.match(/--sq-clip:/g) ?? []).length, 4);
+  assert.equal((out.match(/--sq-clip:/g) ?? []).length, 2);
   for (const sel of [".a", ".b", ".c"]) assert.match(out, new RegExp(`${sel}[,{]`));
 });
 
@@ -151,7 +149,7 @@ test("squircleCornersDedupe: within one chunk, collapses the same selector list 
   const out = dedupe(a + a);
   assert.equal((out.match(/@layer squircle-corners\{/g) ?? []).length, 1);
   assert.equal((out.match(/corner-shape:squircle\}/g) ?? []).length, 1);
-  assert.equal((out.match(/--sq-clip:/g) ?? []).length, 4);
+  assert.equal((out.match(/--sq-clip:/g) ?? []).length, 2);
   const layer = out.match(/@layer squircle-corners\{(.*?)\}\}(?=@layer squircle-corners;|$)/s)[1];
   // once per @supports group, once for each of the fallback's two layers, once for an element with no pseudo-elements and
   // once for its focus ring, and once in the list of hosts the size runtime reads, not once per source file (it sets no outline, so it keeps its own)

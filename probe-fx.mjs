@@ -2,13 +2,14 @@ import { readFileSync, writeFileSync, rmSync } from "node:fs";
 import postcss from "postcss";
 import * as pw from "playwright";
 import { squircleCorners as main } from "./registry/ouro/lib/ouro/squircle-corners-main.ts";
+import { squircleCorners as chord } from "./registry/ouro/lib/ouro/squircle-corners.ts";
 import { squircleCorners as strip } from "./registry/ouro/lib/ouro/squircle-corners-strip.ts";
 const base = readFileSync("registry/ouro/theme/ouro-base.css", "utf8");
 const from = base.indexOf("/* An avatar's presence notch");
 const notch = base.slice(from, base.indexOf("/*\n * Press feedback", from));
 const input = `${notch}\n@layer utilities{.av{border-radius:44%;background:#000;position:absolute;left:20px;top:20px}}`;
 const make = async (plugin, native) => { const css = (await postcss([plugin()]).process(input, { from: undefined })).css; return native ? `${css}\n.av{corner-shape:squircle}` : css.replaceAll("(corner-shape: squircle)", "(ouro-native: squircle)"); };
-const sheets = { native: await make(main, true), main: await make(main, false), strip: await make(strip, false) };
+const sheets = { native: await make(main, true), main: await make(main, false), strip: await make(strip, false), chord: await make(chord, false) };
 const hole = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2 2'%3E%3Cpath d='M2 1C2 .1 1.9 0 1 0S0 .1 0 1 .1 2 1 2 2 1.9 2 1z'/%3E%3C/svg%3E")`;
 const at = "calc(var(--ouro-bite-c) - var(--ouro-bite-r))";
 const cut = (side) => `mask:${hole} ${side} ${at} bottom ${at} / calc(2*var(--ouro-bite-r)) calc(2*var(--ouro-bite-r)) no-repeat border-box exclude, linear-gradient(#000 0 0) border-box`;
@@ -60,7 +61,7 @@ for (const name of (process.env.ENGINES ?? "firefox,chromium,webkit").split(",")
           got[variant] = await read({ x: 20, y: 20, width: box, height: box });
         }
         const n = box * scale, line = {};
-        if (!rtl && ((size === "md" && scale === 1) || (size === "xs" && scale === 2))) for (const k of ["exact", "native", "strip", "mask", "boxmask"]) { console.log(`DUMP ${name} ${size} ${scale}x ${k}`); for (let y = n - 14; y < n; y++) console.log("DUMP", got[k].slice(y * n + n - 14, y * n + n).map((v) => String(v).padStart(4)).join("")); }
+        if (!rtl && ((size === "md" && scale === 1) || (size === "xs" && scale === 2))) for (const k of ["exact", "native", "strip", "main", "chord", "boxmask"]) { console.log(`DUMP ${name} ${size} ${scale}x ${k}`); for (let y = n - 14; y < n; y++) console.log("DUMP", got[k].slice(y * n + n - 14, y * n + n).map((v) => String(v).padStart(4)).join("")); }
         for (const k of ["native", "nativeWhole", "whole", ...tried]) {
           const own = k.endsWith("hole") ? got.exactWhole : got.exact;
           let gap = 0, off = 0, moved = 0, edge = 0;
