@@ -104,6 +104,9 @@ async function typeCheck(tag, checkPages = false) {
       mkdirSync(dirname(join(app, name)), { recursive: true });
       writeFileSync(join(app, name), file(name));
     }
+    // The icon the guide's index.html links, which npm create vite puts there.
+    mkdirSync(join(app, "public"));
+    writeFileSync(join(app, "public/favicon.svg"), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><path d="M0 0h1v1H0z" /></svg>\n');
     // Each module the guide's files import is one the adds installed.
     for (const name of ["src/main.tsx", "src/App.tsx", "vite.config.ts"]) {
       for (const [, specifier] of file(name).matchAll(/from "((?:@|\.\/src)\/(?:components|lib)\/ouro\/[^"]+)"/g)) {

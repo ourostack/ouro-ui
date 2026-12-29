@@ -69,7 +69,7 @@ const familyBarClass =
 
 /**
  * The FamilyBar's row, its heading and links, which scrolls sideways inside itself when it does not fit, with no scroll
- * bar; a swipe comes to rest with a whole link at its start. While more of the row is cut off at its end, the row fades
+ * bar; a swipe comes to rest with a whole link at its start, or where the row rested when the page opened. While more of the row is cut off at its end, the row fades
  * out over its last 3rem there: the right in a left-to-right page, the left in a right-to-left one. It also fades at its
  * start when earlier links are cut off. On a coarse pointer the row reaches 44px tall, past the strip on both sides, so
  * the links' touch targets are not clipped. Without a brand
