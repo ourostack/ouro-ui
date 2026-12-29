@@ -1,28 +1,31 @@
 import { expect } from "@playwright/test";
 import { inOneSentence } from "./phrases";
 import { pressTab } from "../ouro/story";
-import { heard, heardOrDescribed, onOlderMacOS, said, startReading, test } from "./screen-reader";
+import { heard, onOlderMacOS, said, startReading, test } from "./screen-reader";
 import { storyIds } from "./stories";
 
 test.use({ storyId: storyIds.menuBar });
 
 test("MenuBar opens File from the keyboard on its first item, reads the next item, and returns to File on Escape", async ({ page, sr }) => {
-  await startReading(sr, page);
   const file = page.getByRole("menuitem", { name: "File", exact: true });
   // VoiceOver on macOS 26 speaks only the bar's hint ("You are currently on a menu bar…"), not File, when focus is moved there
   // by script, so on a Mac the spec comes into the bar by Tab from a control before it, as a person does (ourostack/ouro-ui#2708).
   // NVDA reads File as focus moves there by script; a Tab from that control landed on the bar's second menu under NVDA, so it
   // keeps the scripted move.
-  if (process.platform === "darwin") {
+  const mac = process.platform === "darwin";
+  // The control is there before VoiceOver enters the page: added afterwards, VoiceOver often stayed on it through the first Tab
+  // and said its hint, or nothing, instead of File (ourostack/ouro-ui#2148, ourostack/ouro-ui#3895).
+  if (mac)
     await page.getByRole("menubar").evaluate((bar) => {
       const before = document.createElement("button");
       before.textContent = "Before the bar";
       before.dataset["testHarness"] = "";
       bar.before(before);
     });
+  await startReading(sr, page);
+  if (mac) {
     await page.getByRole("button", { name: "Before the bar" }).focus();
-    // Focus reaches File within 30 to 100 ms and VoiceOver now and then says nothing at all for it (ourostack/ouro-ui#3895).
-    await heardOrDescribed(sr, () => pressTab(page), (phrase) => inOneSentence(phrase, /\bfile\b/i), (phrase) => inOneSentence(phrase, /\bfile\b/i), '"File", the bar\'s first menu, reached by Tab', { finding: "ourostack/ouro-ui#3895", silentOnly: true });
+    await heard(sr, () => pressTab(page), (phrase) => inOneSentence(phrase, /\bfile\b/i), '"File", the bar\'s first menu, reached by Tab');
   } else {
     await heard(sr, () => file.focus(), (phrase) => inOneSentence(phrase, /\bfile\b/i), '"File", the bar\'s first menu');
   }
