@@ -98,6 +98,25 @@ test.describe("VoiceOver's cursor in an open menu", () => {
     await expect(trigger).toBeFocused();
   });
 
+  test("VoiceOver's cursor stays in the page when Escape closes a standalone Menu", async ({ page, sr }) => {
+    await startReading(sr, page);
+    const trigger = page.getByRole("button", { name: "Actions" });
+    await said(sr, () => trigger.focus(), "as the focus moves to Actions");
+    const menu = page.getByRole("menu");
+    await said(sr, async () => {
+      await page.keyboard.press("Enter");
+      await expect(menu.getByRole("menuitem", { name: /^Edit/ })).toBeFocused();
+    }, "as Actions opens on Edit");
+    await menu.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)));
+    await move(sr, "next", "as the cursor moves on to Duplicate");
+    await expect(menu.getByRole("menuitem", { name: /^Duplicate/ })).toBeFocused();
+    await expect.poll(() => sr.itemText(), { message: "the cursor reaches Duplicate before Escape" }).toMatch(/\bDuplicate\b/);
+    await said(sr, () => page.keyboard.press("Escape"), "as Escape closes Actions");
+    await expect(menu).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await expect.poll(() => sr.itemText(), { message: "the cursor returns to Actions, not the scroll area" }).toMatch(/\bActions\b/);
+  });
+
   test("VoiceOver's cursor moved past a submenu's last item meets no button without a name, and stays in the open menus", async ({ page, sr }) => {
     await startReading(sr, page);
     const trigger = page.getByRole("button", { name: "Actions" });

@@ -1,0 +1,1 @@
+- Changed: on Escape, [Menu and MenuBar return keyboard focus during the menu's exit, before its items leave the page](registry/ouro/components/ouro/menu/menu.test.tsx "verify:testExists(registry/ouro/components/ouro/menu/menu.test.tsx::Menu dropdown > returns focus before the %s menu leaves the page on Escape)") (#7623); VoiceOver cursor recovery still needs validation on a Mac.

@@ -763,6 +763,14 @@ export function Menu(props: MenuProps): JSX.Element {
   const isShown = open ?? shown;
   const actions = useRef<BaseMenu.Root.Actions | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const escaped = useRef(false);
+  useLayoutEffect(() => {
+    if (!isShown && escaped.current) {
+      escaped.current = false;
+      // Hand focus back during the exit, before the item under a screen reader's cursor is removed.
+      if (backToTrigger()) triggerRef.current?.focus({ preventScroll: true });
+    }
+  }, [isShown]);
   const contextRef = useRef<HTMLDivElement | null>(null);
   const returnTo = useRef(returnFocus);
   useLayoutEffect(() => {
@@ -790,7 +798,8 @@ export function Menu(props: MenuProps): JSX.Element {
       });
     };
   }, [isShown, anchor, id]);
-  const changed = (next: boolean) => {
+  const changed = (next: boolean, details: BaseMenu.Root.ChangeEventDetails | ContextMenu.Root.ChangeEventDetails) => {
+    escaped.current = !next && details.reason === "escape-key";
     setShown(next);
     onOpenChange?.(next);
   };
@@ -861,7 +870,7 @@ export function Menu(props: MenuProps): JSX.Element {
   const menu = (
     <BaseMenu.Root {...control} actionsRef={actions} modal={label === undefined ? sheet || modal : undefined}>
       {label !== undefined ? (
-        <BaseMenu.Trigger data-slot="menu-bar-trigger" data-ouro-control="menu" data-ouro-part="bar-trigger" className={menuBarTriggerClass} {...holdPageAtPress.listButton}>
+        <BaseMenu.Trigger ref={triggerRef} data-slot="menu-bar-trigger" data-ouro-control="menu" data-ouro-part="bar-trigger" className={menuBarTriggerClass} {...holdPageAtPress.listButton}>
           {label}
         </BaseMenu.Trigger>
       ) : (

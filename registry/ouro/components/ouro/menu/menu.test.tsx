@@ -267,6 +267,52 @@ describe("Menu dropdown", () => {
     expect(document.activeElement).toBe(trigger());
   });
 
+  it.each(["bar", "dropdown"] as const)("returns focus before the %s menu leaves the page on Escape", async (mode) => {
+    const connected: boolean[] = [];
+    const onFocus = () => connected.push(menu() !== null);
+    const onOpenChange = vi.fn();
+    await render(
+      mode === "bar" ? (
+        <MenuBar aria-label="Recipe editor">
+          <Menu label="File" onOpenChange={onOpenChange}>{basicItems}</Menu>
+        </MenuBar>
+      ) : (
+        <Menu trigger={<Button onFocus={onFocus}>Actions</Button>} onOpenChange={onOpenChange}>{basicItems}</Menu>
+      ),
+    );
+    const button = mode === "bar" ? document.querySelector<HTMLElement>("[data-slot=menu-bar-trigger]")! : trigger();
+    if (mode === "bar") button.addEventListener("focus", onFocus);
+    for (let opening = 0; opening < 2; opening++) {
+      button.focus();
+      await userEvent.keyboard("{Enter}");
+      await settled();
+      await expect.poll(() => menu()?.contains(document.activeElement)).toBe(true);
+      connected.length = 0;
+      onOpenChange.mockClear();
+      await userEvent.keyboard("{Escape}");
+      await expect.poll(menu).toBeNull();
+      expect(document.activeElement).toBe(button);
+      expect(connected).toEqual([true]);
+      expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+    }
+  });
+
+  it.each(["bar", "dropdown"] as const)("keeps focus in a controlled %s menu that stays open after Escape", async (mode) => {
+    await render(
+      mode === "bar" ? (
+        <MenuBar aria-label="Recipe editor">
+          <Menu label="File" open onOpenChange={() => {}}>{basicItems}</Menu>
+        </MenuBar>
+      ) : (
+        <Menu trigger={<Button>Actions</Button>} open onOpenChange={() => {}}>{basicItems}</Menu>
+      ),
+    );
+    await settled();
+    await expect.poll(() => menu()?.contains(document.activeElement)).toBe(true);
+    await userEvent.keyboard("{Escape}");
+    expect(menu()?.contains(document.activeElement)).toBe(true);
+  });
+
   it.each([
     ["top", "end"],
     ["right", "start"],

@@ -41,3 +41,29 @@ test("MenuBar opens File from the keyboard on its first item, reads the next ite
   await expect(menu).toBeHidden();
   await expect(file).toBeFocused();
 });
+
+test("VoiceOver's cursor stays in the page when Escape closes a MenuBar menu", async ({ page, sr }) => {
+  test.skip(process.platform !== "darwin", "NVDA has no cursor that moves apart from the focus in a menu");
+  await startReading(sr, page);
+  const file = page.getByRole("menuitem", { name: "File", exact: true });
+  await said(sr, () => file.focus(), "as the focus moves to File");
+  // VoiceOver drags the mouse along with its cursor; over the bar, it would open another menu.
+  await page.getByRole("menubar").evaluate((bar) => (bar.style.pointerEvents = "none"));
+  const menu = page.getByRole("menu");
+  await said(sr, async () => {
+    await page.keyboard.press("Enter");
+    await expect(menu.getByRole("menuitem", { name: /^New recipe/ })).toBeFocused();
+  }, "as File opens on New recipe");
+  await menu.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)));
+  await sr.next({ capture: true });
+  await expect(menu.getByRole("menuitem", { name: /^Save/ })).toBeFocused();
+  await expect.poll(() => sr.itemText(), { message: "the cursor reaches Save before Escape" }).toMatch(/\bSave\b/);
+  await said(sr, () => page.keyboard.press("Escape"), "as Escape closes File");
+  await expect(menu).toBeHidden();
+  await expect(file).toBeFocused();
+  // Speech about File alone is not evidence of where the cursor rests (#7623).
+  const cursor = await sr.itemText();
+  console.log(`[sr] cursor after Escape: "${cursor}"`);
+  if (!/\bFile\b/.test(cursor)) await sr.next({ capture: true });
+  await expect.poll(() => sr.itemText(), { message: "the cursor is on File or moves to another control in the bar" }).toMatch(/\b(?:File|Edit|View)\b/);
+});
