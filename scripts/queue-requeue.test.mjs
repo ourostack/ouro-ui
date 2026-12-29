@@ -93,7 +93,7 @@ test("GitHub losing the machine of any job a merge group runs puts the entry bac
   });
   // Its limit is in screen-reader-lane.yml, and no merge group runs it.
   assert.deepEqual(out.map((node) => node.id), ["screen-reader"]);
-  assert.match(/^  screen-reader:\n(?:    .*\n|\n)+/m.exec(ciYml)[0], /^    if: .*github\.event_name == 'pull_request'/m);
+  assert.match(/^ {2}screen-reader:\n(?: {4}.*\n|\n)+/m.exec(ciYml)[0], /^ {4}if: .*github\.event_name == 'pull_request'/m);
   // The plan's limit differs by event: 15 minutes in a merge group.
   const plan = (minutes) => job(20, "plan", "cancelled", { steps: 0, log: "", runner: "GitHub Actions 1", startedAt: "2026-12-15T10:00:00Z", completedAt: `2026-12-15T10:${minutes}:00Z` });
   assert.equal(runnerFailure({ id: "5", attempt: 1, workflow: ciYml, jobs: [plan(16), cancelled] }).runner, true);
