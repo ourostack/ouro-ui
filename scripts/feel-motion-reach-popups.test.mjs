@@ -187,18 +187,26 @@ test("the motion sweep opens and closes again only what opens a menu, and only h
 });
 
 test("the motion sweep takes the Dismiss button beside a popup for a control only while the popup is open", { timeout: 300_000 }, async () => {
-  const { run, attempt } = await sweep(["GlimpsedPopup", "OpenedCombobox"]);
+  const { run, attempt } = await sweep(["GlimpsedPopup", "OpenedCombobox", "ReopenedPopup", "OnlyClosingPopup"]);
   for (const motion of ["normal", "reduced"]) {
-    // First seen as its popup leaves, it is no control, and nor is what the popup holds; the Undo beside them, which stays, is.
+    // First seen as its popup leaves, it is no control, and nor is what the popup holds; the Undo beside them, which works, is pressed.
     const glimpsed = attempt("GlimpsedPopup", "exercise", motion);
     assert.equal(glimpsed.error, undefined, run.output);
     assert.deepEqual(glimpsed.incomplete, [], run.output);
-    assert.ok(Object.keys(glimpsed.controls).some((name) => name.endsWith("[feel:undo]")), JSON.stringify(glimpsed.controls));
+    assert.ok(Object.entries(glimpsed.controls).some(([name, actions]) => name.endsWith("[feel:undo]") && actions.click >= 1), JSON.stringify(glimpsed.controls));
     assert.ok(![...Object.keys(glimpsed.controls), ...glimpsed.skipped ?? []].some((name) => /\[feel:(popup-dismiss|choice)\]/.test(name)), JSON.stringify(glimpsed));
     // While the popup is open it is found, named from the input that owns the popup, and passed over as visually hidden.
     const opened = attempt("OpenedCombobox", "exercise", motion);
     assert.equal(opened.error, undefined, run.output);
     assert.deepEqual(opened.incomplete, [], run.output);
     assert.ok(opened.skipped.some((entry) => entry.includes("[combobox:input]⇢") && entry.includes("[combobox:popup-dismiss]: visually hidden")), JSON.stringify(opened.skipped));
+    // Opened again during its exit, a popup keeps the exit's mark for a frame, and its Dismiss button is found then too.
+    const reopened = attempt("ReopenedPopup", "exercise", motion);
+    assert.equal(reopened.error, undefined, run.output);
+    assert.deepEqual(reopened.incomplete, [], run.output);
+    assert.ok(reopened.skipped.some((entry) => entry.includes("[feel:popup-dismiss]: visually hidden")), JSON.stringify(reopened.skipped));
+    // A page with nothing else to operate was not measured, and the report says the popup was closing.
+    const closing = attempt("OnlyClosingPopup", "exercise", motion);
+    assert.match(closing.incomplete.join("\n"), /no control the sweep can operate, though the page has 1: \S*\[feel:popup-dismiss\] \(in a closing popup\)$/);
   }
 });

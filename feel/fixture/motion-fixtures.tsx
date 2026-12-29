@@ -2811,31 +2811,27 @@ function ShiftedOpener({ replay, onPress = false }: { replay?: "other" | "late";
   );
 }
 
+/** The hidden Dismiss button Base UI puts beside a Combobox's popup. */
+const popupDismiss = <span role="button" data-ouro-control="feel" data-ouro-part="popup-dismiss" style={{ position: "fixed", top: 0, insetInlineStart: 0, width: 1, height: 1, margin: -1, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap" }}>Dismiss</span>;
+
 /**
  * A button that shows a popup already on its way out, as the sweep finds one a press shut before it looked: beside it, the
- * hidden Dismiss button Base UI puts there, which goes with the popup, and an Undo button, which stays and works.
+ * hidden Dismiss button, which goes with the popup, and an Undo button, which works. The popup stays on its way out until
+ * Undo is pressed, so only a sweep that finds Undo during the exit gets to press it.
  */
 function GlimpsedPopup() {
   const [popup, setPopup] = useState<"none" | "leaving" | "gone">("none");
-  const [undone, setUndone] = useState(0);
-  const timer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-  const glimpse = () => {
-    setPopup("leaving");
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setPopup("gone"), 600);
-  };
   return (
     <div style={{ padding: 16 }}>
-      <button type="button" onClick={glimpse}>Glimpse</button>
+      <button type="button" onClick={() => setPopup("leaving")}>Glimpse</button>
       {popup === "none" ? null : createPortal(
         <div data-ouro="feel-glimpsed">
           <div style={{ position: "fixed", insetInlineStart: 300, top: 200 }}>
-            <button type="button" data-ouro-control="feel" data-ouro-part="undo" onClick={() => setUndone(undone + 1)}>Undo {undone}</button>
+            <button type="button" data-ouro-control="feel" data-ouro-part="undo" onClick={() => setPopup("gone")}>Undo</button>
             {popup === "leaving" ? (
               <>
                 <div data-side="bottom" data-ending-style=""><button type="button" data-ouro-control="feel" data-ouro-part="choice">Vegan</button></div>
-                <span role="button" data-ouro-control="feel" data-ouro-part="popup-dismiss" style={{ position: "fixed", top: 0, insetInlineStart: 0, width: 1, height: 1, margin: -1, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap" }}>Dismiss</span>
+                {popupDismiss}
               </>
             ) : null}
           </div>
@@ -2844,6 +2840,21 @@ function GlimpsedPopup() {
       )}
     </div>
   );
+}
+
+/** A popup opened again during its exit, held at the frame where it says it is open and still has its exit's mark. */
+function ReopenedPopup() {
+  return (
+    <div style={{ padding: 16 }}>
+      <button type="button">Beside</button>
+      <div><div data-side="bottom" data-open="" data-ending-style="">Vegan</div>{popupDismiss}</div>
+    </div>
+  );
+}
+
+/** A page whose only control is the Dismiss button of a popup on its way out. */
+function OnlyClosingPopup() {
+  return <div><div data-side="bottom" data-ending-style="">Vegan</div>{popupDismiss}</div>;
 }
 
 const withPlay = (Story: ComponentType, play: (context: { canvasElement: HTMLElement }) => Promise<void>) => Object.assign((() => <Story />) as ComponentType, { play });
@@ -3042,5 +3053,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ScrolledOutWhileSettling": ScrolledOutWhileSettling,
   "feel-reach-fixture/YankedClippedRow": YankedClippedRow,
   "feel-reach-fixture/GlimpsedPopup": GlimpsedPopup,
+  "feel-reach-fixture/ReopenedPopup": ReopenedPopup,
+  "feel-reach-fixture/OnlyClosingPopup": OnlyClosingPopup,
   "feel-reach-fixture/OpenedCombobox": () => <div style={{ padding: 16, width: 320 }}><Combobox label="Tags" multiple items={["Vegan", "Quick lunch"]} defaultValue={["Vegan"]} /></div>,
 };

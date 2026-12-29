@@ -322,9 +322,9 @@ function hiddenByModal(target: string): Element | undefined {
 /**
  * Whether a control is the hidden Dismiss button Base UI puts beside a Combobox's popup, and that popup is playing its exit:
  * the button goes when the popup goes, though only the popup is marked as leaving. Any other control beside a leaving popup
- * still works.
+ * still works. A popup opened again keeps its exit's mark for a frame, and says it is open.
  */
-const leavesWithPopup = (control: Element) => control.matches('[data-ouro-part="popup-dismiss"]') && !!control.parentElement?.querySelector(":scope > [data-side][data-ending-style]");
+const leavesWithPopup = (control: Element) => control.matches('[data-ouro-part="popup-dismiss"]') && !!control.parentElement?.querySelector(":scope > [data-side][data-ending-style]:not([data-open])");
 
 /**
  * Whether a person can operate a control now: in the page, with a box, enabled, visible, drawn, and neither in a popup on
@@ -1403,7 +1403,7 @@ const calls = {
   },
   /** Elements a person could operate that the sweep cannot (an element of another kind, a popup's closing contents). */
   unoperated: () => [...document.querySelectorAll(selector)].filter((element) => present(element) && !operable(element) && !undrawn(element))
-    .map((element) => `${describe(element)}${element.closest("[data-ending-style]") ? " (in a closing popup)" : " (neither an HTML nor an SVG element)"}`),
+    .map((element) => `${describe(element)}${element.closest("[data-ending-style]") || leavesWithPopup(element) ? " (in a closing popup)" : " (neither an HTML nor an SVG element)"}`),
   async locate(target: string, focus: boolean, rest = !focus, opened = false, look?: string | null) {
     await busyEnded();
     let element = find(target);
