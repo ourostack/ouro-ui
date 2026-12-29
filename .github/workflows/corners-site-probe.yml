@@ -1,0 +1,113 @@
+---
+name: Corners site probe
+'on':
+  push:
+    branches:
+    - probe/ouro700-corners-site3
+permissions:
+  contents: read
+  packages: read
+jobs:
+  corners:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    continue-on-error: true
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe
+      credentials:
+        username: "${{ github.actor }}"
+        password: "${{ github.token }}"
+      options: "--user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro"
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+        fetch-depth: 0
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+      with:
+        node-version: 24
+        cache: ''
+    - run: pnpm i --frozen-lockfile || pnpm i --frozen-lockfile
+    - if: always()
+      continue-on-error: true
+      run: mkdir -p .tmp; git config --global --add safe.directory "$PWD"; node --test
+        --test-reporter=spec scripts/check/check-corners.test.mts scripts/pattern-size.test.mjs
+        scripts/size-gate.test.mjs > .tmp/rules.txt 2>&1
+    - if: always()
+      continue-on-error: true
+      run: sed -i 's/ \&\& !wraps(el))/)/' registry/ouro/check/corner-check.ts; git
+        diff --stat; node --test --test-name-pattern="inline code that wraps" scripts/check/check-corners.test.mts
+        > .tmp/without-fix.txt 2>&1; git checkout registry
+    - if: always()
+      continue-on-error: true
+      run: git config --global --add safe.directory "$PWD"; pnpm claims:check > .tmp/claims.txt
+        2>&1; echo "exit $?" >> .tmp/claims.txt
+    - if: always()
+      continue-on-error: true
+      run: pnpm typecheck > .tmp/typecheck.txt 2>&1 && echo "exit 0" >> .tmp/typecheck.txt
+        || echo "exit failed" >> .tmp/typecheck.txt
+    - if: always()
+      run: echo "The findings are in the corners artifact" >> "$GITHUB_STEP_SUMMARY"
+    - if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: rules
+        path: |
+          .tmp/rules.txt
+          .tmp/without-fix.txt
+          .tmp/typecheck.txt
+          .tmp/claims.txt
+        include-hidden-files: true
+        if-no-files-found: warn
+  site:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    continue-on-error: true
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe
+      credentials:
+        username: "${{ github.actor }}"
+        password: "${{ github.token }}"
+      options: "--user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro"
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+      with:
+        node-version: 24
+        cache: ''
+    - run: pnpm i --frozen-lockfile || pnpm i --frozen-lockfile
+    - run: pnpm site:build
+    - run: |
+        node -e 'const f=".github/ouro-check.json",fs=require("fs"),c=JSON.parse(fs.readFileSync(f));c.skipPaint={"**":"This probe reads corner nesting only."};fs.writeFileSync(f,JSON.stringify(c,null,2))'
+        mkdir -p .tmp
+        timeout 80m node registry/ouro/check/check.ts site/dist --config .github/ouro-check.json --sizes 390x844,1440x900,3840x2160 --shard ${{ matrix.shard }}/8 > .tmp/site.txt 2>&1 || true
+        tail -60 .tmp/site.txt
+      continue-on-error: true
+    - if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: site-${{ matrix.shard }}
+        path: |
+          .tmp/site.txt
+          ouro-check/report.json
+        include-hidden-files: true
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+        - 1
+        - 2
+        - 3
+        - 4
+        - 5
+        - 6
+        - 7
+        - 8
