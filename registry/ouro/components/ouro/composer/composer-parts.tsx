@@ -31,10 +31,6 @@ interface RichEditorHandle {
   format: (format: ComposerFormat | "link", range?: { start: number; end: number }) => void;
   /** Puts text or Markdown in place of the selection. */
   insert: (text: string, options?: { format?: "text" | "markdown" }) => void;
-  /** Reads the current Markdown and selects a range in its offsets. */
-  markdown: () => string;
-  markdownSelection: () => { start: number; end: number };
-  selectMarkdown: (start: number, end: number) => void;
   /** Puts the caret at the end of the text and focuses the editor. */
   focus: () => void;
   /** Opens or toggles a link on the current selection, as Mod+K does. */
@@ -1053,6 +1049,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
   // ⌘K over words that aren't an address asks for one in the editor's own popover: the selection it links, and the address typed.
   const [linking, setLinking] = useState<(LinkAsk & { original: string; range: Range }) | null>(null);
   const linkAnchor = useRef<HTMLSpanElement>(null);
+  // Stryker disable next-line ArrayDeclaration: the layout effect below measures before the first paint, so what the list starts with is never drawn.
   const [linkRects, setLinkRects] = useState<{ x: number; y: number; width: number; height: number }[]>([]);
   // A link popover open for the last conversation's words closes with it.
   const [linkConversation, setLinkConversation] = useState(conversation);
@@ -1071,12 +1068,16 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
       const rect = linkingRange.getBoundingClientRect();
       setLinkRects((rects.length ? rects : [rect.height ? rect : root.getBoundingClientRect()]).map((part) => ({ x: part.left - origin.left, y: part.top - origin.top, width: part.width, height: part.height })));
     };
+    // Stryker disable next-line CallExpression: the observer reports the frame's size as soon as it observes it, which measures once more.
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(frame);
     root.addEventListener("scroll", measure);
+    // Stryker disable next-line BlockStatement: what is measured after the link field has closed is not drawn.
     return () => {
+      // Stryker disable next-line CallExpression: what is measured after the link field has closed is not drawn.
       observer.disconnect();
+      // Stryker disable next-line CallExpression,StringLiteral: what is measured after the link field has closed is not drawn.
       root.removeEventListener("scroll", measure);
     };
   }, [linkingRange, frameRef, rootRef]);
@@ -1152,8 +1153,6 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
   const emoji = useRef(catalogue);
   const readingRef = useRef<Transformer[]>(transformers);
   const placeRef = useRef<((offset: number) => number) | null>(null);
-  const markdownPlaceRef = useRef<((offset: number) => number) | null>(null);
-  const markdownSelectionRef = useRef<(() => { start: number; end: number }) | null>(null);
   const pasting = useRef(pasteText);
   const accepting = useRef(acceptPicture);
   const picturesReport = useRef(onPicturesChange);
@@ -1303,8 +1302,6 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
     // The text offset a Markdown offset stands at.
     const place = (offset: number) => (inMarkdown.current ? textOffsetOf(editor, copy(), offset) : offset);
     placeRef.current = place;
-    markdownPlaceRef.current = (offset) => textOffsetOf(editor, copy(), offset);
-    markdownSelectionRef.current = () => readMarkdownControl(editor, copy(), readMarkdown());
     // Puts Markdown in place of the Markdown between two offsets, and the caret after it.
     const putMarkdown = (text: string, start: number, end: number) => {
       const markdown = toMarkdown(editor);
@@ -1340,22 +1337,22 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
         );
       },
     });
-    let revealFrame: number | undefined;
+    // Brings the line the caret is on inside the box's padding, once the page has laid it out.
+    let revealFrame = 0;
     const revealCaret = () => {
-      if (revealFrame !== undefined) cancelAnimationFrame(revealFrame);
+      // Stryker disable next-line CallExpression: a second reveal in the same frame finds the caret already in view and moves nothing; dropping the first only spares its work.
+      cancelAnimationFrame(revealFrame);
       revealFrame = requestAnimationFrame(() => {
-        revealFrame = undefined;
-        const selection = root.ownerDocument.getSelection();
-        if (root.ownerDocument.activeElement !== root || !selection?.rangeCount || !selection.isCollapsed || !root.contains(selection.focusNode)) return;
-        if (root.scrollHeight <= root.clientHeight) return;
+        const selection = document.getSelection()!;
+        if (document.activeElement !== root || !selection.isCollapsed || !root.contains(selection.focusNode)) return;
         const caret = selection.getRangeAt(0).getBoundingClientRect();
+        // A caret in an empty line has no box of its own to measure.
         if (!caret.height) return;
         const box = root.getBoundingClientRect();
         const style = getComputedStyle(root);
-        const top = box.top + parseFloat(style.paddingTop);
-        const bottom = box.bottom - parseFloat(style.paddingBottom);
-        if (caret.bottom > bottom) root.scrollTop += Math.ceil(caret.bottom - bottom);
-        else if (caret.top < top) root.scrollTop -= Math.ceil(top - caret.top);
+        const above = Math.ceil(box.top + parseFloat(style.paddingTop) - caret.top);
+        const below = Math.ceil(caret.bottom - box.bottom + parseFloat(style.paddingBottom));
+        root.scrollTop += Math.max(below, 0) - Math.max(above, 0);
       });
     };
     const viewport = new ResizeObserver(revealCaret);
@@ -1586,8 +1583,10 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
     return () => {
       // Stryker disable next-line BlockStatement,ArrowFunction,CallExpression: the cleanup runs as the box leaves the page, where nothing is left to read.
       stops.forEach((stop) => stop());
+      // Stryker disable next-line CallExpression: the box has left the page, so there is no size left to follow.
       viewport.disconnect();
-      if (revealFrame !== undefined) cancelAnimationFrame(revealFrame);
+      // Stryker disable next-line CallExpression: a frame that runs after the box has left finds focus elsewhere and moves nothing.
+      cancelAnimationFrame(revealFrame);
       root.removeEventListener("compositionstart", compositionStart);
       root.removeEventListener("compositionend", compositionEnd);
       root.removeEventListener("beforeinput", committedWithoutEnd);
@@ -1600,8 +1599,6 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
       editorRef.current = null;
       keysRef.current = null;
       placeRef.current = null;
-      markdownPlaceRef.current = null;
-      markdownSelectionRef.current = null;
     };
   }, MOUNT_ONLY); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -1697,11 +1694,11 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
     root.focus({ preventScroll: true });
   };
   const openLink = () => {
-    const native = document.getSelection();
-    const range = native?.rangeCount ? native.getRangeAt(0).cloneRange() : document.createRange();
+    const native = document.getSelection()!;
+    const range = native.rangeCount ? native.getRangeAt(0).cloneRange() : document.createRange();
     if (!rootRef.current!.contains(range.commonAncestorContainer)) {
       range.selectNodeContents(rootRef.current!);
-      range.collapse(false);
+      range.collapse();
     }
     let ask: LinkAsk | null = null;
     // Stryker disable next-line ObjectLiteral,BooleanLiteral: the updater runs synchronously either way, so `ask` holds its answer by the next line regardless; discrete only changes when the resulting render flushes, which a test polling for the popover afterwards cannot tell apart.
@@ -1820,19 +1817,13 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
           $setSelection(selection);
           if (nodes.length) selection.insertNodes(nodes);
           else selection.removeText();
-        }, { discrete: true });
+        });
         return;
       }
       editorRef.current!.update(() => {
         const selection = $getSelection();
         $insertWithEmoji($isRangeSelection(selection) ? selection : $getRoot().selectEnd(), text, emoji.current);
       });
-    },
-    markdown: () => toMarkdown(editorRef.current!),
-    markdownSelection: () => markdownSelectionRef.current!(),
-    selectMarkdown: (start, end) => {
-      const [from, to] = [markdownPlaceRef.current!(start), markdownPlaceRef.current!(end)];
-      editorRef.current!.update(() => $selectText(from, to), { discrete: true });
     },
     focus,
     openLink,

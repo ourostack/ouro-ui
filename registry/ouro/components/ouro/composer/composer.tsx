@@ -1,7 +1,7 @@
 "use client";
 
 import "@/registry/ouro/lib/ouro/last-input";
-import { Children, useEffect, useId, useImperativeHandle, useInsertionEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Children, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ClipboardEvent, FocusEventHandler, FormEventHandler, HTMLAttributes, JSX, KeyboardEvent, MouseEvent, ReactElement, ReactNode, Ref, RefObject, TextareaHTMLAttributes } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
@@ -1051,7 +1051,7 @@ const plainBoxControl: RichControl = {
   },
 };
 
-type RichBoxHandle = Pick<RichEditorHandle, "format" | "insert" | "focus"> & { cancelPendingInsert: () => void };
+type RichBoxHandle = Pick<RichEditorHandle, "format" | "insert" | "focus">;
 
 type RichBoxProps = Omit<RichEditorProps, "handleRef" | "rootRef" | "frameRef" | "keysRef" | "plainPasteRef" | "marksId" | "onEmptyChange" | "onDescribedChange"> & {
   /** The rich editor's module's component, once it has loaded. */
@@ -1097,18 +1097,10 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
   const keysRef = useRef<RichKeys | null>(null);
   // Format, link or rich paste actions pressed before the editor bound, replayed right after RichEditor's mount effect.
   const pendingRef = useRef<(() => void)[]>([]);
-  const draftRevision = useRef(0);
-  const pendingSelection = useRef<{ revision: number; text: string; start: number; end: number; inserts: { text: string; start: number; end: number }[] } | null>(null);
-  const savedSelection = useRef<{ text: string; start: number; end: number } | null>(null);
-  const replayingInserts = useRef(false);
   // A delayed import can outlive its conversation. Activity can also reconnect this effect in the same one.
   const pendingConversation = useRef(editorProps.conversation);
   useLayoutEffect(() => {
-    if (pendingConversation.current !== editorProps.conversation) {
-      pendingRef.current.length = 0;
-      pendingSelection.current = null;
-      draftRevision.current++;
-    }
+    if (pendingConversation.current !== editorProps.conversation) pendingRef.current.length = 0;
     pendingConversation.current = editorProps.conversation;
   }, [editorProps.conversation]);
   // ⌘⇧V was pressed, so the paste that follows takes the clipboard's text alone; shared with RichEditor in case it binds between keydown and paste.
@@ -1129,13 +1121,7 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
   };
   useLayoutEffect(() => {
     const root = rootRef.current!;
-    const unbind = bindRichControl(root, {
-      ...plainBoxControl,
-      setSelectionRange: (element, start, end) => {
-        selectBox(element, start, end);
-        savedSelection.current = { text: readBox(element).text, start, end };
-      },
-    });
+    const unbind = bindRichControl(root, plainBoxControl);
     drawBox(root, value);
     const from = focusFrom.current;
     if (from) {
@@ -1150,10 +1136,6 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
   // takes that over.
   useLayoutEffect(() => {
     if (keysRef.current) return;
-    if (held.current !== value) {
-      draftRevision.current++;
-      pendingSelection.current = null;
-    }
     held.current = value;
     const root = rootRef.current!;
     if (readBox(root).text === value) return;
@@ -1162,10 +1144,6 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
     if (document.activeElement === root) select(value.length, value.length);
   }, [value]);
   const typed = () => {
-    if (!replayingInserts.current) {
-      draftRevision.current++;
-      pendingSelection.current = null;
-    }
     const text = readBox(rootRef.current!).text;
     setEmpty(text === "");
     if (text === held.current) return;
@@ -1177,12 +1155,6 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
     // Stryker disable next-line BooleanLiteral: insertText shows no interface, so the browser ignores showUI either way.
     document.execCommand("insertText", false, text.replace(/\r\n?|\u2028|\u2029/g, "\n"));
   };
-  useInsertionEffect(() => {
-    const pending = pendingSelection.current;
-    const root = rootRef.current;
-    if (!Editor || !pending || !root || root.getAttribute("contenteditable") !== "true" || document.activeElement !== root || pending.revision !== draftRevision.current || pending.text !== readBox(root).text) return;
-    selectBox(root, pending.start, pending.end);
-  }, [Editor]);
   useEffect(() => {
     // Stryker disable next-line ConditionalExpression: on initial mount before Editor arrives, pendingRef is always empty so splicing it is a no-op.
     if (Editor) for (const run of pendingRef.current.splice(0)) run();
@@ -1206,72 +1178,9 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
       });
       onNeedEditor();
     },
-    insert: (text, options) => {
-      if (keysRef.current) return editorRef.current!.insert(text, options);
-      if (readOnly) return;
-      if (options?.format === "markdown") {
-        const root = rootRef.current!;
-        const draft = readBox(root).text;
-        if (document.activeElement !== root) {
-          const selection = savedSelection.current?.text === draft ? savedSelection.current : { start: draft.length, end: draft.length };
-          root.focus({ preventScroll: true });
-          selectBox(root, selection.start, selection.end);
-        }
-        const selection = plainBoxControl.readSelection(root);
-        const existing = pendingSelection.current;
-        if (existing && existing.revision === draftRevision.current && existing.text === draft) {
-          existing.inserts.push({ text, ...selection });
-          return;
-        }
-        const pending = { revision: draftRevision.current, text: draft, ...selection, inserts: [{ text, ...selection }] };
-        pendingSelection.current = pending;
-        pendingRef.current.push(() => {
-          if (pending.revision !== draftRevision.current || pending.text !== held.current || root.getAttribute("contenteditable") !== "true" || document.activeElement !== root) return;
-          replayingInserts.current = true;
-          try {
-            const editor = editorRef.current!;
-            const changes: { start: number; end: number; length: number }[] = [];
-            let mappable = editor.markdown() === pending.text;
-            for (const [index, insertion] of pending.inserts.entries()) {
-              if (pendingSelection.current !== pending || pending.revision !== draftRevision.current || document.activeElement !== root) break;
-              const previous = pending.inserts[index - 1];
-              if (previous && (previous.start !== insertion.start || previous.end !== insertion.end)) {
-                if (!mappable) break;
-                let { start, end } = insertion;
-                for (const change of changes) {
-                  if (start >= change.end) {
-                    start += change.length - (change.end - change.start);
-                    end += change.length - (change.end - change.start);
-                  } else if (end > change.start) {
-                    mappable = false;
-                    break;
-                  }
-                }
-                if (!mappable) break;
-                editor.selectMarkdown(start, end);
-              }
-              const before = editor.markdown();
-              const range = editor.markdownSelection();
-              editor.insert(insertion.text, options);
-              const after = editor.markdown();
-              if (before !== after) {
-                const prefix = before.slice(0, range.start);
-                const suffix = before.slice(range.end);
-                if (!after.startsWith(prefix) || !after.endsWith(suffix) || after.length < prefix.length + suffix.length) mappable = false;
-                else changes.push({ ...range, length: after.length - prefix.length - suffix.length });
-              }
-            }
-          } finally {
-            replayingInserts.current = false;
-            if (pendingSelection.current === pending) pendingSelection.current = null;
-            draftRevision.current++;
-          }
-        });
-        onNeedEditor();
-      } else insertPlain(text);
-    },
+    // Until the editor binds, the box holds the draft's Markdown source, so Markdown goes in as it stands and the editor reads it with the rest.
+    insert: (text, options) => (keysRef.current ? editorRef.current!.insert(text, options) : readOnly || insertPlain(text)),
     focus: () => (keysRef.current ? editorRef.current!.focus() : focusEnd()),
-    cancelPendingInsert: () => { draftRevision.current++; pendingSelection.current = null; },
   }));
   return (
     <div ref={frameRef} data-slot="composer-rich" className={cn("relative grid", className)} data-ouro-allow="first-paint-swap" data-ouro-allow-why="A page hydrating server HTML swaps the plain textarea the server drew for this box (ourostack/ouro-ui#3308)">
@@ -1288,22 +1197,9 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
           typed();
           onInput?.(event);
         }}
-        onSelect={(event) => {
-          if (!keysRef.current) savedSelection.current = { text: readBox(event.currentTarget).text, ...plainBoxControl.readSelection(event.currentTarget) };
-          onSelect?.(event);
-        }}
+        onSelect={onSelect}
         onFocus={onFocus}
-        onBlur={(event) => {
-          if (!keysRef.current) {
-            const root = event.currentTarget;
-            if (root.contains(document.getSelection()?.anchorNode ?? null)) savedSelection.current = { text: readBox(root).text, ...plainBoxControl.readSelection(root) };
-            if (pendingSelection.current) {
-              draftRevision.current++;
-              pendingSelection.current = null;
-            }
-          }
-          onBlur?.(event);
-        }}
+        onBlur={onBlur}
         // Until the editor binds, plain text (and pasteText Markdown) goes in at once; HTML without pasteText replays once Lexical binds.
         onPaste={(event) => {
           if (keysRef.current || event.defaultPrevented) return;
@@ -1760,7 +1656,6 @@ export function Composer(props: ComposerProps): JSX.Element {
     if (sendDisabledReason !== undefined && !disabled) announce(sendDisabledReason);
     const queued = sendWhileSending && sending && !disabled && sendDisabledReason === undefined && (text.trim() !== "" || hasAttachments);
     if (!ready && !queued) return;
-    richRef.current?.cancelPendingInsert();
     onSend(text, event);
     setOwn("");
     // After a press of Send, the person goes on writing; after Enter, focus is there already. No
