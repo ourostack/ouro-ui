@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-29T01:25:42.389Z",
+  "generatedAt": "2026-12-29T01:37:04.040Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -19,8 +19,8 @@
     },
     "windows": {
       "name": "Ouro UI for Windows",
-      "tag": "v0.18.0",
-      "url": "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.18.0"
+      "tag": "v0.19.0",
+      "url": "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.19.0"
     },
     "android": {
       "name": "Ouro UI for Android",
@@ -302,14 +302,14 @@
           "file": "src/FixtureApp/FixtureApp.csproj",
           "follows": "windows",
           "current": "0.17.5",
-          "latest": "v0.18.0",
+          "latest": "v0.19.0",
           "behind": true
         },
         {
           "file": "src/FixtureApp/FixtureApp.csproj",
           "follows": "windows",
           "current": "0.17.5",
-          "latest": "v0.18.0",
+          "latest": "v0.19.0",
           "behind": true
         }
       ],
@@ -436,7 +436,7 @@
           "file": "engine/apps/windows/OuroCompanion.WinUI/OuroCompanion.WinUI.csproj",
           "follows": "windows",
           "current": "0.14.1",
-          "latest": "v0.18.0",
+          "latest": "v0.19.0",
           "behind": true
         },
         {
@@ -518,7 +518,7 @@
     },
     {
       "repo": "ourostack/shepherd",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -530,20 +530,17 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit a7a7624",
-          "label": "the 28 Dec build",
+          "current": "commit 34a3a01",
+          "label": "the 29 Dec build",
           "latest": "v1.3.1430",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1443,
-        "url": "https://github.com/ourostack/shepherd/pull/1443"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/theonlywaytocook",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -553,7 +550,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 63,
+        "url": "https://github.com/ourostack/theonlywaytocook/pull/63"
+      }
     },
     {
       "repo": "spoonjoy/spoonjoy-apple",
