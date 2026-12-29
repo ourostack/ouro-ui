@@ -678,7 +678,6 @@ function findFocusRingIssues(): PageIssue[] {
       if (s.outlineStyle === "none" || width <= 0) continue;
       const grow = width + px(s.outlineOffset);
       if (grow <= 0) continue;
-      const whole = el.getBoundingClientRect();
       // A wrapped link's outline is drawn round each line; its bounding box also covers the empty space beside them.
       let parts = ringParts(el, s, grow, px(s.outlineOffset) + width / 2);
       const whole = parts.reduce<Box>((w, { box }) => ({ left: Math.min(w.left, box.left), top: Math.min(w.top, box.top), right: Math.max(w.right, box.right), bottom: Math.max(w.bottom, box.bottom) }), el.getBoundingClientRect());
