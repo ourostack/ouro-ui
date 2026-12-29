@@ -543,10 +543,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-core/blob/adce88fabea6ea5da423c09df2a571cddecc7f8f/parity.json": {
-    "status": 200,
-    "checked": "2026-12-28"
-  },
   "https://github.com/ourostack/ouro-ui-apple/releases/tag/v0.5.0": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1059,6 +1055,10 @@
     "status": 200,
     "checked": "2026-12-24"
   },
+  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.17.21": {
+    "status": 200,
+    "checked": "2026-12-29"
+  },
   "https://github.com/ourostack/ouro-ui/issues/4300": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1227,6 +1227,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-core/blob/d17f1032d8d26b136fb2dfcfd6e7620d621601bb/parity.json": {
+    "status": 200,
+    "checked": "2026-12-29"
+  },
   "https://github.com/ourostack/ouroboros/blob/9969ef6168c6d36eee8473ee91a5dce76e42a568/src/heart/tool-approval.ts#L405-L439": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1386,10 +1390,6 @@
   "https://ui.shadcn.com/docs/components/resizable": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.17.13": {
-    "status": 200,
-    "checked": "2026-12-28"
   },
   "https://ui.shadcn.com/docs/components/toggle": {
     "status": 200,
