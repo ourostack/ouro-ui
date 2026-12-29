@@ -33,8 +33,8 @@ async function darkness(rect: DOMRect): Promise<{ width: number; scale: number; 
   return { width: picture.width, scale: picture.width / rect.width, at: Array.from({ length: data.length / 4 }, (_, i) => 255 - data[i * 4 + 1]!) };
 }
 
-/** The darkest pixel well inside the notch, and the largest change outside it from the same avatar with no notch. */
-function read(surface: HTMLElement, rtl: boolean, notched: Awaited<ReturnType<typeof darkness>>, whole: Awaited<ReturnType<typeof darkness>>) {
+/** The darkest pixel well inside the notch, and the largest change outside it from the same avatar without the mask that clears the notch. */
+function read(surface: HTMLElement, rtl: boolean, notched: Awaited<ReturnType<typeof darkness>>, unmasked: Awaited<ReturnType<typeof darkness>>) {
   const style = getComputedStyle(surface);
   const center = parseFloat(style.getPropertyValue("--ouro-bite-c"));
   const radius = parseFloat(style.getPropertyValue("--ouro-bite-r"));
@@ -46,7 +46,7 @@ function read(surface: HTMLElement, rtl: boolean, notched: Awaited<ReturnType<ty
     const y = (Math.floor(i / notched.width) + 0.5) / notched.scale;
     const reach = (Math.abs((rtl ? x : box - x) - center) ** 4 + Math.abs(box - y - center) ** 4) ** 0.25;
     if (reach < radius - 1) inGap = Math.max(inGap, value);
-    else if (reach > radius + 1) outside = Math.max(outside, Math.abs(value - whole.at[i]!));
+    else if (reach > radius + 1) outside = Math.max(outside, Math.abs(value - unmasked.at[i]!));
   });
   return { inGap, outside };
 }
@@ -75,9 +75,9 @@ it.each([
   const found = [];
   for (const [i, surface] of surfaces.entries()) {
     const notched = await darkness(surface.getBoundingClientRect());
-    surface.removeAttribute("data-ouro-bite");
-    const whole = await darkness(surface.getBoundingClientRect());
-    found.push({ size: sizes[i], ...read(surface, dir === "rtl", notched, whole) });
+    surface.style.maskImage = "none";
+    const unmasked = await darkness(surface.getBoundingClientRect());
+    found.push({ size: sizes[i], ...read(surface, dir === "rtl", notched, unmasked) });
   }
   expect(found.filter(({ inGap }) => inGap > 8), "paint in the gap").toEqual([]);
   expect(found.filter(({ outside }) => outside > 8), "paint moved outside the gap").toEqual([]);

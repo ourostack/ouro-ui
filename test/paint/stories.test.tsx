@@ -52,21 +52,7 @@ afterEach(async () => {
 });
 
 async function paintFindings(phase: string, size: string): Promise<PaintFinding[]> {
-  const issues = await findSquirclePaint();
-  if (issues.length) console.info("PAINT", phase, size, JSON.stringify(issues));
-  if (issues.length && document.querySelector("[data-ouro=combobox]"))
-    for (const el of document.querySelectorAll<HTMLElement>("[class*='bg-secondary']")) {
-      const r = el.getBoundingClientRect(), x = Math.floor(r.x) - 3, y = Math.floor(r.y) - 2;
-      const img = new Image();
-      img.src = await commands.squircleCapture({ x, y, width: 12, height: Math.ceil(r.height) + 4 });
-      await img.decode();
-      const c = new OffscreenCanvas(img.width, img.height).getContext("2d")!;
-      c.drawImage(img, 0, 0);
-      const d = c.getImageData(0, 0, img.width, img.height).data;
-      const rows = Array.from({ length: img.height }, (_, yy) => Array.from({ length: img.width }, (_, xx) => d[(yy * img.width + xx) * 4]).join(" "));
-      console.info("CHIP", phase, size, JSON.stringify({ x: r.x, y: r.y, w: r.width, h: r.height, clip: getComputedStyle(el).clipPath.slice(0, 80) }), "\n" + rows.join("\n"));
-    }
-  return issues.map(({ rule, element, detail }) => ({ rule, phase, size, element, detail }));
+  return (await findSquirclePaint()).map(({ rule, element, detail }) => ({ rule, phase, size, element, detail }));
 }
 
 it("can fail: finds a square child that paints over its parent's squircle corner, and nothing while the fallback clips it", async () => {
