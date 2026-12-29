@@ -1,6 +1,6 @@
 {
   "repository": "ourostack/ouro-ui-core",
-  "coreTag": "v1.17.13",
+  "coreTag": "v1.17.14",
   "note": "Copied from ouro-ui-core's release at coreTag, byte for byte: its dist/hx/ files, as dist-manifest.json lists them. Never edit them: take a new release and update this file.",
   "files": {
     "test/fixtures/same-screen/ouro-same-screen.mts": {

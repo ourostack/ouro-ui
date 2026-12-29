@@ -93,6 +93,10 @@
     "summary": "A pointer cursor on an element that is no control and holds none: a person expects a press to do something, and a keyboard can't reach it."
   },
   {
+    "rule": "clearance",
+    "summary": "Words drawn across the edge of a surface they don't belong to, or across a focus ring, at rest or when a card that reveals a part is hovered or focused."
+  },
+  {
     "rule": "near-miss",
     "summary": "Two separate surfaces, or a surface and the edge of the one it sits in, that are neither touching nor at least the minimum gap (--ouro-gap-min) apart."
   },
@@ -270,5 +274,9 @@
     "rule": "opens-unasked",
     "widened": "one that slow data opens in the page's first five seconds",
     "summary": "A dialog, sheet or modal open over a page nobody has clicked, tapped or typed on; open it from the control that asks for it."
+  },
+  {
+    "rule": "closes-on-answer",
+    "summary": "A dialog or page that closes or changes after an answer is picked while it has another question to answer; keep it there, and close it from the control that says it finishes."
   }
 ]

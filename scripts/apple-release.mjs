@@ -5,8 +5,8 @@
 //
 //   node scripts/apple-release.mjs                 needs network; GH_TOKEN optional on a public repository.
 //   node scripts/apple-release.mjs --base <dir>    on a pull request, with the base branch checked out at <dir>.
-//   Exits 1 when a page states another version (and writes behind=true to GITHUB_OUTPUT), 2 when GitHub
-//   cannot be read, which is no drift. On a pull request, judge() decides: a fresh release only warns.
+//   Exits 1 when a page states another version (and writes behind=true to GITHUB_OUTPUT; current=true when none does), 2 when GitHub
+//   cannot be read, which is no drift. On a pull request, judge() decides: lag main already has only warns.
 import { appendFileSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -127,25 +127,25 @@ export async function listReleases({ fetch = globalThis.fetch, token, repository
   }
 }
 
-/** How long a behind pin may stay a warning after the newest release came out, on a pull request and on main. */
+/** How long a behind pin may stay a warning after the newest release came out, on the hourly run. */
 export const LAG_LIMIT_MS = 2 * 60 * 60 * 1000;
 
 /**
- * What the check says and whether it fails. On main, a statement behind the newest release is a warning until LAG_LIMIT_MS
- * after it came out, and then fails the check (and files the issue the workflow opens): the pin workflow has had its window.
+ * What the check says and whether it fails. On a push to main, a statement behind the newest release only warns: the other
+ * repository released, and the pushed commit did not cause that. On the hourly run it warns until LAG_LIMIT_MS after the release
+ * came out, and then fails the check (and files the issue the workflow opens): the pin workflow has had its window.
  * Anything else that is stale (`ahead` or `unreadable`) fails at once. On a pull request a statement fails it when the pull
  * request makes it wrong (`ahead` or `unreadable`, or behind where the base is not), and a statement that is behind on the base
- * too is main's lag: a warning until the newest release is over LAG_LIMIT_MS old, then a failure, since the pin pull request
- * should have landed it by then. Without `baseStale` every behind statement is the pull request's own.
+ * too is main's lag, which only warns. Without `baseStale` every behind statement is the pull request's own.
  */
 export function judge({ event, latest, stale, baseStale, publishedAt, now = Date.now() }) {
   const age = now - Date.parse(publishedAt);
   const hours = (age / 3_600_000).toFixed(1);
   if (event !== "pull_request") {
-    const grace = stale.length > 0 && stale.every((item) => item.kind === "behind") && age <= LAG_LIMIT_MS;
+    const grace = stale.length > 0 && stale.every((item) => item.kind === "behind") && (event === "push" || age <= LAG_LIMIT_MS);
     const messages = stale.map((item) => ({
       level: grace ? "warning" : "error",
-      text: grace ? `${describe(item, latest)} The newest release came out ${hours} hours ago, so the pin has until two hours after it, and no issue is filed before then.` : describe(item, latest),
+      text: grace ? `${describe(item, latest)} Main has been behind for ${hours} hours. The hourly run fails and files the issue after two.` : describe(item, latest),
     }));
     return { fail: stale.length > 0 && !grace, messages };
   }
@@ -155,11 +155,7 @@ export function judge({ event, latest, stale, baseStale, publishedAt, now = Date
   const messages = own.map((item) => ({ level: "error", text: describe(item, latest) }));
   if (lag.length > 0) {
     const where = lag.map((item) => item.where).join("; ");
-    if (age > LAG_LIMIT_MS) {
-      messages.push({ level: "error", text: `main has been behind ouro-ui-apple's newest release, ${latest}, for ${hours} hours (since it came out at ${publishedAt}), more than 2: ${where}. The Apple pin pull request (kit-pin.yml) should have landed it; check that workflow.` });
-    } else {
-      messages.push({ level: "warning", text: `main is behind ouro-ui-apple's newest release, ${latest}, which came out ${hours} hours ago: ${where}. The Apple pin pull request will catch it up, so this pull request is not held for it.` });
-    }
+    messages.push({ level: "warning", text: `main has been behind ouro-ui-apple's newest release, ${latest}, for ${hours} hours: ${where}. The Apple pin pull request (kit-pin.yml) will catch it up, so this pull request is not held for it.` });
   }
   return { fail: messages.some((message) => message.level === "error"), messages };
 }
@@ -186,7 +182,7 @@ async function main(args) {
     }
   }
   const verdict = judge({ event: process.env.GITHUB_EVENT_NAME, latest, stale, baseStale, publishedAt: lagStart(await listReleases({ token: process.env.GH_TOKEN }), stale, release.publishedAt), now: Date.now() });
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `behind=${verdict.fail}\n`);
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `behind=${verdict.fail}\ncurrent=${stale.length === 0}\n`);
   for (const message of verdict.messages) console.log(`::${message.level}::${message.text}`);
   if (verdict.fail) return 1;
   if (stale.length === 0) console.log(`Every page that states an Apple version says ${latest}, ouro-ui-apple's newest release (${found.length} places checked).`);

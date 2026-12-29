@@ -1,6 +1,6 @@
 {
   "repository": "ourostack/ouro-ui-core",
-  "coreTag": "v1.17.13",
+  "coreTag": "v1.17.14",
   "note": "Copied from the ouro-ui-core release's dist/hx/components, byte for byte. Never edit them: take a new release and update this file.",
   "files": {
     "test/fixtures/hx-components/avatar.spec.json": {
@@ -73,7 +73,7 @@
     },
     "test/fixtures/hx-components/page-header.spec.json": {
       "from": "dist/hx/components/page-header.spec.json",
-      "sha256": "26f155ac71cecace2608f201691b7c50cb8f344a895fb464eac837baa55939cc"
+      "sha256": "b55dbf74acced1a6edb073344588c68eaf9d5c0253709c5ba078e44d5db7b6f5"
     },
     "test/fixtures/hx-components/progress.spec.json": {
       "from": "dist/hx/components/progress.spec.json",

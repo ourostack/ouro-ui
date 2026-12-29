@@ -91,28 +91,19 @@ test("a pull request is held for a stale page only when its base is not behind i
   assert.match(own.messages[0].text, /docs\/platforms\/apple\.md says 0\.3\.0/);
 });
 
-test("a fresh release leaves main behind for under two hours: a pull request passes with a warning, not an error", () => {
+test("lag main already has only warns on a pull request, however long ago the release came out", () => {
   const stale = [behindIn("site/src/apple/kit.json release")];
-  const verdict = onPull({ stale, baseStale: stale, now: hoursAfter(1) });
-  assert.equal(verdict.fail, false);
-  assert.deepEqual(verdict.messages.map((message) => message.level), ["warning"]);
-  assert.match(verdict.messages[0].text, /main is behind .* 0\.4\.1.* will catch it up/);
+  for (const hours of [1, 50]) {
+    const verdict = onPull({ stale, baseStale: stale, now: hoursAfter(hours) });
+    assert.deepEqual([verdict.fail, verdict.messages.map((message) => message.level)], [false, ["warning"]], `${hours} hours`);
+    assert.match(verdict.messages[0].text, /main has been behind .* 0\.4\.1, for \d+\.0 hours: .* will catch it up/);
+  }
 });
 
 test("a base that still lists the versions in a table is read, so its lag isn't held against the pull request that makes the list", () => {
   const table = { ...files("0.3.0"), "docs/platforms/README.md": "| For web | v1 | core |\n| For Apple | [v0.3.0](https://x)[^a] | core v0.4.0 |\n" };
   const [stale, baseStale] = [files("0.3.0"), table].map((pages) => staleness(statedVersions((path) => pages[path]), "0.4.1"));
   assert.equal(onPull({ stale, baseStale, now: hoursAfter(1) }).fail, false);
-});
-
-test("main behind for more than two hours from the release's publication fails a pull request that stays behind it", () => {
-  const stale = [behindIn("site/src/apple/kit.json release")];
-  const at = (hours) => onPull({ stale, baseStale: stale, now: hoursAfter(hours) });
-  assert.equal(at(2).fail, false, "exactly two hours is not more than two");
-  const late = at(2.5);
-  assert.equal(late.fail, true);
-  assert.match(late.messages[0].text, /behind .* for 2\.5 hours .*\(kit-pin\.yml\)/);
-  assert.equal(LAG_LIMIT_MS, 2 * 3_600_000);
 });
 
 test("a pull request that pins a wrong version fails even while main is merely behind", () => {
@@ -129,31 +120,34 @@ test("a pull request that moves a page behind a release main already has fails, 
   assert.equal(onPull({ stale, baseStale: [{ where: "other", version: "0.4.1", kind: "ahead" }], now: hoursAfter(0.1) }).fail, true, "a base that is not behind on this page leaves it the pull request's own");
 });
 
-test("on a push to main or a schedule, a pin behind the newest release warns for two hours after it came out, then fails and files the issue", () => {
+test("on the hourly run, a pin behind the newest release warns for two hours after it came out, then fails and files the issue; a push to main only warns", () => {
   const stale = [behindIn("site/src/apple/kit.json release")];
-  for (const event of ["push", "schedule", "workflow_dispatch", undefined]) {
+  for (const event of ["schedule", "workflow_dispatch", undefined]) {
     const early = judge({ event, latest: "0.4.1", stale, publishedAt: RELEASED, now: hoursAfter(1) });
     assert.equal(early.fail, false, `${event} within the window`);
     assert.deepEqual(early.messages.map((message) => message.level), ["warning"], String(event));
-    assert.match(early.messages[0].text, /no issue is filed before then/);
+    assert.match(early.messages[0].text, /Main has been behind for 1\.0 hours\. The hourly run fails and files the issue after two\./);
     const late = judge({ event, latest: "0.4.1", stale, publishedAt: RELEASED, now: hoursAfter(2.5) });
     assert.equal(late.fail, true, `${event} after the window`);
     assert.deepEqual(late.messages.map((message) => message.level), ["error"], String(event));
   }
-  assert.equal(judge({ event: "push", latest: "0.4.1", stale: [behindIn("x")], publishedAt: RELEASED, now: hoursAfter(2) }).fail, false, "exactly two hours is still the window");
+  assert.equal(judge({ event: "schedule", latest: "0.4.1", stale: [behindIn("x")], publishedAt: RELEASED, now: hoursAfter(2) }).fail, false, "exactly two hours is still the window");
+  assert.equal(LAG_LIMIT_MS, 2 * 3_600_000);
+  const push = judge({ event: "push", latest: "0.4.1", stale, publishedAt: RELEASED, now: hoursAfter(50) });
+  assert.deepEqual([push.fail, push.messages.map((message) => message.level)], [false, ["warning"]], "the pushed commit did not make the release");
 });
 
 test("on a push to main or a schedule, a page ahead of the newest release or unreadable fails at once, whatever the release's age", () => {
-  for (const kind of ["ahead", "unreadable"]) {
-    const verdict = judge({ event: "schedule", latest: "0.4.1", stale: [{ where: "docs/platforms/apple.md, Release", version: "9.9.9", kind }], publishedAt: RELEASED, now: hoursAfter(0.1) });
+  for (const kind of ["ahead", "unreadable"]) for (const event of ["push", "schedule"]) {
+    const verdict = judge({ event, latest: "0.4.1", stale: [behindIn("x"), { where: "docs/platforms/apple.md, Release", version: "9.9.9", kind }], publishedAt: RELEASED, now: hoursAfter(0.1) });
     assert.equal(verdict.fail, true, kind);
-    assert.deepEqual(verdict.messages.map((message) => message.level), ["error"], kind);
+    assert.deepEqual(verdict.messages.map((message) => message.level), ["error", "error"], kind);
   }
   assert.deepEqual(judge({ event: "push", latest: "0.4.1", stale: [], publishedAt: RELEASED }), { fail: false, messages: [] });
 });
 
-test("the check's behind output is the verdict, so a warning on main files no issue", () => {
-  assert.match(readFileSync(join(root, "scripts/apple-release.mjs"), "utf8"), /behind=\$\{verdict\.fail\}/);
+test("the check's behind output is the verdict, so a warning on main files no issue, and its current output is true only when nothing is stale, so a warning closes none", () => {
+  assert.match(readFileSync(join(root, "scripts/apple-release.mjs"), "utf8"), /behind=\$\{verdict\.fail\}\\ncurrent=\$\{stale\.length === 0\}/);
 });
 
 test("the workflow judges a pull request against its base, and runs the check that way only there", () => {

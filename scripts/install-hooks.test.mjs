@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
@@ -247,6 +247,45 @@ test("the pre-push hook lints the commit being pushed rather than the checked-ou
   // Pushing cleanSha while HEAD sits on badSha does not falsely fail on HEAD's bad change fragment.
   git(["checkout", "-q", "--detach", badSha]);
   assert.equal(runPush(cleanSha, 'Adds [the feature](feature.txt "verify:fileLine(feature.txt, /ready = true/)").'), 0);
+});
+
+test("the pre-push hook keeps the lint's answer when it can't delete its temporary checkout, and names what it left (#7427)", () => {
+  const dir = realpathSync(repo());
+  const git = (...args) => {
+    const result = spawnSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.com", ...args], { cwd: dir, encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  mkdirSync(join(dir, "scripts"));
+  for (const file of ["pre-push.mjs", "read-stdin.mjs"]) copyFileSync(join("scripts", file), join(dir, "scripts", file));
+  // A lint that leaves a folder nothing can be deleted from, then gives its answer.
+  writeFileSync(join(dir, "scripts/claims.mjs"), `import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+mkdirSync("locked");
+writeFileSync("locked/file", "");
+chmodSync("locked", 0o500);
+process.exitCode = Number(process.env.LINT_ANSWER);
+`);
+  git("add", "-A");
+  git("commit", "-q", "-m", "pushed");
+  const sha = git("rev-parse", "HEAD");
+  git("commit", "-q", "--allow-empty", "-m", "checked out");
+  const bin = scratchDir("ouro-gh-cleanup-");
+  writeFileSync(join(bin, "gh"), "#!/bin/sh\nexit 1\n");
+  chmodSync(join(bin, "gh"), 0o755);
+  for (const answer of [0, 23]) {
+    const temporary = scratchDir("ouro-pre-push-cleanup-");
+    const push = spawnSync(process.execPath, [join(dir, "scripts/pre-push.mjs")], {
+      cwd: dir, input: `refs/heads/feat ${sha} refs/heads/feat ${"0".repeat(40)}\n`, encoding: "utf8",
+      env: { ...sandboxEnv({ CI: "", LINT_ANSWER: String(answer) }, [bin]), TMPDIR: temporary },
+    });
+    const left = readdirSync(temporary);
+    // Unlocked first, so the scratch folder can go whatever the test finds.
+    for (const locked of left.map((name) => join(temporary, name, "tree/locked"))) if (existsSync(locked)) chmodSync(locked, 0o700);
+    assert.equal(push.status, answer, push.stderr);
+    assert.equal(left.length, 1, `only the checkout stays: ${left}`);
+    assert.ok(push.stderr.includes(`could not delete its temporary folder ${join(realpathSync(temporary), left[0])} (`), push.stderr);
+    assert.match(push.stderr, /does not affect the push/);
+  }
 });
 
 test("the pre-push hook lets a first push through with an exemption no description names yet, and stops it once an open pull request leaves it out", () => {

@@ -105,6 +105,9 @@ async function open(count = 300, timed = false) {
       expect(shifted).toBe(true);
       return shiftedTop;
     },
+    commitBand() {
+      flushSync(() => root.render(list("one")));
+    },
     appendDuringUnchangedBand(top: number) {
       target = top;
       shifted = false;
@@ -237,11 +240,13 @@ it("does not overwrite a list-owned jump during a reader's band change", async (
 });
 
 it("leaves a layout move alone when messages change but the band does not", async () => {
-  const { scroller, appendDuringUnchangedBand } = await open();
+  const { scroller, appendDuringUnchangedBand, commitBand } = await open();
   await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
   scroller.scrollTop -= 4000;
   await act(async () => void scroller.dispatchEvent(new Event("scroll")));
   await settle(scroller);
+  // A band set but not drawn yet would draw with the append, which would then change the band.
+  commitBand();
   const chosen = scroller.scrollTop;
   const setTop = Object.getOwnPropertyDescriptor(scroller, "scrollTop")!.set!;
   let restoreStack: string | undefined;

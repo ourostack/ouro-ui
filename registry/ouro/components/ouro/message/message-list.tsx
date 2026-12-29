@@ -2241,7 +2241,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // While unpinned, the first message whose top is in view stays where it is, so older history
   // loading above it never moves the reader, even in the frame they scroll. This replaces the
   // browser's scroll anchoring, which is off: Chrome's adjustment read as the reader scrolling
-  // up, and Safari has none. Where an app turns the browser's anchoring back on
+  // up, and Safari 27.2's let the reader's place jump by hundreds of pixels as older history went
+  // in (measured in ourostack/ouro-ui#1628). Where an app turns the browser's anchoring back on
   // (`overflow-anchor: auto` on the scroller) and the browser has it, the browser corrects alone.
   useLayoutEffect(() => {
     const scroller = scrollerRef.current!;
@@ -2903,8 +2904,14 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // hold()'s write is put back to only for three frames: a stray can arrive in the frame after it or the one after that on a loaded
     // machine, and a scroll later is another's.
     let disarm = 0;
-    const armHeld = (applied: number) => {
-      held.current = applied !== 0;
+    const armHeld = (applied: number, before: boolean) => {
+      // The write itself ended the hold before it. A correction the browser rounded away changed nothing (WebKit scrolls by
+      // whole pixels), so that hold stands for the rest of its three frames.
+      if (applied === 0) {
+        held.current = before;
+        return;
+      }
+      held.current = true;
       // Stryker disable next-line CallExpression: hold() writes again within three frames only in the frame it wrote, whose disarm comes in the same frame either way.
       cancelAnimationFrame(disarm);
       disarm = requestAnimationFrame(() => (disarm = requestAnimationFrame(() => (disarm = requestAnimationFrame(() => (held.current = false))))));
@@ -2972,11 +2979,11 @@ export function MessageList(props: MessageListProps): JSX.Element {
         // Each message held that is still in the page, with where it sat in the content and how far it moved since. With each, how many
         // of the others it passed or fell behind: a message that moved on its own (a post that a reply moved to the end) passed them.
         const origin = contentOrigin();
-        const held = anchors.filter(({ node }) => node.isConnected).map(({ node, at }) => ({ at, moved: boxOf(node).top - origin - at }));
-        const ranked = held.map((message) => ({
+        const placedNow = anchors.filter(({ node }) => node.isConnected).map(({ node, at }) => ({ at, moved: boxOf(node).top - origin - at }));
+        const ranked = placedNow.map((message) => ({
           moved: message.moved,
           // Stryker disable next-line EqualityOperator: two messages never sit at one place, and a message compared with itself is alike either way.
-          passed: held.filter((other) => other.at < message.at !== other.at + other.moved < message.at + message.moved).length,
+          passed: placedNow.filter((other) => other.at < message.at !== other.at + other.moved < message.at + message.moved).length,
         }));
         // The place is held by the messages that moved together, not one that moved away: of those, the one that moved least (with only
         // one other in view, the one that did not go), and the first of those that moved alike.
@@ -3003,11 +3010,13 @@ export function MessageList(props: MessageListProps): JSX.Element {
         owed = moved;
         if (Math.abs(moved) >= 0.5) {
           const before = readTop(scroller);
+          const heldBefore = held.current;
           writeTop(scroller, before + moved);
           ownTop.current = heldTop.current = readTop(scroller);
           if (placed !== null) placed = readTop(scroller);
           const applied = readTop(scroller) - before;
-          armHeld(applied);
+          // A whole pixel or more that did not apply is not rounding: the browser may still apply it, and that is not a stray.
+          armHeld(applied, heldBefore && Math.abs(moved) < 1);
           springsRef.current?.moved(applied);
           // What rounding left over, carried: under a pixel. A move the browser did not apply in full (the list's end or start stopped it, smooth scrolling or snapping took it) is not a debt a later write can pay.
           owed = Math.abs(moved - applied) < 1 ? moved - applied : 0;
@@ -4734,8 +4743,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Skip a duplicate full sync() when the same commit's layout effect already marked newly appended slots and focus/items stayed intact.
       // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,MethodExpression,ArrowFunction,StringLiteral,BlockStatement,BooleanLiteral: fast path only skips redundant rescanning of already-marked slots; falling through to sync() produces identical DOM marks.
       if (marked && !waiting && !switched.current && !unplaced && (focused === null || focused.isConnected) && current !== null && current.isConnected && lastHasItems && records.every((record) => record.type === "childList" && ((record.target === content && record.removedNodes.length === 0) || !touchesItems(record)))) return;
-      // A message that changes its variant without the list rendering re-renders its children, which the child list shows; one
-      // that joins or leaves a run changes only its own data-continued, so that attribute is watched. The marks that move are
+      // A message can change its variant, or join or leave a run, without the list rendering and with only its own
+      // data-variant or data-continued changing, so both attributes are watched. The marks that move are
       // the next slot's, the only one that reads this slot's post, and the previous slot's, the only one that reads its run.
       for (const { target } of records) {
         const slot = (target as Element).closest(`[${SLOT}]`);
@@ -4745,7 +4754,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Stryker disable next-line ConditionalExpression,MethodExpression,BooleanLiteral: after only the bar moved, syncing finds and marks the same messages again; skipping it only spares the work.
       if (!records.every(barOnly)) sync(records.some(touchesItems));
     });
-    observer.observe(content, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-continued"] });
+    observer.observe(content, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-continued", "data-variant"] });
     scroller.addEventListener("focusin", focusIn);
     scroller.addEventListener("focusout", focusOut);
     // Stryker disable next-line ObjectLiteral,BooleanLiteral: passive only lets the browser scroll without waiting for this listener.

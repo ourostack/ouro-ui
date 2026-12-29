@@ -110,6 +110,13 @@ describe("ChatHeader", () => {
     expect(subtitleOf(group)).toBe("Captain Nemo and 3 others");
   });
 
+  it("separates being out of office from the state it is combined with, when the dot has no words", async () => {
+    const away = { name: "Ana Lind", presence: "busy-out-of-office" } as unknown as ChatMember;
+    const { header } = await render(<ChatHeader title="Ana Lind" members={[away]} />);
+    expect(subtitleOf(header)).toBe("busy, out of office");
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
   it("says a dot without its words in plain words, and names the fix in ChatHeader's terms", async () => {
     const busy = { name: "Ana Lind", presence: "do-not-disturb" } as unknown as ChatMember;
     const { header } = await render(<ChatHeader title="Ana Lind" members={[busy]} />);
