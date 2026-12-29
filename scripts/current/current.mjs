@@ -144,7 +144,7 @@ export function body(behind, releases, notes, sections = [], manualPackages = fa
     ...[...new Set(rows)],
     "",
     ...(coveredWebReleases.length ? [`Ouro UI for web releases covered: ${coveredWebReleases.map((release) => `\`${release.tag_name}\``).join(", ")}.`, ""] : []),
-    ...(behind.some((pin) => pin.follows === "web") ? ["To move Ouro UI for web pins now, run [Ouro Current](https://github.com/ourostack/ouro-ui/actions/workflows/ouro-current.yml) with `repositories` set to `owner/repo`.", ""] : []),
+    ...(behind.some((pin) => pin.follows === "web" || pin.follows === "core") ? ["To move Ouro UI for web or core pins now, run [Ouro Current](https://github.com/ourostack/ouro-ui/actions/workflows/ouro-current.yml) with `repositories` set to `owner/repo`.", ""] : []),
     ...(notes.length ? [...new Set(notes)].map((note) => `- ${note}`).concat("") : []),
     ...sections.flatMap((section) => [section, ""]),
     (manualPackages ? "Auto-merge is off until the package update is resolved." : held ? "Somebody turned auto-merge off, so this pull request waits until somebody turns it back on or merges it." : "Your checks decide: this pull request merges itself when they pass.") + " A newer release updates this same pull request. The release notes say what changed: https://github.com/ourostack/ouro-ui/blob/main/UPGRADING.md",
@@ -779,7 +779,7 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
     else if (await hxSquircleBehind(pin, texts[pin.file], releases.web, ctx)) pin.squircles = true;
   }
   const needsWebRelease = pins.some((pin) => pin.follows === "web" && pin.kind !== "workflow-tag" && isBehind(pin, releases.web));
-  const needsCoreRelease = !NATIVE_KITS.has(repo) && pins.some((pin) => pin.follows === "core" && isBehind(pin, releases.core));
+  const needsCoreRelease = !NATIVE_KITS.has(repo.toLowerCase()) && pins.some((pin) => pin.follows === "core" && isBehind(pin, releases.core));
   const failedChecks = Boolean(
     (needsWebRelease || needsCoreRelease) &&
     !early &&
@@ -867,10 +867,8 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
         coreWindowed = targetReleases.core.tag !== releases.core.tag;
       }
     }
-    if (coreWindowed) {
-      for (const pin of pins.filter((item) => item.follows === "core")) {
-        if ((!coreEligible && targetReleases.core.tag === releases.core.tag) || await pinAtOrAhead(pin, targetReleases.core, coreHistory, sources, "core")) windowedAhead.add(pin);
-      }
+    for (const pin of pins.filter((item) => item.follows === "core")) {
+      if ((!coreEligible && coreWindowed && targetReleases.core.tag === releases.core.tag) || await pinAtOrAhead(pin, targetReleases.core, coreHistory, sources, "core")) windowedAhead.add(pin);
     }
   }
   // An install record that waits for its window can lack what its own release's stylesheet or squircles need, as one on
@@ -904,8 +902,7 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
       isBehind(pin, releases[follows]) &&
       !behind.includes(pin),
     ));
-    // The pull request itself may be what brought the base up to date. One that brings nothing main lacks is closed even
-    // while a web release waits for its window: that release opens its own.
+    // The pull request itself may be what brought the base up to date. Close it even while releases wait for their window.
     if (existingPr && (await gh.get(`repos/${repo}/pulls/${existingPr.number}`)).state === "open") {
       await gh.post(`repos/${repo}/issues/${existingPr.number}/comments`, { body: unreleased.length ? `This pull request is no longer needed. ${appleNote}` : waiting.length ? `This repository already has everything this pull request brings, so it is no longer needed. ${waiting.map((follows) => `${NAMES[follows]} ${releases[follows].tag}`).join(" and ")} comes in a new one at the next update window.` : "This repository is already on the newest releases, so this pull request is no longer needed." });
       await gh.patch(`repos/${repo}/pulls/${existingPr.number}`, { state: "closed" });

@@ -1961,6 +1961,7 @@ test("core and web releases share a window, preserve early updates, and bypass i
   assert.equal((await run()).pr.pushed, false);
   assert.equal((await run({ early: true })).pr.pushed, true);
   assert.equal(JSON.parse(repo.fileAt(BRANCH, file)).tag, "v0.15.0");
+  assert.match(repo.pulls[0].body, /To move Ouro UI for web or core pins now/);
   assert.equal((await run()).pr.pushed, false, "an early core target is not rolled back");
 
   const failed = fakeRepo({ [file]: JSON.stringify(pin) });
@@ -1971,7 +1972,7 @@ test("core and web releases share a window, preserve early updates, and bypass i
   assert.equal(JSON.parse(failed.fileAt(BRANCH, file)).tag, "v0.15.0");
 });
 
-test("native kits take core releases immediately while other core consumers wait", async () => {
+test("native kits take core releases immediately", async () => {
   const offset = repositoryWindowOffset("ourostack/ouro-ui-apple");
   const boundary = windowStart(new Date(Date.UTC(2026, 11, 23, 0) + offset), offset);
   const entry = (tag, minutes) => webReleaseEntry(tag, new Date(boundary.getTime() + minutes * 60_000).toISOString());
@@ -1986,6 +1987,26 @@ test("native kits take core releases immediately while other core consumers wait
     assert.equal(result.state, "pr", name);
     assert.equal(JSON.parse(repo.fileAt(BRANCH, file)).tag, "v0.15.0", name);
   }
+});
+
+test("core releases wait when no release predates the window and do not roll back a newer base pin", async () => {
+  const offset = repositoryWindowOffset("o/r");
+  const boundary = windowStart(new Date(Date.UTC(2026, 11, 23, 0) + offset), offset);
+  const entry = (tag, minutes) => webReleaseEntry(tag, new Date(boundary.getTime() + minutes * 60_000).toISOString());
+  const history = [entry("v0.15.0", 40), entry("v0.14.0", 20)];
+  const file = "vendor/ouro-ui-core/pin.json";
+  const pin = (tag) => ({ tag, asset: `ouro-ui-core-${tag}-dist.zip`, path: "web/themes/cookbook.css", sha256: "x" });
+  const sources = { coreReleaseHistory: async () => history, coreRelease: async (tag) => ({ ...RELEASES.core, ...history.find((item) => item.tag_name === tag), tag }), assetFile: async () => Buffer.from("new") };
+  const at = (hours) => () => new Date(boundary.getTime() + hours * 60 * 60_000);
+  const repo = fakeRepo({ [file]: JSON.stringify(pin("v0.13.1")) });
+  assert.equal((await keepRepo(repo.gh, "o/r", RELEASES, sources, { now: at(1) })).state, "scheduled");
+  assert.equal(repo.pulls.length, 0);
+  assert.equal((await keepRepo(repo.gh, "o/r", RELEASES, sources, { now: at(13) })).state, "pr");
+  assert.equal(JSON.parse(repo.fileAt(BRANCH, file)).tag, "v0.15.0");
+
+  const ahead = fakeRepo({ [file]: JSON.stringify(pin("v0.16.0")) });
+  assert.equal((await keepRepo(ahead.gh, "o/r", RELEASES, sources, { now: at(13) })).state, "current");
+  assert.equal(ahead.pulls.length, 0);
 });
 
 test("web pins coalesce stable releases at staggered windows, preserve an early update, and bypass a failed check", async () => {
@@ -2322,10 +2343,12 @@ test("a current workflow tag does not make a windowed web update appear behind",
   assert.doesNotMatch(repo.pulls[0].body, /workflows\/check\.yml/);
 });
 
-test("web release history resolves release tags and commits in one GraphQL request", async () => {
+test("web and core release histories resolve tags and commits once per repository", async () => {
   let calls = 0;
+  const queries = [];
   const client = { graphql: async (query) => {
     calls++;
+    queries.push(query);
     assert.match(query, /tagCommit\s*\{\s*oid\s*\}/);
     return { repository: { releases: { nodes: [
       { tagName: "v1", publishedAt: "2026-01-01T00:00:00Z", isDraft: false, isPrerelease: false, tagCommit: { oid: "abc" }, url: "https://example.test/v1" },
@@ -2334,7 +2357,11 @@ test("web release history resolves release tags and commits in one GraphQL reque
   const sources = createSources(client);
   assert.equal((await sources.webReleaseHistory())[0].sha, "abc");
   assert.equal((await sources.webRelease("v1")).tag, "v1");
-  assert.equal(calls, 1);
+  assert.equal((await sources.coreReleaseHistory())[0].sha, "abc");
+  assert.equal((await sources.coreRelease("v1")).tag, "v1");
+  assert.equal(calls, 2);
+  assert.match(queries[0], /name: "ouro-ui"/);
+  assert.match(queries[1], /name: "ouro-ui-core"/);
 });
 
 test("an unknown web commit is not presented as the whole release history", async () => {
