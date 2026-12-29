@@ -703,8 +703,8 @@ describe("OuroScreen", () => {
   });
 
   it("sends an event a part emits from its first layout effect", async () => {
-    const appCatalog = screenCatalog({ "App.Wheel": { description: "A wheel.", props: {}, events: { ready: { description: "Ready." } } } });
-    const tree = node("wheel", "App.Wheel");
+    const appCatalog = screenCatalog({ "App.Wheel": { description: "A wheel.", namedBy: "label", props: { label: { description: "Name.", required: true, type: { kind: "string" } } }, events: { ready: { description: "Ready." } } } });
+    const tree = node("wheel", "App.Wheel", { label: "Wheel" });
     const events = vi.fn(() => tree);
     function Wheel({ emit }: OuroScreenPartProps) {
       const first = useRef(emit);
@@ -974,7 +974,7 @@ describe("OuroScreen keeps an app part by its id", () => {
   });
 
   it("does not stop a smooth scroll in a part that stays when another part moves", async () => {
-    const tree = (side: "left" | "right") => node("root", "Stack", {}, [part("still", "App.Note"), noteIn(side)]);
+    const tree = (side: "left" | "right") => node("page", "Stack", {}, [part("still", "App.Note"), noteIn(side)]);
     const { host, root } = await mount(<OuroScreen {...partProps(tree("left"))} />);
     const still = find(host, '[data-scroller="still"]');
     still.scrollTo({ top: 50, behavior: "instant" });
@@ -986,7 +986,7 @@ describe("OuroScreen keeps an app part by its id", () => {
 
   it.each([["inside the part", "in", "in"], ["from the part to outside it", "in", "out"], ["from outside the part into it", "out", "in"]] as const)("keeps text selected %s when the part moves", async (_where, from, to) => {
     const Words = () => <p data-words="in">Some words here</p>;
-    const tree = (side: "left" | "right") => node("root", "Stack", {}, [node("title", "Text", { text: "A title to select" }), noteIn(side)]);
+    const tree = (side: "left" | "right") => node("page", "Stack", {}, [node("title", "Text", { text: "A title to select" }), noteIn(side)]);
     const draw = (side: "left" | "right") => <OuroScreen {...partProps(tree(side))} components={{ ...partComponents, "App.Note": Words }} />;
     const { host, root } = await mount(draw("left"));
     const text = { in: find(host, "[data-words]").firstChild!, out: find(host, '[data-slot="ouro-screen-text"]').firstChild! };
@@ -1032,7 +1032,8 @@ describe("OuroScreen keeps an app part by its id", () => {
     const draw = (move: boolean) => <OuroScreen {...partProps(tree(move))} components={{ ...partComponents, "App.Panel": Layer }} />;
     const { root } = await mount(draw(false));
     const before = find(layer, "button");
-    before.focus();
+    // A plain focus() scrolls a moment later in WebKit, to whatever has focus by then.
+    before.focus({ preventScroll: true });
     await act(async () => root.render(draw(true)));
     expect(find(layer, "button")).not.toBe(before);
     expect(document.activeElement).toBe(find(layer, "button"));

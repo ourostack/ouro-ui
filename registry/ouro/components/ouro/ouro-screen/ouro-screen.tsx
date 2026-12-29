@@ -141,10 +141,12 @@ function restorePlace(parts: Parts, { host, scrolls }: Kept): void {
   }
   if (!parts.selection) return;
   const [anchor, anchorOffset, end, endOffset] = parts.selection;
+  if (!anchor.isConnected || !end.isConnected) return;
+  const place = [anchor, within(anchor, anchorOffset), end, within(end, endOffset)] as const;
   const selection = document.getSelection()!;
-  if (anchor.isConnected && end.isConnected && (selection.anchorNode !== anchor || selection.focusNode !== end)) {
-    selection.setBaseAndExtent(anchor, within(anchor, anchorOffset), end, within(end, endOffset));
-  }
+  const now = [selection.anchorNode, selection.anchorOffset, selection.focusNode, selection.focusOffset];
+  // Focusing an editable element puts the caret at its start, so the offsets count too.
+  if (place.some((value, index) => value !== now[index])) selection.setBaseAndExtent(...place);
 }
 
 const controls = "a[href], button, input, select, textarea, [tabindex]";
@@ -402,7 +404,9 @@ function Slot({ id, pen: { screen, parts, hydrating }, children }: { id: string;
 /** Keeps focus by id: a button the tree moves is a new element, and one it removes hands focus to the control now in its place. */
 function ScreenButton({ node: { id, props: p }, label, pen }: { node: ComposedNode; label: string | undefined; pen: Pen }): JSX.Element {
   const { parts } = pen;
-  const keepFocus = useCallback((button: HTMLElement) => {
+  const keepFocus = useCallback((element: HTMLElement | null) => {
+    // React calls a ref that returns a cleanup only with the element.
+    const button = element!;
     if (parts.button === id && nothingFocused()) button.focus({ preventScroll: true });
     return () => {
       if (document.activeElement === button) loseButton(parts, id);
