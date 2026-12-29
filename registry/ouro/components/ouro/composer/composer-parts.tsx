@@ -532,8 +532,8 @@ function $joinLines([first, ...rest]: ElementNode[], selection: RangeSelection) 
     } else into = line;
   }
 }
-// Nothing but spaces, which Markdown reads as a blank line.
-const $isBlank = (block: ElementNode) => block.getChildren().every((node) => $isTextNode(node) && node.getTextContent().trim() === "");
+// Nothing but spaces, or the zero-width ones the draft is written without, which Markdown reads as a blank line.
+const $isBlank = (block: ElementNode) => block.getChildren().every((node) => $isTextNode(node) && /^[\s\u200b]*$/.test(node.getTextContent()));
 // Puts the lines the selection touches in a list, or takes them out when each is in one of that type already. Lexical's own commands
 // change every item of the list the selection is in, so the draft's lists are built again from its lines instead: each line
 // the selection doesn't touch keeps its type and its place, and each block of words is moved, not copied, so the selection stays.

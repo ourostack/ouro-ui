@@ -418,7 +418,7 @@ it("marks no words for a link asked for with only the caret, and opens its field
 /** The draft's lines as a person sees them: a bullet or the number shown, then the words, indented by depth. */
 function outline(editor: HTMLElement): string[] {
   const walk = (block: Element, depth: number): string[] => {
-    if (!block.matches("ul, ol")) return [block.textContent!];
+    if (!block.matches("ul, ol")) return [block.textContent!.replaceAll("\u200b", "")];
     return [...block.children].flatMap((item) =>
       item.firstElementChild?.matches("ul, ol")
         ? walk(item.firstElementChild, depth + 1)
@@ -483,7 +483,8 @@ it.each<[string, string, "bullets" | "numbers", Place, Place, string[]]>([
   ["counts the numbers after it on, across blank lines", "1. one\n\ntwo\n\n2. three", "numbers", ["two", 1], ["two", 1], ["1. one", "", "2. two", "", "3. three"]],
   ["counts the numbers after a new first one on", "one\n\n1. two\n2. three", "numbers", ["one", 1], ["one", 1], ["1. one", "", "2. two", "3. three"]],
   ["counts the numbers after it on, below bullets", "- one\n\ntwo\n\n1. three", "numbers", ["two", 1], ["two", 1], ["- one", "", "1. two", "", "2. three"]],
-  ["counts on after a line of only spaces", "1. one\n  \nthree", "numbers", ["three", 1], ["three", 1], ["1. one", "  ", "2. three"]],
+  ["counts on after a line of only spaces", "1. one\n\n  \nthree", "numbers", ["three", 1], ["three", 1], ["1. one", "", "  ", "2. three"]],
+  ["counts on after a line of only a zero-width space", "1. one\n\n\u200b\n\nthree", "numbers", ["three", 1], ["three", 1], ["1. one", "", "", "", "2. three"]],
   ["starts again after a code block", "1. one\n\n```\n```\n\nthree", "numbers", ["three", 1], ["three", 1], ["1. one", "", "", "", "1. three"]],
   ["starts again after other text", "1. one\n\ntext\n\nthree", "numbers", ["three", 1], ["three", 1], ["1. one", "", "text", "", "1. three"]],
   ["starts at one after bullets and a blank line", "- one\n- two\n\nthree", "numbers", ["three", 1], ["three", 1], ["- one", "- two", "", "1. three"]],
