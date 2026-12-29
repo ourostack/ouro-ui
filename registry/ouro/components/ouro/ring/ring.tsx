@@ -147,7 +147,7 @@ export function Ring(props: RingProps): JSX.Element {
   /** When the finger went down, and whether it was in the middle. A press writes it before a drag or a lift reads it. */
   const press = useRef<{ at: number; middle: boolean }>(null!);
   const turning = useRef<Turning | undefined>(undefined);
-  /** The frame a coast has asked for; falsy when there is no coast. */
+  /** The frame a coast has asked for. */
   const coasting = useRef(0);
   const settling = useRef<{ handle: SpringHandle; to: number } | undefined>(undefined);
   /** The choice at the stop the ring is going to rest on, when resting there makes it. */
