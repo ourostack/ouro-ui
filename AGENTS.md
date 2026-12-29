@@ -197,7 +197,7 @@ In JSDoc, add `@claim "<words of the sentence>" <source> verify:<check>` to the 
 
 A new or changed part starts with core's spec and cases, then implementations and tests on web, Apple, Android and Windows; names alone are not parity. See [the parity guide](docs/platforms/parity.md#building-a-part) for scope and web files.
 
-Web files 1 to 3 are in that guide. The rest are:
+That guide lists the component folder's own files. The rest are:
 
 4. `site/src/docs/demos/<stem>.demo.tsx`: the docs page's live demo, as its default export.
 5. `test/install-fixture-next/src/app/sections/<stem>.tsx`: a Server Component section with `// expect: <text>` lines.

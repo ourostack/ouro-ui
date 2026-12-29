@@ -4,7 +4,7 @@ Every Ouro HX component and every core claim, on web, Apple, Android and Windows
 
 The matrix has no per-case test-result feed.[^foundations] A name in a cell is not proof that a component matches its spec, and a named claim check is not a report that the test passed. Read the core spec and its cases before treating a component as complete on a platform.
 
-An empty component cell is one of three things. "Not built yet" is work to do. "Covered by" names what does the job there already: the platform's own control, or another component the part belongs to. "Doesn't apply" says why the platform has no use for it. The last two come from `scripts/parity-data/gaps.json`, and a gap with no entry there reads "Not built yet".[^gaps] A claim's "Not yet" says only that no check is mapped.
+An empty component cell is one of three things.[^gaps] "Not built yet" is work to do. "Covered by" names what does the job there already: the platform's own control, or another component the part belongs to. "Doesn't apply" says why the platform has no use for it.[^gaps] The last two come from `scripts/parity-data/gaps.json`, and a gap with no entry there reads "Not built yet".[^gaps] A claim's "Not yet" says only that no check is mapped.[^not-yet]
 
 ## The matrix
 
@@ -249,6 +249,7 @@ The [remaining web files and regeneration steps](../../AGENTS.md#adding-a-compon
 [^matrix]: scripts/parity-matrix.test.mjs verify:testExists(scripts/parity-matrix.test.mjs::the parity page shows what its data renders)
 [^generated]: scripts/parity-matrix.test.mjs verify:testExists(scripts/parity-matrix.test.mjs::the parity page shows what its data renders)
 [^gaps]: scripts/parity-data/gaps.json; scripts/parity-matrix.test.mjs verify:testExists(scripts/parity-matrix.test.mjs::a component's empty cell says whether it is not built, covered or not needed, and one a kit builds shows its name) verify:testExists(scripts/parity-matrix.test.mjs::every entry in gaps.json names a component in the matrix once per platform, and says why)
+[^not-yet]: scripts/parity-matrix.test.mjs verify:testExists(scripts/parity-matrix.test.mjs::a claim is covered where core names a platform's check, or where an action surface runs, and Not yet elsewhere)
 [^hourly]: .github/workflows/apple-release.yml verify:fileLine(.github/workflows/apple-release.yml, /node scripts\/parity-matrix\.mjs --live/)
 [^pages-matrix]: .github/workflows/pages.yml verify:testExists(scripts/workflows.test.mjs::Pages writes the other kits' newest releases into the parity matrix before it builds, and keeps main's copy when GitHub cannot be read)
 [^foundations]: scripts/parity-matrix.mjs; scripts/parity-matrix.test.mjs verify:fileLine(scripts/parity-matrix.mjs, /export function renderMatrix/) verify:testExists(scripts/parity-matrix.test.mjs::the parity page separates implementation names and claim mappings from case-pass results)
