@@ -2514,7 +2514,7 @@ function InPlaceLate() {
 }
 
 /** On the page from the start: Extra's press puts Plain in its place at once. */
-function InPlaceSwap() {
+function InPlaceAtOnce() {
   const [pressed, setPressed] = useState(false);
   return (
     <div style={{ position: "fixed", left: 48, top: 48, width: 200 }}>
@@ -2531,6 +2531,17 @@ function InPlaceSibling() {
     <InPlacePanel label="Sibling" open={open} onOpen={() => setOpen(true)}>
       <button type="button" {...inPlacePart("all")} style={{ height: 40 }} onClick={() => setAll(true)}>All</button>
       <button type="button" {...inPlacePart("extra")} style={{ height: 40 }} onClick={() => { setOpen(false); setAll(false); }}>{all ? "Pin all" : "Pin"}</button>
+    </InPlacePanel>
+  );
+}
+
+/** A trigger on the page from the start that says what its popup's choice was, as a select does. */
+function InPlaceChooser() {
+  const [open, setOpen] = useState(false);
+  const [chosen, setChosen] = useState<string>();
+  return (
+    <InPlacePanel label={chosen ?? "Choose a drink"} open={open} onOpen={() => setOpen((value) => !value)}>
+      <button type="button" {...inPlacePart("extra")} style={{ height: 40 }} onClick={() => { setChosen("Tea"); setOpen(false); }}>Tea</button>
     </InPlacePanel>
   );
 }
@@ -3069,7 +3080,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/InPlaceOneStep": () => <InPlaceOneStep />,
   "feel-reach-fixture/InPlaceIcons": () => <InPlaceOneStep icons />,
   "feel-reach-fixture/InPlaceInline": () => <InPlaceOneStep inline />,
-  "feel-reach-fixture/InPlaceSwap": InPlaceSwap,
+  "feel-reach-fixture/InPlaceAtOnce": InPlaceAtOnce,
+  "feel-reach-fixture/InPlaceChooser": InPlaceChooser,
   "feel-reach-fixture/InPlaceSibling": InPlaceSibling,
   "feel-reach-fixture/InPlaceLate": InPlaceLate,
   "feel-reach-fixture/InPlaceOnce": InPlaceOnce,

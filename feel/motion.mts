@@ -602,8 +602,6 @@ for (const engine of engines) {
           // The controls the pointer has located to hover and press: from then on, the page takes only the same one under
           // that name (`claim`).
           const claimed = new Set<string>();
-          // The one whose keys come next, while the sweep may still start over on another found under its name as it stands.
-          let mayStartOver: string | undefined;
           // The controls a resting pointer showed (a tooltip), each with the control the pointer rested on.
           const restedOn = new Map<string, string>();
           // The controls a hover showed (a message's action bar), each with the control the pointer was on.
@@ -754,7 +752,6 @@ for (const engine of engines) {
               let stuck = false;
               // A control the pointer reaches that takes no focus, or one only the keyboard reaches, is where it should be.
               if (reached(found) || found?.concealed || (focus && found?.reachable)) return found;
-              if (focus && found?.otherLook && mayStartOver === target) return found;
               // A key that opened a modal (a thumbnail's Enter opening its lightbox) hid the control behind it: close the
               // modal as a person would, with Escape, and reach the control again before its next key.
               if (focus && found?.absent && await call<boolean>(service, "hiddenByModal", target)) {
@@ -1408,38 +1405,43 @@ for (const engine of engines) {
                   // Ouro's tooltip content wrapper takes no key: no key reaches it in use, and its trigger's keys are exercised.
                   if (target.tooltipContent) (attempt.skipped ??= []).push(`${target.target}: takes no key: a tooltip's content, which no key reaches`);
                   const keys = target.tooltipContent ? [] : ["Tab", ...(target.arrows ? ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"] : []), "Enter", "Space"];
-                  // What holds this control's name may say something it never said: another control its presses put there, or
-                  // this one with words that changed while the page did not show it. The sweep cannot tell which, so it
-                  // starts over on what it finds, pointer first, and the counts under a name are always for one control: once
-                  // as the page stands, and once on a fresh render of the story. What it reveals is left to the last look.
+                  // Its way opened again, on a fresh render too, may lead to a control that says something this one never said:
+                  // another its presses put there, or this one with words that changed while the page did not show it. The
+                  // sweep cannot tell which, so it starts over once on what it finds, pointer first, and drops what it counted
+                  // before: the pointer's counts and the keys' under a name are for one control.
                   const startOver = async (key: string): Promise<boolean> => {
                     claimed.delete(target.target);
                     const at = await locate(target.target, ancestors, false);
                     claimed.add(target.target);
-                    if (!at?.reachable) return false;
+                    if (!at?.reachable && !at?.concealed) return false;
                     await call(service, "claim", target.target, at.look);
-                    const note = `${target.target}: what held its name before ${key} said something else, so the sweep started over on that, and the first one's keys are not all tried`;
-                    if (!attempt.incomplete.includes(note)) attempt.incomplete.push(note);
+                    attempt.incomplete.push(`${target.target}: what held its name before ${key} said something else, so the sweep started over on that, and the first one's keys are not all tried`);
+                    for (const [name, counted] of Object.entries(attempt.controls?.[target.target] ?? {})) attempt.actions[name]! -= counted;
                     delete attempt.controls?.[target.target];
+                    if (attempt.skipped) attempt.skipped = attempt.skipped.filter((entry) => !entry.startsWith(`${target.target}: `));
                     if (at.concealed) return true;
+                    const shown = await look();
                     const away = await call<{ x: number; y: number }>(service, "hoverAway", target.target, hoverShownBy.get(target.target) ?? restedOn.get(target.target));
                     await page.mouse.move(away.x, away.y);
                     await paint(page);
                     for (let i = 0; i < 2; i++) if (await hover(target.target, at, attempt, i + 1, away, ancestors)) count("hover", target.target);
-                    const { landed, reversed } = await press(target.target, at, attempt, true);
+                    const { landed, reversed, between } = await press(target.target, at, attempt, true);
                     await drawnOut();
                     for (let i = 0; i < landed; i++) count("click", target.target);
                     if (reversed) count("reversal", target.target);
+                    if (target.tooltip && (await restOn(target.target))?.landed) count("hover", target.target);
+                    // What its presses showed is visited through them, not credited to a key.
+                    const revealed = revealedBy(shown, await look(), between).filter((item) => !beforeKeys.has(item.target));
+                    for (const item of revealed) beforeKeys.add(item.target);
+                    if (revealed.length > 0) await visit(revealed, [...ancestors, { target: target.target }]);
                     return true;
                   };
-                  let startsLeft = 2;
+                  let startedOver = false;
                   for (let turn = 0; turn < keys.length; turn++) {
                     const key = keys[turn]!;
-                    mayStartOver = startsLeft === 2 ? target.target : undefined;
                     let located = await locate(target.target, ancestors, true);
-                    mayStartOver = undefined;
-                    if (located?.otherLook && startsLeft > 0) {
-                      startsLeft--;
+                    if (located?.otherLook && !startedOver) {
+                      startedOver = true;
                       if (await startOver(key)) {
                         turn = -1;
                         continue;

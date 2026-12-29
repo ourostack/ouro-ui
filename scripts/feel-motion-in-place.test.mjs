@@ -67,12 +67,12 @@ test("the motion sweep keys the control its pointer reached, when another held t
 });
 
 // Extra's press leaves Plain under its name. What the pointer did to Extra never stands beside what the keys do to Plain.
-for (const [story, how] of [
-  ["InPlaceOneStep", "one press away"],
-  ["InPlaceIcons", "one press away, both drawn as icons without a label"],
-  ["InPlaceInline", "in a block that nothing marks as a popup"],
-  ["InPlaceSwap", "on the page from the start"],
-  ["InPlaceSibling", "with words a sibling's press gave it"],
+for (const [story, how, clicks] of [
+  ["InPlaceOneStep", "one press away", 3],
+  ["InPlaceIcons", "one press away, both drawn as icons without a label", 3],
+  ["InPlaceInline", "in a block that nothing marks as a popup", 3],
+  ["InPlaceAtOnce", "on the page from the start", 3],
+  ["InPlaceSibling", "with words a sibling's press gave it", 1],
 ]) {
   test(`the motion sweep starts over on what says something else under a pressed control's name, ${how} (#7577)`, { timeout: 300_000 }, async () => {
     const { run, attempt } = await sweep([story]);
@@ -81,10 +81,21 @@ for (const [story, how] of [
       assert.ok(row.incomplete.some((entry) => /\[fixture-in-place:extra\](?::\d+)?: what held its name before Tab said something else, so the sweep started over on that/.test(entry)), `${motion}: ${JSON.stringify(row.incomplete)}\n${run.output}`);
       // The first one's hovers and presses are dropped, so these are a whole exercise of the second.
       const counts = extra(row);
-      assert.deepEqual([counts?.hover, counts?.click, counts?.Tab, counts?.Enter, counts?.Space], [2, 3, 1, 1, 1], `${motion}: ${JSON.stringify(row.controls)}`);
+      assert.deepEqual([counts?.hover, counts?.click, counts?.Tab, counts?.Enter, counts?.Space], [2, clicks, 1, 1, 1], `${motion}: ${JSON.stringify(row.controls)}`);
+      for (const name of ["hover", "click", "Tab", "Enter", "Space"]) assert.equal(row.actions[name], Object.values(row.controls).reduce((sum, on) => sum + (on[name] ?? 0), 0), `${motion} ${name}: ${JSON.stringify(row.actions)}`);
     }
   });
 }
+
+test("the motion sweep keys a trigger whose own popup gave it new words, with no fresh render (#7577)", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["InPlaceChooser"]);
+  for (const motion of ["normal", "reduced"]) {
+    const row = attempt("InPlaceChooser", "exercise", motion);
+    assert.deepEqual(row.incomplete, [], run.output);
+    const counts = Object.entries(row.controls).find(([name]) => name.includes("[fixture-in-place:trigger]") && !name.includes("⇢"))?.[1];
+    assert.deepEqual([counts?.click, counts?.Tab, counts?.Enter, counts?.Space], [3, 1, 1, 1], `${motion}: ${JSON.stringify(row.controls)}`);
+  }
+});
 
 test("the motion sweep keys the same control when the last press of its way brings up another (#7577)", { timeout: 300_000 }, async () => {
   const { run, attempt } = await sweep(["InPlaceLate"]);

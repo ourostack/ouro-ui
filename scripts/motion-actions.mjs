@@ -37,7 +37,7 @@ export function actionsFor(reason) {
   if (single && actions.includes(single[1])) return [single[1]];
   const unjudged = /^unjudged for ([A-Za-z]+)\b/.exec(reason);
   if (unjudged && keyActions.includes(unjudged[1])) return keyActions.slice(keyActions.indexOf(unjudged[1]));
-  // The sweep started over on another control under this name and tried every action on it: no drop is excused.
+  // The sweep started over on another control under this name, and its counts are that one's whole exercise: no drop is excused.
   if (/^what held its name before [A-Za-z]+ said something else\b/.test(reason)) return [];
   if (/^takes no (?:focus|key)\b/.test(reason)) return keyActions;
   if (/^(?:not reachable for repeated hover\b|its (?:resting )?hover\b)|\b(?:no pointer hovers it|not hovered(?: again)?)$/.test(reason)) return ["hover"];

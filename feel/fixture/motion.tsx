@@ -1015,24 +1015,37 @@ function hashOf(text: string): string {
 /** What an icon is drawn with: its shapes and pictures and their attributes, without inline styles, which motion writes. */
 const drawing = (element: Element) => [...element.querySelectorAll("svg, svg *, img")]
   .map((shape) => `${shape.localName} ${[...shape.attributes].filter(({ name }) => name !== "style").map(({ name, value }) => `${name}=${value}`).join(" ")}`).join(";");
-/** The controls a person knows by their words. Any other that takes focus (a list, a menu's panel, a message) holds words that are its rows', not its own. */
-const wordedControl = `button, a, input, select, textarea, summary, ${["button", "link", "option", "menuitem", "menuitemcheckbox", "menuitemradio", "tab", "checkbox", "radio", "switch", "treeitem", "combobox"].map((role) => `[role=${role}]`).join(", ")}`;
-/** What a control says, or an icon without words shows, but not whether it is open or pressed, so a trigger is known again shut, and a toggle that keeps its words after its press. */
+/** What holds words of its own. */
+const wordedControl = `button, a, input, select, textarea, summary, ${["button", "link", "option", "menuitem", "menuitemcheckbox", "menuitemradio", "tab", "checkbox", "radio", "switch", "slider", "spinbutton", "gridcell", "treeitem", "combobox"].map((role) => `[role=${role}]`).join(", ")}`;
+/** The label a control has besides its text: its own, or the elements that label it. */
+const labelOf = (element: Element) => element.getAttribute("aria-label")
+  ?? (element.getAttribute("aria-labelledby")?.split(/\s+/).map((id) => document.getElementById(id)) ?? [...((element as HTMLInputElement).labels ?? [])]).map((label) => label?.textContent?.trim() ?? "").join(" ");
+/**
+ * What a control says, or an icon without words shows, but not whether its attributes say it is open or pressed, so a
+ * trigger is known again shut, and a toggle that keeps its words after its press. A list or panel that takes focus is
+ * known by its label alone: the words in it are its rows'.
+ */
 const triggerLook = (element: Element) => {
-  const label = element.getAttribute("aria-label") ?? "";
+  const label = labelOf(element);
   const disabled = element.getAttribute("aria-disabled") ?? "";
-  if (!element.matches(wordedControl)) return hashOf(`\0${label}\0${disabled}`);
+  if (!element.matches(wordedControl) && element.querySelector(`${wordedControl}, [tabindex]`)) return hashOf(`\0${label}\0${disabled}`);
   const text = element.textContent?.trim() ?? "";
   return hashOf(`${text || label ? `${text}\0${label}` : `\0\0${drawing(element)}`}\0${disabled}`);
 };
-/** What each control the sweep's pointer took said then, and while it was the last one located: a name alone may pass to another control. The same element with new words is the same control. */
-const ownLooks = new Map<string, Set<string>>();
+/**
+ * What each control the sweep's pointer took said then, and while it was the last one located, with the element that held
+ * its name last: a name alone may pass to another control. The same element with new words is taken as the same control.
+ */
+const ownLooks = new Map<string, { said: Set<string>; element?: WeakRef<Element> }>();
 let watching: { target: string; stop: () => void } | undefined;
 /** Records what a control says while the sweep acts on it, so new words its own press gave it are known as its own. */
 function watchOwn(target: string, element: Element): void {
   watching?.stop();
-  const said = ownLooks.get(target);
-  if (!said) return;
+  const known = ownLooks.get(target);
+  if (!known) return;
+  const { said } = known;
+  known.element = new WeakRef(element);
+  said.add(triggerLook(element));
   const observer = new MutationObserver(() => said.add(triggerLook(element)));
   observer.observe(element, { subtree: true, childList: true, characterData: true, attributes: true });
   watching = { target, stop: () => {
@@ -1428,7 +1441,7 @@ const calls = {
     .map((element) => `${describe(element)}${element.closest("[data-ending-style]") ? " (in a closing popup)" : " (neither an HTML nor an SVG element)"}`),
   /** Takes the control that holds a name now as the one every later action under that name is for. */
   claim(target: string, look: string) {
-    ownLooks.set(target, new Set([look]));
+    ownLooks.set(target, { said: new Set([look]) });
     const element = find(target);
     if (element && triggerLook(element) === look) watchOwn(target, element);
   },
@@ -1455,10 +1468,10 @@ const calls = {
     if (!element) return { target, absent: absent(target) };
     // Before any focus: a popup that keeps its own state may reopen with another control under this one's name (#6820).
     // A call crosses to the page as JSON, so a look left out arrives as null.
-    // Once the sweep has acted on a control, only one that says something it has said is that control.
-    const said = own ? ownLooks.get(target) : undefined;
-    if (said ? !said.has(triggerLook(element)) : typeof look === "string" && triggerLook(element) !== look) return { target, absent: "what holds its name says something other than what the sweep last recorded for it", otherLook: true };
-    if (said) watchOwn(target, element);
+    // Once the sweep has acted on a control, only its own element, or one that says something it has said, is that control.
+    const known = own ? ownLooks.get(target) : undefined;
+    if (known ? known.element?.deref() !== element && !known.said.has(triggerLook(element)) : typeof look === "string" && triggerLook(element) !== look) return { target, absent: "what holds its name says something other than what the sweep last recorded for it", otherLook: true };
+    if (known) watchOwn(target, element);
     bringIntoView(element);
     if (focus) element.focus();
     let before = element.getBoundingClientRect();
