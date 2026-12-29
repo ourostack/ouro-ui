@@ -467,8 +467,8 @@ describe("Composer edits made as Markdown before the rich editor binds", () => {
   });
 
   it("puts a later edit only on the words a paste left the person, and on all of it where the paste's words stay", async () => {
-    // The clipboard's text goes in first, then the formatted words, which here are not the same ones.
-    const other = paste("<i>a`b</i>", "XX`and more");
+    // Only the editor can write code that holds a backtick, so this paste waits. The clipboard's text goes in first, then the formatted words, which here are not the same ones.
+    const other = paste("<code>a`b</code>", "XX`and more");
     for (const [start, steps, text, query, on] of [
       // A link over words the paste took has nothing left to go on.
       ["", [other, { select: [0, 2] }, paste("<b>x</b>", "https://x.test/")], "a`b", "a", ""],
@@ -478,7 +478,7 @@ describe("Composer edits made as Markdown before the rich editor binds", () => {
       // Bold over the whole paste goes on what it became.
       ["one two", [{ select: [4, 4] }, other, { select: [4, 15] }, press("b")], "one a`btwo", "strong", "a`b"],
       // The same words with formats are still the person's.
-      ["", [paste("<i>a`b, c</i>", "a`b, c"), { select: [5, 6] }, press("b")], "a`b, c", "strong", "c"],
+      ["", [paste("<code>a`b</code>, c", "a`b, c"), { select: [5, 6] }, press("b")], "a`b, c", "strong", "c"],
     ] as [string, Step[], string, string, string][]) {
       forgetRichEditor();
       clearComposerDrafts();
@@ -497,12 +497,12 @@ describe("Composer edits made as Markdown before the rich editor binds", () => {
     const { host, shown } = setup("uncontrolled", "reused", "one two");
     const box = boxOf(host);
     box.focus();
-    run(box, [{ select: [4, 7] }, paste("<i>a`b</i>", "a`b"), { type: "z" }]);
+    run(box, [{ select: [4, 7] }, paste("<code>a`b</code>", "a`b"), { type: "z" }]);
     expect(shown()).toBe("one a`bz");
     await expect.poll(() => bound(box)).toBe(true);
     await settle();
     expect(box.textContent).toBe("one a`bz");
-    expect(box.querySelector("em")!.textContent).toBe("a`b");
+    expect(box.querySelector("code")!.textContent).toBe("a`b");
   });
 
   for (const swap of swaps)
@@ -534,7 +534,7 @@ describe("Composer edits made as Markdown before the rich editor binds", () => {
       show("b");
       const first = boxOf(host);
       first.focus();
-      run(first, [paste("<i>a`b</i>", "a`b")]);
+      run(first, [paste("<code>a`b</code>", "a`b")]);
       expect(reports).toEqual([["b", "a`b"]]);
       const box = boxOf(host);
       expect(box === first).toBe(swap === "reused");
@@ -555,7 +555,7 @@ describe("Composer edits made as Markdown before the rich editor binds", () => {
     flushSync(() => root.render(<Composer label="Message" format="rich" onSend={() => {}} readOnly defaultValue="one two" />));
     const box = boxOf(host);
     box.focus();
-    run(box, [{ select: [4, 7] }, paste("<i>a`b</i>", "a`b")]);
+    run(box, [{ select: [4, 7] }, paste("<code>a`b</code>", "a`b")]);
     expect(box.textContent).toBe("one two");
     box.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
     await expect.poll(() => bound(box)).toBe(true);
@@ -650,6 +650,27 @@ describe("Composer edits made as Markdown before the rich editor binds", () => {
     expect([box.selectionStart, box.selectionEnd]).toEqual([0, 3]);
     await userEvent.keyboard(isApple() ? "{Meta>}z{/Meta}" : "{Control>}z{/Control}");
     await expect.poll(() => host.querySelector<HTMLInputElement>('input[name="message"]')!.value).toBe("one two");
+  });
+
+  it("keeps a whole paste selected, as the person had it, when the editor puts its formats on", async () => {
+    // The second paste's own words are shorter than the text that stood in for it.
+    for (const [pasted, text] of [
+      [paste("<code>a`b</code>", "a`b"), "a`b"],
+      [paste("<code>a`b</code>", "XX`and more"), "a`b"],
+    ] as [Step, string][]) {
+      forgetRichEditor();
+      clearComposerDrafts();
+      const { host } = setup("uncontrolled", "reused", "one two");
+      const box = boxOf(host);
+      box.focus();
+      run(box, [{ select: [4, 4] }, pasted]);
+      const end = box.selectionStart;
+      run(box, [{ select: [4, end] }]);
+      await expect.poll(() => bound(box)).toBe(true);
+      await settle();
+      expect.soft(box.textContent).toBe(`one ${text}two`);
+      expect.soft([box.selectionStart, box.selectionEnd]).toEqual([4, 4 + text.length]);
+    }
   });
 
   it("keeps the caret after a paste the editor puts in shorter than the words it took", async () => {

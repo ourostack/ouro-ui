@@ -1660,10 +1660,11 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
       edit();
       // An edit that waits its turn is in the text before it is measured.
       editor.update(() => {}, { discrete: true });
-      const now = readControl(editor).value;
+      const { value: now, start, end } = readControl(editor);
       const by = now.length - was.value.length;
       const moved = (at: number) => (at >= to ? at + by : Math.min(at, to + by));
-      if (was.start !== from || was.end !== to) select(moved(was.start), moved(was.end));
+      // A format keeps its words selected. A paste leaves a caret, even when the person had selected all of it.
+      if (was.start !== from || was.end !== to || start !== from || end !== moved(to)) select(moved(was.start), moved(was.end));
       if (now === was.value) return (range) => range;
       const inside = (at: number) => at > from && at < to;
       return ({ start, end }) => ({ start: inside(start) ? to + by : moved(start), end: inside(end) ? from : moved(end) });
