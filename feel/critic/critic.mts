@@ -526,6 +526,9 @@ export function dedupePrompt(findings: Finding[]): string {
 /** Reviews inputs end to end and writes the critic's files to `out`. */
 export async function critique({ inputs, out = "critic", everyMs, scene, batchSize = 8, minConfidence, cmd, model, note, app, purpose, readerContext, reference, expect, concurrency = 6, timeoutS = 240, attempts = 3, flow, only, models = runModel }: CritiqueOptions) {
   mkdirSync(out, { recursive: true });
+  const clear = () => { for (const file of ["critic-findings.jsonl", "critic-report.json", "critic-summary.md", "reader-report.json", "reader-summary.md"]) rmSync(join(out, file), { force: true }); };
+  // Before it reads anything, so a reader-only run that can't finish leaves no older clean result to be taken for its own.
+  if (only) clear();
   const frames = collectFrames(inputs, join(out, "frames"), { ...(everyMs === undefined ? {} : { everyMs }), ...(scene === undefined ? {} : { scene }) });
   const craft = only ? "" : principles();
   const split = splitReference(reference);
@@ -693,9 +696,9 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
     ...(scored ? { recall: scored } : {}),
     ...(readerScored ? { readerRecall: readerScored } : {}),
   };
-  // A reader-only run writes its own files, without the design fields, and leaves no older review beside them: a count of
-  // no findings there would read as a clean design review that nobody did.
-  for (const file of ["critic-findings.jsonl", "critic-report.json", "critic-summary.md", "reader-report.json", "reader-summary.md"]) rmSync(join(out, file), { force: true });
+  // Each kind of run replaces the other's files. A reader-only run's have no design fields: a count of no findings
+  // there would read as a clean design review that nobody did.
+  clear();
   if (only) {
     const { classes: _classes, batches: _batches, findings: _findings, merged: _merged, lowConfidence: _low, rejected: _rejected, byClass: _by, unguarded: _unguarded, ...read } = report;
     writeFileSync(join(out, "reader-report.json"), `${JSON.stringify(read, null, 2)}\n`);

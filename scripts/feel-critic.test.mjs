@@ -104,6 +104,16 @@ test('--only reader asks the fresh reader alone, and never passes for a design r
   }
   assert.equal((await run(reads([]), one, two, ...only)).code, 0);
 
+  const odd = path.join(dir, 'odd.txt');
+  fs.writeFileSync(odd, '');
+  for (const earlier of [[], only]) {
+    for (const input of [empty, odd, path.join(dir, 'gone')]) {
+      assert.equal((await run(reads([]), one, ...earlier)).files.length > 0, true);
+      const stopped = await run(reads([]), input, ...only);
+      assert.deepEqual([stopped.code, stopped.files], [2, []], input);
+    }
+  }
+
   for (const flags of [['--batch', '4'], ['--reference', path.join(dir, 'missing')], ['--rules', expect], ['--note', 'x'], ['--min-confidence', '0.5']]) {
     const refused = await run(reads([]), one, ...only, ...flags);
     assert.deepEqual([refused.code, refused.calls.length], [2, 0], flags[0]);
