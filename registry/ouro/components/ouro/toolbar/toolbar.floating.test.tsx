@@ -10,6 +10,7 @@ import { ChoiceCard } from "@/registry/ouro/components/ouro/choice-card/choice-c
 import { Combobox } from "@/registry/ouro/components/ouro/combobox/combobox";
 import { Dialog } from "@/registry/ouro/components/ouro/dialog/dialog";
 import { Field } from "@/registry/ouro/components/ouro/field/field";
+import { FieldControl } from "@/registry/ouro/components/ouro/field/field-parts";
 import { FileField } from "@/registry/ouro/components/ouro/file-field/file-field";
 import { ImageField } from "@/registry/ouro/components/ouro/image-field/image-field";
 import { Popover } from "@/registry/ouro/components/ouro/popover/popover";
@@ -262,9 +263,9 @@ describe("Toolbar floating", () => {
       ["date", <DatePicker key="date" label="Day" hideLabel name="day" />],
       ["image", <ImageField key="image" label="Photo" hideLabel name="photo" />],
       ["file", <FileField key="file" label="Notes" hideLabel name="notes" />],
-      ["plain field", <Field key="plain field" label="Room" name="room"><Button size="sm">Choose</Button></Field>],
-      ["glass group", <Field key="glass group" label="Room" name="room"><ButtonGroup label="Room" glass><Button variant="plain">A</Button><Button variant="plain">B</Button></ButtonGroup></Field>],
-      ["small glass group", <Field key="small glass group" label="Room" name="room"><ButtonGroup label="Room" glass="sm"><Button variant="plain">A</Button><Button variant="plain">B</Button></ButtonGroup></Field>],
+      ["plain field", <Field key="plain field" label="Room" name="room"><FieldControl /><Button size="sm">Choose</Button></Field>],
+      ["glass group", <Field key="glass group" label="Room" name="room"><FieldControl /><ButtonGroup label="Room" glass><Button variant="plain">A</Button><Button variant="plain">B</Button></ButtonGroup></Field>],
+      ["small glass group", <Field key="small glass group" label="Room" name="room"><FieldControl /><ButtonGroup label="Room" glass="sm"><Button variant="plain">A</Button><Button variant="plain">B</Button></ButtonGroup></Field>],
       ["combobox", <Combobox key="combobox" label="Fruit" hideLabel name="fruit" items={["Apple", "Pear"]} defaultValue="Apple" />],
       ["select", <Select key="select" label="Plan" name="plan" options={[{ value: "a", label: "A" }]} description={<Button size="sm">Manage</Button>} />],
       ["choice card", <ChoiceCard key="choice card" legend="Plan" name="plan" items={[{ value: "a", label: "A" }]} description={<><Button size="sm">Compare</Button><ButtonGroup label="Plan" glass><Button variant="plain">A</Button><Button variant="plain">B</Button></ButtonGroup></>} />],

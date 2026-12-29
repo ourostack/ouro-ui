@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { errorFields, errorNotFields } from "../test/error-fields.ts";
 import { scratchDir } from "./scratch.mjs";
 import { copyTree } from "./tree.mjs";
 
@@ -37,8 +38,8 @@ test("--check fails on a doc for a component that no longer exists", () => {
   assert.match(result.stderr, /Gone\.md/);
 });
 
-test("an export with no @group, or an unknown one, fails the generator with the fix", () => {
-  // A copy of the repository's inputs, where Link's JSDoc loses its group.
+/** A copy of the repository's inputs, whose components a test can change, with Link's file and its source. */
+const copyOfInputs = () => {
   const copy = scratchDir("ouro-docs-root-");
   for (const path of [".gitignore", "registry", "scripts", "docs", "site/public", "README.md", "UPGRADING.md", "package.json", "tsconfig.json"]) {
     mkdirSync(dirname(join(copy, path)), { recursive: true });
@@ -46,12 +47,66 @@ test("an export with no @group, or an unknown one, fails the generator with the 
   }
   symlinkSync(join(root, "node_modules"), join(copy, "node_modules"));
   const link = join(copy, "registry/ouro/components/ouro/link/link.tsx");
-  const source = readFileSync(link, "utf8");
+  return { copy, link, source: readFileSync(link, "utf8") };
+};
+
+test("an export with no @group, or an unknown one, fails the generator with the fix", () => {
+  // Link's JSDoc loses its group.
+  const { copy, link, source } = copyOfInputs();
   const generate = () => spawnSync("node", [join(copy, "scripts/gen-docs.mts"), "--check"], { cwd: copy, encoding: "utf8" });
   writeFileSync(link, source.replace(" * @group Text\n", ""));
   assert.match(generate().stderr, /Link is exported from registry\/ouro\/components\/ouro\/link\/link\.tsx but has no catalog group\. Add `@group/);
   writeFileSync(link, source.replace(" * @group Text\n", " * @group Typography\n"));
   assert.match(generate().stderr, /Link's @group Typography is not a catalog group/);
+});
+
+/** The components whose generated page, in `docs`, has a row for an `error` prop. The rows are the type checker's, so how the prop is written doesn't matter. */
+const takingError = (docs) =>
+  readdirSync(docs)
+    .filter((file) => /^[A-Z].*\.md$/.test(file) && /^\| `error`(?: \(required\))? \|/m.test(readFileSync(join(docs, file), "utf8")))
+    .map((file) => file.replace(/\.md$/, ""))
+    .sort();
+
+test("every component that takes an error is listed as a field, whose root's mark is tested, or as no field with why", () => {
+  assert.deepEqual(takingError(join(root, "docs")), [...errorFields, ...Object.keys(errorNotFields)].sort(), "list it in test/error-fields.ts");
+  for (const [name, why] of Object.entries(errorNotFields)) assert.ok(why.length > 10, `${name} says why it is no field`);
+});
+
+test("a component that takes an error is found however its props are written, one by one in a file, and a hint isn't a prop", () => {
+  const { copy, link, source } = copyOfInputs();
+  const component = (name, parameter) => `
+/**
+ * A made-up component.
+ *
+ * Use \`Link\` instead when it goes somewhere.
+ *
+ * @example
+ * <${name} />
+ * @group Text
+ */
+export function ${name}(${parameter}) {
+  return <p>{String(props)}</p>;
+}
+`;
+  writeFileSync(link, `${source}
+interface MadeUpBase { label?: string; error?: string | string[] | undefined }
+interface MadeUpExtended extends MadeUpBase { name?: string }
+type MadeUpUnion = { mode: "a"; error?: ReactNode } | { mode: "b"; error?: { "Use mode a": never } };
+${[
+    component("MadeUpInline", "props: { label?: string; error?: string }"),
+    component("MadeUpRequired", "props: {\n      error:\n        | string\n        | undefined;\n}"),
+    component("MadeUpInherited", "props: MadeUpExtended"),
+    component("MadeUpPicked", 'props: Pick<MadeUpBase, "error">'),
+    component("MadeUpOmitted", 'props: Omit<MadeUpExtended, "label"> & { size?: number }'),
+    component("MadeUpMode", "props: MadeUpUnion"),
+    component("MadeUpHint", 'props: { failed?: boolean; error?: { "Use failed": never } }'),
+    component("MadeUpDropped", 'props: Omit<MadeUpBase, "error">'),
+    component("MadeUpOther", "props: { errorText?: string; onError?: () => void }"),
+  ].join("")}`);
+  const out = scratchDir("ouro-docs-");
+  const result = spawnSync("node", [join(copy, "scripts/gen-docs.mts"), "--out", out], { cwd: copy, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(takingError(join(out, "docs")), [...takingError(join(root, "docs")), "MadeUpInherited", "MadeUpInline", "MadeUpMode", "MadeUpOmitted", "MadeUpPicked", "MadeUpRequired"].sort());
 });
 
 test("generating is deterministic and matches the committed files", () => {
