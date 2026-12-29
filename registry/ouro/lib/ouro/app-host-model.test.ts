@@ -292,6 +292,34 @@ describe("app host model boundaries", () => {
     ]);
   });
 
+  it("waits for an old generation's save before restarting the brain", () => {
+    let host = stepAppHostModel(newAppHostModel(protocol), {
+      type: "open", platform: "web", now: 1, lock: "acquired",
+      store: { revision: 1, unprovedStarts: 0, inbox: [] }, start,
+    }, protocol).host;
+    host = stepAppHostModel(host, {
+      type: "reply", generation: 1, now: 2,
+      reply: { v: 1, jobs: [{ id: "old-save", kind: "file-write", input: { path: "/old", bytes: "e30=" } }] },
+    }, protocol).host;
+    host = stepAppHostModel(host, {
+      type: "message", message: { v: 1, now: 3, type: "device", change: "back" },
+    }, protocol).host;
+    const timedOut = stepAppHostModel(host, { type: "clock", now: 4, ran: 10_000, start }, protocol);
+    expect(timedOut.host.generation).toBe(1);
+    expect(timedOut.host.jobs.find((job) => job.job.id === "old-save")?.status).toBe("finishing");
+    expect(timedOut.effects).toContainEqual({ type: "drop-brain", generation: 1 });
+
+    const landed = stepAppHostModel(timedOut.host, {
+      type: "job-result", id: "old-save", generation: 1, now: 5, answer: { ok: true, value: null },
+    }, protocol);
+    expect(landed.host.generation).toBe(2);
+    expect(landed.host.jobs.find((job) => job.job.id === "old-save")?.status).toBe("ended");
+    expect(landed.effects).toContainEqual({ type: "send", generation: 2, message: { ...start, now: 5 } });
+    const restarted = stepAppHostModel(landed.host, { type: "reply", generation: 2, now: 6, reply: { v: 1 } }, protocol);
+    expect(restarted.host.active).toBeNull();
+    expect(restarted.host.jobs.find((job) => job.job.id === "old-save")?.status).toBe("ended");
+  });
+
   it("cancels a pending errand save without deleting the errand", () => {
     let host = stepAppHostModel(newAppHostModel(protocol), {
       type: "open", platform: "web", now: 1, lock: "acquired",
