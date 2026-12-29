@@ -2585,22 +2585,62 @@ function InPlaceConfirm({ clear = false }: { clear?: boolean }) {
 
 /**
  * Clear's press takes Clear away and draws Filter after Sort, in the place Sort was named by. Each opens a list of its
- * own. With `then`, a choice in Filter's list opens Sort's in its place, and Filter stays or goes. Sort's choices do nothing.
+ * own. With `then`, a choice in Filter's list opens Sort's in its place, and Filter stays or goes. Sort's choices do
+ * nothing. With `alike` both triggers say the same. With `late`, Sort is disabled until Clear's press, which opens its
+ * list, and Filter is drawn long after that press.
  */
-function InPlaceTwoOwners({ then }: { then?: "stays" | "goes" }) {
+function InPlaceTwoOwners({ then, alike = false, late = false }: { then?: "stays" | "goes"; alike?: boolean; late?: boolean }) {
   const [cleared, setCleared] = useState(false);
   const [gone, setGone] = useState(false);
+  const [drawn, setDrawn] = useState(!late);
   const [open, setOpen] = useState<string>();
+  useEffect(() => {
+    if (!cleared || drawn) return;
+    let remaining = 45;
+    let frame = 0;
+    const tick = () => { if (remaining-- > 0) frame = requestAnimationFrame(tick); else setDrawn(true); };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [cleared, drawn]);
   const choose = () => { if (!then || open !== "Filter") return; setOpen("Sort"); setGone(then === "goes"); };
-  const trigger = (label: string) => <button key={label} type="button" aria-controls={`in-place-${label}`} aria-expanded={open === label} style={{ height: 40 }} onClick={() => setOpen(label)}>{label}</button>;
+  const trigger = (label: string) => <button key={label} type="button" aria-controls={`in-place-${label}`} aria-expanded={open === label} disabled={late && !cleared} style={{ height: 40 }} onClick={() => setOpen(label)}>{alike ? "Open" : label}</button>;
   return (
     <div style={{ position: "fixed", left: 48, top: 48, width: 300 }}>
-      {!cleared && <button key="clear" type="button" style={{ height: 40 }} onClick={() => setCleared(true)}>Clear</button>}
+      {!cleared && <button key="clear" type="button" style={{ height: 40 }} onClick={() => { setCleared(true); if (late) setOpen("Sort"); }}>Clear</button>}
       {trigger("Sort")}
-      {cleared && !gone && trigger("Filter")}
+      {cleared && drawn && !gone && trigger("Filter")}
       {open && (
         <div key="list" id={`in-place-${open}`}>
           {["first", "second"].map((choice) => <button key={`${open}-${choice}`} type="button" style={{ height: 40 }} onClick={choose}>{open} {choice}</button>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Clear's press takes Clear away and draws Filter in the place Close, in a panel hidden until found, was named by. Show
+ * draws that panel, so Filter has a name of its own only once Show is pressed. A choice in Filter's list takes Filter away.
+ */
+function InPlaceOwnerHidden() {
+  const [shown, setShown] = useState(false);
+  const [cleared, setCleared] = useState(false);
+  const [gone, setGone] = useState(false);
+  const [open, setOpen] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (shown) panel.current?.removeAttribute("hidden");
+    else panel.current?.setAttribute("hidden", "until-found");
+  }, [shown]);
+  return (
+    <div style={{ position: "fixed", left: 48, top: 48, width: 300 }}>
+      <button key="show" type="button" style={{ height: 40 }} onClick={() => setShown(true)}>Show</button>
+      {!cleared && <button key="clear" type="button" style={{ height: 40 }} onClick={() => setCleared(true)}>Clear</button>}
+      <div key="panel" ref={panel}><button type="button" style={{ height: 40 }}>Close</button></div>
+      {cleared && !gone && <div key="filter"><button type="button" aria-controls="in-place-hidden" aria-expanded={open} style={{ height: 40 }} onClick={() => setOpen(true)}>Filter</button></div>}
+      {open && !gone && (
+        <div key="list" id="in-place-hidden">
+          {["first", "second"].map((choice) => <button key={choice} type="button" style={{ height: 40 }} onClick={() => setGone(true)}>Filter {choice}</button>)}
         </div>
       )}
     </div>
@@ -3268,6 +3308,9 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/InPlaceTwoOwners": () => <InPlaceTwoOwners />,
   "feel-reach-fixture/InPlaceOwnerStays": () => <InPlaceTwoOwners then="stays" />,
   "feel-reach-fixture/InPlaceOwnerGoes": () => <InPlaceTwoOwners then="goes" />,
+  "feel-reach-fixture/InPlaceOwnerAlike": () => <InPlaceTwoOwners then="stays" alike />,
+  "feel-reach-fixture/InPlaceOwnerLate": () => <InPlaceTwoOwners then="goes" late />,
+  "feel-reach-fixture/InPlaceOwnerHidden": InPlaceOwnerHidden,
   "feel-reach-fixture/InPlaceSwapped": () => <InPlaceSwapped />,
   "feel-reach-fixture/InPlaceRelabelled": () => <InPlaceSwapped relabel />,
   "feel-reach-fixture/InPlaceForGood": () => <InPlaceSwapped forGood />,

@@ -129,21 +129,30 @@ type Control = HTMLElement | SVGElement;
 
 /**
  * The control a name stands for. A name with a `~2` was given while another control held its place; once no control has
- * that name, the control in that place answers to it. A popup's name holds its owner's, whose own `~2` is left off the same
- * way, but only on a render that never gave that name, and whose control under the plain name was not there from the start:
- * else, with that owner gone or not drawn yet, a popup of the control that held the place would answer for it.
+ * that name, the control in that place answers to it.
  */
 function find(target: string): Control | undefined {
   const all = controls();
   const exact = all.find((control) => describe(control) === target);
-  if (exact) return exact;
-  const copies = /~\d+(?=⇢|$)/g;
-  const base = target.replace(copies, (copy, at: number) => {
-    const owner = target.slice(0, at + copy.length);
-    if (owner === target) return "";
-    return holdersOf.has(owner) || atFirst.get(owner.replace(copies, ""))?.element.deref()?.isConnected ? copy : "";
-  });
-  return base === target ? undefined : all.find((control) => place(control) === base);
+  return exact ?? (copied.test(target) ? all.find((control) => answersTo(control, target)) : undefined);
+}
+
+/** Whether a name, or an owner's name in it, was given while another control held its place. */
+const copied = /~\d+(?=⇢|$)/;
+/** What the owner of a panel said whenever a control in that panel was named, by the owner's name, where that name is a copy. */
+const ownersSaid = new Map<string, Set<string>>();
+/**
+ * Whether a control stands in the place a name was given for, its `~2` left off. One in a panel answers only when the
+ * panel's owner is the same one: it has that name now, or a render that has not given that name yet put a control that
+ * says the same in its place. So with that owner gone, or not drawn yet, no other trigger's panel answers for it.
+ */
+function answersTo(control: Element, target: string): boolean {
+  const cut = target.lastIndexOf("⇢");
+  const { owner, path } = placeIn(control);
+  if (path !== target.slice(cut + 1).replace(copied, "")) return false;
+  if (!owner || cut < 0) return !owner && cut < 0;
+  const name = target.slice(0, cut);
+  return ownerName(owner) === name || (!holdersOf.has(name) && ownersSaid.get(name)?.has(triggerLook(owner)) === true && answersTo(owner, name));
 }
 
 // How many owners deep a name is being built, so panels that own each other end in a place.
@@ -240,6 +249,20 @@ function ownerName(owner: Element): string {
  * panel's place (`<owner>⇢panel>…`).
  */
 function place(element: Element): string {
+  const { owner, path } = placeIn(element);
+  if (!owner) return path;
+  ownerDepth++;
+  try {
+    const name = ownerName(owner);
+    if (copied.test(name)) ownersSaid.set(name, (ownersSaid.get(name) ?? new Set()).add(triggerLook(owner)));
+    return `${name}⇢${path}`;
+  } finally {
+    ownerDepth--;
+  }
+}
+
+/** The nearest panel's owner, and the path to a control from that panel, or from the story's root without one. */
+function placeIn(element: Element): { owner?: Element; path: string } {
   // A part its component holds once (a field's clear button) is named by the component and the part, wherever in the
   // component it sits, so chips that come and go before it do not rename it.
   const control = element.getAttribute("data-ouro-control");
@@ -249,19 +272,15 @@ function place(element: Element): string {
     // A copy in a panel playing its exit beside the new one does not count.
     const same = [...root.querySelectorAll(`[data-ouro-control="${CSS.escape(control)}"][data-ouro-part="${CSS.escape(part)}"]`)]
       .filter((other) => other === element || !other.closest("[data-ending-style]"));
-    if (same.length === 1) return `${place(root)}>…>${element.tagName.toLowerCase()}[${control}:${part}]`;
+    if (same.length === 1) {
+      const { owner, path } = placeIn(root);
+      return { ...(owner ? { owner } : {}), path: `${path}>…>${element.tagName.toLowerCase()}[${control}:${part}]` };
+    }
   }
   const parts: string[] = [];
   for (let node: Element | null = element; node && node !== host && node !== document.body; node = node.parentElement) {
     const owner = ownerDepth < 8 ? ownerOf(node) : undefined;
-    if (owner) {
-      ownerDepth++;
-      try {
-        return `${ownerName(owner)}⇢${[node.tagName.toLowerCase(), ...parts].join(">")}`;
-      } finally {
-        ownerDepth--;
-      }
-    }
+    if (owner) return { owner, path: [node.tagName.toLowerCase(), ...parts].join(">") };
     const ouro = node.getAttribute("data-ouro-control");
     const part = node.getAttribute("data-ouro-part");
     const row = rowIdentity(node);
@@ -279,7 +298,7 @@ function place(element: Element): string {
     const index = kind ? siblings.filter((sibling) => sibling === host || sibling.querySelector("[data-ouro-control]")?.getAttribute("data-ouro-control") === kind.slice(1, -1) || (kind === "{}" && !sibling.querySelector("[data-ouro-control]"))).indexOf(node) : siblings.indexOf(node);
     parts.unshift(`${node.tagName.toLowerCase()}${kind}${ouro ? `[${ouro}${part ? `:${part}` : ""}]` : ""}:${index}`);
   }
-  return parts.join(">");
+  return { path: parts.join(">") };
 }
 
 function controls(): Control[] {
@@ -738,11 +757,15 @@ async function mount(name: string): Promise<string | undefined> {
   return playError;
 }
 
+/** The story rendered last: what its panels' owners said holds for its own fresh renders only. */
+let rendered: string | undefined;
 async function render(name: string): Promise<string | undefined> {
   const story = stories.get(name);
   if (!story) throw new Error(`No story ${name}.`);
   holding = false;
   forgetNames();
+  if (name !== rendered) ownersSaid.clear();
+  rendered = name;
   root?.unmount();
   // The old tree's cleanups run before the new one mounts, so a store it held (a timer's) lets go and reads afresh.
   await frame();
