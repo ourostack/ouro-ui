@@ -200,7 +200,7 @@ for (const [story, when] of [["InPlaceForGood", "it went to"], ["InPlaceForGoodB
   test(`the motion sweep says so when a fresh page ${when} shows other words in place of the control it found (#7577)`, { timeout: 300_000 }, async () => {
     const { run, attempt } = await sweep([story], ["--modes", "normal"]);
     const row = attempt(story, "exercise", "normal");
-    assert.ok(row.incomplete.some((entry) => /\[fixture-in-place:extra\]: what a fresh page shows under its name says something other\b/.test(entry)), run.output);
+    assert.ok(row.incomplete.some((entry) => /\[fixture-in-place:extra\](?::\d+)?: what a fresh page shows under its name says something other\b/.test(entry)), run.output);
   });
 }
 
@@ -215,13 +215,13 @@ test("the motion sweep's pointer goes to a fresh page for a replaced control tha
 test("the motion sweep does not excuse a popup control's keys by what took its place taking no focus (#7577)", { timeout: 300_000 }, async () => {
   const { run, attempt } = await sweep(["InPlaceUnreachedPanel"], ["--modes", "normal"]);
   const row = attempt("InPlaceUnreachedPanel", "exercise", "normal");
-  assert.ok(row.incomplete.some((entry) => /\[fixture-in-place:extra\]: took focus when it was found, /.test(entry)), run.output);
+  assert.ok(row.incomplete.some((entry) => /\[fixture-in-place:extra\](?::\d+)?: took focus when it was found, /.test(entry)), run.output);
 });
 
 test("the motion sweep names the keys it could not try once a control it found stopped taking focus (#7577)", { timeout: 300_000 }, async () => {
   const { run, attempt } = await sweep(["InPlaceUnreached"], ["--modes", "normal"]);
   const row = attempt("InPlaceUnreached", "exercise", "normal");
-  assert.ok(row.incomplete.some((entry) => /\[fixture-in-place:extra\]: took focus when it was found, .* so Space and the keys after it were not tried$/.test(entry)), run.output);
+  assert.ok(row.incomplete.some((entry) => /\[fixture-in-place:extra\](?::\d+)?: took focus when it was found, .* so Space and the keys after it were not tried$/.test(entry)), run.output);
   const counts = extra(row);
   assert.ok(counts?.Tab && counts.Enter && !counts.Space, JSON.stringify(row.controls));
 });
