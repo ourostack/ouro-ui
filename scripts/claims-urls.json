@@ -215,6 +215,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.17.27": {
+    "status": 200,
+    "checked": "2026-12-29"
+  },
   "https://github.com/WebKit/WebKit/blob/33376d8886bfa102fc0164d9081cace28aea10d9/Source/WebCore/loader/FrameLoader.cpp": {
     "status": 200,
     "checked": "2026-12-14"
@@ -919,10 +923,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.17.25": {
-    "status": 200,
-    "checked": "2026-12-29"
-  },
   "https://github.com/ourostack/ouro-ui/actions/runs/49027948038/job/150807913241": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1091,6 +1091,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-core/blob/9cc688afe19f1bcfb140fb6346d498b553d13b96/parity.json": {
+    "status": 200,
+    "checked": "2026-12-29"
+  },
   "https://github.com/ourostack/ouro-ui/pull/354": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1130,10 +1134,6 @@
   "https://github.com/ourostack/ouro-ui/releases/tag/v0.3.1": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-core/blob/4166c369babdd42ab1c02bfd53ac6e2022c941cd/parity.json": {
-    "status": 200,
-    "checked": "2026-12-29"
   },
   "https://github.com/ourostack/ouro-ui/releases/tag/v0.7.0": {
     "status": 200,
