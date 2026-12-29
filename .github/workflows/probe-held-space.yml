@@ -1,0 +1,148 @@
+# Probe only, never merged: #7549's held key and ModelPicker's motion counts. Ends green; verdicts are annotations.
+name: Probe held Space
+on:
+  push:
+    branches: ["probe/held-space-r32704"]
+permissions:
+  contents: read
+  packages: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  keys:
+    name: keys ${{ matrix.code }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        code: [fixed, no-repeat-guard, main]
+    container: &box
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - &pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - &node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - &install
+        run: pnpm i --frozen-lockfile
+      - continue-on-error: true
+        env:
+          CODE: ${{ matrix.code }}
+        run: |
+          set +e
+          mkdir -p .tmp/probe
+          F=registry/ouro/components/ouro/model-picker/model-picker.tsx
+          if [ "$CODE" = no-repeat-guard ]; then sed -i 's/ && !event.repeat) spaceDown/) spaceDown/' "$F"; git diff --stat; fi
+          if [ "$CODE" = main ]; then git checkout -q origin/main -- "$F"; fi
+          for engine in chromium webkit; do
+            pnpm exec vitest run --project "ouro-$engine" registry/ouro/components/ouro/model-picker/model-picker.test.tsx > ".tmp/probe/unit-$engine.log" 2>&1
+            code=$?
+            node .github/probe-note.mjs "unit $CODE $engine exit $code" ".tmp/probe/unit-$engine.log"
+          done
+          for engine in chromium webkit; do
+            pnpm exec playwright test --project "$engine" --retries 0 --repeat-each 3 -g "held (Space|until)|Space (held|released)|HELD ENTER" registry/ouro/e2e/ouro/model-picker.spec.ts registry/ouro/e2e/ouro/select.spec.ts registry/ouro/e2e/ouro/menu.spec.ts registry/ouro/e2e/ouro/zz-enter.spec.ts > ".tmp/probe/e2e-$engine.log" 2>&1
+            code=$?
+            node .github/probe-note.mjs "e2e $CODE $engine exit $code" ".tmp/probe/e2e-$engine.log"
+          done
+          exit 0
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "keys-${{ matrix.code }}", path: .tmp/probe, include-hidden-files: true }
+  sweep:
+    name: sweep ${{ matrix.engine }} ${{ matrix.n }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        n: [1, 2, 3]
+    container: *box
+    steps:
+      - *checkout
+      - *pnpm
+      - *node
+      - *install
+      - continue-on-error: true
+        env:
+          ENGINE: ${{ matrix.engine }}
+          N: ${{ matrix.n }}
+        run: |
+          set +e
+          mkdir -p .tmp/probe
+          args=()
+          for s in Playground InComposer InAutopilot SearchAtOnce Fitting MoreModels ContextWindows Disabled Loading; do args+=(--story "model-picker/$s"); done
+          node feel/motion.mts --engine "$ENGINE" --workers 2 --story-timeout 120 "${args[@]}" --out .tmp/probe/sweep > .tmp/probe/sweep.log 2>&1
+          code=$?
+          node scripts/motion-actions.mjs check .tmp/probe/sweep/motion-report.json > .tmp/probe/drops.log 2>&1
+          node .github/probe-note.mjs "sweep $ENGINE $N exit $code" .tmp/probe/sweep.log
+          node .github/probe-note.mjs "drops against the committed record $ENGINE $N" .tmp/probe/drops.log
+          exit 0
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "sweep-${{ matrix.engine }}-${{ matrix.n }}", path: .tmp/probe, include-hidden-files: true }
+  record:
+    needs: sweep
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    continue-on-error: true
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *pnpm
+      - *node
+      - run: pnpm i --frozen-lockfile --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: "sweep-*", path: /tmp/sweeps }
+      - continue-on-error: true
+        run: |
+          set +e
+          node .github/probe-record.mjs /tmp/sweeps > /tmp/record.log 2>&1
+          node .github/probe-note.mjs "record exit $?" /tmp/record.log
+          git config user.name probe
+          git config user.email probe@users.noreply.github.com
+          git add feel/motion-actions.json
+          git commit -qm "Probe result: ModelPicker's motion counts"
+          git push origin HEAD:refs/heads/probe/held-space-r32704-record 2>&1 | tail -3
+          exit 0
+  mutation:
+    name: mutation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    continue-on-error: true
+    container: *box
+    steps:
+      - *checkout
+      - *pnpm
+      - *node
+      - *install
+      - continue-on-error: true
+        run: |
+          set +e
+          mkdir -p .tmp/probe
+          pnpm mutation origin/main > .tmp/probe/mutation.log 2>&1
+          node .github/probe-note.mjs "mutation exit $?" .tmp/probe/mutation.log
+          exit 0
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: mutation, path: .tmp/probe, include-hidden-files: true }
