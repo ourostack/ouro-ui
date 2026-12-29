@@ -237,6 +237,9 @@ it.each(["elsewhere on the page", "nowhere"])("opens the link field at the box w
   const { editor, host } = await render(<Composer label="Reply" format="rich" editorRef={handle} defaultValue="A little light" onSend={() => {}} />);
   const outside = document.createElement("p");
   outside.textContent = "Outside";
+  // Beside the box, on the same line of the page, so it would show if the field marked it.
+  const beside = editor.getBoundingClientRect();
+  outside.style.cssText = `position: fixed; margin: 0; left: ${beside.right + 8}px; top: ${beside.top}px`;
   host.append(outside);
   await act(async () => editor.focus());
   (editor as Control).setSelectionRange(2, 8);
@@ -251,6 +254,7 @@ it.each(["elsewhere on the page", "nowhere"])("opens the link field at the box w
   const box = editor.getBoundingClientRect();
   expect(anchor.top).toBeGreaterThanOrEqual(box.top - 1);
   expect(anchor.bottom).toBeLessThanOrEqual(box.bottom + 1);
+  expect(anchor.left).toBeLessThanOrEqual(box.right);
 });
 
 it.each([
@@ -359,7 +363,9 @@ it("shows the caret's line again when the box gets shorter", async () => {
   await act(async () => editor.setSelectionRange(lineEnd(editor, 7), lineEnd(editor, 7)));
   // The caret's line at the bottom of what shows, so a shorter box hides it.
   editor.scrollTop -= caretInside(editor).bottom;
-  await expect.poll(() => Math.abs(caretInside(editor).bottom)).toBeLessThanOrEqual(1);
+  // The frames the caret's own move asked for, so only the shorter box can ask for the next.
+  await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  expect(Math.abs(caretInside(editor).bottom)).toBeLessThanOrEqual(1);
   editor.style.maxHeight = `${editor.clientHeight / 2}px`;
   expect(caretInside(editor).bottom).toBeLessThan(-1);
   await expect.poll(() => Math.abs(caretInside(editor).bottom)).toBeLessThanOrEqual(1);
@@ -398,6 +404,19 @@ it("keeps the link field at the box while its words are scrolled out of it", asy
   const box = editor.getBoundingClientRect();
   for (const side of ["left", "top", "width", "height"] as const) expect(Math.abs(linkAnchor(host)[side] - box[side])).toBeLessThanOrEqual(1);
   editor.scrollTop = 0;
+  await expect.poll(() => linkWords(host).length).toBe(1);
+  expect(anchorGap(host, editor, "Lantern a").gap).toBeLessThanOrEqual(1);
+});
+
+it("keeps the link field at its words when the page's body ends above them", async () => {
+  const { editor, host, handle } = await renderFolded();
+  const page = document.createElement("style");
+  page.textContent = "body { height: 0 !important; overflow-y: scroll !important; }";
+  host.append(page);
+  await act(async () => editor.setSelectionRange(0, 7));
+  editor.scrollTop = 0;
+  expect(document.body.getBoundingClientRect().bottom).toBeLessThanOrEqual(editor.getBoundingClientRect().top);
+  await act(async () => handle.current!.format("link"));
   await expect.poll(() => linkWords(host).length).toBe(1);
   expect(anchorGap(host, editor, "Lantern a").gap).toBeLessThanOrEqual(1);
 });
@@ -459,11 +478,13 @@ const pressUndo = () => userEvent.keyboard(/Mac|iPhone|iPad|iPod/.test(navigator
 
 const bulleted = "- one\n- two\n- three";
 const nested = "- one\n    - inner\n- three";
+const numbered = "1. one\n2. two\n3. three";
 const quoted = "> one\n> two\n> three";
 it.each<[string, string, "bullets" | "numbers", Place, Place, string[]]>([
   ["takes only the caret's item out of a list", bulleted, "bullets", ["two", 1], ["two", 1], ["- one", "two", "- three"]],
   ["numbers only the caret's item", bulleted, "numbers", ["two", 1], ["two", 1], ["- one", "1. two", "- three"]],
-  ["keeps the numbers after an item taken out", "1. one\n2. two\n3. three", "numbers", ["two", 1], ["two", 1], ["1. one", "two", "3. three"]],
+  ["keeps the numbers after an item taken out", numbered, "numbers", ["two", 1], ["two", 1], ["1. one", "two", "3. three"]],
+  ["bullets only the caret's item in numbers", numbered, "bullets", ["two", 1], ["two", 1], ["1. one", "- two", "3. three"]],
   ["keeps a list's first number", "5. one\n6. two\n7. three", "numbers", ["one", 1], ["one", 1], ["one", "6. two", "7. three"]],
   ["keeps an item's nested item when it is taken out", nested, "bullets", ["one", 1], ["one", 1], ["one", "- inner", "- three"]],
   ["changes only a nested item", nested, "numbers", ["inner", 1], ["inner", 1], ["- one", "  1. inner", "- three"]],
@@ -473,6 +494,7 @@ it.each<[string, string, "bullets" | "numbers", Place, Place, string[]]>([
   ["counts on from nested numbers that move out", "1. one\n    1. inner\n2. three", "numbers", ["one", 1], ["one", 1], ["one", "1. inner", "2. three"]],
   ["keeps nested numbers that move out apart from the bullets after", "- one\n    1. inner\n- three", "bullets", ["one", 1], ["one", 1], ["one", "1. inner", "- three"]],
   ["numbers an item and leaves its nested bullet and the next one", nested, "numbers", ["one", 1], ["one", 1], ["1. one", "  - inner", "- three"]],
+  ["keeps two nested items it doesn't touch in one list", "- one\n    - inner\n    - more\n- three", "numbers", ["three", 1], ["three", 1], ["- one", "  - inner", "  - more", "1. three"]],
   ["bullets only a quote's first line", quoted, "bullets", ["one", 1], ["one", 1], ["- one", "twothree"]],
   ["bullets only a quote's middle line", quoted, "bullets", ["two", 1], ["two", 1], ["one", "- two", "three"]],
   ["numbers only a quote's last line", quoted, "numbers", ["three", 1], ["three", 1], ["onetwo", "1. three"]],
@@ -487,15 +509,18 @@ it.each<[string, string, "bullets" | "numbers", Place, Place, string[]]>([
   ["counts on after a line of only a zero-width space", "1. one\n\n\u200b\n\nthree", "numbers", ["three", 1], ["three", 1], ["1. one", "", "", "", "2. three"]],
   ["starts again after a code block", "1. one\n\n```\n```\n\nthree", "numbers", ["three", 1], ["three", 1], ["1. one", "", "", "", "1. three"]],
   ["starts again after other text", "1. one\n\ntext\n\nthree", "numbers", ["three", 1], ["three", 1], ["1. one", "", "text", "", "1. three"]],
+  ["starts again after bullets below numbers", "1. one\n\n- two\n\nthree", "numbers", ["three", 1], ["three", 1], ["1. one", "", "- two", "", "1. three"]],
   ["starts at one after bullets and a blank line", "- one\n- two\n\nthree", "numbers", ["three", 1], ["three", 1], ["- one", "- two", "", "1. three"]],
   ["leaves another quote whole", "> one\n> two\n\nthree", "bullets", ["three", 1], ["three", 1], ["onetwo", "", "- three"]],
   ["leaves a selected code block as it is", "```\ncode\n```\n\ntwo", "bullets", ["code", 1], ["two", 2], ["code", "", "- two"]],
+  ["leaves every line of a selected code block as it is", "```\ncode\nmore\n```\n\ntwo", "bullets", ["code", 1], ["two", 2], ["codemore", "", "- two"]],
   ["bullets a paragraph and an item together", "one\n- two", "bullets", ["one", 1], ["two", 2], ["- one", "- two"]],
   ["bullets a paragraph and an item selected backwards", "one\n- two", "bullets", ["two", 2], ["one", 1], ["- one", "- two"]],
   ["numbers a paragraph and an item together", "one\n- two", "numbers", ["one", 1], ["two", 2], ["1. one", "2. two"]],
   ["bullets only the selected paragraphs", "one\ntwo\nthree", "bullets", ["one", 1], ["two", 2], ["- one", "- two", "three"]],
   ["leaves a blank line between them without a bullet", "one\n\ntwo", "bullets", ["one", 1], ["two", 2], ["- one", "", "- two"]],
   ["leaves the line a selection only reaches the start of", "one\ntwo", "bullets", ["one", 1], ["two", 0], ["- one", "two"]],
+  ["leaves the third line a selection only reaches the start of", "one\ntwo\nthree", "bullets", ["one", 1], ["three", 0], ["- one", "- two", "three"]],
   ["leaves the line a backwards selection starts before", "one\ntwo", "bullets", ["two", 0], ["one", 1], ["- one", "two"]],
   ["bullets the line a selection starts at the start of", "one\ntwo", "bullets", ["one", 0], ["two", 2], ["- one", "- two"]],
   ["bullets the line the caret is at the start of", "one\ntwo", "bullets", ["two", 0], ["two", 0], ["one", "- two"]],
@@ -510,12 +535,48 @@ it.each<[string, string, "bullets" | "numbers", Place, Place, string[]]>([
   await act(async () => handle.current!.format(format));
   await expect.poll(() => outline(editor)).toEqual(expected);
   expect(selected()).toEqual(marked);
+  // Items side by side share one list, and only a numbered list says where it starts.
+  expect(editor.querySelector("ul + ul, ol + ol, li:has(> ul) + li:has(> ul), li:has(> ol) + li:has(> ol), ul[start]")).toBeNull();
   const message = createRoot(host.appendChild(document.createElement("div")));
   roots.push(message);
   await act(async () => message.render(<Markdown>{value}</Markdown>));
   expect(items(host.lastElementChild!)).toEqual(expected.filter((line) => /^ *(?:-|\d+\.) /.test(line)));
   await pressUndo();
   await expect.poll(() => outline(editor)).toEqual(before);
+});
+
+it("rich list formatting changes an item the selection ends inside, at the start of its second line", async () => {
+  const handle = createRef<ComposerEditor>();
+  const { editor } = await render(<Composer label="Reply" format="rich" editorRef={handle} defaultValue={"- one\n- two\n  more"} onSend={() => {}} />);
+  await act(async () => editor.focus());
+  await select(editor, ["one", 1], ["more", 0]);
+  await act(async () => handle.current!.format("numbers"));
+  await expect.poll(() => outline(editor)).toEqual(["1. one", "2. twomore"]);
+});
+
+it("rich list formatting puts a quote's empty first line in a list, with the caret in it", async () => {
+  const handle = createRef<ComposerEditor>();
+  const { editor } = await render(<Composer label="Reply" format="rich" editorRef={handle} defaultValue={"> one\n> two"} onSend={() => {}} />);
+  await act(async () => editor.focus());
+  await select(editor, ["one", 0], ["one", 3]);
+  await userEvent.keyboard("{Backspace}");
+  await expect.poll(() => outline(editor)).toEqual(["two"]);
+  await act(async () => handle.current!.format("bullets"));
+  await userEvent.keyboard("new");
+  await expect.poll(() => outline(editor)).toEqual(["- new", "two"]);
+});
+
+it("rich list formatting takes words the app inserts straight after it on an empty line", async () => {
+  const handle = createRef<ComposerEditor>();
+  const { editor } = await render(<Composer label="Reply" format="rich" editorRef={handle} defaultValue="one" onSend={() => {}} />);
+  await act(async () => editor.focus());
+  await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
+  await expect.poll(() => outline(editor)).toEqual(["one", ""]);
+  await act(async () => {
+    handle.current!.format("bullets");
+    handle.current!.insert("two");
+  });
+  await expect.poll(() => outline(editor)).toEqual(["one", "- two"]);
 });
 
 it("rich list formatting puts a quote's empty last line in a list, with the caret in it", async () => {

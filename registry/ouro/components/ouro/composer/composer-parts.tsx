@@ -543,7 +543,7 @@ function $toggleList(list: ListType) {
   const touching = selection.getNodes();
   const inCode = touching.filter((node) => $findMatchingParent(node, $isCodeNode));
   if (inCode.length && touching.every((node) => $isElementNode(node) || inCode.includes(node))) return;
-  const split = ($getRoot().getChildren() as ElementNode[]).filter((block) => !$isListNode(block) && !$isCodeNode(block)).map((block) => $splitLines(block, selection));
+  const split = ($getRoot().getChildren() as ElementNode[]).filter((block) => !$isCodeNode(block)).map((block) => $splitLines(block, selection));
   const nodes = selection.getNodes();
   const blocks = $getRoot().getChildren() as ElementNode[];
   const lines = blocks.flatMap((block) => $draftLines(block));
@@ -574,23 +574,21 @@ function $toggleList(list: ListType) {
       continue;
     }
     let closed: ListNode | undefined;
-    for (let last = open.at(-1); last && (last.depth > depth || (last.depth === depth && last.node.getListType() !== type)); last = open.at(-1)) closed = open.pop()!.node;
+    for (let last = open.at(-1); last && last.depth >= depth; last = open.at(-1)) closed = open.pop()!.node;
     const outer = open.at(-1);
-    if (outer?.depth !== depth) {
-      // The next item at this level goes on the list that moved out to it.
-      const same = closed?.getListType() === type;
-      const start = (type === "number" && !outer ? next : undefined) ?? (type === line.list ? line.number : 1);
-      const node = same ? closed! : $createListNode(type, start);
-      if (!same) {
-        if (outer) outer.node.append($createListItemNode().append(node));
-        else {
-          $getRoot().append(node);
-          next = start;
-        }
+    // An item goes on the last list at its level, one that moved out to it included, while that list is of its type.
+    const same = closed?.getListType() === type;
+    const start = (type === "number" && !outer ? next : undefined) ?? (type === line.list ? line.number : 1);
+    const node = same ? closed! : $createListNode(type, start);
+    if (!same) {
+      if (outer) outer.node.append($createListItemNode().append(node));
+      else {
+        $getRoot().append(node);
+        next = start;
       }
-      open.push({ node, depth });
     }
-    open.at(-1)!.node.append(line.list ? line.block : $recast(line.block, $createListItemNode(), selection));
+    open.push({ node, depth });
+    node.append(line.list ? line.block : $recast(line.block, $createListItemNode(), selection));
     if (open.length === 1) next = type === "number" ? next! + 1 : undefined;
   }
   blocks.filter($isListNode).forEach((emptied) => emptied.remove());
@@ -1960,8 +1958,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
           const only = blocks[0];
           const nodes = blocks.length === 1 && $isParagraphNode(only) ? only.getChildren() : blocks;
           $setSelection(selection);
-          if (nodes.length) selection.insertNodes(nodes);
-          else selection.removeText();
+          selection.insertNodes(nodes);
         });
         return;
       }

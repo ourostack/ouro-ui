@@ -216,6 +216,11 @@ describe("Composer shipping plain links", () => {
     ["words that end with an address", "‹at https://example.test›", "[at https://example.test](‹https://›)"],
     ["words before a link", "‹A›[b](https://b.test)", "[A](‹https://›)[b](https://b.test)"],
     ["words after a link", "[b](https://b.test)‹A›", "[b](https://b.test)[A](‹https://›)"],
+    ["words with a space before them", "A‹ little› light", "A [little](‹https://›) light"],
+    ["bold words", "‹**A**› light", "[**A**](‹https://›) light"],
+    ["words after an address", "See https://a.test/ and ‹this›", "See https://a.test/ and [this](‹https://›)"],
+    ["the caret before an address, under it so the address still works", "‹›https://a.test", "https://a.test\n\n[‹›](https://)"],
+    ["a table's first rows, under the table and before its empty lines", "‹| a |\n| - |›\n| b |\n\n", "| a |\n| - |\n| b |\n\n[‹›](https://)\n\n\n"],
     ["words after an escaped bracket", "\\[‹b›](c)", "\\[[b](‹https://›)](c)"],
   ])("links %s", (_, before, after) => {
     const start = before.indexOf("‹");
@@ -251,6 +256,7 @@ describe("Composer shipping plain links", () => {
     ["a link with a title in single quotes", "‹[b]( https://b.test 'Home' )›", "[b]( ‹https://b.test› 'Home' )", "‹b›"],
     ["a link whose address has brackets", "[‹b›](https://a.test/a_(b))", "[b](‹https://a.test/a_(b)›)", "‹b›"],
     ["a link whose words are its address", "‹[https://a.test](https://a.test)›", "[https://a.test](‹https://a.test›)", "‹https://a.test›"],
+    ["a link whose words end with its address", "[ho‹›me](me)", "[home](‹me›)", "‹home›"],
     ["a link after an @ that is no mention", "@[‹b›](https://b.test)", "@[b](‹https://b.test›)", "@‹b›"],
     ["a link after an escaped exclamation mark", "\\![‹b›](https://b.test)", "\\![b](‹https://b.test›)", "\\!‹b›"],
   ])("changes %s once, then moves on with a second press", (_, before, once, twice) => {
@@ -332,6 +338,10 @@ describe("Composer shipping plain links", () => {
     expect(linked("one\n\n[](https://)\n\ntwo", 8, 16)).toBe("one\n\n‹›\n\ntwo");
   });
 
+  it("keeps a link's words, and the empty line over them, once it is gone", () => {
+    expect(linked("```\ntwo\n```\n\n[b](https://b.test)", 17, 31)).toBe("```\ntwo\n```\n\n‹b›");
+  });
+
   it("keeps the escapes a link's words need once it is gone", () => {
     expect(linked("[\\\\*a*](https://a.test)", 8, 22)).toBe("‹\\\\*a*›");
     expect(linked("[\\[a\\]](https://a.test)(b)", 8, 22)).toBe("‹\\[a\\]›(b)");
@@ -392,9 +402,25 @@ describe("Composer shipping plain links", () => {
     expect(editor.value).toBe(`${draft} more`);
   });
 
+  it("leaves the page where it is when it only selects a link's address", async () => {
+    const handle = createRef<ComposerEditor>();
+    const view = await render(<><Composer label="Reply" editorRef={handle} defaultValue="[a](https://a.test) b" onSend={() => {}} /><div style={{ height: "4000px" }} /><button type="button">Elsewhere</button></>);
+    const editor = view.editor as HTMLTextAreaElement;
+    editor.setSelectionRange(2, 2);
+    view.host.querySelector<HTMLButtonElement>(":scope > button")!.focus();
+    const scrolled = window.scrollY;
+    expect(editor.getBoundingClientRect().bottom).toBeLessThan(0);
+    await act(async () => handle.current!.format("link"));
+    expect(document.activeElement).toBe(editor);
+    expect(window.scrollY).toBe(scrolled);
+  });
+
   it.each([
     ["the caret in a call", "```js\nhandlers[0]‹›(event);\n```\nCheck this?", "```js\nhandlers[0](event);\n```\n\n[‹›](https://)\n\nCheck this?"],
     ["a selected Markdown link", "~~~\n‹[docs](https://d.test)›\n~~~", "~~~\n[docs](https://d.test)\n~~~\n\n[‹›](https://)"],
+    ["a selected link in a block with words under it", "~~~\n‹[docs](https://d.test)›\n~~~\nthree", "~~~\n[docs](https://d.test)\n~~~\n\n[‹›](https://)\n\nthree"],
+    ["the caret in a quote's code", "> ```\n> a[0]‹›(b)\n> ```\nthree", "> ```\n> a[0](b)\n> ```\n\n[‹›](https://)\n\nthree"],
+    ["a link under it whose words are a private-use character", "```\na[‹›0](b)\n```\n[\uE000](https://d.test)", "```\na[0](b)\n```\n\n[‹›](https://)\n\n[\uE000](https://d.test)"],
     ["a whole block with a link in it", "‹~~~\n[docs](https://d.test)\n~~~›", "~~~\n[docs](https://d.test)\n~~~\n\n[‹›](https://)"],
     ["the caret in inline code", "``a ` [b‹›](https://b.test)`` c", "``a ` [b](https://b.test)`` c[‹›](https://)"],
     ["a mention in code", "```\n@[No‹›or](noor)\n```", "```\n@[Noor](noor)\n```\n\n[‹›](https://)"],
