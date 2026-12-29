@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-29T19:46:32.173Z",
+  "generatedAt": "2026-12-29T20:01:25.383Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -296,27 +296,24 @@
     },
     {
       "repo": "ourostack/ouro-current-fixture-windows",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "src/FixtureApp/FixtureApp.csproj",
           "follows": "windows",
-          "current": "0.21.1",
+          "current": "0.21.2",
           "latest": "v0.21.2",
-          "behind": true
+          "behind": false
         },
         {
           "file": "src/FixtureApp/FixtureApp.csproj",
           "follows": "windows",
-          "current": "0.21.1",
+          "current": "0.21.2",
           "latest": "v0.21.2",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 19,
-        "url": "https://github.com/ourostack/ouro-current-fixture-windows/pull/19"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-md",
