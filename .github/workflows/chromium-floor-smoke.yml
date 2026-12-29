@@ -98,10 +98,10 @@ jobs:
       - if: steps.install.outcome == 'failure'
         run: pnpm i --frozen-lockfile
       # The image has no unzip program, so the helper unzips in Node; it keeps no file modes, hence the chmod.
-      - name: Install Chrome for Testing 150
+      - name: Install the floor's Chrome for Testing
         if: steps.impact.outputs.run == 'true'
         run: |
-          curl -fsSL --retry 3 https://storage.googleapis.com/chrome-for-testing-public/150.0.7871.46/linux64/chrome-linux64.zip -o /tmp/chromium-floor.zip
+          curl -fsSL --retry 3 --retry-all-errors --connect-timeout 20 --max-time 90 https://storage.googleapis.com/chrome-for-testing-public/150.0.7871.46/linux64/chrome-linux64.zip -o /tmp/chromium-floor.zip
           echo 'ad115a7498a17f53f6ed0914458326c6516addc756224db14c32184a9b1ab078  /tmp/chromium-floor.zip' | sha256sum -c -
           node --input-type=module -e 'import { readFileSync } from "node:fs"; import { unzipTo } from "./scripts/download-newest-artifacts.mjs"; unzipTo(readFileSync("/tmp/chromium-floor.zip"), "/tmp/chromium-floor");'
           chmod +x /tmp/chromium-floor/chrome-linux64/chrome /tmp/chromium-floor/chrome-linux64/chrome_crashpad_handler

@@ -19,6 +19,8 @@ import { scratchDir } from "./scratch.mjs";
 import { launchBrowser } from "./chromium-launch.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+/** The documented floor (docs/guides/browser-support.md): the exact Chrome for Testing version chromium-floor-smoke.yml downloads. */
+const floorVersion = "150.0.7871.46";
 const markerClass = "chromium-floor-smoke-marker";
 const markerColor = "rgb(1, 2, 3)";
 const contentTypes = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript" };
@@ -38,7 +40,7 @@ async function serveStatic(dir) {
   return { url: `http://127.0.0.1:${port}`, close: () => new Promise((resolve) => server.close(resolve)) };
 }
 
-test("the built ouro-base stylesheet, loaded in the pinned Chromium 150 floor, still applies a rule positioned after squircleCorners()'s output", async () => {
+test("the built ouro-base stylesheet, loaded in the pinned Chromium floor, still applies a rule positioned after squircleCorners()'s output", async () => {
   const dir = scratchDir("chromium-floor-smoke-");
   mkdirSync(join(dir, "src"), { recursive: true });
   writeFileSync(
@@ -77,14 +79,14 @@ test("the built ouro-base stylesheet, loaded in the pinned Chromium 150 floor, s
   );
 
   const { chromium } = await import("playwright");
-  assert.ok(process.env.CHROMIUM_FLOOR_EXECUTABLE, "Set CHROMIUM_FLOOR_EXECUTABLE to Chrome for Testing 150.0.7871.46");
+  assert.ok(process.env.CHROMIUM_FLOOR_EXECUTABLE, `Set CHROMIUM_FLOOR_EXECUTABLE to Chrome for Testing ${floorVersion}`);
   const browser = await launchBrowser(chromium, { executablePath: process.env.CHROMIUM_FLOOR_EXECUTABLE });
   const server = await serveStatic(outDir);
   try {
     assert.equal(
       browser.version(),
-      "150.0.7871.46",
-      `The floor smoke must launch Chrome for Testing 150.0.7871.46; it launched Chromium ${browser.version()} instead`,
+      floorVersion,
+      `The floor smoke must launch Chrome for Testing ${floorVersion}; it launched Chromium ${browser.version()} instead`,
     );
     const page = await browser.newPage();
     await page.goto(`${server.url}/index.html`);

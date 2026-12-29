@@ -11,7 +11,7 @@ test("CI's installed Chromium (from Playwright, pinned in package.json) is past 
   const browser = await launchBrowser(chromium);
   try {
     const [major] = browser.version().split(".").map(Number);
-    assert.ok(major >= 158, `Chromium ${browser.version()} is in or before the 149-157 shape()/var() regression range (ourostack/ouro-ui#3491); CI's live-browser tests cannot exercise it, so the static bareVarShapeDecls check is the only guard until this reads 158 or higher again.`);
+    assert.ok(major >= 158, `Chromium ${browser.version()} is in or before the 149-157 shape()/var() regression range (ourostack/ouro-ui#3491); until it reads 158 or higher again, a failure in the browser tests can be that regression rather than the change under test. The static bareVarShapeDecls check and the floor smoke test still guard against it.`);
   } finally {
     await browser.close();
   }
