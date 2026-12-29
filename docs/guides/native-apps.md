@@ -4,7 +4,28 @@ A team with a shipping React Native or Flutter app does not have to rewrite it t
 
 Ouro's native kits are optional for this. Ouro does not ship a React Native or Flutter kit, on purpose ([why](../platforms/README.md)); that choice is about what Ouro builds, and it does not ask your app to move.
 
+## Electron: not yet verified
+
+An Electron trial on Linux used Node 24.22.1, Electron 45.8.2, Vite 8.4.6, React 19.3.1, Tailwind CSS 4.3.5, shadcn 4.24.1 and Ouro UI v1.3.1423.[^electron-trial] It did not establish which parts work in Electron:
+
+| Part | Trial result |
+| --- | --- |
+| Web components and styles | `ouro-base` installed, but the Button install did not finish. Rendering and interaction were not verified. |
+| Composed cards | The `composed-surface` install did not finish; rendering and actions were not verified. |
+| Ouro AX | The `ouro-ax` install did not finish; no agent interface or X-ray was tried.[^electron-trial] |
+| Ouro check | The `ouro-check` install did not finish; no Electron screen was checked.[^electron-trial] |
+
+The trial started with the React TypeScript Vite app and Tailwind and alias setup in [Installing](installing.md#vite). `shadcn init --base base --preset nova --yes --no-monorepo` could not resolve `ui.shadcn.com`, so the trial supplied a `components.json` for an existing configured app. The published `ouro-base` add succeeded. The following add resolved the registry, but stopped while fetching shadcn's neutral colors from the same unavailable host, before writing the items:
+
+```sh
+npx shadcn@4.24.1 add ourostack/ouro-ui/button#v1.3.1423 ourostack/ouro-ui/composed-surface#v1.3.1423 ourostack/ouro-ui/ouro-ax#v1.3.1423 ourostack/ouro-ui/ouro-check#v1.3.1423 --yes
+```
+
+The Vite build succeeded with `base: "./"`, and its development server answered HTTP requests. An Electron window was configured with `contextIsolation: true` and `nodeIntegration: false`, to load the build with `loadFile` or the development server with `loadURL`. Both launches under `xvfb-run` stopped before opening a window: the Linux sandbox helper was not configured. Neither loading mode was verified. macOS, Windows, packaged builds and a working Electron screen remain untried.
+
 ## What works today
+
+The table and path below apply to React Native and Flutter, not the unverified Electron trial.
 
 | Part | Works beside your app | What it needs |
 | --- | --- | --- |
@@ -39,3 +60,4 @@ The X-ray makes no call that other people would see until a guard proves the tar
 [^node]: docs/guides/ax.md verify:fileLine(docs/guides/ax.md, /Node strips the types/)
 [^kinds]: docs/guides/ax-conformance.md verify:testExists(registry/ouro/ax/xray.test.mts::an MCP server: listed tools, annotations, a bad call refused naming the argument, an unknown tool, its inventory) verify:testExists(registry/ouro/ax/xray.test.mts::an HTTP API: JSON, one error shape, an index, errors that teach, refusals that change nothing, its inventory) verify:testExists(registry/ouro/ax/xray.test.mts::the kit's example tool conforms, and the X-ray acts on nothing)
 [^safety]: docs/guides/ax-conformance.md verify:fileLine(docs/guides/ax-conformance.md, /every address it can see/)
+[^electron-trial]: evidence:docs/guides/evidence/2026-12-29-electron-trial.txt verify:fileLine(docs/guides/evidence/2026-12-29-electron-trial.txt, /Versions: Node 24\.22\.1; Electron 45\.8\.2; Vite 8\.4\.6; React 19\.3\.1; Tailwind CSS 4\.3\.5; shadcn 4\.24\.1; Ouro UI v1\.3\.1423/) verify:fileLine(docs/guides/evidence/2026-12-29-electron-trial.txt, /an AX interface or X-ray, and Ouro check on an Electron screen were not tried/)

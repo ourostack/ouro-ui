@@ -1,0 +1,26 @@
+Electron trial, Linux, 2026-12-29
+
+Versions: Node 24.22.1; Electron 45.8.2; Vite 8.4.6; React 19.3.1; Tailwind CSS 4.3.5; shadcn 4.24.1; Ouro UI v1.3.1423.
+
+The trial used a React TypeScript Vite scaffold, Tailwind's Vite plugin, the @ alias, and base: "./". Its Electron window set contextIsolation: true and nodeIntegration: false; it selected loadFile for the built page or loadURL for the Vite development server.
+
+npx shadcn@4.24.1 init --base base --preset nova --yes --no-monorepo
+Request to https://ui.shadcn.com/init failed: getaddrinfo ENOTFOUND ui.shadcn.com.
+The trial supplied components.json manually for a configured app.
+
+npx shadcn@4.24.1 add ourostack/ouro-ui/ouro-base#v1.3.1423 --yes
+Checking registry: success. Updating src/index.css: success.
+
+npx shadcn@4.24.1 add ourostack/ouro-ui/button#v1.3.1423 ourostack/ouro-ui/composed-surface#v1.3.1423 ourostack/ouro-ui/ouro-ax#v1.3.1423 ourostack/ouro-ui/ouro-check#v1.3.1423 --yes
+Checking registry: success. Installing dependencies: success. Updating files: failed.
+Request to https://ui.shadcn.com/r/colors/neutral.json failed: getaddrinfo ENOTFOUND ui.shadcn.com.
+Separate ouro-ax and ouro-check adds failed at the same request.
+
+npm run build
+TypeScript and Vite build succeeded.
+npm run dev -- --host 127.0.0.1
+GET http://127.0.0.1:5173/ returned HTTP 200.
+xvfb-run -a ./node_modules/.bin/electron main.cjs
+xvfb-run -a ./node_modules/.bin/electron main.cjs --dev
+Both exited before opening a window: the Linux SUID sandbox helper was not configured correctly.
+Button rendering and interaction, composed rendering and actions, an AX interface or X-ray, and Ouro check on an Electron screen were not tried.
