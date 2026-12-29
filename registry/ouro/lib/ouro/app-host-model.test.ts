@@ -156,4 +156,114 @@ describe("app host model boundaries", () => {
       { type: "send", generation: 2, message: { ...start, now: 3 } },
     ]);
   });
+
+  it("does not enqueue a second background life message when loading a waiting host", () => {
+    let host = stepAppHostModel(newAppHostModel(protocol), {
+      type: "open", platform: "web", now: 1, lock: "busy", inBack: true, start,
+    }, protocol).host;
+    host = stepAppHostModel(host, {
+      type: "message", message: { v: 1, now: 2, type: "life", state: "background" },
+    }, protocol).host;
+
+    const acquired = stepAppHostModel(host, {
+      type: "lock-acquired", now: 3,
+      store: { revision: 1, unprovedStarts: 0, inbox: [] }, start,
+    }, protocol);
+    expect(acquired.effects).toEqual([{ type: "send", generation: 1, message: { ...start, now: 3 } }]);
+    expect(acquired.host.queue).toEqual([{ v: 1, now: 2, type: "life", state: "background" }]);
+
+    const life = stepAppHostModel(acquired.host, {
+      type: "reply", generation: 1, now: 4, reply: { v: 1 },
+    }, protocol);
+    expect(life.effects).toEqual([
+      { type: "send", generation: 1, message: { v: 1, now: 2, type: "life", state: "background" } },
+    ]);
+    expect(life.host.queue).toEqual([]);
+  });
+
+  it("tracks only unfinished store jobs as saves for a completed errand", () => {
+    let host = stepAppHostModel(newAppHostModel(protocol), {
+      type: "open", platform: "web", now: 1, lock: "acquired",
+      store: { revision: 1, unprovedStarts: 0, inbox: [{ id: "push-1", value: {} }] }, start,
+    }, protocol).host;
+
+    host = stepAppHostModel(host, {
+      type: "reply", generation: 1, now: 2,
+      reply: { v: 1, jobs: [{ id: "old-save", kind: "file-write", input: { path: "/old", bytes: "e30=" } }] },
+    }, protocol).host;
+    host = stepAppHostModel(host, {
+      type: "job-result", id: "old-save", generation: 1, now: 3, answer: { ok: true, value: null },
+    }, protocol).host;
+    host = stepAppHostModel(host, { type: "reply", generation: 1, now: 4, reply: { v: 1 } }, protocol).host;
+
+    const completed = stepAppHostModel(host, {
+      type: "reply", generation: 1, now: 5,
+      reply: {
+        v: 1,
+        jobs: [
+          { id: "save", kind: "file-write", input: { path: "/log", bytes: "e30=" } },
+          { id: "fetch", kind: "request", input: { url: "https://example.com/sync", method: "GET", headers: {}, retryable: false } },
+        ],
+        errandsDone: ["push-1"],
+      },
+    }, protocol);
+    expect(completed.host.leaving).toEqual([
+      { entry: "push-1", saves: ["save"], generation: 1, answered: false },
+    ]);
+
+    const fetched = stepAppHostModel(completed.host, {
+      type: "job-result", id: "fetch", generation: 1, now: 6,
+      answer: { ok: true, value: { status: 200, headers: {}, body: "" } },
+    }, protocol);
+    expect(fetched.effects).toEqual([
+      { type: "send", generation: 1, message: { v: 1, now: 6, type: "answer", id: "fetch", result: { ok: true, value: { status: 200, headers: {}, body: "" } } } },
+    ]);
+    expect(fetched.host.leaving).toEqual([
+      { entry: "push-1", saves: ["save"], generation: 1, answered: false },
+    ]);
+
+    const saved = stepAppHostModel(fetched.host, {
+      type: "job-result", id: "save", generation: 1, now: 7, answer: { ok: true, value: null },
+    }, protocol);
+    expect(saved.effects).toEqual([
+      { type: "inbox", action: "delete", entry: { id: "push-1", value: {} } },
+    ]);
+    expect(saved.host.leaving).toEqual([]);
+
+    const saveAnswer = stepAppHostModel(saved.host, {
+      type: "reply", generation: 1, now: 8, reply: { v: 1 },
+    }, protocol);
+    expect(saveAnswer.effects).toEqual([
+      { type: "send", generation: 1, message: { v: 1, now: 7, type: "answer", id: "save", result: { ok: true, value: null } } },
+    ]);
+  });
+
+  it("cancels a pending errand save without deleting the errand", () => {
+    let host = stepAppHostModel(newAppHostModel(protocol), {
+      type: "open", platform: "web", now: 1, lock: "acquired",
+      store: { revision: 1, unprovedStarts: 0, inbox: [{ id: "push-1", value: {} }] }, start,
+    }, protocol).host;
+    host = stepAppHostModel(host, { type: "reply", generation: 1, now: 2, reply: { v: 1 } }, protocol).host;
+    host = stepAppHostModel(host, {
+      type: "reply", generation: 1, now: 3,
+      reply: { v: 1, jobs: [{ id: "save", kind: "file-write", input: { path: "/log", bytes: "e30=" } }], errandsDone: ["push-1"] },
+    }, protocol).host;
+    expect(host.leaving).toEqual([
+      { entry: "push-1", saves: ["save"], generation: 1, answered: false },
+    ]);
+
+    host = stepAppHostModel(host, {
+      type: "message", message: { v: 1, now: 4, type: "device", change: "push", value: {} }, keepAs: "next",
+    }, protocol).host;
+    const cancelled = stepAppHostModel(host, {
+      type: "reply", generation: 1, now: 5, reply: { v: 1, cancel: ["save"] },
+    }, protocol);
+    expect(cancelled.effects).toEqual([
+      { type: "cancel-job", id: "save", generation: 1 },
+      { type: "send", generation: 1, message: { v: 1, now: 5, type: "answer", id: "save", result: { ok: false, error: "cancelled" } } },
+    ]);
+    expect(cancelled.host.jobs.find((job) => job.job.id === "save")?.status).toBe("delivered");
+    expect(cancelled.host.leaving).toEqual([]);
+    expect(cancelled.effects.some((effect) => effect.type === "inbox" && effect.action === "delete")).toBe(false);
+  });
 });

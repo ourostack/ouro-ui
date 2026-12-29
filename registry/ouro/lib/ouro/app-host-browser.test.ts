@@ -420,6 +420,44 @@ it.each([null, 1.5, Number.MAX_SAFE_INTEGER])("does not write or advance an inva
   else await expect(lock.revision(new AbortController().signal)).rejects.toMatchObject({ reason: "damaged" });
 });
 
+it.each(["1", NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])("rejects a stored revision that is not a safe nonnegative integer: %s", async (revision) => {
+  const lock = await open();
+  await putData("revision", revision);
+  const commits: number[] = [];
+  await expect(lock.revision(new AbortController().signal)).rejects.toMatchObject({ reason: "damaged" });
+  expect(await jobs(lock, commits)("setting-write", { key: "key", value: true })).toEqual({ ok: false, error: "damaged" });
+  expect(await jobs(lock)("setting-read", { key: "key" })).toEqual({ ok: false, error: "missing" });
+  expect(commits).toEqual([]);
+});
+
+it.each([0, Number.MAX_SAFE_INTEGER - 1])("reads and advances the valid revision %s", async (revision) => {
+  const lock = await open();
+  await putData("revision", revision);
+  const commits: number[] = [];
+  expect(await lock.revision(new AbortController().signal)).toBe(revision);
+  expect(await jobs(lock, commits)("setting-write", { key: "key", value: true })).toEqual({ ok: true, value: null });
+  expect(await lock.revision(new AbortController().signal)).toBe(revision + 1);
+  expect(commits).toEqual([revision + 1]);
+});
+
+it("rejects a failed IndexedDB request without committing and permits a later write", async () => {
+  const lock = await open();
+  await putData("revision", 2);
+  const get = IDBObjectStore.prototype.get;
+  const failedGet = vi.spyOn(IDBObjectStore.prototype, "get").mockImplementation(function (this: IDBObjectStore, key) {
+    if (key === "revision") return this.add(3, "revision");
+    return get.call(this, key);
+  });
+  const commits: number[] = [];
+  expect(await jobs(lock, commits)("setting-write", { key: "key", value: "failed" })).toEqual({ ok: false, error: "damaged" });
+  failedGet.mockRestore();
+  expect(await lock.revision(new AbortController().signal)).toBe(2);
+  expect(await jobs(lock)("setting-read", { key: "key" })).toEqual({ ok: false, error: "missing" });
+  expect(await jobs(lock, commits)("setting-write", { key: "key", value: "saved" })).toEqual({ ok: true, value: null });
+  expect(await jobs(lock)("setting-read", { key: "key" })).toEqual({ ok: true, value: "saved" });
+  expect(commits).toEqual([3]);
+});
+
 it("cleans a file prepared with invalid bytes or a failed revision without poisoning later writes", async () => {
   const lock = await open();
   const run = jobs(lock);
@@ -566,4 +604,49 @@ it("runs app jobs and rejects inherited actions, malformed jobs and invalid hand
   ]));
   expect(reports).toEqual([{ id: "invalid", problems: expect.any(Array), generation: 1 }]);
   expect(reports[0]!.problems.length).toBeGreaterThan(0);
+});
+
+it("reports a result checker failure and answers the job refused", async () => {
+  const lock = await open();
+  const answers: unknown[] = [];
+  const reports: unknown[] = [];
+  const checked = deferred<void>();
+  const runner = new BrowserJobs(lock, {
+    answer: (id, result, generation) => answers.push({ id, result, generation }),
+    committed: () => {},
+    report: (id, problems, generation) => { reports.push({ id, problems, generation }); checked.resolve(); },
+  }, { ...protocol, checkMessage: () => { throw new Error("checker failed"); } }, {
+    echo: async (input) => input,
+  });
+  runner.start({ id: "checked", kind: "action", input: { name: "echo", input: "value" } }, 4);
+  await checked.promise;
+  expect(answers).toEqual([{ id: "checked", result: { ok: false, error: "refused" }, generation: 4 }]);
+  expect(reports).toEqual([{ id: "checked", problems: ["The result could not be checked: Error: checker failed"], generation: 4 }]);
+});
+
+it.each([
+  ["NotFoundError", "damaged"],
+  ["NotAllowedError", "refused"],
+  ["SecurityError", "refused"],
+  ["QuotaExceededError", "refused"],
+  ["UnknownError", "damaged"],
+] as const)("maps an action's %s to %s", async (name, expected) => {
+  const lock = await open();
+  const result = deferred<BrowserResult>();
+  const runner = new BrowserJobs(lock, {
+    answer: (_id, answer) => result.resolve(answer),
+    committed: () => {},
+    report: () => {},
+  }, protocol, { fail: async () => { throw new DOMException("failure", name); } });
+  runner.start({ id: "failure", kind: "action", input: { name: "fail", input: null } }, 1);
+  expect(await result.promise).toEqual({ ok: false, error: expected });
+});
+
+it.each([[true, "refused"], [false, "offline"]] as const)("reports a failed request while online=%s as %s", async (online, expected) => {
+  const lock = await open();
+  vi.spyOn(navigator, "onLine", "get").mockReturnValue(online);
+  vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("network failure"));
+  expect(await jobs(lock)("request", {
+    url: "https://example.com/", method: "GET", headers: {}, retryable: false,
+  })).toEqual({ ok: false, error: expected });
 });
