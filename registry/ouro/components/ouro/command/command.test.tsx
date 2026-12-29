@@ -2653,6 +2653,19 @@ describe("Command duplicate labels", () => {
     expect(second).toHaveBeenCalledOnce();
     expect(first).not.toHaveBeenCalled();
   });
+
+  it("keeps two runs of loose commands, either side of a group, under keys of their own", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    await openPalette({
+      items: [
+        { label: "Home", onSelect: () => {} },
+        { label: "Recipes", items: [{ label: "New recipe", onSelect: () => {} }] },
+        { label: "Sign out", onSelect: () => {} },
+      ],
+    } as object);
+    expect(options()).toEqual(["Home", "New recipe", "Sign out"]);
+    expect(error.mock.calls.map((call) => String(call[0])).filter((text) => text.includes("same key"))).toEqual([]);
+  });
 });
 
 describe("Command shortcuts' platform", () => {

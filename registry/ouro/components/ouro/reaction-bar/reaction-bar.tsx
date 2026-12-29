@@ -281,8 +281,8 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
         const look = reaction.mine ? ({ tone: "primary", variant: "soft" } as const) : ({ tone: "secondary", variant: "soft" } as const);
         // The emoji, then its name and count for screen readers, as siblings rather than fragments, so each draws no component of its own.
         const emoji = <span aria-hidden="true">{reaction.emoji}</span>;
-        const name = <span className="sr-only">{counted ? `${reaction.label}, ` : reaction.label}</span>;
-        const count = counted && <span data-slot="reaction-count" className="[text-box:trim-both_cap_alphabetic]">{reaction.count}</span>;
+        const name = <span data-slot="reaction-bar-label" className="sr-only">{counted ? `${reaction.label}, ` : reaction.label}</span>;
+        const count = counted && <span data-slot="reaction-bar-count" className="[text-box:trim-both_cap_alphabetic]">{reaction.count}</span>;
         // Every pressable reaction has a tooltip, its name or who reacted, so a reaction keeps its button as one comes.
         return onReact ? (
           <Tooltip key={reaction.key} content={reasoned ?? reaction.tooltip ?? reaction.label}>
@@ -312,8 +312,8 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
             {emoji}
             {name}
             {count}
-            {reaction.mine && <span className="sr-only">, {mineLabel}</span>}
-            {reaction.tooltip && <span className="sr-only">, {reaction.tooltip}</span>}
+            {reaction.mine && <span data-slot="reaction-bar-mine" className="sr-only">, {mineLabel}</span>}
+            {reaction.tooltip && <span data-slot="reaction-bar-tooltip" className="sr-only">, {reaction.tooltip}</span>}
           </Badge>
         );
       })}
@@ -333,7 +333,7 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
             disabled={reasoned ? undefined : disabled}
             onClick={reasoned ? () => {} : onMore}
           >
-            <span className="sr-only">{moreLabel}</span>
+            <span data-slot="reaction-bar-more-label" className="sr-only">{moreLabel}</span>
           </Badge>
         </Tooltip>
       )}
@@ -346,6 +346,7 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
   );
   return (
     <div
+      data-slot="reaction-bar"
       {...rest}
       ref={mergedRef}
       role="group"
