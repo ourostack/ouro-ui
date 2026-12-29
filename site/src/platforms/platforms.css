@@ -95,7 +95,6 @@
   }
   .platform-step > p {
     margin: 0;
-    max-width: var(--measure-band);
   }
 
   /* /hx/: one button, four platforms. */

@@ -258,7 +258,7 @@ export default function XrayPage(): JSX.Element {
             <li key={item.name} className="part-row">
               <h3 className="part-row-name">{item.name}</h3>
               <p className="part-row-body">
-                {item.body}{"\u00a0"}<Link href={href(item.link.to)}>{item.link.label}</Link>
+                {item.body}{" "}<Link href={href(item.link.to)}>{item.link.label}</Link>
               </p>
             </li>
           ))}

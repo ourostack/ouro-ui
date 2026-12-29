@@ -5,17 +5,15 @@ import type { PageIssue } from "./size-check.ts";
 
 // Runs in the page (page.evaluate), so nothing in it may close over anything outside its function. Text that wraps by
 // accident rather than on purpose, read from the lines the browser drew, after Butterick's Practical Typography (no
-// widows, line length) and Refactoring UI (Wathan and Schoger) on headings: a heading spans its column and wraps where
-// the browser balances it, never where a hand-placed break put it.
+// line length) and Refactoring UI (Wathan and Schoger) on headings: text fills the width it has, a line ends where the
+// next word doesn't fit, and nothing on the page ends it sooner.
 //
-//   lone-word       a block of text (a heading, paragraph, list item, quote, caption or description) of more than three
-//                   words whose last line holds one word alone. A word broken at its hyphen counts on both its lines.
-//                   A word that can't break (an address, a path, an identifier, over 20 characters) isn't one, nor is
-//                   a word in code (code, kbd, samp), which wraps where its characters allow, not where its writer chose.
-//                   Each box of text in the block (a list row's title, its description, its badge) is judged by itself.
-//                   A flex or grid row of items wraps as boxes, not lines, and passes. Text cut short, by a line clamp
-//                   or a box that hides its overflow, ends where a person stops seeing it, not on its last word, and
-//                   passes; every rule reads only the lines a person sees
+//   early-break     text whose lines are made to end before they are full, one finding for each cause on the page:
+//                   `text-wrap: pretty` or `balance` on text that wraps, a no-break space between two ordinary words, a
+//                   phrase of ordinary words held on one line inside running text (white-space: nowrap, or an
+//                   inline-block with no look of its own), and a <br> or a typed new line in the middle of a sentence. A
+//                   no-break space that joins a real pair passes: a number and its unit, an initial, a name, an
+//                   abbreviation, a sign or a mark. So do code, controls and the page's navigation, whose words are labels
 //   tall-heading    an h1 drawn at `displayPx` or larger that runs `tallLines` lines or more
 //   one-word-line   text drawn at `bigPx` or larger, in three lines or more, with a line before its last that holds one
 //                   word alone when the next line's first word would have fit beside it: a break by choice. Words too
@@ -59,13 +57,16 @@ function findWrapIssues({ displayPx = 36, tallLines = 5, bigPx = 28, narrowShare
   };
   // The lines the browser drew, top to bottom, each the words on it, inline code and footnote marks included. A word split
   // across lines (at its hyphen) puts a piece on each. A code block and visually hidden text are left out.
-  type Word = { text: string; whole: string; code: boolean; width: number; box: Element };
-  // The box that lays a piece of text out: its nearest ancestor that isn't inline, nor one word held whole in a line.
-  const boxOf = (el: Element): Element => {
-    const { display } = getComputedStyle(el);
-    const inLine = /^(inline|contents)$/.test(display) || (display === "inline-block" && !/\S\s+\S/.test(el.textContent!));
-    return inLine ? boxOf(el.parentElement!) : el;
+  type Word = { text: string; whole: string; code: boolean; width: number };
+  // Inline in the text around it: an inline box, or an inline-block that draws nothing of its own, which only holds its
+  // words together. A badge or a chip has a background, a border or padding, and is an object in the line.
+  const bare = (style: CSSStyleDeclaration) => style.backgroundColor === "rgba(0, 0, 0, 0)" && style.backgroundImage === "none" && [style.paddingLeft, style.borderLeftWidth].every((edge) => parseFloat(edge) === 0);
+  const inLine = (el: Element) => {
+    const style = getComputedStyle(el);
+    return /^(inline|contents)$/.test(style.display) || (style.display === "inline-block" && bare(style));
   };
+  // The box that lays a piece of text out: its nearest ancestor that isn't inline.
+  const boxOf = (el: Element): Element => (inLine(el) && el !== document.body ? boxOf(el.parentElement!) : el);
   const linesOf = (el: Element) => {
     const rows: { top: number; height: number; words: Word[] }[] = [];
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -73,7 +74,6 @@ function findWrapIssues({ displayPx = 36, tallLines = 5, bigPx = 28, narrowShare
       const parent = node.parentElement!;
       if (parent.closest("pre") || !drawn(parent)) continue;
       const code = !!parent.closest("code, kbd, samp");
-      const holder = boxOf(parent);
       for (const match of (node as Text).data.matchAll(/\S+/g)) {
         const range = document.createRange();
         range.setStart(node, match.index);
@@ -92,7 +92,7 @@ function findWrapIssues({ displayPx = 36, tallLines = 5, bigPx = 28, narrowShare
         }
         for (const [index, box] of boxes.entries()) {
           const row = rows.find((r) => Math.abs(r.top - box.top) < Math.max(r.height, box.height) / 2);
-          const word = { text: pieces[index]!, whole: match[0], code, width: box.width, box: holder };
+          const word = { text: pieces[index]!, whole: match[0], code, width: box.width };
           if (row) row.words.push(word);
           else rows.push({ top: box.top, height: box.height, words: [word] });
         }
@@ -112,12 +112,12 @@ function findWrapIssues({ displayPx = 36, tallLines = 5, bigPx = 28, narrowShare
     }
     const clamp = parseInt(String((getComputedStyle(el) as CSSStyleDeclaration & { webkitLineClamp: string }).webkitLineClamp), 10);
     const shown = rows.filter((row) => row.top + row.height / 2 >= top && row.top + row.height / 2 <= bottom).slice(0, clamp > 0 ? clamp : undefined);
-    return { lines: shown.map((row) => row.words), cut: shown.length < rows.length };
+    return shown.map((row) => row.words);
   };
   // Judged by the whole word, so a long token split at its hyphens stays unbreakable however short its last piece.
   const breakable = ({ whole, code }: Word) => {
-    const bare = whole.replace(/^\W+|\W+$/g, "");
-    return !code && bare.length > 1 && bare.length <= 20 && !/[/:@=_<>{}()[\]]|\.\w/.test(bare);
+    const word = whole.replace(/^\W+|\W+$/g, "");
+    return !code && word.length > 1 && word.length <= 20 && !/[/:@=_<>{}()[\]]|\.\w/.test(word);
   };
   const nameOf = (el: Element) => el.textContent!.trim().replace(/\s+/g, " ");
   const describe = (el: Element) => {
@@ -133,21 +133,11 @@ function findWrapIssues({ displayPx = 36, tallLines = 5, bigPx = 28, narrowShare
   for (const el of document.querySelectorAll(blocks)) {
     // A block that holds blocks of its own (a list item with paragraphs) is judged through them.
     if (el.querySelector(blocks) || !drawn(el)) continue;
-    const { lines, cut } = linesOf(el);
+    const lines = linesOf(el);
     if (!lines.length) continue;
     const size = parseFloat(getComputedStyle(el).fontSize);
     // A flex or grid row's items wrap as boxes, such as a row of tags, not as lines of text.
-    const flows = (box: Element) => box.children.length < 2 || !/flex|grid/.test(getComputedStyle(box).display);
-    const flow = flows(el);
-    // Each box of text in the block is its own text: a row's title, its words and its badge don't end one another.
-    for (const box of new Set(lines.flat().map((word) => word.box))) {
-      const text = box === el ? { lines, cut } : linesOf(box);
-      const own = text.lines.filter((line) => line.some((word) => word.box === box));
-      const last = own.at(-1);
-      if (!flow || !flows(box) || text.cut || own.length < 2 || last!.length > 1 || own.flat().length < 4 || !breakable(last![0]!)) continue;
-      add(el, "lone-word", `ends on "${last![0]!.text}" alone: ${show(own)}`);
-      break;
-    }
+    const flow = el.children.length < 2 || !/flex|grid/.test(getComputedStyle(el).display);
     if (el.tagName === "H1" && size >= displayPx && lines.length >= tallLines) add(el, "tall-heading", `${lines.length} lines at ${Math.round(size)}px: ${show(lines)}`);
     if (flow && size >= bigPx && lines.length > 2) {
       // Alone by choice, not by force: the next line's first word would have fit beside it.
@@ -168,6 +158,75 @@ function findWrapIssues({ displayPx = 36, tallLines = 5, bigPx = 28, narrowShare
     if (size >= bigPx && lines.length > 1 && max !== "none" && width < room * narrowShare)
       add(el, "narrow-heading", `max-width ${max} holds it to ${Math.round(width)}px of the ${Math.round(room)}px its parent gives it: ${show(lines)}`);
   }
+
+  // early-break: every box of running text on the page, read once, and what in it ends a line before it is full. One finding
+  // for each cause, whatever number of texts it touches, since one line of CSS or one habit makes them all.
+  const labels = "nav, [role=navigation], button, select, option, textarea, [contenteditable], [role=button], [role=tab], [role=option], [role^=menuitem], pre, script, style, noscript, template, svg, address";
+  const boxes = new Map<Element, Text[]>();
+  const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+    const parent = node.parentElement!;
+    if (!(node as Text).data.trim() || parent.closest(labels) || !drawn(parent)) continue;
+    const box = boxOf(parent);
+    boxes.set(box, [...(boxes.get(box) ?? []), node as Text]);
+  }
+  const early = new Map<string, { first: Element; count: number; example: string; fix: string }>();
+  const pairs = (items: string[]) => items.slice(1).map((item, index) => [items[index]!, item] as const);
+  // Two words nothing ties together: both are words in a script with capitals, neither is a number, an initial or an
+  // abbreviation, and they aren't a name. English's "a" is a word; elsewhere one letter is a preposition typesetters hold.
+  const ordinary = (before: string, after: string) => {
+    const [a, b] = [before, after].map((word) => word.replace(/^[^\p{L}\d]+|[^\p{L}\d]+$/gu, "")) as [string, string];
+    const letter = (word: string) => /^\p{L}$/u.test(word) && !(/^a$/i.test(word) && /^(en\b|$)/i.test(document.documentElement.lang));
+    if (![a, b].every((word) => /[\p{Lu}\p{Ll}]/u.test(word) && !/\d/.test(word) && !letter(word))) return false;
+    return !(/\.$/.test(before) && a.length < 5) && !(/\p{Lu}/u.test(a) && /\p{Lu}/u.test(b));
+  };
+  // A line that stops mid-sentence: some words, no mark at the end, and a small letter next.
+  const midSentence = (before: string, after: string, least: number) => before.trim().length >= least && /[\p{L}\d]$/u.test(before.trim()) && /^\p{Ll}/u.test(after.trim());
+  for (const [box, nodes] of boxes) {
+    const found: [name: string, example: string, fix: string][] = [];
+    const style = getComputedStyle(box);
+    const wrap = (style as CSSStyleDeclaration & { textWrapStyle?: string }).textWrapStyle;
+    if (wrap === "pretty" || wrap === "balance") found.push([`text-wrap: ${wrap}`, "", "take it off, so each line fills before the next starts"]);
+    // The box's words as they run on through its links and emphasis; words in code read as signs, which join as they like.
+    const run = nodes.map((node) => (node.parentElement!.closest("code, kbd, samp") ? node.data.replace(/\S/g, "#") : node.data)).join("");
+    const held = run.split(/[^\S\u00a0\u202f]+/).flatMap((words) => pairs(words.split(/[\u00a0\u202f]+/))).find(([before, after]) => ordinary(before, after));
+    if (held) found.push(["a no-break space between ordinary words", held.join(" "), "type a plain space, and keep &nbsp; for a real pair such as 8 px"]);
+    const phrase = [...box.querySelectorAll("*")].find((el) => {
+      const words = el.textContent!.trim();
+      if (words.length >= run.trim().length || el.closest(`a, code, kbd, samp, time, abbr, ${labels}`) || !nodes.some((node) => el.contains(node))) return false;
+      const own = getComputedStyle(el);
+      const holds = bare(own) && (own.display === "inline-block" || (own.display === "inline" && own.whiteSpace === "nowrap" && style.whiteSpace !== "nowrap"));
+      return holds && pairs(words.split(/\s+/)).some(([before, after]) => ordinary(before, after));
+    });
+    if (phrase) found.push(["a phrase held on one line inside running text", nameOf(phrase).slice(0, 40), "let it wrap: take off white-space: nowrap, or the inline-block"]);
+    // A heading's own <br> is hard-break's.
+    const breaks = box.matches("h1, h2, h3, h4, h5, h6") ? [] : [...box.querySelectorAll("br")];
+    // The words between one break and the next, or an end of the box.
+    const between = (from: Element | undefined, to: Element | undefined) => {
+      const range = document.createRange();
+      range.selectNodeContents(box);
+      if (from) range.setStartAfter(from);
+      if (to) range.setEndBefore(to);
+      return range.toString();
+    };
+    if (breaks.some((br, index) => midSentence(between(breaks[index - 1], br), between(br, breaks[index + 1]), 20))) found.push(["a <br> in the middle of a sentence", "", "take it out"]);
+    const typed = /^(pre-line|pre-wrap|break-spaces)$/.test(style.whiteSpace) ? run.split("\n") : [];
+    if (pairs(typed).some(([before, after]) => midSentence(before, after, 40))) found.push(["a new line typed in the middle of a sentence", "", "join the lines, and let the text wrap"]);
+    // Only text that wraps here has a line to end early.
+    if (!found.length || linesOf(box).length < 2 || optedOut(box, "early-break")) continue;
+    for (const [name, example, fix] of found) {
+      const seen = early.get(name);
+      if (seen) seen.count++;
+      else early.set(name, { first: box, count: 1, example, fix });
+    }
+  }
+  for (const [name, { first, count, example, fix }] of early)
+    issues.push({
+      ref: ref(first),
+      rule: "early-break",
+      element: name,
+      detail: `${name}${example ? ` ("${example}")` : ""} ends lines early in ${count} ${count === 1 ? "text" : "texts"}, such as ${describe(first)}: ${fix}`,
+    });
   return issues;
 }
 

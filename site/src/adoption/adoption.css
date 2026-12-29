@@ -44,7 +44,6 @@
     font-size: clamp(1.875rem, 2.6vw, 2.5rem);
     line-height: 1.1;
     letter-spacing: var(--site-h1-tracking, -0.03em);
-    text-wrap: balance;
   }
   .adoption-ring {
     position: relative;
@@ -97,7 +96,6 @@
     font-weight: 600;
     font-size: 1.125rem;
     line-height: 1.25;
-    text-wrap: balance;
   }
   .adoption-readout-sub {
     margin-top: calc(var(--spacing) * 1.5);
@@ -112,7 +110,6 @@
     max-width: 40ch;
     margin: 0;
     color: var(--muted-foreground);
-    text-wrap: pretty;
   }
   .adoption-fresh,
   .adoption-newer {
@@ -244,7 +241,6 @@
   }
   .adoption-head {
     align-items: end;
-    text-wrap: balance;
   }
   @media (min-width: 40rem) {
     .adoption {

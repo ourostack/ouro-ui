@@ -85,8 +85,8 @@ export function TwoShips(): JSX.Element {
         <h2 id="ships-title" className="site-h2 mt-4">
           {TWO_SHIPS.title}
         </h2>
-        <p className="site-lede mt-5 mb-0 max-w-(--measure-lede)">{TWO_SHIPS.intro}</p>
-        <p className="mt-4 mb-0 max-w-(--measure-lede) text-muted-foreground" data-site-adoption-line="">
+        <p className="site-lede mt-5 mb-0">{TWO_SHIPS.intro}</p>
+        <p className="mt-4 mb-0 text-muted-foreground" data-site-adoption-line="">
           {TWO_SHIPS.adoption}{" "}
           <Link href={href("/adoption/")} tone="secondary" inline>
             {TWO_SHIPS.adoptionLink}

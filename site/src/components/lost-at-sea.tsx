@@ -116,7 +116,7 @@ export function LostAtSea(): JSX.Element {
       <Heading level={1} size="2xl">
         Lost at sea
       </Heading>
-      <Text size="lg" tone="muted" className="text-pretty">
+      <Text size="lg" tone="muted">
         This page has drifted off our charts. It may have moved, or the address has a typo.
       </Text>
       {other && (

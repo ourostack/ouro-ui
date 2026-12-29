@@ -35,24 +35,6 @@ const wide: HeroPicture = { src: svg(1536, 576), width: 1536, height: 576, alt: 
 
 const longLede = "Plan the week, shop once and cook with what you already have, so dinner is never a scramble and the fridge never fills with food you forgot you bought. ".repeat(3);
 
-// The lede the shots showed running past the measure into a short orphan last line.
-const plainLede = "Plan the week and shop once and cook with what you already have so dinner is never a scramble and the fridge never fills with food you forgot you bought last week or the week before";
-
-/** The lede's text, line by line as the browser set it, read from each word's own rectangle. */
-function ledeLines(lede: HTMLElement): string[] {
-  const rows = new Map<number, string[]>();
-  const walker = document.createTreeWalker(lede, NodeFilter.SHOW_TEXT);
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    for (const word of (node.textContent ?? "").matchAll(/\S+/g)) {
-      const range = document.createRange();
-      range.setStart(node, word.index);
-      range.setEnd(node, word.index + word[0].length);
-      const top = Math.round(range.getBoundingClientRect().top);
-      rows.set(top, [...(rows.get(top) ?? []), word[0]]);
-    }
-  }
-  return [...rows.entries()].sort(([a], [b]) => a - b).map(([, words]) => words.join(" "));
-}
 const night: HeroPicture = { src: `${svg(1536, 576)}%3C!--night--%3E`, width: 1536, height: 576 };
 
 /** Light art with its night twin, as every hero takes it. */
@@ -213,19 +195,13 @@ describe("Hero", () => {
     }
   });
 
-  it("balances the lede in each layout, so its last line is never short", async () => {
-    // The lede the Ouroboros website's 404 page showed with "with it." alone on its last line.
-    const lost = "Ouro wandered off the glowing trail, out through the garden gate, and this page wandered off with it.";
-    for (const width of [390, 768, 1440]) {
+  it("fills each line of the lede before it starts the next, in each layout", async () => {
+    for (const width of [390, 1440]) {
       await page.viewport(width, 900);
       for (const layout of ["stage", "column", "split"] as const) {
-        for (const lede of [lost, plainLede]) {
-          const { part } = await render(<Hero title="Lost in the coils." layout={layout} description={lede} picture={pair(wide)} />);
-          const description = part("description")!;
-          expect(getComputedStyle(description).textWrapStyle).toBe("balance");
-          const lengths = ledeLines(description).map((line) => line.length);
-          if (lengths.length > 1) expect(lengths.at(-1)! / Math.max(...lengths), `${layout} at ${width}: ${ledeLines(description).join(" / ")}`).toBeGreaterThan(0.5);
-        }
+        const { header, part } = await render(<Hero title="Lost in the coils." layout={layout} description={longLede} picture={pair(wide)} />);
+        expect(getComputedStyle(part("description")!).textWrapStyle, `${layout} at ${width}`).toBe("auto");
+        expect(getComputedStyle(header.querySelector("h1")!).textWrapStyle, `${layout} at ${width}`).toBe("auto");
       }
     }
   });
