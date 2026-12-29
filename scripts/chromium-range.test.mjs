@@ -5,10 +5,8 @@ import { launchBrowser } from "./chromium-launch.mjs";
 
 // ourostack/ouro-ui#3491: Chromium 149 to 157 drops every later rule in a stylesheet when a
 // `shape()` in an ordinary property has a segment that is only a `var()` reference. Fixed in
-// Chromium 158. Ouro UI documents no minimum-supported-browser-version matrix, so the only
-// guard against that range is the static check below (bareVarShapeDecls in source-rules.test.mjs)
-// plus this: it reads CI's actual installed Chromium, not a guess, so a future Playwright
-// downgrade that reintroduces the 149-157 range is caught here rather than assumed away.
+// Chromium 158. The floor smoke test runs separately inside the affected range; this check reads
+// CI's main Chromium so a downgrade into that range is not mistaken for a newer test browser.
 test("CI's installed Chromium (from Playwright, pinned in package.json) is past the 149 to 157 shape()/var() regression range", async () => {
   const browser = await launchBrowser(chromium);
   try {

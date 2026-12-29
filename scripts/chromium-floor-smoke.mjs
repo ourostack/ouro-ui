@@ -1,6 +1,6 @@
 // The Chromium floor smoke test: builds the real app.css (ouro-base plus squircleCorners()) through
-// Vite exactly as the test and Storybook configs do, then loads it in the pinned
-// playwright-core-chromium-floor Chromium (docs/guides/browser-support.md's documented floor) and
+// Vite exactly as the test and Storybook configs do, then loads it in the pinned Chrome for Testing
+// (docs/guides/browser-support.md's documented floor), supplied in CHROMIUM_FLOOR_EXECUTABLE, and
 // checks that a plain rule positioned after squircleCorners()'s shape()/var() output still applies.
 // ourostack/ouro-ui#3491 (fixed by #3494) was exactly this: that Chromium range stopped parsing the
 // rest of the stylesheet after a shape() value with a bare var() segment, so every later rule,
@@ -39,7 +39,7 @@ async function serveStatic(dir) {
 }
 
 
-test("the built ouro-base stylesheet, loaded in the pinned Chromium 158 floor, still applies a rule positioned after squircleCorners()'s output", async () => {
+test("the built ouro-base stylesheet, loaded in the pinned Chromium 150 floor, still applies a rule positioned after squircleCorners()'s output", async () => {
   const dir = scratchDir("chromium-floor-smoke-");
   mkdirSync(join(dir, "src"), { recursive: true });
   writeFileSync(
@@ -77,15 +77,15 @@ test("the built ouro-base stylesheet, loaded in the pinned Chromium 158 floor, s
     "the marker rule must land after squircleCorners()'s --sq-clip declaration in the built stylesheet for this test to prove anything",
   );
 
-  const { chromium } = await import("playwright-core-chromium-floor");
-  const browser = await launchBrowser(chromium);
+  const { chromium } = await import("playwright");
+  assert.ok(process.env.CHROMIUM_FLOOR_EXECUTABLE, "Set CHROMIUM_FLOOR_EXECUTABLE to Chrome for Testing 150.0.7871.46");
+  const browser = await launchBrowser(chromium, { executablePath: process.env.CHROMIUM_FLOOR_EXECUTABLE });
   const server = await serveStatic(outDir);
   try {
-    const [major] = browser.version().split(".").map(Number);
     assert.equal(
-      major,
-      158,
-      `playwright-core-chromium-floor must stay pinned to the documented floor (docs/guides/browser-support.md); it launched Chromium ${browser.version()} instead`,
+      browser.version(),
+      "150.0.7871.46",
+      `The floor smoke must launch Chrome for Testing 150.0.7871.46; it launched Chromium ${browser.version()} instead`,
     );
     const page = await browser.newPage();
     await page.goto(`${server.url}/index.html`);

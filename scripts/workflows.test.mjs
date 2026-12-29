@@ -7317,3 +7317,11 @@ test("no workflow or action has a one-line run whose colon or hash YAML reads as
   assert.deepEqual(broken, [], "Write the command under `run: |` on its own line.");
 });
 
+test("the Chromium floor smoke downloads and verifies the browser it runs", () => {
+  const text = workflow("chromium-floor-smoke.yml");
+  assert.match(text, /chrome-for-testing-public\/150\.0\.7871\.46\/linux64\/chrome-linux64\.zip/);
+  assert.match(text, /ad115a7498a17f53f6ed0914458326c6516addc756224db14c32184a9b1ab078 {2}\/tmp\/chromium-floor\.zip' \| sha256sum -c -/);
+  assert.match(text, /CHROMIUM_FLOOR_EXECUTABLE: \/tmp\/chromium-floor\/chrome-linux64\/chrome/);
+  assert.match(text, /node --test scripts\/chromium-floor-smoke\.mjs/);
+});
+

@@ -1,0 +1,1 @@
+- Fixed: [The documented Chromium floor includes the Chromium 150 used by Electron 43](docs/guides/browser-support.md "verify:fileLine(docs/guides/browser-support.md, /documented Chromium floor is 150/)").

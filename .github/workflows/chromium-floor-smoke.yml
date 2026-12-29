@@ -1,6 +1,6 @@
 name: Chromium floor smoke
 # Runs on pull requests, in the merge queue and on main, and skips inside the job when a change reaches none of its paths. Builds the real app.css
-# (ouro-base plus squircleCorners()) and loads it in the pinned, independent playwright-core-chromium-floor
+# (ouro-base plus squircleCorners()) and loads it in the pinned, independent Chrome for Testing
 # Chromium (docs/guides/browser-support.md's documented floor), so a parse stop mid-sheet on the oldest
 # supported Chromium fails this job even when CI's main Chromium (the playwright devDependency) is newer.
 # scripts/chromium-floor-smoke.mjs has the test; contributing/ci.md's gate conventions apply.
@@ -97,5 +97,13 @@ jobs:
         run: echo "::warning title=pnpm install failed::pnpm i failed, which the 1ES feed's HTTP 429s can cause (ourostack/ouro-ui#1914); installing once more."
       - if: steps.install.outcome == 'failure'
         run: pnpm i --frozen-lockfile
+      - name: Install Chrome for Testing 150
+        if: steps.impact.outputs.run == 'true'
+        run: |
+          curl -fsSL --retry 3 https://storage.googleapis.com/chrome-for-testing-public/150.0.7871.46/linux64/chrome-linux64.zip -o /tmp/chromium-floor.zip
+          echo 'ad115a7498a17f53f6ed0914458326c6516addc756224db14c32184a9b1ab078  /tmp/chromium-floor.zip' | sha256sum -c -
+          unzip -q /tmp/chromium-floor.zip -d /tmp/chromium-floor
       - run: node --test scripts/chromium-floor-smoke.mjs
         if: steps.impact.outputs.run == 'true'
+        env:
+          CHROMIUM_FLOOR_EXECUTABLE: /tmp/chromium-floor/chrome-linux64/chrome
