@@ -521,6 +521,20 @@ it("rich list formatting puts a quote's empty last line in a list, with the care
   expect(editor.querySelectorAll("blockquote br")).toHaveLength(1);
 });
 
+it.each(["bullets", "numbers"] as const)("rich list formatting leaves two code blocks and the blank line between them alone for %s", async (format) => {
+  const handle = createRef<ComposerEditor>();
+  const { editor } = await render(<Composer label="Reply" format="rich" editorRef={handle} defaultValue={"```\none\n```\n\n\n```\ntwo\n```"} onSend={() => {}} />);
+  await act(async () => editor.focus());
+  await select(editor, ["one", 1], ["two", 3]);
+  const before = outline(editor);
+  await act(async () => handle.current!.format(format));
+  expect(outline(editor)).toEqual(before);
+  await act(async () => handle.current!.insert("!"));
+  await expect.poll(() => outline(editor)).toEqual(["o!"]);
+  await pressUndo();
+  await expect.poll(() => outline(editor)).toEqual(before);
+});
+
 it.each(["bullets", "numbers"] as const)("rich list formatting leaves code alone for %s, with nothing to undo", async (format) => {
   const handle = createRef<ComposerEditor>();
   const { editor } = await render(<Composer label="Reply" format="rich" editorRef={handle} defaultValue={"```\ncode\n```"} onSend={() => {}} />);
@@ -628,4 +642,8 @@ it("keeps the link field at words that show above an on-screen keyboard", async 
   viewport.dispatchEvent(new Event("resize"));
   await expect.poll(() => linkWords(host).length).toBe(4);
   expect(Math.abs(linkAnchor(host).top - middle(2))).toBeLessThanOrEqual(1);
+  // Panning a zoomed page moves what shows without resizing it.
+  vi.spyOn(viewport, "offsetTop", "get").mockReturnValue(middle(8));
+  viewport.dispatchEvent(new Event("scroll"));
+  await expect.poll(() => Math.abs(linkAnchor(host).top - middle(8))).toBeLessThanOrEqual(1);
 });

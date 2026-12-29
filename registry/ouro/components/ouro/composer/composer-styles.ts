@@ -122,37 +122,48 @@ function formatEdit(value: string, start: number, end: number, format: ComposerF
   return markEdit(value, start, end, marks[format]);
 }
 
-// Link's grammar, as Ouro's Markdown reads it: `[words](address "title")`. A mention, `@[Name](id)`, and a picture, `![words](address)`, look alike but are no links.
+// Link's grammar, as Ouro's Markdown reads it: `[words](address "title")`, where the words may hold code and brackets in pairs.
+const code = "(?<!`)`+(?!`)[^`\\n]+`+(?!`)";
+const plainWords = String.raw`${code}|\\[^]|(?!${code})[^\\[\]]`;
+const linkWords = String.raw`(?:${plainWords}|\[(?:${plainWords}|\[(?:${plainWords})*\])*\])*`;
 const linkAddress = String.raw`<[^<>\n]*>|[^\s()]*(?:\([^\s()]*\)[^\s()]*)*`;
-const linkTitle = String.raw`(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*`;
-const token = String.raw`(?<!\\)(?:!\[(?:\\[^]|[^\\[\]])*\]\(\s*(?:${linkAddress})${linkTitle}\)|@\[[^\]\n]+\]\((?!https?:|mailto:)[^()\s]+\))`;
-const tokenOrLink = new RegExp(String.raw`${token}|(?<!\\)\[((?:${token}|\\[^]|[^\\[\]])*)\]\(\s*(${linkAddress})${linkTitle}\)`, "g");
-const tokenOrBracket = new RegExp(String.raw`${token}|[\\[\]]`, "g");
-const tokenOrEscape = new RegExp(String.raw`${token}|\\([\\[\]])`, "g");
+const linkEnd = String.raw`(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)`;
+// A mention, `@[Name](id)`, and a picture, `![words](address)`, look like links, and a link can't hold one.
+const token = String.raw`!\[${linkWords}\]\(\s*(?:${linkAddress})${linkEnd}|@\[[^\]\n]+\]\((?!https?:|mailto:)[^()\s]+\)`;
+const linkParts = new RegExp(String.raw`${code}|\\[^]|(?<token>${token})|\[(?<words>${linkWords})\]\(\s*(?<address>${linkAddress})${linkEnd}`, "g");
+const codeOrBracket = new RegExp(String.raw`${code}|[\\[\]]`, "g");
+const codeOrEscape = new RegExp(String.raw`${code}|\\([\\[\]])`, "g");
+// A blank line, or a line that starts a list item, a quote or a heading, ends the text a link is in.
+const newBlock = /\n[^\S\n]*(?:\n|(?:[-*+>]|\d+[.)]|#{1,6}) )/;
 
 /**
  * Links the selection and selects what is still to write: the address, or the words when the selection is the address or
  * nothing. In a link already there it selects the address, and with the address selected it leaves only the words. A
- * mention or a picture stays whole.
+ * selection that can't be a link's words, with a mention, a picture or several paragraphs in it, stays as it is and the
+ * link goes after it.
  */
 function linkEdit(value: string, start: number, end: number): ComposerEdit {
-  for (const match of value.matchAll(tokenOrLink)) {
-    const [whole, words, address] = match as unknown as [string, string | undefined, string];
+  let after = false;
+  for (const match of value.matchAll(linkParts)) {
+    const [whole] = match;
+    const { words, address } = match.groups as { words?: string; address: string };
     const from = match.index;
     const to = from + whole.length;
     if (from >= end || to <= start) continue;
     if (words === undefined) {
+      after ||= match.groups!.token !== undefined;
       start = Math.min(start, from);
       end = Math.max(end, to);
       continue;
     }
     const at = from + whole.indexOf(address, words.length + 3);
     if (start !== at || end !== at + address.length) return { from: at, to: at + address.length, text: address, start: at, end: at + address.length };
-    const text = words.replaceAll(tokenOrEscape, (part: string, bracket?: string) => bracket ?? part);
+    const text = words.replaceAll(codeOrEscape, (part: string, bracket?: string) => bracket ?? part);
     return { from, to, text, start: from, end: from + text.length };
   }
+  if (after || newBlock.test(value.slice(start, end))) start = end = start + value.slice(start, end).trimEnd().length;
   const selected = value.slice(start, end);
-  const words = selected.replaceAll(tokenOrBracket, (part) => (part.length > 1 ? part : `\\${part}`));
+  const words = selected.replaceAll(codeOrBracket, (part) => (part.length > 1 ? part : `\\${part}`));
   const isAddress = /^(?:https?:\/\/|mailto:)\S+$/i.test(selected);
   // A bracket in an address would end the link early.
   const address = isAddress ? selected.replaceAll("(", "%28").replaceAll(")", "%29") : "https://";

@@ -538,7 +538,9 @@ function $joinLines([first, ...rest]: ElementNode[], selection: RangeSelection) 
 // A code block's text is what it says, so it takes no markers.
 function $toggleList(list: ListType) {
   const selection = $rangeOrEnd();
-  if (selection.getNodes().every((node) => $findMatchingParent(node, $isCodeNode))) return;
+  const touching = selection.getNodes();
+  const inCode = touching.filter((node) => $findMatchingParent(node, $isCodeNode));
+  if (inCode.length && touching.every((node) => $isElementNode(node) || inCode.includes(node))) return;
   const split = ($getRoot().getChildren() as ElementNode[]).filter((block) => !$isListNode(block) && !$isCodeNode(block)).map((block) => $splitLines(block, selection));
   const nodes = selection.getNodes();
   const blocks = $getRoot().getChildren() as ElementNode[];
@@ -1203,8 +1205,9 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
     observer.observe(frame);
     // Any scroller, the box's own included: a scroll doesn't bubble, but it is captured on its way down.
     document.addEventListener("scroll", measure, true);
-    // The on-screen keyboard changes what shows of the page.
+    // The on-screen keyboard changes what shows of the page, and panning a zoomed page moves it.
     viewport.addEventListener("resize", measure);
+    viewport.addEventListener("scroll", measure);
     // Stryker disable next-line BlockStatement: what is measured after the link field has closed is not drawn.
     return () => {
       // Stryker disable next-line CallExpression: what is measured after the link field has closed is not drawn.
@@ -1213,6 +1216,8 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
       document.removeEventListener("scroll", measure, true);
       // Stryker disable next-line CallExpression,StringLiteral: what is measured after the link field has closed is not drawn.
       viewport.removeEventListener("resize", measure);
+      // Stryker disable next-line CallExpression,StringLiteral: what is measured after the link field has closed is not drawn.
+      viewport.removeEventListener("scroll", measure);
     };
   }, [linkingRange, frameRef, rootRef]);
   const linkHref = linking ? safeHref(linking.address) : undefined;

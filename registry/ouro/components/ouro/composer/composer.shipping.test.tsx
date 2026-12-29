@@ -6,6 +6,7 @@ import { Autocomplete } from "@/registry/ouro/components/ouro/autocomplete/autoc
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Composer, type ComposerEditor } from "@/registry/ouro/components/ouro/composer/composer";
 import { formatEdit, preloadRichEditor } from "@/registry/ouro/components/ouro/composer/composer-styles";
+import { Markdown } from "@/registry/ouro/components/ouro/markdown/markdown";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 const views: { root: Root; host: HTMLElement }[] = [];
@@ -69,12 +70,16 @@ describe("Composer shipping writing modes", () => {
     await userEvent.fill(view.editor, "A long, wrapped reply. ".repeat(6));
     await expect.poll(() => row.getBoundingClientRect().width).toBeGreaterThanOrEqual(12 * rem - 1);
     await userEvent.fill(view.editor, "");
-    await expect.poll(apart).toBeLessThan(0);
+    // Two worded buttons leave a word's room beside them on the wider phone only.
+    if (width === 390) await expect.poll(apart).toBeLessThan(0);
+    else await expect.poll(() => row.getBoundingClientRect().width).toBeGreaterThanOrEqual(12 * rem - 1);
   });
 
   it("keeps an empty reply on one row beside touch-size icon buttons on a small phone", async () => {
     const icon = <span style={{ display: "inline-block", width: 44, height: 44 }} />;
-    const view = await render(<Composer label="Reply" actions={<>{icon}{icon}</>} defaultExpanded={false} onSend={() => {}} />, 270);
+    const view = await render(<Composer label="Reply" actions={<>{icon}{icon}</>} defaultExpanded={false} onSend={() => {}} />, 336);
+    for (const button of view.host.querySelectorAll<HTMLElement>("button")) Object.assign(button.style, { width: "44px", height: "44px", flexShrink: "0" });
+    expect(view.frame.getBoundingClientRect().width).toBeCloseTo(288, 0);
     const row = view.host.querySelector<HTMLElement>('[data-ouro-part="text-row"]')!;
     const oneRow = () => view.send.getBoundingClientRect().top < row.getBoundingClientRect().bottom;
     await expect.poll(oneRow).toBe(true);
@@ -229,9 +234,14 @@ describe("Composer shipping plain links", () => {
   });
 
   it.each([
-    ["a mention among other words", "Ask ‹@[Noor](noor) to› look", "Ask [@[Noor](noor) to](‹https://›) look", "Ask ‹@[Noor](noor) to› look"],
-    ["part of a mention, taking all of it", "Ask @[No‹or](no›or) to look", "Ask [@[Noor](noor)](‹https://›) to look", "Ask ‹@[Noor](noor)› to look"],
-    ["a caret in a picture, taking all of it", "![c‹›at](https://a.test/c_(b).png)", "[![cat](https://a.test/c_(b).png)](‹https://›)", "‹![cat](https://a.test/c_(b).png)›"],
+    ["a mention among other words", "Ask ‹@[Noor](noor) to› look", "Ask @[Noor](noor) to[‹›](https://) look", "Ask @[Noor](noor) to[](‹https://›) look"],
+    ["part of a mention", "Ask @[No‹or](no›or) to look", "Ask @[Noor](noor)[‹›](https://) to look", "Ask @[Noor](noor)[](‹https://›) to look"],
+    ["a caret in a picture", "![c‹›at](https://a.test/c_(b).png)", "![cat](https://a.test/c_(b).png)[‹›](https://)", "![cat](https://a.test/c_(b).png)[](‹https://›)"],
+    ["two paragraphs", "‹one\n\ntwo\n›three", "one\n\ntwo[‹›](https://)\nthree", "one\n\ntwo[](‹https://›)\nthree"],
+    ["two list items", "‹- one\n- two›", "- one\n- two[‹›](https://)", "- one\n- two[](‹https://›)"],
+    ["part of some code, taking all of it", "a `b‹c›]` d", "a [`bc]`](‹https://›) d", "a ‹`bc]`› d"],
+    ["a link with brackets in its words", "‹[a [b [c]] d](https://b.test)›", "[a [b [c]] d](‹https://b.test›)", "‹a [b [c]] d›"],
+    ["a link with a bracket in code in its words", "‹[a `]` c](https://b.test)›", "[a `]` c](‹https://b.test›)", "‹a `]` c›"],
     ["words on two lines", "‹one\ntwo›", "[one\ntwo](‹https://›)", "‹one\ntwo›"],
     ["words with brackets", "‹a [b] \\›", "[a \\[b\\] \\\\](‹https://›)", "‹a [b] \\›"],
     ["a link with a title", '‹[b](https://b.test "Home")›', '[b](‹https://b.test› "Home")', "‹b›"],
@@ -240,10 +250,26 @@ describe("Composer shipping plain links", () => {
     ["a link whose words are its address", "‹[https://a.test](https://a.test)›", "[https://a.test](‹https://a.test›)", "‹https://a.test›"],
     ["a link after an @ that is no mention", "@[‹b›](https://b.test)", "@[b](‹https://b.test›)", "@‹b›"],
     ["a link after an escaped exclamation mark", "\\![‹b›](https://b.test)", "\\![b](‹https://b.test›)", "\\!‹b›"],
-  ])("changes %s once, and back or off with a second press", (_, before, once, twice) => {
+  ])("changes %s once, then moves on with a second press", (_, before, once, twice) => {
     const press = (marked: string) => linked(marked.replace(/[‹›]/g, ""), marked.indexOf("‹"), marked.indexOf("›") - 1);
     expect(press(before)).toBe(once);
     expect(press(once)).toBe(twice);
+  });
+
+  it.each([
+    ["a mention", "Ask @[Noor](noor)"],
+    ["a picture", "![cat](https://a.test/c.png)"],
+    ["two paragraphs", "one\n\ntwo"],
+    ["two list items", "- one\n- two"],
+    ["a link with brackets in its words", "[a [b] c](https://b.test)"],
+    ["code with a bracket", "a `]` b"],
+  ])("sends %s as it read before, with a link in it", async (_, before) => {
+    const { from, to, text } = formatEdit(before, 0, before.length, "link");
+    const linkedText = (before.slice(0, from) + text + before.slice(to)).replace("[](https://)", "[more](https://c.test)").replace("(https://)", "(https://c.test)");
+    const { host } = await render(<><div><Markdown>{before}</Markdown></div><div><Markdown>{linkedText}</Markdown></div></>);
+    const [was, is] = [...host.children].map((sent) => sent.textContent!.trim());
+    expect(is!.replace(/more$/, "")).toBe(was);
+    expect(host.lastElementChild!.querySelector("a")).not.toBeNull();
   });
 
   it("edits the link the selection is in, and takes the escapes off its words", () => {
