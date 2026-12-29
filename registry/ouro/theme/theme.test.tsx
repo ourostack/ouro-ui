@@ -775,9 +775,31 @@ describe("skip link, focus target, focus ring within and reveal classes for plai
   };
   const control = '<button class="outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid">Control</button>';
 
+  const linkTabIndex = async () => {
+    const host = mount('<input aria-label="First"><button>Button</button><a href="#last">Link</a><input id="last" aria-label="Last">');
+    const [first, button, link, last] = [...host.children] as HTMLElement[];
+    try {
+      first!.focus();
+      await pressTab();
+      expect(document.activeElement).toBe(button);
+      await pressTab();
+      if (document.activeElement === link) return "";
+      expect(document.activeElement).toBe(last);
+      // Calibrate on bare markup, not on the skip link: an explicit tabindex bypasses
+      // WebKit's native-link policy, but cannot repair a hidden or inert skip link.
+      link!.tabIndex = 0;
+      button!.focus();
+      await pressTab();
+      expect(document.activeElement).toBe(link);
+      return ' tabindex="0"';
+    } finally {
+      host.remove();
+    }
+  };
+
   it("hides the skip link until it has focus, then shows it with the ring, and its target takes focus with no outline, with no script", async () => {
     const host = mount(
-      `<button id="start">Start</button>${control}<a class="ouro-skip-link" href="#plain-main">Skip to main content</a><main id="plain-main" tabindex="-1" class="ouro-focus-target">Recipes</main>`,
+      `<button id="start">Start</button>${control}<a class="ouro-skip-link" href="#plain-main"${await linkTabIndex()}>Skip to main content</a><main id="plain-main" tabindex="-1" class="ouro-focus-target">Recipes</main>`,
     );
     const [, button, link, main] = [...host.children] as HTMLElement[];
     expect(link!.getBoundingClientRect().width).toBe(1);
@@ -795,6 +817,20 @@ describe("skip link, focus target, focus ring within and reveal classes for plai
     await expect.poll(() => document.activeElement).toBe(main);
     expect(getComputedStyle(main!).outlineStyle).toBe("none");
     history.replaceState(null, "", location.pathname + location.search);
+  });
+
+  it.each(["tabindex", "hidden", "inert"])("cannot tab to a skip link made unreachable with %s", async (attribute) => {
+    const host = mount(
+      `<button>Start</button><a class="ouro-skip-link" href="#plain-main"${await linkTabIndex()}>Skip to main content</a><main id="plain-main" tabindex="-1">Recipes</main><input aria-label="After">`,
+    );
+    const [button, link, , after] = [...host.children] as HTMLElement[];
+    button!.focus();
+    await pressTab();
+    expect(document.activeElement).toBe(link);
+    link!.setAttribute(attribute, attribute === "tabindex" ? "-1" : "");
+    button!.focus();
+    await pressTab();
+    expect(document.activeElement).toBe(after);
   });
 
   it("rings a label around a visually hidden radio while the radio has keyboard focus, as TextField rings its box", async () => {

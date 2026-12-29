@@ -103,6 +103,24 @@ test("a site with no zone in the list says its requests are not counted, in the 
   assert.match(issueBody(SITE, [{ rule: "axe", page: "/", element: "p", detail: "d" }], RUN, counted), /not counted/);
 });
 
+test("sites that share a host are each counted without the other's requests, in every question asked, and a site that is its whole host is asked for whole", async () => {
+  const at = (url) => ({ ...SITE, url });
+  const sites = ["https://a.example/", "https://a.example/one/", "https://a.example/one/x/", "https://b.example/"].map(at);
+  const filters = async (site) => {
+    const asked = [];
+    const answer = cloudflare([["node", 20_000], [PERSON, 20_000]], [["203.0.113.9", PERSON, 20_000]]);
+    await countRequests(site, [DAY], (path, body) => (body && asked.push(...body.query.match(/clientRequestHttpHost: \$host.*?(?=\}\) \{ count)/g)), answer(path, body)), sites);
+    assert.equal(asked.length, 5, "the total, the senders, the addresses and both floods' minutes");
+    return asked;
+  };
+  const without = (path) => `{ clientRequestPath_neq: "${path}" }, { clientRequestPath_notlike: "${path}/%" }`;
+  const within = (path) => `{ OR: [{ clientRequestPath: "${path}" }, { clientRequestPath_like: "${path}/%" }] }`;
+  for (const filter of await filters(sites[0])) assert.ok(filter.includes(`AND: [${without("/one")}, ${without("/one/x")}]`), filter);
+  for (const filter of await filters(sites[1])) assert.ok(filter.includes(`AND: [${within("/one")}, ${without("/one/x")}]`), filter);
+  for (const filter of await filters(sites[2])) assert.ok(filter.includes(`AND: [${within("/one/x")}]`), filter);
+  for (const filter of await filters(sites[3])) assert.doesNotMatch(filter, /clientRequestPath/);
+});
+
 test("ordinary browsers count only at addresses that ask like a machine, added up across devices, and no address is shown", async () => {
   const people = await day([[PERSON, 40_000]], Array.from({ length: 400 }, (_, i) => [`192.0.2.${i}`, PERSON, 100]));
   assert.deepEqual(people.findings, []);

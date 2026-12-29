@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import { vi } from "vitest";
 import { findAccessibleNameIssues } from "@/registry/ouro/check/accessible-name-check";
+import { findClearanceIssues } from "@/registry/ouro/check/clearance-check";
 import { findCornerIssues, findFocusRingIssues } from "@/registry/ouro/check/corner-check";
 import { findDesignIssues } from "@/registry/ouro/check/design-check";
 import { findEyeIssues } from "@/registry/ouro/check/eye-check";
@@ -43,6 +44,7 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
       ...(await findTextIssues()),
       ...findAccessibleNameIssues(),
       ...(await findLayoutIssues({})),
+      ...findClearanceIssues(),
       ...(await findThemeIssues({})),
       ...(await findOffThemeIssues({ maxIssues: 100000 })),
       ...(await findInteractionIssues()),
