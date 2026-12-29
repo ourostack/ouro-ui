@@ -357,6 +357,7 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
   };
   const surfaceByElement = new Map(surfaces.map((surface) => [surface.el, surface]));
   const fragments = new Map(surfaces.map(({ el }) => [el, [...el!.getClientRects()]]));
+  // A wrapped inline's bounding rectangle can have corners in the empty space between its line fragments.
   const hasCorner = (surface: Surface, index: number) => {
     if (!surface.el) return true;
     const rects = fragments.get(surface.el)!;

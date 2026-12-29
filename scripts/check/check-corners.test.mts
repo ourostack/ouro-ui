@@ -519,7 +519,7 @@ test("corners-nest does not pair a wrapped inline's empty bounding corner with a
   try {
     await tab.setContent(`<style>
       .line { width: 300px; font: 14px/21px monospace; }
-      code { background: #ddd; border-radius: 12px; padding: 1px 4px; corner-shape: squircle; }
+      code { background: #ddd; border-radius: 12px; padding: 1px 4px; corner-shape: squircle; box-decoration-break: clone; }
       .gap { display: inline-block; width: 220px; }
       .outer { width: 200px; height: 150px; padding: 4px; background: #ddd; border-radius: 32px; corner-shape: squircle; }
       .inner { width: 100px; height: 100px; background: #579; border-radius: 8px; corner-shape: squircle; }
