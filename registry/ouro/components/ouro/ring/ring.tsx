@@ -21,7 +21,7 @@ import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { useDrag } from "@/registry/ouro/lib/ouro/use-drag";
 import { useReducedMotion } from "@/registry/ouro/lib/ouro/use-reduced-motion";
-import { angleOf, coast, follow, grab, onTop, place, release, stopFor, under, TURN, type Turning } from "@/registry/ouro/lib/ouro/turn.mts";
+import { angleOf, coast, follow, grab, onTop, place, release, stopFor, under, TURN, type Turning } from "@/registry/ouro/lib/ouro/turn";
 import { centerClass, controlClass, rotorClass, stopClass, trackClass } from "@/registry/ouro/components/ouro/ring/ring-styles";
 
 /** One choice around a `Ring`. */
@@ -89,7 +89,7 @@ export interface RingProps {
 export function Ring(props: RingProps): JSX.Element {
   const {
     label,
-    options,
+    options = [],
     value,
     defaultValue,
     onValueChange,
@@ -109,11 +109,10 @@ export function Ring(props: RingProps): JSX.Element {
   const selectedIndex = foundIndex < 0 ? 0 : foundIndex;
   const count = options.length;
   const signature = JSON.stringify(options.map((option) => option.value));
-  const initialRotation = useRef(stopFor(selectedIndex, 0, count));
-  const rotation = useRef(initialRotation.current);
+  const [initialRotation] = useState(() => stopFor(selectedIndex, 0, count));
+  const rotation = useRef(initialRotation);
   const lastTop = useRef(selectedIndex);
   const selectedIndexRef = useRef(selectedIndex);
-  selectedIndexRef.current = selectedIndex;
   const previous = useRef({ value, signature });
   const turning = useRef<Turning | undefined>(undefined);
   const rotor = useRef<HTMLDivElement>(null);
@@ -122,7 +121,10 @@ export function Ring(props: RingProps): JSX.Element {
   const coastFrame = useRef<number | undefined>(undefined);
   const dragging = useRef(false);
   const latest = useRef({ options, value, onValueChange, disabled, reduced });
-  latest.current = { options, value, onValueChange, disabled, reduced };
+  useLayoutEffect(() => {
+    selectedIndexRef.current = selectedIndex;
+    latest.current = { options, value, onValueChange, disabled, reduced };
+  });
 
   const setRotation = useCallback((next: number, notify = true) => {
     rotation.current = next;
@@ -292,7 +294,7 @@ export function Ring(props: RingProps): JSX.Element {
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     const current = latest.current;
     if (current.disabled || current.options.length < 2) return;
-    let next = selectedIndex;
+    let next: number;
     if (event.key === "ArrowUp" || event.key === "ArrowRight") next = (selectedIndex + 1) % count;
     else if (event.key === "ArrowDown" || event.key === "ArrowLeft") next = (selectedIndex - 1 + count) % count;
     else if (event.key === "Home") next = 0;
@@ -303,7 +305,7 @@ export function Ring(props: RingProps): JSX.Element {
     setRotation(stopFor(next, rotation.current, count));
   };
 
-  const style = { "--ouro-ring-rotation": `${initialRotation.current}deg` } as CSSProperties;
+  const style = { "--ouro-ring-rotation": `${initialRotation}deg` } as CSSProperties;
   const option = options[selectedIndex];
   return (
     <div

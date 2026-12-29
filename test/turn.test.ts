@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { turnCaseDifferences, type TurnCase, type TurnCases } from "./fixtures/turn/ouro-turn.mts";
-import * as runtimeTurn from "@/registry/ouro/lib/ouro/turn.mts";
+import * as runtimeTurn from "@/registry/ouro/lib/ouro/turn";
 import core from "./fixtures/turn/core.json";
 import cases from "./fixtures/turn/turn.cases.json";
 

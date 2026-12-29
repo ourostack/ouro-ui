@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { Ring, type RingProps } from "@/registry/ouro/components/ouro/ring/ring";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
-import { onTop, nearestStop } from "@/registry/ouro/lib/ouro/turn.mts";
+import { onTop, nearestStop } from "@/registry/ouro/lib/ouro/turn";
 import { expectGestureSettle, expectNoMotion } from "@/registry/ouro/lib/ouro/testing/motion";
 
 const options = [
@@ -82,6 +82,17 @@ describe("Ring", () => {
     await userEvent.keyboard("{ArrowDown}");
     expect(slider).toHaveAttribute("aria-valuetext", "Small");
     expect(onValueChange).toHaveBeenLastCalledWith("small");
+  });
+
+  it("chooses the first and last options with Home and End", async () => {
+    const { slider } = await render(ring({ defaultValue: "medium" }));
+    slider.focus();
+    await userEvent.keyboard("{Home}");
+    expect(slider).toHaveAttribute("aria-valuetext", "Small");
+    await userEvent.keyboard("{End}");
+    expect(slider).toHaveAttribute("aria-valuetext", "Family");
+    await userEvent.keyboard("{Home}");
+    expect(slider).toHaveAttribute("aria-valuetext", "Small");
   });
 
   it("settles the selected option at the top after a drag or tap", async () => {
