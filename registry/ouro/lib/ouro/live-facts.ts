@@ -21,7 +21,7 @@ const fail = (what: string, fix: string) => new Error(`[ouro-ui] live-facts: ${w
 
 /** Whether a rule has been reached, or null when the source can't say. */
 function reached(rule: string, facts: LiveFacts): boolean | null {
-  const [name = "", version, ...rest] = rule.trim().split(/\s+/);
+  const [name, version, ...rest] = rule.trim().split(/\s+/);
   const wanted = version === undefined ? null : VERSION.exec(version)?.[1];
   if (!name || wanted === undefined || rest.length) throw fail(`"${rule}" is not a fact, or a fact and a version`, `write "app-store" or "app-store 1.2"`);
   if (!Object.hasOwn(facts, name)) throw fail(`the page uses "${name}", which was not given`, `pass { "${name}": … } from its source`);
@@ -33,11 +33,8 @@ function reached(rule: string, facts: LiveFacts): boolean | null {
   if (out === undefined) return null;
   const have = out.split(".").map(Number);
   const need = wanted.split(".").map(Number);
-  for (let i = 0; i < Math.max(have.length, need.length); i++) {
-    const gap = (have[i] ?? 0) - (need[i] ?? 0);
-    if (gap) return gap > 0;
-  }
-  return true;
+  const gap = need.map((part, i) => (have[i] ?? 0) - part).find(Boolean) ?? 0;
+  return gap >= 0;
 }
 
 /**
@@ -149,7 +146,6 @@ function settleHtml(html: string, facts: LiveFacts): string {
   let at = 0;
   for (let i = 0; i < tags.length; i++) {
     const { start, end, kind } = tags[i]!;
-    if (kind === "close") continue;
     const tag = html.slice(start, end);
     const { "data-ouro-until": before, "data-ouro-since": after, "data-ouro-fact": fact, "data-ouro-read": read } = attributesOf(tag);
     if (before === undefined && after === undefined && fact === undefined) continue;
