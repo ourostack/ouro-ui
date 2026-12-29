@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-29T07:38:32.704Z",
+  "generatedAt": "2026-12-29T08:08:51.208Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -100,7 +100,7 @@
     },
     {
       "repo": "ourostack/desk",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -133,7 +133,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 4237,
+        "url": "https://github.com/ourostack/desk/pull/4237"
+      }
     },
     {
       "repo": "ourostack/drift",
@@ -224,7 +227,7 @@
     },
     {
       "repo": "ourostack/hackamore",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -236,16 +239,13 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 261e539",
-          "label": "the 28 Dec build",
+          "current": "commit 4a51bfe",
+          "label": "the 29 Dec build",
           "latest": "v1.3.1435",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1183,
-        "url": "https://github.com/ourostack/hackamore/pull/1183"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/housesitter",
@@ -299,27 +299,24 @@
     },
     {
       "repo": "ourostack/ouro-current-fixture-windows",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "src/FixtureApp/FixtureApp.csproj",
           "follows": "windows",
-          "current": "0.20.1",
+          "current": "0.20.2",
           "latest": "v0.20.2",
-          "behind": true
+          "behind": false
         },
         {
           "file": "src/FixtureApp/FixtureApp.csproj",
           "follows": "windows",
-          "current": "0.20.1",
+          "current": "0.20.2",
           "latest": "v0.20.2",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 14,
-        "url": "https://github.com/ourostack/ouro-current-fixture-windows/pull/14"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-md",
