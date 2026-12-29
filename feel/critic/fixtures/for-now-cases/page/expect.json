@@ -1,0 +1,5 @@
+[
+  { "id": "on-its-way", "text": "\"This is 1.2, on its way to the App Store\" goes wrong once 1.2 is out." },
+  { "id": "todays-version", "text": "\"Today's version has\" goes wrong with the next version." },
+  { "id": "coming-in", "text": "\"Coming in 1.2\" goes wrong once 1.2 is out." }
+]

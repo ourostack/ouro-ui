@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { Menu as BaseUiMenu } from "@base-ui/react/menu";
 import { createPortal, flushSync } from "react-dom";
 import { spring, type SpringHandle } from "@/registry/ouro/lib/ouro/spring";
@@ -632,6 +632,23 @@ function TooltipContentKeys() {
   );
 }
 
+function ChartTooltipWrapper() {
+  return (
+    <div>
+      <div className="recharts-tooltip-wrapper" tabIndex={-1} style={{ pointerEvents: "none", padding: 8 }}>
+        <div data-ouro-chart-tooltip="" role="status">January</div>
+      </div>
+      <div className="recharts-tooltip-wrapper" tabIndex={-1} role="button" data-ouro-part="role" style={{ padding: 8 }}>
+        <div data-ouro-chart-tooltip="" role="status">A control</div>
+      </div>
+      <div className="recharts-tooltip-wrapper" tabIndex={-1} data-ouro-control="fixture" data-ouro-part="marked" style={{ padding: 8 }}>
+        <div data-ouro-chart-tooltip="" role="status">Another control</div>
+      </div>
+      <button type="button" data-ouro-control="fixture" data-ouro-part="blocked" style={{ pointerEvents: "none" }}>Blocked</button>
+    </div>
+  );
+}
+
 let focusMisses = 0;
 /**
  * A button that refuses the first two times it is focused by anything but a pointer press, then takes focus: a key's focus
@@ -1137,6 +1154,21 @@ function ClosingChoices({ menu = false, count = 6 }: { menu?: boolean; count?: n
             <span key={n}><button type="button" role={menu ? "menuitem" : undefined} data-ouro="fixture-badge" data-ouro-control="fixture-picker" data-ouro-part="choice" onClick={() => setOpen(false)}>Choice {n + 1}</button></span>
           ))}
         </div>
+      )}
+    </div>
+  );
+}
+
+/** A choice closes its popup, then either covers its trigger or fails to reappear when the trigger is pressed again. */
+function ReplayFailure({ cover }: { cover: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [failed, setFailed] = useState(false);
+  return (
+    <div style={{ position: "relative", width: "max-content" }}>
+      <button type="button" data-ouro-control="replay" data-ouro-part="trigger" onClick={() => setOpen(true)}>Open</button>
+      {failed && cover && <div data-fixture="replay-cover" style={{ position: "absolute", inset: 0 }} />}
+      {open && (!failed || cover) && (
+        <button type="button" data-ouro-control="replay" data-ouro-part="choice" onClick={() => { setOpen(false); setFailed(true); }}>Choice</button>
       )}
     </div>
   );
@@ -2352,6 +2384,433 @@ function OwnedPanels() {
 }
 
 /**
+ * Two popups that are opened again in place. The first holds its own state, so opening it again puts that state back:
+ * Restore swaps Plain for Extra in the same place and under the same name, and Extra's press closes the popup, which then
+ * opens on Plain, which a key moves (#6820). In the second (`toggle`), the control is the same one each time: its own
+ * press changes its state and its words (Pin, Unpin), which outlive the popup, and Enter closes the popup. In the third
+ * (`swap`), a sibling's presses show Pin and Plain by turns, and Pin's own press changes its words and closes the popup:
+ * the popup opens again on Unpin, and one more press on the sibling puts Plain under its name. The fourth (`steady`) is the
+ * third with a Pin that stays once shown and keeps its word when pressed.
+ */
+function InPlace({ toggle = false, swap = false, steady = false }: { toggle?: boolean; swap?: boolean; steady?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [pressed, setPressed] = useState(false);
+  const [turns, setTurns] = useState(0);
+  const close = () => setOpen(false);
+  return (
+    <div style={{ position: "fixed", left: 48, top: 48, width: 200 }}>
+      <button type="button" data-ouro-control="fixture-in-place" data-ouro-part="trigger" aria-haspopup="dialog" aria-expanded={open} aria-controls="in-place-popup" style={{ height: 40 }} onClick={() => setOpen((value) => !value)}>Options</button>
+      {open && createPortal(
+        <div id="in-place-popup" role="dialog" aria-label="Options" style={{ position: "fixed", left: 48, top: 120, width: 200, display: "grid", gap: 8, padding: 8 }}>
+          {swap || steady ? <InPlaceSwap steady={steady} turns={turns} turn={() => setTurns((value) => value + 1)} pressed={pressed} press={() => { setPressed((value) => !value); close(); }} /> : toggle ? <InPlaceToggle pressed={pressed} press={() => setPressed((value) => !value)} close={close} /> : <InPlaceOptions close={close} />}
+        </div>,
+        document.body,
+      )}
+    </div>
+  );
+}
+
+function InPlaceOptions({ close }: { close: () => void }) {
+  const [extras, setExtras] = useState(true);
+  const [restored, setRestored] = useState(false);
+  const [current, setCurrent] = useState(false);
+  const part = (name: string) => ({ "data-ouro-control": "fixture-in-place", "data-ouro-part": name });
+  return (
+    <>
+      <button type="button" {...part("toggle")} aria-pressed={extras} style={{ height: 40 }} onClick={() => setExtras((value) => !value)}>Extras</button>
+      <button type="button" {...part("restore")} style={{ height: 40 }} onClick={() => { setExtras(true); setRestored(true); }}>Restore</button>
+      {extras && (restored
+        ? <button type="button" {...part("extra")} style={{ height: 40 }} onClick={close}>Extra</button>
+        : <button type="button" {...part("extra")} aria-current={current} style={{ height: 40, transform: current ? "scale(0.9)" : "none", transition: "transform 200ms ease-out" }} onClick={() => setCurrent((value) => !value)}>Plain</button>)}
+    </>
+  );
+}
+
+function InPlaceSwap({ steady, turns, turn, pressed, press }: { steady: boolean; turns: number; turn: () => void; pressed: boolean; press: () => void }) {
+  const [current, setCurrent] = useState(false);
+  const part = (name: string) => ({ "data-ouro-control": "fixture-in-place", "data-ouro-part": name });
+  return (
+    <>
+      <button type="button" {...part("swap")} style={{ height: 40 }} onClick={turn}>Swap</button>
+      {turns > 0 && (steady || turns % 2 === 1
+        ? <button key="pin" type="button" {...part("extra")} aria-pressed={pressed} style={{ height: 40 }} onClick={press}>{pressed && !steady ? "Unpin" : "Pin"}</button>
+        : <button key="plain" type="button" {...part("extra")} aria-current={current} style={{ height: 40, transform: current ? "scale(0.9)" : "none", transition: "transform 200ms ease-out" }} onClick={() => setCurrent((value) => !value)}>Plain</button>)}
+    </>
+  );
+}
+
+/** A calendar's shape: Next shows a day on every second press only, and choosing the day closes the popup, which reopens on that day. */
+function InPlacePassing() {
+  const [open, setOpen] = useState(false);
+  const [turns, setTurns] = useState(0);
+  const part = (name: string) => ({ "data-ouro-control": "fixture-in-place", "data-ouro-part": name });
+  return (
+    <div style={{ position: "fixed", left: 48, top: 48, width: 200 }}>
+      <button type="button" {...part("trigger")} aria-haspopup="dialog" aria-expanded={open} aria-controls="in-place-passing" style={{ height: 40 }} onClick={() => setOpen(true)}>Date</button>
+      {open && createPortal(
+        <div id="in-place-passing" role="dialog" aria-label="Date" style={{ position: "fixed", left: 48, top: 120, width: 200, display: "grid", gap: 8, padding: 8 }}>
+          <button type="button" {...part("next")} style={{ height: 40 }} onClick={() => setTurns((value) => value + 1)}>Next</button>
+          {turns > 0 && turns % 2 === 0 && <button key={turns} type="button" {...part("extra")} style={{ height: 40 }} onClick={() => setOpen(false)}>Day {turns}</button>}
+        </div>,
+        document.body,
+      )}
+    </div>
+  );
+}
+
+const inPlacePart = (name: string) => ({ "data-ouro-control": "fixture-in-place", "data-ouro-part": name });
+/** A trigger and what it opens: a popup, or with `inline` a plain block beside it that nothing marks as a popup. */
+function InPlacePanel({ label, open, onOpen, inline = false, closing = false, children }: { label: string; open: boolean; onOpen: () => void; inline?: boolean; closing?: boolean; children: ReactNode }) {
+  const layout = { width: 200, display: "grid", gap: 8, padding: 8 } as const;
+  return (
+    <div style={{ position: "fixed", left: 48, top: 48, width: 200 }}>
+      <button type="button" {...inPlacePart("trigger")} {...(inline ? {} : { "aria-haspopup": "dialog" as const, "aria-expanded": open, "aria-controls": "in-place-panel" })} style={{ height: 40 }} onClick={onOpen}>{label}</button>
+      {open && (inline ? <div style={layout}>{children}</div> : createPortal(
+        <div id="in-place-panel" role="dialog" aria-label={label} {...(closing ? { "data-ending-style": "" } : {})} style={{ position: "fixed", left: 48, top: 120, ...layout, opacity: closing ? 0 : 1, transition: "opacity 200ms ease-out" }}>{children}</div>,
+        document.body,
+      ))}
+    </div>
+  );
+}
+
+/** A button its own press shrinks, as a chosen row does, so a key that reaches it shows as movement. */
+function InPlacePlain({ children }: { children: ReactNode }) {
+  const [current, setCurrent] = useState(false);
+  return <button type="button" {...inPlacePart("extra")} aria-current={current} style={{ height: 40, transform: current ? "scale(0.9)" : "none", transition: "transform 200ms ease-out" }} onClick={() => setCurrent((value) => !value)}>{children}</button>;
+}
+
+/**
+ * One press opens Restore and Plain. Restore puts Extra in Plain's place, and Extra's press closes the popup, which opens
+ * again with Plain there. `icons` draws both as one icon without a label, turned for Plain, `inline` opens them in a block
+ * that is no popup, and `panels` makes them panels of text that take focus.
+ */
+function InPlaceOneStep({ icons = false, inline = false, panels = false }: { icons?: boolean; inline?: boolean; panels?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [restored, setRestored] = useState(false);
+  const icon = (turn: number) => <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M2 8h12" transform={`rotate(${turn} 8 8)`} /></svg>;
+  const close = () => { setOpen(false); setRestored(false); };
+  const panel = { ...inPlacePart("extra"), role: "dialog", tabIndex: 0, style: { height: 40 } };
+  return (
+    <InPlacePanel label="Options" open={open} onOpen={() => setOpen(true)} inline={inline}>
+      <button type="button" {...inPlacePart("restore")} style={{ height: 40 }} onClick={() => setRestored(true)}>Restore</button>
+      {panels ? (restored ? <div key="extra" {...panel} onClick={close}>Extra</div> : <div key="plain" {...panel}>Plain</div>) : restored
+        ? <button key="extra" type="button" {...inPlacePart("extra")} style={{ height: 40 }} onClick={close}>{icons ? icon(0) : "Extra"}</button>
+        : <InPlacePlain key="plain">{icons ? icon(90) : "Plain"}</InPlacePlain>}
+    </InPlacePanel>
+  );
+}
+
+/** As InPlaceOneStep's icons, where each button is the SVG itself and the two hold different lines. */
+function InPlaceSvgButtons() {
+  const [open, setOpen] = useState(false);
+  const [restored, setRestored] = useState(false);
+  const svg = { role: "button", tabIndex: 0, width: 40, height: 40, viewBox: "0 0 16 16", stroke: "currentColor" };
+  return (
+    <InPlacePanel label="Options" open={open} onOpen={() => setOpen(true)}>
+      <button type="button" {...inPlacePart("restore")} style={{ height: 40 }} onClick={() => setRestored(true)}>Restore</button>
+      {restored
+        ? <svg key="extra" {...inPlacePart("extra")} {...svg} onClick={() => { setOpen(false); setRestored(false); }}><path d="M2 8h12" /></svg>
+        : <svg key="plain" {...inPlacePart("extra")} {...svg}><path d="M8 2v12" /></svg>}
+    </InPlacePanel>
+  );
+}
+
+/** A list that takes focus, with rows of text. Its press closes the popup at once, which opens again with no rows to show. `panel` makes it a panel of text that opens again with a button. */
+function InPlaceList({ panel = false }: { panel?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [emptied, setEmptied] = useState(false);
+  return (
+    <InPlacePanel label="Results" open={open} onOpen={() => setOpen(true)}>
+      {panel ? <div {...inPlacePart("extra")} role="dialog" tabIndex={0} aria-label="Drinks" style={{ height: 60 }} onClick={() => { setOpen(false); setEmptied(true); }}>
+        {emptied ? <button type="button" {...inPlacePart("order")} style={{ height: 20 }}>Order</button> : "Loading"}
+      </div> : <ul {...inPlacePart("extra")} tabIndex={0} aria-label="Drinks" style={{ margin: 0, height: 60 }} onClick={() => { setOpen(false); setEmptied(true); }}>
+        {emptied ? <li>No results</li> : ["Tea", "Coffee"].map((row) => <li key={row}>{row}</li>)}
+      </ul>}
+    </InPlacePanel>
+  );
+}
+
+/** Next shows the next choice. An odd one closes the popup, which opens again with no choice shown, so Next then shows an even one, which moves. */
+function InPlaceLate() {
+  const [open, setOpen] = useState(false);
+  const [turns, setTurns] = useState(0);
+  const [shown, setShown] = useState(false);
+  return (
+    <InPlacePanel label="Choices" open={open} onOpen={() => setOpen(true)}>
+      <button type="button" {...inPlacePart("next")} style={{ height: 40 }} onClick={() => { setTurns((value) => value + 1); setShown(true); }}>Next</button>
+      {shown && (turns % 2 === 1
+        ? <button key={turns} type="button" {...inPlacePart("extra")} style={{ height: 40 }} onClick={() => { setOpen(false); setShown(false); }}>Choice {turns}</button>
+        : <InPlacePlain key={turns}>Choice {turns}</InPlacePlain>)}
+    </InPlacePanel>
+  );
+}
+
+/** On the page from the start: Extra's press puts Plain in its place at once. */
+function InPlaceAtOnce() {
+  const [pressed, setPressed] = useState(false);
+  return (
+    <div style={{ position: "fixed", left: 48, top: 48, width: 200 }}>
+      {pressed ? <InPlacePlain key="plain">Plain</InPlacePlain> : <button key="extra" type="button" {...inPlacePart("extra")} style={{ height: 40 }} onClick={() => setPressed(true)}>Extra</button>}
+    </div>
+  );
+}
+
+/** Clear's press takes Clear away and enables Send, which was drawn disabled after it, as a composer's Send is while a message waits. */
+function InPlaceEnabled() {
+  const [waiting, setWaiting] = useState(true);
+  return (
+    <div style={{ position: "fixed", left: 48, top: 48, width: 200 }}>
+      {waiting && <button type="button" style={{ height: 40 }} onClick={() => setWaiting(false)}>Clear</button>}
+      <button type="button" disabled={waiting} style={{ height: 40 }}>Send</button>
+    </div>
+  );
+}
+
+/**
+ * As InPlaceEnabled, with Send an Ouro part in its component, whose own place changes as the block before it goes. Send is
+ * held off by `aria-disabled` or `data-disabled` rather than disabled, as a composer's is.
+ */
+function InPlaceHeldOff({ by }: { by: "aria-disabled" | "data-disabled" }) {
+  const [waiting, setWaiting] = useState(true);
+  return (
+    <div style={{ position: "fixed", left: 48, top: 48, width: 200 }}>
+      {waiting && <div><button type="button" style={{ height: 40 }} onClick={() => setWaiting(false)}>Clear</button></div>}
+      <div data-ouro="fixture-in-place"><button type="button" {...inPlacePart("extra")} {...(waiting ? { [by]: "true" } : {})} style={{ height: 40 }}>Send</button></div>
+    </div>
+  );
+}
+
+/**
+ * Send is drawn disabled until Confirm, which the first button's press brings to the place Send was named by, is pressed:
+ * before Send, or with `clear` after it, as the first button goes.
+ */
+function InPlaceConfirm({ clear = false }: { clear?: boolean }) {
+  const [asked, setAsked] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
+  const confirm = asked && <button key="confirm" type="button" {...inPlacePart("confirm")} style={{ height: 40 }} onClick={() => setConfirmed(true)}>Confirm</button>;
+  return (
+    <div style={{ position: "fixed", left: 48, top: 48, width: 300 }}>
+      {!(clear && asked) && <button key="first" type="button" {...inPlacePart("first")} style={{ height: 40 }} onClick={() => setAsked(true)}>{clear ? "Clear" : "Attach"}</button>}
+      {!clear && confirm}
+      <button key="send" type="button" {...inPlacePart("confirm")} disabled={!confirmed} style={{ height: 40 }}>Send</button>
+      {clear && confirm}
+    </div>
+  );
+}
+
+/**
+ * Clear's press takes Clear away and draws Filter after Sort, in the place Sort was named by. Each opens a list of its
+ * own. With `then`, a choice in Filter's list opens Sort's in its place, and Filter stays or goes. Sort's choices do nothing.
+ */
+function InPlaceTwoOwners({ then }: { then?: "stays" | "goes" }) {
+  const [cleared, setCleared] = useState(false);
+  const [gone, setGone] = useState(false);
+  const [open, setOpen] = useState<string>();
+  const choose = () => { if (!then || open !== "Filter") return; setOpen("Sort"); setGone(then === "goes"); };
+  const trigger = (label: string) => <button key={label} type="button" aria-controls={`in-place-${label}`} aria-expanded={open === label} style={{ height: 40 }} onClick={() => setOpen(label)}>{label}</button>;
+  return (
+    <div style={{ position: "fixed", left: 48, top: 48, width: 300 }}>
+      {!cleared && <button key="clear" type="button" style={{ height: 40 }} onClick={() => setCleared(true)}>Clear</button>}
+      {trigger("Sort")}
+      {cleared && !gone && trigger("Filter")}
+      {open && (
+        <div key="list" id={`in-place-${open}`}>
+          {["first", "second"].map((choice) => <button key={`${open}-${choice}`} type="button" style={{ height: 40 }} onClick={choose}>{open} {choice}</button>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Clear's press takes Clear away and draws Filter in the place Close, in a panel hidden until found, was named by. Show
+ * draws that panel, so Filter has a name of its own only once Show is pressed. A choice in Filter's list takes Filter away.
+ * With `drawn`, the panel is there from the start, so Filter has the same name on every page.
+ */
+function InPlaceOwnerHidden({ drawn }: { drawn?: boolean }) {
+  const [shown, setShown] = useState(false);
+  const [cleared, setCleared] = useState(false);
+  const [gone, setGone] = useState(false);
+  const [open, setOpen] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (shown || drawn) panel.current?.removeAttribute("hidden");
+    else panel.current?.setAttribute("hidden", "until-found");
+  }, [shown, drawn]);
+  return (
+    <div style={{ position: "fixed", left: 48, top: 48, width: 300 }}>
+      <button key="show" type="button" style={{ height: 40 }} onClick={() => setShown(true)}>Show</button>
+      {!cleared && <button key="clear" type="button" style={{ height: 40 }} onClick={() => setCleared(true)}>Clear</button>}
+      <div key="panel" ref={panel}><button type="button" style={{ height: 40 }}>Close</button></div>
+      {cleared && !gone && <div key="filter"><button type="button" aria-controls="in-place-hidden" aria-expanded={open} style={{ height: 40 }} onClick={() => setOpen(true)}>Filter</button></div>}
+      {open && !gone && (
+        <div key="list" id="in-place-hidden">
+          {["first", "second"].map((choice) => <button key={choice} type="button" style={{ height: 40 }} onClick={() => setGone(true)}>Filter {choice}</button>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** All, a sibling, gives Pin new words, and Pin's own press closes the popup, which opens again with its first ones. */
+function InPlaceSibling() {
+  const [open, setOpen] = useState(false);
+  const [all, setAll] = useState(false);
+  return (
+    <InPlacePanel label="Sibling" open={open} onOpen={() => setOpen(true)}>
+      <button type="button" {...inPlacePart("all")} style={{ height: 40 }} onClick={() => setAll(true)}>All</button>
+      <button type="button" {...inPlacePart("extra")} style={{ height: 40 }} onClick={() => { setOpen(false); setAll(false); }}>{all ? "Pin all" : "Pin"}</button>
+    </InPlacePanel>
+  );
+}
+
+/** A trigger on the page from the start that says what its popup's choice was, as a select does. */
+function InPlaceChooser() {
+  const [open, setOpen] = useState(false);
+  const [chosen, setChosen] = useState<string>();
+  return (
+    <InPlacePanel label={chosen ?? "Choose a drink"} open={open} onOpen={() => setOpen((value) => !value)}>
+      <button type="button" {...inPlacePart("extra")} style={{ height: 40 }} onClick={() => { setChosen("Tea"); setOpen(false); }}>Tea</button>
+    </InPlacePanel>
+  );
+}
+
+let swappedForGood = false;
+/**
+ * On the page from the start: Swap's press puts Plain in Extra's place, or with `relabel` gives Extra new words. With
+ * `forGood`, a fresh render shows Plain too. With `between`, a button that goes when pressed comes before Extra, so its keys
+ * need a fresh render. With `options`, both take no focus.
+ */
+function InPlaceSwapped({ relabel = false, forGood = false, between = false, options = false }: { relabel?: boolean; forGood?: boolean; between?: boolean; options?: boolean }) {
+  const [gone, setGone] = useState(false);
+  const [swapped, setSwapped] = useState(forGood && swappedForGood);
+  return (
+    <div style={{ position: "fixed", left: 48, top: 48, width: 200, display: "grid", gap: 8 }}>
+      <button type="button" {...inPlacePart("next")} style={{ height: 40 }} onClick={() => { setSwapped(true); swappedForGood = true; }}>Swap</button>
+      {between && !gone && <button type="button" {...inPlacePart("all")} style={{ height: 40 }} onClick={() => setGone(true)}>Dismiss</button>}
+      {options
+        ? <div key={String(swapped)} role="option" aria-selected="false" {...inPlacePart("extra")} style={{ height: 40 }}>{swapped ? "Plain" : "Extra"}</div>
+        : swapped && !relabel
+        ? <InPlacePlain key="plain">Plain</InPlacePlain>
+        : <button key="extra" type="button" {...inPlacePart("extra")} style={{ height: 40 }}>{swapped ? "Extra, too" : "Extra"}</button>}
+    </div>
+  );
+}
+
+let keyTaken = false;
+/** On the page from the start: its Enter takes it out of the keyboard's reach for the page's life. */
+function InPlaceUnreached() {
+  const [taken, setTaken] = useState(keyTaken);
+  return (
+    <div role="button" {...inPlacePart("extra")} {...(taken ? {} : { tabIndex: 0 })} style={{ width: 120, height: 40 }}
+      onKeyDown={(event) => { if (event.key === "Enter") { keyTaken = true; setTaken(true); event.currentTarget.blur(); } }}>
+      Extra
+    </div>
+  );
+}
+
+let panelSwapped = false;
+/** In a popup: Swap's press puts Plain, which takes no focus, in place of Extra, which does, for the page's life. */
+function InPlaceUnreachedPanel() {
+  const [open, setOpen] = useState(false);
+  const [swapped, setSwapped] = useState(panelSwapped);
+  return (
+    <InPlacePanel label="Unreached" open={open} onOpen={() => setOpen(true)}>
+      <button type="button" {...inPlacePart("next")} style={{ height: 40 }} onClick={() => { panelSwapped = true; setSwapped(true); }}>Swap</button>
+      {swapped
+        ? <div key="plain" role="button" {...inPlacePart("extra")} style={{ height: 40 }}>Plain</div>
+        : <div key="extra" role="button" tabIndex={0} {...inPlacePart("extra")} style={{ height: 40 }}>Extra</div>}
+    </InPlacePanel>
+  );
+}
+
+let choicesShown = false;
+/**
+ * More shows two options once in the page's life, and focuses the field, which keeps focus while they are pressed. They
+ * take no focus, and pressing the first puts another in its place.
+ */
+function InPlaceKeyless() {
+  const [open, setOpen] = useState(false);
+  const [turns, setTurns] = useState(0);
+  const field = useRef<HTMLInputElement>(null);
+  return (
+    <div style={{ position: "fixed", left: 48, top: 48, width: 200, display: "grid", gap: 8 }}>
+      <button type="button" {...inPlacePart("next")} style={{ height: 40 }} onClick={() => { if (!choicesShown) setOpen(true); choicesShown = true; field.current?.focus(); }}>More</button>
+      <input ref={field} aria-label="Choice" style={{ height: 40 }} />
+      {open && <div key={turns} role="option" onMouseDown={(event) => event.preventDefault()} aria-selected="false" {...inPlacePart("extra")} style={{ height: 40 }} onClick={() => setTurns((value) => value + 1)}>Choice {turns}</div>}
+      {open && <div role="option" onMouseDown={(event) => event.preventDefault()} aria-selected="false" {...inPlacePart("found")} style={{ height: 40 }}>Last</div>}
+    </div>
+  );
+}
+
+let handedOver = false;
+/** Extra's Enter shows Found and hands its place to Plain for the page's life, so a fresh render shows Plain, whose Space shows Found.
+ * With `field`, both are text fields, and only the letter the sweep types into Plain shows Found. Found's own press hides it. */
+function InPlaceHandover({ field = false }: { field?: boolean }) {
+  const [plain, setPlain] = useState(handedOver);
+  const [found, setFound] = useState(false);
+  const show = (key: string) => (event: { key: string }) => { if (event.key === key) { handedOver = true; setPlain(true); setFound(true); } };
+  return (
+    <div style={{ position: "fixed", left: 48, top: 48, width: 200, display: "grid", gap: 8 }}>
+      {plain
+        ? field
+          ? <input key="plain" aria-label="Plain" {...inPlacePart("extra")} style={{ height: 40 }} onChange={(event) => { if (event.target.value.includes("a")) setFound(true); }} />
+          : <button key="plain" type="button" {...inPlacePart("extra")} style={{ height: 40 }} onKeyDown={show(" ")}>Plain</button>
+        // The field takes the button's name only as the same kind of element.
+        : field
+          ? <input key="extra" aria-label="Extra" {...inPlacePart("extra")} style={{ height: 40 }} onKeyDown={show("Enter")} />
+          : <button key="extra" type="button" {...inPlacePart("extra")} style={{ height: 40 }} onKeyDown={show("Enter")}>Extra</button>}
+      {found && <button type="button" {...inPlacePart("found")} style={{ height: 40 }} onClick={() => setFound(false)}>Found</button>}
+    </div>
+  );
+}
+
+/**
+ * A line without words, caught partway through drawing itself in, at another length on each page. Its press takes it away.
+ * `bar` makes it a chart's bar, a part of its drawing that takes focus itself, at another height on each page.
+ * `filled` makes it a still icon, filled from a gradient whose id is another on each page.
+ */
+function InPlaceDrawnIn({ bar = false, filled = false }: { bar?: boolean; filled?: boolean }) {
+  const id = useId();
+  const [length] = useState(() => performance.timeOrigin + performance.now());
+  const [gone, setGone] = useState(false);
+  if (gone) return <p>Gone</p>;
+  const press = () => setGone(true);
+  if (bar) return <svg width="120" height="60" viewBox="0 0 120 60"><g tabIndex={0} {...inPlacePart("extra")} onClick={press}><rect x="10" y="10" width="100" height={20 + (length % 20)} fill="currentColor" /></g></svg>;
+  return (
+    <button type="button" {...inPlacePart("extra")} style={{ width: 120, height: 40 }} onClick={press}>
+      {filled
+        ? <svg width="80" height="16" viewBox="0 0 80 16"><linearGradient id={id}><stop stopColor="currentColor" /></linearGradient><path d="M2 2h76v12H2z" fill={`url(#${id})`} /></svg>
+        : <svg width="80" height="16" viewBox="0 0 80 16" fill="none" stroke="currentColor"><path d="M2 8h76" strokeDasharray={`${length}px 80px`} strokeDashoffset={length} /></svg>}
+    </button>
+  );
+}
+
+let onceUsed = false;
+/** Reveal works once in the page's life, so a fresh render cannot show Pin again. Pin's press changes its words as the popup fades out. */
+function InPlaceOnce() {
+  const [open, setOpen] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const [shown, setShown] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const press = () => {
+    setPinned((value) => !value);
+    setClosing(true);
+    setTimeout(() => { setOpen(false); setClosing(false); }, 200);
+  };
+  return (
+    <InPlacePanel label="Once" open={open} closing={closing} onOpen={() => setOpen(true)}>
+      <button type="button" {...inPlacePart("reveal")} style={{ height: 40 }} onClick={() => { if (!onceUsed) setShown(true); onceUsed = true; }}>Reveal</button>
+      {shown && <button type="button" {...inPlacePart("extra")} style={{ height: 40 }} onClick={press}>{pinned ? "Unpin" : "Pin"}</button>}
+    </InPlacePanel>
+  );
+}
+
+function InPlaceToggle({ pressed, press, close }: { pressed: boolean; press: () => void; close: () => void }) {
+  return <button type="button" data-ouro-control="fixture-in-place" data-ouro-part="extra" aria-pressed={pressed} style={{ height: 40 }} onClick={press} onKeyDown={(event) => { if (event.key === "Enter") close(); }}>{pressed ? "Unpin" : "Pin"}</button>;
+}
+
+/**
  * A stand-in for Tooltip's trigger on a control disabled with a reason, as Send is with nothing to send, that shows its
  * tooltip a few frames after keyboard focus, as a page's first tooltip does while its popup's code loads, and hides it as
  * focus leaves. `menu` gives it an open menu, which keeps the tooltip shut, as Tooltip does; `hop` hands focus straight on
@@ -2661,8 +3120,8 @@ function ShiftedOpener({ replay, onPress = false }: { replay?: "other" | "late";
   const delayed = replay === "late" && notice && open === 0;
   useEffect(() => {
     if (!delayed) return;
-    // On reset the trigger expands immediately, but its options mount after the three quick presses.
-    let remaining = 12;
+    // On reset the trigger expands immediately, but its options mount well after the three quick presses.
+    let remaining = 45;
     let next = requestAnimationFrame(draw);
     function draw() {
       if (--remaining > 0) next = requestAnimationFrame(draw);
@@ -2756,6 +3215,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/FocusMissOnce": FocusMissOnce,
   "feel-reach-fixture/MenuOpeners": MenuOpeners,
   "feel-reach-fixture/TooltipContentKeys": TooltipContentKeys,
+  "feel-reach-fixture/ChartTooltipWrapper": ChartTooltipWrapper,
   "feel-reach-fixture/Dismissed": Dismissed,
   "feel-reach-fixture/Guarded": () => <Guarded covers={false} />,
   "feel-reach-fixture/GuardedCovered": () => <Guarded covers />,
@@ -2779,6 +3239,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/HoverBar": HoverBar,
   "feel-reach-fixture/BarMenu": BarMenu,
   "feel-reach-fixture/ClosingChoices": () => <ClosingChoices />,
+  "feel-reach-fixture/ReplayCoveredOpener": () => <ReplayFailure cover />,
+  "feel-reach-fixture/ReplayMissingTarget": () => <ReplayFailure cover={false} />,
   "feel-reach-fixture/ClosingMenu": () => <ClosingChoices menu />,
   "feel-reach-fixture/RowMenus": RowMenus,
   "feel-reach-fixture/KeyDraws": KeyDraws,
@@ -2850,6 +3312,47 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ShutWhileClosing": ShutWhileClosing,
   "feel-reach-fixture/PanelSwitch": PanelSwitch,
   "feel-reach-fixture/OwnedPanels": OwnedPanels,
+  "feel-reach-fixture/InPlaceStandIn": InPlace,
+  "feel-reach-fixture/InPlaceOwnState": () => <InPlace toggle />,
+  "feel-reach-fixture/InPlaceSwap": () => <InPlace swap />,
+  "feel-reach-fixture/InPlaceSteady": () => <InPlace steady />,
+  "feel-reach-fixture/InPlacePassing": InPlacePassing,
+  "feel-reach-fixture/InPlaceOneStep": () => <InPlaceOneStep />,
+  "feel-reach-fixture/InPlaceIcons": () => <InPlaceOneStep icons />,
+  "feel-reach-fixture/InPlaceInline": () => <InPlaceOneStep inline />,
+  "feel-reach-fixture/InPlacePanels": () => <InPlaceOneStep panels />,
+  "feel-reach-fixture/InPlaceList": () => <InPlaceList />,
+  "feel-reach-fixture/InPlaceLoading": () => <InPlaceList panel />,
+  "feel-reach-fixture/InPlaceHandover": () => <InPlaceHandover />,
+  "feel-reach-fixture/InPlaceHandoverField": () => <InPlaceHandover field />,
+  "feel-reach-fixture/InPlaceAtOnce": InPlaceAtOnce,
+  "feel-reach-fixture/InPlaceEnabled": InPlaceEnabled,
+  "feel-reach-fixture/InPlaceHeldOff": () => <InPlaceHeldOff by="aria-disabled" />,
+  "feel-reach-fixture/InPlaceMarkedOff": () => <InPlaceHeldOff by="data-disabled" />,
+  "feel-reach-fixture/InPlaceConfirm": () => <InPlaceConfirm />,
+  "feel-reach-fixture/InPlaceConfirmAfter": () => <InPlaceConfirm clear />,
+  "feel-reach-fixture/InPlaceTwoOwners": () => <InPlaceTwoOwners />,
+  "feel-reach-fixture/InPlaceOwnerStays": () => <InPlaceTwoOwners then="stays" />,
+  "feel-reach-fixture/InPlaceOwnerGoes": () => <InPlaceTwoOwners then="goes" />,
+  "feel-reach-fixture/InPlaceOwnerHidden": () => <InPlaceOwnerHidden />,
+  "feel-reach-fixture/InPlaceOwnerDrawn": () => <InPlaceOwnerHidden drawn />,
+  "feel-reach-fixture/InPlaceSwapped": () => <InPlaceSwapped />,
+  "feel-reach-fixture/InPlaceRelabelled": () => <InPlaceSwapped relabel />,
+  "feel-reach-fixture/InPlaceForGood": () => <InPlaceSwapped forGood />,
+  "feel-reach-fixture/InPlaceForGoodBetween": () => <InPlaceSwapped forGood between />,
+  "feel-reach-fixture/InPlaceSwappedOptions": () => <InPlaceSwapped options />,
+  "feel-reach-fixture/InPlaceUnreached": InPlaceUnreached,
+  "feel-reach-fixture/InPlaceUnreachedPanel": InPlaceUnreachedPanel,
+  "feel-reach-fixture/InPlaceKeyless": InPlaceKeyless,
+  "feel-reach-fixture/InPlaceRoving": () => <div role="menuitem" tabIndex={-1} {...inPlacePart("extra")} style={{ width: 120, height: 40 }}>Rename</div>,
+  "feel-reach-fixture/InPlaceChooser": InPlaceChooser,
+  "feel-reach-fixture/InPlaceSibling": InPlaceSibling,
+  "feel-reach-fixture/InPlaceLate": InPlaceLate,
+  "feel-reach-fixture/InPlaceOnce": InPlaceOnce,
+  "feel-reach-fixture/InPlaceDrawnIn": () => <InPlaceDrawnIn />,
+  "feel-reach-fixture/InPlaceBar": () => <InPlaceDrawnIn bar />,
+  "feel-reach-fixture/InPlaceFilled": () => <InPlaceDrawnIn filled />,
+  "feel-reach-fixture/InPlaceSvgButtons": InPlaceSvgButtons,
   "feel-reach-fixture/UntilFound": UntilFound,
   "feel-reach-fixture/UntilFoundPress": UntilFoundPress,
   "feel-reach-fixture/CoveredOnHover": CoveredOnHover,

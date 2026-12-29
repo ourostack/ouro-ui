@@ -936,7 +936,7 @@ describe("Composer rich mode", () => {
   it("lets an expanded box take the full width, and sends it with Ctrl+Enter while Enter starts a line", async () => {
     const onSend = vi.fn();
     const { editor } = await render(rich({ expanded: true, onExpandedChange: () => {}, onSend, defaultValue: "long" }));
-    expect(editor.parentElement!.className).toContain("w-full");
+    expect(editor.getBoundingClientRect().width).toBeGreaterThan(editor.closest("[data-ouro-composer-frame]")!.getBoundingClientRect().width * 0.9);
     editor.focus();
     await userEvent.keyboard("{Enter}");
     expect(onSend).not.toHaveBeenCalled();
