@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { URL } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
-import { StallReporter, browserPageSources, browserStateText, effectiveStallOptions, holdText, pageStateText, readPageStates, readStack, slowTestText, stackText, stallReport } from "./stall-reporter.mts";
+import { StallReporter, browserPageSources, browserStateText, effectiveStallOptions, holdText, pageLossText, pageStateText, readPageStates, readStack, slowTestText, stackText, stallReport } from "./stall-reporter.mts";
 
 const options = { warnAfter: 120_000, failAfter: 300_000 };
 const now = 1_000_000_000;
@@ -377,6 +377,80 @@ test("holdText names a hold and each test in flight with its running time, or sa
     holdText(1_200, [], now),
     "[ouro-ui] Vitest: Node's event loop was held up for 1s, and a browser command answered in that time waited behind it. No test in flight.",
   );
+});
+
+const crash = { code: "VITEST_BROWSER_CONNECTION_CLOSED", message: "The webkit page crashed while running tests. This can happen if the browser ran out of memory." };
+const at = Date.parse("2026-12-28T02:54:50Z");
+const memory = { leastFree: 0.5 * 1024 ** 3, leastAt: at + 8_000, total: 16 * 1024 ** 3 };
+
+test("pageLossText names what the crashed page's browser last reported running, what never started there, and when memory was lowest (#865)", () => {
+  const inFlight = [
+    { project: "ouro-webkit (webkit)", file: "test/a.test.tsx", name: "A > scrolls", startedAt: at },
+    { project: "ouro-chromium (chromium)", file: "test/b.test.tsx", name: "B > opens", startedAt: at },
+    { project: "ouro-webkit (webkit)", file: "test/c.test.tsx", name: null, startedAt: at, phase: "collecting" },
+    { project: "ouro-webkit (webkit)", file: "test/d.test.tsx", name: null, startedAt: at, phase: "running", lastFinished: "D > closes" },
+  ];
+  const notStarted = [{ project: "ouro-webkit (webkit)", file: "test/e.test.tsx" }, { project: "ouro-chromium (chromium)", file: "test/e.test.tsx" }];
+  assert.equal(
+    pageLossText(crash, inFlight, notStarted, memory),
+    "[ouro-ui] Vitest: the webkit page crashed. Last reported running there: ouro-webkit (webkit) test/a.test.tsx > A > scrolls (started 02:54:50Z); ouro-webkit (webkit) test/c.test.tsx (loading its module since 02:54:50Z); ouro-webkit (webkit) test/d.test.tsx (no test reported running; last finished: D > closes; the next may have started unreported). Files that never started there: 1. Least memory free during the run: 0.5 of 16.0 GB, at 02:54:58Z.",
+  );
+});
+
+test("pageLossText for a page lost before its first file says so and counts the files that never started", () => {
+  assert.match(pageLossText(crash, [], [{ project: "ouro-webkit (webkit)", file: "test/a.test.tsx" }], memory), /crashed\. It had reported no test or file running\. Files that never started there: 1\. Least/);
+});
+
+test("pageLossText finds a closed connection in an error's cause and lists every browser's tests, since it names none", () => {
+  const inFlight = [
+    { project: "ouro-webkit (webkit)", file: "test/a.test.tsx", name: null, startedAt: at, phase: "running", hook: "beforeAll" },
+    { project: "ouro-chromium (chromium)", file: "test/b.test.tsx", name: "B > opens", startedAt: at },
+    { project: "ouro-chromium (chromium)", file: "test/c.test.tsx", name: null, startedAt: at, phase: "waiting" },
+  ];
+  const closed = { message: "Failed to run the test a.", cause: { code: crash.code, message: "[vitest] Browser connection was closed while running tests." } };
+  assert.match(
+    pageLossText(closed, inFlight, [], memory),
+    /a browser page closed while its tests ran\. Last .*a\.test\.tsx \(in beforeAll since 02:54:50Z\); .*B > opens \(started 02:54:50Z\); .*c\.test\.tsx \(loaded, not started\)\. Least/,
+  );
+});
+
+test("pageLossText says nothing of an error that is not a lost page", () => {
+  for (const error of [undefined, null, "crashed", { message: crash.message }, { message: "x", cause: { message: "y" } }]) {
+    assert.equal(pageLossText(error, [], [], memory), undefined);
+  }
+});
+
+test("StallReporter names the test on a crashed page at the run's end, and when memory was lowest (#865)", async (t) => {
+  let free = 8 * 1024 ** 3;
+  const reporter = new StallReporter({ intervalMs: 5, freeMemory: () => free });
+  const lines = [];
+  t.mock.method(process.stderr, "write", (line) => { lines.push(String(line)); return true; });
+  reporter.onInit({ config: { root: "/repo" } });
+  reporter.onTestRunStart([specOf("a.test.tsx")]);
+  const item = caseOf("a.test.tsx", "A > scrolls");
+  const webkit = { ...item, module: { ...item.module, project: { ...item.module.project, name: "ouro-webkit (webkit)" } } };
+  reporter.onTestCaseReady(webkit);
+  free = 0.25 * 1024 ** 3;
+  await sleep(40);
+  free = 8 * 1024 ** 3;
+  lines.length = 0;
+  reporter.onTestRunEnd([], [{ message: "another error" }, crash]);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /the webkit page crashed\. Last reported running there: ouro-webkit \(webkit\) a\.test\.tsx > A > scrolls \(started [\d:]+Z\)\. Least memory free during the run: 0\.3 of [\d.]+ GB, at [\d:]+Z\.\n$/);
+});
+
+test("StallReporter names the last finished test of a file whose page crashed between tests (#865)", (t) => {
+  const reporter = new StallReporter();
+  const lines = [];
+  t.mock.method(process.stderr, "write", (line) => { lines.push(String(line)); return true; });
+  reporter.onInit({ config: { root: "/repo" } });
+  reporter.onTestRunStart([specOf("a.test.tsx")]);
+  const item = caseOf("a.test.tsx", "A > scrolls");
+  reporter.onTestModuleStart(item.module);
+  reporter.onTestCaseReady(item);
+  reporter.onTestCaseResult(item);
+  reporter.onTestRunEnd([], [{ message: "Failed", cause: { ...crash, message: "closed" } }]);
+  assert.match(lines.join(""), /a\.test\.tsx \(no test reported running; last finished: A > scrolls; the next may have started unreported\)/);
 });
 
 test("StallReporter names a hold of a second or more as it ends, with the test in flight", async () => {
