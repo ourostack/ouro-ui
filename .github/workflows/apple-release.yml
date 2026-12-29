@@ -152,6 +152,7 @@ jobs:
     permissions:
       contents: read
       issues: write
+      pull-requests: write # label the pin's pull request
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -162,6 +163,16 @@ jobs:
           GH_REPO: ${{ github.repository }}
           QUIET_HOURS: 24
         run: scripts/scheduled-failure.sh "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" "Apple pages are behind" "The Apple or Platforms pages state a version other than the newest release of ouro-ui-apple, the Platforms pages pin an Apple release GitHub does not match, or the parity matrix's pinned Apple components are not that release's"
+      # That pull request is what clears this red, so it goes first: queue-fixes-first in ourostack/.github reads the label.
+      - name: Send the Apple pin to the front of the merge queue
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pins=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=${GITHUB_REPOSITORY%/*}:docs/point-at-apple" --jq '.[].number')
+          for number in $pins; do
+            gh api "repos/$GITHUB_REPOSITORY/issues/$number/labels" -f "labels[]=red-main-fix" --silent
+          done
   resolve:
     # The issue ends when main's pages are current, so nobody has to close it by hand (#7363). A run that only warned leaves it open.
     needs: [compare]

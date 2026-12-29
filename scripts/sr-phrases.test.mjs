@@ -413,6 +413,9 @@ test("a missed step falls back to describing the focus only when VoiceOver said 
   // Main's run 44579536643: only the hint of the radio button focus moved to.
   assert.deepEqual(hintOnlyMiss(miss('"You are currently on a selected radio button, 2 of 3."')), ["You are currently on a selected radio button, 2 of 3."]);
   assert.deepEqual(hintOnlyMiss(miss('"You are currently on a menu item. To choose this menu item, press Control-Option-Space." | "To exit this web area, press Control-Option-Shift-Up Arrow."')).length, 2);
+  // Composer's box on macOS 15, run 49215100718 (#3839).
+  assert.equal(hintOnlyMiss(miss('"actions available You are currently on a text area, inside of web content. To Show Writing Tools, press Control-Option-Command-Space first to bring up the action menu. To exit this web area, press Control-Option-Shift-Up Arrow."'))?.length, 1);
+  assert.equal(hintOnlyMiss(miss('"Message Mia edit text actions available You are currently on a text area."')), null);
   // Silence, a phrase that names something, and any other failure fail as they are.
   assert.equal(hintOnlyMiss(miss("nothing")), null);
   assert.equal(hintOnlyMiss(miss('"Light radio button, 1 of 3"')), null);
