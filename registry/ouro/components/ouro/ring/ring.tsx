@@ -158,8 +158,7 @@ export function Ring(props: RingProps): JSX.Element {
 
   const draw = useCallback((next: number) => {
     rotation.current = next;
-    // Stryker disable next-line OptionalChaining: a frame can come between the ring leaving the page and React's clean-up, which no test can place.
-    root.current?.style.setProperty("--ouro-ring-turned", `${next}deg`);
+    root.current!.style.setProperty("--ouro-ring-turned", `${next}deg`);
     // Stryker disable next-line ArrayDeclaration: equivalent; what it lists never changes, so any constant list keeps the first one.
   }, []);
 
@@ -195,10 +194,10 @@ export function Ring(props: RingProps): JSX.Element {
   const hold = useCallback(() => {
     turning.current = undefined;
     goal.current = undefined;
-    root.current?.removeAttribute("data-dragging");
+    root.current!.removeAttribute("data-dragging");
     cancelAnimationFrame(coasting.current);
     coasting.current = 0;
-    root.current?.removeAttribute("data-ouro-settling");
+    root.current!.removeAttribute("data-ouro-settling");
     settling.current?.handle.stop();
     settling.current = undefined;
     // Stryker disable next-line ArrayDeclaration: equivalent; what it lists never changes, so any constant list keeps the first one.
@@ -220,8 +219,9 @@ export function Ring(props: RingProps): JSX.Element {
       }
       hold();
       goal.current = stop;
+      const from = rotation.current;
       const handle = spring({
-        from: rotation.current,
+        from,
         to,
         ...TURN.spring,
         reduced: latest.current.reduced,
@@ -229,8 +229,10 @@ export function Ring(props: RingProps): JSX.Element {
         onUpdate: (next) => {
           // Once the stop's choice is made, the spring swings past it and back, which chooses nothing.
           if (top.current === goal.current) goal.current = undefined;
-          if (goal.current === undefined) draw(next);
-          else pass(next);
+          if (goal.current === undefined) return draw(next);
+          // A long frame can jump past the stop, but the stop's own choice comes first.
+          // Stryker disable next-line EqualityOperator: equivalent; the sides differ only at the stop itself, and it draws the stop either way.
+          pass(next < to === from < to ? next : to);
         },
         onRest: () => {
           settling.current = undefined;
@@ -255,10 +257,9 @@ export function Ring(props: RingProps): JSX.Element {
 
   /** Lets go of the ring: a flick coasts, slowing, before it settles. */
   const letGo = (state: Turning, at: number) => {
-    // The choice the finger made as it let go can have turned the ring off.
-    if (latest.current.disabled) return turnBack();
     const { rest, coastFor } = release(state, at, count, reduced);
     if (coastFor === 0) return settle(rest, true);
+    hold();
     goal.current = onTop(rest, count);
     const started = performance.now();
     const frame = (now: number) => {
@@ -285,18 +286,19 @@ export function Ring(props: RingProps): JSX.Element {
       root.current!.focus({ preventScroll: true });
     },
     onPressEnd: (event) => {
-      if (press.current.middle || count === 0) return;
+      // The app can have hidden the ring under the finger.
+      if (!root.current || press.current.middle || count === 0) return;
       // The press held the ring part of the way round.
       if (disabled || event?.type !== "pointerup") return turnBack();
-      const box = root.current!.getBoundingClientRect();
+      const box = root.current.getBoundingClientRect();
       const angle = angleOf(event.clientX - box.left - box.width / 2, event.clientY - box.top - box.height / 2);
       turnTo(under(angle, rotation.current, count), true);
     },
     onStart: () => {
-      if (press.current.middle || disabled || count < 2) return false;
+      if (!root.current || press.current.middle || disabled || count < 2) return false;
       hold();
       turning.current = grab(rotation.current, 0, press.current.at);
-      root.current!.setAttribute("data-dragging", "");
+      root.current.setAttribute("data-dragging", "");
     },
     onMove: ({ delta, event }) => {
       if (!turning.current) return;
@@ -307,17 +309,24 @@ export function Ring(props: RingProps): JSX.Element {
       const last = turning.current;
       // The app chose something else, or turned the ring off, while the finger was down.
       if (!last) return;
-      hold();
       if (cancelled) return turnBack();
       const at = event.timeStamp / 1000;
       const state = delta === last.angle ? last : follow(last, delta, at);
+      turning.current = state;
       pass(state.rotation);
-      // The app can take the ring off the page for that choice.
-      if (root.current) letGo(state, at);
+      // For that choice the app can have chosen another, turned the ring off or taken it away, and then it holds the turn.
+      if (turning.current === state) letGo(state, at);
     },
   });
   const merged = useMergedRef(ref, root);
   const combinedRef = useMergedRef(dragRef as RefCallback<HTMLDivElement>, merged);
+
+  // Each time the ring comes onto the page. React hides one whose page waits for something, and a turn it was making is over.
+  useLayoutEffect(() => {
+    draw(stopFor(Math.max(top.current, 0), rotation.current, latest.current.options.length));
+    return hold;
+    // Stryker disable next-line ArrayDeclaration: equivalent; what it lists never changes, so any constant list keeps the first one.
+  }, [draw, hold]);
 
   useLayoutEffect(() => {
     const before = previous.current;
@@ -355,9 +364,6 @@ export function Ring(props: RingProps): JSX.Element {
     else turnTo(going, true);
   }, [hold, reduced, turnBack, turnTo]);
 
-  // Stryker disable next-line ArrayDeclaration: equivalent; what it lists never changes, so any constant list keeps the first one.
-  useEffect(() => hold, [hold]);
-
   useAppearanceClassNameCheck(
     "Ring",
     className,
@@ -391,8 +397,9 @@ export function Ring(props: RingProps): JSX.Element {
     event.preventDefault();
     // A finger on the ring has it.
     if (turning.current) return;
-    if (next !== top.current) choose(next);
+    // The turn comes first, so what the app does about the choice, such as choosing another, has the last word.
     turnTo(next);
+    if (next !== top.current) choose(next);
   };
 
   const option = options[selected];

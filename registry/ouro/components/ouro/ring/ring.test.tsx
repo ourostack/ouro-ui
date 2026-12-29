@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, type ReactNode } from "react";
+import { Suspense, use, useLayoutEffect, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -232,6 +232,7 @@ describe("Ring", () => {
   });
 
   it("does nothing for a finger or a key while disabled", async () => {
+    await commands.emulateMedia({ reducedMotion: "reduce" });
     const onValueChange = vi.fn();
     const { slider } = await render(ring({ disabled: true, onValueChange }));
     expect(slider).toHaveAttribute("aria-disabled", "true");
@@ -249,6 +250,7 @@ describe("Ring", () => {
   });
 
   it("takes no tap or drag that starts in the middle", async () => {
+    await commands.emulateMedia({ reducedMotion: "reduce" });
     const onValueChange = vi.fn();
     const { slider } = await render(ring({ onValueChange }));
     await pointer(slider, "pointerdown", 180, 16, 50);
@@ -340,9 +342,11 @@ describe("Ring", () => {
     await rerender(ring({ value: "medium", options: options.toReversed() }));
     expect(slider).not.toHaveAttribute("data-ouro-settling");
     expect(turned(slider)).toBe(-180);
+    const frames = holdFrames();
     await rerender(ring({ value: "small", options: options.toReversed() }));
     expect(slider).toHaveAttribute("data-ouro-settling", "");
     await rerender(ring({ value: "small" }));
+    frames.release();
     expect(slider).not.toHaveAttribute("data-ouro-settling");
     expect(onTop(turned(slider), 4)).toBe(0);
   });
@@ -617,6 +621,103 @@ describe("Ring motion", () => {
     await untilRest(frames, slider);
     expect(told.mock.calls.map(([value]) => value as string)).toEqual(["11", "10", "9", "8", "7", "6"]);
     expect(Math.max(...seen)).toBeGreaterThan(180);
+  });
+
+  it("chooses only where it stops when one long frame takes it there and past", async () => {
+    const told = vi.fn();
+    const hours = Array.from({ length: 12 }, (_, hour) => ({ value: `${hour}`, label: `${hour}` }));
+    const { slider } = await render(ring({ options: hours, onValueChange: told }));
+    const frames = holdFrames();
+    await pointer(slider, "pointerdown", 180);
+    await pointer(slider, "pointerup", 180);
+    await act(async () => frames.step(228));
+    expect(told.mock.calls).toEqual([["6"]]);
+    await untilRest(frames, slider);
+    expect(told).toHaveBeenCalledTimes(1);
+    expect(turned(slider)).toBe(180);
+  });
+
+  it.each(["a key", "a finger as it lifts", "a flick as it lifts"])("rests on the choice the app makes instead, at once, of the one %s made", async (way) => {
+    const told = vi.fn();
+    function SoldOut() {
+      const [value, setValue] = useState("small");
+      return (
+        <Ring
+          label="Size"
+          options={options}
+          value={value}
+          onValueChange={(next) => {
+            told(next);
+            flushSync(() => setValue("large"));
+          }}
+        />
+      );
+    }
+    const { slider } = await render(<SoldOut />);
+    const frames = holdFrames();
+    if (way === "a key") await act(async () => key(slider, "ArrowUp"));
+    else {
+      await pointer(slider, "pointerdown", 0);
+      await pointer(slider, "pointermove", 40);
+      await pointer(slider, "pointerup", 60, way === "a flick as it lifts" ? 16 : 1000);
+    }
+    await untilRest(frames, slider);
+    expect(told.mock.calls).toEqual([[way === "a key" ? "medium" : "family"]]);
+    expect(slider).toHaveAttribute("aria-valuetext", "Large");
+    expect(atTop(slider)).toBe("Large");
+    expect(slider).not.toHaveAttribute("data-dragging");
+  });
+
+  it.each(["settles", "holds a finger", "holds a finger that has turned it"])("rests on its choice when its page hides it for a while as it %s", async (when) => {
+    const told = vi.fn();
+    const failed = vi.fn((event: ErrorEvent) => event.preventDefault());
+    addEventListener("error", failed);
+    onTestFinished(() => removeEventListener("error", failed));
+    const never = new Promise<void>(() => {});
+    function Wait({ on }: { on: boolean }) {
+      if (on) use(never);
+      return null;
+    }
+    const page = (hidden: boolean) => (
+      <Suspense fallback={null}>
+        {ring({ onValueChange: told })}
+        <Wait on={hidden} />
+      </Suspense>
+    );
+    const { slider, rerender } = await render(page(false));
+    const frames = holdFrames();
+    await pointer(slider, "pointerdown", 180);
+    if (when === "settles") {
+      await pointer(slider, "pointerup", 180);
+      await act(async () => frames.step(100));
+    } else if (when === "holds a finger that has turned it") {
+      await pointer(slider, "pointermove", 210);
+    }
+    const calls = told.mock.calls.length;
+    await rerender(page(true));
+    expect(slider).not.toBeVisible();
+    await act(async () => {
+      for (let step = 0; step < 100; step++) frames.step(16);
+      if (when !== "settles") {
+        fire(slider, "pointermove", 90);
+        fire(slider, "pointerup", 90);
+      }
+    });
+    // A press that is only lifted, too.
+    if (when === "holds a finger") {
+      await rerender(page(false));
+      await pointer(slider, "pointerdown", 180);
+      await rerender(page(true));
+      await pointer(slider, "pointerup", 180);
+    }
+    await rerender(page(false));
+    frames.release();
+    expect(failed).not.toHaveBeenCalled();
+    expect(told).toHaveBeenCalledTimes(calls);
+    expect(slider).toBeVisible();
+    expect(slider).not.toHaveAttribute("data-dragging");
+    expect(turned(slider)).toBe(nearestStop(turned(slider), options.length));
+    expect(slider).toHaveAttribute("aria-valuetext", atTop(slider));
   });
 
   it("does not coast when the finger turned it slowly", async () => {
@@ -940,16 +1041,14 @@ describe("Ring motion", () => {
     };
     const full = await flickOf();
     await resting(full.slider);
+    const frames = holdFrames();
     const flick = await flickOf();
     const tap = await render(<Kept />);
     await pointer(tap.slider, "pointerdown", 180);
     await pointer(tap.slider, "pointerup", 180);
     await commands.emulateMedia({ reducedMotion: "reduce" });
-    // One frame for React to hear of it, and one for it to draw.
-    await act(async () => {
-      for (let frame = 0; frame < 2; frame++) await new Promise((done) => requestAnimationFrame(done));
-    });
-    expect([flick, tap].map(({ slider }) => slider.hasAttribute("data-ouro-settling"))).toEqual([false, false]);
+    await expect.poll(() => [flick, tap].map(({ slider }) => slider.hasAttribute("data-ouro-settling"))).toEqual([false, false]);
+    frames.release();
     for (const { slider } of [flick, tap]) {
       expect(turned(slider)).toBeCloseTo(nearestStop(turned(slider), options.length), 6);
       expect(slider).toHaveAttribute("aria-valuetext", atTop(slider));
@@ -1007,9 +1106,11 @@ describe("Ring motion", () => {
     await pointer(slider, "pointerdown", 0);
     await pointer(slider, "pointermove", 30);
     expect(slider).toHaveAttribute("data-dragging", "");
+    const frames = holdFrames();
     await act(async () => host.querySelector("button")!.click());
     expect(slider).not.toHaveAttribute("data-dragging");
     expect(slider).toHaveAttribute("data-ouro-settling", "");
+    frames.release();
     await pointer(slider, "pointermove", 60);
     await pointer(slider, "pointerup", 60);
     await resting(slider);
