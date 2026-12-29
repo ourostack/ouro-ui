@@ -1934,6 +1934,131 @@ function webSources(history, state = {}) {
   };
 }
 
+test("core and web releases share a window, preserve early updates, and bypass it for failed or named updates", async () => {
+  const offset = repositoryWindowOffset("o/r");
+  const boundary = windowStart(new Date(Date.UTC(2026, 11, 23, 0) + offset), offset);
+  const entry = (tag, minutes) => webReleaseEntry(tag, new Date(boundary.getTime() + minutes * 60_000).toISOString());
+  const web = [entry("v1.3.188", 30), entry("v1.3.186", -30), entry("v1.3.184", -90)];
+  const core = [entry("v0.15.0", 40), entry("v0.14.0", -20), entry("v0.13.1", -90)];
+  const releases = { ...RELEASES, web: { ...RELEASES.web, tag: web[0].tag_name, sha: web[0].sha }, core: { ...RELEASES.core, tag: core[0].tag_name, sha: core[0].sha } };
+  const file = "vendor/ouro-ui-core/pin.json";
+  const pin = { tag: "v0.13.1", release: "https://github.com/ourostack/ouro-ui-core/releases/tag/v0.13.1", asset: "ouro-ui-core-v0.13.1-dist.zip", path: "web/themes/cookbook.css", sha256: "x" };
+  const repo = fakeRepo({ [file]: JSON.stringify(pin), "upstream-sources.lock.json": JSON.stringify(webLock("v1.3.184")), "lib/ax/cli.ts": "old" });
+  const state = {};
+  const sources = {
+    ...webSources(web, state),
+    coreReleaseHistory: async () => core,
+    coreRelease: async (tag) => ({ ...core.find((item) => item.tag_name === tag), repo: RELEASES.core.repo, name: RELEASES.core.name, tag }),
+    assetFile: async (_follows, tag) => Buffer.from(tag),
+  };
+  const at = new Date(boundary.getTime() + 60 * 60_000);
+  const run = (options = {}) => keepRepo(repo.gh, "o/r", releases, sources, { now: () => at, ...options });
+  assert.equal((await run()).state, "pr");
+  assert.match(repo.pulls[0].title, /v0\.14\.0/);
+  assert.match(repo.pulls[0].title, /v1\.3\.186/);
+  assert.equal(JSON.parse(repo.fileAt(BRANCH, file)).tag, "v0.14.0");
+  assert.equal(JSON.parse(repo.fileAt(BRANCH, "upstream-sources.lock.json")).sources[0].release, "v1.3.186");
+  assert.equal((await run()).pr.pushed, false);
+  assert.equal((await run({ early: true })).pr.pushed, true);
+  assert.equal(JSON.parse(repo.fileAt(BRANCH, file)).tag, "v0.15.0");
+  assert.match(repo.pulls[0].body, /To move Ouro UI for web or core pins now/);
+  assert.equal((await run()).pr.pushed, false, "an early core target is not rolled back");
+
+  const failed = fakeRepo({ [file]: JSON.stringify(pin) });
+  const failedRun = () => keepRepo(failed.gh, "o/r", releases, sources, { now: () => at });
+  await failedRun();
+  state.failed = true;
+  assert.equal((await failedRun()).pr.pushed, true);
+  assert.equal(JSON.parse(failed.fileAt(BRANCH, file)).tag, "v0.15.0");
+});
+
+test("native kits take core releases immediately", async () => {
+  const offset = repositoryWindowOffset("ourostack/ouro-ui-apple");
+  const boundary = windowStart(new Date(Date.UTC(2026, 11, 23, 0) + offset), offset);
+  const entry = (tag, minutes) => webReleaseEntry(tag, new Date(boundary.getTime() + minutes * 60_000).toISOString());
+  const history = [entry("v0.15.0", 30), entry("v0.13.1", -30)];
+  const file = "vendor/ouro-ui-core/pin.json";
+  const pin = { tag: "v0.13.1", asset: "ouro-ui-core-v0.13.1-dist.zip", path: "web/themes/cookbook.css", sha256: "x" };
+  const sources = { coreReleaseHistory: async () => history, coreRelease: async (tag) => ({ ...RELEASES.core, tag }), assetFile: async () => Buffer.from("new") };
+  for (const name of ["apple", "windows", "android"]) {
+    const fullName = `ourostack/ouro-ui-${name}`;
+    const repo = fakeRepo({ [file]: JSON.stringify(pin) }, { name: fullName });
+    const result = await keepRepo(repo.gh, fullName, RELEASES, sources, { now: () => new Date(boundary.getTime() + 60 * 60_000) });
+    assert.equal(result.state, "pr", name);
+    assert.equal(JSON.parse(repo.fileAt(BRANCH, file)).tag, "v0.15.0", name);
+  }
+});
+
+test("core releases wait when no release predates the window and do not roll back a newer base pin", async () => {
+  const offset = repositoryWindowOffset("o/r");
+  const boundary = windowStart(new Date(Date.UTC(2026, 11, 23, 0) + offset), offset);
+  const entry = (tag, minutes) => webReleaseEntry(tag, new Date(boundary.getTime() + minutes * 60_000).toISOString());
+  const history = [entry("v0.15.0", 40), entry("v0.14.0", 20)];
+  const file = "vendor/ouro-ui-core/pin.json";
+  const pin = (tag) => ({ tag, asset: `ouro-ui-core-${tag}-dist.zip`, path: "web/themes/cookbook.css", sha256: "x" });
+  const sources = { coreReleaseHistory: async () => history, coreRelease: async (tag) => ({ ...RELEASES.core, ...history.find((item) => item.tag_name === tag), tag }), assetFile: async () => Buffer.from("new") };
+  const at = (hours) => () => new Date(boundary.getTime() + hours * 60 * 60_000);
+  const repo = fakeRepo({ [file]: JSON.stringify(pin("v0.13.1")) });
+  assert.equal((await keepRepo(repo.gh, "o/r", RELEASES, sources, { now: at(1) })).state, "scheduled");
+  assert.equal(repo.pulls.length, 0);
+  assert.equal((await keepRepo(repo.gh, "o/r", RELEASES, sources, { now: at(13) })).state, "pr");
+  assert.equal(JSON.parse(repo.fileAt(BRANCH, file)).tag, "v0.15.0");
+
+  const ahead = fakeRepo({ [file]: JSON.stringify(pin("v0.16.0")) });
+  assert.equal((await keepRepo(ahead.gh, "o/r", RELEASES, sources, { now: at(13) })).state, "current");
+  assert.equal(ahead.pulls.length, 0);
+});
+
+test("a core lock pinned to the commit before a release takes that release once its window comes", async () => {
+  const offset = repositoryWindowOffset("o/r");
+  const boundary = windowStart(new Date(Date.UTC(2026, 11, 23, 0) + offset), offset);
+  const entry = (tag, minutes) => webReleaseEntry(tag, new Date(boundary.getTime() + minutes * 60_000).toISOString());
+  const history = [entry("v0.15.0", 40), entry("v0.14.0", -20)];
+  const releases = { ...RELEASES, core: { ...RELEASES.core, tag: "v0.15.0", sha: history[0].sha } };
+  const lock = (commit) => ({ schemaVersion: 1, sources: [{ id: "core-actions", repository: "ourostack/ouro-ui-core", commit, files: [{ sourcePath: "dist/actions/ouro-actions.mts", generatedPath: "tools/ouro-actions.mts", sha256: "x" }] }] });
+  const at = (hours) => () => new Date(boundary.getTime() + hours * 60 * 60_000);
+  const sources = {
+    coreReleaseHistory: async () => history,
+    coreRelease: async (tag) => ({ ...RELEASES.core, ...history.find((item) => item.tag_name === tag), tag }),
+    // "before" is v0.15.0's parent, and GitHub has no "gone".
+    coreCompare: async (base, head) => {
+      if (base === "gone") throw Object.assign(new Error("Not Found"), { status: 404 });
+      return { ahead_by: base === "before" && head === history[0].sha ? 1 : 0 };
+    },
+    ...distAsset({ "actions/ouro-actions.mts": "gen v2" }),
+  };
+  const run = (repo, hours) => keepRepo(repo.gh, "o/r", releases, sources, { now: at(hours) });
+  const pinned = (repo) => JSON.parse(repo.fileAt(BRANCH, "upstream-sources.lock.json")).sources[0].commit;
+
+  const repo = fakeRepo({ "upstream-sources.lock.json": JSON.stringify(lock("before")), "tools/ouro-actions.mts": "old" });
+  assert.equal((await run(repo, 1)).state, "scheduled");
+  assert.equal((await run(repo, 13)).state, "pr");
+  assert.equal(pinned(repo), history[0].sha);
+
+  const gone = fakeRepo({ "upstream-sources.lock.json": JSON.stringify(lock("gone")), "tools/ouro-actions.mts": "old" });
+  assert.equal((await run(gone, 13)).state, "pr");
+  assert.equal(pinned(gone), history[0].sha);
+
+  const newer = fakeRepo({ "upstream-sources.lock.json": JSON.stringify(lock("newer")), "tools/ouro-actions.mts": "old" });
+  assert.equal((await run(newer, 13)).state, "current", "a commit past the newest release stays");
+});
+
+test("a core provenance record with a file ahead of the window waits rather than moving that file back", async () => {
+  const offset = repositoryWindowOffset("o/r");
+  const boundary = windowStart(new Date(Date.UTC(2026, 11, 23, 0) + offset), offset);
+  const entry = (tag, minutes) => webReleaseEntry(tag, new Date(boundary.getTime() + minutes * 60_000).toISOString());
+  const history = [entry("v0.15.0", 40), entry("v0.14.0", -20), entry("v0.13.1", -90)];
+  const record = { coreTag: "v0.13.1", files: { "vendor/file.mts": { from: "dist/file.mts", sha256: "x", coreTag: "v0.15.0" } } };
+  const repo = fakeRepo({ "core-provenance.json": JSON.stringify(record), "vendor/file.mts": "old" });
+  const sources = {
+    coreReleaseHistory: async () => history,
+    coreRelease: async (tag) => ({ ...RELEASES.core, ...history.find((item) => item.tag_name === tag), tag }),
+  };
+  const result = await keepRepo(repo.gh, "o/r", RELEASES, sources, { now: () => new Date(boundary.getTime() + 60 * 60_000) });
+  assert.equal(result.state, "scheduled");
+  assert.equal(repo.pulls.length, 0);
+});
+
 test("web pins coalesce stable releases at staggered windows, preserve an early update, and bypass a failed check", async () => {
   const offset = repositoryWindowOffset("o/r");
   const boundary = windowStart(new Date(Date.UTC(2026, 11, 23, 0) + offset), offset);
@@ -2268,10 +2393,12 @@ test("a current workflow tag does not make a windowed web update appear behind",
   assert.doesNotMatch(repo.pulls[0].body, /workflows\/check\.yml/);
 });
 
-test("web release history resolves release tags and commits in one GraphQL request", async () => {
+test("web and core release histories resolve tags and commits once per repository", async () => {
   let calls = 0;
+  const queries = [];
   const client = { graphql: async (query) => {
     calls++;
+    queries.push(query);
     assert.match(query, /tagCommit\s*\{\s*oid\s*\}/);
     return { repository: { releases: { nodes: [
       { tagName: "v1", publishedAt: "2026-01-01T00:00:00Z", isDraft: false, isPrerelease: false, tagCommit: { oid: "abc" }, url: "https://example.test/v1" },
@@ -2280,7 +2407,11 @@ test("web release history resolves release tags and commits in one GraphQL reque
   const sources = createSources(client);
   assert.equal((await sources.webReleaseHistory())[0].sha, "abc");
   assert.equal((await sources.webRelease("v1")).tag, "v1");
-  assert.equal(calls, 1);
+  assert.equal((await sources.coreReleaseHistory())[0].sha, "abc");
+  assert.equal((await sources.coreRelease("v1")).tag, "v1");
+  assert.equal(calls, 2);
+  assert.match(queries[0], /name: "ouro-ui"/);
+  assert.match(queries[1], /name: "ouro-ui-core"/);
 });
 
 test("an unknown web commit is not presented as the whole release history", async () => {
@@ -2298,7 +2429,7 @@ test("an unknown web commit is not presented as the whole release history", asyn
   assert.match(repo.pulls[0].body, /https:\/\/github\.com\/ourostack\/ouro-ui\/actions\/workflows\/ouro-current\.yml/);
 });
 
-test("a merged early web update stays ahead of the window and core still moves while web waits", async () => {
+test("a merged early web update stays ahead while an eligible core release moves", async () => {
   const offset = repositoryWindowOffset("o/r");
   const boundary = windowStart(new Date(Date.UTC(2026, 11, 23, 0) + offset), offset);
   const history = [
@@ -2325,11 +2456,17 @@ test("a merged early web update stays ahead of the window and core still moves w
   const coreFile = "vendor/ouro-ui-core/pin.json";
   const corePin = { tag: "v0.13.1", release: "https://github.com/ourostack/ouro-ui-core/releases/tag/v0.13.1", asset: "ouro-ui-core-v0.13.1-dist.zip", path: "web/themes/cookbook.css", sha256: "x" };
   repo.setMain({ [coreFile]: JSON.stringify(corePin) });
-  const core = await keepRepo(repo.gh, "o/r", releases, { ...sources, assetFile: async () => Buffer.from("css v2") }, { now: () => now });
+  const coreHistory = [webReleaseEntry(RELEASES.core.tag, new Date(boundary.getTime() - 30 * 60_000).toISOString())];
+  const core = await keepRepo(repo.gh, "o/r", releases, {
+    ...sources,
+    coreReleaseHistory: async () => coreHistory,
+    coreRelease: async () => RELEASES.core,
+    assetFile: async () => Buffer.from("css v2"),
+  }, { now: () => now });
   assert.equal(core.state, "pr");
   assert.equal(JSON.parse(repo.fileAt(BRANCH, coreFile)).tag, RELEASES.core.tag);
   assert.equal(JSON.parse(repo.fileAt(BRANCH, file)).sources[0].commit, history[1].sha);
-  assert.doesNotMatch(repo.pulls[1].body, /repositories.*owner\/repo/);
+  assert.match(repo.pulls[1].body, /repositories.*owner\/repo/);
 });
 
 test("a stylesheet repair uses the latest web release while another pin waits for its window", async () => {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { readFileSync, rmSync } from "node:fs";
 import { test } from "node:test";
-import { sweep } from "./feel-reach-sweep.mjs";
+import { attemptFinder, sweep } from "./feel-reach-sweep.mjs";
 import { scratchDir } from "./scratch.mjs";
 
 test("the motion sweep waits for a tooltip a press puts under the pointer, follows a button that moves before its press, and reaches a menu a quick press left shut, and says when a button refuses focus", { timeout: 300_000 }, async () => {
@@ -133,7 +133,7 @@ test("the motion sweep hovers and presses a card that moves itself only once its
     });
     const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
     for (const motion of ["normal", "reduced"]) {
-      const lands = report.attempts.find((a) => a.story === "feel-reach-fixture/LandsLate" && a.interaction === "exercise" && a.motion === motion);
+      const lands = attemptFinder(report.attempts)("LandsLate", "exercise", motion);
       assert.ok(lands, run.output);
       // The card lets presses through until its slide ends, long after its box stops moving a pixel a frame: both hovers and,
       // in normal motion, all three presses reach it only when they wait for the slide's end.
