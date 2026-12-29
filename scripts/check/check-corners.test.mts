@@ -513,49 +513,6 @@ test("squircle-paint fails by name, and quickly, in a tab that never runs an ani
   }
 });
 
-test("corners-nest does not pair a wrapped inline's empty bounding corner with another code", async () => {
-  const browser = await launchBrowser(chromium, { headless: true, executablePath: process.env.BROWSER_EXECUTABLE });
-  const tab = await browser.newPage({ viewport: { width: 390, height: 844 } });
-  try {
-    await tab.setContent(`<style>
-      .line { width: 300px; font: 14px/21px monospace; }
-      code { background: #ddd; border-radius: 12px; padding: 1px 4px; corner-shape: squircle; box-decoration-break: clone; }
-      .gap { display: inline-block; width: 220px; }
-      .outer { width: 200px; height: 150px; padding: 4px; background: #ddd; border-radius: 32px; corner-shape: squircle; }
-      .inner { width: 100px; height: 100px; background: #579; border-radius: 8px; corner-shape: squircle; }
-    </style>
-    <div class="line"><code id="first">@/*</code><span class="gap"></span><code id="wrapped">--base base</code></div>
-    <div id="outer" class="outer"><div id="inner" class="inner"></div></div>`);
-    const geometry = await tab.evaluate(() => {
-      const first = document.querySelector("#first")!.getBoundingClientRect();
-      const wrapped = document.querySelector("#wrapped")!;
-      const bounds = wrapped.getBoundingClientRect();
-      return {
-        fragments: wrapped.getClientRects().length,
-        contains: wrapped.contains(document.querySelector("#first")),
-        overlapsBounds: first.left >= bounds.left - 1 && first.right <= bounds.right + 1 &&
-          first.top >= bounds.top - 1 && first.bottom <= bounds.bottom + 1,
-      };
-    });
-    assert.deepEqual(geometry, { fragments: 2, contains: false, overlapsBounds: true });
-    const found = await tab.evaluate(findCornerIssues);
-    assert.ok(!found.some((issue) => issue.element.includes("#first") && issue.element.includes("#wrapped")));
-    assert.ok(found.some((issue) => issue.element.includes("#inner") && issue.element.includes("#outer")));
-    await tab.evaluate(() => {
-      const bounds = document.querySelector("#wrapped")!.getBoundingClientRect();
-      const probe = document.createElement("div");
-      probe.id = "probe";
-      probe.style.cssText = `position: fixed; left: ${bounds.right - 21}px; top: ${bounds.top + 1}px;
-        width: 20px; height: 16px; background: #579; border-radius: 2px; corner-shape: squircle`;
-      document.body.append(probe);
-    });
-    const withProbe = await tab.evaluate(findCornerIssues);
-    assert.ok(withProbe.some((issue) => issue.element.includes("#probe") && issue.element.includes("#wrapped") && issue.detail.includes("top right")));
-  } finally {
-    await browser.close();
-  }
-});
-
 test("corners-nest reads all four corners, geometric siblings, clipping, and both squircle shapes", async () => {
   const css = await styles(`
     body { margin: 0; background: white; }

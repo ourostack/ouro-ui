@@ -1254,6 +1254,21 @@ it("judges each nested corner and honors explained allowances", () => {
   expect(findCornerIssues()).toEqual([]);
 });
 
+it("compares a wrapped surface only at the corners its lines paint", () => {
+  const root = render(`<style>
+    p { width:320px; margin:0; font:14px/24px monospace; }
+    code { padding:1px 4px; background:#ddd; border-radius:12px; corner-shape:squircle; -webkit-box-decoration-break:clone; box-decoration-break:clone; }
+  </style><p><code id="separate">@/*</code> <code id="wrapped">npx shadcn add<br>button</code></p>`);
+  const separate = root.querySelector("#separate")!.getBoundingClientRect();
+  const wrapped = root.querySelector("#wrapped")!;
+  const bounds = wrapped.getBoundingClientRect();
+  expect(wrapped.getClientRects()).toHaveLength(2);
+  expect([separate.left, separate.top]).toEqual([bounds.left, bounds.top]);
+  expect(findCornerIssues()).toEqual([]);
+  wrapped.insertAdjacentHTML("beforeend", `<b style="position:fixed;left:${bounds.right - 14}px;top:${bounds.top + 2}px;width:12px;height:12px;background:#579;border-radius:2px;corner-shape:squircle"></b>`);
+  expect(findCornerIssues().map((issue) => issue.detail)).toEqual([expect.stringMatching(/^top right: 2px/)]);
+});
+
 it("treats a clipped full-size fill as the outer paint and checks a native window edge", () => {
   const root = render('<div id="outer" style="position:relative;width:160px;height:120px;overflow:hidden;background:#345;border-radius:24px;corner-shape:squircle"><div id="fill" style="position:absolute;inset:0;background:#789"></div></div>');
   expect(findCornerIssues()).toEqual([]);
