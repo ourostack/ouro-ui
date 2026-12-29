@@ -104,7 +104,7 @@ export function Freshness(props: FreshnessProps): JSX.Element {
         data-slot="freshness-icon"
         data-ouro-spinner=""
         ref={refreshing ? visibleAnimation : undefined}
-        className={cn("size-ouro-3 shrink-0", refreshing ? "motion-safe:animate-[ouro-spin_1s_linear_infinite]" : "invisible")}
+        className={cn("size-ouro-3 shrink-0", refreshing ? "motion-safe:animate-[ouro-spin_1s_linear_infinite] motion-reduce:animate-[ouro-pulse_1.6s_ease-in-out_infinite]" : "invisible")}
       >
         <path d="M21 12a9 9 0 1 1-6.22-8.56" />
       </svg>
