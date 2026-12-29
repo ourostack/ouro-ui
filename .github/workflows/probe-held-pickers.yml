@@ -44,6 +44,7 @@ jobs:
         run: |
           set +e
           mkdir -p .tmp/probe
+          cp .github/probe-held-pickers.spec.ts.txt registry/ouro/e2e/ouro/zz-held-pickers.spec.ts
           pnpm exec playwright test --project "$ENGINE" --retries 0 registry/ouro/e2e/ouro/zz-held-pickers.spec.ts > .tmp/probe/table.log 2>&1
           code=$?
           grep '^ROW' .tmp/probe/table.log | sort -u > .tmp/probe/rows.log
