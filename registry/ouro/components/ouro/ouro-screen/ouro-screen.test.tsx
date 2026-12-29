@@ -37,6 +37,7 @@ describe("OuroScreen", () => {
       node("image", "Image", { url: "https://example.com/image.png", description: "A meal" }),
       node("row", "Stack", { direction: "horizontal" }, [node("badge", "Badge", { text: "New" })]),
       node("list", "List", { items: ["One", "Two"], ordered: true }),
+      node("other-list", "List", { items: ["Three"], ordered: false }),
       node("facts", "DescriptionList", { items: [{ term: "Time", detail: "25 min" }] }),
       node("line", "Separator"),
       node("alert", "Alert", { title: "Ready" }),
@@ -46,6 +47,10 @@ describe("OuroScreen", () => {
     expect(host.querySelector("h2")?.textContent).toBe("Dinner");
     expect(host.querySelector("img")?.alt).toBe("A meal");
     expect(host.querySelectorAll("ol li")).toHaveLength(2);
+    expect(host.querySelector("h2")?.dataset.slot).toBe("ouro-screen-heading");
+    expect(host.querySelector('[data-slot="ouro-screen-text"]')?.textContent).toBe("Ready tonight");
+    expect(host.querySelector("ol")?.dataset.slot).toBe("ouro-screen-list");
+    expect(host.querySelector("ul")?.dataset.slot).toBe("ouro-screen-list");
     expect(host.querySelector("dd")?.textContent).toContain("25 min");
     expect(page.getByRole("button", { name: "Delete 3 photos from album" }).element()).toBeTruthy();
   });
