@@ -212,6 +212,96 @@ function KeyShownShared() {
 }
 
 /**
+ * A picker whose menu a choice changes, as a model picker's does. A press on a choice chooses it and closes the menu. Once B
+ * is chosen the menu holds, in place of the choices, Model, whose menu holds the same choices and separator, and Effort and
+ * Speed, alike rows whose menus hold levels of their own. A press on any of those closes everything. Each menu is an unmarked
+ * control itself, as Base UI's popups are. A fresh render chooses A again. With `other`, every item is a menu's plain item,
+ * and B brings one row, Move, whose menu holds commands of its own.
+ */
+function ChoiceChangesMenu({ other = false }: { other?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [chosen, setChosen] = useState("A");
+  const [row, setRow] = useState<string>();
+  const plain: Record<string, string> = { choice: "item", level: "item", row: "submenu-trigger" };
+  const part = (name: string) => ({ "data-ouro-control": other ? "menu" : "changes", "data-ouro-part": other ? (plain[name] ?? name) : name });
+  const close = () => { setRow(undefined); setOpen(false); };
+  const levels: Record<string, string[]> = other ? { Move: ["Up", "Down"] } : { Model: [], Effort: ["Low", "Medium", "High"], Speed: ["Slow", "Fast"] };
+  const choice = (name: string) => <button key={name} type="button" role="menuitem" {...part("choice")} onClick={() => { setChosen(name); close(); }}>{name}</button>;
+  // The separator is between them, so a press on the middle of the menu itself chooses nothing.
+  const choices = [choice("A"), <div key="separator" role="separator" style={{ minWidth: 24, height: 12 }} />, choice("B")];
+  return (
+    <div data-ouro="changes" style={{ display: "grid", gap: 8, justifyItems: "start", paddingBottom: 200 }}>
+      <button type="button" {...part("trigger")} aria-haspopup="menu" aria-expanded={open} aria-controls="changes-menu" onClick={() => { setRow(undefined); setOpen((was) => !was); }}>Picker</button>
+      {open ? (
+        <div id="changes-menu" role="menu" tabIndex={-1} style={{ display: "grid", gap: 4, padding: 12 }}>
+          {chosen === "A" ? choices : Object.entries(levels).map(([name, items]) => (
+            <div key={name} style={{ display: "flex", gap: 4 }}>
+              <button type="button" role="menuitem" {...part(name === "Model" ? "model" : "row")} aria-haspopup="menu" aria-expanded={row === name} aria-controls={`changes-${name}`} onClick={() => setRow((was) => (was === name ? undefined : name))}>{name}</button>
+              {row === name ? (
+                <div id={`changes-${name}`} role="menu" tabIndex={-1} style={{ display: "flex", gap: 4, padding: 12 }}>
+                  {name === "Model" ? choices : items.map((level) => <button key={level} type="button" role="menuitem" {...part("level")} onClick={close}>{level}</button>)}
+                </div>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * A picker whose list a choice joins, as a model picker's More models do: More's menu holds C and D, and the one chosen moves
+ * to the end of the picker's own list. A press on a choice closes everything. A fresh render chooses A.
+ */
+function ChoiceJoinsList() {
+  const [open, setOpen] = useState(false);
+  const [more, setMore] = useState(false);
+  const [chosen, setChosen] = useState("A");
+  const part = (name: string) => ({ "data-ouro-control": "joins", "data-ouro-part": name });
+  const choice = (name: string) => <button key={name} type="button" role="menuitem" {...part("choice")} onClick={() => { setChosen(name); setMore(false); setOpen(false); }}>{name}</button>;
+  const later = ["C", "D"].filter((name) => name !== chosen);
+  return (
+    <div data-ouro="joins" style={{ display: "grid", gap: 8, justifyItems: "start", paddingBottom: 200 }}>
+      <button type="button" {...part("trigger")} aria-haspopup="menu" aria-expanded={open} aria-controls="joins-menu" onClick={() => { setMore(false); setOpen((was) => !was); }}>Picker</button>
+      {open ? (
+        <div id="joins-menu" role="menu" tabIndex={-1} style={{ display: "grid", gap: 4, padding: 12 }}>
+          {["A", "B", "C", "D"].filter((name) => !later.includes(name)).map(choice)}
+          <div style={{ display: "flex", gap: 4 }}>
+            <button type="button" role="menuitem" {...part("more")} aria-haspopup="menu" aria-expanded={more} aria-controls="joins-more" onClick={() => setMore((was) => !was)}>More</button>
+            {more ? <div id="joins-more" role="menu" tabIndex={-1} style={{ display: "flex", gap: 4, padding: 12 }}>{later.map(choice)}</div> : null}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * A menu that closes as the pointer leaves it and whose choices leave its list, as a model picker's More models do: a press
+ * on one chooses it, closes the menu and leaves the other two in it. Moving the pointer out and back in, as each hover does,
+ * opens the menu anew while a choice is visited, so it shows the other choices again. A fresh render lists all three.
+ */
+function ChoiceLeavesList() {
+  const [open, setOpen] = useState(false);
+  const [chosen, setChosen] = useState<string>();
+  const part = (name: string) => ({ "data-ouro-control": "leaves", "data-ouro-part": name });
+  return (
+    <div data-ouro="leaves" style={{ minHeight: 240 }}>
+      <button type="button" {...part("trigger")} aria-haspopup="menu" aria-expanded={open} aria-controls="leaves-menu" onClick={() => setOpen((was) => !was)}>More</button>
+      {open && createPortal(
+        <div data-ouro="leaves-menu" id="leaves-menu" role="menu" onPointerLeave={() => setOpen(false)} style={{ position: "fixed", left: 24, top: 80, width: 160, display: "grid", gap: 4, background: "var(--popover)" }}>
+          {["One", "Two", "Three"].filter((name) => name !== chosen).map((name) => (
+            <button key={name} type="button" role="menuitem" {...part("option")} onClick={() => { setChosen(name); setOpen(false); }}>{name}</button>
+          ))}
+        </div>,
+        document.body,
+      )}
+    </div>
+  );
+}
+
+/**
  * Jump, as in `KeyShownPart`, shown by two keys: first Space on Actions, which also opens Actions' menu over Jump (as a
  * message's menu opens over a list's Jump to latest), then Space on Scroll, which opens nothing. The menu's items and End
  * hide Jump again, as a scroll back to the end does, so the sweep comes back to Jump through a key; it closes no popup its
@@ -3198,6 +3288,10 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/KeyShownPart": KeyShownPart,
   "feel-reach-fixture/KeyShownCatalogue": KeyShownCatalogue,
   "feel-reach-fixture/KeyShownShared": KeyShownShared,
+  "feel-reach-fixture/ChoiceChangesMenu": ChoiceChangesMenu,
+  "feel-reach-fixture/ChoiceOpensOtherMenu": () => <ChoiceChangesMenu other />,
+  "feel-reach-fixture/ChoiceJoinsList": ChoiceJoinsList,
+  "feel-reach-fixture/ChoiceLeavesList": ChoiceLeavesList,
   "feel-reach-fixture/KeyShownUnderMenu": KeyShownUnderMenu,
   "feel-reach-fixture/TypedReveal": TypedReveal,
   "feel-reach-fixture/TypedElsewhere": TypedElsewhere,
