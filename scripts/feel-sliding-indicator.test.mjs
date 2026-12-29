@@ -57,7 +57,7 @@ function tabsShell({ transitionCss, onClickJs, initialIndex = 0 }) {
     </script>`;
 }
 
-async function runIndicatorFixture(name, scale, html, { from = "#tab-0", to = "#tab-2", reducedMotion = false, clickDelayMs = 0, preClickShift = false, click = "real", countFrames = false } = {}) {
+async function runIndicatorFixture(name, scale, html, { from = "#tab-0", to = "#tab-2", retargetWith, reducedMotion = false, clickDelayMs = 0, preClickShift = false, click = "real", countFrames = false } = {}) {
   const page = await browser.newPage({
     viewport: VIEWPORT,
     deviceScaleFactor: scale,
@@ -95,6 +95,7 @@ async function runIndicatorFixture(name, scale, html, { from = "#tab-0", to = "#
         id: `fixture#${name}`,
         fromItemSelector: from,
         toItemSelector: to,
+        ...(retargetWith ? { retargetWithSelector: retargetWith } : {}),
         indicatorSelector: "#indicator",
       });
     } catch (error) {
@@ -173,6 +174,56 @@ describe("Ouro Feel sliding indicator: missing-data controls", () => {
     frames: slideFrames(xs, running),
   });
 
+  test("keeps a measured retarget result when the slide is below the travel threshold", () => {
+    const result = judgeSlidingIndicator([
+      {
+        id: "short-retarget",
+        fromItemBox: { x: 0, y: 4, width: 60, height: 32 },
+        toItemBox: { x: 4, y: 4, width: 60, height: 32 },
+        baselineIndicatorBox: { x: 0, y: 4, width: 60, height: 32 },
+        frames: slideFrames([0, 1, 2], false),
+        retargetFrameIndex: 2,
+      },
+    ]);
+    assert.equal(result.measures.slidingIndicatorKeepsMoving, 0);
+    assert.equal(result.measuredTransitions, 0);
+    assert.match(result.unmeasured.slidingIndicatorJumps, /below minimum/);
+  });
+
+  const retargetObs = (xs, extra) => ({ ...slideObs(xs, false), retargetFrameIndex: 3, ...extra });
+
+  test("a stop that shows a frame after the click fails slidingIndicatorKeepsMoving, and a slide that speeds on passes", () => {
+    const stopped = judgeSlidingIndicator([retargetObs([10, 20, 30, 40, 41, 50, 80, 110])]);
+    assert.equal(stopped.measures.slidingIndicatorKeepsMoving, 1, JSON.stringify(stopped));
+    const finding = stopped.findings.find((f) => f.measure === "slidingIndicatorKeepsMoving");
+    assert.equal(finding.kind, "velocity-drop");
+    assert.equal(finding.measurements.frame, 4);
+    const carried = judgeSlidingIndicator([retargetObs([10, 20, 30, 40, 52, 66, 90, 110])]);
+    assert.equal(carried.measures.slidingIndicatorKeepsMoving, 0, JSON.stringify(carried));
+  });
+
+  test("a frame between the press and the click does not hide the stop", () => {
+    const result = judgeSlidingIndicator([
+      retargetObs([10, 20, 30, 40, 41, 50, 80, 110], { retargetPressFrameIndex: 2 }),
+    ]);
+    assert.equal(result.measures.slidingIndicatorKeepsMoving, 1, JSON.stringify(result));
+  });
+
+  test("a slide sent back leaves slidingIndicatorKeepsMoving unmeasured, because it has to slow", () => {
+    const back = { ...retargetObs([10, 40, 80, 120, 124, 110, 80, 60]), toItemBox: { x: 60, y: 4, width: 60, height: 32 } };
+    const result = judgeSlidingIndicator([back]);
+    assert.equal(result.measures.slidingIndicatorKeepsMoving, undefined, JSON.stringify(result));
+    assert.match(result.unmeasured.slidingIndicatorKeepsMoving, /sent the indicator back/);
+  });
+
+  test("frames too far apart to show a stop leave slidingIndicatorKeepsMoving unmeasured", () => {
+    const obs = retargetObs([10, 20, 30, 40, 52, 66, 90, 110]);
+    obs.frames.forEach((frame, i) => { if (i >= 3) frame.atMs += 40; });
+    const result = judgeSlidingIndicator([obs]);
+    assert.equal(result.measures.slidingIndicatorKeepsMoving, undefined, JSON.stringify(result));
+    assert.match(result.unmeasured.slidingIndicatorKeepsMoving, /too far apart/);
+  });
+
   test("a late frame that repeats the last box does not hide motion that is still running", () => {
     const result = judgeSlidingIndicator([slideObs([10, 22, 36, 52, 52], true)]);
     assert.equal(result.findings[0]?.kind, "unsettled", JSON.stringify(result));
@@ -228,6 +279,35 @@ for (const scale of SCALES) {
       );
       assert.equal(result.measures.slidingIndicatorJumps, 0, JSON.stringify(result.findings));
       assert.equal(result.measuredTransitions, 1);
+    });
+
+    test(`retargeting an eased slide that drops its speed fails slidingIndicatorKeepsMoving at ${scale}x`, async () => {
+      let result;
+      // A busy machine can draw too few frames to judge. Look again then, and only then.
+      for (let look = 0; look < 8 && result?.measures.slidingIndicatorKeepsMoving === undefined; look++) {
+        ({ result } = await runIndicatorFixture(
+          "bad-retarget-speed-drop",
+          scale,
+          tabsShell({
+            transitionCss: "transition: transform 600ms cubic-bezier(0.77,0,0.175,1), width 600ms cubic-bezier(0.77,0,0.175,1);",
+            onClickJs: "place(tab, true);",
+          }),
+          { to: "#tab-1", retargetWith: "#tab-2" },
+        ));
+      }
+      assert.equal(result.measures.slidingIndicatorKeepsMoving, 1, JSON.stringify(result));
+      assert.equal(result.findings.find((finding) => finding.measure === "slidingIndicatorKeepsMoving")?.kind, "velocity-drop");
+    });
+
+    test(`a slide that ends just after it starts is reported, never waited for, at ${scale}x`, async () => {
+      const { result } = await runIndicatorFixture(
+        "bad-stuck-before-retarget",
+        scale,
+        tabsShell({ transitionCss: "", onClickJs: 'ind.style.transform = "translateX(9px)";' }),
+        { to: "#tab-1", retargetWith: "#tab-2" },
+      );
+      assert.equal(result.measures.slidingIndicatorKeepsMoving, undefined, JSON.stringify(result));
+      assert.ok(result.unmeasured.slidingIndicatorKeepsMoving);
     });
 
     test(`reduced-motion immediate landing passes start, non-collapse, and settle without teleport fault at ${scale}x`, async () => {

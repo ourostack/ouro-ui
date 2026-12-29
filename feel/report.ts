@@ -134,6 +134,7 @@ export const LABELS: Record<string, string> = {
   tooltipOverlaps: "Visible tooltips overlapping their own trigger, sibling controls, or adjacent row content",
   fadeRowShifts: "Tracked rows or row content displaced during reveal, opacity fade-out, or post-fade unmount",
   slidingIndicatorJumps: "Sliding active indicators with a bad start origin or teleport, mid-flight collapse, or misaligned/unsettled end",
+  slidingIndicatorKeepsMoving: "Sliding active indicators that lose speed when retargeted",
   frames: "Frames painted",
   blankFrames: "Blank frames: none of 5 points down the list lands on a row",
   blankFramesInset: "Blank frames, strict: no row 40 px inside the view",
