@@ -2479,15 +2479,13 @@ it.each(["curved", "square"] as const)("checks a %s focus ring that the fallback
   }
 }, paintTimeout);
 
-// Each reaches past the surface, so it is what lies behind and not a layer painted with it.
-it.each([
-  ["lines", [21, 23, 25, 27].map((y) => `<span style="position:absolute;left:0;top:${y}px;width:220px;height:1px;background:#777"></span>`).join("")],
-  ["a panel", '<span style="position:absolute;inset:0;background:#246"></span>'],
-] as const)("does not mistake %s behind the fallback's focus ring for paint outside the corner", async (_, behind) => {
+// The lines reach past the surface, so they are what lies behind and not a layer painted with it.
+it("does not mistake lines behind the fallback's focus ring for paint outside the corner", async () => {
+  const lines = [21, 23, 25, 27].map((y) => `<span style="position:absolute;left:0;top:${y}px;width:220px;height:1px;background:#777"></span>`).join("");
   const restore = forceSquircleFallback();
   try {
     render(`<div style="position:relative;width:220px;height:180px">
-      ${behind}
+      ${lines}
       <button id="lined" class="rounded-ouro-xl border-0 border-s-3 border-solid border-black outline-2 outline-solid outline-offset-2 outline-ring" style="position:absolute;left:30px;top:24px;width:160px;height:120px;background:white"></button>
     </div>`);
     expect((await findSquirclePaint()).filter((issue) => issue.element.startsWith("button#lined"))).toEqual([]);

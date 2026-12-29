@@ -531,9 +531,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
             difference(a.data, own.data, index) >= 2 && difference(noNativePaint.data, own.data, index) < 2) continue;
           if (outsideCorner && difference(a.data, c.data, index) < 2) continue;
           if (!fragmented && outsideCorner && difference(a.data, b.data, index) < 2) continue;
-          // The surface's own picture lacks whatever lies behind it, such as a grid line, so the page without the surface answers for that.
-          if (own && noStrokes && difference(a.data, noStrokes.data, index) >= 2 &&
-            (difference(noStrokes.data, own.data, index) < 2 || difference(noStrokes.data, c.data, index) < 2) &&
+          if (own && noStrokes && difference(a.data, noStrokes.data, index) >= 2 && difference(noStrokes.data, own.data, index) < 2 &&
             strokePads.some((pad) => {
               // WebKit draws a stroke on the box's fractional edge, Chromium on the snapped one, so take whichever is further out.
               const strokeX = left ? Math.min(0, rect.left - box.left) : Math.max(0, rect.right - box.right);
