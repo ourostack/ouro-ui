@@ -132,7 +132,7 @@ type Control = HTMLElement | SVGElement;
  * that name, the control in that place answers to it. The owner's name in a popup's is not loosened that way,
  * so what a fresh page draws under a renamed trigger does not answer to the names its choices had. Not told apart here:
  * another trigger that comes to have the very name the first one had, and a choice already exercised that is then found
- * again under its trigger's new name, which is counted under both.
+ * again under its trigger's new name, which can be counted under both.
  */
 function find(target: string): Control | undefined {
   const all = controls();

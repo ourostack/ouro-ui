@@ -316,6 +316,11 @@ test("the motion sweep says so when it cannot try a choice whose trigger a fresh
     for (const key of ["Tab", "Enter", "Space"]) assert.ok(row.incomplete.some((entry) => entry.includes(`${choice(0)}: gone before ${key}`)), said);
     assert.ok(row.incomplete.some((entry) => entry.includes(`${choice(1)}: not reachable by pointer`)), said);
 
+    // Filter itself is found on that fresh page, by its plain name, and takes every key there, so its list was opened.
+    const filter = Object.entries(row.controls).find(([name]) => name.endsWith("div:2>button:0~2"))?.[1];
+    assert.ok(filter?.Tab && filter.Enter && filter.Space, said);
+    assert.ok(!row.incomplete.some((entry) => entry.includes("div:2>button:0~2: ")), said);
+
     // With Close drawn from the start, Filter keeps its name on a fresh page. The same way there then reaches both choices,
     // so it is the name, and not a list that never opened, that the entries above come from.
     const drawn = attempt("InPlaceOwnerDrawn", "exercise", motion);
