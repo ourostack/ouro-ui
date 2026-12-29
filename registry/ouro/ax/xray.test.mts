@@ -257,21 +257,32 @@ test("an isolated home on another Windows drive is not the real home, and one th
 });
 
 test("a link to the real home, or to a folder that holds it, is not an isolated home", async () => {
-  const parent = join(scratch, "people");
-  const real = join(parent, "me");
-  mkdirSync(real, { recursive: true });
+  const at = (...parts: string[]) => join(scratch, "people", ...parts);
   const link = (name: string, to: string) => {
-    symlinkSync(to, join(scratch, name), "junction");
-    return join(scratch, name);
+    symlinkSync(to, at(name), "junction");
+    return at(name);
   };
+  mkdirSync(at("outer", "inner", "me"), { recursive: true });
+  mkdirSync(at("typed"));
+  const real = at("outer", "inner", "me");
   assert.equal(holdsHome(link("to-me", real), real), true);
-  const people = link("to-people", parent);
-  assert.equal(holdsHome(people, real), true);
-  assert.equal(holdsHome(parent, join(people, "me")), true);
-  assert.equal(holdsHome(link("to-home", home), real), false);
-  assert.equal(holdsHome(join(scratch, "not-made-yet"), real), false);
-  const refused = (await checkSafety(base({ home: link("to-real-home", homedir()) }), false)).checks.find((c) => c.name === "isolated home");
-  assert.equal(refused?.ok, false);
+  assert.equal(holdsHome(link("to-outer", at("outer")), real), true);
+  assert.equal(holdsHome(link("to-isolated", home), real), false);
+  assert.equal(holdsHome(at("not-made-yet"), real), false);
+  // The real home's own path goes through a link: a folder above where it leads holds it, and so does one above the link.
+  assert.equal(holdsHome(at("outer"), join(link("to-inner", at("outer", "inner")), "me")), true);
+  symlinkSync(real, at("typed", "me"), "junction");
+  assert.equal(holdsHome(link("to-typed", at("typed")), at("typed", "me")), true);
+
+  const names = ["HOME", "USERPROFILE"] as const;
+  const before = names.map((name) => process.env[name]);
+  try {
+    for (const name of names) process.env[name] = real;
+    const refused = (await checkSafety(base({ home: at("to-me") }), false)).checks.find((c) => c.name === "isolated home");
+    assert.equal(refused?.ok, false);
+  } finally {
+    names.forEach((name, i) => (before[i] === undefined ? delete process.env[name] : (process.env[name] = before[i])));
+  }
 });
 
 test("a guarded file-backed MCP exercises the write tool only when the guard confirms the same fixture", async () => {

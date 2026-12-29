@@ -577,10 +577,12 @@ const folderId = (path: string): string | null => {
 
 /** Whether `home` is or holds the real home, by its path or by the folder it leads to. A test passes `win32` as `paths`. */
 function holdsHome(home: string, real: string, paths: PlatformPath = nodePath): boolean {
-  if (contains(home, real, paths)) return true;
+  const resolved = realOrNull(real) ?? real;
+  if (contains(home, real, paths) || contains(realOrNull(home) ?? home, resolved, paths)) return true;
+  // Neither path shows a drive letter made with `subst`: only the folder's identity does.
   const id = folderId(home);
   if (id === null) return false;
-  for (const start of [real, realOrNull(real) ?? real]) {
+  for (const start of [real, resolved]) {
     for (let folder = start; ; folder = paths.dirname(folder)) {
       if (folderId(folder) === id) return true;
       if (paths.dirname(folder) === folder) break;
