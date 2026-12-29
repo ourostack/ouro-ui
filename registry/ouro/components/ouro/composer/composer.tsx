@@ -1731,10 +1731,8 @@ export function Composer(props: ComposerProps): JSX.Element {
     const shown = running ? running.full - clipTop(frame) : frame.offsetHeight;
     const toolbarShown = running?.toolbarShown();
     const toolbarElement = frame.querySelector<HTMLElement>("[data-ouro-composer-toolbar]");
-    // How far into its entrance the toolbar is drawn, which a move that is turned round goes on from.
-    const entered =
-      toolbarElement?.getAnimations().find((animation) => (animation as CSSAnimation).animationName === "ouro-composer-toolbar-in")?.effect!.getComputedTiming().progress ??
-      (expanded ? 0 : 1);
+    // How far into its entrance the toolbar is drawn, which a move that is turned round goes on from: the first animation a move gives it.
+    const entered = toolbarElement?.getAnimations()[0]?.effect!.getComputedTiming().progress ?? (expanded ? 0 : 1);
     running?.end(true);
     // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: the hidden toolbar only changes the short height by the toolbar row, which the sampled browser tests cover but a mutant run cannot tell from the long one.
     if (toolbarElement && leaving) toolbarElement.style.display = "none";
