@@ -12,7 +12,7 @@ export { anchorClass, centerClass, controlClass, dialClass, pointerClass, stopCl
  * @internal
  */
 const controlClass =
-  "@container relative box-border aspect-square w-full max-w-[18rem] select-none cursor-grab rounded-full [--corner-shape:round] [corner-shape:round] " +
+  "group/ring @container relative box-border aspect-square w-full max-w-[18rem] select-none cursor-grab rounded-full [--corner-shape:round] [corner-shape:round] " +
   "[--ouro-ring-grid:1px] data-dragging:[--ouro-ring-grid:0.01px] data-ouro-settling:[--ouro-ring-grid:0.01px] data-dragging:cursor-grabbing " +
   "outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
 
@@ -23,7 +23,7 @@ const controlClass =
  * @internal
  */
 const dialClass =
-  "absolute inset-0 box-border touch-none rounded-full in-aria-disabled:touch-auto [--corner-shape:round] [corner-shape:round] border border-solid border-border bg-muted";
+  "absolute inset-0 box-border touch-none rounded-full group-aria-disabled/ring:touch-auto [--corner-shape:round] [corner-shape:round] border border-solid border-border bg-muted";
 
 /**
  * The mark at the top, over the stop that is chosen.
@@ -49,7 +49,7 @@ const anchorClass =
  * @internal
  */
 const stopClass =
-  "box-border flex min-h-[min(var(--ouro-size-8),20cqi)] w-max max-w-[27cqi] shrink-0 items-center justify-center rounded-full px-ouro-1_5 py-ouro-0_5 text-center text-[length:min(0.75rem,max(12px,6cqi))] leading-tight font-medium text-foreground " +
+  "box-border flex min-h-[min(var(--ouro-size-8),20cqi)] w-max max-w-[27cqi] shrink-0 items-center justify-center rounded-full px-[min(var(--ouro-size-1_5),2cqi)] py-ouro-0_5 text-center text-[length:min(0.75rem,max(12px,6cqi))] leading-tight font-medium text-foreground " +
   "[overflow-wrap:anywhere] " +
   "data-selected:bg-primary data-selected:text-primary-foreground " +
   "forced-colors:data-selected:bg-[Highlight] forced-colors:data-selected:text-[HighlightText] forced-colors:data-selected:[forced-color-adjust:none]";

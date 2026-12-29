@@ -19,8 +19,9 @@ afterEach(async () => {
 });
 
 /** A ring part of the way down a page that scrolls. */
-async function renderInPage(props: Partial<RingProps> = {}) {
+async function renderInPage(props: Partial<RingProps> = {}, around: Record<string, string> = {}) {
   host = document.createElement("div");
+  for (const [name, value] of Object.entries(around)) host.setAttribute(name, value);
   document.body.append(host);
   root = createRoot(host);
   const onValueChange = vi.fn();
@@ -38,8 +39,8 @@ async function renderInPage(props: Partial<RingProps> = {}) {
   return { slider, at, onValueChange };
 }
 
-it("turns with a finger, and holds the page still", async () => {
-  const { slider, at, onValueChange } = await renderInPage();
+it.each([{ inside: "a page", around: {} }, { inside: "a group that is disabled", around: { "aria-disabled": "true" } }])("turns with a finger in $inside, and holds the page still", async ({ around }) => {
+  const { slider, at, onValueChange } = await renderInPage({}, around);
   // Up its right-hand side turns it back, and the slow end leaves nothing to coast on.
   await commands.touchDrag({ from: at(0.35, 0.3), to: at(0.35, -0.3), steps: 20, durationMs: 1500 });
   await expect.poll(() => onValueChange.mock.calls.length).toBeGreaterThan(0);

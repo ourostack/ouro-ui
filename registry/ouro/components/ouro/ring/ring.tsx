@@ -47,9 +47,10 @@ export interface RingProps {
   /** The value chosen at first, when the ring keeps its own choice. Defaults to the first option. */
   defaultValue?: string | undefined;
   /**
-   * Called with the option's value as it reaches the top. A turn past several options calls it for
-   * each, so before you send a choice somewhere slow, wait until they stop.
-   * @claim "A turn past several options calls it" registry/ouro/components/ouro/ring/ring.test.tsx verify:testExists(registry/ouro/components/ouro/ring/ring.test.tsx::Ring motion > tells the app each choice a tap turns past, in order)
+   * Called with the option's value as it reaches the top. A turn can bring other options to the
+   * top on its way and call it for them too, so before you send a choice somewhere slow, wait
+   * until the calls stop.
+   * @claim "A turn can bring other options" registry/ouro/components/ouro/ring/ring.test.tsx verify:testExists(registry/ouro/components/ouro/ring/ring.test.tsx::Ring motion > tells the app the choices a finger turns past, in order)
    */
   onValueChange?: ((value: string) => void) | undefined;
   /** Keeps the ring focusable but unavailable to pointer and keyboard input. */
@@ -120,7 +121,9 @@ export function Ring(props: RingProps): JSX.Element {
   const [ownValue, setOwnValue] = useState(defaultValue ?? options[0]?.value);
   // Raised each time the ring comes to rest, so a choice the app refused is looked at once its render is in.
   const [rests, setRests] = useState(0);
-  const chosen = value ?? ownValue ?? options[0]?.value;
+  // Options that load later: the ring then starts on the first, as it would have.
+  if (ownValue === undefined && options.length > 0) setOwnValue(options[0]!.value);
+  const chosen = value ?? ownValue;
   const count = options.length;
   /** Where the chosen option is, as `findIndex` gives it. The ring shows the first when the value is not an option, and a tap can still choose it. */
   const found = options.findIndex((option) => option.value === chosen);
@@ -162,12 +165,18 @@ export function Ring(props: RingProps): JSX.Element {
     navigator.vibrate?.(TICK);
   }, []);
 
-  /** Draws the ring, and chooses what it brings to the top. */
+  /**
+   * Draws the ring, and chooses what this turn brings to the top, or the choice it was making
+   * (`goal`). A choice that was at the top before is not made again: a finger can catch the ring
+   * on its way to another one.
+   */
   const pass = useCallback(
     (next: number) => {
+      const amount = latest.current.options.length;
+      const before = onTop(rotation.current, amount);
+      const index = onTop(next, amount);
       draw(next);
-      const index = onTop(next, latest.current.options.length);
-      if (index !== top.current) choose(index);
+      if (index !== top.current && (index !== before || index === goal.current)) choose(index);
     },
     [choose, draw],
   );
@@ -317,7 +326,8 @@ export function Ring(props: RingProps): JSX.Element {
     turnTo(selected, false);
   }, [count, draw, found, hold, rests, selected, signature, turnTo, value]);
 
-  useEffect(() => {
+  // In the commit that turns it off, so no frame or move after that makes a choice.
+  useLayoutEffect(() => {
     if (disabled && (turning.current || coasting.current !== undefined || settling.current)) turnBack();
   }, [disabled, turnBack]);
 
@@ -354,7 +364,7 @@ export function Ring(props: RingProps): JSX.Element {
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     // With a modifier, a key is the browser's or the app's: Alt and Left goes back a page.
-    if (disabled || count < 2 || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (disabled || count === 0 || event.altKey || event.ctrlKey || event.metaKey) return;
     // From where a tap or a flick is taking the ring, or else from the choice it shows.
     const from = Math.max(goal.current ?? top.current, 0);
     let next: number;

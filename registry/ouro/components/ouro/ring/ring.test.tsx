@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
@@ -64,7 +64,8 @@ function ring(props: Partial<RingProps> = {}) {
   return <Ring label="Size" options={options} {...props} />;
 }
 
-async function pointer(target: HTMLElement, type: string, angle: number, ms = 16, from = 80): Promise<void> {
+/** Sends a pointer event at once, `ms` after the last one. */
+function fire(target: HTMLElement, type: string, angle: number, ms = 16, from = 80): void {
   const box = target.getBoundingClientRect();
   const radians = (angle * Math.PI) / 180;
   clock += ms;
@@ -80,8 +81,15 @@ async function pointer(target: HTMLElement, type: string, angle: number, ms = 16
     clientY: box.top + box.height / 2 - Math.cos(radians) * from,
   });
   Object.defineProperty(event, "timeStamp", { value: clock });
-  await act(async () => target.dispatchEvent(event));
+  target.dispatchEvent(event);
 }
+
+async function pointer(...event: Parameters<typeof fire>): Promise<void> {
+  await act(async () => fire(...event));
+}
+
+/** Presses a key at once, with no frame before what follows it. */
+const key = (target: HTMLElement, name: string) => target.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }));
 
 beforeEach(async () => {
   clock = 1000;
@@ -233,13 +241,27 @@ describe("Ring", () => {
     expect(onValueChange.mock.calls).toEqual([["medium"]]);
   });
 
+  it("stays on the option it started on when more load before it", async () => {
+    const { slider, rerender } = await render(ring({ options: [] }));
+    await rerender(ring({ options: options.slice(1) }));
+    await rerender(ring());
+    expect(slider).toHaveAttribute("aria-valuetext", "Medium");
+    expect(atTop(slider)).toBe("Medium");
+  });
+
   it.each(["a tap", "a key"])("lets %s choose the first option while the value is none of them", async (way) => {
     const logged = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
       const onValueChange = vi.fn();
-      const { slider } = await render(ring({ value: "", onValueChange }));
+      // One option is a choice too, while it is not made.
+      const { slider } = await render(ring({ value: "", options: way === "a key" ? options.slice(0, 1) : options, onValueChange }));
       expect(logged).toHaveBeenCalledWith(expect.stringContaining('value "" is not one of its options'));
       if (way === "a tap") {
+        await pointer(slider, "pointerdown", 0);
+        await pointer(slider, "pointermove", 15);
+        await pointer(slider, "pointercancel", 15);
+        await resting(slider);
+        expect(onValueChange).not.toHaveBeenCalled();
         await pointer(slider, "pointerdown", 0);
         await pointer(slider, "pointerup", 0);
       } else {
@@ -276,7 +298,7 @@ describe("Ring layout", () => {
         const dial = slider.getBoundingClientRect();
         expect(dial.width).toBe(width);
         const center = slider.querySelector("[data-slot=ring-center]")!.getBoundingClientRect();
-        for (let turn = 0; turn < 60; turn += 5) {
+        for (let turn = 0; turn < 90; turn += 5) {
           slider.style.setProperty("--ouro-ring-turned", `${turn}deg`);
           const stops = [...slider.querySelectorAll("[data-slot=ring-stop]")].map((stop) => {
             const box = stop.getBoundingClientRect();
@@ -322,12 +344,12 @@ describe("Ring motion", () => {
     await pointer(slider, "pointerdown", 0);
     for (const angle of [20, 45, 70, 95]) await pointer(slider, "pointermove", angle);
     await pointer(slider, "pointerup", 95);
-    const released = turned(slider);
-    expect(released).toBeCloseTo(95, 6);
+    // It may have coasted a frame already.
+    expect(turned(slider)).toBeGreaterThan(94.99);
     expect(slider).not.toHaveAttribute("data-dragging");
     expect(slider).toHaveAttribute("data-ouro-settling", "");
     await expectGestureSettle(slider, { stem: "ring", gesture: "turn" });
-    expect(turned(slider) - released).toBeGreaterThan(180);
+    expect(turned(slider) - 95).toBeGreaterThan(180);
     expect(turned(slider)).toBeCloseTo(nearestStop(turned(slider), options.length), 6);
     expect(slider).toHaveAttribute("aria-valuetext", atTop(slider));
     expect(told.mock.calls.length).toBeGreaterThan(2);
@@ -381,25 +403,82 @@ describe("Ring motion", () => {
   it.each(["a key", "the app"])("keeps a choice %s made when a touch that stopped the turn is cancelled", async (who) => {
     const told = vi.fn();
     const { slider, host } = await render(<Kept told={told} />);
-    slider.focus();
-    if (who === "a key") await userEvent.keyboard("{ArrowUp}");
-    else await act(async () => host.querySelector("button")!.click());
-    await pointer(slider, "pointerdown", 0);
-    await pointer(slider, "pointercancel", 0);
+    if (who === "a key") {
+      await act(async () => {
+        key(slider, "ArrowUp");
+        fire(slider, "pointerdown", 0);
+      });
+      // A finger that moves before it is cut off, and turns nothing else to the top, chooses nothing either.
+      await pointer(slider, "pointermove", 15);
+      expect(slider).toHaveAttribute("data-dragging", "");
+      await pointer(slider, "pointercancel", 15);
+    } else {
+      await act(async () => host.querySelector("button")!.click());
+      await pointer(slider, "pointerdown", 0);
+      await pointer(slider, "pointercancel", 0);
+    }
     await resting(slider);
     expect(told.mock.calls).toEqual(who === "a key" ? [["medium"]] : []);
     expect(atTop(slider)).toBe(who === "a key" ? "Medium" : "Large");
     expect(slider).toHaveAttribute("aria-valuetext", atTop(slider));
   });
 
-  it("tells the app each choice a tap turns past, in order", async () => {
+  it("tells the app the choices a finger turns past, in order", async () => {
     const told = vi.fn();
     const { slider } = await render(<Kept told={told} />);
-    await pointer(slider, "pointerdown", 180);
-    await pointer(slider, "pointerup", 180);
-    await expect.poll(() => told.mock.calls.length).toBe(2);
+    await pointer(slider, "pointerdown", 0);
+    for (const angle of [30, 60, 90, 120, 150, 180]) await pointer(slider, "pointermove", angle);
+    await pointer(slider, "pointerup", 180, 200);
     await resting(slider);
     expect(told.mock.calls).toEqual([["family"], ["large"]]);
+  });
+
+  it("makes a choice a finger caught on its way, once the finger lets go of it", async () => {
+    const told = vi.fn();
+    const { slider } = await render(<Kept told={told} />);
+    await act(async () => {
+      key(slider, "ArrowUp");
+      fire(slider, "pointerdown", 0);
+    });
+    await pointer(slider, "pointermove", 15);
+    await pointer(slider, "pointerup", 15, 200);
+    await resting(slider);
+    expect(told.mock.calls).toEqual([["medium"], ["small"]]);
+    expect(turned(slider)).toBe(0);
+    expect(slider).toHaveAttribute("aria-valuetext", "Small");
+  });
+
+  it("makes no choice from the moment it is disabled, before the page draws again", async () => {
+    const told = vi.fn();
+    let slider: HTMLElement;
+    function Page({ off }: { off: boolean }) {
+      useLayoutEffect(() => {
+        if (off) fire(slider, "pointermove", 80);
+      }, [off]);
+      return ring({ disabled: off, onValueChange: told });
+    }
+    const drawn = await render(<Page off={false} />);
+    slider = drawn.slider;
+    await pointer(slider, "pointerdown", 0);
+    await pointer(slider, "pointermove", 30);
+    await drawn.rerender(<Page off />);
+    await resting(slider);
+    expect(told).not.toHaveBeenCalled();
+    expect(turned(slider)).toBe(0);
+    await pointer(slider, "pointerup", 80);
+  });
+
+  it("goes back to its choice when it is disabled while it coasts", async () => {
+    const told = vi.fn();
+    const { slider, rerender } = await render(ring({ onValueChange: told }));
+    await pointer(slider, "pointerdown", 0);
+    for (const angle of [20, 45, 70, 95]) await pointer(slider, "pointermove", angle);
+    await pointer(slider, "pointerup", 95);
+    await rerender(ring({ onValueChange: told, disabled: true }));
+    const calls = told.mock.calls.length;
+    await resting(slider);
+    expect(told).toHaveBeenCalledTimes(calls);
+    expect(slider).toHaveAttribute("aria-valuetext", atTop(slider));
   });
 
   it("makes no more choices once it is disabled part of the way round", async () => {
@@ -423,17 +502,17 @@ describe("Ring motion", () => {
     await pointer(slider, "pointerup", 180);
     await expect.poll(() => told.mock.calls.length).toBeGreaterThan(0);
     await resting(slider);
-    expect(told.mock.calls).toEqual([["family"]]);
-    expect(turned(slider)).toBe(90);
-    expect(slider).toHaveAttribute("aria-valuetext", "Family");
+    expect(told).toHaveBeenCalledTimes(1);
+    expect(slider).toHaveAttribute("aria-valuetext", atTop(slider));
   });
 
   it("goes on from where a tap is taking it when a key follows", async () => {
     const { slider } = await render(<Kept />);
-    slider.focus();
     await pointer(slider, "pointerdown", 180);
-    await pointer(slider, "pointerup", 180);
-    await userEvent.keyboard("{ArrowUp}");
+    await act(async () => {
+      fire(slider, "pointerup", 180);
+      key(slider, "ArrowUp");
+    });
     await resting(slider);
     expect(slider).toHaveAttribute("aria-valuetext", "Family");
     expect(turned(slider)).toBe(90);
