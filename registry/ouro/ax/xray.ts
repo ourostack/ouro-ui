@@ -1673,7 +1673,7 @@ function rpcClient(line: string, env: Record<string, string>, timeoutMs: number)
     }
   });
   child.on("error", (e) => stop(`server process could not start: ${e.message}`));
-  child.on("exit", (code, signal) => stop(`server process exited before answering (code ${code ?? signal ?? "unknown"})`));
+  child.on("exit", (code, signal) => stop(`server process exited before answering (code ${code ?? signal})`));
   /* node:coverage disable */
   child.stdin.on("error", () => undefined);
   /* node:coverage enable */
@@ -1912,7 +1912,7 @@ interface Report {
   /**
    * Every attempted surface was checked, at least one must claim was checked, none failed or was skipped, and the inventory covered every checked surface.
    *
-   * @claim "Every applicable must claim holds" registry/ouro/ax/xray.test.mts verify:testExists(registry/ouro/ax/xray.test.mts::the kit's example tool conforms, and the X-ray acts on nothing)
+   * @claim "Every attempted surface was checked, at least one must claim was checked, none failed or was skipped, and the inventory covered every checked surface" registry/ouro/ax/xray.test.mts verify:testExists(registry/ouro/ax/xray.test.mts::conformance requires a responding MCP server and does not count an unlisted inventory as covered) verify:testExists(registry/ouro/ax/xray.test.mts::a passing CLI cannot hide an MCP server that never answers) verify:testExists(registry/ouro/ax/xray.test.mts::the kit's example tool conforms, and the X-ray acts on nothing)
    */
   conformant: boolean;
   summary: { claims: number; holding: number; must: number; mustHolding: number; mustSkipped: number; checks: { pass: number; fail: number; skip: number }; score: number | null; coverage?: Coverage };
@@ -1926,9 +1926,9 @@ function coverageOf(checks: { pass: number; fail: number; skip: number }): Cover
   return { ran, skipped: checks.skip, total, percent: total ? Math.round((1000 * ran) / total) / 10 : null };
 }
 
-/** The report from the results: per claim, how many surfaces hold it; overall, whether the interface conforms. */
 type SummaryParts = Pick<Report, "target" | "safety" | "effects"> & { inventory: { given: boolean; surfaces: ClaimSurface[]; checked?: ClaimSurface[]; unverified?: Report["inventory"]["unverified"] } };
 
+/** The report from the results: per claim, how many surfaces hold it; overall, whether the interface conforms. */
 function summarize(results: readonly CheckResult[], parts: SummaryParts, at: string = new Date().toISOString()): Report {
   const claims: ClaimSummary[] = CLAIMS.filter((c) => results.some((r) => r.claim === c.id)).map((c) => {
     const rs = results.filter((r) => r.claim === c.id);

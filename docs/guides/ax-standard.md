@@ -23,7 +23,7 @@ node scripts/ouro/ax/xray.ts claims --json   # the claim set as data, with its h
 
 ## The tiers
 
-A broken `must` claim fails the X-ray, which exits 1; a broken `should` claim is reported and fails nothing.[^exit] With `--conformance`, a `must` claim that the X-ray could not check also fails it, so a skipped check never passes as a held one. An attempted server that does not answer, or a surface with no checked `must` claim, also does not conform.[^conformance]
+A broken `must` claim fails the X-ray, which exits 1; a broken `should` claim is reported and fails nothing.[^exit] With `--conformance`, a `must` claim that the X-ray could not check also fails it, so a skipped check never passes as a held one.[^conformance] An attempted server that does not answer, or a surface with no checked `must` claim, also does not conform.[^conformance]
 
 ## How a claim enters `must`
 

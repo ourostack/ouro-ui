@@ -43,6 +43,9 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
   }
   if (m.id === undefined) return;
   if (mode === "hang-call" && m.method === "tools/call") return;
+  if (mode === "empty-error" && m.method === "initialize") return send({ id: m.id, error: {} });
+  if (mode === "list-error" && m.method === "tools/list") return send({ id: m.id, error: { code: -32603, message: "no tools today" } });
+  if (mode === "list-text" && m.method === "tools/list") return send({ id: m.id, result: { content: [{ text: "registry unavailable" }] } });
   if (mode === "modern") {
     const versioned = m.params?._meta?.["io.modelcontextprotocol/protocolVersion"] === "2026-07-28";
     if (m.method === "server/discover" && versioned) return send({ id: m.id, result: { resultType: "complete", supportedVersions: ["2026-07-28"], capabilities: { tools: {} } } });

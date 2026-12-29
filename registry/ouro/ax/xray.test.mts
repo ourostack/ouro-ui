@@ -464,6 +464,23 @@ test("conformance requires a responding MCP server and does not count an unliste
   assert.equal((JSON.parse(healthy.o.out) as Report).conformant, true);
 });
 
+test("MCP process termination and malformed or rejected replies are reported", async () => {
+  const missing = await xray(base({ mcp: "ax-xray-no-such-server-anywhere", timeoutMs: 2000 }));
+  assert.match(missing.target.mcp?.error ?? "", /server process could not start/);
+
+  const killed = await xray(base({ mcp: `node -e "process.kill(process.pid, 'SIGTERM')"`, timeoutMs: 2000 }));
+  assert.match(killed.target.mcp?.error ?? "", /server process exited before answering/);
+
+  const emptyError = await xray(base({ mcp: fixture("mcp-server.mjs"), env: { MCP_MODE: "empty-error" } }));
+  assert.match(emptyError.target.mcp?.error ?? "", /MCP server rejected initialize/);
+
+  const listError = await xray(base({ mcp: fixture("mcp-server.mjs"), env: { MCP_MODE: "list-error" } }));
+  assert.match(listError.results.find((result) => result.surface === "tools/list")?.note ?? "", /MCP server rejected tools\/list/);
+
+  const listText = await xray(base({ mcp: fixture("mcp-server.mjs"), env: { MCP_MODE: "list-text" } }));
+  assert.equal(listText.results.find((result) => result.surface === "tools/list")?.note, "registry unavailable");
+});
+
 test("a passing CLI cannot hide an MCP server that never answers", async () => {
   const state = join(scratch, "combined-notes.json");
   writeFileSync(state, JSON.stringify({ def456: { title: "Launch", members: ["Kim Ito"], notes: [], messages: [] } }));

@@ -55,7 +55,7 @@ The X-ray compares the inventory with what it covered, the commands in `help --j
 
 ## Conformance
 
-With `--conformance` (which needs `--inventory`), the X-ray exits 0 only when every attempted surface answers, each has at least one checked `must` claim, every applicable `must` claim holds without a skip, and the inventory comparison ran for every attempted surface.[^conformance] A server that does not answer and a run with no checked `must` claims do not conform; the report names the unanswered request and any inventory entries it could not verify. Without `--conformance`, the existing exit rule remains: 1 when a `must` claim fails, 0 otherwise. A usage error or a guard that refuses exits 2.[^exit]
+With `--conformance` (which needs `--inventory`), the X-ray exits 0 only when every attempted surface answers, each has at least one checked `must` claim, every applicable `must` claim holds without a skip, and the inventory comparison ran for every attempted surface.[^conformance] A server that does not answer and a run with no checked `must` claims do not conform; the report names the unanswered request and any inventory entries it could not verify.[^conformance] Without `--conformance`, the existing exit rule remains: 1 when a `must` claim fails, 0 otherwise.[^exit] A usage error or a guard that refuses exits 2.[^exit]
 
 ## The report
 
