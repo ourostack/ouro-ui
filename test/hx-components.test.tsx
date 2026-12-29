@@ -397,7 +397,7 @@ function nameOf(element: Element): string {
   const labels = (element as HTMLInputElement).labels;
   if (labels?.length && !element.getAttribute("aria-label")) return nameOf(labels[0]!);
   const clone = element.cloneNode(true) as Element;
-  clone.querySelectorAll("[aria-hidden='true']").forEach((hidden) => hidden.remove());
+  clone.querySelectorAll("[hidden], [aria-hidden='true']").forEach((hidden) => hidden.remove());
   return (element.getAttribute("aria-label") ?? clone.textContent ?? "").replace(/\s+/g, " ").trim();
 }
 
