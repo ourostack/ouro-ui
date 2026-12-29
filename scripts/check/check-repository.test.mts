@@ -309,7 +309,7 @@ describe("Ouro check's repository rules", () => {
     writeFileSync(join(root, "ouro-check.json"), JSON.stringify({ waive: { "/": { "no-duo-layout": "An iPad drawing app (#2).", "no-walk": "Walks are under way (#1)." } } }));
     const waived = await run([pages, ...fast, "--out", "out-3"], { cwd: root, env });
     assert.equal(waived.code, 0);
-    assert.match(waived.out, /^✗ repository \/: 3\n {2}· no-duo-layout · .+ \(waived or known\)$/m);
+    assert.match(waived.out, /^✗ repository \/: 3\n {2}· no-duo-layout · .+ \(waived, known or only reported\)$/m);
     assert.match(readFileSync(join(root, "out-3/summary.md"), "utf8"), /· \| `repository \/` \| no iPhone Duo layout \| iPhone app \(project\.yml\)/);
     // Waived, it no longer fails, and the run still says what the repository owes, with the fix once a rule.
     assert.match(waived.out, /Still owed by this repository \(waived or known, so it does not fail\):\n· no iPhone Duo layout, iPhone app \(project\.yml\) \([^\n]*: read the fold with OuroFoldReader/);

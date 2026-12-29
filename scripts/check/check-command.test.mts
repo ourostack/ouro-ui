@@ -202,7 +202,7 @@ describe("Ouro check's command", () => {
     assert.match(said, /^ {2}✗ console-error · console\.error: first line second a+…a+ the end · at /, "a long element keeps its start and end, with its tab and return as spaces");
     assert.equal([...said.split(" · ")[1]!].length, 80, said);
     const quiet = loudly.listed.filter((l) => l.includes("broken-image"));
-    assert.ok(quiet.length && quiet.every((l) => /^ {2}· broken-image · .+ · .+ \(waived or known\)$/.test(l)), result.out);
+    assert.ok(quiet.length && quiet.every((l) => /^ {2}· broken-image · .+ · .+ \(waived, known or only reported\)$/.test(l)), result.out);
     assert.ok(loudly.listed.indexOf(said) < loudly.listed.indexOf(quiet[0]!), "the gated come first");
 
     const many = under("many.html");
@@ -221,6 +221,16 @@ describe("Ouro check's command", () => {
     assert.match(merged.out, /\/many\.html: \d+\n {2}✗ not-ready · the page · did not finish its checks\n/, "past the limit, it is still listed");
     assert.match(merged.out, /\n {2}… \d+ more, \d+ gated /);
     assert.match(merged.out, /Report: merged\/report\.json and merged\/summary\.md/);
+  });
+
+  test("lists what it only reports after the count, with the fix once, and passes", async () => {
+    const folder = site("command-reported", { "index.html": readFileSync(join(fixtures, "for-now-fail.html"), "utf8") });
+    const result = await run([folder, ...fast, "--no-axe", "--out", dir("command-reported-out")]);
+    assert.equal(result.code, 0, result.out);
+    assert.match(result.out, /^ {2}· for-now · .+ \(waived, known or only reported\)$/m);
+    assert.match(result.out, /\nWorth a look \(reported, so it does not fail\):\n· true only for now on [^\n]*: say what stays true/);
+    assert.equal(result.out.match(/^· true only for now on /gm)?.length, 3, result.out);
+    assert.equal(result.out.match(/say what stays true/g)?.length, 1, "the fix is said once");
   });
 
   test("--json prints the outcome alone and exits 3 on gated findings, with the progress lines on stderr", async () => {
