@@ -233,13 +233,15 @@ describe("MessageList prepending older history", () => {
   async function held() {
     const list = await mountScrolledUp(false);
     const before = list.scroller.scrollTop;
+    const reading = firstVisible(list.scroller);
     // The scroll event of the list's own write, at once: a poll could take past the time a stray is put back in on a slow runner.
     const scrolled = new Promise((resolve) => list.scroller.addEventListener("scroll", resolve, { once: true }));
     vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
     await list.grow();
     await scrolled;
     expect(list.scroller.scrollTop).not.toBe(before);
-    return { ...list, at: list.scroller.scrollTop };
+    // What the list could not correct by whole pixels: how far the reader's message is from where it was.
+    return { ...list, at: list.scroller.scrollTop, left: reading.message.getBoundingClientRect().top - reading.top };
   }
 
   it("puts back a scroll of a few pixels at rest that neither the reader nor the list made, just after the list held the reader's place", async () => {
@@ -250,6 +252,64 @@ describe("MessageList prepending older history", () => {
     await act(() => scroller.dispatchEvent(new Event("scroll")));
     expect(scroller.scrollTop).toBe(at);
     expect(Math.abs(firstVisible(scroller).top - reading.top)).toBeLessThanOrEqual(2);
+  });
+
+  /** Makes the message at the top of the list, far above the view, longer by a set number of pixels, once the list has seen it. */
+  async function growTop(scroller: HTMLElement, by: number) {
+    const top = scroller.querySelector<HTMLElement>(MESSAGE)!;
+    top.style.paddingBottom = `${parseFloat(getComputedStyle(top).paddingBottom) + by}px`;
+    // The list's own observer is older than this one, so it has corrected by the time this one reports.
+    await new Promise<void>((resolve) => {
+      const observer = new ResizeObserver(() => (observer.disconnect(), resolve()));
+      observer.observe(top);
+    });
+  }
+
+  it("still puts that scroll back when a correction too small for the browser to scroll by came in between", async () => {
+    const { scroller, at, left } = await held();
+    // Any browser, not only WebKit, drops a move of under a pixel here.
+    const property = Object.getOwnPropertyDescriptor(scroller, "scrollTop")!;
+    const dropped: number[] = [];
+    Object.defineProperty(scroller, "scrollTop", {
+      configurable: true,
+      get: () => property.get!.call(scroller),
+      set: (top: number) => {
+        const from = property.get!.call(scroller) as number;
+        const small = Math.abs(top - from) < 1;
+        if (small) dropped.push(top - from);
+        property.set!.call(scroller, small ? from : top);
+      },
+    });
+    // The list adds what its first correction left over.
+    await growTop(scroller, 0.75 - left);
+    expect(dropped).toEqual([expect.closeTo(0.75, 1)]);
+    Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, at - 4);
+    await act(() => scroller.dispatchEvent(new Event("scroll")));
+    expect(scroller.scrollTop).toBe(at);
+  });
+
+  // One pixel is the least a browser that scrolls by whole pixels can apply late.
+  it.each([1, 12])("does not undo a second correction of %i px the browser applied later", async (by) => {
+    const { scroller, at, left } = await held();
+    const property = Object.getOwnPropertyDescriptor(scroller, "scrollTop")!;
+    let requested: number | undefined;
+    let deferred = true;
+    Object.defineProperty(scroller, "scrollTop", {
+      configurable: true,
+      get: () => property.get!.call(scroller),
+      set: (top: number) => {
+        if (deferred) requested = top;
+        // The list hears its write either way, as it does when the browser applies it late.
+        property.set!.call(scroller, deferred ? property.get!.call(scroller) : top);
+      },
+    });
+    await growTop(scroller, by - left);
+    expect(requested).toBe(at + by);
+    deferred = false;
+    Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, requested);
+    expect(scroller.scrollTop).toBe(at + by);
+    await act(() => scroller.dispatchEvent(new Event("scroll")));
+    expect(scroller.scrollTop).toBe(at + by);
   });
 
   it("does not reclaim a scroll at the end of the reader's input grace period after a new layout hold", async () => {

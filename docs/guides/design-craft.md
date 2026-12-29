@@ -47,6 +47,17 @@ Work through these in order. Ask each as a question of the screen in front of yo
 20. **Keep identity cues the same across lists.** The same kind of row carries the same avatar, parent and labels wherever the list shows it. A row without the cue its neighbours have reads as broken.
 21. **Put every place where people look for it.** An item appears under its parent and in the roll-ups (such as a combined view) that claim to list it. Put nothing only in a place people don't think to open.
 22. **Finish the main job in as few taps as it needs.** Name the thing people open the app for and count the taps from opening it to finishing that. Question any screen on the way that can be passed with nothing changed on it: put what it shows on the screen before, keep its choices in reach there, and let that screen's button finish. A screen that needs a real choice, or shows a cost or a loss before it's final, is worth its tap. Ari's words: "we want to minimize clicks, no?" The rule is core's [as few taps as the job needs](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/fewest-taps.md).
+23. **Write only what stays true by itself.** Read each line as somebody who opens the page long after its makers last touched it. If something will change (which version is out, what's coming, what isn't ready), leave it out, or have the page read it from where it changes ([`settleHtml`](../settleHtml.md)), so the line updates, or goes away, by itself. Put a later version's page up with that version, not before. Ari's words: "why are we designing these surfaces to be able to go stale so quickly?"
+
+## Judge a website
+
+A website is judged whole, by the people who arrive on it, before any page is judged as a screen. Do this before you design one and again when it's built. Ouro Feel's critic asks the same questions of a site's address.
+
+1. **Name who turns up.** From what the site is for, name the few kinds of people who will really arrive: somebody sent a link by a person who uses it, somebody who has only heard the name, somebody worried or in a hurry who wants one answer, somebody who already uses it and is stuck. Take the ones this site gets, and add its own. Describe, for each, what they know when they arrive, what they came for and what they should leave with.
+2. **Read it as each of them in turn.** Start on the page they land on, knowing only what they know. Can they tell at once what this is and that it's for them? How far away is what they came for, and what stands in front of it? Give the first screen to why most people came: somebody with a worry or a question meets its answer, or the way to it, before the site introduces itself, and what matters most to them is never the last thing on the page.
+3. **Show the thing.** If the site is about something that can be seen, such as an app, a room or a pot, the people deciding whether they want it see the real one, and see what happens when it's used, to them and to whoever else it reaches. Words and drawings about a thing are not the thing.
+4. **Make it one place.** Make sure that people moving between its pages, or between two addresses that belong together, always know where they are, how to get back and that it's the same people talking. Follow the links across and back: the name, the menu and the look carry over, or the change is explained before it happens. Never let two pages tell them different things.
+5. **Make every page meant for the screen it's on.** On a phone and on a laptop, the page uses the space it has: text runs to the width of its layout, and a big screen doesn't show a phone's column in an empty window.
 
 ## A setting only the person may change
 
@@ -94,6 +105,7 @@ These came from work the person rejected: a chat app's shell mocks, and a scope 
 | A favourite among equals | One item in a list of peers drawn larger than the rest, because of its kind or because an odd number left a gap in the grid. | Give peers one size. Let the one that needs a person stand out by its words and colour. |
 | A name only a machine would use | A tile titled with a hostname or a model, or with a name its caption repeats. | Title it as its owner would say it, once, and give the next one a good name where names are made. |
 | A page people only tap through | Next opens a page asking who to tell, with the friends already ticked and the message already written, so there is nothing left to do but press Send. | Show who gets it and what it says on the screen before, where both can still be changed, and let that screen's button send. |
+| A line that goes stale | A page says a feature is "coming soon" and a version is "on its way to the App Store", and both are false the minute they arrive. | Say what the app does. If a line really is only for now, have the page take it away when the thing it waits for happens. |
 | A screen stitched from parts | A shell stitched from one product's rail, another's tabs and a third's composer. | Steal, don't copy: see below. |
 | A mock shown before it is beautiful | A capture sent as soon as it renders. | Pass the beauty gate first. |
 

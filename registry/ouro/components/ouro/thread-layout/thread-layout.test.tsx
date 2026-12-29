@@ -53,6 +53,16 @@ function Thread() {
   );
 }
 
+/** Holds each glide from the moment it starts, so one cannot play out before the test looks for it on a slow machine (ourostack/ouro-ui#7578). */
+function holdGlides() {
+  const animate = Element.prototype.animate;
+  vi.spyOn(Element.prototype, "animate").mockImplementation(function (this: Element, ...args) {
+    const animation = animate.apply(this, args);
+    animation.pause();
+    return animation;
+  });
+}
+
 const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize);
 
 let warn: ReturnType<typeof vi.spyOn>;
@@ -93,13 +103,13 @@ describe("ThreadLayout", () => {
   });
 
   it("glides the conversation's gap to an opening thread with the thread, so its content does not narrow in the first frame", async () => {
+    holdGlides();
     const view = await render(<ThreadLayout conversation={<Conversation />} thread={null} />, 640);
     const content = view.conversation.firstElementChild as HTMLElement;
     const closedWidth = content.getBoundingClientRect().width;
     await view.rerender(<ThreadLayout conversation={<Conversation />} thread={<Thread />} />);
     const gap = content.getAnimations().find((animation) => (animation as CSSAnimation & { effect: KeyframeEffect }).effect.getKeyframes().some((frame) => "paddingInlineEnd" in frame));
     expect(gap).toBeDefined();
-    gap!.pause();
     gap!.currentTime = 0;
     expect(parseFloat(getComputedStyle(content).paddingInlineEnd)).toBe(0);
     expect(content.getBoundingClientRect().width).toBeGreaterThan(closedWidth - 20 * rem());
@@ -108,12 +118,12 @@ describe("ThreadLayout", () => {
   });
 
   it("ends the gap glide when the thread closes part-way, and a reopen glides to the real gap, not the part-way one", async () => {
+    holdGlides();
     const view = await render(<ThreadLayout conversation={<Conversation />} thread={null} />, 640);
     const content = view.conversation.firstElementChild as HTMLElement;
     const glide = () => content.getAnimations().filter((animation) => (animation as CSSAnimation & { effect: KeyframeEffect }).effect.getKeyframes().some((frame) => "paddingInlineEnd" in frame));
     await view.rerender(<ThreadLayout conversation={<Conversation />} thread={<Thread />} />);
     const first = glide()[0]!;
-    first.pause();
     first.currentTime = (first.effect!.getComputedTiming().endTime as number) / 2;
     await view.rerender(<ThreadLayout conversation={<Conversation />} thread={null} />);
     expect(glide()).toHaveLength(0);
@@ -122,7 +132,6 @@ describe("ThreadLayout", () => {
     await view.rerender(<ThreadLayout conversation={<Conversation />} thread={<Thread />} />);
     const again = glide()[0]!;
     expect((again.effect as KeyframeEffect).getKeyframes().at(-1)!.paddingInlineEnd).toBe("20px");
-    again.pause();
     again.currentTime = (again.effect!.getComputedTiming().endTime as number) / 2;
     const rail = view.rail!.parentElement!.getBoundingClientRect();
     const edge = content.getBoundingClientRect().right - parseFloat(getComputedStyle(content).paddingInlineEnd);

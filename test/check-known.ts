@@ -72,13 +72,4 @@ export function knownProblems(entries: readonly KnownFinding[]): string[] {
 
 
 
-export const knownFindings: KnownFinding[] = [
-  {
-    story: "EditSheet/DiscardPrompt",
-    rule: "unbidden-ring",
-    issue: 5008,
-    reason:
-      "The discard prompt's focused control draws its focus ring after script moved focus, with no key pressed; it stays until the ring draws only for keyboard focus.",
-    sometimes: true,
-  },
-];
+export const knownFindings: KnownFinding[] = [];

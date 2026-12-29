@@ -252,6 +252,10 @@
     "summary": "An iPhone app with no iPhone Duo layout: nothing in its Swift reads the fold (OuroFoldReader, OuroFoldPosture, a hinge), or no workflow runs it on an iPhone Duo. Found by reading the repository the check runs in."
   },
   {
+    "rule": "no-feel-look",
+    "summary": "An app whose Ouro Feel tests never call look(), so a check of that kind Ouro Feel adds later never runs on it. Found by reading the repository the check runs in."
+  },
+  {
     "rule": "no-walk",
     "summary": "An app, site, email, command-line tool or MCP server that no ouro-check.json records a walk of: three seats, three candidates for each piece of copy with one chosen, and screenshots or an agent's transcript. Found by reading the repository the check runs in."
   },
@@ -278,5 +282,9 @@
   {
     "rule": "closes-on-answer",
     "summary": "A dialog or page that closes or changes after an answer is picked while it has another question to answer; keep it there, and close it from the control that says it finishes."
+  },
+  {
+    "rule": "for-now",
+    "summary": "Words typed into a page that are only true for now, such as a version number or what is coming; say what stays true, or have the page read it from its source with live-facts. It is reported and never fails."
   }
 ]
