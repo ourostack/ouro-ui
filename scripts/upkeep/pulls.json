@@ -1,0 +1,55 @@
+{
+  "from": "2026-11-20",
+  "to": "2026-12-22",
+  "readAt": "2026-12-28T22:00:48.234Z",
+  "summary": [
+    {
+      "kit": "web",
+      "opened": 3044,
+      "merged": 2674,
+      "closedUnmerged": 370,
+      "open": 0,
+      "medianMinutesToMerge": 160.9,
+      "medianFiles": 4,
+      "medianLines": 60,
+      "jobsSampled": 30,
+      "medianJobMinutes": 650.8
+    },
+    {
+      "kit": "apple",
+      "opened": 67,
+      "merged": 67,
+      "closedUnmerged": 0,
+      "open": 0,
+      "medianMinutesToMerge": 0.7,
+      "medianFiles": 4,
+      "medianLines": 87,
+      "jobsSampled": 30,
+      "medianJobMinutes": 5.4
+    },
+    {
+      "kit": "windows",
+      "opened": 38,
+      "merged": 37,
+      "closedUnmerged": 1,
+      "open": 0,
+      "medianMinutesToMerge": 8.1,
+      "medianFiles": 8,
+      "medianLines": 256,
+      "jobsSampled": 30,
+      "medianJobMinutes": 8.2
+    },
+    {
+      "kit": "android",
+      "opened": 46,
+      "merged": 45,
+      "closedUnmerged": 1,
+      "open": 0,
+      "medianMinutesToMerge": 5,
+      "medianFiles": 11,
+      "medianLines": 139,
+      "jobsSampled": 30,
+      "medianJobMinutes": 7.8
+    }
+  ]
+}
