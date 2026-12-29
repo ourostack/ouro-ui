@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { turnCaseDifferences, type TurnCase, type TurnCases } from "./fixtures/turn/ouro-turn.mts";
+import { turnCaseDifferences, type TurnCase, type TurnCases } from "@/registry/ouro/lib/ouro/turn.mts";
 import core from "./fixtures/turn/core.json";
 import cases from "./fixtures/turn/turn.cases.json";
 
-const raw: Record<string, string> = import.meta.glob("/test/fixtures/turn/*", { query: "?raw", import: "default", eager: true });
+const raw: Record<string, string> = import.meta.glob(["/test/fixtures/turn/*", "/registry/ouro/lib/ouro/turn.mts"], {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
 
 async function sha256(text: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));

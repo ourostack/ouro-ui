@@ -3,7 +3,7 @@
   "coreTag": "v1.17.21",
   "note": "Copied from the published core release's dist/hx files, byte for byte. Never edit them: take a new release and update this file.",
   "files": {
-    "test/fixtures/turn/ouro-turn.mts": {
+    "registry/ouro/lib/ouro/turn.mts": {
       "from": "dist/hx/ouro-turn.mts",
       "sha256": "5b52fa5ec008a3a380c80921b93a1ea5f365cb8dfe7b5abda97dcc3f8eb893a2"
     },

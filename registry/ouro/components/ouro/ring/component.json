@@ -1,0 +1,24 @@
+{
+  "order": 2870,
+  "components": ["ring"],
+  "controls": {
+    "ring": [
+      {"part": "control", "role": "slider", "portal": false}
+    ]
+  },
+  "motion": {
+    "ring": {
+      "states": {
+        "data-dragging": {
+          "kind": "gesture-settle",
+          "parts": {
+            "ring": {"properties": ["transform"], "reduced": []}
+          },
+          "tests": [
+            "registry/ouro/components/ouro/ring/ring.test.tsx::Ring motion > follows the finger and settles to a stop using Turn, and with reduced motion snaps without coasting"
+          ]
+        }
+      }
+    }
+  }
+}
