@@ -62,7 +62,8 @@ describe("Composer shipping writing modes", () => {
   });
 
   it.each([320, 390])("gives long text room to read beside an app's buttons, %i px wide", async (width) => {
-    const actions = <><Button variant="plain">Attach</Button><Button variant="plain">Emoji</Button></>;
+    // A set width, since an app's font makes the words wider or narrower.
+    const actions = <><Button variant="plain" className="w-20 shrink-0 px-0">Attach</Button><Button variant="plain" className="w-20 shrink-0 px-0">Emoji</Button></>;
     const view = await render(<Composer label="Reply" actions={actions} defaultExpanded={false} onSend={() => {}} />, width);
     const row = view.host.querySelector<HTMLElement>('[data-ouro-part="text-row"]')!;
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);

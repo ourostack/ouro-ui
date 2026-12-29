@@ -532,6 +532,8 @@ function $joinLines([first, ...rest]: ElementNode[], selection: RangeSelection) 
     } else into = line;
   }
 }
+// Nothing but spaces, which Markdown reads as a blank line.
+const $isBlank = (block: ElementNode) => block.getChildren().every((node) => $isTextNode(node) && node.getTextContent().trim() === "");
 // Puts the lines the selection touches in a list, or takes them out when each is in one of that type already. Lexical's own commands
 // change every item of the list the selection is in, so the draft's lists are built again from its lines instead: each line
 // the selection doesn't touch keeps its type and its place, and each block of words is moved, not copied, so the selection stays.
@@ -553,21 +555,22 @@ function $toggleList(list: ListType) {
     if ([last, last.getFirstDescendant()].some((node) => end.getNode().is(node))) touched.pop();
   }
   // A blank line between the selected ones gets no marker.
-  const written = touched.filter((line) => line.list || !line.block.isEmpty());
+  const written = touched.filter((line) => line.list || !$isBlank(line.block));
   const chosen = new Set(written.length ? written : touched);
   const off = [...chosen].every((line) => line.list === list);
   // The lists being written, outermost first, each with the depth its lines had. One whose parent has left the list moves out
   // with it, since Markdown reads an indented item under no parent as text or code.
   const open: { node: ListNode; depth: number }[] = [];
-  // The number a list after blank lines goes on from, since Markdown reads it as one list with the numbers before them.
-  let next = 1;
+  // The number a list after blank lines goes on from, selected or not, since Markdown reads it as one list with the numbers before them.
+  let next: number | undefined;
   for (const line of lines) {
     const { depth } = line;
     const type = !chosen.has(line) ? line.list : off ? undefined : list;
     if (!type) {
       open.length = 0;
-      if (!line.block.isEmpty()) next = 1;
-      $getRoot().append(line.list ? $recast(line.block, $createParagraphNode(), selection) : line.block);
+      const block = line.list ? $recast(line.block, $createParagraphNode(), selection) : line.block;
+      if (!$isParagraphNode(block) || !$isBlank(block)) next = undefined;
+      $getRoot().append(block);
       continue;
     }
     let closed: ListNode | undefined;
@@ -576,7 +579,7 @@ function $toggleList(list: ListType) {
     if (outer?.depth !== depth) {
       // The next item at this level goes on the list that moved out to it.
       const same = closed?.getListType() === type;
-      const start = type === line.list ? line.number : type === "number" && !outer ? next : 1;
+      const start = (type === "number" && !outer ? next : undefined) ?? (type === line.list ? line.number : 1);
       const node = same ? closed! : $createListNode(type, start);
       if (!same) {
         if (outer) outer.node.append($createListItemNode().append(node));
@@ -588,7 +591,7 @@ function $toggleList(list: ListType) {
       open.push({ node, depth });
     }
     open.at(-1)!.node.append(line.list ? line.block : $recast(line.block, $createListItemNode(), selection));
-    if (open.length === 1) next = type === "number" ? next + 1 : 1;
+    if (open.length === 1) next = type === "number" ? next! + 1 : undefined;
   }
   blocks.filter($isListNode).forEach((emptied) => emptied.remove());
   split.forEach((pieces) => $joinLines(pieces, selection));
