@@ -85,7 +85,7 @@ Porting a file written against TypeScript 6's `ts.*` hit these:
 
 `api.createSourceFile()` returns a `RetainedSourceFile`, a lease on the parsed file. The client and the native process both keep the file until `dispose()`, even when nothing refers to the tree any more, so a script that parses many files grows with every parse. The tree the client decoded has its own copy of the file and still reads after `dispose()`, so `createSourceFile()` in `scripts/ts71.mts` [disposes the lease at once](../scripts/ts71.test.mjs "verify:testExists(scripts/ts71.test.mjs::createSourceFile leaves no parsed file held, and its tree still reads afterwards)").
 
-[On a GitHub Linux runner](https://github.com/ourostack/ouro-ui/actions/runs/52562186063 "verify:urlOk(https://github.com/ourostack/ouro-ui/actions/runs/52562186063)"), on 29 December 2026, that took `scripts/source-rules.test.mjs` from 3,027 MB at its peak to 577 MB, and `scripts/registry.mts` from 1,533 MB to 306 MB.
+[On a GitHub Linux runner](https://github.com/ourostack/ouro-ui/actions/runs/52562186063), on 29 December 2026, that took `scripts/source-rules.test.mjs` from 3,027 MB at its peak to 577 MB, and `scripts/registry.mts` from 1,533 MB to 306 MB. `pnpm run docs --check`, which starts `scripts/registry.mts`, went [from 2,765 MB to 1,124 MB](https://github.com/ourostack/ouro-ui/actions/runs/52566512121). `tsc --noEmit` over the repository, which leases nothing, takes about 2,200 MB, and 1,900 MB with `--checkers 2`.
 
 ## What stays on TypeScript 6, and why
 
