@@ -538,7 +538,7 @@ function fallbacksOf(rule: Node, ltr: (Corner | null)[], rtl: (Corner | null)[])
 
 /**
  * What a fallback sets: only the corners its rule sets, so the others keep an earlier rule's.
- * A squircle's radius is read through the variable set beside it, so most rules write the same text, which compresses well.
+ * A squircle's radius is read through the variable set beside it, so rules with different radii write the same text here.
  * Each corner reads its own variable, even when all four match, because a later rule may change one of them.
  * An important corner stays important, so a later ordinary rule can't clear the clip of a radius that still wins.
  * A round or square corner and a CSS-wide keyword such as inherit, which can't go in calc(), are written as they are.
