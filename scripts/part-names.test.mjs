@@ -41,6 +41,12 @@ test("the named components carry the shadcn names their roots and parts use, and
   assert.ok(names.get("field")?.includes("label"));
   assert.ok(names.get("select")?.includes("select-content"));
   assert.ok(names.get("sheet")?.includes("sheet-scroller"));
+  assert.ok(names.get("avatar")?.includes("avatar-badge"));
+  assert.ok(names.get("combobox")?.includes("combobox-content"));
+  assert.ok(names.get("combobox")?.includes("combobox-chips"));
+  assert.ok(names.get("command")?.includes("command-input-wrapper"));
+  assert.ok(names.get("command")?.includes("command-group"));
+  assert.ok(names.get("resizable")?.includes("resizable-handle"));
 });
 
 test("the part-name scan fails a named component's unnamed element, a name that is not a literal, not kebab case, not its stem's, or after a spread", () => {
@@ -89,6 +95,46 @@ test("the part-name scan takes shadcn's name where a component's part is the sam
   assert.equal(problems.length, 1);
   assert.match(problems[0], /field.tsx:2 /);
   assert.deepEqual(names.map((name) => name.name), ["label"]);
+});
+
+test("the part-name scan is strict for a component the baseline does not list, and wants a name where a component's own icon takes its classes from the caller", () => {
+  const dir = registry({
+    "registry/ouro/components/ouro/chip/component.json": JSON.stringify({ order: 1, components: ["chip"] }),
+    "registry/ouro/components/ouro/chip/chip.tsx": [
+      "function MoreIcon(props) { return <svg {...props} />; }",
+      "function OwnIcon({ size, ...rest }) { return <svg data-slot=\"chip-own-icon\" {...rest} />; }",
+      "export const a = <MoreIcon className=\"size-4\" />;",
+      "export const b = <MoreIcon data-slot=\"chip-more-icon\" className=\"size-4\" />;",
+      "export const c = <OwnIcon className=\"size-4\" />;",
+      "export const d = <b data-slot=\"label\" className=\"x\" />;",
+      "export const e = <b data-slot={`${slot}-title`} className=\"x\" />;",
+    ].join("\n"),
+    "registry/ouro/lib/ouro/status-row.tsx": "export const a = <b data-slot={`${slot}-title`} className=\"x\" />;",
+  });
+  assert.deepEqual(partNames(dir).problems.map((problem) => problem.split(" ")[0].split("/").at(-1)), ["chip.tsx:3", "chip.tsx:6", "chip.tsx:7"]);
+});
+
+test("the part-name scan follows a component that passes its props on, into another file and through memo, a const and another such component", () => {
+  const dir = registry({
+    "registry/ouro/components/ouro/chip/component.json": JSON.stringify({ order: 1, components: ["chip"] }),
+    "registry/ouro/components/ouro/chip/chip.tsx": [
+      'import { NativeButton, NativeToggle as Toggle, Named } from "@/registry/ouro/lib/ouro/native-button";',
+      "const Raw = memo(function Raw(props) { return <textarea {...props} />; });",
+      "const Arrow = (props) => { const { size, ...rest } = props; return <svg {...rest} />; };",
+      'export const a = <NativeButton className="x" />;',
+      'export const b = <Toggle className="x" />;',
+      'export const c = <Raw className="x" />;',
+      'export const d = <Arrow className="x" />;',
+      'export const e = <Named className="x" />;',
+      'export const f = <Toggle data-slot="chip-toggle" className="x" />;',
+    ].join("\n"),
+    "registry/ouro/lib/ouro/native-button.tsx": [
+      "export function NativeToggle({ pressed, ...rest }) { return <NativeButton {...rest} />; }",
+      "export function NativeButton({ type, ...rest }) { return <button {...rest} />; }",
+      'export function Named(props) { return <button data-slot="native-button" {...props} />; }',
+    ].join("\n"),
+  });
+  assert.deepEqual(partNames(dir).problems.map((problem) => problem.split(" ")[0].split("/").at(-1)), ["chip.tsx:4", "chip.tsx:5", "chip.tsx:6", "chip.tsx:7"]);
 });
 
 test("the ratchet fails when a component's unnamed count rises or falls, and writes the count back when it falls", () => {
