@@ -20,8 +20,9 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) {
       await page.keyboard.press("Enter");
       const opened = await until("true");
       await page.waitForTimeout(600);
-      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press(item === "model-picker" ? "ArrowUp" : "ArrowDown");
       await page.waitForTimeout(300);
+      const on = await page.evaluate(() => (document.activeElement?.textContent ?? "").slice(0, 30));
       await button.evaluate((element) => {
         window.opens = 0;
         new MutationObserver(() => { if (element.getAttribute("aria-expanded") === "true") window.opens++; }).observe(element, { attributeFilter: ["aria-expanded"] });
@@ -37,7 +38,7 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) {
       await button.focus();
       if (after !== "true") await page.keyboard.press("Space");
       const fresh = after === "true" ? "n/a" : await until("true");
-      line = `opened=${opened} after=${after} ${after === "false" && opens === 0 ? "STAYED CLOSED" : "REOPENED"} opens=${opens} changed=${before !== text} freshSpaceOpens=${fresh}`;
+      line = `on="${on}" opened=${opened} after=${after} ${after === "false" && opens === 0 ? "STAYED CLOSED" : "REOPENED"} opens=${opens} changed=${before !== text} freshSpaceOpens=${fresh}`;
     } catch (error) { line = `ERROR ${String(error).split("\n")[0]}`; }
     lines.push(`${name} ${item} ${key} ${how}: ${line}`);
     await page.close();
