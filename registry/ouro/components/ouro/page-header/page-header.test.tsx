@@ -180,7 +180,7 @@ describe("PageHeader", () => {
     const closed = lefts();
     await page.getByRole("button", { name: "More" }).click();
     await expect.element(page.getByRole("menuitem", { name: "Archive" })).toBeVisible();
-    expect(lefts()).toEqual(closed);
+    await expect.poll(lefts).toEqual(closed);
   });
 
   it.each([
