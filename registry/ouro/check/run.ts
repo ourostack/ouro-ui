@@ -302,6 +302,7 @@ interface MergeOptions {
   chromium: BrowserType;
   executablePath?: string;
   install?: () => Promise<void>;
+  log?: (line: string) => void;
 }
 
 interface Target extends PageRef {
@@ -917,6 +918,37 @@ function inSweepOrder<T extends { site: string; page: string; width: number; hei
     const [x, y] = [rank(a), rank(b)];
     return x[0]! - y[0]! || x[1]! - y[1]! || x[2]! - y[2]!;
   });
+}
+// The most findings a log lists for one page at one size and theme.
+const LINES = 10;
+// Text a page gave, on one line of at most `most` characters: its start and its end, which say the most, around an "…".
+const oneLine = (text: string, most: number) => {
+  const chars = [...text.replace(/[\s\p{Cc}]+/gu, " ").trim()];
+  const start = Math.ceil(((most - 1) * 2) / 3);
+  return chars.length <= most ? chars.join("") : `${chars.slice(0, start).join("")}…${chars.slice(start + 1 - most).join("")}`;
+};
+// A log's line for each finding of one page at one size and theme, and past LINES how many more there are. A page that
+// did not finish says so first, since it is recorded after what it did find; then the gated.
+function findingLines(findings: Finding[]): string[] {
+  const first = (f: Finding) => (f.rule === "not-ready" ? 2 : 0) + Number(f.gated);
+  const sorted = [...findings].sort((a, b) => first(b) - first(a));
+  const lines = sorted.slice(0, LINES).map((f) => `  ${f.gated ? "✗" : "·"} ${f.rule} · ${oneLine(f.element, 80)} · ${oneLine(f.detail, 240)}${f.gated ? "" : " (waived, known or only reported)"}`);
+  const rest = sorted.slice(LINES);
+  if (rest.length) {
+    const rules = [...new Set(rest.map((f) => f.rule))].map((rule) => `${rule} ${rest.filter((f) => f.rule === rule).length}`);
+    lines.push(`  … ${rest.length} more, ${rest.filter((f) => f.gated).length} gated (${rules.join(", ")}), in report.json`);
+  }
+  return lines;
+}
+// A log's account of findings no visit has listed: a line for each place they were found, then that place's findings.
+// The repository's own findings and https's are not of any size.
+function tell(log: (line: string) => void, findings: Finding[]) {
+  const places = new Map<string, Finding[]>();
+  for (const f of findings) {
+    const place = f.site === "repository" || f.rule === "https" ? pageOf(f) : `${`${f.width}×${f.height}`.padEnd(9)} ${f.theme.padEnd(5)} ${pageOf(f)}`;
+    places.set(place, [...(places.get(place) ?? []), f]);
+  }
+  for (const [place, found] of places) for (const line of [`✗ ${place}: ${found.length}`, ...findingLines(found)]) log(line);
 }
 const escape = (text: string) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 // A page's name for its files. A long one (a URL with a long query, say) keeps its start and a hash of the whole, so it
@@ -2120,8 +2152,14 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     }
     const count = issues.length + pressed + walked + paintFound;
     log(`${count ? "✗" : "✓"} ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}${count ? `: ${count}` : ""}`);
+    for (const line of findingLines(foundAt(target, width, height, theme))) log(line);
     shots.push({ site: target.site, page: target.page, file, width, height, theme, count, ready, elements, rules: rulesRun });
   };
+
+  // The findings no visit makes, listed before the visits begin.
+  const outside = new Set<Finding>();
+  const foundAt = (target: Target, width: number, height: number, theme: string) =>
+    findings.filter((f) => !outside.has(f) && pageOf(f) === pageOf(target) && f.width === width && f.height === height && f.theme === theme);
 
   try {
     // https, once a site, and the repository's own findings, in the first shard.
@@ -2132,6 +2170,8 @@ async function check(options: CheckOptions): Promise<CheckResult> {
           findings.push({ site: host, page: "/", width: sizes[0]![0], height: sizes[0]![1], theme: themes[0]!, rule: "https", element, detail, gated: isGated(config, "/", "https", detail), dpr: dprAt(sizes[0]![0]) });
         }
       }
+      for (const f of findings) outside.add(f);
+      tell(log, findings);
     }
     // One shared pool across every (size, theme, page) unit this shard owns, so different pages run across sizes with no
     // per-size barriers. Visits of the same page chain in sweep order so per-page close-ups (pictured/closeUps) and
@@ -2225,14 +2265,15 @@ async function check(options: CheckOptions): Promise<CheckResult> {
                 if (slowness) {
                   slowedBy = slowness;
                   log(`? ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: unjudged, ${slowness}`);
+                  for (const line of findingLines(foundAt(target, width, height, theme))) log(line);
                 } else if (outcome === hung) {
                   const prefix = `${pageOf(target)} ${width}×${height} ${theme} slice `;
                   const where = [...paintMarks].filter(([key]) => key.startsWith(prefix)).map(([key, at]) => `${key.slice(prefix.length - 6)}: ${at}`);
                   const detail = stopped
                     ? `stopped in ${doing}: ${stopped}`
                     : `did not finish its checks in ${pageDeadline / 1000} s, in ${doing}${where.length ? ` (${where.join("; ")})` : ""}`;
-                  log(`✗ ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: ${detail}`);
                   findings.push({ site: target.site, page: target.page, width, height, theme, rule: "not-ready", element: "the page", detail, gated: isGated(config, target.page, "not-ready", detail), ...(stopped ? {} : { timedOut: true as const }), dpr: dprAt(width) });
+                  tell(log, foundAt(target, width, height, theme));
                 }
                 break;
               } finally {
@@ -2380,7 +2421,7 @@ async function write(out: string, report: Report) {
 
 // Merges the out folders of a sharded run into one: every finding, the first close-up of each (at most 40 a page), the
 // before and afters, and a contact sheet per page with every size the shards swept. A config gates the findings again.
-async function merge({ dirs, out, config, chromium, executablePath, install }: MergeOptions): Promise<CheckResult> {
+async function merge({ dirs, out, config, chromium, executablePath, install, log = console.log }: MergeOptions): Promise<CheckResult> {
   const reports: (Report & { dir: string })[] = [];
   for (const dir of dirs) reports.push({ ...(JSON.parse(await readFile(join(dir, "report.json"), "utf8")) as Report), dir });
   const first = reports[0]!;
@@ -2444,6 +2485,7 @@ async function merge({ dirs, out, config, chromium, executablePath, install }: M
   const unjudged = [...new Set(reports.flatMap((r) => r.unjudged ?? []))];
   if (unjudged.length) merged.unjudged = unjudged.join("; ");
   await write(out, merged);
+  tell(log, merged.findings);
   return { ...merged, gated: merged.findings.filter((f) => f.gated) };
 }
 
@@ -2912,7 +2954,7 @@ async function runCheck(context: Env, cli: Cli, cmd: CommandDef, input: Input, j
       const shards = new Set<string>();
       for (const dir of dirs) shards.add((await readJson<Report>(join(dir, "report.json"))).shard ?? "1/1");
       if (input["rename-known"] === true && [...shards].some((shard) => Number(shard.split("/")[1]) > shards.size)) throw partial();
-      result = await merge({ dirs, out, ...(hasConfig ? { config } : {}), chromium, ...executable });
+      result = await merge({ dirs, out, ...(hasConfig ? { config } : {}), chromium, ...executable, log });
     } else {
       let axe: string | false = false;
       if (args.axe) {
@@ -2973,7 +3015,7 @@ async function runCheck(context: Env, cli: Cli, cmd: CommandDef, input: Input, j
       if (unmatched.length) lines.push(`No recorded component has the same findings as these, so read theirs yourself: ${unmatched.join(", ")}`);
     } else if (renamed.size) lines.push(`${renamed.size} component(s) have the known findings of one that is gone, under another id. If a new build renamed them, run the check on the whole site, or merge its shards, with --rename-known.`);
     const failing = group(result.gated);
-    lines.push(`\n${group(result.findings).length} finding(s), ${failing.length} gated, ${result.fixed.length} fixed since --before. Report: ${relative(cwd, join(out, "report.json"))}`);
+    lines.push(`\n${group(result.findings).length} finding(s), ${failing.length} gated, ${result.fixed.length} fixed since --before. Report: ${relative(cwd, join(out, "report.json"))} and ${relative(cwd, join(out, "summary.md"))}`);
     // A waiver or a known entry quiets a repository finding's failure, never the debt: each one is said on every run.
     const owed = result.findings.filter((f) => f.site === "repository" && !f.gated);
     if (owed.length)
