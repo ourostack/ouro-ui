@@ -364,7 +364,7 @@ export function Field(props: FieldProps): JSX.Element {
   return (
     <FieldContext.Provider value={value}>
       {item ? (
-        <BaseField.Item data-slot={owner.data} ref={rootRef} disabled={disabled} data-ouro={owner.data} className={rootClassName}>
+        <BaseField.Item data-slot={owner.data} ref={rootRef} disabled={disabled} data-ouro={owner.data} data-ouro-field="" className={rootClassName}>
           {content}
         </BaseField.Item>
       ) : (
@@ -377,6 +377,7 @@ export function Field(props: FieldProps): JSX.Element {
           disabled={disabled}
           {...(invalid ? { "data-invalid": "" } : {})}
           data-ouro={owner.data}
+          data-ouro-field=""
           className={rootClassName}
           onChange={clearFormError}
         >

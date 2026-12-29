@@ -323,6 +323,7 @@ export function ImageField(props: ImageFieldProps): JSX.Element {
     <div
       data-slot="image-field"
       data-ouro="image-field"
+      data-ouro-field=""
       role="group"
       aria-labelledby={`${id}-label`}
       aria-describedby={[description != null ? `${id}-description` : "", ...problems].filter(Boolean).join(" ") || undefined}

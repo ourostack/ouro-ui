@@ -6,12 +6,15 @@ import { commands, page, userEvent } from "vitest/browser";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { ButtonGroup } from "@/registry/ouro/components/ouro/button-group/button-group";
 import { DatePicker } from "@/registry/ouro/components/ouro/calendar/date-picker";
+import { Combobox } from "@/registry/ouro/components/ouro/combobox/combobox";
 import { Dialog } from "@/registry/ouro/components/ouro/dialog/dialog";
 import { Field } from "@/registry/ouro/components/ouro/field/field";
 import { FileField } from "@/registry/ouro/components/ouro/file-field/file-field";
 import { ImageField } from "@/registry/ouro/components/ouro/image-field/image-field";
 import { Popover } from "@/registry/ouro/components/ouro/popover/popover";
+import { Select } from "@/registry/ouro/components/ouro/select/select";
 import { ShareButton } from "@/registry/ouro/components/ouro/share-button/share-button";
+import { Switch } from "@/registry/ouro/components/ouro/switch/switch";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
 import { Toggle } from "@/registry/ouro/components/ouro/toggle/toggle";
 import { ToggleGroup } from "@/registry/ouro/components/ouro/toggle/toggle-group";
@@ -259,6 +262,11 @@ describe("Toolbar floating", () => {
       ["image", <ImageField key="image" label="Photo" hideLabel name="photo" />],
       ["file", <FileField key="file" label="Notes" hideLabel name="notes" />],
       ["plain field", <Field key="plain field" label="Room" name="room"><Button size="sm">Choose</Button></Field>],
+      ["glass group", <Field key="glass group" label="Room" name="room"><ButtonGroup label="Room" glass><Button variant="plain">A</Button><Button variant="plain">B</Button></ButtonGroup></Field>],
+      ["small glass group", <Field key="small glass group" label="Room" name="room"><ButtonGroup label="Room" glass="sm"><Button variant="plain">A</Button><Button variant="plain">B</Button></ButtonGroup></Field>],
+      ["combobox", <Combobox key="combobox" label="Fruit" hideLabel name="fruit" items={["Apple", "Pear"]} defaultValue="Apple" />],
+      ["select", <Select key="select" label="Plan" name="plan" options={[{ value: "a", label: "A" }]} description={<Button size="sm">Manage</Button>} />],
+      ["switch", <Switch key="switch" label="Alerts" name="alerts" description={<Button size="sm">Manage</Button>} />],
     ] as const) {
       const sizes = async (tree: ReactNode) => {
         const { host } = await render(tree);
@@ -271,7 +279,7 @@ describe("Toolbar floating", () => {
             input.dispatchEvent(new Event("change", { bubbles: true }));
           });
         }
-        return [...host.querySelectorAll("[data-field] button")].map((button) => {
+        return [...host.querySelectorAll('[data-field] button, [data-field] [data-ouro="button-group"]')].map((button) => {
           const { width, height } = button.getBoundingClientRect();
           return [Math.round(width * 10) / 10, Math.round(height * 10) / 10];
         });

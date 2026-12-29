@@ -81,7 +81,7 @@ export function FieldRoot({ className, required, ...props }: FieldRootProps): JS
   const value = useMemo(() => ({ required: Boolean(required), describedBy: undefined, invalid, labelId: undefined }), [required, invalid]);
   return (
     <FieldContext.Provider value={value}>
-      <BaseField.Root data-slot="field" {...props} data-ouro="field" className={cn(rootClass, className)} />
+      <BaseField.Root data-slot="field" {...props} data-ouro="field" data-ouro-field="" className={cn(rootClass, className)} />
     </FieldContext.Provider>
   );
 }
