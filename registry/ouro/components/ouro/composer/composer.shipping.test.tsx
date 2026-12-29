@@ -159,15 +159,15 @@ describe("Composer shipping resize and suggestions", () => {
   it.each(["plain", "rich"] as const)("keeps short suggestions beside the caret in a narrow %s reply without a nested frame", async (format) => {
     if (format === "rich") await preloadRichEditor();
     const view = await render(
-      <Autocomplete triggers={[{ char: "@", label: "People", items: [{ value: "noor", label: "Noor" }] }]}>
+      <Autocomplete triggers={[{ char: "@", label: "People", items: [{ value: "peer", label: "Peer" }] }]}>
         <Composer label="Reply" format={format} defaultExpanded={false} onSend={() => {}} />
       </Autocomplete>,
       320,
     );
     if (format === "rich") await expect.poll(() => view.host.querySelector("[data-lexical-editor]")).not.toBeNull();
     await userEvent.click(view.editor);
-    await userEvent.keyboard("@no");
-    await expect.poll(() => document.querySelector('[data-ouro="autocomplete"] [role="option"]')?.textContent).toContain("Noor");
+    await userEvent.keyboard("@pe");
+    await expect.poll(() => document.querySelector('[data-ouro="autocomplete"] [role="option"]')?.textContent).toContain("Peer");
     const popup = document.querySelector<HTMLElement>('[data-ouro="autocomplete"]')!;
     expect(popup.getBoundingClientRect().width).toBeLessThanOrEqual(view.frame.getBoundingClientRect().width);
     expect(getComputedStyle(view.editor).borderTopWidth).toBe("0px");

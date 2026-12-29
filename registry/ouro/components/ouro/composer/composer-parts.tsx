@@ -31,6 +31,10 @@ interface RichEditorHandle {
   format: (format: ComposerFormat | "link", range?: { start: number; end: number }) => void;
   /** Puts text or Markdown in place of the selection. */
   insert: (text: string, options?: { format?: "text" | "markdown" }) => void;
+  /** Reads the current Markdown and selects a range in its offsets. */
+  markdown: () => string;
+  markdownSelection: () => { start: number; end: number };
+  selectMarkdown: (start: number, end: number) => void;
   /** Puts the caret at the end of the text and focuses the editor. */
   focus: () => void;
   /** Opens or toggles a link on the current selection, as Mod+K does. */
@@ -1148,6 +1152,8 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
   const emoji = useRef(catalogue);
   const readingRef = useRef<Transformer[]>(transformers);
   const placeRef = useRef<((offset: number) => number) | null>(null);
+  const markdownPlaceRef = useRef<((offset: number) => number) | null>(null);
+  const markdownSelectionRef = useRef<(() => { start: number; end: number }) | null>(null);
   const pasting = useRef(pasteText);
   const accepting = useRef(acceptPicture);
   const picturesReport = useRef(onPicturesChange);
@@ -1297,6 +1303,8 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
     // The text offset a Markdown offset stands at.
     const place = (offset: number) => (inMarkdown.current ? textOffsetOf(editor, copy(), offset) : offset);
     placeRef.current = place;
+    markdownPlaceRef.current = (offset) => textOffsetOf(editor, copy(), offset);
+    markdownSelectionRef.current = () => readMarkdownControl(editor, copy(), readMarkdown());
     // Puts Markdown in place of the Markdown between two offsets, and the caret after it.
     const putMarkdown = (text: string, start: number, end: number) => {
       const markdown = toMarkdown(editor);
@@ -1592,6 +1600,8 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
       editorRef.current = null;
       keysRef.current = null;
       placeRef.current = null;
+      markdownPlaceRef.current = null;
+      markdownSelectionRef.current = null;
     };
   }, MOUNT_ONLY); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -1817,6 +1827,12 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
         const selection = $getSelection();
         $insertWithEmoji($isRangeSelection(selection) ? selection : $getRoot().selectEnd(), text, emoji.current);
       });
+    },
+    markdown: () => toMarkdown(editorRef.current!),
+    markdownSelection: () => markdownSelectionRef.current!(),
+    selectMarkdown: (start, end) => {
+      const [from, to] = [markdownPlaceRef.current!(start), markdownPlaceRef.current!(end)];
+      editorRef.current!.update(() => $selectText(from, to), { discrete: true });
     },
     focus,
     openLink,

@@ -59,7 +59,7 @@ it("keeps a queued rich insertion on its original range and cancels it after the
   const show = (conversation: string) => (
     <>
       {["Moved", "Edited", "Reverted", "Sent"].map((label, index) => (
-        <Composer key={label} label={label} format="rich" conversation={label} editorRef={handles[index]} defaultValue={index === 0 ? "**Ask** today" : "Ask today"} onSend={sent} />
+        <Composer key={label} label={label} format="rich" conversation={label} editorRef={handles[index]} defaultValue={index === 0 ? "abc def **end**" : "Ask today"} onSend={sent} />
       ))}
       <Composer label="Switched" format="rich" conversation={conversation} editorRef={handles[4]} value="Ask today" onValueChange={() => {}} onSend={sent} />
       <Composer label="Controlled send" format="rich" editorRef={handles[5]} value="Ask today" onValueChange={() => {}} onSend={sent} />
@@ -71,7 +71,7 @@ it("keeps a queued rich insertion on its original range and cancels it after the
     const editor = editors[index]!;
     await act(async () => editor.focus());
     editor.setSelectionRange(index === 0 ? 8 : 4, index === 0 ? 13 : 9);
-    await act(async () => handles[index]!.current!.insert("@[Noor](noor)", { format: "markdown" }));
+    await act(async () => handles[index]!.current!.insert("@[Peer](peer)", { format: "markdown" }));
     expect(editor.hasAttribute("data-lexical-editor")).toBe(false);
   };
   await queue(1);
@@ -89,23 +89,29 @@ it("keeps a queued rich insertion on its original range and cancels it after the
   await userEvent.keyboard("{Enter}");
   expect(sent).toHaveBeenCalledTimes(2);
   await act(async () => editors[0]!.focus());
-  editors[0]!.setSelectionRange(8, 13);
+  editors[0]!.setSelectionRange(4, 7);
   await act(async () => editors[0]!.blur());
-  await act(async () => handles[0]!.current!.insert("@[Noor](noor)", { format: "markdown" }));
+  await act(async () => handles[0]!.current!.insert("@[Peer](peer)", { format: "markdown" }));
   expect(document.activeElement).toBe(editors[0]);
-  await act(async () => handles[0]!.current!.insert("@[Jules](jules)", { format: "markdown" }));
+  await act(async () => handles[0]!.current!.insert("@[Peer](peer)", { format: "markdown" }));
+  editors[0]!.setSelectionRange(0, 3);
+  await act(async () => handles[0]!.current!.insert("@[Guest](guest)", { format: "markdown" }));
+  editors[0]!.setSelectionRange(10, 13);
+  await act(async () => handles[0]!.current!.insert("@[Role](role)", { format: "markdown" }));
+  await act(async () => handles[0]!.current!.insert("@[Role](role)", { format: "markdown" }));
+  editors[0]!.setSelectionRange(5, 7);
+  await act(async () => handles[0]!.current!.insert("@[Other](other)", { format: "markdown" }));
   editors[0]!.setSelectionRange(0, 0);
   await act(async () => loader.resume());
   await expect.poll(() => editors.every((editor) => editor.hasAttribute("data-lexical-editor"))).toBe(true);
-  expect(editors.map((editor) => editor.textContent)).toEqual(["Ask NoorJules", "Ask !", "Ask today", "New draft", "Ask today", "Ask today"]);
-  expect(editors[0]!.querySelector("strong")?.textContent).toBe("Ask");
-  expect(editors[0]!.querySelector("[data-ouro-mention]")?.textContent).toBe("Noor");
+  expect(editors.map((editor) => editor.textContent)).toEqual(["Guest PeerPeer RoleRole", "Ask !", "Ask today", "New draft", "Ask today", "Ask today"]);
+  expect(editors[0]!.querySelector("[data-ouro-mention]")?.textContent).toBe("Guest");
   expect(document.activeElement).toBe(editors[0]);
 });
 
 it.each([
-  [0, 9, "Noor", "@[Noor](noor)"],
-  [1, 6, "ANoorday", "**A**@[Noor](noor)day"],
+  [0, 9, "Peer", "@[Peer](peer)"],
+  [1, 6, "APeerday", "**A**@[Peer](peer)day"],
 ])("replaces rich text offsets %i–%i with Markdown across marks", async (start, end, expected, markdown) => {
   const handle = createRef<ComposerEditor>();
   const sent = vi.fn();
@@ -113,9 +119,9 @@ it.each([
   const control = editor as Control;
   await act(async () => control.focus());
   control.setSelectionRange(start, end);
-  await act(async () => handle.current!.insert("@[Noor](noor)", { format: "markdown" }));
+  await act(async () => handle.current!.insert("@[Peer](peer)", { format: "markdown" }));
   expect(editor.textContent).toBe(expected);
-  expect(editor.querySelector("[data-ouro-mention]")?.textContent).toBe("Noor");
+  expect(editor.querySelector("[data-ouro-mention]")?.textContent).toBe("Peer");
   await userEvent.keyboard("{Enter}");
   expect(sent.mock.calls[0]?.[0]).toBe(markdown);
 });
@@ -127,8 +133,8 @@ it("keeps rich Markdown insertion neighbours, text offsets, focus and one-step u
   const control = editor as Control;
   await act(async () => control.focus());
   control.setSelectionRange(4, 9);
-  await act(async () => handle.current!.insert("@[Noor](noor)", { format: "markdown" }));
-  expect(editor.querySelector("[data-ouro-mention]")?.textContent).toBe("Noor");
+  await act(async () => handle.current!.insert("@[Peer](peer)", { format: "markdown" }));
+  expect(editor.querySelector("[data-ouro-mention]")?.textContent).toBe("Peer");
   expect(editor.querySelector("strong")?.textContent).toBe("Ask");
   expect(editor.querySelector("a")?.getAttribute("href")).toBe("https://example.test/lunch");
   expect(document.activeElement).toBe(editor);
@@ -138,17 +144,17 @@ it("keeps rich Markdown insertion neighbours, text offsets, focus and one-step u
   await userEvent.keyboard(`{${mod}>}z{/${mod}}`);
   await expect.poll(() => editor.textContent).toBe("Ask today after lunch.");
   expect([control.selectionStart, control.selectionEnd]).toEqual([4, 9]);
-  await act(async () => handle.current!.insert("@[Jules](jules)", { format: "text" }));
+  await act(async () => handle.current!.insert("@[Guest](guest)", { format: "text" }));
   expect(editor.querySelector("[data-ouro-mention]")).toBeNull();
-  expect(editor.textContent).toBe("Ask @[Jules](jules) after lunch.");
+  expect(editor.textContent).toBe("Ask @[Guest](guest) after lunch.");
 });
 
 it.each([false, true])("inserts rich Markdown without a selection unless read-only (%s)", async (readOnly) => {
   const handle = createRef<ComposerEditor>();
   const { editor } = await render(<Composer label="Reply" format="rich" editorRef={handle} defaultValue="Ask " readOnly={readOnly} onSend={() => {}} />);
-  await act(async () => handle.current!.insert("@[Noor](noor)", { format: "markdown" }));
-  expect(editor.textContent).toBe(readOnly ? "Ask " : "Ask Noor");
-  expect(editor.querySelector("[data-ouro-mention]")?.textContent).toBe(readOnly ? undefined : "Noor");
+  await act(async () => handle.current!.insert("@[Peer](peer)", { format: "markdown" }));
+  expect(editor.textContent).toBe(readOnly ? "Ask " : "Ask Peer");
+  expect(editor.querySelector("[data-ouro-mention]")?.textContent).toBe(readOnly ? undefined : "Peer");
 });
 
 it.each([false, true])("queues Markdown insertion before the rich editor binds unless read-only (%s)", async (readOnly) => {
@@ -166,12 +172,12 @@ it.each([false, true])("queues Markdown insertion before the rich editor binds u
   await act(async () => {
     editor.focus();
     editor.setSelectionRange(4, 9);
-    handle.current!.insert("@[Noor](noor)", { format: "markdown" });
+    handle.current!.insert("@[Peer](peer)", { format: "markdown" });
     if (readOnly) host.querySelector('[data-ouro="composer"]')?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
   });
   await expect.poll(() => editor.hasAttribute("data-lexical-editor")).toBe(true);
-  expect(editor.textContent).toBe(readOnly ? "Ask today" : "Ask Noor");
-  expect(editor.querySelector("[data-ouro-mention]")?.textContent).toBe(readOnly ? undefined : "Noor");
+  expect(editor.textContent).toBe(readOnly ? "Ask today" : "Ask Peer");
+  expect(editor.querySelector("[data-ouro-mention]")?.textContent).toBe(readOnly ? undefined : "Peer");
   expect(document.activeElement).toBe(editor);
   expect([editor.selectionStart, editor.selectionEnd]).toEqual(readOnly ? [4, 9] : [9, 9]);
 });

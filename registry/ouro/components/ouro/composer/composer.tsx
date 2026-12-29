@@ -1091,7 +1091,7 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
   // Format, link or rich paste actions pressed before the editor bound, replayed right after RichEditor's mount effect.
   const pendingRef = useRef<(() => void)[]>([]);
   const draftRevision = useRef(0);
-  const pendingSelection = useRef<{ revision: number; text: string; start: number; end: number; inserts: string[] } | null>(null);
+  const pendingSelection = useRef<{ revision: number; text: string; start: number; end: number; inserts: { text: string; start: number; end: number }[] } | null>(null);
   const savedSelection = useRef<{ text: string; start: number; end: number } | null>(null);
   const replayingInserts = useRef(false);
   // A delayed import can outlive its conversation. Activity can also reconnect this effect in the same one.
@@ -1210,21 +1210,49 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
           root.focus({ preventScroll: true });
           selectBox(root, selection.start, selection.end);
         }
+        const selection = plainBoxControl.readSelection(root);
         const existing = pendingSelection.current;
         if (existing && existing.revision === draftRevision.current && existing.text === draft) {
-          existing.inserts.push(text);
+          existing.inserts.push({ text, ...selection });
           return;
         }
-        const selection = plainBoxControl.readSelection(root);
-        const pending = { revision: draftRevision.current, text: draft, ...selection, inserts: [text] };
+        const pending = { revision: draftRevision.current, text: draft, ...selection, inserts: [{ text, ...selection }] };
         pendingSelection.current = pending;
         pendingRef.current.push(() => {
           if (pending.revision !== draftRevision.current || pending.text !== held.current || root.getAttribute("contenteditable") !== "true" || document.activeElement !== root) return;
           replayingInserts.current = true;
           try {
-            for (const insertion of pending.inserts) {
+            const editor = editorRef.current!;
+            const changes: { start: number; end: number; length: number }[] = [];
+            let mappable = editor.markdown() === pending.text;
+            for (const [index, insertion] of pending.inserts.entries()) {
               if (pendingSelection.current !== pending || pending.revision !== draftRevision.current || document.activeElement !== root) break;
-              editorRef.current!.insert(insertion, options);
+              const previous = pending.inserts[index - 1];
+              if (previous && (previous.start !== insertion.start || previous.end !== insertion.end)) {
+                if (!mappable) break;
+                let { start, end } = insertion;
+                for (const change of changes) {
+                  if (start >= change.end) {
+                    start += change.length - (change.end - change.start);
+                    end += change.length - (change.end - change.start);
+                  } else if (end > change.start) {
+                    mappable = false;
+                    break;
+                  }
+                }
+                if (!mappable) break;
+                editor.selectMarkdown(start, end);
+              }
+              const before = editor.markdown();
+              const range = editor.markdownSelection();
+              editor.insert(insertion.text, options);
+              const after = editor.markdown();
+              if (before !== after) {
+                const prefix = before.slice(0, range.start);
+                const suffix = before.slice(range.end);
+                if (!after.startsWith(prefix) || !after.endsWith(suffix) || after.length < prefix.length + suffix.length) mappable = false;
+                else changes.push({ ...range, length: after.length - prefix.length - suffix.length });
+              }
             }
           } finally {
             replayingInserts.current = false;
