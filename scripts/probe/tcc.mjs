@@ -1,63 +1,56 @@
-// Does macOS's tccd honour Guidepup's TCC rows as soon as they are written, and does restarting tccd clear a refusal?
-import { execFileSync, spawnSync } from "node:child_process";
+// Which client does macOS check when a job's osascript asks System Events, and does Guidepup's write recover a row whose
+// code requirement (csreq) no longer matches?
+import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { homedir } from "node:os";
 const require = createRequire(`${process.argv[2]}/`);
 const lib = `${process.argv[2]}/node_modules/@guidepup/setup/lib/commands/setup/macOS`;
 const { updateTccDb, getUserTccDbPath, SYSTEM_PATH } = require(`${lib}/updateTccDb.js`);
 const user = getUserTccDbPath();
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
-const sh = (command) => { const r = spawnSync("bash", ["-c", command], { encoding: "utf8", timeout: 60_000 }); return `${r.stdout ?? ""}${r.stderr ?? ""}`.trim(); };
-const sql = (db, q) => sh(`sudo -n sqlite3 "${db}" "${q}"`);
-const ask = (script) => { const t = Date.now(); const r = spawnSync("/usr/bin/osascript", ["-e", script], { encoding: "utf8", timeout: 12_000 }); const ms = Date.now() - t; return r.status === 0 ? `ok ${ms}ms` : `REFUSED ${ms}ms ${(r.stderr || String(r.error ?? r.signal)).trim()}`; };
-const events = () => ask('tell application "System Events" to get name of first process');
-const keys = () => ask('tell application "System Events" to key code 63');
-const both = () => `events ${events()} | keys ${keys()}`;
-const tccd = () => sh("pgrep -lx tccd; ps -axo pid,user,etime,comm | grep '[t]ccd'").replaceAll("\n", " ; ");
-const rows = (db, service) => sql(db, `select client, auth_value, auth_reason, coalesce(indirect_object_identifier,''), last_modified from access where service='${service}' and (service!='kTCCServiceAppleEvents' or indirect_object_identifier='com.apple.systemevents')`);
+const run = (file, args, timeout = 60_000) => { const r = spawnSync(file, args, { encoding: "utf8", timeout }); return { ok: r.status === 0, out: `${r.stdout ?? ""}${r.stderr ?? ""}${r.error ?? ""}`.trim() }; };
+const sh = (c) => run("bash", ["-c", c]).out;
+const sql = (db, q) => run("sudo", ["-n", "sqlite3", db, q]).out;
+const events = () => { const r = run("/usr/bin/osascript", ["-e", 'tell application "System Events" to get name of first process'], 12_000); return r.ok ? "ok" : `REFUSED ${r.out}`; };
+const keys = () => { const r = run("/usr/bin/osascript", ["-e", 'tell application "System Events" to key code 63'], 12_000); return r.ok ? "ok" : `REFUSED ${r.out}`; };
 const log = (label, value) => console.log(`## ${label}\n${value}\n`);
+const ae = "service='kTCCServiceAppleEvents' and indirect_object_identifier='com.apple.systemevents'";
+const clients = ["/bin/bash", "/usr/bin/osascript", "/opt/hca/hosted-compute-agent", "/opt/hca/start_hca.sh", "/usr/local/opt/runner/provisioner/provisioner"];
 
-log("system", sh("sw_vers; csrutil status; uptime; id; ps -o pid,ppid,comm -p $PPID"));
-log("parents", sh("p=$$; while [ $p -gt 1 ]; do ps -o pid=,ppid=,command= -p $p | cut -c1-160; p=$(ps -o ppid= -p $p | tr -d ' '); done"));
-log("tccd", tccd());
-for (const [name, db] of [["user", user], ["system", SYSTEM_PATH]]) for (const s of ["kTCCServiceAppleEvents", "kTCCServiceAccessibility", "kTCCServicePostEvent"]) log(`image rows ${name} ${s}`, rows(db, s));
-log("before any write", both());
-for (const [name, db] of [["user", user], ["system", SYSTEM_PATH]]) { try { await updateTccDb(db); log(`write ${name}`, "ok"); } catch (e) { log(`write ${name}`, `FAILED ${e.cause?.message ?? e}`); } }
-log("after the write", both());
+log("agent", sh("ls -la /opt/hca; codesign -dvv -r- /opt/hca/hosted-compute-agent 2>&1; codesign -dv -r- /usr/bin/osascript 2>&1"));
+for (const [n, db] of [["user", user], ["system", SYSTEM_PATH]]) log(`csreq rows ${n}`, sql(db, `select service, client, auth_value, auth_reason, length(csreq), hex(csreq) from access where (${ae}) or service in ('kTCCServiceAccessibility','kTCCServicePostEvent')`));
+const save = sh(`sudo -n cp "${user}" /tmp/user.db; sudo -n cp "${SYSTEM_PATH}" /tmp/sys.db; ls -la /tmp/*.db`);
+log("saved", save);
 
-const counts = {};
-const count = (k, v) => { (counts[k] ??= { ok: 0, refused: 0 })[v.startsWith("ok") ? "ok" : "refused"]++; };
-for (let i = 1; i <= 12; i++) {
-  sql(user, "update access set auth_value=0 where service='kTCCServiceAppleEvents' and indirect_object_identifier='com.apple.systemevents'");
-  if (i % 2) sh("sudo -n killall tccd"); // Odd rounds: a tccd that starts on the denial.
-  await sleep(1000);
-  const denied = events();
-  count(`denied row (${i % 2 ? "new" : "old"} tccd)`, denied);
-  await updateTccDb(user);
-  const now = events();
-  count(`allow written over it (${i % 2 ? "new" : "old"} tccd)`, now);
-  let later = "", restarted = "";
-  if (!now.startsWith("ok")) {
-    await sleep(8000);
-    later = events(); count("still 8 s later", later);
-    if (!later.startsWith("ok")) { sh("sudo -n killall tccd"); await sleep(1000); restarted = events(); count("after tccd restart", restarted); }
-  }
-  console.log(`round ${i}: denied=[${denied}] written=[${now}] later=[${later}] restarted=[${restarted}]`);
+log("one client denied at a time, user db", "");
+for (const c of clients) {
+  const was = sql(user, `select auth_value from access where ${ae} and client='${c}'`);
+  sql(user, `update access set auth_value=0 where ${ae} and client='${c}'`); await sleep(1000);
+  console.log(`denied ${c} (was ${was}): ${events()}`);
+  sql(user, `update access set auth_value=${was || 2} where ${ae} and client='${c}'`); await sleep(1000);
 }
-log("AppleEvents counts", JSON.stringify(counts, null, 1));
-
-const sys = {};
-const tally = (k, v) => { (sys[k] ??= { ok: 0, refused: 0 })[v.startsWith("ok") ? "ok" : "refused"]++; };
-for (let i = 1; i <= 8; i++) {
-  sql(SYSTEM_PATH, "update access set auth_value=0 where service in ('kTCCServiceAccessibility','kTCCServicePostEvent')");
-  if (i % 2) sh("sudo -n killall tccd");
-  await sleep(1000);
-  const denied = keys(); tally("keys denied row", denied);
-  try { await updateTccDb(SYSTEM_PATH); } catch (e) { console.log(`system write failed: ${e.cause?.message}`); }
-  const now = keys(); tally("keys allow written", now);
-  let restarted = "";
-  if (!now.startsWith("ok")) { sh("sudo -n killall tccd"); await sleep(1000); restarted = keys(); tally("keys after tccd restart", restarted); }
-  console.log(`keys round ${i}: denied=[${denied}] written=[${now}] restarted=[${restarted}]`);
+log("keys, one client denied at a time, both services, system db", "");
+for (const c of clients) {
+  const q = `service in ('kTCCServiceAccessibility','kTCCServicePostEvent') and client='${c}'`;
+  sql(SYSTEM_PATH, `update access set auth_value=0 where ${q}`); await sleep(1000);
+  console.log(`denied ${c}: ${keys()}`);
+  sql(SYSTEM_PATH, `update access set auth_value=2 where ${q}`); await sleep(1000);
 }
-log("keystroke counts", JSON.stringify(sys, null, 1));
-log("tccd log", sh(`log show --last 4m --style compact --predicate 'process == "tccd" AND (eventMessage CONTAINS "systemevents" OR eventMessage CONTAINS "AUTHREQ_RESULT")' | tail -60 | cut -c1-420`));
+// A requirement nothing on this Mac meets: Terminal's own, on each client.
+for (const c of clients) {
+  const old = sql(user, `select quote(csreq) from access where ${ae} and client='${c}'`) || "NULL";
+  const other = sh("codesign -d -r- /System/Applications/Utilities/Terminal.app 2>/dev/null | sed -n 's/^designated => //p' > /tmp/req.txt; csreq -r- -b /tmp/req.bin < /tmp/req.txt; xxd -p /tmp/req.bin | tr -d '\\n'");
+  sql(user, `update access set csreq=X'${other}' where ${ae} and client='${c}'`); await sleep(1000);
+  const wrong = events();
+  await updateTccDb(user); const written = events();
+  await updateTccDb(user); const twice = events();
+  sh("sudo -n killall tccd"); await sleep(1500); const restarted = events();
+  sql(user, `update access set csreq=NULL where ${ae} and client='${c}'`); await sleep(1000); const cleared = events();
+  console.log(`csreq of ${c}: wrong=[${wrong}] guidepup=[${written}] again=[${twice}] tccd restarted=[${restarted}] csreq NULL=[${cleared}]`);
+  sql(user, `update access set csreq=${old} where ${ae} and client='${c}'`); await sleep(500);
+}
+// No row at all, as when a prompt nobody answers decides.
+sql(user, `delete from access where ${ae}`); await sleep(1000);
+const none = events(); const rowsAfter = sql(user, `select client, auth_value, auth_reason from access where ${ae}`);
+await updateTccDb(user);
+log("no rows", `asked=[${none}] rows after=[${rowsAfter}] guidepup=[${events()}]`);
+log("tccd log", sh(`log show --last 3m --style compact --predicate 'process == "tccd" AND (eventMessage CONTAINS "ATTRIBUTION" OR eventMessage CONTAINS[c] "requirement" OR eventMessage CONTAINS[c] "csreq" OR eventMessage CONTAINS[c] "denied" OR eventMessage CONTAINS[c] "deny")' | grep -v "Accessibility.*Accessibility" | tail -90 | cut -c1-900`));
