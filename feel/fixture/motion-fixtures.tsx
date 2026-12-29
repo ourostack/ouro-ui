@@ -2,6 +2,10 @@ import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type 
 import { Menu as BaseUiMenu } from "@base-ui/react/menu";
 import { createPortal, flushSync } from "react-dom";
 import { spring, type SpringHandle } from "@/registry/ouro/lib/ouro/spring";
+import { Button } from "@/registry/ouro/components/ouro/button/button";
+import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
+import { Message } from "@/registry/ouro/components/ouro/message/message";
+import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
 import { ReactionBar, type Reaction } from "@/registry/ouro/components/ouro/reaction-bar/reaction-bar";
 import { ThreadRail } from "@/registry/ouro/components/ouro/thread-rail/thread-rail";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
@@ -1743,9 +1747,19 @@ function TooltipGroup() {
 function KeyOpensOntoTip() {
   const [open, setOpen] = useState(false);
   return (
-    <div style={{ display: "flex", gap: 48, padding: 48 }}>
-      <button type="button" onClick={() => setOpen(true)}>Open the thread</button>
-      {open && <ThreadRail label="Thread" title="Replies" onClose={() => setOpen(false)}><p>One reply</p></ThreadRail>}
+    <div style={{ display: "flex", height: 520, overflow: "hidden" }}>
+      <div style={{ flex: 1, minWidth: 0, padding: 16 }}>
+        <Button variant="outline" aria-expanded={open} onClick={() => setOpen(true)}>Show thread</Button>
+      </div>
+      {open && (
+        <ThreadRail label="Thread" title="Replies" detail="Design reviews" meta="2 replies" onClose={() => setOpen(false)} className="w-96 max-w-[65%]">
+          <MessageList label="Replies" className="min-h-0 flex-1">
+            <Message role="user" name="Ana Lind">The engine notes are attached.</Message>
+            <Message role="user" name="Fen">Shipped the settings page this morning.</Message>
+          </MessageList>
+          <Composer label="Reply in thread" onSend={() => {}} />
+        </ThreadRail>
+      )}
     </div>
   );
 }
