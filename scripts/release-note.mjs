@@ -4,12 +4,15 @@
 // when changes/ lists a change the newest release lacks, so a fix without a line never ships.
 // Core's release named in a file vendored from core (scripts/core-bundle.mts) is no change by itself either.
 // A docs pin changes only version literals in those files and ships nothing, so it passes.
+// A component that loses a part name (`data-slot`) needs a line in changes/ and one in UPGRADING.md
+// that say so (renamed-parts.mjs); `no-release` does not excuse it.
 // CI's Release note workflow runs it on each pull request, and again when the description is
 // edited: `BASE_REF=origin/main PR_BODY="…" node scripts/release-note.mjs` (head is HEAD; the base
 // is the merge base, so main moving on does not count).
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { onlyVersionLiterals } from "./pin-only.mjs";
+import { componentOf, renamedPartProblems } from "./renamed-parts.mjs";
 
 const fragment = /^changes\/[^/]+\.md$/;
 const testOrStory = /\.(test|test-d|stories)\.tsx?$/;
@@ -31,12 +34,14 @@ export function noReleaseReason(body) {
 
 const changeLines = (text) => (text ?? "").split("\n").filter((line) => line.startsWith("- "));
 
-/** Whether this changes/ file gains a "- " line its base lacks. */
-function gainsChangeLine({ path, before, after }) {
-  if (!fragment.test(path)) return false;
+/** The "- " lines a file gains over its base. */
+function addedLines({ before, after }) {
   const known = new Set(changeLines(before));
-  return changeLines(after).some((line) => !known.has(line));
+  return changeLines(after).filter((line) => !known.has(line));
 }
+
+/** Whether this changes/ file gains a "- " line its base lacks. */
+const gainsChangeLine = (file) => fragment.test(file.path) && addedLines(file).length > 0;
 
 /** A file's text without the core release its "Vendored from" line names, which moves with every release Core pin takes. */
 const unstamped = (text) => text?.replace(/^(\/\/ Vendored from ourostack\/ouro-ui-core )v\d+\.\d+\.\d+(?=:)/m, "$1") ?? null;
@@ -64,8 +69,34 @@ export function releaseNoteProblems({ files, body = "" }) {
   ];
 }
 
+/** The lines the pull request adds where a lost part name must be announced. `files` is as for `releaseNoteProblems`. */
+export function announcements(files) {
+  return {
+    changes: files.filter(({ path }) => fragment.test(path)).flatMap(addedLines),
+    upgrading: files.filter(({ path }) => path === "UPGRADING.md").flatMap(addedLines),
+  };
+}
+
 function git(args) {
   return execFileSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+}
+
+/** Every component's source at `rev`, by path, read in one go. */
+function componentSources(rev) {
+  const entries = git(["ls-tree", "-r", "-z", rev, "--", "registry/ouro/components/ouro", "registry/ouro/lib/ouro"])
+    .split("\0")
+    .map((line) => /^\d+ blob ([0-9a-f]+)\t(.*)$/s.exec(line))
+    .filter((entry) => entry !== null && componentOf(entry[2]) !== null);
+  const output = execFileSync("git", ["cat-file", "--batch"], { input: entries.map(([, id]) => `${id}\n`).join(""), maxBuffer: 256 * 1024 * 1024 });
+  const sources = new Map();
+  let at = 0;
+  for (const [, , path] of entries) {
+    const start = output.indexOf("\n", at) + 1;
+    const end = start + Number(output.toString("utf8", at, start).trim().split(" ")[2]);
+    sources.set(path, output.toString("utf8", start, end));
+    at = end + 1;
+  }
+  return sources;
 }
 
 /** The text of `path` at `rev`, or null when the commit has no such file. */
@@ -87,7 +118,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const paths = git(["diff", "--no-renames", "--name-only", "-z", base, "HEAD"]).split("\0").filter(Boolean);
   const files = paths.map((path) => ({ path, before: contentAt(base, path), after: contentAt("HEAD", path) }));
   const body = process.env["PR_BODY"] ?? "";
-  const problems = releaseNoteProblems({ files, body });
+  const [then, now] = [componentSources(base), componentSources("HEAD")];
+  const sources = [...new Set([...then.keys(), ...now.keys()])].map((path) => ({ path, before: then.get(path) ?? null, after: now.get(path) ?? null }));
+  const problems = [...releaseNoteProblems({ files, body }), ...renamedPartProblems({ files: sources, added: announcements(files) })];
   if (problems.length > 0) {
     for (const problem of problems) console.error(`release note: ${problem}`);
     process.exit(1);
