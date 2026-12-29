@@ -319,6 +319,7 @@ export function Ring(props: RingProps): JSX.Element {
       aria-disabled={disabled || count === 0 || undefined}
       tabIndex={0}
       data-ouro="ring"
+      data-slot="ring"
       data-ouro-control="ring"
       data-ouro-part="control"
       className={cn(controlClass, className)}
@@ -326,20 +327,22 @@ export function Ring(props: RingProps): JSX.Element {
       {...dragHandlers}
     >
       <TouchTarget />
-      <span id={instructionsId} className="sr-only">Use the up and down arrow keys to choose.</span>
+      <span data-slot="ring-instructions" id={instructionsId} className="sr-only">Use the up and down arrow keys to choose.</span>
       <div
         ref={rotor}
+        data-slot="ring-rotor"
         data-ouro-part="ring"
         className={rotorClass}
         style={style}
         aria-hidden="true"
       >
-        <span className={trackClass} />
+        <span data-slot="ring-track" className={trackClass} />
         {options.map((item, index) => {
           const point = place(index, count);
           return (
             <span
               key={item.value}
+              data-slot="ring-stop"
               className={stopClass}
               data-selected={index === selectedIndex ? "true" : undefined}
               style={{
@@ -353,7 +356,7 @@ export function Ring(props: RingProps): JSX.Element {
           );
         })}
       </div>
-      <span className={centerClass} aria-hidden="true">{option?.label}</span>
+      <span data-slot="ring-center" className={centerClass} aria-hidden="true">{option?.label}</span>
     </div>
   );
 }

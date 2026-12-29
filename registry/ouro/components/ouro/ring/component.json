@@ -19,6 +19,7 @@
       "gestures": [
         {
           "name": "turn",
+          "parts": ["ring"],
           "tests": [
             "registry/ouro/components/ouro/ring/ring.test.tsx::Ring motion > follows the finger and settles to a stop using Turn, and with reduced motion snaps without coasting"
           ]

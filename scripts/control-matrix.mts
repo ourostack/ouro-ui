@@ -184,8 +184,11 @@ const markerPattern = (name: string) => new RegExp(`${name}["']?\\s*[=:,]\\s*("[
 /** The parts a folder's component.json `motion` names, read raw (readMotion checks them). */
 function motionParts(file: string): Set<string> {
   const manifest = join(dirname(file), MANIFEST);
-  const motion = existsSync(manifest) ? ((JSON.parse(readFileSync(manifest, "utf8")) as { motion?: Record<string, { states?: Record<string, { parts?: object }> }> }).motion ?? {}) : {};
-  return new Set(Object.values(motion).flatMap((map) => Object.values(map.states ?? {}).flatMap((state) => Object.keys(state.parts ?? {}))));
+  const motion = existsSync(manifest) ? ((JSON.parse(readFileSync(manifest, "utf8")) as { motion?: Record<string, { states?: Record<string, { parts?: object }>; gestures?: Array<{ parts?: string[] }> }> }).motion ?? {}) : {};
+  return new Set(Object.values(motion).flatMap((map) => [
+    ...Object.values(map.states ?? {}).flatMap((state) => Object.keys(state.parts ?? {})),
+    ...(map.gestures ?? []).flatMap((gesture) => gesture.parts ?? []),
+  ]));
 }
 
 /**

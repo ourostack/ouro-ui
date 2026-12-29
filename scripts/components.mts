@@ -186,6 +186,8 @@ export interface MotionTransition {
 /** A gesture whose settle the map holds to. */
 export interface MotionGesture {
   name: string;
+  /** Rendered parts moved by the gesture, when not already declared by a motion state. */
+  parts?: string[];
   tests: string[];
 }
 
@@ -308,7 +310,12 @@ function checkMotion(root: string, where: string, folder: string, stem: string, 
     if (!Array.isArray(gestures) || !gestures.every((gesture: Record<string, unknown>) => typeof gesture.name === "string" && kebab.test(gesture.name) && Array.isArray(gesture.tests) && gesture.tests.length > 0)) {
       throw new Error(`${where} ${stem}'s gestures each need a kebab-case "name" and "tests".`);
     }
-    for (const gesture of gestures as Array<Record<string, unknown>>) checkTests(root, where, `${stem}'s gesture ${String(gesture.name)}`, gesture.tests);
+    for (const gesture of gestures as Array<Record<string, unknown>>) {
+      if (gesture.parts !== undefined && (!isNames(gesture.parts) || !gesture.parts.every((part) => rendered.has(part)))) {
+        throw new Error(`${where} ${stem}'s gesture ${String(gesture.name)} needs "parts" to name rendered data-ouro-part elements.`);
+      }
+      checkTests(root, where, `${stem}'s gesture ${String(gesture.name)}`, gesture.tests);
+    }
   }
   return map as unknown as MotionMap;
 }
