@@ -233,7 +233,7 @@ describe("ModelPicker", () => {
       expect(expanded(trigger())).toBe("false");
     });
 
-    it("forgets a press once focus leaves, for another control or for its own menu", async () => {
+    it("forgets a press once focus leaves", async () => {
       const { trigger } = await render(<ModelPicker label="Model" models={models} defaultValue="haiku-5" />);
       trigger().focus();
       await key("keydown", trigger());
@@ -241,13 +241,25 @@ describe("ModelPicker", () => {
       await act(async () => trigger().focus());
       await key("keyup", trigger());
       expect(expanded(trigger())).toBe("false");
-      await key("keydown", trigger());
-      await key("keyup", trigger());
-      expect(expanded(trigger())).toBe("true");
-      await act(async () => trigger().click());
-      await closed();
-      await key("keyup", trigger());
-      expect(expanded(trigger())).toBe("false");
+    });
+
+    it("forgets a press once it is released, before focus has left", async () => {
+      const { trigger } = await render(<ModelPicker label="Model" models={models} defaultValue="haiku-5" />);
+      // Focus moves into the menu a moment after it opens; keeping that from the button tests the release alone.
+      const keep = (event: Event) => event.stopImmediatePropagation();
+      window.addEventListener("focusout", keep, true);
+      try {
+        trigger().focus();
+        await key("keydown", trigger());
+        await key("keyup", trigger());
+        expect(expanded(trigger())).toBe("true");
+        await act(async () => trigger().click());
+        await closed();
+        await key("keyup", trigger());
+        expect(expanded(trigger())).toBe("false");
+      } finally {
+        window.removeEventListener("focusout", keep, true);
+      }
     });
 
     it("keeps a press through another key's events", async () => {

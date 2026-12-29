@@ -903,8 +903,11 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
         if (event.key === " " && !event.repeat) spaceDown.current = !event.defaultPrevented;
       }}
       onKeyUp={(event) => {
-        // A release whose press began elsewhere comes after focus left the button, so onBlur has already cleared the press.
-        if (event.key === " " && !spaceDown.current) event.preventDefault();
+        if (event.key === " ") {
+          if (!spaceDown.current) event.preventDefault();
+          // Not left to onBlur: focus moves into the menu a moment later, and not at all when the menu closes first.
+          spaceDown.current = false;
+        }
       }}
     >
       <TouchTarget />
