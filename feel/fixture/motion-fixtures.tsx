@@ -2733,13 +2733,24 @@ function ShiftedOpener({ replay, onPress = false }: { replay?: "other" | "late";
 }
 
 /**
- * A Combobox that takes several choices, whose popup is slow to leave, in reduced motion too. Base UI's hidden Dismiss button
- * stands beside the popup and stays in the page, unmarked, until the exit ends.
+ * A button that opens a Combobox's popup and shuts it a frame later, so the sweep first sees the popup, and the hidden
+ * Dismiss button Base UI puts beside it, while the popup is leaving. The exit is slow, in reduced motion too.
  */
-function SlowLeavingCombobox() {
+function GlimpsedCombobox() {
+  const glimpse = () => {
+    const input = document.querySelector<HTMLElement>('[data-ouro-part="input"]');
+    const key = (name: string) => input?.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }));
+    // After the click, so React has drawn the open popup before the next frame shuts it.
+    setTimeout(() => {
+      input?.focus();
+      key("ArrowDown");
+      requestAnimationFrame(() => key("Escape"));
+    });
+  };
   return (
     <div style={{ padding: 16, width: 320 }}>
-      <style>{`[data-ouro="combobox-popup"] { transition: opacity 600ms linear !important; } [data-ouro="combobox-popup"][data-ending-style] { opacity: 0 !important; }`}</style>
+      <style>{`@keyframes feel-glimpse-leave { to { opacity: 0; } } [data-ouro="combobox-popup"][data-ending-style] { animation: feel-glimpse-leave 600ms linear !important; }`}</style>
+      <button type="button" onClick={glimpse}>Glimpse the tags</button>
       <Combobox label="Tags" multiple items={["Vegan", "Quick lunch"]} defaultValue={["Vegan"]} />
     </div>
   );
@@ -2935,5 +2946,5 @@ export const fixtures: Record<string, ComponentType> = {
   }),
   "feel-reach-fixture/ScrolledOutWhileSettling": ScrolledOutWhileSettling,
   "feel-reach-fixture/YankedClippedRow": YankedClippedRow,
-  "feel-reach-fixture/SlowLeavingCombobox": SlowLeavingCombobox,
+  "feel-reach-fixture/GlimpsedCombobox": GlimpsedCombobox,
 };
