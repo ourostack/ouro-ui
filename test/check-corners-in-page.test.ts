@@ -1281,7 +1281,7 @@ it("compares a wrapped surface only at the corners its lines paint", () => {
 
 it("measures a wrapped surface's corner from the line that paints it", () => {
   render(`<style>
-    #card { width:200px; padding:4px; background:#ddd; border-radius:24px; corner-shape:squircle; font:14px/20px monospace; text-align:center; }
+    #card { box-sizing:content-box; width:200px; padding:4px; background:#ddd; border-radius:24px; corner-shape:squircle; font:14px/20px monospace; text-align:center; }
     #mark { padding:1px 6px; background:#579; border-radius:8px; corner-shape:squircle; -webkit-box-decoration-break:clone; box-decoration-break:clone; }
     #mark i { display:inline-block; height:8px; }
   </style><div id="card">Notes<br><span id="mark"><i style="width:188px"></i><br><i style="width:182px"></i></span></div>`);
