@@ -202,6 +202,14 @@ type FlagType = "boolean" | "string" | "number" | "enum" | "list";
 function flagUsage(name: string, spec: FlagSpec): string
 ```
 
+### `groupCommands`
+
+The listed commands under a group: `draft set` and `draft send` for `["draft"]`.
+
+```ts
+function groupCommands(cli: Cli<RunContext>, words: readonly string[]): readonly CommandDef<unknown, RunContext>[]
+```
+
 ### `HelpAsked`
 
 ```ts
