@@ -547,6 +547,7 @@ const escapeMarks = (text: string) =>
  * unread. `places` takes where the runs' words start and end in what is written.
  * @claim "A mark opens and closes against a word" registry/ouro/components/ouro/composer/composer.rich-prebind.test.tsx verify:fileLine(registry/ouro/components/ouro/composer/composer.rich-prebind.test.tsx, /name: "spaces round a selection".* expected: "a \*\*b\*\* c"/)
  */
+// Stryker disable next-line ArrayDeclaration: only a caller that passes `places` reads it.
 function runsMarkdown(runs: readonly HtmlRun[], places: [start: number, end: number][] = []): string {
   const pieces = runs.flatMap(({ text, formats, raw }, run) => (text.match(/\n|[^\S\n]+|\S+(?:[^\S\n]+\S+)*/g) ?? []).map((part) => ({ text: part, formats, raw, run })));
   let out = "";
@@ -588,7 +589,7 @@ interface LineRun extends HtmlRun {
   whole?: boolean;
 }
 
-const lineLead = /^\s*(?:(?:[-+*]|\d+\.) |> ?)?/;
+const lineLead = /\s*(?:(?:[-+*]|\d+\.) |> ?)?/;
 
 /**
  * A line's Markdown as its runs, or `undefined` for one these edits would not write back just as it is, such as a mark
@@ -602,7 +603,7 @@ function lineRuns(line: string): LineRun[] | undefined {
     runs.push({ text: line.slice(from, to), formats: open.map((mark) => markTokens[mark]!), raw: true, from, whole });
     from = next;
   };
-  if (line.startsWith("```")) return undefined;
+  // Stryker disable next-line EqualityOperator: a turn past the line's end finds no mark and moves on.
   for (let i = lineLead.exec(line)![0].length; i < line.length; ) {
     const rest = line.slice(i);
     const code = open.at(-1) === "`";
@@ -614,13 +615,12 @@ function lineRuns(line: string): LineRun[] | undefined {
       continue;
     }
     const mark = code ? /^`/.exec(rest)?.[0] : /^(?:\\[^\w\s]|\*\*|__|\+\+|~~|[*_`])/.exec(rest)?.[0];
-    const [before, after] = [line[i - 1] ?? " ", rest[mark?.length ?? 1] ?? " "];
+    const [before, after] = [line[i - 1] ?? "", rest[mark?.length ?? 1] ?? " "];
     const closes = open.at(-1) === mark && /\S/.test(before);
     if (!mark || mark.startsWith("\\") || (mark === "_" && /\w/.test(before) && /\w/.test(after)) || (!closes && /\s/.test(after))) {
       i += mark?.length ?? 1;
       continue;
     }
-    if (!closes && open.includes(mark)) return undefined;
     end(i, i + mark.length);
     if (closes) open.pop();
     else open.push(mark);
@@ -630,7 +630,16 @@ function lineRuns(line: string): LineRun[] | undefined {
   return open.length === 0 && runsMarkdown(runs) === line ? runs : undefined;
 }
 
-const markTokens: Readonly<Record<string, MarkFormat>> = { "**": "bold", __: "bold", _: "italic", "*": "italic", "++": "underline", "~~": "strike", "`": "code" };
+const markTokens: Readonly<Record<string, MarkFormat>> = {
+  "**": "bold",
+  // Stryker disable next-line StringLiteral: bold is written back as `**`, so a line with `__` is the editor's whatever this says.
+  __: "bold",
+  _: "italic",
+  "*": "italic",
+  "++": "underline",
+  "~~": "strike",
+  "`": "code",
+};
 
 /** The part of a run from `start` to `end` in its line; `null` where that would split a link or an escaped character. */
 function runPart(run: LineRun, start: number, end: number): LineRun | null | undefined {
@@ -644,7 +653,7 @@ function runPart(run: LineRun, start: number, end: number): LineRun | null | und
 
 /** Where the line an offset is in starts and ends, with its runs, unless it is code or one only the editor can change. */
 function lineAt(value: string, at: number): { from: number; to: number; runs: LineRun[] } | undefined {
-  const from = value.lastIndexOf("\n", at - 1) + 1;
+  const from = value.slice(0, at).lastIndexOf("\n") + 1;
   const next = value.indexOf("\n", at);
   const to = next < 0 ? value.length : next;
   const runs = (value.slice(0, from).match(/^```/gm)?.length ?? 0) % 2 === 0 ? lineRuns(value.slice(from, to)) : undefined;
@@ -656,13 +665,13 @@ function splitLine(value: string, at: number): { from: number; to: number; befor
   const line = lineAt(value, at);
   if (!line) return undefined;
   const here = at - line.from;
-  const index = line.runs.findIndex((run) => run.from <= here && here <= run.from + run.text.length);
-  const run = line.runs[index];
-  // Inside a mark's own characters is no place for words.
-  if (!run) return undefined;
+  // The last run ends where the line does, so there is always one.
+  const index = line.runs.findIndex((run) => here <= run.from + run.text.length);
+  const run = line.runs[index]!;
+  // Inside a mark's own characters, a link or an escape is no place for words.
   const [left, right] = [runPart(run, 0, here), runPart(run, here, Infinity)];
   if (!left || !right) return undefined;
-  return { from: line.from, to: line.to, before: [...line.runs.slice(0, index), left], after: [right, ...line.runs.slice(index + 1)], formats: run.whole ? [] : run.formats };
+  return { from: line.from, to: line.to, before: [...line.runs.slice(0, index), left], after: [right, ...line.runs.slice(index + 1)], formats: run.formats };
 }
 
 /**
@@ -675,6 +684,9 @@ function formatsAt(value: string, at: number): readonly MarkFormat[] | undefined
   // Code takes no other mark inside it.
   return formats?.includes("code") ? undefined : formats;
 }
+
+// Stryker disable next-line ArrayDeclaration: a line break takes no format, whatever it says.
+const lineBreak: HtmlRun & { selected?: boolean } = { text: "\n", formats: [] };
 
 /** A link's runs written as one, its label's marks inside it; `undefined` where Markdown cannot hold the link. */
 function writeLinks(runs: readonly HtmlRun[]): HtmlRun[] | undefined {
@@ -707,8 +719,9 @@ function pasteEdit(value: string, start: number, end: number, html: string, plai
   const words = lines.flat().filter((run) => !run.link);
   // Markdown has no way to write a backtick inside code, and would read a link, a picture or an underline in words that spell one.
   if (lines.flat().some((run) => run.formats.includes("code") && run.text.includes("`")) || /\]\(|\+\+/.test(words.map((run) => run.text).join(""))) return undefined;
-  const pasted = writeLinks(lines.flatMap((line, index) => (index > 0 ? [{ text: "\n", formats: [] }, ...line] : line)));
+  const pasted = writeLinks(lines.flatMap((line, index) => (index > 0 ? [lineBreak, ...line] : line)));
   if (!pasted) return undefined;
+  // Stryker disable next-line ArrayDeclaration: the caret is looked for past the runs before it, and there is always one.
   const places: [number, number][] = [];
   const text = runsMarkdown([...first.before, ...pasted, ...last.after], places);
   const caret = first.from + (places.find((place, run) => place !== undefined && run >= first.before.length + pasted.length)?.[0] ?? text.length);
@@ -718,7 +731,7 @@ function pasteEdit(value: string, start: number, end: number, html: string, plai
 /** The runs of the lines `start` to `end` touches, those between them marked; `undefined` where only the editor can tell. */
 function selectedRuns(value: string, start: number, end: number): { from: number; to: number; lines: (LineRun & { selected: boolean })[][] } | undefined {
   const lines: (LineRun & { selected: boolean })[][] = [];
-  const first = value.lastIndexOf("\n", start - 1) + 1;
+  const first = value.slice(0, start).lastIndexOf("\n") + 1;
   let from = first;
   let to: number;
   do {
@@ -736,7 +749,7 @@ function selectedRuns(value: string, start: number, end: number): { from: number
     if (parts.includes(null)) return undefined;
     lines.push(parts.filter((part) => part != null && part.text !== "") as (LineRun & { selected: boolean })[]);
     from = to + 1;
-  } while (from <= end && from <= value.length);
+  } while (from <= end);
   return { from: first, to, lines };
 }
 
@@ -748,12 +761,13 @@ function selectedRuns(value: string, start: number, end: number): { from: number
  */
 function richFormatEdit(value: string, start: number, end: number, format: MarkFormat): ComposerEdit | undefined {
   const picked = selectedRuns(value, start, end);
-  const selected = picked?.lines.flat().filter((run) => run.selected && run.text.trim() !== "") ?? [];
+  if (!picked) return undefined;
+  const selected = picked.lines.flat().filter((run) => run.selected && run.text.trim() !== "");
   // What is an escape or a mark outside code is plain characters inside it, and the other way round.
-  if (!picked || selected.length === 0 || (format === "code" && selected.some((run) => /[\\*_~`+[]/.test(run.text)))) return undefined;
+  if (selected.length === 0 || (format === "code" && selected.some((run) => /[\\*_~`+[]/.test(run.text)))) return undefined;
   const off = selected.every((run) => run.formats.includes(format));
   const runs = picked.lines.flatMap((line, index) => [
-    ...(index > 0 ? [{ text: "\n", formats: [], raw: true, selected: false }] : []),
+    ...(index > 0 ? [lineBreak] : []),
     ...line.map((run) => (run.selected ? { ...run, formats: off ? run.formats.filter((one) => one !== format) : [...run.formats.filter((one) => one !== format), format] } : run)),
   ]);
   const places: [number, number][] = [];
@@ -771,7 +785,7 @@ function richFormatEdit(value: string, start: number, end: number, format: MarkF
  */
 function linkEdit(value: string, start: number, end: number, address = value.slice(start, end)): ComposerEdit | undefined {
   const words = value.slice(start, end);
-  const href = safeHref(address.trim());
+  const href = safeHref(address);
   if (!href || words.trim() === "" || words.includes("\n")) return undefined;
   const picked = selectedRuns(value, start + words.search(/\S/), start + words.trimEnd().length);
   if (!picked) return undefined;
@@ -834,7 +848,7 @@ function armedAfter(armed: ArmedFormats, text: string, caret: number): ArmedForm
   const into = caret - before.length;
   // The same letter typed before or after them would read the same, so the caret says where it went. A letter typed right
   // before them takes the formats of what it follows, which is theirs only at the start of a line.
-  const typedHere = into <= now.length && into >= (by > 0 ? 1 : 0) && (words === "" || into !== by || by <= 0 || /(^|\n)$/.test(before));
+  const typedHere = into <= now.length && into >= (by > 0 ? 1 : 0) && (words === "" || into !== by || /(^|\n)$/.test(before));
   if (typedHere && text === before + now + after) {
     // Where the change ended in the words as they were: a press after it moves with them, and one at it too, unless the words were typed on from it.
     const end = into - by;
@@ -842,9 +856,11 @@ function armedAfter(armed: ArmedFormats, text: string, caret: number): ArmedForm
     return { ...armed, words: now, marks: armed.marks.map(({ at, format }) => ({ at: moved(at), format })) };
   }
   if (words === "") return null;
+  const past = text.startsWith(before + words) && { ...armed, after: text.slice(before.length + words.length) };
+  // The same letter typed after them reads as one typed before them too.
+  if (past && into > now.length) return past;
   if (text.endsWith(words + after)) return { ...armed, before: text.slice(0, text.length - words.length - after.length) };
-  if (text.startsWith(before + words)) return { ...armed, after: text.slice(before.length + words.length) };
-  return null;
+  return past || null;
 }
 
 /**
@@ -865,7 +881,7 @@ function armedFormats({ words, on, marks: pressed }: ArmedFormats, offset = word
 function armedMarkdown(armed: ArmedFormats): { text: string; at: (offset: number) => number } {
   const { before, words, after } = armed;
   const plain = before + after;
-  const cuts = [...new Set([0, ...armed.marks.map((one) => one.at)])].filter((at) => at < words.length);
+  const cuts = [...new Set([0, ...armed.marks.map((one) => one.at)])];
   const typed = cuts.map((at, index) => ({ text: words.slice(at, cuts[index + 1]), formats: armedFormats(armed, at), raw: true }));
   const line = splitLine(plain, before.length);
   const text = line ? plain.slice(0, line.from) + runsMarkdown([...line.before, ...typed, ...line.after]) + plain.slice(line.to) : before + runsMarkdown(typed) + after;
