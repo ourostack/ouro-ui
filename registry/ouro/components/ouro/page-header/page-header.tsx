@@ -60,14 +60,14 @@ export type PageHeaderProps = Omit<HTMLAttributes<HTMLDivElement>, keyof PageHea
 
 // A plain button has no edge of its own, so its icon or label, not its box, starts in line with the text above. The plain
 // buttons that lead the actions each pull back by their own inset, and give it back when another follows, so whichever one
-// starts a line is in step and the spaces between them stay. An open menu puts focus guards and an empty owner beside its
-// trigger, so those don't count.
+// starts a line is in step and the spaces between them stay. `menu` is ColorSchemeToggle's one-button form. An open menu
+// puts empty spans (focus guards and an owner) beside its trigger, so those don't count.
 const plainStartClass =
   "[&>[data-ouro=button][data-variant=plain]]:[--ouro-lead:var(--ouro-button-px)] " +
   "[&>[data-ouro=button][data-variant=plain]:is([aria-label],[aria-labelledby]):has(>[data-ouro-label]>svg:only-child)]:[--ouro-lead:calc((var(--ouro-button-h)-1.25em)/2)] " +
-  "[&>[data-ouro=color-scheme-toggle]]:[--ouro-lead:calc((var(--ouro-size-11)-var(--ouro-size-5))/2)] " +
-  "[&>:is([data-ouro=button][data-variant=plain],[data-ouro=color-scheme-toggle][data-variant=menu]):not(:not([data-ouro=button][data-variant=plain],[data-ouro=color-scheme-toggle][data-variant=menu],[data-base-ui-focus-guard],span[aria-owns]:empty)~*)]:-ms-(--ouro-lead) " +
-  "[&>:is([data-ouro=button][data-variant=plain],[data-ouro=color-scheme-toggle][data-variant=menu]):not(:not([data-ouro=button][data-variant=plain],[data-ouro=color-scheme-toggle][data-variant=menu],[data-base-ui-focus-guard],span[aria-owns]:empty)~*):has(~:is([data-ouro=button][data-variant=plain],[data-ouro=color-scheme-toggle][data-variant=menu]):not(:not([data-ouro=button][data-variant=plain],[data-ouro=color-scheme-toggle][data-variant=menu],[data-base-ui-focus-guard],span[aria-owns]:empty)~*))]:me-(--ouro-lead)";
+  "[&>[data-variant=menu]]:[--ouro-lead:calc((var(--ouro-size-11)-var(--ouro-size-5))/2)] " +
+  "[&>:is([data-ouro=button][data-variant=plain],[data-variant=menu]):not(:not([data-ouro=button][data-variant=plain],[data-variant=menu],span:empty)~*)]:-ms-(--ouro-lead) " +
+  "[&>:is([data-ouro=button][data-variant=plain],[data-variant=menu]):has(~:is([data-ouro=button][data-variant=plain],[data-variant=menu]):not(:not([data-ouro=button][data-variant=plain],[data-variant=menu],span:empty)~*))]:me-(--ouro-lead)";
 
 // An invisible letter in the title's type, taking no width: the actions centre on it and its baseline meets the title's,
 // so they are level with the title's first line at every size.

@@ -7,6 +7,7 @@ import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { ColorSchemeToggle } from "@/registry/ouro/components/ouro/color-scheme-toggle/color-scheme-toggle";
 import { Menu } from "@/registry/ouro/components/ouro/menu/menu";
 import { PageHeader } from "@/registry/ouro/components/ouro/page-header/page-header";
+import { Toggle } from "@/registry/ouro/components/ouro/toggle/toggle";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 const roots: Root[] = [];
@@ -147,6 +148,8 @@ describe("PageHeader", () => {
     const { host, part } = await render(<PageHeader title="Plan" size={size} level={level} actions={<ColorSchemeToggle />} />);
     const icon = host.querySelector("button svg")!.getBoundingClientRect();
     expect(Math.abs(middle(icon) - middle(firstLine(part("title")!)))).toBeLessThanOrEqual(4);
+    const [line, titleType] = [getComputedStyle(part("actions")!, "::before"), getComputedStyle(part("title")!)];
+    expect([line.fontSize, line.lineHeight]).toEqual([titleType.fontSize, titleType.lineHeight]);
   });
 
   it("starts every line of plain icon buttons in line with the title", async () => {
@@ -211,6 +214,13 @@ describe("PageHeader", () => {
     const { part } = await render(<PageHeader title="Settings" actions={[<Button key="a" variant="plain">Copy</Button>, <Button key="b">Save</Button>]} />);
     const [plain, filled] = [...part("actions")!.querySelectorAll("button")].map((button) => button.getBoundingClientRect());
     expect(filled!.left - plain!.right).toBeCloseTo(parseFloat(getComputedStyle(part("actions")!).columnGap), 0);
+  });
+
+  it("keeps the usual space between a plain toggle and the plain button after it", async () => {
+    await page.viewport(390, 844);
+    const { part } = await render(<PageHeader title="Settings" actions={[<Toggle key="a" label="Pin" />, <Button key="b" variant="plain">Copy</Button>]} />);
+    const [toggle, plain] = [...part("actions")!.querySelectorAll("button")].map((button) => button.getBoundingClientRect());
+    expect(plain!.left - toggle!.right).toBeCloseTo(parseFloat(getComputedStyle(part("actions")!).columnGap), 0);
   });
 
   it("gives several text buttons their own row on a phone rather than squeeze the title", async () => {
