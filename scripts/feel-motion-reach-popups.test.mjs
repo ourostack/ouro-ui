@@ -187,13 +187,18 @@ test("the motion sweep opens and closes again only what opens a menu, and only h
 });
 
 test("the motion sweep takes the Dismiss button beside a popup for a control only while the popup is open", { timeout: 300_000 }, async () => {
-  const { run, attempt } = await sweep(["GlimpsedCombobox"]);
+  const { run, attempt } = await sweep(["GlimpsedPopup", "OpenedCombobox"]);
   for (const motion of ["normal", "reduced"]) {
-    const exercise = attempt("GlimpsedCombobox", "exercise", motion);
-    assert.equal(exercise.error, undefined, run.output);
-    // It is found while the popup is open, named from the input that owns the popup, and passed over as visually hidden.
-    const dismiss = exercise.skipped.filter((entry) => entry.includes("[combobox:popup-dismiss]: visually hidden"));
-    assert.ok(dismiss.length >= 1 && dismiss.every((entry) => entry.includes("[combobox:input]⇢")), JSON.stringify(exercise.skipped));
-    assert.deepEqual(exercise.incomplete, [], run.output);
+    // First seen as its popup leaves, it is no control, and nor is what the popup holds; the Undo beside them, which stays, is.
+    const glimpsed = attempt("GlimpsedPopup", "exercise", motion);
+    assert.equal(glimpsed.error, undefined, run.output);
+    assert.deepEqual(glimpsed.incomplete, [], run.output);
+    assert.ok(glimpsed.controls.some((name) => name.endsWith("[feel:undo]")), JSON.stringify(glimpsed.controls));
+    assert.ok(![...glimpsed.controls, ...glimpsed.skipped].some((name) => /\[feel:(popup-dismiss|choice)\]/.test(name)), JSON.stringify(glimpsed));
+    // While the popup is open it is found, named from the input that owns the popup, and passed over as visually hidden.
+    const opened = attempt("OpenedCombobox", "exercise", motion);
+    assert.equal(opened.error, undefined, run.output);
+    assert.deepEqual(opened.incomplete, [], run.output);
+    assert.ok(opened.skipped.some((entry) => entry.includes("[combobox:input]⇢") && entry.includes("[combobox:popup-dismiss]: visually hidden")), JSON.stringify(opened.skipped));
   }
 });

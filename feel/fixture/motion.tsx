@@ -320,10 +320,11 @@ function hiddenByModal(target: string): Element | undefined {
 }
 
 /**
- * Whether a control stands beside a positioned popup playing its exit, in the box that holds both, as the hidden Dismiss
- * button Base UI puts after a Combobox's popup does: it goes when the popup goes, though only the popup is marked as leaving.
+ * Whether a control is the hidden Dismiss button Base UI puts beside a Combobox's popup, and that popup is playing its exit:
+ * the button goes when the popup goes, though only the popup is marked as leaving. Any other control beside a leaving popup
+ * still works.
  */
-const leavesWithPopup = (control: Element) => !!control.parentElement?.querySelector(":scope > [data-side][data-ending-style]");
+const leavesWithPopup = (control: Element) => control.matches('[data-ouro-part="popup-dismiss"]') && !!control.parentElement?.querySelector(":scope > [data-side][data-ending-style]");
 
 /**
  * Whether a person can operate a control now: in the page, with a box, enabled, visible, drawn, and neither in a popup on

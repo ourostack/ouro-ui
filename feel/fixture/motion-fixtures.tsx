@@ -2733,25 +2733,36 @@ function ShiftedOpener({ replay, onPress = false }: { replay?: "other" | "late";
 }
 
 /**
- * A button that opens a Combobox's popup and shuts it a frame later, so the sweep first sees the popup, and the hidden
- * Dismiss button Base UI puts beside it, while the popup is leaving. The exit is slow, in reduced motion too.
+ * A button that shows a popup already on its way out, as the sweep finds one a press shut before it looked: beside it, the
+ * hidden Dismiss button Base UI puts there, which goes with the popup, and an Undo button, which stays and works.
  */
-function GlimpsedCombobox() {
+function GlimpsedPopup() {
+  const [popup, setPopup] = useState<"none" | "leaving" | "gone">("none");
+  const [undone, setUndone] = useState(0);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
   const glimpse = () => {
-    const input = document.querySelector<HTMLElement>('[data-ouro-part="input"]');
-    const key = (name: string) => input?.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }));
-    // After the click, so React has drawn the open popup before the next frame shuts it.
-    setTimeout(() => {
-      input?.focus();
-      key("ArrowDown");
-      requestAnimationFrame(() => key("Escape"));
-    });
+    setPopup("leaving");
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setPopup("gone"), 600);
   };
   return (
-    <div style={{ padding: 16, width: 320 }}>
-      <style>{`@keyframes feel-glimpse-leave { to { opacity: 0; } } [data-ouro="combobox-popup"][data-ending-style] { animation: feel-glimpse-leave 600ms linear !important; }`}</style>
-      <button type="button" onClick={glimpse}>Glimpse the tags</button>
-      <Combobox label="Tags" multiple items={["Vegan", "Quick lunch"]} defaultValue={["Vegan"]} />
+    <div style={{ padding: 16 }}>
+      <button type="button" onClick={glimpse}>Glimpse</button>
+      {popup === "none" ? null : createPortal(
+        <div data-ouro="feel-glimpsed">
+          <div style={{ position: "fixed", insetInlineStart: 300, top: 200 }}>
+            <button type="button" data-ouro-control="feel" data-ouro-part="undo" onClick={() => setUndone(undone + 1)}>Undo {undone}</button>
+            {popup === "leaving" ? (
+              <>
+                <div data-side="bottom" data-ending-style=""><button type="button" data-ouro-control="feel" data-ouro-part="choice">Vegan</button></div>
+                <span role="button" data-ouro-control="feel" data-ouro-part="popup-dismiss" style={{ position: "fixed", top: 0, insetInlineStart: 0, width: 1, height: 1, margin: -1, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap" }}>Dismiss</span>
+              </>
+            ) : null}
+          </div>
+        </div>,
+        document.body,
+      )}
     </div>
   );
 }
@@ -2946,5 +2957,6 @@ export const fixtures: Record<string, ComponentType> = {
   }),
   "feel-reach-fixture/ScrolledOutWhileSettling": ScrolledOutWhileSettling,
   "feel-reach-fixture/YankedClippedRow": YankedClippedRow,
-  "feel-reach-fixture/GlimpsedCombobox": GlimpsedCombobox,
+  "feel-reach-fixture/GlimpsedPopup": GlimpsedPopup,
+  "feel-reach-fixture/OpenedCombobox": () => <div style={{ padding: 16, width: 320 }}><Combobox label="Tags" multiple items={["Vegan", "Quick lunch"]} defaultValue={["Vegan"]} /></div>,
 };
