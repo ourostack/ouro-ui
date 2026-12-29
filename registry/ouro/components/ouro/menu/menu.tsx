@@ -549,7 +549,7 @@ function MenuSurface({
   // popup or a bar menu's are hidden. Past a submenu's last item the cursor met one, said only "button", and was sent on
   // through every guard to the page, which closed the parent menu too (issue #666). Before a bar menu's first item it met
   // one that sent the focus to the menu's trigger, and VoiceOver's cursor was left outside the page (issue #7618). Without
-  // them it stays among the menus' items, and Escape closes the menu.
+  // them, on a Mac, it stays among the menus' items, and Escape closes the menu.
   const inMenu = useContext(MenuContext) !== null;
   const inBar = useContext(MenuBarContext);
   const inside = inMenu || inBar;

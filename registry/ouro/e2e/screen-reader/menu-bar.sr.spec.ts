@@ -81,15 +81,18 @@ test("VoiceOver's cursor moving back past the top of an open MenuBar menu stays 
     await expect(menu.getByRole("menuitem", { name: /^New recipe/ })).toBeFocused();
   }, "as File opens on New recipe");
   await menu.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)));
-  // Back past the first item is the menu itself, then round to its last item. Not through said(): its capture and the move
-  // wait in one queue, so the move would never start.
+  // Back past the first item is the menu itself, then the first item again, then round to the last. Not through said():
+  // its capture and the move wait in one queue, so the move would never start.
   const save = menu.getByRole("menuitem", { name: /^Save/ });
-  for (let step = 1; step <= 4 && !(await save.evaluate((item) => item === document.activeElement)); step++) {
+  let arrived = false;
+  for (let step = 1; step <= 5 && !arrived; step++) {
     await sr.previous({ capture: true });
     console.log(`[sr] as the cursor moves back, step ${step}: "${await sr.lastSpokenPhrase()}"`);
     await expect(menu, `the menu stays open at step ${step}`).toBeVisible();
+    // short poll: a move that ends on another item never focuses Save, and the next one follows it.
+    arrived = await expect(save).toBeFocused({ timeout: 2_000 }).then(() => true, () => false);
     await expect(file, `the cursor doesn't leave for File at step ${step}`).not.toBeFocused();
   }
   await expect(save).toBeFocused();
-  expect(await sr.itemText(), "the item VoiceOver's cursor is on").toMatch(/Save/);
+  await expect.poll(() => sr.itemText(), { message: "the item VoiceOver's cursor is on" }).toMatch(/Save/);
 });
