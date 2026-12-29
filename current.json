@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-29T13:04:55.534Z",
+  "generatedAt": "2026-12-29T13:24:20.836Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -19,8 +19,8 @@
     },
     "windows": {
       "name": "Ouro UI for Windows",
-      "tag": "v0.20.4",
-      "url": "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.20.4"
+      "tag": "v0.20.5",
+      "url": "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.20.5"
     },
     "android": {
       "name": "Ouro UI for Android",
@@ -302,24 +302,27 @@
     },
     {
       "repo": "ourostack/ouro-current-fixture-windows",
-      "state": "current",
+      "state": "pr",
       "pins": [
         {
           "file": "src/FixtureApp/FixtureApp.csproj",
           "follows": "windows",
           "current": "0.20.4",
-          "latest": "v0.20.4",
-          "behind": false
+          "latest": "v0.20.5",
+          "behind": true
         },
         {
           "file": "src/FixtureApp/FixtureApp.csproj",
           "follows": "windows",
           "current": "0.20.4",
-          "latest": "v0.20.4",
-          "behind": false
+          "latest": "v0.20.5",
+          "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 17,
+        "url": "https://github.com/ourostack/ouro-current-fixture-windows/pull/17"
+      }
     },
     {
       "repo": "ourostack/ouro-md",
@@ -439,7 +442,7 @@
           "file": "engine/apps/windows/OuroCompanion.WinUI/OuroCompanion.WinUI.csproj",
           "follows": "windows",
           "current": "0.14.1",
-          "latest": "v0.20.4",
+          "latest": "v0.20.5",
           "behind": true
         },
         {
@@ -521,7 +524,7 @@
     },
     {
       "repo": "ourostack/shepherd",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -539,7 +542,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1459,
+        "url": "https://github.com/ourostack/shepherd/pull/1459"
+      }
     },
     {
       "repo": "ourostack/theonlywaytocook",
@@ -581,7 +587,7 @@
     },
     {
       "repo": "spoonjoy/spoonjoy-v2",
-      "state": "pr",
+      "state": "scheduled",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -593,15 +599,12 @@
         {
           "file": "vendor/ouro-ui-core/pin.json",
           "follows": "core",
-          "current": "v1.17.24",
+          "current": "v1.17.25",
           "latest": "v1.17.25",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1747,
-        "url": "https://github.com/spoonjoy/spoonjoy-v2/pull/1747"
-      }
+      "pr": null
     }
   ]
 }
