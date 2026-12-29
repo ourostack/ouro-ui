@@ -1,8 +1,8 @@
 {
   "spoonjoy/spoonjoy-v2": {
     "components/ouro/": {
-      "commit": "399ae45f79e8025135ee47147f1cc679012618f3",
-      "at": "2026-12-29T09:30:42.051Z",
+      "commit": "b59a937189308a6eae1c08d17661edaad2c589bd",
+      "at": "2026-12-29T10:26:56.021Z",
       "total": 772,
       "paths": [
         "app/components/ouro/inspector/inspector.stories.tsx",
@@ -108,8 +108,8 @@
       ]
     },
     "\"ouro-ui-core\"": {
-      "commit": "399ae45f79e8025135ee47147f1cc679012618f3",
-      "at": "2026-12-29T09:31:02.407Z",
+      "commit": "b59a937189308a6eae1c08d17661edaad2c589bd",
+      "at": "2026-12-29T10:27:19.120Z",
       "total": 17,
       "paths": [
         "README.md",
@@ -129,6 +129,112 @@
         "test/components/recipe/CoverPlaceholder.test.tsx",
         "test/lib/mcp/declared-actions.server.test.ts",
         "test/styles/sj-tokens.snapshot.json"
+      ]
+    },
+    "defineCommand": {
+      "commit": "b59a937189308a6eae1c08d17661edaad2c589bd",
+      "at": "2026-12-29T10:27:25.608Z",
+      "total": 5,
+      "paths": [
+        "app/lib/ouro/ax/ax-command.ts",
+        "scripts/ouro/ax/xray.kit.mts",
+        "scripts/ouro/ax/xray.ts",
+        "tools/ouro-actions/ouro-actions.mts",
+        "app/lib/ouro/ax/ax-moved.d.ts"
+      ]
+    },
+    "bindAx": {
+      "commit": "b59a937189308a6eae1c08d17661edaad2c589bd",
+      "at": "2026-12-29T10:28:08.251Z",
+      "total": 4,
+      "paths": [
+        "app/lib/ouro/ax/component.ts",
+        "scripts/ouro/ax/xray.ts",
+        "actions/generated/web.ts",
+        "tools/ouro-actions/ouro-actions.mts"
+      ]
+    },
+    "ax-mcp": {
+      "commit": "b59a937189308a6eae1c08d17661edaad2c589bd",
+      "at": "2026-12-29T10:28:22.436Z",
+      "total": 1,
+      "paths": [
+        "app/lib/ouro/ax/ax-claims.ts"
+      ]
+    }
+  },
+  "spoonjoy/spoonjoy-apple": {
+    "\"import OuroAX\"": {
+      "commit": "78485e81e5cca09992f6201129a63aa2e4eb6250",
+      "at": "2026-12-29T10:30:36.403Z",
+      "total": 1,
+      "paths": [
+        "Tests/SpoonjoyCoreTests/XrayExpectationTests.swift"
+      ]
+    }
+  },
+  "ourostack/ouro-md": {
+    "OuroButton": {
+      "commit": "e3f1940d43af305fdb9e20aaac6f76c04110ee60",
+      "at": "2026-12-29T10:30:43.037Z",
+      "total": 1,
+      "paths": [
+        "Sources/OuroMD/Sidebar.swift"
+      ]
+    },
+    "OuroToast": {
+      "commit": "e3f1940d43af305fdb9e20aaac6f76c04110ee60",
+      "at": "2026-12-29T10:30:49.126Z",
+      "total": 0,
+      "paths": []
+    },
+    "OuroBanner": {
+      "commit": "e3f1940d43af305fdb9e20aaac6f76c04110ee60",
+      "at": "2026-12-29T10:30:55.684Z",
+      "total": 1,
+      "paths": [
+        "Sources/OuroMD/Sidebar.swift"
+      ]
+    },
+    "OuroSheet": {
+      "commit": "e3f1940d43af305fdb9e20aaac6f76c04110ee60",
+      "at": "2026-12-29T10:31:02.118Z",
+      "total": 0,
+      "paths": []
+    },
+    "OuroEmptyState": {
+      "commit": "e3f1940d43af305fdb9e20aaac6f76c04110ee60",
+      "at": "2026-12-29T10:31:08.743Z",
+      "total": 1,
+      "paths": [
+        "Sources/OuroMD/Sidebar.swift"
+      ]
+    },
+    "OuroHX": {
+      "commit": "e3f1940d43af305fdb9e20aaac6f76c04110ee60",
+      "at": "2026-12-29T10:31:15.179Z",
+      "total": 7,
+      "paths": [
+        "Package.swift",
+        "Sources/OuroMD/Themes.swift",
+        "Sources/OuroMD/Sidebar.swift",
+        "Sources/OuroMD/EditorWebView.swift",
+        "Sources/OuroMD/ChangeHighlightTest.swift",
+        "Tests/OuroMDTests/EditorWebViewTests.swift",
+        "Tests/OuroMDTests/NativeAccessibilityPreferenceTests.swift"
+      ]
+    },
+    "\"import OuroAX\"": {
+      "commit": "e3f1940d43af305fdb9e20aaac6f76c04110ee60",
+      "at": "2026-12-29T10:31:21.725Z",
+      "total": 6,
+      "paths": [
+        "Sources/OuroMD/DocumentActionHandlers.swift",
+        "Sources/OuroMD/DocumentActions.swift",
+        "Sources/OuroMD/DocumentActionCommands.swift",
+        "Sources/OuroMD/MCPServer.swift",
+        "Sources/OuroMD/DocumentIntents.swift",
+        "Tests/OuroMDTests/DocumentIntentsTests.swift"
       ]
     }
   }
