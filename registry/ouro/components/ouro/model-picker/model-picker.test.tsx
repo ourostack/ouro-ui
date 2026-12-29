@@ -225,7 +225,7 @@ describe("ModelPicker", () => {
       expect(expanded(trigger())).toBe("false");
     });
 
-    it("stays closed when that Space is held long enough to repeat on it", async () => {
+    it("does not count a repeated Space as a press that began on it", async () => {
       const { trigger } = await render(<ModelPicker label="Model" models={models} defaultValue="haiku-5" />);
       trigger().focus();
       await key("keydown", trigger(), { repeat: true });
@@ -260,10 +260,11 @@ describe("ModelPicker", () => {
       expect(expanded(trigger())).toBe("true");
     });
 
-    it("stays closed when another key is tapped before a Space that chose a model is released", async () => {
+    it("does not count another key as a Space press that began on it", async () => {
       const { trigger } = await render(<ModelPicker label="Model" models={models} defaultValue="haiku-5" />);
       trigger().focus();
       await key("keydown", trigger(), { key: "Shift", code: "ShiftLeft" });
+      await key("keyup", trigger(), { key: "Shift", code: "ShiftLeft" });
       await key("keyup", trigger());
       expect(expanded(trigger())).toBe("false");
     });

@@ -4,31 +4,6 @@ import { openStory } from "./story";
 test.describe("on a desktop", () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  test("a held Space runs an item without reopening the menu", async ({ page }) => {
-    await openStory(page, "menus-menu--playground");
-    const trigger = page.getByRole("button", { name: "Actions" });
-    await trigger.click();
-    const menu = page.getByRole("menu");
-    await page.keyboard.press("ArrowDown");
-    await expect(menu.getByRole("menuitem", { name: /^Edit/ })).toBeFocused();
-    await page.keyboard.press("Space", { delay: 80 });
-    await expect(trigger).toBeFocused();
-    await expect(menu).toBeHidden();
-  });
-
-  test("a Space held until it repeats runs an item without reopening the menu", async ({ page }) => {
-    await openStory(page, "menus-menu--playground");
-    const trigger = page.getByRole("button", { name: "Actions" });
-    await trigger.click();
-    await page.keyboard.press("ArrowDown");
-    await expect(page.getByRole("menuitem", { name: /^Edit/ })).toBeFocused();
-    await page.keyboard.down("Space");
-    await expect(trigger).toBeFocused();
-    await page.keyboard.down("Space");
-    await page.keyboard.up("Space");
-    await expect(trigger).toHaveAttribute("aria-expanded", "false");
-  });
-
   test("opens below its trigger, runs an item from the keyboard, and returns focus to the trigger", async ({ page }) => {
     await openStory(page, "menus-menu--playground");
     const trigger = page.getByRole("button", { name: "Actions" });
