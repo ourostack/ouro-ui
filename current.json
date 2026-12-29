@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-29T17:06:47.137Z",
+  "generatedAt": "2026-12-29T17:32:46.535Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -24,8 +24,8 @@
     },
     "android": {
       "name": "Ouro UI for Android",
-      "tag": "v0.19.0",
-      "url": "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.19.0"
+      "tag": "v0.20.0",
+      "url": "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.20.0"
     }
   },
   "installations": 3,
@@ -47,7 +47,7 @@
     },
     {
       "repo": "ourostack/anyhoo",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -71,7 +71,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1665,
+        "url": "https://github.com/ourostack/anyhoo/pull/1665"
+      }
     },
     {
       "repo": "ourostack/apple-distribution-kit",
@@ -281,14 +284,14 @@
           "file": "app/build.gradle.kts",
           "follows": "android",
           "current": "0.18.0",
-          "latest": "v0.19.0",
+          "latest": "v0.20.0",
           "behind": true
         },
         {
           "file": "gradle/libs.versions.toml",
           "follows": "android",
           "current": "0.18.0",
-          "latest": "v0.19.0",
+          "latest": "v0.20.0",
           "behind": true
         }
       ],
@@ -368,24 +371,21 @@
     },
     {
       "repo": "ourostack/ouro-ui-apple",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "core-provenance.json",
           "follows": "core",
-          "current": "v1.17.26",
+          "current": "v1.17.27",
           "latest": "v1.17.27",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 810,
-        "url": "https://github.com/ourostack/ouro-ui-apple/pull/810"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-ui-windows",
-      "state": "pr",
+      "state": "skipped",
       "pins": [
         {
           "file": "core-provenance.json",
@@ -395,10 +395,7 @@
           "behind": true
         }
       ],
-      "pr": {
-        "number": 175,
-        "url": "https://github.com/ourostack/ouro-ui-windows/pull/175"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-work-substrate",
@@ -571,21 +568,21 @@
         {
           "file": "Package.swift",
           "follows": "apple",
-          "current": "1.24.0",
+          "current": "1.25.0",
           "latest": "v1.26.0",
           "behind": true
         },
         {
           "file": "Spoonjoy.xcodeproj/project.pbxproj",
           "follows": "apple",
-          "current": "1.24.0",
+          "current": "1.25.0",
           "latest": "v1.26.0",
           "behind": true
         }
       ],
       "pr": {
-        "number": 819,
-        "url": "https://github.com/spoonjoy/spoonjoy-apple/pull/819"
+        "number": 890,
+        "url": "https://github.com/spoonjoy/spoonjoy-apple/pull/890"
       }
     },
     {
