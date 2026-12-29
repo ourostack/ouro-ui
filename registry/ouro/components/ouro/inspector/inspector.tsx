@@ -776,7 +776,7 @@ function InspectorLayer({
       if (records.some((record) => !own.contains(record.target))) schedule();
     });
     mutations.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
-    addEventListener("scroll", changed, { capture: true, passive: true });
+    addEventListener("scroll", changed, { capture: true });
     addEventListener("resize", changed);
     document.addEventListener("visibilitychange", changed);
     // Hover and focus change what shows without changing the page: an action that appears on hover or focus.

@@ -1563,6 +1563,8 @@ describe("Inspector", () => {
       await expect.poll(measures).toBe(2);
       frames.release();
       await drawn(3);
+      for (let index = 0; index < 3; index++) await frame();
+      expect(measures()).toBe(2);
     } finally {
       frames.restore();
     }
@@ -1620,6 +1622,10 @@ describe("Inspector", () => {
     expect(components[0]!.getBoundingClientRect().top).toBeLessThan(0);
     await page.viewport(800, 600);
     await expect.poll(() => outlines().every((outline, index) => onTarget(outline, components[index]!))).toBe(true);
+    // A resize that changes no component's size still makes X-ray measure: a pinned component can move.
+    await settled();
+    dispatchEvent(new Event("resize"));
+    expect(layer()!.hasAttribute("data-ouro-settling")).toBe(true);
   }, 15_000);
 
   it("follows a component that moves inside a scrolled box, and one that changes size", async () => {
