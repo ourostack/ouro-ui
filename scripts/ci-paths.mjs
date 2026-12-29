@@ -26,7 +26,7 @@ export const scoped = [
   { pattern: /^scripts\/[^/]+\.test\.mjs$/, tiers: [], components: false, reason: "a Node script test (pnpm test:scripts)" },
   { pattern: /^scripts\/comment-utilities\.mjs$/, tiers: [], components: false, reason: "the comment-utilities check, which only its own Node script test runs" },
   {
-    pattern: /^scripts\/(api-reserve|ceiling-ratchet|ceiling-fold|ci-budget|ci-fail-fast|ci-proof|ci-yield|docs-pin-release-check|fresh-main|main-green|required-checks|required-producers|cache-prune|lockfile-age|patch-guard|quarantine|repeat-red-quarantine|rerun-guard|live-sites|live-site-requests|size-budget|agents-md-budget|release-api|release-candidate|release-commit|release-note|release-proof|push-new-ref|release-handoff|release-wait|run-script-tests|script-tests|main-red-signatures|cascade-retrigger|queue-unmergeable|ceiling-fix-exempt|fail-fast-fresh-main|fetch-newest-release|fetch-internal-names)\.(mjs|sh)$|^scripts\/(required-ci|dispatch-required|scheduled-failure|sr-infra-issue|pages-clear)\.sh$|^scripts\/release-gh\/gh$/,
+    pattern: /^scripts\/(api-reserve|ceiling-ratchet|ceiling-fold|ci-budget|ci-fail-fast|ci-proof|ci-yield|docs-pin-release-check|fresh-main|main-green|required-checks|required-producers|cache-prune|lockfile-age|patch-guard|quarantine|repeat-red-quarantine|rerun-guard|live-sites|live-site-requests|size-budget|agents-md-budget|release-api|release-candidate|release-commit|release-note|release-proof|push-new-ref|release-handoff|release-wait|run-script-tests|script-tests|main-red-signatures|cascade-retrigger|queue-unmergeable|ceiling-fix-exempt|fail-fast-fresh-main|fetch-newest-release|fetch-internal-names|install-outputs)\.(mjs|sh)$|^scripts\/(required-ci|dispatch-required|scheduled-failure|sr-infra-issue|pages-clear)\.sh$|^scripts\/release-gh\/gh$/,
     tiers: [],
     components: false,
     reason: "a CI or release helper that only the workflows and the Node script tests run",
@@ -127,7 +127,7 @@ export const runsAll = {
     "parity-rows.d.mts", "parity-rows.mjs", "part-names-baseline.json", "part-names.mts", "pattern-size.json", "pattern-size.mjs", "physical-allowed.json", "pin-only.mjs", "platform-parity.mjs", "platform-versions.mjs",
     "pin-author.sh", "open-pin-pr.sh", "pin-has-other-work.sh", "pin-needs-rebuild.sh", "pre-push.mjs", "public-registry.mjs", "push-pin-branch.sh", "quarantine-reporter.mts", "quarantined-files.d.mts", "quarantined-files.mjs", "published-release.mjs", "radius-codemod.mjs", "read-stdin.mjs", "readme-steps.mjs", "real-clock-ratchet.mjs", "registry.mts",
     "sandbox.mjs", "scratch.mjs", "shard.d.mts", "shared-instrumenter.mts", "size-gate.d.mts", "size-gate.mjs", "source-rules.mjs", "sr-classify.mjs", "sr-impact.mjs",
-    "sr-lane-timings.mjs", "sr-yield.mjs", "stale-pages.mjs", "stall-reporter-default.mts", "stall-reporter.mts", "story-costs.mjs", "subset-coverage.mjs", "sweeps-compare.mjs", "sweeps-retake.mjs",
+    "sr-lane-timings.mjs", "sr-yield.mjs", "stale-pages.mjs", "stall-reporter-default.mts", "stall-reporter.mts", "story-costs.mjs", "subset-coverage.mjs", "subset-watchdog-budget.mjs", "sweeps-compare.mjs", "sweeps-retake.mjs",
     "test-impact.mjs", "ts71.mts", "timings-node-reporter.mjs", "timings-playwright-reporter.mjs", "tree.d.mts", "tree.mjs", "upkeep/", "vendored.d.mts", "vendored.mjs", "waivers.mjs",
     "write-atomic.d.mts", "write-atomic.mjs",
   ],

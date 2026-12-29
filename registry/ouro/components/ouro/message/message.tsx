@@ -20,6 +20,7 @@ import {
   type SVGProps,
 } from "react";
 import { Avatar, type AvatarPresence } from "@/registry/ouro/components/ouro/avatar/avatar";
+import { presenceWords } from "@/registry/ouro/components/ouro/avatar/avatar-styles";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Skeleton } from "@/registry/ouro/components/ouro/skeleton/skeleton";
 import type { MenuEntry, MenuShortcut } from "@/registry/ouro/components/ouro/menu/menu";
@@ -471,8 +472,8 @@ export interface MessageFailed {
 export interface MessagePresenceProps {
   /**
    * The author's presence, as Avatar's dot on the avatar's lower end corner: available,
-   * busy, away, do not disturb, offline or out of office, each in its own shape and tone. It
-   * shows wherever the avatar does, so not on a `continued` message or the user's own `chat`
+   * busy, away, do not disturb, offline or out of office (alone, or with available, busy or do
+   * not disturb), each in its own shape and tone. It shows wherever the avatar does, so not on a `continued` message or the user's own `chat`
    * messages. With an `Avatar` element as `avatar`, pass `presence` to that Avatar instead.
    * @claim "as Avatar's dot on the avatar's" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message presence > shows the author's presence on the avatar in every variant, and says it)
    * @claim "It shows wherever the avatar does" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message presence > shows no dot where there is no avatar)
@@ -1290,7 +1291,7 @@ export function Message(props: MessageProps): JSX.Element {
  */
 function avatarSlot(avatar: string | ReactElement | undefined, name: string | null, presence: string | undefined, presenceLabel: string | undefined, className?: string): JSX.Element {
   if (isValidElement(avatar)) return avatar;
-  const dot = presence === undefined ? {} : { presence: presence as AvatarPresence, presenceLabel: presenceLabel || presence.replaceAll("-", " ") };
+  const dot = presence === undefined ? {} : { presence: presence as AvatarPresence, presenceLabel: presenceLabel || presenceWords(presence) };
   return <Avatar name={name} src={avatar} alt="" size="sm" className={className} {...dot} />;
 }
 
@@ -1428,7 +1429,7 @@ function quoteBox(quote: MessageQuote, primaryBubble: boolean): JSX.Element {
 
 /** The words a presence's fix suggests: the app's own label, else the presence's name ("Do not disturb"). */
 function wordsFor(presence: string, label: string | undefined): string {
-  return label || `${presence[0]!.toUpperCase()}${presence.slice(1).replaceAll("-", " ")}`;
+  return label || `${presence[0]!.toUpperCase()}${presenceWords(presence.slice(1))}`;
 }
 
 /**
