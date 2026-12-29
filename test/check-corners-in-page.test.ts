@@ -1260,18 +1260,28 @@ it("compares a wrapped surface only at the corners its lines paint", () => {
     code { padding:1px 4px; background:#ddd; border-radius:12px; corner-shape:squircle; -webkit-box-decoration-break:clone; box-decoration-break:clone; }
   </style><p><code id="separate">@/*</code> <code id="wrapped">npx shadcn add<br>button</code></p>`);
   const separate = root.querySelector("#separate")!.getBoundingClientRect();
-  const wrapped = root.querySelector("#wrapped")!;
+  const wrapped = root.querySelector<HTMLElement>("#wrapped")!;
   const bounds = wrapped.getBoundingClientRect();
   expect(wrapped.getClientRects()).toHaveLength(2);
   expect([separate.left, separate.top]).toEqual([bounds.left, bounds.top]);
   expect(findCornerIssues()).toEqual([]);
-  wrapped.insertAdjacentHTML("beforeend", `<b style="position:fixed;left:${bounds.right - 14}px;top:${bounds.top + 2}px;width:12px;height:12px;background:#579;border-radius:2px;corner-shape:squircle"></b>`);
+  wrapped.insertAdjacentHTML("beforeend", '<b style="position:fixed;width:12px;height:12px;background:#579;border-radius:2px;corner-shape:squircle"></b>');
+  const chip = wrapped.querySelector("b")!;
+  const intoFirstLine = () => {
+    const line = wrapped.getClientRects()[0]!;
+    chip.style.left = `${line.right - 14}px`;
+    chip.style.top = `${line.top + 2}px`;
+  };
+  intoFirstLine();
   expect(findCornerIssues().map((issue) => issue.detail)).toEqual([expect.stringMatching(/^top right: 2px/)]);
+  wrapped.style.setProperty("-webkit-box-decoration-break", "slice");
+  intoFirstLine();
+  expect(findCornerIssues()).toEqual([]);
 });
 
 it("measures a wrapped surface's corner from the line that paints it", () => {
   render(`<style>
-    #card { width:200px; padding:4px; background:#ddd; border-radius:24px; corner-shape:squircle; font:14px/24px monospace; text-align:center; }
+    #card { width:200px; padding:4px; background:#ddd; border-radius:24px; corner-shape:squircle; font:14px/20px monospace; text-align:center; }
     #mark { padding:1px 6px; background:#579; border-radius:8px; corner-shape:squircle; -webkit-box-decoration-break:clone; box-decoration-break:clone; }
     #mark i { display:inline-block; height:8px; }
   </style><div id="card">Notes<br><span id="mark"><i style="width:188px"></i><br><i style="width:182px"></i></span></div>`);

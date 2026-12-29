@@ -357,14 +357,19 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
   };
   const surfaceByElement = new Map(surfaces.map((surface) => [surface.el, surface]));
   const fragments = new Map(surfaces.map(({ el }) => [el, [...el!.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0)]));
-  // A wrapped inline's bounding rectangle spans empty space beside its lines, so measure a corner from the line that paints it.
+  // A wrapped element's bounding rectangle spans empty space beside its lines, so its top corners are its first line's (or
+  // column's) and its bottom corners its last one's. Null where box-decoration-break: slice leaves a line's end square.
   const cornerEdges = (surface: Surface, index: number) => {
-    const painted = fragments.get(surface.el) ?? [];
-    const lines = painted.length > 1 ? painted : [surface.rect];
+    const lines = fragments.get(surface.el) ?? [];
+    const left = index === 0 || index === 3;
     const top = index < 2;
-    const y = top ? Math.min(...lines.map((line) => line.top)) : Math.max(...lines.map((line) => line.bottom));
-    const row = lines.filter((line) => Math.abs((top ? line.top : line.bottom) - y) < 1);
-    return { x: index === 0 || index === 3 ? Math.min(...row.map((line) => line.left)) : Math.max(...row.map((line) => line.right)), y };
+    if (lines.length > 1) {
+      const s = getComputedStyle(surface.el!);
+      const atBreak = (left === top) === (s.direction === "rtl");
+      if (atBreak && s.display === "inline" && s.getPropertyValue("-webkit-box-decoration-break") === "slice") return null;
+    }
+    const line = lines.length > 1 ? lines[top ? 0 : lines.length - 1]! : surface.rect;
+    return { x: left ? line.left : line.right, y: top ? line.top : line.bottom };
   };
   const clips = new Map<Element, Surface>();
   const effectiveCorner = (inner: Surface, index: number): Corner => {
@@ -400,6 +405,8 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
       .sort((a, b) => a.rect.width * a.rect.height - b.rect.width * b.rect.height);
     const failures = new Map<Surface, string[]>();
     for (const index of inner.corners.keys()) {
+      const ie = cornerEdges(inner, index);
+      if (!ie) continue;
       const corner = effectiveCorner(inner, index);
       for (const outer of outers) {
         const o = outer.rect;
@@ -407,7 +414,8 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
         if (oc.inverse || Math.min(oc.x, oc.y) < 6 || oc.x >= o.width / 2 - 0.5 || oc.y >= o.height / 2 - 0.5) continue;
         const left = index === 0 || index === 3;
         const top = index < 2;
-        const [ie, oe] = [cornerEdges(inner, index), cornerEdges(outer, index)];
+        const oe = cornerEdges(outer, index);
+        if (!oe) continue;
         const dx = left ? ie.x - oe.x : oe.x - ie.x;
         const dy = top ? ie.y - oe.y : oe.y - ie.y;
         if (dx < -1 || dy < -1 || dx >= oc.x / 2 || dy >= oc.y / 2) continue;
