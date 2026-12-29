@@ -1418,7 +1418,7 @@ const calls = {
     if (!element) return { target, absent: absent(target) };
     // Before any focus: a popup that keeps its own state may reopen with another control under this one's name (#6820).
     // A call crosses to the page as JSON, so a look left out arrives as null.
-    if (typeof look === "string" && triggerLook(element) !== look) return { target, absent: "what holds its name says something other than when it was visited", otherLook: true };
+    if (typeof look === "string" && triggerLook(element) !== look) return { target, absent: "what holds its name says something other than when it was found", otherLook: true };
     bringIntoView(element);
     if (focus) element.focus();
     let before = element.getBoundingClientRect();

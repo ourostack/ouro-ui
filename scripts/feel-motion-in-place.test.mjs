@@ -39,7 +39,7 @@ test("the motion sweep does not key the control a sibling's press put in place o
     // The popup reopened on this same button saying Unpin, so the record must not say that another control was there.
     const steps = (row.replayFailures ?? []).filter(({ target }) => target.includes("[fixture-in-place:extra]")).flatMap((failure) => failure.steps);
     assert.ok(steps.length > 0, JSON.stringify(row.replayFailures));
-    for (const step of steps) assert.equal(step.reason, "what holds its name says something other than when it was visited", JSON.stringify(steps));
+    for (const step of steps) assert.equal(step.reason, "what holds its name says something other than when it was found", JSON.stringify(steps));
   }
 });
 
