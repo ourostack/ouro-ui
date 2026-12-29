@@ -946,6 +946,8 @@ describe("Composer rich mode", () => {
       await act(async () => moves.at(-1)!.playing);
       expect(moves.at(-1)!.to).toBe(frame.offsetHeight);
     }
+    expect(moves[1]!.from).toBe(moves[0]!.to);
+    expect(moves[1]!.to).toBe(moves[0]!.from);
   });
 
   it("lets an expanded box take the full width, and sends it with Ctrl+Enter while Enter starts a line", async () => {
