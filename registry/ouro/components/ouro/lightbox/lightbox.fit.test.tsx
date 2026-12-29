@@ -46,6 +46,18 @@ function dropFocusOnDisable(): () => void {
 }
 
 const popup = () => document.querySelector<HTMLElement>('[data-ouro="dialog"]');
+const headerButton = (part: string) => popup()!.querySelector<HTMLButtonElement>(`[data-ouro-lightbox-header] [data-ouro-part="${part}"]`)!;
+/** An open viewer whose images, index and loop the app sets. */
+async function controlledViewer() {
+  const three = [...images, { ...images[0]!, alt: "The dock again" }];
+  const host = document.createElement("div");
+  document.body.append(host);
+  mounted.push(host);
+  const root = createRoot(host);
+  roots.push(root);
+  return (total: number, index: number, loop: boolean) =>
+    act(async () => root.render(<Lightbox label="Photos" images={three.slice(0, total)} open index={index} loop={loop} onOpenChange={() => {}} fit />));
+}
 const thumbnail = (host: Element) => host.querySelector<HTMLButtonElement>('[data-ouro-part="thumbnail"]')!;
 async function settled() {
   await expect
@@ -383,16 +395,20 @@ describe("Lightbox fit", () => {
     const host = await render(true);
     await userEvent.click(thumbnail(host));
     await settled();
-    const button = (part: string) => popup()!.querySelector<HTMLButtonElement>(`[data-ouro-lightbox-header] [data-ouro-part="${part}"]`)!;
+    const button = headerButton;
+    // The header's buttons change as a move starts and press the carousel's own, which change once it has settled.
+    const arrived = (end: string) => expect.poll(() => popup()!.querySelector<HTMLButtonElement>(`[data-ouro-control="carousel"][data-ouro-part="${end}"]`)!.disabled).toBe(true);
     const restore = dropFocusOnDisable();
     try {
       await userEvent.click(button("next"));
       await expect.poll(() => button("next").disabled).toBe(true);
       expect(document.activeElement).toBe(button("previous"));
+      await arrived("next");
       button("previous").blur();
       await act(async () => button("previous").click());
       await expect.poll(() => button("previous").disabled).toBe(true);
       expect(document.activeElement).not.toBe(button("next"));
+      await arrived("previous");
       // A window sent to the background: the button hears a blur and stays the page's focused element.
       button("next").focus();
       await act(async () => void button("next").dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
@@ -405,28 +421,38 @@ describe("Lightbox fit", () => {
   });
 
   it.each([
-    ["the app's index reaches the end", 2, 0, 2, 1],
-    ["the app removes the images after it", 3, 1, 2, 1],
-  ] as const)("hands focus from Next to Previous when %s", async (_, count, at, left, then) => {
-    const three = [...images, { ...images[0]!, alt: "The dock again" }];
+    ["the app's index reaches the end", "next", "previous", [2, 0, false], [2, 1, false]],
+    ["the app removes the images after it", "next", "previous", [3, 1, false], [2, 1, false]],
+    ["the app stops looping on the last image", "next", "previous", [2, 1, true], [2, 1, false]],
+    ["the app stops looping on the first image", "previous", "next", [2, 0, true], [2, 0, false]],
+  ] as const)("hands focus to the header's other button when %s, and leaves it alone elsewhere", async (_, from, to, before, after) => {
+    const show = await controlledViewer();
     const restore = dropFocusOnDisable();
     try {
-      const host = document.createElement("div");
-      document.body.append(host);
-      mounted.push(host);
-      const root = createRoot(host);
-      roots.push(root);
-      const show = (total: number, index: number) => act(async () => root.render(<Lightbox label="Photos" images={three.slice(0, total)} open index={index} onOpenChange={() => {}} fit />));
-      await show(count, at);
+      await show(...before);
       await settled();
-      const button = (part: string) => popup()!.querySelector<HTMLButtonElement>(`[data-ouro-lightbox-header] [data-ouro-part="${part}"]`)!;
-      button("next").focus();
-      await show(left, then);
-      expect(button("next").disabled).toBe(true);
-      expect(document.activeElement).toBe(button("previous"));
+      headerButton(from).focus();
+      await show(...after);
+      expect(headerButton(from).disabled).toBe(true);
+      expect(document.activeElement).toBe(headerButton(to));
+      await show(...before);
+      const close = popup()!.querySelector<HTMLElement>('[data-ouro-part="close"]')!;
+      close.focus();
+      await show(...after);
+      expect(headerButton(from).disabled).toBe(true);
+      expect(document.activeElement).toBe(close);
     } finally {
       restore();
     }
+  });
+
+  it("keeps focus in the viewer when the app leaves one image and the focused button goes", async () => {
+    const show = await controlledViewer();
+    await show(2, 0, false);
+    await settled();
+    headerButton("next").focus();
+    await show(1, 0, false);
+    await expect.poll(() => popup()!.contains(document.activeElement)).toBe(true);
   });
 
   it("rounds the picture with the large squircle, not the thumbnail's small one", async () => {

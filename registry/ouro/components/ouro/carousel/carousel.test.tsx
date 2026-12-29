@@ -325,6 +325,24 @@ describe("Carousel navigation", () => {
     expect(document.activeElement).toBe(screen.carousel);
   });
 
+  it.each(["Next slide", "Previous slide"])("keeps focus in a looping carousel when one slide is left and %s is hidden, and leaves it alone elsewhere", async (name) => {
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    try {
+      const screen = await render(<Carousel label="Recipe photos" loop>{photos(3)}</Carousel>);
+      for (const [from, to] of [[screen.button(name), screen.carousel], [outside, outside]] as const) {
+        await screen.rerender(<Carousel label="Recipe photos" loop>{photos(3)}</Carousel>);
+        from.focus();
+        await screen.rerender(<Carousel label="Recipe photos" loop>{photos(1)}</Carousel>);
+        // The browser drops focus from a hidden button only once it draws the page.
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        expect(document.activeElement).toBe(to);
+      }
+    } finally {
+      outside.remove();
+    }
+  });
+
   it("hands focus on where the browser drops it as the button is disabled, and not once the person has left", async () => {
     const restore = dropFocusOnDisable();
     try {

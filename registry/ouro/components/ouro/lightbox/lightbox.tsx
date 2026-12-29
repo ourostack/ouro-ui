@@ -780,12 +780,13 @@ function LightboxViewer({
       return followPictureCorner(header.current!, shown);
     }
   }, [fit, shown]);
-  // As on the carousel's own, focus never falls to the page: Previous or Next disabled under focus at an end hands it on.
+  // As on the carousel's own, focus never falls to the page: Previous or Next disabled under focus hands it on.
   useLayoutEffect(() => {
     const had = focused.current as HTMLButtonElement | null;
+    focused.current = null;
     if (document.activeElement !== had && document.activeElement !== document.body) return;
     if (had?.disabled && header.current!.contains(had)) header.current!.querySelector<HTMLElement>("button:enabled")!.focus();
-  }, [chosen, total]);
+  });
   // Starting the carousel again takes away the scroller that had focus: give it to the new one. After the
   // effect above, so a header button disabled by the same change hands focus along the header.
   useLayoutEffect(() => {

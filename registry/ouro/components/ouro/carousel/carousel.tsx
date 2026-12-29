@@ -399,7 +399,8 @@ export function Carousel(props: CarouselProps): JSX.Element {
   }, []);
 
   // Focus never falls to the page. A button disabled under focus hands it to the other
-  // button, or to the carousel when both are disabled; focus inside a slide that left
+  // button, or to the carousel when both are disabled or every slide fits, which hides them;
+  // focus inside a slide that left
   // the view (now inert) moves to the scroller.
   useLayoutEffect(() => {
     const had = focused.current;
@@ -408,7 +409,8 @@ export function Carousel(props: CarouselProps): JSX.Element {
     const previous = previousRef.current!;
     const next = nextRef.current!;
     const button = had === previous ? next : had === next ? previous : undefined;
-    if (button && (had as HTMLButtonElement).disabled) (button.disabled ? rootRef.current! : button).focus();
+    if (lastIndex === 0 && previous.parentElement!.contains(had)) rootRef.current!.focus();
+    else if (button && (had as HTMLButtonElement).disabled) (button.disabled ? rootRef.current! : button).focus();
     else if (had.closest("[inert]") && viewportRef.current!.contains(had)) viewportRef.current!.focus();
   });
 
