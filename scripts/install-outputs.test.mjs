@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { URL } from "node:url";
 import { build, checksums, gather, installAndList, listPath, proofPath, publish, unlisted } from "./install-outputs.mjs";
 import { scratchDir } from "./scratch.mjs";
 
