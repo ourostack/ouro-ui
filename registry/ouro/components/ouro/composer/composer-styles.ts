@@ -720,7 +720,7 @@ function selectedRuns(value: string, start: number, end: number): { from: number
   const lines: (LineRun & { selected: boolean })[][] = [];
   const first = value.lastIndexOf("\n", start - 1) + 1;
   let from = first;
-  let to = first;
+  let to: number;
   do {
     const line = lineAt(value, from);
     if (!line) return undefined;

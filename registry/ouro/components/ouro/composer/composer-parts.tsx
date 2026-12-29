@@ -1389,7 +1389,8 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
         if (!tags.has(hadInput)) rootRef.current!.dispatchEvent(new InputEvent("input", { bubbles: true }));
       }),
     ];
-    const steps = [...stepsRef.current.splice(0), held.current].filter((text, index, all) => text !== all[index - 1]);
+    const early = stepsRef.current;
+    const steps = [...early.splice(0), held.current].filter((text, index, all) => text !== all[index - 1]);
     const [first, ...later] = steps;
     // StrictMode takes the editor off and puts it back in this same task, and the steps to undo go with it.
     queueMicrotask(() => (steps.length = 0));
@@ -1434,7 +1435,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
       editor.setRootElement(null);
       unbindControl();
       if (root.isConnected) {
-        stepsRef.current.push(...steps);
+        early.push(...steps);
         drawBox(root, text);
         // A hidden box has no control left to ask.
         if (left) (root as unknown as Partial<HTMLTextAreaElement>).setSelectionRange?.(left.start, left.end);
