@@ -2512,28 +2512,6 @@ it("places ::after text from the page when no box around it holds it", async () 
   }
 }, paintTimeout);
 
-it("judges the surfaces in view before it scrolls, and says which are left", async () => {
-  const restore = forceSquircleFallback();
-  try {
-    const leaking = (id: string) => `<div id="${id}" class="rounded-ouro-xl" style="flex:none;width:120px;height:80px;background:white;clip-path:none"><div style="height:100%;background:rgb(200 0 0)"></div></div>`;
-    const root = render(`<div class="scroller" style="display:flex;flex-direction:column;gap:200px;width:160px;height:100px;overflow:auto;scroll-padding-bottom:60px">${["first", "second", "third"].map(leaking).join("")}</div>`);
-    const scroller = root.querySelector(".scroller")!;
-    // The second is in view, though inside the space the scroller would keep clear when it scrolls to one.
-    scroller.scrollTop = 265;
-    const told: { rest: string[]; at: number }[] = [];
-    const found = await findSquirclePaint({ beforeScroll: (rest) => told.push({ rest: rest.map(({ id }) => id), at: scroller.scrollTop }) });
-    expect(told).toEqual([{ rest: ["first", "third"], at: 265 }]);
-    expect(found.map(({ element }) => element.split(".")[0])).toEqual(["div#second", "div#first", "div#third"]);
-    root.querySelector("#first")!.remove();
-    root.querySelector("#third")!.remove();
-    told.length = 0;
-    expect(await findSquirclePaint({ beforeScroll: () => told.push({ rest: [], at: 0 }) })).toHaveLength(1);
-    expect(told).toEqual([]);
-  } finally {
-    restore();
-  }
-}, paintTimeout);
-
 const counts = [["round", "16px", "999px", "3", false], ["wide", "30px", "999px", "99+", false], ["narrow", "13px", "999px", "1", false], ["very narrow", "10px", "999px", "1", false], ["wrapped", "30px", "999px", '<span style="display:contents">99+</span>', false], ["square", "16px", "0", "3", true]] as const;
 const countOf = (place: string, width: string, radius: string, text: string) =>
   `<span style="position:absolute;${place};top:-4px;width:${width};height:16px;border-radius:${radius};background:#b44939;color:white;font:10px/16px sans-serif;text-align:center">${text}</span>`;

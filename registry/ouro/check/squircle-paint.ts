@@ -3,8 +3,8 @@ export type { PaintCapture, PaintClip, PaintSlice };
 
 import type { PageIssue } from "./size-check.ts";
 
-/** Which of the page's painted surfaces to judge: `count` reports how many there are, `slice` is a part [index, parts] of them. With `beforeScroll`, the surfaces in view are judged first, and it is called with the rest before the page is first scrolled to one. */
-interface PaintSlice { count?: boolean; slice?: [number, number]; surfaceMs?: number; beforeScroll?: (rest: HTMLElement[]) => void }
+/** Which of the page's painted surfaces to judge: `count` reports how many there are, `slice` is a part [index, parts] of them. */
+interface PaintSlice { count?: boolean; slice?: [number, number]; surfaceMs?: number }
 /** A rectangle in viewport CSS pixels, with its document-space origin for hosts that capture via CDP without a layout-metrics query. */
 interface PaintClip { x: number; y: number; width: number; height: number; pageX?: number; pageY?: number }
 /** Captures the whole rectangle as a base64 PNG or data URL, at a consistent pixel scale. */
@@ -209,7 +209,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       const style = getComputedStyle(node, pseudo);
       if (style.display === "none" || style.visibility !== "visible" || Number(style.opacity) === 0 || parseFloat(style.fontSize) === 0 || /^(inset\((?:[5-9]\d|100)%|circle\(0)/.test(style.clipPath)) return false;
       const set = (length: string) => parseFloat(length) || 0;
-      const transform = new DOMMatrix(style.transform);
+      const [, shiftX, shiftY] = /^matrix\((?:[^,]+, ){4}([^,]+), ([^)]+)\)$/.exec(style.transform) ?? ["", "", ""];
       let { left, top } = held;
       if (style.position === "absolute") {
         // Placed in the nearest box that holds absolute ones, or else in the page.
@@ -222,8 +222,8 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
         left += set(style.left);
         top += set(style.top);
       }
-      left += set(style.marginLeft) + transform.m41;
-      top += set(style.marginTop) + transform.m42;
+      left += set(style.marginLeft) + set(shiftX!);
+      top += set(style.marginTop) + set(shiftY!);
       // Text in a line has no size to read, and is taken to fill the box it is in.
       const width = style.width === "auto" ? held.width : parseFloat(style.width);
       const height = style.height === "auto" ? held.height : parseFloat(style.height);
@@ -1004,13 +1004,6 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     const mask = clipPath([{ width: prep.initial.width, height: prep.initial.height, corners, offsetX: 0, offsetY: 0 }]);
     return { index, prep, rect, clip, sourceRects, paintBounds, corners, mask };
   };
-  const { beforeScroll } = options;
-  const inView = (el: HTMLElement) => fullyVisible(el, el.getBoundingClientRect());
-  if (beforeScroll) {
-    const seen = new Set(mine.filter(inView));
-    mine.sort((a, b) => Number(seen.has(b)) - Number(seen.has(a)));
-  }
-  let scrolled = !beforeScroll;
   const done = new Uint8Array(mine.length);
   const forceSingle = new Uint8Array(mine.length);
   const prepared = new Map<number, Prepared | null>();
@@ -1051,10 +1044,6 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       mark(surfaceAt);
       let single = getPrepared(position);
       if (!single) { done[position] = 1; continue; }
-      if (!scrolled && !inView(el)) {
-        scrolled = true;
-        beforeScroll!(mine.filter((_, index) => index >= position && !done[index]));
-      }
       const ancestorScrollers = recordScrollers(el);
       const scrollState = () => ancestorScrollers.map((node) => `${node.scrollLeft},${node.scrollTop}`).join(";") + `;${scrollX},${scrollY}`;
       // Batch disjoint plain surfaces currently visible together; any difference or frame drift falls back to a lone check.
@@ -1195,8 +1184,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
           for (const inline of inlines) {
             captures.length = 0;
             const scrolledFrom = scrollState();
-            // A scroll-padding or scroll-margin would move one that is already in view.
-            if (!inView(el)) el.scrollIntoView({ block, inline, behavior: "instant" });
+            el.scrollIntoView({ block, inline, behavior: "instant" });
             // A scroll that moved nothing paints nothing new, so the frames it would wait for are skipped.
             if (scrollState() !== scrolledFrom) {
               prepared.clear();
