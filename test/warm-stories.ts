@@ -1,12 +1,15 @@
-import { globSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Reporter, TestProject } from "vitest/node";
 
 /**
  * Warms each browser project's Vite server with the story graph before its browser starts: every story file in the
- * registry and the registry modules they import, transformed and, with coverage on, instrumented. The first test file in a
- * shard to import that graph had Vite do it then, synchronously in Vitest's Node process, which held every browser command
- * for 7 to 23 s and timed out whatever test was making them (#1481, #1506). Vitest awaits `onBrowserInit` once the
- * project's server listens and before it launches the browser, so no session is open and no test can wait on this.
+ * registry, the Ouro check rules test/check-story.ts runs over each story, and the registry modules both import,
+ * transformed and, with coverage on, instrumented. The first test file in a shard to import that graph had Vite do it
+ * then, synchronously in Vitest's Node process, which held every browser command for 7 to 23 s and timed out whatever
+ * test was making them (#1481, #1506). No story imports the rules, so test/stories.test.tsx, which every shard runs,
+ * still held them for 1 to 2 s as it loaded (#237). Vitest awaits `onBrowserInit` once the project's server listens and
+ * before it launches the browser, so no session is open and no test can wait on this.
  * (Transformed earlier, in global setup, before the server listens, the test frames never started.) test/stories.tsx is
  * left to Vitest: it imports vitest, which Vitest serves to each test frame itself. Only for a browser shard
  * (vitest.config.ts): a local run of a few files would pay for a graph it may not load.
@@ -17,9 +20,15 @@ export class WarmStories implements Reporter {
     if (!project.browser || !project.name.startsWith("ouro-")) return;
     const start = performance.now();
     const stories = globSync("registry/**/*.stories.tsx", { cwd: project.config.root }).map((file) => `/${file}`);
-    const modules = await warm(project.browser.vite, stories);
+    const modules = await warm(project.browser.vite, [...stories, ...storyRules(project.config.root)]);
     console.info(`warm-stories: ${project.name}, ${modules} modules in ${Math.round(performance.now() - start)} ms`);
   }
+}
+
+/** The Ouro check modules test/check-story.ts imports, read from its source: the file itself imports vitest. */
+function storyRules(root: string): string[] {
+  const source = readFileSync(join(root, "test/check-story.ts"), "utf8");
+  return [...source.matchAll(/from "@(\/registry\/ouro\/check\/[^"]+)"/g)].map(([, path]) => `${path}.ts`);
 }
 
 type Server = NonNullable<TestProject["browser"]>["vite"];
