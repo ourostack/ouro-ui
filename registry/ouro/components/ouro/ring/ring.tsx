@@ -407,7 +407,7 @@ export function Ring(props: RingProps): JSX.Element {
       onKeyDown={onKeyDown}
       {...dragHandlers}
     >
-      <span id={instructionsId} className="sr-only">
+      <span id={instructionsId} data-slot="ring-instructions" className="sr-only">
         {instructionsLabel}
       </span>
       <div data-slot="ring-dial" className={dialClass} aria-hidden="true">

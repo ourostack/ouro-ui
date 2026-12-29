@@ -451,18 +451,16 @@ describe("Ring motion", () => {
 
   it("makes no choice from the moment it is disabled, before the page draws again", async () => {
     const told = vi.fn();
-    let slider: HTMLElement;
     function Page({ off }: { off: boolean }) {
       useLayoutEffect(() => {
-        if (off) fire(slider, "pointermove", 80);
+        if (off) fire(document.querySelector<HTMLElement>('[role="slider"]')!, "pointermove", 80);
       }, [off]);
       return ring({ disabled: off, onValueChange: told });
     }
-    const drawn = await render(<Page off={false} />);
-    slider = drawn.slider;
+    const { slider, rerender } = await render(<Page off={false} />);
     await pointer(slider, "pointerdown", 0);
     await pointer(slider, "pointermove", 30);
-    await drawn.rerender(<Page off />);
+    await rerender(<Page off />);
     await resting(slider);
     expect(told).not.toHaveBeenCalled();
     expect(turned(slider)).toBe(0);
