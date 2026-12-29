@@ -450,6 +450,8 @@ export function Carousel(props: CarouselProps): JSX.Element {
     restartWait.current?.();
   };
 
+  // Stryker disable next-line StringLiteral: only React Compiler compares it, to reuse the element or not, and no test build runs the compiler.
+  const focusChanges = `${current} ${perView} ${lastIndex} ${total} ${loop}`;
   return (
     <section
       data-slot="carousel"
@@ -460,7 +462,7 @@ export function Carousel(props: CarouselProps): JSX.Element {
       tabIndex={-1}
       className={cn(rootClass, className)}
     >
-      <FocusBeforeCommit into={focused} changes={`${current} ${perView} ${lastIndex} ${total} ${loop}`} />
+      <FocusBeforeCommit into={focused} changes={focusChanges} />
       <div data-slot="carousel-content" data-ouro-carousel-viewport="" data-ouro-control="carousel" data-ouro-part="viewport" ref={viewportRef} tabIndex={0} className={cn(viewportClass, slidesPerViewClass[perView])}>
         {slides.map((slide, position) => (
           <div

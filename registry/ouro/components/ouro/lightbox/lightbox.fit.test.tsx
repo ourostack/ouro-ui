@@ -1,3 +1,4 @@
+import { useLayoutEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
@@ -47,16 +48,30 @@ function dropFocusOnDisable(): () => void {
 
 const popup = () => document.querySelector<HTMLElement>('[data-ouro="dialog"]');
 const headerButton = (part: string) => popup()!.querySelector<HTMLButtonElement>(`[data-ouro-lightbox-header] [data-ouro-part="${part}"]`)!;
-/** An open viewer whose images, index and loop the app sets. */
-async function controlledViewer() {
+type ArrowPart = "previous" | "next";
+type View = [total: number, index: number, loop: boolean];
+/** Runs the app's own code in every change, before the viewer's. */
+function InEveryChange({ run }: { run: () => void }) {
+  useLayoutEffect(run);
+  return null;
+}
+/** An open viewer whose images, index and loop the app sets, and what the app does in each change. */
+async function controlledViewer(run: () => void = () => {}) {
   const three = [...images, { ...images[0]!, alt: "The dock again" }];
   const host = document.createElement("div");
   document.body.append(host);
   mounted.push(host);
   const root = createRoot(host);
   roots.push(root);
-  return (total: number, index: number, loop: boolean) =>
-    act(async () => root.render(<Lightbox label="Photos" images={three.slice(0, total)} open index={index} loop={loop} onOpenChange={() => {}} fit />));
+  return (...[total, index, loop]: View) =>
+    act(async () =>
+      root.render(
+        <>
+          <InEveryChange run={run} />
+          <Lightbox label="Photos" images={three.slice(0, total)} open index={index} loop={loop} onOpenChange={() => {}} fit />
+        </>,
+      ),
+    );
 }
 const thumbnail = (host: Element) => host.querySelector<HTMLButtonElement>('[data-ouro-part="thumbnail"]')!;
 async function settled() {
@@ -420,12 +435,12 @@ describe("Lightbox fit", () => {
     }
   });
 
-  it.each([
+  it.each<[string, ArrowPart, ArrowPart, View, View]>([
     ["the app's index reaches the end", "next", "previous", [2, 0, false], [2, 1, false]],
     ["the app removes the images after it", "next", "previous", [3, 1, false], [2, 1, false]],
     ["the app stops looping on the last image", "next", "previous", [2, 1, true], [2, 1, false]],
     ["the app stops looping on the first image", "previous", "next", [2, 0, true], [2, 0, false]],
-  ] as const)("hands focus to the header's other button when %s, and leaves it alone elsewhere", async (_, from, to, before, after) => {
+  ])("hands focus to the header's other button when %s, and leaves it alone elsewhere", async (_, from, to, before, after) => {
     const show = await controlledViewer();
     const restore = dropFocusOnDisable();
     try {
@@ -444,6 +459,18 @@ describe("Lightbox fit", () => {
     } finally {
       restore();
     }
+  });
+
+  it("leaves focus where the app put it in the same change that disables a header button", async () => {
+    let to: HTMLElement | undefined;
+    const show = await controlledViewer(() => to?.focus());
+    await show(2, 1, true);
+    await settled();
+    headerButton("next").focus();
+    to = popup()!.querySelector<HTMLElement>('[data-ouro-part="close"]')!;
+    await show(2, 1, false);
+    expect(headerButton("next").disabled).toBe(true);
+    expect(document.activeElement).toBe(to);
   });
 
   it("keeps focus in the viewer when the app leaves one image and the focused button goes", async () => {

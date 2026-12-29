@@ -840,9 +840,11 @@ function LightboxViewer({
       />
     </>
   );
+  // Stryker disable next-line StringLiteral: only React Compiler compares it, to reuse the element or not, and no test build runs the compiler.
+  const focusChanges = `${chosen} ${total} ${loop}`;
   return (
     <>
-      <FocusBeforeCommit into={focused} changes={`${chosen} ${total} ${loop}`} />
+      <FocusBeforeCommit into={focused} changes={focusChanges} />
       <div ref={header} data-slot="lightbox-header" data-ouro-lightbox-header="" className={fit ? fitHeaderClass : headerClass}>
         <div data-slot="lightbox-title" className={cn(titleClass, fit && fitQuietTitleClass)}>
           <DialogTitle>{label}</DialogTitle>

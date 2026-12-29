@@ -30,6 +30,7 @@ export class FocusBeforeCommit extends Component<FocusBeforeCommitProps> {
   }
   // React asks for this beside getSnapshotBeforeUpdate.
   override componentDidUpdate(): void {}
+  // Stryker disable next-line BlockStatement: React draws nothing for undefined, as for null.
   override render(): null {
     return null;
   }

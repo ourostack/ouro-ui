@@ -1,4 +1,4 @@
-import { useSyncExternalStore, type ReactNode } from "react";
+import { useLayoutEffect, useSyncExternalStore, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -52,6 +52,12 @@ function dropFocusOnDisable(): () => void {
     },
   });
   return () => void Reflect.deleteProperty(document, "activeElement");
+}
+
+/** The app moving focus to `to` in the same change that renders it. */
+function MovesFocus({ to }: { to: HTMLElement | null }) {
+  useLayoutEffect(() => to?.focus(), [to]);
+  return null;
 }
 
 /** Five photo stand-ins. */
@@ -414,6 +420,22 @@ describe("Carousel navigation", () => {
     );
     await userEvent.click(screen.button("Next slide"));
     await expect.poll(() => screen.button("Next slide").disabled).toBe(true);
+    expect(document.activeElement).toBe(outside);
+  });
+
+  it("leaves focus where the app put it in the same change that hides the buttons", async () => {
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    mounted.push(outside);
+    const deck = (count: number, to: HTMLElement | null) => (
+      <>
+        <MovesFocus to={to} />
+        <Carousel label="Recipe photos">{photos(count)}</Carousel>
+      </>
+    );
+    const screen = await render(deck(3, null));
+    screen.button("Next slide").focus();
+    await screen.rerender(deck(1, outside));
     expect(document.activeElement).toBe(outside);
   });
 
