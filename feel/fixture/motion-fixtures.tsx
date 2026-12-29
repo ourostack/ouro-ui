@@ -2540,6 +2540,17 @@ function InPlaceAtOnce() {
   );
 }
 
+/** Clear's press takes Clear away and enables Send, which was drawn disabled after it, as a composer's Send is while a message waits. */
+function InPlaceEnabled() {
+  const [waiting, setWaiting] = useState(true);
+  return (
+    <div style={{ position: "fixed", left: 48, top: 48, width: 200 }}>
+      {waiting && <button type="button" style={{ height: 40 }} onClick={() => setWaiting(false)}>Clear</button>}
+      <button type="button" disabled={waiting} style={{ height: 40 }}>Send</button>
+    </div>
+  );
+}
+
 /** All, a sibling, gives Pin new words, and Pin's own press closes the popup, which opens again with its first ones. */
 function InPlaceSibling() {
   const [open, setOpen] = useState(false);
@@ -3193,6 +3204,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/InPlaceHandover": () => <InPlaceHandover />,
   "feel-reach-fixture/InPlaceHandoverField": () => <InPlaceHandover field />,
   "feel-reach-fixture/InPlaceAtOnce": InPlaceAtOnce,
+  "feel-reach-fixture/InPlaceEnabled": InPlaceEnabled,
   "feel-reach-fixture/InPlaceSwapped": () => <InPlaceSwapped />,
   "feel-reach-fixture/InPlaceRelabelled": () => <InPlaceSwapped relabel />,
   "feel-reach-fixture/InPlaceForGood": () => <InPlaceSwapped forGood />,

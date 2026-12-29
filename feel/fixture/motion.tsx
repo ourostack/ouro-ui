@@ -155,7 +155,12 @@ function ownersById(): Map<string, Element> {
  * exercise it.
  */
 function heldOff(element: Element): boolean {
-  if (element.getAttribute("aria-disabled") !== "true" || !element.isConnected) return false;
+  return element.getAttribute("aria-disabled") === "true" && shownDisabled(element);
+}
+
+/** Whether a control is one a person sees but cannot use yet: disabled, with a box, drawn and in no popup on its way out. */
+function shownDisabled(element: Element): boolean {
+  if (!element.matches(":disabled, [aria-disabled=true], [data-disabled]") || !element.isConnected) return false;
   const rect = element.getBoundingClientRect();
   const style = getComputedStyle(element);
   return rect.width > 0 && rect.height > 0 && !element.closest("[inert], [aria-hidden=true], [data-ending-style]") && style.visibility !== "hidden" && style.display !== "none" && element.checkVisibility();
@@ -210,9 +215,20 @@ function rowIdentity(node: Element): string | undefined {
 }
 
 /**
+ * What a panel is named by: the name its owner keeps, or the owner's place while it has no name. So the panel of a field
+ * that a chip's going moved has the name a fresh page, with the chip back, gives it. A name's own `~2` is left off, since
+ * only the end of a name may hold one.
+ */
+function ownerName(owner: Element): string {
+  const known = named.get(owner);
+  if (!known || (known.owner && known.owner.deref() !== portalOwner(owner))) return place(owner);
+  return known.name.replace(/~\d+$/, "");
+}
+
+/**
  * A control's place: each element from the story's root to it, with its Ouro part and its place among its siblings, or a
- * long list's row by which row it is (`@<key>`); from the nearest panel a control owns, the owner's place instead of the
- * panel's (`<owner>⇢panel>…`).
+ * long list's row by which row it is (`@<key>`); from the nearest panel a control owns, the owner's name instead of the
+ * panel's place (`<owner>⇢panel>…`).
  */
 function place(element: Element): string {
   // A part its component holds once (a field's clear button) is named by the component and the part, wherever in the
@@ -232,7 +248,7 @@ function place(element: Element): string {
     if (owner) {
       ownerDepth++;
       try {
-        return `${place(owner)}⇢${[node.tagName.toLowerCase(), ...parts].join(">")}`;
+        return `${ownerName(owner)}⇢${[node.tagName.toLowerCase(), ...parts].join(">")}`;
       } finally {
         ownerDepth--;
       }
@@ -1443,10 +1459,16 @@ const calls = {
   /** Elements a person could operate that the sweep cannot (an element of another kind, a popup's closing contents). */
   unoperated: () => [...document.querySelectorAll(selector)].filter((element) => present(element) && !operable(element) && !undrawn(element))
     .map((element) => `${describe(element)}${element.closest("[data-ending-style]") ? " (in a closing popup)" : " (neither an HTML nor an SVG element)"}`),
-  /** Names every control as this render shows it, and keeps which control got each name (`replaced`). */
+  /**
+   * Names every control as this render shows it, and keeps which control got each name (`replaced`). One shown disabled
+   * gets its name now too, so a Send that something else enables later has the name a fresh page gives it.
+   */
   nameAll() {
     atFirst.clear();
-    for (const element of document.querySelectorAll(selector)) if (operable(element) || undrawn(element)) atFirst.set(describe(element), { element: new WeakRef(element), look: triggerLook(element) });
+    for (const element of document.querySelectorAll(selector)) {
+      if (operable(element) || undrawn(element)) atFirst.set(describe(element), { element: new WeakRef(element), look: triggerLook(element) });
+      else if (shownDisabled(element)) describe(element);
+    }
   },
   /**
    * Whether a name this render gave one control is held by `another` now, or the control this render gave it to said

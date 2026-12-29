@@ -235,3 +235,14 @@ test("the motion sweep keys a control that focus reaches though Tab does not (#7
     assert.ok(!(row.skipped ?? []).some((entry) => entry.includes("takes no focus")), JSON.stringify(row.skipped));
   }
 });
+
+test("the motion sweep exercises a control that was drawn disabled at first under the name a fresh page gives it (#7577)", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["InPlaceEnabled"]);
+  for (const motion of ["normal", "reduced"]) {
+    const row = attempt("InPlaceEnabled", "exercise", motion);
+    assert.deepEqual(row.incomplete, [], run.output);
+    // Once Clear is gone, Send stands where Clear stood, and is still told from it.
+    const send = Object.entries(row.controls).find(([name]) => name.endsWith(">button:1"))?.[1];
+    assert.ok(send?.click === 3 && send.Tab && send.Enter && send.Space, `${motion}: ${JSON.stringify(row.controls)}`);
+  }
+});
