@@ -259,6 +259,14 @@ describe("ModelPicker", () => {
       await key("keyup", trigger());
       expect(expanded(trigger())).toBe("true");
     });
+
+    it("stays closed when another key is tapped before a Space that chose a model is released", async () => {
+      const { trigger } = await render(<ModelPicker label="Model" models={models} defaultValue="haiku-5" />);
+      trigger().focus();
+      await key("keydown", trigger(), { key: "Shift", code: "ShiftLeft" });
+      await key("keyup", trigger());
+      expect(expanded(trigger())).toBe("false");
+    });
   });
 
   it("shows why a model is off on its row, which can't be chosen", async () => {
