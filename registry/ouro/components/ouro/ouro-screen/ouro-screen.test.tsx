@@ -266,6 +266,51 @@ describe("OuroScreen", () => {
     expect(report.mock.calls[0]![0][0].message).toContain("changed while");
   });
 
+  it("keeps the newer answer when the catalog or components change identity", async () => {
+    const tree = button();
+    const events = vi.fn(async () => button({ disabled: true }));
+    const report = vi.fn();
+    const { host, root } = await mount(<OuroScreen {...props(tree, events)} onProblems={report} />);
+    await act(async () => host.querySelector("button")!.click());
+    await expect.poll(() => events.mock.calls.length).toBe(1);
+    await act(async () => root.render(<OuroScreen {...props(tree, events)} catalog={screenCatalog()} components={{}} onProblems={report} />));
+    await act(async () => host.querySelector("button")!.click());
+    expect(events).toHaveBeenCalledOnce();
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it("accepts a pending answer after the catalog and components change identity", async () => {
+    const tree = button();
+    let answer!: (tree: ComposedNode) => void;
+    const events = vi.fn<OuroScreenProps["onEvent"]>(() => new Promise<ComposedNode>((resolve) => { answer = resolve; }));
+    const report = vi.fn();
+    const { host, root } = await mount(<OuroScreen {...props(tree, events)} onProblems={report} />);
+    await act(async () => host.querySelector("button")!.click());
+    await expect.poll(() => events.mock.calls.length).toBe(1);
+    await act(async () => root.render(<OuroScreen {...props(tree, events)} catalog={screenCatalog()} components={{}} onProblems={report} />));
+    await act(async () => answer(button({ disabled: true })));
+    await act(async () => root.render(<OuroScreen {...props(tree, events)} onProblems={report} />));
+    await act(async () => host.querySelector("button")!.click());
+    expect(report).not.toHaveBeenCalled();
+    expect(events).toHaveBeenCalledOnce();
+  });
+
+  it("closes when a changed catalog rejects the newer answer", async () => {
+    const wide = screenCatalog({ "App.Wheel": { description: "A wheel.", props: {} } });
+    const tree = button();
+    const answered = node("delete", "App.Wheel");
+    const events = vi.fn(() => answered);
+    const report = vi.fn();
+    const components = { "App.Wheel": () => null };
+    const { host, root } = await mount(<OuroScreen {...props(tree, events)} catalog={wide} components={components} onProblems={report} />);
+    await act(async () => host.querySelector("button")!.click());
+    await expect.poll(() => events.mock.calls.length).toBe(1);
+    await act(async () => root.render(<OuroScreen {...props(tree, events)} components={components} onProblems={report} />));
+    expect(report).toHaveBeenCalledOnce();
+    await act(async () => host.querySelector("button")!.click());
+    expect(events).toHaveBeenCalledOnce();
+  });
+
   it("draws an app part with children and checks its events", async () => {
     const appCatalog = screenCatalog({ "App.Wheel": {
       description: "A wheel.", namedBy: "label",

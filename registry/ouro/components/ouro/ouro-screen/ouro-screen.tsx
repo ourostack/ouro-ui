@@ -103,6 +103,11 @@ function missingParts(node: ComposedNode, parts: NonNullable<OuroScreenProps["co
   return problems;
 }
 
+function answerProblems({ catalog, parts }: Drawing, tree: ComposedNode): TreeProblem[] {
+  const found = screenTreeProblems(catalog, tree);
+  return found.length ? found : missingParts(tree, parts);
+}
+
 /**
  * Draws an app's own screen from core's validated screen tree. This API is a preview.
  *
@@ -126,12 +131,22 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
     setHeld(drawing);
   }
 
-  const live = useRef<{ drawing: Drawing | null; latest: Drawing | null; valid: boolean; generation: number; invalidations: number; onEvent: OuroScreenProps["onEvent"]; onProblems: OuroScreenProps["onProblems"]; onError: OuroScreenProps["onError"]; mounted: boolean }>({ drawing: null, latest: null, valid: false, generation: 0, invalidations: 0, onEvent, onProblems, onError, mounted: false });
+  // `raw` is the newest tree the app published or answered; a new catalog or components map never replaces it.
+  const live = useRef<{ source: ComposedNode | null; drawing: Drawing | null; raw: ComposedNode | null; closed: boolean; valid: boolean; generation: number; invalidations: number; onEvent: OuroScreenProps["onEvent"]; onProblems: OuroScreenProps["onProblems"]; onError: OuroScreenProps["onError"]; mounted: boolean }>({ source: null, drawing: null, raw: null, closed: false, valid: false, generation: 0, invalidations: 0, onEvent, onProblems, onError, mounted: false });
   useLayoutEffect(() => {
     const previous = live.current;
     const valid = problems.length === 0;
-    const changed = drawing !== previous.drawing || valid !== previous.valid;
-    live.current = { drawing, latest: !valid ? null : drawing !== previous.drawing || !previous.valid ? drawing : previous.latest, valid, generation: previous.generation + Number(changed), invalidations: previous.invalidations + Number(previous.valid && !valid), onEvent, onProblems, onError, mounted: true };
+    const published = tree !== previous.source;
+    let raw = published ? null : previous.raw;
+    if (valid && !raw) raw = drawing!.tree;
+    let closed = !published && previous.closed;
+    let rejected: TreeProblem[] = [];
+    if (valid && !closed && drawing !== previous.drawing && raw !== drawing!.tree) {
+      rejected = answerProblems(drawing!, raw!);
+      closed = rejected.length > 0;
+    }
+    live.current = { source: tree, drawing, raw, closed, valid, generation: previous.generation + Number(published || valid !== previous.valid), invalidations: previous.invalidations + Number((previous.valid && !valid) || rejected.length > 0), onEvent, onProblems, onError, mounted: true };
+    if (rejected.length) onProblems(rejected);
   });
   useLayoutEffect(() => () => { live.current.mounted = false; }, []);
   useEffect(() => {
@@ -140,32 +155,31 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
 
   const queue = useRef<Promise<void>>(Promise.resolve());
   const send = (message: ScreenEventMessage, drawn: Drawing) => {
-    if (!live.current.mounted || !live.current.valid || !live.current.latest) return;
+    const open = () => live.current.mounted && live.current.valid && !live.current.closed;
+    if (!open()) return;
     const invalidations = live.current.invalidations;
     queue.current = queue.current.then(async () => {
-      const current = live.current;
-      if (!current.mounted || !current.valid || current.invalidations !== invalidations || !current.latest || screenEventProblems(current.latest.catalog, current.latest.tree, message, drawn.tree).length) return;
+      const { drawing: newest, raw, generation, onEvent: handle } = live.current;
+      if (!open() || live.current.invalidations !== invalidations || screenEventProblems(newest!.catalog, raw!, message, drawn.tree).length) return;
+      const stale = () => !live.current.mounted || live.current.closed || live.current.invalidations !== invalidations;
       try {
-        const answer = await current.onEvent(message);
-        if (!live.current.mounted || live.current.invalidations !== current.invalidations) return;
-        const latest = live.current.latest;
-        if (!latest) return;
-        if (live.current.generation !== current.generation && answer !== live.current.drawing?.source) {
-          live.current.latest = null;
+        const answer = await handle(message);
+        if (stale()) return;
+        if (live.current.generation !== generation && answer !== live.current.source) {
+          live.current.closed = true;
           live.current.onProblems([{ path: "", message: "The screen changed while the event was answered. Publish the newest tree before sending another event." }]);
           return;
         }
-        const found = screenTreeProblems(latest.catalog, answer);
-        const problems = found.length ? found : missingParts(answer, latest.parts);
+        const problems = answerProblems(live.current.drawing!, answer);
         if (problems.length) {
-          live.current.latest = null;
+          live.current.closed = true;
           live.current.onProblems(problems);
           return;
         }
-        live.current.latest = { ...latest, tree: structuredClone(answer) };
+        live.current.raw = structuredClone(answer);
       } catch (error) {
-        if (!live.current.mounted || live.current.invalidations !== current.invalidations) return;
-        live.current.latest = null;
+        if (stale()) return;
+        live.current.closed = true;
         try {
           void Promise.resolve(live.current.onError?.(error)).catch(() => {});
         } catch {

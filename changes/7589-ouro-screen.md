@@ -1,0 +1,1 @@
+- New: `OuroScreen`, a preview, draws an app's own screen from a screen tree and hands the app its checked events; React state inside an `App.` part may be lost when the part moves to another parent.
