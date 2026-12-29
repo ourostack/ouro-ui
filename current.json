@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-29T16:24:30.548Z",
+  "generatedAt": "2026-12-29T16:45:52.851Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -47,12 +47,12 @@
     },
     {
       "repo": "ourostack/anyhoo",
-      "state": "pr",
+      "state": "scheduled",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1421",
+          "current": "v1.3.1435",
           "latest": "v1.3.1442",
           "behind": true
         },
@@ -66,15 +66,12 @@
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.17.19",
+          "current": "v1.17.21",
           "latest": "v1.17.26",
           "behind": true
         }
       ],
-      "pr": {
-        "number": 1625,
-        "url": "https://github.com/ourostack/anyhoo/pull/1625"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/apple-distribution-kit",
@@ -205,28 +202,25 @@
     },
     {
       "repo": "ourostack/friends",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.17.25",
+          "current": "v1.17.26",
           "latest": "v1.17.26",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit dbc0e9e",
+          "current": "commit 89d3eef",
           "label": "the 29 Dec build",
           "latest": "v1.3.1442",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1115,
-        "url": "https://github.com/ourostack/friends/pull/1115"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/hackamore",
@@ -281,27 +275,24 @@
     },
     {
       "repo": "ourostack/ouro-current-fixture-android",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "app/build.gradle.kts",
           "follows": "android",
-          "current": "0.17.5",
+          "current": "0.18.0",
           "latest": "v0.18.0",
-          "behind": true
+          "behind": false
         },
         {
           "file": "gradle/libs.versions.toml",
           "follows": "android",
-          "current": "0.17.5",
+          "current": "0.18.0",
           "latest": "v0.18.0",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 15,
-        "url": "https://github.com/ourostack/ouro-current-fixture-android/pull/15"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-current-fixture-windows",
@@ -506,14 +497,14 @@
     },
     {
       "repo": "ourostack/poopalz",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1433",
+          "current": "v1.3.1442",
           "latest": "v1.3.1442",
-          "behind": true
+          "behind": false
         },
         {
           "file": "project.yml",
@@ -523,10 +514,7 @@
           "behind": false
         }
       ],
-      "pr": {
-        "number": 422,
-        "url": "https://github.com/ourostack/poopalz/pull/422"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/shepherd",
