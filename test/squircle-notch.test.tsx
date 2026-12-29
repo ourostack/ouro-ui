@@ -41,14 +41,31 @@ function read(surface: HTMLElement, rtl: boolean, notched: Awaited<ReturnType<ty
   const box = surface.offsetWidth;
   let inGap = 0;
   let outside = 0;
+  const moved: string[] = [];
+  const line = 0.711 * (center + radius);
+  const exact = (px: number, py: number) => {
+    let hit = 0;
+    for (let a = 0; a < 16; a++) for (let b = 0; b < 16; b++) {
+      const x = (px + (a + 0.5) / 16) / notched.scale;
+      const y = (py + (b + 0.5) / 16) / notched.scale;
+      const half = box / 2;
+      const inside = Math.abs(x - half) ** 4 + Math.abs(y - half) ** 4 < half ** 4;
+      const cut = Math.abs((rtl ? x : box - x) - center) ** 4 + Math.abs(box - y - center) ** 4 < radius ** 4;
+      if (inside && !cut) hit++;
+    }
+    return Math.round((hit / 256) * 255);
+  };
   notched.at.forEach((value, i) => {
     const x = ((i % notched.width) + 0.5) / notched.scale;
     const y = (Math.floor(i / notched.width) + 0.5) / notched.scale;
     const reach = (Math.abs((rtl ? x : box - x) - center) ** 4 + Math.abs(box - y - center) ** 4) ** 0.25;
     if (reach < radius - 1) inGap = Math.max(inGap, value);
-    else if (reach > radius + 1) outside = Math.max(outside, Math.abs(value - unmasked.at[i]!));
+    else if (reach > radius + 1) {
+      outside = Math.max(outside, Math.abs(value - unmasked.at[i]!));
+      if (Math.abs(value - unmasked.at[i]!) > 8) moved.push(`at ${x},${y} beyond notch ${(reach - radius).toFixed(2)} inside line ${(((rtl ? x : box - x) + box - y) / Math.SQRT2 - line).toFixed(2)} masked ${value} unmasked ${unmasked.at[i]} exact ${exact(i % notched.width, Math.floor(i / notched.width))}`);
+    }
   });
-  return { inGap, outside };
+  return { inGap, outside, moved };
 }
 
 it.each([
