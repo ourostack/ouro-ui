@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { inject, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { emojiPickerLoad } from "@/registry/ouro/components/ouro/emoji-picker/emoji-picker-loader";
 import { sheetLoad } from "@/registry/ouro/components/ouro/sheet/sheet-loader";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
 import { scrollOwed } from "@/registry/ouro/lib/ouro/scroll-thumb";
@@ -556,9 +557,9 @@ export async function settle(): Promise<void> {
   for (let round = 0, scrolling = 0; round < 20 && scrolling < 600; ) {
     // On a phone a picker draws as the popup until the sheet's code arrives, then draws its field again in the sheet's
     // form, a new node: a press aimed at the field the page had before finds nothing to click (#5541). The page has
-    // settled only once the code it asked for is here. A failed load leaves the popup, which is settled too.
-    const load = sheetLoad();
-    if (load !== undefined) await load.catch(() => undefined);
+    // settled only once the code it asked for is here. A failed load leaves the popup, which is settled too. An open
+    // EmojiPicker draws nothing until its own code is here (#3898).
+    for (const load of [emojiPickerLoad(), sheetLoad()]) await load?.catch(() => undefined);
     // A surface whose first scroll is still to come (MessageList waiting for its find layer to load and bring its match into
     // view) has not settled yet: reading or dragging it before that scroll lands sees its unopened end, or catches the scroll
     // mid-gesture (#6039).

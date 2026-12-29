@@ -107,7 +107,7 @@ function Grid() {
   const [pinned, setPinned] = useState("");
   const pin = (name: string) => (next: boolean) => setPinned(next ? name : "");
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8, width: 640, maxWidth: "100%" }}>
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "var(--ouro-gap-min)", width: 640, maxWidth: "100%" }}>
       <MediaTile name="Mara Lind" speaking pinned={pinned === "Mara Lind"} onPinnedChange={pin("Mara Lind")}>
         <Camera hue={200} />
       </MediaTile>
