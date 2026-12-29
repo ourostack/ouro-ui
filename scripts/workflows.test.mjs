@@ -614,6 +614,8 @@ test("no job in a container uses setup-node's own cache, whose saved path does n
   }
 });
 
+const queueRunner = "${{ github.event_name == 'merge_group' && 'ubuntu-latest' || 'ubuntu-24.04' }}";
+
 test("CI's browser jobs run in the pinned Playwright image without a browser install", () => {
   const { devDependencies } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   const lock = readFileSync(join(root, "pnpm-lock.yaml"), "utf8");
@@ -632,8 +634,8 @@ test("CI's browser jobs run in the pinned Playwright image without a browser ins
     assert.match(jobs[id], new RegExp(`^ {4}container:\\n {6}image: ghcr\\.io/ourostack/ouro-ui-playwright@sha256:[0-9a-f]{64} # ${tag.replace(/[.]/g, "\\.")}\\n {6}credentials:\\n {8}username: \\$\\{\\{ github\\.actor \\}\\}\\n {8}password: \\$\\{\\{ github\\.token \\}\\}\\n {6}options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro\\n {6}env:\\n {8}OURO_SYSTEM_PACKAGES: image\\n`, "m"), id);
     // The pnpm store's path differs in the image, so the runner's cache of it never matches: it is off.
     assert.match(jobs[id], /uses: actions\/setup-node@[^\n]*\n {8}with:\n {10}node-version: 24\n {10}cache: ""\n/, id);
-    // The runner's zstd needs the libraries of the image's Ubuntu (24.04, noble).
-    assert.match(jobs[id], /^ {4}runs-on: ubuntu-24\.04$/m, id);
+    // A merge group's jobs take another label's machines, so they don't wait behind pull requests' jobs (#7468).
+    assert.equal(jobs[id].match(/^ {4}runs-on: (.+)$/m)?.[1], queueRunner, id);
     assert.doesNotMatch(jobs[id], /playwright-browsers|browser-deps|sudo|apt-get/, id);
   }
   assert.doesNotMatch(workflow("ci.yml"), /uses: \.\/\.github\/actions\/playwright-browsers|\bplaywright\s+install\b/);
@@ -1661,9 +1663,10 @@ test("the scheduled Apple check holds only what is pinned, through --live, and o
   assert.match(workflow("pages.yml"), /node scripts\/parity-matrix\.mjs --write/);
 });
 
-test("a passing Apple check on main closes its open issue, and nothing else does", () => {
+test("an Apple check on main that finds nothing behind closes its open issue, and nothing else does", () => {
   const job = workflow("apple-release.yml").split("\n  resolve:\n")[1];
-  assert.match(job, /^ {4}needs: \[compare\]\n {4}if: needs\.compare\.result == 'success' && github\.event_name != 'pull_request' && github\.ref == 'refs\/heads\/main'$/m);
+  assert.match(job, /^ {4}needs: \[compare\]\n {4}if: needs\.compare\.result == 'success' && needs\.compare\.outputs\.current == 'true' && github\.event_name != 'pull_request' && github\.ref == 'refs\/heads\/main'$/m);
+  assert.match(workflow("apple-release.yml"), /^ {6}current: \$\{\{ steps\.compare\.outputs\.current \}\}$/m);
   assert.match(job, /^ {4}permissions:\n {6}issues: write\n {4}steps:$/m);
   const bin = scratchDir("ouro-gh-");
   writeFileSync(join(bin, "gh"), `#!/usr/bin/env bash\nprintf 'CALL gh %s\\n' "$*" >&2\nif [ "$1 $2" = "issue list" ]; then printf '%s' "$ISSUES" | jq -r "\${@: -1}"; fi\n`);

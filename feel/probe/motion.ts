@@ -183,8 +183,10 @@ export function createMotionProbe(options: MotionOptions) {
   let keyboard = false;
   const keyboardTargets = new Set<Element>();
   // The control a key was pressed on: its colour or an icon turning in it acknowledges the key, and delays neither focus,
-  // selection, text nor the action's result (MC-02), so only its other motion counts.
+  // selection, text nor the action's result (MC-02), so only its other motion counts. Its press scale does too, when the key
+  // is one that presses a control.
   let pressedKey: Element | null = null;
+  let pressingKey = false;
   let keyName = "keyboard input";
   // What a key moved focus to. MC-02 asks that focus, selection and text appear at once, so the measure judges those: the
   // element focus moved to, a selection in what the key's control names, and the text field typed in. A pressed control's
@@ -979,6 +981,12 @@ export function createMotionProbe(options: MotionOptions) {
           const parts = value === "none" ? [1, 1] : value.split(/\s+/).map((part) => Number.parseFloat(part));
           return parts.length === 1 ? [parts[0]!, parts[0]!] : parts;
         });
+        // The pressed control's own press feedback, which a selected one (the current tab, say) gives as any button does: a scale
+        // between its size and --ouro-press-scale. A selection that pops, or a field that pulses as it is typed in, still counts.
+        const pressScale = Number.parseFloat(style.getPropertyValue("--ouro-press-scale"));
+        const pressFeedback = el === pressedKey && pressingKey && !el.matches(textEntry) && moving.every((key) => key === "scale") &&
+          press !== undefined && duration <= press + 0.1 &&
+          scales.every((parts) => parts.every((part) => part >= Math.min(1, pressScale) - 0.001 && part <= Math.max(1, pressScale) + 0.001));
         const area = (parts: number[]) => parts[0]! * parts[1]!;
         const pointGrows = el instanceof SVGElement && !!el.closest('[data-ouro="chart"]') && moving.every((key) => key === "scale") &&
           scales.every((parts) => parts.every((part) => part > 0)) && area(scales.at(-1)!) > area(scales[0]!);
@@ -988,7 +996,7 @@ export function createMotionProbe(options: MotionOptions) {
         const delays = focusedByKey.has(el) && !entrance && !dims && !hoverColour ? `the element focus moved to${el.matches(overlay) ? ", an overlay open before the key" : ""}`
           : typedIn?.contains(el) ? "the text being typed"
           : el.matches(selection) && !pointGrows && [...keyboardTargets].some((target) => target.contains(el)) ? "a selection the key moved" : undefined;
-        if (keyboard && delays && !acknowledges && !(reduced && !reducedForbidden.length)) add("motionKeyboard", el, `motion lasting ${duration}ms (animating ${moving.join(", ")}) on ${delays}, within two frames of ${keyName}`);
+        if (keyboard && delays && !acknowledges && !pressFeedback && !(reduced && !reducedForbidden.length)) add("motionKeyboard", el, `motion lasting ${duration}ms (animating ${moving.join(", ")}) on ${delays}, within two frames of ${keyName}`);
       }
     }
   };
@@ -1009,6 +1017,7 @@ export function createMotionProbe(options: MotionOptions) {
     keyboard = true;
     keyboardTargets.clear();
     pressedKey = event.target instanceof Element ? event.target : null;
+    pressingKey = event.key === " " || event.key === "Enter";
     // Only a navigation key is named in a finding; anything else, typed text above all, is "keyboard input".
     keyName = event.key === " " ? "the Space key" : navigationKeys.has(event.key) ? `the ${event.key} key` : "keyboard input";
     focusedByKey.clear();

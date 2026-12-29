@@ -82,200 +82,9 @@ export const knownFindings: KnownFinding[] = [
     sometimes: true,
   },
   {
-    story: "Composer/EmojiTokens",
-    rule: "near-miss",
-    issue: 3286,
-    reason:
-      "Two surfaces in the story sit closer than the minimum gap without touching (a demo's own spacing); the story shows exactly that until the demo's spacing is fixed.",
-  },
-  {
-    story: "MessageList/Conversation",
-    rule: "near-miss",
-    issue: 3286,
-    reason:
-      "Two surfaces in the story sit closer than the minimum gap without touching (a demo's own spacing); which pair of surfaces trips the 1px-to-6px near-miss gap, or whether any does, shifts run to run, so the story shows it only sometimes.",
-    sometimes: true,
-  },
-  {
-    story: "MessageList/Live",
-    rule: "near-miss",
-    issue: 3286,
-    reason:
-      "Two surfaces in the story sit closer than the minimum gap without touching (a demo's own spacing); which pair of surfaces trips the 1px-to-6px near-miss gap, or whether any does, shifts run to run, so the story shows it only sometimes.",
-    sometimes: true,
-  },
-  {
-    story: "ThreadLayout/Default",
-    rule: "near-miss",
-    issue: 3286,
-    reason:
-      "Two surfaces in the story sit closer than the minimum gap without touching (a demo's own spacing); which pair of surfaces trips the 1px-to-6px near-miss gap, or whether any does, shifts run to run, so the story shows it only sometimes.",
-    sometimes: true,
-  },
-  {
-    story: "ThreadLayout/Narrow",
-    rule: "near-miss",
-    issue: 3286,
-    reason:
-      "Two surfaces in the story sit closer than the minimum gap without touching (a demo's own spacing); which pair of surfaces trips the 1px-to-6px near-miss gap, or whether any does, shifts run to run, so the story shows it only sometimes.",
-    sometimes: true,
-  },
-  {
-    story: "Attachment/OpensInApp",
-    rule: "near-miss",
-    issue: 3286,
-    theme: "nova",
-    reason:
-      "Two surfaces in the story sit closer than the minimum gap without touching (a demo's own spacing); the story shows exactly that until the demo's spacing is fixed.",
-  },
-  {
-    story: "Badge/StatusDots",
-    rule: "near-miss",
-    issue: 3286,
-    theme: "nova",
-    reason:
-      "Two surfaces in the story sit closer than the minimum gap without touching (a demo's own spacing); the story shows exactly that until the demo's spacing is fixed.",
-  },
-  {
-    story: "Badge/Tones",
-    rule: "near-miss",
-    issue: 3286,
-    theme: "nova",
-    reason:
-      "Two surfaces in the story sit closer than the minimum gap without touching (a demo's own spacing); the story shows exactly that until the demo's spacing is fixed.",
-  },
-  {
-    story: "Button/InContext",
-    rule: "near-miss",
-    issue: 3286,
-    theme: "nova",
-    reason:
-      "Two surfaces in the story sit closer than the minimum gap without touching (a demo's own spacing); the story shows exactly that until the demo's spacing is fixed.",
-  },
-  {
-    story: "ConversationFind/NoMatches",
-    rule: "near-miss",
-    issue: 3286,
-    theme: "nova",
-    reason:
-      "Two surfaces in the story sit closer than the minimum gap without touching (a demo's own spacing); the story shows exactly that until the demo's spacing is fixed.",
-  },
-  {
-    story: "NavigationRail/IconsOnly",
-    rule: "near-miss",
-    issue: 3286,
-    theme: "nova",
-    reason:
-      "Two surfaces in the story sit closer than the minimum gap without touching (a demo's own spacing); the story shows exactly that until the demo's spacing is fixed.",
-  },
-  {
-    story: "SnapPip/ControlledCorner",
-    rule: "near-miss",
-    issue: 3286,
-    theme: "nova",
-    reason:
-      "Two surfaces in the story sit closer than the minimum gap without touching (a demo's own spacing); the story shows exactly that until the demo's spacing is fixed.",
-  },
-  {
-    story: "Attachment/Files",
-    rule: "near-miss",
-    issue: 3286,
-    theme: "nova",
-    reason:
-      "Two surfaces in the story sit closer than the minimum gap without touching (a demo's own spacing); the story shows exactly that until the demo's spacing is fixed.",
-  },
-  {
-    story: "Attachment/Kinds",
-    rule: "near-miss",
-    issue: 3286,
-    theme: "nova",
-    reason:
-      "Two surfaces in the story sit closer than the minimum gap without touching (a demo's own spacing); the story shows exactly that until the demo's spacing is fixed.",
-  },
-  {
-    story: "Attachment/Removable",
-    rule: "near-miss",
-    issue: 3286,
-    theme: "nova",
-    reason:
-      "Two surfaces in the story sit closer than the minimum gap without touching (a demo's own spacing); the story shows exactly that until the demo's spacing is fixed.",
-  },
-  {
-    story: "Attachment/Preview",
-    rule: "near-miss",
-    issue: 3286,
-    theme: "nova",
-    reason:
-      "Two surfaces in the story sit closer than the minimum gap without touching (a demo's own spacing); the story shows exactly that until the demo's spacing is fixed.",
-  },
-  {
-    story: "Badge/InContext",
-    rule: "near-miss",
-    issue: 3286,
-    theme: "nova",
-    reason:
-      "Two surfaces in the story sit closer than the minimum gap without touching (a demo's own spacing); the story shows exactly that until the demo's spacing is fixed.",
-  },
-  {
-    story: "Heading/RecipeCard",
-    rule: "near-miss",
-    issue: 3286,
-    theme: "nova",
-    reason:
-      "Two surfaces in the story sit closer than the minimum gap without touching (a demo's own spacing); the story shows exactly that until the demo's spacing is fixed.",
-  },
-  {
-    story: "MediaTile/GridOfFour",
-    rule: "near-miss",
-    issue: 3286,
-    theme: "nova",
-    reason:
-      "Two surfaces in the story sit closer than the minimum gap without touching (a demo's own spacing); the story shows exactly that until the demo's spacing is fixed.",
-  },
-  {
-    story: "NavigationRail/LongLabels",
-    rule: "near-miss",
-    issue: 3286,
-    theme: "nova",
-    reason:
-      "Two surfaces in the story sit closer than the minimum gap without touching (a demo's own spacing); the story shows exactly that until the demo's spacing is fixed.",
-  },
-  {
-    story: "NavigationRail/Overflow",
-    rule: "near-miss",
-    issue: 3286,
-    theme: "nova",
-    reason:
-      "Two surfaces in the story sit closer than the minimum gap without touching (a demo's own spacing); the story shows exactly that until the demo's spacing is fixed.",
-  },
-  {
-    story: "NavigationRail/Playground",
-    rule: "near-miss",
-    issue: 3286,
-    theme: "nova",
-    reason:
-      "Two surfaces in the story sit closer than the minimum gap without touching (a demo's own spacing); the story shows exactly that until the demo's spacing is fixed.",
-  },
-  {
-    story: "NavigationRail/Views",
-    rule: "near-miss",
-    issue: 3286,
-    theme: "nova",
-    reason:
-      "Two surfaces in the story sit closer than the minimum gap without touching (a demo's own spacing); the story shows exactly that until the demo's spacing is fixed.",
-  },
-  {
-    story: "TextArea/Composer",
-    rule: "near-miss",
-    issue: 3286,
-    theme: "nova",
-    reason:
-      "Two surfaces in the story sit closer than the minimum gap without touching (a demo's own spacing); the story shows exactly that until the demo's spacing is fixed.",
-  },
-  {
     story: "ThemePicker/InPopover",
     rule: "corners-nest",
-    issue: 7505,
+    issue: 4077,
     theme: "nova",
     reason:
       "At 2560px the trigger's wordmark tile touches the button's top and bottom edges, so it takes a horizontal inset but no vertical one; a circular radius cannot match the button's corner on both axes. It stays until the tile's height is set from the button's.",
@@ -283,77 +92,77 @@ export const knownFindings: KnownFinding[] = [
   {
     story: "Attachment/Preview",
     rule: "corners-nest",
-    issue: 7505,
+    issue: 4077,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "Avatar/Group",
     rule: "corners-nest",
-    issue: 7505,
+    issue: 4077,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "Avatar/NameLoading",
     rule: "corners-nest",
-    issue: 7505,
+    issue: 4077,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "Avatar/Shapes",
     rule: "corners-nest",
-    issue: 7505,
+    issue: 4077,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "Card/InAChatBubble",
     rule: "corners-nest",
-    issue: 7505,
+    issue: 4077,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "ColorSchemeToggle/InContext",
     rule: "corners-nest",
-    issue: 7505,
+    issue: 4077,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "ColorSchemeToggle/Segmented",
     rule: "corners-nest",
-    issue: 7505,
+    issue: 4077,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "Combobox/Highlighted",
     rule: "corners-nest",
-    issue: 7505,
+    issue: 4077,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "Combobox/People",
     rule: "corners-nest",
-    issue: 7505,
+    issue: 4077,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "Lightbox/ChatMosaic",
     rule: "corners-nest",
-    issue: 7505,
+    issue: 4077,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "MessageList/LongConversation",
     rule: "corners-nest",
-    issue: 7505,
+    issue: 4077,
     sometimes: true,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
@@ -361,108 +170,100 @@ export const knownFindings: KnownFinding[] = [
   {
     story: "MessageList/ReadingWidth",
     rule: "corners-nest",
-    issue: 7505,
+    issue: 4077,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "NavigationRail/IconsOnly",
     rule: "corners-nest",
-    issue: 7505,
+    issue: 4077,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "NavigationRail/LongLabels",
     rule: "corners-nest",
-    issue: 7505,
+    issue: 4077,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "NavigationRail/Overflow",
     rule: "corners-nest",
-    issue: 7505,
+    issue: 4077,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "NavigationRail/Playground",
     rule: "corners-nest",
-    issue: 7505,
+    issue: 4077,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "NavigationRail/Views",
     rule: "corners-nest",
-    issue: 7505,
+    issue: 4077,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "ReadReceipt/InAChat",
     rule: "corners-nest",
-    issue: 7505,
+    issue: 4077,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "SegmentedControl/InContext",
     rule: "corners-nest",
-    issue: 7505,
+    issue: 4077,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "SegmentedControl/Playground",
     rule: "corners-nest",
-    issue: 7505,
+    issue: 4077,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "SegmentedControl/States",
     rule: "corners-nest",
-    issue: 7505,
+    issue: 4077,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "TextArea/Composer",
     rule: "corners-nest",
-    issue: 7505,
+    issue: 4077,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "ThreadLayout/Default",
     rule: "corners-nest",
-    issue: 7505,
+    issue: 4077,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "Toaster/AtTheTop",
     rule: "corners-nest",
-    issue: 7505,
+    issue: 4077,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "TypingIndicator/Writers",
     rule: "corners-nest",
-    issue: 7505,
+    issue: 4077,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
-  },
-  {
-    story: "MessageList/LongConversation",
-    rule: "near-miss",
-    issue: 3286,
-    sometimes: true,
-    reason:
-      "The Find field and its button sit 0.8px apart at 390px in a run's layout, and not in another's, with nothing changed; the demo's spacing is tracked with the other near-misses.",
   },
 ];
 
