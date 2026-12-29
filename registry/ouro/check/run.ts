@@ -26,6 +26,7 @@ import { globToRegExp, listPages, serve } from "./serve.ts";
 import { findSizeIssues, type ImageMeasure, type Measure, type PageIssue } from "./size-check.ts";
 import { findSquirclePaint, type PaintClip, type PaintSlice } from "./squircle-paint.ts";
 import { findTextIssues } from "./text-check.ts";
+import { findForNowIssues } from "./for-now-check.ts";
 import { findClearanceIssues } from "./clearance-check.ts";
 import { findLayoutIssues } from "./layout-check.ts";
 import { findThemeIssues } from "./theme-check.ts";
@@ -301,6 +302,7 @@ interface MergeOptions {
   chromium: BrowserType;
   executablePath?: string;
   install?: () => Promise<void>;
+  log?: (line: string) => void;
 }
 
 interface Target extends PageRef {
@@ -381,6 +383,7 @@ const LABELS: Record<string, string> = {
   "odd-timestamp": "odd timestamp",
   "machine-id": "machine id",
   "unknown-value": "unknown value",
+  "for-now": "true only for now",
   "console-error": "console error",
   "failed-request": "failed request",
   "off-screen": "off the screen",
@@ -432,6 +435,7 @@ const LABELS: Record<string, string> = {
   "panel-clip": "panel cuts off its words",
   https: "no HTTPS",
   "no-duo-layout": "no iPhone Duo layout",
+  "no-feel-look": "Ouro Feel runs without look()",
   "no-walk": "no walked evidence",
 };
 const RULES = Object.keys(LABELS);
@@ -445,6 +449,8 @@ const EXIT = Object.freeze({ ok: 0, error: 1, usage: 2, findings: 3 });
 const HINTS: Record<string, string> = {
   "no-duo-layout":
     "read the fold with OuroFoldReader (OuroHX) and lay the screen out open, half-open and closed, then call ouro-ui-apple's duo-tour workflow from .github/workflows so CI runs the app on an iPhone Duo. Steps: https://ui.ouroboros.bot/apple/start/#iphone-duo",
+  "no-feel-look":
+    "in the UI tests, call feel.expect(feel.look()) on each main screen, once it has settled. It runs the checks that need only a look at the screen, and those added later. Keep any other check you call, such as clockStaysReadable(). Fix in the app what it finds. Steps: https://ui.ouroboros.bot/docs/guardrails/#look-at-your-screens-with-ouro-feel",
   "no-walk":
     "look at it from at least three seats, write three candidates for each piece of copy and keep one, walk it for real (screenshots of a screen; a transcript of an agent doing a real job for a command-line tool or an MCP server), and record that as an entry of \"walks\" in ouro-check.json. A test is not a walk. An entry, with \"surface\" one of app, site, email, cli or mcp: {\"surface\":\"site\",\"flow\":\"signing up\",\"seats\":{\"a new person\":\"found the button\",\"someone on a screen reader\":\"the form had no name; named it\",\"a bad actor\":\"cannot see another person's page\"},\"copy\":[{\"where\":\"the button\",\"candidates\":[\"Go\",\"Start\",\"Begin\"],\"chosen\":\"Start\"}],\"walked\":[\"walks/signing-up.png\"]}. Format: https://ui.ouroboros.bot/docs/guardrails/#walked-evidence",
   "blurry-image": "often a wrong `sizes` on a cropped, height-driven image",
@@ -490,6 +496,7 @@ const HINTS: Record<string, string> = {
   "odd-timestamp": "check the time was set before formatting it, and format it for a person: a date, a time or an age",
   "machine-id": "show a name, a title, a time or plain words instead of the id; an id belongs in code, a log or behind a developer's copy button",
   "unknown-value": "show what the person can do or expect when the value is missing, or leave the label out, rather than the word unknown",
+  "for-now": "say what stays true, or have the page read it from where it changes, so the line goes by itself (https://ui.ouroboros.bot/docs/settle-html/)",
   "console-error": "fix what threw or warned; a warning a library prints is fixed by using it as it asks",
   "failed-request": "point the request at an address that answers, or don't make it",
   "off-screen": "keep it inside the screen: let it wrap or shrink, or let its row scroll",
@@ -912,6 +919,37 @@ function inSweepOrder<T extends { site: string; page: string; width: number; hei
     return x[0]! - y[0]! || x[1]! - y[1]! || x[2]! - y[2]!;
   });
 }
+// The most findings a log lists for one page at one size and theme.
+const LINES = 10;
+// Text a page gave, on one line of at most `most` characters: its start and its end, which say the most, around an "…".
+const oneLine = (text: string, most: number) => {
+  const chars = [...text.replace(/[\s\p{Cc}]+/gu, " ").trim()];
+  const start = Math.ceil(((most - 1) * 2) / 3);
+  return chars.length <= most ? chars.join("") : `${chars.slice(0, start).join("")}…${chars.slice(start + 1 - most).join("")}`;
+};
+// A log's line for each finding of one page at one size and theme, and past LINES how many more there are. A page that
+// did not finish says so first, since it is recorded after what it did find; then the gated.
+function findingLines(findings: Finding[]): string[] {
+  const first = (f: Finding) => (f.rule === "not-ready" ? 2 : 0) + Number(f.gated);
+  const sorted = [...findings].sort((a, b) => first(b) - first(a));
+  const lines = sorted.slice(0, LINES).map((f) => `  ${f.gated ? "✗" : "·"} ${f.rule} · ${oneLine(f.element, 80)} · ${oneLine(f.detail, 240)}${f.gated ? "" : " (waived, known or only reported)"}`);
+  const rest = sorted.slice(LINES);
+  if (rest.length) {
+    const rules = [...new Set(rest.map((f) => f.rule))].map((rule) => `${rule} ${rest.filter((f) => f.rule === rule).length}`);
+    lines.push(`  … ${rest.length} more, ${rest.filter((f) => f.gated).length} gated (${rules.join(", ")}), in report.json`);
+  }
+  return lines;
+}
+// A log's account of findings no visit has listed: a line for each place they were found, then that place's findings.
+// The repository's own findings and https's are not of any size.
+function tell(log: (line: string) => void, findings: Finding[]) {
+  const places = new Map<string, Finding[]>();
+  for (const f of findings) {
+    const place = f.site === "repository" || f.rule === "https" ? pageOf(f) : `${`${f.width}×${f.height}`.padEnd(9)} ${f.theme.padEnd(5)} ${pageOf(f)}`;
+    places.set(place, [...(places.get(place) ?? []), f]);
+  }
+  for (const [place, found] of places) for (const line of [`✗ ${place}: ${found.length}`, ...findingLines(found)]) log(line);
+}
 const escape = (text: string) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 // A page's name for its files. A long one (a URL with a long query, say) keeps its start and a hash of the whole, so it
 // fits a file name and two long names stay apart.
@@ -1000,6 +1038,8 @@ const measuresFor = (config: Gate, page: string): Measure[] =>
 // Whether a finding fails the check: every one does unless the config waives its rule ("*" for every rule) on a page
 // glob it matches. blurry-image is never waived: a picture too small for where it is drawn always fails.
 const UNWAIVABLE = ["blurry-image"];
+// Rules that read words from a list, so a finding is something to look at: it is reported and never fails.
+const REPORTED = ["for-now"];
 // The rules whose finding says how large or how far apart things are drawn, which changes with the screen's width, or says
 // the same words of everything it finds.
 const DRAWN = new Set([
@@ -1105,10 +1145,11 @@ export const isKnown = (config: Pick<Gate, "known">, finding: Known) => {
   const words = ruleKey(finding.detail);
   return entries.some((entry) => entry === key || ruleKey(entry) === words) || isKnownSize(entries, finding);
 };
+const isAccepted = (config: Gate, page: string, rule: string, detail = "", element = "", width?: number) =>
+  isKnown(config, { rule, element, detail, width }) ||
+  Object.entries(config.waive ?? {}).some(([glob, rules]) => Boolean(rules[rule] ?? rules["*"]) && globToRegExp(glob.startsWith("/") ? glob : `/${glob}`).test(page));
 const isGated = (config: Gate, page: string, rule: string, detail = "", element = "", width?: number) =>
-  UNWAIVABLE.includes(rule) ||
-  (!isKnown(config, { rule, element, detail, width }) &&
-    !Object.entries(config.waive ?? {}).some(([glob, rules]) => Boolean(rules[rule] ?? rules["*"]) && globToRegExp(glob.startsWith("/") ? glob : `/${glob}`).test(page)));
+  UNWAIVABLE.includes(rule) || (!REPORTED.includes(rule) && !isAccepted(config, page, rule, detail, element, width));
 
 // What the config lets pass, for the report to list: every waiver with its reason, and the findings it knows of, by rule.
 const waiversOf = ({ waive = {}, known = {} }: Gate): Waiver[] => [
@@ -2004,6 +2045,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       // The paint scan scrolls the page in place; return every scroller to its start so text and layout rules judge the top.
       await page.evaluate(resetScrollers);
       shown.push(...(await page.evaluate(findTextIssues)));
+      shown.push(...(await page.evaluate(findForNowIssues)));
       shown.push(...(await page.evaluate(findLayoutIssues, {})));
       shown.push(...(await page.evaluate(findClearanceIssues, {})));
       shown.push(...(await page.evaluate(findThemeIssues, {})));
@@ -2110,8 +2152,14 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     }
     const count = issues.length + pressed + walked + paintFound;
     log(`${count ? "✗" : "✓"} ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}${count ? `: ${count}` : ""}`);
+    for (const line of findingLines(foundAt(target, width, height, theme))) log(line);
     shots.push({ site: target.site, page: target.page, file, width, height, theme, count, ready, elements, rules: rulesRun });
   };
+
+  // The findings no visit makes, listed before the visits begin.
+  const outside = new Set<Finding>();
+  const foundAt = (target: Target, width: number, height: number, theme: string) =>
+    findings.filter((f) => !outside.has(f) && pageOf(f) === pageOf(target) && f.width === width && f.height === height && f.theme === theme);
 
   try {
     // https, once a site, and the repository's own findings, in the first shard.
@@ -2122,6 +2170,8 @@ async function check(options: CheckOptions): Promise<CheckResult> {
           findings.push({ site: host, page: "/", width: sizes[0]![0], height: sizes[0]![1], theme: themes[0]!, rule: "https", element, detail, gated: isGated(config, "/", "https", detail), dpr: dprAt(sizes[0]![0]) });
         }
       }
+      for (const f of findings) outside.add(f);
+      tell(log, findings);
     }
     // One shared pool across every (size, theme, page) unit this shard owns, so different pages run across sizes with no
     // per-size barriers. Visits of the same page chain in sweep order so per-page close-ups (pictured/closeUps) and
@@ -2215,14 +2265,15 @@ async function check(options: CheckOptions): Promise<CheckResult> {
                 if (slowness) {
                   slowedBy = slowness;
                   log(`? ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: unjudged, ${slowness}`);
+                  for (const line of findingLines(foundAt(target, width, height, theme))) log(line);
                 } else if (outcome === hung) {
                   const prefix = `${pageOf(target)} ${width}×${height} ${theme} slice `;
                   const where = [...paintMarks].filter(([key]) => key.startsWith(prefix)).map(([key, at]) => `${key.slice(prefix.length - 6)}: ${at}`);
                   const detail = stopped
                     ? `stopped in ${doing}: ${stopped}`
                     : `did not finish its checks in ${pageDeadline / 1000} s, in ${doing}${where.length ? ` (${where.join("; ")})` : ""}`;
-                  log(`✗ ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: ${detail}`);
                   findings.push({ site: target.site, page: target.page, width, height, theme, rule: "not-ready", element: "the page", detail, gated: isGated(config, target.page, "not-ready", detail), ...(stopped ? {} : { timedOut: true as const }), dpr: dprAt(width) });
+                  tell(log, foundAt(target, width, height, theme));
                 }
                 break;
               } finally {
@@ -2370,7 +2421,7 @@ async function write(out: string, report: Report) {
 
 // Merges the out folders of a sharded run into one: every finding, the first close-up of each (at most 40 a page), the
 // before and afters, and a contact sheet per page with every size the shards swept. A config gates the findings again.
-async function merge({ dirs, out, config, chromium, executablePath, install }: MergeOptions): Promise<CheckResult> {
+async function merge({ dirs, out, config, chromium, executablePath, install, log = console.log }: MergeOptions): Promise<CheckResult> {
   const reports: (Report & { dir: string })[] = [];
   for (const dir of dirs) reports.push({ ...(JSON.parse(await readFile(join(dir, "report.json"), "utf8")) as Report), dir });
   const first = reports[0]!;
@@ -2434,6 +2485,7 @@ async function merge({ dirs, out, config, chromium, executablePath, install }: M
   const unjudged = [...new Set(reports.flatMap((r) => r.unjudged ?? []))];
   if (unjudged.length) merged.unjudged = unjudged.join("; ");
   await write(out, merged);
+  tell(log, merged.findings);
   return { ...merged, gated: merged.findings.filter((f) => f.gated) };
 }
 
@@ -2467,13 +2519,13 @@ function summary({ findings, fixed, pages, sizes, themes, shard, allowances, wai
   if (unjudged) lines.push("", `**Some pages were not judged: ${unjudged}.** Run the check again on a runner that is not starved.`, "");
   if (!cornerChecks) lines.push("", "Corner checks were not run on every visit; run Ouro check again with the current version.", "");
   lines.push("", "This check proves the floor: states, focus, names, contrast, targets and motion work as measured. It can't tell you the screen is good for a person.", "", `Before a person sees it, pass the beauty gate: ${BEAUTY_GATE}`, "");
-  lines.push("✗ fails; · is waived, or known, in ouro-check.json. Each finding has a captioned close-up in `findings/`, and each page a contact sheet in `sheets/`.", "");
+  lines.push("✗ fails; · is waived, known or only reported. Each finding has a captioned close-up in `findings/`, and each page a contact sheet in `sheets/`.", "");
   if (fixed.length) lines.push(`Fixed since the earlier report: ${fixed.length}, each with a before and after in \`pairs/\`.`, "");
   if (allowances.length) lines.push(`Opted out on purpose: ${allowances.length}, each with its reason in \`report.json\` (\`allowances\`).`, "");
   if (waivers.length) {
     lines.push("#### Waived, still to fix", "", "Each is a debt: fix what it covers and delete it. One that let nothing pass in a run of every page and size has done its job already.", "", "| Pages | Rule | Let pass here | Reason |", "|---|---|---|---|");
     for (const { pages: glob, rule, reason } of waivers) {
-      const passed = rows.filter((f) => !f.gated && (rule === "*" || f.rule === rule) && globToRegExp(glob.startsWith("/") ? glob : `/${glob}`).test(f.page)).length;
+      const passed = rows.filter((f) => !f.gated && (rule === "*" ? !REPORTED.includes(f.rule) : f.rule === rule) && globToRegExp(glob.startsWith("/") ? glob : `/${glob}`).test(f.page)).length;
       lines.push(`| \`${glob}\` | ${LABELS[rule] ?? rule} | ${passed || "nothing"} | ${reason.replaceAll("|", "\\|")} |`);
     }
     lines.push("");
@@ -2569,7 +2621,7 @@ interface Args {
 const ABOUT = [
   "ouro-check: checks every page at every screen size, light and dark, for overlap, sideways scroll, clipped text, broken, blurry and stretched pictures and videos, pictures that fade into the page, pages that fail to load or draw, serious accessibility problems, and design problems: a banner where content belongs, a cramped heading, a frame inside a frame, mismatched nested corners and paint beyond squircle curves, a recording's own corner inside its frame, too many text sizes, weights or shadows, running text drawn too large to read, grey text on colour and a heading larger than the one above it; text that leaks a value (undefined, NaN, [object Object], an id, a translation key, TODO) or shows a time no one should read (Invalid Date, 1 January 1970, a raw timestamp); errors and warnings in the console and requests to the page's own server that fail; content the screen cuts off, the same control twice in view and a region that scrolls by a few pixels; a control that shows no keyboard focus and a light surface left on a dark page; a disabled control with no reason given; a linked card that a click on some spot of opens nothing, and a card whose revealed part moves the page; a first run's dead ends: a blank screen with no progress, a dialog that can be put away onto a blank or signed-out page, and an empty state shown while signed out; text that wraps by accident (a lone last word, a tall h1, a one-word line in big text, a heading broken by hand or held narrow) and hero art with no night twin; long lines only where ouro-check.json declares a measure; and narrow text, prose held by a max-width to under three quarters of a column at least 900px wide.",
   "It also finds content cut off mid-surface, panes without a surface step, and endless animations running on invisible elements.",
-  "Run from a repository's root, it also reads the repository: an iPhone app with no iPhone Duo layout, and an app, site, email, command-line tool or MCP server that no ouro-check.json records a walk of. The repository command runs those two rules alone, with no browser.",
+  "Run from a repository's root, it also reads the repository: an iPhone app with no iPhone Duo layout or whose Ouro Feel tests never call look(), and an app, site, email, command-line tool or MCP server that no ouro-check.json records a walk of. The repository command runs those rules alone, with no browser.",
   "A site on the web must move http:// to https:// and ask for HSTS. It measures layout shift, first content, the presses the app lists and jank as it walks each page (hovering cards, opening popups, scrolling and panning) against their budgets, and finds a control the first frames draw that a later frame swaps for another, with no input. It writes report.json, summary.md (with --handoff, handoff.md too), a contact sheet per page and a captioned close-up per finding. merge joins the out folders of a sharded run into one.",
 ];
 
@@ -2902,7 +2954,7 @@ async function runCheck(context: Env, cli: Cli, cmd: CommandDef, input: Input, j
       const shards = new Set<string>();
       for (const dir of dirs) shards.add((await readJson<Report>(join(dir, "report.json"))).shard ?? "1/1");
       if (input["rename-known"] === true && [...shards].some((shard) => Number(shard.split("/")[1]) > shards.size)) throw partial();
-      result = await merge({ dirs, out, ...(hasConfig ? { config } : {}), chromium, ...executable });
+      result = await merge({ dirs, out, ...(hasConfig ? { config } : {}), chromium, ...executable, log });
     } else {
       let axe: string | false = false;
       if (args.axe) {
@@ -2963,13 +3015,19 @@ async function runCheck(context: Env, cli: Cli, cmd: CommandDef, input: Input, j
       if (unmatched.length) lines.push(`No recorded component has the same findings as these, so read theirs yourself: ${unmatched.join(", ")}`);
     } else if (renamed.size) lines.push(`${renamed.size} component(s) have the known findings of one that is gone, under another id. If a new build renamed them, run the check on the whole site, or merge its shards, with --rename-known.`);
     const failing = group(result.gated);
-    lines.push(`\n${group(result.findings).length} finding(s), ${failing.length} gated, ${result.fixed.length} fixed since --before. Report: ${relative(cwd, join(out, "report.json"))}`);
+    lines.push(`\n${group(result.findings).length} finding(s), ${failing.length} gated, ${result.fixed.length} fixed since --before. Report: ${relative(cwd, join(out, "report.json"))} and ${relative(cwd, join(out, "summary.md"))}`);
     // A waiver or a known entry quiets a repository finding's failure, never the debt: each one is said on every run.
     const owed = result.findings.filter((f) => f.site === "repository" && !f.gated);
     if (owed.length)
       lines.push(
         "Still owed by this repository (waived or known, so it does not fail):",
         ...owed.map((f, i) => `· ${LABELS[f.rule]}, ${f.element} (${f.detail})${owed.findIndex((g) => g.rule === f.rule) === i ? `: ${HINTS[f.rule]}` : ""}`),
+      );
+    const reported = group(result.findings.filter((f) => REPORTED.includes(f.rule) && !isAccepted(config, f.page, f.rule, f.detail, f.element, f.width)));
+    if (reported.length)
+      lines.push(
+        "Worth a look (reported, so it does not fail):",
+        ...reported.map((f, i) => `· ${LABELS[f.rule]} on ${pageOf(f)}, ${f.element} (${f.detail})${reported.findIndex((g) => g.rule === f.rule) === i ? `: ${HINTS[f.rule]}` : ""}`),
       );
     // Said when nothing gated is left, the moment someone might call the screen done.
     if (!failing.length) lines.push("Nothing gated is left: that's the floor, not the bar. Before a person sees it, pass the beauty gate (https://ui.ouroboros.bot/docs/design-craft/#the-beauty-gate).");
@@ -2997,7 +3055,7 @@ async function runRepository(context: Env, cli: Cli, cmd: CommandDef, input: Inp
   const lines = findings.map((f, i) => `${f.gated ? "✗" : "·"} ${LABELS[f.rule]}, ${f.element} (${f.detail})${findings.findIndex((g) => g.rule === f.rule) === i ? `: ${HINTS[f.rule]}` : ""}`);
   if (env.GITHUB_STEP_SUMMARY) await appendFile(env.GITHUB_STEP_SUMMARY, `### Ouro check: the repository\n\n${lines.map((line) => `- ${line}`).join("\n") || "Nothing found."}\n`);
   const gated = findings.filter((f) => f.gated).length;
-  lines.push(`\n${findings.length} finding(s), ${gated} gated. ✗ fails; · is waived, or known, in ouro-check.json.`);
+  lines.push(`\n${findings.length} finding(s), ${gated} gated. ✗ fails; · is waived, known or only reported.`);
   return outcome({ action: cmd.name, state: gated ? "needs-human" : "done", summary: lines.join("\n") });
 }
 
@@ -3044,13 +3102,17 @@ async function runHoldWords(context: Env, cli: Cli, cmd: CommandDef, input: Inpu
 async function watchChecks(args: Args, options: CheckOptions, log: (line: string) => void): Promise<Outcome> {
   const scratch = await mkdtemp(join(tmpdir(), "ouro-watch-"));
   try {
+    const advice = new Set<string>();
     const open = await watchLoop({
       times: args.times,
       log,
       wait: () => waitForChange(args.folders, args.every),
-      run: async () => new Map((await check({ ...options, out: scratch, log: () => undefined })).findings.map((f) => [spotOf(f), `${f.rule} ${f.page} ${f.width}x${f.height} ${f.theme} ${f.element}: ${f.detail}`])),
+      run: async () => new Map((await check({ ...options, out: scratch, log: () => undefined })).findings.map((f) => {
+        if (REPORTED.includes(f.rule)) advice.add(spotOf(f));
+        return [spotOf(f), `${f.rule} ${f.page} ${f.width}x${f.height} ${f.theme} ${f.element}: ${f.detail}`];
+      })),
     });
-    return outcome({ action: "watch", state: open.size ? "needs-human" : "done", summary: `${open.size} finding(s) open after ${args.times} run(s).` });
+    return outcome({ action: "watch", state: [...open.keys()].some((spot) => !advice.has(spot)) ? "needs-human" : "done", summary: `${open.size} finding(s) open after ${args.times} run(s).` });
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
