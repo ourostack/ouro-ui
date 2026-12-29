@@ -1,0 +1,177 @@
+import { createRef, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, describe, expect, it } from "vitest";
+import { userEvent } from "vitest/browser";
+import { Autocomplete } from "@/registry/ouro/components/ouro/autocomplete/autocomplete";
+import { Button } from "@/registry/ouro/components/ouro/button/button";
+import { Composer, type ComposerEditor } from "@/registry/ouro/components/ouro/composer/composer";
+import { preloadRichEditor } from "@/registry/ouro/components/ouro/composer/composer-styles";
+import { act } from "@/registry/ouro/lib/ouro/testing/act";
+
+const views: { root: Root; host: HTMLElement }[] = [];
+
+afterEach(async () => {
+  await act(async () => views.splice(0).forEach(({ root, host }) => {
+    root.unmount();
+    host.remove();
+  }));
+  delete (navigator as { userAgentData?: unknown }).userAgentData;
+  delete (navigator as { platform?: unknown }).platform;
+});
+
+async function render(node: ReactNode, width = 480) {
+  const host = document.body.appendChild(document.createElement("div"));
+  host.style.width = `${width}px`;
+  host.style.padding = "24px";
+  const root = createRoot(host);
+  views.push({ root, host });
+  await act(async () => root.render(node));
+  return {
+    host,
+    get editor() { return host.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor][data-lexical-editor]")!; },
+    get send() { return host.querySelector<HTMLButtonElement>('[data-ouro-part="send"]')!; },
+    get frame() { return host.querySelector<HTMLElement>("[data-ouro-composer-frame]")!; },
+  };
+}
+
+describe("Composer shipping writing modes", () => {
+  it.each(["macOS", "Windows"] as const)("names both writing keys and the app's send action on %s", async (platform) => {
+    Object.defineProperty(navigator, "userAgentData", { configurable: true, value: { platform } });
+    Object.defineProperty(navigator, "platform", { configurable: true, value: platform === "macOS" ? "MacIntel" : "Win32" });
+    const view = await render(<Composer label="Reply" defaultExpanded sendLabel="Preview invitation" onSend={() => {}} />);
+    const hint = () => view.host.querySelector<HTMLElement>("[data-ouro-composer-send-hint]");
+    expect(hint()).not.toBeNull();
+    expect(hint()!.textContent).toContain(platform === "macOS" ? "Command" : "Ctrl");
+    expect(hint()!.textContent).toContain(platform === "macOS" ? "Return" : "Enter");
+    expect(hint()!.textContent).toContain("to preview invitation");
+    expect(hint()!.textContent).toContain("new line");
+    expect(view.frame.contains(hint())).toBe(false);
+    expect(view.editor.getAttribute("aria-describedby")?.split(" ")).toContain(hint()!.id);
+    await userEvent.click(view.host.querySelector<HTMLButtonElement>('[data-ouro-part="expand"]')!);
+    expect(hint()!.textContent).toContain("Shift");
+    expect(hint()!.textContent).not.toContain(platform === "macOS" ? "Command" : "Ctrl");
+    expect(hint()!.textContent).toContain("to preview invitation");
+    expect(view.editor.getAttribute("aria-describedby")?.split(" ")).toContain(hint()!.id);
+  });
+
+  it("keeps an explicit description alongside the writing keys", async () => {
+    const view = await render(<Composer label="Reply" defaultExpanded description="Replies go to the thread" onSend={() => {}} />);
+    const descriptions = view.editor.getAttribute("aria-describedby")!.split(" ").map((id) => document.getElementById(id)!.textContent);
+    expect(descriptions).toContain("Replies go to the thread");
+    expect(descriptions.some((text) => text!.includes("new line"))).toBe(true);
+  });
+
+  it("uses modifier-send keys in a folded composer configured that way", async () => {
+    const view = await render(<Composer label="Reply" defaultExpanded={false} sendOn="mod-enter" onSend={() => {}} />);
+    const hint = view.host.querySelector<HTMLElement>("[data-ouro-composer-send-hint]");
+    expect(hint).not.toBeNull();
+    expect(hint!.textContent).toMatch(/Ctrl|Command/);
+    expect(hint!.textContent).not.toContain("Shift");
+  });
+
+  it.each(["plain", "rich"] as const)("keeps an empty %s quick reply and its actions on one phone row", async (format) => {
+    if (format === "rich") await preloadRichEditor();
+    const view = await render(<Composer label="Reply" format={format} defaultExpanded={false} onSend={() => {}} />, 320);
+    if (format === "rich") await expect.poll(() => view.host.querySelector("[data-lexical-editor]")).not.toBeNull();
+    await expect.poll(() => {
+      const text = view.editor.getBoundingClientRect();
+      const send = view.send.getBoundingClientRect();
+      return Math.abs(text.top + text.height / 2 - send.top - send.height / 2);
+    }).toBeLessThanOrEqual(2);
+  });
+
+  it.each(["plain", "rich"] as const)("gives a line-broken %s draft its own row without replacing the caret", async (format) => {
+    if (format === "rich") await preloadRichEditor();
+    const view = await render(<Composer label="Reply" format={format} defaultExpanded={false} onSend={() => {}} />, 480);
+    if (format === "rich") await expect.poll(() => view.host.querySelector("[data-lexical-editor]")).not.toBeNull();
+    const editor = view.editor;
+    await userEvent.click(editor);
+    await userEvent.keyboard("One{Shift>}{Enter}{/Shift}Two");
+    await expect.poll(() => view.send.getBoundingClientRect().top - editor.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(0);
+    expect(view.editor).toBe(editor);
+    expect(document.activeElement).toBe(editor);
+    await userEvent.keyboard("!");
+    expect(format === "plain" ? (editor as HTMLTextAreaElement).value : editor.textContent).toBe(format === "plain" ? "One\nTwo!" : "OneTwo!");
+    await userEvent.fill(editor, "One");
+    await expect.poll(() => view.send.getBoundingClientRect().top - editor.getBoundingClientRect().bottom).toBeLessThan(0);
+    await userEvent.fill(editor, "A long, wrapped reply. ".repeat(12));
+    await expect.poll(() => view.send.getBoundingClientRect().top - editor.getBoundingClientRect().bottom).toBeLessThan(0);
+  });
+
+  it("keeps main's visible send label and icon without an extra tooltip", async () => {
+    const view = await render(<Composer label="Reply" showSendLabel sendLabel="Preview invitation" defaultValue="Draft" onSend={() => {}} />);
+    expect(view.send.textContent).toBe("Preview invitation");
+    expect(view.send.querySelector("svg")).not.toBeNull();
+    await userEvent.hover(view.send);
+    expect(document.querySelector('[data-ouro="tooltip"]')).toBeNull();
+  });
+
+  it("formats a plain link's selected words and inserts Markdown literally", async () => {
+    const handle = createRef<ComposerEditor>();
+    const view = await render(<Composer label="Reply" editorRef={handle} defaultValue="A little light" onSend={() => {}} />);
+    const editor = view.editor as HTMLTextAreaElement;
+    editor.focus();
+    editor.setSelectionRange(2, 8);
+    await act(async () => handle.current!.format("link"));
+    expect(editor.value).toBe("A [little](https://) light");
+    expect(editor.value.slice(editor.selectionStart, editor.selectionEnd)).toBe("https://");
+    await act(async () => handle.current!.insert("https://example.test", { format: "markdown" }));
+    expect(editor.value).toBe("A [little](https://example.test) light");
+  });
+
+  it.each([
+    ["Open] guide", "Open\\] guide"],
+    ["[Open", "\\[Open"],
+    ["A\\B", "A\\\\B"],
+  ])("escapes a plain link label's delimiters: %s", async (label, escaped) => {
+    const handle = createRef<ComposerEditor>();
+    const view = await render(<Composer label="Reply" editorRef={handle} defaultValue={`A ${label} light`} onSend={() => {}} />);
+    const editor = view.editor as HTMLTextAreaElement;
+    editor.focus();
+    editor.setSelectionRange(2, 2 + label.length);
+    await act(async () => handle.current!.format("link"));
+    expect(editor.value).toBe(`A [${escaped}](https://) light`);
+    expect(editor.value.slice(editor.selectionStart, editor.selectionEnd)).toBe("https://");
+  });
+});
+
+describe("Composer shipping resize and suggestions", () => {
+  it("names the resize action on hover without covering a toolbar control", async () => {
+    const view = await render(<Composer label="Reply" resizable resizeLabel="Resize the reply box" defaultExpanded toolbar={<Button variant="plain">Bold</Button>} onSend={() => {}} />);
+    const button = view.host.querySelector<HTMLButtonElement>("[data-ouro-composer-toolbar] button")!;
+    const rect = button.getBoundingClientRect();
+    expect(document.elementFromPoint(rect.left + rect.width / 2, rect.top + 1)?.closest("button")).toBe(button);
+    const grip = view.host.querySelector<HTMLElement>('[data-slot="composer-resize-grip"]')!;
+    expect(grip.getBoundingClientRect().width).toBeGreaterThan(0);
+    expect(getComputedStyle(grip).pointerEvents).toBe("none");
+    await userEvent.hover(view.host.querySelector<HTMLElement>('[data-ouro-part="resize-edge"]')!);
+    await expect.poll(() => document.querySelector('[data-ouro="tooltip"]')?.textContent).toBe("Resize the reply box");
+  });
+
+  it("keeps main's whole-frame ceiling with the toolbar and action row included", async () => {
+    const view = await render(<Composer label="Reply" resizable defaultExpanded expandedRows={2} context="Draft invitation" toolbar={<Button variant="plain">Bold</Button>} tallest={() => 320} onSend={() => {}} />);
+    view.host.querySelector<HTMLElement>('[data-ouro-part="resize-edge"]')!.focus();
+    await userEvent.keyboard("{End}");
+    await expect.poll(() => view.frame.getBoundingClientRect().height).toBeLessThanOrEqual(320);
+    expect(view.frame.getBoundingClientRect().height).toBeGreaterThan(320 - parseFloat(getComputedStyle(view.editor).lineHeight) - 1);
+  });
+
+  it.each(["plain", "rich"] as const)("keeps short suggestions beside the caret in a narrow %s reply without a nested frame", async (format) => {
+    if (format === "rich") await preloadRichEditor();
+    const view = await render(
+      <Autocomplete triggers={[{ char: "@", label: "People", items: [{ value: "noor", label: "Noor" }] }]}>
+        <Composer label="Reply" format={format} defaultExpanded={false} onSend={() => {}} />
+      </Autocomplete>,
+      320,
+    );
+    if (format === "rich") await expect.poll(() => view.host.querySelector("[data-lexical-editor]")).not.toBeNull();
+    await userEvent.click(view.editor);
+    await userEvent.keyboard("@no");
+    await expect.poll(() => document.querySelector('[data-ouro="autocomplete"] [role="option"]')?.textContent).toContain("Noor");
+    const popup = document.querySelector<HTMLElement>('[data-ouro="autocomplete"]')!;
+    expect(popup.getBoundingClientRect().width).toBeLessThanOrEqual(view.frame.getBoundingClientRect().width);
+    expect(getComputedStyle(view.editor).borderTopWidth).toBe("0px");
+    expect(view.host.querySelectorAll("[data-ouro-composer-frame]")).toHaveLength(1);
+    expect(document.activeElement).toBe(view.editor);
+  });
+});

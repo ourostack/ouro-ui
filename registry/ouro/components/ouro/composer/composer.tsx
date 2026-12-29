@@ -1,7 +1,7 @@
 "use client";
 
 import "@/registry/ouro/lib/ouro/last-input";
-import { Children, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Children, useEffect, useId, useImperativeHandle, useInsertionEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ClipboardEvent, FocusEventHandler, FormEventHandler, HTMLAttributes, JSX, KeyboardEvent, MouseEvent, ReactElement, ReactNode, Ref, RefObject, TextareaHTMLAttributes } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
@@ -87,16 +87,21 @@ export interface ComposerQuote {
 /**
  * A format Composer applies to the selected text, as light Markdown: `bold` (`**`), `italic`
  * (`_`), `underline` (`++`), `strike` (`~~`) and `code` (a backtick) wrap it in marks, `bullets`,
- * `numbers` and `quote` mark its lines, and `codeBlock` fences them.
+ * `numbers` and `quote` mark its lines, `codeBlock` fences them, and `link` asks for an address.
  */
-export type ComposerFormat = "bold" | "italic" | "underline" | "strike" | "code" | "bullets" | "numbers" | "quote" | "codeBlock";
+export type ComposerFormat = "bold" | "italic" | "underline" | "strike" | "code" | "bullets" | "numbers" | "quote" | "codeBlock" | "link";
 
 /** What an app's formatting bar, emoji button or link dialog changes the text with: `editorRef`. */
 export interface ComposerEditor {
   /** Applies a format to the selection, or takes it away when the selection has it already. */
   format: (format: ComposerFormat) => void;
-  /** Puts text in place of the selection, or at the caret: an emoji, a link. */
-  insert: (text: string) => void;
+  /**
+   * Puts text in place of the selection, or at the caret: an emoji, a link.
+   * Use `{ format: "markdown" }` for formatted rich text; a plain composer inserts it literally.
+   * @example
+   * editor.current?.insert("@[Noor](noor) ", { format: "markdown" });
+   */
+  insert: (text: string, options?: { format?: "text" | "markdown" }) => void;
 }
 
 /** A picture in a rich Composer's text: pasted or dropped at the caret, or read in from `![alt](src)`. */
@@ -725,22 +730,25 @@ function ComposerEdge({ label, read, onResize, onPull }: { label: string; read: 
   // look right after the drag finds half-lit; the next pointer entry brings the fade back.
   const [released, setReleased] = useState(false);
   return (
-    <div
-      data-slot="composer-resize-edge"
-      {...props}
-      data-released={released ? "" : undefined}
-      onPointerEnter={() => setReleased(false)}
-      onPointerUp={(event) => {
-        // Stryker disable next-line OptionalChaining: useResize always returns this handler, so the call reads the same without the guard.
-        props.onPointerUp?.(event);
-        const rect = event.currentTarget.getBoundingClientRect();
-        setReleased(event.clientX < rect.left || event.clientX >= rect.right || event.clientY < rect.top || event.clientY >= rect.bottom);
-      }}
-      data-ouro-control="composer" data-ouro-part="resize-edge" className={resizeEdgeClass}>
-      <TouchTarget />
-      <span aria-hidden="true" data-slot="composer-resize-rule" className="pointer-events-none block h-px w-full bg-input" />
-      <span aria-hidden="true" data-slot="composer-resize-line" data-ouro-part="resize-line" className={resizeLineClass} style={released ? { transition: "none" } : undefined} />
-    </div>
+    <Tooltip content={label}>
+      <div
+        data-slot="composer-resize-edge"
+        {...props}
+        data-released={released ? "" : undefined}
+        onPointerEnter={() => setReleased(false)}
+        onPointerUp={(event) => {
+          // Stryker disable next-line OptionalChaining: useResize always returns this handler, so the call reads the same without the guard.
+          props.onPointerUp?.(event);
+          const rect = event.currentTarget.getBoundingClientRect();
+          setReleased(event.clientX < rect.left || event.clientX >= rect.right || event.clientY < rect.top || event.clientY >= rect.bottom);
+        }}
+        data-ouro-control="composer" data-ouro-part="resize-edge" className={resizeEdgeClass}>
+        <TouchTarget />
+        <span aria-hidden="true" data-slot="composer-resize-rule" className="pointer-events-none block h-px w-full bg-input" />
+        <span aria-hidden="true" data-slot="composer-resize-grip" className="pointer-events-none absolute inset-x-0 mx-auto h-0.5 w-8 rounded-full bg-muted-foreground/50" />
+        <span aria-hidden="true" data-slot="composer-resize-line" data-ouro-part="resize-line" className={resizeLineClass} style={released ? { transition: "none" } : undefined} />
+      </div>
+    </Tooltip>
   );
 }
 
@@ -1036,7 +1044,7 @@ const plainBoxControl: RichControl = {
   },
 };
 
-type RichBoxHandle = Pick<RichEditorHandle, "format" | "insert" | "focus">;
+type RichBoxHandle = Pick<RichEditorHandle, "format" | "insert" | "focus"> & { cancelPendingInsert: () => void };
 
 type RichBoxProps = Omit<RichEditorProps, "handleRef" | "rootRef" | "frameRef" | "keysRef" | "plainPasteRef" | "marksId" | "onEmptyChange" | "onDescribedChange"> & {
   /** The rich editor's module's component, once it has loaded. */
@@ -1082,10 +1090,16 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
   const keysRef = useRef<RichKeys | null>(null);
   // Format, link or rich paste actions pressed before the editor bound, replayed right after RichEditor's mount effect.
   const pendingRef = useRef<(() => void)[]>([]);
+  const draftRevision = useRef(0);
+  const pendingSelection = useRef<{ revision: number; text: string; start: number; end: number } | null>(null);
   // A delayed import can outlive its conversation. Activity can also reconnect this effect in the same one.
   const pendingConversation = useRef(editorProps.conversation);
   useLayoutEffect(() => {
-    if (pendingConversation.current !== editorProps.conversation) pendingRef.current.length = 0;
+    if (pendingConversation.current !== editorProps.conversation) {
+      pendingRef.current.length = 0;
+      pendingSelection.current = null;
+      draftRevision.current++;
+    }
     pendingConversation.current = editorProps.conversation;
   }, [editorProps.conversation]);
   // ⌘⇧V was pressed, so the paste that follows takes the clipboard's text alone; shared with RichEditor in case it binds between keydown and paste.
@@ -1121,6 +1135,10 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
   // takes that over.
   useLayoutEffect(() => {
     if (keysRef.current) return;
+    if (held.current !== value) {
+      draftRevision.current++;
+      pendingSelection.current = null;
+    }
     held.current = value;
     const root = rootRef.current!;
     if (readBox(root).text === value) return;
@@ -1129,6 +1147,8 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
     if (document.activeElement === root) select(value.length, value.length);
   }, [value]);
   const typed = () => {
+    draftRevision.current++;
+    pendingSelection.current = null;
     const text = readBox(rootRef.current!).text;
     setEmpty(text === "");
     if (text === held.current) return;
@@ -1140,6 +1160,12 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
     // Stryker disable next-line BooleanLiteral: insertText shows no interface, so the browser ignores showUI either way.
     document.execCommand("insertText", false, text.replace(/\r\n?|\u2028|\u2029/g, "\n"));
   };
+  useInsertionEffect(() => {
+    const pending = pendingSelection.current;
+    const root = rootRef.current;
+    if (!Editor || !pending || !root || root.getAttribute("contenteditable") !== "true" || document.activeElement !== root || pending.revision !== draftRevision.current || pending.text !== readBox(root).text) return;
+    selectBox(root, pending.start, pending.end);
+  }, [Editor]);
   useEffect(() => {
     // Stryker disable next-line ConditionalExpression: on initial mount before Editor arrives, pendingRef is always empty so splicing it is a no-op.
     if (Editor) for (const run of pendingRef.current.splice(0)) run();
@@ -1163,8 +1189,26 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
       });
       onNeedEditor();
     },
-    insert: (text) => (keysRef.current ? editorRef.current!.insert(text) : readOnly || insertPlain(text)),
+    insert: (text, options) => {
+      if (keysRef.current) return editorRef.current!.insert(text, options);
+      if (readOnly) return;
+      if (options?.format === "markdown") {
+        const root = rootRef.current!;
+        const draft = readBox(root).text;
+        const selection = document.activeElement === root ? plainBoxControl.readSelection(root) : { start: draft.length, end: draft.length };
+        const pending = { revision: draftRevision.current, text: draft, ...selection };
+        pendingSelection.current ??= pending;
+        pendingRef.current.push(() => {
+          if (pendingSelection.current === pending) pendingSelection.current = null;
+          if (pending.revision !== draftRevision.current || pending.text !== held.current || root.getAttribute("contenteditable") !== "true" || document.activeElement !== root) return;
+          draftRevision.current++;
+          editorRef.current!.insert(text, options);
+        });
+        onNeedEditor();
+      } else insertPlain(text);
+    },
     focus: () => (keysRef.current ? editorRef.current!.focus() : focusEnd()),
+    cancelPendingInsert: () => { draftRevision.current++; pendingSelection.current = null; },
   }));
   return (
     <div ref={frameRef} data-slot="composer-rich" className={cn("relative grid", className)} data-ouro-allow="first-paint-swap" data-ouro-allow-why="A page hydrating server HTML swaps the plain textarea the server drew for this box (ourostack/ouro-ui#3308)">
@@ -1640,6 +1684,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     if (sendDisabledReason !== undefined && !disabled) announce(sendDisabledReason);
     const queued = sendWhileSending && sending && !disabled && sendDisabledReason === undefined && (text.trim() !== "" || hasAttachments);
     if (!ready && !queued) return;
+    richRef.current?.cancelPendingInsert();
     onSend(text, event);
     setOwn("");
     // After a press of Send, the person goes on writing; after Enter, focus is there already. No
@@ -1833,7 +1878,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       insertText(textarea, change.from, change.to, change.text);
       textarea.setSelectionRange(change.start, change.end);
     });
-  const insert = (text: string) => richOn ? richRef.current!.insert(text) : edit((textarea) => insertText(textarea, textarea.selectionStart, textarea.selectionEnd, text));
+  const insert: ComposerEditor["insert"] = (text, options) => richOn ? richRef.current!.insert(text, options) : edit((textarea) => insertText(textarea, textarea.selectionStart, textarea.selectionEnd, text));
   useImperativeHandle(editorRef, () => ({ format, insert }));
   const keyDown = (event: KeyboardEvent<HTMLTextAreaElement | HTMLDivElement>) => {
     onKeyDown?.(event as KeyboardEvent<HTMLTextAreaElement>);
@@ -1907,6 +1952,10 @@ export function Composer(props: ComposerProps): JSX.Element {
   const quoteIds = quote ? [`${id}-quote`, `${id}-excerpt`] : [];
   const removeLabel = quote && (quote.removeLabel ?? `Remove quote from ${quote.author}`);
   const describedBy = [describedByProp, ...quoteIds, ...notes].filter(Boolean).join(" ") || undefined;
+  const sendHintId = canExpand || expanded ? `${id}-send-hint` : undefined;
+  const writingDescription = [describedBy, sendHintId].filter(Boolean).join(" ") || undefined;
+  const writingRow = expanded || (expandable && text.includes("\n"));
+  const writingClass = writingRow ? "w-full min-w-0 flex-auto" : expandable ? "min-w-[min(6rem,100%)] flex-1 basis-24" : "min-w-[min(12rem,100%)] flex-1 basis-48";
   const reasonDrawn = notes[0] !== undefined && !hideSendDisabledReason;
   const reasonHidden = notes[0] !== undefined && hideSendDisabledReason;
 
@@ -2001,7 +2050,7 @@ export function Composer(props: ComposerProps): JSX.Element {
               placeholder={placeholder}
               disabled={disabled}
               readOnly={rest.readOnly}
-              describedBy={describedBy}
+              describedBy={writingDescription}
               rows={rows}
               maxRows={maxRows}
               onKeyDown={keyDown}
@@ -2024,7 +2073,7 @@ export function Composer(props: ComposerProps): JSX.Element {
                 "aria-controls": rest["aria-controls"],
                 "aria-activedescendant": rest["aria-activedescendant"],
               }}
-              className={cn("min-w-[min(12rem,100%)] flex-1 basis-48 ps-3 pe-[max(calc(var(--spacing)*2),var(--ouro-gap-min))]", expanded && "w-full flex-auto")}
+              className={cn(writingClass, "ps-3 pe-[max(calc(var(--spacing)*2),var(--ouro-gap-min))]")}
             />
           ) : (
           <TextArea
@@ -2046,9 +2095,9 @@ export function Composer(props: ComposerProps): JSX.Element {
             onHighlightsChange={onHighlightsChange}
             onKeyDown={keyDown}
             onPaste={paste}
-            aria-describedby={describedBy}
+            aria-describedby={writingDescription}
             // Expanded, the text takes the whole width, and the buttons go on a row under it.
-            className={cn("min-w-[min(12rem,100%)] flex-1 basis-48 [&_textarea]:ps-3 [&_textarea]:pe-[max(calc(var(--spacing)*2),var(--ouro-gap-min))]", expanded && "w-full flex-auto")}
+            className={cn(writingClass, "[&_textarea]:ps-3 [&_textarea]:pe-[max(calc(var(--spacing)*2),var(--ouro-gap-min))]")}
           />
           )}
           <span ref={thumbRef} aria-hidden="true" hidden data-slot="composer-scroll-thumb" className={scrollThumbClass} />
@@ -2118,8 +2167,17 @@ export function Composer(props: ComposerProps): JSX.Element {
         )}
       </div>
       <span ref={ringRef} aria-hidden="true" data-ouro-composer-ring="" data-slot="composer-ring" data-ouro-part="ring" className={ringClass} />
-      {(reasonDrawn || description) && (
+      {(sendHintId || reasonDrawn || description) && (
         <div data-slot="composer-footer" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-1 text-xs text-muted-foreground">
+          {sendHintId && (
+            <span id={sendHintId} data-slot="composer-send-hint" data-ouro-composer-send-hint="" className="flex flex-wrap items-center gap-1">
+              <Kbd keys={modEnter ? ["mod", "enter"] : ["enter"]} />
+              <span>to {sendLabel.toLowerCase()}</span>
+              <span aria-hidden="true">·</span>
+              <Kbd keys={modEnter ? ["enter"] : ["shift", "enter"]} />
+              <span>new line</span>
+            </span>
+          )}
           {reasonDrawn && (
             <span id={notes[0]} data-slot="composer-reason" data-ouro-composer-reason="" className="font-medium text-[color-mix(in_oklab,var(--muted-foreground)_70%,var(--foreground))]">
               {sendDisabledReason}

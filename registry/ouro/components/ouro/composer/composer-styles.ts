@@ -116,6 +116,11 @@ interface ComposerEdit {
  * @internal
  */
 function formatEdit(value: string, start: number, end: number, format: ComposerFormat): ComposerEdit {
+  if (format === "link") {
+    const label = value.slice(start, end).replaceAll(/([\\[\]])/g, "\\$1");
+    const address = start + label.length + 3;
+    return { from: start, to: end, text: `[${label}](https://)`, start: address, end: address + 8 };
+  }
   if (format === "codeBlock") return codeBlockEdit(value, start, end);
   if (format === "bullets" || format === "numbers" || format === "quote") return linesEdit(value, start, end, format);
   return markEdit(value, start, end, marks[format]);

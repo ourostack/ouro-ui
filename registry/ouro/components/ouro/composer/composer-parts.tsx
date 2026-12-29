@@ -3,7 +3,7 @@
 import { $isCodeNode, CodeNode } from "@lexical/code-core";
 import { createEmptyHistoryState, registerHistory } from "@lexical/history";
 import { $createLinkNode, $isLinkNode, $toggleLink, LinkNode } from "@lexical/link";
-import { $isListItemNode, $isListNode, ListItemNode, ListNode, registerList } from "@lexical/list";
+import { $isListItemNode, $isListNode, INSERT_ORDERED_LIST_COMMAND, INSERT_UNORDERED_LIST_COMMAND, REMOVE_LIST_COMMAND, ListItemNode, ListNode, registerList } from "@lexical/list";
 import { $convertFromMarkdownString, $convertToMarkdownString, registerMarkdownShortcuts, BOLD_STAR, CODE, INLINE_CODE, ITALIC_UNDERSCORE, LINK, ORDERED_LIST, QUOTE, STRIKETHROUGH, UNORDERED_LIST, type ElementTransformer, type TextFormatTransformer, type TextMatchTransformer, type Transformer } from "@lexical/markdown";
 import { $isQuoteNode, QuoteNode, registerRichText } from "@lexical/rich-text";
 import { $findMatchingParent } from "@lexical/utils";
@@ -28,9 +28,9 @@ export type { RichEditorHandle, RichEditorProps, RichKeys };
 /** What Composer drives the rich editor with. @internal */
 interface RichEditorHandle {
   /** Applies a mark to the selection (or the given offset range, keeping the mark active at its end), or takes it away when the selection has it already. */
-  format: (format: ComposerFormat, range?: { start: number; end: number }) => void;
-  /** Puts plain text in place of the selection. */
-  insert: (text: string) => void;
+  format: (format: ComposerFormat | "link", range?: { start: number; end: number }) => void;
+  /** Puts text or Markdown in place of the selection. */
+  insert: (text: string, options?: { format?: "text" | "markdown" }) => void;
   /** Puts the caret at the end of the text and focuses the editor. */
   focus: () => void;
   /** Opens or toggles a link on the current selection, as Mod+K does. */
@@ -1047,13 +1047,35 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
     if (track.moved) marksChange.current?.(track.ranges);
   }, [track]);
   // ⌘K over words that aren't an address asks for one in the editor's own popover: the selection it links, and the address typed.
-  const [linking, setLinking] = useState<(LinkAsk & { original: string }) | null>(null);
+  const [linking, setLinking] = useState<(LinkAsk & { original: string; range: Range }) | null>(null);
+  const linkAnchor = useRef<HTMLSpanElement>(null);
+  const [linkRects, setLinkRects] = useState<{ x: number; y: number; width: number; height: number }[]>([]);
   // A link popover open for the last conversation's words closes with it.
   const [linkConversation, setLinkConversation] = useState(conversation);
   if (linkConversation !== conversation) {
     setLinkConversation(conversation);
     setLinking(null);
   }
+  const linkingRange = linking?.range;
+  useLayoutEffect(() => {
+    if (!linkingRange) return;
+    const frame = frameRef.current!;
+    const root = rootRef.current!;
+    const measure = () => {
+      const origin = frame.getBoundingClientRect();
+      const rects = textRects(linkingRange);
+      const rect = linkingRange.getBoundingClientRect();
+      setLinkRects((rects.length ? rects : [rect.height ? rect : root.getBoundingClientRect()]).map((part) => ({ x: part.left - origin.left, y: part.top - origin.top, width: part.width, height: part.height })));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(frame);
+    root.addEventListener("scroll", measure);
+    return () => {
+      observer.disconnect();
+      root.removeEventListener("scroll", measure);
+    };
+  }, [linkingRange, frameRef, rootRef]);
   const linkHref = linking ? safeHref(linking.address) : undefined;
   // Back to the words with the caret where it was, the link added or not. With no words to wrap (the caret alone asked),
   // the typed address becomes the new link's own text instead.
@@ -1310,6 +1332,26 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
         );
       },
     });
+    let revealFrame: number | undefined;
+    const revealCaret = () => {
+      if (revealFrame !== undefined) cancelAnimationFrame(revealFrame);
+      revealFrame = requestAnimationFrame(() => {
+        revealFrame = undefined;
+        const selection = root.ownerDocument.getSelection();
+        if (root.ownerDocument.activeElement !== root || !selection?.rangeCount || !selection.isCollapsed || !root.contains(selection.focusNode)) return;
+        if (root.scrollHeight <= root.clientHeight) return;
+        const caret = selection.getRangeAt(0).getBoundingClientRect();
+        if (!caret.height) return;
+        const box = root.getBoundingClientRect();
+        const style = getComputedStyle(root);
+        const top = box.top + parseFloat(style.paddingTop);
+        const bottom = box.bottom - parseFloat(style.paddingBottom);
+        if (caret.bottom > bottom) root.scrollTop += Math.ceil(caret.bottom - bottom);
+        else if (caret.top < top) root.scrollTop -= Math.ceil(top - caret.top);
+      });
+    };
+    const viewport = new ResizeObserver(revealCaret);
+    viewport.observe(root);
     // Tab is how a person moves on, and the browser moves focus for it, except where formatting expects it: a list item
     // nests under the one before it (Shift+Tab brings a nested one back out), and a code block indents its line (Shift+Tab
     // takes a tab back off). Where there is nothing to nest or take off, focus moves. Option+Tab, which Safari moves focus
@@ -1490,6 +1532,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
         COMMAND_PRIORITY_HIGH,
       ),
       editor.registerUpdateListener(({ tags, dirtyElements, dirtyLeaves }) => {
+        revealCaret();
         // Stryker disable next-line ConditionalExpression,BooleanLiteral: a move of the caret alone leaves the Markdown as held, the empty state as shown and the pictures as reported, so the lines below end with the same page whether or not they run; the guard only spares their work.
         if (!dirtyElements.size && !dirtyLeaves.size) return;
         const markdown = readMarkdown();
@@ -1535,6 +1578,8 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
     return () => {
       // Stryker disable next-line BlockStatement,ArrowFunction,CallExpression: the cleanup runs as the box leaves the page, where nothing is left to read.
       stops.forEach((stop) => stop());
+      viewport.disconnect();
+      if (revealFrame !== undefined) cancelAnimationFrame(revealFrame);
       root.removeEventListener("compositionstart", compositionStart);
       root.removeEventListener("compositionend", compositionEnd);
       root.removeEventListener("beforeinput", committedWithoutEnd);
@@ -1642,12 +1687,18 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
     root.focus({ preventScroll: true });
   };
   const openLink = () => {
+    const native = document.getSelection();
+    const range = native?.rangeCount ? native.getRangeAt(0).cloneRange() : document.createRange();
+    if (!rootRef.current!.contains(range.commonAncestorContainer)) {
+      range.selectNodeContents(rootRef.current!);
+      range.collapse(false);
+    }
     let ask: LinkAsk | null = null;
     // Stryker disable next-line ObjectLiteral,BooleanLiteral: the updater runs synchronously either way, so `ask` holds its answer by the next line regardless; discrete only changes when the resulting render flushes, which a test polling for the popover afterwards cannot tell apart.
     editorRef.current!.update(() => void (ask = toggleLinkOfSelection()), { discrete: true });
     const asked = ask as LinkAsk | null;
     if (!asked) return;
-    const show = () => setLinking({ ...asked, original: asked.label });
+    const show = () => setLinking({ ...asked, original: asked.label, range });
     if (LinkForm) return show();
     // Asked before the popover's code arrived: it opens then, unless the person has typed, moved the caret, left or changed conversation meanwhile (two empty drafts share an editor state).
     const editor = editorRef.current!;
@@ -1694,6 +1745,20 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
 
   useImperativeHandle(handleRef, () => ({
     format: (format, range) => {
+      if (readOnly) return;
+      if (format === "link") {
+        openLink();
+        return;
+      }
+      if (format === "bullets" || format === "numbers") {
+        const editor = editorRef.current!;
+        const selected = editor.getEditorState().read(() => {
+          const selection = $getSelection();
+          return $isRangeSelection(selection) ? $findMatchingParent(selection.anchor.getNode(), $isListNode)?.getListType() : undefined;
+        });
+        editor.dispatchCommand(selected === (format === "bullets" ? "bullet" : "number") ? REMOVE_LIST_COMMAND : format === "bullets" ? INSERT_UNORDERED_LIST_COMMAND : INSERT_ORDERED_LIST_COMMAND, undefined);
+        return;
+      }
       const command = markCommands[format];
       // Stryker disable next-line ConditionalExpression,LogicalOperator: Lexical drops a format command whose type is missing, and a read-only box takes none.
       if (!command || readOnly) return;
@@ -1731,8 +1796,23 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
       }
       editorRef.current!.dispatchCommand(FORMAT_TEXT_COMMAND, command);
     },
-    insert: (text) => {
+    insert: (text, options) => {
       if (readOnly) return;
+      if (options?.format === "markdown") {
+        editorRef.current!.update(() => {
+          const current = $getSelection();
+          const selection = ($isRangeSelection(current) ? current : $getRoot().selectEnd()).clone();
+          const fragment = $createParagraphNode();
+          $fromMarkdown(text, readingRef.current, fragment, true);
+          const blocks = fragment.getChildren();
+          const only = blocks[0];
+          const nodes = blocks.length === 1 && $isParagraphNode(only) ? only.getChildren() : blocks;
+          $setSelection(selection);
+          if (nodes.length) selection.insertNodes(nodes);
+          else selection.removeText();
+        }, { discrete: true });
+        return;
+      }
       editorRef.current!.update(() => {
         const selection = $getSelection();
         $insertWithEmoji($isRangeSelection(selection) ? selection : $getRoot().selectEnd(), text, emoji.current);
@@ -1759,11 +1839,19 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
           {marksDescription}
         </span>
       )}
-      {linking && LinkForm && (
+      {linking && linkRects[0] && (
+        <>
+          <span ref={linkAnchor} aria-hidden="true" data-ouro-composer-link-anchor="" className="pointer-events-none absolute" style={{ left: linkRects[0].x, top: linkRects[0].y, width: linkRects[0].width, height: linkRects[0].height }} />
+          {!linking.range.collapsed && <div aria-hidden="true" data-ouro-composer-link-selection="" className="pointer-events-none absolute inset-0 overflow-hidden">
+            {linkRects.map((rect, index) => <span key={index} className="absolute bg-primary/15" style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }} />)}
+          </div>}
+        </>
+      )}
+      {linking && LinkForm && linkRects[0] && (
         <LinkForm
           ask={linking}
           href={linkHref}
-          anchor={frameRef}
+          anchor={linkAnchor}
           onChange={(change) => setLinking({ ...linking, ...change })}
           onEnd={endLinking}
         />
