@@ -2037,7 +2037,9 @@ it.each([
   ["an uncovered corner inside a blurred wrapper", "wrapped leak"],
   ["an unnotched surface inside a blurred wrapper", "wrapped unnotched"],
   ["the glow of a blurred wrapper round a sharp surface", "wrapped halo leak"],
-  ["the glow of a blurred wrapper with no badge in it", "wrapped alone leak"],
+  ["the glow of a blurred wrapper round a sharp frame", "wrapped painted leak"],
+  ["the glow of a blurred wrapper with no surface in it", "wrapped alone leak"],
+  ["the painted cutout inside a blurred wrapper beside hidden paint", "wrapped beside hidden"],
   ["the glow of a blurred child beside it", "glow leak"],
 ] as const)("checks a round badge against %s", async (_description, scenario) => {
   const root = render(badgedSurface);
@@ -2066,8 +2068,14 @@ it.each([
     if (scenario === "wrapped halo leak") wrapper.before(surface.cloneNode());
     if (scenario === "wrapped alone leak") {
       wrapper.style.filter = "blur(8px)";
-      wrapper.innerHTML = '<div style="position:absolute;inset:10px;background:#b44939"></div>';
+      wrapper.innerHTML = '<div style="position:absolute;inset:10px;background:#b44939"></div><i style="position:absolute;left:14px;top:14px;width:8px;height:8px;border-radius:50%;corner-shape:round;background:#149b55"></i>';
     }
+    if (scenario === "wrapped painted leak") {
+      frame.style.background = "#dce5ef";
+      surface.style.clipPath = `path("${badgedShape}")`;
+      badge.remove();
+    }
+    if (scenario === "wrapped beside hidden") frame.insertAdjacentHTML("beforeend", '<div style="position:absolute;inset:0;background:#fff;visibility:hidden"></div>');
   }
   if (scenario === "glow leak") frame.insertAdjacentHTML("beforeend", '<div style="position:absolute;left:4px;top:4px;width:20px;height:20px;background:#b44939;filter:blur(8px)"></div>');
   if (scenario === "leak" || scenario === "distant" || scenario === "blurred leak" || scenario === "blurred frame leak" || scenario === "blurred masked leak") {
@@ -2096,7 +2104,7 @@ it.each([
     surface.style.maskImage = `linear-gradient(rgb(0 0 0 / ${alpha}), rgb(0 0 0 / ${alpha}))`;
     surface.style.setProperty("mask-size", "100% 100%", "important");
   }
-  const styles = () => [root, frame, surface, badge].map((element) => element.getAttribute("style"));
+  const styles = () => [root, ...root.querySelectorAll("*")].map((element) => element.getAttribute("style"));
   const original = styles();
   const findings = await findSquirclePaint();
   expect(styles()).toEqual(original);
