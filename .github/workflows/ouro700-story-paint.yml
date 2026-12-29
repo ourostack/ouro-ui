@@ -1,0 +1,110 @@
+name: Story paint probe
+on:
+  push:
+    branches: [probe/ouro700-story-paint7]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  paint:
+    name: paint ${{ matrix.browser }} (${{ matrix.shard }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+        shard: [1, 2]
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile || pnpm i --frozen-lockfile
+      - id: paint
+        continue-on-error: true
+        env:
+          OURO_PAINT_SHARD: ${{ matrix.shard }}/2
+          OURO_STORIES: message,time-grid,navigation-rail
+          BROWSER: ${{ matrix.browser }}
+        shell: bash
+        run: |
+          set -o pipefail
+          git config --global --add safe.directory "$PWD"
+          echo ZGlmZiAtLWdpdCBhL3Rlc3QvcGFpbnQvc3Rvcmllcy50ZXN0LnRzeCBiL3Rlc3QvcGFpbnQvc3Rvcmllcy50ZXN0LnRzeAppbmRleCBlOWZhNjFmMWQuLjIzZjY1MDU5OCAxMDA2NDQKLS0tIGEvdGVzdC9wYWludC9zdG9yaWVzLnRlc3QudHN4CisrKyBiL3Rlc3QvcGFpbnQvc3Rvcmllcy50ZXN0LnRzeApAQCAtNjQsMTUgKzY0LDI0IEBAIGFzeW5jIGZ1bmN0aW9uIHdoaWxlT3BlbjxUPihwaGFzZTogc3RyaW5nLCBwb3B1cHM6IEVsZW1lbnRbXSwgcmVhZDogKCkgPT4gUHJvbWlzCiAgICAgLy8gQSBwb3B1cCB0aGF0IGhhZCBubyBkYXRhLW9wZW4gdG8gY2hhbmdlIHdhcyBjbG9zZWQgdW50aWwgdGhlbiwgaG93ZXZlciBzb29uIGl0IG9wZW5lZCBhZ2Fpbi4KICAgICBjbG9zZWQgfHw9ICFwb3B1cHMuZXZlcnkoaXNPcGVuKSB8fCByZWNvcmRzLnNvbWUoKHsgdHlwZSwgdGFyZ2V0LCBvbGRWYWx1ZSB9KSA9PiB0eXBlID09PSAiYXR0cmlidXRlcyIgJiYgb2xkVmFsdWUgPT09IG51bGwgJiYgcG9wdXBzLmluY2x1ZGVzKHRhcmdldCBhcyBFbGVtZW50KSk7CiAgIH07Ci0gIGNvbnN0IHdhdGNoID0gbmV3IE11dGF0aW9uT2JzZXJ2ZXIobm90ZSk7CisgIGNvbnN0IHQwID0gcGVyZm9ybWFuY2Uubm93KCk7CisgIGNvbnN0IG5hbWUgPSAobjogdW5rbm93bikgPT4gbiBpbnN0YW5jZW9mIEVsZW1lbnQgPyBgJHtuLnRhZ05hbWV9WyR7bi5nZXRBdHRyaWJ1dGUoImRhdGEtb3VybyIpID8/ICIifXwke24uZ2V0QXR0cmlidXRlKCJkYXRhLXNsb3QiKSA/PyAiIn18JHsobi50ZXh0Q29udGVudCA/PyAiIikuc2xpY2UoMCwgNDApfV1gIDogU3RyaW5nKG4pOworICBjb25zdCBzaG93biA9ICgpID0+IFsuLi5kb2N1bWVudC5xdWVyeVNlbGVjdG9yQWxsKCdbZGF0YS1vdXJvPSJ0b29sdGlwIl0nKV0ubWFwKChuKSA9PiBgJHtuYW1lKG4pfSBvcGVuPSR7bi5oYXNBdHRyaWJ1dGUoImRhdGEtb3BlbiIpfSBvdXJzPSR7cG9wdXBzLmluY2x1ZGVzKG4pfSBhdHRycz0ke24uZ2V0QXR0cmlidXRlTmFtZXMoKS5qb2luKCIsIil9YCk7CisgIGNvbnN0IGxpbmVzID0gW2BESUFHICR7cGhhc2V9IHBvcHVwcz0ke3BvcHVwcy5tYXAobmFtZSkuam9pbigiOyIpfSBvcGVuTm93PSR7cG9wdXBzLm1hcChpc09wZW4pLmpvaW4oKX0gc2hvd249JHtKU09OLnN0cmluZ2lmeShzaG93bigpKX0gdHJpZ2dlcnM9JHtbLi4uZG9jdW1lbnQucXVlcnlTZWxlY3RvckFsbCgiW2RhdGEtcG9wdXAtb3Blbl0iKV0ubWFwKG5hbWUpLmpvaW4oIjsiKX0gaG92ZXI9JHtuYW1lKFsuLi5kb2N1bWVudC5xdWVyeVNlbGVjdG9yQWxsKCI6aG92ZXIiKV0uYXQoLTEpKX1gXTsKKyAgY29uc3QgbG9nID0gKGV2ZW50OiBFdmVudCkgPT4geyBpZiAobGluZXMubGVuZ3RoIDwgNjApIGxpbmVzLnB1c2goYCR7TWF0aC5yb3VuZChwZXJmb3JtYW5jZS5ub3coKSAtIHQwKX0gJHtldmVudC50eXBlfSAke25hbWUoZXZlbnQudGFyZ2V0KX0gJHtldmVudCBpbnN0YW5jZW9mIE1vdXNlRXZlbnQgPyBgJHtldmVudC5jbGllbnRYfSwke2V2ZW50LmNsaWVudFl9YCA6ICIifWApOyB9OworICBjb25zdCBraW5kcyA9IFsic2Nyb2xsIiwgInJlc2l6ZSIsICJwb2ludGVyb3ZlciIsICJwb2ludGVyb3V0IiwgInBvaW50ZXJtb3ZlIiwgInBvaW50ZXJkb3duIiwgImtleWRvd24iLCAiYmx1ciIsICJmb2N1c291dCIsICJ0cmFuc2l0aW9uZW5kIl07CisgIGZvciAoY29uc3Qga2luZCBvZiBraW5kcykgd2luZG93LmFkZEV2ZW50TGlzdGVuZXIoa2luZCwgbG9nLCB0cnVlKTsKKyAgY29uc3Qgd2F0Y2ggPSBuZXcgTXV0YXRpb25PYnNlcnZlcigocmVjb3JkcykgPT4geyBub3RlKHJlY29yZHMpOyBmb3IgKGNvbnN0IHIgb2YgcmVjb3JkcykgaWYgKGxpbmVzLmxlbmd0aCA8IDYwICYmIChyLnR5cGUgPT09ICJhdHRyaWJ1dGVzIiB8fCBbLi4uci5yZW1vdmVkTm9kZXNdLnNvbWUoKG4pID0+IHBvcHVwcy5zb21lKChwKSA9PiBuLmNvbnRhaW5zKHApKSkpKSBsaW5lcy5wdXNoKGAke01hdGgucm91bmQocGVyZm9ybWFuY2Uubm93KCkgLSB0MCl9IG11dCAke3IudHlwZX0gJHtuYW1lKHIudGFyZ2V0KX0gb2xkPSR7ci5vbGRWYWx1ZX1gKTsgfSk7CiAgIHdhdGNoLm9ic2VydmUoZG9jdW1lbnQsIHsgc3VidHJlZTogdHJ1ZSwgY2hpbGRMaXN0OiB0cnVlLCBhdHRyaWJ1dGVzOiB0cnVlLCBhdHRyaWJ1dGVGaWx0ZXI6IFsiZGF0YS1vcGVuIl0sIGF0dHJpYnV0ZU9sZFZhbHVlOiB0cnVlIH0pOwogICB0cnkgewogICAgIGNvbnN0IHJlc3VsdCA9IGF3YWl0IHJlYWQoKTsKICAgICBub3RlKHdhdGNoLnRha2VSZWNvcmRzKCkpOworICAgIGlmIChjbG9zZWQpIGNvbnNvbGUubG9nKGxpbmVzLmpvaW4oIlxuIikgKyBgXG5FTkQgJHtKU09OLnN0cmluZ2lmeShzaG93bigpKX1gKTsKICAgICBpZiAoY2xvc2VkKSB0aHJvdyBuZXcgRXJyb3IoYHRoZSBwb3B1cCBjbG9zZWQgYmVmb3JlIGl0cyBjb3JuZXJzIHdlcmUgcmVhZCwgJHtwaGFzZX1gKTsKICAgICByZXR1cm4gcmVzdWx0OwogICB9IGZpbmFsbHkgewogICAgIHdhdGNoLmRpc2Nvbm5lY3QoKTsKKyAgICBmb3IgKGNvbnN0IGtpbmQgb2Yga2luZHMpIHdpbmRvdy5yZW1vdmVFdmVudExpc3RlbmVyKGtpbmQsIGxvZywgdHJ1ZSk7CiAgIH0KIH0KIAo= | base64 -d | git apply
+          mkdir -p .tmp
+          timeout 45m pnpm test:paint --project "paint-$BROWSER" --reporter=default --reporter=json --outputFile.json=.tmp/paint.json 2>&1 | tee .tmp/paint.txt
+      - if: always()
+        run: echo "paint ${{ matrix.browser }} ${{ matrix.shard }}/8 ${{ steps.paint.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: paint-${{ matrix.browser }}-${{ matrix.shard }}
+          path: |
+            .tmp/paint.json
+            .tmp/paint.txt
+          include-hidden-files: true
+          if-no-files-found: warn
+  ring:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    continue-on-error: true
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile || pnpm i --frozen-lockfile
+      - continue-on-error: true
+        run: timeout 25m pnpm exec vitest run test/check-corners-in-page.test.ts test/check-known.test.ts --project ouro-chromium --project ouro-webkit --reporter=default --reporter=json --outputFile.json=.tmp/inpage.json
+      - continue-on-error: true
+        run: |
+          sed -i 's/difference(noStrokes.data, c.data, index) < 2/false/' registry/ouro/check/squircle-paint.ts
+          git config --global --add safe.directory "$PWD"
+          git diff --stat registry
+          timeout 15m pnpm exec vitest run test/check-corners-in-page.test.ts -t "focus ring|count|pill" --project ouro-chromium --project ouro-webkit > .tmp/mutant.txt 2>&1
+          git checkout registry
+      - continue-on-error: true
+        run: node --test --test-reporter=spec scripts/check/check-corners.test.mts scripts/workflows.test.mjs scripts/story-paint-plan.test.mjs scripts/offline-browser.test.mjs > .tmp/rules.txt 2>&1
+      - continue-on-error: true
+        run: pnpm typecheck > .tmp/typecheck.txt 2>&1 && echo "exit 0" >> .tmp/typecheck.txt || echo "exit failed" >> .tmp/typecheck.txt
+      - continue-on-error: true
+        run: |
+          git config --global --add safe.directory "$PWD"
+          git fetch -q origin main
+          pnpm claims:check > .tmp/claims.txt 2>&1 && echo "exit 0" >> .tmp/claims.txt || echo "exit failed" >> .tmp/claims.txt
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ring
+          path: |
+            .tmp/*.json
+            .tmp/*.txt
+          include-hidden-files: true
+          if-no-files-found: warn
