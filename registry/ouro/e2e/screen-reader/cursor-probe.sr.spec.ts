@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { pressTab } from "../ouro/story";
-import { startReading, test, type ScreenReader } from "./screen-reader";
+import { said, startReading, test, type ScreenReader } from "./screen-reader";
 import { storyIds } from "./stories";
 
 type VO = ScreenReader & { stopInteracting(o?: unknown): Promise<void>; interact(o?: unknown): Promise<void> };
@@ -77,30 +77,69 @@ async function run(sr: ScreenReader, page: Page, name: string, moves: string) {
   }
 }
 
+/** Logs, with times, every trusted key, pointer and focus event and which menu triggers read as open. */
+const recordAll = (page: Page) =>
+  page.evaluate(() => {
+    const log: string[] = ((window as never as { probeLog: string[] }).probeLog = []);
+    const at = () => Math.round(performance.now());
+    const name = (e: EventTarget | null) => {
+      if (!(e instanceof Element)) return "document";
+      const guard = e.hasAttribute("data-base-ui-focus-guard") ? "GUARD " : "";
+      return `${guard}${e.tagName.toLowerCase()}[${e.getAttribute("role") ?? ""}]"${(e.getAttribute("aria-label") ?? e.textContent ?? "").trim().slice(0, 12)}"`;
+    };
+    for (const type of ["keydown", "keyup", "pointerover", "pointerdown", "mousedown", "click", "focusin", "focusout"])
+      document.addEventListener(type, (event) => {
+        const extra = event instanceof KeyboardEvent ? ` ${event.ctrlKey ? "ctrl+" : ""}${event.altKey ? "alt+" : ""}${event.key}` : event instanceof MouseEvent ? ` ${event.clientX},${event.clientY}` : event instanceof FocusEvent ? ` from ${name(event.relatedTarget)}` : "";
+        log.push(`${at()} ${type}${event.isTrusted ? "" : "(script)"}${extra} ${name(event.target)}`);
+      }, true);
+    const open = () => [...document.querySelectorAll('[role="menubar"] [aria-expanded="true"]')].map((e) => e.textContent).join("+") || "none";
+    let was = open();
+    new MutationObserver(() => {
+      const now = open();
+      if (now !== was) log.push(`${at()} OPEN ${was}->${(was = now)}`);
+    }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-expanded"] });
+  });
+
+async function runSpoken(sr: ScreenReader, page: Page, name: string, moves: string) {
+  const vo = sr as VO;
+  for (const [n, move] of [...moves].entries()) {
+    const label = `${name} ${n + 1}${move}`;
+    if (move === "f") await step(sr, page, label, () => said(sr, () => page.getByRole("menuitem", { name: "File", exact: true }).focus(), label));
+    else await walk(sr, page, label, move);
+
+    await page.waitForTimeout(1000);
+    console.log(`[probe] ${label} events | ${await events(page)}`);
+  }
+}
+
 test.describe("bar", () => {
   test.use({ storyId: storyIds.menuBar });
   for (const round of [0, 1])
-    for (const hidden of [false, true])
-      for (const moves of [">>>>>", "v>>>>>"]) {
-        const tag = `${hidden ? "hidden" : "shipped"}${round}`;
-        test(`cursor probe bar ${tag} ${moves}`, async ({ page, sr }) => {
-          test.setTimeout(420_000);
+    for (const [way, moves] of [["script", ">>>>>"], ["tab", ">>>>>"], ["tab", "<<<<>>>>"], ["tab", "v>v>>>"], ["tab", "f>>>>"], ["none", "f"]] as const)
+      test(`cursor probe bar ${way}${round} ${moves}`, async ({ page, sr }) => {
+        test.setTimeout(420_000);
+        const tag = `${way}${round}[${moves}]`;
+        const file = page.getByRole("menuitem", { name: "File", exact: true });
+        const bounds = await file.boundingBox();
+        console.log(`[probe] ${tag} File at ${JSON.stringify(bounds)}; bar: ${await page.getByRole("menubar").ariaSnapshot()}`.replaceAll("\n", " "));
+        if (way === "tab")
           await page.getByRole("menubar").evaluate((bar) => {
             const before = document.createElement("button");
             before.textContent = "Before the bar";
             bar.before(before);
           });
-          await startReading(sr, page);
-          if (hidden) await hideGuards(page);
-          await record(page);
-          await page.getByRole("button", { name: "Before the bar" }).focus();
-          await page.waitForTimeout(1500);
-          await pressTab(page);
-          await page.waitForTimeout(2500);
-          console.log(`[probe] bar-${tag}[${moves}] on File | item "${await sr.itemText().catch(() => "failed")}" | said "${await sr.lastSpokenPhrase()}"`);
+        await startReading(sr, page);
+        await recordAll(page);
+        if (way === "tab") {
+          await said(sr, () => page.getByRole("button", { name: "Before the bar" }).focus(), "on Before");
+          await said(sr, () => pressTab(page), "Tab to File");
+        } else await said(sr, () => file.focus(), "focus to File");
+        await said(sr, async () => {
           await page.keyboard.press("Enter");
           await expect(page.getByRole("menuitem", { name: /^New recipe/ })).toBeFocused();
-          await run(sr, page, `bar-${tag}[${moves}]`, moves);
-        });
-      }
+        }, "File opens");
+        await page.getByRole("menu").evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)));
+        console.log(`[probe] ${tag} start | item "${await sr.itemText().catch(() => "failed")}" | ${await events(page)}`);
+        await runSpoken(sr, page, tag, moves);
+      });
 });
