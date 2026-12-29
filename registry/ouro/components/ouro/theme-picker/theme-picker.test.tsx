@@ -585,8 +585,9 @@ describe("ThemePicker popover", () => {
     const inner = el.querySelector<HTMLElement>('[data-ouro-part="trigger"] [data-shows="pearl"] [data-slot="theme-picker-wordmark"]')!.getBoundingClientRect();
     const before = inner.left - outer.left;
     expect(before).toBeGreaterThan(0);
-    expect(inner.top - outer.top).toBeCloseTo(before, 1);
-    expect(outer.bottom - inner.bottom).toBeCloseTo(before, 1);
+    // WebKit rounds a box's place to a 64th of a pixel at each step, so the three spaces can differ by a few of those.
+    expect(Math.abs(inner.top - outer.top - before)).toBeLessThan(0.15);
+    expect(Math.abs(outer.bottom - inner.bottom - before)).toBeLessThan(0.15);
   });
 
   it("keeps an inline wordmark rounded with its option", async () => {

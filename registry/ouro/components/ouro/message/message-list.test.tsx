@@ -220,11 +220,11 @@ describe("MessageList", () => {
   it("rounds its fill and its focus ring with the list, with no frame to clip it", async () => {
     const { list, scroller } = await render(<MessageList label="Notes" style={{ height: 300, borderRadius: 21 }}>{posts(14)}</MessageList>);
     expect(getComputedStyle(list.querySelector("[data-ouro-message-list-focus-ring]")!).borderTopLeftRadius).toBe("21px");
-    const box = list.getBoundingClientRect();
-    // Two pixels in from each corner of the box is outside its curve, so nothing of the list is drawn there; the edges' middles are the list's.
-    for (const [x, y] of [[box.left + 2, box.top + 2], [box.right - 2, box.top + 2], [box.left + 2, box.bottom - 2], [box.right - 2, box.bottom - 2]] as const)
-      expect(scroller.contains(document.elementFromPoint(x, y))).toBe(false);
-    expect(scroller.contains(document.elementFromPoint(box.left + 2, box.top + box.height / 2))).toBe(true);
+    // The scroller draws the fill and clips the messages, so its own corner is what rounds them.
+    const { borderTopLeftRadius, borderBottomRightRadius, overflowY } = getComputedStyle(scroller);
+    expect([borderTopLeftRadius, borderBottomRightRadius, overflowY]).toEqual(["21px", "21px", "auto"]);
+    const [box, inner] = [list, scroller].map((el) => el.getBoundingClientRect());
+    expect([inner!.top - box!.top, inner!.left - box!.left, box!.right - inner!.right, box!.bottom - inner!.bottom]).toEqual([0, 0, 0, 0]);
   });
 
   it.each(["round", "squircle"])("shows its whole focus ring in a %s frame that clips it at the list's own radius", async (shape) => {

@@ -122,7 +122,7 @@ const listClass = "box-border min-h-0 flex-1 overflow-y-auto overscroll-contain 
  * @claim "An item: 44px tall on phones" registry/ouro/components/ouro/combobox/combobox.tsx verify:fileLine(registry/ouro/components/ouro/combobox/combobox.tsx, /<BaseCombobox.ItemIndicator\sdata-slot="combobox-item-indicator"\sclassName="col-start-1\sflex">/)
  */
 const itemClass =
-  "relative box-border grid min-h-ouro-11 cursor-default grid-cols-[1rem_1fr] items-center gap-2 rounded-ouro-inner [--ouro-fi:calc(var(--spacing)+1px)] [--ouro-fr:var(--radius-ouro-md)] px-2 py-1.5 " +
+  "relative box-border grid min-h-ouro-11 cursor-default grid-cols-[1rem_1fr] items-center gap-2 rounded-ouro-inner [--ouro-fi:calc(var(--spacing)+1px)] px-2 py-1.5 " +
   "text-base leading-5 outline-ring -outline-offset-2 select-none sm:pointer-fine:min-h-8 sm:pointer-fine:text-sm " +
   "data-highlighted:ouro-option-ring data-highlighted:text-accent-foreground " +
   "not-data-disabled:active:bg-accent not-data-disabled:active:text-accent-foreground " +

@@ -298,7 +298,7 @@ test("corners-nest finds a fixed toolbar over a panel that scrolling leaves wher
     .escaped { position: absolute; inset: 8px; }
     .toolbar { position: fixed; inset: 12px 12px auto; height: 60px; background: #557799; }
   `);
-  const nest = async (name: string, body: string) => (await scan(name, page(`${body}<div class="toolbar">Projects</div>`, `<style>body { margin: 0 } ${css}</style>`))).findings.filter((finding) => finding.rule === "corners-nest");
+  const nest = async (name: string, body: string) => (await scan(name, page(`${body}<div class="toolbar">Projects</div>`, `<style>body { margin: 0; padding: 0 } ${css}</style>`))).findings.filter((finding) => finding.rule === "corners-nest");
   assert.equal((await nest("toolbar-sticky", '<div class="long"><div class="panel sticky"></div></div>')).length, 1);
   assert.equal((await nest("toolbar-escaped", '<div class="scroller plain"><div class="panel escaped"></div><div class="long"></div></div>')).length, 1);
   assert.deepEqual(await nest("toolbar-sticky-no-room", '<div class="pad"><div><div class="panel sticky"></div></div></div><div class="long"></div>'), []);
@@ -307,7 +307,7 @@ test("corners-nest finds a fixed toolbar over a panel that scrolling leaves wher
 test("corners-nest leaves out what is shown for a while over a panel, and judges a bar that stays by the panel, whatever is around it", async () => {
   const css = await styles(`
     .panel { position: absolute; inset: 8px; border-radius: 24px; background: #dce5ef; }
-    .layer { position: fixed; inset: 16px auto auto 16px; width: 200px; height: 100px; margin: 0; padding: 0; border: 0; background: #557799; }
+    .layer { position: fixed; inset: 12px auto auto 12px; width: 200px; height: 100px; margin: 0; padding: 0; border: 0; background: #557799; }
   `);
   const nest = async (name: string, body: string) => (await scan(name, page(body, `<style>${css}</style>`))).findings.filter((finding) => finding.rule === "corners-nest");
   for (const [name, layer] of [["menu", '<div class="layer" role="menu">Rename</div>'], ["tooltip", '<div class="layer" role="tooltip">Rename</div>'], ["dialog", '<dialog class="layer" open>Rename</dialog>'], ["output", '<output class="layer">Saved</output>']])
@@ -321,7 +321,7 @@ test("corners-nest leaves out the box around inline code that wraps, and still j
     p { width: 200px; margin: 0; font: 16px/32px monospace; }
     code { font: inherit; border-radius: 12px; background: #dce5ef; }
     code + code { border-radius: 2px; background: #557799; }
-    .block { display: inline-block; width: 200px; }
+    .block { display: inline-block; width: 200px; font: 20px/28px monospace; }
     .block code { background: #557799; border-radius: 2px; }
   `);
   const nest = async (name: string, body: string) => (await scan(name, page(`<h1>Install</h1>${body}`, `<style>${css}</style>`))).findings.filter((finding) => finding.rule === "corners-nest");
