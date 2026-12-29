@@ -10,7 +10,7 @@ jobs:
       fail-fast: false
       max-parallel: 3
       matrix:
-        mode: [prompt, csreq]
+        mode: [relaunch, relaunch2, clear]
     runs-on: macos-26
     timeout-minutes: 40
     continue-on-error: true
