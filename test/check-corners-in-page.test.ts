@@ -2496,16 +2496,33 @@ it.each([
   }
 }, paintTimeout);
 
+it("places ::after text from the page when no box around it holds it", async () => {
+  const restore = forceSquircleFallback();
+  const flow = document.createElement("div");
+  flow.style.cssText = "width:80px;height:44px;margin:20px";
+  flow.innerHTML = `<style>.written::after { content: "99+"; position: absolute; left: -500px; top: 0; width: 30px; }</style>
+    <div id="hover" class="rounded-ouro-md" style="height:44px;background:#ddd"></div>
+    <div class="written" style="width:30px;height:16px;margin:-48px -5px 0 auto;border-radius:999px;background:#b44939"></div>`;
+  document.body.append(flow);
+  try {
+    expect((await findSquirclePaint()).some((issue) => issue.element.startsWith("div#hover"))).toBe(true);
+  } finally {
+    flow.remove();
+    restore();
+  }
+}, paintTimeout);
+
 it("judges the surfaces in view before it scrolls, and says which are left", async () => {
   const restore = forceSquircleFallback();
   try {
     const leaking = (id: string) => `<div id="${id}" class="rounded-ouro-xl" style="flex:none;width:120px;height:80px;background:white;clip-path:none"><div style="height:100%;background:rgb(200 0 0)"></div></div>`;
-    const root = render(`<div class="scroller" style="display:flex;flex-direction:column;gap:200px;width:160px;height:100px;overflow:auto">${["first", "second", "third"].map(leaking).join("")}</div>`);
+    const root = render(`<div class="scroller" style="display:flex;flex-direction:column;gap:200px;width:160px;height:100px;overflow:auto;scroll-padding-bottom:60px">${["first", "second", "third"].map(leaking).join("")}</div>`);
     const scroller = root.querySelector(".scroller")!;
-    scroller.scrollTop = 280;
+    // The second is in view, though inside the space the scroller would keep clear when it scrolls to one.
+    scroller.scrollTop = 265;
     const told: { rest: string[]; at: number }[] = [];
     const found = await findSquirclePaint({ beforeScroll: (rest) => told.push({ rest: rest.map(({ id }) => id), at: scroller.scrollTop }) });
-    expect(told).toEqual([{ rest: ["first", "third"], at: 280 }]);
+    expect(told).toEqual([{ rest: ["first", "third"], at: 265 }]);
     expect(found.map(({ element }) => element.split(".")[0])).toEqual(["div#second", "div#first", "div#third"]);
     root.querySelector("#first")!.remove();
     root.querySelector("#third")!.remove();
@@ -2558,6 +2575,9 @@ it.each([
   ["a counter", written("counter(new)")],
   ["an element with no box", countOf("right:-5px", "30px", "999px", '<style>.written::after { content: attr(data-count); }</style><span class="written" data-count="99+" style="display:contents"></span>')],
   ["a box laid over the pill", written("attr(data-count)", "99+", "position: absolute; inset: 0")],
+  ["a box in the pill, outside the element's own", countOf("right:-5px", "30px", "999px", '<style>.written::after { content: "9"; position: absolute; left: 0; top: 0; width: 16px; }</style><span class="written" style="display:block;width:10px;height:16px;margin-left:20px"></span>')],
+  ["a box centred by a transform", written("attr(data-count)", "99+", "position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%)")],
+  ["a box whose clip hides nothing", written("attr(data-count)", "99+", "clip-path: inset(0)")],
   ["a box placed from the pill, past the element's own width", countOf("right:-5px", "30px", "999px", '<style>.written::after { content: "9"; position: absolute; left: 12px; top: 0; width: 16px; }</style><span class="written" style="display:block;width:10px;height:16px;margin-left:20px"></span>')],
 ] as const)("checks a count that ::after writes from %s", async (_, pill) => {
   const restore = forceSquircleFallback();
@@ -2578,8 +2598,10 @@ it.each([
   ["a short pill whose ::after reads an attribute that isn't there", written("attr(data-missing)")],
   ["a short pill whose ::after is a zero-width space", written("'\\200b'")],
   ["a short pill whose ::after is only read aloud", written("'' / '99+'")],
-  ...["display: none", "visibility: hidden", "opacity: 0", "font-size: 0", "clip-path: inset(50%)", "position: absolute; width: 1px; height: 1px; overflow: hidden", "position: absolute; left: -100px; width: 30px", "position: absolute; top: 40px"].map((hidden) =>
+  ...["display: none", "visibility: hidden", "opacity: 0", "font-size: 0", "clip-path: inset(50%)", "position: absolute; width: 1px; height: 1px; overflow: hidden", "position: absolute; left: -100px; width: 30px", "position: absolute; top: 40px", "position: fixed; left: -100px; top: 0; width: 30px", "position: relative; left: -100px", "margin-left: -100px", "display: inline-block; transform: translateX(-100px)", "clip-path: circle(0)"].map((hidden) =>
     [`a short pill whose ::after has ${hidden}`, written("'99+'", "99+", hidden)] as const),
+  ...[["beside it", "position:absolute;left:100px"], ["on a faded element", "display:block;opacity:0"]].map(([where, style]) =>
+    [`a short pill with ::after text ${where}`, countOf("right:-5px", "30px", "999px", `<style>.written::after { content: '10%'; }</style><span class="written" style="${style}"></span>`)] as const),
   ["a short pill with ::after text on an element nobody sees", countOf("right:-5px", "30px", "999px", `<style>.written::after { content: '99+'; }</style><span class="written" style="position:absolute;width:1px;height:1px;overflow:hidden"></span>`)],
   ["a short pill whose ::after is a picture", written("url(data:image/gif;base64,R0lGODlhAQABAAAAACw=)")],
   ["an upright bar with no text", countOf("right:-5px", "10px", "999px", "")],
