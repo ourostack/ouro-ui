@@ -1004,6 +1004,11 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     const mask = clipPath([{ width: prep.initial.width, height: prep.initial.height, corners, offsetX: 0, offsetY: 0 }]);
     return { index, prep, rect, clip, sourceRects, paintBounds, corners, mask };
   };
+  // What is in view comes first, since scrolling to another surface can take it away: a popup leaves with its trigger, and a bar
+  // shown for the row under the pointer hides. A fixed one comes before the rest, which can still scroll a little to be read.
+  const isFixed = (el: Element | null): boolean => el !== null && (getComputedStyle(el).position === "fixed" || isFixed(el.parentElement));
+  const turns = new Map(mine.map((el) => [el, !fullyVisible(el, el.getBoundingClientRect()) ? 2 : isFixed(el) ? 0 : 1]));
+  mine.sort((a, b) => turns.get(a)! - turns.get(b)!);
   const done = new Uint8Array(mine.length);
   const forceSingle = new Uint8Array(mine.length);
   const prepared = new Map<number, Prepared | null>();

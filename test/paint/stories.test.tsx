@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { commands, page, server } from "vitest/browser";
+import { commands, page, server, userEvent } from "vitest/browser";
 import { decodeImages } from "@/registry/ouro/check/in-page";
 import { findSquirclePaint, type PaintCapture } from "@/registry/ouro/check/squircle-paint";
 import { knownFor, knownPaint, sweepVerdict } from "../check-known.ts";
@@ -107,53 +108,84 @@ async function whileOpen<T>(phase: string, popups: Element[], read: () => Promis
 }
 
 describe("a tooltip stays open while its page is read", () => {
-  /** A tooltip on a trigger that scrolls away, over a card further down whose square child shows only while the tooltip does. */
-  const Tip = ({ leaks }: { leaks: boolean }) => {
+  /**
+   * A trigger at the top of a tall page, its tooltip, which follows it off the screen, and a card further down whose square child
+   * shows only while the tooltip does. The card's shadow keeps it from being read together with the tooltip.
+   */
+  const Tip = ({ leak, heard }: { leak?: "card" | "tooltip" | undefined; heard: string[] }) => {
     const [open, setOpen] = useState(true);
     const trigger = useRef<HTMLButtonElement>(null);
-    useEffect(() => {
-      // A listener of its own, as Base UI has, beside React's.
+    const popup = useRef<HTMLDivElement>(null);
+    useLayoutEffect(() => {
       const button = trigger.current!;
-      const leave = () => setOpen(false);
-      button.addEventListener("mouseleave", leave);
-      return () => button.removeEventListener("mouseleave", leave);
-    }, []);
+      const place = () => { if (popup.current) popup.current.style.top = `${button.getBoundingClientRect().bottom + 8}px`; };
+      place();
+      addEventListener("scroll", place, { capture: true });
+      // Listeners on the trigger itself, as Base UI has, beside React's.
+      const hear = (event: Event) => {
+        heard.push(event.type);
+        if (event.type === "mouseleave") setOpen(false);
+      };
+      for (const type of pointerEvents) button.addEventListener(type, hear);
+      return () => {
+        removeEventListener("scroll", place, { capture: true });
+        for (const type of pointerEvents) button.removeEventListener(type, hear);
+      };
+    }, [heard]);
+    const square = <div style={{ width: 160, height: 100, background: "rgb(200 0 0)" }} />;
+    const box = (leaks: boolean) => ({ width: 160, height: 100, clipPath: leaks ? "none" : undefined });
     return (
       <div>
         <button ref={trigger} type="button" style={{ width: 120, height: 48 }} onPointerLeave={() => setOpen(false)}>Save</button>
-        {open && <div data-open="" aria-label="Details" style={{ width: 120, height: 48 }} />}
         <div style={{ height: 3000 }} />
-        <div className="rounded-ouro-xl bg-card" style={{ width: 160, height: 100, margin: 24, clipPath: leaks ? "none" : undefined }}>
-          {open && <div style={{ width: 160, height: 100, background: "rgb(200 0 0)" }} />}
-        </div>
+        <div id="card" className="rounded-ouro-xl bg-card shadow-(--shadow-lg)" style={{ ...box(leak === "card"), margin: 24 }}>{open && square}</div>
+        {open && createPortal(
+          <div ref={popup} id="tooltip" data-open="" aria-label="Details" className="rounded-ouro-xl bg-card" style={{ ...box(leak === "tooltip"), position: "fixed", left: 24 }}>{square}</div>,
+          document.body,
+        )}
       </div>
     );
   };
-  /** Sends the pointer off the trigger once the page scrolls, as a browser does. */
-  const leaveOnScroll = (button: Element) => {
-    let sent = 0;
-    const leave = () => {
-      sent++;
-      for (const event of [new PointerEvent("pointerout", { bubbles: true }), new PointerEvent("pointerleave"), new MouseEvent("mouseout", { bubbles: true }), new MouseEvent("mouseleave")]) button.dispatchEvent(event);
-    };
-    addEventListener("scroll", leave, { capture: true });
-    return () => {
-      removeEventListener("scroll", leave, { capture: true });
-      return sent;
-    };
+  const details = () => document.querySelector('[aria-label="Details"]')!;
+  /** Moves the pointer over and off the trigger, as a browser does when a scroll moves the trigger. */
+  const pass = (button: Element) => {
+    for (const type of pointerEvents) button.dispatchEvent(new (type.startsWith("mouse") ? MouseEvent : PointerEvent)(type, { bubbles: !/enter|leave/.test(type) }));
   };
 
-  it.each([[true, ["squircle-paint"]], [false, []]] as const)("and closes after it, with a leak only the open tooltip shows: %s", async (leaks, rules) => {
-    const host = await renderStoryPage(() => <Tip leaks={leaks} />);
-    const stop = leaveOnScroll(host.querySelector("button")!);
+  it.each([["card", ["card"]], ["tooltip", ["tooltip"]], [undefined, []]] as const)("and closes after it, with a leak in the %s", async (leak, expected) => {
+    const heard: string[] = [];
+    const host = await renderStoryPage(() => <Tip leak={leak} heard={heard} />);
+    const button = host.querySelector("button")!;
+    let passes = 0;
+    const scrolled = () => {
+      passes++;
+      pass(button);
+    };
+    addEventListener("scroll", scrolled, { capture: true });
     try {
-      const popup = document.querySelector('[aria-label="Details"]')!;
-      const found = await whileOpen("with Details open", [popup], () => paintFindings("open", ""));
-      expect(found.map(({ rule }) => rule)).toEqual(rules);
+      const popup = details();
+      const found = await whileOpen("with Details open", [popup], async () => {
+        const findings = await paintFindings("open", "");
+        expect(heard).toEqual([]);
+        return findings;
+      });
+      expect(found.map(({ element }) => /#(\w+)/.exec(element)?.[1])).toEqual(expected);
+      expect(passes).toBeGreaterThan(0);
       await expect.poll(() => popup.isConnected).toBe(false);
     } finally {
-      expect(stop()).toBeGreaterThan(0);
+      removeEventListener("scroll", scrolled, { capture: true });
     }
+  });
+
+  it("and after it, when the pointer is still on its trigger", async () => {
+    const heard: string[] = [];
+    const host = await renderStoryPage(() => <Tip heard={heard} />);
+    const button = host.querySelector("button")!;
+    await userEvent.hover(button);
+    heard.length = 0;
+    await whileOpen("with Details open", [details()], async () => pass(button));
+    expect(heard).toEqual([]);
+    expect(details()).not.toBeNull();
   });
 });
 
