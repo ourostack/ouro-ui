@@ -3,6 +3,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
+import { Button } from "@/registry/ouro/components/ouro/button/button";
+import { ColorSchemeToggle } from "@/registry/ouro/components/ouro/color-scheme-toggle/color-scheme-toggle";
 import { PageHeader } from "@/registry/ouro/components/ouro/page-header/page-header";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
@@ -86,37 +88,87 @@ describe("PageHeader", () => {
     expect(part("media")!.querySelector("img")!.getBoundingClientRect().width).toBe(800);
   });
 
-  it.each([390, 1440])("puts a single action beside the title at %ipx", async (width) => {
+  const plainIcon = (name: string) => (
+    <Button key={name} variant="plain" tone="secondary" aria-label={name}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16" stroke="currentColor" /></svg>
+    </Button>
+  );
+  const middle = (box: DOMRect) => box.top + box.height / 2;
+  function firstLine(element: HTMLElement) {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return range.getClientRects()[0]!;
+  }
+
+  it.each([
+    [320, "ltr"],
+    [390, "ltr"],
+    [390, "rtl"],
+    [1440, "ltr"],
+  ] as const)("puts a single icon button level with the title at %ipx in %s, under any eyebrow", async (width, dir) => {
     await page.viewport(width, 844);
-    const { header, part } = await render(
-      <div style={{ maxWidth: 576, paddingInline: 16 }}>
-        <PageHeader title="Settings" description="Your profile and how we reach you." actions={<button type="button" style={{ width: 40, height: 40 }}>☼</button>} />
+    const { host, header, part } = await render(
+      <div dir={dir} style={{ maxWidth: 576, paddingInline: 16 }}>
+        <PageHeader eyebrow="Account" title="Settings" description="Your profile and how we reach you." actions={<ColorSchemeToggle />} />
       </div>,
     );
-    const title = part("title")!.getBoundingClientRect();
+    const title = firstLine(part("title")!);
+    const icon = host.querySelector("button svg")!.getBoundingClientRect();
     const action = part("actions")!.getBoundingClientRect();
-    expect(action.left).toBeGreaterThanOrEqual(title.right);
-    expect(Math.abs(action.top - title.top)).toBeLessThanOrEqual(2);
-    expect(action.right).toBeCloseTo(header.getBoundingClientRect().right, 0);
+    expect(Math.abs(middle(icon) - middle(title))).toBeLessThanOrEqual(4);
+    if (dir === "ltr") {
+      expect(icon.left).toBeGreaterThanOrEqual(title.right);
+      expect(action.right).toBeCloseTo(header.getBoundingClientRect().right, 0);
+    } else {
+      expect(icon.right).toBeLessThanOrEqual(title.left);
+      expect(action.left).toBeCloseTo(header.getBoundingClientRect().left, 0);
+    }
+    expect(part("description")!.getBoundingClientRect().top).toBeLessThan(action.bottom + 8);
   });
 
-  it.each(["ltr", "rtl"] as const)("aligns a wrapped action row to the text's start in %s", async (dir) => {
-    await page.viewport(1440, 900);
+  it("keeps a single icon button level with the first line of a title that wraps", async () => {
+    await page.viewport(390, 844);
+    const { host, part } = await render(
+      <PageHeader title="Everything we cooked for the family over the long winter" actions={<ColorSchemeToggle />} />,
+    );
+    const title = part("title")!;
+    const line = firstLine(title);
+    expect(title.getBoundingClientRect().height).toBeGreaterThan(line.height * 1.8);
+    expect(Math.abs(middle(host.querySelector("button svg")!.getBoundingClientRect()) - middle(line))).toBeLessThanOrEqual(4);
+  });
+
+  it.each([
+    ["ltr", 390, "icon buttons", ["Undo", "Redo", "Pin", "Copy", "Move"].map(plainIcon), "svg"],
+    ["rtl", 390, "icon buttons", ["Undo", "Redo", "Pin", "Copy", "Move"].map(plainIcon), "svg"],
+    ["ltr", 1440, "icon buttons", ["Undo", "Redo", "Pin", "Copy", "Move"].map(plainIcon), "svg"],
+    ["ltr", 390, "a scheme toggle", [<ColorSchemeToggle key="scheme" />, ...["Undo", "Redo", "Pin", "Copy"].map(plainIcon)], "svg"],
+    ["ltr", 1440, "a scheme toggle", [<ColorSchemeToggle key="scheme" />, ...["Undo", "Redo", "Pin", "Copy"].map(plainIcon)], "svg"],
+    ["ltr", 390, "a plain label", [<Button key="a" variant="plain">Duplicate</Button>, <Button key="b">Publish now</Button>], "[data-ouro-label]"],
+    ["ltr", 390, "a filled button", [<Button key="a">Duplicate</Button>, <Button key="b">Publish now</Button>], "button"],
+  ] as const)("starts a wrapped action row in line with the text in %s at %ipx, led by %s", async (dir, width, _led, actions, mark) => {
+    await page.viewport(width, 844);
     const { header, part } = await render(
-      <div dir={dir} style={{ width: 320 }}>
-        <PageHeader
-          title="Settings"
-          description="Your profile and how we reach you."
-          actions={Array.from({ length: 4 }, (_, index) => <button key={index} type="button" style={{ width: 90, height: 40 }}>{index + 1}</button>)}
-        />
+      <div dir={dir} style={{ width: 300, marginInline: 24 }}>
+        <PageHeader title="Settings" description="Your profile and how we reach you." actions={actions} />
       </div>,
     );
     const title = part("title")!.getBoundingClientRect();
-    const actions = part("actions")!.getBoundingClientRect();
-    const first = part("actions")!.querySelector("button")!.getBoundingClientRect();
-    expect(actions.top).toBeGreaterThanOrEqual(part("description")!.getBoundingClientRect().bottom);
-    expect(dir === "ltr" ? first.left : first.right).toBeCloseTo(dir === "ltr" ? title.left : title.right, 0);
+    const row = part("actions")!;
+    const first = row.querySelector(mark)!.getBoundingClientRect();
+    expect(row.getBoundingClientRect().top).toBeGreaterThanOrEqual(part("description")!.getBoundingClientRect().bottom);
+    expect(Math.abs(dir === "ltr" ? first.left - title.left : first.right - title.right)).toBeLessThanOrEqual(1);
     expect(header.scrollWidth).toBeLessThanOrEqual(header.clientWidth);
+  });
+
+  it("gives several text buttons their own row on a phone rather than squeeze the title", async () => {
+    await page.viewport(390, 844);
+    const { header, part } = await render(
+      <div style={{ paddingInline: 16 }}>
+        <PageHeader title="Plan" description="What you pay and when." actions={<><Button>Share</Button><Button>Copy</Button><Button>Edit</Button></>} />
+      </div>,
+    );
+    expect(part("actions")!.getBoundingClientRect().top).toBeGreaterThanOrEqual(part("description")!.getBoundingClientRect().bottom);
+    expect(part("heading")!.getBoundingClientRect().width).toBeCloseTo(header.getBoundingClientRect().width, 0);
   });
 
   it("moves actions below the heading before a title word splits in a narrow pane on a wide screen", async () => {

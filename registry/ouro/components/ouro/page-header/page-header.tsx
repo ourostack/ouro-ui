@@ -15,7 +15,7 @@ export interface PageHeaderOwnProps {
   eyebrow?: ReactNode;
   /** A short sentence under the title. */
   description?: ReactNode;
-  /** The page's actions, such as Edit and Share buttons: beside the heading where they fit, below it when they need more room. */
+  /** The page's actions, such as Edit and Share buttons: level with the title where they fit, on a row of their own below when they need more room. */
   actions?: ReactNode;
   /**
    * A trail above everything else, such as a `Breadcrumb`.
@@ -57,6 +57,12 @@ export interface PageHeaderOwnProps {
 
 /** Props for {@link PageHeader}: its own props and the `<div>` attributes it passes through. */
 export type PageHeaderProps = Omit<HTMLAttributes<HTMLDivElement>, keyof PageHeaderOwnProps> & PageHeaderOwnProps;
+
+// A plain button has no edge of its own, so its icon or label, not its box, starts in line with the text above.
+const plainStartClass =
+  "[&>[data-ouro=button][data-variant=plain]:first-child]:-ms-(--ouro-button-px) " +
+  "[&>[data-ouro=button][data-variant=plain]:is([aria-label],[aria-labelledby]):first-child:has(>[data-ouro-label]>svg:only-child)]:ms-[calc((1.25em-var(--ouro-button-h))/2)] " +
+  "[&>[data-ouro=color-scheme-toggle]:first-child>[data-variant=plain]]:ms-[calc((1.25em-var(--ouro-size-11))/2)]";
 
 /**
  * The top of a page: its title with an optional line above it (`eyebrow`), a description
@@ -141,29 +147,31 @@ export function PageHeader(props: PageHeaderProps): JSX.Element {
           {media}
         </div>
       ) : null}
-      <div data-slot="page-header-row" className="flex min-w-0 flex-wrap items-start gap-4">
-        {/* Wrap the actions at the heading's longest word, then let even that word break if it exceeds the pane. */}
-        <div data-slot="page-header-heading" className="flex min-w-0 flex-[1_1_min-content] flex-col gap-2">
-          {eyebrow != null ? (
-            <p data-slot="page-header-eyebrow" className={"m-0 text-sm leading-5 font-medium text-muted-foreground"}>
-              {eyebrow}
-            </p>
-          ) : null}
-          <Heading data-slot="page-header-title" level={level} size={size === "lg" ? "display" : level === 1 ? "2xl" : "xl"} className="min-w-0 break-words">
-            {title}
-          </Heading>
-          {description != null ? (
-            <div data-slot="page-header-description" className={"max-w-prose text-base leading-7 text-muted-foreground"}>
-              {holdLastWords(description)}
+      <div className="grid min-w-0 gap-2">
+        {eyebrow != null ? (
+          <p data-slot="page-header-eyebrow" className={"m-0 text-sm leading-5 font-medium text-muted-foreground"}>
+            {eyebrow}
+          </p>
+        ) : null}
+        <div data-slot="page-header-row" className="flex min-w-0 flex-wrap items-baseline gap-4">
+          {/* The actions wrap when they would split the heading's longest word or leave it a sliver; a word wider than the pane still breaks. */}
+          <div data-slot="page-header-heading" className="flex min-w-[min(50%,11rem)] flex-[1_1_min-content] flex-col gap-2">
+            <Heading data-slot="page-header-title" level={level} size={size === "lg" ? "display" : level === 1 ? "2xl" : "xl"} className="min-w-0 break-words">
+              {title}
+            </Heading>
+            {description != null ? (
+              <div data-slot="page-header-description" className={"max-w-prose text-base leading-7 text-muted-foreground"}>
+                {holdLastWords(description)}
+              </div>
+            ) : null}
+            {children != null ? <div data-slot="page-header-extra" className="min-w-0 pt-1">{children}</div> : null}
+          </div>
+          {actions != null ? (
+            <div data-slot="page-header-actions" className={`flex max-w-full flex-none flex-wrap items-center gap-2 ${plainStartClass}`}>
+              {actions}
             </div>
           ) : null}
-          {children != null ? <div data-slot="page-header-extra" className="min-w-0 pt-1">{children}</div> : null}
         </div>
-        {actions != null ? (
-          <div data-slot="page-header-actions" className="flex max-w-full flex-none flex-wrap items-center gap-2">
-            {actions}
-          </div>
-        ) : null}
       </div>
     </div>
   );
