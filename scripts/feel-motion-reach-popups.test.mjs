@@ -41,9 +41,9 @@ test("the motion sweep visits every row a choice brings to its menu and what eac
     const rows = full(page, /\[changes:row\](:\d+)?$/, say);
     assert.equal(rows.length, 2, say);
     assert.equal(full(page, /\[changes:model\](:\d+)?$/, say).length, 1, say);
-    // Effort's three levels and Speed's two, though the rows are alike.
+    // Effort's three levels and Speed's, though the rows are alike and their levels say the same.
     const levels = full(page, /\[changes:level\](:\d+)?$/, say);
-    assert.deepEqual(rows.map((row) => levels.filter((name) => name.startsWith(`${row}⇢`)).length).sort(), [2, 3], say);
+    assert.deepEqual(rows.map((row) => levels.filter((name) => name.startsWith(`${row}⇢`)).length), [3, 3], say);
     // Model's list is the trigger's own again, and said so.
     assert.equal(full(page, /\[changes:choice\](:\d+)?$/, say).length, 2, say);
     assert.equal(page.skipped.filter((line) => line.includes("[changes:choice]") && line.includes("its popup holds the list of")).length, 2, say);
@@ -52,15 +52,26 @@ test("the motion sweep visits every row a choice brings to its menu and what eac
 });
 
 test("the motion sweep visits a menu a choice brings, though its items are the same part as the first menu's", { timeout: 300_000 }, async () => {
-  const { run, attempt } = await sweep(["ChoiceOpensOtherMenu"]);
-  for (const motion of ["normal", "reduced"]) {
-    const page = attempt("ChoiceOpensOtherMenu", "exercise", motion);
-    const say = `${motion}: ${JSON.stringify([page.controls, page.incomplete, page.skipped], null, 1)}\n${run.output}`;
+  // In the second, a choice's menu closes only on its second press.
+  const stories = ["ChoiceOpensOtherMenu", "ChoiceTakesTwo"];
+  const { run, attempt } = await sweep(stories);
+  for (const [story, motion] of stories.flatMap((story) => ["normal", "reduced"].map((motion) => [story, motion]))) {
+    const page = attempt(story, "exercise", motion);
+    const say = `${story} ${motion}: ${JSON.stringify([page.controls, page.incomplete, page.skipped], null, 1)}\n${run.output}`;
     const items = full(page, /\[menu:item\](:\d+)?$/, say);
     // A and B, in the picker's own menu, and Up and Down, in Move's.
     assert.equal(items.filter((name) => !name.includes("[menu:submenu-trigger]")).length, 2, say);
     assert.equal(items.filter((name) => name.includes("[menu:submenu-trigger]")).length, 2, say);
     assert.deepEqual(page.incomplete, [], say);
+  }
+});
+
+test("the motion sweep says so when the menu a choice closed does not open again", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["ChoiceShutsMenu"]);
+  for (const motion of ["normal", "reduced"]) {
+    const page = attempt("ChoiceShutsMenu", "exercise", motion);
+    const listed = page.incomplete.filter((entry) => /^A press on \S*\[changes:choice\]:2 closed the menu of \S*\[changes:trigger\], which two presses after it did not open, /.test(entry));
+    assert.equal(listed.length, 1, `${motion}: ${JSON.stringify(page.incomplete)}\n${run.output}`);
   }
 });
 
@@ -73,6 +84,8 @@ test("the motion sweep visits a choice that joins a menu it visited once a press
     // C and D in More's menu, and A, B and the one chosen from More in the picker's own list.
     assert.equal(choices.filter((name) => name.includes("[joins:more]")).length, 2, say);
     assert.equal(choices.filter((name) => !name.includes("[joins:more]")).length, 3, say);
+    // D takes the place C took, under the same name, and is said rather than visited or lost.
+    assert.ok(page.skipped.some((line) => /^A press on \S*\[joins:more\]\S* left the menu of .* under names already met, which say something else now /.test(line)), say);
     assert.deepEqual(page.incomplete, [], say);
   }
 });
