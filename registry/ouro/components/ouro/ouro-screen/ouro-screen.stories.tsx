@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { OuroScreen } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen";
+import { OuroScreen, type OuroScreenPartProps } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen";
+import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
 import { screenCatalog, type ComposedNode } from "@/registry/ouro/lib/ouro/a2ui-core";
 
 const catalog = screenCatalog();
@@ -23,6 +24,40 @@ function RecipeScreen() {
   }} onProblems={() => {}} /></div>;
 }
 
+const plannerCatalog = screenCatalog({
+  "App.Note": { description: "A note about a meal.", namedBy: "label", props: { label: { description: "What the note is about.", required: true, type: { kind: "string" } } } },
+});
+
+/** The app's own part. What the person types is its state alone: the tree never holds it. */
+function Note({ node: { props } }: OuroScreenPartProps) {
+  const [text, setText] = useState("");
+  return <TextField label={String(props.label)} value={text} onValueChange={setText} />;
+}
+
+const plannerParts = { "App.Note": Note };
+
+function planner(day: "Today" | "Tomorrow") {
+  return node("planner", "Stack", { gap: "large" }, [
+    ...(["Today", "Tomorrow"] as const).map((name) => node(name, "Card", {}, [
+      node(`${name}-title`, "Heading", { text: name, level: 2 }),
+      name === day ? node("note", "App.Note", { label: "Lemon orzo note" }) : node(`${name}-empty`, "Text", { text: "Nothing planned.", tone: "muted" }),
+    ])),
+    node("move", "Screen.Button", { label: day === "Today" ? "Move to tomorrow" : "Move to today" }),
+  ]);
+}
+
+function PlannerScreen() {
+  const [day, setDay] = useState<"Today" | "Tomorrow">("Today");
+  const [tree, setTree] = useState(() => planner("Today"));
+  return <div style={{ maxWidth: 420 }}><OuroScreen catalog={plannerCatalog} tree={tree} components={plannerParts} onEvent={() => {
+    const next = day === "Today" ? "Tomorrow" : "Today";
+    const moved = planner(next);
+    setDay(next);
+    setTree(moved);
+    return moved;
+  }} onProblems={() => {}} /></div>;
+}
+
 const meta = {
   title: "Display/OuroScreen",
   component: OuroScreen,
@@ -35,3 +70,6 @@ type Story = StoryObj<typeof meta>;
 
 /** A screen whose button saves a recipe. */
 export const Recipe: Story = { parameters: { screenshot: { name: "ouro-screen-recipe" } } };
+
+/** An app's own part keeps what a person typed when the tree moves it from one card to another. */
+export const MovingPart: Story = { render: () => <PlannerScreen />, parameters: { screenshot: { name: "ouro-screen-moving-part" } } };

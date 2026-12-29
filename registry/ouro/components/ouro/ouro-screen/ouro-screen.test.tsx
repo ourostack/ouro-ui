@@ -1,5 +1,6 @@
-import { Suspense, startTransition, useLayoutEffect, useState, type ReactNode } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { Suspense, createContext, startTransition, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createRoot, hydrateRoot, type Root } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { OuroScreen, type OuroScreenPartProps, type OuroScreenProps } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen";
@@ -766,5 +767,242 @@ describe("OuroScreen", () => {
       { id: "wheel", event: "choose", value: { choice: "blue" } },
       { id: "wheel", event: "choose", value: { choice: "red" }, origin: "pointer" },
     ]);
+  });
+});
+
+const partCatalog = screenCatalog(Object.fromEntries(["App.Panel", "App.Note"].map((name) => [name, {
+  description: "A part.", namedBy: "label",
+  props: { label: { description: "Name.", required: true, type: { kind: "string" } }, children: { description: "Content.", type: { kind: "children" } } },
+}])));
+const part = (id: string, component: "App.Panel" | "App.Note", children: ComposedNode[] = []) => node(id, component, { label: id }, children);
+
+function Panel({ node: { id }, children }: OuroScreenPartProps) {
+  const [open, setOpen] = useState(true);
+  return <section data-panel={id}><button data-test-harness data-toggle={id} onClick={() => setOpen(!open)}>Toggle {id}</button>{open && children}</section>;
+}
+
+function Note({ node: { id }, children }: OuroScreenPartProps) {
+  const [count, setCount] = useState(0);
+  return <section data-note={id}>
+    <button data-test-harness data-count={id} onClick={() => setCount(count + 1)}>Count {count}</button>
+    <input data-test-harness aria-label={id} />
+    <div data-scroller={id} style={{ height: 40, overflow: "auto", scrollBehavior: "smooth" }}><div style={{ height: 400 }}>{children}</div></div>
+  </section>;
+}
+
+const partComponents = { "App.Panel": Panel, "App.Note": Note };
+const partProps = (tree: ComposedNode): OuroScreenProps => ({ ...props(tree), catalog: partCatalog, components: partComponents });
+const find = <E extends HTMLElement = HTMLElement>(host: HTMLElement, selector: string) => host.querySelector<E>(selector)!;
+
+/** The note under one of two parents: plain layout, or the app's own parts. */
+const noteIn = (side: "left" | "right", parents: "Stack" | "App.Panel" = "Stack", note = part("note", "App.Note")) => node("root", "Stack", {}, (["left", "right"] as const).map((id) =>
+  parents === "Stack" ? node(id, "Stack", {}, id === side ? [note] : []) : part(id, "App.Panel", id === side ? [note] : [])));
+
+describe("OuroScreen keeps an app part by its id", () => {
+  it.each(["Stack", "App.Panel"] as const)("keeps a part's React state, text and elements when it moves between %s parents", async (parents) => {
+    const { host, root } = await mount(<OuroScreen {...partProps(noteIn("left", parents))} />);
+    const input = find<HTMLInputElement>(host, "input");
+    await act(async () => find(host, "[data-count]").click());
+    input.value = "typed";
+    for (const side of ["right", "left"] as const) {
+      await act(async () => root.render(<OuroScreen {...partProps(noteIn(side, parents))} />));
+      expect(find(host, "[data-count]").textContent).toBe("Count 1");
+      expect(find(host, "input")).toBe(input);
+      expect(input.value).toBe("typed");
+      if (parents === "App.Panel") expect(input.closest("[data-panel]")?.getAttribute("data-panel")).toBe(side);
+    }
+  });
+
+  it("keeps focus, the selected text and the scroll offset when a part moves", async () => {
+    const { host, root } = await mount(<OuroScreen {...partProps(noteIn("left"))} />);
+    const input = find<HTMLInputElement>(host, "input");
+    const scroller = find(host, "[data-scroller]");
+    input.value = "typed text";
+    input.focus();
+    input.setSelectionRange(2, 5, "backward");
+    scroller.scrollTo({ top: 120, behavior: "instant" });
+    await act(async () => root.render(<OuroScreen {...partProps(noteIn("right"))} />));
+    expect(document.activeElement).toBe(input);
+    expect([input.selectionStart, input.selectionEnd, input.selectionDirection]).toEqual([2, 5, "backward"]);
+    expect(scroller.scrollTop).toBe(120);
+  });
+
+  it("keeps the caret in an editable element when its part moves", async () => {
+    const Editor = () => <div data-test-harness contentEditable suppressContentEditableWarning role="textbox" aria-label="Editor">Some words</div>;
+    const draw = (side: "left" | "right") => <OuroScreen {...partProps(noteIn(side))} components={{ ...partComponents, "App.Note": Editor }} />;
+    const { host, root } = await mount(draw("left"));
+    const editor = find(host, "[contenteditable]");
+    editor.focus();
+    getSelection()!.setBaseAndExtent(editor.firstChild!, 7, editor.firstChild!, 2);
+    await act(async () => root.render(draw("right")));
+    const selection = getSelection()!;
+    expect(document.activeElement).toBe(editor);
+    expect([selection.anchorNode, selection.anchorOffset, selection.focusNode, selection.focusOffset]).toEqual([editor.firstChild, 7, editor.firstChild, 2]);
+  });
+
+  it.each(["button", "number", "editable"] as const)("keeps focus on a moved part's %s with no text selected", async (kind) => {
+    const Control = () => kind === "button" ? <button data-test-harness data-control>Press</button>
+      : kind === "number" ? <input data-test-harness data-control type="number" aria-label="Amount" />
+        : <div data-test-harness data-control contentEditable role="textbox" aria-label="Editor" />;
+    const draw = (side: "left" | "right") => <OuroScreen {...partProps(noteIn(side))} components={{ ...partComponents, "App.Note": Control }} />;
+    const { host, root } = await mount(draw("left"));
+    const control = find(host, "[data-control]");
+    control.focus();
+    if (kind === "editable") getSelection()!.removeAllRanges();
+    await act(async () => root.render(draw("right")));
+    expect(find(host, "[data-control]")).toBe(control);
+    expect(document.activeElement).toBe(control);
+  });
+
+  it("never takes focus from outside the screen when a part moves", async () => {
+    const { host, root } = await mount(<><button data-test-harness data-outside>Outside</button><OuroScreen {...partProps(noteIn("left"))} /></>);
+    find(host, "[data-outside]").focus();
+    await act(async () => root.render(<><button data-test-harness data-outside>Outside</button><OuroScreen {...partProps(noteIn("right"))} /></>));
+    expect(document.activeElement).toBe(find(host, "[data-outside]"));
+  });
+
+  it("leaves a smooth scroll and the selection alone when the tree changes but no part moves", async () => {
+    const tree = (label: string) => node("root", "Stack", {}, [node("title", "Text", { text: label }), part("note", "App.Note")]);
+    const { host, root } = await mount(<OuroScreen {...partProps(tree("Before"))} />);
+    const restored = vi.spyOn(find(host, "[data-scroller]"), "scrollTo");
+    find(host, "[data-scroller]").scrollTo({ top: 50, behavior: "instant" });
+    restored.mockClear();
+    await act(async () => root.render(<OuroScreen {...partProps(tree("After"))} />));
+    expect(host.textContent).toContain("After");
+    expect(restored).not.toHaveBeenCalled();
+  });
+
+  it("keeps every part's scroll offset when siblings change order", async () => {
+    const tree = (ids: string[]) => node("root", "Stack", {}, ids.map((id) => part(id, "App.Note")));
+    const { host, root } = await mount(<OuroScreen {...partProps(tree(["a", "b", "c"]))} />);
+    for (const scroller of host.querySelectorAll("[data-scroller]")) scroller.scrollTo({ top: 90, behavior: "instant" });
+    await act(async () => root.render(<OuroScreen {...partProps(tree(["c", "b", "a"]))} />));
+    const scrollers = [...host.querySelectorAll("[data-scroller]")];
+    expect(scrollers.map((scroller) => scroller.getAttribute("data-scroller"))).toEqual(["c", "b", "a"]);
+    expect(scrollers.map((scroller) => scroller.scrollTop)).toEqual([90, 90, 90]);
+  });
+
+  it("lets a part's own effect choose the scroll offset and focus after a move", async () => {
+    function Jumper({ node: { props: { label } } }: OuroScreenPartProps) {
+      const scroller = useRef<HTMLDivElement>(null);
+      const control = useRef<HTMLButtonElement>(null);
+      useLayoutEffect(() => {
+        if (label !== "moved") return;
+        scroller.current!.scrollTop = 200;
+        control.current!.focus();
+      }, [label]);
+      return <><input data-test-harness aria-label="Text" /><button data-test-harness ref={control}>Next</button><div ref={scroller} data-scroller style={{ height: 40, overflow: "auto" }}><div style={{ height: 400 }} /></div></>;
+    }
+    const draw = (side: "left" | "right", label: string) => <OuroScreen {...partProps(noteIn(side, "Stack", node("note", "App.Note", { label })))} components={{ ...partComponents, "App.Note": Jumper }} />;
+    const { host, root } = await mount(draw("left", "still"));
+    find(host, "input").focus();
+    find(host, "[data-scroller]").scrollTop = 60;
+    await act(async () => root.render(draw("right", "moved")));
+    expect(find(host, "[data-scroller]").scrollTop).toBe(200);
+    expect(document.activeElement).toBe(find(host, "button"));
+  });
+
+  it("keeps a part nested in a part that moves, and both when they swap places", async () => {
+    const swapped = part("inner", "App.Note", [part("outer", "App.Note")]);
+    const nested = part("outer", "App.Note", [part("inner", "App.Note")]);
+    const { host, root } = await mount(<OuroScreen {...partProps(noteIn("left", "Stack", nested))} />);
+    const inputs = { outer: find(host, '[aria-label="outer"]'), inner: find(host, '[aria-label="inner"]') };
+    await act(async () => { find(host, '[data-count="outer"]').click(); find(host, '[data-count="inner"]').click(); });
+    find(host, '[data-scroller="outer"]').scrollTo({ top: 70, behavior: "instant" });
+    inputs.inner.focus();
+    for (const tree of [noteIn("right", "Stack", nested), noteIn("right", "Stack", swapped), noteIn("left", "Stack", nested)]) {
+      await act(async () => root.render(<OuroScreen {...partProps(tree)} />));
+      expect(find(host, '[aria-label="outer"]')).toBe(inputs.outer);
+      expect(find(host, '[aria-label="inner"]')).toBe(inputs.inner);
+      expect(find(host, '[data-count="outer"]').textContent).toBe("Count 1");
+      expect(find(host, '[data-count="inner"]').textContent).toBe("Count 1");
+      expect(find(host, '[data-scroller="outer"]').scrollTop).toBe(70);
+      expect(document.activeElement).toBe(inputs.inner);
+    }
+    expect(inputs.inner.closest('[data-note="outer"]')).not.toBeNull();
+  });
+
+  it("keeps a part while its parent part hides and shows it", async () => {
+    const tree = () => part("panel", "App.Panel", [part("note", "App.Note")]);
+    const { host, root } = await mount(<OuroScreen {...partProps(tree())} />);
+    const input = find(host, "input");
+    await act(async () => find(host, "[data-count]").click());
+    await act(async () => find(host, "[data-toggle]").click());
+    expect(host.querySelector("input")).toBeNull();
+    await act(async () => root.render(<OuroScreen {...partProps(tree())} />));
+    expect(host.querySelector("input")).toBeNull();
+    await act(async () => find(host, "[data-toggle]").click());
+    expect(find(host, "input")).toBe(input);
+    expect(find(host, "[data-count]").textContent).toBe("Count 1");
+  });
+
+  it("unmounts a part that leaves the tree and starts afresh when its id returns", async () => {
+    const left = vi.fn();
+    function Leaving(given: OuroScreenPartProps) {
+      useEffect(() => left, []);
+      return <Note {...given} />;
+    }
+    const draw = (tree: ComposedNode) => <OuroScreen {...partProps(tree)} components={{ ...partComponents, "App.Note": Leaving }} />;
+    const { host, root } = await mount(draw(noteIn("left", "App.Panel")));
+    await act(async () => find(host, "[data-count]").click());
+    await act(async () => root.render(draw(part("left", "App.Panel"))));
+    expect(left).toHaveBeenCalledOnce();
+    expect(host.querySelector("input")).toBeNull();
+    await act(async () => root.render(draw(noteIn("left", "App.Panel"))));
+    expect(find(host, "[data-count]").textContent).toBe("Count 0");
+  });
+
+  it("has every part in the page, in its place, before the part's layout effects run", async () => {
+    const seen: string[] = [];
+    function Measured({ node: { id }, children }: OuroScreenPartProps) {
+      const box = useRef<HTMLDivElement>(null);
+      useLayoutEffect(() => { seen.push(`${id} ${box.current!.isConnected} ${box.current!.offsetHeight}`); }, [id]);
+      return <div ref={box}><div style={{ height: 20 }} />{children}</div>;
+    }
+    const tree = part("outer", "App.Note", [node("between", "Stack", {}, [part("inner", "App.Note")])]);
+    await mount(<OuroScreen {...partProps(tree)} components={{ ...partComponents, "App.Note": Measured }} />);
+    expect(seen.sort()).toEqual(["inner true 20", "outer true 40"]);
+  });
+
+  it("focuses a new part's autoFocus control", async () => {
+    const { host } = await mount(<OuroScreen {...partProps(noteIn("left"))} components={{ ...partComponents, "App.Note": () => <input data-test-harness autoFocus aria-label="First" /> }} />);
+    expect(document.activeElement).toBe(find(host, "input"));
+  });
+
+  it("gives a part the app's context, and tells handlers around the screen of a nested part's click once", async () => {
+    const Name = createContext("none");
+    const Named = ({ children }: OuroScreenPartProps) => <div><span data-name>{useContext(Name)}</span>{children}<button data-test-harness>Press</button></div>;
+    const clicked = vi.fn();
+    const tree = part("outer", "App.Note", [part("inner", "App.Note")]);
+    const { host } = await mount(<Name.Provider value="Ada"><div onClick={clicked}><OuroScreen {...partProps(tree)} components={{ ...partComponents, "App.Note": Named }} /></div></Name.Provider>);
+    expect([...host.querySelectorAll("[data-name]")].map((name) => name.textContent)).toEqual(["Ada", "Ada"]);
+    await act(async () => find(host, "button").click());
+    expect(clicked).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the parts of a screen inside another screen's part apart when they share ids", async () => {
+    const Outer = () => <OuroScreen {...partProps(noteIn("left"))} />;
+    const draw = (side: "left" | "right") => <OuroScreen {...partProps(noteIn(side))} components={{ ...partComponents, "App.Note": Outer }} />;
+    const { host, root } = await mount(draw("left"));
+    const input = find(host, "input");
+    await act(async () => root.render(draw("right")));
+    expect(host.querySelectorAll("input")).toHaveLength(1);
+    expect(find(host, "input")).toBe(input);
+    expect(host.querySelectorAll('[data-ouro="ouro-screen"] [data-ouro="ouro-screen"]')).toHaveLength(1);
+  });
+
+  it("hydrates server HTML without an error and then keeps its parts", async () => {
+    const report = vi.fn();
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    host.innerHTML = renderToString(<OuroScreen {...partProps(noteIn("left"))} />);
+    let root!: Root;
+    await act(async () => { root = hydrateRoot(host, <OuroScreen {...partProps(noteIn("left"))} />, { onRecoverableError: report }); });
+    roots.push(root);
+    const input = find(host, "input");
+    await act(async () => root.render(<OuroScreen {...partProps(noteIn("right"))} />));
+    expect(find(host, "input")).toBe(input);
+    expect(report).not.toHaveBeenCalled();
   });
 });
