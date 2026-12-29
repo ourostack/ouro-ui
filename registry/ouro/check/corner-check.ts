@@ -217,9 +217,13 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
     const rect = el.getBoundingClientRect();
     const lines = [...el.getClientRects()].filter(({ width, height }) => width > 0 && height > 0);
     const s = getComputedStyle(el);
-    const html = el as HTMLElement;
-    const sx = html.offsetWidth ? rect.width / html.offsetWidth : 1;
-    const sy = html.offsetHeight ? rect.height / html.offsetHeight : 1;
+    // Browsers disagree on the offset size of a box in several pieces, so its scale is read from the nearest ancestor in one piece.
+    let whole = el;
+    while (whole.getClientRects().length > 1 && whole.parentElement) whole = whole.parentElement;
+    const html = whole as HTMLElement;
+    const scaled = whole.getBoundingClientRect();
+    const sx = html.offsetWidth ? scaled.width / html.offsetWidth : 1;
+    const sy = html.offsetHeight ? scaled.height / html.offsetHeight : 1;
     const length = (value: string, dimension: number, scale: number) => value.endsWith("%") ? (parseFloat(value) / 100) * dimension : (parseFloat(value) || 0) * scale;
     const shadowOnly = s.boxShadow !== "none" && !paintedFill(el, s) && !paintedOutline(s) &&
       !(["Top", "Right", "Bottom", "Left"] as const).some((side) => paintedSide(s, side)) && !el.matches("img, video, canvas");
