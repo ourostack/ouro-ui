@@ -481,6 +481,22 @@ function hideGuards(element: HTMLElement | null): () => void {
   return () => observer.disconnect();
 }
 
+/**
+ * Empties the group Base UI puts in a menubar to own an open menu's popup, as it mounts, so the popup stays where it is
+ * in the page. It returns a cleanup.
+ */
+function disownPopup(holder: HTMLElement): () => void {
+  const observer = new MutationObserver(() => {
+    for (const owner of holder.querySelectorAll("[aria-owns]")) {
+      owner.removeAttribute("aria-owns");
+      owner.removeAttribute("role");
+    }
+  });
+  observer.observe(holder, { subtree: true, childList: true, attributeFilter: ["aria-owns"] });
+  // Stryker disable next-line ArrowFunction: an observer left on a holder that has left the page sees no more changes.
+  return () => observer.disconnect();
+}
+
 /** The portal, positioner and popup of a menu or submenu, beside its trigger or as a phone sheet. */
 function MenuSurface({
   sheet,
@@ -540,6 +556,8 @@ function MenuSurface({
   // lands on them and is sent into the popup (Base UI utils/FocusGuard), and a menubar or a menu may hold no buttons
   // (aria-required-children, issue #663). There they are hidden, as they are on every other platform; Tab still stops on
   // them. The group Base UI puts between them owns the popup (aria-owns), so the popup is read right after its trigger.
+  // A bar's menu has that group emptied: it moved the popup into the bar as VoiceOver was arriving on its first item, and
+  // VoiceOver's cursor was left outside the page, unable to reach the items (issue #666).
   // The guards inside a dropdown's or a bar menu's popup are left as buttons, so VoiceOver's cursor still moves focus into
   // and out of it: they sit in the owned popup, beside the menu, not among the bar's own children. A dropdown's guards
   // beside its trigger are left alone too, as its trigger sits in no container that limits its children. A submenu's own
@@ -551,9 +569,11 @@ function MenuSurface({
   const guards = useRef<HTMLSpanElement | null>(null);
   useLayoutEffect(() => {
     // `inside` comes from context fixed by where the surface is rendered, so the holder never comes or goes.
-    return guards.current === null ? undefined : hideGuards(guards.current);
+    if (guards.current === null) return;
+    const stops = [hideGuards(guards.current), ...(inMenu ? [] : [disownPopup(guards.current)])];
+    return () => stops.forEach((stop) => stop());
   },
-  // Stryker disable next-line ArrayDeclaration: the effect reads only the holder, the same element for the surface's life, so it runs once whatever it lists.
+  // Stryker disable next-line ArrayDeclaration: the effect reads only the holder and where the surface sits, the same for the surface's life, so it runs once whatever it lists.
   []);
   const surface = (
     <BaseMenu.Portal data-slot="menu-portal" {...portal} data-ouro="menu-portal" className={floatingPortalClass}>
