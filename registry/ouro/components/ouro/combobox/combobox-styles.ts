@@ -23,9 +23,10 @@ export {
 // compiles. The one-line box reuses TextField's classes; these are what Combobox adds.
 
 /**
- * What the chips in one field share: their height, and their corner. A person's `xs` Avatar in any of them sets both for
- * the whole field, so its chips stay one set in every theme: the chips are at least as tall as the avatar, and their
- * corner is the avatar's (44% of its size) plus the space above it. The avatar keeps its size when `--spacing` changes.
+ * What the chips in one field share: their height, and their corner. A person's or a group's `xs` Avatar in any of them
+ * sets both for the whole field, so its chips stay one set in every theme: the chips are at least as tall as the avatar,
+ * and their corner is the avatar's (44% of its size) plus the space above it. A `square` or `agent` avatar sets the height
+ * alone. The avatar keeps its size when `--spacing` changes.
  *
  * @internal
  * @claim "sets both for the whole field" registry/ouro/components/ouro/combobox/combobox.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.test.tsx::Combobox looks > draws one field's chips as one set, with and without an avatar, in a theme with a %s radius)
@@ -34,8 +35,8 @@ export {
 const chipSetClass =
   "[--ouro-chip-h:calc(var(--spacing)*8)] sm:pointer-fine:[--ouro-chip-h:calc(var(--spacing)*6)] [--ouro-chip-r:var(--radius-ouro-sm)] " +
   "[--ouro-chip-gap:max(0px,calc((var(--ouro-chip-h)-var(--ouro-size-6))/2))] " +
-  "has-[.size-ouro-6[data-ouro=avatar][data-shape=circle]]:[--ouro-chip-face:var(--ouro-size-6)] " +
-  "has-[.size-ouro-6[data-ouro=avatar][data-shape=circle]]:[--ouro-chip-r:calc(var(--ouro-size-6)*0.44+var(--ouro-chip-gap))] ";
+  "has-[.size-ouro-6[data-ouro=avatar]]:[--ouro-chip-face:var(--ouro-size-6)] " +
+  "has-[.size-ouro-6[data-ouro=avatar]:is([data-shape=circle],[data-shape=group])]:[--ouro-chip-r:calc(var(--ouro-size-6)*0.44+var(--ouro-chip-gap))] ";
 
 /**
  * The box with chips (`multiple`): Field's control look, but at least one control tall and

@@ -287,6 +287,35 @@ test("corners-nest finds a square toolbar fixed inside a rounded panel that cann
   assert.deepEqual(await nest("toolbar-scroller", `<div class="scroller"><div class="panel"></div></div>${toolbar}`), []);
 });
 
+test("corners-nest finds a fixed toolbar over a panel that scrolling leaves where it is, sticky or placed outside the scroller", async () => {
+  const css = await styles(`
+    .panel { border-radius: 24px; background: #dce5ef; }
+    .long { height: 3000px; padding: 8px; }
+    .pad { padding: 8px; }
+    .sticky { position: sticky; top: 8px; height: 400px; }
+    .scroller { position: absolute; inset: 0; overflow: auto; }
+    .plain { position: static; height: 50vh; }
+    .escaped { position: absolute; inset: 8px; }
+    .toolbar { position: fixed; inset: 12px 12px auto; height: 60px; background: #557799; }
+  `);
+  const nest = async (name: string, body: string) => (await scan(name, page(`${body}<div class="toolbar">Projects</div>`, `<style>body { margin: 0 } ${css}</style>`))).findings.filter((finding) => finding.rule === "corners-nest");
+  assert.equal((await nest("toolbar-sticky", '<div class="long"><div class="panel sticky"></div></div>')).length, 1);
+  assert.equal((await nest("toolbar-escaped", '<div class="scroller plain"><div class="panel escaped"></div><div class="long"></div></div>')).length, 1);
+  assert.deepEqual(await nest("toolbar-sticky-no-room", '<div class="pad"><div><div class="panel sticky"></div></div></div><div class="long"></div>'), []);
+});
+
+test("corners-nest leaves out what is shown for a while over a panel, and judges a bar that stays by the panel, whatever is around it", async () => {
+  const css = await styles(`
+    .panel { position: absolute; inset: 8px; border-radius: 24px; background: #dce5ef; }
+    .layer { position: fixed; inset: 16px auto auto 16px; width: 200px; height: 100px; margin: 0; padding: 0; border: 0; background: #557799; }
+  `);
+  const nest = async (name: string, body: string) => (await scan(name, page(body, `<style>${css}</style>`))).findings.filter((finding) => finding.rule === "corners-nest");
+  for (const [name, layer] of [["menu", '<div class="layer" role="menu">Rename</div>'], ["tooltip", '<div class="layer" role="tooltip">Rename</div>'], ["dialog", '<dialog class="layer" open>Rename</dialog>'], ["output", '<output class="layer">Saved</output>']])
+    assert.deepEqual(await nest(`layer-${name}`, `<div class="panel"></div>${layer}`), [], name);
+  assert.equal((await nest("bar-in-live-page", '<main aria-live="polite"><div class="panel"></div><div class="layer">Projects</div></main>')).length, 1);
+  assert.equal((await nest("log-stays", '<div class="panel"></div><div class="layer" role="log">Ana: hello</div>')).length, 1);
+});
+
 test("corners-nest finds a square header fixed on the corner of a rounded panel beside it", async () => {
   for (const position of ["fixed", "absolute"]) {
     const css = await styles(`

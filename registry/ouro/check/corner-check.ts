@@ -379,19 +379,36 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
     for (let node: Element | null = el; node; node = node.parentElement) if (getComputedStyle(node).position === "fixed") return node;
     return null;
   };
-  // Something shown for a while over whatever is there: a toast, a notice or a dialog.
-  const passing = '[role="status"], [role="alert"], [role="log"], [role="dialog"], [role="alertdialog"], [aria-live]';
+  // Something shown for a while over whatever is there: a toast, a dialog, a menu or a tooltip. Read from the box up to its
+  // fixed layer only, since a live region around a whole page says nothing about a bar in it.
+  const passing = 'dialog, output, [popover], [role="status"], [role="alert"], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="tooltip"], [aria-live]:not([aria-live="off"])';
+  const shownForAWhile = (el: Element, layer: Element) => {
+    for (let node: Element | null = el; node; node = node === layer ? null : node.parentElement) if (node.matches(passing)) return true;
+    return false;
+  };
   // Whether a box moves under what is fixed: the page, or a box around it, has somewhere to scroll.
   const scrollsAway = (el: Element) => {
     const root = document.documentElement;
     const rootStyle = getComputedStyle(root);
     // The page's own scrolling follows <html>, or <body> when <html> leaves its overflow alone.
     const ofPage = rootStyle.overflowX === "visible" && rootStyle.overflowY === "visible" ? document.body : root;
-    for (let node = el.parentElement; node; node = node.parentElement) {
-      const style = getComputedStyle(node === root ? ofPage : node);
-      if (node === ofPage && node !== root) continue;
-      const moves = node === root ? /visible|auto|scroll/ : /auto|scroll/;
-      if ((moves.test(style.overflowY) && node.scrollHeight > node.clientHeight + 1) || (moves.test(style.overflowX) && node.scrollWidth > node.clientWidth + 1)) return true;
+    // An absolute box moves with its containing block, not with a scroller between them; a sticky one stays put in its nearest scroller.
+    let containing: Element | null = null;
+    let stuck = false;
+    for (let node: Element | null = el; node; node = node.parentElement) {
+      if (node === containing) containing = null;
+      if (node !== el && !containing && (node === root || node !== ofPage)) {
+        const style = getComputedStyle(node === root ? ofPage : node);
+        const moves = node === root ? /visible|auto|scroll/ : /auto|scroll/;
+        if ((moves.test(style.overflowY) && node.scrollHeight > node.clientHeight + 1) || (moves.test(style.overflowX) && node.scrollWidth > node.clientWidth + 1)) {
+          if (!stuck) return true;
+          stuck = false;
+        }
+      }
+      const { position, top, bottom } = getComputedStyle(node);
+      if (position === "absolute") containing = (node as HTMLElement).offsetParent ?? root;
+      // With no room to slide in its parent, a sticky box scrolls like any other.
+      if (position === "sticky" && (top !== "auto" || bottom !== "auto") && node.parentElement!.clientHeight > node.getBoundingClientRect().height + 1) stuck = true;
     }
     return false;
   };
@@ -399,7 +416,7 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
     if (optedOut(inner.el!)) continue;
     const i = inner.rect;
     const layer = fixedLayer(inner.el!);
-    const passes = layer !== null && inner.el!.closest(passing) !== null;
+    const passes = layer !== null && shownForAWhile(inner.el!, layer);
     const roundAction = inner.el!.matches('button, [role="button"]') && Math.abs(i.width - i.height) < 1 &&
       inner.corners.every((corner) => corner.round && !corner.squircle &&
         Math.abs(corner.x - i.width / 2) < 1 && Math.abs(corner.y - i.height / 2) < 1);
@@ -425,7 +442,7 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
         const dx = left ? i.left - o.left : o.right - i.right;
         const dy = top ? i.top - o.top : o.bottom - i.bottom;
         if (dx < -1 || dy < -1 || dx >= oc.x / 2 || dy >= oc.y / 2) continue;
-        // A toast, or a bar fixed over a page that scrolls, only passes over a panel that is not around it. A bar fixed over a
+        // A toast or a menu, or a bar fixed over a page that scrolls, only passes over a panel that is not around it. A bar fixed over a
         // panel that cannot scroll keeps its place in it, as two fixed boxes do, and one right on the panel's corner covers it:
         // those are still compared.
         if (layer && outer.el && !outer.el.contains(inner.el!) && !layer.contains(outer.el) && !fixedLayer(outer.el) && (dx > 1 || dy > 1) &&

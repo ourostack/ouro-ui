@@ -1555,6 +1555,35 @@ describe("Combobox looks", () => {
     expect(getComputedStyle(remove).borderTopRightRadius).toBe(getComputedStyle(chip).borderTopRightRadius);
   });
 
+  it.each(chipCases)("fits a group's picture in its chip as it does a person's, in one field, %s at a %s --spacing, %s", async (_, spacing, dir, width) => {
+    await page.viewport(width, 800);
+    const crew = <Avatar alt="" name="Crew" size="xs" members={[{ name: "Ana Lind" }, { name: "Bo Reyes" }]} />;
+    const items = [people[0]!, { value: "crew", label: "Crew", media: crew }];
+    const { host } = await render(<Combobox label="To" multiple items={items} defaultValue={["rowan", "crew"]} />);
+    host.style.setProperty("--spacing", spacing);
+    host.dir = dir;
+    const [person, group] = [...host.querySelectorAll<HTMLElement>("[data-ouro-combobox-chip]")].map((chip) => {
+      const [box, at] = [chip.getBoundingClientRect(), chip.querySelector("[data-ouro-avatar-surface]")!.getBoundingClientRect()];
+      return { before: dir === "ltr" ? at.left - box.left : box.right - at.right, above: at.top - box.top, below: box.bottom - at.bottom, radius: parseFloat(getComputedStyle(chip).borderTopLeftRadius) };
+    });
+    for (const side of [group!.before, group!.above, group!.below]) {
+      expect(side).toBeGreaterThanOrEqual(-0.05);
+      expect(side).toBeCloseTo(person!.before, 1);
+    }
+    expect(group!.radius).toBe(person!.radius);
+  });
+
+  it.each(["square", "agent"] as const)("keeps a chip as tall as its %s avatar at a compact --spacing", async (shape) => {
+    await page.viewport(1280, 800);
+    const items = [{ value: "ouro", label: "Ouro", media: <Avatar alt="" name="Ouro" size="xs" shape={shape} /> }];
+    const { host } = await render(<Combobox label="To" multiple items={items} defaultValue={["ouro"]} />);
+    host.style.setProperty("--spacing", "0.2rem");
+    const chip = host.querySelector<HTMLElement>("[data-ouro-combobox-chip]")!.getBoundingClientRect();
+    const face = host.querySelector<HTMLElement>("[data-ouro-avatar-surface]")!.getBoundingClientRect();
+    expect(face.top).toBeGreaterThanOrEqual(chip.top - 0.05);
+    expect(face.bottom).toBeLessThanOrEqual(chip.bottom + 0.05);
+  });
+
   it.each(["0.125rem", "0.625rem", "1rem"])("draws one field's chips as one set, with and without an avatar, in a theme with a %s radius", async (radius) => {
     await page.viewport(1280, 800);
     const root = document.documentElement;
