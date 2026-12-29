@@ -192,7 +192,7 @@ const linkRoot =
   "motion-safe:has-[[data-card-link]:active]:scale-(--ouro-press-scale)";
 // Media and rising glass can paint over the root's outline; repeat the outline above them.
 const riseFocusRing =
-  "after:pointer-events-none after:absolute after:inset-0 after:z-20 after:rounded-[inherit] after:[corner-shape:inherit] " +
+  "after:pointer-events-none after:absolute after:z-20 after:rounded-[inherit] after:[corner-shape:inherit] " +
   "after:[outline:inherit] after:[outline-offset:inherit]";
 
 // zoomMedia and revealDescription follow the card's hover with a mouse and keyboard focus anywhere in it, over the fast
@@ -439,6 +439,7 @@ export function Card(props: CardProps): JSX.Element {
         rootSizes[variant][size],
         linked && linkRoot,
         linked && media && riseFocusRing,
+        linked && media && (variant === "outline" ? "after:-inset-px" : "after:inset-0"),
         (zoom || reveal) && "group/card",
         linked && raiseControlsClass,
         className,

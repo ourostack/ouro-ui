@@ -673,6 +673,7 @@ describe("Card with href", () => {
     const x = Math.floor(image.width / box.width);
     const y = Math.floor((media.top + media.height / 2 - box.top) * image.height / box.height);
     expect([...context.getImageData(x, y, 1, 1).data.slice(0, 3)]).toEqual([255, 0, 0]);
+    expect([...context.getImageData(x * 2, y, 1, 1).data.slice(0, 3)]).toEqual([0, 0, 255]);
     expect([...context.getImageData(Math.floor(image.width / 2), Math.floor(image.height / box.height), 1, 1).data.slice(0, 3)]).toEqual([255, 0, 0]);
     expect([...context.getImageData(image.width - x - 1, y, 1, 1).data.slice(0, 3)]).toEqual([255, 0, 0]);
   });

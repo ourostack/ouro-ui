@@ -184,6 +184,19 @@ describe("findClearanceIssues: clearance", () => {
     focused.style.outlineColor = "#2459d6";
     focused.style.border = "4px solid transparent";
     expect(findClearanceIssues()).toHaveLength(1);
+    rule.inset = "-4px";
+    const bordered = focused.getBoundingClientRect();
+    expect(await pixelAt(host, bordered.right + 2.5, bordered.top + bordered.height / 2)).toEqual([36, 89, 214, 255]);
+    expect(findClearanceIssues()).toEqual([]);
+  });
+
+  it("finds paint when a bordered focus overlay is offset from the real ring", async () => {
+    render(`<style>.ring-overlay::after { content:""; position:absolute; inset:0; z-index:20; outline:inherit; outline-offset:inherit; pointer-events:none }</style><div id="focused" class="ring-overlay" tabindex="0" style="position:relative;overflow:hidden;width:120px;height:60px;border:4px solid transparent;outline:2px solid #2459d6;outline-offset:-6px;background:#fff"><div style="position:absolute;left:0;top:0;width:120px;height:2px;background:#e22"></div></div>`);
+    const focused = document.getElementById("focused")!;
+    focused.focus({ focusVisible: true } as FocusOptions);
+    const ring = focused.getBoundingClientRect();
+    expect(await pixelAt(host, ring.left + 30, ring.top + 5)).toEqual([238, 34, 34, 255]);
+    expect(findClearanceIssues()).toHaveLength(1);
   });
 
   it.each([

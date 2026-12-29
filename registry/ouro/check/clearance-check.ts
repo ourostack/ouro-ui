@@ -189,19 +189,18 @@ function findClearanceIssues({ slackPx = 2, state = "" }: { slackPx?: number; st
     const textCovered = (el: Element) => [...ringText].some((text) => el === text || el.contains(text));
     const overlay = getComputedStyle(ringed, "::after");
     const overlayZ = Number(overlay.zIndex);
-    const clippedInside = ["hidden", "clip"].includes(ringStyle.overflowX) && ["hidden", "clip"].includes(ringStyle.overflowY) &&
-      parseFloat(outlineOffset) + parseFloat(outlineWidth) <= 0;
-    const noBorder = ["top", "right", "bottom", "left"].every((side) => parseFloat(ringStyle.getPropertyValue(`border-${side}-width`)) === 0);
+    const border = (side: string) => parseFloat(ringStyle.getPropertyValue(`border-${side}-width`));
     const ringAboveChildren =
       ringStyle.position !== "static" && overlay.content !== "none" && overlay.content !== "normal" &&
-      overlay.position === "absolute" && ["top", "right", "bottom", "left"].every((side) => overlay.getPropertyValue(side) === "0px") &&
+      overlay.position === "absolute" && ["top", "right", "bottom", "left"].every((side) => parseFloat(overlay.getPropertyValue(side)) === -border(side)) &&
       Number.isFinite(overlayZ) && overlayZ > 0 && overlay.visibility === "visible" && Number(overlay.opacity) === 1 && overlay.transform === "none" &&
       overlay.outlineStyle === "solid" && solid(overlay.outlineColor) && overlay.mixBlendMode === "normal" &&
       overlay.clipPath === "none" && overlay.filter === "none" && overlay.maskImage === "none" &&
       ["top", "right", "bottom", "left"].every((side) => parseFloat(overlay.getPropertyValue(`margin-${side}`)) === 0 && parseFloat(overlay.getPropertyValue(`border-${side}-width`)) === 0 && parseFloat(overlay.getPropertyValue(`padding-${side}`)) === 0) &&
-      Math.abs(parseFloat(overlay.width) - ringed.clientWidth) <= 1 && Math.abs(parseFloat(overlay.height) - ringed.clientHeight) <= 1 &&
+      Math.abs(parseFloat(overlay.width) - ringed.clientWidth - border("left") - border("right")) <= 1 &&
+      Math.abs(parseFloat(overlay.height) - ringed.clientHeight - border("top") - border("bottom")) <= 1 &&
       ["outline-style", "outline-width", "outline-color", "outline-offset", "border-radius"].every((prop) => overlay.getPropertyValue(prop) === ringStyle.getPropertyValue(prop)) &&
-      overlay.getPropertyValue("corner-shape") === ringStyle.getPropertyValue("corner-shape") && (noBorder || clippedInside) &&
+      overlay.getPropertyValue("corner-shape") === ringStyle.getPropertyValue("corner-shape") &&
       (parseFloat(outlineOffset) < 0 || (ringStyle.overflowX === "visible" && ringStyle.overflowY === "visible")) &&
       ringed.scrollLeft === 0 && ringed.scrollTop === 0;
     for (const el of elements) {
