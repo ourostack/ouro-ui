@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Closes on answer: fails</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;margin:0;padding:16px;color:#111;background:#fff}main{display:block;max-width:36rem;margin:0 auto}h1{margin:0 0 16px}h2{font-size:20px;margin:0 0 8px}p{margin:0 0 16px}fieldset{border:0;margin:0 0 16px;padding:0}label{display:flex;align-items:center;gap:8px;min-height:44px}input[type=radio]{width:24px;height:24px;margin:0}textarea{font:inherit;width:100%;box-sizing:border-box;min-height:44px;color:#111;background:#fff;border:1px solid #767676}button{font:inherit;min-height:44px;padding:8px 16px;border:1px solid #767676;border-radius:8px;background:#fff;color:#111}button:focus-visible{outline:2px solid #2459d6;outline-offset:2px}dialog{max-width:32rem;padding:16px;border:1px solid #767676;border-radius:12px;color:#111;background:#fff}</style>
+<main><h1>Support</h1><p><button id="o" aria-haspopup="dialog" onclick="d.showModal()">Contact us</button></p></main>
+<dialog id="d" aria-labelledby="t"><h2 id="t">How can we help?</h2><fieldset><legend>Topic</legend><label><input type="radio" name="topic" value="bug" aria-label="Bug" onchange="d.close()"> Bug</label><label><input type="radio" name="topic" value="idea" aria-label="Idea"> Idea</label></fieldset><p><label for="m">Message</label><textarea id="m"></textarea></p><button onclick="d.close()">Send</button></dialog>
