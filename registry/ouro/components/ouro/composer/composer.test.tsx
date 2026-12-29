@@ -1768,6 +1768,7 @@ describe("Composer expanded motion", () => {
         near(first.context, before.context);
         near(first.foot, before.foot);
         near(first.drawn, before.drawn);
+        near(first.faded, expands ? 0 : 1, 0.05);
         // A collapse's toolbar starts where it stood; an expand's starts out of sight, right above the text.
         const height = root.querySelector("[data-ouro-composer-toolbar]")?.getBoundingClientRect().height;
         if (!expands) near(first.toolbar, before.toolbar);
@@ -1881,6 +1882,40 @@ describe("Composer expanded motion", () => {
         expect(frame.hasAttribute("data-ouro-moving")).toBe(true);
         await expect.poll(() => frame.hasAttribute("data-ouro-moving")).toBe(false);
         expect(root.querySelector("[data-ouro-composer-toolbar]") !== null).toBe(expands);
+      }
+    });
+
+    it("draws the buttons, the attachments and the context over what passes behind them, and cuts the text at the box's foot", async () => {
+      const { root } = await render(
+        <Composer label="Reply" defaultExpanded={false} defaultValue="Hello" attachments={<span>plan.pdf</span>} context={context} toolbar={<span>Tools</span>} onSend={() => {}} />,
+      );
+      const frame = frameOf(root);
+      const look = (name: string) => {
+        const { zIndex, backgroundColor, borderRadius } = getComputedStyle(root.querySelector(`[data-ouro-composer-${name}]`)!);
+        return { zIndex, backgroundColor, borderRadius };
+      };
+      const names = ["actions", "attachments", "context"];
+      const atRest = names.map(look);
+      const { backgroundColor, borderRadius } = getComputedStyle(frame);
+      const over = { zIndex: "1", backgroundColor };
+      const textRow = root.querySelector<HTMLElement>('[data-ouro-part="text-row"]')!;
+      for (const expands of [true, false]) {
+        await act(async () => press());
+        expect(look("context")).toMatchObject(over);
+        if (expands) {
+          expect(look("actions")).toEqual({ ...over, borderRadius });
+          expect(look("attachments")).toEqual({ ...over, borderRadius });
+          const [, cut] = /^inset\(0px 0px ([\d.]+)px/.exec(getComputedStyle(textRow).clipPath)!;
+          expect(Number(cut)).toBeGreaterThan(0);
+          near(textRow.getBoundingClientRect().bottom - Number(cut), frame.getBoundingClientRect().bottom - frame.clientTop);
+        } else {
+          // A collapse carries the text up, away from the buttons, so they keep their own look.
+          expect(look("actions")).toEqual(atRest[0]);
+          expect(getComputedStyle(textRow).clipPath).toBe("none");
+        }
+        await expect.poll(() => frame.hasAttribute("data-ouro-moving")).toBe(false);
+        expect(names.map(look)).toEqual(atRest);
+        expect(getComputedStyle(textRow).clipPath).toBe("none");
       }
     });
 

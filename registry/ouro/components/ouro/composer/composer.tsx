@@ -1751,7 +1751,8 @@ export function Composer(props: ComposerProps): JSX.Element {
     if (Math.abs(px - from) < 0.5 && !toolbarElement) return;
     // An expand to a shorter box, or a collapse to a taller one, is drawn at once: there is no edge to open or close.
     // The leaving toolbar goes once this commit is done, still before the browser paints it.
-    if (!reduced && (expanded ? from - px : px - from) >= 0.5) {
+    // Stryker disable next-line EqualityOperator: a change of exactly half a pixel is no change a person sees.
+    if ((expanded ? from - px : px - from) >= 0.5) {
       queueMicrotask(() => flushSync(() => setLeaving(false)));
       frame.dispatchEvent(new CustomEvent<ComposerMove>("ouro-composer-move", { bubbles: true, detail: { from, to: px, playing: Promise.resolve() } }));
       return;
@@ -1767,8 +1768,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     const toolbarHeight = toolbarElement ? toolbarElement.offsetHeight : 0;
     const toolbarFrom = toolbarShown ?? (expanded ? 0 : toolbarHeight);
     const toolbarTo = expanded ? toolbarHeight : 0;
-    // How far along the move is, as a share of the way: read from the clip, or from the text where the clip has nowhere to go.
-    let along = () => (expanded ? 1 - clipTop(frame) / gap : clipTop(frame) / gap);
+    const textRow = frame.querySelector<HTMLElement>("[data-ouro-composer-body] > [data-ouro-composer-ride]")!;
     // Exactly the old height: content taller than it, as the leaving toolbar can make it, runs up under the clip and not down past the foot.
     if (!expanded) frame.style.minHeight = frame.style.maxHeight = `${full}px`;
     frame.style.setProperty("--ouro-composer-gap", `${gap}px`);
@@ -1778,9 +1778,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       // from the frame's foot, with the toolbar above the short height.
       const below = full - px;
       const ride = expanded ? gap + toolbarFrom - toolbarHeight : toolbarFrom - below;
-      const textRow = frame.querySelector<HTMLElement>("[data-ouro-composer-body] > [data-ouro-composer-ride]")!;
       const foot = frame.getBoundingClientRect().bottom - frame.clientTop - textRow.getBoundingClientRect().bottom;
-      if (gap === 0) along = () => (ride === 0 ? 1 : 1 - clipTop(textRow) / ride);
       ring.style.setProperty("--ouro-composer-gap", `${gap}px`);
       // The ring takes the frame's edge as it is drawn now (its border, corners and focus ring, in any state the app's
       // theme gives them) and keeps its foot where the frame's foot is, whatever the page around does with the move.
@@ -1872,7 +1870,8 @@ export function Composer(props: ComposerProps): JSX.Element {
     move.current = {
       end,
       full,
-      toolbarShown: () => toolbarFrom + (toolbarTo - toolbarFrom) * along(),
+      // What the text still has to go, less what the clip has: the two differ by the part of the toolbar that shows.
+      toolbarShown: () => toolbarTo + clipTop(textRow) - clipTop(frame) + (expanded ? 0 : gap),
     };
     // The animations wait two frames, so the commit's own work does not eat their first ones.
     frames = requestAnimationFrame(() => {
