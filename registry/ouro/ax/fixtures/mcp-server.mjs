@@ -30,7 +30,7 @@ const TOOLS =
         ].map(([name, description]) => ({ name, description, inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } }))
       : [
           { name: "look", description: "Read a room's messages.", inputSchema: { type: "object", properties: { room: { type: "string" } }, required: ["room"] }, annotations: { readOnlyHint: true } },
-          { name: "poke", description: "Poke someone.", inputSchema: { type: "object", properties: { who: { type: "string" } }, required: ["who"] } },
+          { name: "poke", description: "Poke someone.", inputSchema: { type: "object", properties: { who: { type: "string" } }, required: ["who"] }, ...(mode === "hang-call" ? { annotations: { destructiveHint: true } } : {}) },
         ];
 const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...m }) + "\n");
 if (mode === "loose") process.stdout.write('not json\n{"jsonrpc":"2.0","id":"x"}\n{"jsonrpc":"2.0","id":99}\n');
