@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-29T02:19:07.665Z",
+  "generatedAt": "2026-12-29T02:32:57.835Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -14,8 +14,8 @@
     },
     "apple": {
       "name": "Ouro UI for Apple",
-      "tag": "v1.25.0",
-      "url": "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.25.0"
+      "tag": "v1.26.0",
+      "url": "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.26.0"
     },
     "windows": {
       "name": "Ouro UI for Windows",
@@ -47,7 +47,7 @@
     },
     {
       "repo": "ourostack/anyhoo",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -60,8 +60,8 @@
           "file": "project.yml",
           "follows": "apple",
           "current": "1.25.0",
-          "latest": "v1.25.0",
-          "behind": false
+          "latest": "v1.26.0",
+          "behind": true
         },
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -71,7 +71,10 @@
           "behind": false
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1624,
+        "url": "https://github.com/ourostack/anyhoo/pull/1624"
+      }
     },
     {
       "repo": "ourostack/apple-distribution-kit",
@@ -148,17 +151,20 @@
     },
     {
       "repo": "ourostack/drift-remote",
-      "state": "current",
+      "state": "pr",
       "pins": [
         {
           "file": "project.yml",
           "follows": "apple",
           "current": "1.25.0",
-          "latest": "v1.25.0",
-          "behind": false
+          "latest": "v1.26.0",
+          "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 76,
+        "url": "https://github.com/ourostack/drift-remote/pull/76"
+      }
     },
     {
       "repo": "ourostack/factory",
@@ -243,14 +249,14 @@
     },
     {
       "repo": "ourostack/housesitter",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": "app/project.yml",
           "follows": "apple",
           "current": "1.25.0",
-          "latest": "v1.25.0",
-          "behind": false
+          "latest": "v1.26.0",
+          "behind": true
         },
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -268,7 +274,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1905,
+        "url": "https://github.com/ourostack/housesitter/pull/1905"
+      }
     },
     {
       "repo": "ourostack/ouro-current-fixture-android",
@@ -320,21 +329,21 @@
     },
     {
       "repo": "ourostack/ouro-md",
-      "state": "current",
+      "state": "pr",
       "pins": [
         {
           "file": "Package.resolved",
           "follows": "apple",
           "current": "1.25.0",
-          "latest": "v1.25.0",
-          "behind": false
+          "latest": "v1.26.0",
+          "behind": true
         },
         {
           "file": "Package.swift",
           "follows": "apple",
           "current": "1.25.0",
-          "latest": "v1.25.0",
-          "behind": false
+          "latest": "v1.26.0",
+          "behind": true
         },
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -344,7 +353,10 @@
           "behind": false
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 426,
+        "url": "https://github.com/ourostack/ouro-md/pull/426"
+      }
     },
     {
       "repo": "ourostack/ouro-ui-android",
@@ -426,7 +438,7 @@
           "file": "engine/apps/apple/Package.swift",
           "follows": "apple",
           "current": "1.22.0",
-          "latest": "v1.25.0",
+          "latest": "v1.26.0",
           "behind": true
         },
         {
@@ -494,7 +506,7 @@
     },
     {
       "repo": "ourostack/poopalz",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -507,11 +519,14 @@
           "file": "project.yml",
           "follows": "apple",
           "current": "1.25.0",
-          "latest": "v1.25.0",
-          "behind": false
+          "latest": "v1.26.0",
+          "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 385,
+        "url": "https://github.com/ourostack/poopalz/pull/385"
+      }
     },
     {
       "repo": "ourostack/shepherd",
@@ -560,14 +575,14 @@
           "file": "Package.swift",
           "follows": "apple",
           "current": "1.24.0",
-          "latest": "v1.25.0",
+          "latest": "v1.26.0",
           "behind": true
         },
         {
           "file": "Spoonjoy.xcodeproj/project.pbxproj",
           "follows": "apple",
           "current": "1.24.0",
-          "latest": "v1.25.0",
+          "latest": "v1.26.0",
           "behind": true
         }
       ],
