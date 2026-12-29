@@ -193,3 +193,21 @@ test("publishing adds one commit on top of the branch, starts the branch when th
   prove({ name: `${"cd".repeat(20)}.sha256`, digest: { sha256: hash("list\n") } });
   assert.throws(() => run([]), /does not cover/);
 });
+
+test("each job's checkout has a 2-minute limit and one more try from a clean folder, so a hung fetch can't cost a commit its list (#1765)", () => {
+  const text = readFileSync(new URL("../.github/workflows/install-outputs.yml", import.meta.url), "utf8");
+  const jobs = text.slice(text.indexOf("\njobs:\n")).split(/\n(?= {2}[\w-]+:\n)/).slice(1);
+  assert.equal(jobs.length, 3);
+  for (const job of jobs) {
+    const steps = job.slice(job.indexOf("\n    steps:\n")).split(/\n(?= {6}- )/).slice(1).map((step) => step.replace(/\n {6}#.*/g, ""));
+    const [first, clear, again, ...rest] = steps;
+    assert.match(first, /^ {6}- id: checkout\n {8}timeout-minutes: 2\n {8}continue-on-error: true\n {8}uses: actions\/checkout@.*\n {8}with:/);
+    assert.match(clear, /^ {6}- [&*]checkout-stalled(\n|$)/);
+    assert.match(again, /^ {6}- if: steps\.checkout\.outcome == 'failure'\n {8}timeout-minutes: 2\n {8}uses: actions\/checkout@.*\n {8}with:/);
+    // Both tries fetch the same thing, and a second failure stops the job.
+    const uses = (step) => step.match(/uses: .*/)[0] + step.slice(step.indexOf("\n        with:"));
+    assert.equal(uses(again), uses(first));
+    assert.doesNotMatch(rest.join("\n"), /actions\/checkout@/);
+  }
+  assert.match(text, /- &checkout-stalled\n.*\n {8}if: steps\.checkout\.outcome == 'failure'\n {8}run: \|\n.*\n {10}rm -rf "\$GITHUB_WORKSPACE\/\.git"\n/);
+});

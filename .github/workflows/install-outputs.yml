@@ -35,7 +35,26 @@ jobs:
     outputs:
       commits: ${{ steps.plan.outputs.commits }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # A checkout takes under half a minute here, but its fetch can hang until the job's limit (#1765). So each has 2 minutes,
+      # and one more try from a clean folder.
+      - id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Main's whole history, and each file's content only when a commit is checked out.
+          fetch-depth: 0
+          filter: blob:none
+      - &checkout-stalled
+        name: actions/checkout stalled; clear it for one more try (#1765)
+        if: steps.checkout.outcome == 'failure'
+        run: |
+          echo "::warning title=actions/checkout stalled::Its fetch ran past 2 minutes or failed; checking out once more (ourostack/ouro-ui#1765)."
+          rm -rf "$GITHUB_WORKSPACE/.git"
+      - if: steps.checkout.outcome == 'failure'
+        timeout-minutes: 2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           # Main's whole history, and each file's content only when a commit is checked out.
@@ -64,7 +83,19 @@ jobs:
       matrix:
         commit: ${{ fromJSON(needs.plan.outputs.commits) }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Main's whole history, and each file's content only when a commit is checked out.
+          fetch-depth: 0
+          filter: blob:none
+      - *checkout-stalled
+      - if: steps.checkout.outcome == 'failure'
+        timeout-minutes: 2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           # Main's whole history, and each file's content only when a commit is checked out.
@@ -97,7 +128,16 @@ jobs:
       id-token: write # sign the attestation
       attestations: write # store it
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - *checkout-stalled
+      - if: steps.checkout.outcome == 'failure'
+        timeout-minutes: 2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
