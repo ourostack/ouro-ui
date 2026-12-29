@@ -168,11 +168,13 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
   };
   // A box that paints nothing itself and holds one SVG, such as Avatar's presence dot.
   const drawnBadge = (el: HTMLElement) => el.childNodes.length === 1 && el.firstElementChild instanceof SVGSVGElement && !hasPaint(el);
+  const cutRound = new WeakSet<Element>();
   const notchedBadges = (el: HTMLElement, siblings: HTMLElement[], bounds: DOMRect, initial: NonNullable<ReturnType<typeof geometry>>, hasOutline: boolean) => {
     const sameBox = (rect: DOMRect) =>
       [rect.left - bounds.left, rect.top - bounds.top, rect.right - bounds.right, rect.bottom - bounds.bottom].every((distance) => Math.abs(distance) < 0.5);
     const drawn = new Set<HTMLElement>();
-    // A count on an icon beside the surface: its pill is a shape of its own, however wide the number makes it.
+    // A count on an icon beside the surface: its pill is a shape of its own, however wide the number makes it. It hangs
+    // past the surface's box; a pill inside the box can be a bar in a content layer, which the corner should clip.
     const beside = new Set(siblings.flatMap((sibling) => [...sibling.querySelectorAll("*")]));
     const candidates = [...el.querySelectorAll("*"), ...siblings, ...beside].filter((candidate): candidate is HTMLElement => {
       if (!(candidate instanceof HTMLElement)) return false;
@@ -189,6 +191,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
         return rect.left < left + width && rect.right > left && rect.top < top + height && rect.bottom > top;
       })) return false;
       if (!visible(candidate)) return false;
+      if (beside.has(candidate) && rect.left > bounds.left - 0.5 && rect.top > bounds.top - 0.5 && rect.right < bounds.right + 0.5 && rect.bottom < bounds.bottom + 0.5) return false;
       const style = getComputedStyle(candidate);
       const { width, height } = dimensions(candidate, style);
       if (names.every(({ property }) => {
@@ -198,6 +201,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       })) return true;
       if (beside.has(candidate) || !drawnBadge(candidate)) return false;
       drawn.add(candidate);
+      cutRound.add(candidate);
       return true;
     });
     if (candidates.length === 0) return [];
@@ -1697,7 +1701,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
                 }
                 badgeRects = badges.map((badge) => {
                   const { left, top, right, bottom, width, height } = badge.getBoundingClientRect();
-                  return { left, top, right, bottom, width, height, radius: drawnBadge(badge) ? 0 : Math.min(width, height) / 2 };
+                  return { left, top, right, bottom, width, height, radius: cutRound.has(badge) ? 0 : Math.min(width, height) / 2 };
                 });
                 const unbadged = sources.filter((source) => !badges.some((badge) => badge.contains(source)));
                 const painted = unbadged.filter((source) => {
