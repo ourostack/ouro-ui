@@ -1257,8 +1257,8 @@ it("judges each nested corner and honors explained allowances", () => {
 it("compares a wrapped surface only at the corners its lines paint", () => {
   const root = render(`<style>
     p { width:320px; margin:0; font:14px/24px monospace; }
-    code { padding:1px 4px; background:#ddd; border-radius:12px; corner-shape:squircle; -webkit-box-decoration-break:clone; box-decoration-break:clone; }
-  </style><p><code id="separate">@/*</code> <code id="wrapped">npx shadcn add<br>button</code></p>`);
+    code { padding:3px 4px; background:#ddd; border-radius:8px; corner-shape:squircle; -webkit-box-decoration-break:clone; box-decoration-break:clone; }
+  </style><p><code id="separate" style="border-radius:4px">@/*</code> <code id="wrapped">npx shadcn add<br>button</code></p>`);
   const separate = root.querySelector("#separate")!.getBoundingClientRect();
   const wrapped = root.querySelector<HTMLElement>("#wrapped")!;
   const bounds = wrapped.getBoundingClientRect();
@@ -1280,7 +1280,7 @@ it("compares a wrapped surface only at the corners its lines paint", () => {
 });
 
 it("measures a wrapped surface's corner from the line that paints it", () => {
-  render(`<style>
+  const root = render(`<style>
     #card { box-sizing:content-box; width:200px; padding:4px; background:#ddd; border-radius:24px; corner-shape:squircle; font:14px/20px monospace; text-align:center; }
     #mark { padding:1px 6px; background:#579; border-radius:8px; corner-shape:squircle; -webkit-box-decoration-break:clone; box-decoration-break:clone; }
     #mark i { display:inline-block; height:8px; }
@@ -1288,6 +1288,28 @@ it("measures a wrapped surface's corner from the line that paints it", () => {
   expect(findCornerIssues().map((issue) => issue.detail)).toEqual([
     expect.stringMatching(/^bottom right: 8px, expected 17x\d+px; bottom left: 8px, expected 17x\d+px:/),
   ]);
+  const mark = root.querySelector<HTMLElement>("#mark")!;
+  mark.style.borderRadius = "40px";
+  const drawn = /^bottom right: (\d+)px/.exec(findCornerIssues()[0]!.detail)![1];
+  expect(Math.abs(Number(drawn) - mark.getClientRects()[1]!.height / 2)).toBeLessThan(1);
+  mark.style.borderRadius = "";
+  mark.style.setProperty("-webkit-box-decoration-break", "slice");
+  root.querySelectorAll<HTMLElement>("i")[1]!.style.width = "188px";
+  expect(findCornerIssues().map((issue) => issue.detail)).toEqual([
+    expect.stringMatching(/^bottom right: 8px, expected 17x\d+px; bottom left: 0px, expected 17x\d+px:/),
+  ]);
+});
+
+it("does not take a wrapped surface's short last line for one its card clips", () => {
+  const root = render(`<style>
+    #card { box-sizing:content-box; width:200px; overflow:hidden; background:#ddd; border-radius:24px; corner-shape:squircle; font:14px/20px monospace; }
+    #mark { padding:1px 6px; background:#579; border-radius:8px; corner-shape:squircle; -webkit-box-decoration-break:clone; box-decoration-break:clone; }
+    #mark i { display:inline-block; height:8px; }
+  </style><div id="card">Notes<br><span id="mark"><i style="width:188px"></i><br><i style="width:184px"></i></span></div>`);
+  const mark = root.querySelector<HTMLElement>("#mark")!;
+  const below = root.querySelector("#card")!.getBoundingClientRect().bottom - mark.getBoundingClientRect().bottom;
+  mark.style.paddingBottom = `${1 + below}px`;
+  expect(findCornerIssues().map((issue) => issue.detail)).toEqual([expect.stringMatching(/^bottom right: 8px, expected 20x24px/)]);
 });
 
 it("treats a clipped full-size fill as the outer paint and checks a native window edge", () => {
