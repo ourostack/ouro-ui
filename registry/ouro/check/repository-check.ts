@@ -172,7 +172,8 @@ function repositoryIssues(repo: Repository, pages = false, config?: string, line
   const issues: RepositoryIssue[] = [];
   const own = files.filter(isOwn).sort();
 
-  const iphone = own.find((file) => (/\.xcodeproj\/project\.pbxproj$/.test(file) || nameOf(file) === "project.yml") && buildsForIphone(file, read(file)));
+  const projects = own.filter((file) => /\.xcodeproj\/project\.pbxproj$/.test(file) || nameOf(file) === "project.yml");
+  const iphone = projects.find((file) => buildsForIphone(file, read(file)));
   if (iphone !== undefined) {
     const missing = [
       ...(own.some((file) => file.endsWith(".swift") && FOLD.test(read(file))) ? [] : ["no fold layout in its Swift (no OuroFoldReader, OuroFoldPosture or hinge)"]),
@@ -187,7 +188,14 @@ function repositoryIssues(repo: Repository, pages = false, config?: string, line
     const project = iphone ?? own.find((file) => /\.xcodeproj\/project\.pbxproj$/.test(file) || nameOf(file) === "project.yml") ?? feel[0]!.file;
     issues.push({ rule: "no-feel-look", element: `${iphone === undefined ? "app" : "iPhone app"} (${project})`, detail: `its Ouro Feel tests (${named(feel.map(({ file }) => file))}) never call look(), so a check of that kind Ouro Feel adds never runs on it` });
   }
-  if (feel.length && iphone !== undefined) {
+  // A test belongs to the project in the nearest folder above it, so a Mac app's tests ask nothing of an iPhone app beside it.
+  const folderOf = (project: string) => project.replace(/(?:[^/]+\.xcodeproj\/)?[^/]+$/, "");
+  const onIphone = ({ file }: { file: string }) => {
+    const above = projects.filter((project) => file.startsWith(folderOf(project)));
+    const nearest = Math.max(...above.map((project) => folderOf(project).length));
+    return !above.length || above.some((project) => folderOf(project).length === nearest && buildsForIphone(project, read(project)));
+  };
+  if (iphone !== undefined && feel.some(onIphone)) {
     for (const { call, line } of lines) {
       const called = new RegExp(`(?<!\\bfunc[ \\t]+)\\b${call}\\(`);
       const unneeded = new RegExp(`//[ \\t]*No feel\\.${call}:[ \\t]*\\S`);

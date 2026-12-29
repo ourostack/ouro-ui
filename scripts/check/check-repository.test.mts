@@ -114,6 +114,12 @@ describe("Ouro check's repository rules", () => {
     // The call is iPhone and iPad only, and an app with no Feel tests is another finding.
     assert.deepEqual(found("macOS", looks), []);
     assert.deepEqual(found("iOS", "import XCTest"), []);
+    // A Mac app's Feel tests are no reason to ask the iPhone app beside it, and its own tests in another folder are.
+    const beside = (tests: string) => {
+      const files: Record<string, string> = { "ios/App.xcodeproj/project.pbxproj": "SDKROOT = iphoneos;", "mac/project.yml": "platform: macOS", [tests]: looks };
+      return repositoryIssues({ files: Object.keys(files), read: (file) => files[file]! }, false, undefined, lines).filter((i) => i.rule === "no-feel-look").length;
+    };
+    assert.deepEqual([beside("mac/UITests/F.swift"), beside("ios/UITests/F.swift"), beside("UITests/F.swift")], [0, 1, 1]);
   });
 
   test("each surface people or agents use is found where the repository shows it: an app, a site, an email, a command-line tool and an MCP server", () => {
