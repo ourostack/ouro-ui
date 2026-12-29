@@ -141,6 +141,7 @@ export function ListDetailPage({
     const id = entryIn(history.state);
     if (!id) return;
     stepped.current = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the server can't see the browser's history, so the first render shows the list
     setOpenId(id);
     setReading(true);
   }, []);
