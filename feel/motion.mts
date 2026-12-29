@@ -581,7 +581,7 @@ for (const engine of engines) {
           const queued = new Set<string>();
           // Controls only a key revealed, with the steps that reveal them, left until every other path has had its turn.
           const keyedLater: { item: Target; steps: Step[]; opens?: boolean; tipOf?: string }[] = [];
-          // The way to each control a step listed, and the triggers whose tooltip was visited, whatever it was called then:
+          // The way to each control a step listed, and the triggers whose own tooltip was hovered, whatever it was called then:
           // a tooltip a key shows as it moves focus onto another control's trigger is that trigger's, and is looked at there.
           const ways = new Map<string, Step[]>();
           const tipVisited = new Set<string>();
@@ -1280,9 +1280,6 @@ for (const engine of engines) {
                 seen.add(target.target);
                 if (target.catalogue !== undefined) alikeDone.set(target.catalogue, (alikeDone.get(target.catalogue) ?? 0) + 1);
                 if (target.gesture) gestures.set(target.target, target.gesture);
-                const shownBy = ancestors.at(-1);
-                const tipOf = target.tooltipContent && !focusShownBy.has(target.target) ? restedOn.get(target.target) ?? (shownBy && !shownBy.key && !shownBy.type ? shownBy.target : undefined) : undefined;
-                if (tipOf !== undefined) tipVisited.add(tipOf);
                 try {
                   const position = await locate(target.target, ancestors, false);
                   if (position?.concealed) (attempt.skipped ??= []).push(`${target.target}: visually hidden, so only the keyboard reaches it`);
@@ -1294,6 +1291,8 @@ for (const engine of engines) {
                   // day, first seen while its month slid past). What the one located here says is what `locate` compares with
                   // when it opens the way to a control in a popup again in place.
                   looks.set(target.target, position.look);
+                  // Two triggers' tooltips can take the same name in turn, so the page says whose this one is.
+                  const tipNow = target.tooltipContent ? await call<OpenTip>(service, "openTip") : undefined;
                   if (!position.concealed) {
                     // Read before the hovers, so what a hover reveals (a message's action bar) counts as revealed and is visited.
                     // For a control inside a hover-opened panel, stay on its trigger instead of moving to (0, 0) and closing it.
@@ -1301,7 +1300,10 @@ for (const engine of engines) {
                     await page.mouse.move(away.x, away.y);
                     await paint(page);
                     const shown = await look();
-                    for (let i = 0; i < 2; i++) if (await hover(target.target, position, attempt, i + 1, away, ancestors)) count("hover", target.target);
+                    for (let i = 0; i < 2; i++) if (await hover(target.target, position, attempt, i + 1, away, ancestors)) {
+                      count("hover", target.target);
+                      if (tipNow?.tip === target.target) tipVisited.add(tipNow.trigger);
+                    }
                     const hovered = await look();
                     const expandedBefore = await call<string | null>(service, "expanded", target.target);
                     const { presses, landed, reversed, after: state, between, restingTrigger } = await press(target.target, position, attempt, true);
@@ -1517,11 +1519,11 @@ for (const engine of engines) {
             /**
              * Visits the tooltip of a trigger the sweep met, with the pointer resting on that trigger, and whether it did. The
              * key that showed it moved focus there, which only that moment's page does, and the tooltip's own name follows
-             * the controls around it then, so neither leads back to it.
+             * the controls around it then, so neither leads back to it. On a fresh render, where nothing is gone yet.
              */
             async function visitTipOf(trigger: string): Promise<boolean> {
               const way = ways.get(trigger);
-              if (way === undefined || !(await locate(trigger, way, false))?.reachable || !(await restOn(trigger))?.landed) return false;
+              if (way === undefined || !(await reset(trigger, way, false, true))?.reachable || !(await restOn(trigger))?.landed) return false;
               const now = await look();
               const open = await call<OpenTip>(service, "openTip");
               const tip = open?.trigger === trigger ? now.find((item) => item.target === open.tip) : undefined;

@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type 
 import { Menu as BaseUiMenu } from "@base-ui/react/menu";
 import { createPortal, flushSync } from "react-dom";
 import { spring, type SpringHandle } from "@/registry/ouro/lib/ouro/spring";
+import { ReactionBar, type Reaction } from "@/registry/ouro/components/ouro/reaction-bar/reaction-bar";
+import { ThreadRail } from "@/registry/ouro/components/ouro/thread-rail/thread-rail";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 
 // A list that holds its rows hidden while its code loads, then shows them while its opening scroll is still owed, then
@@ -1735,21 +1737,35 @@ function TooltipGroup() {
 }
 
 /**
- * A panel its opener's press shows, with focus moved onto its Close, as a thread rail does: opened with a key, that focus
- * shows Close's tooltip, which is Close's and not the key's. Close's one press takes the panel away, tooltip and all.
+ * A thread its opener's press shows, which takes focus: Tab from the rail lands on Close and shows Close's tooltip, which
+ * is Close's and not the rail's. Close's one press takes the rail away, tooltip and all.
  */
 function KeyOpensOntoTip() {
   const [open, setOpen] = useState(false);
-  const close = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (open) close.current?.focus();
-  }, [open]);
   return (
     <div style={{ display: "flex", gap: 48, padding: 48 }}>
       <button type="button" onClick={() => setOpen(true)}>Open the thread</button>
-      {open && <section aria-label="Thread"><Tooltip content="Close the thread"><button ref={close} type="button" onClick={() => setOpen(false)}>Close</button></Tooltip></section>}
+      {open && <ThreadRail label="Thread" title="Replies" onClose={() => setOpen(false)}><p>One reply</p></ThreadRail>}
     </div>
   );
+}
+
+const quickReactions = [
+  { key: "like", label: "Like", emoji: "👍" },
+  { key: "heart", label: "Heart", emoji: "❤️" },
+  { key: "laugh", label: "Laugh", emoji: "😄" },
+];
+
+/** A message's reactions: a key on one adds or takes it away and moves focus on, onto a control whose tooltip then shows. */
+function KeyReactsOntoTip() {
+  const [reactions, setReactions] = useState<Reaction[]>([{ key: "like", label: "Like", emoji: "👍", count: 2, mine: true, tooltip: "You and Jo Rivera" }]);
+  const react = (key: string) => setReactions((now) => {
+    const found = now.find((reaction) => reaction.key === key);
+    const option = quickReactions.find((other) => other.key === key)!;
+    if (!found) return [...now, { ...option, count: 1, mine: true, tooltip: "You" }];
+    return now.map((reaction) => (reaction === found ? { ...reaction, count: reaction.count + (reaction.mine ? -1 : 1), mine: !reaction.mine } : reaction)).filter((reaction) => reaction.count > 0);
+  });
+  return <div style={{ padding: 48 }}><ReactionBar reactions={reactions} quick={quickReactions} onReact={react} /></div>;
 }
 
 /**
@@ -2994,6 +3010,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ReopenSlide": ReopenSlide,
   "feel-reach-fixture/TooltipGroup": TooltipGroup,
   "feel-reach-fixture/KeyOpensOntoTip": KeyOpensOntoTip,
+  "feel-reach-fixture/KeyReactsOntoTip": KeyReactsOntoTip,
   "feel-reach-fixture/KeyRemovesOntoTip": KeyRemovesOntoTip,
   "feel-reach-fixture/TooltipOnMenuTrigger": TooltipOnMenuTrigger,
   "feel-reach-fixture/TipTakesPlace": TipTakesPlace,
