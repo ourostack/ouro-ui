@@ -58,8 +58,8 @@ const watchAddress = (changed: () => void) => {
 /**
  * The entry open, or null for the list, and what opens another or closes it. It is in the page's address, as
  * `?entry=cake`, so the browser's Back and Forward, a reload and a shared link find it. An app with a router replaces
- * what is in here with its router's own way to read and change the address, such as React Router's `useSearchParams`: a
- * router isn't told of the changes made here, and this isn't told of the router's.
+ * what is in here with its router's own way to read and change the address, such as React Router's `useSearchParams`:
+ * this isn't told of the router's changes, and a router such as React Router isn't told of the ones made here.
  */
 function useOpenEntry(): [string | null, (id: string | null) => void] {
   // The server has no address to read, so it draws the list.
@@ -70,7 +70,7 @@ function useOpenEntry(): [string | null, (id: string | null) => void] {
     if (id === null) address.searchParams.delete("entry");
     else address.searchParams.set("entry", id);
     // Opening an entry adds a step to the browser's history, above the list's. While that step is the current one,
-    // another entry, or closing it, changes it, so Back is never more than a step from the list.
+    // another entry, or closing it, changes it, so opening and closing entries doesn't pile up steps.
     const aboveList = (history.state as { aboveList?: boolean } | null)?.aboveList;
     if (id === null || aboveList) history.replaceState({ aboveList }, "", address);
     else history.pushState({ aboveList: true }, "", address);
