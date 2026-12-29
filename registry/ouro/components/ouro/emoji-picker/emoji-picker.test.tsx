@@ -844,13 +844,29 @@ describe("EmojiPicker categories", () => {
     let settled = await frame();
     await expect.poll(async () => { const now = await frame(); const same = now === settled; settled = now; return same; }).toBe(true);
     const bottom = scroller.scrollTop;
-    // A failure here lists what moved the grid: WebKit has once carried it back to the bottom, and why isn't known (ouro-ui#5469).
+    // WebKit has once shown the grid back at the bottom here, and why isn't known (ouro-ui#5469). So a failure says where
+    // the grid is, each scroll and focus change since, and how often code called what can move it: a move beyond those
+    // calls is the browser's own.
     const from = performance.now();
-    const moves: string[] = [];
-    const record = (event: Event) => moves.push(`${event.type} at ${Math.round(performance.now() - from)} ms: ${scroller.scrollTop} of ${scroller.scrollHeight - scroller.clientHeight}, focus on ${focused().getAttribute("aria-label")}`);
+    const place = () => `${scroller.scrollTop} of ${scroller.scrollHeight - scroller.clientHeight}`;
+    const events: string[] = [];
+    const record = (event: Event) => {
+      const other = event instanceof FocusEvent ? ` (other side: ${(event.relatedTarget as HTMLElement | null)?.outerHTML.slice(0, 120) ?? "nothing"})` : "";
+      events.push(`${Math.round(performance.now() - from)} ms ${event.type} at ${place()}${other}`);
+    };
     for (const type of ["scroll", "focusin", "focusout"]) scroller.addEventListener(type, record);
-    scroller.scrollTop = 0;
-    await expect.poll(() => categoryButtons()[0]!.getAttribute("aria-current") ?? `not marked; ${moves.join("; ") || "nothing moved"}`).toBe("true");
+    const written = vi.spyOn(Element.prototype, "scrollTop", "set");
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    const reveal = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+    const state = () =>
+      `not marked; the grid is ${scroller.isConnected ? "" : "no longer on the page, "}at ${place()}; events: ${events.join(", ") || "none"}; ` +
+      `calls: scrollTop set ${written.mock.calls.length} (this test's is 1), focus ${focus.mock.calls.length}, scrollIntoView ${reveal.mock.calls.length}`;
+    try {
+      scroller.scrollTop = 0;
+      await expect.poll(() => categoryButtons()[0]!.getAttribute("aria-current") ?? state()).toBe("true");
+    } finally {
+      for (const spy of [written, focus, reveal]) spy.mockRestore();
+    }
     scroller.scrollTop = bottom;
     await expect.poll(() => categoryButtons()[3]!.getAttribute("aria-current")).toBe("true");
     expect(categoryButtons().filter((button) => button.tabIndex !== 0).every((button) => button.tabIndex === -1)).toBe(true);
