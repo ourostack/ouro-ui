@@ -223,7 +223,7 @@ it.each(["cancelled", "timed-out"] as const)("keeps the lock until a %s prepared
   const prepared = deferred<void>();
   const resume = deferred<void>();
   const close = FileSystemWritableFileStream.prototype.close;
-  vi.spyOn(FileSystemWritableFileStream.prototype, "close").mockImplementation(async function () {
+  vi.spyOn(FileSystemWritableFileStream.prototype, "close").mockImplementation(async function (this: FileSystemWritableFileStream) {
     await close.call(this);
     prepared.resolve();
     await resume.promise;
@@ -273,13 +273,13 @@ it("retains replaced blobs for earlier reads and holds release through their rem
   const removing = deferred<void>();
   const resumeRemoval = deferred<void>();
   const getFile = FileSystemFileHandle.prototype.getFile;
-  vi.spyOn(FileSystemFileHandle.prototype, "getFile").mockImplementationOnce(async function () {
+  vi.spyOn(FileSystemFileHandle.prototype, "getFile").mockImplementationOnce(async function (this: FileSystemFileHandle) {
     started.resolve();
     await resumeRead.promise;
     return getFile.call(this);
   });
   const remove = FileSystemDirectoryHandle.prototype.removeEntry;
-  vi.spyOn(FileSystemDirectoryHandle.prototype, "removeEntry").mockImplementation(async function (entry, options) {
+  vi.spyOn(FileSystemDirectoryHandle.prototype, "removeEntry").mockImplementation(async function (this: FileSystemDirectoryHandle, entry, options) {
     if (entry === old) {
       removing.resolve();
       await resumeRemoval.promise;
@@ -326,13 +326,14 @@ it("sweeps orphan blobs before new writes and holds release until cleanup finish
   const removing = deferred<void>();
   const resumeRemoval = deferred<void>();
   const keys = FileSystemDirectoryHandle.prototype.keys;
-  vi.spyOn(FileSystemDirectoryHandle.prototype, "keys").mockImplementationOnce(async function* () {
+  vi.spyOn(FileSystemDirectoryHandle.prototype, "keys").mockImplementationOnce(async function* (this: FileSystemDirectoryHandle): AsyncGenerator<string, undefined, unknown> {
     listing.resolve();
     await resumeList.promise;
     yield* keys.call(this);
+    return undefined;
   });
   const remove = FileSystemDirectoryHandle.prototype.removeEntry;
-  vi.spyOn(FileSystemDirectoryHandle.prototype, "removeEntry").mockImplementation(async function (entry, options) {
+  vi.spyOn(FileSystemDirectoryHandle.prototype, "removeEntry").mockImplementation(async function (this: FileSystemDirectoryHandle, entry, options) {
     if (entry === "orphan") {
       removing.resolve();
       await resumeRemoval.promise;
@@ -405,7 +406,7 @@ it("reports committed revisions even when cancellation arrives before the comple
   let deliver!: () => void;
   let saving: IDBTransaction | undefined;
   const put = IDBObjectStore.prototype.put;
-  vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (value, key) {
+  vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (this: IDBObjectStore, value, key) {
     if (key === "setting:late") saving = this.transaction;
     return put.call(this, value, key);
   });
