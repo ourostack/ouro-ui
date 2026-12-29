@@ -274,10 +274,21 @@ export function runnerShutdown(job) {
   return found.failed === 0 && found.tests.length === 0 && found.unexplained.length === 0 && hungTests(log) === undefined;
 }
 
-/** How long a job in a workflow may run, in minutes, or undefined when its `timeout-minutes` is an expression or missing. */
-function minutesAllowed(workflow, id) {
-  const minutes = /^ {4}timeout-minutes: (\d+)$/m.exec(jobBlock(workflow, id) ?? "")?.[1];
-  return minutes === undefined ? undefined : Number(minutes);
+/**
+ * How long a job in a workflow may run, in minutes, or undefined when its `timeout-minutes` is missing or an expression
+ * other than one number for `event` and another for the rest, which needs the run's event.
+ */
+function minutesAllowed(workflow, id, event) {
+  const limit = /^ {4}timeout-minutes: (.+)$/m.exec(jobBlock(workflow, id) ?? "")?.[1].trim() ?? "";
+  if (/^\d+$/.test(limit)) return Number(limit);
+  const [, only, its, others] = /^\$\{\{ github\.event_name == '(\w+)' && (\d+) \|\| (\d+) \}\}$/.exec(limit) ?? [];
+  return event === undefined || only === undefined ? undefined : Number(event === only ? its : others);
+}
+
+/** The minutes a run's job may run, by the job of its workflow with its name. */
+function limitOf(run, job, graph) {
+  const node = graph.find((candidate) => candidate.pattern.test(job.name) || candidate.template === job.name);
+  return node && minutesAllowed(run.workflow, node.id, run.event);
 }
 
 /**
@@ -292,9 +303,13 @@ export function runnerLost(job, minutes) {
 }
 
 /** Whether a run's job is one whose runner GitHub lost, by the time its workflow allows it. */
-function isLost(run, job, graph) {
-  const node = graph.find((candidate) => candidate.pattern.test(job.name) || candidate.template === job.name);
-  return node !== undefined && runnerLost(job, minutesAllowed(run.workflow, node.id));
+const isLost = (run, job, graph) => runnerLost(job, limitOf(run, job, graph));
+
+/** Whether a job that had started its steps was ended by its own time limit, which GitHub calls cancelled: it may have hung. */
+function ranOut(run, job, graph) {
+  if (job.conclusion !== "cancelled" || job.steps === 0) return false;
+  if (/The job has exceeded the maximum execution time of /.test(job.log ?? "")) return true;
+  return Date.parse(job.completedAt) - Date.parse(job.startedAt) >= limitOf(run, job, graph) * 60_000;
 }
 
 /**
@@ -575,10 +590,11 @@ export function failedEarly(job) {
  * each such job and why. Every failed job must be one `retry` would run again for its runner (an unjudged
  * check, a failed image pull, a runner shutdown or a lost runner), or a gate on those. A quarantined test is no runner's
  * fault, so none is forgiven here. Fail-fast cancels the rest of a merge group's run, so a cancelled job is
- * no reason against it by itself. One that had already failed a step is judged as a failed job is, and one whose
- * log shows a failed test, or cannot be read, counts against it.
+ * no reason against it by itself. One that had already failed a step is judged as a failed job is, and one that ran
+ * out of its own time, or whose log shows a failed test or cannot be read, counts against it.
  */
-export function runnerFailure(run) {
+export function runnerFailure(group) {
+  const run = { ...group, event: "merge_group" };
   const graph = jobGraph(run.workflow);
   const gone = run.jobs.filter((job) => isLost(run, job, graph));
   if (gone.length === 0 && !run.jobs.some((job) => job.conclusion === "failure" || job.conclusion === "timed_out")) return { runner: false, problems: ["no job failed"], jobs: [] };
@@ -587,7 +603,8 @@ export function runnerFailure(run) {
   const settled = { ...run, jobs: run.jobs.filter((job) => !cancelled.includes(job)).map((job) => (job.conclusion === "cancelled" && !gone.includes(job) ? { ...job, conclusion: "failure" } : job)) };
   for (const job of settled.jobs) if (job.conclusion === "failure" || job.conclusion === "timed_out" || gone.includes(job)) explain(settled, job, graph);
   for (const job of cancelled) {
-    if (job.steps > 0 && !job.log?.trim()) problems.push(`the log of ${job.name}, which was cancelled, could not be read`);
+    if (ranOut(run, job, graph)) problems.push(`${job.name} ran past its own time limit`);
+    else if (job.steps > 0 && !job.log?.trim()) problems.push(`the log of ${job.name}, which was cancelled, could not be read`);
     else if (failedEarly(job)) problems.push(`${job.name} had a failed test before it was cancelled`);
   }
   const jobs = [

@@ -7,6 +7,7 @@ import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { jobGraph } from "./ci-budget.mjs";
 import { runnerFailure } from "./quarantine.mjs";
 import { comment, entryState, marker, otherFailures, pullOf } from "./queue-requeue.mjs";
 import { scratchDir } from "./scratch.mjs";
@@ -57,6 +58,48 @@ test("a merge group's run failed for its runner when GitHub lost a job's machine
   assert.equal(runnerFailure(run(lost(), { ...gate(), conclusion: "cancelled", failedSteps: [], log: lines("Set up job") })).runner, true);
   assert.equal(runnerFailure(run(lost(), design(finding), gate())).runner, false);
   assert.equal(runnerFailure(run(lost({ completedAt: "2026-12-15T10:20:00Z" }))).runner, false);
+});
+
+test("a job that ran out of its own time keeps the entry out, whichever runner failed beside it", () => {
+  const from = (minutes) => ({ startedAt: "2026-12-15T10:00:00Z", completedAt: new Date(Date.parse("2026-12-15T10:00:00Z") + minutes * 60_000).toISOString() });
+  const runners = [
+    design(slow),
+    job(10, "design (5/28)", "failure", { failedSteps: ["Initialize containers"], log: lines("##[error]Docker pull failed with exit code 1") }),
+    job(11, "design (6/28)", "failure", { log: lines("##[error]The runner has received a shutdown signal. This can happen when the runner service is stopped.") }),
+    job(12, "design (7/28)", "cancelled", { steps: 0, log: "", runner: "GitHub Actions 1", ...from(60) }),
+  ];
+  const limit = "##[error]The job has exceeded the maximum execution time of 30m0s";
+  for (const beside of runners) {
+    for (const ci of [gate(), { ...gate(), conclusion: "cancelled", failedSteps: [], log: lines("Set up job") }]) {
+      for (const over of [from(30.2), { ...from(5), log: lines(limit) }]) {
+        const verdict = runnerFailure(run(beside, ci, job(9, "scripts (2/3)", "cancelled", over)));
+        assert.equal(verdict.runner, false, beside.name);
+        assert.match(verdict.problems.join("; "), /scripts \(2\/3\) ran past its own time limit/);
+      }
+      assert.deepEqual(runnerFailure(run(beside, ci, job(9, "scripts (2/3)", "cancelled", from(5)))).problems, [], beside.name);
+    }
+  }
+});
+
+test("GitHub losing the machine of any job of ci.yml puts the entry back, unless the job's time limit is in another workflow", () => {
+  const cancelled = { ...gate(), conclusion: "cancelled", failedSteps: [], log: lines("Set up job") };
+  const out = jobGraph(ciYml).filter((node) => {
+    const lost = job(20, node.template, "cancelled", { steps: 0, log: "", runner: "GitHub Actions 1", startedAt: "2026-12-15T10:00:00Z", completedAt: "2026-12-15T13:00:00Z" });
+    return !runnerFailure({ id: "5", attempt: 1, workflow: ciYml, jobs: node.id === "ci" ? [lost] : [lost, cancelled] }).runner;
+  });
+  assert.deepEqual(out.map((node) => node.id), ["screen-reader"]);
+  // The plan's limit differs by event: 15 minutes in a merge group.
+  const plan = (minutes) => job(20, "plan", "cancelled", { steps: 0, log: "", runner: "GitHub Actions 1", startedAt: "2026-12-15T10:00:00Z", completedAt: `2026-12-15T10:${minutes}:00Z` });
+  assert.equal(runnerFailure({ id: "5", attempt: 1, workflow: ciYml, jobs: [plan(16), cancelled] }).runner, true);
+  assert.equal(runnerFailure({ id: "5", attempt: 1, workflow: ciYml, jobs: [plan(14), cancelled] }).runner, false);
+});
+
+test("a lost job that makes another fail keeps the entry out", () => {
+  const build = job(20, "site-build", "cancelled", { steps: 0, log: "", runner: "GitHub Actions 1", startedAt: "2026-12-15T10:00:00Z", completedAt: "2026-12-15T13:00:00Z" });
+  const shard = job(5, "design (5/28)", "failure", { failedSteps: ["Download the built site"], log: lines("##[error]Unable to download artifact(s): Artifact not found for name: site") });
+  const verdict = runnerFailure(run(build, shard, gate()));
+  assert.equal(verdict.runner, false);
+  assert.match(verdict.problems.join("; "), /^design \(5\/28\)/);
 });
 
 test("a finding, a failed test or another workflow's failed check keeps the entry out", () => {
