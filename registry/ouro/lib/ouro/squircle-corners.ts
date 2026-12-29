@@ -480,9 +480,12 @@ function skipped(rule: Node): boolean {
 }
 
 /**
- * Writes each rule's fallback after it, so a later rule still wins. Neighbouring fallbacks share one @supports block, up to
- * the next sibling that sets a corner without a fallback of its own (a fully round class, or a media query holding one):
- * a block placed after that sibling would beat it.
+ * Writes the fallbacks after their rules, so a later rule still wins. Neighbouring fallbacks share one @supports block, which
+ * ends before a sibling that sets a corner without a fallback (a fully round class, or a media query holding one), because a
+ * block placed after that sibling would beat it.
+ *
+ * @claim "Neighbouring fallbacks share one @supports block" scripts/squircle-corners.test.mjs verify:testExists(scripts/squircle-corners.test.mjs::squircle corners: neighbouring rules share one fallback block, in source order, after the last of them)
+ * @claim "ends before a sibling that sets a corner without a fallback" scripts/squircle-corners.test.mjs verify:testExists(scripts/squircle-corners.test.mjs::squircle corners: a fallback stays ahead of a later rule or media query that sets a corner itself)
  */
 function insertFallbacks(fallbacks: { rule: Node; nodes: object[] }[]) {
   const nodesOf = new Map(fallbacks.map(({ rule, nodes }) => [rule, nodes]));
