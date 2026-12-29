@@ -233,7 +233,11 @@ export function Ring(props: RingProps): JSX.Element {
     },
     onPressEnd: (event) => {
       if (press.current.middle || count === 0) return;
-      if (disabled || event?.type !== "pointerup") return settleNearest();
+      if (disabled || event?.type !== "pointerup") {
+        // The press held the ring between two choices, unless the app has turned it since.
+        if (!settling.current) settleNearest();
+        return;
+      }
       const box = root.current!.getBoundingClientRect();
       const angle = angleOf(event.clientX - box.left - box.width / 2, event.clientY - box.top - box.height / 2);
       turnTo(under(angle, rotation.current, count));
