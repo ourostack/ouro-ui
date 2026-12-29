@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { fileURLToPath, URL } from "node:url";
 import { setTimeout, clearTimeout } from "node:timers";
 import { deflateRawSync } from "node:zlib";
+import { parse } from "yaml";
 import { scratchDir } from "./scratch.mjs";
 import { ApiUnavailable, ceilingSeconds, mergeQueueRunsFrom, mergeQueueRunsUrl, main, reportUnavailable, backoffSeconds, baseline, budget, get, retry, criticalPath, earlierWork, freshAttempt, heldSeconds, jobGraph, judge, judgeLane, laneCriticalPath, laneLine, passedAttempt, percentile, previousFull, previousRuns, previousRunWorkFrom, recordPassed, runnerTime, runWalls, unzipOne, waitSteps, wallTime, workSeconds } from "./ci-budget.mjs";
 
@@ -179,11 +180,11 @@ test("the screen-reader lane's own critical path is its slowest job, leaves the 
   // ci.yml names the yield's step as the lane's wait, which laneCriticalPath leaves out.
   assert.match(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"), /^ {6}- name: Yield to main's screen-reader lane$/m);
   assert.match(laneLine({ ran: none.ran }), /^Screen-reader lane: not run in this run/);
-  assert.match(laneLine({ ran: true, seconds: 0, workSeconds: 0, yieldSeconds: 0, verdict: { report: "no-budget" } }), /no budget yet \(set from the first 10 pull requests, #2017\)\.$/);
+  assert.match(laneLine({ ran: true, seconds: 0, workSeconds: 0, yieldSeconds: 0, budgetMinutes: null, verdict: { report: "no-budget" } }), /no budget set\.$/);
 });
 
 test("a null lane budget is report-only: the lane's line prints and nothing is judged", () => {
-  const verdict = judgeLane({ event: "pull_request", ran: true, criticalSeconds: 90 * 60, workSeconds: 90 * 60 });
+  const verdict = judgeLane({ event: "pull_request", ran: true, criticalSeconds: 90 * 60, workSeconds: 90 * 60, budgetMinutes: null });
   assert.deepEqual(verdict, { report: "no-budget", fail: false, reason: null, warning: null });
   assert.equal(judgeLane({ event: "pull_request", ran: false, criticalSeconds: 0, workSeconds: 0, budgetMinutes: 20 }).report, "not-run");
 });
@@ -366,6 +367,65 @@ test("a stalled checkout's tries, their clearings and their retries are setup, s
   assert.match(ci, /^ {8}name: actions\/checkout stalled again; clear it for a last try \(#1765\)$/m);
 });
 
+test("a stalled artifact download and its retry are setup, so the work time leaves them out, and the slower test they cause still counts (#7592)", () => {
+  // install (ouro, nova, 6/10) of run 52472190085: the prepared app's download timed out twice, so the shard built the app itself.
+  const download = "Run actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333";
+  const stalled = stepped("install (ouro, nova, 6/10)", [["Set up job", 0.5], [download, 1], [download, 3], ["The prepared app did not download", 0], ["Install test", 11], ["Run ./.github/actions/upload-artifact", 0.5]]);
+  assert.equal(workSeconds(stalled), 11.5 * 60);
+});
+
+/** What fetches an artifact in a step's `run`: the scripts that read one, or the wait for a download another step started. */
+const fetches = /download-newest-artifacts\.mjs|size-gate\.mjs base\b|-download\.status\b/;
+/** A `run` that fetches and does nothing else: one of those scripts, alone or read from the contents API first, or the wait's loop. */
+const onlyFetches = (run) =>
+  /^(?:gh api [^\n&;|]+ > "\$RUNNER_TEMP\/download-newest\.mjs" && )?node [^\s&;|]*(?:download-newest(?:-artifacts)?\.mjs|size-gate\.mjs base)\b[^\n&;|]*$/.test(run.trim()) ||
+  run.trim().split("\n").every((line) => /^\s*(?:for kind in|until \[ -f|echo "::|cat "\$RUNNER_TEMP|if \[ "\$\(cat|exit 1$|fi$|done$)/.test(line) && !/&&|\|/.test(line));
+/** Each step of a workflow that downloads the run's artifacts, by the name the API reports for it, whichever tool downloads. */
+const downloadSteps = (yaml) =>
+  Object.entries(parse(yaml, { maxAliasCount: -1 }).jobs).flatMap(([name, { steps = [] }]) =>
+    steps
+      .filter((step) => /^actions\/download-artifact@/.test(step.uses ?? "") || fetches.test(step.run ?? ""))
+      .map((step) => ({ job: name, step: step.name ?? `Run ${step.uses ?? step.run.trim().split("\n")[0]}`, only: step.run === undefined || onlyFetches(step.run) })),
+  );
+/** The download steps still counted as work, and why. */
+const countedDownloads = {
+  "coverage: Start the shard artifact downloads": "starts the downloads in the background, and Shard artifacts downloaded waits for them",
+  "ci: Motion coverage": "downloads only on a fallback run, which is not judged",
+};
+const leftOut = ({ step }) => workSeconds(stepped("a", [[step, 3], ["Tests", 6]])) === 6 * 60;
+const named = ({ job: name, step }) => `${name}: ${step}`;
+const countedAsWork = (yaml) => downloadSteps(yaml).filter((step) => !leftOut(step)).map(named);
+/** The steps left out of the work time that do more than download. */
+const hiddenWork = (yaml) => downloadSteps(yaml).filter((step) => leftOut(step) && !step.only).map(named);
+
+test("every step of ci.yml that downloads the run's artifacts is setup, whichever tool downloads and wherever its name is, except the ones listed with a reason (#7592)", () => {
+  const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
+  assert.deepEqual(countedAsWork(ci).sort(), Object.keys(countedDownloads).sort(), "Add the step's name to setupSteps in scripts/ci-budget.mjs, or list it in countedDownloads with why its time is the change's.");
+  assert.ok(downloadSteps(ci).some(({ job: name, step }) => name === "install-gate" && step.startsWith("Run gh api ")), "the install gate's downloads are read");
+  const one = (step) => `jobs:\n  a:\n    steps:\n${step}`;
+  const artifact = "        with:\n          name: app\n";
+  assert.deepEqual(countedAsWork(one(`      - uses: actions/download-artifact@abc\n${artifact}`)), []);
+  assert.deepEqual(countedAsWork(one(`      - name: Get the app\n        uses: actions/download-artifact@abc\n${artifact}`)), ["a: Get the app"]);
+  assert.deepEqual(countedAsWork(one(`      - uses: actions/download-artifact@abc\n        name: Get the app\n${artifact}`)), ["a: Get the app"]);
+  assert.deepEqual(countedAsWork(one(`      - uses: actions/download-artifact@abc\n${artifact}        name: Get the app\n`)), ["a: Get the app"]);
+  // Renaming the wait for the background downloads, or a step that reads the base's size report, is caught.
+  for (const name of ["Shard artifacts downloaded", "The base commit's pattern sizes"]) assert.ok(countedAsWork(ci.replace(`name: ${name}\n`, "name: Something else\n")).some((step) => step.endsWith(": Something else")), name);
+});
+
+test("a step the budget leaves out for its download does nothing else, so work that shares a step with one still counts (#7592)", () => {
+  const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
+  assert.deepEqual(hiddenWork(ci), [], "Move the work to a step of its own, after the download.");
+  const get = "node scripts/download-newest-artifacts.mjs check-coverage- .tmp/all";
+  const run = (name, ...lines) => `jobs:\n  a:\n    steps:\n      - ${name === null ? "" : `name: ${name}\n        `}run: |\n${lines.map((line) => `          ${line}\n`).join("")}`;
+  for (const name of [null, "Download the pieces' coverage"]) {
+    assert.deepEqual(hiddenWork(run(name, get)), []);
+    for (const lines of [[`${get} && node merge.mjs`], [`${get}; node merge.mjs`], [get, "node merge.mjs"]]) assert.equal(hiddenWork(run(name, ...lines)).length, 1, lines.join(" / "));
+  }
+  const wait = ci.replace('          for kind in coverage motion; do\n            until', "          node merge.mjs\n          for kind in coverage motion; do\n            until");
+  assert.notEqual(wait, ci);
+  assert.deepEqual(hiddenWork(wait), ["coverage: Shard artifacts downloaded"]);
+});
+
 test("a pnpm setup that fails is tried once more: its warning and its retry are setup too (#1911)", () => {
   const pnpm = "Run pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115";
   const retried = stepped("ci", [["Set up job", 0.5], [pnpm, 2], ["pnpm setup failed; trying it once more (#1911)", 0], [pnpm, 0.25], ["Run pnpm i --frozen-lockfile", 1], ["Tests", 6]]);
@@ -380,6 +440,18 @@ test("a pnpm i that fails is run once more: its warning and its retry are setup 
   assert.equal(workSeconds(retried), 6 * 60);
   // ci.yml names the warning step as setupSteps reads it.
   assert.match(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"), /^ {8}name: pnpm install failed; trying it once more \(#1914\)$/m);
+});
+
+test("every step the screen-reader lane runs before its tests is setup, so a slow download there cannot fail its budget (#2017)", () => {
+  const steps = readFileSync(join(root, ".github/workflows/screen-reader-lane.yml"), "utf8").split("\n    steps:\n")[1].split(/^(?= {6}- )/m);
+  // A step's name as GitHub reports it: its own, or "Run" and its action or command.
+  const named = steps.map((step) => step.match(/^ {6}(?:- | {2})name: (.+)$/m)?.[1] ?? `Run ${step.match(/^ {6}(?:- | {2})(?:uses|run): (.+?)(?: # .*)?$/m)[1]}`);
+  const guard = steps.findIndex((step) => step.includes("- id: guard"));
+  const tests = named.indexOf("Screen-reader tests");
+  assert.ok(guard >= 0 && tests > guard);
+  const before = named.slice(0, tests).filter((_, index) => index !== guard);
+  assert.ok(before.includes("Run pnpm exec playwright install --with-deps webkit chromium"));
+  for (const name of before) assert.equal(workSeconds(stepped("screen-reader / nvda", [[name, 30], ["Screen-reader tests", 6]])), 6 * 60, name);
 });
 
 test("install prep's bringing the cached test app up to the tree is setup, and the install shards' tests are work (#3927)", () => {
@@ -732,7 +804,7 @@ test("a run GitHub will not answer for reports budget unavailable, failing a pul
 test("the run prints the screen-reader lane's line and records it, both when the lane ran and when it did not", async () => {
   const saved = { fetch: globalThis.fetch, log: console.log, base: retry.baseSeconds, env: { ...process.env } };
   const at = (minutes) => new Date(Date.UTC(2026, 9, 20, 12, minutes)).toISOString();
-  const run = async (jobs) => {
+  const run = async (jobs, status = 0) => {
     const logged = [];
     const out = join(scratchDir("budget-"), "record.json");
     Object.assign(process.env, { GH_TOKEN: "t", GITHUB_REPOSITORY: "o/r", RUN_ID: "1", RUN_ATTEMPT: "1", EVENT: "pull_request", FALLBACK: "false", HEAD_REF: "" });
@@ -744,7 +816,7 @@ test("the run prints the screen-reader lane's line and records it, both when the
       return new globalThis.Response(JSON.stringify(body), { status: 200 });
     };
     try {
-      assert.equal(await main(["--out", out]), 0);
+      assert.equal(await main(["--out", out]), status);
     } finally {
       globalThis.fetch = saved.fetch;
       console.log = saved.log;
@@ -759,8 +831,11 @@ test("the run prints the screen-reader lane's line and records it, both when the
   ];
   retry.baseSeconds = 0;
   const ran = await run(laneJobs);
-  assert.ok(ran.logged.includes("Screen-reader lane: critical path **21.0 min** (its jobs; the yield's wait of 8.0 min left out), work time **21.0 min**; no budget yet (set from the first 10 pull requests, #2017)."), ran.logged.join("\n"));
-  assert.deepEqual([ran.record.laneRan, ran.record.laneCriticalPathSeconds, ran.record.laneYieldSeconds, ran.record.laneBudgetMinutes], [true, 21 * 60, 8 * 60, null]);
+  assert.ok(ran.logged.includes("Screen-reader lane: critical path **21.0 min** (its jobs; the yield's wait of 8.0 min left out), work time **21.0 min**; budget 20 min, judged past 24.0 min (its 20% margin): within it."), ran.logged.join("\n"));
+  assert.deepEqual([ran.record.laneRan, ran.record.laneCriticalPathSeconds, ran.record.laneYieldSeconds, ran.record.laneBudgetMinutes], [true, 21 * 60, 8 * 60, 20]);
+  // A lane past the budget and its margin, with nothing earlier to confirm it, fails the pull request's run.
+  const slow = await run([{ ...job("plan", 0, 0, 1) }, { ...job("screen-reader / voiceover (macos-26)", 1, 1, 26) }, { ...job("ci", 26, 26, 27) }], 1);
+  assert.ok(slow.logged.some((line) => line.startsWith("::error::The screen-reader lane's work time (25.0 min) is past its budget of 20 min")), slow.logged.join("\n"));
   const none = await run([{ ...job("plan", 0, 0, 1) }, { ...job("ci", 1, 1, 2) }]);
   assert.ok(none.logged.some((line) => line.startsWith("Screen-reader lane: not run in this run")), none.logged.join("\n"));
   assert.deepEqual([none.record.laneRan, none.record.laneCriticalPathSeconds, none.record.laneWorkPathSeconds], [false, null, null]);

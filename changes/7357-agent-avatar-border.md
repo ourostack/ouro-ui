@@ -1,0 +1,1 @@
+- Fixed: [an agent Avatar's border follows its tile's corners](registry/ouro/components/ouro/avatar/avatar.test.tsx "verify:testExists(registry/ouro/components/ouro/avatar/avatar.test.tsx::Avatar shapes and icons > draws an agent's border along its tile's own corners, in their shape as well as their radius)"), where the tile's fill showed outside a rounder border.
