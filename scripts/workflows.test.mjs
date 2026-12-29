@@ -7321,6 +7321,8 @@ test("the Chromium floor smoke downloads and verifies the browser it runs", () =
   const text = workflow("chromium-floor-smoke.yml");
   assert.match(text, /chrome-for-testing-public\/150\.0\.7871\.46\/linux64\/chrome-linux64\.zip/);
   assert.match(text, /ad115a7498a17f53f6ed0914458326c6516addc756224db14c32184a9b1ab078 {2}\/tmp\/chromium-floor\.zip' \| sha256sum -c -/);
+  assert.match(text, /unzipTo\(readFileSync\("\/tmp\/chromium-floor\.zip"\), "\/tmp\/chromium-floor"\)/);
+  assert.doesNotMatch(text, /^\s*unzip /m, "Playwright's image has no unzip program");
   assert.match(text, /CHROMIUM_FLOOR_EXECUTABLE: \/tmp\/chromium-floor\/chrome-linux64\/chrome/);
   assert.match(text, /node --test scripts\/chromium-floor-smoke\.mjs/);
 });

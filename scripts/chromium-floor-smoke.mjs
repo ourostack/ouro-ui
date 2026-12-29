@@ -5,7 +5,7 @@
 // ourostack/ouro-ui#3491 (fixed by #3494) was exactly this: that Chromium range stopped parsing the
 // rest of the stylesheet after a shape() value with a bare var() segment, so every later rule,
 // including this one, silently stopped applying. Run with `node --test scripts/chromium-floor-smoke.mjs`;
-// .github/workflows/chromium-floor-smoke.yml runs it report-only on a pull request.
+// .github/workflows/chromium-floor-smoke.yml runs it on pull requests, in the merge queue and on main.
 import assert from "node:assert/strict";
 import { createReadStream, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -37,7 +37,6 @@ async function serveStatic(dir) {
   const { port } = server.address();
   return { url: `http://127.0.0.1:${port}`, close: () => new Promise((resolve) => server.close(resolve)) };
 }
-
 
 test("the built ouro-base stylesheet, loaded in the pinned Chromium 150 floor, still applies a rule positioned after squircleCorners()'s output", async () => {
   const dir = scratchDir("chromium-floor-smoke-");

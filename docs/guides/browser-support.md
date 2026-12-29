@@ -1,6 +1,6 @@
 # Browser support[^smoke]
 
-Ouro UI's documented Chromium floor is 150.[^smoke]
+Ouro UI's documented Chromium floor is 150.[^smoke] The floor is the oldest Chromium in an Electron release line that Electron still supports.[^electron]
 
 ## The floor: Chromium 150[^smoke]
 
@@ -18,7 +18,7 @@ The default Evergreen WebView2 Runtime follows the Stable channel of Microsoft E
 
 ## Raising or lowering the floor
 
-Change this page, the smoke test's version assertion and the smoke workflow's pinned browser together. Keep the static guard for the Chromium 149–157 regression while those versions are supported.[^static]
+When Electron stops supporting a line, set the floor to the oldest Chromium in the lines that remain. Change this page, the smoke test's version assertion and the smoke workflow's pinned browser together. Keep the static guard for the Chromium 149–157 regression while those versions are supported.[^static]
 
 [^pr]: https://github.com/ourostack/ouro-ui/pull/3494 verify:urlOk(https://github.com/ourostack/ouro-ui/pull/3494)
 [^static]: scripts/source-rules.test.mjs verify:testExists(scripts/source-rules.test.mjs::bareVarShapeDecls finds an ordinary property's shape() segment that is only a var(), and clears it once the shape() moves into a custom property)
