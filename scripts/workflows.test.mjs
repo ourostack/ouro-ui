@@ -4487,7 +4487,8 @@ test("the workflows beside CI cancel only a pull request's superseded run: never
     if (events.includes("pull_request")) assert.match(text, /^concurrency:$/m, `${file} runs on pull requests but cancels no superseded run`);
     if (file === "ci.yml" || !/^concurrency:$/m.test(text)) continue;
     const block = text.split(/^concurrency:\n/m)[1].split(/\n(?=\S)/)[0];
-    assert.doesNotMatch(text.split(/^jobs:\n/m)[1], /^\s+concurrency:/m, `${file}: no job has a group of its own`);
+    // Install outputs' publish job has one that keeps every job that waits and cancels none; its own test below checks that.
+    if (file !== "install-outputs.yml") assert.doesNotMatch(text.split(/^jobs:\n/m)[1], /^\s+concurrency:/m, `${file}: no job has a group of its own`);
     if (file === "headroom-report.yml") {
       // The report is rebuilt from main's latest run, so a newer run replaces one still queued or running instead of waiting behind it.
       assert.equal(block, "  group: headroom-report\n  cancel-in-progress: true");
@@ -4540,6 +4541,19 @@ test("every workflow a pull request starts cancels that pull request's supersede
       assert.notEqual(concurrencyFor(text, github(2)).group, one.group, `${file}: two ${event_name} runs share a group`);
     }
   }
+});
+
+test("Install outputs keeps only the newest waiting push, never replaces a run started by hand, and publishes one run at a time", () => {
+  const { text } = workflows.find(({ file }) => file === "install-outputs.yml");
+  const main = (event_name, run_id) => concurrencyFor(text, { event_name, run_id, ref: "refs/heads/main" });
+  assert.deepEqual(main("push", 1), main("push", 2), "a push waits in the last push's place");
+  assert.deepEqual(main("push", 1), main("schedule", 3));
+  assert.equal(main("push", 1).cancel, "false", "a run that has started finishes");
+  assert.notEqual(main("workflow_dispatch", 4).group, main("push", 1).group);
+  assert.notEqual(main("workflow_dispatch", 4).group, main("workflow_dispatch", 5).group);
+  const { concurrency, jobs } = parse(text);
+  assert.equal(concurrency.queue, undefined, "keeping every waiting push built a queue of 40 runs");
+  assert.deepEqual(jobs.publish.concurrency, { group: "install-outputs-publish", "cancel-in-progress": false, queue: "max" });
 });
 
 test("a pull request that changes nothing the browser tests read skips the browser shards, and the checks that read them still pass", () => {
@@ -6986,7 +7000,7 @@ esac\n`, { mode: 0o755 });
   const env = {
     DIR: dir, OPEN: number, GITHUB_REPOSITORY: "ourostack/ouro-ui", MERGEABLE_RETRY_SECONDS: "0", GITHUB_STEP_SUMMARY: join(dir, "summary.md"),
     EVENTS: events === "fail" ? events : JSON.stringify(events),
-    COMPARE: ahead === "fail" || !commitsReadable ? "fail" : JSON.stringify({ ahead_by: ahead, behind_by: behind, commits: listed.map((message) => ({ commit: { message } })) }),
+    COMPARE: ahead === "fail" || !commitsReadable ? "fail" : JSON.stringify({ ahead_by: ahead, behind_by: behind, commits: listed.map((commit) => (typeof commit === "string" ? { commit: { message: commit } } : commit)) }),
     COMMITS: commitsReadable ? JSON.stringify(number ? [{ commits: (subjects ?? []).map((messageHeadline) => ({ messageHeadline })) }] : []) : "fail",
   };
   return { bin, env, summary: () => (existsSync(env.GITHUB_STEP_SUMMARY) ? readFileSync(env.GITHUB_STEP_SUMMARY, "utf8") : "") };
@@ -7108,6 +7122,25 @@ bash() { case "$1" in *pin-has-other-work*) command bash "$@" ;; *) echo "bash $
   const own = run({ subjects: ["Point docs at v1.3.98"] });
   assert.equal(own.output.sha, pinHeads.fresh);
   assert.match(own.calls, /push-pin-branch/);
+});
+
+test("Kit pin rebuilds a pin whose only other commit is the merge keeper's own merge of main, and keeps any other merge (#7563)", () => {
+  // As GitHub's comparison gives them. The keeper asks GitHub to update a branch, which GitHub refuses on a conflict, so its merge holds nobody's work.
+  const merge = (change = {}) => ({ author: { login: "ouro-merge-keeper[bot]" }, committer: { login: "web-flow" }, parents: [{}, {}], commit: { message: "Merge branch 'main' into docs/point-at-apple", verification: { verified: true } }, ...change });
+  const own = "Point the Apple pages at ouro-ui-apple v1.16.0";
+  const push = (subjects) => pushPin(rebuiltPins[1], { mergeable: ["CONFLICTING"], subjects });
+  assert.equal(push([own, merge()]).pushed, `docs/point-at-apple ${pinHeads.old}`);
+  for (const [why, subjects] of [
+    ["a person's merge, which can hold a conflict they resolved", [own, merge({ author: { login: "arimendelow" } })]],
+    ["a commit in the keeper's name that isn't a merge", [own, merge({ parents: [{}] })]],
+    ["a merge in the keeper's name that GitHub didn't make", [own, merge({ committer: { login: "arimendelow" } })]],
+    ["a merge in the keeper's name that GitHub didn't sign", [own, merge({ commit: { message: "Merge branch 'main' into docs/point-at-apple", verification: { verified: false } } })]],
+    ["somebody's fix beside the keeper's merge", [own, "Fix the page", merge()]],
+  ]) {
+    const result = push(subjects);
+    assert.equal(result.pushed, undefined, why);
+    assert.equal(result.output.kept, "true", why);
+  }
 });
 
 test("Kit pin and Docs pin do not clean up a current pin with other work or unreadable commits (#7350)", () => {
