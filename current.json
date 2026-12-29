@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-29T12:43:35.952Z",
+  "generatedAt": "2026-12-29T13:04:55.534Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -24,8 +24,8 @@
     },
     "android": {
       "name": "Ouro UI for Android",
-      "tag": "v0.17.4",
-      "url": "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.17.4"
+      "tag": "v0.17.5",
+      "url": "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.17.5"
     }
   },
   "installations": 3,
@@ -105,37 +105,37 @@
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1435",
+          "current": "v1.3.1439",
           "latest": "v1.3.1439",
-          "behind": true
+          "behind": false
         },
         {
           "file": "plugins/desk/mcp/src/lib/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.17.21",
+          "current": "v1.17.24",
           "latest": "v1.17.25",
           "behind": true
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 4a51bfe",
+          "current": "commit 83db3eb",
           "label": "the 29 Dec build",
           "latest": "v1.3.1439",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 4a51bfe",
+          "current": "commit 83db3eb",
           "label": "the 29 Dec build",
           "latest": "v1.3.1439",
-          "behind": true
+          "behind": false
         }
       ],
       "pr": {
-        "number": 4255,
-        "url": "https://github.com/ourostack/desk/pull/4255"
+        "number": 4293,
+        "url": "https://github.com/ourostack/desk/pull/4293"
       }
     },
     {
@@ -278,24 +278,27 @@
     },
     {
       "repo": "ourostack/ouro-current-fixture-android",
-      "state": "current",
+      "state": "pr",
       "pins": [
         {
           "file": "app/build.gradle.kts",
           "follows": "android",
           "current": "0.17.4",
-          "latest": "v0.17.4",
-          "behind": false
+          "latest": "v0.17.5",
+          "behind": true
         },
         {
           "file": "gradle/libs.versions.toml",
           "follows": "android",
           "current": "0.17.4",
-          "latest": "v0.17.4",
-          "behind": false
+          "latest": "v0.17.5",
+          "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 14,
+        "url": "https://github.com/ourostack/ouro-current-fixture-android/pull/14"
+      }
     },
     {
       "repo": "ourostack/ouro-current-fixture-windows",
@@ -379,20 +382,17 @@
     },
     {
       "repo": "ourostack/ouro-ui-windows",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "core-provenance.json",
           "follows": "core",
-          "current": "v1.17.24",
+          "current": "v1.17.25",
           "latest": "v1.17.25",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 172,
-        "url": "https://github.com/ourostack/ouro-ui-windows/pull/172"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-work-substrate",
@@ -446,7 +446,7 @@
           "file": "engine/crates/ouro-daemon/desk.lock.json",
           "follows": "desk",
           "current": "v3.2.1603",
-          "latest": "v3.2.1617",
+          "latest": "v3.2.1610",
           "behind": true
         },
         {
