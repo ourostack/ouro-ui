@@ -1395,7 +1395,7 @@ for (const engine of engines) {
                   const moreOfAKind = (item: Target, now: Target[]) => item.catalogue !== undefined && (kindsBeforeKeys.has(item.catalogue) ||
                     (item.kind !== undefined && kindsBeforeKeys.has(item.kind)) || item.menu || item.haspopup ||
                     now.some((other) => other !== item && other.catalogue === item.catalogue));
-                  const keyRevealed = new Map<string, { item: Target; key: string }>();
+                  const keyRevealed = new Map<string, { item: Target; key: string; opens: boolean }>();
                   const focusShown: Target[] = [];
                   // A catalogue a key shows that the page showed none of before the keys is left to its sample like any
                   // other, but nothing queues it: the exercise lists it as incomplete unless one of it is visited.
@@ -1517,7 +1517,7 @@ for (const engine of engines) {
                         keyCatalogues.set(item.catalogue, members);
                       }
                       if (item.target === tip?.tip && focusShownBy.get(item.target)?.trigger === tip.trigger && !seen.has(item.target) && !queued.has(item.target) && !focusShown.some((other) => other.target === item.target)) focusShown.push(item);
-                      else if (!focusShownBy.has(item.target) && !focusTipsMissed.has(item.target) && !focusTipsLeft.has(item.target) && !beforeKeys.has(item.target) && !item.undrawn && !moreOfAKind(item, lookedNow) && !shapesBeforeKeys.has(shape(item.target)) && !keyRevealed.has(item.target)) keyRevealed.set(item.target, { item, key });
+                      else if (!focusShownBy.has(item.target) && !focusTipsMissed.has(item.target) && !focusTipsLeft.has(item.target) && !beforeKeys.has(item.target) && !item.undrawn && !moreOfAKind(item, lookedNow) && !shapesBeforeKeys.has(shape(item.target)) && !keyRevealed.has(item.target)) keyRevealed.set(item.target, { item, key, opens: !!(current.menu || current.haspopup) });
                     }
                   }
                   if (current.typing) {
@@ -1548,7 +1548,7 @@ for (const engine of engines) {
                   // A tooltip keyboard focus showed on its trigger is visited now, while this control's page is open.
                   if (focusShown.length > 0) await visit(focusShown, ancestors);
                   for (const entry of keyRevealed.values()) {
-                    const later = { item: entry.item, steps: [...ancestors, { target: target.target, key: entry.key }], opens: !!(current.menu || current.haspopup) };
+                    const later = { item: entry.item, steps: [...ancestors, { target: target.target, key: entry.key }], opens: entry.opens };
                     // A key on a control that opens a popup can leave that popup over what it showed; a key on one that opens
                     // nothing showing the same control is the way back to it instead.
                     const earlier = keyedLater.findIndex((other) => other.item.target === entry.item.target && other.opens);

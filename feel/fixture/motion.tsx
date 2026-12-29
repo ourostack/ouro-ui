@@ -1018,7 +1018,7 @@ const drawing = (element: Element) => [...element.querySelectorAll("svg, svg *, 
 /** What holds words of its own. */
 const wordedControl = `button, a, input, select, textarea, summary, ${["button", "link", "option", "menuitem", "menuitemcheckbox", "menuitemradio", "tab", "checkbox", "radio", "switch", "slider", "spinbutton", "gridcell", "treeitem", "combobox"].map((role) => `[role=${role}]`).join(", ")}`;
 /** What holds rows, and is known by its label even while it holds none. */
-const rowHolder = ["listbox", "list", "menu", "menubar", "grid", "table", "tree", "treegrid", "tablist", "radiogroup", "toolbar", "dialog", "feed", "log"].map((role) => `[role=${role}]`).join(", ");
+const rowHolder = `ul, ol, menu, table, ${["listbox", "list", "menu", "menubar", "grid", "table", "tree", "treegrid", "tablist", "radiogroup", "toolbar", "feed", "log"].map((role) => `[role=${role}]`).join(", ")}`;
 /** The label a control has besides its text: its own, or the elements that label it. */
 const nameOf = (element: Element) => element.getAttribute("aria-label")
   ?? (element.getAttribute("aria-labelledby")?.split(/\s+/).map((id) => document.getElementById(id)) ?? [...((element as HTMLInputElement).labels ?? [])]).map((label) => label?.textContent?.trim() ?? "").join(" ");

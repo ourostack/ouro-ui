@@ -2481,19 +2481,34 @@ function InPlacePlain({ children }: { children: ReactNode }) {
 
 /**
  * One press opens Restore and Plain. Restore puts Extra in Plain's place, and Extra's press closes the popup, which opens
- * again with Plain there. `icons` draws both as one icon without a label, turned for Plain, and `inline` opens them in a block that is no popup.
+ * again with Plain there. `icons` draws both as one icon without a label, turned for Plain, `inline` opens them in a block
+ * that is no popup, and `panels` makes them panels of text that take focus.
  */
-function InPlaceOneStep({ icons = false, inline = false }: { icons?: boolean; inline?: boolean }) {
+function InPlaceOneStep({ icons = false, inline = false, panels = false }: { icons?: boolean; inline?: boolean; panels?: boolean }) {
   const [open, setOpen] = useState(false);
   const [restored, setRestored] = useState(false);
   const icon = (turn: number) => <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M2 8h12" transform={`rotate(${turn} 8 8)`} /></svg>;
   const close = () => { setOpen(false); setRestored(false); };
+  const panel = { ...inPlacePart("extra"), role: "dialog", tabIndex: 0, style: { height: 40 } };
   return (
     <InPlacePanel label="Options" open={open} onOpen={() => setOpen(true)} inline={inline}>
       <button type="button" {...inPlacePart("restore")} style={{ height: 40 }} onClick={() => setRestored(true)}>Restore</button>
-      {restored
+      {panels ? (restored ? <div key="extra" {...panel} onClick={close}>Extra</div> : <div key="plain" {...panel}>Plain</div>) : restored
         ? <button key="extra" type="button" {...inPlacePart("extra")} style={{ height: 40 }} onClick={close}>{icons ? icon(0) : "Extra"}</button>
         : <InPlacePlain key="plain">{icons ? icon(90) : "Plain"}</InPlacePlain>}
+    </InPlacePanel>
+  );
+}
+
+/** A list that takes focus, with rows of text. Its press closes the popup at once, which opens again with no rows to show. */
+function InPlaceList() {
+  const [open, setOpen] = useState(false);
+  const [emptied, setEmptied] = useState(false);
+  return (
+    <InPlacePanel label="Results" open={open} onOpen={() => setOpen(true)}>
+      <ul {...inPlacePart("extra")} tabIndex={0} aria-label="Drinks" style={{ margin: 0, height: 60 }} onClick={() => { setOpen(false); setEmptied(true); }}>
+        {emptied ? <li>No results</li> : ["Tea", "Coffee"].map((row) => <li key={row}>{row}</li>)}
+      </ul>
     </InPlacePanel>
   );
 }
@@ -3080,6 +3095,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/InPlaceOneStep": () => <InPlaceOneStep />,
   "feel-reach-fixture/InPlaceIcons": () => <InPlaceOneStep icons />,
   "feel-reach-fixture/InPlaceInline": () => <InPlaceOneStep inline />,
+  "feel-reach-fixture/InPlacePanels": () => <InPlaceOneStep panels />,
+  "feel-reach-fixture/InPlaceList": InPlaceList,
   "feel-reach-fixture/InPlaceAtOnce": InPlaceAtOnce,
   "feel-reach-fixture/InPlaceChooser": InPlaceChooser,
   "feel-reach-fixture/InPlaceSibling": InPlaceSibling,
