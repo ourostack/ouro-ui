@@ -4,7 +4,8 @@
 // its required argument (the list's shared errors card the unknown tool's code); `wave` is consequential with no confirm question, and answers a bare string, not an outcome. $TOOLS_MODE picks
 // a broken variant: "notools" lists no tools array, "error" answers tools/list with an error, "loose" has tools that
 // are not function definitions or lack a description or parameters, answers with a code no card lists, an empty
-// refusal with no code, a JSON-RPC error and, for an unknown tool, an answer with no result, and writes a line that is not JSON-RPC first.
+// refusal with no code, a JSON-RPC error and, for an unknown tool, an answer with no result, and "hang-call" stops
+// answering tools/call, and writes a line that is not JSON-RPC first.
 import readline from "node:readline";
 
 const mode = process.env.TOOLS_MODE ?? "";
@@ -37,6 +38,7 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
     return;
   }
   if (m.id === undefined) return;
+  if (mode === "hang-call" && m.method === "tools/call") return;
   if (m.method === "tools/list") {
     if (mode === "error") return send({ id: m.id, error: { code: -32603, message: "the tool registry did not load" } });
     return send({ id: m.id, result: mode === "notools" ? {} : mode === "loose" ? { tools: TOOLS } : { tools: TOOLS, errors: [{ code: "unknown_tool", means: "No tool has that name.", fix: "Call one tools/list names." }] } });
