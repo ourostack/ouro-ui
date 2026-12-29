@@ -2495,19 +2495,19 @@ function InPlacePlain({ children }: { children: ReactNode }) {
 
 /**
  * One press opens Restore and Plain. Restore puts Extra in Plain's place, and Extra's press closes the popup, which opens
- * again with Plain there. `icons` draws both as icons without a label, and `inline` opens them in a block that is no popup.
+ * again with Plain there. `icons` draws both as one icon without a label, turned for Plain, and `inline` opens them in a block that is no popup.
  */
 function InPlaceOneStep({ icons = false, inline = false }: { icons?: boolean; inline?: boolean }) {
   const [open, setOpen] = useState(false);
   const [restored, setRestored] = useState(false);
-  const icon = (path: string) => <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d={path} /></svg>;
+  const icon = (turn: number) => <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M2 8h12" transform={`rotate(${turn} 8 8)`} /></svg>;
   const close = () => { setOpen(false); setRestored(false); };
   return (
     <InPlacePanel label="Options" open={open} onOpen={() => setOpen(true)} inline={inline}>
       <button type="button" {...inPlacePart("restore")} style={{ height: 40 }} onClick={() => setRestored(true)}>Restore</button>
       {restored
-        ? <button key="extra" type="button" {...inPlacePart("extra")} style={{ height: 40 }} onClick={close}>{icons ? icon("M2 8h12") : "Extra"}</button>
-        : <InPlacePlain key="plain">{icons ? icon("M8 2v12") : "Plain"}</InPlacePlain>}
+        ? <button key="extra" type="button" {...inPlacePart("extra")} style={{ height: 40 }} onClick={close}>{icons ? icon(0) : "Extra"}</button>
+        : <InPlacePlain key="plain">{icons ? icon(90) : "Plain"}</InPlacePlain>}
     </InPlacePanel>
   );
 }

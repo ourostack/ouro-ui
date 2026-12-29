@@ -117,7 +117,9 @@ test("the motion sweep keys a control whose press gives it back the words it was
 });
 
 test("the Feel gate's summary names each control the sweep listed but could not try (#7577)", { timeout: 300_000 }, async () => {
-  const { run } = await sweep(["InPlaceOneStep"], ["--gate", "motionReduced"]);
+  const { run } = await sweep(["InPlaceOneStep", "PlayFails"], ["--gate", "motionReduced"]);
   const listed = run.output.split("### Controls the sweep listed but could not fully try")[1] ?? "";
   assert.match(listed, /^- chromium feel-reach-fixture\/InPlaceOneStep normal exercise: `[^`]*\[fixture-in-place:extra\][^`]*`: gone before Tab/m, run.output);
+  // A story whose play function failed is no control.
+  assert.doesNotMatch(listed, /play function/, run.output);
 });

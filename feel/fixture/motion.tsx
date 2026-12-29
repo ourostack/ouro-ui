@@ -1012,15 +1012,15 @@ function hashOf(text: string): string {
   for (const char of text) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
   return (hash >>> 0).toString(36);
 }
-/** What an icon is drawn with: its shapes and pictures, without its colour, size or motion. */
-const drawing = (element: Element) => [...element.querySelectorAll("path, circle, ellipse, line, polyline, polygon, rect, use, img")]
-  .map((shape) => `${shape.localName} ${["d", "points", "cx", "cy", "r", "rx", "ry", "x", "y", "x1", "y1", "x2", "y2", "href", "src"].map((name) => shape.getAttribute(name) ?? "").join(",")}`).join(";");
+/** What an icon is drawn with: its shapes and pictures and their attributes, without inline styles, which motion writes. */
+const drawing = (element: Element) => [...element.querySelectorAll("svg, svg *, img")]
+  .map((shape) => `${shape.localName} ${[...shape.attributes].filter(({ name }) => name !== "style").map(({ name, value }) => `${name}=${value}`).join(" ")}`).join(";");
 /** What a control says, or an icon without words shows, but not whether it is open or pressed, so a trigger is known again shut, and a toggle that keeps its words after its press. */
 const triggerLook = (element: Element) => {
   const words = `${element.textContent?.trim() ?? ""}\0${element.getAttribute("aria-label") ?? ""}`;
   return hashOf(`${words === "\0" ? `\0\0${drawing(element)}` : words}\0${element.getAttribute("aria-disabled") ?? ""}`);
 };
-/** What each control a popup or press revealed has said since the sweep began to act on it: a name alone may pass to another control. */
+/** What each control a popup or press revealed said when it was claimed, and what it said while the sweep's last located control: a name alone may pass to another control. */
 const ownLooks = new Map<string, Set<string>>();
 let watching: { target: string; stop: () => void } | undefined;
 /** Records what a control says while the sweep acts on it, so new words its own press gave it are known as its own. */
@@ -1029,7 +1029,7 @@ function watchOwn(target: string, element: Element): void {
   const said = ownLooks.get(target);
   if (!said) return;
   const observer = new MutationObserver(() => said.add(triggerLook(element)));
-  observer.observe(element, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["aria-label", "aria-disabled", "d", "href", "src"] });
+  observer.observe(element, { subtree: true, childList: true, characterData: true, attributes: true });
   watching = { target, stop: () => {
     if (observer.takeRecords().length > 0) said.add(triggerLook(element));
     observer.disconnect();
@@ -1422,11 +1422,10 @@ const calls = {
   unoperated: () => [...document.querySelectorAll(selector)].filter((element) => present(element) && !operable(element) && !undrawn(element))
     .map((element) => `${describe(element)}${element.closest("[data-ending-style]") ? " (in a closing popup)" : " (neither an HTML nor an SVG element)"}`),
   /** Takes the control that holds a name now as the one every later action under that name is for. */
-  claim(target: string) {
+  claim(target: string, look: string) {
+    ownLooks.set(target, new Set([look]));
     const element = find(target);
-    if (!element) return;
-    ownLooks.set(target, new Set([triggerLook(element)]));
-    watchOwn(target, element);
+    if (element && triggerLook(element) === look) watchOwn(target, element);
   },
   async locate(target: string, focus: boolean, rest = !focus, opened = false, look?: string | null, own = false) {
     // What the sweep does to another control from here on is not this one's doing.

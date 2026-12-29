@@ -268,10 +268,11 @@ function report() {
     const reasons = new Map<string, string[]>();
     for (const entry of a.incomplete) {
       const split = entry.indexOf(": ");
-      const name = split < 0 ? "" : entry.slice(0, split);
-      reasons.set(name, [...(reasons.get(name) ?? []), split < 0 ? entry : entry.slice(split + 2)]);
+      const name = entry.slice(0, Math.max(split, 0));
+      // An entry about the story (its play function failed) names no control: a control's name has no space.
+      if (name && !/\s/.test(name)) reasons.set(name, [...(reasons.get(name) ?? []), entry.slice(split + 2)]);
     }
-    return [...reasons].map(([name, why]) => `- ${prefixOf(a)}: ${name ? `\`${name}\`: ` : ""}${why.join("; ")}`);
+    return [...reasons].map(([name, why]) => `- ${prefixOf(a)}: \`${name}\`: ${why.join("; ")}`);
   });
   const gateMd = [
     `## Ouro Feel motion gate (${gate.join(", ")}): ${gatePass ? "pass" : "fail"}`, "",
@@ -1303,7 +1304,7 @@ for (const engine of engines) {
                   // is the one they are for.
                   if (ancestors.length > 0) {
                     claimed.add(target.target);
-                    await call(service, "claim", target.target);
+                    await call(service, "claim", target.target, position.look);
                   }
                   if (!position.concealed) {
                     // Read before the hovers, so what a hover reveals (a message's action bar) counts as revealed and is visited.
