@@ -1,6 +1,6 @@
 # Agent quickstart
 
-A new Vite and React app with Ouro UI: a settings form, select, switch, dark mode toggle and destructive-action confirmation. Run the steps in order and copy the files whole; tests install the components, type-check the files, build and run Ouro check.[^quickstart] Then change the page to what you are building. For Next.js, see [Installing](installing.md#nextjs).
+A Vite and React settings app with Ouro UI: a form, select, switch, dark mode toggle and deletion confirmation. Copy the files whole in order; tests install, type-check, build and run Ouro check.[^quickstart] Adapt the page to your app. For Next.js, see [Installing](installing.md#nextjs).
 
 ## 1. Create the app
 
