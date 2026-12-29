@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-29T21:34:29.418Z",
+  "generatedAt": "2026-12-29T21:58:39.484Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -24,8 +24,8 @@
     },
     "android": {
       "name": "Ouro UI for Android",
-      "tag": "v0.20.0",
-      "url": "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.20.0"
+      "tag": "v0.20.1",
+      "url": "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.20.1"
     }
   },
   "installations": 3,
@@ -272,48 +272,48 @@
     },
     {
       "repo": "ourostack/ouro-current-fixture-android",
-      "state": "current",
+      "state": "pr",
       "pins": [
         {
           "file": "app/build.gradle.kts",
           "follows": "android",
           "current": "0.20.0",
-          "latest": "v0.20.0",
-          "behind": false
+          "latest": "v0.20.1",
+          "behind": true
         },
         {
           "file": "gradle/libs.versions.toml",
           "follows": "android",
           "current": "0.20.0",
-          "latest": "v0.20.0",
-          "behind": false
-        }
-      ],
-      "pr": null
-    },
-    {
-      "repo": "ourostack/ouro-current-fixture-windows",
-      "state": "pr",
-      "pins": [
-        {
-          "file": "src/FixtureApp/FixtureApp.csproj",
-          "follows": "windows",
-          "current": "0.21.2",
-          "latest": "v0.22.0",
-          "behind": true
-        },
-        {
-          "file": "src/FixtureApp/FixtureApp.csproj",
-          "follows": "windows",
-          "current": "0.21.2",
-          "latest": "v0.22.0",
+          "latest": "v0.20.1",
           "behind": true
         }
       ],
       "pr": {
-        "number": 20,
-        "url": "https://github.com/ourostack/ouro-current-fixture-windows/pull/20"
+        "number": 17,
+        "url": "https://github.com/ourostack/ouro-current-fixture-android/pull/17"
       }
+    },
+    {
+      "repo": "ourostack/ouro-current-fixture-windows",
+      "state": "current",
+      "pins": [
+        {
+          "file": "src/FixtureApp/FixtureApp.csproj",
+          "follows": "windows",
+          "current": "0.22.0",
+          "latest": "v0.22.0",
+          "behind": false
+        },
+        {
+          "file": "src/FixtureApp/FixtureApp.csproj",
+          "follows": "windows",
+          "current": "0.22.0",
+          "latest": "v0.22.0",
+          "behind": false
+        }
+      ],
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-md",
@@ -575,7 +575,7 @@
     },
     {
       "repo": "spoonjoy/spoonjoy-v2",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -592,7 +592,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1785,
+        "url": "https://github.com/spoonjoy/spoonjoy-v2/pull/1785"
+      }
     }
   ]
 }
