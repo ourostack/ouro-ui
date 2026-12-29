@@ -878,6 +878,33 @@ describe("findSizeIssues: narrow-text", () => {
       });
     });
 
+    it("names computed inline padding when only a reset is found or its stylesheet cannot be read", async () => {
+      await filled(1440, async () => {
+        render(column("", ".col { padding-left: 23rem; padding-right: 23rem }"));
+        host.style.width = "auto";
+        expect(narrow(await findSizeIssues())[0]!.detail).toContain("cut or remove `padding-inline: 368px on main.col`");
+        const sheets = vi.spyOn(document, "styleSheets", "get").mockReturnValue([] as unknown as StyleSheetList);
+        try {
+          expect(narrow(await findSizeIssues())[0]!.detail).toContain("cut or remove `padding-inline: 368px on main.col`");
+        } finally {
+          sheets.mockRestore();
+        }
+      });
+    });
+
+    it("leaves page header and footer columns alone but judges a header inside an article", async () => {
+      await filled(1440, async () => {
+        const content = `<p>${LONG} ${LONG}</p><p>${LONG}</p>`;
+        render(`<div style="margin-inline:calc(50% - 50vw)"><header style="width:44rem">${content}</header></div>`);
+        host.style.width = "auto";
+        expect(narrow(await findSizeIssues())).toEqual([]);
+        host.innerHTML = `<div style="margin-inline:calc(50% - 50vw)"><footer style="width:44rem">${content}</footer></div>`;
+        expect(narrow(await findSizeIssues())).toEqual([]);
+        host.innerHTML = `<div style="margin-inline:calc(50% - 50vw)"><article><header style="width:44rem">${content}</header></article></div>`;
+        expect(narrow(await findSizeIssues()).map(({ element }) => element)).toEqual(["header (the page's column)"]);
+      });
+    });
+
     it("takes a measure declared on one paragraph as that paragraph's, not the column's", async () => {
       await filled(1440, async () => {
         render(column("max-width:44rem").replace("<p>", "<p data-ouro-measure>"));
