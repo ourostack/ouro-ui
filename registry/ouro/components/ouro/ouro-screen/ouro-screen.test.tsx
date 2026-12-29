@@ -311,6 +311,32 @@ describe("OuroScreen", () => {
     expect(events).toHaveBeenCalledOnce();
   });
 
+  it("accepts a published answer that has not committed yet and keeps the queued press", async () => {
+    let finish!: () => void;
+    const events = vi.fn();
+    const report = vi.fn();
+    function App() {
+      const [tree, setTree] = useState(button);
+      const onEvent = async () => {
+        events();
+        if (events.mock.calls.length > 1) return tree;
+        setTree(button({ busy: true }));
+        await new Promise<void>((resolve) => { finish = resolve; });
+        const done = button();
+        setTree(done);
+        return done;
+      };
+      return <OuroScreen {...props(tree, onEvent)} onProblems={report} />;
+    }
+    const { host } = await mount(<App />);
+    host.querySelector("button")!.click();
+    host.querySelector("button")!.click();
+    await expect.poll(() => host.querySelector("button")!.getAttribute("aria-busy")).toBe("true");
+    finish();
+    await expect.poll(() => events.mock.calls.length).toBe(2);
+    expect(report).not.toHaveBeenCalled();
+  });
+
   it("draws an app part with children and checks its events", async () => {
     const appCatalog = screenCatalog({ "App.Wheel": {
       description: "A wheel.", namedBy: "label",

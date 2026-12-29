@@ -44,6 +44,8 @@ export interface OuroScreenProps {
    * Handles each accepted event, in order. Publish and return the newest raw tree, even when unchanged.
    * The answer is checked before the next queued event. If another tree commits while an answer is pending,
    * an answer other than that committed tree fails closed until a new tree commits.
+   * Before returning, publish with an ordinary immediate React state update. A React transition or a delayed
+   * external-store notification can cause the answer to be rejected.
    * @claim "Handles each accepted event, in order." registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen > waits for an answer before checking the next event)
    * @claim "Publish and return the newest raw tree, even when unchanged." registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen > checks a second press against the async answer without waiting for React to commit)
    */
@@ -131,6 +133,15 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
     setHeld(drawing);
   }
 
+  // Committing `asked` shows that React has also rendered the updates a handler made before it answered.
+  const [committed, setCommitted] = useState(0);
+  const asked = useRef(0);
+  const waiting = useRef<{ at: number; resolve: () => void }[]>([]);
+  const nextCommit = () => new Promise<void>((resolve) => {
+    waiting.current.push({ at: ++asked.current, resolve });
+    setCommitted(asked.current);
+  });
+
   // `raw` is the newest tree the app published or answered; a new catalog or components map never replaces it.
   const live = useRef<{ source: ComposedNode | null; drawing: Drawing | null; raw: ComposedNode | null; closed: boolean; valid: boolean; generation: number; invalidations: number; onEvent: OuroScreenProps["onEvent"]; onProblems: OuroScreenProps["onProblems"]; onError: OuroScreenProps["onError"]; mounted: boolean }>({ source: null, drawing: null, raw: null, closed: false, valid: false, generation: 0, invalidations: 0, onEvent, onProblems, onError, mounted: false });
   useLayoutEffect(() => {
@@ -147,6 +158,7 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
     }
     live.current = { source: tree, drawing, raw, closed, valid, generation: previous.generation + Number(published || valid !== previous.valid), invalidations: previous.invalidations + Number((previous.valid && !valid) || rejected.length > 0), onEvent, onProblems, onError, mounted: true };
     if (rejected.length) onProblems(rejected);
+    waiting.current = waiting.current.filter((waiter) => waiter.at > committed || (waiter.resolve(), false));
   });
   useLayoutEffect(() => () => { live.current.mounted = false; }, []);
   useEffect(() => {
@@ -164,8 +176,11 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
       const stale = () => !live.current.mounted || live.current.closed || live.current.invalidations !== invalidations;
       try {
         const answer = await handle(message);
+        const moved = () => live.current.generation !== generation && answer !== live.current.source;
+        // The answer may be published but not yet committed.
+        if (!stale() && moved()) await nextCommit();
         if (stale()) return;
-        if (live.current.generation !== generation && answer !== live.current.source) {
+        if (moved()) {
           live.current.closed = true;
           live.current.onProblems([{ path: "", message: "The screen changed while the event was answered. Publish the newest tree before sending another event." }]);
           return;
