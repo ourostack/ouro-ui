@@ -116,7 +116,8 @@ describe("Ouro check", () => {
       const hung = result.findings.filter((f) => f.page === "/hang");
       assert.deepEqual(hung.map((f) => [f.rule, f.detail, f.timedOut]), [["not-ready", "did not finish its checks in 5 s, in opening the page", true]]);
       assert.ok(lines.some((l) => l.startsWith("→") && l.includes("/hang")), lines.join("\n"));
-      assert.ok(lines.some((l) => l.startsWith("✗") && l.includes("/hang") && l.includes("did not finish")), lines.join("\n"));
+      const failed = lines.findIndex((l) => l.startsWith("✗") && l.endsWith("/hang: 1"));
+      assert.equal(lines[failed + 1], "  ✗ not-ready · the page · did not finish its checks in 5 s, in opening the page", lines.join("\n"));
       assert.ok(lines.some((l) => l.startsWith("→") && l.includes("/fine")), "the next page started");
       assert.ok(lines.some((l) => l.startsWith("✓") && l.includes("/fine")), lines.join("\n"));
       assert.deepEqual(result.findings.filter((f) => f.page === "/hang").length, 1);

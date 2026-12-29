@@ -299,6 +299,9 @@ describe("Ouro check's repository rules", () => {
       "/ no-walk app (project.yml) true",
       "/ no-walk site (the pages this run checked) true",
     ]);
+    // Listed once, under no size, before the pages' own.
+    assert.match(first.out, /^✗ repository \/: 3\n {2}✗ no-duo-layout · iPhone app \(project\.yml\) · .+\n {2}✗ no-walk · app \(project\.yml\) · /);
+    assert.equal(first.out.split("no-duo-layout · ").length, 2, first.out);
     const second = await run([pages, ...fast, "--out", "out-2", "--shard", "2/2"], { cwd: root, env });
     assert.deepEqual((JSON.parse(readFileSync(join(root, "out-2/report.json"), "utf8")) as { findings: Finding[] }).findings.filter((f) => f.site === "repository"), []);
     assert.equal(second.code, 0);
@@ -306,6 +309,7 @@ describe("Ouro check's repository rules", () => {
     writeFileSync(join(root, "ouro-check.json"), JSON.stringify({ waive: { "/": { "no-duo-layout": "An iPad drawing app (#2).", "no-walk": "Walks are under way (#1)." } } }));
     const waived = await run([pages, ...fast, "--out", "out-3"], { cwd: root, env });
     assert.equal(waived.code, 0);
+    assert.match(waived.out, /^✗ repository \/: 3\n {2}· no-duo-layout · .+ \(waived or known\)$/m);
     assert.match(readFileSync(join(root, "out-3/summary.md"), "utf8"), /· \| `repository \/` \| no iPhone Duo layout \| iPhone app \(project\.yml\)/);
     // Waived, it no longer fails, and the run still says what the repository owes, with the fix once a rule.
     assert.match(waived.out, /Still owed by this repository \(waived or known, so it does not fail\):\n· no iPhone Duo layout, iPhone app \(project\.yml\) \([^\n]*: read the fold with OuroFoldReader/);
