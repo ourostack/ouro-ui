@@ -17,11 +17,10 @@ import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { spring, type SpringHandle } from "@/registry/ouro/lib/ouro/spring";
-import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { useDrag } from "@/registry/ouro/lib/ouro/use-drag";
 import { useReducedMotion } from "@/registry/ouro/lib/ouro/use-reduced-motion";
-import { angleOf, coast, follow, grab, nearestStop, onTop, place, release, stopFor, under, TURN, type Turning } from "@/registry/ouro/lib/ouro/turn";
+import { angleOf, coast, follow, grab, onTop, place, release, stopFor, under, TURN, type Turning } from "@/registry/ouro/lib/ouro/turn";
 import { anchorClass, centerClass, controlClass, dialClass, pointerClass, stopClass } from "@/registry/ouro/components/ouro/ring/ring-styles";
 
 /** One choice around a `Ring`. */
@@ -47,10 +46,19 @@ export interface RingProps {
   value?: string | undefined;
   /** The value chosen at first, when the ring keeps its own choice. Defaults to the first option. */
   defaultValue?: string | undefined;
-  /** Called with the option's value as it reaches the top. */
+  /**
+   * Called with the option's value as it reaches the top. A turn past several options calls it for
+   * each, so before you send a choice somewhere slow, wait until they stop.
+   * @claim "A turn past several options calls it" registry/ouro/components/ouro/ring/ring.test.tsx verify:testExists(registry/ouro/components/ouro/ring/ring.test.tsx::Ring motion > tells the app each choice a tap turns past, in order)
+   */
   onValueChange?: ((value: string) => void) | undefined;
   /** Keeps the ring focusable but unavailable to pointer and keyboard input. */
   disabled?: boolean | undefined;
+  /**
+   * How to choose from the keyboard, read after the name.
+   * @default "Use the up and down arrow keys to choose."
+   */
+  instructionsLabel?: string | undefined;
   /** Layout only: margins, width and grid placement. Appearance classes warn in development. */
   className?: string | undefined;
   /** The slider control. */
@@ -64,12 +72,16 @@ export interface RingProps {
   selected?: { "Use value={size} onValueChange={setSize}": never };
 }
 
-/** A preview ring for choosing one of a few ordered options. The chosen option rests at the top.
+/** A ring for choosing one of a few ordered options. The chosen option rests at the top.
+ *
+ * It's a preview: how it turns and its props may still change in any release.
  *
  * Drag or tap the ring to turn it; ArrowUp and ArrowDown choose the next or previous option.
  * It is one slider to a screen reader, which reads the chosen option as its value. With reduced
  * motion it settles at once, without coasting. If you keep `value` and don't take a choice, the
- * ring turns back to the one you kept. Keep labels to a word or two, and to about six choices.
+ * ring turns back to the one you kept, so set `value` as soon as `onValueChange` is called and
+ * save it afterwards. Give the ring 16rem or more of width, and keep it to about six choices of a
+ * word or two each.
  *
  * Use `RadioGroup` instead when the choices should be read and operated as a list, and `Slider`
  * instead for a continuous numeric value.
@@ -96,6 +108,7 @@ export function Ring(props: RingProps): JSX.Element {
     defaultValue,
     onValueChange,
     disabled = false,
+    instructionsLabel = "Use the up and down arrow keys to choose.",
     className,
     ref,
     items: itemsHint,
@@ -104,20 +117,22 @@ export function Ring(props: RingProps): JSX.Element {
   } = props;
   const reduced = useReducedMotion();
   const instructionsId = useId();
-  const [ownValue, setOwnValue] = useState(defaultValue ?? options[0]?.value ?? "");
+  const [ownValue, setOwnValue] = useState(defaultValue ?? options[0]?.value);
   // Raised each time the ring comes to rest, so a choice the app refused is looked at once its render is in.
   const [rests, setRests] = useState(0);
-  const chosen = value ?? ownValue;
+  const chosen = value ?? ownValue ?? options[0]?.value;
   const count = options.length;
-  const selected = Math.max(options.findIndex((option) => option.value === chosen), 0);
+  /** Where the chosen option is, as `findIndex` gives it. The ring shows the first when the value is not an option, and a tap can still choose it. */
+  const found = options.findIndex((option) => option.value === chosen);
+  const selected = Math.max(found, 0);
   const signature = JSON.stringify(options.map((option) => option.value));
   const [initialRotation] = useState(() => stopFor(selected, 0, count));
 
   const root = useRef<HTMLDivElement>(null);
   /** How far the ring has turned, in degrees: what is on screen. */
   const rotation = useRef(initialRotation);
-  /** The choice the ring last made or was given. */
-  const top = useRef(selected);
+  /** The choice the ring last made or was given, as `findIndex` gives it. */
+  const top = useRef(found);
   /** Choices told to the app that have not come back as `value` yet. */
   const pending = useRef<string[]>([]);
   const previous = useRef({ value, signature });
@@ -125,8 +140,8 @@ export function Ring(props: RingProps): JSX.Element {
   const turning = useRef<Turning | undefined>(undefined);
   const coasting = useRef<number | undefined>(undefined);
   const settling = useRef<{ handle: SpringHandle; to: number } | undefined>(undefined);
-  /** The choice at the stop the ring is settling on. */
-  const goal = useRef(selected);
+  /** The choice at the stop the ring is settling on, when settling there makes it. */
+  const goal = useRef<number | undefined>(undefined);
   const latest = useRef({ options, value, onValueChange, disabled, reduced });
   useLayoutEffect(() => {
     latest.current = { options, value, onValueChange, disabled, reduced };
@@ -160,6 +175,7 @@ export function Ring(props: RingProps): JSX.Element {
   /** Holds the ring where it is on screen. */
   const hold = useCallback(() => {
     turning.current = undefined;
+    goal.current = undefined;
     root.current?.removeAttribute("data-dragging");
     if (coasting.current !== undefined) cancelAnimationFrame(coasting.current);
     coasting.current = undefined;
@@ -168,25 +184,34 @@ export function Ring(props: RingProps): JSX.Element {
     settling.current = undefined;
   }, []);
 
-  /** Turns the ring to a stop and rests there, choosing what it passes until the stop's own choice is made. */
+  /**
+   * Turns the ring to a stop and rests there. When that `makes` a choice, it chooses what it passes
+   * until the stop's own choice is made; otherwise it only turns.
+   */
   const settle = useCallback(
-    (to: number) => {
-      goal.current = onTop(to, latest.current.options.length);
+    (to: number, makes: boolean) => {
+      const stop = makes ? onTop(to, latest.current.options.length) : undefined;
       if (settling.current) {
         // Another key press goes on at the speed the ring has.
+        goal.current = stop;
         settling.current.to = to;
         settling.current.handle.retarget(to);
         return;
       }
       hold();
+      goal.current = stop;
       const handle = spring({
         from: rotation.current,
         to,
         ...TURN.spring,
         reduced: latest.current.reduced,
         element: root.current,
-        // The spring swings past its stop and back, which chooses nothing.
-        onUpdate: (next) => (top.current === goal.current ? draw(next) : pass(next)),
+        onUpdate: (next) => {
+          // Once the stop's choice is made, the spring swings past it and back, which chooses nothing.
+          if (top.current === goal.current) goal.current = undefined;
+          if (goal.current === undefined) draw(next);
+          else pass(next);
+        },
         onRest: () => {
           settling.current = undefined;
           setRests((times) => times + 1);
@@ -199,22 +224,23 @@ export function Ring(props: RingProps): JSX.Element {
 
   /** Turns the short way to a choice, from where the ring is or was already going. */
   const turnTo = useCallback(
-    (index: number) => settle(stopFor(index, settling.current?.to ?? rotation.current, latest.current.options.length)),
+    (index: number, makes: boolean) => settle(stopFor(index, settling.current?.to ?? rotation.current, latest.current.options.length), makes),
     [settle],
   );
-  const settleNearest = useCallback(() => settle(nearestStop(rotation.current, latest.current.options.length)), [settle]);
+  /** Turns to the choice already made. */
+  const turnBack = useCallback(() => turnTo(Math.max(top.current, 0), false), [turnTo]);
 
   /** Lets go of the ring: a flick coasts, slowing, before it settles. */
   const letGo = (state: Turning, at: number) => {
     const { rest, coastFor } = release(state, at, count, reduced);
-    if (coastFor === 0) return settle(rest);
+    if (coastFor === 0) return settle(rest, true);
     const started = performance.now();
     root.current?.setAttribute("data-ouro-settling", "");
     const frame = (now: number) => {
       const elapsed = Math.min(Math.max(now - started, 0) / 1000, coastFor);
       coasting.current = requestAnimationFrame(frame);
       pass(coast(state, elapsed));
-      if (elapsed === coastFor) settle(rest);
+      if (elapsed === coastFor) settle(rest, true);
     };
     coasting.current = requestAnimationFrame(frame);
   };
@@ -234,13 +260,13 @@ export function Ring(props: RingProps): JSX.Element {
     onPressEnd: (event) => {
       if (press.current.middle || count === 0) return;
       if (disabled || event?.type !== "pointerup") {
-        // The press held the ring between two choices, unless the app has turned it since.
-        if (!settling.current) settleNearest();
+        // The press held the ring part of the way round, unless the app has turned it since.
+        if (!settling.current) turnBack();
         return;
       }
       const box = root.current!.getBoundingClientRect();
       const angle = angleOf(event.clientX - box.left - box.width / 2, event.clientY - box.top - box.height / 2);
-      turnTo(under(angle, rotation.current, count));
+      turnTo(under(angle, rotation.current, count), true);
     },
     onStart: () => {
       if (press.current.middle || disabled || count < 2) return false;
@@ -258,7 +284,7 @@ export function Ring(props: RingProps): JSX.Element {
       // The app chose something else, or turned the ring off, while the finger was down.
       if (!last) return;
       hold();
-      if (cancelled) return settleNearest();
+      if (cancelled) return turnBack();
       const at = event.timeStamp / 1000;
       const state = delta === last.angle ? last : follow(last, delta, at);
       pass(state.rotation);
@@ -275,7 +301,7 @@ export function Ring(props: RingProps): JSX.Element {
       // Other choices sit at other stops, so there is no turn to draw between them.
       hold();
       pending.current = [];
-      top.current = selected;
+      top.current = found;
       draw(stopFor(selected, rotation.current, count));
       return;
     }
@@ -285,15 +311,25 @@ export function Ring(props: RingProps): JSX.Element {
     const moving = turning.current !== undefined || coasting.current !== undefined || settling.current !== undefined;
     if (moving && !outside) return;
     pending.current = [];
-    if (top.current === selected) return;
+    if (top.current === found) return;
     // The app chose this, or kept the choice it had.
-    top.current = selected;
-    turnTo(selected);
-  }, [count, draw, hold, rests, selected, signature, turnTo, value]);
+    top.current = found;
+    turnTo(selected, false);
+  }, [count, draw, found, hold, rests, selected, signature, turnTo, value]);
 
   useEffect(() => {
-    if (disabled && (turning.current || coasting.current !== undefined)) settleNearest();
-  }, [disabled, settleNearest]);
+    if (disabled && (turning.current || coasting.current !== undefined || settling.current)) turnBack();
+  }, [disabled, turnBack]);
+
+  useEffect(() => {
+    if (!reduced || (coasting.current === undefined && !settling.current)) return;
+    // The person asked for less motion while the ring was moving: it goes where it was going, at once.
+    const to = settling.current?.to;
+    const makes = goal.current !== undefined;
+    hold();
+    if (to === undefined) turnBack();
+    else settle(to, makes);
+  }, [hold, reduced, settle, turnBack]);
 
   useEffect(() => hold, [hold]);
 
@@ -306,9 +342,8 @@ export function Ring(props: RingProps): JSX.Element {
     "Ring",
     process.env.NODE_ENV !== "production"
       ? () => {
-          const valid = options.some((option) => option.value === chosen);
           return [
-            !valid && options.length > 0 && [`value "${chosen}" is not one of its options`, `<Ring value="${options[0]!.value}">`],
+            found < 0 && options.length > 0 && [`value "${chosen}" is not one of its options`, `<Ring value="${options[0]!.value}">`],
             itemsHint !== undefined && ["items is not a prop; pass options", '<Ring label="Size" options={[{ value: "small", label: "Small" }]} />'],
             onChangeHint !== undefined && ["onChange is not a prop; use onValueChange", "<Ring onValueChange={(value) => setSize(value)} />"],
             selectedHint !== undefined && ["selected is not a prop; use value", '<Ring value={size} onValueChange={setSize} />'],
@@ -320,17 +355,19 @@ export function Ring(props: RingProps): JSX.Element {
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     // With a modifier, a key is the browser's or the app's: Alt and Left goes back a page.
     if (disabled || count < 2 || event.altKey || event.ctrlKey || event.metaKey) return;
+    // From where a tap or a flick is taking the ring, or else from the choice it shows.
+    const from = Math.max(goal.current ?? top.current, 0);
     let next: number;
-    if (event.key === "ArrowUp" || event.key === "ArrowRight") next = (top.current + 1) % count;
-    else if (event.key === "ArrowDown" || event.key === "ArrowLeft") next = (top.current - 1 + count) % count;
+    if (event.key === "ArrowUp" || event.key === "ArrowRight") next = (from + 1) % count;
+    else if (event.key === "ArrowDown" || event.key === "ArrowLeft") next = (from - 1 + count) % count;
     else if (event.key === "Home") next = 0;
     else if (event.key === "End") next = count - 1;
     else return;
     event.preventDefault();
     // A finger on the ring has it.
-    if (turning.current || next === top.current) return;
-    choose(next);
-    turnTo(next);
+    if (turning.current || (next === from && next === (goal.current ?? top.current))) return;
+    if (next !== top.current) choose(next);
+    turnTo(next, false);
   };
 
   const option = options[selected];
@@ -357,22 +394,21 @@ export function Ring(props: RingProps): JSX.Element {
       onKeyDown={onKeyDown}
       {...dragHandlers}
     >
-      <TouchTarget />
       <span id={instructionsId} className="sr-only">
-        Use the up and down arrow keys to choose.
+        {instructionsLabel}
       </span>
-      <div className={dialClass} aria-hidden="true">
-        <span className={pointerClass} />
+      <div data-slot="ring-dial" className={dialClass} aria-hidden="true">
+        <span data-slot="ring-pointer" className={pointerClass} />
         {options.map((item, index) => (
-          <span key={item.value} className={anchorClass} style={{ "--ouro-ring-angle": `${place(index, count).angle}deg` } as CSSProperties}>
+          <span key={item.value} data-slot="ring-anchor" className={anchorClass} style={{ "--ouro-ring-angle": `${place(index, count).angle}deg` } as CSSProperties}>
             <span data-slot="ring-stop" data-selected={index === selected ? "" : undefined} className={stopClass}>
               {item.label}
             </span>
           </span>
         ))}
-        <span data-slot="ring-center" className={centerClass}>
-          {option?.label}
-        </span>
+      </div>
+      <div data-slot="ring-center" className={centerClass} aria-hidden="true">
+        {option?.label}
       </div>
     </div>
   );

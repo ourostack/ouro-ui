@@ -4,23 +4,26 @@ export { anchorClass, centerClass, controlClass, dialClass, pointerClass, stopCl
 // Fast Refresh). Class strings are literal so the app's Tailwind finds them when it compiles.
 
 /**
- * The whole ring, which takes the finger. While it turns, its stops move by hundredths of a pixel; at
+ * The whole ring. What is drawn on it is sized by its width, which keeps its labels apart when it is
+ * narrow. While it turns, its stops move by hundredths of a pixel; at
  * rest they sit on whole pixels, so their words are sharp.
  *
+ * @claim "which keeps its labels apart" registry/ouro/components/ouro/ring/ring.test.tsx verify:testExists(registry/ouro/components/ouro/ring/ring.test.tsx::Ring layout > keeps its labels clear of each other, the middle and the edge at $width px with a $root root)
  * @internal
  */
 const controlClass =
-  "relative box-border aspect-square w-full max-w-64 select-none touch-none cursor-grab rounded-full [--corner-shape:round] [corner-shape:round] " +
+  "@container relative box-border aspect-square w-full max-w-[18rem] select-none cursor-grab rounded-full [--corner-shape:round] [corner-shape:round] " +
   "[--ouro-ring-grid:1px] data-dragging:[--ouro-ring-grid:0.01px] data-ouro-settling:[--ouro-ring-grid:0.01px] data-dragging:cursor-grabbing " +
   "outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
 
 /**
- * The dial the stops travel round. It never turns itself.
+ * The dial the stops travel round, which stays still while they move. It keeps a finger's moves
+ * from scrolling the page. The middle is outside it, so a finger there scrolls.
  *
  * @internal
  */
 const dialClass =
-  "@container pointer-events-none absolute inset-0 box-border rounded-full [--corner-shape:round] [corner-shape:round] border border-solid border-border bg-muted";
+  "absolute inset-0 box-border touch-none rounded-full in-aria-disabled:touch-auto [--corner-shape:round] [corner-shape:round] border border-solid border-border bg-muted";
 
 /**
  * The mark at the top, over the stop that is chosen.
@@ -28,7 +31,7 @@ const dialClass =
  * @internal
  */
 const pointerClass =
-  "absolute inset-x-0 top-ouro-1 mx-auto size-ouro-2 rounded-full [--corner-shape:round] [corner-shape:round] bg-primary forced-colors:bg-[Highlight]";
+  "absolute inset-x-0 top-[min(var(--ouro-size-1),1.5cqi)] mx-auto size-[min(var(--ouro-size-2),3cqi)] rounded-full [--corner-shape:round] [corner-shape:round] bg-primary forced-colors:bg-[Highlight]";
 
 /**
  * A point on the dial, at its option's angle plus how far the ring has turned. A point and not a
@@ -37,7 +40,7 @@ const pointerClass =
  * @internal
  */
 const anchorClass =
-  "absolute inset-0 m-auto flex size-0 items-center justify-center " +
+  "absolute inset-0 m-auto flex h-0 w-0 items-center justify-center " +
   "[translate:round(calc(sin(var(--ouro-ring-angle)+var(--ouro-ring-turned))*35cqi),var(--ouro-ring-grid))_round(calc(cos(var(--ouro-ring-angle)+var(--ouro-ring-turned))*-35cqi),var(--ouro-ring-grid))]";
 
 /**
@@ -46,7 +49,7 @@ const anchorClass =
  * @internal
  */
 const stopClass =
-  "box-border flex min-h-ouro-8 w-max max-w-ouro-18 shrink-0 items-center justify-center rounded-full px-ouro-2 py-ouro-1 text-center text-xs leading-tight font-medium text-foreground " +
+  "box-border flex min-h-[min(var(--ouro-size-8),20cqi)] w-max max-w-[27cqi] shrink-0 items-center justify-center rounded-full px-ouro-1_5 py-ouro-0_5 text-center text-[length:min(0.75rem,max(12px,6cqi))] leading-tight font-medium text-foreground " +
   "[overflow-wrap:anywhere] " +
   "data-selected:bg-primary data-selected:text-primary-foreground " +
   "forced-colors:data-selected:bg-[Highlight] forced-colors:data-selected:text-[HighlightText] forced-colors:data-selected:[forced-color-adjust:none]";
@@ -57,4 +60,4 @@ const stopClass =
  * @internal
  */
 const centerClass =
-  "absolute inset-[29%] box-border flex items-center justify-center rounded-full [--corner-shape:round] [corner-shape:round] bg-background p-ouro-2 text-center text-lg leading-tight font-semibold text-foreground [overflow-wrap:anywhere]";
+  "absolute inset-[round(29%,1px)] box-border cursor-default flex items-center justify-center rounded-full [--corner-shape:round] [corner-shape:round] bg-background p-ouro-2 text-center text-[length:min(1.125rem,max(12px,6.25cqi))] leading-tight font-semibold text-foreground [overflow-wrap:anywhere]";
