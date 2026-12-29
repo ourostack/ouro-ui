@@ -10,9 +10,9 @@ jobs:
       fail-fast: false
       max-parallel: 3
       matrix:
-        mode: [relaunch, relaunch2, clear]
+        mode: [recovery, recovery2, control, control2]
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 75
     continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

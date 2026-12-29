@@ -19,40 +19,23 @@ const rows = () => sql(`select client, client_type, auth_value, auth_reason, len
 const procs = () => sh("ps -axo pid,etime,comm | grep -E '[t]ccd$|[U]serNotificationCenter|[S]ystem Events'").replaceAll("\n", " ; ");
 const tccd = (since) => sh(`log show --start '${since}' --info --debug --style compact --predicate 'process == "tccd"' | grep -iE "indirect|AppleEvents|systemevents|System Events|prompt|hosted-compute|AUTHREQ|identity" | grep -vE "WindowServer|widget|ListenEvent" | tail -45 | cut -c1-700`);
 const now = () => sh("date '+%Y-%m-%d %H:%M:%S'");
-const relaunch = async (label, times) => {
-  for (let i = 1; i <= times; i += 1) {
-    const since = now();
-    const kill = run("sudo", ["-n", "killall", "System Events"]);
-    await sleep(i % 2 ? 300 : 2000);
-    const answer = ask();
-    log(`${label} ${i}`, `kill ${kill.ok ? "ok" : kill.out} -> ${answer.text}`);
-    if (!answer.ok) { log("rows", `\n${rows()}`); log("tccd", `\n${tccd(since)}`); return false; }
-  }
-  return true;
-};
 
-log("procs before any ask", procs());
-log("image rows", `\n${rows()}`);
-if (mode === "clear") {
-  for (const killer of ["UserNotificationCenter", "none"]) {
-    sql(`delete from access where ${ae}`); await sleep(1000);
-    const t = Date.now(); let err = "";
-    const child = spawn("/usr/bin/osascript", ["-e", script]); child.stderr.on("data", (d) => { err += d; });
-    child.on("exit", (code) => log("asker", `exited ${code} after ${Math.round((Date.now() - t) / 1000)}s ${err.trim()}`));
-    await sleep(6000); log("prompt up", procs());
-    await updateTccDb(user); log("guidepup wrote", rows().split("\n").filter((r) => r.includes("compute-agent")).join(" "));
-    if (killer !== "none") { log("kill", run("sudo", ["-n", "killall", killer]).out || "ok"); }
-    await sleep(3000);
-    log("rows now", rows().split("\n").filter((r) => r.includes("compute-agent")).join(" "));
-    log("ask", ask().text);
-    log("rows then", rows().split("\n").filter((r) => r.includes("compute-agent")).join(" "));
-    log("setup", setup()); log("setup again", setup());
+const { recoverSystemEvents } = await import(new URL("../sr-system-events.mjs", import.meta.url));
+const drop = () => sql(`delete from access where ${ae}`);
+const spawnAsk = async () => { spawn("/usr/bin/osascript", ["-e", script], { stdio: "ignore" }); await sleep(6000); };
+const states = {
+  pending: async () => { drop(); await sleep(1000); await spawnAsk(); },
+  wedged: async () => { drop(); await sleep(1000); await spawnAsk(); await updateTccDb(user); run("sudo", ["-n", "killall", "UserNotificationCenter"]); await sleep(3000); },
+  timedout: async () => { drop(); await sleep(1000); await spawnAsk(); await updateTccDb(user); await sleep(125_000); },
+};
+log("start", ask().text);
+for (const [name, make] of Object.entries(states)) {
+  for (const way of (mode.startsWith("control") ? ["plain retry"] : ["recovery", "recovery"])) {
+    await make();
+    log(`${name}: first setup`, setup());
+    if (way === "recovery") log(`${name}: recovery`, await recoverSystemEvents());
+    log(`${name}: ${way}, second setup`, setup());
+    // Back to a clean state for the next one.
+    await updateTccDb(user); log(`${name}: reset`, await recoverSystemEvents({ log: () => {} }));
   }
-} else {
-  await relaunch("image rows, relaunch", 20);
-  await updateTccDb(user);
-  await relaunch("image + guidepup rows, relaunch", 20);
-  sql(`delete from access where ${ae}`); await sleep(1000);
-  await updateTccDb(user);
-  await relaunch("guidepup rows only, relaunch", 10);
 }
