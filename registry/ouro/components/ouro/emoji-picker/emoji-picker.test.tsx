@@ -844,8 +844,39 @@ describe("EmojiPicker categories", () => {
     let settled = await frame();
     await expect.poll(async () => { const now = await frame(); const same = now === settled; settled = now; return same; }).toBe(true);
     const bottom = scroller.scrollTop;
-    scroller.scrollTop = 0;
-    await expect.poll(() => categoryButtons()[0]!.getAttribute("aria-current")).toBe("true");
+    // WebKit has once shown the grid back at the bottom here, and why isn't known (ouro-ui#5469). So a failure says where
+    // the grid is, the scroll and focus events since, and the calls named in `calls` below, whose targets are described as
+    // they are when it fails. Moves the browser merges into one event, or reports with none, don't show.
+    const from = performance.now();
+    const place = () => `${scroller.scrollTop} of ${scroller.scrollHeight - scroller.clientHeight}`;
+    const name = (target: unknown) =>
+      target === scroller ? "the grid" : target instanceof Element ? `${target.tagName} ${target.getAttribute("aria-label") ?? target.getAttribute("data-slot") ?? ""}${scroller.contains(target) ? " in the grid" : ""}` : "nothing";
+    const events: string[] = [];
+    const record = (event: Event) => {
+      const what = event instanceof FocusEvent ? ` ${name(event.target)}, other side ${name(event.relatedTarget)},` : "";
+      events.push(`${Math.round(performance.now() - from)} ms ${event.type}${what} at ${place()}`);
+    };
+    scroller.addEventListener("scroll", record);
+    for (const type of ["focusin", "focusout"]) document.addEventListener(type, record, true);
+    const calls = {
+      "scrollTop =": vi.spyOn(Element.prototype, "scrollTop", "set"),
+      scrollTo: vi.spyOn(Element.prototype, "scrollTo"),
+      scrollBy: vi.spyOn(Element.prototype, "scrollBy"),
+      scroll: vi.spyOn(Element.prototype, "scroll"),
+      scrollIntoView: vi.spyOn(Element.prototype, "scrollIntoView"),
+      focus: vi.spyOn(HTMLElement.prototype, "focus"),
+    };
+    const called = () => Object.entries(calls).flatMap(([call, spy]) => (spy.mock.contexts as unknown[]).map((target) => `${call} on ${name(target)}`));
+    const failure = () =>
+      `not marked; the grid is ${scroller.isConnected ? "" : "no longer on the page, "}at ${place()}; events: ${events.join("; ") || "none"}; ` +
+      `calls, this test's own "scrollTop =" among them: ${called().join("; ")}`;
+    try {
+      scroller.scrollTop = 0;
+      await expect.poll(() => (panel() && categoryButtons()[0]?.getAttribute("aria-current")) ?? failure()).toBe("true");
+    } finally {
+      for (const spy of Object.values(calls)) spy.mockRestore();
+      for (const type of ["focusin", "focusout"]) document.removeEventListener(type, record, true);
+    }
     scroller.scrollTop = bottom;
     await expect.poll(() => categoryButtons()[3]!.getAttribute("aria-current")).toBe("true");
     expect(categoryButtons().filter((button) => button.tabIndex !== 0).every((button) => button.tabIndex === -1)).toBe(true);

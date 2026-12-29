@@ -66,6 +66,40 @@ describe("Ouro check's repository rules", () => {
     assert.equal(duo({ ...iphone, "project.yml": "platform: iOS" }).length, 1);
   });
 
+  test("an app whose Ouro Feel tests never call look() is found with the tests named, and one call in any of them passes", () => {
+    const app = { "project.yml": "platform: iOS" };
+    const feel = (files: Record<string, string>) => issuesOf(files).filter((i) => i.rule === "no-feel-look");
+    // As drift-remote's tests were: two of look()'s checks by name, and none of the rest.
+    const single = "import OuroFeel\nimport OuroFeelCore\nfeel.expect(feel.clearOfChrome())\nfeel.expect(feel.wordsAreWhole())";
+    const [found, ...more] = feel({ ...app, "AppUITests/FeelUITests.swift": single, "AppUITests/DuoUITests.swift": single });
+    assert.deepEqual(more, []);
+    assert.equal(found!.element, "iPhone app (project.yml)");
+    assert.equal(found!.detail, "its Ouro Feel tests (AppUITests/DuoUITests.swift, AppUITests/FeelUITests.swift) never call look(), so a check of that kind Ouro Feel adds never runs on it");
+
+    for (const call of ["feel.expect(feel.look())", "onEveryScreen { $0.expect($0.look()) }", "for result in feel.look(on: panel, floating: ignoring) {"])
+      assert.deepEqual(feel({ ...app, "AppUITests/FeelUITests.swift": single, "AppUITests/DuoUITests.swift": `import OuroFeel\n${call}` }), [], call);
+    // A helper beside them may leave the import to another file.
+    assert.deepEqual(feel({ ...app, "AppUITests/FeelUITests.swift": single, "AppUITests/Screens.swift": "feel.expect(feel.look())" }), []);
+
+    // A comment runs nothing, and another type's look() is not Feel's.
+    for (const other of ["// feel.expect(feel.look())", "/* feel.look()\n   later */", "Self.look(pixels)", "camera.look(at: target)", 'print("feel.look()")'])
+      assert.equal(feel({ ...app, "AppUITests/FeelUITests.swift": `${single}\n${other}` }).length, 1, other);
+    assert.equal(feel({ ...app, "AppUITests/FeelUITests.swift": single, "AppTests/FolderTests.swift": "await phone.folder.look()" }).length, 1);
+
+    // The import can name its access level, a string that holds comment marks hides no call, and an extension of
+    // OuroFeel calls look() on itself.
+    assert.equal(feel({ ...app, "AppUITests/FeelUITests.swift": single.replace("import OuroFeel\n", "internal import OuroFeel\n") }).length, 1);
+    for (const call of ['open("https://x"); feel.expect(feel.look())', 'let a = "image/*"\nfeel.expect(feel.look())\nlet b = "*/*"', "extension OuroFeel {\n  func page() { expect(look()) }\n}"])
+      assert.deepEqual(feel({ ...app, "AppUITests/FeelUITests.swift": `${single}\n${call}` }), [], call);
+
+    // A Mac app runs look() too. No Feel walk and a unit test of a shape are left alone.
+    assert.equal(feel({ "project.yml": "platform: macOS", "UITests/FeelTests.swift": single })[0]!.element, "app (project.yml)");
+    // With no project tracked, the finding names the test.
+    assert.equal(feel({ "UITests/FeelTests.swift": single })[0]!.element, "app (UITests/FeelTests.swift)");
+    assert.deepEqual(feel({ ...app, "AppUITests/HomeUITests.swift": "import XCTest" }), []);
+    assert.deepEqual(feel({ ...app, "AppTests/WheelTests.swift": "import OuroFeelCore" }), []);
+  });
+
   test("each surface people or agents use is found where the repository shows it: an app, a site, an email, a command-line tool and an MCP server", () => {
     const where = (files: Record<string, string>, pages = false) => rulesOf(files, pages).filter((r) => r.startsWith("no-walk")).map((r) => r.slice("no-walk ".length));
     assert.deepEqual(where({ "Mac.xcodeproj/project.pbxproj": "SDKROOT = macosx;" }), ["app (Mac.xcodeproj/project.pbxproj)"]);
@@ -148,8 +182,10 @@ describe("Ouro check's repository rules", () => {
 
   test("each rule has a label and a hint that says how to fix it and where the steps are", () => {
     assert.equal(LABELS["no-duo-layout"], "no iPhone Duo layout");
+    assert.equal(LABELS["no-feel-look"], "Ouro Feel runs without look()");
     assert.equal(LABELS["no-walk"], "no walked evidence");
     assert.match(HINTS["no-duo-layout"]!, /OuroFoldReader.*duo-tour.*https:\/\/ui\.ouroboros\.bot\/apple\/start\/#iphone-duo/);
+    assert.match(HINTS["no-feel-look"]!, /feel\.expect\(feel\.look\(\)\).*https:\/\/ui\.ouroboros\.bot\/docs\/guardrails\/#look-at-your-screens-with-ouro-feel/);
     assert.match(HINTS["no-walk"]!, /three seats.*three candidates.*"walks".*https:\/\/ui\.ouroboros\.bot\/docs\/guardrails\/#walked-evidence/);
     // The entry the hint shows is one the rule accepts, so an agent that copies its shape passes.
     const shown = JSON.parse(/An entry, [^{]*(\{.*\})\. Format:/.exec(HINTS["no-walk"]!)![1]!) as Walk;

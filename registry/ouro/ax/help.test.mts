@@ -28,6 +28,14 @@ test("the overview is the two headings, one line per command, and the exit codes
   );
 });
 
+test("an overview heading with no commands under it is left out", () => {
+  const mine = defineCommand({ name: "look", summary: "Look.", effect: "private" });
+  const theirs = defineCommand({ name: "send", summary: "Send.", effect: "others" });
+  const start = (commands: (typeof mine)[]) => renderOverview(defineCli({ name: "t", about: ["t"], commands }), { footer: ["Footer."] });
+  assert.equal(start([mine]), "t\n\nOnly you see these\n  look   Look.\n\nFooter.\n");
+  assert.equal(start([theirs]), "t\n\nOther people see these\n  send   Send.\n\nFooter.\n");
+});
+
 test("a multi-word group shows once, with its group summary", () => {
   const c = defineCli({ name: "t", about: ["t"], groups: { draft: "Edit the draft." }, commands: [defineCommand({ name: "draft set", summary: "Set.", effect: "private" }), defineCommand({ name: "draft show", summary: "Show.", effect: "private" })] });
   assert.match(renderOverview(c), /\n {2}draft {3}Edit the draft\.\n\n/);

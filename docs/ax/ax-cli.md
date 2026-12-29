@@ -5,7 +5,7 @@
 The whole front door for a tool built on the kit: parse, help, run (or, on `--dry-run`, plan), print the result as text or `--json`, and turn every failure into the one error line and its exit code. An outcome or a wait sets the exit code from its state.
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ax-cli#v1.3.1419
+npx shadcn@latest add ourostack/ouro-ui/ax-cli#v1.3.1432
 ```
 
 It installs `lib/ouro/ax/cli.ts` and `lib/ouro/ax/help.ts`, with `ax-checks`, `ax-command`, `ax-doctor`, `ax-effects`, `ax-outcome`, `ax-output`, `ax-problem`, `ax-terminal`, `ax-voice`, `ax-wait`. Its tests are `ax-cli-tests`. Every item runs on Node 22.18 or later as it is copied: the files import each other as `./<file>.ts`. The [Ouro AX guide](../guides/ax.md) shows how they fit together.
@@ -175,7 +175,7 @@ function renderGroup(cli: Cli<RunContext>, group: string, width?: number): strin
 
 ### `renderOverview`
 
-The overview: what the tool is, the commands under "Only you see these" and "Other people see these", the words only the person acts on, the footer. A tool defined with `command` shows its one command's usage and summary in place of the command list; a tool with a default command lists the default's usage, arguments and flags under its heading.
+The overview: what the tool is, the commands under "Only you see these" and "Other people see these", the words only the person acts on, the footer. A heading with no commands under it is left out. A tool defined with `command` shows its one command's usage and summary in place of the command list; a tool with a default command lists the default's usage, arguments and flags under its heading.
 
 ```ts
 function renderOverview(cli: Cli<RunContext>, options?: OverviewOptions): string
