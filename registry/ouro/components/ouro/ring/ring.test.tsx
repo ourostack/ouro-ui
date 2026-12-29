@@ -601,7 +601,9 @@ describe("Ring motion", () => {
     const told = vi.fn();
     const { slider } = await render(<Kept told={told} />);
     const frames = holdFrames();
-    await flick(slider);
+    await pointer(slider, "pointerdown", 0);
+    for (const angle of [20, 45, 70]) await pointer(slider, "pointermove", angle);
+    await pointer(slider, "pointerup", 70);
     expect(told.mock.calls).toEqual([["family"]]);
     await act(async () => frames.step(60_000));
     await untilRest(frames, slider);
@@ -790,9 +792,9 @@ describe("Ring motion", () => {
   it("turns back for a key that keeps its choice, and tells the app nothing", async () => {
     const told = vi.fn();
     const { slider } = await render(<Kept told={told} />);
-    await pointer(slider, "pointerdown", 180);
+    await pointer(slider, "pointerdown", 90);
     await act(async () => {
-      fire(slider, "pointerup", 180);
+      fire(slider, "pointerup", 90);
       key(slider, "Home");
     });
     await resting(slider);
