@@ -513,9 +513,8 @@ function findFocusRingIssues(): PageIssue[] {
       if (s.outlineStyle === "none" || width <= 0) continue;
       const grow = width + px(s.outlineOffset);
       if (grow <= 0) continue;
-      const box = el.getBoundingClientRect();
-      const ring = { left: box.left - grow, top: box.top - grow, right: box.right + grow, bottom: box.bottom + grow };
-      const own = radii(s, box.width, box.height).map((r) => ({ x: r.x > 0 ? r.x + grow : 0, y: r.y > 0 ? r.y + grow : 0 }));
+      // The bounding box of a wrapped inline includes empty space where no outline is painted.
+      const boxes = [...el.getClientRects()].filter((box) => box.width > 0 && box.height > 0);
       const ringN = exponent(s);
       const problems: string[] = [];
       if (s.clipPath !== "none") problems.push(`its own clip-path cuts the ${Math.round(grow * 10) / 10}px ring off at the element's edge`);
@@ -527,44 +526,49 @@ function findFocusRingIssues(): PageIssue[] {
         // overflow clips at the padding box; a clip-path is taken at the border box, where a squircle fallback draws its curve.
         const byPath = as.clipPath !== "none" && as.overflowX === "visible" && as.overflowY === "visible";
         const clip = byPath ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : { left: r.left + bw.l, top: r.top + bw.t, right: r.right - bw.r, bottom: r.bottom - bw.b };
-        const inside = box.left >= clip.left - 0.5 && box.top >= clip.top - 0.5 && box.right <= clip.right + 0.5 && box.bottom <= clip.bottom + 0.5;
-        // A control scrolled partly out of its scroller is cut by the scroll, not by the ring's size.
-        if (!inside) continue;
-        const cuts = [
-          ["left", clip.left - ring.left], ["top", clip.top - ring.top], ["right", ring.right - clip.right], ["bottom", ring.bottom - clip.bottom],
-        ].filter(([, by]) => (by as number) > 0.5);
-        if (cuts.length) {
-          problems.push(`${cuts.map(([side, by]) => `${side} by ${Math.round((by as number) * 10) / 10}px`).join(", ")}: ${describe(a)} clips the ring`);
-          continue;
-        }
-        const ar = radii(as, r.width, r.height).map((v, i) => ({ x: Math.max(0, v.x - (i === 0 || i === 3 ? bw.l : bw.r) * (byPath ? 0 : 1)), y: Math.max(0, v.y - (i < 2 ? bw.t : bw.b) * (byPath ? 0 : 1)) }));
-        const n = exponent(as);
-        const names = ["top left", "top right", "bottom right", "bottom left"];
-        for (let i = 0; i < 4; i++) {
-          const c = ar[i]!, o = own[i]!;
-          if (c.x < 1 || c.y < 1) continue;
-          const left = i === 0 || i === 3, top = i < 2;
-          const cx = left ? clip.left + c.x : clip.right - c.x, cy = top ? clip.top + c.y : clip.bottom - c.y;
-          const rx = o.x, ry = o.y;
-          const ox = left ? ring.left + rx : ring.right - rx, oy = top ? ring.top + ry : ring.bottom - ry;
-          let worst = 0;
-          // Points along the ring's outer corner, tested against the clip's rounded corner.
-          for (let k = 0; k <= 8; k++) {
-            const t = (k / 8) * (Math.PI / 2);
-            const ux = Math.cos(t) ** (2 / ringN), uy = Math.sin(t) ** (2 / ringN);
-            const px_ = left ? ox - rx * ux : ox + rx * ux, py_ = top ? oy - ry * uy : oy + ry * uy;
-            const inZone = left ? px_ < cx : px_ > cx;
-            const inZoneY = top ? py_ < cy : py_ > cy;
-            if (!inZone || !inZoneY) continue;
-            const norm = ((Math.abs(px_ - cx) / c.x) ** n + (Math.abs(py_ - cy) / c.y) ** n) ** (1 / n);
-            worst = Math.max(worst, (norm - 1) * Math.min(c.x, c.y));
+        for (const box of boxes) {
+          const ring = { left: box.left - grow, top: box.top - grow, right: box.right + grow, bottom: box.bottom + grow };
+          const own = radii(s, box.width, box.height).map((v) => ({ x: v.x > 0 ? v.x + grow : 0, y: v.y > 0 ? v.y + grow : 0 }));
+          const inside = box.left >= clip.left - 0.5 && box.top >= clip.top - 0.5 && box.right <= clip.right + 0.5 && box.bottom <= clip.bottom + 0.5;
+          // A control scrolled partly out of its scroller is cut by the scroll, not by the ring's size.
+          if (!inside) continue;
+          const cuts = [
+            ["left", clip.left - ring.left], ["top", clip.top - ring.top], ["right", ring.right - clip.right], ["bottom", ring.bottom - clip.bottom],
+          ].filter(([, by]) => (by as number) > 0.5);
+          if (cuts.length) {
+            problems.push(`${cuts.map(([side, by]) => `${side} by ${Math.round((by as number) * 10) / 10}px`).join(", ")}: ${describe(a)} clips the ring`);
+            continue;
           }
-          if (worst > 0.75) problems.push(`${names[i]} corner by ${Math.round(worst * 10) / 10}px: ${describe(a)}'s rounded corner clips the ring; its radius would have to be at least the ring's ${Math.round(Math.max(rx, ry))}px plus the ring's inset`);
+          const ar = radii(as, r.width, r.height).map((v, i) => ({ x: Math.max(0, v.x - (i === 0 || i === 3 ? bw.l : bw.r) * (byPath ? 0 : 1)), y: Math.max(0, v.y - (i < 2 ? bw.t : bw.b) * (byPath ? 0 : 1)) }));
+          const n = exponent(as);
+          const names = ["top left", "top right", "bottom right", "bottom left"];
+          for (let i = 0; i < 4; i++) {
+            const c = ar[i]!, o = own[i]!;
+            if (c.x < 1 || c.y < 1) continue;
+            const left = i === 0 || i === 3, top = i < 2;
+            const cx = left ? clip.left + c.x : clip.right - c.x, cy = top ? clip.top + c.y : clip.bottom - c.y;
+            const rx = o.x, ry = o.y;
+            const ox = left ? ring.left + rx : ring.right - rx, oy = top ? ring.top + ry : ring.bottom - ry;
+            let worst = 0;
+            // Points along the ring's outer corner, tested against the clip's rounded corner.
+            for (let k = 0; k <= 8; k++) {
+              const t = (k / 8) * (Math.PI / 2);
+              const ux = Math.cos(t) ** (2 / ringN), uy = Math.sin(t) ** (2 / ringN);
+              const px_ = left ? ox - rx * ux : ox + rx * ux, py_ = top ? oy - ry * uy : oy + ry * uy;
+              const inZone = left ? px_ < cx : px_ > cx;
+              const inZoneY = top ? py_ < cy : py_ > cy;
+              if (!inZone || !inZoneY) continue;
+              const norm = ((Math.abs(px_ - cx) / c.x) ** n + (Math.abs(py_ - cy) / c.y) ** n) ** (1 / n);
+              worst = Math.max(worst, (norm - 1) * Math.min(c.x, c.y));
+            }
+            if (worst > 0.75) problems.push(`${names[i]} corner by ${Math.round(worst * 10) / 10}px: ${describe(a)}'s rounded corner clips the ring; its radius would have to be at least the ring's ${Math.round(Math.max(rx, ry))}px plus the ring's inset`);
+          }
         }
       }
-      if (problems.length && !seen.has(describe(el) + problems.join())) {
-        seen.add(describe(el) + problems.join());
-        issues.push({ ref: ref(el), rule: "ring-nest", element: `${describe(el)} focus ring`, detail: `${problems.join("; ")}: round the container no tighter than the ring's outer curve, or inset the control so the ring fits inside` });
+      const uniqueProblems = [...new Set(problems)];
+      if (uniqueProblems.length && !seen.has(describe(el) + uniqueProblems.join())) {
+        seen.add(describe(el) + uniqueProblems.join());
+        issues.push({ ref: ref(el), rule: "ring-nest", element: `${describe(el)} focus ring`, detail: `${uniqueProblems.join("; ")}: round the container no tighter than the ring's outer curve, or inset the control so the ring fits inside` });
       }
     } finally {
       el.blur();

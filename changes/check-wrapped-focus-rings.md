@@ -1,0 +1,1 @@
+- Fixed: Ouro check measures [wrapped links' focus rings from their line fragments](test/check-corners-in-page.test.ts "verify:testExists(test/check-corners-in-page.test.ts::does not report the empty space beside a wrapped link's focus ring)"), rather than the empty space around them.
