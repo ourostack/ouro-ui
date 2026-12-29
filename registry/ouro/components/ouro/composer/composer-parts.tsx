@@ -1857,9 +1857,9 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
       )}
       {linking && linkRects[0] && (
         <>
-          <span ref={linkAnchor} aria-hidden="true" data-ouro-composer-link-anchor="" className="pointer-events-none absolute" style={{ left: linkRects[0].x, top: linkRects[0].y, width: linkRects[0].width, height: linkRects[0].height }} />
-          {!linking.range.collapsed && <div aria-hidden="true" data-ouro-composer-link-selection="" className="pointer-events-none absolute inset-0 overflow-hidden">
-            {linkRects.map((rect, index) => <span key={index} className="absolute bg-primary/15" style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }} />)}
+          <span ref={linkAnchor} aria-hidden="true" data-slot="composer-link-anchor" data-ouro-composer-link-anchor="" className="pointer-events-none absolute" style={{ left: linkRects[0].x, top: linkRects[0].y, width: linkRects[0].width, height: linkRects[0].height }} />
+          {!linking.range.collapsed && <div aria-hidden="true" data-slot="composer-link-selection" data-ouro-composer-link-selection="" className="pointer-events-none absolute inset-0 overflow-hidden">
+            {linkRects.map((rect, index) => <span key={index} data-slot="composer-link-selection-rect" className="absolute bg-primary/10" style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }} />)}
           </div>}
         </>
       )}

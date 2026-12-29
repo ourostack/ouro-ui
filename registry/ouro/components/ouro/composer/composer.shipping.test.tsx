@@ -61,6 +61,30 @@ describe("Composer shipping writing modes", () => {
     expect(descriptions.some((text) => text!.includes("new line"))).toBe(true);
   });
 
+  it("aligns the shortcut keys and hint text on one baseline in both writing modes", async () => {
+    Object.defineProperty(navigator, "userAgentData", { configurable: true, value: { platform: "Windows" } });
+    Object.defineProperty(navigator, "platform", { configurable: true, value: "Win32" });
+    const view = await render(<Composer label="Reply" defaultExpanded onSend={() => {}} />, 600);
+    const hint = view.host.querySelector<HTMLElement>("[data-ouro-composer-send-hint]")!;
+    const canvas = document.createElement("canvas").getContext("2d")!;
+    const baseline = (element: Element) => {
+      const style = getComputedStyle(element);
+      canvas.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getBoundingClientRect().top + canvas.measureText(element.textContent!).fontBoundingBoxAscent;
+    };
+    const check = () => {
+      const labels = [...hint.querySelectorAll<HTMLElement>(":scope > span, :scope > kbd > kbd")];
+      const positions = labels.map(baseline);
+      expect(Math.max(...positions) - Math.min(...positions)).toBeLessThanOrEqual(0.75);
+      expect(getComputedStyle(hint).alignItems).toBe("baseline");
+    };
+    check();
+    await userEvent.click(view.host.querySelector<HTMLButtonElement>('[data-ouro-part="expand"]')!);
+    check();
+  });
+
   it("uses modifier-send keys in a folded composer configured that way", async () => {
     const view = await render(<Composer label="Reply" defaultExpanded={false} sendOn="mod-enter" onSend={() => {}} />);
     const hint = view.host.querySelector<HTMLElement>("[data-ouro-composer-send-hint]");

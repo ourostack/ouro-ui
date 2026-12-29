@@ -745,7 +745,7 @@ function ComposerEdge({ label, read, onResize, onPull }: { label: string; read: 
         data-ouro-control="composer" data-ouro-part="resize-edge" className={resizeEdgeClass}>
         <TouchTarget />
         <span aria-hidden="true" data-slot="composer-resize-rule" className="pointer-events-none block h-px w-full bg-input" />
-        <span aria-hidden="true" data-slot="composer-resize-grip" className="pointer-events-none absolute inset-x-0 mx-auto h-0.5 w-8 rounded-full bg-muted-foreground/50" />
+        <span aria-hidden="true" data-slot="composer-resize-grip" className="pointer-events-none absolute inset-x-0 mx-auto h-0.5 w-8 rounded-full bg-muted-foreground opacity-50" />
         <span aria-hidden="true" data-slot="composer-resize-line" data-ouro-part="resize-line" className={resizeLineClass} style={released ? { transition: "none" } : undefined} />
       </div>
     </Tooltip>
@@ -2239,7 +2239,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       {(sendHintId || reasonDrawn || description) && (
         <div data-slot="composer-footer" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-1 text-xs text-muted-foreground">
           {sendHintId && (
-            <span id={sendHintId} data-slot="composer-send-hint" data-ouro-composer-send-hint="" className="flex flex-wrap items-center gap-1">
+            <span id={sendHintId} data-slot="composer-send-hint" data-ouro-composer-send-hint="" className="flex flex-wrap items-baseline gap-1">
               <Kbd keys={modEnter ? ["mod", "enter"] : ["enter"]} />
               <span>to {sendLabel.toLowerCase()}</span>
               <span aria-hidden="true">·</span>
