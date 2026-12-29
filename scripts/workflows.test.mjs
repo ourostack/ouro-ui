@@ -517,11 +517,13 @@ test("every action is pinned to a full commit SHA, with its version in a comment
   const ownActions = new Set(actions.map(({ file }) => `./.github/${file.replace(/\/action\.yml$/, "")}`));
   // A reusable workflow of this repository is called by its path: it is this commit's own file, not another repository's.
   const ownWorkflows = new Set(workflows.map(({ file }) => `./.github/workflows/${file}`));
+  // The organization's own shared workflow, which every repository follows at main so a fix there reaches all of them.
+  const shared = "ourostack/.github/.github/workflows/auto-revert-reusable.yml@main";
   const unpinned = [...workflows, ...actions].flatMap(({ file, text }) =>
     text
       .split("\n")
       .filter((line) => /^\s*(- )?uses: /.test(line))
-      .filter((line) => !/uses: [\w.-]+\/[\w.-]+(\/[\w.-]+)*@[0-9a-f]{40} # v\d+\.\d+\.\d+$/.test(line) && !ownActions.has(line.replace(/^\s*(- )?uses: /, "").trim()) && !ownWorkflows.has(line.replace(/^\s*(- )?uses: /, "").trim()))
+      .filter((line) => !/uses: [\w.-]+\/[\w.-]+(\/[\w.-]+)*@[0-9a-f]{40} # v\d+\.\d+\.\d+$/.test(line) && !ownActions.has(line.replace(/^\s*(- )?uses: /, "").trim()) && !ownWorkflows.has(line.replace(/^\s*(- )?uses: /, "").trim()) && line !== `    uses: ${shared}`)
       .map((line) => `${file}: ${line.trim()}`),
   );
   assert.deepEqual(unpinned, [], "Pin with owner/repo@<40-character SHA> # vX.Y.Z, or use one of .github/actions.");
