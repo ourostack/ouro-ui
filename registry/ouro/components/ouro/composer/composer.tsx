@@ -223,7 +223,7 @@ export interface ComposerOwnProps {
    * shows only while expanded; otherwise pass it only while it should show.
    */
   toolbar?: ReactNode;
-  /** A quiet line under the box, read as the text's description: what the marks mean, a character count. */
+  /** A quiet line under the box, read as the text's description: what the marks mean, a character count. In a composer that expands, leave out the send keys: the line already names them. */
   description?: ReactNode;
   /**
    * A quiet line inside the box, above the text and the `toolbar`: what to know before writing, such as the status
