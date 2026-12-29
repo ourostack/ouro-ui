@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { ColorSchemeToggle } from "@/registry/ouro/components/ouro/color-scheme-toggle/color-scheme-toggle";
+import { Menu } from "@/registry/ouro/components/ouro/menu/menu";
 import { PageHeader } from "@/registry/ouro/components/ouro/page-header/page-header";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
@@ -135,6 +136,48 @@ describe("PageHeader", () => {
     const line = firstLine(title);
     expect(title.getBoundingClientRect().height).toBeGreaterThan(line.height * 1.8);
     expect(Math.abs(middle(host.querySelector("button svg")!.getBoundingClientRect()) - middle(line))).toBeLessThanOrEqual(4);
+  });
+
+  it.each([
+    [390, "lg", 1],
+    [1440, "lg", 1],
+    [1440, "md", 2],
+  ] as const)("centres a single icon button on the title's first line at %ipx with size %s and level %i", async (width, size, level) => {
+    await page.viewport(width, 844);
+    const { host, part } = await render(<PageHeader title="Plan" size={size} level={level} actions={<ColorSchemeToggle />} />);
+    const icon = host.querySelector("button svg")!.getBoundingClientRect();
+    expect(Math.abs(middle(icon) - middle(firstLine(part("title")!)))).toBeLessThanOrEqual(4);
+  });
+
+  it("starts every line of plain icon buttons in line with the title", async () => {
+    await page.viewport(390, 844);
+    const { part } = await render(
+      <div style={{ width: 240, marginInline: 24 }}>
+        <PageHeader title="Settings" actions={["Undo", "Redo", "Pin", "Copy", "Move", "Share"].map(plainIcon)} />
+      </div>,
+    );
+    const icons = [...part("actions")!.querySelectorAll("svg")].map((icon) => icon.getBoundingClientRect());
+    const starts = icons.filter((icon, index) => index === 0 || icon.top > icons[index - 1]!.bottom);
+    expect(starts).toHaveLength(2);
+    for (const icon of starts) expect(Math.abs(icon.left - part("title")!.getBoundingClientRect().left)).toBeLessThanOrEqual(1);
+  });
+
+  it("keeps its actions where they are while a menu that leads them is open", async () => {
+    await page.viewport(390, 844);
+    const { part } = await render(
+      <div style={{ width: 300, marginInline: 24 }}>
+        <PageHeader
+          title="Settings"
+          description="Your profile and how we reach you."
+          actions={[<Menu key="more" trigger={plainIcon("More")} items={[{ label: "Archive" }]} />, ...["Undo", "Redo", "Pin", "Copy"].map(plainIcon)]}
+        />
+      </div>,
+    );
+    const lefts = () => [...part("actions")!.querySelectorAll("button")].map((button) => button.getBoundingClientRect().left);
+    const closed = lefts();
+    await page.getByRole("button", { name: "More" }).click();
+    await expect.element(page.getByRole("menuitem", { name: "Archive" })).toBeVisible();
+    expect(lefts()).toEqual(closed);
   });
 
   it.each([

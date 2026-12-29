@@ -58,11 +58,25 @@ export interface PageHeaderOwnProps {
 /** Props for {@link PageHeader}: its own props and the `<div>` attributes it passes through. */
 export type PageHeaderProps = Omit<HTMLAttributes<HTMLDivElement>, keyof PageHeaderOwnProps> & PageHeaderOwnProps;
 
-// A plain button has no edge of its own, so its icon or label, not its box, starts in line with the text above.
+// A plain button has no edge of its own, so its icon or label, not its box, starts in line with the text above. The plain
+// buttons that lead the actions each pull back by their own inset and give it back after, so whichever one starts a line
+// is in step and the spaces between them stay. A menu's focus guards come and go beside its trigger, so they don't count.
 const plainStartClass =
-  "[&>[data-ouro=button][data-variant=plain]:first-child]:-ms-(--ouro-button-px) " +
-  "[&>[data-ouro=button][data-variant=plain]:is([aria-label],[aria-labelledby]):first-child:has(>[data-ouro-label]>svg:only-child)]:ms-[calc((1.25em-var(--ouro-button-h))/2)] " +
-  "[&>[data-ouro=color-scheme-toggle]:first-child>[data-variant=plain]]:ms-[calc((1.25em-var(--ouro-size-11))/2)]";
+  "[&>[data-ouro=button][data-variant=plain]]:[--ouro-lead:var(--ouro-button-px)] " +
+  "[&>[data-ouro=button][data-variant=plain]:is([aria-label],[aria-labelledby]):has(>[data-ouro-label]>svg:only-child)]:[--ouro-lead:calc((var(--ouro-button-h)-1.25em)/2)] " +
+  "[&>[data-ouro=color-scheme-toggle]:has(>[data-variant=plain])]:[--ouro-lead:calc((var(--ouro-size-11)-var(--ouro-size-5))/2)] " +
+  "[&>:is([data-ouro=button][data-variant=plain],[data-ouro=color-scheme-toggle]:has(>[data-variant=plain])):not(:not([data-ouro=button][data-variant=plain],[data-ouro=color-scheme-toggle]:has(>[data-variant=plain]),[data-base-ui-focus-guard])~*)]:-ms-(--ouro-lead) " +
+  "[&>:is([data-ouro=button][data-variant=plain],[data-ouro=color-scheme-toggle]:has(>[data-variant=plain])):not(:not([data-ouro=button][data-variant=plain],[data-ouro=color-scheme-toggle]:has(>[data-variant=plain]),[data-base-ui-focus-guard])~*):has(~:not([data-base-ui-focus-guard]))]:me-(--ouro-lead)";
+
+// An invisible letter in the title's type, taking no width: the actions centre on it and its baseline meets the title's,
+// so they are level with the title's first line at every size.
+const titleLineClass =
+  "before:invisible before:-me-2 before:w-0 before:font-[family-name:var(--font-heading,inherit)] before:font-semibold before:content-['i']";
+const titleLineSizes = {
+  xl: "before:text-2xl",
+  "2xl": "before:text-3xl",
+  display: "before:text-[2.5rem] before:leading-[1.35] sm:before:text-6xl",
+};
 
 /**
  * The top of a page: its title with an optional line above it (`eyebrow`), a description
@@ -108,6 +122,7 @@ export function PageHeader(props: PageHeaderProps): JSX.Element {
   } = props;
   const level = levelProp === 2 ? 2 : 1;
   const size = sizeProp === "lg" ? "lg" : "md";
+  const titleSize = size === "lg" ? "display" : level === 1 ? "2xl" : "xl";
   useAppearanceClassNameCheck(
     "PageHeader",
     className,
@@ -147,7 +162,7 @@ export function PageHeader(props: PageHeaderProps): JSX.Element {
           {media}
         </div>
       ) : null}
-      <div className="grid min-w-0 gap-2">
+      <div data-slot="page-header-content" className="grid min-w-0 gap-2">
         {eyebrow != null ? (
           <p data-slot="page-header-eyebrow" className={"m-0 text-sm leading-5 font-medium text-muted-foreground"}>
             {eyebrow}
@@ -156,7 +171,7 @@ export function PageHeader(props: PageHeaderProps): JSX.Element {
         <div data-slot="page-header-row" className="flex min-w-0 flex-wrap items-baseline gap-4">
           {/* The actions wrap when they would split the heading's longest word or leave it a sliver; a word wider than the pane still breaks. */}
           <div data-slot="page-header-heading" className="flex min-w-[min(50%,11rem)] flex-[1_1_min-content] flex-col gap-2">
-            <Heading data-slot="page-header-title" level={level} size={size === "lg" ? "display" : level === 1 ? "2xl" : "xl"} className="min-w-0 break-words">
+            <Heading data-slot="page-header-title" level={level} size={titleSize} className="min-w-0 break-words">
               {title}
             </Heading>
             {description != null ? (
@@ -167,7 +182,7 @@ export function PageHeader(props: PageHeaderProps): JSX.Element {
             {children != null ? <div data-slot="page-header-extra" className="min-w-0 pt-1">{children}</div> : null}
           </div>
           {actions != null ? (
-            <div data-slot="page-header-actions" className={`flex max-w-full flex-none flex-wrap items-center gap-2 ${plainStartClass}`}>
+            <div data-slot="page-header-actions" className={`flex max-w-full flex-none flex-wrap items-center gap-2 ${titleLineClass} ${titleLineSizes[titleSize]} ${plainStartClass}`}>
               {actions}
             </div>
           ) : null}
