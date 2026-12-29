@@ -439,6 +439,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/electron/electron/blob/9ce6af67ef5e8dccf6a8584a48618c9b5ad2b117/DEPS#L4-L5": {
+    "status": 200,
+    "checked": "2026-12-29"
+  },
   "https://github.com/ourostack/ouro-ui-android/blob/1b0f4b31a141d6a8ea52c146cc8295cd1c9ad382/core-provenance.json": {
     "status": 200,
     "checked": "2026-12-28"
@@ -454,6 +458,10 @@
   "https://github.com/ourostack/ouro-ui-apple/blob/700c973facc51ab0c00354bffb940c6cbae0340f/docs/ouro-reins/README.md#L122-L126": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/electron/electron/blob/d08824bbf911dfe2cb78fde33935b3a2e01ba8a8/DEPS#L4-L5": {
+    "status": 200,
+    "checked": "2026-12-29"
   },
   "https://github.com/ourostack/ouro-ui-apple/blob/8a01ed114ffbd85ff8ae37e8d8c0dc8a717d5e86/.github/workflows/ci.yml": {
     "status": 200,
@@ -766,6 +774,10 @@
   "https://github.com/ourostack/ouro-ui-core/issues/91": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/electron/electron/blob/829b69e8cb3579771a0412e5ba35f46aabc55de8/DEPS#L4-L5": {
+    "status": 200,
+    "checked": "2026-12-29"
   },
   "https://github.com/ourostack/ouro-ui-core/releases/tag/v0.18.0": {
     "status": 200,
@@ -1081,7 +1093,7 @@
   },
   "https://github.com/ourostack/ouro-ui/pull/3494": {
     "status": 200,
-    "checked": "2026-12-14"
+    "checked": "2026-12-29"
   },
   "https://github.com/ourostack/ouro-ui/pull/354": {
     "status": 200,
