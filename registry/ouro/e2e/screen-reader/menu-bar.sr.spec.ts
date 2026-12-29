@@ -58,9 +58,11 @@ test("VoiceOver's cursor stays in the page when Escape closes a MenuBar menu", a
   await sr.next({ capture: true });
   await expect(menu.getByRole("menuitem", { name: /^Save/ })).toBeFocused();
   await expect.poll(() => sr.itemText(), { message: "the cursor reaches Save before Escape" }).toMatch(/\bSave\b/);
-  await said(sr, () => page.keyboard.press("Escape"), "as Escape closes File");
-  await expect(menu).toBeHidden();
-  await expect(file).toBeFocused();
+  await said(sr, async () => {
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await expect(file).toBeFocused();
+  }, "after Escape closes File and the popup leaves the page");
   // Speech about File alone is not evidence of where the cursor rests (#7623).
   const cursor = await sr.itemText();
   console.log(`[sr] cursor after Escape: "${cursor}"`);

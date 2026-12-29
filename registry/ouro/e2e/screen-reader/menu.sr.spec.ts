@@ -111,9 +111,11 @@ test.describe("VoiceOver's cursor in an open menu", () => {
     await move(sr, "next", "as the cursor moves on to Duplicate");
     await expect(menu.getByRole("menuitem", { name: /^Duplicate/ })).toBeFocused();
     await expect.poll(() => sr.itemText(), { message: "the cursor reaches Duplicate before Escape" }).toMatch(/\bDuplicate\b/);
-    await said(sr, () => page.keyboard.press("Escape"), "as Escape closes Actions");
-    await expect(menu).toBeHidden();
-    await expect(trigger).toBeFocused();
+    await said(sr, async () => {
+      await page.keyboard.press("Escape");
+      await expect(menu).toHaveCount(0);
+      await expect(trigger).toBeFocused();
+    }, "after Escape closes Actions and the popup leaves the page");
     await expect.poll(() => sr.itemText(), { message: "the cursor returns to Actions, not the scroll area" }).toMatch(/\bActions\b/);
   });
 
