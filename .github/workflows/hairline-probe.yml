@@ -6,38 +6,6 @@ permissions:
   contents: read
   packages: read
 jobs:
-  probe:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    continue-on-error: true
-    strategy:
-      fail-fast: false
-      matrix:
-        browser: [chromium, webkit]
-    container:
-      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ github.token }}
-      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
-      env:
-        OURO_SYSTEM_PACKAGES: image
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: ""
-      - run: pnpm i --frozen-lockfile
-      - env:
-          BROWSER: ${{ matrix.browser }}
-        run: |
-          node --test --test-name-pattern "squircle" scripts/squircle-corners.test.mjs 2>&1 | grep -E "^(not )?ok|expected|actual|error:" || true
-          pnpm exec vitest run test/squircle-notch.test.tsx --project "ouro-$BROWSER" --silent=false || echo "::warning::notch failed"
-          OURO_STORIES=avatar,combobox pnpm test:paint --project "paint-$BROWSER" --silent=false || echo "::warning::paint failed"
   firefox:
     runs-on: ubuntu-24.04
     timeout-minutes: 20

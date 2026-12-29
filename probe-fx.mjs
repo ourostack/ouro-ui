@@ -1,26 +1,18 @@
 import { readFileSync, writeFileSync, rmSync } from "node:fs";
 import postcss from "postcss";
 import * as pw from "playwright";
-import { squircleCorners as outline } from "./registry/ouro/lib/ouro/squircle-corners.ts";
+import { squircleCorners as main } from "./registry/ouro/lib/ouro/squircle-corners-main.ts";
 import { squircleCorners as strip } from "./registry/ouro/lib/ouro/squircle-corners-strip.ts";
-const LIB = "registry/ouro/lib/ouro/squircle-corners";
-const ats = [0.26, 0.28, 0.29, 0.3, 0.31, 0.32, 0.33, 0.34, 0.35, 0.4], cuts = {};
-for (const at of ats) {
-  const code = readFileSync(`${LIB}.ts`, "utf8");
-  if (code.split("* 0.35").length !== 3) throw new Error("the split moved");
-  writeFileSync(`${LIB}-at.ts`, code.replaceAll("* 0.35", `* ${at}`));
-  cuts[`at${at}`] = (await import(`./${LIB}-at.ts?${at}`)).squircleCorners;
-  rmSync(`${LIB}-at.ts`);
-}
 const base = readFileSync("registry/ouro/theme/ouro-base.css", "utf8");
 const from = base.indexOf("/* An avatar's presence notch");
 const notch = base.slice(from, base.indexOf("/*\n * Press feedback", from));
 const input = `${notch}\n@layer utilities{.av{border-radius:44%;background:#000;position:absolute;left:20px;top:20px}}`;
 const make = async (plugin, native) => { const css = (await postcss([plugin()]).process(input, { from: undefined })).css; return native ? `${css}\n.av{corner-shape:squircle}` : css.replaceAll("(corner-shape: squircle)", "(ouro-native: squircle)"); };
-const sheets = { native: await make(outline, true), strip: await make(strip, false), outline: await make(outline, false) };
-for (const k in cuts) sheets[k] = await make(cuts[k], false);
-const tried = ["strip", ...Object.keys(cuts)];
-const variants = [["native", "native", true], ["nativeWhole", "native", false], ["whole", "outline", false], ...tried.map((k) => [k, k, true])];
+const sheets = { native: await make(main, true), main: await make(main, false), strip: await make(strip, false) };
+for (const at of [0.62, 0.64, 0.66, 0.68, 0.7, 0.72, 0.75]) sheets[`r${at}`] = `${sheets.main}
+.av[data-ouro-bite]{border-end-end-radius:calc(${at} * 44%) !important}`;
+const tried = Object.keys(sheets).filter((k) => k !== "native");
+const variants = [["native", "native", true], ["nativeWhole", "native", false], ["whole", "main", false], ...tried.map((k) => [k, k, true])];
 const src = readFileSync("registry/ouro/components/ouro/avatar/avatar.tsx", "utf8");
 const table = src.slice(src.indexOf("biteSizes"), src.indexOf("biteSizes") + 900);
 const boxes = { xs: 24, sm: 32, md: 40, lg: 48, xl: 64, "2xl": 72, "3xl": 112 };
