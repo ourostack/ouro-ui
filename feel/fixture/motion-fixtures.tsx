@@ -2843,7 +2843,7 @@ function GlimpsedPopup() {
 }
 
 /** A popup opened again during its exit, held at the frame where it says it is open and still has its exit's mark. */
-function ReopenedPopup() {
+function ReopenedAtExit() {
   return (
     <div style={{ padding: 16 }}>
       <button type="button">Beside</button>
@@ -3053,7 +3053,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ScrolledOutWhileSettling": ScrolledOutWhileSettling,
   "feel-reach-fixture/YankedClippedRow": YankedClippedRow,
   "feel-reach-fixture/GlimpsedPopup": GlimpsedPopup,
-  "feel-reach-fixture/ReopenedPopup": ReopenedPopup,
+  "feel-reach-fixture/ReopenedAtExit": ReopenedAtExit,
   "feel-reach-fixture/OnlyClosingPopup": OnlyClosingPopup,
   "feel-reach-fixture/OpenedCombobox": () => <div style={{ padding: 16, width: 320 }}><Combobox label="Tags" multiple items={["Vegan", "Quick lunch"]} defaultValue={["Vegan"]} /></div>,
 };

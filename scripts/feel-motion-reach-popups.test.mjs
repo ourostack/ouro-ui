@@ -187,7 +187,7 @@ test("the motion sweep opens and closes again only what opens a menu, and only h
 });
 
 test("the motion sweep takes the Dismiss button beside a popup for a control only while the popup is open", { timeout: 300_000 }, async () => {
-  const { run, attempt } = await sweep(["GlimpsedPopup", "OpenedCombobox", "ReopenedPopup", "OnlyClosingPopup"]);
+  const { run, attempt } = await sweep(["GlimpsedPopup", "OpenedCombobox", "ReopenedAtExit", "OnlyClosingPopup"]);
   for (const motion of ["normal", "reduced"]) {
     // First seen as its popup leaves, it is no control, and nor is what the popup holds; the Undo beside them, which works, is pressed.
     const glimpsed = attempt("GlimpsedPopup", "exercise", motion);
@@ -201,7 +201,7 @@ test("the motion sweep takes the Dismiss button beside a popup for a control onl
     assert.deepEqual(opened.incomplete, [], run.output);
     assert.ok(opened.skipped.some((entry) => entry.includes("[combobox:input]⇢") && entry.includes("[combobox:popup-dismiss]: visually hidden")), JSON.stringify(opened.skipped));
     // Opened again during its exit, a popup keeps the exit's mark for a frame, and its Dismiss button is found then too.
-    const reopened = attempt("ReopenedPopup", "exercise", motion);
+    const reopened = attempt("ReopenedAtExit", "exercise", motion);
     assert.equal(reopened.error, undefined, run.output);
     assert.deepEqual(reopened.incomplete, [], run.output);
     assert.ok(reopened.skipped.some((entry) => entry.includes("[feel:popup-dismiss]: visually hidden")), JSON.stringify(reopened.skipped));
