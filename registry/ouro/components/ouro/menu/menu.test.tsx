@@ -1011,6 +1011,10 @@ describe("Menu items", () => {
       await expect.poll(() => menus().length).toBe(1);
       await expect.poll(() => guardsIn(bar).length).toBe(2);
       expect(bar.querySelectorAll("[aria-owns], [role=group]")).toHaveLength(0);
+      // Base UI gives the group its owner again when the popup's id changes, which adds no element.
+      const group = guardsIn(bar)[0]!.nextElementSibling!;
+      group.setAttribute("aria-owns", menus()[0]!.id);
+      await expect.poll(() => group.hasAttribute("aria-owns")).toBe(false);
       if (opening === 0) {
         await userEvent.keyboard("{Escape}");
         await expect.poll(() => menus().length).toBe(0);

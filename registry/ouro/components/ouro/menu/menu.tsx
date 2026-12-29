@@ -555,11 +555,11 @@ function MenuSurface({
   // the bar, a submenu in its menu. In WebKit on Apple platforms they are role="button", so that VoiceOver's cursor
   // lands on them and is sent into the popup (Base UI utils/FocusGuard), and a menubar or a menu may hold no buttons
   // (aria-required-children, issue #663). There they are hidden, as they are on every other platform; Tab still stops on
-  // them. The group Base UI puts between them owns the popup (aria-owns), so the popup is read right after its trigger.
-  // A bar's menu has that group emptied: it moved the popup into the bar as VoiceOver was arriving on its first item, and
-  // VoiceOver's cursor was left outside the page, unable to reach the items (issue #666).
+  // them. The group Base UI puts between them owns the popup (aria-owns), so a submenu is read right after its trigger.
+  // A bar's menu has that group emptied: while the bar owned the popup, VoiceOver's cursor was left outside the page and
+  // could not reach the items (issue #666).
   // The guards inside a dropdown's or a bar menu's popup are left as buttons, so VoiceOver's cursor still moves focus into
-  // and out of it: they sit in the owned popup, beside the menu, not among the bar's own children. A dropdown's guards
+  // and out of it: they sit in the popup, beside the menu, not among the bar's own children. A dropdown's guards
   // beside its trigger are left alone too, as its trigger sits in no container that limits its children. A submenu's own
   // are hidden: past its last item the cursor met one, said only "button", and was sent on through every guard to the
   // page, which closed the parent menu too (issue #666). Without them it stays among the menus' items.
@@ -569,9 +569,12 @@ function MenuSurface({
   const guards = useRef<HTMLSpanElement | null>(null);
   useLayoutEffect(() => {
     // `inside` comes from context fixed by where the surface is rendered, so the holder never comes or goes.
-    if (guards.current === null) return;
-    const stops = [hideGuards(guards.current), ...(inMenu ? [] : [disownPopup(guards.current)])];
-    return () => stops.forEach((stop) => stop());
+    return guards.current === null ? undefined : hideGuards(guards.current);
+  },
+  // Stryker disable next-line ArrayDeclaration: the effect reads only the holder, the same element for the surface's life, so it runs once whatever it lists.
+  []);
+  useLayoutEffect(() => {
+    return guards.current === null || inMenu ? undefined : disownPopup(guards.current);
   },
   // Stryker disable next-line ArrayDeclaration: the effect reads only the holder and where the surface sits, the same for the surface's life, so it runs once whatever it lists.
   [inMenu]);
