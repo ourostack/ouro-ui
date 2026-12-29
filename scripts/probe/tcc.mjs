@@ -23,14 +23,12 @@ const now = () => sh("date '+%Y-%m-%d %H:%M:%S'");
 const { closePermissionPrompts } = await import(new URL("../sr-permission-prompts.mjs", import.meta.url));
 const drop = () => sql(`delete from access where ${ae}`);
 const spawnAsk = async () => { spawn("/usr/bin/osascript", ["-e", script], { stdio: "ignore" }); await sleep(6000); };
-const states = {
-  pending: async () => { drop(); await sleep(1000); await spawnAsk(); },
-  wedged: async () => { drop(); await sleep(1000); await spawnAsk(); await updateTccDb(user); run("sudo", ["-n", "killall", "UserNotificationCenter"]); await sleep(3000); },
-  timedout: async () => { drop(); await sleep(1000); await spawnAsk(); await updateTccDb(user); await sleep(125_000); },
-};
+// Each ask that is killed leaves its prompt waiting behind the one on screen, as Guidepup's own timeouts do.
+const piled = async (count) => { drop(); await sleep(1000); for (let i = 0; i < count; i += 1) { await spawnAsk(); run("sudo", ["-n", "killall", "osascript"]); await sleep(1000); } };
+const states = { pending: () => piled(1), piled3: () => piled(3), piled6: () => piled(6) };
 log("start", ask().text);
 for (const [name, make] of Object.entries(states)) {
-  for (const way of (mode.startsWith("control") ? ["plain retry"] : ["recovery", "recovery"])) {
+  for (const way of (mode.startsWith("control") ? ["plain retry", "plain retry"] : ["recovery", "recovery"])) {
     await make();
     log(`${name}: first setup`, setup());
     if (way === "recovery") log(`${name}: recovery`, await closePermissionPrompts());
