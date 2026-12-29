@@ -184,8 +184,9 @@ export function FamilyBar(props: FamilyBarProps): JSX.Element {
               {link.id === current && (
                 // Where the row starts with no script: the browser scrolls a scroll-initial-target to the row's start,
                 // so this mark sits a row's width less twice the scroll padding before the link's end. The row starts
-                // scrolled just far enough to bring the link clear of the edge, and not at all when it already is.
-                <span data-slot="family-bar-start" aria-hidden="true" data-ouro-family-start="" className="pointer-events-none absolute top-0 end-[calc(100cqw-6rem)] size-px [scroll-initial-target:nearest]" />
+                // scrolled just far enough to bring the link clear of the edge, and not at all when it already is. A row
+                // that snaps (a phone's) rests there too, rather than going back to its heading and cutting the link off.
+                <span data-slot="family-bar-start" aria-hidden="true" data-ouro-family-start="" className="pointer-events-none absolute top-0 end-[calc(100cqw-6rem)] size-px snap-start [scroll-initial-target:nearest]" />
               )}
             </li>
           ))}
