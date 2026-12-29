@@ -2750,6 +2750,18 @@ function InPlaceHandover({ field = false }: { field?: boolean }) {
   );
 }
 
+/** A line without words, caught partway through drawing itself in, at another length on each page. Its press takes it away. */
+function InPlaceDrawnIn() {
+  const [length] = useState(() => performance.timeOrigin + performance.now());
+  const [gone, setGone] = useState(false);
+  if (gone) return <p>Gone</p>;
+  return (
+    <button type="button" {...inPlacePart("extra")} style={{ width: 120, height: 40 }} onClick={() => setGone(true)}>
+      <svg width="80" height="16" viewBox="0 0 80 16" fill="none" stroke="currentColor"><path d="M2 8h76" strokeDasharray={`${length}px 80px`} strokeDashoffset={length} /></svg>
+    </button>
+  );
+}
+
 let onceUsed = false;
 /** Reveal works once in the page's life, so a fresh render cannot show Pin again. Pin's press changes its words as the popup fades out. */
 function InPlaceOnce() {
@@ -3313,6 +3325,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/InPlaceSibling": InPlaceSibling,
   "feel-reach-fixture/InPlaceLate": InPlaceLate,
   "feel-reach-fixture/InPlaceOnce": InPlaceOnce,
+  "feel-reach-fixture/InPlaceDrawnIn": InPlaceDrawnIn,
   "feel-reach-fixture/UntilFound": UntilFound,
   "feel-reach-fixture/UntilFoundPress": UntilFoundPress,
   "feel-reach-fixture/CoveredOnHover": CoveredOnHover,

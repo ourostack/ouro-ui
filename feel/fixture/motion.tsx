@@ -1032,9 +1032,11 @@ function hashOf(text: string): string {
   for (const char of text) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
   return (hash >>> 0).toString(36);
 }
-/** What an icon is drawn with: its shapes and pictures and their attributes, without inline styles, which motion writes. */
+/** The attributes motion writes while it draws: inline styles, and the dashes a line is drawn in with (a chart's). */
+const drawnInWith = new Set(["style", "stroke-dasharray", "stroke-dashoffset"]);
+/** What an icon is drawn with: its shapes and pictures and their attributes, but for those that motion writes. */
 const drawing = (element: Element) => [...element.querySelectorAll("svg, svg *, img")]
-  .map((shape) => `${shape.localName} ${[...shape.attributes].filter(({ name }) => name !== "style").map(({ name, value }) => `${name}=${value}`).join(" ")}`).join(";");
+  .map((shape) => `${shape.localName} ${[...shape.attributes].filter(({ name }) => !drawnInWith.has(name)).map(({ name, value }) => `${name}=${value}`).join(" ")}`).join(";");
 /** What holds words of its own. */
 const wordedControl = `button, a, input, select, textarea, summary, ${["button", "link", "option", "menuitem", "menuitemcheckbox", "menuitemradio", "tab", "checkbox", "radio", "switch", "slider", "spinbutton", "gridcell", "treeitem", "combobox"].map((role) => `[role=${role}]`).join(", ")}`;
 /** What holds rows, and is known by its label even while it holds none. */
