@@ -81,12 +81,4 @@ export const knownFindings: KnownFinding[] = [
       "The discard prompt's focused control draws its focus ring after script moved focus, with no key pressed; it stays until the ring draws only for keyboard focus.",
     sometimes: true,
   },
-  {
-    story: "ThemePicker/InPopover",
-    rule: "corners-nest",
-    issue: 4077,
-    theme: "nova",
-    reason:
-      "At 2560px the trigger's wordmark tile touches the button's top and bottom edges, so it takes a horizontal inset but no vertical one; a circular radius cannot match the button's corner on both axes. It stays until the tile's height is set from the button's.",
-  },
 ];
