@@ -2458,6 +2458,95 @@ function InPlacePassing() {
   );
 }
 
+/** The same, but the day says Pin or Unpin, and its own press turns one into the other as the popup closes; Enter only closes. */
+function InPlaceTurning() {
+  const [open, setOpen] = useState(false);
+  const [turns, setTurns] = useState(0);
+  const [presses, setPresses] = useState(0);
+  return (
+    <InPlacePanel label="Turning" open={open} onOpen={() => setOpen(true)}>
+      <button type="button" {...inPlacePart("next")} style={{ height: 40 }} onClick={() => setTurns((value) => value + 1)}>Next</button>
+      {turns > 0 && turns % 2 === 0 && <button key={turns} type="button" {...inPlacePart("extra")} style={{ height: 40 }} onClick={() => { setPresses((value) => value + 1); setOpen(false); }}
+        onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); setOpen(false); } }}>{(turns / 2 + presses) % 2 ? "Pin" : "Unpin"}</button>}
+    </InPlacePanel>
+  );
+}
+
+const inPlacePart = (name: string) => ({ "data-ouro-control": "fixture-in-place", "data-ouro-part": name });
+/** A trigger and what it opens: a popup, or with `inline` a plain block beside it that nothing marks as a popup. */
+function InPlacePanel({ label, open, onOpen, inline = false, closing = false, children }: { label: string; open: boolean; onOpen: () => void; inline?: boolean; closing?: boolean; children: ReactNode }) {
+  const layout = { width: 200, display: "grid", gap: 8, padding: 8 } as const;
+  return (
+    <div style={{ position: "fixed", left: 48, top: 48, width: 200 }}>
+      <button type="button" {...inPlacePart("trigger")} {...(inline ? {} : { "aria-haspopup": "dialog" as const, "aria-expanded": open, "aria-controls": "in-place-panel" })} style={{ height: 40 }} onClick={onOpen}>{label}</button>
+      {open && (inline ? <div style={layout}>{children}</div> : createPortal(
+        <div id="in-place-panel" role="dialog" aria-label={label} {...(closing ? { "data-ending-style": "" } : {})} style={{ position: "fixed", left: 48, top: 120, ...layout, opacity: closing ? 0 : 1, transition: "opacity 200ms ease-out" }}>{children}</div>,
+        document.body,
+      ))}
+    </div>
+  );
+}
+
+/** A button its own press shrinks, as a chosen row does, so a key that reaches it shows as movement. */
+function InPlacePlain({ children }: { children: ReactNode }) {
+  const [current, setCurrent] = useState(false);
+  return <button type="button" {...inPlacePart("extra")} aria-current={current} style={{ height: 40, transform: current ? "scale(0.9)" : "none", transition: "transform 200ms ease-out" }} onClick={() => setCurrent((value) => !value)}>{children}</button>;
+}
+
+/**
+ * One press opens Restore and Plain. Restore puts Extra in Plain's place, and Extra's press closes the popup, which opens
+ * again with Plain there. `icons` draws both as icons without a label, and `inline` opens them in a block that is no popup.
+ */
+function InPlaceOneStep({ icons = false, inline = false }: { icons?: boolean; inline?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [restored, setRestored] = useState(false);
+  const icon = (path: string) => <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d={path} /></svg>;
+  const close = () => { setOpen(false); setRestored(false); };
+  return (
+    <InPlacePanel label="Options" open={open} onOpen={() => setOpen(true)} inline={inline}>
+      <button type="button" {...inPlacePart("restore")} style={{ height: 40 }} onClick={() => setRestored(true)}>Restore</button>
+      {restored
+        ? <button key="extra" type="button" {...inPlacePart("extra")} style={{ height: 40 }} onClick={close}>{icons ? icon("M2 8h12") : "Extra"}</button>
+        : <InPlacePlain key="plain">{icons ? icon("M8 2v12") : "Plain"}</InPlacePlain>}
+    </InPlacePanel>
+  );
+}
+
+/** Next shows the next choice. An odd one closes the popup, which opens again with no choice shown, so Next then shows an even one, which moves. */
+function InPlaceLate() {
+  const [open, setOpen] = useState(false);
+  const [turns, setTurns] = useState(0);
+  const [shown, setShown] = useState(false);
+  return (
+    <InPlacePanel label="Choices" open={open} onOpen={() => setOpen(true)}>
+      <button type="button" {...inPlacePart("next")} style={{ height: 40 }} onClick={() => { setTurns((value) => value + 1); setShown(true); }}>Next</button>
+      {shown && (turns % 2 === 1
+        ? <button key={turns} type="button" {...inPlacePart("extra")} style={{ height: 40 }} onClick={() => { setOpen(false); setShown(false); }}>Choice {turns}</button>
+        : <InPlacePlain key={turns}>Choice {turns}</InPlacePlain>)}
+    </InPlacePanel>
+  );
+}
+
+let onceUsed = false;
+/** Reveal works once in the page's life, so a fresh render cannot show Pin again. Pin's press changes its words as the popup fades out. */
+function InPlaceOnce() {
+  const [open, setOpen] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const [shown, setShown] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const press = () => {
+    setPinned((value) => !value);
+    setClosing(true);
+    setTimeout(() => { setOpen(false); setClosing(false); }, 200);
+  };
+  return (
+    <InPlacePanel label="Once" open={open} closing={closing} onOpen={() => setOpen(true)}>
+      <button type="button" {...inPlacePart("reveal")} style={{ height: 40 }} onClick={() => { if (!onceUsed) setShown(true); onceUsed = true; }}>Reveal</button>
+      {shown && <button type="button" {...inPlacePart("extra")} style={{ height: 40 }} onClick={press}>{pinned ? "Unpin" : "Pin"}</button>}
+    </InPlacePanel>
+  );
+}
+
 function InPlaceToggle({ pressed, press, close }: { pressed: boolean; press: () => void; close: () => void }) {
   return <button type="button" data-ouro-control="fixture-in-place" data-ouro-part="extra" aria-pressed={pressed} style={{ height: 40 }} onClick={press} onKeyDown={(event) => { if (event.key === "Enter") close(); }}>{pressed ? "Unpin" : "Pin"}</button>;
 }
@@ -2969,6 +3058,12 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/InPlaceSwap": () => <InPlace swap />,
   "feel-reach-fixture/InPlaceSteady": () => <InPlace steady />,
   "feel-reach-fixture/InPlacePassing": InPlacePassing,
+  "feel-reach-fixture/InPlaceTurning": InPlaceTurning,
+  "feel-reach-fixture/InPlaceOneStep": () => <InPlaceOneStep />,
+  "feel-reach-fixture/InPlaceIcons": () => <InPlaceOneStep icons />,
+  "feel-reach-fixture/InPlaceInline": () => <InPlaceOneStep inline />,
+  "feel-reach-fixture/InPlaceLate": InPlaceLate,
+  "feel-reach-fixture/InPlaceOnce": InPlaceOnce,
   "feel-reach-fixture/UntilFound": UntilFound,
   "feel-reach-fixture/UntilFoundPress": UntilFoundPress,
   "feel-reach-fixture/CoveredOnHover": CoveredOnHover,

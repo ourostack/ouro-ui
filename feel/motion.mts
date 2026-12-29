@@ -263,6 +263,16 @@ function report() {
     ? `Only findings for ${gate.join(", ")}, or an attempt that could not measure one, fail this run; its other findings are in the JSON report.`
     : "See the failures below. The JSON report includes the results the sweep collected.";
   const prefixOf = (a: Attempt) => `${a.engine} ${a.story} ${a.motion} ${a.interaction}${a.target ? ` on \`${a.target}\`` : ""}`;
+  // The controls an exercise listed but could not try, or not with every action, each once with every reason it gave.
+  const untried = attempts.filter((a) => a.interaction === "exercise").flatMap((a) => {
+    const reasons = new Map<string, string[]>();
+    for (const entry of a.incomplete) {
+      const split = entry.indexOf(": ");
+      const name = split < 0 ? "" : entry.slice(0, split);
+      reasons.set(name, [...(reasons.get(name) ?? []), split < 0 ? entry : entry.slice(split + 2)]);
+    }
+    return [...reasons].map(([name, why]) => `- ${prefixOf(a)}: ${name ? `\`${name}\`: ` : ""}${why.join("; ")}`);
+  });
   const gateMd = [
     `## Ouro Feel motion gate (${gate.join(", ")}): ${gatePass ? "pass" : "fail"}`, "",
     `${versions.join(", ")}: ${selected.length} engine/story pairs selected, ${attempts.length} attempts, ${gated.length} with gated findings, ${blind.length} that could not measure a gated measure, ${errored.length} errored. ${explanation}`,
@@ -284,6 +294,7 @@ function report() {
     ...unproven.flatMap((entry) => entry.partial.map(({ story, missing }) => `- ${entry.engine} ${story}: not proven with ${missing.join(" or ")} motion, its pass there unmeasured.`)),
     ...errored.map((a) => `- ${prefixOf(a)}: not proven, the attempt errored: ${a.error}`),
     ...(unproven.length > 0 ? ["", "| Engine | Component | Stories | Not proven |", "| --- | --- | ---: | ---: |", ...unproven.map((entry) => `| ${entry.engine} | ${entry.component} | ${entry.stories} | ${entry.unproven} |`)] : []),
+    ...(untried.length > 0 ? ["", "### Controls the sweep listed but could not fully try", "", ...untried] : []),
   ].join("\n");
   const rows = measures.map((m) => `| ${m} | ${totals[m].observed} | ${totals[m].clean} | ${totals[m].failed} | ${totals[m].findings} | ${totals[m].unmeasured} | ${totals[m].notApplicable} | ${unmeasuredStories[m]} |`);
   const details = attempts.flatMap((a) => {
@@ -585,8 +596,11 @@ for (const engine of engines) {
           // exists on the fresh render and `place()` shortens its path with `…`.
           const catalogues = new Map<string, string>();
           const kinds = new Map<string, string>();
-          // What each visited control said when it was found, then what it said when its visit located it to hover and press.
+          // What each visited control said when it was found, so its first visit can tell it from another.
           const looks = new Map<string, string>();
+          // The controls behind another that the pointer has located to hover and press: from then on, the page takes only
+          // the same one under that name (`claim`).
+          const claimed = new Set<string>();
           // The controls a resting pointer showed (a tooltip), each with the control the pointer rested on.
           const restedOn = new Map<string, string>();
           // The controls a hover showed (a message's action bar), each with the control the pointer was on.
@@ -679,6 +693,9 @@ for (const engine of engines) {
               const way = await call<Located | undefined>(service, "locate", shower, false, false);
               return way?.reachable ? { x: way.x, y: way.y } : undefined;
             }
+            /** Looks for a control under its name, and for the same one once the sweep has acted on it. */
+            const locateOwn = (target: string, focus: boolean, rest: boolean, opened = false, look: string | null = null) =>
+              call<Located | undefined>(service, "locate", target, focus, rest, opened, look, claimed.has(target));
             /**
              * Finds a control and opens the way to it. With `rest`, a control the pointer will hover and press waits until
              * it has come to rest (the fixture's `rests`); a catalogue's control, pressed once at once, does not.
@@ -695,7 +712,7 @@ for (const engine of engines) {
                 // Taken only while it is still its trigger's once located, after the waits locating it takes.
                 const still = async () => await call<boolean>(service, "tipStill", focused.trigger, focused.look, target);
                 const taken = async (): Promise<Located | undefined> => {
-                  const located = await call<Located | undefined>(service, "locate", target, focus, rest);
+                  const located = await locateOwn(target, focus, rest);
                   return await still() ? located : undefined;
                 };
                 if (await still()) {
@@ -730,7 +747,7 @@ for (const engine of engines) {
                 // already in `incomplete`.
                 return undefined;
               }
-              let found = await call<Located | undefined>(service, "locate", target, focus, rest);
+              let found = await locateOwn(target, focus, rest);
               let stuck = false;
               // A control the pointer reaches that takes no focus, or one only the keyboard reaches, is where it should be.
               if (reached(found) || found?.concealed || (focus && found?.reachable)) return found;
@@ -740,7 +757,7 @@ for (const engine of engines) {
                 await page.keyboard.press("Escape");
                 await paint(page);
                 if (await call<boolean>(service, "unhidden", target)) {
-                  found = await call<Located | undefined>(service, "locate", target, focus, rest);
+                  found = await locateOwn(target, focus, rest);
                   if (reached(found)) return found;
                 } else {
                   stuck = true;
@@ -757,7 +774,7 @@ for (const engine of engines) {
               if (trigger !== undefined && trigger !== target) {
                 const at = ancestors.findLastIndex((step) => step.target === trigger);
                 const way = await locate(trigger, at >= 0 ? ancestors.slice(0, at) : ancestors.slice(0, -1), false);
-                if (way?.reachable && await restOn(trigger)) found = await call<Located | undefined>(service, "locate", target, focus, rest);
+                if (way?.reachable && await restOn(trigger)) found = await locateOwn(target, focus, rest);
                 return settled(found);
               }
               // One a hover showed (a message's action bar, which follows the pointer to another message) is shown again
@@ -770,7 +787,7 @@ for (const engine of engines) {
                 if (way) {
                   await page.mouse.move(way.x, way.y);
                   await call(service, "appears", target);
-                  found = await call<Located | undefined>(service, "locate", target, focus, rest);
+                  found = await locateOwn(target, focus, rest);
                   if (reached(found)) return found;
                   hoverNotShownAgain.add(target);
                 }
@@ -796,7 +813,7 @@ for (const engine of engines) {
                 if (fromAt?.reachable) from = index;
                 break;
               }
-              // Whether a control under this one's name was passed over on the way because it says something else.
+              // Whether a control under this one's name was passed over on the way to its first visit because it says something else.
               let passedOver = false;
               const failures: NonNullable<Attempt["replayFailures"]>[number]["steps"] = [];
               for (const start of from > 0 ? [from, 0] : [0]) {
@@ -816,8 +833,9 @@ for (const engine of engines) {
                   // last step it is: a control's own words can change (a calendar's day, a picker's row after a choice).
                   // Not when one was passed over on the way: that may have been this control with new words, and the presses
                   // after it may have put another in its place, so only one that says what `looks` holds is taken.
+                  // This is for its first visit alone: once claimed, the page takes only that control, at every step.
                   const look = target.includes("⇢") && (passedOver || index < ancestors.length - 1) ? looks.get(target) : undefined;
-                  found = await call<Located | undefined>(service, "locate", target, focus, rest, true, look);
+                  found = await locateOwn(target, focus, rest, true, look);
                   if (found?.otherLook) passedOver = true;
                   if (reached(found)) return found;
                   failures.push({ opener: ancestor.target, stage: "target", reason: focus && found && !found.absent
@@ -996,7 +1014,7 @@ for (const engine of engines) {
               if (!found || found.absent || found.reachable || found.concealed || !found.blocked?.includes("its middle hits")) return found;
               await page.mouse.move(found.x, found.y);
               await paint(page);
-              const rested = await call<Located | undefined>(service, "locate", target, focus, rest);
+              const rested = await locateOwn(target, focus, rest);
               // An open popup the control is not in, which the story opened itself, covers it (a story that renders with its
               // menu open): a person closes the popup with Escape and reaches the control behind it, closing each popup a closed one uncovers in turn, up to
               // three. A popup Escape leaves open is not tried again in this exercise, so one that ignores the key costs one
@@ -1015,7 +1033,7 @@ for (const engine of engines) {
                   escapeLeftOpen.add(layer);
                   break;
                 }
-                reached = await call<Located | undefined>(service, "locate", target, focus, rest);
+                reached = await locateOwn(target, focus, rest);
                 layer = reached?.reachable ? null : now;
               }
               return reached;
@@ -1113,12 +1131,12 @@ for (const engine of engines) {
                   for (const [original, name] of matches) await call(service, "alias", original, name);
                 }
               }
-              let found = await call<Located | undefined>(service, "locate", target, focus, rest, opened);
+              let found = await locateOwn(target, focus, rest, opened);
               // A popup the way just opened (a sheet from another side) may mount a moment after its press: a control whose keys
               // are tried waits for it, up to a second and a half, rather than reading gone before them.
               if (found?.absent && focus && opened) {
                 await call(service, "appears", target);
-                found = await call<Located | undefined>(service, "locate", target, focus, rest, opened);
+                found = await locateOwn(target, focus, rest, opened);
               }
               // A control whose sibling index shifted on the fresh render because an unplayed sibling is absent (a chip
               // added at index 2 in the exercise that lands at index 1 on reset) is uniquely identified by its catalogue or
@@ -1131,7 +1149,7 @@ for (const engine of engines) {
                 const match = added.filter((item) => rowsOf(item.target) === rowsOf(target) && (cat !== undefined ? item.catalogue === cat : shapeOf(item.target) === shapeOf(target)));
                 if (match.length === 1) {
                   await call(service, "alias", target, match[0]!.target);
-                  found = await call<Located | undefined>(service, "locate", target, focus, rest, opened);
+                  found = await locateOwn(target, focus, rest, opened);
                 }
               }
               return found?.absent && shut !== undefined ? { ...found, absent: `${found.absent}; ${shut} stayed shut after a fourth press` } : found;
@@ -1281,9 +1299,12 @@ for (const engine of engines) {
                     continue;
                   }
                   // What a control says once its way is opened again may not be what it said when it was found (a calendar's
-                  // day, first seen while its month slid past). What the one located here says is what `locate` compares with
-                  // when it opens the way to a control in a popup again in place.
-                  looks.set(target.target, position.look);
+                  // day, first seen while its month slid past). Its actions are counted from here on, so the one located here
+                  // is the one they are for.
+                  if (ancestors.length > 0) {
+                    claimed.add(target.target);
+                    await call(service, "claim", target.target);
+                  }
                   if (!position.concealed) {
                     // Read before the hovers, so what a hover reveals (a message's action bar) counts as revealed and is visited.
                     // For a control inside a hover-opened panel, stay on its trigger instead of moving to (0, 0) and closing it.
@@ -1415,7 +1436,7 @@ for (const engine of engines) {
                       continue;
                     }
                     if (!located?.focused) {
-                      attempt.incomplete.push(`${target.target}: ${located?.absent ? `gone before ${key}` : `takes focus but did not for ${key}`}`);
+                      attempt.incomplete.push(`${target.target}: ${located?.absent ? `gone before ${key}${located.otherLook ? `, as ${located.absent}` : ""}` : `takes focus but did not for ${key}`}`);
                       continue;
                     }
                     await page.keyboard.press(key);

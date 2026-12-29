@@ -1012,8 +1012,30 @@ function hashOf(text: string): string {
   for (const char of text) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
   return (hash >>> 0).toString(36);
 }
-/** What a control says, but not whether it is open or pressed, so a trigger is known again shut, and a toggle that keeps its words after its press. */
-const triggerLook = (element: Element) => hashOf(`${element.textContent?.trim() ?? ""}\0${element.getAttribute("aria-label") ?? ""}\0${element.getAttribute("aria-disabled") ?? ""}`);
+/** What an icon is drawn with: its shapes and pictures, without its colour, size or motion. */
+const drawing = (element: Element) => [...element.querySelectorAll("path, circle, ellipse, line, polyline, polygon, rect, use, img")]
+  .map((shape) => `${shape.localName} ${["d", "points", "cx", "cy", "r", "rx", "ry", "x", "y", "x1", "y1", "x2", "y2", "href", "src"].map((name) => shape.getAttribute(name) ?? "").join(",")}`).join(";");
+/** What a control says, or an icon without words shows, but not whether it is open or pressed, so a trigger is known again shut, and a toggle that keeps its words after its press. */
+const triggerLook = (element: Element) => {
+  const words = `${element.textContent?.trim() ?? ""}\0${element.getAttribute("aria-label") ?? ""}`;
+  return hashOf(`${words === "\0" ? `\0\0${drawing(element)}` : words}\0${element.getAttribute("aria-disabled") ?? ""}`);
+};
+/** What each control a popup or press revealed has said since the sweep began to act on it: a name alone may pass to another control. */
+const ownLooks = new Map<string, Set<string>>();
+let watching: { target: string; stop: () => void } | undefined;
+/** Records what a control says while the sweep acts on it, so new words its own press gave it are known as its own. */
+function watchOwn(target: string, element: Element): void {
+  watching?.stop();
+  const said = ownLooks.get(target);
+  if (!said) return;
+  const observer = new MutationObserver(() => said.add(triggerLook(element)));
+  observer.observe(element, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["aria-label", "aria-disabled", "d", "href", "src"] });
+  watching = { target, stop: () => {
+    if (observer.takeRecords().length > 0) said.add(triggerLook(element));
+    observer.disconnect();
+    watching = undefined;
+  } };
+}
 /**
  * The element keyboard focus is on, when it is a tooltip's trigger that is held off with a reason (`aria-disabled`, as Send
  * is with nothing to send, which the sweep does not exercise) and focus shows its tooltip: focus the page draws as keyboard
@@ -1079,6 +1101,8 @@ const calls = {
     return !!element && !!shown && describe(element) === trigger && triggerLook(element) === look && describe(shown) === tip;
   },
   async prepare(name: string) {
+    watching?.stop();
+    ownLooks.clear();
     const playError = await mount(name);
     const feel = window.ouroFeel;
     if (!feel) throw new Error("Ouro Feel's probe did not load.");
@@ -1397,7 +1421,16 @@ const calls = {
   /** Elements a person could operate that the sweep cannot (an element of another kind, a popup's closing contents). */
   unoperated: () => [...document.querySelectorAll(selector)].filter((element) => present(element) && !operable(element) && !undrawn(element))
     .map((element) => `${describe(element)}${element.closest("[data-ending-style]") ? " (in a closing popup)" : " (neither an HTML nor an SVG element)"}`),
-  async locate(target: string, focus: boolean, rest = !focus, opened = false, look?: string | null) {
+  /** Takes the control that holds a name now as the one every later action under that name is for. */
+  claim(target: string) {
+    const element = find(target);
+    if (!element) return;
+    ownLooks.set(target, new Set([triggerLook(element)]));
+    watchOwn(target, element);
+  },
+  async locate(target: string, focus: boolean, rest = !focus, opened = false, look?: string | null, own = false) {
+    // What the sweep does to another control from here on is not this one's doing.
+    if (watching && watching.target !== target) watching.stop();
     await busyEnded();
     let element = find(target);
     // A popup that is still opening or closing (a menu pressed shut and open again) may not hold it yet: wait for that
@@ -1418,7 +1451,10 @@ const calls = {
     if (!element) return { target, absent: absent(target) };
     // Before any focus: a popup that keeps its own state may reopen with another control under this one's name (#6820).
     // A call crosses to the page as JSON, so a look left out arrives as null.
-    if (typeof look === "string" && triggerLook(element) !== look) return { target, absent: "what holds its name says something other than what the sweep last recorded for it", otherLook: true };
+    // Once the sweep has acted on a control, only one that says something it has said is that control.
+    const said = own ? ownLooks.get(target) : undefined;
+    if (said ? !said.has(triggerLook(element)) : typeof look === "string" && triggerLook(element) !== look) return { target, absent: "what holds its name says something other than what the sweep last recorded for it", otherLook: true };
+    if (said) watchOwn(target, element);
     bringIntoView(element);
     if (focus) element.focus();
     let before = element.getBoundingClientRect();
