@@ -1,10 +1,10 @@
-import { globSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, globSync, readFileSync } from "node:fs";
+import { join, posix } from "node:path";
 import type { Reporter, TestProject } from "vitest/node";
 
 /**
  * Warms each browser project's Vite server with the story graph before its browser starts: every story file in the
- * registry, the Ouro check rules test/check-story.ts runs over each story, and the registry modules both import,
+ * registry, the Ouro check rules test/stories.test.tsx runs over each story, and the registry modules both import,
  * transformed and, with coverage on, instrumented. The first test file in a shard to import that graph had Vite do it
  * then, synchronously in Vitest's Node process, which held every browser command for 7 to 23 s and timed out whatever
  * test was making them (#1481, #1506). No story imports the rules, so test/stories.test.tsx, which every shard runs,
@@ -25,10 +25,26 @@ export class WarmStories implements Reporter {
   }
 }
 
-/** The Ouro check modules test/check-story.ts imports, read from its source: the file itself imports vitest. */
+/**
+ * The Ouro check modules test/stories.test.tsx loads, through any helper in test/ and however the import is written.
+ * Read from source, because those test files import vitest and so cannot be warmed themselves.
+ */
 function storyRules(root: string): string[] {
-  const source = readFileSync(join(root, "test/check-story.ts"), "utf8");
-  return [...source.matchAll(/from "@(\/registry\/ouro\/check\/[^"]+)"/g)].map(([, path]) => `${path}.ts`);
+  const rules = new Set<string>();
+  const files = new Set(["test/stories.test.tsx"]);
+  // A Set's loop also visits what is added during it.
+  for (const file of files) {
+    for (const [, specifier] of readFileSync(join(root, file), "utf8").matchAll(/^(?:import|export)\b(?! type\b)[^"';]*["']([^"']+)["']/gm)) {
+      const path = specifier!.startsWith("@/") ? specifier!.slice(2) : specifier!.startsWith(".") ? posix.join(posix.dirname(file), specifier!) : "";
+      const isRule = path.startsWith("registry/ouro/check/");
+      if (!isRule && !path.startsWith("test/")) continue;
+      const found = ["", ".ts", ".tsx", ".mts"].map((extension) => path + extension).find((candidate) => existsSync(join(root, candidate)));
+      if (!found) throw new Error(`warm-stories: ${file} imports ${specifier}, which names no file`);
+      if (isRule) rules.add(`/${found}`);
+      else if (/\.m?tsx?$/.test(found)) files.add(found);
+    }
+  }
+  return [...rules];
 }
 
 type Server = NonNullable<TestProject["browser"]>["vite"];
