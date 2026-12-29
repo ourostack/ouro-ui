@@ -12,8 +12,7 @@
       "off-curve": "A rule new on this site (#3320): its transitions report without failing while their findings are fixed.",
       "opacity-step": "A rule new on this site (#3320): its transitions report without failing while their findings are fixed.",
       "label-clip": "A rule new on this site (#3320): its transitions report without failing while their findings are fixed.",
-      "squircle-paint": "A rule new on this site (#4077): the painted-corner check reports without failing while the corners it found are fixed, one component at a time.",
-      "corners-nest": "A rule new on this site (#4077): the nested-corner check reports without failing while the corners it found are fixed, one component at a time."
+      "squircle-paint": "A rule new on this site (#4077): the painted-corner check reports without failing while the corners it found are fixed, one component at a time."
     },
     "/docs/patterns/": {
       "failed-request": "The pattern previews are frames of Storybook, which Pages serves at /storybook/ beside the site; the check serves only the site's build, so each frame's address answers 404 here and 200 on the live site. A renamed or removed story is caught by the site test that points each preview at a story that exists (site/src/site.test.tsx)."
@@ -24,23 +23,8 @@
     "/docs/model-interviews/": {
       "lone-word": "The interview tables quote each model's own picks and pairings from the run records, which can't be reworded; at a phone's width a long list's last name can wrap alone even with text-wrap: pretty."
     },
-    "/apple/feel/": {
-      "corners-nest": "A rule new on this site (#4077): this page's corner reports without failing while the component's corner is fixed."
-    },
-    "/docs/attachment/": {
-      "corners-nest": "A rule new on this site (#4077): this page's corner reports without failing while the component's corner is fixed."
-    },
     "/docs/porthole/": {
       "unknown-value": "Porthole's snapshot names its source as unknown on purpose when the source is unverified, and the demo shows that state (#4985); it stays until the line can carry an opt-out with its reason."
-    },
-    "/docs/avatar/": {
-      "corners-nest": "A rule new on this site (#4077): this page's corner reports without failing while the component's corner is fixed."
-    },
-    "/docs/combobox/": {
-      "corners-nest": "A rule new on this site (#4077): this page's corner reports without failing while the component's corner is fixed."
-    },
-    "/docs/color-scheme-toggle/": {
-      "corners-nest": "A rule new on this site (#4077): this page's corner reports without failing while the component's corner is fixed."
     }
   },
   "skipPaint": {

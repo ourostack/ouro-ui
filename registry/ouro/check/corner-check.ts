@@ -243,8 +243,10 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
     const end = Math.min(rect.width, rect.height) / 2 - 0.5;
     return { el, rect, corners: corners.map((corner) => ({ ...corner, x: corner.x * factor, y: corner.y * factor, capsule: Math.min(corner.x, corner.y) * factor >= end })) };
   };
+  // Inline text that wraps is painted a line at a time, so the box around all its lines is drawn nowhere and has no corners.
+  const wraps = (el: Element) => getComputedStyle(el).display === "inline" && el.getClientRects().length > 1;
   const surfaces = [document.documentElement, document.body, ...document.body.querySelectorAll("*")]
-    .filter((el) => !el.closest("svg, script, style, template") && visible(el) && painted(el))
+    .filter((el) => !el.closest("svg, script, style, template") && visible(el) && painted(el) && !wraps(el))
     .map(surface);
   const cutouts = surfaces.filter(({ el, corners }) => {
     const s = getComputedStyle(el!);

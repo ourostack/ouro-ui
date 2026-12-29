@@ -316,6 +316,20 @@ test("corners-nest leaves out what is shown for a while over a panel, and judges
   assert.equal((await nest("log-stays", '<div class="panel"></div><div class="layer" role="log">Ana: hello</div>')).length, 1);
 });
 
+test("corners-nest leaves out the box around inline code that wraps, and still judges code on one line", async () => {
+  const css = await styles(`
+    p { width: 200px; margin: 0; font: 16px/32px monospace; }
+    code { font: inherit; border-radius: 12px; background: #dce5ef; }
+    code + code { border-radius: 2px; background: #557799; }
+    .block { display: inline-block; width: 200px; }
+    .block code { background: #557799; border-radius: 2px; }
+  `);
+  const nest = async (name: string, body: string) => (await scan(name, page(`<h1>Install</h1>${body}`, `<style>${css}</style>`))).findings.filter((finding) => finding.rule === "corners-nest");
+  // The first code wraps, and the second ends its line where the first line ended, so the box around the first covers the second.
+  assert.deepEqual(await nest("code-wraps", "<p>Run this: <code>pnpm add one two three</code> <code>xxxx</code> now</p>"), []);
+  assert.equal((await nest("code-one-line", '<p><code class="block"><code>pnpm add</code></code></p>')).length, 1);
+});
+
 test("corners-nest finds a square header fixed on the corner of a rounded panel beside it", async () => {
   for (const position of ["fixed", "absolute"]) {
     const css = await styles(`

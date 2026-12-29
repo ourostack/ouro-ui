@@ -53,7 +53,7 @@ export function GatefoldFlip(): JSX.Element {
                   loading="lazy"
                   decoding="async"
                 />
-                <span className="feel-flip-ring" style={RING[which]} aria-hidden="true">
+                <span className="feel-flip-ring" style={RING[which]} aria-hidden="true" data-ouro-allow="corners-nest" data-ouro-allow-why="It circles a panel inside the capture, so its corner is that panel's and not the frame's.">
                   <span className="feel-flip-ring-label">{which === "before" ? "the panel, mostly off-screen" : "the panel"}</span>
                 </span>
               </div>
