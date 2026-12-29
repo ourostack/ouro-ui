@@ -130,7 +130,7 @@ export class BrowserStoreLock {
     if (signal && wait) options.signal = signal;
     const rejectIfAborted = () => rejectAcquired(signal?.reason);
     if (signal && !wait) signal.addEventListener("abort", rejectIfAborted, { once: true });
-    const done = navigator.locks.request(`ouro-app:${name}`, options, async (lock) => {
+    const done = navigator.locks.request<void>(`ouro-app:${name}`, options, async (lock) => {
       signal?.removeEventListener("abort", rejectIfAborted);
       if (signal?.aborted) { rejectAcquired(signal.reason); return; }
       if (!lock) { resolveAcquired(null); return; }

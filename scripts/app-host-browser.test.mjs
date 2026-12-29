@@ -56,7 +56,11 @@ test("stopping the app host browser run ends a grandchild in a process group of 
   controller.abort();
   // The run ends only when the grandchild has let go of its output.
   assert.equal((await running).status, null);
-  await t.waitFor(() => assert.throws(() => process.kill(pid, 0), { code: "ESRCH" }), { timeout: 5_000 });
+  await t.waitFor(() => {
+    const { stdout } = spawnSync("ps", ["-p", String(pid), "-o", "stat="], { encoding: "utf8" });
+    const state = stdout.trim();
+    assert.ok(!state || state.startsWith("Z"), `grandchild ${pid} is still running (${state})`);
+  }, { timeout: 5_000 });
 });
 
 test("app host runs storage and lock cases in Chromium", { timeout: 120_000 }, async (t) => {

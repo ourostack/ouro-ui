@@ -24,6 +24,7 @@ test("the browser shards skip a change to change fragments, Node script tests, e
     "site/e2e/stage.spec.ts",
     "registry/ouro/e2e/ouro/dialog.spec.ts",
     "registry/ouro/e2e/screen-reader/dialog.sr.spec.ts",
+    "test/app-host-browser.spec.js",
     "test/__screenshots__/screenshots.visual.test.tsx/dialog-open-linux.png",
     ".github/workflows/screens.yml",
     ".github/quarantine.json",

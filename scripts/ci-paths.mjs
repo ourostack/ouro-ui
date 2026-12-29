@@ -111,6 +111,7 @@ export const scoped = [
   },
   hxSpecTests,
   { pattern: /^test\/same-screen\//, tiers: ["browser"], components: false, reason: "core's list journey screen and its reader, which only test/same-screen.test.tsx imports" },
+  { pattern: /^test\/app-host-browser\.spec\.js$/, tiers: [], components: false, reason: "the app-host browser spec, which scripts/app-host-browser.test.mjs runs in the script-browser shard" },
   { pattern: /^test\/__screenshots__\//, tiers: ["heavy"], components: false, reason: "a screenshot baseline, which only the visual job reads" },
   { pattern: /^\.github\/workflows\/(?!ci\.yml$|screens\.yml$)/, tiers: [], components: false, reason: "another workflow, which runs on its own trigger" },
 ];
