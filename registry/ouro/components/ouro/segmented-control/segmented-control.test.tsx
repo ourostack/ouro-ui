@@ -1160,6 +1160,8 @@ describe("SegmentedControl on a phone at twice the text size", () => {
         <SegmentedControl label="Units" hideLabel fullWidth items={units} />
       </div>,
     );
+    // Its first measurement puts the still thumb in place again, which is no slide.
+    await twoFrames();
     const seen: string[] = [];
     Object.defineProperty(r.thumb, "offsetWidth", { configurable: true, get: () => (seen.push(matrix(r.thumb.style.transform)), 1) });
     const [first, last] = [r.segments[0]!, r.segments[3]!];
