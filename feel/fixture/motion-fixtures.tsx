@@ -632,6 +632,23 @@ function TooltipContentKeys() {
   );
 }
 
+function ChartTooltipWrapper() {
+  return (
+    <div>
+      <div className="recharts-tooltip-wrapper" tabIndex={-1} style={{ pointerEvents: "none", padding: 8 }}>
+        <div data-ouro-chart-tooltip="" role="status">January</div>
+      </div>
+      <div className="recharts-tooltip-wrapper" tabIndex={-1} role="button" data-ouro-part="role" style={{ padding: 8 }}>
+        <div data-ouro-chart-tooltip="" role="status">A control</div>
+      </div>
+      <div className="recharts-tooltip-wrapper" tabIndex={-1} data-ouro-control="fixture" data-ouro-part="marked" style={{ padding: 8 }}>
+        <div data-ouro-chart-tooltip="" role="status">Another control</div>
+      </div>
+      <button type="button" data-ouro-control="fixture" data-ouro-part="blocked" style={{ pointerEvents: "none" }}>Blocked</button>
+    </div>
+  );
+}
+
 let focusMisses = 0;
 /**
  * A button that refuses the first two times it is focused by anything but a pointer press, then takes focus: a key's focus
@@ -2756,6 +2773,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/FocusMissOnce": FocusMissOnce,
   "feel-reach-fixture/MenuOpeners": MenuOpeners,
   "feel-reach-fixture/TooltipContentKeys": TooltipContentKeys,
+  "feel-reach-fixture/ChartTooltipWrapper": ChartTooltipWrapper,
   "feel-reach-fixture/Dismissed": Dismissed,
   "feel-reach-fixture/Guarded": () => <Guarded covers={false} />,
   "feel-reach-fixture/GuardedCovered": () => <Guarded covers />,

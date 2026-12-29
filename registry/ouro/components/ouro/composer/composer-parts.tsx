@@ -16,10 +16,8 @@ import { emojiToken, splitEmojiText, toneOf } from "@/registry/ouro/components/o
 import type { EmojiTextPart } from "@/registry/ouro/components/ouro/emoji/emoji-styles";
 import type { TextAreaHighlight } from "@/registry/ouro/components/ouro/text-field/text-area";
 import { describeHighlights, highlightTone, highlightsKey, moveHighlights, normalizeHighlights } from "@/registry/ouro/components/ouro/text-field/text-area-styles";
-import { Button } from "@/registry/ouro/components/ouro/button/button";
-import { Popover } from "@/registry/ouro/components/ouro/popover/popover";
-import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
+import { lazyImport } from "@/registry/ouro/lib/ouro/lazy-import";
 import { CARET, bindRichControl, drawBox, drawPicture, htmlRuns, normalizeLineBreaks, pictureMarkdown, readPictureSource, safeHref, separateBlocks, unescapeSafeMarkText, writePictureSource, type HtmlRun, type PictureSize } from "@/registry/ouro/components/ouro/composer/composer-styles";
 
 export { RichEditor };
@@ -509,6 +507,10 @@ function $insertHtmlOrText(selection: RangeSelection, html: string, text: string
   if (lines.length === 1) selection.insertNodes(only!);
   else selection.insertNodes(lines.map((nodes) => $createParagraphNode().append(...nodes)));
 }
+
+// The popover's own code, apart from the editor's so neither holds the page up for both; loaded as the first editor mounts, before anyone asks for a link.
+let LinkForm: typeof import("@/registry/ouro/components/ouro/composer/composer-lazy").default | undefined;
+const loadLinkForm = lazyImport(() => import("@/registry/ouro/components/ouro/composer/composer-lazy"), (module) => (LinkForm = module.default));
 
 // ⌘K: with the caret or selection in a link, gives back that link's words and address for the editor to edit in its own
 // popover; makes a selected web address a link to itself, and otherwise gives back the selection, for the popover to ask
@@ -1538,8 +1540,20 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
     let ask: LinkAsk | null = null;
     // Stryker disable next-line ObjectLiteral,BooleanLiteral: the updater runs synchronously either way, so `ask` holds its answer by the next line regardless; discrete only changes when the resulting render flushes, which a test polling for the popover afterwards cannot tell apart.
     editorRef.current!.update(() => void (ask = toggleLinkOfSelection()), { discrete: true });
-    if (ask) setLinking({ ...(ask as LinkAsk), original: (ask as LinkAsk).label });
+    const asked = ask as LinkAsk | null;
+    if (!asked) return;
+    const show = () => setLinking({ ...asked, original: asked.label });
+    if (LinkForm) return show();
+    // Asked before the popover's code arrived: it opens then, unless the person has typed, moved the caret, left or changed conversation meanwhile (two empty drafts share an editor state).
+    const editor = editorRef.current!;
+    const at = editor.getEditorState();
+    const asking = shownConversation.current;
+    void loadLinkForm(() => {
+      if (shownConversation.current === asking && editor.getEditorState() === at && document.activeElement === rootRef.current) show();
+    });
   };
+  // Stryker disable next-line ArrayDeclaration: a constant dependency runs the effect once, as an empty list does.
+  useEffect(() => void loadLinkForm(), []);
   const pasteHtml = (html: string, text: string, instead = false) => {
     editorRef.current!.update(
       () => {
@@ -1672,31 +1686,14 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
           {marksDescription}
         </span>
       )}
-      {linking && (
-        <Popover title={linking.existing ? "Edit link" : "Add a link"} open onOpenChange={(open) => open || endLinking(undefined)} anchor={frameRef} side="top" align="start">
-          <form
-            data-slot="composer-link-form"
-            data-ouro-composer-link=""
-            className="flex flex-col gap-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (linkHref) endLinking(linkHref, linking.label !== linking.original ? linking.label.trim() || undefined : undefined);
-            }}
-          >
-            <TextField label="Text" value={linking.label} onValueChange={(label: string) => setLinking({ ...linking, label })} className="min-w-0" />
-            <TextField label="Link address" type="url" value={linking.address} onValueChange={(address: string) => setLinking({ ...linking, address })} autoFocus className="min-w-0" />
-            <div data-slot="composer-link-actions" className="flex items-center justify-end gap-2">
-              {linking.existing && (
-                <Button type="button" variant="plain" onClick={() => endLinking(undefined, undefined, true)}>
-                  Unlink
-                </Button>
-              )}
-              <Button type="submit" disabledReason={linkHref ? undefined : "Type a web address first"}>
-                {linking.existing ? "Save" : "Add link"}
-              </Button>
-            </div>
-          </form>
-        </Popover>
+      {linking && LinkForm && (
+        <LinkForm
+          ask={linking}
+          href={linkHref}
+          anchor={frameRef}
+          onChange={(change) => setLinking({ ...linking, ...change })}
+          onEnd={endLinking}
+        />
       )}
     </>
   );

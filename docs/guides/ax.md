@@ -13,8 +13,8 @@ Already have an app and no Ouro HX? [Add Ouro AX to it](ax-standalone.md): a pai
 ## Install
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-ax#v1.3.1418         # the kit and the X-ray
-npx shadcn@latest add ourostack/ouro-ui/ouro-ax-tests#v1.3.1418   # with their node:test tests
+npx shadcn@latest add ourostack/ouro-ui/ouro-ax#v1.3.1419         # the kit and the X-ray
+npx shadcn@latest add ourostack/ouro-ui/ouro-ax-tests#v1.3.1419   # with their node:test tests
 ```
 
 The shadcn CLI copies the shared files into `lib/ouro/ax/` under your lib alias. The X-ray, the flow runner, the surfaces check and their tests go to `scripts/ouro/ax/`, outside your TypeScript project, so `tsc -b` never reads their Node imports.[^ax-outside] Node runs them as they are: they are TypeScript that imports its siblings as `./<file>.ts`, and the shared files as `#ouro-ax/<file>`, which package.json names once: `npm pkg set "imports.#ouro-ax/*=./src/lib/ouro/ax/*"`, with `src/lib` as your lib folder. Node strips the types.[^node] Add single items by name (`ax-command`, `ax-xray`) when you need only some of them; each brings the items it imports.[^deps]
@@ -76,6 +76,7 @@ Receipt: a-t1 (seen by the team)
 ```
 
 - `--help` lists the commands under "Only you see these" and "Other people see these"; `help --json` gives the same as data, with the commands' input schemas.
+- `help <group>` [lists the commands that start with that word](registry/ouro/ax/cli.test.mts "verify:testExists(registry/ouro/ax/cli.test.mts::the help an unknown command under a group recommends lists that group's commands, for a group inside a group too)") and what each is for, as text or `--json`. `<group> --help` gives the same.
 - A command other people see takes `--why` and `--dry-run`. It runs without `--why` too, and its receipt then says "no reason given".[^no-why] The dry run calls `plan()` and never `run()`.[^dry-run]
 - A refusal is one line that ends with `Fix:` and the command to run instead, and exits with the usage code.
 - `--json` prints the outcome: its state, who can see it, the postcondition the tool checked, the receipt (which names who else sees an effect other people see) and the next commands.
