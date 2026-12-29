@@ -6818,7 +6818,7 @@ esac\n`, { mode: 0o755 });
   const env = {
     DIR: dir, OPEN: number, GITHUB_REPOSITORY: "ourostack/ouro-ui", MERGEABLE_RETRY_SECONDS: "0", GITHUB_STEP_SUMMARY: join(dir, "summary.md"),
     EVENTS: events === "fail" ? events : JSON.stringify(events),
-    COMPARE: ahead === "fail" || !commitsReadable ? "fail" : JSON.stringify({ ahead_by: ahead, behind_by: behind, commits: listed.map((message) => ({ commit: { message } })) }),
+    COMPARE: ahead === "fail" || !commitsReadable ? "fail" : JSON.stringify({ ahead_by: ahead, behind_by: behind, commits: listed.map((commit) => (typeof commit === "string" ? { commit: { message: commit } } : commit)) }),
     COMMITS: commitsReadable ? JSON.stringify(number ? [{ commits: (subjects ?? []).map((messageHeadline) => ({ messageHeadline })) }] : []) : "fail",
   };
   return { bin, env, summary: () => (existsSync(env.GITHUB_STEP_SUMMARY) ? readFileSync(env.GITHUB_STEP_SUMMARY, "utf8") : "") };
@@ -6940,6 +6940,24 @@ bash() { case "$1" in *pin-has-other-work*) command bash "$@" ;; *) echo "bash $
   const own = run({ subjects: ["Point docs at v1.3.98"] });
   assert.equal(own.output.sha, pinHeads.fresh);
   assert.match(own.calls, /push-pin-branch/);
+});
+
+test("Kit pin and Docs pin rebuild a pin whose only other commit is the merge keeper's own merge of main, and keep any other merge (#7563)", () => {
+  // As GitHub's comparison gives them. The keeper asks GitHub to update a branch, which GitHub refuses on a conflict, so its merge holds nobody's work.
+  const merge = (change = {}) => ({ author: { login: "ouro-merge-keeper[bot]" }, committer: { login: "web-flow" }, parents: [{}, {}], commit: { message: "Merge branch 'main' into docs/point-at-apple", verification: { verified: true } }, ...change });
+  const own = "Point the Apple pages at ouro-ui-apple v1.16.0";
+  const push = (subjects) => pushPin(rebuiltPins[1], { mergeable: ["CONFLICTING"], subjects });
+  assert.equal(push([own, merge()]).pushed, `docs/point-at-apple ${pinHeads.old}`);
+  for (const [why, subjects] of [
+    ["a person's merge, which can hold a conflict they resolved", [own, merge({ author: { login: "arimendelow" } })]],
+    ["a commit in the keeper's name that isn't a merge", [own, merge({ parents: [{}] })]],
+    ["a merge in the keeper's name that GitHub didn't make", [own, merge({ committer: { login: "arimendelow" } })]],
+    ["somebody's fix beside the keeper's merge", [own, "Fix the page", merge()]],
+  ]) {
+    const result = push(subjects);
+    assert.equal(result.pushed, undefined, why);
+    assert.equal(result.output.kept, "true", why);
+  }
 });
 
 test("Kit pin and Docs pin do not clean up a current pin with other work or unreadable commits (#7350)", () => {
