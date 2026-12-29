@@ -122,8 +122,13 @@ test('--only reader asks the fresh reader alone, and never passes for a design r
   }
   assert.equal((await run(reads([]), one, '--only', 'critic')).code, 2);
   // A website's review has no fresh reader, so a reader-only run of one would read nothing and look clean.
-  const website = await run(reads([]), 'https://ourostack.test/', ...only);
-  assert.deepEqual([website.code, website.calls.length, website.files], [2, 0, []]);
+  for (const earlier of [[], only]) {
+    for (const inputs of [['https://ourostack.test/'], ['https://ourostack.test/', one], [one, 'https://ourostack.test/']]) {
+      assert.equal((await run(reads([]), one, ...earlier)).files.length > 0, true);
+      const website = await run(reads([]), ...inputs, ...only);
+      assert.deepEqual([website.code, website.calls.length, website.files], [2, 0, []], inputs.join(' '));
+    }
+  }
 });
 
 test('lines that are only true for now reach the report, its recall and the exit code', async () => {
