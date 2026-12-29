@@ -212,6 +212,17 @@ describe("nested corners and floating surfaces", () => {
     expect(radius(inner)).toBeCloseTo(radius(frame) - 8);
   });
 
+  it("rounds as the md step with no frame around it, in a scoped theme too", () => {
+    const host = mount(`
+      <div style="--radius:32px;--ouro-radius-scale:1">
+        <div class="rounded-ouro-md" style="width:100px;height:100px"></div>
+        <div class="rounded-ouro-inner" style="width:100px;height:100px"></div>
+      </div>`);
+    const inner = host.querySelector(".rounded-ouro-inner")!;
+    expect(radius(inner)).toBeCloseTo(25.6);
+    expect(radius(inner)).toBeCloseTo(radius(host.querySelector(".rounded-ouro-md")!));
+  });
+
   it("keeps a nested corner in its outer control's shape inside an Ouro subtree", () => {
     const host = mount(`
       <div data-ouro="example">
