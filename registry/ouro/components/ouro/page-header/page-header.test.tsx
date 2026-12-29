@@ -162,14 +162,17 @@ describe("PageHeader", () => {
     for (const icon of starts) expect(Math.abs(icon.left - part("title")!.getBoundingClientRect().left)).toBeLessThanOrEqual(1);
   });
 
-  it("keeps its actions where they are while a menu that leads them is open", async () => {
+  it.each([
+    ["leads them", ["Undo", "Redo", "Pin", "Copy"]],
+    ["is the only one", []],
+  ])("keeps its actions where they are while a menu that %s is open", async (_place, others) => {
     await page.viewport(390, 844);
     const { part } = await render(
       <div style={{ width: 300, marginInline: 24 }}>
         <PageHeader
           title="Settings"
           description="Your profile and how we reach you."
-          actions={[<Menu key="more" trigger={plainIcon("More")} items={[{ label: "Archive" }]} />, ...["Undo", "Redo", "Pin", "Copy"].map(plainIcon)]}
+          actions={[<Menu key="more" trigger={plainIcon("More")} items={[{ label: "Archive" }]} />, ...others.map(plainIcon)]}
         />
       </div>,
     );
@@ -201,6 +204,13 @@ describe("PageHeader", () => {
     expect(row.getBoundingClientRect().top).toBeGreaterThanOrEqual(part("description")!.getBoundingClientRect().bottom);
     expect(Math.abs(dir === "ltr" ? first.left - title.left : first.right - title.right)).toBeLessThanOrEqual(1);
     expect(header.scrollWidth).toBeLessThanOrEqual(header.clientWidth);
+  });
+
+  it("keeps the usual space between a plain button and a filled one", async () => {
+    await page.viewport(390, 844);
+    const { part } = await render(<PageHeader title="Settings" actions={[<Button key="a" variant="plain">Copy</Button>, <Button key="b">Save</Button>]} />);
+    const [plain, filled] = [...part("actions")!.querySelectorAll("button")].map((button) => button.getBoundingClientRect());
+    expect(filled!.left - plain!.right).toBeCloseTo(parseFloat(getComputedStyle(part("actions")!).columnGap), 0);
   });
 
   it("gives several text buttons their own row on a phone rather than squeeze the title", async () => {
