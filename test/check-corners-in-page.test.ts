@@ -1269,6 +1269,17 @@ it("compares a wrapped surface only at the corners its lines paint", () => {
   expect(findCornerIssues().map((issue) => issue.detail)).toEqual([expect.stringMatching(/^top right: 2px/)]);
 });
 
+it("measures a wrapped surface's corner from the line that paints it", () => {
+  render(`<style>
+    #card { width:200px; padding:4px; background:#ddd; border-radius:24px; corner-shape:squircle; font:14px/24px monospace; text-align:center; }
+    #mark { padding:1px 6px; background:#579; border-radius:8px; corner-shape:squircle; -webkit-box-decoration-break:clone; box-decoration-break:clone; }
+    #mark i { display:inline-block; height:8px; }
+  </style><div id="card">Notes<br><span id="mark"><i style="width:188px"></i><br><i style="width:182px"></i></span></div>`);
+  expect(findCornerIssues().map((issue) => issue.detail)).toEqual([
+    expect.stringMatching(/^bottom right: 8px, expected 17x\d+px; bottom left: 8px, expected 17x\d+px:/),
+  ]);
+});
+
 it("treats a clipped full-size fill as the outer paint and checks a native window edge", () => {
   const root = render('<div id="outer" style="position:relative;width:160px;height:120px;overflow:hidden;background:#345;border-radius:24px;corner-shape:squircle"><div id="fill" style="position:absolute;inset:0;background:#789"></div></div>');
   expect(findCornerIssues()).toEqual([]);

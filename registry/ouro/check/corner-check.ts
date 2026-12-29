@@ -356,17 +356,15 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
     return true;
   };
   const surfaceByElement = new Map(surfaces.map((surface) => [surface.el, surface]));
-  const fragments = new Map(surfaces.map(({ el }) => [el, [...el!.getClientRects()]]));
-  // A wrapped inline's bounding rectangle can have corners in the empty space between its line fragments.
-  const hasCorner = (surface: Surface, index: number) => {
-    if (!surface.el) return true;
-    const rects = fragments.get(surface.el)!;
-    if (rects.length <= 1) return true;
-    const left = index === 0 || index === 3;
+  const fragments = new Map(surfaces.map(({ el }) => [el, [...el!.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0)]));
+  // A wrapped inline's bounding rectangle spans empty space beside its lines, so measure a corner from the line that paints it.
+  const cornerEdges = (surface: Surface, index: number) => {
+    const painted = fragments.get(surface.el) ?? [];
+    const lines = painted.length > 1 ? painted : [surface.rect];
     const top = index < 2;
-    return rects.some((rect) =>
-      Math.abs((left ? rect.left : rect.right) - (left ? surface.rect.left : surface.rect.right)) < 1 &&
-      Math.abs((top ? rect.top : rect.bottom) - (top ? surface.rect.top : surface.rect.bottom)) < 1);
+    const y = top ? Math.min(...lines.map((line) => line.top)) : Math.max(...lines.map((line) => line.bottom));
+    const row = lines.filter((line) => Math.abs((top ? line.top : line.bottom) - y) < 1);
+    return { x: index === 0 || index === 3 ? Math.min(...row.map((line) => line.left)) : Math.max(...row.map((line) => line.right)), y };
   };
   const clips = new Map<Element, Surface>();
   const effectiveCorner = (inner: Surface, index: number): Corner => {
@@ -402,17 +400,16 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
       .sort((a, b) => a.rect.width * a.rect.height - b.rect.width * b.rect.height);
     const failures = new Map<Surface, string[]>();
     for (const index of inner.corners.keys()) {
-      if (!hasCorner(inner, index)) continue;
       const corner = effectiveCorner(inner, index);
       for (const outer of outers) {
-        if (!hasCorner(outer, index)) continue;
         const o = outer.rect;
         const oc = outer.corners[index]!;
         if (oc.inverse || Math.min(oc.x, oc.y) < 6 || oc.x >= o.width / 2 - 0.5 || oc.y >= o.height / 2 - 0.5) continue;
         const left = index === 0 || index === 3;
         const top = index < 2;
-        const dx = left ? i.left - o.left : o.right - i.right;
-        const dy = top ? i.top - o.top : o.bottom - i.bottom;
+        const [ie, oe] = [cornerEdges(inner, index), cornerEdges(outer, index)];
+        const dx = left ? ie.x - oe.x : oe.x - ie.x;
+        const dy = top ? ie.y - oe.y : oe.y - ie.y;
         if (dx < -1 || dy < -1 || dx >= oc.x / 2 || dy >= oc.y / 2) continue;
         // A small box well inside the curve is content, not a nested corner.
         const exponent = oc.squircle ? 4 : 2;
