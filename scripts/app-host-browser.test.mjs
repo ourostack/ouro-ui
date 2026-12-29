@@ -12,6 +12,7 @@ test("app host browser tests are selected for browser scripts and host-only chan
   assert.ok(scriptTestFiles().includes("scripts/app-host-browser.test.mjs"));
   assert.ok(drivesBrowser("scripts/app-host-browser.test.mjs"));
   assert.equal(testImpact(["registry/ouro/lib/ouro/app-host-browser.ts"]).full, true);
+  assert.equal(testImpact(["registry/ouro/lib/ouro/app-host-runtime.ts"]).full, true);
 });
 
 // Playwright starts its server and browser in process groups of their own, so a stop goes by parent, not by group.

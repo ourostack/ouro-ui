@@ -1031,3 +1031,160 @@ test("the host model's inbox effects keep an errand until its save has landed", 
   expect(result.after).toEqual([]);
   expect(result.log).toEqual([{ action: "delete", id: "errand-1", saved: { ok: true, value: true } }]);
 });
+
+async function runtimeSetup(page, name) {
+  await setup(page, name);
+  await page.evaluate(async () => {
+    const [runtime, core, screen] = await Promise.all([
+      import("/registry/ouro/lib/ouro/app-host-runtime.ts"),
+      import("/test/fixtures/app-host/core-v1.17.27/src/app-host.mts"),
+      import("/test/fixtures/app-host/core-v1.17.27/src/screen.mts"),
+    ]);
+    globalThis.fullProtocol = {
+      version: core.APP_HOST_VERSION, storeJobs: core.STORE_JOBS, jobKinds: Object.keys(core.JOB_ERRORS_BY_KIND),
+      makeCatalog: screen.screenCatalog, checkMessage: core.messageProblems, checkReplyPart: core.replyProblems,
+      checkReplyTree: core.replyTreeProblems, checkEvent: screen.screenEventProblems, stringifyJson: core.stringifyAppHostJson,
+    };
+    globalThis.start = () => ({
+      v: 1, now: Date.now(), type: "start", capabilities: [], link: null,
+      seed: btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))),
+      device: { timeZone: "UTC", language: "en", network: "online", textSize: 1, reducedMotion: false },
+    });
+    globalThis.createHost = (worker, extra = {}) => {
+      globalThis.effects = [];
+      globalThis.urls = [];
+      globalThis.workerFaults = [];
+      globalThis.host = new runtime.BrowserAppHost({
+        name: storeName, appVersion: "1", protocol: fullProtocol, start,
+        worker: () => {
+          const url = URL.createObjectURL(new Blob([worker(urls.length)], { type: "text/javascript" }));
+          urls.push(url);
+          const instance = new Worker(url);
+          instance.addEventListener("error", () => workerFaults.push(url));
+          return instance;
+        },
+        present: (effect) => { effects.push(effect); }, ...extra,
+      });
+      return host;
+    };
+    globalThis.closeHost = async () => { await host.dispose(); urls.forEach((url) => URL.revokeObjectURL(url)); };
+  });
+}
+
+test("a thrown Worker starts a fresh generation without losing the page", async ({ page }) => {
+  await runtimeSetup(page, `browser-runtime-${crypto.randomUUID()}`);
+  await page.evaluate(async () => {
+    createHost((generation) => generation === 0
+      ? 'onmessage = () => { throw new Error("stopped"); };'
+      : 'onmessage = () => postMessage({v: 1, say: "recovered"});');
+    await host.open();
+  });
+  await expect.poll(() => page.evaluate(() => effects.some((effect) => effect.type === "say" && effect.words === "recovered"))).toBe(true);
+  expect(await page.evaluate(() => urls.length)).toBe(2);
+  await page.evaluate(() => closeHost());
+});
+
+test("a malformed reply from a hung Worker cannot suppress the running-time deadline", async ({ page }) => {
+  test.setTimeout(30_000);
+  await runtimeSetup(page, `browser-runtime-${crypto.randomUUID()}`);
+  await page.evaluate(async () => {
+    createHost((generation) => generation === 0
+      ? 'onmessage = () => { postMessage("not a reply"); while (true) {} };'
+      : 'onmessage = () => postMessage({v: 1, say: "after hang"});');
+    await host.open();
+  });
+  await expect.poll(() => page.evaluate(() => effects.some((effect) => effect.type === "report" && effect.reason === "not a reply"))).toBe(true);
+  await expect.poll(() => page.evaluate(() => effects.some((effect) => effect.type === "say" && effect.words === "after hang")), { timeout: 20_000 }).toBe(true);
+  expect(await page.evaluate(() => urls.length)).toBe(2);
+  await page.evaluate(() => closeHost());
+});
+
+test("a stopped Worker waits for its old save before reusing its job id", async ({ page }) => {
+  await runtimeSetup(page, `browser-runtime-${crypto.randomUUID()}`);
+  try {
+    await page.evaluate(async () => {
+    const marked = new WeakSet();
+    const put = IDBObjectStore.prototype.put;
+    const descriptor = Object.getOwnPropertyDescriptor(IDBTransaction.prototype, "oncomplete");
+    IDBObjectStore.prototype.put = function (value, key) {
+      if (key === "setting:held") marked.add(this.transaction);
+      return put.call(this, value, key);
+    };
+    Object.defineProperty(IDBTransaction.prototype, "oncomplete", {
+      configurable: true, get: descriptor.get,
+      set(handler) {
+        descriptor.set.call(this, function (event) {
+          if (marked.has(this)) globalThis.deliverSave = () => { delete globalThis.deliverSave; handler.call(this, event); };
+          else handler.call(this, event);
+        });
+      },
+    });
+    globalThis.restoreSave = () => {
+      IDBObjectStore.prototype.put = put;
+      Object.defineProperty(IDBTransaction.prototype, "oncomplete", descriptor);
+    };
+    createHost((generation) => generation === 0
+      ? 'onmessage = ({data}) => { if (data.type === "start") postMessage({v: 1, jobs: [{id:"same",kind:"setting-write",input:{key:"held",value:true}}]}); else throw Error("stopped"); };'
+      : 'onmessage = ({data}) => { if (data.type === "start") postMessage({v: 1, jobs: [{id:"same",kind:"setting-read",input:{key:"held"}}]}); else if (data.type === "answer") postMessage({v: 1, say: data.result.value === true ? "save landed" : "missing"}); };');
+    await host.open();
+    });
+    await expect.poll(() => page.evaluate(() => typeof globalThis.deliverSave === "function")).toBe(true);
+    await page.evaluate(() => host.dispatch({ type: "message", message: { v: 1, now: Date.now(), type: "life", state: "foreground" } }));
+    await expect.poll(() => page.evaluate(() => workerFaults.length)).toBe(1);
+    expect(await page.evaluate(() => urls.length)).toBe(1);
+    await page.evaluate(() => deliverSave());
+    await expect.poll(() => page.evaluate(() => effects.some((effect) => effect.type === "say" && effect.words === "save landed"))).toBe(true);
+    expect(await page.evaluate(() => urls.length)).toBe(2);
+  } finally {
+    await page.evaluate(async () => {
+      globalThis.deliverSave?.();
+      globalThis.restoreSave?.();
+      if (globalThis.host) await closeHost();
+    });
+  }
+});
+
+test("a failing start factory releases its acquired lock", async ({ page }) => {
+  await runtimeSetup(page, `browser-runtime-${crypto.randomUUID()}`);
+  expect(await page.evaluate(async () => {
+    createHost(() => "", { start: () => { throw new Error("start failed"); } });
+    let failed = false;
+    try { await host.open(); } catch { failed = true; }
+    await closeHost();
+    const next = await platform.BrowserStoreLock.acquire(storeName);
+    await next?.release();
+    return failed && !!next;
+  })).toBe(true);
+});
+
+test("a later start factory failure reports and releases the Worker and lock", async ({ page }) => {
+  await runtimeSetup(page, `browser-runtime-${crypto.randomUUID()}`);
+  await page.evaluate(async () => {
+    let calls = 0;
+    createHost(() => 'onmessage = () => postMessage({v: 1});', {
+      start: () => { if (++calls > 1) throw new Error("later start failed"); return start(); },
+    });
+    await host.open();
+  });
+  await expect.poll(() => page.evaluate(() => effects.some((effect) => effect.type === "report" && effect.reason.includes("later start failed")))).toBe(true);
+  expect(await page.evaluate(async () => {
+    await closeHost();
+    const next = await platform.BrowserStoreLock.acquire(storeName);
+    await next?.release();
+    return !!next;
+  })).toBe(true);
+});
+
+test("disposing a waiting host cancels its request before a late lock grant", async ({ page }) => {
+  await runtimeSetup(page, `browser-runtime-${crypto.randomUUID()}`);
+  expect(await page.evaluate(async () => {
+    const held = await platform.BrowserStoreLock.acquire(storeName);
+    createHost(() => 'onmessage = () => postMessage({v: 1});');
+    await host.open();
+    await closeHost();
+    await held.release();
+    const next = await platform.BrowserStoreLock.acquire(storeName);
+    await next?.release();
+    return !!next && urls.length === 0;
+  })).toBe(true);
+});
