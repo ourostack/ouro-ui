@@ -110,9 +110,10 @@ async function whileOpen<T>(phase: string, popups: Element[], read: () => Promis
 describe("a tooltip stays open while its page is read", () => {
   /**
    * A trigger at the top of a tall page, its tooltip, which follows it off the screen, and a card further down whose square child
-   * shows only while the tooltip does. The card's shadow keeps it from being read together with the tooltip.
+   * shows only while the tooltip does. The card's shadow keeps it from being read together with the tooltip. The tooltip scrolls
+   * too, to a surface below its fold.
    */
-  const Tip = ({ leak, heard }: { leak?: "card" | "tooltip" | undefined; heard: string[] }) => {
+  const Tip = ({ leak, heard }: { leak?: "card" | "tooltip" | "fold" | undefined; heard: string[] }) => {
     const [open, setOpen] = useState(true);
     const trigger = useRef<HTMLButtonElement>(null);
     const popup = useRef<HTMLDivElement>(null);
@@ -140,7 +141,12 @@ describe("a tooltip stays open while its page is read", () => {
         <div style={{ height: 3000 }} />
         <div id="card" className="rounded-ouro-xl bg-card shadow-(--shadow-lg)" style={{ ...box(leak === "card"), margin: 24 }}>{open && square}</div>
         {open && createPortal(
-          <div ref={popup} id="tooltip" data-open="" aria-label="Details" className="rounded-ouro-xl bg-card" style={{ ...box(leak === "tooltip"), position: "fixed", left: 24 }}>{square}</div>,
+          <div ref={popup} id="tooltip" data-open="" aria-label="Details" className="rounded-ouro-xl bg-card" style={{ ...box(leak === "tooltip"), position: "fixed", left: 24 }}>
+            <div style={{ height: 100, overflow: "auto" }}>
+              {square}
+              <div id="fold" className="rounded-ouro-xl bg-card" style={{ ...box(leak === "fold"), width: 100, height: 60, margin: 20 }}><div style={{ height: 60, background: "rgb(200 0 0)" }} /></div>
+            </div>
+          </div>,
           document.body,
         )}
       </div>
@@ -152,8 +158,10 @@ describe("a tooltip stays open while its page is read", () => {
     for (const type of pointerEvents) button.dispatchEvent(new (type.startsWith("mouse") ? MouseEvent : PointerEvent)(type, { bubbles: !/enter|leave/.test(type) }));
   };
 
-  it.each([["card", ["card"]], ["tooltip", ["tooltip"]], [undefined, []]] as const)("and closes after it, with a leak in the %s", async (leak, expected) => {
+  it.each([["card", ["card"]], ["tooltip", ["tooltip"]], ["fold", ["fold"]], [undefined, []]] as const)("and closes after it, with a leak in the %s", async (leak, expected) => {
     const heard: string[] = [];
+    // Before any test has moved it, the pointer is at the page's corner, over the trigger.
+    await parkPointer();
     const host = await renderStoryPage(() => <Tip leak={leak} heard={heard} />);
     const button = host.querySelector("button")!;
     let passes = 0;

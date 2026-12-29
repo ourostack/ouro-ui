@@ -13,7 +13,7 @@ type PaintCapture = (clip: PaintClip) => Promise<string>;
 // Runs in the page. The host supplies __ouroPaintCapture, which returns a PNG of the requested viewport rectangle.
 async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]> {
   type Corner = { x: number; y: number; squircle: boolean };
-  /** A badge's box and its corner radius. An SVG's radius is 0, as its own shape can reach anywhere in the box. */
+  /** A badge's box and its corner radius. An SVG counts as square, as its own shape can reach anywhere in the box. */
   type Badge = Pick<DOMRect, "left" | "top" | "right" | "bottom" | "width" | "height"> & { radius: number };
   type Saved = { value: string; priority: string };
   type InlineElement = Element & { style: CSSStyleDeclaration };
@@ -1005,9 +1005,10 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     return { index, prep, rect, clip, sourceRects, paintBounds, corners, mask };
   };
   // What is in view comes first, since scrolling to another surface can take it away: a popup leaves with its trigger, and a bar
-  // shown for the row under the pointer hides. A fixed one comes before the rest, which can still scroll a little to be read.
+  // shown for the row under the pointer hides. Fixed ones, with what a popup's own scroller hides, come before the page's, which can
+  // still scroll a little to be read.
   const isFixed = (el: Element | null): boolean => el !== null && (getComputedStyle(el).position === "fixed" || isFixed(el.parentElement));
-  const turns = new Map(mine.map((el) => [el, !fullyVisible(el, el.getBoundingClientRect()) ? 2 : isFixed(el) ? 0 : 1]));
+  const turns = new Map(mine.map((el) => [el, Number(!isFixed(el)) * 2 + Number(!fullyVisible(el, el.getBoundingClientRect()))]));
   mine.sort((a, b) => turns.get(a)! - turns.get(b)!);
   const done = new Uint8Array(mine.length);
   const forceSingle = new Uint8Array(mine.length);
