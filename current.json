@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-29T23:06:58.115Z",
+  "generatedAt": "2026-12-29T23:19:39.373Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -75,28 +75,25 @@
     },
     {
       "repo": "ourostack/apple-distribution-kit",
-      "state": "pr",
+      "state": "scheduled",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.17.25",
+          "current": "v1.18.0",
           "latest": "v1.18.1",
           "behind": true
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 83db3eb",
+          "current": "commit 5db50e2",
           "label": "the 29 Dec build",
           "latest": "v1.3.1448",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1094,
-        "url": "https://github.com/ourostack/apple-distribution-kit/pull/1094"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/desk",
@@ -374,20 +371,17 @@
     },
     {
       "repo": "ourostack/ouro-ui-apple",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "core-provenance.json",
           "follows": "core",
-          "current": "v1.18.0",
+          "current": "v1.18.1",
           "latest": "v1.18.1",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 828,
-        "url": "https://github.com/ourostack/ouro-ui-apple/pull/828"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-ui-windows",
@@ -593,27 +587,24 @@
     },
     {
       "repo": "spoonjoy/spoonjoy-v2",
-      "state": "pr",
+      "state": "scheduled",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1437",
+          "current": "v1.3.1447",
           "latest": "v1.3.1448",
           "behind": true
         },
         {
           "file": "vendor/ouro-ui-core/pin.json",
           "follows": "core",
-          "current": "v1.17.25",
+          "current": "v1.17.27",
           "latest": "v1.18.1",
           "behind": true
         }
       ],
-      "pr": {
-        "number": 1785,
-        "url": "https://github.com/spoonjoy/spoonjoy-v2/pull/1785"
-      }
+      "pr": null
     }
   ]
 }
