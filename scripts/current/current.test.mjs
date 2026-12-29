@@ -1934,6 +1934,60 @@ function webSources(history, state = {}) {
   };
 }
 
+test("core and web releases share a window, preserve early updates, and bypass it for failed or named updates", async () => {
+  const offset = repositoryWindowOffset("o/r");
+  const boundary = windowStart(new Date(Date.UTC(2026, 11, 23, 0) + offset), offset);
+  const entry = (tag, minutes) => webReleaseEntry(tag, new Date(boundary.getTime() + minutes * 60_000).toISOString());
+  const web = [entry("v1.3.188", 30), entry("v1.3.186", -30), entry("v1.3.184", -90)];
+  const core = [entry("v0.15.0", 40), entry("v0.14.0", -20), entry("v0.13.1", -90)];
+  const releases = { ...RELEASES, web: { ...RELEASES.web, tag: web[0].tag_name, sha: web[0].sha }, core: { ...RELEASES.core, tag: core[0].tag_name, sha: core[0].sha } };
+  const file = "vendor/ouro-ui-core/pin.json";
+  const pin = { tag: "v0.13.1", release: "https://github.com/ourostack/ouro-ui-core/releases/tag/v0.13.1", asset: "ouro-ui-core-v0.13.1-dist.zip", path: "web/themes/cookbook.css", sha256: "x" };
+  const repo = fakeRepo({ [file]: JSON.stringify(pin), "upstream-sources.lock.json": JSON.stringify(webLock("v1.3.184")), "lib/ax/cli.ts": "old" });
+  const state = {};
+  const sources = {
+    ...webSources(web, state),
+    coreReleaseHistory: async () => core,
+    coreRelease: async (tag) => ({ ...core.find((item) => item.tag_name === tag), repo: RELEASES.core.repo, name: RELEASES.core.name, tag }),
+    assetFile: async (_follows, tag) => Buffer.from(tag),
+  };
+  const at = new Date(boundary.getTime() + 60 * 60_000);
+  const run = (options = {}) => keepRepo(repo.gh, "o/r", releases, sources, { now: () => at, ...options });
+  assert.equal((await run()).state, "pr");
+  assert.match(repo.pulls[0].title, /v0\.14\.0/);
+  assert.match(repo.pulls[0].title, /v1\.3\.186/);
+  assert.equal(JSON.parse(repo.fileAt(BRANCH, file)).tag, "v0.14.0");
+  assert.equal(JSON.parse(repo.fileAt(BRANCH, "upstream-sources.lock.json")).sources[0].release, "v1.3.186");
+  assert.equal((await run()).pr.pushed, false);
+  assert.equal((await run({ early: true })).pr.pushed, true);
+  assert.equal(JSON.parse(repo.fileAt(BRANCH, file)).tag, "v0.15.0");
+  assert.equal((await run()).pr.pushed, false, "an early core target is not rolled back");
+
+  const failed = fakeRepo({ [file]: JSON.stringify(pin) });
+  const failedRun = () => keepRepo(failed.gh, "o/r", releases, sources, { now: () => at });
+  await failedRun();
+  state.failed = true;
+  assert.equal((await failedRun()).pr.pushed, true);
+  assert.equal(JSON.parse(failed.fileAt(BRANCH, file)).tag, "v0.15.0");
+});
+
+test("native kits take core releases immediately while other core consumers wait", async () => {
+  const offset = repositoryWindowOffset("ourostack/ouro-ui-apple");
+  const boundary = windowStart(new Date(Date.UTC(2026, 11, 23, 0) + offset), offset);
+  const entry = (tag, minutes) => webReleaseEntry(tag, new Date(boundary.getTime() + minutes * 60_000).toISOString());
+  const history = [entry("v0.15.0", 30), entry("v0.13.1", -30)];
+  const file = "vendor/ouro-ui-core/pin.json";
+  const pin = { tag: "v0.13.1", asset: "ouro-ui-core-v0.13.1-dist.zip", path: "web/themes/cookbook.css", sha256: "x" };
+  const sources = { coreReleaseHistory: async () => history, coreRelease: async (tag) => ({ ...RELEASES.core, tag }), assetFile: async () => Buffer.from("new") };
+  for (const name of ["apple", "windows", "android"]) {
+    const fullName = `ourostack/ouro-ui-${name}`;
+    const repo = fakeRepo({ [file]: JSON.stringify(pin) }, { name: fullName });
+    const result = await keepRepo(repo.gh, fullName, RELEASES, sources, { now: () => new Date(boundary.getTime() + 60 * 60_000) });
+    assert.equal(result.state, "pr", name);
+    assert.equal(JSON.parse(repo.fileAt(BRANCH, file)).tag, "v0.15.0", name);
+  }
+});
+
 test("web pins coalesce stable releases at staggered windows, preserve an early update, and bypass a failed check", async () => {
   const offset = repositoryWindowOffset("o/r");
   const boundary = windowStart(new Date(Date.UTC(2026, 11, 23, 0) + offset), offset);
