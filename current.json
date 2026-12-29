@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-29T22:44:15.689Z",
+  "generatedAt": "2026-12-29T23:06:58.115Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -9,8 +9,8 @@
     },
     "core": {
       "name": "Ouro UI core",
-      "tag": "v1.18.0",
-      "url": "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.18.0"
+      "tag": "v1.18.1",
+      "url": "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.18.1"
     },
     "apple": {
       "name": "Ouro UI for Apple",
@@ -67,7 +67,7 @@
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
           "current": "v1.17.27",
-          "latest": "v1.18.0",
+          "latest": "v1.18.1",
           "behind": true
         }
       ],
@@ -75,13 +75,13 @@
     },
     {
       "repo": "ourostack/apple-distribution-kit",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
           "current": "v1.17.25",
-          "latest": "v1.18.0",
+          "latest": "v1.18.1",
           "behind": true
         },
         {
@@ -93,7 +93,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1094,
+        "url": "https://github.com/ourostack/apple-distribution-kit/pull/1094"
+      }
     },
     {
       "repo": "ourostack/desk",
@@ -110,7 +113,7 @@
           "file": "plugins/desk/mcp/src/lib/ouro-actions/dist-manifest.json",
           "follows": "core",
           "current": "v1.17.25",
-          "latest": "v1.18.0",
+          "latest": "v1.18.1",
           "behind": true
         },
         {
@@ -194,7 +197,7 @@
           "follows": "core",
           "current": "commit 9cc688a",
           "label": "the 29 Dec build",
-          "latest": "v1.18.0",
+          "latest": "v1.18.1",
           "behind": true
         }
       ],
@@ -208,7 +211,7 @@
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
           "current": "v1.17.26",
-          "latest": "v1.18.0",
+          "latest": "v1.18.1",
           "behind": true
         },
         {
@@ -230,7 +233,7 @@
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
           "current": "v1.17.27",
-          "latest": "v1.18.0",
+          "latest": "v1.18.1",
           "behind": true
         },
         {
@@ -259,7 +262,7 @@
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
           "current": "v1.17.26",
-          "latest": "v1.18.0",
+          "latest": "v1.18.1",
           "behind": true
         },
         {
@@ -343,7 +346,7 @@
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
           "current": "v1.17.19",
-          "latest": "v1.18.0",
+          "latest": "v1.18.1",
           "behind": true
         }
       ],
@@ -360,7 +363,7 @@
           "file": "core-provenance.json",
           "follows": "core",
           "current": "v1.17.27",
-          "latest": "v1.18.0",
+          "latest": "v1.18.1",
           "behind": true
         }
       ],
@@ -371,17 +374,20 @@
     },
     {
       "repo": "ourostack/ouro-ui-apple",
-      "state": "current",
+      "state": "pr",
       "pins": [
         {
           "file": "core-provenance.json",
           "follows": "core",
           "current": "v1.18.0",
-          "latest": "v1.18.0",
-          "behind": false
+          "latest": "v1.18.1",
+          "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 828,
+        "url": "https://github.com/ourostack/ouro-ui-apple/pull/828"
+      }
     },
     {
       "repo": "ourostack/ouro-ui-windows",
@@ -390,14 +396,14 @@
         {
           "file": "core-provenance.json",
           "follows": "core",
-          "current": "v1.17.27",
-          "latest": "v1.18.0",
+          "current": "v1.18.0",
+          "latest": "v1.18.1",
           "behind": true
         }
       ],
       "pr": {
-        "number": 181,
-        "url": "https://github.com/ourostack/ouro-ui-windows/pull/181"
+        "number": 183,
+        "url": "https://github.com/ourostack/ouro-ui-windows/pull/183"
       }
     },
     {
@@ -408,7 +414,7 @@
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
           "current": "v1.17.26",
-          "latest": "v1.18.0",
+          "latest": "v1.18.1",
           "behind": true
         },
         {
@@ -424,7 +430,7 @@
           "follows": "core",
           "current": "commit f7e7ad9",
           "label": "the 29 Dec build",
-          "latest": "v1.18.0",
+          "latest": "v1.18.1",
           "behind": true
         }
       ],
@@ -459,7 +465,7 @@
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
           "current": "v1.17.14",
-          "latest": "v1.18.0",
+          "latest": "v1.18.1",
           "behind": true
         },
         {
@@ -533,7 +539,7 @@
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
           "current": "v1.17.25",
-          "latest": "v1.18.0",
+          "latest": "v1.18.1",
           "behind": true
         },
         {
@@ -600,7 +606,7 @@
           "file": "vendor/ouro-ui-core/pin.json",
           "follows": "core",
           "current": "v1.17.25",
-          "latest": "v1.18.0",
+          "latest": "v1.18.1",
           "behind": true
         }
       ],
