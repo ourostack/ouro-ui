@@ -1763,9 +1763,9 @@ for (const engine of [chromium, webkit]) test(`squircle-paint tells a blurred no
       await bindCapture(tab);
       for (const [fill, back] of [["#111", "#fff"], ["#fff", "#111"]] as const) {
         for (const [name, blur, badge, leak, expected] of [
-          // The clip and the mask blur to 2 levels apart here, the most a clean notch reaches.
+          // In Chromium the clip and the mask blur to 2 levels apart here, the most a clean notch reaches.
           ["clean", 2, solid, "", false],
-          // The faint leak reaches 5 or 6 levels, so a looser limit misses it.
+          // The faint leak reaches 5 or 6 levels, so a limit of 5 misses it.
           ["faint leak", 4, translucent, "width:12px;height:12px;background:rgba(180,73,57,.06)", true],
           ["partly covered leak", 4, solid, "width:6px;height:6px;background:#b44939", true],
         ] as const) {

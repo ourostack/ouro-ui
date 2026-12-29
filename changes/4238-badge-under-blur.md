@@ -1,1 +1,1 @@
-- Fixed: Ouro check's `squircle-paint` rule no longer reports the round badge in a surface's cut-out as square paint while an ancestor is blurred.
+- Fixed: Ouro check's `squircle-paint` rule no longer reports the round badge in a surface's cut-out as square paint while an ancestor is blurred by 2px or more. In WebKit at 2x, a blur under 2px can still be reported.
