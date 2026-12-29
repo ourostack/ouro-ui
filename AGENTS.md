@@ -110,7 +110,7 @@ The layout mirrors where shadcn installs files, so the CLI's import rewrite land
 - `scripts/agent-usability/`: the agent-usability test (spec §8), which measures success criterion 1.[^a-usability]
 - `site/`: the home page, the voyage pages and the docs site (https://ui.ouroboros.bot/). How its parts are built and the rules their tests hold: [contributing/site.md](contributing/site.md). Never describe HX as "for shadcn/ui apps": the shadcn CLI is only how it installs.
 - `site/src/docs/spoonjoy.json`: where Spoonjoy uses each component.[^a-spoonjoy] Rerun `node site/scripts/spoonjoy.mts` when Spoonjoy adopts a component, and update the home page's component count (`site/src/voyage/home.tsx`), which `claims:check` compares with the file.
-- When an Ouro UI for Apple feature lands on ourostack/ouro-ui-apple's main branch, update the Apple section (`site/src/apple/`) in the same wave; the checklist is in [contributing/site.md](contributing/site.md). Say a feature comes in a later release until a release tag carries it, and give install lines only for a real tag.
+- In the Apple section (`site/src/apple/`) and on [the Apple page](docs/platforms/apple.md), say only what a release does. Don't write what is coming, or list or count components: nobody updates it. Link the [parity matrix](docs/platforms/parity.md) instead. New pages: [contributing/site.md](contributing/site.md).
 - Imports between registry files use `@/registry/ouro/...`, which the shadcn CLI rewrites to an app's aliases on install. `@/` resolves to the repository root (tsconfig `paths` and the Vite alias).
 
 ## Component conventions
