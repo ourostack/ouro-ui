@@ -86,13 +86,37 @@ describe("PageHeader", () => {
     expect(part("media")!.querySelector("img")!.getBoundingClientRect().width).toBe(800);
   });
 
-  it("puts the actions beside the title on a wide screen and under it on a phone", async () => {
-    await page.viewport(1024, 768);
-    const { header, part } = await render(full);
-    const title = header.querySelector("h1")!.getBoundingClientRect();
-    expect(part("actions")!.getBoundingClientRect().left).toBeGreaterThanOrEqual(title.right);
-    await page.viewport(390, 844);
-    await expect.poll(() => part("actions")!.getBoundingClientRect().top).toBeGreaterThanOrEqual(header.querySelector("h1")!.getBoundingClientRect().bottom);
+  it.each([390, 1440])("puts a single action beside the title at %ipx", async (width) => {
+    await page.viewport(width, 844);
+    const { header, part } = await render(
+      <div style={{ maxWidth: 576, paddingInline: 16 }}>
+        <PageHeader title="Settings" description="Your profile and how we reach you." actions={<button type="button" style={{ width: 40, height: 40 }}>☼</button>} />
+      </div>,
+    );
+    const title = part("title")!.getBoundingClientRect();
+    const action = part("actions")!.getBoundingClientRect();
+    expect(action.left).toBeGreaterThanOrEqual(title.right);
+    expect(Math.abs(action.top - title.top)).toBeLessThanOrEqual(2);
+    expect(action.right).toBeCloseTo(header.getBoundingClientRect().right, 0);
+  });
+
+  it.each(["ltr", "rtl"] as const)("aligns a wrapped action row to the text's start in %s", async (dir) => {
+    await page.viewport(1440, 900);
+    const { header, part } = await render(
+      <div dir={dir} style={{ width: 320 }}>
+        <PageHeader
+          title="Settings"
+          description="Your profile and how we reach you."
+          actions={Array.from({ length: 4 }, (_, index) => <button key={index} type="button" style={{ width: 90, height: 40 }}>{index + 1}</button>)}
+        />
+      </div>,
+    );
+    const title = part("title")!.getBoundingClientRect();
+    const actions = part("actions")!.getBoundingClientRect();
+    const first = part("actions")!.querySelector("button")!.getBoundingClientRect();
+    expect(actions.top).toBeGreaterThanOrEqual(part("description")!.getBoundingClientRect().bottom);
+    expect(dir === "ltr" ? first.left : first.right).toBeCloseTo(dir === "ltr" ? title.left : title.right, 0);
+    expect(header.scrollWidth).toBeLessThanOrEqual(header.clientWidth);
   });
 
   it("moves actions below the heading before a title word splits in a narrow pane on a wide screen", async () => {

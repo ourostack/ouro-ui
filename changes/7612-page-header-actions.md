@@ -1,0 +1,1 @@
+- Fixed: [PageHeader keeps actions beside the title when they fit, including on phones, and aligns a wrapped action row with the heading](registry/ouro/components/ouro/page-header/page-header.test.tsx "verify:fileLine(registry/ouro/components/ouro/page-header/page-header.test.tsx, /aligns a wrapped action row to the text's start/)").
