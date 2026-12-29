@@ -3028,7 +3028,7 @@ test("a file only the update adds, which someone deleted, is left out of the rep
   repo.refs.set(BRANCH, main);
   const own = await pushFix(repo, { "changes/update.md": "- Update\n" }, "Ouro Current's");
   const tip = await pushFix(repo, { "changes/update.md": null }, "No change note");
-  const { entries } = await carryWork(repo.gh, "o/r", [{ tip, own: { sha: own, parent: main } }], { base: "main", head: main, treeSha: repo.commitTree(main), files: { "changes/update.md": "- Newer\n" }, inWorkflows: () => false });
+  const { entries } = await carryWork(repo.gh, "o/r", [{ tip, own: { sha: own, parent: main } }], { base: "main", head: main, treeSha: repo.commitTree(main), files: { "changes/update.md": "- Update\n" }, inWorkflows: () => false });
   assert.deepEqual([...entries], [["changes/update.md", undefined]]);
 });
 
