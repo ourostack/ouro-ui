@@ -219,9 +219,14 @@ describe("OuroScreen", () => {
     expect(cards[1]!.querySelector('[data-slot="card-content"] img')?.getAttribute("alt")).toBe("later");
     expect(cards[2]!.querySelector("img")).toBeNull();
     const frames = host.querySelectorAll<HTMLElement>('[data-slot="aspect-ratio"]');
-    expect(getComputedStyle(frames[0]!).aspectRatio).toBe("0.75 / 1");
-    expect(getComputedStyle(frames[1]!).aspectRatio).toBe("1.77778 / 1");
-    expect(getComputedStyle(frames[2]!).aspectRatio).toBe("1.33333 / 1");
+    const ratio = (frame: HTMLElement) => {
+      const [width, height = "1"] = getComputedStyle(frame).aspectRatio.split("/");
+      return Number(width) / Number(height);
+    };
+    expect(frames).toHaveLength(3);
+    expect(ratio(frames[0]!)).toBeCloseTo(3 / 4, 4);
+    expect(ratio(frames[1]!)).toBeCloseTo(16 / 9, 4);
+    expect(ratio(frames[2]!)).toBeCloseTo(4 / 3, 4);
   });
 
   it("draws horizontal and vertical stacks with their requested spacing", async () => {
