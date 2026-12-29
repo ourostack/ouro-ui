@@ -33,8 +33,8 @@ const listButtonPress = {
       return;
     }
     holdPageAtPress.listButton.onKeyDown(event);
-    // The app prevented this press, so its release opens nothing.
-    if (event.defaultPrevented) spaceDownOn = null;
+    // The app prevented this Space, so its release opens nothing.
+    if (event.key === " " && event.defaultPrevented) spaceDownOn = null;
   },
   onKeyUpCapture: (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== " ") return;

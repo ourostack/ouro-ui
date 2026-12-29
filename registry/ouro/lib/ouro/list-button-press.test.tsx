@@ -14,7 +14,7 @@ async function buttons({ ignoreSpace = false } = {}) {
   await act(async () =>
     root.render(
       <>
-        <div onKeyDownCapture={(event) => ignoreSpace && event.preventDefault()}>
+        <div onKeyDownCapture={(event) => (ignoreSpace || event.key === "Escape") && event.preventDefault()}>
           <button type="button" {...listButtonPress}>One</button>
         </div>
         <button type="button" {...listButtonPress}>Two</button>
@@ -60,6 +60,8 @@ describe("listButtonPress", () => {
     sends(one, "keydown", " ");
     sends(one, "keydown", "Shift");
     sends(one, "keyup", "Shift");
+    // A key the page prevents, such as its own shortcut, is not the Space either.
+    expect(sends(one, "keydown", "Escape")).toBe(false);
     expect(sends(one, "keyup", " ")).toBe(true);
   });
 
