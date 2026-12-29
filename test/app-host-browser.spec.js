@@ -1,0 +1,777 @@
+/* eslint-disable no-undef -- Playwright evaluates these functions in the browser. */
+import { test, expect } from "@playwright/test";
+
+async function setup(page, name) {
+  await page.goto("/test/fixtures/app-host/browser.html");
+  await page.evaluate(async (storeName) => {
+    const path = "/registry/ouro/lib/ouro/app-host-browser.ts";
+    globalThis.platform = await import(path);
+    const protocolPath = "/test/fixtures/app-host/core-v1.17.25/src/app-host.mts";
+    const core = await import(protocolPath);
+    globalThis.protocol = { version: core.APP_HOST_VERSION, checkReplyPart: core.replyProblems, checkMessage: core.messageProblems };
+    globalThis.hostOf = (answer, more = {}) => ({ answer, committed() {}, report() {}, ...more });
+    globalThis.storeName = storeName;
+    globalThis.commits = [];
+    globalThis.blobs = async (store = storeName) => {
+      const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(store)));
+      const folder = Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
+      const dir = await (await (await navigator.storage.getDirectory()).getDirectoryHandle("ouro-app-blobs")).getDirectoryHandle(folder);
+      const names = [];
+      for await (const name of dir.keys()) names.push(name);
+      return names.sort();
+    };
+    globalThis.openStore = async () => {
+      globalThis.store = await globalThis.platform.BrowserStoreLock.acquire(storeName);
+      return !!globalThis.store;
+    };
+    globalThis.runJob = (kind, input, id = crypto.randomUUID()) => new Promise((resolve) => {
+      const runner = new globalThis.platform.BrowserJobs(globalThis.store, hostOf((_id, result) => resolve(result), {
+        committed: (_id, revision) => globalThis.commits.push(revision),
+      }), globalThis.protocol);
+      runner.start({ id, kind, input }, 1);
+    });
+  }, name);
+}
+
+test("durable files, settings, encrypted keys and revision stay separate", async ({ page }) => {
+  const name = `browser-test-${crypto.randomUUID()}`;
+  await setup(page, name);
+  expect(await page.evaluate(() => openStore())).toBe(true);
+  const result = await page.evaluate(async () => {
+    const a = { path: "../a/b", bytes: btoa("first") };
+    const b = { path: "a/b", bytes: btoa("second") };
+    const writes = [
+      await runJob("file-write", a),
+      await runJob("file-write", b),
+      await runJob("setting-write", { key: "../a/b", value: { enabled: true } }),
+      ...(await Promise.all([
+        runJob("key-write", { key: "one", bytes: btoa("secret-one") }),
+        runJob("key-write", { key: "two", bytes: btoa("secret-two") }),
+      ])),
+    ];
+    const revision = await store.revision(new AbortController().signal);
+    await store.release();
+    await openStore();
+    const reads = await Promise.all([
+      runJob("file-read", { path: a.path }), runJob("file-read", { path: b.path }),
+      runJob("setting-read", { key: "../a/b" }), runJob("key-read", { key: "one" }),
+      runJob("key-read", { key: "two" }), runJob("file-read", { path: "absent" }),
+    ]);
+    const db = await new Promise((resolve, reject) => {
+      const req = indexedDB.open(`ouro-app:${storeName}`);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    const tx = db.transaction("data");
+    const values = await Promise.all(["master", "key:one", "file:../a/b"].map((key) => new Promise((resolve, reject) => {
+      const req = tx.objectStore("data").get(key);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    })));
+    db.close();
+    const keyIsHidden = values[0] instanceof CryptoKey && !values[0].extractable;
+    const ciphertext = new Uint8Array(values[1].bytes);
+    const encrypted = !new TextDecoder().decode(ciphertext).includes("secret-one");
+    const opaquePath = values[2] !== a.path && !values[2].includes("/");
+    const removed = await runJob("file-delete", { path: a.path });
+    const deleted = await runJob("file-read", { path: a.path });
+    const revisionAfter = await store.revision(new AbortController().signal);
+    await store.release();
+    return { commits, writes, revision, reads, keyIsHidden, encrypted, opaquePath, removed, deleted, revisionAfter };
+  });
+  expect(result.commits).toEqual([1, 2, 3, 4, 5, 6]);
+  expect(result.writes).toEqual(Array(5).fill({ ok: true, value: null }));
+  expect(result.revision).toBe(5);
+  expect(result.reads).toEqual([
+    { ok: true, value: btoa("first") }, { ok: true, value: btoa("second") },
+    { ok: true, value: { enabled: true } }, { ok: true, value: btoa("secret-one") },
+    { ok: true, value: btoa("secret-two") }, { ok: false, error: "missing" },
+  ]);
+  expect(result).toMatchObject({ keyIsHidden: true, encrypted: true, opaquePath: true, removed: { ok: true, value: null }, deleted: { ok: false, error: "missing" }, revisionAfter: 6 });
+});
+
+test("two tabs never hold the same lock, and releasing lets a waiter proceed", async ({ context, page }) => {
+  const name = `browser-test-${crypto.randomUUID()}`;
+  const other = await context.newPage();
+  await Promise.all([setup(page, name), setup(other, name)]);
+  expect(await page.evaluate(async () => {
+    store = await platform.BrowserStoreLock.acquire(storeName, false, new AbortController().signal);
+    return !!store;
+  })).toBe(true);
+  expect(await other.evaluate(async () => platform.BrowserStoreLock.acquire(storeName, false, new AbortController().signal))).toBe(null);
+  expect(await other.evaluate(async () => {
+    const controller = new AbortController();
+    controller.abort();
+    try { await platform.BrowserStoreLock.acquire(storeName, false, controller.signal); return false; }
+    catch (error) { return error.name === "AbortError"; }
+  })).toBe(true);
+  await other.evaluate(() => {
+    globalThis.waiting = platform.BrowserStoreLock.acquire(storeName, true).then((lock) => { globalThis.store = lock; return !!lock; });
+  });
+  expect(await other.evaluate(async () => (await navigator.locks.query()).pending.some((lock) => lock.name === `ouro-app:${storeName}`))).toBe(true);
+  await page.evaluate(() => store.release());
+  expect(await other.evaluate(() => waiting)).toBe(true);
+  expect(await other.evaluate(() => runJob("setting-write", { key: "k", value: "after" }))).toEqual({ ok: true, value: null });
+  await other.evaluate(() => store.release());
+  await other.close();
+});
+
+test("cancellation aborts a pending transaction and cannot save after lock release", async ({ context, page }) => {
+  const name = `browser-test-${crypto.randomUUID()}`;
+  const other = await context.newPage();
+  await Promise.all([setup(page, name), setup(other, name)]);
+  await page.evaluate(() => openStore());
+  const result = await page.evaluate(async () => {
+    const answers = [];
+    let answerReceived;
+    const answered = new Promise((resolve) => { answerReceived = resolve; });
+    const runner = new platform.BrowserJobs(store, hostOf((id, result) => { answers.push({ id, result }); answerReceived(); }), protocol);
+    const original = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, key) {
+      const result = original.call(this, value, key);
+      if (key === "setting:cancel") runner.cancel("cancel", 1);
+      return result;
+    };
+    runner.start({ id: "cancel", kind: "setting-write", input: { key: "cancel", value: "never" } }, 1);
+    await answered;
+    await store.release();
+    IDBObjectStore.prototype.put = original;
+    return answers;
+  });
+  expect(result).toEqual([{ id: "cancel", result: { ok: false, error: "cancelled" } }]);
+  expect(await other.evaluate(() => openStore())).toBe(true);
+  expect(await other.evaluate(() => runJob("setting-read", { key: "cancel" }))).toEqual({ ok: false, error: "missing" });
+  expect(await other.evaluate(() => store.revision(new AbortController().signal))).toBe(0);
+  await other.evaluate(() => store.release());
+  await other.close();
+});
+
+test("the lock stays held until an aborted transaction has settled", async ({ context, page }) => {
+  const name = `browser-test-${crypto.randomUUID()}`;
+  const other = await context.newPage();
+  await Promise.all([setup(page, name), setup(other, name)]);
+  await page.evaluate(() => openStore());
+  await page.evaluate(() => {
+    const descriptor = Object.getOwnPropertyDescriptor(IDBTransaction.prototype, "onabort");
+    Object.defineProperty(IDBTransaction.prototype, "onabort", {
+      configurable: true,
+      get: descriptor.get,
+      set(handler) {
+        descriptor.set.call(this, function (event) {
+          globalThis.deliverAbort = () => handler.call(this, event);
+        });
+      },
+    });
+    const runner = new platform.BrowserJobs(store, hostOf(() => {}), protocol);
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, key) {
+      const request = put.call(this, value, key);
+      if (key === "setting:held") runner.cancel("held", 1);
+      return request;
+    };
+    runner.start({ id: "held", kind: "setting-write", input: { key: "held", value: true } }, 1);
+  });
+  await expect.poll(() => page.evaluate(() => typeof globalThis.deliverAbort === "function")).toBe(true);
+  await page.evaluate(() => { globalThis.releasing = store.release(); });
+  expect(await other.evaluate(() => openStore())).toBe(false);
+  await page.evaluate(async () => { deliverAbort(); await releasing; });
+  expect(await other.evaluate(() => openStore())).toBe(true);
+  expect(await other.evaluate(() => runJob("setting-read", { key: "held" }))).toEqual({ ok: false, error: "missing" });
+  await other.evaluate(() => store.release());
+  await other.close();
+});
+
+test("a stopped prepared file and a closed tab cannot replace the last committed file", async ({ context, page }) => {
+  const name = `browser-test-${crypto.randomUUID()}`;
+  const other = await context.newPage();
+  await Promise.all([setup(page, name), setup(other, name)]);
+  await page.evaluate(() => openStore());
+  expect(await page.evaluate(() => runJob("file-write", { path: "file", bytes: btoa("old") }))).toEqual({ ok: true, value: null });
+  const filesBefore = await page.evaluate(() => blobs());
+  await page.evaluate(() => {
+    const original = FileSystemWritableFileStream.prototype.close;
+    FileSystemWritableFileStream.prototype.close = async function () {
+      await original.call(this);
+      await new Promise((resolve) => { globalThis.resumePrepared = resolve; globalThis.prepared = true; });
+    };
+    globalThis.answers = [];
+    globalThis.runner = new platform.BrowserJobs(store, hostOf((id, result) => answers.push({ id, result })), protocol);
+    runner.start({ id: "stopped", kind: "file-write", input: { path: "file", bytes: btoa("new") } }, 1);
+  });
+  await expect.poll(() => page.evaluate(() => !!globalThis.prepared)).toBe(true);
+  await page.evaluate(() => { runner.cancel("stopped", 1); globalThis.releasing = store.release(); });
+  // The prepared file is still there, so the lock is too.
+  expect(await other.evaluate(() => openStore())).toBe(false);
+  await page.evaluate(async () => { resumePrepared(); await releasing; });
+  expect(await page.evaluate(() => blobs())).toEqual(filesBefore);
+  expect(await other.evaluate(() => openStore())).toBe(true);
+  expect(await other.evaluate(() => runJob("file-read", { path: "file" }))).toEqual({ ok: true, value: btoa("old") });
+  expect(await other.evaluate(() => store.revision(new AbortController().signal))).toBe(1);
+  expect(await page.evaluate(() => answers)).toEqual([{ id: "stopped", result: { ok: false, error: "cancelled" } }]);
+  await page.close();
+  expect(await other.evaluate(() => runJob("file-read", { path: "file" }))).toEqual({ ok: true, value: btoa("old") });
+  await other.evaluate(() => store.release());
+  await other.close();
+});
+
+test("cancellation after an IndexedDB commit keeps the committed value and answers only once", async ({ page }) => {
+  await setup(page, `browser-test-${crypto.randomUUID()}`);
+  await page.evaluate(() => openStore());
+  const result = await page.evaluate(async () => {
+    let answered;
+    const done = new Promise((resolve) => { answered = resolve; });
+    const answers = [];
+    const runner = new platform.BrowserJobs(store, hostOf((id, result) => { answers.push({ id, result }); answered(); }), protocol);
+    const original = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, key) {
+      if (key === "revision") this.transaction.addEventListener("complete", () => runner.cancel("committed", 1), { once: true });
+      return original.call(this, value, key);
+    };
+    runner.start({ id: "committed", kind: "setting-write", input: { key: "after", value: "landed" } }, 1);
+    await done;
+    IDBObjectStore.prototype.put = original;
+    const value = await runJob("setting-read", { key: "after" });
+    const revision = await store.revision(new AbortController().signal);
+    await store.release();
+    return { answers, value, revision };
+  });
+  expect(result).toEqual({ answers: [{ id: "committed", result: { ok: true, value: null } }], value: { ok: true, value: "landed" }, revision: 1 });
+});
+
+test("a file cancelled at transaction completion keeps its committed blob", async ({ context, page }) => {
+  const name = `browser-test-${crypto.randomUUID()}`;
+  const other = await context.newPage();
+  await Promise.all([setup(page, name), setup(other, name)]);
+  await page.evaluate(() => openStore());
+  await page.evaluate(() => {
+    const descriptor = Object.getOwnPropertyDescriptor(IDBTransaction.prototype, "oncomplete");
+    const put = IDBObjectStore.prototype.put;
+    let fileTransaction;
+    let runner;
+    Object.defineProperty(IDBTransaction.prototype, "oncomplete", {
+      configurable: true,
+      get: descriptor.get,
+      set(handler) {
+        descriptor.set.call(this, function (event) {
+          if (this === fileTransaction) {
+            runner.cancel("file-commit", 1);
+            globalThis.deliverCommit = () => handler.call(this, event);
+          } else handler.call(this, event);
+        });
+      },
+    });
+    IDBObjectStore.prototype.put = function (value, key) {
+      if (key === "file:race") fileTransaction = this.transaction;
+      return put.call(this, value, key);
+    };
+    globalThis.answer = new Promise((resolve) => {
+      runner = new platform.BrowserJobs(store, hostOf((_id, result) => resolve(result)), protocol);
+      runner.start({ id: "file-commit", kind: "file-write", input: { path: "race", bytes: btoa("committed") } }, 1);
+    });
+  });
+  expect(await page.evaluate(() => answer)).toEqual({ ok: false, error: "cancelled" });
+  await page.evaluate(() => { globalThis.releasing = store.release(); });
+  expect(await other.evaluate(() => openStore())).toBe(false);
+  await page.evaluate(async () => { deliverCommit(); await releasing; });
+  expect(await other.evaluate(() => openStore())).toBe(true);
+  expect(await other.evaluate(() => runJob("file-read", { path: "race" }))).toEqual({ ok: true, value: btoa("committed") });
+  expect(await other.evaluate(() => store.revision(new AbortController().signal))).toBe(1);
+  await other.evaluate(() => store.release());
+  await other.close();
+});
+
+for (const error of ["cancelled", "timed-out"]) {
+  test(`a save answered ${error} as it landed still reports its revision, so the brain is stale on return`, async ({ page }) => {
+    await setup(page, `browser-test-${crypto.randomUUID()}`);
+    await page.evaluate(() => openStore());
+    await page.evaluate((reason) => {
+      const descriptor = Object.getOwnPropertyDescriptor(IDBTransaction.prototype, "oncomplete");
+      const put = IDBObjectStore.prototype.put;
+      let saving;
+      Object.defineProperty(IDBTransaction.prototype, "oncomplete", {
+        configurable: true,
+        get: descriptor.get,
+        set(handler) {
+          descriptor.set.call(this, function (event) {
+            if (this !== saving) { handler.call(this, event); return; }
+            globalThis.deliverCommit = () => handler.call(this, event);
+            if (reason === "cancelled") runner.cancel("save", 1);
+          });
+        },
+      });
+      IDBObjectStore.prototype.put = function (value, key) {
+        if (key === "setting:late") saving = this.transaction;
+        return put.call(this, value, key);
+      };
+      globalThis.log = [];
+      const runner = new platform.BrowserJobs(store, hostOf(
+        (id, result) => log.push({ answer: id, result }),
+        { committed: (id, revision) => log.push({ committed: id, revision }) },
+      ), protocol, {}, reason === "timed-out" ? { "setting-write": 2000 } : {});
+      runner.start({ id: "save", kind: "setting-write", input: { key: "late", value: "landed" } }, 1);
+    }, error);
+    await expect.poll(() => page.evaluate(() => typeof globalThis.deliverCommit === "function" && log.length)).toBe(1);
+    const result = await page.evaluate(async () => {
+      const releasing = store.release().then(() => log.push("released"));
+      deliverCommit();
+      await releasing;
+      await openStore();
+      const stored = await store.revision(new AbortController().signal);
+      await store.release();
+      const { newAppHostModel, stepAppHostModel } = await import("/registry/ouro/lib/ouro/app-host-model.ts");
+      const core = await import("/test/fixtures/app-host/core-v1.17.25/src/app-host.mts");
+      const screen = await import("/test/fixtures/app-host/core-v1.17.25/src/screen.mts");
+      const { cases } = await (await fetch("/test/fixtures/app-host/core-v1.17.25.cases.json")).json();
+      const opening = cases.flatMap((example) => example.steps).map((step) => step.input)
+        .find((input) => input.type === "open" && input.platform === "web" && input.lock === "acquired" && !input.inBack && input.start.link === null);
+      const rules = {
+        ...protocol, storeJobs: core.STORE_JOBS, jobKinds: Object.keys(core.JOB_ERRORS_BY_KIND), makeCatalog: screen.screenCatalog,
+        checkReplyTree: core.replyTreeProblems, checkEvent: screen.screenEventProblems, stringifyJson: core.stringifyAppHostJson,
+      };
+      const returnTo = (revision) => {
+        let host = newAppHostModel(rules);
+        const now = opening.now;
+        const steps = [
+          { ...opening, store: { revision: 0, unprovedStarts: 0, inbox: [] } },
+          { type: "reply", generation: 1, now, reply: { v: 1, jobs: [{ id: "save", kind: "setting-write", input: { key: "late", value: "landed" } }] } },
+          { type: "job-result", id: "save", generation: 1, now, answer: log[0].result },
+          { type: "message", message: { v: 1, now, type: "life", state: "background" } },
+          { type: "time-up", now },
+          { type: "message", message: { v: 1, now, type: "life", state: "foreground" } },
+          { type: "lock-acquired", now, store: { revision, unprovedStarts: 0, inbox: [] }, start: opening.start },
+        ];
+        return steps.map((input) => {
+          const next = stepAppHostModel(host, input, rules);
+          host = next.host;
+          return next.effects.map((effect) => effect.type);
+        });
+      };
+      const landed = returnTo(stored);
+      const unchanged = returnTo(0);
+      return {
+        log, stored, started: landed[1].includes("start-job"),
+        staleWhenLanded: landed.at(-1).includes("drop-brain"), staleWhenUnchanged: unchanged.at(-1).includes("drop-brain"),
+      };
+    });
+    expect(result).toEqual({
+      log: [{ answer: "save", result: { ok: false, error } }, { committed: "save", revision: 1 }, "released"],
+      stored: 1, started: true, staleWhenLanded: true, staleWhenUnchanged: false,
+    });
+  });
+}
+
+test("a tab closed after preparing a file leaves the last committed version readable", async ({ context, page }) => {
+  const name = `browser-test-${crypto.randomUUID()}`;
+  const other = await context.newPage();
+  await Promise.all([setup(page, name), setup(other, name)]);
+  await page.evaluate(() => openStore());
+  expect(await page.evaluate(() => runJob("file-write", { path: "file", bytes: btoa("whole-old") }))).toEqual({ ok: true, value: null });
+  await page.evaluate(() => {
+    const original = FileSystemWritableFileStream.prototype.close;
+    FileSystemWritableFileStream.prototype.close = async function () {
+      await original.call(this);
+      await new Promise(() => { globalThis.preparedForCrash = true; });
+    };
+    void runJob("file-write", { path: "file", bytes: btoa("whole-new") });
+  });
+  await expect.poll(() => page.evaluate(() => !!globalThis.preparedForCrash)).toBe(true);
+  // Another store's owner, opened first, must leave this store's prepared file alone.
+  await other.evaluate(async (elsewhere) => {
+    const lock = await platform.BrowserStoreLock.acquire(elsewhere);
+    const answer = await new Promise((resolve) => {
+      new platform.BrowserJobs(lock, hostOf((_id, result) => resolve(result)), protocol)
+        .start({ id: "elsewhere", kind: "file-write", input: { path: "file", bytes: btoa("elsewhere") } }, 1);
+    });
+    await lock.release();
+    return answer;
+  }, `${name}-elsewhere`);
+  expect(await other.evaluate(() => blobs())).toHaveLength(2);
+  await page.close();
+  await other.evaluate(async () => { store = await platform.BrowserStoreLock.acquire(storeName, true); });
+  await expect.poll(() => other.evaluate(() => blobs())).toHaveLength(1);
+  expect(await other.evaluate((elsewhere) => blobs(elsewhere), `${name}-elsewhere`)).toHaveLength(1);
+  expect(await other.evaluate(() => runJob("file-read", { path: "file" }))).toEqual({ ok: true, value: btoa("whole-old") });
+  expect(await other.evaluate(() => store.revision(new AbortController().signal))).toBe(1);
+  await other.evaluate(() => store.release());
+  await other.close();
+});
+
+test("a tab closed after file commit leaves the complete new version readable", async ({ context, page }) => {
+  const name = `browser-test-${crypto.randomUUID()}`;
+  const other = await context.newPage();
+  await Promise.all([setup(page, name), setup(other, name)]);
+  await page.evaluate(() => openStore());
+  expect(await page.evaluate(() => runJob("file-write", { path: "file", bytes: btoa("whole-old") }))).toEqual({ ok: true, value: null });
+  await page.evaluate(() => {
+    const descriptor = Object.getOwnPropertyDescriptor(IDBTransaction.prototype, "oncomplete");
+    const put = IDBObjectStore.prototype.put;
+    let fileTransaction;
+    Object.defineProperty(IDBTransaction.prototype, "oncomplete", {
+      configurable: true,
+      get: descriptor.get,
+      set(handler) {
+        descriptor.set.call(this, function (event) {
+          if (this === fileTransaction) globalThis.commitBeforeClose = true;
+          else handler.call(this, event);
+        });
+      },
+    });
+    IDBObjectStore.prototype.put = function (value, key) {
+      if (key === "file:file") fileTransaction = this.transaction;
+      return put.call(this, value, key);
+    };
+    void runJob("file-write", { path: "file", bytes: btoa("whole-new") });
+  });
+  await expect.poll(() => page.evaluate(() => !!globalThis.commitBeforeClose)).toBe(true);
+  await page.close();
+  await other.evaluate(async () => { store = await platform.BrowserStoreLock.acquire(storeName, true); });
+  expect(await other.evaluate(() => runJob("file-read", { path: "file" }))).toEqual({ ok: true, value: btoa("whole-new") });
+  expect(await other.evaluate(() => store.revision(new AbortController().signal))).toBe(2);
+  await other.evaluate(() => store.release());
+  await other.close();
+});
+
+test("a timed-out file preparation keeps the lock until it has cleaned up, and never commits", async ({ context, page }) => {
+  const name = `browser-test-${crypto.randomUUID()}`;
+  const other = await context.newPage();
+  await Promise.all([setup(page, name), setup(other, name)]);
+  await page.evaluate(() => openStore());
+  expect(await page.evaluate(() => runJob("file-write", { path: "file", bytes: btoa("old") }))).toEqual({ ok: true, value: null });
+  await page.evaluate(() => {
+    const close = FileSystemWritableFileStream.prototype.close;
+    FileSystemWritableFileStream.prototype.close = async function () {
+      await close.call(this);
+      await new Promise((resolve) => { globalThis.resumeTimeout = resolve; globalThis.timeoutPrepared = true; });
+    };
+    globalThis.answer = new Promise((resolve) => {
+      const runner = new platform.BrowserJobs(store, hostOf((_id, result) => resolve(result)), protocol, {}, { "file-write": 3000 });
+      runner.start({ id: "timeout", kind: "file-write", input: { path: "file", bytes: btoa("timed-out") } }, 1);
+    });
+  });
+  await expect.poll(() => page.evaluate(() => !!globalThis.timeoutPrepared)).toBe(true);
+  expect(await page.evaluate(() => answer)).toEqual({ ok: false, error: "timed-out" });
+  await page.evaluate(() => { globalThis.releasing = store.release(); });
+  expect(await other.evaluate(() => openStore())).toBe(false);
+  await page.evaluate(async () => { resumeTimeout(); await releasing; });
+  expect(await other.evaluate(() => openStore())).toBe(true);
+  expect(await other.evaluate(() => runJob("file-write", { path: "file", bytes: btoa("new owner") }))).toEqual({ ok: true, value: null });
+  expect(await other.evaluate(() => runJob("file-read", { path: "file" }))).toEqual({ ok: true, value: btoa("new owner") });
+  expect(await other.evaluate(() => store.revision(new AbortController().signal))).toBe(2);
+  await other.evaluate(() => store.release());
+  await other.close();
+});
+
+test("cancelling an OPFS read closes its reader and drops the late result", async ({ page }) => {
+  await setup(page, `browser-test-${crypto.randomUUID()}`);
+  await page.evaluate(() => openStore());
+  expect(await page.evaluate(() => runJob("file-write", { path: "large", bytes: btoa("abc".repeat(90_000)) }))).toEqual({ ok: true, value: null });
+  expect(await page.evaluate(async () => (await runJob("file-read", { path: "large" })).value === btoa("abc".repeat(90_000)))).toBe(true);
+  await page.evaluate(() => {
+    const read = ReadableStreamDefaultReader.prototype.read;
+    const cancel = ReadableStreamDefaultReader.prototype.cancel;
+    const release = ReadableStreamDefaultReader.prototype.releaseLock;
+    globalThis.cancelCalls = 0;
+    globalThis.releaseCalls = 0;
+    ReadableStreamDefaultReader.prototype.read = function () {
+      return read.call(this).then((value) => new Promise((resolve) => {
+        globalThis.resumeRead = () => resolve(value);
+        globalThis.readStarted = true;
+      }));
+    };
+    ReadableStreamDefaultReader.prototype.cancel = function (...args) { cancelCalls++; return cancel.apply(this, args); };
+    ReadableStreamDefaultReader.prototype.releaseLock = function () { releaseCalls++; return release.call(this); };
+    globalThis.answers = [];
+    globalThis.runner = new platform.BrowserJobs(store, hostOf((id, result) => answers.push({ id, result })), protocol);
+    runner.start({ id: "read", kind: "file-read", input: { path: "large" } }, 1);
+  });
+  await expect.poll(() => page.evaluate(() => !!globalThis.readStarted)).toBe(true);
+  await page.evaluate(() => { runner.cancel("read", 1); resumeRead(); });
+  await expect.poll(() => page.evaluate(() => releaseCalls)).toBe(1);
+  expect(await page.evaluate(() => ({ answers, cancelCalls }))).toEqual({
+    answers: [{ id: "read", result: { ok: false, error: "cancelled" } }], cancelCalls: 1,
+  });
+  await page.evaluate(() => store.release());
+});
+
+test("a replaced or deleted file is removed once the reads that began before it have finished", async ({ page }) => {
+  await setup(page, `browser-test-${crypto.randomUUID()}`);
+  await page.evaluate(() => openStore());
+  expect(await page.evaluate(() => runJob("file-write", { path: "file", bytes: btoa("old") }))).toEqual({ ok: true, value: null });
+  const [old] = await page.evaluate(() => blobs());
+  await page.evaluate(() => {
+    const getFile = FileSystemFileHandle.prototype.getFile;
+    FileSystemFileHandle.prototype.getFile = async function () {
+      FileSystemFileHandle.prototype.getFile = getFile;
+      await new Promise((resolve) => { globalThis.resumeRead = resolve; });
+      return getFile.call(this);
+    };
+    globalThis.reading = runJob("file-read", { path: "file" });
+  });
+  await expect.poll(() => page.evaluate(() => typeof globalThis.resumeRead)).toBe("function");
+  expect(await page.evaluate(() => runJob("file-write", { path: "file", bytes: btoa("new") }))).toEqual({ ok: true, value: null });
+  expect(await page.evaluate(() => runJob("file-read", { path: "file" }))).toEqual({ ok: true, value: btoa("new") });
+  expect(await page.evaluate(() => blobs())).toContain(old);
+  await page.evaluate(() => resumeRead());
+  expect(await page.evaluate(() => reading)).toEqual({ ok: true, value: btoa("old") });
+  await expect.poll(() => page.evaluate(() => blobs())).toHaveLength(1);
+  expect(await page.evaluate(() => blobs())).not.toContain(old);
+  expect(await page.evaluate(() => runJob("file-delete", { path: "file" }))).toEqual({ ok: true, value: null });
+  await expect.poll(() => page.evaluate(() => blobs())).toEqual([]);
+  await page.evaluate(() => store.release());
+});
+
+test("release keeps the lock until a read and the removal of the file it was reading have finished", async ({ context, page }) => {
+  const name = `browser-test-${crypto.randomUUID()}`;
+  const other = await context.newPage();
+  await Promise.all([setup(page, name), setup(other, name)]);
+  await page.evaluate(() => openStore());
+  expect(await page.evaluate(() => runJob("file-write", { path: "file", bytes: btoa("old") }))).toEqual({ ok: true, value: null });
+  await page.evaluate(() => {
+    const getFile = FileSystemFileHandle.prototype.getFile;
+    FileSystemFileHandle.prototype.getFile = async function () {
+      await new Promise((resolve) => { globalThis.resumeRead = resolve; });
+      return getFile.call(this);
+    };
+    const removeEntry = FileSystemDirectoryHandle.prototype.removeEntry;
+    FileSystemDirectoryHandle.prototype.removeEntry = async function (...args) {
+      await new Promise((resolve) => { globalThis.resumeRemoval = resolve; });
+      return removeEntry.apply(this, args);
+    };
+    globalThis.reading = runJob("file-read", { path: "file" });
+  });
+  await expect.poll(() => page.evaluate(() => typeof globalThis.resumeRead)).toBe("function");
+  expect(await page.evaluate(() => runJob("file-write", { path: "file", bytes: btoa("new") }))).toEqual({ ok: true, value: null });
+  await page.evaluate(() => { globalThis.releasing = store.release(); });
+  expect(await other.evaluate(() => openStore())).toBe(false);
+  await page.evaluate(() => resumeRead());
+  expect(await page.evaluate(() => reading)).toEqual({ ok: false, error: "cancelled" });
+  await expect.poll(() => page.evaluate(() => typeof globalThis.resumeRemoval)).toBe("function");
+  expect(await other.evaluate(() => openStore())).toBe(false);
+  await page.evaluate(async () => { resumeRemoval(); await releasing; });
+  expect(await other.evaluate(() => openStore())).toBe(true);
+  expect(await other.evaluate(() => blobs())).toHaveLength(1);
+  expect(await other.evaluate(() => runJob("file-read", { path: "file" }))).toEqual({ ok: true, value: btoa("new") });
+  await other.evaluate(() => store.release());
+  await other.close();
+});
+
+test("a new owner's sweep holds back its writes until it has listed, and its release until it has removed", async ({ context, page }) => {
+  const name = `browser-test-${crypto.randomUUID()}`;
+  const crashed = await context.newPage();
+  const other = await context.newPage();
+  await Promise.all([setup(page, name), setup(crashed, name), setup(other, name)]);
+  await crashed.evaluate(() => openStore());
+  expect(await crashed.evaluate(() => runJob("file-write", { path: "kept", bytes: btoa("kept") }))).toEqual({ ok: true, value: null });
+  await crashed.evaluate(() => {
+    FileSystemWritableFileStream.prototype.close = () => new Promise(() => { globalThis.stuck = true; });
+    void runJob("file-write", { path: "orphan", bytes: btoa("orphan") });
+  });
+  await expect.poll(() => crashed.evaluate(() => !!globalThis.stuck)).toBe(true);
+  await crashed.close();
+  await page.evaluate(async () => {
+    const keys = FileSystemDirectoryHandle.prototype.keys;
+    FileSystemDirectoryHandle.prototype.keys = async function* () {
+      FileSystemDirectoryHandle.prototype.keys = keys;
+      await new Promise((resolve) => { globalThis.resumeList = resolve; });
+      yield* keys.call(this);
+    };
+    const removeEntry = FileSystemDirectoryHandle.prototype.removeEntry;
+    FileSystemDirectoryHandle.prototype.removeEntry = async function (...args) {
+      await new Promise((resolve) => { globalThis.resumeRemoval = resolve; });
+      return removeEntry.apply(this, args);
+    };
+    globalThis.store = await platform.BrowserStoreLock.acquire(storeName, true);
+    globalThis.writing = runJob("file-write", { path: "new", bytes: btoa("new") });
+  });
+  await expect.poll(() => page.evaluate(() => typeof globalThis.resumeList)).toBe("function");
+  // A read needs no sweep, and by the time it answers the write has still made no file.
+  expect(await page.evaluate(() => runJob("file-read", { path: "kept" }))).toEqual({ ok: true, value: btoa("kept") });
+  expect(await page.evaluate(() => blobs())).toHaveLength(2);
+  await page.evaluate(() => resumeList());
+  expect(await page.evaluate(() => writing)).toEqual({ ok: true, value: null });
+  await expect.poll(() => page.evaluate(() => typeof globalThis.resumeRemoval)).toBe("function");
+  await page.evaluate(() => { globalThis.releasing = store.release(); });
+  expect(await other.evaluate(() => openStore())).toBe(false);
+  await page.evaluate(async () => { resumeRemoval(); await releasing; });
+  expect(await other.evaluate(() => openStore())).toBe(true);
+  expect(await other.evaluate(() => blobs())).toHaveLength(2);
+  expect(await other.evaluate(() => runJob("file-read", { path: "kept" }))).toEqual({ ok: true, value: btoa("kept") });
+  expect(await other.evaluate(() => runJob("file-read", { path: "new" }))).toEqual({ ok: true, value: btoa("new") });
+  await other.evaluate(() => store.release());
+  await other.close();
+});
+
+test("a bad time limit fails when the runner is made", async ({ page }) => {
+  await setup(page, `browser-test-${crypto.randomUUID()}`);
+  await page.evaluate(() => openStore());
+  const errors = await page.evaluate(async () => {
+    const names = [{ action: 0 }, { action: Number.NaN }, { action: 2 ** 31 }, { "App.absent": 5 }].map((timeLimits) => {
+      try { new platform.BrowserJobs(store, hostOf(() => {}), protocol, {}, timeLimits); return null; }
+      catch (error) { return error.name; }
+    });
+    await store.release();
+    return names;
+  });
+  expect(errors).toEqual(["RangeError", "RangeError", "RangeError", "RangeError"]);
+});
+
+test("a new brain can use an old one's job id while the old job still runs", async ({ page }) => {
+  await setup(page, `browser-test-${crypto.randomUUID()}`);
+  await page.evaluate(() => openStore());
+  const result = await page.evaluate(async () => {
+    const answers = [];
+    const finish = [];
+    let answered;
+    const both = new Promise((resolve) => { answered = resolve; });
+    const runner = new platform.BrowserJobs(store, hostOf((id, answer, generation) => {
+      answers.push({ id, answer, generation });
+      if (answers.length === 2) answered();
+    }), protocol, { slow: () => new Promise((resolve) => finish.push(resolve)) });
+    const job = { id: "same", kind: "action", input: { name: "slow", input: null } };
+    const refused = (generation) => { try { runner.start(job, generation); return false; } catch { return true; } };
+    runner.start(job, 1);
+    const reused = refused(1);
+    runner.start(job, 2);
+    const old = refused(1);
+    runner.cancel("same", 2);
+    finish[0]("first");
+    await both;
+    await store.release();
+    return { answers, reused, old };
+  });
+  expect(result).toEqual({
+    answers: [
+      { id: "same", answer: { ok: false, error: "cancelled" }, generation: 2 },
+      { id: "same", answer: { ok: true, value: "first" }, generation: 1 },
+    ],
+    reused: true, old: true,
+  });
+});
+
+test("capabilities, input validation and random limits follow the core protocol", async ({ page }) => {
+  await setup(page, `browser-test-${crypto.randomUUID()}`);
+  await page.evaluate(() => openStore());
+  const result = await page.evaluate(async () => {
+    const replies = [];
+    const reports = [];
+    let completed;
+    const allAnswered = new Promise((resolve) => { completed = resolve; });
+    const runner = new platform.BrowserJobs(store, hostOf((id, result) => {
+      replies.push({ id, result });
+      if (replies.length === 7) completed();
+    }, { report: (id, problems) => reports.push({ id, problems }) }), protocol, {
+      invalid: async () => ({ when: new Date(0) }),
+      cyclic: async () => { const value = {}; value.self = value; return value; },
+    }, {}, {
+      "App.echo": async (input) => input,
+      "App.invalid": async () => undefined,
+    });
+    const capabilities = runner.capabilities();
+    runner.start({ id: "app", kind: "App.echo", input: { hello: "world" } }, 1);
+    runner.start({ id: "invalid-result", kind: "App.invalid", input: null }, 1);
+    runner.start({ id: "invalid-action", kind: "action", input: { name: "invalid", input: null } }, 1);
+    runner.start({ id: "cyclic-action", kind: "action", input: { name: "cyclic", input: null } }, 1);
+    runner.start({ id: "unknown", kind: "App.other", input: null }, 1);
+    runner.start({ id: "random", kind: "random", input: { count: 1048577 } }, 1);
+    await store.release();
+    runner.start({ id: "invalid", kind: "file-write", input: { path: "x", bytes: "not base64" } }, 1);
+    await allAnswered;
+    await Promise.resolve();
+    return { capabilities, replies, reports };
+  });
+  expect(result.capabilities).toContain("App.echo");
+  expect(result.capabilities).not.toContain("App.other");
+  expect(result.replies).toEqual(expect.arrayContaining([
+    { id: "app", result: { ok: true, value: { hello: "world" } } },
+    { id: "invalid-result", result: { ok: false, error: "refused" } },
+    { id: "invalid-action", result: { ok: false, error: "refused" } },
+    { id: "cyclic-action", result: { ok: false, error: "refused" } },
+    { id: "unknown", result: { ok: false, error: "unsupported" } },
+    { id: "random", result: { ok: false, error: "refused" } },
+    { id: "invalid", result: { ok: false, error: "refused" } },
+  ]));
+  expect(result.replies).toHaveLength(7);
+  expect(result.reports.map(({ id }) => id).sort()).toEqual(["cyclic-action", "invalid-action", "invalid-result"]);
+  expect(result.reports.every(({ problems }) => problems.length > 0)).toBe(true);
+});
+
+test("core job answers use their permitted result shapes and errors", async ({ page }) => {
+  await setup(page, `browser-test-${crypto.randomUUID()}`);
+  await page.evaluate(() => openStore());
+  const result = await page.evaluate(async () => {
+    const jobs = [
+      { id: "request", kind: "request", input: { url: "/test/fixtures/app-host/browser.html", method: "GET", headers: {}, retryable: false } },
+      { id: "random", kind: "random", input: { count: 65537 } },
+      { id: "delete", kind: "file-delete", input: { path: "absent" } },
+      { id: "setting", kind: "setting-read", input: { key: "absent" } },
+      { id: "key", kind: "key-read", input: { key: "absent" } },
+      { id: "action", kind: "action", input: { name: "absent", input: null } },
+    ];
+    const answers = await Promise.all(jobs.map(async (job) => ({
+      job, result: await runJob(job.kind, job.input, job.id),
+    })));
+    const problems = answers.map(({ job, result }) => protocol.checkMessage({ v: 1, now: 0, type: "answer", id: job.id, result }, job));
+    await store.release();
+    return { answers, problems };
+  });
+  expect(result.problems).toEqual([[], [], [], [], [], []]);
+  expect(result.answers[0].result).toMatchObject({ ok: true, value: { status: 200 } });
+  expect(result.answers.slice(2).map((answer) => answer.result)).toEqual([
+    { ok: false, error: "missing" }, { ok: false, error: "missing" },
+    { ok: false, error: "missing" }, { ok: false, error: "unsupported" },
+  ]);
+});
+
+for (const damaged of [-1, null]) test(`a damaged revision of ${damaged} cannot be silently advanced`, async ({ page }) => {
+  await setup(page, `browser-test-${crypto.randomUUID()}`);
+  await page.evaluate(() => openStore());
+  const result = await page.evaluate(async (revision) => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open(`ouro-app:${storeName}`);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction("data", "readwrite");
+      tx.objectStore("data").put(revision, "revision");
+      tx.oncomplete = resolve;
+      tx.onabort = () => reject(tx.error);
+    });
+    db.close();
+    const answer = await runJob("setting-write", { key: "key", value: "value" });
+    const read = await runJob("setting-read", { key: "key" });
+    await store.release();
+    return { answer, read };
+  }, damaged);
+  expect(result).toEqual({ answer: { ok: false, error: "damaged" }, read: { ok: false, error: "missing" } });
+});
+
+test("timeouts and cancellation answer once and ignore late handler completion", async ({ page }) => {
+  await setup(page, `browser-test-${crypto.randomUUID()}`);
+  await page.evaluate(() => openStore());
+  const result = await page.evaluate(async () => {
+    const answers = [];
+    let finish;
+    let answerReceived;
+    const answered = new Promise((resolve) => { answerReceived = resolve; });
+    const runner = new platform.BrowserJobs(store, hostOf((id, result) => { answers.push({ id, result }); answerReceived(); }), protocol, {
+      slow: () => new Promise((resolve) => { finish = resolve; }),
+    }, { action: 20 });
+    runner.start({ id: "timed", kind: "action", input: { name: "slow", input: null } }, 1);
+    await answered;
+    finish("late");
+    await Promise.resolve();
+    runner.start({ id: "unknown", kind: "App.custom", input: null }, 1);
+    runner.start({ id: "cancelled", kind: "action", input: { name: "slow", input: null } }, 1);
+    runner.cancel("cancelled", 1);
+    finish("late again");
+    await Promise.resolve();
+    await store.release();
+    return answers;
+  });
+  expect(result).toEqual([
+    { id: "timed", result: { ok: false, error: "timed-out" } },
+    { id: "unknown", result: { ok: false, error: "unsupported" } },
+    { id: "cancelled", result: { ok: false, error: "cancelled" } },
+  ]);
+});
