@@ -112,6 +112,24 @@ export function storedDryRun(key = process.env["OURO_MUTATION_DRYRUN_KEY"], file
 }
 
 /** Experiment (#6784): a producer's dry run, taken only when its range-free key is this run's. */
+/**
+ * The test files one part of a split dry run takes (`OURO_MUTATION_DRYRUN_PART`, such as 2/4): costliest first, each to
+ * the part with the least so far, so every part of a run agrees and each file runs in exactly one.
+ */
+export function dryRunPart(specifications, part, seconds = () => 1) {
+  const match = /^(\d+)\/(\d+)$/.exec(part ?? "");
+  if (!match) return specifications;
+  const name = (specification) => `${specification.project?.name ?? ""}:${specification.moduleId}`;
+  const parts = Array.from({ length: Number(match[2]) }, () => ({ total: 0, list: [] }));
+  const cost = new Map(specifications.map((specification) => [specification, seconds(specification)]));
+  for (const specification of [...specifications].sort((a, b) => cost.get(b) - cost.get(a) || (name(a) < name(b) ? -1 : 1))) {
+    const least = parts.reduce((low, item) => (item.total < low.total ? item : low));
+    least.total += cost.get(specification);
+    least.list.push(specification);
+  }
+  return parts[Number(match[1]) - 1].list;
+}
+
 export function sharedDryRun(key = process.env["OURO_MUTATION_DRYRUN_SHARE_KEY"], file = process.env["OURO_MUTATION_DRYRUN_SHARE_FILE"]) {
   if (!key || !file || !existsSync(file)) return null;
   try {
@@ -125,12 +143,16 @@ export function sharedDryRun(key = process.env["OURO_MUTATION_DRYRUN_SHARE_KEY"]
 /** Keeps a passing dry run's tests under the key, for the next run with the same one. */
 export function keepDryRun(tests, key = process.env["OURO_MUTATION_DRYRUN_KEY"], file = process.env["OURO_MUTATION_DRYRUN_FILE"]) {
   if (!key || !file) return;
-  mkdirSync(dirname(file), { recursive: true });
-  writeAtomic(file, JSON.stringify({ key, tests }));
+  const part = process.env["OURO_MUTATION_DRYRUN_PART"];
+  // A part holds some of the tests, so it is never kept as a whole run.
+  if (!part) {
+    mkdirSync(dirname(file), { recursive: true });
+    writeAtomic(file, JSON.stringify({ key, tests }));
+  }
   const out = process.env["OURO_MUTATION_DRYRUN_SHARE_WRITE"];
   if (out) {
     mkdirSync(dirname(out), { recursive: true });
-    writeAtomic(out, JSON.stringify({ shareKey: process.env["OURO_MUTATION_DRYRUN_SHARE_KEY"], key, tests }));
+    writeAtomic(out, JSON.stringify({ shareKey: process.env["OURO_MUTATION_DRYRUN_SHARE_KEY"], key, part, tests }));
   }
 }
 
@@ -216,7 +238,9 @@ export class VitestBrowserRunner {
     console.log(`DRYRUN-SOURCE ${shared ? "shared" : "own"}`);
     if (shared) return { status: DryRunStatus.Complete, tests: shared };
     // One page at a time: the dry run's budget (dryRunMinutes) already counts the files in series, and a wedged renderer fails it whole (#3914).
-    const run = await this.run(timeout, unique(this.phases("").flat()), { workers: 1 });
+    const files = dryRunPart(unique(this.phases("").flat()), process.env["OURO_MUTATION_DRYRUN_PART"], probeSeconds);
+    console.log(`DRYRUN-FILES ${files.length}`);
+    const run = await this.run(timeout, files, { workers: 1 });
     if (run.timeout) return { status: DryRunStatus.Timeout };
     const failed = run.tests.filter((test) => test.status === TestStatus.Failed);
     if (failed.length > 0 || run.errors.length > 0) {
