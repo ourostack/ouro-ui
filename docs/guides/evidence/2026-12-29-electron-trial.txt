@@ -109,6 +109,7 @@ packaged with @electron/packager, not signed:
 The X-ray says a server that never answers conforms (0 of 0 claims, exit 0). That is a fault in the X-ray: https://github.com/ourostack/ouro-ui/issues/7621
 
 AX X-ray, with --inventory and --conformance, on the MCP server:
+  every run that listed 2 tools: 5 of 6 claims holding, 1 of 9 checks skipped
   started with node:
     macOS: 2 tools listed, must claims holding 3 of 3, exit 0
     Windows: 2 tools listed, must claims holding 3 of 3, exit 0
@@ -149,6 +150,7 @@ Ouro check, in its own browsers:
     Windows: exit 3, findings: page not ready; focus lost to a link's place; blank screen; console error
     Linux: exit 3, findings: page not ready; focus lost to a link's place; blank screen; console error
   with BROWSER_EXECUTABLE set to Electron: macOS stopped: Failed to create browser context, Windows stopped: Failed to create browser context, Linux stopped: Failed to create browser context
+    each then hung, and the trial ended it after 120 seconds
 
 Linux, before the sandbox helper was set up:
   The SUID sandbox helper binary was found, but is not configured correctly. Rather than run without sandboxing I'm aborting now.
