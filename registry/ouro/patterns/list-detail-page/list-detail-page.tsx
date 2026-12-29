@@ -49,21 +49,35 @@ const sampleEntries: Entry[] = [
   { id: "soup", title: "Lentil soup", summary: "Forty minutes", body: "Soften onion, carrot and celery, add lentils and stock, and simmer until they break down.", updated: "Jun 25" },
 ];
 
-// The entry open is in the page's address, as ?entry=cake, so the browser's Back and Forward, a reload and a shared link
-// all find it. With a router, read and write the address through the router here instead.
 const entryInAddress = () => new URLSearchParams(location.search).get("entry");
 const watchAddress = (changed: () => void) => {
   addEventListener("popstate", changed);
   return () => removeEventListener("popstate", changed);
 };
-/** Puts an entry in the address, or takes it out. Opening one from the list is a step in the browser's history; the rest changes that step. */
-const putInAddress = (id: string | null) => {
-  const address = new URL(location.href);
-  const step = id !== null && !address.searchParams.has("entry");
-  if (id === null) address.searchParams.delete("entry");
-  else address.searchParams.set("entry", id);
-  history[step ? "pushState" : "replaceState"](null, "", address);
-};
+
+/**
+ * The entry open, or null for the list, and what opens another or closes it. It is in the page's address, as
+ * `?entry=cake`, so the browser's Back and Forward, a reload and a shared link find it. An app with a router replaces
+ * what is in here with its router's own way to read and change the address, such as React Router's `useSearchParams`: a
+ * router isn't told of the changes made here, and this isn't told of the router's.
+ */
+function useOpenEntry(): [string | null, (id: string | null) => void] {
+  // The server has no address to read, so it draws the list.
+  const openId = useSyncExternalStore(watchAddress, entryInAddress, () => null);
+  const [, redraw] = useReducer((count: number) => count + 1, 0);
+  const setOpenId = (id: string | null) => {
+    const address = new URL(location.href);
+    if (id === null) address.searchParams.delete("entry");
+    else address.searchParams.set("entry", id);
+    // Opening an entry adds a step to the browser's history, above the list's. While that step is the current one,
+    // another entry, or closing it, changes it, so Back is never more than a step from the list.
+    const aboveList = (history.state as { aboveList?: boolean } | null)?.aboveList;
+    if (id === null || aboveList) history.replaceState({ aboveList }, "", address);
+    else history.pushState({ aboveList: true }, "", address);
+    redraw();
+  };
+  return [openId, setOpenId];
+}
 
 /**
  * A whole list-and-detail page: a header with the light and dark toggle, a list you can
@@ -76,16 +90,15 @@ const putInAddress = (id: string | null) => {
  * you add: pressing a row shows its entry, marks the row shown (on a phone, only while the entry
  * shows in the list's place) and, beside the list, says which entry is showing; the search narrows the
  * list and says when nothing matches; on a phone the detail replaces the list, focus moves
- * to its heading, and the page's Back or browser Back returns to the row; browser Forward reopens the detail.
+ * to its heading, and the page's Back or browser Back returns from the row's detail to the row; browser Forward reopens it.
  *
  * What the app wires up: the toggle needs `ColorSchemeProvider` around the app, and the
  * script that sets light or dark before the first paint, as the agent quickstart sets up:
  * https://ui.ouroboros.bot/docs/agent-quickstart.md.
  *
  * To change it, edit this file: the `Entry` type, the sample entries and the detail. The entry
- * open is `?entry=<id>` in the address. If your app has a router, give entries a route or a
- * parameter of their own, and change `entryInAddress`, `watchAddress` and `putInAddress` to use
- * the router; other code that changes the address keeps `entry` in it. The parts it uses take:
+ * open is `?entry=<id>` in the address. If your app has a router, replace what is in `useOpenEntry`
+ * with the router's own way to read and change the address before you ship. The parts it uses take:
  * - `Item`: `title`, `description`, `selected` and `onSelect`, which makes the row a button.
  * - `ItemGroup`: `label` or `aria-label`, `variant`, and `empty`, what shows in place of the rows.
  * - `TextField`: `label` (with `hideLabel`), `type="search"`, `clearable`, `value`, `onChange`.
@@ -113,11 +126,9 @@ export function ListDetailPage({
   /** The page's title, which also names the list. */
   title?: string;
 }) {
-  // The entry the address names, or null for the list. The server has no address to read, so it draws the list.
-  const id = useSyncExternalStore(watchAddress, entryInAddress, () => null);
-  const [, redraw] = useReducer((count: number) => count + 1, 0);
+  const [openId, setOpenId] = useOpenEntry();
   // On a phone the entry named shows in place of the list, while it is among the entries.
-  const reading = entries.find((entry) => entry.id === id);
+  const reading = entries.find((entry) => entry.id === openId);
   // The entry read last, which stays beside the list after the browser's Back.
   const [last, setLast] = useState(reading?.id);
   const [query, setQuery] = useState("");
@@ -143,7 +154,7 @@ export function ListDetailPage({
   }, [query, found]);
   const said = settled?.query === query ? settled.found : "";
   // The entry chosen, or the first while none is (entries that arrive later, or the chosen one gone).
-  const open = entries.find((entry) => entry.id === (id ?? last)) ?? entries[0];
+  const open = entries.find((entry) => entry.id === (openId ?? last)) ?? entries[0];
   const inPlace = reading !== undefined;
   // Beside the list (md and wider) the chosen entry always shows; on a phone, only in the list's place.
   const wide = useMediaQuery("(min-width: 48rem)", true);
@@ -157,11 +168,12 @@ export function ListDetailPage({
   // Where focus goes once the press's change is in the page. It moves in the same task as the commit, before the
   // browser's own fix-up: the focused row or Back button is hidden by that commit, and a browser that put focus on
   // the page in between would have a screen reader start reading the page, cut off by the move that follows.
-  const chose = useRef(false);
+  const chosenId = useRef<string>(null);
   useLayoutEffect(() => {
     // From a press (Safari leaves focus off a button it presses), or from a list the browser's Forward has just hidden.
-    const follow = chose.current || list.current?.contains(document.activeElement);
-    chose.current = false;
+    const pressed = reading !== undefined && chosenId.current === reading.id;
+    if (pressed) chosenId.current = null;
+    const follow = pressed || list.current?.contains(document.activeElement);
     // Where the detail took the list's place (a phone, or text set large), focus follows it there.
     if (follow && list.current?.checkVisibility() === false) heading.current?.focus();
   });
@@ -182,17 +194,13 @@ export function ListDetailPage({
     return () => cancelAnimationFrame(frame);
   }, [returning, last]);
   const choose = (id: string) => {
-    chose.current = true;
-    putInAddress(id);
-    redraw();
+    chosenId.current = id;
+    setOpenId(id);
     // Beside the list focus stays on the row, so the detail changing would go unsaid; on a phone focus moves to its heading.
     const chosen = entries.find((entry) => entry.id === id);
     if (wide && chosen) announce(`Showing ${chosen.title}`, { delayMs: AFTER_ACTION_MS });
   };
-  const back = () => {
-    putInAddress(null);
-    redraw();
-  };
+  const back = () => setOpenId(null);
 
   return (
     <main className="mx-auto w-full max-w-5xl px-4 py-10">

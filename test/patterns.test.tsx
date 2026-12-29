@@ -327,11 +327,45 @@ describe("ListDetailPage", () => {
     expect(window.history.length).toBe(steps);
     await go(-1);
     expect(listShows()).toBe(true);
-    // An entry chosen next is one step above the list again.
+  });
+
+  it("on a phone is a step from the list however many entries are opened and closed with the page's Back", async () => {
+    await openCake();
+    const steps = window.history.length;
+    for (const name of ["Lentil soup", "Braised short ribs", "Lentil soup"]) {
+      await userEvent.click(page.getByRole("button", { name: "Back to recipes" }));
+      await userEvent.click(row(name));
+      await expect.element(page.getByRole("heading", { level: 2, name })).toHaveFocus();
+    }
+    expect(window.history.length).toBe(steps);
+    await go(-1);
+    expect(listShows()).toBe(true);
+    expect(window.history.state).toEqual(originalHistory);
+  });
+
+  it("on a phone browser Back returns to the list when the address had named an entry that is gone", async () => {
+    await page.viewport(390, 844);
+    nameEntry("gone");
+    await render(<ListDetailPage />);
     await userEvent.click(row("Lentil soup"));
     await expect.element(soupHeading()).toHaveFocus();
     await go(-1);
+    expect(entryIn()).toBe("gone");
     expect(listShows()).toBe(true);
+  });
+
+  it("on a phone moves focus to the entry when the address changes later than the press, as a router's may, though the press left focus on the page", async () => {
+    await page.viewport(390, 844);
+    await render(<ListDetailPage />);
+    const pushed = vi.spyOn(window.history, "pushState").mockImplementation(() => {});
+    await userEvent.click(row("Lentil soup"));
+    expect(pushed).toHaveBeenCalledOnce();
+    (document.activeElement as HTMLElement).blur();
+    const change = pushed.mock.calls[0]!;
+    pushed.mockRestore();
+    window.history.pushState(...change);
+    await act(async () => void window.dispatchEvent(new PopStateEvent("popstate", { state: change[0] })));
+    await expect.element(soupHeading()).toHaveFocus();
   });
 
   it("on a phone the page's Back stays at the address the app has moved to, whatever that step's history state is", async () => {

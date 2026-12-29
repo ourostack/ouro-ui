@@ -36,7 +36,7 @@ npx shadcn@latest add @ouro/dashboard-page --yes
 
 ## `list-detail-page`
 
-A header with the light and dark toggle, a list you can search, and the detail of the entry chosen beside it; on a phone the list comes first, and choosing an entry shows its detail in its place, and the browser's Back returns to the list, as the page's own does.[^list-detail] It takes `entries` and a `title`, and shows made-up entries without them. Change the `Entry` type and the detail to what your app shows. The entry open is `?entry=<id>` in the address. If your app has a router, give entries a route or a parameter of their own, and change the three small functions at the top of the file to use it.
+A header with the light and dark toggle, a list you can search, and the detail of the entry chosen beside it; on a phone the list comes first, and choosing an entry shows its detail in its place, and the browser's Back returns to the list, as the page's own does.[^list-detail] It takes `entries` and a `title`, and shows made-up entries without them. Change the `Entry` type and the detail to what your app shows. The entry open is `?entry=<id>` in the address. If your app has a router, replace what is in `useOpenEntry`, at the top of the file, with the router's own way to read and change the address before you ship: a router isn't told of the changes the page makes itself.
 
 ```sh
 npx shadcn@latest add @ouro/list-detail-page --yes
