@@ -746,7 +746,8 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
   // there would read as a clean design review that nobody did.
   clear();
   if (only) {
-    const { classes: _classes, batches: _batches, findings: _findings, merged: _merged, lowConfidence: _low, rejected: _rejected, byClass: _by, unguarded: _unguarded, ...read } = report;
+    const design = new Set(["classes", "batches", "findings", "merged", "lowConfidence", "rejected", "byClass", "unguarded"]);
+    const read = Object.fromEntries(Object.entries(report).filter(([field]) => !design.has(field)));
     writeFileSync(join(out, "reader-report.json"), `${JSON.stringify(read, null, 2)}\n`);
     writeFileSync(join(out, "reader-summary.md"), summary(report, findings));
     return { report, findings };
