@@ -1848,7 +1848,8 @@ describe("Composer expanded motion", () => {
         expect(seen.at(-1)!.text > before.text).toBe(expands);
         const style = frameOf(root).getAttribute("style") ?? "";
         expect(style).not.toMatch(/--ouro-composer-(gap|margin)|height/);
-        for (const part of root.querySelectorAll("[data-ouro-composer-ride], [data-ouro-composer-actions]")) expect(part.hasAttribute("style")).toBe(false);
+        // Chromium keeps an empty style attribute on an element whose styles a script set and cleared, so the styles are what is read.
+        for (const part of root.querySelectorAll<HTMLElement>("[data-ouro-composer-ride], [data-ouro-composer-actions]")) expect(part.style.cssText).toBe("");
       }
     });
 

@@ -1860,7 +1860,6 @@ export function Composer(props: ComposerProps): JSX.Element {
       frame.style.outlineColor = "";
       // Stryker disable next-line StringLiteral: clearing the paused state or writing any other value plays the animation the same.
       for (const element of elements) element.style.animationPlayState = "";
-      // After the paused state is cleared, which would leave an empty style behind.
       for (const part of [...riding, ...covers]) part.removeAttribute("style");
       // The edge's colours return with the transition still off and are read once, so the fade only ever runs between rest and focus, never from the transparent the move left.
       frame.getBoundingClientRect();
