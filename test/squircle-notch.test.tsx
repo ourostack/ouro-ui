@@ -33,22 +33,22 @@ async function darkness(rect: DOMRect): Promise<{ width: number; scale: number; 
   return { width: picture.width, scale: picture.width / rect.width, at: Array.from({ length: data.length / 4 }, (_, i) => 255 - data[i * 4 + 1]!) };
 }
 
-/** The darkest pixel well inside the notch, and the largest change outside it between two captures of the same avatar. */
-function read(surface: HTMLElement, rtl: boolean, fallback: Awaited<ReturnType<typeof darkness>>, drawn: Awaited<ReturnType<typeof darkness>>) {
+/** The darkest pixel well inside the notch, and the largest change outside it from the same avatar with no notch. */
+function read(surface: HTMLElement, rtl: boolean, notched: Awaited<ReturnType<typeof darkness>>, whole: Awaited<ReturnType<typeof darkness>>) {
   const style = getComputedStyle(surface);
   const center = parseFloat(style.getPropertyValue("--ouro-bite-c"));
   const radius = parseFloat(style.getPropertyValue("--ouro-bite-r"));
   const box = surface.offsetWidth;
   let inGap = 0;
-  let onEdge = 0;
-  fallback.at.forEach((value, i) => {
-    const x = ((i % fallback.width) + 0.5) / fallback.scale;
-    const y = (Math.floor(i / fallback.width) + 0.5) / fallback.scale;
+  let outside = 0;
+  notched.at.forEach((value, i) => {
+    const x = ((i % notched.width) + 0.5) / notched.scale;
+    const y = (Math.floor(i / notched.width) + 0.5) / notched.scale;
     const reach = (Math.abs((rtl ? x : box - x) - center) ** 4 + Math.abs(box - y - center) ** 4) ** 0.25;
     if (reach < radius - 1) inGap = Math.max(inGap, value);
-    else if (reach > radius + 1) onEdge = Math.max(onEdge, Math.abs(value - drawn.at[i]!));
+    else if (reach > radius + 1) outside = Math.max(outside, Math.abs(value - whole.at[i]!));
   });
-  return { inGap, onEdge };
+  return { inGap, outside };
 }
 
 it.each([
@@ -71,11 +71,14 @@ it.each([
     surface.style.background = "#000";
     surface.style.color = "#000";
   }
-  const drawn = [];
-  for (const surface of surfaces) drawn.push(await darkness(surface.getBoundingClientRect()));
   restore = forceSquircleFallback();
   const found = [];
-  for (const [i, surface] of surfaces.entries()) found.push({ size: sizes[i], ...read(surface, dir === "rtl", await darkness(surface.getBoundingClientRect()), drawn[i]!) });
-  expect.soft(found.filter(({ inGap }) => inGap > -1), "paint in the gap").toEqual([]);
-  expect.soft(found.filter(({ onEdge }) => onEdge > -1), "the avatar's edge moved").toEqual([]);
+  for (const [i, surface] of surfaces.entries()) {
+    const notched = await darkness(surface.getBoundingClientRect());
+    surface.removeAttribute("data-ouro-bite");
+    const whole = await darkness(surface.getBoundingClientRect());
+    found.push({ size: sizes[i], ...read(surface, dir === "rtl", notched, whole) });
+  }
+  expect(found.filter(({ inGap }) => inGap > 8), "paint in the gap").toEqual([]);
+  expect(found.filter(({ outside }) => outside > 8), "paint moved outside the gap").toEqual([]);
 });

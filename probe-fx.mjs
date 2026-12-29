@@ -1,42 +1,72 @@
 import { readFileSync } from "node:fs";
 import postcss from "postcss";
 import * as pw from "playwright";
-import { squircleCorners } from "./registry/ouro/lib/ouro/squircle-corners.ts";
+import { squircleCorners as outline } from "./registry/ouro/lib/ouro/squircle-corners.ts";
+import { squircleCorners as strip } from "./registry/ouro/lib/ouro/squircle-corners-strip.ts";
 const base = readFileSync("registry/ouro/theme/ouro-base.css", "utf8");
 const from = base.indexOf("/* An avatar's presence notch");
 const notch = base.slice(from, base.indexOf("/*\n * Press feedback", from));
-const css = (await postcss([squircleCorners()]).process(`${notch}
-@layer utilities{
-.chip{border-radius:8px;background:rgb(60,60,60);box-sizing:border-box;position:absolute;width:90.3px;height:28px;top:20px}
-.av{border-radius:44%;background:#000;position:absolute;left:20px}}`, { from: undefined })).css.replaceAll("(corner-shape: squircle)", "(ouro-native: squircle)");
-const bites = [["xs",20],["md",32],["xl",56],["3xl",96]];
-const src = readFileSync("registry/ouro/components/ouro/avatar/avatar.tsx","utf8");
-const sizesSrc = src.slice(src.indexOf("biteSizes"), src.indexOf("biteSizes")+700);
-for (const name of ["firefox","chromium","webkit"]) {
-  const browser = await pw[name].launch().catch((e) => { console.log(name, "no launch", String(e).slice(0,300)); });
+const input = `${notch}\n@layer utilities{.av{border-radius:44%;background:#000;position:absolute;left:20px;top:20px}}`;
+const make = async (plugin, native) => { const css = (await postcss([plugin()]).process(input, { from: undefined })).css; return native ? `${css}\n.av{corner-shape:squircle}` : css.replaceAll("(corner-shape: squircle)", "(ouro-native: squircle)"); };
+const sheets = { native: await make(outline, true), strip: await make(strip, false), outline: await make(outline, false) };
+const variants = [["native", "native", true], ["nativeWhole", "native", false], ["whole", "outline", false], ["strip", "strip", true], ["outline", "outline", true]];
+const src = readFileSync("registry/ouro/components/ouro/avatar/avatar.tsx", "utf8");
+const table = src.slice(src.indexOf("biteSizes"), src.indexOf("biteSizes") + 900);
+const boxes = { xs: 24, sm: 32, md: 40, lg: 48, xl: 64, "2xl": 72, "3xl": 112 };
+// Darkness of the exact shape: a 44% squircle (exponent 4), less the notch (exponent 4), from 16 x 16 samples a pixel.
+function exact(box, c, r, rtl, scale, bitten) {
+  const n = box * scale, R = 0.44 * box, out = [];
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    let hit = 0;
+    for (let i = 0; i < 256; i++) {
+      const px = (x + ((i % 16) + 0.5) / 16) / scale, py = (y + (Math.floor(i / 16) + 0.5) / 16) / scale;
+      const u = Math.max(0, R - Math.min(px, box - px)) / R, v = Math.max(0, R - Math.min(py, box - py)) / R;
+      if (u ** 4 + v ** 4 > 1) continue;
+      if (bitten && (((rtl ? px : box - px) - c) ** 4 + (box - py - c) ** 4) ** 0.25 < r) continue;
+      hit++;
+    }
+    out.push(Math.round((hit / 256) * 255));
+  }
+  return out;
+}
+for (const name of (process.env.ENGINES ?? "firefox,chromium,webkit").split(",")) {
+  const browser = await pw[name].launch().catch((e) => { console.log(name, "no launch", String(e).slice(0, 300)); });
   if (!browser) continue;
   console.log("==", name, browser.version());
-  const page = await browser.newPage({ viewport: { width: 400, height: 300 } });
-  await page.setContent(`<style>${css}</style><body style="margin:0;background:rgb(21,21,21)"></body>`);
-  console.log("supports", await page.evaluate(() => [CSS.supports("corner-shape: squircle"), CSS.supports("clip-path: shape(from 0 0, close)")]));
-  const px = async (clip) => { const b = (await page.screenshot({ clip })).toString("base64"); return page.evaluate(async (b) => { const i = new Image(); i.src = "data:image/png;base64," + b; await i.decode(); const c = document.createElement("canvas"); c.width = i.width; c.height = i.height; const x = c.getContext("2d"); x.drawImage(i,0,0); const d = x.getImageData(0,0,i.width,i.height).data; return Array.from({length:i.height},(_,r)=>Array.from({length:i.width},(_,k)=>d[(r*i.width+k)*4+1])); }, b); };
-  for (const left of [31, 31.2, 31.39, 31.5, 31.7]) {
-    await page.evaluate((l) => { document.body.innerHTML = `<div class="chip" style="left:${l}px"></div>`; }, left);
-    const rows = await px({ x: 29, y: 19, width: 8, height: 12 });
-    console.log("chip", left); for (const r of rows) console.log(r.join("\t"));
-  }
-  for (const [size] of bites) {
-    const m = sizesSrc.match(new RegExp(`["']?${size}["']?: \\[["']([^"']+)["'], ["']([^"']+)["']\\]`));
-    const box = { xs: 24, md: 40, xl: 64, "3xl": 128 }[size];
-    if (!m) { console.log("no bite", size, sizesSrc.slice(0,400)); break; }
-    for (const dir of ["ltr","rtl"]) for (const old of [false,true]) {
-      await page.evaluate(([c,r,box,dir,old]) => { document.body.style.background = "#fff"; document.body.innerHTML = `<div dir="${dir}"><div class="av" ${old?"":"data-x"} data-ouro-bite style="width:${box}px;height:${box}px;top:20px;--ouro-bite-c:${c};--ouro-bite-r:${r};--ouro-avatar-size:${box}px"></div></div>`; }, [m[1],m[2],box,dir,old]);
-      if (old) await page.addStyleTag({ content: "" });
-      const rows = await px({ x: 20, y: 20, width: box, height: box });
-      const c = parseFloat(m[1]), r = parseFloat(m[2]); let worst = 0;
-      rows.forEach((row, y) => row.forEach((v, x) => { const u = (dir==="rtl" ? x+.5 : box-x-.5)-c, w = box-y-.5-c; if ((u**4+w**4)**.25 < r-1) worst = Math.max(worst, 255-v); }));
-      if (!old) console.log("avatar", size, dir, m[1], m[2], "gap darkness", worst, "body darkness", 255-rows[box>>1][box>>1]);
+  for (const scale of (process.env.SCALES ?? "1,2,3").split(",").map(Number)) {
+    const context = await browser.newContext({ viewport: { width: 200, height: 200 }, deviceScaleFactor: scale });
+    const page = await context.newPage();
+    await page.setContent("<style></style><body style='margin:0;background:#fff'></body>");
+    if (scale === 1) console.log("native corner-shape:", await page.evaluate(() => CSS.supports("corner-shape: squircle")));
+    const read = async (clip) => { const b = (await page.screenshot({ clip })).toString("base64"); return page.evaluate(async (b) => { const i = new Image(); i.src = "data:image/png;base64," + b; await i.decode(); const k = document.createElement("canvas"); k.width = i.width; k.height = i.height; const g = k.getContext("2d"); g.drawImage(i, 0, 0); const d = g.getImageData(0, 0, i.width, i.height).data; return Array.from({ length: i.width * i.height }, (_, n) => 255 - d[n * 4 + 1]); }, b); };
+    for (const [size, box] of Object.entries(boxes)) {
+      const m = table.match(new RegExp(`["']?\\b${size}["']?: \\[["']([^"']+)["'], ["']([^"']+)["']\\]`));
+      if (!m) { console.log("no bite", size, table); break; }
+      const c = parseFloat(m[1]), r = parseFloat(m[2]);
+      for (const dir of ["ltr", "rtl"]) {
+        const rtl = dir === "rtl", got = { exact: exact(box, c, r, rtl, scale, true), exactWhole: exact(box, c, r, rtl, scale, false) };
+        for (const [variant, sheet, bitten] of variants) {
+          await page.evaluate(([css, c, r, box, dir, bitten]) => { document.querySelector("style").textContent = css; document.body.innerHTML = `<div dir="${dir}"><div class="av" ${bitten ? "data-ouro-bite" : ""} style="width:${box}px;height:${box}px;--ouro-bite-c:${c};--ouro-bite-r:${r};--ouro-avatar-size:${box}px"></div></div>`; }, [sheets[sheet], m[1], m[2], box, dir, bitten]);
+          got[variant] = await read({ x: 20, y: 20, width: box, height: box });
+        }
+        const n = box * scale, stats = {}, rows = [];
+        for (let i = 0; i < n * n; i++) {
+          const x = ((i % n) + 0.5) / scale, y = (Math.floor(i / n) + 0.5) / scale;
+          const q = (((rtl ? x : box - x) - c) ** 4 + (box - y - c) ** 4) ** 0.25;
+          const where = q < r - 1 ? "gap" : q > r + 1 ? "out" : null;
+          if (!where) continue;
+          const seen = (k, d) => { stats[k] = Math.max(stats[k] ?? 0, d); };
+          if (where === "gap") { for (const k of ["native", "strip", "outline"]) seen(`gap ${k}`, got[k][i]); continue; }
+          for (const k of ["native", "strip", "outline"]) seen(`out ${k}-exact`, Math.abs(got[k][i] - got.exact[i]));
+          for (const k of ["nativeWhole", "whole"]) seen(`out ${k}-exact`, Math.abs(got[k][i] - got.exactWhole[i]));
+          for (const k of ["strip", "outline"]) { seen(`out ${k}-whole`, Math.abs(got[k][i] - got.whole[i])); seen(`out ${k}-native`, Math.abs(got[k][i] - got.native[i])); }
+          if (Math.abs(got.outline[i] - got.whole[i]) > 8 || Math.abs(got.strip[i] - got.whole[i]) > 8) rows.push([i % n, Math.floor(i / n), ...["exact", "native", "nativeWhole", "whole", "strip", "outline"].map((k) => got[k][i])]);
+        }
+        console.log(`${name} ${scale}x ${size} ${dir}`, JSON.stringify(stats));
+        if (rows.length) console.log("  x,y,exact,native,nativeWhole,whole,strip,outline:", rows.slice(0, 14).map((w) => w.join(",")).join(" | "), rows.length > 14 ? `(+${rows.length - 14})` : "");
+      }
     }
+    await context.close();
   }
   await browser.close();
 }

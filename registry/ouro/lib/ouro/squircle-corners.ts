@@ -520,9 +520,10 @@ type Sides = [string, string, string, string];
 /**
  * One closed squircle subpath round the host's border box, grown by `out` (a negative length shrinks it), in a box whose
  * edges sit `shift` outside the host's. A corner keeps its curve's centre: its box runs from `out` outside the edge to the
- * radius inside it, as an engine grows a squircle for an outline and shrinks it for a border's inner edge.
+ * radius inside it, as an engine grows a squircle for an outline and shrinks it for a border's inner edge. The corner `open`
+ * (2 is the bottom right, 3 the bottom left) leaves its curve near each end for the box's own corner.
  */
-function squircle(out: Sides, shift = "0px", start = "move to", reverse = false, stroke = false): string {
+function squircle(out: Sides, shift = "0px", start = "move to", reverse = false, stroke = false, open?: 2 | 3): string {
   const [top, right, bottom, left] = out;
   // Each corner as [key, its vertical side's growth, its horizontal side's growth, right?, bottom?, the order of its own axes].
   const corners = [["tl", left, top, false, false], ["tr", right, top, true, false], ["br", right, bottom, true, true], ["bl", left, bottom, false, true]] as const;
@@ -533,7 +534,7 @@ function squircle(out: Sides, shift = "0px", start = "move to", reverse = false,
     if (far) return `calc(${stroke ? "var(--sq-f)" : "100%"} - ${terms.join(" - ") || "0px"})`;
     return terms.length ? `calc(${terms.join(" + ")})` : "0px";
   };
-  const points = corners.flatMap(([k, ex, ey, far, low], i) => {
+  const points = corners.map(([k, ex, ey, far, low], i) => {
     // A radius past half the box is drawn at half, as the engines scale radii that overlap (exact for a square box), and one
     // shrunk past zero is a square corner. Keeping 50% (minus shift on an inset layer) beside var(--sq-m) guarantees neither
     // axis ever crosses half the box even when --sq-m is stale or wider than an axis, and stops a host-sized --sq-m from
@@ -545,16 +546,16 @@ function squircle(out: Sides, shift = "0px", start = "move to", reverse = false,
       if (zero(grow)) return scaled && `(${scaled})`;
       return scaled ? `(${scaled} - ${grow})` : `(-1 * ${grow})`;
     };
-    const corner = squircleCorner.map(([u, v]) => (i % 2 ? [v, u] : [u, v]) as [number, number]);
+    const corner = (i === open ? openCorner() : squircleCorner).map(([u, v]) => (i % 2 ? [v, u] : [u, v]) as [number, number]);
     return corner.map(([u, v]) => `${at(axis(ex, u), far)} ${at(axis(ey, v), low)}`);
   });
-  // points holds four corners of seven points: a start, then two cubic segments of three.
+  // A corner is seven points: a start, then two cubic segments of three. An open one has the box's corner between the segments.
   const order = reverse ? [0, 3, 2, 1] : [0, 1, 2, 3];
   const parts: string[] = [];
   for (const c of order) {
-    const p = points.slice(c * 7, c * 7 + 7);
-    if (reverse) p.reverse();
-    parts.push(parts.length ? `line to ${p[0]}` : `${start} ${p[0]}`, `curve to ${p[3]} with ${p[1]} / ${p[2]}`, `curve to ${p[6]} with ${p[4]} / ${p[5]}`);
+    const p = reverse ? [...points[c]!].reverse() : points[c]!;
+    const [a, b, end] = p.slice(-3);
+    parts.push(parts.length ? `line to ${p[0]}` : `${start} ${p[0]}`, `curve to ${p[3]} with ${p[1]} / ${p[2]}`, ...p.slice(4, -3).map((at) => `line to ${at}`), `curve to ${end} with ${a} / ${b}`);
   }
   return [...parts, "close"].join(", ");
 }
@@ -645,36 +646,29 @@ function ringHost(): object[] {
 
 /**
  * A notched host's clip (an avatar's, under its presence dot), for its end corner on the right or, in a right-to-left page, the
- * left. The clip counts subpaths, so in the strip between the squircle and the box the notch counts -1, which paints whatever
- * fill the holding circle leaves there: a hairline across the gap round the dot. One more subpath fills that strip, from where
- * the notch crosses the box's edges, so the notch takes it back to nothing. Such a host draws no ring, so its clip has no band.
+ * left. The clip counts subpaths, so in the strip between the squircle and the box the notch would count -1, which paints
+ * whatever fill the holding circle leaves there: a hairline across the gap round the dot. Its squircle takes in that strip, so
+ * the notch takes it back to nothing. A subpath of its own for the strip would leave a faint seam along the curve they shared.
+ * Such a host draws no ring, so its clip has no band.
  */
 function notchedHost(left: boolean): object[] {
-  // Every avatar size's notch crosses the edge at 0.6 to 0.7 of the radius, where the squircle is a tenth of a pixel or two inside.
-  const [start, a, b, middle] = curveFrom(0.35);
-  const radius = `min(var(--sq-${left ? "bl" : "br"}, 0px), var(--sq-m), 50%)`;
-  const x = (u: number) => (left ? `calc(${u} * ${radius})` : `calc(100% - ${u} * ${radius})`);
-  const y = (v: number) => `calc(100% - ${v} * ${radius})`;
-  const point = ([u, v]: Point) => `${x(u)} ${y(v)}`;
-  const flip = ([u, v]: Point): Point => [v, u];
-  const [side, reach] = start;
-  // Clockwise, as the squircle runs, so the two add.
-  const strip = left
-    ? [`move to ${point(start)}`, `curve to ${point(middle)} with ${point(a)} / ${point(b)}`, `curve to ${point(flip(start))} with ${point(flip(b))} / ${point(flip(a))}`, "vline to 100%", "hline to 0px", `vline to ${y(reach)}`, "close"]
-    : [`move to 100% ${y(reach)}`, "vline to 100%", `hline to ${x(reach)}`, `vline to ${y(side)}`, `curve to ${point(middle)} with ${point(flip(a))} / ${point(flip(b))}`, `curve to ${point(start)} with ${point(b)} / ${point(a)}`, "close"];
-  return [{ prop: "--sq-clip", value: `shape(nonzero ${BIG}, ${BOX}, ${squircle(uniform("0px"))}, ${strip.join(", ")}, var(--sq-notch, move to 0 0, close))`, important: true }];
+  return [{ prop: "--sq-clip", value: `shape(nonzero ${BIG}, ${BOX}, ${squircle(uniform("0px"), "0px", "move to", false, false, left ? 3 : 2)}, var(--sq-notch, move to 0 0, close))`, important: true }];
 }
 
 type Point = readonly [number, number];
 
-/** The first half of the squircle's corner from `t` along it to its middle, as one Bézier (de Casteljau's split). */
-function curveFrom(t: number): [Point, Point, Point, Point] {
-  const mix = (p: Point, q: Point): Point => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+/**
+ * squircleCorner, leaving its curve for the box's corner 0.35 of the way along each half (de Casteljau's split). Every avatar
+ * size's notch crosses the box's edge at 0.6 to 0.7 of the radius, where the curve is a tenth of a pixel or two inside.
+ */
+function openCorner(): Point[] {
+  const mix = (p: Point, q: Point): Point => [p[0] + (q[0] - p[0]) * 0.35, p[1] + (q[1] - p[1]) * 0.35];
   const [p0, p1, p2, p3] = squircleCorner;
   const [ab, bc, cd] = [mix(p0, p1), mix(p1, p2), mix(p2, p3)];
   const [abc, bcd] = [mix(ab, bc), mix(bc, cd)];
-  const round = ([u, v]: Point): Point => [Number(u.toFixed(5)), Number(v.toFixed(5))];
-  return [round(mix(abc, bcd)), round(bcd), round(cd), p3];
+  const half = [p0, ab, abc, mix(abc, bcd)].map(([u, v]): Point => [Number(u.toFixed(5)), Number(v.toFixed(5))]);
+  const reach = half[3]![1];
+  return [...half, [0, reach], [0, 0], [reach, 0], ...[...half].reverse().map(([u, v]): Point => [v, u])];
 }
 
 /**

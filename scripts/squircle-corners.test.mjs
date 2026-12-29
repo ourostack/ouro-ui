@@ -101,11 +101,14 @@ test("squircle corners: keyframes, nested rules, slash radii, longhands and var 
   assert.doesNotMatch(await run(".h{.i{border-radius:4px}}"), /--sq/);
 });
 
-test("squircle corners: a notched host's clip fills the strip between its squircle and its box, on the side its notch is, so the notch leaves no fill there", async () => {
+test("squircle corners: a notched host's squircle takes in its box's corner on the side its notch is, as one outline, so the notch leaves no fill there", async () => {
   const out = await run("@layer utilities{.card{border-radius:12px}}");
   const clip = (selector) => out.split(`${selector}{--sq-clip:`)[1]?.split("}")[0];
-  assert.match(clip("[data-ouro-bite]"), /close, move to 100% calc\(100% - 0\.60\d+ \* min\(var\(--sq-br, 0px\).*, close, var\(--sq-notch, move to 0 0, close\)\) !important$/);
-  assert.match(clip('[dir="rtl"] [data-ouro-bite]'), /close, move to calc\(0\.00\d+ \* min\(var\(--sq-bl, 0px\).*, close, var\(--sq-notch, move to 0 0, close\)\) !important$/);
+  const corners = (selector) => clip(selector).match(/line to calc\((?:100% - )?0px\) calc\(100% - 0px\)|line to 0px calc\(100% - 0px\)/g);
+  assert.deepEqual(corners("[data-ouro-bite]"), ["line to calc(100% - 0px) calc(100% - 0px)"]);
+  assert.deepEqual(corners('[dir="rtl"] [data-ouro-bite]'), ["line to 0px calc(100% - 0px)"]);
+  // Everything outside the box, the box, the squircle, then the notch, and nothing between.
+  for (const selector of ["[data-ouro-bite]", '[dir="rtl"] [data-ouro-bite]']) assert.equal(clip(selector).match(/\bclose\b/g).length, 4);
   assert.doesNotMatch(await run(".x{color:red}"), /data-ouro-bite/);
 });
 
