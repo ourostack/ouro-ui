@@ -1719,23 +1719,38 @@ for (const engine of [chromium, webkit]) test(`squircle-paint recognizes a notch
     for (const deviceScaleFactor of [1, 2]) {
       const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor });
       await bindCapture(tab);
-      for (const blur of [0, 4]) {
+      for (const [blur, own] of [[0, false], [1, false], [4, false], [4, true]] as const) {
         for (const [cut, square, leak, expected] of [
           [true, false, false, false],
           [true, true, false, true],
           [true, false, true, true],
           [true, false, "near", true],
         ] as const) {
-          await tab.setContent(`<style>${css}</style><div class="scene" style="filter:blur(${blur}px)"><div class="frame"><div class="surface${cut ? " cut" : ""}" style="mask-image:linear-gradient(white,white);mask-size:100% 100% !important"></div><span class="badge"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="8" /></svg>${square ? '<i class="square"></i>' : ""}</span>${leak ? `<div class="leak${leak === "near" ? " near" : ""}"></div>` : ""}</div></div>`);
+          await tab.setContent(`<style>${css}</style><div class="scene" style="filter:blur(${own ? 0 : blur}px)"><div class="frame"${own ? ` style="filter:blur(${blur}px)"` : ""}><div class="surface${cut ? " cut" : ""}" style="mask-image:linear-gradient(white,white);mask-size:100% 100% !important"></div><span class="badge"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="8" /></svg>${square ? '<i class="square"></i>' : ""}</span>${leak ? `<div class="leak${leak === "near" ? " near" : ""}"></div>` : ""}</div></div>`);
           const before = await tab.locator(".frame,.surface,.badge").evaluateAll((els) => els.map((el) => el.getAttribute("style")));
           const found = await tab.evaluate(findSquirclePaint);
           assert.equal(found.length > 0, expected,
-            `dpr=${deviceScaleFactor}, blur=${blur}, cut=${cut}, square=${square}, leak=${leak}; findings=${JSON.stringify(found)}`);
+            `dpr=${deviceScaleFactor}, blur=${blur}${own ? " on the frame" : ""}, cut=${cut}, square=${square}, leak=${leak}; findings=${JSON.stringify(found)}`);
           assert.deepEqual(await tab.locator(".frame,.surface,.badge").evaluateAll((els) => els.map((el) => el.getAttribute("style"))), before);
         }
       }
       await tab.close();
     }
+  } finally {
+    await browser.close();
+  }
+});
+
+for (const engine of [chromium, webkit]) test(`squircle-paint reports a square corner that an ancestor's blur hides in ${engine.name()}`, async () => {
+  const browser = await launchBrowser(engine, { headless: true });
+  const tab = await browser.newPage({ viewport: { width: 390, height: 300 } });
+  try {
+    await bindCapture(tab);
+    await tab.setContent(`<style>
+      .card { position: absolute; left: 60px; top: 60px; width: 160px; height: 120px; background: #dce5ef; border-radius: 28px; corner-shape: squircle; }
+      .card div { position: absolute; left: 0; top: 0; width: 30px; height: 30px; background: #b44939; }
+    </style><div style="filter:blur(4px)"><div class="card"><div></div></div></div>`);
+    assert.deepEqual((await tab.evaluate(findSquirclePaint)).map((issue) => issue.element), ["div.card"]);
   } finally {
     await browser.close();
   }
@@ -1763,15 +1778,13 @@ for (const engine of [chromium, webkit]) test(`squircle-paint tells a blurred no
       await bindCapture(tab);
       for (const [fill, back] of [["#111", "#fff"], ["#fff", "#111"]] as const) {
         for (const [name, blur, badge, leak, expected] of [
-          // The clip and the mask blur to 2 levels apart here, the most a clean notch reaches; only Chromium reports it at a limit of 1.
-          ["clean", 2, solid, "", false],
-          // The faint leak reaches 5 or 6 levels, so a limit of 5 misses it.
+          ...[0.5, 1, 1.5, 2].map((blur) => ["clean", blur, solid, "", false] as const),
           ["faint leak", 4, translucent, "width:12px;height:12px;background:rgba(180,73,57,.06)", true],
           ["partly covered leak", 4, solid, "width:6px;height:6px;background:#b44939", true],
         ] as const) {
           await tab.setContent(`<style>${css}</style><body style="background:${back}"><div class="scene" style="filter:blur(${blur}px)"><div class="frame"><div class="surface cut" style="background:${fill}"></div>${leak ? `<div class="leak" style="${leak}"></div>` : ""}<span class="badge" style="background:${badge}"></span></div></div></body>`);
           const found = await tab.evaluate(findSquirclePaint);
-          assert.equal(found.length > 0, expected, `dpr=${deviceScaleFactor}, ${fill} on ${back}, ${name}; findings=${JSON.stringify(found)}`);
+          assert.equal(found.length > 0, expected, `dpr=${deviceScaleFactor}, ${fill} on ${back}, ${name}, blur=${blur}; findings=${JSON.stringify(found)}`);
         }
       }
       await tab.close();
