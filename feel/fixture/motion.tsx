@@ -1032,11 +1032,22 @@ function hashOf(text: string): string {
   for (const char of text) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
   return (hash >>> 0).toString(36);
 }
-/** The attributes motion writes while it draws: inline styles, and the dashes a line is drawn in with (a chart's). */
-const drawnInWith = new Set(["style", "stroke-dasharray", "stroke-dashoffset"]);
-/** What an icon is drawn with: its shapes and pictures and their attributes, but for those that motion writes. */
-const drawing = (element: Element) => [...element.querySelectorAll("svg, svg *, img")]
-  .map((shape) => `${shape.localName} ${[...shape.attributes].filter(({ name }) => !drawnInWith.has(name)).map(({ name, value }) => `${name}=${value}`).join(" ")}`).join(";");
+/** The dashes a line is drawn in with (a chart's), when motion writes them. */
+const dashes = ["stroke-dasharray", "stroke-dashoffset"];
+/** The shapes whose dashes changed while they were on the page: those say how far a line has drawn itself in, not which it is. */
+const drawnIn = new WeakSet<Node>();
+const noteDrawnIn = (records: MutationRecord[]) => { for (const { target } of records) drawnIn.add(target); };
+const dashWatch = new MutationObserver(noteDrawnIn);
+dashWatch.observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: dashes });
+/**
+ * What an icon is drawn with: its shapes and pictures and their attributes, but for what motion writes, which is inline
+ * styles and dashes that have changed. Dashes that stay as they were drawn tell a dashed line from a solid one.
+ */
+const drawing = (element: Element) => {
+  noteDrawnIn(dashWatch.takeRecords());
+  const ownAttributes = (shape: Element) => [...shape.attributes].filter(({ name }) => name !== "style" && !(dashes.includes(name) && drawnIn.has(shape)));
+  return [...element.querySelectorAll("svg, svg *, img")].map((shape) => `${shape.localName} ${ownAttributes(shape).map(({ name, value }) => `${name}=${value}`).join(" ")}`).join(";");
+};
 /** What holds words of its own. */
 const wordedControl = `button, a, input, select, textarea, summary, ${["button", "link", "option", "menuitem", "menuitemcheckbox", "menuitemradio", "tab", "checkbox", "radio", "switch", "slider", "spinbutton", "gridcell", "treeitem", "combobox"].map((role) => `[role=${role}]`).join(", ")}`;
 /** What holds rows, and is known by its label even while it holds none. */

@@ -2481,13 +2481,14 @@ function InPlacePlain({ children }: { children: ReactNode }) {
 
 /**
  * One press opens Restore and Plain. Restore puts Extra in Plain's place, and Extra's press closes the popup, which opens
- * again with Plain there. `icons` draws both as one icon without a label, turned for Plain, `inline` opens them in a block
+ * again with Plain there. `icons` draws both as one icon without a label, turned for Plain, or with `dashed` as one line,
+ * solid for Extra and dashed for Plain. `inline` opens them in a block
  * that is no popup, and `panels` makes them panels of text that take focus.
  */
-function InPlaceOneStep({ icons = false, inline = false, panels = false }: { icons?: boolean; inline?: boolean; panels?: boolean }) {
+function InPlaceOneStep({ icons = false, dashed = false, inline = false, panels = false }: { icons?: boolean; dashed?: boolean; inline?: boolean; panels?: boolean }) {
   const [open, setOpen] = useState(false);
   const [restored, setRestored] = useState(false);
-  const icon = (turn: number) => <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M2 8h12" transform={`rotate(${turn} 8 8)`} /></svg>;
+  const icon = (turn: number) => <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M2 8h12" {...(dashed ? { strokeDasharray: turn ? "4 2" : undefined } : { transform: `rotate(${turn} 8 8)` })} /></svg>;
   const close = () => { setOpen(false); setRestored(false); };
   const panel = { ...inPlacePart("extra"), role: "dialog", tabIndex: 0, style: { height: 40 } };
   return (
@@ -2752,8 +2753,12 @@ function InPlaceHandover({ field = false }: { field?: boolean }) {
 
 /** A line without words, caught partway through drawing itself in, at another length on each page. Its press takes it away. */
 function InPlaceDrawnIn() {
-  const [length] = useState(() => performance.timeOrigin + performance.now());
+  const [length, setLength] = useState(0);
   const [gone, setGone] = useState(false);
+  useEffect(() => {
+    const drawn = requestAnimationFrame(() => setLength(performance.timeOrigin + performance.now()));
+    return () => cancelAnimationFrame(drawn);
+  }, []);
   if (gone) return <p>Gone</p>;
   return (
     <button type="button" {...inPlacePart("extra")} style={{ width: 120, height: 40 }} onClick={() => setGone(true)}>
@@ -3295,6 +3300,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/InPlacePassing": InPlacePassing,
   "feel-reach-fixture/InPlaceOneStep": () => <InPlaceOneStep />,
   "feel-reach-fixture/InPlaceIcons": () => <InPlaceOneStep icons />,
+  "feel-reach-fixture/InPlaceDashes": () => <InPlaceOneStep icons dashed />,
   "feel-reach-fixture/InPlaceInline": () => <InPlaceOneStep inline />,
   "feel-reach-fixture/InPlacePanels": () => <InPlaceOneStep panels />,
   "feel-reach-fixture/InPlaceList": () => <InPlaceList />,

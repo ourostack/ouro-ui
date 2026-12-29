@@ -70,6 +70,7 @@ test("the motion sweep keys the control its pointer reached, when another held t
 for (const [story, how, clicks] of [
   ["InPlaceOneStep", "one press away", 3],
   ["InPlaceIcons", "one press away, both drawn as icons without a label", 3],
+  ["InPlaceDashes", "one press away, a solid line and a dashed one without a label", 3],
   ["InPlaceInline", "in a block that nothing marks as a popup", 3],
   ["InPlacePanels", "both panels of text that take focus", 3],
   ["InPlaceSibling", "with words a sibling's press gave it", 1],
