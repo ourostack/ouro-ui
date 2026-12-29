@@ -117,7 +117,7 @@ const without = (page: Page, suspect: string) =>
   page.evaluate((suspect) => {
     const bar = document.querySelector<HTMLElement>('[role="menubar"]')!;
     // VoiceOver drags the mouse along, and it lands on Edit; without this every walk switches menus.
-    if (suspect !== "nothing") bar.style.pointerEvents = "none";
+    if (!suspect.startsWith("nothing")) bar.style.pointerEvents = "none";
     const each = (selector: string, act: (e: HTMLElement) => void) => document.querySelectorAll<HTMLElement>(selector).forEach(act);
     const apply = () => {
       if (suspect === "owns" || suspect === "all") each("[aria-owns]", (e) => e.removeAttribute("aria-owns"));
@@ -150,7 +150,7 @@ const outline = (page: Page) =>
 for (const [kind, story, name, first] of [["bar", storyIds.menuBar, "File", /^New recipe/], ["menu", storyIds.menu, null, null]] as const)
   test.describe(kind, () => {
     test.use({ storyId: story });
-    for (const suspect of kind === "bar" ? ["nothing", "pointer", "owns", "guards", "inert", "menubar", "expanded", "all"] : ["nothing-menu"])
+    for (const suspect of kind === "bar" ? ["nothing", "pointer", "nothing again", "pointer again"] : ["nothing-menu"])
       test(`cursor probe ${kind} without ${suspect}`, async ({ page, sr }) => {
         test.setTimeout(420_000);
         const trigger = name ? page.getByRole("menuitem", { name, exact: true }) : page.locator("[aria-haspopup=menu]").first();
@@ -171,7 +171,7 @@ for (const [kind, story, name, first] of [["bar", storyIds.menuBar, "File", /^Ne
           console.log(`[probe] ${suspect} +${wait} | item "${await sr.itemText().catch(() => "failed")}" | said ${JSON.stringify((await sr.spokenPhraseLog().catch(() => [])).slice(-6))}`);
         }
         console.log(`[probe] ${suspect} opened | ${await events(page)}`);
-        await runSpoken(sr, page, suspect, ">>>>v>>");
+        await runSpoken(sr, page, suspect, ">><<>>>>>");
         } catch (error) {
           console.log(`[probe] ${suspect} stopped: ${String(error).slice(0, 300)}`);
         }
