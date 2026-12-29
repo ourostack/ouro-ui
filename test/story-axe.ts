@@ -74,7 +74,7 @@ export async function scanStoryViolations(id: string, Story: ComponentType): Pro
 /**
  * Opens each overlay of a rendered story in turn, calls `visit` while it shows, and closes it: the overlays a trigger with
  * `aria-haspopup` (or a story's `plainOpeners`) opens, then those that open in passing (a tooltip, a hover card). `visit` gets
- * the popups this opener opened, without any the story already showed: none when they closed again before it was called.
+ * this opener's popups, without any other the story already showed: none when they closed again before it was called.
  */
 export async function visitStoryOverlays(id: string, host: HTMLElement, visit: (phase: string, openedBy: "trigger" | "passing", popups: Element[]) => Promise<void>): Promise<void> {
   const open = () => [...document.querySelectorAll([openPopupSelector, ...otherPopups.map(({ popup }) => popup)].join(", "))];
@@ -107,7 +107,9 @@ export async function visitStoryOverlays(id: string, host: HTMLElement, visit: (
       if (!opener.popup()) throw new Error(`${opener.name} opened nothing`);
     }, waitOptions);
     await settle();
-    await visit(`with ${opener.name} open`, "passing", open().filter((popup) => !before.includes(popup)));
+    const own = open().filter((popup) => !before.includes(popup));
+    // The pointer can come to rest on this trigger when the last popup closes, so its own is open before its turn.
+    await visit(`with ${opener.name} open`, "passing", own.length === 0 && opener.isOpen() ? opener.popups() : own);
     await opener.close();
     await vi.waitFor(() => {
       if (opener.popup()) throw new Error(`${opener.name} did not close`);
@@ -166,6 +168,10 @@ interface PassingOpener {
   open: () => Promise<void>;
   close: () => Promise<void>;
   popup: () => Element | null;
+  /** Whether this trigger's own popup is open. */
+  isOpen: () => boolean;
+  /** Every popup of its kind that is open. */
+  popups: () => Element[];
 }
 
 /**
@@ -306,6 +312,8 @@ function passingOpeners(host: HTMLElement): (PassingOpener & { key: string })[] 
           await userEvent.keyboard("{Escape}");
         },
         popup: () => document.querySelector(popup),
+        isOpen: () => (target.isConnected ? target : element).hasAttribute("data-popup-open"),
+        popups: () => [...document.querySelectorAll(popup)],
       };
     }),
   );

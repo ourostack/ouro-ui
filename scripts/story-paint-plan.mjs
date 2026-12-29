@@ -13,7 +13,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
  * What decides which stories are swept, how they are opened and how their pixels are read, so a change to one is judged on every
  * story. The components and what they share (the theme, the squircle fallback) aren't here: they are what is swept.
  */
-export const sweep = /^(test\/paint\/|test\/(squircle-fallback|squircle-command|check-known|story-axe|slice|slice-core|stories|story-selection|scroll-rest)\.tsx?$|registry\/ouro\/check\/(squircle-paint|in-page)\.ts$|registry\/ouro\/lib\/ouro\/testing\/[\w-]+\.ts$|scripts\/(story-paint-plan|test-impact|offline-browser|chromium-launch)\.mjs$|\.github\/workflows\/story-paint\.yml$|vitest\.config\.ts$|package\.json$|pnpm-lock\.yaml$)/;
+export const sweep = /^(test\/paint\/|test\/(squircle-fallback|squircle-command|check-known|story-axe|slice|slice-core|stories|story-selection|scroll-rest)\.tsx?$|registry\/ouro\/check\/(squircle-paint|in-page)\.ts$|registry\/ouro\/lib\/ouro\/testing\/[\w-]+\.ts$|scripts\/(story-paint-plan|test-impact|tree|offline-browser|chromium-launch)\.mjs$|scripts\/ts71\.mts$|\.github\/workflows\/story-paint\.yml$|vitest\.config\.ts$|package\.json$|pnpm-lock\.yaml$)/;
 
 const slices = (count) => JSON.stringify(Array.from({ length: count }, (_, index) => `${index + 1}/${count}`));
 const everyStory = (reason) => ({ run: true, shards: slices(8), stories: "", reason });

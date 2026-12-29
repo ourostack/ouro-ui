@@ -201,9 +201,12 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       const texts = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
       const range = document.createRange();
       while (texts.nextNode()) {
-        const holder = texts.currentNode.parentElement!;
+        const parent = texts.currentNode.parentElement!;
+        // An element with display: contents has no box, and its text sits in the nearest one around it.
+        let holder = parent;
+        while (getComputedStyle(holder).display === "contents") holder = holder.parentElement!;
         const held = holder.getBoundingClientRect();
-        if (!texts.currentNode.nodeValue!.trim() || !visible(holder) || held.width < 2 || held.height < 2) continue;
+        if (!texts.currentNode.nodeValue!.trim() || getComputedStyle(parent).visibility !== "visible" || !visible(holder) || held.width < 2 || held.height < 2) continue;
         range.selectNodeContents(texts.currentNode);
         const drawn = range.getBoundingClientRect();
         if (drawn.width > 0 && drawn.left < rect.right && drawn.right > rect.left && drawn.top < rect.bottom && drawn.bottom > rect.top) return true;
@@ -215,7 +218,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     // corner should clip.
     const count = (candidate: HTMLElement, rect: DOMRect) =>
       (beside.has(candidate) || siblings.includes(candidate)) && Math.abs(rect.width - rect.height) > 0.5 &&
-      rect.width <= rect.height * 3 && rect.height <= rect.width * 1.5 && showsText(candidate, rect);
+      rect.width <= rect.height * 3 && rect.height <= rect.width * 3 && showsText(candidate, rect);
     const hangs = (rect: DOMRect) => rect.left <= bounds.left - 0.5 || rect.top <= bounds.top - 0.5 || rect.right >= bounds.right + 0.5 || rect.bottom >= bounds.bottom + 0.5;
     const candidates = [...el.querySelectorAll("*"), ...siblings, ...beside].filter((candidate): candidate is HTMLElement => {
       if (!(candidate instanceof HTMLElement)) return false;

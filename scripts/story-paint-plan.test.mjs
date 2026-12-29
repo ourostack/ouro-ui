@@ -46,6 +46,8 @@ const elsewhere = [
   // vitest.config.ts loads these for every project: reports, shards, coverage and timing. None changes what a page shows.
   /^scripts\/(control-matrix|motion-reporter|vitest-shards|shared-instrumenter|headroom-reporter|stall-reporter|quarantine-reporter)\.mts$/,
   /^(scripts\/quarantined-files\.mjs|test\/warm-stories\.ts|site\/scripts\/proof\.mts)$/,
+  // How long each story takes, which only says how the stories are dealt out to the slices.
+  /^test\/story-costs\.json$/,
   // Other projects' commands, which the paint project doesn't get.
   /^test\/(conformance\/commands|behaviour-command)\.ts$/,
   // Read by scripts/test-impact.mjs for CI's own jobs: which paths run which job.
@@ -62,7 +64,11 @@ test("the story paint plan names each file the sweep loads, however it imports i
     if (loaded.has(file)) continue;
     loaded.add(file);
     if (elsewhere.some((pattern) => pattern.test(file))) continue;
-    for (const [, path] of readFileSync(at(file), "utf8").matchAll(/^(?:import|export)\b(?! type)[^;]*?["']((?:\.{1,2}|@)\/[^"']+)["'];/gm)) {
+    if (file.endsWith(".json")) continue;
+    // Any import, export or import() of a repository file, in whatever form, leaving out what is only a type.
+    const source = readFileSync(at(file), "utf8").replace(/^(?:import|export) type\b[^;]*;/gm, "").replace(/^\s*(?:\/\/|\*|\/\*).*$/gm, "");
+    assert.doesNotMatch(source, /\bimport\((?!\s*["'])/, `${file} imports a path this test can't read`);
+    for (const [, path] of source.matchAll(/\b(?:from|import)\s*\(?\s*["']((?:\.{1,2}|@)\/[^"']+)["']/g)) {
       const base = path.startsWith("@/") ? path.slice(2) : posix.join(posix.dirname(file), path);
       const found = [base, `${base}.ts`, `${base}.tsx`].find((candidate) => existsSync(at(candidate)));
       assert.ok(found, `${file} imports ${path}`);
@@ -70,6 +76,7 @@ test("the story paint plan names each file the sweep loads, however it imports i
     }
   }
   for (const file of ["commands", "setup", "act", "axe"]) assert.ok(loaded.has(`registry/ouro/lib/ouro/testing/${file}.ts`), file);
+  for (const file of ["scripts/ts71.mts", "scripts/tree.mjs", "test/story-costs.json"]) assert.ok(loaded.has(file), file);
   assert.deepEqual([...loaded].filter((file) => !sweep.test(file) && !elsewhere.some((pattern) => pattern.test(file))), []);
   assert.deepEqual([...loaded].filter((file) => sweep.test(file) && elsewhere.some((pattern) => pattern.test(file))), []);
   assert.equal(sweep.test("registry/ouro/lib/ouro/testing/commands.test.ts"), false);

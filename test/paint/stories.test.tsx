@@ -1,3 +1,4 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, server } from "vitest/browser";
 import { decodeImages } from "@/registry/ouro/check/in-page";
@@ -120,6 +121,55 @@ describe("a popup that isn't open for the whole reading is not a pass", () => {
     details.removeAttribute("data-open");
     await expect(whileOpen("with Details open", [details], findings)).rejects.toThrow("the popup closed before its corners were read, with Details open");
     await expect(whileOpen("with Details open", [], findings)).rejects.toThrow("the popup closed before its corners were read, with Details open");
+  });
+});
+
+describe("a phase is given its own opener's popup", () => {
+  type Own = "opens" | "is open already" | "closes before the visit";
+  /** A trigger and its popup, "Details", as a tooltip or a dialog marks them, beside a popup of another kind that is always open. */
+  const story = (kind: "tooltip" | "dialog", own: Own) =>
+    function Overlays() {
+      const [open, setOpen] = useState(own === "is open already");
+      const popup = useRef<HTMLDivElement>(null);
+      useEffect(() => {
+        const close = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
+        addEventListener("keydown", close);
+        return () => removeEventListener("keydown", close);
+      }, []);
+      useLayoutEffect(() => {
+        // The visit waits for animations to finish, so this one closes the popup after it is seen and before the visit.
+        if (open && own === "closes before the visit") void popup.current!.animate([{ opacity: 0.5 }, { opacity: 1 }], 200).finished.then(() => setOpen(false));
+      }, [open]);
+      const box = { width: 120, height: 48, margin: 24 };
+      return (
+        <div>
+          {kind === "tooltip" ? (
+            <button type="button" data-base-ui-tooltip-trigger="" data-popup-open={open ? "" : undefined} style={box} onPointerEnter={() => setOpen(true)} onPointerLeave={() => setOpen(false)}>Save</button>
+          ) : (
+            <button type="button" aria-haspopup="dialog" aria-expanded={open} style={box} onClick={() => setOpen(true)}>Save</button>
+          )}
+          {kind === "tooltip" ? <div role="dialog" data-open="" aria-label="Stays" style={box} /> : <div data-ouro="hover-card" data-open="" aria-label="Stays" style={box} />}
+          {open && (kind === "tooltip" ? <div ref={popup} data-ouro="tooltip" data-open="" aria-label="Details" style={box} /> : <div ref={popup} role="dialog" data-open="" aria-label="Details" style={box} />)}
+        </div>
+      );
+    };
+  // Its overlays are found by the page's markup alone: this story names no opener of its own.
+  const plain = stories.find(({ Story }) => {
+    const { plainOpeners, openShortcut } = (Story as ComposedStory).parameters ?? {};
+    return !plainOpeners && !openShortcut;
+  })!.id;
+
+  it.each([
+    ["tooltip", "opens", ["Details"]],
+    ["tooltip", "is open already", ["Details"]],
+    ["tooltip", "closes before the visit", []],
+    ["dialog", "opens", ["Details"]],
+    ["dialog", "closes before the visit", []],
+  ] as const)("a %s that %s, beside a popup that is always open", async (kind, own, expected) => {
+    const host = await renderStoryPage(story(kind, own));
+    const given: (string | null)[][] = [];
+    await visitStoryOverlays(plain, host, async (_, __, popups) => void given.push(popups.map((popup) => popup.getAttribute("aria-label"))));
+    expect(given).toEqual([expected]);
   });
 });
 
