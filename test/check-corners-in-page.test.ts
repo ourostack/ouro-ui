@@ -2301,6 +2301,19 @@ it.each([["round", "16px", "999px", false], ["wide", "30px", "999px", false], ["
   }
 }, paintTimeout);
 
+it.each([
+  ["a bar in a content layer over the surface", '<div style="position:absolute;inset:0"><span style="position:absolute;left:0;bottom:0;width:60%;height:4px;border-radius:999px;background:#b44939"></span></div>'],
+  ["a square picture in a round wrapper", '<span style="position:absolute;right:0;bottom:0;width:18px;height:18px;border-radius:999px;display:flex"><svg viewBox="0 0 18 18" width="18" height="18" style="display:block"><rect width="18" height="18" fill="#b44939"/></svg></span>'],
+] as const)("finds %s past the surface's corner", async (_, sibling) => {
+  const restore = forceSquircleFallback();
+  try {
+    render(`<div style="position:relative;width:160px;height:80px"><span id="card" class="rounded-ouro-xl" style="position:absolute;inset:0;background:#ddd"></span>${sibling}</div>`);
+    expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("span#card.rounded-ouro-xl");
+  } finally {
+    restore();
+  }
+}, paintTimeout);
+
 it("does not excuse a filled SVG shape beside a curved independent stroke", async () => {
   const restore = forceSquircleFallback();
   try {

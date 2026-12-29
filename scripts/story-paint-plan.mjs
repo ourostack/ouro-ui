@@ -9,7 +9,7 @@ import { conformanceShards, storyFolders, testImpact } from "./test-impact.mjs";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** The sweep's own files: a change to one is judged on every story, since it changes what the sweep reads. */
-const sweep = /^(test\/paint\/|test\/squircle-fallback\.ts$|registry\/ouro\/check\/squircle-paint\.ts$|scripts\/story-paint-plan\.mjs$|\.github\/workflows\/story-paint\.yml$)/;
+const sweep = /^(test\/paint\/|test\/(squircle-fallback|squircle-command|check-known|story-axe)\.ts$|registry\/ouro\/check\/squircle-paint\.ts$|scripts\/story-paint-plan\.mjs$|\.github\/workflows\/story-paint\.yml$)/;
 
 const slices = (count) => JSON.stringify(Array.from({ length: count }, (_, index) => `${index + 1}/${count}`));
 const everyStory = (reason) => ({ run: true, shards: slices(8), stories: "", reason });

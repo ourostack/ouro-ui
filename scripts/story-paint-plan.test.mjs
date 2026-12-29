@@ -5,7 +5,7 @@ import { paintPlan } from "./story-paint-plan.mjs";
 const avatar = "registry/ouro/components/ouro/avatar/avatar.tsx";
 
 test("the story paint plan sweeps every story on a schedule, when the change can't be read, and when the sweep itself changes", () => {
-  for (const args of [["schedule", []], ["workflow_dispatch", []], ["pull_request", null], ["pull_request", [avatar, "test/paint/stories.test.tsx"]]]) {
+  for (const args of [["schedule", []], ["workflow_dispatch", []], ["pull_request", null], ["pull_request", [avatar, "test/paint/stories.test.tsx"]], ["pull_request", [avatar, "test/check-known.ts"]], ["pull_request", ["test/story-axe.ts"]], ["pull_request", ["test/squircle-command.ts"]]]) {
     const { run, shards, stories } = paintPlan(...args);
     assert.deepEqual([run, JSON.parse(shards).length, stories], [true, 8, ""], JSON.stringify(args));
   }
