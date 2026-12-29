@@ -42,6 +42,7 @@ import { RouterLink } from "@/registry/ouro/lib/ouro/router-link";
 import { toneWarning } from "@/registry/ouro/lib/ouro/tones";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { useSheetPresentation } from "@/registry/ouro/lib/ouro/use-sheet-presentation";
+import { listButtonPress } from "@/registry/ouro/lib/ouro/list-button-press";
 import { holdPageAtPress } from "@/registry/ouro/lib/ouro/page-scroll-hold";
 import { PortalScope, usePortalContainer } from "@/registry/ouro/lib/ouro/portal-container";
 import { Kbd } from "@/registry/ouro/components/ouro/kbd/kbd";
@@ -861,11 +862,11 @@ export function Menu(props: MenuProps): JSX.Element {
   const menu = (
     <BaseMenu.Root {...control} actionsRef={actions} modal={label === undefined ? sheet || modal : undefined}>
       {label !== undefined ? (
-        <BaseMenu.Trigger data-slot="menu-bar-trigger" data-ouro-control="menu" data-ouro-part="bar-trigger" className={menuBarTriggerClass} {...holdPageAtPress.listButton}>
+        <BaseMenu.Trigger data-slot="menu-bar-trigger" data-ouro-control="menu" data-ouro-part="bar-trigger" className={menuBarTriggerClass} {...listButtonPress}>
           {label}
         </BaseMenu.Trigger>
       ) : (
-        <BaseMenu.Trigger ref={triggerRef} render={trigger} {...holdPageAtPress.listButton} />
+        <BaseMenu.Trigger ref={triggerRef} render={trigger} {...listButtonPress} />
       )}
       <MenuSurface
         sheet={sheet}

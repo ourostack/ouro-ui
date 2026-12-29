@@ -1,0 +1,1 @@
+- Select, Menu and ModelPicker: holding Space or Enter to choose an item closes the list without opening it again.
