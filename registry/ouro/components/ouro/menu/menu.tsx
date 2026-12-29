@@ -574,7 +574,7 @@ function MenuSurface({
     return () => stops.forEach((stop) => stop());
   },
   // Stryker disable next-line ArrayDeclaration: the effect reads only the holder and where the surface sits, the same for the surface's life, so it runs once whatever it lists.
-  []);
+  [inMenu]);
   const surface = (
     <BaseMenu.Portal data-slot="menu-portal" {...portal} data-ouro="menu-portal" className={floatingPortalClass}>
       <PortalScope>
