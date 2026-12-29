@@ -2242,7 +2242,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // While unpinned, the first message whose top is in view stays where it is, so older history
   // loading above it never moves the reader, even in the frame they scroll. This replaces the
   // browser's scroll anchoring, which is off: Chrome's adjustment read as the reader scrolling
-  // up, and Safari has none. Where an app turns the browser's anchoring back on
+  // up, and Safari 27.2's let the reader's place jump by hundreds of pixels as older history went
+  // in (measured in ourostack/ouro-ui#1628). Where an app turns the browser's anchoring back on
   // (`overflow-anchor: auto` on the scroller) and the browser has it, the browser corrects alone.
   useLayoutEffect(() => {
     const scroller = scrollerRef.current!;
@@ -4735,8 +4736,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Skip a duplicate full sync() when the same commit's layout effect already marked newly appended slots and focus/items stayed intact.
       // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,MethodExpression,ArrowFunction,StringLiteral,BlockStatement,BooleanLiteral: fast path only skips redundant rescanning of already-marked slots; falling through to sync() produces identical DOM marks.
       if (marked && !waiting && !switched.current && !unplaced && (focused === null || focused.isConnected) && current !== null && current.isConnected && lastHasItems && records.every((record) => record.type === "childList" && ((record.target === content && record.removedNodes.length === 0) || !touchesItems(record)))) return;
-      // A message that changes its variant without the list rendering re-renders its children, which the child list shows; one
-      // that joins or leaves a run changes only its own data-continued, so that attribute is watched. The marks that move are
+      // A message can change its variant, or join or leave a run, without the list rendering and with only its own
+      // data-variant or data-continued changing, so both attributes are watched. The marks that move are
       // the next slot's, the only one that reads this slot's post, and the previous slot's, the only one that reads its run.
       for (const { target } of records) {
         const slot = (target as Element).closest(`[${SLOT}]`);
@@ -4746,7 +4747,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Stryker disable next-line ConditionalExpression,MethodExpression,BooleanLiteral: after only the bar moved, syncing finds and marks the same messages again; skipping it only spares the work.
       if (!records.every(barOnly)) sync(records.some(touchesItems));
     });
-    observer.observe(content, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-continued"] });
+    observer.observe(content, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-continued", "data-variant"] });
     scroller.addEventListener("focusin", focusIn);
     scroller.addEventListener("focusout", focusOut);
     // Stryker disable next-line ObjectLiteral,BooleanLiteral: passive only lets the browser scroll without waiting for this listener.

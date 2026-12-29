@@ -5,7 +5,7 @@
 The whole front door for a tool built on the kit: parse, help, run (or, on `--dry-run`, plan), print the result as text or `--json`, and turn every failure into the one error line and its exit code. An outcome or a wait sets the exit code from its state.
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ax-cli#v1.3.1418
+npx shadcn@latest add ourostack/ouro-ui/ax-cli#v1.3.1419
 ```
 
 It installs `lib/ouro/ax/cli.ts` and `lib/ouro/ax/help.ts`, with `ax-checks`, `ax-command`, `ax-doctor`, `ax-effects`, `ax-outcome`, `ax-output`, `ax-problem`, `ax-terminal`, `ax-voice`, `ax-wait`. Its tests are `ax-cli-tests`. Every item runs on Node 22.18 or later as it is copied: the files import each other as `./<file>.ts`. The [Ouro AX guide](../guides/ax.md) shows how they fit together.
@@ -131,6 +131,14 @@ One line per flag: usage on the left, what it does on the right; the built-ins a
 function flagLines(cli: Cli<RunContext>, cmd: CommandDef<unknown, RunContext>, width?: number): string[]
 ```
 
+### `groupJson`
+
+A group's help as data: its name, its summary or null, its commands as `help --json` gives them, and its person-only words.
+
+```ts
+function groupJson(cli: Cli<RunContext>, group: string): { group: string; summary: string; commands: CommandManifest[]; personOnly: { name: string; reason: string; how: string; }[]; }
+```
+
 ### `helpJson`
 
 The help as data: the tool, its headings, the commands, the words only the person acts on (`personOnly`: name, reason and how), the exit codes, the tool's fixed voice lines (for a checker that looks for them in an agent's output) and the one error shape.
@@ -157,9 +165,17 @@ One command's whole help, from its definition alone, and under it the flags the 
 function renderCommand(cli: Cli<RunContext>, cmd: CommandDef<unknown, RunContext>, width?: number): string
 ```
 
+### `renderGroup`
+
+A group's help (`help draft`): its summary when the tool gives it one, then each command by its whole name with what it is for, under the overview's headings. An unknown command under a group sends the reader here.
+
+```ts
+function renderGroup(cli: Cli<RunContext>, group: string, width?: number): string
+```
+
 ### `renderOverview`
 
-The overview: what the tool is, the commands under "Only you see these" and "Other people see these", the words only the person acts on, the footer. A tool defined with `command` shows its one command's usage and summary in place of the command list; a tool with a default command lists the default's usage, arguments and flags under its heading.
+The overview: what the tool is, the commands under "Only you see these" and "Other people see these", the words only the person acts on, the footer. A heading with no commands under it is left out. A tool defined with `command` shows its one command's usage and summary in place of the command list; a tool with a default command lists the default's usage, arguments and flags under its heading.
 
 ```ts
 function renderOverview(cli: Cli<RunContext>, options?: OverviewOptions): string

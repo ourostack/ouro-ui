@@ -12,6 +12,7 @@ import { Markdown } from "@/registry/ouro/components/ouro/markdown/markdown";
 import { Attachment } from "@/registry/ouro/components/ouro/message/attachment";
 import { Message, type MessageAction, type MessageProps } from "@/registry/ouro/components/ouro/message/message";
 import { MessageActionBar, type MessageBarData } from "@/registry/ouro/components/ouro/message/message-parts";
+import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
 import { ThreadSummary } from "@/registry/ouro/components/ouro/message/thread-summary";
 import { Table } from "@/registry/ouro/components/ouro/table/table";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/registry/ouro/components/ouro/table/table-parts";
@@ -2567,13 +2568,16 @@ describe("Message presence", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it("names the presence label when it is missing, and still speaks the presence", async () => {
-    const props = { role: "assistant", name: "Theo Brandt", presence: "do-not-disturb", children: "Hi" } as unknown as MessageProps;
+  it.each([
+    ["do-not-disturb", "do not disturb", "Do not disturb"],
+    ["do-not-disturb-out-of-office", "do not disturb, out of office", "Do not disturb, out of office"],
+  ])("names the presence label when it is missing, and still speaks the presence (%s)", async (presence, spoken, label) => {
+    const props = { role: "assistant", name: "Theo Brandt", presence, children: "Hi" } as unknown as MessageProps;
     const { message } = await render(<Message {...props} />);
-    expect(message.querySelector('[data-ouro="avatar"]')!.getAttribute("aria-label")).toBe("do not disturb");
+    expect(message.querySelector('[data-ouro="avatar"]')!.getAttribute("aria-label")).toBe(spoken);
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith(
-      '[ouro-ui] Message: presenceLabel is missing, so screen readers hear no presence. Fix: <Message presence="do-not-disturb" presenceLabel="Do not disturb">.',
+      `[ouro-ui] Message: presenceLabel is missing, so screen readers hear no presence. Fix: <Message presence="${presence}" presenceLabel="${label}">.`,
     );
   });
 });
@@ -3669,6 +3673,80 @@ describe("Message in a list's layer", () => {
     expect(layer.get(element)).not.toBeUndefined();
     await act(async () => roots.pop()!.unmount());
     expect(layer.get(element)).toBeUndefined();
+  });
+});
+
+describe("Message content identity", () => {
+  const menu = [{ label: "Copy text", onClick: () => {} }];
+  const photo = <img src={picture} width={120} height={80} alt="The dough" />;
+  const pictureOf = (message: HTMLElement) => message.querySelector("[data-ouro-message-content] img")!;
+
+  it.each(["default", "chat", "reply", "post"] as const)("keeps a %s message's picture the same element as it is sent and gains its menu", async (variant) => {
+    const { message, rerender } = await render(<Message variant={variant} role="user" name="Ana Lind" pending>{photo}</Message>);
+    const before = pictureOf(message);
+    await rerender(<Message variant={variant} role="user" name="Ana Lind" menu={menu}>{photo}</Message>);
+    expect(message.querySelector("[data-ouro-message-action]")).not.toBeNull();
+    expect(pictureOf(message)).toBe(before);
+    // Once sent, it keeps its place without the menu too.
+    await rerender(<Message variant={variant} role="user" name="Ana Lind">{photo}</Message>);
+    expect(message.querySelector("[data-ouro-message-action]")).toBeNull();
+    expect(pictureOf(message)).toBe(before);
+  });
+
+  it("keeps the picture of a message that did not send as it is sent again and gains its menu", async () => {
+    const { message, rerender } = await render(<Message variant="chat" role="user" name="Ana Lind" failed={{ onRetry: () => {} }}>{photo}</Message>);
+    const before = pictureOf(message);
+    await rerender(<Message variant="chat" role="user" name="Ana Lind" pending>{photo}</Message>);
+    expect(pictureOf(message)).toBe(before);
+    await rerender(<Message variant="chat" role="user" name="Ana Lind" menu={menu}>{photo}</Message>);
+    expect(pictureOf(message)).toBe(before);
+  });
+
+  it("keeps the picture of a sent message given an empty actions list, as it gains its first action and loses it", async () => {
+    const reply = { key: "reply", label: "Reply", icon: "↩", onClick: () => {} };
+    const { message, rerender } = await render(<Message variant="chat" role="assistant" name="Mara Quill" actions={[]}>{photo}</Message>);
+    const before = pictureOf(message);
+    await rerender(<Message variant="chat" role="assistant" name="Mara Quill" actions={[reply]}>{photo}</Message>);
+    expect(pictureOf(message)).toBe(before);
+    await rerender(<Message variant="chat" role="assistant" name="Mara Quill" actions={[]}>{photo}</Message>);
+    expect(pictureOf(message)).toBe(before);
+  });
+
+  it.each([["menu", { menu: [] }], ["quickReactions", { quickReactions: [] }]] as const)("keeps the picture of a sent message given an empty %s list as it gains a menu", async (_, empty) => {
+    const { message, rerender } = await render(<Message variant="chat" role="assistant" name="Mara Quill" {...empty}>{photo}</Message>);
+    const before = pictureOf(message);
+    await rerender(<Message variant="chat" role="assistant" name="Mara Quill" menu={menu}>{photo}</Message>);
+    expect(pictureOf(message)).toBe(before);
+  });
+
+  it("keeps the picture of a message shown with no actions as it is marked not sent, then as sending", async () => {
+    const { message, rerender } = await render(<Message variant="chat" role="user" name="Ana Lind">{photo}</Message>);
+    const before = pictureOf(message);
+    await rerender(<Message variant="chat" role="user" name="Ana Lind" failed={{ onRetry: () => {} }}>{photo}</Message>);
+    expect(pictureOf(message)).toBe(before);
+    await rerender(<Message variant="chat" role="user" name="Ana Lind" pending>{photo}</Message>);
+    expect(pictureOf(message)).toBe(before);
+  });
+
+  it("keeps the picture through every change after a sent message gains its first bar", async () => {
+    const { message, rerender } = await render(<Message variant="chat" role="assistant" name="Mara Quill">{photo}</Message>);
+    await rerender(<Message variant="chat" role="assistant" name="Mara Quill" menu={menu}>{photo}</Message>);
+    const before = pictureOf(message);
+    await rerender(<Message variant="chat" role="assistant" name="Mara Quill">{photo}</Message>);
+    expect(pictureOf(message)).toBe(before);
+  });
+
+  it("keeps a pending message's picture in a MessageList as it is sent and gains its menu", async () => {
+    const list = (sent: boolean) => (
+      <MessageList label="Conversation" style={{ height: 400 }}>
+        <Message key="m1" id="m1" variant="chat" role="user" name="Ana Lind" pending={!sent} menu={sent ? menu : undefined}>{photo}</Message>
+      </MessageList>
+    );
+    const { host, rerender } = await render(list(false));
+    const before = host.querySelector("[data-ouro-message-content] img");
+    expect(before).not.toBeNull();
+    await rerender(list(true));
+    expect(host.querySelector("[data-ouro-message-content] img")).toBe(before);
   });
 });
 

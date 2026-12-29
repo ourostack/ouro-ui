@@ -24,7 +24,7 @@ test('a fresh reader sees each whole flow in order without the design context an
     calls.push({ prompt, images });
     if (!prompt.includes('You are somebody who uses')) return '[]';
     const id = prompt.match(/s\d-f001/)[0];
-    return JSON.stringify([{ happened: 'A person made a request.', confusing: [{ quote: 'Somebody asked', why: 'Who?', frames: [id] }], unnecessary: [], questions: ['What happens next?'] }]);
+    return JSON.stringify([{ happened: 'A person made a request.', confusing: [{ quote: 'Somebody asked', why: 'Who?', stopped: true, frames: [id] }], unnecessary: [], questions: ['What happens next?'] }]);
   };
   const out = path.join(dir, 'out');
   const reference = path.join(dir, 'approved.png');
@@ -39,7 +39,8 @@ test('a fresh reader sees each whole flow in order without the design context an
     assert.doesNotMatch(call.prompt, /SECRET DESIGN REASON|SECRET TEAM RULE|Find the one thing/);
     assert.deepEqual(call.images.map((f) => path.basename(f)), ['1.png', '2.png', '10.png']);
     assert.match(call.prompt, new RegExp(`s${i + 1}-f001[\\s\\S]*s${i + 1}-f002[\\s\\S]*s${i + 1}-f003`));
-    for (const question of [/what happened/i, /odd|confusing/i, /delet/i, /wonder/i]) assert.match(call.prompt, question);
+    for (const question of [/what happened/i, /odd|confusing/i, /delet/i, /wonder/i, /mark it stopped if/i, /"stopped":<true or false>/]) assert.match(call.prompt, question);
+    assert.doesNotMatch(call.prompt, /screen you weren't given/);
   }
   assert.equal(report.incomplete, false);
   assert.equal(report.reader.length, 2);
@@ -57,7 +58,8 @@ test('an unanswered or malformed fresh reader pass makes the review incomplete',
   for (const answer of [
     'not json',
     JSON.stringify([{ happened: 'Done', confusing: [], unnecessary: [] }]),
-    JSON.stringify([{ happened: 'Done', confusing: [{ quote: 'Bad', why: 'Odd', frames: ['s9-f001'] }], unnecessary: [], questions: [] }]),
+    JSON.stringify([{ happened: 'Done', confusing: [{ quote: 'Bad', why: 'Odd', stopped: true, frames: ['s9-f001'] }], unnecessary: [], questions: [] }]),
+    JSON.stringify([{ happened: 'Done', confusing: [{ quote: 'Unmarked', why: 'Odd', frames: ['s1-f001'] }], unnecessary: [], questions: [] }]),
   ]) {
     const { report } = await critique({
       inputs: [frames], out: path.join(dir, `out-${answer.length}`), attempts: 1,
@@ -68,13 +70,50 @@ test('an unanswered or malformed fresh reader pass makes the review incomplete',
   }
 });
 
+test('what stopped the fresh reader comes before the lines it worked out', async () => {
+  const dir = scratchDir('critic-reader-stopped');
+  const frames = path.join(dir, 'flow');
+  fs.mkdirSync(frames);
+  fs.writeFileSync(path.join(frames, '1.png'), '');
+  const line = (quote, stopped) => ({ quote, why: 'Odd', stopped, frames: ['s1-f001'] });
+  const read = async (name, confusing) => {
+    const out = path.join(dir, name);
+    await critique({ inputs: [frames], out, models: async ({ prompt }) => prompt.includes('You are somebody who uses') ? JSON.stringify([{ happened: 'Done', confusing, unnecessary: [], questions: [] }]) : '[]' });
+    return fs.readFileSync(path.join(out, 'critic-summary.md'), 'utf8');
+  };
+  assert.match(await read('mixed', [line('Worked out', false), line('Never understood', true)]), /### Stopped the reader\n\n- “Never understood”[^\n]*\n\n### Took a second look\n\n- “Worked out”/);
+  assert.match(await read('clear', [line('Worked out', false)]), /### Stopped the reader\n\nNothing did\.\n\n### Took a second look\n\n- “Worked out”/);
+});
+
+test('a flow too long for the fresh reader is halved, and each half says which frames it read', async () => {
+  const dir = scratchDir('critic-reader-long');
+  const frames = path.join(dir, 'long');
+  fs.mkdirSync(frames);
+  for (const n of [1, 2, 3]) fs.writeFileSync(path.join(frames, `${n}.png`), '');
+  const read = [];
+  const models = async ({ prompt, images }) => {
+    if (!prompt.includes('You are somebody who uses')) return '[]';
+    if (images.length > 2) throw new Error('too many images');
+    read.push(prompt.match(/These are frames .*/)?.[0]);
+    assert.match(prompt, /don't mark a line stopped when a screen you weren't given could explain it/);
+    return readerReply;
+  };
+  const out = path.join(dir, 'out');
+  const { report } = await critique({ inputs: [frames], out, attempts: 1, models });
+  assert.equal(report.incomplete, false);
+  assert.deepEqual(report.reader.map((r) => r.frames), [['s1-f001', 's1-f002'], ['s1-f003']]);
+  assert.match(read[0], /frames 1 to 2 of 3 .* goes on/);
+  assert.match(read[1], /frames 3 to 3 of 3 .* started before/);
+  assert.match(fs.readFileSync(path.join(out, 'critic-summary.md'), 'utf8'), /Fresh reader: long, s1-f001 to s1-f002/);
+});
+
 test('reader observations have their own recall against expectations', async () => {
   const dir = scratchDir('critic-reader-recall');
   const frames = path.join(dir, 'frames');
   fs.mkdirSync(frames);
   fs.writeFileSync(path.join(frames, '1.png'), '');
   const models = async ({ prompt }) => {
-    if (prompt.includes('You are somebody who uses')) return JSON.stringify([{ happened: 'A person used the app.', confusing: [{ quote: 'Somebody asked', why: 'Who asked?', frames: ['s1-f001'] }], unnecessary: [], questions: [] }]);
+    if (prompt.includes('You are somebody who uses')) return JSON.stringify([{ happened: 'A person used the app.', confusing: [{ quote: 'Somebody asked', why: 'Who asked?', stopped: true, frames: ['s1-f001'] }], unnecessary: [], questions: [] }]);
     if (prompt.includes('Expected defects:')) return JSON.stringify([{ id: 'odd', findings: [1] }]);
     return '[]';
   };
@@ -103,8 +142,8 @@ test('fictional slow and loading copy cases score the critic and reader separate
   const expect = JSON.parse(fs.readFileSync(path.join(fixture, 'expect.json'), 'utf8'));
   const frameIds = ['s1-f001', 's1-f002'];
   const readerAnswers = [
-    { quote: "Moss hasn't checked in for 11 minutes. This request stays here until it reconnects.", why: 'It does not explain what happens to the picture request.', frames: [frameIds[0]] },
-    { quote: 'Only the Moss account holder can open its camera from a phone.', why: 'I own Moss and am already using the phone app.', frames: [frameIds[1]] },
+    { quote: "Moss hasn't checked in for 11 minutes. This request stays here until it reconnects.", why: 'It does not explain what happens to the picture request.', stopped: true, frames: [frameIds[0]] },
+    { quote: 'Only the Moss account holder can open its camera from a phone.', why: 'I own Moss and am already using the phone app.', stopped: false, frames: [frameIds[1]] },
   ];
   const prompts = [];
   const models = async ({ prompt }) => {
@@ -151,7 +190,7 @@ test('malformed reader recall answers make the review incomplete', async () => {
   fs.mkdirSync(frames);
   fs.writeFileSync(path.join(frames, '1.png'), '');
   const models = async ({ prompt }) => {
-    if (prompt.includes('You are somebody who uses')) return JSON.stringify([{ happened: 'A person used the app.', confusing: [{ quote: 'Somebody asked', why: 'Who asked?', frames: ['s1-f001'] }], unnecessary: [], questions: [] }]);
+    if (prompt.includes('You are somebody who uses')) return JSON.stringify([{ happened: 'A person used the app.', confusing: [{ quote: 'Somebody asked', why: 'Who asked?', stopped: true, frames: ['s1-f001'] }], unnecessary: [], questions: [] }]);
     if (prompt.includes('Expected defects:')) return '[{}]';
     return '[]';
   };
@@ -159,6 +198,35 @@ test('malformed reader recall answers make the review incomplete', async () => {
   assert.equal(report.incomplete, true);
   assert.equal(report.readerRecall, undefined);
   assert.ok(report.errors.some((e) => /matching reader expectations/.test(e.error)));
+});
+
+test('an answer the CLI prints more than once counts once, as its last copy', () => {
+  assert.deepEqual(parseItems('[{"id":"a"},\n {"id":"b"}]\n\n[{"id":"a"},\n {"id":"c"}]\n'), [{ id: 'a' }, { id: 'c' }]);
+  assert.deepEqual(parseItems('[{"id":"a","note":"two\nlines"}]\n[{"id":"b","note":"two\nlines"}]'), [{ id: 'b', note: 'two lines' }]);
+  assert.equal(parseItems('[{"class":"x","frames":\n["a-f001"]'), null, 'an answer cut off after an inner list is not that list');
+  assert.equal(parseItems('[\n  [0,4],\n  [2,7]'), null);
+});
+
+test('an unreadable matching answer is asked for again, and never scored as a miss', async () => {
+  const dir = scratchDir('critic-match-retry');
+  const frames = path.join(dir, 'frames');
+  fs.mkdirSync(frames);
+  fs.writeFileSync(path.join(frames, '1.png'), '');
+  const run = (out, answers) => critique({
+    inputs: [frames], out: path.join(dir, out), expect: [{ id: 'sep', text: 'separator' }], attempts: 2,
+    models: async ({ prompt }) => {
+      if (prompt.includes('You are somebody who uses')) return readerReply;
+      if (prompt.includes('Expected defects:')) return answers.shift();
+      return JSON.stringify([{ class: 'missing-separator', title: 'No divider', frames: ['s1-f001'], observation: 'panes share one surface' }]);
+    },
+  });
+  const retried = (await run('retried', ['The first finding matches.', '[{"id":"sep","findings":[1]}]'])).report;
+  assert.equal(retried.recall.found, 1);
+  assert.equal(retried.incomplete, false);
+  const never = (await run('never', ['The first finding matches.', '[]'])).report;
+  assert.equal(never.recall, undefined);
+  assert.equal(never.incomplete, true);
+  assert.match(never.errors[0].error, /^matching expectations: .* \(after 2 tries\)$/);
 });
 
 test('the reader retries a bad answer and the CLI reports its observations', async () => {
