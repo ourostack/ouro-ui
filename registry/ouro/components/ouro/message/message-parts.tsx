@@ -85,6 +85,7 @@ function MessageMenuItems({ M, reactions, entries, label }: { M: MenuModule; rea
     <>
       {shown.length > 0 && (
         <div
+          data-slot="message-menu-reactions"
           role="group"
           aria-label={label}
           data-ouro-message-menu-reactions=""
@@ -94,10 +95,10 @@ function MessageMenuItems({ M, reactions, entries, label }: { M: MenuModule; rea
         >
           {shown.map((reaction) => (
             <M.MenuItem key={reaction.key} onClick={reaction.onClick} disabled={reaction.disabled} shortcut={reaction.shortcut}>
-              <span aria-hidden="true" data-ouro-message-menu-reaction={reaction.key} className="inline-flex size-ouro-5 items-center justify-center text-lg leading-none [&>svg]:size-ouro-5">
+              <span data-slot="message-menu-reaction" aria-hidden="true" data-ouro-message-menu-reaction={reaction.key} className="inline-flex size-ouro-5 items-center justify-center text-lg leading-none [&>svg]:size-ouro-5">
                 {reaction.icon}
               </span>
-              <span className="sr-only">{reaction.label}</span>
+              <span data-slot="message-menu-reaction-label" className="sr-only">{reaction.label}</span>
             </M.MenuItem>
           ))}
         </div>
@@ -140,7 +141,7 @@ const ActionButton = memo(function ActionButton({
         shortcut === undefined ? (
           label
         ) : (
-          <span className="inline-flex items-center gap-1.5">
+          <span data-slot="message-action-tooltip" className="inline-flex items-center gap-1.5">
             {label}
             <Kbd keys={shortcut} aria-hidden="true" />
           </span>
@@ -161,7 +162,7 @@ const ActionButton = memo(function ActionButton({
         onClick={click}
         className="w-(--ouro-button-h) px-0"
       >
-        <span aria-hidden="true" className="inline-flex size-ouro-4 items-center justify-center text-base leading-none [&>svg]:size-ouro-4">
+        <span data-slot="message-action-icon" aria-hidden="true" className="inline-flex size-ouro-4 items-center justify-center text-base leading-none [&>svg]:size-ouro-4">
           {icon}
         </span>
       </Button>
@@ -280,9 +281,10 @@ export function MessageActionBar({
     if (key !== null) setCurrent({ row, key });
   };
   const iconButton = "w-(--ouro-button-h) px-0";
-  const more = <MoreIcon aria-hidden="true" className="size-ouro-4" />;
+  const more = <MoreIcon data-slot="message-more-icon" aria-hidden="true" className="size-ouro-4" />;
   const bar = (
     <div
+      data-slot="message-actions"
       ref={barRef}
       role="toolbar"
       aria-label={label}

@@ -82,15 +82,15 @@ test("the motion sweep waits for a resting tooltip when a capped alike press put
     const capped = attempt(story, "exercise", "normal");
     assert.ok(capped, run.output);
     assert.deepEqual(capped.incomplete, [], JSON.stringify(capped.incomplete));
-    // The fourth alike button is pressed once under the cap; the already-visited Quick button slides into its place at a
-    // shifted sibling index (`:1`, past `GROUP_TIMEOUT`), and its resting tooltip (`button:1⇢div>div:0>div:0`) is waited for and
+    // The fourth alike button is pressed once under the cap; the already-visited Quick button slides into its place, past
+    // `GROUP_TIMEOUT`, and its resting tooltip, named by the name Quick keeps (`button:0⇢div>div:0>div:0`), is waited for and
     // hovered and pressed in full; as Ouro's tooltip content wrapper it takes no key, and says so.
     assert.ok((capped.skipped ?? []).some((entry) => entry.includes("alike to the 3 of its kind already exercised in full")), JSON.stringify(capped));
-    const tip = Object.entries(capped.controls).find(([name]) => /button:1⇢div>div:0>div:0$/.test(name));
+    const tip = Object.entries(capped.controls).find(([name]) => /button:0⇢div>div:0>div:0$/.test(name));
     assert.ok(tip && tip[1].hover === 2 && tip[1].click === 3 && tip[1].reversal === 1 && !tip[1].Tab && !tip[1].Enter && !tip[1].Space, JSON.stringify(capped.controls));
     assert.ok((capped.skipped ?? []).includes(`${tip[0]}: takes no key: a tooltip's content, which no key reaches`), JSON.stringify(capped.skipped));
-    // Its trigger, Quick, keeps every key, counted under the name it was visited by before Add shifted it from `:0` to `:1`.
-    const trigger = capped.controls[tip[0].split("⇢")[0].replace(/button:1$/, "button:0")];
+    // Its trigger, Quick, keeps every key, counted under that name too, though Add shifted it from `:0` to `:1`.
+    const trigger = capped.controls[tip[0].split("⇢")[0]];
     assert.ok(trigger?.Tab === 1 && trigger?.Enter === 1 && trigger?.Space === 1, JSON.stringify(capped.controls));
   }
 });
@@ -174,38 +174,46 @@ test("the motion sweep follows a shifting listbox, keeps outer clear controls, a
 
 test("the motion sweep follows a shifted popup opener but never credits a different opener's identical choices", { timeout: 300_000 }, async () => {
   const { attempt } = await sweep(["ShiftedOpener", "LateOpener", "OtherOpener"]);
+  // The popup is named by the name its trigger keeps, the one a fresh page gives it with the notice back: `button:1`. The
+  // trigger itself moved to `button:0` as the notice went.
+  const moved = (row) => (row.skipped ?? []).some((entry) => /button:1: moved to [^ ]*button:0, the same control/.test(entry));
   for (const motion of ["normal", "reduced"]) {
-    const choices = (row) => Object.entries(row.controls).filter(([name]) => name.includes("button:0⇢div>button:"));
+    const choices = (row) => Object.entries(row.controls).filter(([name]) => name.includes("button:1⇢div>button:"));
     for (const story of ["ShiftedOpener", "LateOpener"]) {
       const shifted = attempt(story, "exercise", motion);
       assert.ok(shifted.actions.reset > 0, JSON.stringify(shifted.actions));
+      assert.ok(moved(shifted), JSON.stringify(shifted.skipped));
       assert.deepEqual(shifted.incomplete, [], `${story} ${motion}: ${JSON.stringify(shifted.incomplete)}`);
-      assert.ok(!Object.keys(shifted.controls).some((name) => name.includes("button:1⇢div>button:")), JSON.stringify(shifted.controls));
+      assert.ok(!Object.keys(shifted.controls).some((name) => name.includes("button:0⇢div>button:")), JSON.stringify(shifted.controls));
       assert.equal(choices(shifted).length, 2, JSON.stringify(shifted.controls));
       for (const [, counts] of choices(shifted)) {
         assert.deepEqual(counts, { hover: 2, click: 1, Tab: 1, ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1, Enter: 1, Space: 1 });
       }
     }
     const wrong = attempt("OtherOpener", "exercise", motion);
-    assert.ok(wrong.incomplete.some((line) => line.includes("button:0⇢div>button:1")), JSON.stringify(wrong.incomplete));
+    assert.ok(wrong.incomplete.some((line) => line.includes("button:1⇢div>button:1")), JSON.stringify(wrong.incomplete));
     assert.ok(!choices(wrong).some(([name]) => name.endsWith("button:1")), JSON.stringify(wrong.controls));
   }
 });
 
 test("the motion sweep follows a popup opener that moved between its hovers and its press, and never credits a different opener's identical choices", { timeout: 300_000 }, async () => {
   const { attempt } = await sweep(["PressShiftedOpener", "PressOtherOpener"]);
+  // The popup is named by the name its trigger keeps, the one a fresh page gives it with the notice back: `button:1`. The
+  // trigger itself moved to `button:0` as the notice went.
+  const moved = (row) => (row.skipped ?? []).some((entry) => /button:1: moved to [^ ]*button:0, the same control/.test(entry));
   for (const motion of ["normal", "reduced"]) {
-    const choices = (row) => Object.entries(row.controls).filter(([name]) => name.includes("button:0⇢div>button:"));
+    const choices = (row) => Object.entries(row.controls).filter(([name]) => name.includes("button:1⇢div>button:"));
     const shifted = attempt("PressShiftedOpener", "exercise", motion);
     assert.ok(shifted.actions.reset > 0, JSON.stringify(shifted.actions));
+    assert.ok(moved(shifted), JSON.stringify(shifted.skipped));
     assert.deepEqual(shifted.incomplete, [], `${motion}: ${JSON.stringify(shifted.incomplete)}`);
-    assert.ok(!Object.keys(shifted.controls).some((name) => name.includes("button:1⇢div>button:")), JSON.stringify(shifted.controls));
+    assert.ok(!Object.keys(shifted.controls).some((name) => name.includes("button:0⇢div>button:")), JSON.stringify(shifted.controls));
     assert.equal(choices(shifted).length, 2, JSON.stringify(shifted.controls));
     for (const [, counts] of choices(shifted)) {
       assert.deepEqual(counts, { hover: 2, click: 1, Tab: 1, ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1, Enter: 1, Space: 1 });
     }
     const wrong = attempt("PressOtherOpener", "exercise", motion);
-    assert.ok(wrong.incomplete.some((line) => line.includes("button:0⇢div>button:1")), JSON.stringify(wrong.incomplete));
+    assert.ok(wrong.incomplete.some((line) => line.includes("button:1⇢div>button:1")), JSON.stringify(wrong.incomplete));
     assert.ok(!choices(wrong).some(([name]) => name.endsWith("button:1")), JSON.stringify(wrong.controls));
   }
 });

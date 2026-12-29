@@ -111,11 +111,12 @@ function describe(element: Element): string {
   const activeOwner = currentOwner ?? portalOwner(element);
   let name = place(element);
   for (let copy = 2; ; copy++) {
-    // A name is free again once its holder is gone, or is no control a person can operate (a closing popup's choice). A
-    // control in a panel leaving beside the one that replaces it keeps its name while it is in the page, so the new
-    // panel's control in the same place is told from it.
+    // A name is free again once its holder is gone, or is no control a person can operate (a closing popup's choice). One
+    // shown disabled keeps its name, since it answers to that name once it is enabled. A control in a panel leaving beside
+    // the one that replaces it keeps its name while it is in the page, so the new panel's control in the same place is
+    // told from it.
     const holder = holdersOf.get(name)?.deref();
-    if (!holder || holder === element || (!operable(holder) && !(holder.isConnected && leavingBeside(holder)))) break;
+    if (!holder || holder === element || (!operable(holder) && !shownDisabled(holder) && !(holder.isConnected && leavingBeside(holder)))) break;
     name = `${place(element)}~${copy}`;
   }
   named.set(element, activeOwner ? { name, owner: new WeakRef(activeOwner) } : { name });
@@ -128,7 +129,10 @@ type Control = HTMLElement | SVGElement;
 
 /**
  * The control a name stands for. A name with a `~2` was given while another control held its place; once no control has
- * that name, the control in that place answers to it.
+ * that name, the control in that place answers to it. The owner's name in a popup's is not loosened that way,
+ * so what a fresh page draws under a renamed trigger does not answer to the names its choices had. Not told apart here:
+ * another trigger that comes to have the very name the first one had, and a choice already exercised that is then found
+ * again under its trigger's new name, which can be counted under both.
  */
 function find(target: string): Control | undefined {
   const all = controls();
@@ -155,7 +159,12 @@ function ownersById(): Map<string, Element> {
  * exercise it.
  */
 function heldOff(element: Element): boolean {
-  if (element.getAttribute("aria-disabled") !== "true" || !element.isConnected) return false;
+  return element.getAttribute("aria-disabled") === "true" && shownDisabled(element);
+}
+
+/** Whether a control is one a person sees but cannot use yet: disabled, with a box, drawn and in no popup on its way out. */
+function shownDisabled(element: Element): boolean {
+  if (!element.matches(":disabled, [aria-disabled=true], [data-disabled]") || !element.isConnected) return false;
   const rect = element.getBoundingClientRect();
   const style = getComputedStyle(element);
   return rect.width > 0 && rect.height > 0 && !element.closest("[inert], [aria-hidden=true], [data-ending-style]") && style.visibility !== "hidden" && style.display !== "none" && element.checkVisibility();
@@ -210,9 +219,20 @@ function rowIdentity(node: Element): string | undefined {
 }
 
 /**
+ * What a panel is named by: the name its owner keeps, or the owner's place while it has no name. So the panel of a field
+ * that a chip's going moved has the name a fresh page, with the chip back, gives it, and the popups of two triggers never
+ * share a name.
+ */
+function ownerName(owner: Element): string {
+  const known = named.get(owner);
+  if (!known || (known.owner && known.owner.deref() !== portalOwner(owner))) return place(owner);
+  return known.name;
+}
+
+/**
  * A control's place: each element from the story's root to it, with its Ouro part and its place among its siblings, or a
- * long list's row by which row it is (`@<key>`); from the nearest panel a control owns, the owner's place instead of the
- * panel's (`<owner>⇢panel>…`).
+ * long list's row by which row it is (`@<key>`); from the nearest panel a control owns, the owner's name instead of the
+ * panel's place (`<owner>⇢panel>…`).
  */
 function place(element: Element): string {
   // A part its component holds once (a field's clear button) is named by the component and the part, wherever in the
@@ -232,7 +252,7 @@ function place(element: Element): string {
     if (owner) {
       ownerDepth++;
       try {
-        return `${place(owner)}⇢${[node.tagName.toLowerCase(), ...parts].join(">")}`;
+        return `${ownerName(owner)}⇢${[node.tagName.toLowerCase(), ...parts].join(">")}`;
       } finally {
         ownerDepth--;
       }
@@ -1019,8 +1039,66 @@ function hashOf(text: string): string {
   for (const char of text) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
   return (hash >>> 0).toString(36);
 }
-/** What a control says, but not whether it is open or pressed, so a trigger is known again shut, and a toggle that keeps its words after its press. */
-const triggerLook = (element: Element) => hashOf(`${element.textContent?.trim() ?? ""}\0${element.getAttribute("aria-label") ?? ""}\0${element.getAttribute("aria-disabled") ?? ""}`);
+/** What holds words of its own. */
+const wordedControl = `button, a, input, select, textarea, summary, ${["button", "link", "option", "menuitem", "menuitemcheckbox", "menuitemradio", "tab", "checkbox", "radio", "switch", "slider", "spinbutton", "gridcell", "treeitem", "combobox"].map((role) => `[role=${role}]`).join(", ")}`;
+/** What an icon's look leaves out: ids, inline styles, which motion writes, and the dashes a line is drawn in with. */
+const notDrawn = new Set(["id", "style", "stroke-dasharray", "stroke-dashoffset"]);
+/**
+ * How a control without words is drawn: its icon's shapes and pictures and their attributes, but for those above. An id
+ * made on each page (`useId`) is read as its place in the icon where a shape refers to it, and an object URL as any other.
+ * So two icons that differ only in their dashes, inline styles or object URLs look the same here, and one with any other
+ * attribute that motion writes, or that is new on each page, looks different. A part of a drawing that takes focus itself
+ * without a control's role (a chart's line, bars or area) is no icon: its shapes are its data and change as it draws
+ * itself in, so they are left out altogether.
+ */
+const drawing = (element: Element) => {
+  if (element instanceof SVGElement && !element.matches(wordedControl)) return "";
+  const ids = [...element.querySelectorAll("[id]")].map(({ id }) => id);
+  const steady = (value: string) => value.replace(/^blob:.*/, "blob:").replace(/#([^\s"')]+)/g, (whole, id: string) => ids.includes(id) ? `#${ids.indexOf(id)}` : whole);
+  return [...element.querySelectorAll("svg, svg *, img")]
+    .map((shape) => `${shape.localName} ${[...shape.attributes].filter(({ name }) => !notDrawn.has(name)).map(({ name, value }) => `${name}=${steady(value)}`).join(" ")}`).join(";");
+};
+/** What holds rows, and is known by its label even while it holds none. */
+const rowHolder = `ul, ol, menu, table, ${["listbox", "list", "menu", "menubar", "grid", "table", "tree", "treegrid", "tablist", "radiogroup", "toolbar", "feed", "log"].map((role) => `[role=${role}]`).join(", ")}`;
+/** The label a control has besides its text: its own, or the elements that label it. */
+const nameOf = (element: Element) => element.getAttribute("aria-label")
+  ?? (element.getAttribute("aria-labelledby")?.split(/\s+/).map((id) => document.getElementById(id)) ?? [...((element as HTMLInputElement).labels ?? [])]).map((label) => label?.textContent?.trim() ?? "").join(" ");
+/**
+ * What a control says, or how an icon without words is drawn, but not whether its attributes say it is open or pressed,
+ * so a trigger is known again shut, and a toggle that keeps its words after its press. A list or panel that takes focus is
+ * known by its label alone, since the words in it are its rows', and a panel of text without a label by that text.
+ */
+const triggerLook = (element: Element) => {
+  const label = nameOf(element);
+  const disabled = element.getAttribute("aria-disabled") ?? "";
+  if (!element.matches(wordedControl) && (label || element.matches(rowHolder) || element.querySelector(`${wordedControl}, [tabindex]`))) return hashOf(`\0${label}\0${disabled}`);
+  const text = element.textContent?.trim() ?? "";
+  return hashOf(`${text || label ? `${text}\0${label}` : `\0\0${drawing(element)}`}\0${disabled}`);
+};
+/**
+ * What each control the sweep's pointer took said then, and while it was the last one located, with the last
+ * element taken as it: a name alone may pass to another control. The same element with new words is taken as the same control.
+ */
+const ownLooks = new Map<string, { said: Set<string>; element?: WeakRef<Element> }>();
+let watching: { target: string; stop: () => void } | undefined;
+/** The control each name was given to on this render and what it said, before the sweep did anything there. */
+const atFirst = new Map<string, { element: WeakRef<Element>; look: string }>();
+/** Records what a control says while the sweep acts on it, so new words its own press gave it are known as its own. */
+function watchOwn(target: string, element: Element): void {
+  watching?.stop();
+  const known = ownLooks.get(target);
+  if (!known) return;
+  const { said } = known;
+  known.element = new WeakRef(element);
+  said.add(triggerLook(element));
+  const observer = new MutationObserver(() => said.add(triggerLook(element)));
+  observer.observe(element, { subtree: true, childList: true, characterData: true, attributes: true });
+  watching = { target, stop: () => {
+    if (observer.takeRecords().length > 0) said.add(triggerLook(element));
+    observer.disconnect();
+    watching = undefined;
+  } };
+}
 /**
  * The element keyboard focus is on, when it is a tooltip's trigger that is held off with a reason (`aria-disabled`, as Send
  * is with nothing to send, which the sweep does not exercise) and focus shows its tooltip: focus the page draws as keyboard
@@ -1086,6 +1164,8 @@ const calls = {
     return !!element && !!shown && describe(element) === trigger && triggerLook(element) === look && describe(shown) === tip;
   },
   async prepare(name: string) {
+    watching?.stop();
+    ownLooks.clear();
     const playError = await mount(name);
     const feel = window.ouroFeel;
     if (!feel) throw new Error("Ouro Feel's probe did not load.");
@@ -1404,7 +1484,37 @@ const calls = {
   /** Elements a person could operate that the sweep cannot (an element of another kind, a popup's closing contents). */
   unoperated: () => [...document.querySelectorAll(selector)].filter((element) => present(element) && !operable(element) && !undrawn(element))
     .map((element) => `${describe(element)}${element.closest("[data-ending-style]") || leavesWithPopup(element) ? " (in a closing popup)" : " (neither an HTML nor an SVG element)"}`),
-  async locate(target: string, focus: boolean, rest = !focus, opened = false, look?: string | null) {
+  /**
+   * Names every control as this render shows it, and keeps which control got each name (`replaced`). One shown disabled
+   * gets its name now too, so a Send that something else enables later has the name a fresh page gives it.
+   */
+  nameAll() {
+    atFirst.clear();
+    for (const element of document.querySelectorAll(selector)) {
+      if (operable(element) || undrawn(element)) atFirst.set(describe(element), { element: new WeakRef(element), look: triggerLook(element) });
+      else if (shownDisabled(element)) describe(element);
+    }
+  },
+  /**
+   * Whether a name this render gave one control is held by `another` now, or the control this render gave it to said
+   * something `unlike` what the one first found said (`look`). Neither when the first one only has new words.
+   */
+  replaced(target: string, look: string): "another" | "unlike" | null {
+    const element = find(target);
+    const first = atFirst.get(target);
+    if (!element || !first) return null;
+    if (first.element.deref() !== element) return "another";
+    return first.look === look ? null : "unlike";
+  },
+  /** Takes the control that holds a name now as the one every later action under that name is for. */
+  claim(target: string, look: string) {
+    ownLooks.set(target, { said: new Set([look]) });
+    const element = find(target);
+    if (element && triggerLook(element) === look) watchOwn(target, element);
+  },
+  async locate(target: string, focus: boolean, rest = !focus, opened = false, look?: string | null, own = false) {
+    // What the sweep does to another control from here on is not this one's doing.
+    if (watching && watching.target !== target) watching.stop();
     await busyEnded();
     let element = find(target);
     // A popup that is still opening or closing (a menu pressed shut and open again) may not hold it yet: wait for that
@@ -1425,7 +1535,10 @@ const calls = {
     if (!element) return { target, absent: absent(target) };
     // Before any focus: a popup that keeps its own state may reopen with another control under this one's name (#6820).
     // A call crosses to the page as JSON, so a look left out arrives as null.
-    if (typeof look === "string" && triggerLook(element) !== look) return { target, absent: "what holds its name says something other than what the sweep last recorded for it", otherLook: true };
+    // Once the sweep has acted on a control, only its own element, or one that says something it has said, is that control.
+    const known = own ? ownLooks.get(target) : undefined;
+    if (known ? known.element?.deref() !== element && !known.said.has(triggerLook(element)) : typeof look === "string" && triggerLook(element) !== look) return { target, absent: "what holds its name says something other than what the sweep last recorded for it", otherLook: true };
+    if (known) watchOwn(target, element);
     bringIntoView(element);
     if (focus) element.focus();
     let before = element.getBoundingClientRect();
