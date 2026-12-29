@@ -62,14 +62,16 @@ describe("Composer shipping writing modes", () => {
   });
 
   it.each([320, 390])("gives long text room to read beside an app's buttons, %i px wide", async (width) => {
-    // A set width, since an app's font makes the words wider or narrower.
-    const actions = <><Button variant="plain" className="w-20 shrink-0 px-0">Attach</Button><Button variant="plain" className="w-20 shrink-0 px-0">Emoji</Button></>;
+    // A set width, since an app's font makes the words wider or narrower. On the wider phone it leaves the text more than 4rem and less than 12rem.
+    const actions = <><Button variant="plain" className="w-16 shrink-0 px-0">Attach</Button><Button variant="plain" className="w-16 shrink-0 px-0">Emoji</Button></>;
     const view = await render(<Composer label="Reply" actions={actions} defaultExpanded={false} onSend={() => {}} />, width);
     const row = view.host.querySelector<HTMLElement>('[data-ouro-part="text-row"]')!;
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
     const apart = () => view.send.getBoundingClientRect().top - row.getBoundingClientRect().bottom;
+    if (width === 390) await expect.poll(apart).toBeLessThan(0);
     await userEvent.fill(view.editor, "A long, wrapped reply. ".repeat(6));
     await expect.poll(() => row.getBoundingClientRect().width).toBeGreaterThanOrEqual(12 * rem - 1);
+    expect(apart()).toBeGreaterThanOrEqual(0);
     await userEvent.fill(view.editor, "");
     // Two worded buttons leave a word's room beside them on the wider phone only.
     if (width === 390) await expect.poll(apart).toBeLessThan(0);

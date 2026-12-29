@@ -145,6 +145,7 @@ const triedWords = "\uE000";
  * drafts that differ only by that link compare equal. `linked` says whether the link works, and `marked` whether its words
  * start with the stand-in ones. With `bare`, a web address counts as its words, since it stops being a link of its own
  * inside another.
+ * @claim "two drafts that differ only by that link compare equal" test:registry/ouro/components/ouro/composer/composer.shipping.test.tsx::Composer shipping plain links > sends %s as it read before, with a link in it verify:testExists(registry/ouro/components/ouro/composer/composer.shipping.test.tsx::Composer shipping plain links > sends %s as it read before, with a link in it)
  */
 function sentAs(value: string, bare = false): { message: string; linked: boolean; marked: boolean } {
   let linked = false;
@@ -219,6 +220,8 @@ function linkEdit(value: string, start: number, end: number): ComposerEdit {
  * Puts a link with no words yet at `at`, or in the first place after it where the link works and the rest of the message
  * is sent as before: the end of the line, then a paragraph of its own after the line, a code block or the whole draft.
  * `undefined` when there is none.
+ * @claim "Puts a link with no words yet at `at`" test:registry/ouro/components/ouro/composer/composer.shipping.test.tsx::Composer shipping plain links > sends %s as it read before, with a link in it verify:testExists(registry/ouro/components/ouro/composer/composer.shipping.test.tsx::Composer shipping plain links > sends %s as it read before, with a link in it)
+ * @claim "`undefined` when there is none" test:registry/ouro/components/ouro/composer/composer.shipping.test.tsx::Composer shipping plain links > changes nothing in a code block that never closes, where no link works verify:testExists(registry/ouro/components/ouro/composer/composer.shipping.test.tsx::Composer shipping plain links > changes nothing in a code block that never closes, where no link works)
  */
 function emptyLinkEdit(value: string, at: number): ComposerEdit | undefined {
   const before = sentAs(value).message;
@@ -236,7 +239,10 @@ function emptyLinkEdit(value: string, at: number): ComposerEdit | undefined {
   return { from, to: from, text: `${open}[](https://)${close}`, start: caret, end: caret };
 }
 
-/** Takes the link from `from` to `to` off its words, with the empty lines Link put around it when it had none. */
+/**
+ * Takes the link from `from` to `to` off its words, with the empty lines Link put around it when it had none.
+ * @claim "with the empty lines Link put around it when it had none" test:registry/ouro/components/ouro/composer/composer.shipping.test.tsx::Composer shipping plain links > gives back %s on the third press at most verify:testExists(registry/ouro/components/ouro/composer/composer.shipping.test.tsx::Composer shipping plain links > gives back %s on the third press at most)
+ */
 function unlinkEdit(value: string, from: number, to: number, words: string): ComposerEdit {
   if (words === "" && value.slice(from - 2, from) === "\n\n") {
     const whole = { from: from - 2, to: Math.min(to + 1, value.length), text: "" };
