@@ -356,6 +356,17 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
     return true;
   };
   const surfaceByElement = new Map(surfaces.map((surface) => [surface.el, surface]));
+  const fragments = new Map(surfaces.map(({ el }) => [el, [...el!.getClientRects()]]));
+  const hasCorner = (surface: Surface, index: number) => {
+    if (!surface.el) return true;
+    const rects = fragments.get(surface.el)!;
+    if (rects.length <= 1) return true;
+    const left = index === 0 || index === 3;
+    const top = index < 2;
+    return rects.some((rect) =>
+      Math.abs((left ? rect.left : rect.right) - (left ? surface.rect.left : surface.rect.right)) < 1 &&
+      Math.abs((top ? rect.top : rect.bottom) - (top ? surface.rect.top : surface.rect.bottom)) < 1);
+  };
   const clips = new Map<Element, Surface>();
   const effectiveCorner = (inner: Surface, index: number): Corner => {
     let corners = [inner.corners[index]!];
@@ -390,8 +401,10 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
       .sort((a, b) => a.rect.width * a.rect.height - b.rect.width * b.rect.height);
     const failures = new Map<Surface, string[]>();
     for (const index of inner.corners.keys()) {
+      if (!hasCorner(inner, index)) continue;
       const corner = effectiveCorner(inner, index);
       for (const outer of outers) {
+        if (!hasCorner(outer, index)) continue;
         const o = outer.rect;
         const oc = outer.corners[index]!;
         if (oc.inverse || Math.min(oc.x, oc.y) < 6 || oc.x >= o.width / 2 - 0.5 || oc.y >= o.height / 2 - 0.5) continue;

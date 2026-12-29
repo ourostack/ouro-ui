@@ -1,0 +1,1 @@
+- Fixed: Ouro check's `corners-nest` [does not treat an empty corner of a wrapped inline's bounding box as a painted corner](scripts/check/check-corners.test.mts "verify:testExists(scripts/check/check-corners.test.mts::corners-nest does not pair a wrapped inline's empty bounding corner with another code)").
