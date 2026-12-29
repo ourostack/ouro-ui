@@ -23,7 +23,6 @@ import { Switch } from "@/registry/ouro/components/ouro/switch/switch";
 import { TextArea } from "@/registry/ouro/components/ouro/text-field/text-area";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
-import type { errorFields } from "./error-fields.ts";
 
 // Every control on the Field contract, under the rule that errors are display-only: an error
 // shows and marks the control, but never blocks a submit; the browser's constraints still do.
@@ -167,10 +166,10 @@ describe("constraints still block under display-only errors", () => {
   });
 });
 
-// A floating Toolbar leaves what is in a field its own size, and it knows a field by this attribute on its root. The names are
-// checked against every component that takes an `error` by scripts/gen-docs.test.mjs.
+// A floating Toolbar leaves what is in a field its own size, and it knows a field by this attribute on its root. scripts/error-fields.test.mjs
+// fails when a component that takes an `error` has no entry here.
 const choices = [{ value: "a", label: "A" }];
-const fields: Record<(typeof errorFields)[number], ReactNode> = {
+const fields: Record<string, ReactNode> = {
   DatePicker: <DatePicker label="X" name="x" />,
   Checkbox: <Checkbox label="X" name="x" />,
   CheckboxGroup: <CheckboxGroup legend="X" name="x" options={choices} />,
