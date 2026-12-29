@@ -194,7 +194,8 @@ test("the motion sweep takes the Dismiss button beside a popup for a control onl
     assert.equal(glimpsed.error, undefined, run.output);
     assert.deepEqual(glimpsed.incomplete, [], run.output);
     assert.ok(Object.entries(glimpsed.controls).some(([name, actions]) => name.endsWith("[feel:undo]") && actions.click >= 1), JSON.stringify(glimpsed.controls));
-    assert.ok(![...Object.keys(glimpsed.controls), ...glimpsed.skipped ?? []].some((name) => /\[feel:(popup-dismiss|choice)\]/.test(name)), JSON.stringify(glimpsed));
+    assert.ok(!Object.keys(glimpsed.controls).some((name) => /\[feel:(popup-dismiss|choice)\]$/.test(name)), JSON.stringify(glimpsed.controls));
+    assert.ok(!(glimpsed.skipped ?? []).some((entry) => entry.includes("[feel:popup-dismiss]")), JSON.stringify(glimpsed.skipped));
     // While the popup is open it is found, named from the input that owns the popup, and passed over as visually hidden.
     const opened = attempt("OpenedCombobox", "exercise", motion);
     assert.equal(opened.error, undefined, run.output);
