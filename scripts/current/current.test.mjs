@@ -2009,6 +2009,40 @@ test("core releases wait when no release predates the window and do not roll bac
   assert.equal(ahead.pulls.length, 0);
 });
 
+test("a core lock pinned to the commit before a release takes that release once its window comes", async () => {
+  const offset = repositoryWindowOffset("o/r");
+  const boundary = windowStart(new Date(Date.UTC(2026, 11, 23, 0) + offset), offset);
+  const entry = (tag, minutes) => webReleaseEntry(tag, new Date(boundary.getTime() + minutes * 60_000).toISOString());
+  const history = [entry("v0.15.0", 40), entry("v0.14.0", -20)];
+  const releases = { ...RELEASES, core: { ...RELEASES.core, tag: "v0.15.0", sha: history[0].sha } };
+  const lock = (commit) => ({ schemaVersion: 1, sources: [{ id: "core-actions", repository: "ourostack/ouro-ui-core", commit, files: [{ sourcePath: "dist/actions/ouro-actions.mts", generatedPath: "tools/ouro-actions.mts", sha256: "x" }] }] });
+  const at = (hours) => () => new Date(boundary.getTime() + hours * 60 * 60_000);
+  const sources = {
+    coreReleaseHistory: async () => history,
+    coreRelease: async (tag) => ({ ...RELEASES.core, ...history.find((item) => item.tag_name === tag), tag }),
+    // "before" is v0.15.0's parent, and GitHub has no "gone".
+    coreCompare: async (base, head) => {
+      if (base === "gone") throw Object.assign(new Error("Not Found"), { status: 404 });
+      return { ahead_by: base === "before" && head === history[0].sha ? 1 : 0 };
+    },
+    ...distAsset({ "actions/ouro-actions.mts": "gen v2" }),
+  };
+  const run = (repo, hours) => keepRepo(repo.gh, "o/r", releases, sources, { now: at(hours) });
+  const pinned = (repo) => JSON.parse(repo.fileAt(BRANCH, "upstream-sources.lock.json")).sources[0].commit;
+
+  const repo = fakeRepo({ "upstream-sources.lock.json": JSON.stringify(lock("before")), "tools/ouro-actions.mts": "old" });
+  assert.equal((await run(repo, 1)).state, "scheduled");
+  assert.equal((await run(repo, 13)).state, "pr");
+  assert.equal(pinned(repo), history[0].sha);
+
+  const gone = fakeRepo({ "upstream-sources.lock.json": JSON.stringify(lock("gone")), "tools/ouro-actions.mts": "old" });
+  assert.equal((await run(gone, 13)).state, "pr");
+  assert.equal(pinned(gone), history[0].sha);
+
+  const newer = fakeRepo({ "upstream-sources.lock.json": JSON.stringify(lock("newer")), "tools/ouro-actions.mts": "old" });
+  assert.equal((await run(newer, 13)).state, "current", "a commit past the newest release stays");
+});
+
 test("a core provenance record with a file ahead of the window waits rather than moving that file back", async () => {
   const offset = repositoryWindowOffset("o/r");
   const boundary = windowStart(new Date(Date.UTC(2026, 11, 23, 0) + offset), offset);

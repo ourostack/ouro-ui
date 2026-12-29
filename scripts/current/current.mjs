@@ -72,9 +72,12 @@ const pinReleaseIndex = (history, pin) => pin.kind === "vendor-lock"
   ? history.findIndex((release) => release.sha === pin.commit)
   : releaseIndex(history, pin.current);
 
-async function pinAtOrAhead(pin, target, history, sources, follows = "web") {
+// `slack` is how many of the target's commits a pinned commit may lack and still count as at it. While a release waits
+// for its window, one: the commit before a release holds everything but the release commit. Once the release is due,
+// none, or that pin would never take it.
+async function pinAtOrAhead(pin, target, history, sources, follows = "web", slack = 1) {
   if (pin.kind === "core-provenance") {
-    return (await Promise.all(pin.tags.map((tag) => pinAtOrAhead({ current: tag }, target, history, sources, follows)))).every(Boolean);
+    return (await Promise.all(pin.tags.map((tag) => pinAtOrAhead({ current: tag }, target, history, sources, follows, slack)))).every(Boolean);
   }
   const currentIndex = pinReleaseIndex(history, pin);
   const targetIndex = target.kind ? pinReleaseIndex(history, target) : releaseIndex(history, target.tag);
@@ -94,8 +97,12 @@ async function pinAtOrAhead(pin, target, history, sources, follows = "web") {
   const currentRef = pin.kind === "vendor-lock" ? pin.commit : pin.current;
   const targetRef = target.kind ? (target.kind === "vendor-lock" ? target.commit : target.current) : target.sha;
   if (currentRef === targetRef) return true;
-  const comparison = await compare(currentRef, targetRef);
-  return comparison.ahead_by <= 1;
+  try {
+    return (await compare(currentRef, targetRef)).ahead_by <= slack;
+  } catch (error) {
+    if (error.status === 404) return false; // a commit GitHub no longer has is at no release
+    throw error;
+  }
 }
 
 function coveredWebReleases(pins, target, history) {
@@ -871,7 +878,7 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
       const newerProvenance = pin.kind === "core-provenance" && (await Promise.all(pin.tags.map((tag) =>
         pinAtOrAhead({ current: targetReleases.core.tag }, { kind: "core-pin", current: tag }, coreHistory, sources, "core"),
       ))).some((atOrAhead) => !atOrAhead);
-      if ((!coreEligible && coreWindowed && targetReleases.core.tag === releases.core.tag) || newerProvenance || await pinAtOrAhead(pin, targetReleases.core, coreHistory, sources, "core")) windowedAhead.add(pin);
+      if ((!coreEligible && coreWindowed && targetReleases.core.tag === releases.core.tag) || newerProvenance || await pinAtOrAhead(pin, targetReleases.core, coreHistory, sources, "core", coreWindowed ? 1 : 0)) windowedAhead.add(pin);
     }
   }
   // An install record that waits for its window can lack what its own release's stylesheet or squircles need, as one on
