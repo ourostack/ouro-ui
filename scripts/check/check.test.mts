@@ -426,6 +426,48 @@ describe("Ouro check", () => {
     assert.deepEqual([await unasked(), await unasked({ firstRun: { putAway: "^ahora no$" } })], [0, 1]);
   });
 
+  // Each page asks for the same thing in another shape. The late one closes when the page Ari lost did (ouro-ui-core#245),
+  // the hidden input is the one Base UI draws beside a radio, and the redrawn one is a framework's new element for the same question.
+  // next.html asks its own questions with the same answers, as the next page of a survey does.
+  test("picks an answer where more is asked, and finds a dialog or page that closes or moves on, not one that stays or asks one question", async () => {
+    const radios = (name: string, press = "") => `<fieldset><legend>${name}</legend><label><input type="radio" name="${name}" ${press}> One</label><label><input type="radio" name="${name}"> Two</label></fieldset>`;
+    const note = `<label>Note <textarea></textarea></label>`;
+    const html = (body: string) => `<!doctype html><html lang="en"><title>Asks</title><main><h1>Asks</h1>${body}</main></html>`;
+    const dialog = (body: string) => html(`<button aria-haspopup="dialog" onclick="d.showModal()">Open</button><dialog id="d" aria-label="Form">${body}<button onclick="d.close()">Send</button></dialog>`);
+    const aria = (name: string, press = "") => `<div role="radiogroup" aria-label="${name}"><button role="radio" aria-checked="false" onclick="${press}">One</button><input type="radio" name="${name}" aria-hidden="true" tabindex="-1" style="position:absolute;width:1px;height:1px"></div>`;
+    const folder = site("closes-on-answer", {
+      "fails-late.html": dialog(radios("size", `onchange="setTimeout(() => d.close(), 700)"`) + note),
+      "fails-second-group.html": dialog(aria("Size", "d.close()") + aria("Colour")),
+      "fails-page-moves-on.html": html(`<form>${radios("size", `onchange="location.href='next.html'"`)}${note}</form>`),
+      "fails-behind-a-notice.html": html(`<form>${radios("size", `onchange="location.href='next.html'"`)}${note}</form><div role="dialog" aria-label="Cookies">Cookies<button>Fine</button></div>`),
+      "fails-hidden-radio.html": html(`<button aria-haspopup="dialog" onclick="d.showModal()">Open</button><dialog id="d" aria-label="Form"><label><input type="radio" name="s" onchange="d.close()" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)"> Small</label>${note}</dialog><div role="dialog" aria-label="Cookies">Cookies<button>Fine</button></div>`),
+      "fails-same-elements.html": html(`<form><fieldset><legend id="q">Size</legend><label><input type="radio" name="a" onchange="q.textContent='Colour';n.textContent='Address';this.checked=false"> One</label></fieldset><label for="t" id="n">Note</label><textarea id="t"></textarea></form>`),
+      "fails-already-open.html": html(`<button aria-expanded="false" onclick="m.hidden = false">Menu</button><p id="m" hidden>Links</p><div role="dialog" id="s" aria-label="Survey">${radios("size", `onchange="s.remove()"`)}${note}</div>`),
+      "next.html": html(`<form><fieldset><legend>Later</legend><label><input type="radio" name="later" checked> One</label></fieldset></form>`),
+      "stays.html": dialog(radios("size") + note),
+      "stays-redrawn.html": dialog(`<div id="r">${radios("size", `onchange="r.innerHTML = R"`)}${note}</div><script>const R = r.innerHTML</script>`),
+      "stays-without-a-field.html": html(`<form>${radios("contact", `onchange="m.hidden = true"`)}<label id="m">Address <input type="email"></label></form>`),
+      "never-picked.html": dialog(`<div data-ouro-check-no-press>${radios("size", `onchange="d.close()"`)}</div>${note}`),
+      "one-question.html": dialog(`<input type="search" aria-label="Find">${aria("Size", "d.close()")}`),
+      "one-question-filter.html": dialog(`<input placeholder="Search sizes">${radios("size", `onchange="d.close()"`)}`),
+      "one-question-page.html": html(`<form>${radios("size", `onchange="location.href='next.html'"`)}</form><form><label>Email <input type="email"></label></form>`),
+      "one-question-no-form.html": html(`${radios("size", `onchange="location.href='next.html'"`)}<label>Email <input type="email"></label>`),
+      "allowed.html": dialog(`<div data-ouro-allow="closes-on-answer" data-ouro-allow-why="a test">${radios("size", `onchange="d.close()"`)}</div>${note}`),
+    });
+    const result = await check({ targets: [folder], out: dir("closes-on-answer"), sizes: [[390, 844], [1440, 900]], themes: ["light"], chromium, log: quiet });
+    const found = result.findings.filter((f) => f.rule === "closes-on-answer").map((f) => `${f.page} ${f.width} ${f.element}: ${f.detail.split(" closed")[0]}`);
+    const at = (page: string, rest: string) => [390, 1440].map((width) => `/${page}.html ${width} ${rest}`);
+    assert.deepEqual(found.sort(), [
+      ...at("fails-already-open", 'answering "One": the dialog'),
+      ...at("fails-behind-a-notice", 'answering "One": the page'),
+      ...at("fails-hidden-radio", 'opening button "Open": answering "Small": the dialog'),
+      ...at("fails-late", 'opening button "Open": answering "One": the dialog'),
+      ...at("fails-page-moves-on", 'answering "One": the page'),
+      ...at("fails-same-elements", 'answering "One": the page'),
+      ...at("fails-second-group", 'opening button "Open": answering "One": the dialog'),
+    ].sort());
+  });
+
   test("measures layout shift, first content and each press against their budgets, presses at one size and theme, and records each number", async () => {
     const out = dir("measured");
     const sizes: [number, number][] = [[390, 844], [1280, 800]];

@@ -632,6 +632,23 @@ function TooltipContentKeys() {
   );
 }
 
+function ChartTooltipWrapper() {
+  return (
+    <div>
+      <div className="recharts-tooltip-wrapper" tabIndex={-1} style={{ pointerEvents: "none", padding: 8 }}>
+        <div data-ouro-chart-tooltip="" role="status">January</div>
+      </div>
+      <div className="recharts-tooltip-wrapper" tabIndex={-1} role="button" data-ouro-part="role" style={{ padding: 8 }}>
+        <div data-ouro-chart-tooltip="" role="status">A control</div>
+      </div>
+      <div className="recharts-tooltip-wrapper" tabIndex={-1} data-ouro-control="fixture" data-ouro-part="marked" style={{ padding: 8 }}>
+        <div data-ouro-chart-tooltip="" role="status">Another control</div>
+      </div>
+      <button type="button" data-ouro-control="fixture" data-ouro-part="blocked" style={{ pointerEvents: "none" }}>Blocked</button>
+    </div>
+  );
+}
+
 let focusMisses = 0;
 /**
  * A button that refuses the first two times it is focused by anything but a pointer press, then takes focus: a key's focus
@@ -1137,6 +1154,21 @@ function ClosingChoices({ menu = false, count = 6 }: { menu?: boolean; count?: n
             <span key={n}><button type="button" role={menu ? "menuitem" : undefined} data-ouro="fixture-badge" data-ouro-control="fixture-picker" data-ouro-part="choice" onClick={() => setOpen(false)}>Choice {n + 1}</button></span>
           ))}
         </div>
+      )}
+    </div>
+  );
+}
+
+/** A choice closes its popup, then either covers its trigger or fails to reappear when the trigger is pressed again. */
+function ReplayFailure({ cover }: { cover: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [failed, setFailed] = useState(false);
+  return (
+    <div style={{ position: "relative", width: "max-content" }}>
+      <button type="button" data-ouro-control="replay" data-ouro-part="trigger" onClick={() => setOpen(true)}>Open</button>
+      {failed && cover && <div data-fixture="replay-cover" style={{ position: "absolute", inset: 0 }} />}
+      {open && (!failed || cover) && (
+        <button type="button" data-ouro-control="replay" data-ouro-part="choice" onClick={() => { setOpen(false); setFailed(true); }}>Choice</button>
       )}
     </div>
   );
@@ -2756,6 +2788,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/FocusMissOnce": FocusMissOnce,
   "feel-reach-fixture/MenuOpeners": MenuOpeners,
   "feel-reach-fixture/TooltipContentKeys": TooltipContentKeys,
+  "feel-reach-fixture/ChartTooltipWrapper": ChartTooltipWrapper,
   "feel-reach-fixture/Dismissed": Dismissed,
   "feel-reach-fixture/Guarded": () => <Guarded covers={false} />,
   "feel-reach-fixture/GuardedCovered": () => <Guarded covers />,
@@ -2779,6 +2812,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/HoverBar": HoverBar,
   "feel-reach-fixture/BarMenu": BarMenu,
   "feel-reach-fixture/ClosingChoices": () => <ClosingChoices />,
+  "feel-reach-fixture/ReplayCoveredOpener": () => <ReplayFailure cover />,
+  "feel-reach-fixture/ReplayMissingTarget": () => <ReplayFailure cover={false} />,
   "feel-reach-fixture/ClosingMenu": () => <ClosingChoices menu />,
   "feel-reach-fixture/RowMenus": RowMenus,
   "feel-reach-fixture/KeyDraws": KeyDraws,

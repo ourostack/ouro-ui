@@ -67,6 +67,20 @@ test("the motion sweep points at and presses Ouro's tooltip content wrapper but 
   }
 });
 
+test("the motion sweep leaves a chart tooltip's noninteractive wrapper alone without hiding real or blocked controls", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["ChartTooltipWrapper"]);
+  for (const motion of ["normal", "reduced"]) {
+    const page = attempt("ChartTooltipWrapper", "exercise", motion);
+    const names = Object.keys(page.controls);
+    assert.ok(names.some((name) => name.includes("[fixture:marked]")), JSON.stringify(page.controls));
+    assert.ok(names.some((name) => !name.includes("[fixture:") && name.endsWith("div:1")), JSON.stringify(page.controls));
+    assert.ok(names.some((name) => name.includes("[fixture:blocked]")), JSON.stringify(page.controls));
+    assert.ok((page.skipped ?? []).some((entry) => entry.includes("[fixture:blocked]") && entry.includes("takes no pointer events")), run.output);
+    assert.equal(names.length, 3, JSON.stringify(page.controls));
+    assert.deepEqual(page.incomplete, [], run.output);
+  }
+});
+
 test("the motion sweep closes the story's own menu that covers a row with Escape before it hovers that row to show its bar again", { timeout: 300_000 }, async () => {
   const { run, attempt } = await sweep(["SharedBarUnderMenu"]);
   for (const motion of ["normal", "reduced"]) {

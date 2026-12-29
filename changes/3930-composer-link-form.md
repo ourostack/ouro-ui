@@ -1,0 +1,1 @@
+- Composer (`format="rich"`): the ⌘K link popover now loads as its own file (`composer-lazy.tsx`) right after the editor mounts, so the editor's own file is smaller. A ⌘K pressed before it arrives opens the popover once it does, unless the person has typed, left the editor or changed conversation.

@@ -5,7 +5,7 @@ The guardrail kits hold an app to Ouro UI. The **census** (`ouro-census`) measur
 Add them from the same place and release tag as your components:
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-census#v1.3.1419 ourostack/ouro-ui/ouro-source-rules#v1.3.1419
+npx shadcn@latest add ourostack/ouro-ui/ouro-census#v1.3.1423 ourostack/ouro-ui/ouro-source-rules#v1.3.1423
 ```
 
 `ouro-census` installs `e2e/ouro-census/` and names `@playwright/test` and `axe-core` as devDependencies. `ouro-source-rules` installs `scripts/ouro-source-rules.mjs` and names `typescript` and `postcss`. Like the test kit, they carry no version, so the CLI installs a package only when your app lacks it.[^kit-versions] The census reads names with axe-core and needs 4.13.0 or later: on an older one it throws before it loads axe into the page, naming the version it found.[^census-axe]
@@ -374,6 +374,7 @@ From a fresh install an app goes to sign-in and then to the app, and whatever th
 | `dismissable-step` | An open modal dialog (every modal dialog takes Escape) over a page that would strand the person once it goes: behind it the `main` landmark is blank, or, signed out, offers no way to sign in and no progress.[^check-dismissable-step] A required step (sign-in, a first-run setup) belongs on the page, with `AuthLayout`, not in a `Dialog` or `Sheet`, which a person can put away with Escape.[^check-dialog-escape] |
 | `signed-out-empty` | A signed-out page that shows the empty state a signed-in person would see: an Ouro `Empty`, or a heading, paragraph or status that says there is nothing ("All caught up", "No messages yet"), which tells a signed-out person nothing is wrong.[^check-signed-out-empty] Signed out, show the way in instead: an `Empty` that holds it (a Sign in control, or progress) passes.[^check-signed-out-way-in] |
 | `opens-unasked` | A dialog, sheet or modal that is open over a page nobody has clicked, tapped or typed on, such as a What's new at launch.[^check-opens-unasked] Also a card with no dialog role that floats over the page with a button to put it away, such as an offer to install the app.[^check-opens-unasked-card] Where an Ouro component marks its dismiss button, the card is found in any language; any other button is known by its words, which `firstRun.putAway` sets.[^check-opens-unasked-words] A toolbar, a navigation, a card parked past the edge of the screen,[^check-opens-unasked-bars] a toast, a dialog drawn in the page's own flow, one that holds the `main` landmark, and one a state's presses opened pass.[^check-opens-unasked-pass] The rule and its reason are core's [Opens when asked](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/opens-when-asked.md). The check looks once the page has settled and again as its visit to the page ends, so it also finds one that opened by itself in between and is still open, as when data arrives.[^check-opens-unasked-late] So that slow data has time to arrive, the command keeps each page nobody pressed open for 5 seconds at one size and theme before that last look, except in `watch`.[^check-opens-unasked-stay] Once somebody has clicked, tapped or pressed a key on the page, whatever opens passes, since the check can't tell a slow answer from news nobody asked for: a state its presses reached is not judged.[^check-opens-unasked-pressed] It misses a dialog that opens after it has left the page, or that comes and goes between looks. |
+| `closes-on-answer` | A dialog or page that closes or changes because a person picked an answer in it, while another question there is still unanswered.[^check-closes-on-answer] The answer is a radio in a group with nothing chosen yet, and the other question is a second such group or an empty field; on a page, both are in the same form. The check looks at the page as it loads and at the dialogs its walk opens, picks the answer on a separate load of the page, waits, and looks again. An answer that hides only the other question passes. A menu or picker that asks one question passes, with or without a box that searches or filters its choices, which the check knows by its type, by the words search, filter or find, or by `aria-controls`; and only a radio is pressed, so Send or Save may close the dialog.[^check-closes-on-answer] It misses an answer that isn't a radio, a group that starts with a choice made, a question asked by a checkbox, and a page whose questions sit outside a form. It tries one answer per dialog, so it also misses a dialog that closes on a different one. It leaves alone a radio inside `data-ouro-check-no-press` or a destructive control: mark one whose answer the app saves at once if the check runs against real data. `"walk": false` turns it off with the rest of the walk. The rule and its reason are core's [Opens when asked](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/opens-when-asked.md). |
 
 For a toast, the title is the message. `empty-modal` counts it as content even when the toast is folded behind another, so `toast("Link copied")` needs no description or action.[^check-toast-message]
 
@@ -385,7 +386,7 @@ An app says where the person is signed out with `data-ouro-session="signed-out"`
 
 ### Pressing is opt-in
 
-`inp` presses real controls, and a press does what it says on whatever server your app talks to: a "Send", "Delete" or "Buy" pressed against a staging app connected to a real account sends, deletes or buys. So the check presses only the controls you list: those its `press` selectors match in `ouro-check.json`, and those marked `data-ouro-check-press`. With neither, it presses nothing.[^check-opt-in] Even when listed, it never presses a control with a destructive tone or inside one (Ouro's and shadcn's destructive classes, or `data-tone` or `data-variant` set to `destructive`), one marked `data-ouro-check-no-press`, a link, or a form's submit button, and it skips a listed element whose middle is one of those.[^check-press] List controls whose press only changes what the page shows, such as a tab, a disclosure or a filter, and point the check at made-up data.
+`inp` presses real controls, and a press does what it says on whatever server your app talks to: a "Send", "Delete" or "Buy" pressed against a staging app connected to a real account sends, deletes or buys. So the check presses only the controls you list: those its `press` selectors match in `ouro-check.json`, and those marked `data-ouro-check-press`. With neither, it presses nothing.[^check-opt-in] Even when listed, it never presses a control with a destructive tone or inside one (Ouro's and shadcn's destructive classes, or `data-tone` or `data-variant` set to `destructive`), one marked `data-ouro-check-no-press`, a link, or a form's submit button, and it skips a listed element whose middle is one of those.[^check-press] `closes-on-answer` is separate: it presses one radio in a dialog or form that asks more than one question, without a list, so mark a radio that saves at once with `data-ouro-check-no-press`. List controls whose press only changes what the page shows, such as a tab, a disclosure or a filter, and point the check at made-up data.
 
 It presses each listed control 5 times, or as often as `pressRepeat` says, and presses Escape after each press to close what it opened.[^check-repeat] The finding is the 75th percentile of the presses, and `report.json` records each press's time in `samples`, so one slow press on a busy machine doesn't make a finding.[^check-repeat] It presses up to 24 controls a page, at 1440×900 (or the widest size you give) in the first theme, in a browser context of its own, after the contact sheet's shot.[^check-budgets]
 
@@ -444,7 +445,7 @@ A new rule can start without failing a build: waive it on all pages, with the re
 Add it, build your app, run it on the built folder (or on URLs), and fix what it reports:
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-check#v1.3.1419
+npx shadcn@latest add ourostack/ouro-ui/ouro-check#v1.3.1423
 node scripts/ouro/check/check.ts dist
 ```
 
@@ -543,7 +544,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Check out, install and build first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1419
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1423
         with:
           targets: dist
           shard: ${{ matrix.shard }}/4
@@ -553,7 +554,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Check out and install first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1419
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1423
         with:
           merge: "true"
 ```
@@ -568,7 +569,7 @@ An app that is served rather than built to a folder is checked inside the job to
 
 ```yaml
       # Start the app on port 8787 first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1419
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1423
         with:
           targets: http://localhost:8787/
           crawl: "true"
@@ -594,7 +595,7 @@ It reads `.css`, `.scss`, `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, 
 A `blurry-image` finding means the screen draws a picture larger than its file. `ouro-images` writes each raster picture in a folder as AVIF and WebP at each of 320, 640, 960, 1280, 1920, 2560, 3840 and 5120 pixels wide that is narrower than the picture, and at its own width, with `images.json` listing the srcset of each.[^images] `images.json` records what each picture's files were made from, its bytes and the options, so a second run writes only what changed, and a new `--quality` writes them all again.[^images-kept] It turns a photo upright as its EXIF orientation says, and leaves out an animated picture, which would lose its frames; serve that one as it is.[^images-upright]
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-images#v1.3.1419
+npx shadcn@latest add ourostack/ouro-ui/ouro-images#v1.3.1423
 node scripts/ouro/images/images.ts pictures --out public/images --base /images/
 ```
 
@@ -757,7 +758,7 @@ A walk with fewer than three seats, fewer than three candidates for a piece of c
 [Ouro Feel](https://github.com/ourostack/ouro-ui/blob/main/feel/README.md) measures how a scrolling list feels while real input moves it: the reader's row jumping, blank frames, late frames and how long a wheel waits to move it. Its probe is `ouro-feel-probe`, one plain script the page runs first, before its own scripts.[^feel-probe]
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-feel-probe#v1.3.1419
+npx shadcn@latest add ourostack/ouro-ui/ouro-feel-probe#v1.3.1423
 ```
 
 It installs `scripts/ouro/feel/ouro-feel-probe.js`. Put it first in the page's `<head>`, or inject it into your web view before the page loads, then call `window.ouroFeel.watch` from your own cases and `window.ouroFeel.stop` for the counts.
@@ -1124,3 +1125,4 @@ It needs `sudo -n`, as a GitHub-hosted Mac has, and one difference stays: WebKit
 [^live-site-unread]: scripts/live-site-requests.mjs verify:testExists(scripts/live-site-requests.test.mjs::a site whose requests can't be read says so on its issue and never passes as clean) verify:testExists(scripts/live-site-requests.test.mjs::a site with no zone in the list says its requests are not counted, in the run, on an open issue and when it closes) verify:testExists(scripts/live-site-requests.test.mjs::a day no run could read is read by a later one, and an older flood is told once)
 [^check-crawl]: .github/actions/check/action.yml; scripts/live-sites.mjs verify:testExists(scripts/workflows.test.mjs::the check action finds a served app's pages, and keeps an issue in place of failing on findings) verify:testExists(scripts/live-sites.test.mjs::a site's pages are its start, its sitemap's and those its pages link to, each once, and a wrong address)
 [^check-crawl-load]: registry/ouro/check/run.ts verify:testExists(scripts/check/check.test.mts::Ouro check > finds each rule on its fail page and nothing on any pass page, with a report, a contact sheet and close-ups)
+[^check-closes-on-answer]: test:scripts/check/check.test.mts::Ouro check > picks an answer where more is asked, and finds a dialog or page that closes or moves on, not one that stays or asks one question verify:testExists(scripts/check/check.test.mts::Ouro check > picks an answer where more is asked, and finds a dialog or page that closes or moves on, not one that stays or asks one question)

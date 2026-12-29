@@ -2241,7 +2241,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // While unpinned, the first message whose top is in view stays where it is, so older history
   // loading above it never moves the reader, even in the frame they scroll. This replaces the
   // browser's scroll anchoring, which is off: Chrome's adjustment read as the reader scrolling
-  // up, and Safari has none. Where an app turns the browser's anchoring back on
+  // up, and Safari 27.2's let the reader's place jump by hundreds of pixels as older history went
+  // in (measured in ourostack/ouro-ui#1628). Where an app turns the browser's anchoring back on
   // (`overflow-anchor: auto` on the scroller) and the browser has it, the browser corrects alone.
   useLayoutEffect(() => {
     const scroller = scrollerRef.current!;
