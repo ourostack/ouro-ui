@@ -1678,7 +1678,7 @@ function rpcClient(line: string, env: Record<string, string>, timeoutMs: number)
   child.stdin.on("error", () => undefined);
   /* node:coverage enable */
   let id = 0;
-  const request = (method: string, params: unknown) => {
+  const request = (method: string, params: unknown): Promise<RpcReply> => {
     if (stopped) return Promise.resolve({ error: { message: `${stopped}; no answer to ${method}` } });
     return new Promise<RpcReply>((done) => {
       const my = ++id;
