@@ -4,7 +4,7 @@ import { appendFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
-  behaviourCaseNames, behaviourJobs, componentCaseNames, jobLog, kits,
+  behaviourCaseNames, behaviourJobs, behaviourSpecs, componentCaseNames, componentSpecs, jobLog, kits,
   latestMain, parseBehaviour, parseCases, parseComponentCases, sameCases, source,
 } from "./table.mjs";
 
@@ -165,8 +165,8 @@ function collect(coreRoot, roots, bootstrap) {
   const componentJobs = { windows: /^windows$/, android: /^build$/ };
   const groups = [
     { kind: "Cards", names: readdirSync(coreDir).filter((file) => file.endsWith(".json")).sort(), shown: kits, pattern: (kit) => kit.job, parse: (kit, log) => parseCases(kit.kit, log) },
-    { kind: "Components", names: componentCaseNames(coreRoot, ["tabs", "tab-bar", "sidebar", "checkbox", "text-field", "switch", "select", "field", "message", "reaction-bar", "message-list", "composer", "table"]), shown: kits.filter((kit) => kit.kit in componentJobs), pattern: (kit) => componentJobs[kit.kit], parse: (kit, log) => parseComponentCases(kit.kit, log) },
-    { kind: "Behaviour", names: behaviourCaseNames(coreRoot, ["button", "switch", "select", "dialog"]), shown: kits, pattern: (kit) => behaviourJobs[kit.kit], parse: (_kit, log) => parseBehaviour(log) },
+    { kind: "Components", names: componentCaseNames(coreRoot, componentSpecs), shown: kits.filter((kit) => kit.kit in componentJobs), pattern: (kit) => componentJobs[kit.kit], parse: (kit, log) => parseComponentCases(kit.kit, log) },
+    { kind: "Behaviour", names: behaviourCaseNames(coreRoot, behaviourSpecs), shown: kits, pattern: (kit) => behaviourJobs[kit.kit], parse: (_kit, log) => parseBehaviour(log) },
   ];
   const rows = kits.map((kit, i) => ({ kit: kit.kit, ...sameCases(coreDir, join(roots[i], kit.dir)), ...latestMain(sources[kit.kit], kit) }));
   const result = collectResults(groups, sources, warnings, bootstrap);
