@@ -30,10 +30,9 @@ const installPreps = ["install-prep", "install-prep-ouro", "install-prep-vega", 
 const installChecks = ["install-checks", "install-checks-ouro", "install-checks-vega"];
 /**
  * Checkouts, in ci.yml and in each workflow that copies its stall guard (#1765), as each would read without it: a
- * first try with a one-minute limit and a
- * packet trace, the step that clears a stalled one, a second try, the step that clears that one, and a last try. They
- * fold back into the one step they guard, so the tests of each job read its checkout as written. The guard itself is
- * tested on the raw text.
+ * first try with a one-minute limit and a packet trace, the step that clears a stalled one, a second try, the step
+ * that clears that one, and a last try. They fold back into the one step they guard, so the tests of each job read its
+ * checkout as written. The guard itself is tested on the raw text.
  */
 const checkoutGuard = new RegExp(
   [
@@ -232,7 +231,11 @@ const checkoutJobsOfPullRequests = (files) => {
       if (neverForPullRequest(job.if)) continue;
       const called = job.uses?.match(/^\.\/\.github\/workflows\/(.+)$/)?.[1];
       if (called) visit(called);
-      if (job.steps?.some((step) => step.uses?.startsWith("actions/checkout@"))) found.set(`${file} ${name}`, [file, name, job]);
+      if (job.steps?.some((step) => step.uses?.startsWith("actions/checkout@"))) {
+        // A job runs with its workflow's defaults where it sets none of its own.
+        const run = { ...read[file].defaults?.run, ...job.defaults?.run };
+        found.set(`${file} ${name}`, [file, name, { ...job, defaults: { run } }]);
+      }
     }
   };
   for (const file of Object.keys(read)) if (startsOnEveryPullRequest(read[file])) visit(file);
@@ -334,6 +337,13 @@ test("checkoutJobsOfPullRequests reads each job a pull request or merge group ca
   const called = { file: "called.yml", text: `on:\n  workflow_call:\njobs:\n  lane:\n${checkout}` };
   assert.deepEqual(jobs(" pull_request\n", "  call:\n    uses: ./.github/workflows/called.yml\n", [called]), ["called.yml lane"]);
   assert.deepEqual(jobs(" push\n", "  call:\n    uses: ./.github/workflows/called.yml\n", [called]), []);
+});
+test("a default folder set for a whole workflow counts for each job's stall guard, and a default shell does not (#1765)", () => {
+  const { file, text } = rawWorkflows.find((entry) => entry.file === "form-answer-proof.yml");
+  assert.match(text, /^defaults:\n {2}run:\n {4}shell: bash\n/m);
+  assert.deepEqual(jobsWithoutGuard([{ file, text }]), {});
+  const inFolder = text.replace(/^( {4})shell: bash\n/m, "$&$1working-directory: test/form-answer-fixture\n");
+  assert.deepEqual(Object.keys(jobsWithoutGuard([{ file, text: inFolder }])), ["form-answer-proof.yml form-answer"]);
 });
 test("assertStallGuard fails a guard that never clears a stalled try, or lets a job go on with no checkout (#1765)", () => {
   const { text } = rawWorkflows.find(({ file }) => file === "claims.yml");
