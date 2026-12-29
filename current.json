@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-29T15:09:01.948Z",
+  "generatedAt": "2026-12-29T15:34:33.675Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -165,20 +165,17 @@
     },
     {
       "repo": "ourostack/factory",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1432",
+          "current": "v1.3.1442",
           "latest": "v1.3.1442",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 2157,
-        "url": "https://github.com/ourostack/factory/pull/2157"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/flow-review",
@@ -249,7 +246,7 @@
     },
     {
       "repo": "ourostack/housesitter",
-      "state": "pr",
+      "state": "scheduled",
       "pins": [
         {
           "file": "app/project.yml",
@@ -261,23 +258,20 @@
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.17.25",
+          "current": "v1.17.26",
           "latest": "v1.17.26",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 5fed03a",
+          "current": "commit e42063f",
           "label": "the 29 Dec build",
           "latest": "v1.3.1442",
           "behind": true
         }
       ],
-      "pr": {
-        "number": 1927,
-        "url": "https://github.com/ourostack/housesitter/pull/1927"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-current-fixture-android",
