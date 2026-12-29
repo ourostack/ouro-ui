@@ -33,6 +33,7 @@ import { MessageList } from "@/registry/ouro/components/ouro/message/message-lis
 import { Reorderable } from "@/registry/ouro/components/ouro/reorderable/reorderable";
 import { SwipeActions } from "@/registry/ouro/components/ouro/swipe-actions/swipe-actions";
 import { Table } from "@/registry/ouro/components/ouro/table/table";
+import { UpdateSurface } from "@/registry/ouro/components/ouro/update-surface/update-surface";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 import avatarSpec from "./fixtures/hx-components/avatar.spec.json";
@@ -58,6 +59,7 @@ import messageListSpec from "./fixtures/hx-components/message-list.spec.json";
 import conversationListSpec from "./fixtures/hx-components/conversation-list.spec.json";
 import reorderableSpec from "./fixtures/hx-components/reorderable.spec.json";
 import swipeActionsSpec from "./fixtures/hx-components/swipe-actions.spec.json";
+import updateSurfaceSpec from "./fixtures/hx-components/update-surface.spec.json";
 import tableSpec from "./fixtures/hx-components/table.spec.json";
 import buttonSpec from "./fixtures/hx-components/button.spec.json";
 import checkboxSpec from "./fixtures/hx-components/checkbox.spec.json";
@@ -139,6 +141,30 @@ const renderers: Record<string, (c: Case) => ReactNode> = {
       <a href="#content" data-slot="content">{c.slots!.content}</a>
     </Card>
   ),
+  "update-surface": (c) => {
+    // Every action the case has gets a handler, so one web shows in the wrong state is an extra stop.
+    const handler = (name: string) => (c.props[name] ? () => {} : undefined);
+    return (
+      <UpdateSurface
+        state={c.props.state as "current"}
+        appName={String(c.props.appName)}
+        presentation={c.props.presentation as "prominent" | undefined}
+        current={c.props.current as string | undefined}
+        version={c.props.version as string | undefined}
+        channel={c.props.channel as string | undefined}
+        progress={c.props.progress as number | undefined}
+        message={c.props.message as string | undefined}
+        checkedAt={c.props.checkedAt as string | undefined}
+        whatsNew={c.props.whatsNew ? { version: c.props.whatsNewVersion as string | undefined, text: String(c.props.whatsNew) } : undefined}
+        back={c.props.backVersion ? { version: String(c.props.backVersion) } : undefined}
+        onCheck={handler("onCheck")}
+        onDownload={handler("onDownload")}
+        onRelaunch={handler("onRelaunch")}
+        onGoBack={handler("onGoBack")}
+        onOpenRelease={handler("onOpenRelease")}
+      />
+    );
+  },
   composer: (c) => (
     <Composer
       label={String(c.props.label)}
@@ -353,10 +379,11 @@ const specs: Record<string, Spec> = { button: buttonSpec as Spec, sidebar: sideb
   "spinner": spinnerSpec as Spec,
   "sync-status": syncStatusSpec as Spec,
   "tab-bar": tabBarSpec as Spec,
+  "update-surface": updateSurfaceSpec as Spec,
 };
 
 /** The components whose cases this file renders. Add a component here with its renderer, never skip one. */
-const covered = ["button", "sidebar", "tabs", "checkbox", "switch", "text-field", "message", "message-list", "conversation-list", "reorderable", "swipe-actions", "table", "avatar", "badge", "card", "composer", "description-list", "field", "item", "item-group", "page-header", "progress", "reaction-bar", "segmented-control", "select", "separator", "skeleton", "spinner", "sync-status", "tab-bar"];
+const covered = ["button", "sidebar", "tabs", "checkbox", "switch", "text-field", "message", "message-list", "conversation-list", "reorderable", "swipe-actions", "table", "avatar", "badge", "card", "composer", "description-list", "field", "item", "item-group", "page-header", "progress", "reaction-bar", "segmented-control", "select", "separator", "skeleton", "spinner", "sync-status", "tab-bar", "update-surface"];
 
 const roots: Root[] = [];
 afterEach(async () => {
@@ -370,7 +397,7 @@ function nameOf(element: Element): string {
   const labels = (element as HTMLInputElement).labels;
   if (labels?.length && !element.getAttribute("aria-label")) return nameOf(labels[0]!);
   const clone = element.cloneNode(true) as Element;
-  clone.querySelectorAll("[aria-hidden='true']").forEach((hidden) => hidden.remove());
+  clone.querySelectorAll("[hidden], [aria-hidden='true']").forEach((hidden) => hidden.remove());
   return (element.getAttribute("aria-label") ?? clone.textContent ?? "").replace(/\s+/g, " ").trim();
 }
 

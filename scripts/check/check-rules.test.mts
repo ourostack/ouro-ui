@@ -470,7 +470,10 @@ describe("Ouro check's design rules", () => {
 
     // In a run: once a site, at the first size and theme, in the first shard only, gated as any finding is.
     const out = dir("https");
-    const result = await check({ targets: ["https://bad.test/"], out, sizes: two, themes: ["dark", "light"], fetch: bad, chromium, log: quiet });
+    const lines: string[] = [];
+    const result = await check({ targets: ["https://bad.test/"], out, sizes: two, themes: ["dark", "light"], fetch: bad, chromium, log: (line) => lines.push(line) });
+    // Listed under no size: https is the host's.
+    assert.deepEqual(lines.slice(0, 2), ["✗ bad.test /: 4", "  ✗ https · http://bad.test/ · answers 200 over plain HTTP instead of moving to https://"], lines.join("\n"));
     assert.deepEqual(result.findings.filter((f) => f.rule === "https").map((f) => `${f.site} ${f.width}x${f.height} ${f.theme} ${f.element}`), [
       "bad.test 390x844 dark http://bad.test/",
       "bad.test 390x844 dark https://bad.test/",

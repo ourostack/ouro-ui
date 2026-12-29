@@ -1695,6 +1695,105 @@ test("squircle-paint distinguishes a round badge in a cut-out from square or unn
   }
 });
 
+for (const engine of [chromium, webkit]) test(`squircle-paint recognizes a notched SVG badge under ancestor blur in ${engine.name()}`, async () => {
+  const browser = await launchBrowser(engine, { headless: true });
+  const css = `
+    body { margin: 0; background: white; }
+    .scene { position: fixed; inset: 0; }
+    .frame { position: absolute; left: 60px; top: 60px; width: 32px; height: 32px; border-radius: 44%; corner-shape: squircle; }
+    .surface { position: absolute; inset: 0; border-radius: inherit; corner-shape: inherit; background: #dce5ef; }
+    .cut {
+      --notch: shape(nonzero from 0 0, hline to 100%, vline to 100%, hline to 0, close,
+        move to calc(100% + 3.6px) calc(100% - 2.5px),
+        arc to calc(100% - 8.6px) calc(100% - 2.5px) of 6.1px,
+        arc to calc(100% + 3.6px) calc(100% - 2.5px) of 6.1px, close);
+      clip-path: var(--notch);
+    }
+    .badge { position: absolute; right: -2px; bottom: -2px; width: 9px; height: 9px; border-radius: 50%; corner-shape: round; pointer-events: none; }
+    svg { display: block; width: 100%; height: 100%; fill: #149b55; }
+    .square { position: absolute; inset: 0; background: #b44939; }
+    .leak { position: absolute; left: -6px; top: -6px; width: 8px; height: 8px; background: #b44939; }
+    .near { left: auto; top: auto; right: -3px; bottom: -3px; width: 12px; height: 12px; }
+  `;
+  try {
+    for (const deviceScaleFactor of [1, 2]) {
+      const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor });
+      await bindCapture(tab);
+      for (const [blur, own] of [[0, false], [1, false], [4, false], [4, true]] as const) {
+        for (const [cut, square, leak, expected] of [
+          [true, false, false, false],
+          [true, true, false, true],
+          [true, false, true, true],
+          [true, false, "near", true],
+        ] as const) {
+          await tab.setContent(`<style>${css}</style><div class="scene" style="filter:blur(${own ? 0 : blur}px)"><div class="frame"${own ? ` style="filter:blur(${blur}px)"` : ""}><div class="surface${cut ? " cut" : ""}" style="mask-image:linear-gradient(white,white);mask-size:100% 100% !important"></div><span class="badge"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="8" /></svg>${square ? '<i class="square"></i>' : ""}</span>${leak ? `<div class="leak${leak === "near" ? " near" : ""}"></div>` : ""}</div></div>`);
+          const before = await tab.locator(".frame,.surface,.badge").evaluateAll((els) => els.map((el) => el.getAttribute("style")));
+          const found = await tab.evaluate(findSquirclePaint);
+          assert.equal(found.length > 0, expected,
+            `dpr=${deviceScaleFactor}, blur=${blur}${own ? " on the frame" : ""}, cut=${cut}, square=${square}, leak=${leak}; findings=${JSON.stringify(found)}`);
+          assert.deepEqual(await tab.locator(".frame,.surface,.badge").evaluateAll((els) => els.map((el) => el.getAttribute("style"))), before);
+        }
+      }
+      await tab.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+for (const engine of [chromium, webkit]) test(`squircle-paint reports a square corner that an ancestor's blur hides in ${engine.name()}`, async () => {
+  const browser = await launchBrowser(engine, { headless: true });
+  const tab = await browser.newPage({ viewport: { width: 390, height: 300 } });
+  try {
+    await bindCapture(tab);
+    await tab.setContent(`<style>
+      .card { position: absolute; left: 60px; top: 60px; width: 160px; height: 120px; background: #dce5ef; border-radius: 28px; corner-shape: squircle; }
+      .card div { position: absolute; left: 0; top: 0; width: 30px; height: 30px; background: #b44939; }
+    </style><div style="filter:blur(4px)"><div class="card"><div></div></div></div>`);
+    assert.deepEqual((await tab.evaluate(findSquirclePaint)).map((issue) => issue.element), ["div.card"]);
+  } finally {
+    await browser.close();
+  }
+});
+
+for (const engine of [chromium, webkit]) test(`squircle-paint tells a blurred notch's own edge from paint showing beside its badge in ${engine.name()}`, async () => {
+  const css = `
+    body { margin: 0; }
+    .scene { position: fixed; inset: 0; }
+    .frame { position: absolute; left: 60px; top: 60px; width: 32px; height: 32px; border-radius: 44%; corner-shape: squircle; }
+    .surface { position: absolute; inset: 0; border-radius: inherit; corner-shape: inherit; }
+    .cut { clip-path: shape(nonzero from 0 0, hline to 100%, vline to 100%, hline to 0, close,
+      move to calc(100% + 3.6px) calc(100% - 2.5px),
+      arc to calc(100% - 8.6px) calc(100% - 2.5px) of 6.1px,
+      arc to calc(100% + 3.6px) calc(100% - 2.5px) of 6.1px, close); }
+    .badge { position: absolute; right: -2px; bottom: -2px; width: 9px; height: 9px; border-radius: 50%; corner-shape: round; }
+    .leak { position: absolute; right: -3px; bottom: -3px; }
+  `;
+  const solid = "#149b55";
+  const translucent = "rgba(20,155,85,.5)";
+  const browser = await launchBrowser(engine, { headless: true });
+  try {
+    for (const deviceScaleFactor of [1, 2]) {
+      const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor });
+      await bindCapture(tab);
+      for (const [fill, back] of [["#111", "#fff"], ["#fff", "#111"]] as const) {
+        for (const [name, blur, badge, leak, expected] of [
+          ...[0.5, 1, 1.5, 2].map((blur) => ["clean", blur, solid, "", false] as const),
+          ["faint leak", 4, translucent, "width:12px;height:12px;background:rgba(180,73,57,.06)", true],
+          ["partly covered leak", 4, solid, "width:6px;height:6px;background:#b44939", true],
+        ] as const) {
+          await tab.setContent(`<style>${css}</style><body style="background:${back}"><div class="scene" style="filter:blur(${blur}px)"><div class="frame"><div class="surface cut" style="background:${fill}"></div>${leak ? `<div class="leak" style="${leak}"></div>` : ""}<span class="badge" style="background:${badge}"></span></div></div></body>`);
+          const found = await tab.evaluate(findSquirclePaint);
+          assert.equal(found.length > 0, expected, `dpr=${deviceScaleFactor}, ${fill} on ${back}, ${name}, blur=${blur}; findings=${JSON.stringify(found)}`);
+        }
+      }
+      await tab.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 test("squircle-paint does not attribute changing background pixels to a surface", async () => {
   const browser = await launchBrowser(chromium, { headless: true });
   const tab = await browser.newPage({ viewport: { width: 390, height: 300 } });
