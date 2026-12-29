@@ -12,7 +12,7 @@ test("the motion sweep finishes the way before it keys a control that a reopened
     const counts = extra(row);
     assert.ok(counts?.click && counts.Tab && counts.Enter && counts.Space, `${motion}: ${JSON.stringify(row.controls)}`);
     // Plain's key moves it and Extra's does not, so any keyboard motion here is Plain's, credited to Extra.
-    assert.equal(row.result.measures.motionKeyboard ?? 0, 0, `${motion}: ${JSON.stringify(row.result.motionDetails)}`);
+    assert.equal(row.result.measures.motionKeyboard, 0, `${motion}: ${JSON.stringify(row.result.motionDetails)}`);
   }
 });
 
@@ -35,6 +35,21 @@ test("the motion sweep does not key the control a sibling's press put in place o
     const counts = extra(row);
     assert.ok(counts?.click && counts.Tab && counts.Enter && counts.Space, `${motion}: ${JSON.stringify(row.controls)}`);
     // Only Plain moves on a key, and the control visited here is Pin.
-    assert.equal(row.result.measures.motionKeyboard ?? 0, 0, `${motion}: ${JSON.stringify(row.result.motionDetails)}`);
+    assert.equal(row.result.measures.motionKeyboard, 0, `${motion}: ${JSON.stringify(row.result.motionDetails)}`);
+    // The popup reopened on this same button saying Unpin, so the record must not say that another control was there.
+    const steps = (row.replayFailures ?? []).filter(({ target }) => target.includes("[fixture-in-place:extra]")).flatMap((failure) => failure.steps);
+    assert.ok(steps.length > 0, JSON.stringify(row.replayFailures));
+    for (const step of steps) assert.equal(step.reason, "what holds its name says something other than when it was visited", JSON.stringify(steps));
+  }
+});
+
+test("the motion sweep returns in place, part of the way there, to a toggle that keeps its words after its own press (#6820)", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["InPlaceSteady"]);
+  for (const motion of ["normal", "reduced"]) {
+    const row = attempt("InPlaceSteady", "exercise", motion);
+    assert.deepEqual(row.incomplete, [], run.output);
+    const counts = extra(row);
+    assert.ok(counts?.click && counts.Tab && counts.Enter && counts.Space, `${motion}: ${JSON.stringify(row.controls)}`);
+    assert.equal(row.actions.reset, undefined, `${motion}: ${JSON.stringify(row.actions)}`);
   }
 });

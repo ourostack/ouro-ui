@@ -2389,9 +2389,10 @@ function OwnedPanels() {
  * opens on Plain, which a key moves (#6820). In the second (`toggle`), the control is the same one each time: its own
  * press changes its state and its words (Pin, Unpin), which outlive the popup, and Enter closes the popup. In the third
  * (`swap`), a sibling's presses show Pin and Plain by turns, and Pin's own press changes its words and closes the popup:
- * the popup opens again on Unpin, and one more press on the sibling puts Plain under its name.
+ * the popup opens again on Unpin, and one more press on the sibling puts Plain under its name. The fourth (`steady`) is the
+ * third with a Pin that stays once shown and keeps its word when pressed.
  */
-function InPlace({ toggle = false, swap = false }: { toggle?: boolean; swap?: boolean }) {
+function InPlace({ toggle = false, swap = false, steady = false }: { toggle?: boolean; swap?: boolean; steady?: boolean }) {
   const [open, setOpen] = useState(false);
   const [pressed, setPressed] = useState(false);
   const [turns, setTurns] = useState(0);
@@ -2401,7 +2402,7 @@ function InPlace({ toggle = false, swap = false }: { toggle?: boolean; swap?: bo
       <button type="button" data-ouro-control="fixture-in-place" data-ouro-part="trigger" aria-haspopup="dialog" aria-expanded={open} aria-controls="in-place-popup" style={{ height: 40 }} onClick={() => setOpen((value) => !value)}>Options</button>
       {open && createPortal(
         <div id="in-place-popup" role="dialog" aria-label="Options" style={{ position: "fixed", left: 48, top: 120, width: 200, display: "grid", gap: 8, padding: 8 }}>
-          {swap ? <InPlaceSwap turns={turns} turn={() => setTurns((value) => value + 1)} pressed={pressed} press={() => { setPressed((value) => !value); close(); }} /> : toggle ? <InPlaceToggle pressed={pressed} press={() => setPressed((value) => !value)} close={close} /> : <InPlaceOptions close={close} />}
+          {swap || steady ? <InPlaceSwap steady={steady} turns={turns} turn={() => setTurns((value) => value + 1)} pressed={pressed} press={() => { setPressed((value) => !value); close(); }} /> : toggle ? <InPlaceToggle pressed={pressed} press={() => setPressed((value) => !value)} close={close} /> : <InPlaceOptions close={close} />}
         </div>,
         document.body,
       )}
@@ -2425,14 +2426,14 @@ function InPlaceOptions({ close }: { close: () => void }) {
   );
 }
 
-function InPlaceSwap({ turns, turn, pressed, press }: { turns: number; turn: () => void; pressed: boolean; press: () => void }) {
+function InPlaceSwap({ steady, turns, turn, pressed, press }: { steady: boolean; turns: number; turn: () => void; pressed: boolean; press: () => void }) {
   const [current, setCurrent] = useState(false);
   const part = (name: string) => ({ "data-ouro-control": "fixture-in-place", "data-ouro-part": name });
   return (
     <>
       <button type="button" {...part("swap")} style={{ height: 40 }} onClick={turn}>Swap</button>
-      {turns > 0 && (turns % 2 === 1
-        ? <button key="pin" type="button" {...part("extra")} style={{ height: 40 }} onClick={press}>{pressed ? "Unpin" : "Pin"}</button>
+      {turns > 0 && (steady || turns % 2 === 1
+        ? <button key="pin" type="button" {...part("extra")} aria-pressed={pressed} style={{ height: 40 }} onClick={press}>{pressed && !steady ? "Unpin" : "Pin"}</button>
         : <button key="plain" type="button" {...part("extra")} aria-current={current} style={{ height: 40, transform: current ? "scale(0.9)" : "none", transition: "transform 200ms ease-out" }} onClick={() => setCurrent((value) => !value)}>Plain</button>)}
     </>
   );
@@ -2947,6 +2948,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/InPlaceStandIn": InPlace,
   "feel-reach-fixture/InPlaceOwnState": () => <InPlace toggle />,
   "feel-reach-fixture/InPlaceSwap": () => <InPlace swap />,
+  "feel-reach-fixture/InPlaceSteady": () => <InPlace steady />,
   "feel-reach-fixture/UntilFound": UntilFound,
   "feel-reach-fixture/UntilFoundPress": UntilFoundPress,
   "feel-reach-fixture/CoveredOnHover": CoveredOnHover,
