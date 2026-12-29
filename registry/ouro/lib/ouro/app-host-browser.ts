@@ -1,4 +1,9 @@
-import type { stepAppHostModel } from "./app-host-model";
+import type { AppHostProtocol, stepAppHostModel } from "./app-host-model";
+
+type InboxEntry = Extract<Parameters<typeof stepAppHostModel>[1], { type: "inbox-arrived" }>["entry"];
+type InboxProtocol = Pick<AppHostProtocol, "stringifyJson">;
+/** `order` keeps arrival order, which the ids don't. */
+type InboxRecord = InboxEntry & { order: number };
 
 type Json = null | boolean | number | bigint | string | Json[] | { [key: string]: Json };
 type Failure = "missing" | "damaged" | "locked" | "offline" | "refused" | "timed-out" | "cancelled" | "unsupported";
@@ -64,6 +69,104 @@ function openDatabase(name: string): Promise<IDBDatabase> {
     opening.onerror = () => reject(opening.error);
     opening.onblocked = () => { blocked = true; reject(new JobFailure("locked")); };
   });
+}
+
+// Completion, not the caller's signal, decides whether a write happened.
+async function transact<T>(
+  db: IDBDatabase,
+  mode: IDBTransactionMode,
+  signal: AbortSignal,
+  work: (store: IDBObjectStore) => Promise<T>,
+  onCommit?: () => void,
+): Promise<T> {
+  stopped(signal);
+  const tx = db.transaction("data", mode, mode === "readwrite" ? { durability: "strict" } : undefined);
+  const finished = new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => {
+      try { onCommit?.(); resolve(); } catch (error) { reject(error); }
+    };
+    tx.onabort = () => reject(tx.error ?? new JobFailure("cancelled"));
+    tx.onerror = () => {};
+  });
+  const abort = () => { try { tx.abort(); } catch { /* Already committed or aborted. */ } };
+  signal.addEventListener("abort", abort, { once: true });
+  try {
+    const result = await work(tx.objectStore("data"));
+    await finished;
+    return result;
+  } catch (error) {
+    abort();
+    await finished.catch(() => {});
+    throw error;
+  } finally {
+    signal.removeEventListener("abort", abort);
+  }
+}
+
+function validCount(value: unknown): boolean {
+  return Number.isSafeInteger(value) && (value as number) >= 0;
+}
+
+function validId(id: unknown): id is string {
+  return typeof id === "string" && id.trim() !== "";
+}
+
+// The host model's rules for an entry.
+function isInboxEntry(entry: unknown, protocol: InboxProtocol): entry is InboxEntry {
+  if (entry === null || typeof entry !== "object" || ![Object.prototype, null].includes(Object.getPrototypeOf(entry))) return false;
+  const { id, value, tries, ...rest } = entry as Record<string, unknown>;
+  if (Object.keys(rest).length || !validId(id) || !Object.hasOwn(entry, "value")) return false;
+  if (Object.hasOwn(entry, "tries") && !validCount(tries)) return false;
+  try {
+    return typeof protocol.stringifyJson(value) === "string";
+  } catch {
+    return false;
+  }
+}
+
+// A copy made at the call, so a caller's later change is not what gets saved.
+function copyEntry(entry: InboxEntry, protocol: InboxProtocol): InboxEntry {
+  if (!isInboxEntry(entry, protocol)) throw new TypeError("An inbox entry needs a non-empty id, a JSON value and, at most, a count of tries");
+  return structuredClone(entry);
+}
+
+async function appendRecord(store: IDBObjectStore, entry: InboxEntry): Promise<void> {
+  const key = `inbox:${entry.id}`;
+  if (await request(store.getKey(key)) !== undefined) return;
+  const order = validRevision(await request(store.get("inbox-order")));
+  if (order === Number.MAX_SAFE_INTEGER) throw new JobFailure("refused");
+  store.put({ ...entry, order }, key);
+  store.put(order + 1, "inbox-order");
+}
+
+// Every entry is checked before any is changed, so a damaged one never leaves the others half reset.
+async function loadInbox(store: IDBObjectStore, appVersion: string, protocol: InboxProtocol): Promise<InboxEntry[]> {
+  const range = IDBKeyRange.bound("inbox:", "inbox;", false, true);
+  const [keys, values, version] = await Promise.all([
+    request(store.getAllKeys(range)),
+    request(store.getAll(range) as IDBRequest<unknown[]>),
+    request(store.get("inbox-version") as IDBRequest<unknown>),
+  ]);
+  const records = values.map((record, index) => {
+    const { order, ...entry } = (record ?? {}) as InboxRecord;
+    if (!validCount(order) || !isInboxEntry(entry, protocol) || keys[index] !== `inbox:${entry.id}`) throw new JobFailure("damaged");
+    return { order, entry };
+  }).sort((a, b) => a.order - b.order);
+  if (version !== undefined && typeof version !== "string") throw new JobFailure("damaged");
+  if (version !== appVersion) {
+    if (version !== undefined) {
+      for (const { order, entry } of records) {
+        delete entry.tries;
+        store.put({ ...entry, order }, `inbox:${entry.id}`);
+      }
+    }
+    store.put(appVersion, "inbox-version");
+  }
+  return records.map(({ entry }) => entry);
+}
+
+function checkVersion(appVersion: string): void {
+  if (!validId(appVersion)) throw new TypeError("The app version must be a non-empty string");
 }
 
 // Each store has its own directory, so one store's cleanup never sees another's files.
@@ -168,29 +271,89 @@ export class BrowserStoreLock {
     work: (store: IDBObjectStore) => Promise<T>,
     onCommit?: () => void,
   ): Promise<T> {
-    const db = await this.database;
-    stopped(signal);
-    const tx = db.transaction("data", mode, mode === "readwrite" ? { durability: "strict" } : undefined);
-    const finished = new Promise<void>((resolve, reject) => {
-      tx.oncomplete = () => {
-        try { onCommit?.(); resolve(); } catch (error) { reject(error); }
-      };
-      tx.onabort = () => reject(tx.error ?? new JobFailure("cancelled"));
-      tx.onerror = () => {};
-    });
-    const abort = () => { try { tx.abort(); } catch { /* Already committed or aborted. */ } };
-    signal.addEventListener("abort", abort, { once: true });
+    return transact(await this.database, mode, signal, work, onCommit);
+  }
+
+  // Release aborts these, and waits for them before another owner gets the lock.
+  private owned<T>(work: (store: IDBObjectStore) => Promise<T>): Promise<T> {
+    return this.track(this.transaction("readwrite", this.controller.signal, work));
+  }
+
+  /**
+   * Saves a call or errand for whichever tab owns the store, without taking the lock. It resolves once the entry is
+   * committed. An id already there keeps its value and tries. Nothing tells a live owner: its runtime has to, and an
+   * owner reads the whole inbox when it takes the lock.
+   */
+  static async appendInbox(name: string, entry: InboxEntry, protocol: InboxProtocol): Promise<void> {
+    const copy = copyEntry(entry, protocol);
+    const db = await openDatabase(name);
     try {
-      const result = await work(tx.objectStore("data"));
-      await finished;
-      return result;
-    } catch (error) {
-      abort();
-      await finished.catch(() => {});
-      throw error;
+      await transact(db, "readwrite", new AbortController().signal, (store) => appendRecord(store, copy));
     } finally {
-      signal.removeEventListener("abort", abort);
+      db.close();
     }
+  }
+
+  /**
+   * The saved entries, oldest first. A new app version clears every entry's tries, in the same transaction.
+   *
+   * @claim "A new app version clears every entry's tries" scripts/app-host-browser.test.mjs verify:testExists(scripts/app-host-browser.test.mjs::app host runs storage and lock cases in Chromium)
+   */
+  async readInbox(appVersion: string, protocol: InboxProtocol): Promise<InboxEntry[]> {
+    checkVersion(appVersion);
+    return this.owned((store) => loadInbox(store, appVersion, protocol));
+  }
+
+  /**
+   * The `store` of the host model's `open` and `lock-acquired` inputs for a web host, read in one transaction. Its
+   * `unprovedStarts` is 0, because only a phone host keeps that count.
+   *
+   * @claim "Its `unprovedStarts` is 0" registry/ouro/lib/ouro/app-host-browser.ts verify:fileLine(registry/ouro/lib/ouro/app-host-browser.ts, /unprovedStarts: 0, inbox:/)
+   */
+  async readStore(appVersion: string, protocol: InboxProtocol): Promise<{ revision: number; unprovedStarts: number; inbox: InboxEntry[] }> {
+    checkVersion(appVersion);
+    return this.owned(async (store) => {
+      const revision = validRevision(await request(store.get("revision")));
+      return { revision, unprovedStarts: 0, inbox: await loadInbox(store, appVersion, protocol) };
+    });
+  }
+
+  /**
+   * Sets the tries of an entry that is still there. It never adds an entry or changes a value.
+   *
+   * @claim "It never adds an entry or changes a value" scripts/app-host-browser.test.mjs verify:testExists(scripts/app-host-browser.test.mjs::app host runs storage and lock cases in Chromium)
+   */
+  async countInbox(entry: InboxEntry): Promise<void> {
+    const { id, tries = 0 } = entry;
+    if (!validId(id) || !validCount(tries)) throw new TypeError("Counting needs a non-empty id and a count of tries");
+    await this.owned(async (store) => {
+      const key = `inbox:${id}`;
+      const record = await request(store.get(key)) as InboxRecord | undefined;
+      if (record === undefined) return;
+      const { tries: _, ...rest } = record;
+      store.put(tries ? { ...rest, tries } : rest, key);
+    });
+  }
+
+  async deleteInbox(id: string): Promise<void> {
+    if (!validId(id)) throw new TypeError("Deleting needs a non-empty id");
+    await this.owned(async (store) => { store.delete(`inbox:${id}`); });
+  }
+
+  /**
+   * Performs one of the host model's effects if it is an inbox effect, and says whether it was. Await it before the
+   * next effect. A host without the lock appends with `appendInbox` instead.
+   */
+  async performInbox(effect: { type: string; action?: unknown; entry?: unknown }, protocol: InboxProtocol): Promise<boolean> {
+    if (effect.type !== "inbox") return false;
+    const entry = effect.entry as InboxEntry;
+    if (effect.action === "append") {
+      const copy = copyEntry(entry, protocol);
+      await this.owned((store) => appendRecord(store, copy));
+    } else if (effect.action === "count") await this.countInbox(entry);
+    else if (effect.action === "delete") await this.deleteInbox(entry.id);
+    else throw new TypeError(`Unknown inbox action ${String(effect.action)}`);
+    return true;
   }
 
   async revision(signal: AbortSignal): Promise<number> {

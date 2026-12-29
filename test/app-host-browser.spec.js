@@ -775,3 +775,259 @@ test("timeouts and cancellation answer once and ignore late handler completion",
     { id: "cancelled", result: { ok: false, error: "cancelled" } },
   ]);
 });
+
+const inboxSetup = async (page, name) => {
+  await setup(page, name);
+  await page.evaluate(async () => {
+    const corePath = "/test/fixtures/app-host/core-v1.17.27/src/app-host.mts";
+    const core = await import(corePath);
+    globalThis.json = { stringifyJson: core.stringifyAppHostJson };
+    globalThis.append = (entry) => platform.BrowserStoreLock.appendInbox(storeName, entry, json);
+    globalThis.read = (version = "1") => store.readInbox(version, json);
+    globalThis.failureOf = async (work) => {
+      try { await work(); return null; } catch (error) { return error.message || error.name; }
+    };
+    globalThis.raw = async (work) => {
+      const db = await new Promise((resolve, reject) => {
+        const request = indexedDB.open(`ouro-app:${storeName}`);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction("data", "readwrite");
+        work(tx.objectStore("data"));
+        tx.oncomplete = resolve;
+        tx.onabort = () => reject(tx.error);
+      });
+      db.close();
+    };
+  });
+};
+
+test("tabs without the lock append to the owner's inbox once each, in order, and only the owner changes it", async ({ context, page }) => {
+  const name = `browser-test-${crypto.randomUUID()}`;
+  const other = await context.newPage();
+  await Promise.all([inboxSetup(page, name), inboxSetup(other, name)]);
+  await page.evaluate(() => openStore());
+  await other.evaluate(async () => {
+    await append({ id: "z", value: { big: 9007199254740993n } });
+    await append({ id: "a", value: "second", tries: 1 });
+    await append({ id: "z", value: "replaced", tries: 2 });
+  });
+  await page.evaluate(() => append({ id: "a", value: "replaced" }));
+  const result = await page.evaluate(async () => {
+    const first = await read();
+    const big = String(first[0].value.big);
+    delete first[0].value.big;
+    await store.countInbox({ id: "z", value: "ignored", tries: 2 });
+    await store.countInbox({ id: "a", value: "ignored", tries: 0 });
+    const counted = await read();
+    counted[0].value.big = String(counted[0].value.big);
+    await store.deleteInbox("z");
+    await store.countInbox({ id: "z", value: "gone", tries: 1 });
+    const left = await read();
+    const revision = await store.revision(new AbortController().signal);
+    const invalid = await failureOf(() => store.countInbox({ id: "a", value: null, tries: -1 }));
+    const unknown = await failureOf(() => store.performInbox({ type: "inbox", action: "other", entry: left[0] }, json));
+    const ignored = await store.performInbox({ type: "draw" }, json);
+    return { big, first, counted, left, revision, invalid, unknown, ignored };
+  });
+  expect(result).toMatchObject({ big: "9007199254740993", revision: 0, ignored: false });
+  expect(result.first).toEqual([{ id: "z", value: {} }, { id: "a", value: "second", tries: 1 }]);
+  expect(result.counted).toEqual([{ id: "z", value: { big: "9007199254740993" }, tries: 2 }, { id: "a", value: "second" }]);
+  expect(result.left).toEqual([{ id: "a", value: "second" }]);
+  expect(result.invalid).toContain("count of tries");
+  expect(result.unknown).toContain("Unknown inbox action");
+  await page.evaluate(() => store.release());
+  await other.close();
+});
+
+test("tries last across a reload of the same app version, and a new version clears them all", async ({ page }) => {
+  const name = `browser-test-${crypto.randomUUID()}`;
+  await inboxSetup(page, name);
+  await page.evaluate(async () => {
+    await append({ id: "one", value: 1, tries: 2 });
+    await openStore();
+    await read("1");
+    await append({ id: "two", value: 2, tries: 1 });
+    await store.release();
+  });
+  await inboxSetup(page, name);
+  const result = await page.evaluate(async () => {
+    await openStore();
+    await append({ id: "one", value: "replaced" });
+    const same = await read("1");
+    const [next] = await Promise.all([store.readStore("2", json), append({ id: "one", value: "replaced", tries: 9 })]);
+    await append({ id: "two", value: "replaced", tries: 9 });
+    await store.countInbox({ id: "one", value: 1, tries: 1 });
+    const again = await read("2");
+    const empty = await failureOf(() => read(""));
+    await store.release();
+    return { same, next, again, empty };
+  });
+  expect(result.same).toEqual([{ id: "one", value: 1, tries: 2 }, { id: "two", value: 2, tries: 1 }]);
+  expect(result.next).toEqual({ revision: 0, unprovedStarts: 0, inbox: [{ id: "one", value: 1 }, { id: "two", value: 2 }] });
+  expect(result.again).toEqual([{ id: "one", value: 1, tries: 1 }, { id: "two", value: 2 }]);
+  expect(result.empty).toContain("app version");
+});
+
+test("a released owner cannot change the inbox, and release waits for what it started", async ({ page }) => {
+  await inboxSetup(page, `browser-test-${crypto.randomUUID()}`);
+  const result = await page.evaluate(async () => {
+    await append({ id: "kept", value: 1 });
+    await openStore();
+    const order = [];
+    const started = failureOf(() => store.deleteInbox("kept")).then((error) => { order.push("delete"); return error; });
+    await store.release().then(() => order.push("release"));
+    const later = await Promise.all([
+      failureOf(() => store.deleteInbox("kept")),
+      failureOf(() => store.countInbox({ id: "kept", value: 1, tries: 1 })),
+      failureOf(() => read()),
+    ]);
+    const during = await started;
+    await openStore();
+    const inbox = await read();
+    await store.release();
+    return { order, during, later, inbox };
+  });
+  expect(result).toEqual({ order: ["delete", "release"], during: "cancelled", later: Array(3).fill("cancelled"), inbox: [{ id: "kept", value: 1 }] });
+});
+
+test("an entry that is malformed, cannot be cloned or fails to commit is not saved", async ({ page }) => {
+  await inboxSetup(page, `browser-test-${crypto.randomUUID()}`);
+  const result = await page.evaluate(async () => {
+    const bad = [
+      null, { id: " ", value: 1 }, { id: "x" }, { id: "x", value: 1, extra: true }, { id: "x", value: 1, tries: 0.5 },
+      { id: "x", value: undefined }, { id: "x", value: new Date(0) }, { id: "x", value: 1n << 64n },
+    ];
+    const refused = [];
+    for (const entry of bad) refused.push(await failureOf(() => append(entry)));
+    const clone = await failureOf(() => append({ id: "proxy", value: new Proxy({}, {}) }));
+    await openStore();
+    const inbox = await read();
+    return { refused, clone, inbox };
+  });
+  expect(result.refused.every((message) => message.startsWith("An inbox entry needs"))).toBe(true);
+  expect(result.clone).toContain("could not be cloned");
+  expect(result.inbox).toEqual([]);
+  // A transaction aborts after write requests succeed.
+  const full = await page.evaluate(async () => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...args) {
+      const request = put.apply(this, args);
+      if (args[1] === "inbox-order") request.addEventListener("success", () => this.transaction.abort());
+      return request;
+    };
+    let error;
+    try {
+      error = await failureOf(() => append({ id: "large", value: 1 }));
+    } finally {
+      IDBObjectStore.prototype.put = put;
+    }
+    const inbox = await read();
+    await store.release();
+    return { error, inbox };
+  });
+  expect(full).toEqual({ error: "cancelled", inbox: [] });
+});
+
+test("an exhausted arrival counter refuses a new entry and keeps the inbox readable", async ({ page }) => {
+  await inboxSetup(page, `browser-test-${crypto.randomUUID()}`);
+  const result = await page.evaluate(async () => {
+    await openStore();
+    await raw((data) => data.put(Number.MAX_SAFE_INTEGER - 1, "inbox-order"));
+    await append({ id: "last", value: 1 });
+    const full = await failureOf(() => append({ id: "over", value: 2 }));
+    await append({ id: "last", value: 3 });
+    const inbox = await read();
+    await store.release();
+    return { full, inbox };
+  });
+  expect(result).toEqual({ full: "refused", inbox: [{ id: "last", value: 1 }] });
+});
+
+test("a damaged saved entry fails the whole read and resets nothing", async ({ page }) => {
+  await inboxSetup(page, `browser-test-${crypto.randomUUID()}`);
+  const result = await page.evaluate(async () => {
+    await append({ id: "good", value: 1, tries: 2 });
+    await openStore();
+    await read("1");
+    await raw((data) => data.put({ id: "bad", value: 1, tries: -1, order: 9 }, "inbox:bad"));
+    const damaged = await failureOf(() => read("2"));
+    await raw((data) => data.delete("inbox:bad"));
+    const kept = await read("1");
+    await raw((data) => data.put(5, "inbox-version"));
+    const version = await failureOf(() => read("1"));
+    await store.release();
+    return { damaged, kept, version };
+  });
+  expect(result).toEqual({ damaged: "damaged", kept: [{ id: "good", value: 1, tries: 2 }], version: "damaged" });
+});
+
+test("the host model's inbox effects keep an errand until its save has landed", async ({ page }) => {
+  await inboxSetup(page, `browser-test-${crypto.randomUUID()}`);
+  const result = await page.evaluate(async () => {
+    const modelPath = "/registry/ouro/lib/ouro/app-host-model.ts";
+    const corePath = "/test/fixtures/app-host/core-v1.17.27/src/app-host.mts";
+    const screenPath = "/test/fixtures/app-host/core-v1.17.27/src/screen.mts";
+    const [model, core, screen] = await Promise.all([import(modelPath), import(corePath), import(screenPath)]);
+    const full = {
+      version: core.APP_HOST_VERSION, storeJobs: core.STORE_JOBS, jobKinds: Object.keys(core.JOB_ERRORS_BY_KIND),
+      makeCatalog: screen.screenCatalog, checkMessage: core.messageProblems, checkReplyPart: core.replyProblems,
+      checkReplyTree: core.replyTreeProblems, checkEvent: screen.screenEventProblems, stringifyJson: core.stringifyAppHostJson,
+    };
+    await append({ id: "errand-1", value: { push: "new" } });
+    await openStore();
+    let host = model.newAppHostModel(full);
+    let chain = Promise.resolve();
+    let settled;
+    const jobSettled = new Promise((resolve) => { settled = resolve; });
+    const log = [];
+    let runner;
+    const dispatch = (input) => {
+      const step = model.stepAppHostModel(host, input, full);
+      host = step.host;
+      for (const effect of step.effects) {
+        chain = chain.then(async () => {
+          if (effect.type === "start-job") runner.start(effect.job, effect.generation);
+          if (await store.performInbox(effect, full)) {
+            const saved = await new Promise((resolve) => {
+              runner.start({ id: "check", kind: "setting-read", input: { key: "done" } }, 1);
+              globalThis.checked = resolve;
+            });
+            log.push({ action: effect.action, id: effect.entry.id, saved });
+          }
+        });
+      }
+      if (input.type === "job-settled") settled();
+    };
+    const callbacks = platform.browserJobModelHost(dispatch, () => 2, () => {});
+    runner = new platform.BrowserJobs(store, {
+      ...callbacks,
+      started: (id, generation) => callbacks.started(id, generation),
+      answer: (id, answer, generation) => id === "check" ? globalThis.checked(answer) : callbacks.answer(id, answer, generation),
+    }, full);
+    dispatch({
+      type: "open", platform: "web", now: 1, lock: "acquired", store: await store.readStore("1", full),
+      start: {
+        v: 1, now: 1, type: "start", capabilities: runner.capabilities(), link: null, seed: btoa("a".repeat(32)),
+        device: { timeZone: "UTC", language: "en", network: "online", textSize: 1, reducedMotion: false },
+      },
+    });
+    dispatch({ type: "reply", generation: 1, now: 2, reply: { v: 1, jobs: [] } });
+    dispatch({
+      type: "reply", generation: 1, now: 2,
+      reply: { v: 1, jobs: [{ id: "save", kind: "setting-write", input: { key: "done", value: true } }], errandsDone: ["errand-1"] },
+    });
+    const before = await read();
+    await chain;
+    await jobSettled;
+    await chain;
+    const after = await read();
+    await store.release();
+    return { before, after, log };
+  });
+  expect(result.before).toEqual([{ id: "errand-1", value: { push: "new" } }]);
+  expect(result.after).toEqual([]);
+  expect(result.log).toEqual([{ action: "delete", id: "errand-1", saved: { ok: true, value: true } }]);
+});
