@@ -1406,8 +1406,8 @@ for (const engine of engines) {
                   if (target.tooltipContent) (attempt.skipped ??= []).push(`${target.target}: takes no key: a tooltip's content, which no key reaches`);
                   const keysOf = (item: Target) => item.tooltipContent ? [] : ["Tab", ...(item.arrows ? ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"] : []), "Enter", "Space"];
                   let keys = keysOf(target);
-                  // What takes keys and text here: the control visited, or the one the sweep started over on.
-                  let typing = target.typing;
+                  // What the keys are for: the control visited, or the one the sweep started over on.
+                  let current = target;
                   // Its way opened again, on a fresh render too, may lead to a control that says something this one never said:
                   // another its presses put there, or this one with words that changed while the page did not show it. The
                   // sweep cannot tell which, so it starts over once on what it finds, pointer first, and drops what it counted
@@ -1419,15 +1419,18 @@ for (const engine of engines) {
                     if (!at?.reachable && !at?.concealed) return false;
                     await call(service, "claim", target.target, at.look);
                     const another = (item: string) => !item.startsWith(`${target.target}: `);
+                    // What the first one left untried is still said, without excusing the second's drops.
+                    const before = attempt.incomplete.filter((item) => !another(item)).map((item) => item.slice(target.target.length + 2));
                     attempt.incomplete = attempt.incomplete.filter(another);
-                    attempt.incomplete.push(`${target.target}: what held its name before ${key} said something else, so the sweep started over on that, and the first one's keys are not all tried`);
+                    attempt.incomplete.push(`${target.target}: what held its name before ${key} said something else, so the sweep started over on that, and the first one's keys are not all tried${before.length > 0 ? ` (and of that one: ${before.join("; ")})` : ""}`);
                     for (const [name, counted] of Object.entries(attempt.controls?.[target.target] ?? {})) attempt.actions[name]! -= counted;
                     delete attempt.controls?.[target.target];
                     attempt.skipped = (attempt.skipped ?? []).filter(another);
                     const shown = await look();
                     const now = shown.find((item) => item.target === target.target) ?? target;
                     keys = keysOf(now);
-                    typing = now.typing;
+                    current = now;
+                    if (now.tooltipContent) attempt.skipped.push(`${target.target}: takes no key: a tooltip's content, which no key reaches`);
                     if (at.concealed) {
                       attempt.skipped.push(`${target.target}: visually hidden, so only the keyboard reaches it`);
                       return true;
@@ -1517,7 +1520,7 @@ for (const engine of engines) {
                       else if (!focusShownBy.has(item.target) && !focusTipsMissed.has(item.target) && !focusTipsLeft.has(item.target) && !beforeKeys.has(item.target) && !item.undrawn && !moreOfAKind(item, lookedNow) && !shapesBeforeKeys.has(shape(item.target)) && !keyRevealed.has(item.target)) keyRevealed.set(item.target, { item, key });
                     }
                   }
-                  if (typing) {
+                  if (current.typing) {
                     const located = await locate(target.target, ancestors, true);
                     if (located?.focused || located?.focusedOn) {
                       await page.keyboard.type("a");
@@ -1545,7 +1548,7 @@ for (const engine of engines) {
                   // A tooltip keyboard focus showed on its trigger is visited now, while this control's page is open.
                   if (focusShown.length > 0) await visit(focusShown, ancestors);
                   for (const entry of keyRevealed.values()) {
-                    const later = { item: entry.item, steps: [...ancestors, { target: target.target, key: entry.key }], opens: !!(target.menu || target.haspopup) };
+                    const later = { item: entry.item, steps: [...ancestors, { target: target.target, key: entry.key }], opens: !!(current.menu || current.haspopup) };
                     // A key on a control that opens a popup can leave that popup over what it showed; a key on one that opens
                     // nothing showing the same control is the way back to it instead.
                     const earlier = keyedLater.findIndex((other) => other.item.target === entry.item.target && other.opens);
