@@ -12,17 +12,17 @@ An empty component cell is one of three things. "Not built yet" is work to do. "
 
 - **Web:** this repository
 
-- **Apple:** [ourostack/ouro-ui-apple v1.25.0](https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.25.0 "verify:equals(scripts/parity-data/platforms.json#apple.tag)=v1.25.0")
+- **Apple:** [ourostack/ouro-ui-apple v1.26.0](https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.26.0 "verify:equals(scripts/parity-data/platforms.json#apple.tag)=v1.26.0")
 
 - **Android:** [ourostack/ouro-ui-android v0.16.6](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.16.6 "verify:equals(scripts/parity-data/platforms.json#android.tag)=v0.16.6")
 
 - **Windows:** [ourostack/ouro-ui-windows v0.16.4](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.16.4 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.16.4")
 
-Component names: Web has 154 of 159, Apple has 36 of 159, Android has 29 of 159, Windows has 32 of 159.[^matrix]
+Component names: Web has 154 of 160, Apple has 38 of 160, Android has 29 of 160, Windows has 32 of 160.[^matrix]
 
 Claim mappings: Web 11 of 20, Apple 17 of 20, Android 12 of 20, Windows 12 of 20.[^matrix]
 
-Components with no name there: Web 1 not built yet, 4 covered, 0 not needed; Apple 110 not built yet, 9 covered, 4 not needed; Android 118 not built yet, 8 covered, 4 not needed; Windows 120 not built yet, 3 covered, 4 not needed.[^matrix]
+Components with no name there: Web 2 not built yet, 4 covered, 0 not needed; Apple 109 not built yet, 9 covered, 4 not needed; Android 119 not built yet, 8 covered, 4 not needed; Windows 121 not built yet, 3 covered, 4 not needed.[^matrix]
 
 ### Component implementations (source names only)
 
@@ -90,7 +90,7 @@ Components with no name there: Web 1 not built yet, 4 covered, 0 not needed; App
 | [toggle](https://ui.ouroboros.bot/docs/toggle/) | `toggle` | Not built yet | Not built yet | Not built yet |
 | [toggle-group](https://ui.ouroboros.bot/docs/toggle-group/) | `toggle-group` | Not built yet | Not built yet | Not built yet |
 | [button-group](https://ui.ouroboros.bot/docs/button-group/) | `button-group` | Not built yet | Not built yet | Not built yet |
-| [otp-field](https://ui.ouroboros.bot/docs/otp-field/) | `otp-field` | Not built yet | Not built yet | Not built yet |
+| [otp-field](https://ui.ouroboros.bot/docs/otp-field/) | `otp-field` | `OuroOtpField` | Not built yet | Not built yet |
 | [file-field](https://ui.ouroboros.bot/docs/file-field/) | `file-field` | Not built yet | Not built yet | Not built yet |
 | [color-field](https://ui.ouroboros.bot/docs/color-field/) | `color-field` | Not built yet | Not built yet | Not built yet |
 | [swipe-actions](https://ui.ouroboros.bot/docs/swipe-actions/) | `swipe-actions` | Not built yet | `OuroSwipeActions` | `OuroSwipeActions` |
@@ -183,6 +183,7 @@ Components with no name there: Web 1 not built yet, 4 covered, 0 not needed; App
 | [update-surface](https://ui.ouroboros.bot/docs/update-surface/) | `update-surface` | Not built yet | `OuroUpdateSurface` | Not built yet |
 | [fluid-surface](https://ui.ouroboros.bot/docs/fluid-surface/) | `fluid-surface` | Not built yet | Not built yet | Not built yet |
 | immersive-controls | Not built yet | `OuroImmersiveControls` | Not built yet | Not built yet |
+| pushed-page | Not built yet | `OuroPushedPage` | Not built yet | Not built yet |
 | list-button | Covered by tab-bar, whose item it is | Covered by tab-bar, whose item it is | Covered by tab-bar, whose item it is | `OuroListButton` |
 | nav-button | Covered by tabs, whose tab it is | Covered by tabs, whose tab it is | Covered by tabs, whose tab it is | `OuroNavButton` |
 | select-box | Covered by select, whose box it is | Covered by select, whose box it is | Covered by select, whose box it is | `OuroSelectBox` |
