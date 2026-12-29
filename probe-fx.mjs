@@ -9,8 +9,10 @@ const notch = base.slice(from, base.indexOf("/*\n * Press feedback", from));
 const input = `${notch}\n@layer utilities{.av{border-radius:44%;background:#000;position:absolute;left:20px;top:20px}}`;
 const make = async (plugin, native) => { const css = (await postcss([plugin()]).process(input, { from: undefined })).css; return native ? `${css}\n.av{corner-shape:squircle}` : css.replaceAll("(corner-shape: squircle)", "(ouro-native: squircle)"); };
 const sheets = { native: await make(main, true), main: await make(main, false), strip: await make(strip, false) };
-for (const at of [0.62, 0.64, 0.66, 0.68, 0.7, 0.72, 0.75]) sheets[`r${at}`] = `${sheets.main}
-.av[data-ouro-bite]{border-end-end-radius:calc(${at} * 44%) !important}`;
+const hole = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2 2'%3E%3Cpath d='M2 1C2 .1 1.9 0 1 0S0 .1 0 1 .1 2 1 2 2 1.9 2 1z'/%3E%3C/svg%3E")`;
+const at = "calc(var(--ouro-bite-c) - var(--ouro-bite-r))";
+const cut = (side) => `mask:${hole} ${side} ${at} bottom ${at} / calc(2*var(--ouro-bite-r)) calc(2*var(--ouro-bite-r)) no-repeat border-box exclude, linear-gradient(#000 0 0) border-box`;
+sheets.mask = `${sheets.main}\n.av[data-ouro-bite]{--sq-notch:initial !important;${cut("right")}}[dir="rtl"] .av[data-ouro-bite]{${cut("left")}}`;
 const tried = Object.keys(sheets).filter((k) => k !== "native");
 const variants = [["native", "native", true], ["nativeWhole", "native", false], ["whole", "main", false], ...tried.map((k) => [k, k, true])];
 const src = readFileSync("registry/ouro/components/ouro/avatar/avatar.tsx", "utf8");
@@ -56,16 +58,17 @@ for (const name of (process.env.ENGINES ?? "firefox,chromium,webkit").split(",")
         const n = box * scale, line = {};
         for (const k of ["native", "nativeWhole", "whole", ...tried]) {
           const own = k.endsWith("hole") ? got.exactWhole : got.exact;
-          let gap = 0, off = 0, moved = 0;
+          let gap = 0, off = 0, moved = 0, edge = 0;
           for (let i = 0; i < n * n; i++) {
             const x = ((i % n) + 0.5) / scale, y = (Math.floor(i / n) + 0.5) / scale;
             const q = (((rtl ? x : box - x) - c) ** 4 + (box - y - c) ** 4) ** 0.25;
             if (q < r - 1) gap = Math.max(gap, got[k][i]);
-            else if (q > r + 1 && q < r + 0.25 * box) { off = Math.max(off, Math.abs(got[k][i] - own[i])); moved = Math.max(moved, Math.abs(got[k][i] - got.whole[i])); }
+            else if (q <= r + 1) edge = Math.max(edge, Math.abs(got[k][i] - own[i]));
+            if (q > r + 1 && q < r + 0.25 * box) { off = Math.max(off, Math.abs(got[k][i] - own[i])); moved = Math.max(moved, Math.abs(got[k][i] - got.whole[i])); }
           }
-          const worst = (all[k] ??= { gap: 0, off: 0, moved: 0 });
-          worst.gap = Math.max(worst.gap, gap); worst.off = Math.max(worst.off, off); worst.moved = Math.max(worst.moved, moved);
-          line[k] = [gap, off, moved].join("/");
+          const worst = (all[k] ??= { gap: 0, off: 0, moved: 0, edge: 0 });
+          worst.gap = Math.max(worst.gap, gap); worst.off = Math.max(worst.off, off); worst.moved = Math.max(worst.moved, moved); worst.edge = Math.max(worst.edge, edge);
+          line[k] = [gap, off, moved, edge].join("/");
         }
         console.log(`${name} ${scale}x ${size} ${dir}`, JSON.stringify(line));
       }
