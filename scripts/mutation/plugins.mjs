@@ -42,7 +42,7 @@ export class SurvivorReporter {
 //   only for a mutant they let survive, the tests of what imports it. Stryker
 //   writes every mutant into the source at once (mutant schemata), each behind a check of
 //   `globalThis.__stryker__.activeMutant`; scripts/mutation/setup.ts sets that in the browser from
-//   the `ouroMutant` command (vitest.config.ts), which reads `globalThis.__ouroMutant` here.
+//   the `ouroMutant` command (vitest.config.ts), which calls `globalThis.__ouroMutant` here.
 // - `ouro-classes`, an ignorer: a string of Tailwind classes where only classes go (a `className`,
 //   a `cn()` or `cva()` argument, a `*Class` constant) changes how a part looks, which the
 //   screenshot tests (CI's `visual` job) hold, not what it does, so its mutants are left out; an
@@ -91,7 +91,21 @@ const connectionMessages = [
   // The page of a test file, before it imports the file.
   /^The iframe ".+" did not become ready within /,
   /Target page, context or browser has been closed/,
+  // Playwright could not start the browser or open a page in it.
+  /^browserType\.(?:launch|launchPersistentContext|connect): /,
+  /^browser\.newContext: /,
+  /^browserContext\.newPage: /,
 ];
+
+/** Vitest gives a crashed page the code of a lost connection, so only its message tells them apart. */
+const pageCrash = /^The \w+ page crashed while running tests/;
+
+/**
+ * How long before a mutant's limit the runner says that no page asked for the mutant. Stryker times
+ * the same limit from slightly earlier and calls its own expiry a caught mutant, so the runner
+ * must answer first.
+ */
+const unreachedMarginMs = 2_000;
 
 /**
  * Whether an error only says that the browser could not be reached, which is no verdict on a mutant.
@@ -105,6 +119,9 @@ export function isConnectionFailure(error) {
   if (error.errors?.length > 0) return error.errors.every(isConnectionFailure);
   return isConnectionFailure(error.cause);
 }
+
+/** Whether an error, or one it wraps, says that the page crashed. */
+const isPageCrash = (error) => Boolean(error) && (pageCrash.test(error.message ?? "") || (error.errors ?? []).some(isPageCrash) || isPageCrash(error.cause));
 
 /**
  * Whether the page could not fetch the test file itself. Every mutant has the same source text, so
@@ -193,7 +210,9 @@ export class VitestBrowserRunner {
     return testPhases(this.byFile, relative(file, this.vitest.config.root));
   }
 
-  async run(timeout, specifications, { workers, changedTests } = {}) {
+  /** With `reached` (the projects in which a page asked for the mutant), a run that ends before any page of its project asked is `unreached`. */
+  async run(timeout, specifications, { workers, changedTests, reached } = {}) {
+    const deadline = Date.now() + timeout;
     let timer;
     const timedOut = new Promise((resolve) => {
       timer = setTimeout(() => resolve("timeout"), timeout);
@@ -217,12 +236,19 @@ export class VitestBrowserRunner {
         const config = batch[0].project.config;
         const wide = config?.maxWorkers;
         if (workers && config) config.maxWorkers = workers;
+        this.project = name;
         let outcome;
+        let unreachedTimer;
+        const unreached = new Promise((resolve) => {
+          if (reached) unreachedTimer = setTimeout(() => !reached.has(name) && resolve("unreached"), Math.max(0, deadline - unreachedMarginMs - Date.now()));
+        });
         try {
-          outcome = await Promise.race([this.vitest.runTestSpecifications(batch, false), timedOut]);
+          outcome = await Promise.race([this.vitest.runTestSpecifications(batch, false), unreached, timedOut]);
         } finally {
+          clearTimeout(unreachedTimer);
           if (workers && config) config.maxWorkers = wide;
         }
+        if (outcome === "unreached") return { unreached: name };
         if (outcome === "timeout") return { timeout: true };
         // Vitest retains modules from earlier runs; only this project's current files count.
         const paths = new Set(batch.map((specification) => specification.moduleId));
@@ -253,28 +279,48 @@ export class VitestBrowserRunner {
   }
 
   async mutantRun({ activeMutant, timeout }) {
-    globalThis.__ouroMutant = activeMutant.id;
+    // Vitest would queue this mutant behind the unfinished run. Stryker restarts a runner that throws, and runs the mutant there.
+    if (this.unfinished) throw new Error("This runner's last test run has not ended.");
+    const deadline = Date.now() + timeout;
     try {
-      let ran = 0;
-      for (const specifications of this.phases(activeMutant.fileName)) {
-        if (specifications.length === 0) continue;
-        const run = await this.run(timeout, specifications, { changedTests: this.changedTests });
-        if (run.timeout) return { status: MutantRunStatus.Timeout };
-        ran += run.tests.length;
-        const failed = run.tests.filter((test) => test.status === TestStatus.Failed);
-        if (failed.length === 0 && run.errors.length === 0) continue;
-        const proof = failed.filter((test) => !test.disconnected);
-        const thrown = run.errors.filter((error) => !isConnectionFailure(error));
-        if (proof.length === 0 && thrown.length === 0) {
-          // Returned, not thrown: Stryker's own retry would run the mutant again and hide the failure.
-          return { status: MutantRunStatus.Error, errorMessage: [...failed.map((test) => `${test.name}: ${test.failureMessage}`), ...run.errors.map(describe)].join("\n") };
-        }
-        return { status: MutantRunStatus.Killed, killedBy: proof.map((test) => test.id), failureMessage: proof[0]?.failureMessage ?? String(thrown[0]), nrOfTests: ran };
-      }
-      return { status: MutantRunStatus.Survived, nrOfTests: ran };
+      const first = await this.judge(activeMutant, deadline);
+      if (!first.crashed) return first;
+      // One crash can be the machine running out of memory; the same mutant crashing its page twice is the mutant.
+      const second = await this.judge(activeMutant, deadline);
+      if (!second.crashed) return second;
+      return { status: MutantRunStatus.Killed, killedBy: [], failureMessage: `The page crashed twice with this mutant. ${second.errorMessage}`, nrOfTests: second.ran };
     } finally {
       globalThis.__ouroMutant = undefined;
     }
+  }
+
+  /** Runs a mutant's phases once. A page that crashed with the mutant in it is an error with `crashed`. */
+  async judge(activeMutant, deadline) {
+    const reached = new Set();
+    globalThis.__ouroMutant = () => {
+      reached.add(this.project);
+      return activeMutant.id;
+    };
+    let ran = 0;
+    for (const specifications of this.phases(activeMutant.fileName)) {
+      if (specifications.length === 0) continue;
+      const run = await this.run(Math.max(0, deadline - Date.now()), specifications, { changedTests: this.changedTests, reached });
+      this.unfinished = Boolean(run.timeout || run.unreached);
+      if (run.unreached) return { status: MutantRunStatus.Error, errorMessage: `No ${run.unreached} page asked for the mutant before its time ran out, so no test ran with it.` };
+      if (run.timeout) return { status: MutantRunStatus.Timeout };
+      ran += run.tests.length;
+      const failed = run.tests.filter((test) => test.status === TestStatus.Failed);
+      if (failed.length === 0 && run.errors.length === 0) continue;
+      const proof = failed.filter((test) => !test.disconnected);
+      const thrown = run.errors.filter((error) => !isConnectionFailure(error));
+      if (proof.length === 0 && thrown.length === 0) {
+        // Returned, not thrown: Stryker's own retry would run the mutant again and hide the failure.
+        const errorMessage = [...failed.map((test) => `${test.name}: ${test.failureMessage}`), ...run.errors.map(describe)].join("\n");
+        return { status: MutantRunStatus.Error, errorMessage, ...(reached.has(this.project) && run.errors.some(isPageCrash) && { crashed: true, ran }) };
+      }
+      return { status: MutantRunStatus.Killed, killedBy: proof.map((test) => test.id), failureMessage: proof[0]?.failureMessage ?? String(thrown[0]), nrOfTests: ran };
+    }
+    return { status: MutantRunStatus.Survived, nrOfTests: ran };
   }
 
   async dispose() {

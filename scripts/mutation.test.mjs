@@ -315,6 +315,8 @@ test("a mutant whose browser was lost or never opened is an error that says so, 
     ["lost", { unhandledErrors: [lost] }, /connection was closed/],
     ["lost during a file", { unhandledErrors: [wrapped(lost)] }, /Failed to run the test .+connection was closed/],
     ["never opened", { unhandledErrors: [neverOpened] }, /Failed to connect to the browser session/],
+    ["never launched", { unhandledErrors: [new Error("browserType.launch: Failed to launch: Error: spawn ENOMEM")] }, /spawn ENOMEM/],
+    ["no page in the browser", { unhandledErrors: [new Error("browserContext.newPage: Protocol error (Target.createTarget): Failed to open a new tab")] }, /Failed to open a new tab/],
     ["page never ready", { unhandledErrors: [wrapped(neverReady)] }, /did not become ready/],
     ["several", { unhandledErrors: [new AggregateError([wrapped(lost), neverOpened], "Errors occurred while running tests.")] }, /connection was closed.+Failed to connect/],
     ["a test cut off", { testErrors: [{ message: "locator.click: Target page, context or browser has been closed" }] }, /has been closed/],
@@ -343,6 +345,72 @@ test("a mutant's own error is still a kill, beside a lost browser too", async ()
     assert.equal((await mutantOutcome(outcome)).status, MutantRunStatus.Killed, name);
   }
   assert.equal(isConnectionFailure(undefined), false);
+});
+
+/** A runner over one test file, whose `answer(call)` stands for each Vitest run; `calls()` counts them. */
+function stubbedRunner(answer) {
+  const specification = { project: { name: "ouro-chromium" }, moduleId: "/repo/one.test.tsx" };
+  const runner = new VitestBrowserRunner({});
+  runner.byFile = new Map([["one.tsx", { own: [specification], wider: [] }]]);
+  let calls = 0;
+  runner.vitest = {
+    config: { root: "/repo" },
+    async runTestSpecifications() {
+      const { state = "passed", unhandledErrors = [] } = await answer(++calls);
+      return { testModules: [mutationTestModule(specification, state)], unhandledErrors };
+    },
+  };
+  return { calls: () => calls, mutantRun: (timeout) => runner.mutantRun({ activeMutant: { id: "7", fileName: "/repo/one.tsx" }, timeout }) };
+}
+
+test("a mutant no page asked for in time is an error before Stryker's own limit, and one that hung after that is caught", async () => {
+  // The connection error comes after the limit, as Vitest's 60 s does.
+  let connect;
+  const late = new Promise((resolve) => (connect = () => resolve({ unhandledErrors: [neverOpened] })));
+  const unopened = stubbedRunner(() => late);
+  const started = performance.now();
+  const result = await unopened.mutantRun(2_050);
+  assert.equal(result.status, MutantRunStatus.Error);
+  assert.match(result.errorMessage, /No ouro-chromium page asked for the mutant/);
+  assert.ok(performance.now() - started < 2_050, "answers before the limit Stryker also times");
+  // The unfinished run must not hold up the next mutant: a runner that throws is restarted.
+  await assert.rejects(unopened.mutantRun(2_050), /has not ended/);
+  assert.equal(unopened.calls(), 1);
+  connect();
+
+  const hung = stubbedRunner(() => {
+    assert.equal(globalThis.__ouroMutant(), "7");
+    return new Promise(() => {});
+  });
+  assert.equal((await hung.mutantRun(100)).status, MutantRunStatus.Timeout);
+});
+
+test("a mutant whose page crashed runs once more, and only a second crash counts as caught", async () => {
+  const crash = Object.assign(new Error("The chromium page crashed while running tests. This can happen if the browser ran out of memory."), { code: "VITEST_BROWSER_CONNECTION_CLOSED" });
+  const outcomes = {
+    crash: { unhandledErrors: [wrapped(crash)] },
+    pass: {},
+    fail: { state: "failed" },
+    lost: { unhandledErrors: [lost] },
+  };
+  for (const [runs, status] of [
+    [["crash", "crash"], MutantRunStatus.Killed],
+    [["crash", "pass"], MutantRunStatus.Survived],
+    [["crash", "fail"], MutantRunStatus.Killed],
+    [["crash", "lost"], MutantRunStatus.Error],
+    [["lost"], MutantRunStatus.Error],
+  ]) {
+    const runner = stubbedRunner((call) => {
+      globalThis.__ouroMutant();
+      return outcomes[runs[call - 1]];
+    });
+    assert.equal((await runner.mutantRun(10_000)).status, status, runs.join(", then "));
+    assert.equal(runner.calls(), runs.length, runs.join(", then "));
+  }
+  // Before a page asked for the mutant, the mutant is off and cannot be why it crashed.
+  const early = stubbedRunner(() => outcomes.crash);
+  assert.equal((await early.mutantRun(10_000)).status, MutantRunStatus.Error);
+  assert.equal(early.calls(), 1);
 });
 
 test("a mutant with no verdict fails the run with its reason, and is neither a survivor nor counted as caught", () => {
