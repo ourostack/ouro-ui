@@ -1,0 +1,1 @@
+- Added: Ouro Feel's fresh reader also quotes every line that is only true for now, such as "Coming in 1.2", and says what will make it wrong; like its other answers, they make the command exit 1 ([the test](scripts/feel-critic.test.mjs "verify:testExists(scripts/feel-critic.test.mjs::lines that are only true for now reach the report, its recall and the exit code)")).
