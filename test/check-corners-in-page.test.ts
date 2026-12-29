@@ -2006,6 +2006,13 @@ it.each([null, "saved"])("measures detached divider paint and restores its marke
   }
 }, paintTimeout);
 
+const badgedShape = "M 0 32 C 0 19.616 -.2944 10.4768 5.0912 5.0912 C 10.4768 -.2944 19.616 0 32 0 H 48 C 60.384 0 69.5232 -.2944 74.9088 5.0912 C 80.2944 10.4768 80 19.616 80 32 V 48 C 80 60.384 80.2944 69.5232 74.9088 74.9088 C 69.5232 80.2944 60.384 80 48 80 H 32 C 19.616 80 10.4768 80.2944 5.0912 74.9088 C -.2944 69.5232 0 60.384 0 48 Z";
+const badgedNotch = "M 88 75 A 13 13 0 1 1 62 75 A 13 13 0 1 1 88 75 Z";
+const badgedRadius = "border-radius:17.6px;--sq-tl:32px;--sq-tr:32px;--sq-br:32px;--sq-bl:32px";
+const badgedSurface = `<div class="frame" style="position:relative;width:80px;height:80px;${badgedRadius}">
+    <div class="surface" style='position:absolute;inset:0;background:#dce5ef;${badgedRadius};clip-path:path(evenodd, "${badgedShape} ${badgedNotch}")'></div>
+    <div class="badge" style="position:absolute;right:-5px;bottom:-5px;width:20px;height:20px;border-radius:50%;corner-shape:round;background:#149b55"></div>
+  </div>`;
 it.each([
   ["the painted cutout", "cutout"],
   ["a square top-left corner", "square"],
@@ -2014,14 +2021,19 @@ it.each([
   ["a square beside the badge", "adjacent"],
   ["square paint through a translucent badge", "translucent"],
   ["an unnotched surface", "unnotched"],
+  ["the painted cutout under an ancestor's blur", "blurred"],
+  ["an uncovered corner under an ancestor's blur", "blurred leak"],
+  ["the painted cutout in a frame with a blur of its own", "blurred frame"],
+  ["an uncovered corner in a frame with a blur of its own", "blurred frame leak"],
+  ["a masked surface's cutout under an ancestor's blur", "blurred masked"],
+  ["a half-transparent masked surface's cutout under an ancestor's blur", "blurred masked half"],
+  ["a dark surface's cutout under an ancestor's 1px blur", "blurred dark 1"],
+  ["a dark surface's cutout under an ancestor's 2px blur", "blurred dark 2"],
+  ["a dark surface's cutout under an ancestor's 4px blur", "blurred dark 4"],
+  ["an uncovered corner of a masked surface under an ancestor's blur", "blurred masked leak"],
+  ["a thin strip crossing the badge's edge under an ancestor's blur", "blurred strip 2"],
 ] as const)("checks a round badge against %s", async (_description, scenario) => {
-  const shape = "M 0 32 C 0 19.616 -.2944 10.4768 5.0912 5.0912 C 10.4768 -.2944 19.616 0 32 0 H 48 C 60.384 0 69.5232 -.2944 74.9088 5.0912 C 80.2944 10.4768 80 19.616 80 32 V 48 C 80 60.384 80.2944 69.5232 74.9088 74.9088 C 69.5232 80.2944 60.384 80 48 80 H 32 C 19.616 80 10.4768 80.2944 5.0912 74.9088 C -.2944 69.5232 0 60.384 0 48 Z";
-  const notch = "M 88 75 A 13 13 0 1 1 62 75 A 13 13 0 1 1 88 75 Z";
-  const radius = "border-radius:17.6px;--sq-tl:32px;--sq-tr:32px;--sq-br:32px;--sq-bl:32px";
-  const root = render(`<div class="frame" style="position:relative;width:80px;height:80px;${radius}">
-    <div class="surface" style='position:absolute;inset:0;background:#dce5ef;${radius};clip-path:path(evenodd, "${shape} ${notch}")'></div>
-    <div class="badge" style="position:absolute;right:-5px;bottom:-5px;width:20px;height:20px;border-radius:50%;corner-shape:round;background:#149b55"></div>
-  </div>`);
+  const root = render(badgedSurface);
   const frame = root.querySelector<HTMLElement>(".frame")!;
   const surface = root.querySelector<HTMLElement>(".surface")!;
   const badge = root.querySelector<HTMLElement>(".badge")!;
@@ -2032,7 +2044,8 @@ it.each([
       element.style.borderTopLeftRadius = "0";
     }
   }
-  if (scenario === "leak" || scenario === "distant") {
+  if (scenario.startsWith("blurred")) (scenario.startsWith("blurred frame") ? frame : root).style.filter = `blur(${/\d$/.exec(scenario)?.[0] ?? 4}px)`;
+  if (scenario === "leak" || scenario === "distant" || scenario === "blurred leak" || scenario === "blurred frame leak" || scenario === "blurred masked leak") {
     frame.insertAdjacentHTML("beforeend", '<div style="position:absolute;left:-6px;top:-6px;width:8px;height:8px;background:#b44939"></div>');
   }
   if (scenario === "distant") {
@@ -2046,11 +2059,72 @@ it.each([
     badge.style.background = "rgba(20,155,85,.5)";
     badge.insertAdjacentHTML("beforebegin", '<div style="position:absolute;right:-4px;bottom:0;width:8px;height:8px;background:#b44939"></div>');
   }
-  if (scenario === "unnotched") surface.style.clipPath = `path("${shape}")`;
+  if (scenario === "unnotched") surface.style.clipPath = `path("${badgedShape}")`;
+  if (scenario === "blurred strip 2") {
+    badge.style.background = "rgba(20,155,85,.5)";
+    badge.insertAdjacentHTML("beforebegin", '<div style="position:absolute;left:73.4px;top:74.8px;width:4px;height:1.2px;transform:rotate(-45deg);background:#b44939"></div>');
+  } else if (scenario.startsWith("blurred dark")) {
+    surface.style.background = "#111";
+  } else if (scenario.startsWith("blurred masked")) {
+    const alpha = scenario === "blurred masked half" ? 0.5 : 1;
+    if (alpha < 1) surface.style.background = "#111";
+    surface.style.maskImage = `linear-gradient(rgb(0 0 0 / ${alpha}), rgb(0 0 0 / ${alpha}))`;
+    surface.style.setProperty("mask-size", "100% 100%", "important");
+  }
+  const styles = () => [root, frame, surface, badge].map((element) => element.getAttribute("style"));
+  const original = styles();
   const findings = await findSquirclePaint();
-  if (scenario === "leak" || scenario === "distant" || scenario === "adjacent" || scenario === "translucent") expect(findings.map((issue) => issue.element)).toContain("div.frame");
+  expect(styles()).toEqual(original);
+  if (scenario === "leak" || scenario === "blurred leak" || scenario === "blurred frame leak" || scenario === "blurred masked leak" || scenario === "blurred strip 2" || scenario === "distant" || scenario === "adjacent" || scenario === "translucent") expect(findings.map((issue) => issue.element)).toContain("div.frame");
   else if (scenario === "unnotched") expect(findings).not.toEqual([]);
   else expect(findings).toEqual([]);
+}, paintTimeout);
+
+it.each([
+  ["puts them back exactly", undefined, {}],
+  ["keeps another style the page sets meanwhile", (scene: HTMLElement) => { scene.style.color = "red"; }, { color: "rgb(255, 0, 0)" }],
+  ["keeps a blur the page removes meanwhile", (scene: HTMLElement) => { scene.style.filter = "none"; }, { filter: "none" }],
+  ["keeps a style attribute the page replaces meanwhile", (scene: HTMLElement) => { scene.setAttribute("style", "color:red"); }, { color: "rgb(255, 0, 0)", filter: "none", transitionDuration: "0s" }],
+] as const)("holds the blurs above a surface at zero while it is measured, and %s", async (_description, change, changed) => {
+  const root = render(`<style>.softened { filter: blur(3px); transition: filter 5s; }</style>
+    <div class="softened"><div class="inherits" style="filter:inherit;transition:filter 5s"><div class="scene" style="transition-duration:5s;filter:brightness(.9) blur(4px)">${badgedSurface}</div></div></div>`);
+  const [softened, inherits, scene] = [".softened", ".inherits", ".scene"].map((name) => root.querySelector<HTMLElement>(name)!) as [HTMLElement, HTMLElement, HTMLElement];
+  const original = [inherits, scene].map((element) => element.getAttribute("style"));
+  // A page's own animation on a blurred ancestor carries on.
+  const fade = softened.animate({ opacity: [0.99, 1] }, { duration: 1000, iterations: Infinity });
+  const seen = new Set<string>();
+  const observer = new MutationObserver(() => {
+    seen.add([softened, inherits, scene].map((element) => getComputedStyle(element).filter).join(" / "));
+    if (seen.size > 1) return;
+    change?.(scene);
+  });
+  observer.observe(scene, { attributeFilter: ["style"] });
+  try {
+    const findings = await findSquirclePaint();
+    if (!change) expect(findings).toEqual([]);
+  } finally {
+    observer.disconnect();
+  }
+  expect([...seen][0]).toBe("blur(0px) / blur(0px) / brightness(0.9) blur(0px)");
+  // Read at once: a blur that animated back would still be near zero.
+  expect(getComputedStyle(softened).filter).toBe("blur(3px)");
+  expect(getComputedStyle(inherits).filter).toBe("blur(3px)");
+  expect(getComputedStyle(scene)).toMatchObject({ filter: "brightness(0.9) blur(4px)", transitionDuration: "5s", ...changed });
+  expect(fade.playState).toBe("running");
+  fade.cancel();
+  expect(softened.getAttribute("style")).toBe(null);
+  expect(inherits.getAttribute("style")).toBe(original[0]);
+  if (!change) expect(scene.getAttribute("style")).toBe(original[1]);
+}, paintTimeout);
+
+it("holds a blur around the slot a surface is shown in", async () => {
+  const root = render(`<div class="host">${badgedSurface}</div>`);
+  const shadow = root.querySelector(".host")!.attachShadow({ mode: "open" });
+  shadow.innerHTML = '<div style="filter:blur(4px);transition:filter 5s"><slot></slot></div>';
+  expect(await findSquirclePaint()).toEqual([]);
+  // Read at once: a blur that animated back would still be running.
+  expect(getComputedStyle(shadow.firstElementChild!).filter).toBe("blur(4px)");
+  expect(shadow.getAnimations()).toEqual([]);
 }, paintTimeout);
 
 function renderNativeShadow() {
