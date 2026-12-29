@@ -4487,7 +4487,8 @@ test("the workflows beside CI cancel only a pull request's superseded run: never
     if (events.includes("pull_request")) assert.match(text, /^concurrency:$/m, `${file} runs on pull requests but cancels no superseded run`);
     if (file === "ci.yml" || !/^concurrency:$/m.test(text)) continue;
     const block = text.split(/^concurrency:\n/m)[1].split(/\n(?=\S)/)[0];
-    assert.doesNotMatch(text.split(/^jobs:\n/m)[1], /^\s+concurrency:/m, `${file}: no job has a group of its own`);
+    // Install outputs' publish job has one that keeps every job that waits and cancels none; its own test below checks that.
+    if (file !== "install-outputs.yml") assert.doesNotMatch(text.split(/^jobs:\n/m)[1], /^\s+concurrency:/m, `${file}: no job has a group of its own`);
     if (file === "headroom-report.yml") {
       // The report is rebuilt from main's latest run, so a newer run replaces one still queued or running instead of waiting behind it.
       assert.equal(block, "  group: headroom-report\n  cancel-in-progress: true");
@@ -4540,6 +4541,19 @@ test("every workflow a pull request starts cancels that pull request's supersede
       assert.notEqual(concurrencyFor(text, github(2)).group, one.group, `${file}: two ${event_name} runs share a group`);
     }
   }
+});
+
+test("Install outputs keeps only the newest waiting push, never replaces a run started by hand, and publishes one run at a time", () => {
+  const { text } = workflows.find(({ file }) => file === "install-outputs.yml");
+  const main = (event_name, run_id) => concurrencyFor(text, { event_name, run_id, ref: "refs/heads/main" });
+  assert.deepEqual(main("push", 1), main("push", 2), "a push waits in the last push's place");
+  assert.deepEqual(main("push", 1), main("schedule", 3));
+  assert.equal(main("push", 1).cancel, "false", "a run that has started finishes");
+  assert.notEqual(main("workflow_dispatch", 4).group, main("push", 1).group);
+  assert.notEqual(main("workflow_dispatch", 4).group, main("workflow_dispatch", 5).group);
+  const { concurrency, jobs } = parse(text);
+  assert.equal(concurrency.queue, undefined, "keeping every waiting push built a queue of 40 runs");
+  assert.deepEqual(jobs.publish.concurrency, { group: "install-outputs-publish", "cancel-in-progress": false, queue: "max" });
 });
 
 test("a pull request that changes nothing the browser tests read skips the browser shards, and the checks that read them still pass", () => {
