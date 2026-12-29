@@ -1,7 +1,8 @@
 import { chromium, webkit } from "@playwright/test";
 const site = "https://ui.ouroboros.bot/docs/";
 // Each page's button opens with Enter; the arrows then mark an item, and the key chooses it.
-const pages = [["model-picker", '[role="combobox"]'], ["select", '[role="combobox"]'], ["menu", 'button[aria-haspopup="menu"]:has-text("Actions")']];
+const pages = [["model-picker", '[data-ouro="model-picker"] [data-ouro-part="trigger"]'], ["select", '[role="combobox"]'], ["menu", 'button[aria-haspopup="menu"]:has-text("Actions")']];
+const lines = [];
 for (const [name, engine] of Object.entries({ chromium, webkit })) {
   const browser = await engine.launch();
   for (const [item, selector] of pages) for (const key of ["Space", "Enter"]) for (const how of ["80ms", "repeating"]) {
@@ -21,20 +22,26 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) {
       await page.waitForTimeout(600);
       await page.keyboard.press("ArrowDown");
       await page.waitForTimeout(300);
+      await button.evaluate((element) => {
+        window.opens = 0;
+        new MutationObserver(() => { if (element.getAttribute("aria-expanded") === "true") window.opens++; }).observe(element, { attributeFilter: ["aria-expanded"] });
+      });
       await page.keyboard.down(key);
       if (how === "80ms") await page.waitForTimeout(80);
       else { await page.waitForTimeout(500); for (let i = 0; i < 3; i++) { await page.keyboard.down(key); await page.waitForTimeout(35); } }
       await page.keyboard.up(key);
       await page.waitForTimeout(1000);
       const after = await open();
+      const opens = await page.evaluate(() => window.opens);
       const text = await button.innerText();
       await button.focus();
       if (after !== "true") await page.keyboard.press("Space");
       const fresh = after === "true" ? "n/a" : await until("true");
-      line = `opened=${opened} after=${after} ${after === "false" ? "STAYED CLOSED" : "REOPENED"} changed=${before !== text} freshSpaceOpens=${fresh}`;
+      line = `opened=${opened} after=${after} ${after === "false" && opens === 0 ? "STAYED CLOSED" : "REOPENED"} opens=${opens} changed=${before !== text} freshSpaceOpens=${fresh}`;
     } catch (error) { line = `ERROR ${String(error).split("\n")[0]}`; }
-    console.log(`::notice title=${name} ${item} ${key} ${how}::${line}`);
+    lines.push(`${name} ${item} ${key} ${how}: ${line}`);
     await page.close();
   }
   await browser.close();
 }
+console.log(`::notice title=live::${lines.join("%0A")}`);
