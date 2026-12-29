@@ -93,3 +93,22 @@ test("VoiceOver's cursor moving back past the top of an open MenuBar menu stays 
   await expect(save).toBeFocused();
   expect(await sr.itemText(), "the item VoiceOver's cursor is on").toMatch(/Save/);
 });
+
+test("probe: where the cursor goes once Escape closes the menu", async ({ page, sr }) => {
+  test.setTimeout(300_000);
+  await startReading(sr, page);
+  const file = page.getByRole("menuitem", { name: "File", exact: true });
+  await said(sr, () => file.focus(), "as the focus moves to File");
+  await page.getByRole("menubar").evaluate((bar) => (bar.style.pointerEvents = "none"));
+  const log = async (label: string) => console.log(`[probe] ${label} | item "${await sr.itemText().catch(() => "failed")}" | said "${await sr.lastSpokenPhrase()}" | focus "${await page.evaluate(() => document.activeElement?.textContent?.slice(0, 20))}"`);
+  await log("File focused, closed");
+  await said(sr, () => page.keyboard.press("Enter"), "as File opens");
+  await page.waitForTimeout(1500);
+  await log("open");
+  await sr.next({ capture: true });
+  await log("next");
+  await said(sr, () => page.keyboard.press("Escape"), "as Escape closes it");
+  await page.waitForTimeout(1500);
+  await log("escaped");
+  for (let n = 0; n < 3; n++) { await sr.next({ capture: true }); await log(`after escape, next ${n + 1}`); }
+});
