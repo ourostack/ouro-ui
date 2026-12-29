@@ -10,9 +10,9 @@ jobs:
       fail-fast: false
       max-parallel: 3
       matrix:
-        n: [1, 2]
+        mode: [prompt, csreq]
     runs-on: macos-26
-    timeout-minutes: 20
+    timeout-minutes: 40
     continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -25,4 +25,4 @@ jobs:
         continue-on-error: true
         run: |
           mkdir -p "$RUNNER_TEMP/p" && cd "$RUNNER_TEMP/p" && npm init -y >/dev/null && npm i --silent @guidepup/setup@0.29.2
-          node "$GITHUB_WORKSPACE/scripts/probe/tcc.mjs" "$RUNNER_TEMP/p" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+          node "$GITHUB_WORKSPACE/scripts/probe/tcc.mjs" "$RUNNER_TEMP/p" "${{ matrix.mode }}" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
