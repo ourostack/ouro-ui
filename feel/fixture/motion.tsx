@@ -1021,20 +1021,20 @@ const wordedControl = `button, a, input, select, textarea, summary, ${["button",
 const labelOf = (element: Element) => element.getAttribute("aria-label")
   ?? (element.getAttribute("aria-labelledby")?.split(/\s+/).map((id) => document.getElementById(id)) ?? [...((element as HTMLInputElement).labels ?? [])]).map((label) => label?.textContent?.trim() ?? "").join(" ");
 /**
- * What a control says, or an icon without words shows, but not whether its attributes say it is open or pressed, so a
- * trigger is known again shut, and a toggle that keeps its words after its press. A list or panel that takes focus is
+ * What a control says, or how an icon without words is drawn, but not whether its attributes say it is open or pressed,
+ * so a trigger is known again shut, and a toggle that keeps its words after its press. A list or panel that takes focus is
  * known by its label alone: the words in it are its rows'.
  */
 const triggerLook = (element: Element) => {
   const label = labelOf(element);
   const disabled = element.getAttribute("aria-disabled") ?? "";
-  if (!element.matches(wordedControl) && element.querySelector(`${wordedControl}, [tabindex]`)) return hashOf(`\0${label}\0${disabled}`);
+  if (!element.matches(wordedControl) && (element.hasAttribute("role") || element.querySelector(`${wordedControl}, [tabindex]`))) return hashOf(`\0${label}\0${disabled}`);
   const text = element.textContent?.trim() ?? "";
   return hashOf(`${text || label ? `${text}\0${label}` : `\0\0${drawing(element)}`}\0${disabled}`);
 };
 /**
- * What each control the sweep's pointer took said then, and while it was the last one located, with the element that held
- * its name last: a name alone may pass to another control. The same element with new words is taken as the same control.
+ * What each control the sweep's pointer took said then, and while it was the last one located, with the last
+ * element taken as it: a name alone may pass to another control. The same element with new words is taken as the same control.
  */
 const ownLooks = new Map<string, { said: Set<string>; element?: WeakRef<Element> }>();
 let watching: { target: string; stop: () => void } | undefined;

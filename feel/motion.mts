@@ -1404,7 +1404,10 @@ for (const engine of engines) {
                   let typedInto: string | undefined;
                   // Ouro's tooltip content wrapper takes no key: no key reaches it in use, and its trigger's keys are exercised.
                   if (target.tooltipContent) (attempt.skipped ??= []).push(`${target.target}: takes no key: a tooltip's content, which no key reaches`);
-                  const keys = target.tooltipContent ? [] : ["Tab", ...(target.arrows ? ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"] : []), "Enter", "Space"];
+                  const keysOf = (item: Target) => item.tooltipContent ? [] : ["Tab", ...(item.arrows ? ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"] : []), "Enter", "Space"];
+                  let keys = keysOf(target);
+                  // What takes keys and text here: the control visited, or the one the sweep started over on.
+                  let typing = target.typing;
                   // Its way opened again, on a fresh render too, may lead to a control that says something this one never said:
                   // another its presses put there, or this one with words that changed while the page did not show it. The
                   // sweep cannot tell which, so it starts over once on what it finds, pointer first, and drops what it counted
@@ -1415,12 +1418,20 @@ for (const engine of engines) {
                     claimed.add(target.target);
                     if (!at?.reachable && !at?.concealed) return false;
                     await call(service, "claim", target.target, at.look);
+                    const another = (item: string) => !item.startsWith(`${target.target}: `);
+                    attempt.incomplete = attempt.incomplete.filter(another);
                     attempt.incomplete.push(`${target.target}: what held its name before ${key} said something else, so the sweep started over on that, and the first one's keys are not all tried`);
                     for (const [name, counted] of Object.entries(attempt.controls?.[target.target] ?? {})) attempt.actions[name]! -= counted;
                     delete attempt.controls?.[target.target];
-                    if (attempt.skipped) attempt.skipped = attempt.skipped.filter((entry) => !entry.startsWith(`${target.target}: `));
-                    if (at.concealed) return true;
+                    attempt.skipped = (attempt.skipped ?? []).filter(another);
                     const shown = await look();
+                    const now = shown.find((item) => item.target === target.target) ?? target;
+                    keys = keysOf(now);
+                    typing = now.typing;
+                    if (at.concealed) {
+                      attempt.skipped.push(`${target.target}: visually hidden, so only the keyboard reaches it`);
+                      return true;
+                    }
                     const away = await call<{ x: number; y: number }>(service, "hoverAway", target.target, hoverShownBy.get(target.target) ?? restedOn.get(target.target));
                     await page.mouse.move(away.x, away.y);
                     await paint(page);
@@ -1429,7 +1440,7 @@ for (const engine of engines) {
                     await drawnOut();
                     for (let i = 0; i < landed; i++) count("click", target.target);
                     if (reversed) count("reversal", target.target);
-                    if (target.tooltip && (await restOn(target.target))?.landed) count("hover", target.target);
+                    if (now.tooltip && (await restOn(target.target))?.landed) count("hover", target.target);
                     // What its presses showed is visited through them, not credited to a key.
                     const revealed = revealedBy(shown, await look(), between).filter((item) => !beforeKeys.has(item.target));
                     for (const item of revealed) beforeKeys.add(item.target);
@@ -1506,7 +1517,7 @@ for (const engine of engines) {
                       else if (!focusShownBy.has(item.target) && !focusTipsMissed.has(item.target) && !focusTipsLeft.has(item.target) && !beforeKeys.has(item.target) && !item.undrawn && !moreOfAKind(item, lookedNow) && !shapesBeforeKeys.has(shape(item.target)) && !keyRevealed.has(item.target)) keyRevealed.set(item.target, { item, key });
                     }
                   }
-                  if (target.typing) {
+                  if (typing) {
                     const located = await locate(target.target, ancestors, true);
                     if (located?.focused || located?.focusedOn) {
                       await page.keyboard.type("a");

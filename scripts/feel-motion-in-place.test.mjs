@@ -71,7 +71,6 @@ for (const [story, how, clicks] of [
   ["InPlaceOneStep", "one press away", 3],
   ["InPlaceIcons", "one press away, both drawn as icons without a label", 3],
   ["InPlaceInline", "in a block that nothing marks as a popup", 3],
-  ["InPlaceAtOnce", "on the page from the start", 3],
   ["InPlaceSibling", "with words a sibling's press gave it", 1],
 ]) {
   test(`the motion sweep starts over on what says something else under a pressed control's name, ${how} (#7577)`, { timeout: 300_000 }, async () => {
@@ -87,6 +86,18 @@ for (const [story, how, clicks] of [
   });
 }
 
+test("the motion sweep keys a control on the page from the start, and not what its press put in its place (#7577)", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["InPlaceAtOnce"]);
+  for (const motion of ["normal", "reduced"]) {
+    const row = attempt("InPlaceAtOnce", "exercise", motion);
+    assert.deepEqual(row.incomplete, [], run.output);
+    const counts = extra(row);
+    assert.ok(counts?.click && counts.Tab && counts.Enter && counts.Space, `${motion}: ${JSON.stringify(row.controls)}`);
+    // Only Plain moves on a key.
+    assert.equal(row.result.measures.motionKeyboard, 0, `${motion}: ${JSON.stringify(row.result.motionDetails)}`);
+  }
+});
+
 test("the motion sweep keys a trigger whose own popup gave it new words, with no fresh render (#7577)", { timeout: 300_000 }, async () => {
   const { run, attempt } = await sweep(["InPlaceChooser"]);
   for (const motion of ["normal", "reduced"]) {
@@ -94,6 +105,7 @@ test("the motion sweep keys a trigger whose own popup gave it new words, with no
     assert.deepEqual(row.incomplete, [], run.output);
     const counts = Object.entries(row.controls).find(([name]) => name.includes("[fixture-in-place:trigger]") && !name.includes("⇢"))?.[1];
     assert.deepEqual([counts?.click, counts?.Tab, counts?.Enter, counts?.Space], [3, 1, 1, 1], `${motion}: ${JSON.stringify(row.controls)}`);
+    assert.equal(row.actions.reset, undefined, `${motion}: ${JSON.stringify(row.actions)}`);
   }
 });
 
