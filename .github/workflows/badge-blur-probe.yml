@@ -42,6 +42,7 @@ jobs:
             echo "exit $?" >> .tmp/limit-$limit.txt
           done
           cp .tmp/paint.orig "$F"
+          timeout 40m node --test --test-reporter=tap --test-name-pattern='probe: clean' scripts/check/check-corners.test.mts > .tmp/clean.txt 2>&1
           timeout 40m node --test --test-reporter=tap scripts/check/check-corners.test.mts > .tmp/full.txt 2>&1
           echo "exit $?" >> .tmp/full.txt
           timeout 20m pnpm typecheck > .tmp/typecheck.txt 2>&1

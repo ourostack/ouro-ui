@@ -1781,6 +1781,38 @@ for (const engine of [chromium, webkit]) test(`squircle-paint tells a blurred no
   }
 });
 
+test("probe: clean badges at every blur, by the unmodified rule", async () => {
+  const css = `
+    body { margin: 0; }
+    .scene { position: fixed; inset: 0; }
+    .frame { position: absolute; left: 60px; top: 60px; width: 32px; height: 32px; border-radius: 44%; corner-shape: squircle; }
+    .surface { position: absolute; inset: 0; border-radius: inherit; corner-shape: inherit; }
+    .cut { clip-path: shape(nonzero from 0 0, hline to 100%, vline to 100%, hline to 0, close,
+      move to calc(100% + 3.6px) calc(100% - 2.5px),
+      arc to calc(100% - 8.6px) calc(100% - 2.5px) of 6.1px,
+      arc to calc(100% + 3.6px) calc(100% - 2.5px) of 6.1px, close); }
+    .badge { position: absolute; right: -2px; bottom: -2px; width: 9px; height: 9px; border-radius: 50%; corner-shape: round; }
+  `;
+  for (const engine of [chromium, webkit]) {
+    const browser = await launchBrowser(engine, { headless: true });
+    try {
+      for (const deviceScaleFactor of [1, 2]) {
+        const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor });
+        await bindCapture(tab);
+        for (const [fill, back] of [["#111", "#fff"], ["#fff", "#111"], ["#e5e5e5", "#fff"], ["#333", "#111"]]) for (const badge of ["#149b55", "rgba(20,155,85,.5)", ""]) for (const blur of [0, 0.5, 1, 1.5, 2, 3, 4]) {
+          await tab.setContent(`<style>${css}</style><body style="background:${back}"><div class="scene" style="filter:blur(${blur}px)"><div class="frame"><div class="surface cut" style="background:${fill}"></div>${badge ? `<span class="badge" style="background:${badge}"></span>` : ""}</div></div></body>`);
+          let found: unknown;
+          try { found = await tab.evaluate(findSquirclePaint); } catch (error) { found = String(error).slice(0, 200); }
+          console.log("PROBE", JSON.stringify({ engine: engine.name(), dpr: deviceScaleFactor, fill, back, badge, blur, found }));
+        }
+        await tab.close();
+      }
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
 test("squircle-paint does not attribute changing background pixels to a surface", async () => {
   const browser = await launchBrowser(chromium, { headless: true });
   const tab = await browser.newPage({ viewport: { width: 390, height: 300 } });
