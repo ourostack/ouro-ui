@@ -1300,6 +1300,16 @@ it("measures a wrapped surface's corner from the line that paints it", () => {
   ]);
 });
 
+it("limits a surface split across columns by its joined height", () => {
+  const root = render(`<div style="width:200px;height:100px;columns:2;column-gap:20px;column-fill:auto">
+    <div id="split" style="height:140px;background:#ddd;border-radius:24px;corner-shape:squircle"></div></div>`);
+  const split = root.querySelector<HTMLElement>("#split")!;
+  expect([...split.getClientRects()].map(({ height }) => height)).toEqual([100, 40]);
+  const last = split.getClientRects()[1]!;
+  root.insertAdjacentHTML("beforeend", `<b style="position:fixed;left:${last.right - 24}px;top:${last.bottom - 24}px;width:20px;height:20px;background:#579;border-radius:4px;corner-shape:squircle"></b>`);
+  expect(findCornerIssues().map((issue) => issue.detail)).toEqual([expect.stringMatching(/^bottom right: 4px, expected 20px/)]);
+});
+
 it("does not take a wrapped surface's short last line for one its card clips", () => {
   const root = render(`<style>
     #card { box-sizing:content-box; width:200px; overflow:hidden; background:#ddd; border-radius:24px; corner-shape:squircle; font:14px/20px monospace; }

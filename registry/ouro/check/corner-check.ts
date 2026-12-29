@@ -196,18 +196,21 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
   };
   // Where a corner is painted, and the size that limits its radius. A wrapped element's bounding rectangle spans empty space
   // beside its lines, so its top corners are its first line's (or column's) and its bottom corners its last one's.
-  // box-decoration-break: slice rounds the lines as one long strip, which leaves the ends at a line break square.
+  // box-decoration-break: slice rounds the pieces as one box, the lines joined end to end and the columns top to bottom, which
+  // leaves a line's end square where it breaks.
   const cornerBox = (rect: DOMRect, lines: DOMRect[], s: CSSStyleDeclaration, index: number): CornerBox => {
     const left = index === 0 || index === 3;
     const top = index < 2;
     const line = lines.length > 1 ? lines[top ? 0 : lines.length - 1]! : rect;
+    const inline = s.display === "inline";
+    const joined = (side: "width" | "height") => lines.reduce((sum, piece) => sum + piece[side], 0);
     const slice = lines.length > 1 && s.getPropertyValue("-webkit-box-decoration-break") === "slice";
     return {
       x: left ? line.left : line.right,
       y: top ? line.top : line.bottom,
-      width: slice ? lines.reduce((sum, { width }) => sum + width, 0) : line.width,
-      height: line.height,
-      square: slice && s.display === "inline" && (left === top) === (s.direction === "rtl"),
+      width: slice && inline ? joined("width") : line.width,
+      height: slice && !inline ? joined("height") : line.height,
+      square: slice && inline && (left === top) === (s.direction === "rtl"),
     };
   };
   const surface = (el: Element): Surface => {
