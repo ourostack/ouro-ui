@@ -112,34 +112,68 @@ async function runSpoken(sr: ScreenReader, page: Page, name: string, moves: stri
   }
 }
 
-test.describe("bar", () => {
-  test.use({ storyId: storyIds.menuBar });
-  for (const round of [0, 1])
-    for (const [way, moves] of [["script", ">>>>>"], ["tab", ">>>>>"], ["tab", "<<<<>>>>"], ["tab", "v>v>>>"], ["tab", "f>>>>"], ["none", "f"]] as const)
-      test(`cursor probe bar ${way}${round} ${moves}`, async ({ page, sr }) => {
+/** Takes one suspect away from the page, and keeps it away as the menu mounts. */
+const without = (page: Page, suspect: string) =>
+  page.evaluate((suspect) => {
+    const bar = document.querySelector<HTMLElement>('[role="menubar"]')!;
+    // VoiceOver drags the mouse along, and it lands on Edit; without this every walk switches menus.
+    if (suspect !== "nothing") bar.style.pointerEvents = "none";
+    const each = (selector: string, act: (e: HTMLElement) => void) => document.querySelectorAll<HTMLElement>(selector).forEach(act);
+    const apply = () => {
+      if (suspect === "owns" || suspect === "all") each("[aria-owns]", (e) => e.removeAttribute("aria-owns"));
+      if (suspect === "guards" || suspect === "all") each("[data-base-ui-focus-guard]", (e) => e.style.setProperty("display", "none"));
+      if (suspect === "inert" || suspect === "all") {
+        each("[aria-hidden=true]:not(svg):not([data-base-ui-focus-guard])", (e) => e.removeAttribute("aria-hidden"));
+        each("[inert]", (e) => e.removeAttribute("inert"));
+      }
+      if (suspect === "menubar" || suspect === "all") {
+        if (bar.getAttribute("role") !== null) bar.removeAttribute("role");
+        for (const trigger of bar.querySelectorAll("button")) if (trigger.getAttribute("role") !== null) trigger.removeAttribute("role");
+      }
+      if (suspect === "expanded" || suspect === "all") each("[aria-expanded]", (e) => { e.removeAttribute("aria-expanded"); e.removeAttribute("aria-haspopup"); e.removeAttribute("aria-controls"); });
+    };
+    new MutationObserver(apply).observe(document.documentElement, { childList: true, subtree: true, attributes: true });
+    apply();
+  }, suspect);
+
+/** The page's structure around the open menu, without its styling. */
+const outline = (page: Page) =>
+  page.evaluate(() => {
+    const walk = (e: Element, depth: number): string[] => {
+      if (depth > 9 || e.matches("script, style, svg")) return [];
+      const attrs = ["role", "aria-hidden", "inert", "aria-owns", "aria-expanded", "aria-modal", "tabindex", "id", "data-base-ui-focus-guard", "data-base-ui-inert"].filter((a) => e.hasAttribute(a)).map((a) => `${a}=${e.getAttribute(a)}`).join(" ");
+      return [`${" ".repeat(depth)}<${e.tagName.toLowerCase()} ${attrs}> ${getComputedStyle(e).overflowY === "visible" ? "" : `overflow=${getComputedStyle(e).overflowY}`}`, ...[...e.children].flatMap((c) => walk(c, depth + 1))];
+    };
+    return walk(document.body, 0).join("\n");
+  });
+
+for (const [kind, story, name, first] of [["bar", storyIds.menuBar, "File", /^New recipe/], ["menu", storyIds.menu, null, null]] as const)
+  test.describe(kind, () => {
+    test.use({ storyId: story });
+    for (const suspect of kind === "bar" ? ["nothing", "pointer", "owns", "guards", "inert", "menubar", "expanded", "all"] : ["nothing-menu"])
+      test(`cursor probe ${kind} without ${suspect}`, async ({ page, sr }) => {
         test.setTimeout(420_000);
-        const tag = `${way}${round}[${moves}]`;
-        const file = page.getByRole("menuitem", { name: "File", exact: true });
-        const bounds = await file.boundingBox();
-        console.log(`[probe] ${tag} File at ${JSON.stringify(bounds)}; bar: ${await page.getByRole("menubar").ariaSnapshot()}`.replaceAll("\n", " "));
-        if (way === "tab")
-          await page.getByRole("menubar").evaluate((bar) => {
-            const before = document.createElement("button");
-            before.textContent = "Before the bar";
-            bar.before(before);
-          });
+        const trigger = name ? page.getByRole("menuitem", { name, exact: true }) : page.locator("[aria-haspopup=menu]").first();
+        try {
         await startReading(sr, page);
         await recordAll(page);
-        if (way === "tab") {
-          await said(sr, () => page.getByRole("button", { name: "Before the bar" }).focus(), "on Before");
-          await said(sr, () => pressTab(page), "Tab to File");
-        } else await said(sr, () => file.focus(), "focus to File");
+        await said(sr, () => trigger.focus(), "focus to the trigger");
+        if (kind === "bar") await without(page, suspect);
+        await page.waitForTimeout(1500);
         await said(sr, async () => {
           await page.keyboard.press("Enter");
-          await expect(page.getByRole("menuitem", { name: /^New recipe/ })).toBeFocused();
-        }, "File opens");
-        await page.getByRole("menu").evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)));
-        console.log(`[probe] ${tag} start | item "${await sr.itemText().catch(() => "failed")}" | ${await events(page)}`);
-        await runSpoken(sr, page, tag, moves);
+          if (first) await expect(page.getByRole("menuitem", { name: first })).toBeFocused();
+          else await expect(page.getByRole("menu")).toBeVisible();
+        }, "it opens");
+        console.log(`[probe] ${suspect} outline\n${await outline(page)}`);
+        for (const wait of [0, 1000, 2000]) {
+          await page.waitForTimeout(wait);
+          console.log(`[probe] ${suspect} +${wait} | item "${await sr.itemText().catch(() => "failed")}" | said ${JSON.stringify((await sr.spokenPhraseLog().catch(() => [])).slice(-6))}`);
+        }
+        console.log(`[probe] ${suspect} opened | ${await events(page)}`);
+        await runSpoken(sr, page, suspect, ">>>>v>>");
+        } catch (error) {
+          console.log(`[probe] ${suspect} stopped: ${String(error).slice(0, 300)}`);
+        }
       });
-});
+  });
