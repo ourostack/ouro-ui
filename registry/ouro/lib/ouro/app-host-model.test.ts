@@ -98,6 +98,37 @@ describe("app host model boundaries", () => {
     }
   });
 
+  it("rejects malformed stored state without opening or changing the host", () => {
+    const host = newAppHostModel(protocol);
+    const valid = { revision: 1, unprovedStarts: 0, inbox: [] };
+    const cases: [unknown, string][] = [
+      [{ ...valid, revision: -1 }, "store.revision: expected a non-negative safe integer"],
+      [{ ...valid, unprovedStarts: -1 }, "store.unprovedStarts: expected a non-negative safe integer"],
+      [{ ...valid, inbox: null }, "store.inbox: expected an array"],
+      [{ ...valid, extra: true }, "store.extra: unexpected field"],
+      [{ ...valid, inbox: [{ id: "  ", value: null }] }, "store.inbox[0].id: expected a non-empty string"],
+      [{ ...valid, inbox: [{ id: "a" }] }, "store.inbox[0].value: required"],
+      [{ ...valid, inbox: [{ id: "a", value: null, tries: -1 }] }, "store.inbox[0].tries: expected a non-negative safe integer"],
+      [{ ...valid, inbox: [{ id: "a", value: null }, { id: "a", value: null }] }, "store.inbox[1].id: duplicate inbox id"],
+    ];
+    for (const [store, reason] of cases) {
+      const input = { type: "open", platform: "web", now: 1, lock: "acquired", store, start } as Input;
+      const result = stepAppHostModel(host, input, protocol);
+      expect(result.host).toEqual(host);
+      expect(result.effects).toEqual([{ type: "report", reason }]);
+    }
+  });
+
+  it("rejects an inbox value the protocol cannot serialize", () => {
+    const host = newAppHostModel(protocol);
+    const localProtocol = { ...protocol, stringifyJson: () => { throw new Error("not JSON"); } };
+    const result = stepAppHostModel(host, {
+      type: "inbox-arrived", now: 1, entry: { id: "a", value: null },
+    }, localProtocol);
+    expect(result.host).toEqual(host);
+    expect(result.effects).toEqual([{ type: "report", reason: "entry.value: expected JSON" }]);
+  });
+
   it("removes an overtaken wake without losing queued events or calls", () => {
     const tree = {
       id: "root", component: "Stack", props: {}, children: [
