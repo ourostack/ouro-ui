@@ -89,6 +89,21 @@ When a docs pin changes only the version in the install command and its matching
 
 - Screenshot baselines (`test/__screenshots__/**/*-linux.png`, light, dark and reduced motion at 390px and 1280px) come from Linux CI only.[^a-visual] To refresh them, run the `visual-baselines.yml` workflow on your branch, download its `visual-baselines` artifact into `test/__screenshots__`, review and commit. CI compares with `pnpm test:visual` in its `visual` job. Both workflows use the same pinned Playwright image and mount the runner's DejaVu fonts read-only: `ubuntu-latest`'s for `visual` in a merge group, `ubuntu-24.04`'s otherwise.[^a-renderer] Check the renderer and fonts before replacing references after an image change. Local runs on macOS write `*-darwin.png` files, which git ignores.
 
+## Short of memory
+
+On a Mac, `sysctl -n kern.memorystatus_vm_pressure_level` prints 1 when there is room, and 2 or more when memory is short.[^short-of-memory] When it's short, leave these three to GitHub, which runs them on a push to an open pull request, a draft included:[^short-of-memory]
+
+- `pnpm typecheck`, which takes about 2 GB: read the `checks` job.[^short-sizes]
+- `pnpm run docs --check`, which takes about 1 GB: read the `checks` job, a step before the type check.[^short-sizes]
+- `node --test scripts/source-rules.test.mjs`: read the `scripts` shards.
+
+If the docs step fails, the type check after it doesn't run, so fix the docs and push again. `pnpm run docs` without `--check` writes files that you commit, so run that one yourself.
+
+While a pull request conflicts with main, GitHub [doesn't start its checks](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows "verify:urlOk(https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows)"), so merge main in first. Before you have a pull request, push the branch and run `gh workflow run ci.yml --ref <branch>`.
+
+[^short-sizes]: contributing/typescript-7-1-findings.md verify:fileLine(contributing/typescript-7-1-findings.md, /takes about 2,200 MB/) verify:fileLine(contributing/typescript-7-1-findings.md, /from 2,765 MB to 1,124 MB/)
+[^short-of-memory]: scripts/memory-note.mjs; .github/workflows/ci.yml verify:testExists(scripts/memory-note.test.mjs::ci.yml runs the type check, the docs check and the source rules for a pull request, a draft included, and for a dispatch) verify:testExists(scripts/memory-note.test.mjs::the note prints at memory pressure 2 and 4, and not at 1 or where macOS does not answer)
+
 ## Vitest projects
 
 - On a machine several agents share, run local tests one file at a time through `bash scripts/local-test-gate.sh <command>`, which waits for a free test slot, takes the machine-wide browser lock (`bash scripts/lane.sh browser <command>`, one suite at a time across lanes) and waits for `memory_pressure` to report enough free memory; leave whole suites and mutation testing to CI.

@@ -75,7 +75,7 @@ export function reportFailure(allIssues, save, runUrl) {
   const existing = allIssues.find((issue) => issue.body?.includes(faultMarker(key)));
   return save(existing?.number, "Cross-kit grid could not run",
     `${faultMarker(key)}\nThe cross-kit grid could not be updated. Check [the workflow run](${runUrl}).`,
-    existing?.state === "closed");
+    existing?.state === "closed" ? "open" : undefined);
 }
 
 export function render(tables) {
@@ -111,12 +111,14 @@ function issues() {
   return monitorIssues(api("--paginate", "--slurp", `repos/${repo}/issues?state=all&per_page=100`));
 }
 
-function writeIssue(number, title, body, reopen = false) {
+export function writeIssue(number, title, body, state, call = api) {
   const args = number
     ? ["--method", "PATCH", `repos/${repo}/issues/${number}`, "-f", `body=${body}`]
     : ["--method", "POST", `repos/${repo}/issues`, "-f", `title=${title}`, "-f", `body=${body}`];
-  if (reopen) args.push("-f", "state=open");
-  return api(...args);
+  if (number && state) args.push("-f", `state=${state}`);
+  const issue = call(...args);
+  // GitHub ignores a state given while creating an issue.
+  return !number && state === "closed" ? writeIssue(issue.number, title, body, state, call) : issue;
 }
 
 export function readHistory(from, kit, pattern, parse, names) {
@@ -190,15 +192,15 @@ export function publish(allIssues, collectGrid, save, summaryFile) {
   const output = `${summary}\n\n${render(tables)}`;
   const bootstrap = stored.bootstrap && tables.some((table) => Object.values(table.columns).some((column) => !column.read));
   const state = Buffer.from(JSON.stringify({ seen, bootstrap })).toString("base64url");
-  const body = `${statusMarker}\n<!-- cross-kit-seen ${state} -->\nLatest cross-kit grid, updated by [the scheduled workflow](https://github.com/${repo}/actions/workflows/cross-kit.yml).\n\n${output}`;
+  const body = `${statusMarker}\n<!-- cross-kit-seen ${state} -->\nLatest cross-kit grid, updated by [the scheduled workflow](https://github.com/${repo}/actions/workflows/cross-kit.yml). It stays closed because it asks for no work: a failing case gets its own open issue.\n\n${output}`;
   if (summaryFile) appendFileSync(summaryFile, `# Cross-kit grid\n\n${output}\n`);
-  const saved = save(status?.number, "Cross-kit grid", body, status?.state === "closed");
+  const saved = save(status?.number, "Cross-kit grid", body, "closed");
   for (const { fault, number, reopen } of reconcile(faults, allIssues)) {
     const marker = faultMarker(fault.key);
     const kit = kits.find((entry) => entry.kit === fault.kit);
     const column = tables.find((table) => table.kind === fault.kind).columns[fault.kit];
     const issueBody = `${marker}\n${fault.kit} ([${kit.repo}](https://github.com/${kit.repo})) ${fault.kind} case \`${fault.name}\`: **${fault.result}**.\n\nRun: ${column.url}\nCommit: \`${column.commit}\`\n\nSee the [latest cross-kit grid](https://github.com/${repo}/issues/${saved.number}).`;
-    save(number, `Cross-kit: ${fault.kit} ${fault.kind} ${fault.name}`, issueBody, reopen);
+    save(number, `Cross-kit: ${fault.kit} ${fault.kind} ${fault.name}`, issueBody, reopen ? "open" : undefined);
   }
 }
 
