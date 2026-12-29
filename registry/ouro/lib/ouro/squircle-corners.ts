@@ -81,11 +81,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
       // Squared rules' selectors, which get only the native corner-shape.
       const native = new Set<string>();
       const nativeLone = new Set<string>();
-      // Two rules in the same place (the same @media, @supports or layer) that round to the same radii need the
-      // same fallback declarations: grouped by parent and by those declarations, they share one sibling rule
-      // instead of each writing its own, which is the only duplication this pass can safely remove (a rule's own
-      // class is unique, so no other group ever claims its selector).
-      const groups = new Map<Node, Map<string, { vars: string[]; radii: string[]; selectors: string[] }>>();
+      const fallbacks: { rule: Node; nodes: object[] }[] = [];
       root.walkRules((rule) => {
         if (skipped(rule)) return;
         const corners = cornersOf(rule);
@@ -100,34 +96,30 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
         // outline. A native engine still gets corner-shape there, so an element an app rounds inline draws a squircle.
         if (!corners.some((c) => c !== null && !isRound(c, rule) && !isSquare(c))) {
           for (const s of rule.selectors ?? [rule.selector!]) (vendorOnly(s) ? nativeLone : native).add(s);
+          fallbacks.push({ rule, nodes: corners.flatMap((c, i) => c === null ? [] : [{ prop: `--sq-${KEYS[i]}`, value: "0px" }]) });
           return;
         }
-        const vars: string[] = [];
-        const radii = corners.map((c, i) => {
-          const round = c === null || isRound(c, rule);
-          vars.push(`--sq-${KEYS[i]}: ${round ? "0px" : c}`);
-          return round ? (c ?? "0") : held(c!);
-        });
-        let byBody = groups.get(rule.parent!);
-        if (!byBody) groups.set(rule.parent!, (byBody = new Map()));
-        const key = `${vars.join(";")}|${radii.join(" ")}`;
+        const nodes: object[] = [];
+        for (const [i, c] of corners.entries()) {
+          if (c === null) continue;
+          const round = isRound(c, rule);
+          nodes.push({ prop: `--sq-${KEYS[i]}`, value: round ? "0px" : c });
+        }
+        if (corners.every((c) => c !== null)) {
+          nodes.push({ prop: "border-radius", value: corners.map((c) => isRound(c!, rule) ? c : held(c!)).join(" ") });
+        } else {
+          for (const [i, c] of corners.entries()) {
+            if (c !== null) nodes.push({ prop: `border-${["top-left", "top-right", "bottom-right", "bottom-left"][i]}-radius`, value: isRound(c, rule) ? c : held(c) });
+          }
+        }
+        fallbacks.push({ rule, nodes });
         for (const s of rule.selectors ?? [rule.selector!]) {
           const own = vendorOnly(s);
-          const groupKey = own ? `${key}|${s}` : key;
-          let group = byBody.get(groupKey);
-          if (!group) byBody.set(groupKey, (group = { vars, radii, selectors: [] }));
-          group.selectors.push(s);
           (own ? lone : selectors).add(s);
         }
       });
-      for (const [parent, byBody] of groups) {
-        for (const group of byBody.values()) {
-          const sibling = { selector: group.selectors.join(","), nodes: [] as object[] };
-          for (const v of group.vars) sibling.nodes.push({ prop: v.split(": ")[0], value: v.split(": ")[1] });
-          sibling.nodes.push({ prop: "border-radius", value: group.radii.join(" ") });
-          const wrap = { name: "supports", params: MISSING, nodes: [sibling] };
-          parent.append(wrap);
-        }
+      if (selectors.size + lone.size > 0) for (const { rule, nodes } of fallbacks) {
+        rule.parent!.insertAfter!(rule, { name: "supports", params: MISSING, nodes: [{ selector: rule.selector, nodes }] });
       }
       // A host that sets --sq-hold on itself holds its squircle by that share: only its own rule reads the variable, so every other host keeps the literal factor.
       // It also keeps the border layer's overlap at 1px: its held circle already sits closer to a capsule, so a radius-scaled seam would widen a translucent rim.

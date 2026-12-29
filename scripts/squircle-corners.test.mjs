@@ -71,7 +71,7 @@ test("squircle corners: the layer is named ahead of a sheet's own layer order, s
 test("squircle corners: pills, circles, half a set height and corner-shape: round stay round, and a mixed rule squares only its squircle corners", async () => {
   const out = await run(".a{border-radius:9999px}.b{border-radius:50%}.c{height:2rem;border-radius:1rem}.d{border-radius:8px;corner-shape:round}.e{border-top-left-radius:8px;border-bottom-right-radius:calc(infinity * 1px)}");
   assert.doesNotMatch(out, /\.[abcd]\{--sq/);
-  assert.match(out, /\.e\{--sq-tl:8px;--sq-tr:0px;--sq-br:0px;/);
+  assert.match(out, /\.e\{--sq-tl:8px;--sq-br:0px;border-top-left-radius:/);
 });
 
 test("squircle corners: a rule that squares its corners makes no host, so a button Tailwind's preflight squares and a later class rounds fully keeps its own round corners and outline", async () => {
@@ -108,12 +108,10 @@ test("squircle corners: only a host that sets --sq-hold reads it, so every other
   assert.equal((out.match(/--sq-hold\)/g) ?? []).length, 4);
 });
 
-test("squircle corners: two rules in the same place that round to the same radii share one fallback sibling, written once", async () => {
+test("squircle corners: fallback siblings follow their source rules", async () => {
   const out = await run("@layer utilities{.a{border-radius:8px}.b{color:red}.c{border-radius:8px}}");
-  const sibling = /\.a,\.c\{--sq-tl:8px;--sq-tr:8px;--sq-br:8px;--sq-bl:8px;border-radius:(calc\(0\.55 \* min\(8px, 50%\)\) ?){4}\}/;
-  assert.match(out, sibling);
-  // written once: no second, separate .a{...} or .c{...} fallback sibling remains
-  assert.equal((out.match(/--sq-tl:8px/g) ?? []).length, 1);
+  assert.match(out, /\.a\{border-radius:8px\}@supports[^{]*\{\.a\{--sq-tl:8px/);
+  assert.match(out, /\.c\{border-radius:8px\}@supports[^{]*\{\.c\{--sq-tl:8px/);
 });
 
 test("squircle corners: the same radii in different places (a media query, a different layer) keep their own fallback siblings", async () => {
@@ -121,6 +119,39 @@ test("squircle corners: the same radii in different places (a media query, a dif
   assert.match(out, /@media \(width>=40rem\)\{\.b\{border-radius:8px\}@supports[^{]*\{\.b\{--sq-tl:8px/);
   assert.match(out, /@supports[^{]*\{\.a\{--sq-tl:8px/);
   assert.equal((out.match(/--sq-tl:8px/g) ?? []).length, 2);
+});
+
+test("squircle corners: partial and zero rules follow the authored cascade without making zero-only hosts", async () => {
+  const css = (await run(`
+    @layer base { button { border-radius: 0 } }
+    @layer utilities {
+      .a { border-radius: 24px }
+      .b { border-top-right-radius: 8px }
+      .logical { border-start-end-radius: 8px }
+      .z { border-radius: 0 }
+      @media (max-width: 640px) { .mobile { border-radius: 0 } }
+      .full { border-radius: 9999px; outline: 2px solid red }
+    }
+  `)).replaceAll("(corner-shape: squircle)", "(ouro-check-native-shape: squircle)");
+  const browser = await launchBrowser(chromium, { headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 600 } });
+    await page.setContent(`<style>${css}</style><div class="a b"></div><div class="a logical"></div><div class="a z"></div><div class="a mobile"></div><button class="full">Round</button>`);
+    const values = await page.locator("div, button").evaluateAll((elements) => elements.map((element) => {
+      const style = globalThis.getComputedStyle(element);
+      return { corners: ["tl", "tr", "br", "bl"].map((key) => style.getPropertyValue(`--sq-${key}`).trim()), radius: style.borderRadius, clip: style.clipPath, outline: style.outlineStyle };
+    }));
+    assert.deepEqual(values[0].corners, ["24px", "8px", "24px", "24px"]);
+    assert.deepEqual(values[1].corners, ["24px", "8px", "24px", "24px"]);
+    for (const value of values.slice(2, 4)) {
+      assert.deepEqual(value.corners, ["0px", "0px", "0px", "0px"]);
+      assert.equal(value.radius, "0px");
+    }
+    assert.equal(values[4].clip, "none");
+    assert.equal(values[4].outline, "solid");
+  } finally {
+    await browser.close();
+  }
 });
 
 test("squircleCornersDedupe: merges two source files' complete squircle-corners layers, bundled into one chunk, into one", async () => {
