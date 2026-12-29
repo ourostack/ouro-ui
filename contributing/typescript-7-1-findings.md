@@ -81,6 +81,12 @@ Porting a file written against TypeScript 6's `ts.*` hit these:
 - The `using` examples in the beta post need Node 24; Node 22 has no `using`.
 - Installing needs the platform's optional native package (`@typescript/typescript-<platform>`), so a lockfile resolved on one platform must carry all of them.
 
+## 10. A parsed file stays in memory until its lease is disposed
+
+`api.createSourceFile()` returns a `RetainedSourceFile`, a lease on the parsed file. The client and the native process both keep the file until `dispose()`, even when nothing refers to the tree any more, so a script that parses many files grows with every parse. The tree the client decoded has its own copy of the file and still reads after `dispose()`, so `createSourceFile()` in `scripts/ts71.mts` [disposes the lease at once](../scripts/ts71.test.mjs "verify:testExists(scripts/ts71.test.mjs::createSourceFile leaves no parsed file held, and its tree still reads afterwards)").
+
+[On a GitHub Linux runner](https://github.com/ourostack/ouro-ui/actions/runs/52562186063), on 29 December 2026, that took `scripts/source-rules.test.mjs` from 3,027 MB at its peak to 577 MB, and `scripts/registry.mts` from 1,533 MB to 306 MB. `pnpm run docs --check`, which starts `scripts/registry.mts`, went from 2,765 MB to 1,124 MB (the first figure is from that run, the second from [the next one](https://github.com/ourostack/ouro-ui/actions/runs/52566512121)). `tsc --noEmit` over the repository, which leases nothing, takes about 2,200 MB, and 1,900 MB with `--checkers 2`.
+
 ## What stays on TypeScript 6, and why
 
 - `registry/ouro/lib/ouro/claims-check.mjs` and `registry/ouro/source-rules/source-rules.mjs` ship into apps. An app on `typescript ~7.0.2` has no JavaScript API, and the 7.1 client is still beta, so porting would raise the shipped floor to a prerelease. They keep the range `>=6.0.3`, and the `typecheck:oldest` check keeps 5.9.3, because it only type-checks the shipped source. Revisit when 7.1 is stable.

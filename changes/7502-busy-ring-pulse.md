@@ -1,0 +1,1 @@
+- Fixed: Spinner, loading Button and other busy rings pulse instead of standing still under reduced motion.

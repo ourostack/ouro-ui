@@ -39,10 +39,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-windows/blob/813f2190746b038582add7564cf8bec77c298947/core-provenance.json": {
-    "status": 200,
-    "checked": "2026-12-29"
-  },
   "https://capacitorjs.com/docs/guides/live-reload": {
     "status": 200,
     "checked": "2026-12-14"
@@ -214,6 +210,10 @@
   "https://github.com/WebKit/WebKit/blob/33376d8886bfa102fc0164d9081cace28aea10d9/Source/WebCore/dom/Document.cpp": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.17.27": {
+    "status": 200,
+    "checked": "2026-12-29"
   },
   "https://github.com/WebKit/WebKit/blob/33376d8886bfa102fc0164d9081cace28aea10d9/Source/WebCore/loader/FrameLoader.cpp": {
     "status": 200,
@@ -475,6 +475,10 @@
     "status": 200,
     "checked": "2026-12-28"
   },
+  "https://github.com/ourostack/ouro-ui-windows/blob/40c25910e52679daa8bb6d241f6cb71510738a35/.github/workflows/ci.yml#L37-L48": {
+    "status": 200,
+    "checked": "2026-12-29"
+  },
   "https://github.com/ourostack/ouro-ui-apple/blob/b0580c86da4d81e8d4e07bb8dcaf143a01454cd9/Sources/OuroA2UI/ComposedSurface.swift": {
     "status": 200,
     "checked": "2026-12-14"
@@ -531,10 +535,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-apple/blob/d8fc1fa845ff44d3edb44e3eb270786a5f61898b/README.md#whats-in-the-box": {
-    "status": 200,
-    "checked": "2026-12-14"
-  },
   "https://github.com/ourostack/ouro-ui-apple/blob/dfdcc158b659e6448beec6a290fa161911e04d93/README.md": {
     "status": 200,
     "checked": "2026-12-14"
@@ -579,10 +579,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-apple/tree/d8fc1fa845ff44d3edb44e3eb270786a5f61898b/Sources/OuroHX/Components": {
-    "status": 200,
-    "checked": "2026-12-14"
-  },
   "https://github.com/ourostack/ouro-ui-core/blob/16698c8ec52c6c597d21dae566beecfb3dccfb93/src/chat-approval.mts": {
     "status": 200,
     "checked": "2026-12-14"
@@ -607,10 +603,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.20.4": {
-    "status": 200,
-    "checked": "2026-12-29"
-  },
   "https://github.com/ourostack/ouro-ui-core/blob/2e8069b82fbcf88ae7fa01f7c409af5c4ae2a5a5/src/composed.mts#L120-L150": {
     "status": 200,
     "checked": "2026-12-14"
@@ -630,10 +622,6 @@
   "https://github.com/ourostack/ouro-ui-core/blob/3ff42918ed91d5b99930d31a04b751b5c9e8551d/docs/guides/actions.md": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-windows/blob/813f2190746b038582add7564cf8bec77c298947/.github/workflows/ci.yml#L37-L48": {
-    "status": 200,
-    "checked": "2026-12-29"
   },
   "https://github.com/ourostack/ouro-ui-core/blob/5f520a112feb806aa51a8e8bf6a716acdcdf6a54/docs/decisions/2026-11-17-native-kits-no-cross-platform.md": {
     "status": 200,
@@ -919,10 +907,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.17.25": {
-    "status": 200,
-    "checked": "2026-12-29"
-  },
   "https://github.com/ourostack/ouro-ui/actions/runs/49027948038/job/150807913241": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1091,6 +1075,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-core/blob/9cc688afe19f1bcfb140fb6346d498b553d13b96/parity.json": {
+    "status": 200,
+    "checked": "2026-12-29"
+  },
   "https://github.com/ourostack/ouro-ui/pull/354": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1131,10 +1119,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-core/blob/4166c369babdd42ab1c02bfd53ac6e2022c941cd/parity.json": {
-    "status": 200,
-    "checked": "2026-12-29"
-  },
   "https://github.com/ourostack/ouro-ui/releases/tag/v0.7.0": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1162,6 +1146,10 @@
   "https://github.com/ourostack/ouro-ui/releases/tag/v1.2.2": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.21.2": {
+    "status": 200,
+    "checked": "2026-12-29"
   },
   "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.10": {
     "status": 200,
@@ -1194,6 +1182,10 @@
   "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.5": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-windows/blob/40c25910e52679daa8bb6d241f6cb71510738a35/core-provenance.json": {
+    "status": 200,
+    "checked": "2026-12-29"
   },
   "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.506": {
     "status": 200,
