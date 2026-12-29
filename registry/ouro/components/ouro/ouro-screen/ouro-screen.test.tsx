@@ -1,0 +1,287 @@
+import { useState, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { OuroScreen, type OuroScreenPartProps, type OuroScreenProps } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen";
+import { screenCatalog, type ComposedNode, type ScreenEventMessage } from "@/registry/ouro/lib/ouro/a2ui-core";
+import { act } from "@/registry/ouro/lib/ouro/testing/act";
+
+const catalog = screenCatalog();
+const node = (id: string, component: string, props: ComposedNode["props"] = {}, children: ComposedNode[] = []): ComposedNode => ({ id, component, props, children });
+const button = (props: ComposedNode["props"] = {}) => node("delete", "Screen.Button", { label: "Delete 3 photos", ...props });
+const roots: Root[] = [];
+const hosts: HTMLElement[] = [];
+
+async function mount(element: ReactNode) {
+  const host = document.createElement("div");
+  document.body.append(host);
+  hosts.push(host);
+  const root = createRoot(host);
+  roots.push(root);
+  await act(async () => root.render(element));
+  return { host, root };
+}
+
+const props = (tree: ComposedNode, onEvent: OuroScreenProps["onEvent"] = () => tree): OuroScreenProps => ({ catalog, tree, onEvent, onProblems: () => {} });
+
+afterEach(async () => {
+  await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+  hosts.splice(0).forEach((host) => host.remove());
+});
+
+describe("OuroScreen", () => {
+  it("draws the complete display catalog and applies defaults", async () => {
+    const tree = node("root", "Card", {}, [
+      node("heading", "Heading", { text: "Dinner" }),
+      node("text", "Text", { text: "Ready tonight" }),
+      node("image", "Image", { url: "https://example.com/image.png", description: "A meal" }),
+      node("row", "Stack", { direction: "horizontal" }, [node("badge", "Badge", { text: "New" })]),
+      node("list", "List", { items: ["One", "Two"], ordered: true }),
+      node("facts", "DescriptionList", { items: [{ term: "Time", detail: "25 min" }] }),
+      node("line", "Separator"),
+      node("alert", "Alert", { title: "Ready" }),
+      button({ "@label": "Delete 3 photos from album" }),
+    ]);
+    const { host } = await mount(<OuroScreen {...props(tree)} />);
+    expect(host.querySelector("h2")?.textContent).toBe("Dinner");
+    expect(host.querySelector("img")?.alt).toBe("A meal");
+    expect(host.querySelectorAll("ol li")).toHaveLength(2);
+    expect(host.querySelector("dd")?.textContent).toContain("25 min");
+    expect(page.getByRole("button", { name: "Delete 3 photos from album" }).element()).toBeTruthy();
+  });
+
+  it("sends the same press from pointer, keyboard and a virtual click with their origins", async () => {
+    const events: ScreenEventMessage[] = [];
+    const tree = button();
+    const { host } = await mount(<OuroScreen {...props(tree, (event) => { events.push(event); return tree; })} />);
+    const control = host.querySelector("button")!;
+    await userEvent.click(control);
+    await expect.poll(() => events.length).toBe(1);
+    control.focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => events.length).toBe(2);
+    await act(async () => control.click());
+    await expect.poll(() => events.length).toBe(3);
+    expect(events).toEqual(["pointer", "keyboard", "assistive-technology"].map((origin) => ({ id: "delete", event: "press", origin })));
+  });
+
+  it("keeps the last good tree and reports an invalid or incompletely rendered tree", async () => {
+    const report = vi.fn();
+    const { host, root } = await mount(<OuroScreen {...props(button())} onProblems={report} />);
+    await act(async () => root.render(<OuroScreen {...props(button({ unexpected: true }))} onProblems={report} />));
+    expect(host.querySelector("button")?.textContent).toContain("Delete 3 photos");
+    expect(report.mock.calls[0]![0][0].path).toBe("/props/unexpected");
+    const localCatalog = screenCatalog({ "App.Wheel": { description: "A wheel.", props: {} } });
+    await act(async () => root.render(<OuroScreen {...props(node("wheel", "App.Wheel"))} catalog={localCatalog} onProblems={report} />));
+    expect(host.querySelector("button")?.textContent).toContain("Delete 3 photos");
+    expect(report.mock.calls.at(-1)![0][0].path).toBe("/component");
+  });
+
+  it("does not press the retained tree while the incoming tree is invalid, and reopens for the original tree", async () => {
+    const tree = button();
+    const events = vi.fn(() => tree);
+    const report = vi.fn();
+    const { host, root } = await mount(<OuroScreen {...props(tree, events)} onProblems={report} />);
+    await act(async () => root.render(<OuroScreen {...props(button({ unexpected: true }), events)} onProblems={report} />));
+    await act(async () => host.querySelector("button")!.click());
+    expect(events).not.toHaveBeenCalled();
+    await act(async () => root.render(<OuroScreen {...props(tree, events)} onProblems={report} />));
+    await act(async () => host.querySelector("button")!.click());
+    await expect.poll(() => events.mock.calls.length).toBe(1);
+  });
+
+  it("rejects a second queued press after the first disables the button", async () => {
+    const events = vi.fn();
+    function App() {
+      const [disabled, setDisabled] = useState(false);
+      return <OuroScreen {...props(button({ disabled }), (event) => { events(event); setDisabled(true); return button({ disabled: true }); })} />;
+    }
+    const { host } = await mount(<App />);
+    const control = host.querySelector("button")!;
+    await act(async () => { control.click(); control.click(); });
+    await expect.poll(() => control.disabled).toBe(true);
+    await expect.poll(() => events.mock.calls.length).toBe(1);
+  });
+
+  it("checks a queued exact press against the newest raw tree after the previous answer", async () => {
+    const original = node("root", "Stack", {}, [node("first", "Screen.Button", { label: "Update" }), button({ exact: true })]);
+    const changed = node("root", "Stack", {}, [node("first", "Screen.Button", { label: "Update" }), button({ label: "Delete 5 photos", exact: true })]);
+    let finish!: (tree: ComposedNode) => void;
+    const events = vi.fn<(event: ScreenEventMessage) => Promise<ComposedNode>>()
+      .mockImplementationOnce(() => new Promise<ComposedNode>((resolve) => { finish = resolve; }))
+      .mockResolvedValue(changed);
+    const { host, root } = await mount(<OuroScreen {...props(original, events)} />);
+    const controls = host.querySelectorAll("button");
+    await act(async () => { controls[0]!.click(); controls[1]!.click(); controls[0]!.click(); });
+    await expect.poll(() => events.mock.calls.length).toBe(1);
+    await act(async () => { root.render(<OuroScreen {...props(changed, events)} />); });
+    await act(async () => finish(changed));
+    await expect.poll(() => host.textContent).toContain("Delete 5 photos");
+    await expect.poll(() => events.mock.calls.length).toBe(2);
+    expect(events.mock.calls.map(([event]) => event.id)).toEqual(["first", "first"]);
+  });
+
+  it("preserves a focused button when siblings reorder and maps busy to loading", async () => {
+    const tree = (reverse: boolean, busy = false) => node("root", "Stack", {}, (reverse ? [button({ busy }), node("other", "Screen.Button", { label: "Other" })] : [node("other", "Screen.Button", { label: "Other" }), button({ busy })]));
+    const { host, root } = await mount(<OuroScreen {...props(tree(false))} />);
+    const control = page.getByRole("button", { name: "Delete 3 photos" }).element();
+    control.focus();
+    await act(async () => root.render(<OuroScreen {...props(tree(true, true))} />));
+    expect(host.querySelectorAll("button")[0]).toBe(control);
+    expect(document.activeElement).toBe(control);
+    expect(control.getAttribute("aria-busy")).toBe("true");
+  });
+
+  it("restores focus to a button moved between parents", async () => {
+    const tree = (move: boolean) => node("root", "Stack", {}, [
+      node("left", "Stack", {}, move ? [] : [button()]),
+      node("right", "Stack", {}, move ? [button()] : []),
+    ]);
+    const { host, root } = await mount(<OuroScreen {...props(tree(false))} />);
+    host.querySelector("button")!.focus();
+    await act(async () => root.render(<OuroScreen {...props(tree(true))} />));
+    expect(document.activeElement).toBe(host.querySelector("button"));
+  });
+
+  it("checks a second press against the async answer without waiting for React to commit", async () => {
+    let finish!: () => void;
+    const tree = (disabled: boolean) => node("root", "Stack", {}, [button({ disabled }), node("other", "Screen.Button", { label: "Other" })]);
+    const events = vi.fn();
+    function App() {
+      const [current, setCurrent] = useState(() => tree(false));
+      return <OuroScreen {...props(current, async (event) => {
+        events(event);
+        if (event.id === "other") return tree(true);
+        await new Promise<void>((resolve) => { finish = resolve; });
+        const next = tree(true);
+        setCurrent(next);
+        return next;
+      })} />;
+    }
+    const { host } = await mount(<App />);
+    const controls = host.querySelectorAll("button");
+    await act(async () => { controls[0]!.click(); controls[0]!.click(); controls[1]!.click(); });
+    await expect.poll(() => events.mock.calls.length).toBe(1);
+    await act(async () => finish());
+    await expect.poll(() => events.mock.calls.length).toBe(2);
+    expect(events.mock.calls.map(([event]) => event.id)).toEqual(["delete", "other"]);
+  });
+
+  it("waits for an answer before checking the next event", async () => {
+    let finish!: (tree: ComposedNode) => void;
+    const tree = node("root", "Stack", {}, [node("first", "Screen.Button", { label: "First" }), node("second", "Screen.Button", { label: "Second" })]);
+    const events = vi.fn<(event: ScreenEventMessage) => Promise<ComposedNode>>()
+      .mockImplementationOnce(() => new Promise<ComposedNode>((resolve) => { finish = resolve; }))
+      .mockImplementation(async () => tree);
+    const { host } = await mount(<OuroScreen {...props(tree, events)} />);
+    const controls = host.querySelectorAll("button");
+    await act(async () => { controls[0]!.click(); controls[1]!.click(); });
+    await expect.poll(() => events.mock.calls.length).toBe(1);
+    await act(async () => finish(tree));
+    await expect.poll(() => events.mock.calls.length).toBe(2);
+    expect(events.mock.calls.map(([event]) => event.id)).toEqual(["first", "second"]);
+  });
+
+  it("stops queued events when an answer fails validation or the handler rejects", async () => {
+    const report = vi.fn();
+    const error = vi.fn();
+    const tree = button();
+    const events = vi.fn<() => Promise<ComposedNode>>()
+      .mockResolvedValueOnce(button({ disabled: "not a boolean" }))
+      .mockRejectedValueOnce(new Error("offline"));
+    const { host, root } = await mount(<OuroScreen {...props(tree, events)} onProblems={report} onError={error} />);
+    await act(async () => { host.querySelector("button")!.click(); host.querySelector("button")!.click(); });
+    await expect.poll(() => report.mock.calls.length).toBe(1);
+    expect(events).toHaveBeenCalledTimes(1);
+    const updated = button({ label: "Delete 4 photos" });
+    await act(async () => root.render(<OuroScreen {...props(updated, events)} onProblems={report} onError={error} />));
+    await act(async () => { host.querySelector("button")!.click(); host.querySelector("button")!.click(); });
+    await expect.poll(() => error.mock.calls.length).toBe(1);
+    expect(events).toHaveBeenCalledTimes(2);
+  });
+
+  it("recovers after an async error reporter rejects and a new valid tree commits", async () => {
+    const reportError = vi.fn(async () => { throw new Error("reporter failed"); });
+    const tree = button();
+    const next = button({ label: "Delete 4 photos" });
+    const events = vi.fn<() => Promise<ComposedNode>>()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValue(next);
+    const { host, root } = await mount(<OuroScreen {...props(tree, events)} onError={reportError} />);
+    await act(async () => host.querySelector("button")!.click());
+    await expect.poll(() => reportError.mock.calls.length).toBe(1);
+    await act(async () => root.render(<OuroScreen {...props(next, events)} onError={reportError} />));
+    await act(async () => host.querySelector("button")!.click());
+    await expect.poll(() => events.mock.calls.length).toBe(2);
+  });
+
+  it("drops a press made during an invalid tree even after recovery", async () => {
+    let finish!: (tree: ComposedNode) => void;
+    const tree = button();
+    const next = button({ label: "Delete 4 photos" });
+    const events = vi.fn<() => Promise<ComposedNode>>()
+      .mockImplementationOnce(() => new Promise<ComposedNode>((resolve) => { finish = resolve; }))
+      .mockResolvedValue(next);
+    const { host, root } = await mount(<OuroScreen {...props(tree, events)} />);
+    await act(async () => host.querySelector("button")!.click());
+    await expect.poll(() => events.mock.calls.length).toBe(1);
+    await act(async () => root.render(<OuroScreen {...props(button({ unexpected: true }), events)} />));
+    await act(async () => host.querySelector("button")!.click());
+    await act(async () => root.render(<OuroScreen {...props(tree, events)} />));
+    await act(async () => finish(tree));
+    await act(async () => root.render(<OuroScreen {...props(next, events)} />));
+    await act(async () => host.querySelector("button")!.click());
+    await expect.poll(() => events.mock.calls.length).toBe(2);
+  });
+
+  it("discards a pending answer across invalidation without closing the recovered tree", async () => {
+    let finish!: (tree: ComposedNode) => void;
+    const tree = button();
+    const report = vi.fn();
+    const events = vi.fn<() => Promise<ComposedNode>>()
+      .mockImplementationOnce(() => new Promise<ComposedNode>((resolve) => { finish = resolve; }))
+      .mockResolvedValue(tree);
+    const { host, root } = await mount(<OuroScreen {...props(tree, events)} onProblems={report} />);
+    await act(async () => host.querySelector("button")!.click());
+    await expect.poll(() => events.mock.calls.length).toBe(1);
+    await act(async () => root.render(<OuroScreen {...props(button({ unexpected: true }), events)} onProblems={report} />));
+    await act(async () => root.render(<OuroScreen {...props(tree, events)} onProblems={report} />));
+    await act(async () => finish(tree));
+    await act(async () => host.querySelector("button")!.click());
+    await expect.poll(() => events.mock.calls.length).toBe(2);
+    expect(report).toHaveBeenCalledTimes(1);
+  });
+
+  it("fails closed when an old answer follows a newer committed tree", async () => {
+    let finish!: (tree: ComposedNode) => void;
+    const events = vi.fn(() => new Promise<ComposedNode>((resolve) => { finish = resolve; }));
+    const report = vi.fn();
+    const initial = button();
+    const { host, root } = await mount(<OuroScreen {...props(initial, events)} onProblems={report} />);
+    await act(async () => host.querySelector("button")!.click());
+    await expect.poll(() => events.mock.calls.length).toBe(1);
+    await act(async () => root.render(<OuroScreen {...props(button({ disabled: true }), events)} onProblems={report} />));
+    await act(async () => finish(initial));
+    await expect.poll(() => report.mock.calls.length).toBe(1);
+    expect(report.mock.calls[0]![0][0].message).toContain("changed while");
+  });
+
+  it("draws an app part with children and checks its events", async () => {
+    const appCatalog = screenCatalog({ "App.Wheel": {
+      description: "A wheel.", namedBy: "label",
+      props: { label: { description: "Name.", required: true, type: { kind: "string" } }, children: { description: "Content.", type: { kind: "children" } } },
+      events: { spin: { description: "Spin." } },
+    } });
+    const tree = node("wheel", "App.Wheel", { label: "Wheel" }, [node("child", "Text", { text: "Inside" })]);
+    const events = vi.fn(() => tree);
+    function Wheel({ node: part, children, emit }: OuroScreenPartProps) {
+      return <div>{children}<button data-test-harness data-ouro-screen-node={part.id} onClick={() => emit("spin")}>Spin</button><button data-test-harness onClick={() => emit("unknown")}>Wrong</button></div>;
+    }
+    const { host } = await mount(<OuroScreen catalog={appCatalog} tree={tree} components={{ "App.Wheel": Wheel }} onEvent={events} onProblems={() => {}} />);
+    expect(host.textContent).toContain("Inside");
+    const controls = host.querySelectorAll("button");
+    await act(async () => { controls[1]!.click(); controls[0]!.click(); });
+    await expect.poll(() => events.mock.calls.length).toBe(1);
+    expect(events).toHaveBeenCalledWith({ id: "wheel", event: "spin" });
+  });
+});
