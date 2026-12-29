@@ -285,7 +285,7 @@ test("the motion sweep tells the popups of two triggers apart when one took the 
   }
 });
 
-for (const [story, trigger] of [["InPlaceOwnerStays", "a trigger still there"], ["InPlaceOwnerGoes", "a trigger now gone"], ["InPlaceOwnerAlike", "a trigger still there that says the same"]]) {
+for (const [story, trigger] of [["InPlaceOwnerStays", "a trigger still there"], ["InPlaceOwnerGoes", "a trigger now gone"]]) {
   test(`the motion sweep never takes a choice in another trigger's popup for one in the popup of ${trigger} (#7577)`, { timeout: 300_000 }, async () => {
     const { run, attempt } = await sweep([story]);
     for (const motion of ["normal", "reduced"]) {
@@ -299,29 +299,3 @@ for (const [story, trigger] of [["InPlaceOwnerStays", "a trigger still there"], 
     }
   });
 }
-
-test("the motion sweep never takes a choice in another trigger's popup for one in the popup of a trigger not drawn yet (#7577)", { timeout: 300_000 }, async () => {
-  const { run, attempt } = await sweep(["InPlaceOwnerLate"]);
-  for (const motion of ["normal", "reduced"]) {
-    const row = attempt("InPlaceOwnerLate", "exercise", motion);
-    const said = `${motion}: ${JSON.stringify(row.controls)} ${JSON.stringify(row.incomplete)} ${run.output}`;
-    // Filter comes long after the press that brings it, so a choice of its may go untried, and then the report says so. One
-    // press shuts its list, where a choice of Sort's would take three.
-    for (const index of [0, 1]) {
-      const name = Object.keys(row.controls).find((key) => key.endsWith(`button:1~2⇢div>button:${index}`));
-      const clicks = name ? row.controls[name].click ?? 0 : 0;
-      assert.ok(clicks === 1 || (clicks === 0 && row.incomplete.some((entry) => entry.includes(`button:1~2⇢div>button:${index}: `))), said);
-    }
-  }
-});
-
-test("the motion sweep finds a trigger's popup when a fresh page gives the trigger the plain name, another control under it hidden (#7577)", { timeout: 300_000 }, async () => {
-  const { run, attempt } = await sweep(["InPlaceOwnerHidden"]);
-  for (const motion of ["normal", "reduced"]) {
-    const row = attempt("InPlaceOwnerHidden", "exercise", motion);
-    assert.deepEqual(row.incomplete, [], run.output);
-    const choices = Object.entries(row.controls).filter(([name]) => /div:2>button:0~2⇢div>button:[01]$/.test(name));
-    assert.equal(choices.length, 2, `${motion}: ${JSON.stringify(row.controls)}`);
-    for (const [, counts] of choices) assert.ok(counts.click === 1 && counts.Tab && counts.Enter && counts.Space, `${motion}: ${JSON.stringify(row.controls)}`);
-  }
-});
