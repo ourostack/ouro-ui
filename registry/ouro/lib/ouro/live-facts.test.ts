@@ -48,6 +48,14 @@ describe("settleHtml", () => {
     expect(settleHtml(`<title data-ouro-until="listed">Soon in <b></title><!-- a --!><p data-ouro-until="listed">x</p><script-card></script-card><p data-ouro-until="listed">y</p><script></script>`, { listed: true })).toBe("<!-- a --!><script-card></script-card><script></script>");
   });
 
+  it("reads a rule written with spaces or capitals, and marks the tag at its own end", () => {
+    const facts = { listed: false };
+    expect(settleHtml(`<p data-ouro-until = "listed">x</p>`, { listed: true })).toBe("");
+    expect(settleHtml(`<p DATA-OURO-UNTIL="listed">x</p>`, { listed: true })).toBe("");
+    expect(settleHtml(`<img alt="a>b" data-ouro-until="listed">`, facts)).toBe(`<img alt="a>b" data-ouro-until="listed" data-ouro-read>`);
+    expect(settleHtml(`<img data-ouro-until="listed" />`, facts)).toBe(`<img data-ouro-until="listed" data-ouro-read/>`);
+  });
+
   it("escapes the value it fills in", () => {
     expect(settleHtml(`<b data-ouro-fact="name"></b>`, { name: "<i>&" })).toBe(`<b data-ouro-fact="name" data-ouro-read>&lt;i&gt;&amp;</b>`);
   });
@@ -56,6 +64,7 @@ describe("settleHtml", () => {
     expect(() => settleHtml(`<ul><li data-ouro-until="listed">x<li>y</ul>`, { listed: false })).toThrow("has no clear end");
     expect(() => settleHtml(`<p data-ouro-until="listed">x</p>`, {})).toThrow(`pass { "listed": … }`);
     expect(() => settleHtml(`<p data-ouro-until="listed soon">x</p>`, { listed: false })).toThrow("a fact and a version");
+    expect(() => settleHtml(`<p data-ouro-until>x</p>`, { listed: false })).toThrow(`"" is not a fact`);
     expect(() => settleHtml(`<div data-ouro-until="listed"/>Old.`, { listed: true })).toThrow("give it an end tag");
     expect(() => settleHtml(`<img data-ouro-fact="listed">`, { listed: "1.2" })).toThrow("holds no text to fill in");
     expect(() => settleHtml(`<p data-ouro-fact="listed 1.2">x</p>`, { listed: "1.2" })).toThrow("the fact's name alone");

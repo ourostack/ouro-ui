@@ -110,14 +110,13 @@ function endOf(tags: Tag[], from: number, html: string): number {
   throw fail(`${html.slice(start, end)} has no clear end`, "give it and everything inside it closing tags");
 }
 
-/** The data-ouro-until, data-ouro-since and data-ouro-fact a tag carries, and whether it was settled before. */
-function rulesOf(tag: string): Record<string, string> {
-  const rules: Record<string, string> = {};
-  for (const [, name, , double, single, bare] of tag.replace(/^<[^\s/>]+/, "").matchAll(/([^\s=/>"']+)(\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g)) {
-    const key = name!.toLowerCase();
-    if (/^data-ouro-(?:until|since|fact|read)$/.test(key)) rules[key] = double ?? single ?? bare ?? "";
+/** A tag's attributes by their lower-case names. The tag's own name keeps its "<", so it can't be read as one. */
+function attributesOf(tag: string): Record<string, string> {
+  const attributes: Record<string, string> = {};
+  for (const [, name, , double, single, bare] of tag.matchAll(/([^\s=/>"']+)(\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g)) {
+    attributes[name!.toLowerCase()] = double ?? single ?? bare ?? "";
   }
-  return rules;
+  return attributes;
 }
 
 const escapeText = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -152,7 +151,7 @@ function settleHtml(html: string, facts: LiveFacts): string {
     const { start, end, kind } = tags[i]!;
     if (kind === "close") continue;
     const tag = html.slice(start, end);
-    const { "data-ouro-until": before, "data-ouro-since": after, "data-ouro-fact": fact, "data-ouro-read": read } = rulesOf(tag);
+    const { "data-ouro-until": before, "data-ouro-since": after, "data-ouro-fact": fact, "data-ouro-read": read } = attributesOf(tag);
     if (before === undefined && after === undefined && fact === undefined) continue;
     if (fact !== undefined && kind === "alone") throw fail(`${tag} holds no text to fill in`, "put data-ouro-fact on an element with an end tag, such as a span");
     if (kind === "alone" && !VOID.test(tags[i]!.name)) throw fail(`${tag} is not closed in HTML by its slash`, "give it an end tag");
