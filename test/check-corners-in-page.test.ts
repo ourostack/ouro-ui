@@ -1,11 +1,13 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { commands, page } from "vitest/browser";
+import { commands, page, userEvent } from "vitest/browser";
+import { composeStories } from "@storybook/react";
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { findCornerIssues, findFocusRingIssues } from "@/registry/ouro/check/corner-check";
 import { findDesignIssues } from "@/registry/ouro/check/design-check";
 import { findHardCornerIssues } from "@/registry/ouro/check/rounded-check";
 import { SegmentedControl } from "@/registry/ouro/components/ouro/segmented-control/segmented-control";
+import * as messageStories from "@/registry/ouro/components/ouro/message/message.stories";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { findSquirclePaint, type PaintClip } from "@/registry/ouro/check/squircle-paint";
 import { forceSquircleFallback as createSquircleFallback } from "./squircle-fallback";
@@ -52,6 +54,52 @@ function render(content: string): HTMLDivElement {
   return host;
 }
 
+it("checks the reply action's corners with its tooltip open", async () => {
+  const size = [innerWidth, innerHeight] as const;
+  await page.viewport(1280, 800);
+  const dark = document.documentElement.classList.contains("dark");
+  document.documentElement.classList.add("dark");
+  const container = render("");
+  container.style.width = "640px";
+  const root = createRoot(container);
+  try {
+    const { ReplyActions } = composeStories(messageStories);
+    await act(async () => root.render(createElement(ReplyActions)));
+    const message = container.querySelector<HTMLElement>('[data-ouro="message"]')!;
+    await userEvent.hover(message);
+    await expect.poll(() => message.querySelector('[data-ouro-message-action="reply"]')).not.toBeNull();
+    const button = message.querySelector<HTMLElement>('[data-ouro-message-action="reply"]')!;
+    await userEvent.hover(button);
+    await expect.poll(() => document.querySelector('[data-ouro="tooltip"]')?.textContent).toBe("Reply");
+    expect(button.matches(":hover")).toBe(true);
+    const onReply = (issues: Awaited<ReturnType<typeof findSquirclePaint>>) =>
+      issues.filter(({ ref }) => button.getAttribute("data-ouro-check-ref")?.split(" ").includes(ref));
+    expect(onReply(await findSquirclePaint())).toEqual([]);
+    // Still hovered, with its tooltip, once the scan has ended: the clean result is about that state.
+    expect(button.matches(":hover")).toBe(true);
+    expect(document.querySelector('[data-ouro="tooltip"]')?.textContent).toBe("Reply");
+    const leak = document.createElement("span");
+    leak.style.cssText = "position:absolute;inset:0;background:#f40;pointer-events:none";
+    button.append(leak);
+    try {
+      expect(onReply(await findSquirclePaint())).not.toEqual([]);
+    } finally {
+      leak.remove();
+    }
+  } finally {
+    try {
+      await commands.parkPointer();
+    } finally {
+      try {
+        await act(async () => root.unmount());
+      } finally {
+        document.documentElement.classList.toggle("dark", dark);
+        await page.viewport(...size);
+      }
+    }
+  }
+}, paintTimeout);
+
 it("keeps a later forced fallback when an earlier cleanup runs again", () => {
   const root = render(`<style>
     @supports (corner-shape: squircle) { .fallback-probe { opacity: .1; } }
@@ -67,6 +115,15 @@ it("keeps a later forced fallback when an earlier cleanup runs again", () => {
   } finally {
     second();
   }
+});
+
+it("numbers a finding's elements from one when no earlier check has set the counter", () => {
+  delete state.__ouroCheckRef;
+  render('<div id="outer" style="width:160px;height:120px;padding:4px;box-sizing:border-box;background:#345;border-radius:24px;corner-shape:squircle"><div id="inner" style="width:100%;height:100%;background:#789;border-radius:6px;corner-shape:squircle"></div></div>');
+  const issues = findCornerIssues();
+  expect(issues.length).toBeGreaterThan(0);
+  expect(issues[0]!.ref).toBe("n1");
+  expect(state.__ouroCheckRef).toBeGreaterThanOrEqual(1);
 });
 
 it("finds mismatched nested corners in the browser", () => {
@@ -672,6 +729,25 @@ it("judges paint beside a wrapped fragment by that fragment's own corners", asyn
   const first = code.getClientRects()[0]!;
   code.insertAdjacentHTML("beforeend", `<b style="position:fixed;left:${first.left - 4}px;top:${first.bottom - 2}px;width:6px;height:6px;background:#c43"></b>`);
   expect((await findSquirclePaint()).map((issue) => issue.detail)).toEqual([expect.stringContaining("bottom left")]);
+}, paintTimeout);
+
+it.each([
+  ["the line above, which is nearer by half a pixel", 5.25, "bottom left"],
+  ["the line below, which is nearer by half a pixel", 4.75, "top left"],
+  ["the line above, when both are as near", 5, "bottom left"],
+] as const)("finds a mark between two wrapped lines at the corner of %s", async (_description, gap, corner) => {
+  if (!CSS.supports("corner-shape", "squircle")) return;
+  const root = render(`<style>
+    code { font:inherit; background:#f5f5f7; border-radius:4px; corner-shape:squircle; -webkit-box-decoration-break:clone; box-decoration-break:clone; }
+  </style><div style="font:14px/${20 + gap}px monospace"><code>grep<br>two words</code></div>`);
+  const code = root.querySelector("code")!;
+  code.style.paddingBlock = `${(20 - code.getClientRects()[0]!.height) / 2}px`;
+  root.style.top = `${40 + Math.ceil(code.getClientRects()[0]!.top) - code.getClientRects()[0]!.top}px`;
+  const [first, second] = code.getClientRects();
+  expect([first!.top % 1, first!.height, second!.top - first!.bottom, second!.left - first!.left]).toEqual([0, 20, gap, 0]);
+  expect(await findSquirclePaint()).toEqual([]);
+  code.insertAdjacentHTML("beforeend", `<b style="position:fixed;left:${first!.left}px;top:${first!.bottom + 2}px;width:2px;height:1px;background:#c43"></b>`);
+  expect((await findSquirclePaint()).map((issue) => issue.detail)).toEqual([expect.stringContaining(corner)]);
 }, paintTimeout);
 
 function renderDivider() {

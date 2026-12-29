@@ -527,14 +527,17 @@ describe("the motion matrix", () => {
     const own = stories.filter((entry) => entry.id.startsWith(`${pascal(stem)}/`));
     expect(own.length).toBeGreaterThan(0);
     // Some story renders it (Checklist's Empty story renders no row); stop once one does.
-    let found = false;
+    const shown = () => document.querySelector(`[data-ouro-part="${part}"]`) !== null;
     for (const { Story } of own) {
-      const host = await renderStory(Story);
-      if (!host.ownerDocument.querySelector(`[data-ouro-part="${part}"]`)) await settle();
-      if (host.ownerDocument.querySelector(`[data-ouro-part="${part}"]`)) found = true;
+      await renderStory(Story);
+      if (!shown()) await settle();
+      const found = shown();
       await cleanupStories();
-      if (found) break;
+      if (found) return;
     }
-    expect(found, `no ${stem} story renders data-ouro-part="${part}"`).toBe(true);
+    // A part can mount a few frames after its story, as a Moment's sparkles do, and a busy runner draws it after the page
+    // first looks settled. So show every story at once and wait for it.
+    for (const { Story } of own) await renderStory(Story);
+    await expect.poll(shown, { message: `no ${stem} story renders data-ouro-part="${part}"` }).toBe(true);
   });
 });

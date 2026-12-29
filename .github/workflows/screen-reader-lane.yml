@@ -157,12 +157,14 @@ jobs:
         run: |
           status=0
           node scripts/sr-classify.mjs "$RUNNER_TEMP/sr.log" "$EXIT" | tee "$RUNNER_TEMP/sr-class.txt" || status=$?
+          # A rerun whose runner dies uploads nothing, and the first attempt's report stays: screen-reader-revert.yml checks whose verdict it reads.
+          echo "SR_ATTEMPT=$GITHUB_RUN_ATTEMPT" >> "$RUNNER_TEMP/sr-class.txt"
           class="$(sed -n 's/^SR_CLASS=//p' "$RUNNER_TEMP/sr-class.txt")"
           if [ "$status" != 0 ] && [ "$class" != accessibility ]; then
             echo "::error title=infra::Screen-reader lane: ${class:-no verdict}, not a finding about the components, so auto-revert leaves this commit."
           fi
           exit "$status"
-      # The report is for reading a failure, and nothing downloads it: the classify step above is the verdict. An upload
+      # The classify step above is the job's verdict. The report is for reading a failure, and screen-reader-revert.yml reads its class. An upload
       # the runner cannot make (ENOTFOUND on GitHub's artifact service, #2254) is tried once more, then left as a warning.
       - id: upload
         if: always() && steps.classify.outcome != 'skipped'
