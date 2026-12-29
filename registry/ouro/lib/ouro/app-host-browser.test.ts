@@ -97,6 +97,137 @@ async function putData(key: string, value: unknown) {
     stringifyJson: stringifyAppHostJson,
   } as unknown as AppHostProtocol;
 
+it("keeps the first inbox value, count and arrival order while the store is owned", async () => {
+  const lock = await open();
+  const json = { stringifyJson: stringifyAppHostJson };
+  expect(await BrowserStoreLock.acquire(name)).toBeNull();
+  const value = { nested: { n: 1 } };
+  const first = BrowserStoreLock.appendInbox(name, { id: "z", value, tries: 2 }, json);
+  value.nested.n = 9;
+  await first;
+  await BrowserStoreLock.appendInbox(name, { id: "a", value: "second", tries: 1 }, json);
+  await BrowserStoreLock.appendInbox(name, { id: "z", value: "replacement", tries: 8 }, json);
+  expect(await lock.readInbox("1", json)).toEqual([
+    { id: "z", value: { nested: { n: 1 } }, tries: 2 },
+    { id: "a", value: "second", tries: 1 },
+  ]);
+  await lock.countInbox({ id: "z", value: "ignored", tries: 3 });
+  await lock.countInbox({ id: "a", value: null, tries: 0 });
+  await lock.countInbox({ id: "missing", value: null, tries: 1 });
+  expect(await lock.readInbox("1", json)).toEqual([
+    { id: "z", value: { nested: { n: 1 } }, tries: 3 },
+    { id: "a", value: "second" },
+  ]);
+  await lock.deleteInbox("z");
+  expect(await lock.readInbox("1", json)).toEqual([{ id: "a", value: "second" }]);
+  expect(await lock.revision(new AbortController().signal)).toBe(0);
+});
+
+it("rejects inbox changes and reads after release while a new owner can read them", async () => {
+  const lock = await open();
+  const json = { stringifyJson: stringifyAppHostJson };
+  await BrowserStoreLock.appendInbox(name, { id: "kept", value: 1 }, json);
+  await lock.release();
+  await expect(lock.deleteInbox("kept")).rejects.toMatchObject({ reason: "cancelled" });
+  await expect(lock.countInbox({ id: "kept", value: 1, tries: 1 })).rejects.toMatchObject({ reason: "cancelled" });
+  await expect(lock.readInbox("1", json)).rejects.toMatchObject({ reason: "cancelled" });
+  store = await BrowserStoreLock.acquire(name);
+  expect(store).not.toBeNull();
+  expect(await store!.readInbox("1", json)).toEqual([{ id: "kept", value: 1 }]);
+});
+
+it("resets inbox tries only on a new app version and reads the revision with the inbox", async () => {
+  const lock = await open();
+  const json = { stringifyJson: stringifyAppHostJson };
+  await BrowserStoreLock.appendInbox(name, { id: "one", value: 1, tries: 2 }, json);
+  await BrowserStoreLock.appendInbox(name, { id: "two", value: 2, tries: 1 }, json);
+  expect(await jobs(lock)("setting-write", { key: "saved", value: true })).toEqual({ ok: true, value: null });
+  expect(await lock.readStore("1", json)).toEqual({
+    revision: 1, unprovedStarts: 0,
+    inbox: [{ id: "one", value: 1, tries: 2 }, { id: "two", value: 2, tries: 1 }],
+  });
+  await lock.release();
+  store = await BrowserStoreLock.acquire(name);
+  expect(store).not.toBeNull();
+  expect(await store!.readInbox("1", json)).toEqual([{ id: "one", value: 1, tries: 2 }, { id: "two", value: 2, tries: 1 }]);
+  expect(await store!.readStore("2", json)).toEqual({
+    revision: 1, unprovedStarts: 0, inbox: [{ id: "one", value: 1 }, { id: "two", value: 2 }],
+  });
+  await store!.countInbox({ id: "one", value: null, tries: 4 });
+  expect(await store!.readInbox("2", json)).toEqual([{ id: "one", value: 1, tries: 4 }, { id: "two", value: 2 }]);
+  await expect(store!.readInbox("", json)).rejects.toThrow("app version");
+});
+
+it("leaves all inbox tries and the version intact when a record is damaged", async () => {
+  const lock = await open();
+  const json = { stringifyJson: stringifyAppHostJson };
+  await BrowserStoreLock.appendInbox(name, { id: "good", value: 1, tries: 2 }, json);
+  await BrowserStoreLock.appendInbox(name, { id: "bad", value: 2, tries: 3 }, json);
+  await lock.readInbox("1", json);
+  await putData("inbox:bad", { id: "bad", value: 2, tries: -1, order: 1 });
+  await expect(lock.readInbox("2", json)).rejects.toMatchObject({ reason: "damaged" });
+  await putData("inbox:bad", { id: "bad", value: 2, tries: 3, order: 1 });
+  expect(await lock.readInbox("1", json)).toEqual([{ id: "good", value: 1, tries: 2 }, { id: "bad", value: 2, tries: 3 }]);
+  await putData("inbox-version", 5);
+  await expect(lock.readStore("2", json)).rejects.toMatchObject({ reason: "damaged" });
+});
+
+it("rolls back an aborted inbox version reset", async () => {
+  const lock = await open();
+  const json = { stringifyJson: stringifyAppHostJson };
+  await BrowserStoreLock.appendInbox(name, { id: "one", value: 1, tries: 2 }, json);
+  await lock.readInbox("1", json);
+  const put = IDBObjectStore.prototype.put;
+  const spy = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (this: IDBObjectStore, value, key) {
+    const request = put.call(this, value, key);
+    if (key === "inbox-version") request.addEventListener("success", () => this.transaction.abort());
+    return request;
+  });
+  try {
+    await expect(lock.readInbox("2", json)).rejects.toMatchObject({ reason: "cancelled" });
+  } finally {
+    spy.mockRestore();
+  }
+  expect(await lock.readInbox("1", json)).toEqual([{ id: "one", value: 1, tries: 2 }]);
+  expect(await lock.readInbox("2", json)).toEqual([{ id: "one", value: 1 }]);
+});
+
+it("routes model inbox effects and deletes an errand only after its save commits", async () => {
+  const lock = await open();
+  const entry = { id: "errand-1", value: { push: "new" } };
+  const cases = JSON.parse(casesText) as { cases: { steps: { input: Parameters<typeof stepAppHostModel>[1] }[] }[] };
+  const opening = cases.cases.flatMap((item) => item.steps).map((step) => step.input)
+    .find((input) => input.type === "open" && input.platform === "web" && input.lock === "acquired" && !input.inBack && input.start.link === null);
+  if (!opening || opening.type !== "open" || opening.lock !== "acquired") throw new Error("Missing open case");
+  expect(await lock.performInbox({ type: "draw" }, modelProtocol)).toBe(false);
+  expect(await lock.performInbox({ type: "inbox", action: "append", entry }, modelProtocol)).toBe(true);
+  expect(await lock.performInbox({ type: "inbox", action: "count", entry: { ...entry, tries: 1 } }, modelProtocol)).toBe(true);
+  let model = newAppHostModel(modelProtocol);
+  const effects: { type: string; [key: string]: unknown }[] = [];
+  const dispatch = (input: Parameters<typeof stepAppHostModel>[1]) => {
+    const result = stepAppHostModel(model, input, modelProtocol);
+    model = result.host;
+    effects.push(...result.effects);
+  };
+  dispatch({ ...opening, store: await lock.readStore("1", modelProtocol) });
+  dispatch({ type: "reply", generation: 1, now: opening.now, reply: { v: 1, jobs: [] } });
+  dispatch({ type: "reply", generation: 1, now: opening.now, reply: {
+    v: 1, jobs: [{ id: "save", kind: "setting-write", input: { key: "done", value: true } }], errandsDone: [entry.id],
+  } });
+  expect(await lock.readInbox("1", modelProtocol)).toEqual([{ ...entry, tries: 1 }]);
+  expect(effects.filter((effect) => effect.type === "inbox" && effect.action === "delete")).toHaveLength(0);
+  const job = effects.find((effect) => effect.type === "start-job");
+  if (!job) throw new Error("Missing save effect");
+  const runner = new BrowserJobs(lock, browserJobModelHost(dispatch, () => opening.now, () => {}), protocol);
+  runner.start(job.job as BrowserJob, 1);
+  await expect.poll(() => effects.some((effect) => effect.type === "inbox" && effect.action === "delete")).toBe(true);
+  expect(await jobs(lock)("setting-read", { key: "done" })).toEqual({ ok: true, value: true });
+  expect(await lock.readInbox("1", modelProtocol)).toEqual([{ ...entry, tries: 1 }]);
+  const deletion = effects.find((effect) => effect.type === "inbox" && effect.action === "delete")!;
+  expect(await lock.performInbox(deletion, modelProtocol)).toBe(true);
+  expect(await lock.readInbox("1", modelProtocol)).toEqual([]);
+});
+
   async function connectedSave(error?: "cancelled" | "timed-out", faultBeforeCommit = false, releaseInFlight = false, busyBrain = false) {
     const lock = await open();
     const cases = JSON.parse(casesText) as { cases: { steps: { input: Parameters<typeof stepAppHostModel>[1] }[] }[] };
