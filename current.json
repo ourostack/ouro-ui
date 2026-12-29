@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-29T07:17:17.872Z",
+  "generatedAt": "2026-12-29T07:38:32.704Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -224,7 +224,7 @@
     },
     {
       "repo": "ourostack/hackamore",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -242,7 +242,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1183,
+        "url": "https://github.com/ourostack/hackamore/pull/1183"
+      }
     },
     {
       "repo": "ourostack/housesitter",
