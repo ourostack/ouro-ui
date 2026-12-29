@@ -1,6 +1,6 @@
 name: Docs pin
 # Points main's docs at the newest release: the install commands in README.md, site/llms.txt and
-# the guides, and package.json's description, which `pnpm run docs` writes from ouro.latestRelease.
+# the guides, which `pnpm run docs` writes from ouro.latestRelease.
 # Release dispatches it once it has tagged a release, and never waits for it. It keeps one pull
 # request open on one branch, "Point the docs at a release" (a title the claims lint accepts), force-updating it, and turns auto-merge on, so
 # the pull request merges once the checks main's ruleset requires pass. Release auto starts nothing

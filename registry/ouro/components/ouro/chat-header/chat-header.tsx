@@ -2,6 +2,7 @@
 
 import { useRef, useState, type HTMLAttributes, type JSX, type MouseEvent, type ReactNode, type Ref, type SVGProps } from "react";
 import { Avatar, type AvatarMember, type AvatarNoPresenceProps, type AvatarPresence, type AvatarPresenceProps } from "@/registry/ouro/components/ouro/avatar/avatar";
+import { presenceWords } from "@/registry/ouro/components/ouro/avatar/avatar-styles";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Popover } from "@/registry/ouro/components/ouro/popover/popover";
 import { othersOf } from "@/registry/ouro/components/ouro/chat-header/chat-header-styles";
@@ -266,7 +267,7 @@ export function ChatHeader(props: ChatHeaderProps): JSX.Element {
 
 /** What a member's dot says: their `presenceLabel`, else the presence in words ("do not disturb"). */
 function wordsOf(member: ChatMemberPresence): string {
-  return member.presenceLabel || member.presence.replaceAll("-", " ");
+  return member.presenceLabel || presenceWords(member.presence);
 }
 
 /** A member's presence dot as Avatar takes it: the presence with its words, else an empty object. */

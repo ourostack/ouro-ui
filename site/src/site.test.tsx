@@ -447,6 +447,8 @@ describe("home page", () => {
       }
       expect(text).not.toMatch(/shadcn registry/i);
     }
+    // A release rewrites each line that names its tag, which would conflict with any pull request that edits this one.
+    expect(packageDescription).not.toMatch(/#v\d/);
   });
 
   it("uses the approved rich HX artwork decoratively beside its accessible name", async () => {
