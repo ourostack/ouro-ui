@@ -108,10 +108,18 @@ test("squircle corners: only a host that sets --sq-hold reads it, so every other
   assert.equal((out.match(/--sq-hold\)/g) ?? []).length, 4);
 });
 
-test("squircle corners: fallback siblings follow their source rules", async () => {
-  const out = await run("@layer utilities{.a{border-radius:8px}.b{color:red}.c{border-radius:8px}}");
-  assert.match(out, /\.a\{border-radius:8px\}@supports[^{]*\{\.a\{--sq-tl:8px/);
-  assert.match(out, /\.c\{border-radius:8px\}@supports[^{]*\{\.c\{--sq-tl:8px/);
+test("squircle corners: neighbouring rules share one fallback block, in source order, after the last of them", async () => {
+  const out = await run("@layer utilities{.a{border-radius:8px}.b{color:red}.c{border-top-left-radius:4px}}");
+  assert.match(out, /\.c\{border-top-left-radius:4px\}@supports[^{]*\{\.a\{--sq-tl:8px[^}]*\}\.c\{--sq-tl:4px;border-top-left-radius:/);
+  assert.equal((out.match(/\.a\{--sq-tl/g) ?? []).length, 1);
+});
+
+test("squircle corners: a fallback stays ahead of a later rule or media query that sets a corner itself", async () => {
+  const out = await run("@layer utilities{.a{border-radius:8px}.full{border-radius:9999px}.b{border-radius:4px}@media print{.c{border-radius:0}}.d{border-radius:6px}}");
+  const at = (text) => { assert.notEqual(out.indexOf(text), -1, text); return out.indexOf(text); };
+  assert.ok(at(".a{--sq-tl:8px") < at(".full{border-radius:9999px"));
+  assert.ok(at(".b{--sq-tl:4px") < at("@media print"));
+  assert.ok(at("@media print") < at(".d{--sq-tl:6px"));
 });
 
 test("squircle corners: the same radii in different places (a media query, a different layer) keep their own fallback siblings", async () => {

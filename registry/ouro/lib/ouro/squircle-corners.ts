@@ -96,7 +96,8 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
         // outline. A native engine still gets corner-shape there, so an element an app rounds inline draws a squircle.
         if (!corners.some((c) => c !== null && !isRound(c, rule) && !isSquare(c))) {
           for (const s of rule.selectors ?? [rule.selector!]) (vendorOnly(s) ? nativeLone : native).add(s);
-          fallbacks.push({ rule, nodes: corners.flatMap((c, i) => c === null ? [] : [{ prop: `--sq-${KEYS[i]}`, value: "0px" }]) });
+          // The radius is written again because an earlier rule's fallback may share this one's block, after this rule.
+          fallbacks.push({ rule, nodes: corners.flatMap((c, i) => c === null ? [] : [{ prop: `--sq-${KEYS[i]}`, value: "0px" }, { prop: `border-${["top-left", "top-right", "bottom-right", "bottom-left"][i]}-radius`, value: c }]) });
           return;
         }
         const nodes: object[] = [];
@@ -118,9 +119,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
           (own ? lone : selectors).add(s);
         }
       });
-      if (selectors.size + lone.size > 0) for (const { rule, nodes } of fallbacks) {
-        rule.parent!.insertAfter!(rule, { name: "supports", params: MISSING, nodes: [{ selector: rule.selector, nodes }] });
-      }
+      if (selectors.size + lone.size > 0) insertFallbacks(fallbacks);
       // A host that sets --sq-hold on itself holds its squircle by that share: only its own rule reads the variable, so every other host keeps the literal factor.
       // It also keeps the border layer's overlap at 1px: its held circle already sits closer to a capsule, so a radius-scaled seam would widen a translucent rim.
       const holds = new Map<Node, Set<string>>();
@@ -478,6 +477,38 @@ function skipped(rule: Node): boolean {
     if (p.type === "atrule" && (/keyframes$/.test(p.name!) || p.name === "property" || p.name === "font-face" || /corner-shape|--corner-shape/.test(p.params ?? ""))) return true;
   }
   return false;
+}
+
+/**
+ * Writes each rule's fallback after it, so a later rule still wins. Neighbouring fallbacks share one @supports block, up to
+ * the next sibling that sets a corner without a fallback of its own (a fully round class, or a media query holding one):
+ * a block placed after that sibling would beat it.
+ */
+function insertFallbacks(fallbacks: { rule: Node; nodes: object[] }[]) {
+  const nodesOf = new Map(fallbacks.map(({ rule, nodes }) => [rule, nodes]));
+  for (const parent of new Set(fallbacks.map(({ rule }) => rule.parent!))) {
+    let block: object[] = [];
+    let last: Node | undefined;
+    const flush = () => {
+      if (last) parent.insertAfter!(last, { name: "supports", params: MISSING, nodes: block });
+      block = [];
+      last = undefined;
+    };
+    for (const child of [...(parent.nodes ?? [])]) {
+      const nodes = nodesOf.get(child);
+      if (nodes) {
+        block.push({ selector: child.selector, nodes });
+        last = child;
+      } else if (last && setsCorner(child)) flush();
+    }
+    flush();
+  }
+}
+
+function setsCorner(node: Node): boolean {
+  let found = false;
+  node.walkDecls?.((decl) => { if (/^(?:border-.*radius|--sq-[tb][lr])$/.test(decl.prop!)) found = true; });
+  return found;
 }
 
 // The four corners' radii as written (top-left, top-right, bottom-right, bottom-left), or null for a corner the rule leaves alone.
