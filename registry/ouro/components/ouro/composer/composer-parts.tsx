@@ -559,11 +559,14 @@ function $toggleList(list: ListType) {
   // The lists being written, outermost first, each with the depth its lines had. One whose parent has left the list moves out
   // with it, since Markdown reads an indented item under no parent as text or code.
   const open: { node: ListNode; depth: number }[] = [];
+  // The number a list after blank lines goes on from, since Markdown reads it as one list with the numbers before them.
+  let next = 1;
   for (const line of lines) {
     const { depth } = line;
     const type = !chosen.has(line) ? line.list : off ? undefined : list;
     if (!type) {
       open.length = 0;
+      if (!line.block.isEmpty()) next = 1;
       $getRoot().append(line.list ? $recast(line.block, $createParagraphNode(), selection) : line.block);
       continue;
     }
@@ -573,14 +576,19 @@ function $toggleList(list: ListType) {
     if (outer?.depth !== depth) {
       // The next item at this level goes on the list that moved out to it.
       const same = closed?.getListType() === type;
-      const node = same ? closed! : $createListNode(type, type === line.list ? line.number : 1);
+      const start = type === line.list ? line.number : type === "number" && !outer ? next : 1;
+      const node = same ? closed! : $createListNode(type, start);
       if (!same) {
         if (outer) outer.node.append($createListItemNode().append(node));
-        else $getRoot().append(node);
+        else {
+          $getRoot().append(node);
+          next = start;
+        }
       }
       open.push({ node, depth });
     }
     open.at(-1)!.node.append(line.list ? line.block : $recast(line.block, $createListItemNode(), selection));
+    if (open.length === 1) next = type === "number" ? next + 1 : 1;
   }
   blocks.filter($isListNode).forEach((emptied) => emptied.remove());
   split.forEach((pieces) => $joinLines(pieces, selection));
@@ -1482,6 +1490,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
       // Stryker disable next-line CallExpression: a second reveal in the same frame finds the caret already in view and moves nothing; dropping the first only spares its work.
       cancelAnimationFrame(revealFrame);
       revealFrame = requestAnimationFrame(() => {
+        if (root.scrollHeight <= root.clientHeight) return;
         const selection = document.getSelection()!;
         if (document.activeElement !== root || !selection.isCollapsed || !root.contains(selection.focusNode)) return;
         const caret = selection.getRangeAt(0).getBoundingClientRect();

@@ -1907,9 +1907,11 @@ export function Composer(props: ComposerProps): JSX.Element {
   };
   const format = (kind: ComposerFormat) =>
     richOn ? richRef.current!.format(kind) : edit((textarea) => {
-      const change = formatEdit(textarea.value, textarea.selectionStart, textarea.selectionEnd, kind);
-      insertText(textarea, change.from, change.to, change.text);
-      textarea.setSelectionRange(change.start, change.end);
+      const { from, to, text, start, end } = formatEdit(textarea.value, textarea.selectionStart, textarea.selectionEnd, kind);
+      // A press that only moves the selection leaves Undo and Redo as they were.
+      if (textarea.value.slice(from, to) === text) textarea.focus({ preventScroll: true });
+      else insertText(textarea, from, to, text);
+      textarea.setSelectionRange(start, end);
     });
   const insert: ComposerEditor["insert"] = (text, options) => richOn ? richRef.current!.insert(text, options) : edit((textarea) => insertText(textarea, textarea.selectionStart, textarea.selectionEnd, text));
   useImperativeHandle(editorRef, () => ({ format, insert }));

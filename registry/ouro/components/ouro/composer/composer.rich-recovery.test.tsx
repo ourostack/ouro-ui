@@ -478,9 +478,12 @@ it.each<[string, string, "bullets" | "numbers", Place, Place, string[]]>([
   ["numbers only a quote's last line", quoted, "numbers", ["three", 1], ["three", 1], ["onetwo", "1. three"]],
   ["bullets each selected line of a quote", quoted, "bullets", ["one", 1], ["two", 2], ["- one", "- two", "three"]],
   ["bullets every line of a quote", quoted, "bullets", ["one", 0], ["three", 5], ["- one", "- two", "- three"]],
-  ["numbers from a quote's line into the text after it, backwards", "> one\n> two\n\nthree", "numbers", ["three", 2], ["two", 1], ["one", "1. two", "2. three"]],
-  ["leaves another quote whole", "> one\n> two\n\nthree", "bullets", ["three", 1], ["three", 1], ["onetwo", "- three"]],
-  ["leaves a selected code block as it is", "```\ncode\n```\n\ntwo", "bullets", ["code", 1], ["two", 2], ["code", "- two"]],
+  ["numbers from a quote's line into the text after it, backwards", "> one\n> two\n\nthree", "numbers", ["three", 2], ["two", 1], ["one", "1. two", "", "2. three"]],
+  ["counts on after a blank line", "1. one\n    - inner\n\nthree", "numbers", ["three", 1], ["three", 1], ["1. one", "  - inner", "", "2. three"]],
+  ["starts again after other text", "1. one\n\ntext\n\nthree", "numbers", ["three", 1], ["three", 1], ["1. one", "", "text", "", "1. three"]],
+  ["starts at one after bullets and a blank line", "- one\n- two\n\nthree", "numbers", ["three", 1], ["three", 1], ["- one", "- two", "", "1. three"]],
+  ["leaves another quote whole", "> one\n> two\n\nthree", "bullets", ["three", 1], ["three", 1], ["onetwo", "", "- three"]],
+  ["leaves a selected code block as it is", "```\ncode\n```\n\ntwo", "bullets", ["code", 1], ["two", 2], ["code", "", "- two"]],
   ["bullets a paragraph and an item together", "one\n- two", "bullets", ["one", 1], ["two", 2], ["- one", "- two"]],
   ["bullets a paragraph and an item selected backwards", "one\n- two", "bullets", ["two", 2], ["one", 1], ["- one", "- two"]],
   ["numbers a paragraph and an item together", "one\n- two", "numbers", ["one", 1], ["two", 2], ["1. one", "2. two"]],
@@ -611,10 +614,11 @@ it("opens the link field on screen when the page has scrolled the first selected
   await expect.poll(() => onScreen(linkField()!.getBoundingClientRect())).toBe(true);
   expect(linkWords(host).every(onScreen)).toBe(true);
   window.scrollTo(0, 0);
-  await expect.poll(() => linkWords(host).length).toBe(20);
+  editor.scrollTop = 0;
+  await expect.poll(() => anchorGap(host, editor, "Line 1").gap).toBeLessThanOrEqual(1);
 });
 
-it("opens the link field inside a scrolled panel, and at the whole composer once that has left it", async () => {
+it("opens the link field inside a scrolled panel, and at the whole writing box once that has left it", async () => {
   const { editor, host, ask } = await renderTall();
   Object.assign(host.style, { height: "260px", overflowY: "auto" });
   host.scrollTop = 150;
@@ -626,8 +630,8 @@ it("opens the link field inside a scrolled panel, and at the whole composer once
   expect(linkWords(host).length).toBeLessThan(20);
   host.scrollTop = 1500;
   await expect.poll(() => linkWords(host).length).toBe(0);
-  const frame = editor.closest("[data-ouro-composer-frame]")!.getBoundingClientRect();
-  for (const side of ["left", "top", "width", "height"] as const) expect(Math.abs(linkAnchor(host)[side] - frame[side])).toBeLessThanOrEqual(2);
+  const box = editor.closest('[data-slot="composer-rich"]')!.getBoundingClientRect();
+  for (const side of ["left", "top", "width", "height"] as const) expect(Math.abs(linkAnchor(host)[side] - box[side])).toBeLessThanOrEqual(2);
 });
 
 it("keeps the link field at words that show above an on-screen keyboard", async () => {

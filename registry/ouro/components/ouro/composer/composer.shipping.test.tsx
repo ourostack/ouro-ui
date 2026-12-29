@@ -182,7 +182,7 @@ describe("Composer shipping writing modes", () => {
   it.each([
     ["Open] guide", "Open\\] guide"],
     ["[Open", "\\[Open"],
-    ["A\\B", "A\\\\B"],
+    ["A\\", "A\\\\"],
   ])("escapes a plain link label's delimiters: %s", async (label, escaped) => {
     const handle = createRef<ComposerEditor>();
     const view = await render(<Composer label="Reply" editorRef={handle} defaultValue={`A ${label} light`} onSend={() => {}} />);
@@ -263,13 +263,148 @@ describe("Composer shipping plain links", () => {
     ["two list items", "- one\n- two"],
     ["a link with brackets in its words", "[a [b] c](https://b.test)"],
     ["code with a bracket", "a `]` b"],
-  ])("sends %s as it read before, with a link in it", async (_, before) => {
-    const { from, to, text } = formatEdit(before, 0, before.length, "link");
-    const linkedText = (before.slice(0, from) + text + before.slice(to)).replace("[](https://)", "[more](https://c.test)").replace("(https://)", "(https://c.test)");
-    const { host } = await render(<><div><Markdown>{before}</Markdown></div><div><Markdown>{linkedText}</Markdown></div></>);
-    const [was, is] = [...host.children].map((sent) => sent.textContent!.trim());
-    expect(is!.replace(/more$/, "")).toBe(was);
-    expect(host.lastElementChild!.querySelector("a")).not.toBeNull();
+    ["part of a heading and the line after it", "# Ti‹tle\nbody›"],
+    ["a heading and the line after it", "# Title\nbody"],
+    ["words and the code block after them", "one\n```\ntwo\n```"],
+    ["words around a rule", "one\n---\ntwo"],
+    ["words and a quote with no space after its mark", "one\n>two"],
+    ["a list item with its marker", "- one"],
+    ["words inside a heading", "# A ‹title›"],
+    ["words and a code block", "one\n\n```\ntwo\n```"],
+    ["words and a code block with more under it", "‹one\n\n```\ntwo\n```›\nthree"],
+    ["words to just after a list marker", "‹one\n- ›two"],
+    ["words to just after a number", "‹one\n1. ›two\n2. three"],
+    ["words to just after a heading's mark", "‹one\n# ›two"],
+    ["words and a rule", "one\n\n---"],
+    ["a table", "| a | b |\n| - | - |\n| c | d |"],
+    ["the caret before a list marker", "‹›- one"],
+    ["words in a code block", "```\n‹one›\ntwo\n```\nthree"],
+    ["code in one list item of two", "- one\n\n  ```\n  ‹two›\n  ```\n- three"],
+    ["an escaped star", "2 \\* 3"],
+    ["an escaped bracket", "2 \\[ 3"],
+    ["code between two backticks", "``a `] b``"],
+    ["part of some bold words", "**a ‹b** c›"],
+    ["the caret in an address", "https://a.‹›test/ now"],
+    ["words with an address in them", "see https://a.test/ now"],
+  ])("sends %s as it read before, with a link in it", async (_, marked) => {
+    const before = marked.replace(/[‹›]/g, "");
+    const start = marked.includes("‹") ? marked.indexOf("‹") : 0;
+    const end = marked.includes("›") ? marked.indexOf("›") - 1 : before.length;
+    const { from, to, text } = formatEdit(before, start, end, "link");
+    const after = (before.slice(0, from) + text + before.slice(to)).replace("[](https://)", "[∎](https://c.test/)").replace("(https://)", "(https://c.test/)");
+    const { host } = await render(<><div><Markdown>{before}</Markdown></div><div><Markdown>{after}</Markdown></div></>);
+    // Each block's kind and words, without what a link adds for screen readers and the new link's own words.
+    const [was, is] = [...host.children].map((sent) =>
+      [...sent.querySelectorAll("h1, h2, h3, h4, h5, h6, p, li, blockquote, pre, hr, th, td")]
+        .map((block) => `${block.tagName} ${block.textContent!.replaceAll(" (opens in a new tab)", "").replace("∎", "").trim()}`)
+        .filter((block) => block !== "P "),
+    );
+    expect(is).toEqual(was);
+    expect(host.lastElementChild!.querySelector('a[href^="https://b.test"], a[href="https://c.test/"]')).not.toBeNull();
+  });
+
+  it.each([
+    ["words and a code block", "‹one\n\n```\ntwo\n```›"],
+    ["a code block with a line under it", "‹```\ntwo\n```›\nthree"],
+    ["a code block with an empty line under it", "‹```\ntwo\n```›\n\nthree"],
+    ["words in a code block", "```\n‹one›\ntwo\n```\nthree"],
+    ["words to just after a list marker", "‹one\n- ›two"],
+    ["a rule", "‹---›"],
+    ["a table and an empty line", "‹| a |\n| - |\n| b |›\n"],
+    ["an escaped star", "‹2 \\* 3›"],
+    ["a backslash among words", "‹A\\B›"],
+    ["code between two backticks", "‹``a `] b``›"],
+    ["words with a space after them", "‹one ›two"],
+  ])("gives back %s on the third press at most", (_, marked) => {
+    const before = marked.replace(/[‹›]/g, "");
+    let now = marked;
+    const press = () => (now = linked(now.replace(/[‹›]/g, ""), now.indexOf("‹"), now.indexOf("›") - 1));
+    expect(press()).toContain("](");
+    expect(press().replace(/[‹›]/g, "").replace("[](https://)", "").trim()).not.toBe("");
+    if (now.includes("](")) press();
+    expect(now.replace(/[‹›]/g, "")).toBe(before);
+  });
+
+  it("keeps an empty line a person wrote around an empty link", () => {
+    expect(linked("one\n\n[](https://)\n\ntwo", 8, 16)).toBe("one\n\n‹›\n\ntwo");
+  });
+
+  it("keeps the escapes a link's words need once it is gone", () => {
+    expect(linked("[\\\\*a*](https://a.test)", 8, 22)).toBe("‹\\\\*a*›");
+    expect(linked("[\\[a\\]](https://a.test)(b)", 8, 22)).toBe("‹\\[a\\]›(b)");
+  });
+
+  it("changes nothing in a code block that never closes, where no link works", () => {
+    expect(linked("```\none two", 4, 7)).toBe("```\n‹one› two");
+    expect(linked("```\na[0](b)", 8, 8)).toBe("```\na[0]‹›(b)");
+  });
+
+  it.each([
+    ["the caret in a template string", "```js\nconst url = `/users/${‹›id}`;"],
+    ["the caret in a mention", "```\n@[No‹›or](noor)"],
+    ["the caret in a picture", "```\n![c‹›at](https://a.test/c.png)"],
+    ["a selection that ends in a line break", "```\n‹one\n›two"],
+    ["a selection with spaces at its ends", "```\none‹ two ›three"],
+  ])("keeps the selection where no link works, with %s", (_, marked) => {
+    expect(linked(marked.replace(/[‹›]/g, ""), marked.indexOf("‹"), marked.indexOf("›") - 1)).toBe(marked);
+  });
+
+  it.each([
+    ["a code block and the line under it", "```js\nconst tags = [\n```\nThe docs‹›](https://d.test) say so", "```js\nconst tags = [\n```\nThe docs[‹›](https://)](https://d.test) say so"],
+    ["two paragraphs", "[one\n\ntwo‹›](https://b.test)", "[one\n\ntwo[‹›](https://)](https://b.test)"],
+  ])("takes no bracket or address away when brackets pair across %s", (_, before, once) => {
+    const press = (marked: string) => linked(marked.replace(/[‹›]/g, ""), marked.indexOf("‹"), marked.indexOf("›") - 1);
+    expect(press(before)).toBe(once);
+    expect(press(once)).toBe(once.replace("‹›", "").replace("(https://)", "(‹https://›)"));
+    expect(press(press(once))).toBe(before);
+  });
+
+  it("edits a real link between brackets that pair across blocks", () => {
+    expect(linked("```\n[\n```\n[a](https://a.test) b](https://b.test)", 11, 11)).toBe("```\n[\n```\n[a](‹https://a.test›) b](https://b.test)");
+  });
+
+  it("adds no step to Undo, keeps Redo and reports no input when it only selects a link's address", async () => {
+    const handle = createRef<ComposerEditor>();
+    const draft = "[a](https://a.test) b";
+    const view = await render(<><Composer label="Reply" editorRef={handle} defaultValue={draft} onSend={() => {}} /><button type="button">Elsewhere</button></>);
+    const editor = view.editor as HTMLTextAreaElement;
+    const selectAddress = async () => {
+      editor.setSelectionRange(2, 2);
+      view.host.querySelector<HTMLButtonElement>(":scope > button")!.focus();
+      await act(async () => handle.current!.format("link"));
+      expect(document.activeElement).toBe(editor);
+      expect(editor.value.slice(editor.selectionStart, editor.selectionEnd)).toBe("https://a.test");
+    };
+    await act(async () => editor.focus());
+    editor.setSelectionRange(draft.length, draft.length);
+    await act(async () => handle.current!.insert(" more"));
+    let inputs = 0;
+    editor.addEventListener("input", () => (inputs += 1));
+    await selectAddress();
+    expect(inputs).toBe(0);
+    await act(async () => void document.execCommand("undo"));
+    expect(editor.value).toBe(draft);
+    await selectAddress();
+    await act(async () => void document.execCommand("redo"));
+    expect(editor.value).toBe(`${draft} more`);
+  });
+
+  it.each([
+    ["the caret in a call", "```js\nhandlers[0]‹›(event);\n```\nCheck this?", "```js\nhandlers[0](event);\n```\n\n[‹›](https://)\n\nCheck this?"],
+    ["a selected Markdown link", "~~~\n‹[docs](https://d.test)›\n~~~", "~~~\n[docs](https://d.test)\n~~~\n\n[‹›](https://)"],
+    ["a whole block with a link in it", "‹~~~\n[docs](https://d.test)\n~~~›", "~~~\n[docs](https://d.test)\n~~~\n\n[‹›](https://)"],
+    ["the caret in inline code", "``a ` [b‹›](https://b.test)`` c", "``a ` [b](https://b.test)`` c[‹›](https://)"],
+    ["a mention in code", "```\n@[No‹›or](noor)\n```", "```\n@[Noor](noor)\n```\n\n[‹›](https://)"],
+  ])("leaves code that looks like a link as it is, with %s, and puts the link after it", (_, before, once) => {
+    const press = (marked: string) => linked(marked.replace(/[‹›]/g, ""), marked.indexOf("‹"), marked.indexOf("›") - 1);
+    expect(press(before)).toBe(once);
+    expect(press(once)).toBe(once.replace("‹›", "").replace(/\(https:\/\/\)(?!.*\(https:\/\/\))/, "(‹https://›)"));
+    expect(press(press(once)).replace(/[‹›]/g, "")).toBe(before.replace(/[‹›]/g, ""));
+  });
+
+  it("edits a real link beside code that looks like one", () => {
+    expect(linked("```\na[0](b)\n```\n[c](https://c.test)", 0, 35)).toBe("```\na[0](b)\n```\n[c](‹https://c.test›)");
+    expect(linked("```\na[0](b)\n```\n[c](https://c.test)", 20, 34)).toBe("```\na[0](b)\n```\n‹c›");
   });
 
   it("edits the link the selection is in, and takes the escapes off its words", () => {
