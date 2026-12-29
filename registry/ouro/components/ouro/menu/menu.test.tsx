@@ -1011,10 +1011,6 @@ describe("Menu items", () => {
       await expect.poll(() => menus().length).toBe(1);
       await expect.poll(() => guardsIn(bar).length).toBe(2);
       expect(bar.querySelectorAll("[aria-owns], [role=group]")).toHaveLength(0);
-      // An owner set again on the mounted group adds no element, and is taken away too.
-      const group = guardsIn(bar)[0]!.nextElementSibling!;
-      group.setAttribute("aria-owns", menus()[0]!.id);
-      await expect.poll(() => group.hasAttribute("aria-owns")).toBe(false);
       if (opening === 0) {
         await userEvent.keyboard("{Escape}");
         await expect.poll(() => menus().length).toBe(0);

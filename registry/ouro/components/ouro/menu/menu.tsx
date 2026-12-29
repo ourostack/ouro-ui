@@ -463,36 +463,22 @@ function pressing(on: boolean) {
 }
 
 /**
- * Hides the Base UI focus guards in `element` from screen readers as they take a role; Tab still stops on them. It returns
+ * Hides the Base UI focus guards in `element` from screen readers as they take a role; Tab still stops on them. It empties
+ * the group that owns an open menu's popup from inside a menubar too, so the popup stays where it is in the page. It returns
  * a cleanup, so React runs that instead of calling the ref with `null`
  * (https://react.dev/reference/react-dom/components/common#ref-callback).
  */
 function hideGuards(element: HTMLElement | null): () => void {
   const holder = element!;
   const observer = new MutationObserver(() => {
-    for (const guard of holder.querySelectorAll("[data-base-ui-focus-guard][role]")) {
-      guard.removeAttribute("role");
-      guard.setAttribute("aria-hidden", "true");
+    for (const node of holder.querySelectorAll("[data-base-ui-focus-guard][role],[role=menubar] [aria-owns]")) {
+      node.removeAttribute("role");
+      node.removeAttribute("aria-owns");
+      node.setAttribute("aria-hidden", "true");
     }
   });
-  // Base UI mounts a guard without a role and gives it one a render later, so a change of role is all to watch for.
-  observer.observe(holder, { subtree: true, attributeFilter: ["role"] });
-  // Stryker disable next-line ArrowFunction: an observer left on a holder that has left the page sees no more changes.
-  return () => observer.disconnect();
-}
-
-/**
- * Empties the group Base UI puts in a menubar to own an open menu's popup, as it mounts, so the popup stays where it is
- * in the page. It returns a cleanup.
- */
-function disownPopup(holder: HTMLElement): () => void {
-  const observer = new MutationObserver(() => {
-    for (const owner of holder.querySelectorAll("[aria-owns]")) {
-      owner.removeAttribute("aria-owns");
-      owner.removeAttribute("role");
-    }
-  });
-  observer.observe(holder, { subtree: true, childList: true, attributeFilter: ["aria-owns"] });
+  // Base UI mounts a guard without a role and gives it one a render later; the group mounts owning the popup.
+  observer.observe(holder, { subtree: true, childList: true, attributeFilter: ["role"] });
   // Stryker disable next-line ArrowFunction: an observer left on a holder that has left the page sees no more changes.
   return () => observer.disconnect();
 }
@@ -566,18 +552,6 @@ function MenuSurface({
   const inMenu = useContext(MenuContext) !== null;
   const inBar = useContext(MenuBarContext);
   const inside = inMenu || inBar;
-  const guards = useRef<HTMLSpanElement | null>(null);
-  useLayoutEffect(() => {
-    // `inside` comes from context fixed by where the surface is rendered, so the holder never comes or goes.
-    return guards.current === null ? undefined : hideGuards(guards.current);
-  },
-  // Stryker disable next-line ArrayDeclaration: the effect reads only the holder, the same element for the surface's life, so it runs once whatever it lists.
-  []);
-  useLayoutEffect(() => {
-    return guards.current === null || inMenu ? undefined : disownPopup(guards.current);
-  },
-  // Stryker disable next-line ArrayDeclaration: the effect reads only the holder and where the surface sits, the same for the surface's life, so it runs once whatever it lists.
-  [inMenu]);
   const surface = (
     <BaseMenu.Portal data-slot="menu-portal" {...portal} data-ouro="menu-portal" className={floatingPortalClass}>
       <PortalScope>
@@ -623,7 +597,7 @@ function MenuSurface({
   );
   if (!inside) return surface;
   return (
-    <span ref={guards} data-slot="menu-guards" data-ouro-menu-guards="" className={menuGuardsClass}>
+    <span ref={hideGuards} data-slot="menu-guards" data-ouro-menu-guards="" className={menuGuardsClass}>
       {surface}
     </span>
   );
