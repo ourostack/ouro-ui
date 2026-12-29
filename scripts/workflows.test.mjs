@@ -6942,7 +6942,7 @@ bash() { case "$1" in *pin-has-other-work*) command bash "$@" ;; *) echo "bash $
   assert.match(own.calls, /push-pin-branch/);
 });
 
-test("Kit pin and Docs pin rebuild a pin whose only other commit is the merge keeper's own merge of main, and keep any other merge (#7563)", () => {
+test("Kit pin rebuilds a pin whose only other commit is the merge keeper's own merge of main, and keeps any other merge (#7563)", () => {
   // As GitHub's comparison gives them. The keeper asks GitHub to update a branch, which GitHub refuses on a conflict, so its merge holds nobody's work.
   const merge = (change = {}) => ({ author: { login: "ouro-merge-keeper[bot]" }, committer: { login: "web-flow" }, parents: [{}, {}], commit: { message: "Merge branch 'main' into docs/point-at-apple", verification: { verified: true } }, ...change });
   const own = "Point the Apple pages at ouro-ui-apple v1.16.0";
@@ -6952,6 +6952,7 @@ test("Kit pin and Docs pin rebuild a pin whose only other commit is the merge ke
     ["a person's merge, which can hold a conflict they resolved", [own, merge({ author: { login: "arimendelow" } })]],
     ["a commit in the keeper's name that isn't a merge", [own, merge({ parents: [{}] })]],
     ["a merge in the keeper's name that GitHub didn't make", [own, merge({ committer: { login: "arimendelow" } })]],
+    ["a merge in the keeper's name that GitHub didn't sign", [own, merge({ commit: { message: "Merge branch 'main' into docs/point-at-apple", verification: { verified: false } } })]],
     ["somebody's fix beside the keeper's merge", [own, "Fix the page", merge()]],
   ]) {
     const result = push(subjects);
