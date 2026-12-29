@@ -1050,10 +1050,10 @@ for (const engine of engines) {
               const playError = await call<string | undefined>(service, "reset", story, !!prepared.drew);
               await call(service, "markStoryPopups");
               count("reset");
-              // A control a hover showed (a list's one action bar, which follows the pointer into another item and keeps
-              // its name as it goes) is named where the fresh render leaves it, as the exercise's first step named it, before
-              // the way is opened.
-              if (hoverShownBy.has(target) || ancestors.some((step) => hoverShownBy.has(step.target))) await look();
+              // Each control is named where the fresh render leaves it, as the first look named it, before anything is done
+              // there: a chip keeps its name when a key removes the one before it, and so does a list's one action bar, which
+              // follows the pointer into another item.
+              await call(service, "nameAll");
               const failed = `Storybook play function failed on a fresh render: ${playError}`;
               if (playError && !attempt.incomplete.includes(failed)) attempt.incomplete.push(failed);
               // Each control on the way is pressed as the exercise pressed it when it found what it revealed: three times.
@@ -1296,10 +1296,11 @@ for (const engine of engines) {
                 if (target.gesture) gestures.set(target.target, target.gesture);
                 try {
                   let position = await locate(target.target, ancestors, false);
-                  // A control the story's first look found is on every fresh page. When what the sweep did since has put
-                  // another under its name (a chip that slid into a removed one's place), the pointer goes to a fresh page
-                  // too, as the keys will, so both try the control that was found.
-                  if (ancestors.length === 0 && position && !position.absent && position.look !== target.look && takesFocus(position)) {
+                  // When what the sweep did has put another control under the name of one the story's first look found (a
+                  // field's button that clears its choices, once its search was cleared), the pointer goes to a fresh page, as
+                  // the keys will, so both try the control that was found. The same control with new words is tried where it is.
+                  if (ancestors.length === 0 && position && !position.absent && position.look !== target.look &&
+                    (takesFocus(position) || takesFocus(target)) && await call<boolean>(service, "replaced", target.target)) {
                     position = await uncover(target.target, await reset(target.target, ancestors, false, true), false, true);
                   }
                   if (position?.concealed) (attempt.skipped ??= []).push(`${target.target}: visually hidden, so only the keyboard reaches it`);
@@ -1312,7 +1313,7 @@ for (const engine of engines) {
                   // is the one they are for.
                   claimed.add(target.target);
                   await call(service, "claim", target.target, position.look);
-                  const keyable = takesFocus(position);
+                  const keyable = takesFocus(position) || takesFocus(target);
                   if (!position.concealed) {
                     // Read before the hovers, so what a hover reveals (a message's action bar) counts as revealed and is visited.
                     // For a control inside a hover-opened panel, stay on its trigger instead of moving to (0, 0) and closing it.
@@ -1471,7 +1472,7 @@ for (const engine of engines) {
                     const holder = await locate(target.target, ancestors, true);
                     claimed.add(target.target);
                     if (own !== undefined) looks.set(target.target, own);
-                    if (holder && !holder.absent && !takesFocus(holder)) {
+                    if (holder && !holder.absent && !holder.focused && !holder.focusedOn && !takesFocus(holder)) {
                       (attempt.skipped ??= []).push(`${target.target}: takes no focus, so no key reaches it`);
                       keys = [];
                     }
@@ -1495,7 +1496,8 @@ for (const engine of engines) {
                       // One that takes no focus at all (an option its listbox's input keeps focus for, a screen reader's
                       // Dismiss) takes none for the next key either.
                       if (located && !located.absent && !takesFocus(located)) {
-                        (attempt.skipped ??= []).push(`${target.target}: takes no focus, so no key reaches it`);
+                        if (takesFocus(current)) attempt.incomplete.push(`${target.target}: took focus when it was found, and what holds its name now takes none, so no key was tried`);
+                        else (attempt.skipped ??= []).push(`${target.target}: takes no focus, so no key reaches it`);
                         break;
                       }
                       await paint(page);
@@ -1596,6 +1598,7 @@ for (const engine of engines) {
                 }
               }
             }
+            await call(service, "nameAll");
             const first = await look();
             for (const name of await call<string[]>(service, "closing")) (attempt.skipped ??= []).push(`${name}: in a popup on its way out, so not visited`);
             if (first.length === 0) {

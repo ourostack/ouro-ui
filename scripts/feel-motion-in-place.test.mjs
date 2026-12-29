@@ -162,3 +162,45 @@ test("the Feel gate's summary names each control the sweep listed but could not 
   // A story whose play function failed is no control.
   assert.doesNotMatch(listed, /play function/, run.output);
 });
+
+test("the motion sweep presses and keys the control its first look found, when another control has taken its place (#7577)", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["InPlaceReplaced"]);
+  for (const motion of ["normal", "reduced"]) {
+    const row = attempt("InPlaceReplaced", "exercise", motion);
+    assert.deepEqual(row.incomplete, [], run.output);
+    const counts = extra(row);
+    assert.ok(counts?.hover && counts.click === 3 && counts.Tab && counts.Enter && counts.Space, `${motion}: ${JSON.stringify(row.controls)}`);
+    // Only Plain moves on a key.
+    assert.equal(row.result.measures.motionKeyboard, 0, `${motion}: ${JSON.stringify(row.result.motionDetails)}`);
+  }
+});
+
+test("the motion sweep tries a control where it stands when another's press gave it new words (#7577)", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["InPlaceRelabelled"]);
+  for (const motion of ["normal", "reduced"]) {
+    const row = attempt("InPlaceRelabelled", "exercise", motion);
+    assert.deepEqual(row.incomplete, [], run.output);
+    const counts = extra(row);
+    assert.ok(counts?.click === 3 && counts.Tab && counts.Enter && counts.Space, `${motion}: ${JSON.stringify(row.controls)}`);
+    assert.equal(row.actions.reset, undefined, `${motion}: ${JSON.stringify(row.actions)}`);
+  }
+});
+
+test("the motion sweep keeps the page for the controls after one that takes no focus, when another has taken its place (#7577)", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["InPlaceOptions"], ["--modes", "normal"]);
+  const row = attempt("InPlaceOptions", "exercise", "normal");
+  const last = Object.entries(row.controls).find(([name]) => name.includes("[fixture-in-place:found]"))?.[1];
+  assert.equal(last?.click, 3, `${JSON.stringify(row.controls)}\n${run.output}`);
+  assert.ok(extra(row)?.click, JSON.stringify(row.controls));
+  assert.deepEqual(row.incomplete, [], run.output);
+});
+
+test("the motion sweep keys a control that focus reaches though Tab does not (#7577)", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["InPlaceRoving"]);
+  for (const motion of ["normal", "reduced"]) {
+    const row = attempt("InPlaceRoving", "exercise", motion);
+    const counts = extra(row);
+    assert.ok(counts?.click && counts.Tab && counts.Enter && counts.Space, `${motion}: ${JSON.stringify(row.controls)}\n${run.output}`);
+    assert.ok(!(row.skipped ?? []).some((entry) => entry.includes("takes no focus")), JSON.stringify(row.skipped));
+  }
+});

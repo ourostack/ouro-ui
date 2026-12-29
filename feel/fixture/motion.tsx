@@ -1040,6 +1040,8 @@ const triggerLook = (element: Element) => {
  */
 const ownLooks = new Map<string, { said: Set<string>; element?: WeakRef<Element> }>();
 let watching: { target: string; stop: () => void } | undefined;
+/** The control each name was given to on this render, before the sweep did anything there. */
+const atFirst = new Map<string, WeakRef<Element>>();
 /** Records what a control says while the sweep acts on it, so new words its own press gave it are known as its own. */
 function watchOwn(target: string, element: Element): void {
   watching?.stop();
@@ -1441,6 +1443,16 @@ const calls = {
   /** Elements a person could operate that the sweep cannot (an element of another kind, a popup's closing contents). */
   unoperated: () => [...document.querySelectorAll(selector)].filter((element) => present(element) && !operable(element) && !undrawn(element))
     .map((element) => `${describe(element)}${element.closest("[data-ending-style]") ? " (in a closing popup)" : " (neither an HTML nor an SVG element)"}`),
+  /** Names every control as this render shows it, and keeps which control got each name (`replaced`). */
+  nameAll() {
+    atFirst.clear();
+    for (const element of document.querySelectorAll(selector)) if (operable(element) || undrawn(element)) atFirst.set(describe(element), new WeakRef(element));
+  },
+  /** Whether a name this render gave one control is held by another now. */
+  replaced(target: string): boolean {
+    const element = find(target);
+    return !!element && atFirst.has(target) && atFirst.get(target)!.deref() !== element;
+  },
   /** Takes the control that holds a name now as the one every later action under that name is for. */
   claim(target: string, look: string) {
     ownLooks.set(target, { said: new Set([look]) });
