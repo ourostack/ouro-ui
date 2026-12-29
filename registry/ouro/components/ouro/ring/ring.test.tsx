@@ -1235,6 +1235,18 @@ describe("Ring motion", () => {
     }
   });
 
+  it("turns to a tap in a browser that has no vibration", async () => {
+    Object.defineProperty(navigator, "vibrate", { configurable: true, value: undefined });
+    onTestFinished(() => void Reflect.deleteProperty(navigator, "vibrate"));
+    const { slider } = await render(<Kept />);
+    const frames = holdFrames();
+    await pointer(slider, "pointerdown", 180);
+    await pointer(slider, "pointerup", 180);
+    await untilRest(frames, slider);
+    expect(slider).toHaveAttribute("aria-valuetext", "Large");
+    expect(atTop(slider)).toBe("Large");
+  });
+
   it("settles at once with reduced motion, without coasting", async () => {
     await commands.emulateMedia({ reducedMotion: "reduce" });
     const { slider } = await render(<Kept />);
