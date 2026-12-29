@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-29T17:32:46.535Z",
+  "generatedAt": "2026-12-29T17:55:26.242Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -385,14 +385,14 @@
     },
     {
       "repo": "ourostack/ouro-ui-windows",
-      "state": "skipped",
+      "state": "current",
       "pins": [
         {
           "file": "core-provenance.json",
           "follows": "core",
-          "current": "v1.17.26",
+          "current": "v1.17.27",
           "latest": "v1.17.27",
-          "behind": true
+          "behind": false
         }
       ],
       "pr": null
@@ -489,20 +489,17 @@
     },
     {
       "repo": "ourostack/ourostack.github.io",
-      "state": "pr",
+      "state": "scheduled",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1434",
+          "current": "v1.3.1442",
           "latest": "v1.3.1443",
           "behind": true
         }
       ],
-      "pr": {
-        "number": 65,
-        "url": "https://github.com/ourostack/ourostack.github.io/pull/65"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/poopalz",
