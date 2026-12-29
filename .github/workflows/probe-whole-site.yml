@@ -25,7 +25,7 @@ jobs:
     continue-on-error: true
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: 11
       matrix:
         job: ${{ fromJSON(needs.list.outputs.jobs) }}
     steps:
@@ -55,31 +55,10 @@ jobs:
           TARGET: ${{ matrix.job.target }}
           ARM: ${{ matrix.job.arm }}
         id: name
-        run: echo "name=${TARGET//\//-}-$ARM" >> "$GITHUB_OUTPUT"
+        run: echo "name=${TARGET//\//-}" >> "$GITHUB_OUTPUT"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.name.outputs.name }}
           path: out/
           if-no-files-found: ignore
-  test:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm i --frozen-lockfile
-      - uses: ./.github/actions/playwright-browsers
-        with:
-          browsers: chromium webkit
-      - continue-on-error: true
-        run: node --test scripts/feel-critic.test.mjs 2>&1 | tee test.txt; tail -60 test.txt >> "$GITHUB_STEP_SUMMARY"
-      - continue-on-error: true
-        run: pnpm exec tsc --noEmit -p . 2>&1 | grep feel/ || echo "feel/ typechecks"

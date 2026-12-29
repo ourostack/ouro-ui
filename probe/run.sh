@@ -12,8 +12,4 @@ case $target in
      origin=http://127.0.0.1:8080; at=("$origin/"); pages=$(cd "probe/fixtures/$target" && find . -name index.html | sed 's#^\.##; s#index.html$##' | sort | tr '\n' ' ')
      [ -f "probe/expect/${target//\//-}.json" ] && expect=(--expect "probe/expect/${target//\//-}.json");;
 esac
-if [ "$arm" = today ]; then node probe/shoot.mjs shots "$origin" $pages; at=(shots/phone-light/screens shots/laptop-light/screens); fi
-for i in $(seq "$runs"); do
-  node feel/critic/critic.mts "${at[@]}" --out "out/$i" --model claude-opus-5.5 --timeout 600 --workers 4 "${expect[@]}"; echo "run $i exit $?"
-  { echo "## $target, $arm, run $i"; cat "out/$i/critic-summary.md" 2>/dev/null || echo "no answer"; } >> "$GITHUB_STEP_SUMMARY"
-done
+AT=$(printf '%s\n' "${at[@]}" | jq -R . | jq -sc .) EXPECT="${expect[1]:-}" node probe/arms.mts "$target" "$runs" "$arm"
