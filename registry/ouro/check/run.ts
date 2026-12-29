@@ -18,6 +18,7 @@ import { ALIASES, behindModal, boxOf, veiled, decodeImages, findFragmentFocusIss
 import { AUTO_PRESS, findLoadingIssues, interactionSince, listenForMeasures, markPressables, NEVER_PRESS, pressPoint } from "./measure.ts";
 import { findPanelIssues } from "./panel-check.ts";
 import { findPopupJumps, watchPopups } from "./popup-check.ts";
+import { markAnswers, NEVER_ANSWER, noteDialogs, readOpen } from "./stays-open-check.ts";
 import { beginTrace, findTransitionFaults, stepTrace, TRANSITION_LIMITS } from "./transition-check.ts";
 import { findRepaints, listenForMotion, markWalkables, readMotion, resetMotion, type MotionReading } from "./motion-check.ts";
 import { findOverlaps } from "./overlap-check.ts";
@@ -25,6 +26,7 @@ import { globToRegExp, listPages, serve } from "./serve.ts";
 import { findSizeIssues, type ImageMeasure, type Measure, type PageIssue } from "./size-check.ts";
 import { findSquirclePaint, type PaintClip, type PaintSlice } from "./squircle-paint.ts";
 import { findTextIssues } from "./text-check.ts";
+import { findClearanceIssues } from "./clearance-check.ts";
 import { findLayoutIssues } from "./layout-check.ts";
 import { findThemeIssues } from "./theme-check.ts";
 import { findOffThemeIssues } from "./token-check.ts";
@@ -396,6 +398,7 @@ const LABELS: Record<string, string> = {
   decision: "decision no longer holds",
   "pointer-not-control": "pointer on no control",
   "near-miss": "surfaces nearly touching",
+  clearance: "words over an edge",
   "linked-card-dead-zone": "card link dead zone",
   "reveal-reflow": "reveal moves the page",
   "blank-pane": "blank screen",
@@ -413,6 +416,7 @@ const LABELS: Record<string, string> = {
   "empty-modal": "empty modal",
   "signed-out-empty": "empty while signed out",
   "opens-unasked": "opens by itself",
+  "closes-on-answer": "closes on an answer",
   "lone-word": "lone last word",
   "tall-heading": "tall heading",
   "one-word-line": "one-word line",
@@ -505,6 +509,7 @@ const HINTS: Record<string, string> = {
   "pointer-not-control": "make it a Button or a Link if pressing it does something, or take cursor: pointer off it",
   "near-miss": "make them touch, or leave at least the minimum gap (--ouro-gap-min, 0.5rem; in Tailwind, gap-ouro-2) between them and between a surface and the edge it sits in",
   "linked-card-dead-zone": "use Ouro's Card, Item or Table, which open from a click anywhere on them; or keep the card's parts unpositioned so the link's layer covers the whole card; or open the link from any click on the card's root and mark the root data-follows-link",
+  clearance: "give the words a box they fit in, or put them on a surface of their own such as a Tooltip",
   "reveal-reflow": "lay the revealed part over the card (absolute, or Card's revealDescription=\"rise\") or keep its room at rest, so revealing it changes no box",
   "covered-control": "leave the bar's height clear at that end of the page: padding on the page, or scroll-padding with PageShell's own header and footer",
   "blank-row": "render the row's content, a Skeleton while it loads, or its error; a row with nothing to say leaves the list",
@@ -519,6 +524,7 @@ const HINTS: Record<string, string> = {
   "blank-pane": "show what is coming while it comes: a named progress state (Spinner or Progress with a label, or words such as \"Getting your messages…\"), or the way to get it",
   "dismissable-step": "put a required step on the page (AuthLayout), not in a Dialog or Sheet; or draw the way forward behind it (its progress, or Sign in) before it can be put away",
   "empty-modal": "put the content in the dialog (what it opens for), or show a Spinner or Skeleton with a name while it loads; if there is nothing to show, don't open it, or say why in words that explain, with a way forward",
+  "closes-on-answer": "keep the page or dialog as it is while it has another question to ask, and close it or move on from the control that says it finishes, such as Send or Save; where closing is the point, opt it out with data-ouro-allow and say so in data-ouro-allow-why",
   "opens-unasked": "open it from the control that asks for it, and put the words on the page at the moment a person would ask; where the page's own address names the dialog, opt it out with data-ouro-allow and say so in data-ouro-allow-why",
   "signed-out-empty": "signed out, replace the empty state with the way in: say the person is signed out and offer Sign in",
   "lone-word": "balance a heading or centred text (text-wrap: balance); in prose, hold the last two words together with a no-break space, as Ouro HX's text does and `ouro-check hold-words <folder>` does for a folder of HTML, since Chromium's text-wrap: pretty leaves a long word alone",
@@ -564,6 +570,9 @@ const WALK_RUNS = 3;
 // How long a run waits for its target to be hittable again (a covered control, a dialog still closing) before its step is
 // left unjudged.
 const WALK_WAIT_MS = 2000;
+// How long closes-on-answer waits after an answer. The page Ari lost closed 0.7 s after his tap (ouro-ui-core#245), and a
+// closing animation comes on top.
+const ANSWER_WAIT_MS = 2000;
 // HSTS asks a year at least, as browsers' preload list does.
 const HSTS_MIN = 31536000;
 // How long a page's finite animations may run before the rules judge it anyway.
@@ -994,7 +1003,7 @@ const UNWAIVABLE = ["blurry-image"];
 // The rules whose finding says how large or how far apart things are drawn, which changes with the screen's width, or says
 // the same words of everything it finds.
 const DRAWN = new Set([
-  "blank-row", "corners-nest", "count-badge", "doubled-line", "edge-gutter", "hard-corner", "idle-card", "moves-under-press", "near-miss", "nested-frame", "narrow-text", "off-centre-ink", "off-centre-text",
+  "blank-row", "clearance", "corners-nest", "count-badge", "doubled-line", "edge-gutter", "hard-corner", "idle-card", "moves-under-press", "near-miss", "nested-frame", "narrow-text", "off-centre-ink", "off-centre-text",
   "off-pivot", "person-shape", "squircle-missing", "squircle-paint", "linked-card-dead-zone", "popup-first-frame", "empty-panel", "panel-clip", "panel-off-screen",
   "still-toggle", "uneven-rows", "unused-width", "wrapped-short-line", "backtrack", "dropped-frames", "jump", "off-curve", "opacity-step", "overshoot", "text-rewrap",
 ]);
@@ -1008,6 +1017,7 @@ const wordsKey = (detail: string) => WIDTH_MEASURES.reduce((key, measure) => key
 // here: its numbers move from run to run with no change to the page.
 const OFFSETS: Record<string, [RegExp, "more" | "less"]> = {
   "blank-row": [/^keeps ([\d.]+)px/g, "more"],
+  clearance: [/ run ([\d.]+)px over/g, "more"],
   "edge-gutter": [/([\d.]+)px from the (?:left|right) edge/g, "less"],
   "empty-panel": [/^([\d.]+)%/g, "less"],
   "near-miss": [/^([\d.]+)px apart/g, "less"],
@@ -1596,7 +1606,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   };
   // The rules judged on each open panel: hard-corner too, where the config declares rounded corners.
   const panelRules: ((options: Record<string, never>) => PageIssue[])[] = config.corners === "rounded" ? [findPanelIssues, findHardCornerIssues] : [findPanelIssues];
-  const judgePanels = async (page: Page, target: Target, opener: string, width: number, height: number, theme: string, panelsSeen: Set<string>) => {
+  const judgePanels = async (page: Page, target: Target, opener: string, nth: number, width: number, height: number, theme: string, panelsSeen: Set<string>, asking: (number | null)[]) => {
     let found = 0;
     // A panel still sliding in, on a slow page or a busy machine, is not where it rests.
     await settle(page);
@@ -1609,24 +1619,68 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       found++;
       await record(page, target, { ...issue, element: `opening ${opener}: ${issue.element}` }, width, height, theme);
     }
+    // Only noted here: closes-on-answer picks the answer later, on a load of its own, so the press can't move this page or the walk's timing.
+    if (await page.evaluate(markAnswers, { dialogOnly: true, never: NEVER_ANSWER })) asking.push(nth);
+    return found;
+  };
+  // closes-on-answer: for each place that asks more than one question (the page as it loads, or what the nth popup opens),
+  // picks an answer on a fresh load, waits, and finds the other question gone.
+  const pickAnswers = async (target: Target, width: number, height: number, theme: string, asking: (number | null)[]) => {
+    let found = 0;
+    for (const nth of asking) {
+      const own = await contextFor(width, height, theme);
+      try {
+        const tab = await own.newPage();
+        await reach(tab, target);
+        let opener = "";
+        if (nth !== null) {
+          const step = (await tab.evaluate(markWalkables, { limit: WALK_EACH, never: NEVER_PRESS })).filter((w) => w.kind === "open")[nth];
+          /* node:coverage disable */
+          const at = step && (await aim(tab, step.ref));
+          if (!at) continue; // A popup that only some loads offer.
+          /* node:coverage enable */
+          await tab.evaluate(noteDialogs);
+          opener = `opening ${step.element}: `;
+          await tab.mouse.click(at.x, at.y);
+          await tab.waitForTimeout(400);
+          await settle(tab);
+        }
+        const answer = await tab.evaluate(markAnswers, { dialogOnly: nth !== null, never: NEVER_ANSWER });
+        /* node:coverage disable */
+        const at = answer && (await aim(tab, answer.answer));
+        if (!at) continue; // A question that only some loads ask, or a dialog this popup didn't open.
+        /* node:coverage enable */
+        await tab.mouse.click(at.x, at.y);
+        await tab.waitForTimeout(ANSWER_WAIT_MS);
+        // A press that leaves the page can end it while it is read: what it left for is read instead.
+        /* node:coverage disable */
+        const stays = await tab.evaluate(readOpen, answer).catch(() => tab.waitForLoadState().then(() => tab.evaluate(readOpen, answer)));
+        /* node:coverage enable */
+        if (stays) continue;
+        found++;
+        await record(tab, target, { ref: answer.scope, rule: "closes-on-answer", element: `${opener}answering ${answer.element}`, detail: `the ${answer.dialog ? "dialog" : "page"} closed or changed after an answer was picked, with another question still to answer in it` }, width, height, theme);
+      } finally {
+        await own.close();
+      }
+    }
     return found;
   };
   // Opens each popup the walk would, at most WALK_EACH, and judges the panels it opens.
-  const openPanels = async (page: Page, target: Target, width: number, height: number, theme: string, panelsSeen: Set<string>) => {
+  const openPanels = async (page: Page, target: Target, width: number, height: number, theme: string, panelsSeen: Set<string>, asking: (number | null)[]) => {
     let found = 0;
-    for (const step of (await page.evaluate(markWalkables, { limit: WALK_EACH, never: NEVER_PRESS })).filter((w) => w.kind === "open")) {
+    for (const [nth, step] of (await page.evaluate(markWalkables, { limit: WALK_EACH, never: NEVER_PRESS })).filter((w) => w.kind === "open").entries()) {
       await page.mouse.move(0, 0);
       const point = await aim(page, step.ref);
       if (!point) continue;
       await page.mouse.click(point.x, point.y);
       await page.waitForTimeout(400);
-      found += await judgePanels(page, target, step.element, width, height, theme, panelsSeen);
+      found += await judgePanels(page, target, step.element, nth, width, height, theme, panelsSeen, asking);
       await page.keyboard.press("Escape");
       await page.waitForTimeout(400);
     }
     return found;
   };
-  const walk = async (page: Page, target: Target, width: number, height: number, theme: string, known: Set<string>, panelsSeen: Set<string>) => {
+  const walk = async (page: Page, target: Target, width: number, height: number, theme: string, known: Set<string>, panelsSeen: Set<string>, asking: (number | null)[]) => {
     let found = 0;
     const jumped = new Set<string>();
     // At rest first, before anything is hovered or opened. What the page's own visit found here is not found again.
@@ -1636,7 +1690,9 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       await record(page, target, issue, width, height, theme);
     }
     const settle = () => page.waitForTimeout(400);
-    for (const step of await page.evaluate(markWalkables, { limit: WALK_EACH, never: NEVER_PRESS })) {
+    const steps = await page.evaluate(markWalkables, { limit: WALK_EACH, never: NEVER_PRESS });
+    const opens = steps.filter((w) => w.kind === "open");
+    for (const step of steps) {
       const take = async (again: boolean): Promise<MotionReading[]> => {
       const runs: MotionReading[] = [];
       for (let n = 0; n < WALK_RUNS; n++) {
@@ -1664,7 +1720,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
               await record(page, target, issue, width, height, theme);
             }
             // The panel rules on what it opened, once a step.
-            if (n === 0 && !again) found += await judgePanels(page, target, step.element, width, height, theme, panelsSeen);
+            if (n === 0 && !again) found += await judgePanels(page, target, step.element, opens.indexOf(step), width, height, theme, panelsSeen, asking);
             await page.keyboard.press("Escape");
           } else if (step.kind === "pan") {
             await page.mouse.move(point.x, point.y);
@@ -1711,6 +1767,14 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     }
     // reveal-reflow: each card that reveals a part, hovered and then given keyboard focus, must keep its own box and
     // move nothing outside it. A page that moves on its own between two readings at rest is not judged.
+    // clearance is read in both states too, since what a card reveals is not there at rest.
+    const crossed = new Set(known);
+    const judgeClearance = async (state: string) => {
+      const issues = await page.evaluate(findClearanceIssues, { state });
+      const refs = issues.map(({ ref }) => ref);
+      const hidden = new Set([...(await page.evaluate(behindModal, refs)), ...(await page.evaluate(veiled, refs))]);
+      return issues.filter(({ ref, rule, element }) => !hidden.has(ref) && !crossed.has(`${rule} ${element}`) && Boolean(crossed.add(`${rule} ${element}`)));
+    };
     for (const reveal of await page.evaluate(markReveals, WALK_EACH)) {
       await page.mouse.move(0, 0);
       // Aimed first, as aiming scrolls the card into view: every reading after it is at the same scroll.
@@ -1723,11 +1787,16 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       await page.mouse.move(point.x, point.y);
       await settle();
       const hovered = movedSince(rest, await page.evaluate(revealLayout, { ref: reveal.ref }));
+      const crossings = await judgeClearance(`with the pointer over ${reveal.element}`);
       await page.mouse.move(0, 0);
       await settle();
       await page.evaluate(revealLayout, { ref: reveal.ref, focus: true });
       await settle();
       const focused = movedSince(rest, await page.evaluate(revealLayout, { ref: reveal.ref }));
+      crossings.push(...(await judgeClearance(`with keyboard focus in ${reveal.element}`)));
+      // Recorded only after both readings: a close-up scrolls to what it photographs, which would read as the card moving.
+      found += crossings.length;
+      for (const issue of crossings) await record(page, target, issue, width, height, theme);
       await page.evaluate(revealLayout, { ref: reveal.ref, blur: true });
       // A page that changed shape (it loaded more as it scrolled) is not judged.
       if (hovered < 0 || focused < 0) continue;
@@ -1809,8 +1878,8 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       elements = await page.evaluate(`document.querySelectorAll("*").length`);
       // The rules that run at every page, size and theme below: overlap, size, image-fades, design, text, layout,
       // theme, interaction, decision, wrap, panel, first-run, dead-zones, dark-art, image corners, hidden-animation, off-pivot,
-      // eye and corner checks (20), plus the ones that run only sometimes.
-      rulesRun = 20 + (config.corners === "rounded" ? 1 : 0) + (measured ? 1 : 0) + (axe && axeAt.has(`${width}x${height}`) ? 1 : 0) + (inpAt === `${width}x${height} ${theme}` ? 3 : 0);
+      // eye, corner and clearance checks (21), plus the ones that run only sometimes.
+      rulesRun = 21 + (config.corners === "rounded" ? 1 : 0) + (measured ? 1 : 0) + (axe && axeAt.has(`${width}x${height}`) ? 1 : 0) + (inpAt === `${width}x${height} ${theme}` ? 3 : 0);
       issues.push(...await page.evaluate(findHiddenAnimations), ...await page.evaluate(findOffPivot));
       // The loading measures first, before any rule scrolls: a script's scroll doesn't end largest-contentful-paint as a
       // person's does, so a picture far down that a later rule scrolls to would otherwise read as the first content.
@@ -1936,6 +2005,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       await page.evaluate(resetScrollers);
       shown.push(...(await page.evaluate(findTextIssues)));
       shown.push(...(await page.evaluate(findLayoutIssues, {})));
+      shown.push(...(await page.evaluate(findClearanceIssues, {})));
       shown.push(...(await page.evaluate(findThemeIssues, {})));
       // off-theme and off-scale read the page's style rules, the same at every size and theme: at one, inp's. Every one
       // is reported, not the first 40 (close-ups have their own limit), so the findings an update records as known are
@@ -2012,9 +2082,12 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     // Before the check opens this page's popups below, since nothing is judged after a press.
     await openedSince();
     let walked = 0;
+    const walks = measured && !failed && config.walk !== false && [panelsAt, inpAt].includes(`${width}x${height} ${theme}`);
+    // Where closes-on-answer has an answer to pick: null is the page as it loads.
+    const asking: (number | null)[] = walks && (await page.evaluate(markAnswers, { dialogOnly: false, never: NEVER_ANSWER })) ? [null] : [];
     // On the page as checked, after its picture: what a press opens there is judged, then put away.
     if (measured && !failed && config.walk !== false && panelsAt === `${width}x${height} ${theme}` && panelsAt !== inpAt) {
-      walked += await openPanels(page, target, width, height, theme, panelsSeen);
+      walked += await openPanels(page, target, width, height, theme, panelsSeen, asking);
       walked += await recordHeard(page, runtime);
     }
     if (measured && !failed && config.walk !== false && inpAt === `${width}x${height} ${theme}`) {
@@ -2023,12 +2096,13 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         const tab = await own.newPage();
         const walkHeard = listenForRuntime(tab, target.url);
         await reach(tab, target);
-        walked += await walk(tab, target, width, height, theme, new Set(issues.map(({ rule, element }) => `${rule} ${element}`)), panelsSeen);
+        walked += await walk(tab, target, width, height, theme, new Set(issues.map(({ rule, element }) => `${rule} ${element}`)), panelsSeen, asking);
         walked += await recordHeard(tab, walkHeard);
       } finally {
         await own.close();
       }
     }
+    walked += await pickAnswers(target, width, height, theme, asking);
     // The walk ran in a tab of its own while this page sat untouched: one last look at it, once it has been open a while.
     if (inpAt === `${width}x${height} ${theme}`) {
       if (!stopped(target, failed) && !pressedIn.has(page)) await page.waitForTimeout(Math.max(0, stay - (Date.now() - (loadedAt as number))));

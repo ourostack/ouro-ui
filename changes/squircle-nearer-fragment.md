@@ -1,0 +1,1 @@
+- Fixed: Ouro check's `squircle-paint` [checks a mark between two wrapped lines against the nearer line](test/check-corners-in-page.test.ts "verify:testExists(test/check-corners-in-page.test.ts::finds a mark between two wrapped lines at the corner of %s)"), and against the first when both are as near.

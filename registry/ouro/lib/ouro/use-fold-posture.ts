@@ -13,6 +13,11 @@ type OuroFoldHostInput = { hinge: OuroFoldHinge; regions: OuroFoldRegion[] };
 /**
  * The event a native host dispatches on `window` to report the fold: `new CustomEvent(FOLD_INPUT_EVENT, { detail })`,
  * with `detail` an {@link OuroFoldHostInput}. The host redispatches it whenever the hinge or the regions change.
+ *
+ * Set `window.ouroFoldInput` to the same report, as a new object, before dispatching. A page that starts listening
+ * after the first report, such as one still loading, reads the fold from there.
+ *
+ * @claim "reads the fold from there" registry/ouro/lib/ouro/use-fold-posture.test.tsx verify:testExists(registry/ouro/lib/ouro/use-fold-posture.test.tsx::useFoldHostInput > reads the report a host left on window before the page mounted)
  */
 const FOLD_INPUT_EVENT = "ouro-fold-input";
 
@@ -153,6 +158,12 @@ function subscribeHostInput(onChange: () => void) {
   return () => window.removeEventListener(FOLD_INPUT_EVENT, listener);
 }
 
+/** The report the host left on `window`, which holds even when nothing was listening for the event; else the last event's. */
+function readHostInput(): OuroFoldHostInput | null {
+  const left = (window as Window & { ouroFoldInput?: unknown }).ouroFoldInput;
+  return isFoldHostInput(left) ? left : hostInput;
+}
+
 /**
  * Reads the fold input a native host has reported over {@link FOLD_INPUT_EVENT}, or `null` where a host has not
  * reported one yet (a plain browser tab, or a host page before its first report).
@@ -163,7 +174,7 @@ function subscribeHostInput(onChange: () => void) {
 function useFoldHostInput(): OuroFoldHostInput | null {
   return useSyncExternalStore(
     subscribeHostInput,
-    () => hostInput,
+    readHostInput,
     // Stryker disable next-line ArrowFunction: React calls this only on a real server render, which no test
     // performs; every test hydrates or renders in a browser-like environment, never through this snapshot.
     /* istanbul ignore next @preserve -- the server snapshot never runs in a browser test */
