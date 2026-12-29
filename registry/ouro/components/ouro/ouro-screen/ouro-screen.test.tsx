@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { Suspense, startTransition, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -377,7 +377,7 @@ describe("OuroScreen", () => {
     expect(report).toHaveBeenCalledTimes(1);
   });
 
-  it("fails closed when an old answer follows a newer committed tree", async () => {
+  it("holds an old answer after a newer tree until another tree commits", async () => {
     let finish!: (tree: ComposedNode) => void;
     const events = vi.fn(() => new Promise<ComposedNode>((resolve) => { finish = resolve; }));
     const report = vi.fn();
@@ -387,6 +387,8 @@ describe("OuroScreen", () => {
     await expect.poll(() => events.mock.calls.length).toBe(1);
     await act(async () => root.render(<OuroScreen {...props(button({ disabled: true }), events)} onProblems={report} />));
     await act(async () => finish(initial));
+    expect(report).not.toHaveBeenCalled();
+    await act(async () => root.render(<OuroScreen {...props(button({ label: "Delete 4 photos" }), events)} onProblems={report} />));
     await expect.poll(() => report.mock.calls.length).toBe(1);
     expect(report.mock.calls[0]![0][0].message).toContain("changed while");
   });
@@ -459,6 +461,110 @@ describe("OuroScreen", () => {
     await expect.poll(() => host.querySelector("button")!.getAttribute("aria-busy")).toBe("true");
     finish();
     await expect.poll(() => events.mock.calls.length).toBe(2);
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it("waits for a transitioned answer to commit before checking the queued press", async () => {
+    let finish!: () => void;
+    let release!: () => void;
+    let ready = false;
+    const gate = new Promise<void>((resolve) => { release = () => { ready = true; resolve(); }; });
+    const events = vi.fn();
+    const report = vi.fn();
+    const done = button();
+    function App() {
+      const [tree, setTree] = useState(button);
+      if (tree === done && !ready) throw gate;
+      return <OuroScreen {...props(tree, async () => {
+        events();
+        if (events.mock.calls.length > 1) return done;
+        setTree(button({ busy: true }));
+        await new Promise<void>((resolve) => { finish = resolve; });
+        startTransition(() => setTree(done));
+        return done;
+      })} onProblems={report} />;
+    }
+    const { host } = await mount(<Suspense fallback={null}><App /></Suspense>);
+    const control = host.querySelector("button")!;
+    await act(async () => { control.click(); control.click(); });
+    await expect.poll(() => control.getAttribute("aria-busy")).toBe("true");
+    await act(async () => finish());
+    expect(events).toHaveBeenCalledTimes(1);
+    expect(report).not.toHaveBeenCalled();
+    await act(async () => release());
+    await expect.poll(() => events.mock.calls.length).toBe(2);
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it("drops queued events if another tree commits while a transitioned answer is pending", async () => {
+    let finish!: () => void;
+    let release!: () => void;
+    let publish!: (tree: ComposedNode) => void;
+    let ready = false;
+    const gate = new Promise<void>((resolve) => { release = () => { ready = true; resolve(); }; });
+    const events = vi.fn();
+    const report = vi.fn();
+    const done = button();
+    function App() {
+      const [tree, setTree] = useState(button);
+      publish = setTree;
+      if (tree === done && !ready) throw gate;
+      return <OuroScreen {...props(tree, async () => {
+        events();
+        setTree(button({ busy: true }));
+        await new Promise<void>((resolve) => { finish = resolve; });
+        startTransition(() => setTree(done));
+        return done;
+      })} onProblems={report} />;
+    }
+    const { host } = await mount(<Suspense fallback={null}><App /></Suspense>);
+    const control = host.querySelector("button")!;
+    await act(async () => { control.click(); control.click(); });
+    await expect.poll(() => control.getAttribute("aria-busy")).toBe("true");
+    await act(async () => finish());
+    expect(report).not.toHaveBeenCalled();
+    await act(async () => publish(button({ disabled: true })));
+    await expect.poll(() => report.mock.calls.length).toBe(1);
+    await act(async () => release());
+    expect(events).toHaveBeenCalledTimes(1);
+    expect(report).toHaveBeenCalledOnce();
+  });
+
+  it("checks queued events against the transitioned answer after a different tree committed", async () => {
+    let finish!: () => void;
+    let release!: () => void;
+    let ready = false;
+    const gate = new Promise<void>((resolve) => { release = () => { ready = true; resolve(); }; });
+    const events = vi.fn();
+    const report = vi.fn();
+    const tree = (disabled: boolean, busy = false) => node("root", "Stack", {}, [
+      node("first", "Screen.Button", { label: "Update", busy }),
+      button({ disabled }),
+      node("other", "Screen.Button", { label: "Other" }),
+    ]);
+    const done = tree(true);
+    function App() {
+      const [current, setCurrent] = useState(() => tree(false));
+      if (current === done && !ready) throw gate;
+      return <OuroScreen {...props(current, async (event) => {
+        events(event);
+        if (event.id !== "first") return done;
+        setCurrent(tree(false, true));
+        await new Promise<void>((resolve) => { finish = resolve; });
+        startTransition(() => setCurrent(done));
+        return done;
+      })} onProblems={report} />;
+    }
+    const { host } = await mount(<Suspense fallback={null}><App /></Suspense>);
+    const controls = host.querySelectorAll("button");
+    await act(async () => { controls[0]!.click(); controls[1]!.click(); controls[2]!.click(); });
+    await expect.poll(() => controls[0]!.getAttribute("aria-busy")).toBe("true");
+    await act(async () => finish());
+    expect(events).toHaveBeenCalledTimes(1);
+    expect(report).not.toHaveBeenCalled();
+    await act(async () => release());
+    await expect.poll(() => events.mock.calls.length).toBe(2);
+    expect(events.mock.calls.map(([event]) => event.id)).toEqual(["first", "other"]);
     expect(report).not.toHaveBeenCalled();
   });
 
