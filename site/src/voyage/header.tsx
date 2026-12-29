@@ -268,7 +268,7 @@ export function VoyageHeader({
         )}
       >
       <div ref={strip}>
-        <FamilyBar links={FAMILY} current={FAMILY_CURRENT} label="Ouro family" className={GUTTERS[gutters]} />
+        <FamilyBar links={FAMILY} current={FAMILY_CURRENT} label="Ouro family" className={cn(GUTTERS[gutters], "[&_[data-ouro-family-heading]]:snap-start")} />
       </div>
       <Navbar
         label="Primary"

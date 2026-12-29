@@ -87,7 +87,7 @@ export default defineConfig({
 
 ## 3. Install Ouro UI
 
-This sets up shadcn/ui, registers the `@ouro` namespace, which serves the newest release,[^namespace] then adds the Ouro theme, and the base tokens, once, with the components the page uses:
+Set up shadcn/ui and the `@ouro` namespace (the newest release),[^namespace] then add the theme, base tokens and components:
 
 ```sh
 npx shadcn@latest init --base base --preset nova --yes --no-monorepo
@@ -101,7 +101,24 @@ Add other components the same way, `@ouro/<item>`; [llms.txt](https://ui.ourobor
 
 ## 4. Write the app
 
-`src/main.tsx` wraps the app in `ColorSchemeProvider`, which applies the scheme the toggle picks and keeps it:
+`index.html` gives the tab its title:
+
+```html
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Settings</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+```
+
+`src/main.tsx` wraps the app in `ColorSchemeProvider`:
 
 ```tsx
 import { StrictMode } from "react";
@@ -124,7 +141,7 @@ Building a settings page, a dashboard or a list beside its detail? Install its [
 Otherwise, start with this whole `src/App.tsx` and change its fields. Find props at `https://ui.ouroboros.bot/docs/<item>.md` and in the installed source's JSDoc, `src/components/ouro/<item>/<item>.tsx`.
 
 ```tsx
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ouro/button/button";
 import { ColorSchemeToggle } from "@/components/ouro/color-scheme-toggle/color-scheme-toggle";
 import { ConfirmDialog } from "@/components/ouro/dialog/confirm-dialog";
@@ -133,6 +150,7 @@ import { PageHeader } from "@/components/ouro/page-header/page-header";
 import { Select } from "@/components/ouro/select/select";
 import { Stack } from "@/components/ouro/stack/stack";
 import { Switch } from "@/components/ouro/switch/switch";
+import { Text } from "@/components/ouro/text/text";
 import { TextField } from "@/components/ouro/text-field/text-field";
 import { formErrors, type FormErrors } from "@/lib/ouro/form-answer";
 
@@ -143,8 +161,9 @@ const languages = [
 ];
 
 export default function App() {
-  // Each submit's own answer, so the same mistake shows again after an edit.
   const [answer, setAnswer] = useState<{ errors: FormErrors }>();
+  const [saved, setSaved] = useState(false);
+  const frame = useRef(0);
 
   return (
     <main className="mx-auto w-full max-w-xl px-4 py-10">
@@ -153,10 +172,12 @@ export default function App() {
         <Form
           errors={formErrors(answer, answer?.errors)}
           onSubmit={(event) => {
-            // The browser's own checks (required, type="email") pass before this runs.
             event.preventDefault();
+            cancelAnimationFrame(frame.current);
+            setSaved(false);
             const name = String(new FormData(event.currentTarget).get("name")).trim();
             setAnswer({ errors: name.length < 2 ? { name: "Use at least 2 letters." } : {} });
+            if (name.length >= 2) frame.current = requestAnimationFrame(() => setSaved(true));
           }}
         >
           <Stack gap="md">
@@ -164,8 +185,9 @@ export default function App() {
             <TextField label="Email" name="email" type="email" required autoComplete="email" />
             <Select label="Language" name="language" defaultValue="en" options={languages} />
             <Switch label="Email notifications" name="notifications" defaultChecked />
-            <div>
+            <div className="flex flex-wrap items-center gap-3">
               <Button type="submit">Save</Button>
+              <Text role="status" size="sm" tone="muted">{saved ? "Settings saved." : ""}</Text>
             </div>
           </Stack>
         </Form>
@@ -175,7 +197,11 @@ export default function App() {
             description="This deletes your profile and settings. It can't be undone."
             confirmLabel="Delete account"
             tone="destructive"
-            onConfirm={() => setAnswer(undefined)}
+            onConfirm={() => {
+              cancelAnimationFrame(frame.current);
+              setSaved(false);
+              setAnswer(undefined);
+            }}
             trigger={<Button tone="destructive" variant="soft">Delete account</Button>}
           />
         </div>
@@ -185,7 +211,7 @@ export default function App() {
 }
 ```
 
-The look comes from the theme. Ouro's components paint themselves from the theme's CSS variables,[^tokens] so the page needs no stylesheet of its own, and a different look is a few variables at the end of `src/index.css`: see [Mix your own paint](theming.md#mix-your-own-paint). Keep `className` for layout, as `App.tsx` does.
+Ouro's components paint themselves from theme variables.[^tokens] For a different look, see [Mix your own paint](theming.md#mix-your-own-paint). Keep `className` for layout.
 
 Remove what only the template's page used:
 
@@ -200,17 +226,18 @@ npm run build
 node scripts/ouro/check/check.ts dist --sizes 390x844,1440x900
 ```
 
-Ouro check opens the build at a phone's and a laptop's size, light and dark, and lists what to fix; leave out `--sizes` to check it at the full set of sizes. On its first run it downloads Chromium itself.
+Ouro check checks both sizes, light and dark; omit `--sizes` for all sizes.[^sizes] It downloads Chromium on its first run.
 
-The app is done when the build passes and Ouro check reports `0 finding(s)`. Keep this setup when using a page pattern; a finding can name missing setup as well as a theme or layout problem. The components come with their own tests (add `@ouro/<item>-tests` to run them), so tests you write cover your own logic.
+Finish when the build passes and Ouro check reports `0 finding(s)`. Keep this setup for page patterns too: findings can name missing setup, theme or layout problems. Add `@ouro/<item>-tests` for component tests; write tests for your own logic.
 
 ## Next
 
-- One component's whole API, with examples: `https://ui.ouroboros.bot/docs/<item>.md`, such as [Form](../Form.md) and [ConfirmDialog](../ConfirmDialog.md).
+- Component APIs: `https://ui.ouroboros.bot/docs/<item>.md`, including [Form](../Form.md) and [ConfirmDialog](../ConfirmDialog.md).
 - Errors from a server, a router's action and the order of checks: [Forms](forms.md).
 - A list, navigation, a table or a toast: [llms.txt](https://ui.ouroboros.bot/llms.txt)'s Common needs.
 - A component that needs a change: [Changing a component](installing.md#changing-a-component).
 
-[^quickstart]: scripts/agent-quickstart.test.mjs verify:testExists(scripts/agent-quickstart.test.mjs::the agent quickstart's app type-checks against the registry, with the files and commands it gives) verify:testExists(scripts/agent-quickstart.test.mjs::the agent quickstart's commands build and pass Ouro check from an empty folder, including both page patterns)
+[^quickstart]: scripts/agent-quickstart.test.mjs verify:testExists(scripts/agent-quickstart.test.mjs::the agent quickstart's commands build and pass Ouro check from an empty folder, including both page patterns)
 [^namespace]: test:scripts/registry.test.mjs::--from rewrites a released registry.json for the @ouro namespace, keeping its version and docs (Pages serves the newest tag) verify:testExists(scripts/registry.test.mjs::--from rewrites a released registry.json for the @ouro namespace, keeping its version and docs (Pages serves the newest tag))
 [^tokens]: test/action-token.test.tsx verify:testExists(test/action-token.test.tsx::the action token > repaints the solid primary Button, as a button and as a link, and leaves every selection on --primary)
+[^sizes]: registry/ouro/check/run.ts verify:fileLine(registry/ouro/check/run.ts, /sizes = SIZES, themes = \["light", "dark"\]/)

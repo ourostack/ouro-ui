@@ -14,6 +14,9 @@ import { fileURLToPath } from "node:url";
 import { createServer } from "node:http";
 import { promisify } from "node:util";
 import { scratchDir } from "./scratch.mjs";
+import { chromium, expect } from "@playwright/test";
+import { serve } from "../registry/ouro/check/serve.ts";
+import { launchBrowser } from "./chromium-launch.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (path) => readFileSync(join(root, path), "utf8");
@@ -48,7 +51,7 @@ const tsc = createRequire(import.meta.url).resolve("typescript/bin/tsc");
 
 /** The guide's code blocks, each with the file it names on the line before it. */
 const blocks = [...guide.matchAll(/(?:^|\n)([^\n]*)\n\n```(\w+)\n([\s\S]*?)```/g)].map(([, lead, language, body]) => ({
-  file: lead.match(/`([^`]+\.(?:css|ts|tsx|json))`/)?.[1],
+  file: lead.match(/`([^`]+\.(?:css|ts|tsx|json|html))`/)?.[1],
   language,
   body,
 }));
@@ -80,7 +83,7 @@ const installed = (target) => target.replace(/^@components\//, "src/components/"
 const withoutExtension = (path) => path.replace(/\.(tsx?|css)$/, "");
 
 /** Installs the guide's adds from `tag`'s registry (the checkout's without one) and builds its types as `npm run build` does. */
-function typeCheck(tag, checkPages = false) {
+async function typeCheck(tag, checkPages = false) {
   const source = reader(tag);
   const registry = JSON.parse(source("registry.json"));
   assert.ok(added.includes("ouro-base"), "the guide adds ouro-base");
@@ -97,7 +100,7 @@ function typeCheck(tag, checkPages = false) {
       writeFileSync(to, source(entry.path).replace(/(["'])(@\/registry\/[^"']+)\1/g, (whole, quote, specifier) => (imports.has(specifier) ? `${quote}${imports.get(specifier)}${quote}` : whole)));
     }
     writeFileSync(join(app, "tsconfig.node.json"), JSON.stringify(nodeConfig, null, 2));
-    for (const name of ["src/index.css", "src/main.tsx", "src/App.tsx", "vite.config.ts", "tsconfig.json", "tsconfig.app.json"]) {
+    for (const name of ["index.html", "src/index.css", "src/main.tsx", "src/App.tsx", "vite.config.ts", "tsconfig.json", "tsconfig.app.json"]) {
       mkdirSync(dirname(join(app, name)), { recursive: true });
       writeFileSync(join(app, name), file(name));
     }
@@ -123,7 +126,6 @@ function typeCheck(tag, checkPages = false) {
     assert.equal(result.status, 0, `the quickstart's app fails to type-check with ${tag ?? "main"}'s registry:\n${result.stdout}${result.stderr}`);
     if (checkPages) {
       console.log("Quickstart page check: using the checkout's registry and install fixture (shadcn init unavailable).");
-      writeFileSync(join(app, "index.html"), read("test/install-fixture/index.html"));
       writeFileSync(join(app, "src/index.css"), read("app.css")
         .replaceAll('"./registry/', `"${root}/registry/`)
         .replace(/@source [^;]+;/g, "")
@@ -139,6 +141,7 @@ function typeCheck(tag, checkPages = false) {
         const checked = spawnSync(process.execPath, run.split(" ").slice(1), { cwd: app, encoding: "utf8" });
         console.log(`${pattern ?? "quickstart"}:\n${checked.stdout}${checked.stderr}`);
         if (checked.status !== 0) failures.push(`${pattern ?? "quickstart"}:\n${checked.stdout}${checked.stderr}`);
+        if (!pattern) await quickstartFeedback(app);
       }
       assert.deepEqual(failures, []);
     }
@@ -147,15 +150,37 @@ function typeCheck(tag, checkPages = false) {
   }
 }
 
-test("the agent quickstart's app type-checks against the registry, with the files and commands it gives", () => {
-  typeCheck(undefined);
+test("the agent quickstart's app type-checks against the registry, with the files and commands it gives", async () => {
+  await typeCheck(undefined);
   assert.ok(newestRelease, "no release tag: fetch the newest (git fetch origin 'refs/tags/v*:refs/tags/v*')");
-  typeCheck(newestRelease);
+  await typeCheck(newestRelease);
 });
 
-test("the agent quickstart and both page patterns pass Ouro check with the checkout's install fixture", () => {
-  typeCheck(undefined, true);
+test("the agent quickstart and both page patterns pass Ouro check with the checkout's install fixture", async () => {
+  await typeCheck(undefined, true);
 });
+
+async function quickstartFeedback(app) {
+  const server = await serve(join(app, "dist"));
+  let browser;
+  try {
+    browser = await launchBrowser(chromium);
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await page.goto(server.origin);
+    await expect(page).toHaveTitle("Settings");
+    await page.getByLabel("Display name", { exact: true }).fill("Ada");
+    await page.getByLabel("Email", { exact: true }).fill("ada@example.com");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByRole("status")).toHaveText("Settings saved.");
+    await page.getByLabel("Display name", { exact: true }).fill("A");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByRole("status")).toHaveText("");
+    await expect(page.getByLabel("Display name", { exact: true })).toHaveAttribute("aria-invalid", "true");
+  } finally {
+    await browser?.close();
+    await server.close();
+  }
+}
 
 test("the agent quickstart is short enough for an agent's first fetch, and llms.txt points to it first", () => {
   // An agent's fetch tool returns the start of a page, often 5,000 to 20,000 characters: the whole guide fits.
@@ -214,6 +239,7 @@ test("the agent quickstart's commands build and pass Ouro check from an empty fo
       const output = await shell(commands.find((line) => /^node \S*check\.ts /.test(line)), app);
       console.log(`${pattern ?? "quickstart"}:\n${output}`);
       assert.match(output, /\b0 finding\(s\)/);
+      if (!pattern) await quickstartFeedback(app);
     }
   } finally {
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));

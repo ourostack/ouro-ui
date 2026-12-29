@@ -16,6 +16,8 @@ import { settle } from "./stories.tsx";
 
 const roots: Root[] = [];
 let host: HTMLDivElement;
+const originalAddress = window.location.href;
+const originalHistory = window.history.state;
 
 async function render(node: ReactNode) {
   host = document.createElement("div");
@@ -29,6 +31,7 @@ afterEach(async () => {
   await page.viewport(1280, 800);
   await act(async () => roots.splice(0).forEach((root) => root.unmount()));
   host?.remove();
+  window.history.replaceState(originalHistory, "", originalAddress);
   vi.restoreAllMocks();
 });
 
@@ -46,7 +49,8 @@ async function passesAxe() {
 
 const field = (name: string) => page.getByRole("textbox", { name, exact: true });
 /** The page's own save status (an open dialog adds a status region of its own). */
-const status = () => page.elementLocator(host.querySelector('p[role="status"]')!);
+const status = () => page.elementLocator(host.querySelector('form p[role="status"]')!);
+const deleteStatus = () => page.elementLocator([...host.querySelectorAll('p[role="status"]')].find((line) => !line.closest("form"))!);
 
 describe("SettingsPage", () => {
   it("is a whole page: a main landmark, its heading, the theme toggle, the profile form and the danger zone, and passes axe", async () => {
@@ -104,7 +108,11 @@ describe("SettingsPage", () => {
     await expect.poll(() => onDelete.mock.calls.length).toBe(1);
     await expect.element(field("Display name")).toHaveValue("");
     await expect.element(field("Email")).toHaveValue("");
-    await expect.element(status()).toHaveTextContent("Account deleted.");
+    await expect.element(deleteStatus()).toHaveTextContent("Account deleted.");
+    expect(status().element().textContent).toBe("");
+    const deleted = deleteStatus().element();
+    const trigger = host.querySelector('button[data-slot="dialog-trigger"]')!;
+    expect(deleted.parentElement).toBe(trigger.parentElement);
     await userEvent.fill(field("Display name"), "Bo");
     await userEvent.fill(field("Email"), "bo@example.com");
     await userEvent.click(page.getByRole("button", { name: "Save" }));
@@ -200,7 +208,8 @@ describe("SettingsPage", () => {
       await new Promise(requestAnimationFrame);
       await new Promise(requestAnimationFrame);
     });
-    expect(status().element().textContent).toBe("Account deleted.");
+    expect(deleteStatus().element().textContent).toBe("Account deleted.");
+    expect(status().element().textContent).toBe("");
     await expect.element(field("Display name")).toHaveValue("");
   });
 
@@ -270,6 +279,25 @@ describe("DashboardPage", () => {
 });
 
 describe("ListDetailPage", () => {
+  it("on a phone browser Back returns to the list and Forward reopens the chosen entry", async () => {
+    await page.viewport(390, 844);
+    await render(<ListDetailPage />);
+    const row = page.getByRole("button", { name: /Lemon olive oil cake/ });
+    const rowElement = row.element();
+    await userEvent.click(row);
+    await expect.element(page.getByRole("heading", { name: "Lemon olive oil cake", level: 2 })).toHaveFocus();
+    expect(window.history.state).toBe("cake");
+    window.history.back();
+    await expect.element(row).toBeVisible();
+    await expect.element(row).toHaveFocus();
+    expect(window.location.href).toBe(originalAddress);
+    window.history.forward();
+    await expect.element(page.getByRole("heading", { name: "Lemon olive oil cake", level: 2 })).toHaveFocus();
+    await expect.element(page.elementLocator(rowElement)).not.toBeVisible();
+    await userEvent.click(page.getByRole("button", { name: "Back to recipes" }));
+    await expect.element(row).toHaveFocus();
+    expect(window.location.href).toBe(originalAddress);
+  });
   const row = (name: string) => page.getByRole("button", { name, exact: true });
   // Found by tag, since a part hidden on a phone is out of the accessibility tree.
   const section = () => host.querySelector("section")!;

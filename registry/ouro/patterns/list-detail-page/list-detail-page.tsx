@@ -60,7 +60,7 @@ const sampleEntries: Entry[] = [
  * you add: pressing a row shows its entry, marks the row shown (on a phone, only while the entry
  * shows in the list's place) and, beside the list, says which entry is showing; the search narrows the
  * list and says when nothing matches; on a phone the detail replaces the list, focus moves
- * to its heading, and Back returns to the row.
+ * to its heading, and the page's Back or browser Back returns to the row; browser Forward reopens the detail.
  *
  * What the app wires up: the toggle needs `ColorSchemeProvider` around the app, and the
  * script that sets light or dark before the first paint, as the agent quickstart sets up:
@@ -80,6 +80,7 @@ const sampleEntries: Entry[] = [
  * @claim "What it already does, which Ouro's own" test/patterns.test.tsx verify:testExists(test/patterns.test.tsx::ListDetailPage > says which entry is showing when a row is chosen beside the list, where focus stays in the list, and says nothing on a phone, where focus moves to the heading)
  * @claim "What it already does, which Ouro's own" test/patterns.test.tsx verify:testExists(test/patterns.test.tsx::ListDetailPage > narrows the list as you search, says how many match to a screen reader, and says when nothing matches)
  * @claim "What it already does, which Ouro's own" test/patterns.test.tsx verify:testExists(test/patterns.test.tsx::ListDetailPage > on a phone shows the list first, the detail in its place once chosen with focus on its heading, and Back to the row)
+ * @claim "What it already does, which Ouro's own" test/patterns.test.tsx verify:testExists(test/patterns.test.tsx::ListDetailPage > on a phone browser Back returns to the list and Forward reopens the chosen entry)
  *
  * @example
  * import { ListDetailPage } from "@/components/patterns/list-detail-page";
@@ -128,6 +129,20 @@ export function ListDetailPage({
   // browser's own fix-up: the focused row or Back button is hidden by that commit, and a browser that put focus on
   // the page in between would have a screen reader start reading the page, cut off by the move that follows.
   const focusNext = useRef<"heading" | null>(null);
+  useEffect(() => {
+    const restore = (event: PopStateEvent) => {
+      const id: unknown = event.state;
+      const reading = typeof id === "string";
+      setReading(reading);
+      setReturning(!reading);
+      if (reading) {
+        focusNext.current = "heading";
+        setOpenId(id);
+      }
+    };
+    addEventListener("popstate", restore);
+    return () => removeEventListener("popstate", restore);
+  }, []);
   useLayoutEffect(() => {
     const target = focusNext.current;
     focusNext.current = null;
@@ -142,13 +157,16 @@ export function ListDetailPage({
     if (!returning) return;
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
-        (rows.current.get(open!.id) ?? search.current)?.focus();
+        (rows.current.get(open?.id as string) ?? search.current)?.focus();
         setReturning(false);
       });
     });
     return () => cancelAnimationFrame(frame);
   }, [returning, open]);
   const choose = (id: string) => {
+    if (!wide) {
+      history.pushState(id, "");
+    }
     focusNext.current = "heading";
     setOpenId(id);
     setReading(true);
@@ -159,6 +177,9 @@ export function ListDetailPage({
   const back = () => {
     setReturning(true);
     setReading(false);
+    if (reading && history.state === openId) {
+      history.back();
+    }
   };
 
   return (
