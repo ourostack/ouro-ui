@@ -49,10 +49,14 @@ describe("EmojiPicker on a phone", () => {
     const grid = cell()!.closest<HTMLElement>('[role="grid"]')!;
     const heading = document.getElementById(grid.getAttribute("aria-labelledby")!)!;
     await expect.poll(() => scroller.clientHeight).toBeGreaterThanOrEqual(heading.offsetHeight + cell()!.offsetHeight);
+    const sheetContent = sheet.querySelector<HTMLElement>("[data-ouro-sheet-content]")!;
+    const panel = sheet.querySelector<HTMLElement>('[data-ouro="emoji-picker"]')!;
+    // The panel measures the short screen a frame after the turn. Focus in that frame scrolls the tall panel, and the
+    // shrunken one then rests a few pixels too far down; a cell focused before the turn is scrolled to again.
+    await expect.poll(() => parseFloat(panel.style.maxHeight)).toBeLessThanOrEqual(sheetContent.clientHeight);
     await act(async () => cell()!.focus());
     const box = cell()!.getBoundingClientRect();
     const clip = scroller.getBoundingClientRect();
-    const sheetContent = sheet.querySelector<HTMLElement>("[data-ouro-sheet-content]")!;
     const search = sheet.querySelector<HTMLInputElement>('input[type="search"]')!;
     const searchBox = search.closest<HTMLElement>("[data-ouro-input-group]")!;
     expect(box.top).toBeGreaterThanOrEqual(clip.top + heading.offsetHeight);
