@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { APP_HOST_VERSION, messageProblems, replyProblems } from "../../../../test/fixtures/app-host/core-v1.17.25/src/app-host.mts";
 import { BrowserJobs, BrowserStoreLock, type BrowserJob, type BrowserJobHost, type BrowserJobProtocol, type BrowserResult } from "./app-host-browser";
 
@@ -14,6 +14,8 @@ async function open() {
 }
 
 afterEach(async () => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
   await store?.release();
   store = null;
   if (name) {
@@ -45,6 +47,42 @@ function jobs(lock: BrowserStoreLock, committed: number[] = []) {
     };
     new BrowserJobs(lock, host, protocol).start({ id: crypto.randomUUID(), kind, input }, 1);
   });
+}
+
+function deferred<T>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  const promise = new Promise<T>((finish) => { resolve = finish; });
+  return { promise, resolve };
+}
+
+async function directory() {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(name)));
+  const folder = Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return (await (await navigator.storage.getDirectory()).getDirectoryHandle("ouro-app-blobs")).getDirectoryHandle(folder);
+}
+
+async function blobNames() {
+  const names: string[] = [];
+  for await (const entry of (await directory()).keys()) names.push(entry);
+  return names.sort();
+}
+
+async function putData(key: string, value: unknown) {
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open(`ouro-app:${name}`);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction("data", "readwrite");
+      tx.objectStore("data").put(value, key);
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
 }
 
 it("persists separate files, settings and keys across owners and advances revisions only on writes", async () => {
@@ -157,4 +195,334 @@ it("answers cancellation once while a new generation can reuse the job id", asyn
     { generation: 2, result: { ok: false, error: "cancelled" } },
     { generation: 1, result: { ok: false, error: "cancelled" } },
   ]);
+});
+
+it("removes an aborted waiter without releasing the current owner", async () => {
+  const lock = await open();
+  const controller = new AbortController();
+  const waiting = BrowserStoreLock.acquire(name, true, controller.signal);
+  const rejected = expect(waiting).rejects.toMatchObject({ name: "AbortError" });
+  await expect.poll(async () => (await navigator.locks.query()).pending?.some((item) => item.name === `ouro-app:${name}`)).toBe(true);
+  controller.abort();
+  await rejected;
+  expect(await BrowserStoreLock.acquire(name, false, new AbortController().signal)).toBeNull();
+  expect(await jobs(lock)("setting-write", { key: "still-owned", value: true })).toEqual({ ok: true, value: null });
+  await lock.release();
+  await lock.release();
+  await expect(jobs(lock)("setting-write", { key: "after-release", value: true })).resolves.toEqual({ ok: false, error: "cancelled" });
+  store = await BrowserStoreLock.acquire(name);
+  expect(await jobs(store!)("setting-read", { key: "after-release" })).toEqual({ ok: false, error: "missing" });
+  expect(await store!.revision(new AbortController().signal)).toBe(1);
+});
+
+it.each(["cancelled", "timed-out"] as const)("keeps the lock until a %s prepared file is cleaned up", async (error) => {
+  const lock = await open();
+  const commits: number[] = [];
+  expect(await jobs(lock, commits)("file-write", { path: "file", bytes: btoa("old") })).toEqual({ ok: true, value: null });
+  const before = await blobNames();
+  const prepared = deferred<void>();
+  const resume = deferred<void>();
+  const close = FileSystemWritableFileStream.prototype.close;
+  vi.spyOn(FileSystemWritableFileStream.prototype, "close").mockImplementation(async function () {
+    await close.call(this);
+    prepared.resolve();
+    await resume.promise;
+  });
+  const answers: BrowserResult[] = [];
+  const answered = deferred<BrowserResult>();
+  const runner = new BrowserJobs(lock, {
+    answer: (_id, result) => { answers.push(result); answered.resolve(result); },
+    committed: (_id, revision) => commits.push(revision),
+    report: () => {},
+  }, protocol, {}, { "file-write": 1000 });
+  // Hold only the job deadline; OPFS and IndexedDB keep their native scheduling.
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  let releasing: Promise<void> | undefined;
+  try {
+    runner.start({ id: "prepared", kind: "file-write", input: { path: "file", bytes: btoa("new") } }, 1);
+    await prepared.promise;
+    expect(await blobNames()).toHaveLength(2);
+    if (error === "cancelled") runner.cancel("prepared", 1);
+    else await vi.advanceTimersByTimeAsync(1000);
+    expect(await answered.promise).toEqual({ ok: false, error });
+    vi.useRealTimers();
+    releasing = lock.release();
+    expect(await BrowserStoreLock.acquire(name)).toBeNull();
+    resume.resolve();
+    await releasing;
+    expect(await blobNames()).toEqual(before);
+    expect(answers).toEqual([{ ok: false, error }]);
+    expect(commits).toEqual([1]);
+    store = await BrowserStoreLock.acquire(name);
+    expect(await jobs(store!)("file-read", { path: "file" })).toEqual({ ok: true, value: btoa("old") });
+    expect(await store!.revision(new AbortController().signal)).toBe(1);
+  } finally {
+    vi.useRealTimers();
+    resume.resolve();
+    await releasing;
+  }
+});
+
+it("retains replaced blobs for earlier reads and holds release through their removal", async () => {
+  const lock = await open();
+  const run = jobs(lock);
+  expect(await run("file-write", { path: "file", bytes: btoa("old") })).toEqual({ ok: true, value: null });
+  const [old] = await blobNames();
+  const started = deferred<void>();
+  const resumeRead = deferred<void>();
+  const removing = deferred<void>();
+  const resumeRemoval = deferred<void>();
+  const getFile = FileSystemFileHandle.prototype.getFile;
+  vi.spyOn(FileSystemFileHandle.prototype, "getFile").mockImplementationOnce(async function () {
+    started.resolve();
+    await resumeRead.promise;
+    return getFile.call(this);
+  });
+  const remove = FileSystemDirectoryHandle.prototype.removeEntry;
+  vi.spyOn(FileSystemDirectoryHandle.prototype, "removeEntry").mockImplementation(async function (entry, options) {
+    if (entry === old) {
+      removing.resolve();
+      await resumeRemoval.promise;
+    }
+    return remove.call(this, entry, options);
+  });
+  let releasing: Promise<void> | undefined;
+  try {
+    const reading = run("file-read", { path: "file" });
+    await started.promise;
+    expect(await run("file-write", { path: "file", bytes: btoa("new") })).toEqual({ ok: true, value: null });
+    expect(await run("file-read", { path: "file" })).toEqual({ ok: true, value: btoa("new") });
+    expect(await blobNames()).toContain(old);
+    releasing = lock.release();
+    expect(await BrowserStoreLock.acquire(name)).toBeNull();
+    resumeRead.resolve();
+    expect(await reading).toEqual({ ok: false, error: "cancelled" });
+    await removing.promise;
+    expect(await BrowserStoreLock.acquire(name)).toBeNull();
+    resumeRemoval.resolve();
+    await releasing;
+    expect(await blobNames()).toHaveLength(1);
+    expect(await blobNames()).not.toContain(old);
+    store = await BrowserStoreLock.acquire(name);
+    expect(await jobs(store!)("file-delete", { path: "file" })).toEqual({ ok: true, value: null });
+    await expect.poll(blobNames).toEqual([]);
+    expect(await jobs(store!)("file-delete", { path: "file" })).toEqual({ ok: false, error: "missing" });
+    expect(await store!.revision(new AbortController().signal)).toBe(3);
+  } finally {
+    resumeRead.resolve();
+    resumeRemoval.resolve();
+    await releasing;
+  }
+});
+
+it("sweeps orphan blobs before new writes and holds release until cleanup finishes", async () => {
+  let lock = await open();
+  expect(await jobs(lock)("file-write", { path: "kept", bytes: btoa("kept") })).toEqual({ ok: true, value: null });
+  const dir = await directory();
+  await dir.getFileHandle("orphan", { create: true });
+  await lock.release();
+  const listing = deferred<void>();
+  const resumeList = deferred<void>();
+  const removing = deferred<void>();
+  const resumeRemoval = deferred<void>();
+  const keys = FileSystemDirectoryHandle.prototype.keys;
+  vi.spyOn(FileSystemDirectoryHandle.prototype, "keys").mockImplementationOnce(async function* () {
+    listing.resolve();
+    await resumeList.promise;
+    yield* keys.call(this);
+  });
+  const remove = FileSystemDirectoryHandle.prototype.removeEntry;
+  vi.spyOn(FileSystemDirectoryHandle.prototype, "removeEntry").mockImplementation(async function (entry, options) {
+    if (entry === "orphan") {
+      removing.resolve();
+      await resumeRemoval.promise;
+    }
+    return remove.call(this, entry, options);
+  });
+  let releasing: Promise<void> | undefined;
+  try {
+    lock = (await BrowserStoreLock.acquire(name))!;
+    store = lock;
+    const writing = jobs(lock)("file-write", { path: "new", bytes: btoa("new") });
+    await listing.promise;
+    expect(await jobs(lock)("file-read", { path: "kept" })).toEqual({ ok: true, value: btoa("kept") });
+    expect(await blobNames()).toHaveLength(2);
+    resumeList.resolve();
+    expect(await writing).toEqual({ ok: true, value: null });
+    await removing.promise;
+    releasing = lock.release();
+    expect(await BrowserStoreLock.acquire(name)).toBeNull();
+    resumeRemoval.resolve();
+    await releasing;
+    expect(await blobNames()).toHaveLength(2);
+    expect(await blobNames()).not.toContain("orphan");
+    store = await BrowserStoreLock.acquire(name);
+    expect(await jobs(store!)("file-read", { path: "kept" })).toEqual({ ok: true, value: btoa("kept") });
+    expect(await jobs(store!)("file-read", { path: "new" })).toEqual({ ok: true, value: btoa("new") });
+  } finally {
+    resumeList.resolve();
+    resumeRemoval.resolve();
+    await releasing;
+  }
+});
+
+it.each([null, 1.5, Number.MAX_SAFE_INTEGER])("does not write or advance an invalid or exhausted revision of %s", async (revision) => {
+  const lock = await open();
+  await putData("revision", revision);
+  const commits: number[] = [];
+  expect(await jobs(lock, commits)("setting-write", { key: "key", value: true })).toEqual({
+    ok: false, error: revision === Number.MAX_SAFE_INTEGER ? "refused" : "damaged",
+  });
+  expect(await jobs(lock)("setting-read", { key: "key" })).toEqual({ ok: false, error: "missing" });
+  expect(commits).toEqual([]);
+  if (revision === Number.MAX_SAFE_INTEGER) expect(await lock.revision(new AbortController().signal)).toBe(revision);
+  else await expect(lock.revision(new AbortController().signal)).rejects.toMatchObject({ reason: "damaged" });
+});
+
+it("cleans a file prepared with invalid bytes or a failed revision without poisoning later writes", async () => {
+  const lock = await open();
+  const run = jobs(lock);
+  expect(await run("file-write", { path: "kept", bytes: btoa("old") })).toEqual({ ok: true, value: null });
+  const before = await blobNames();
+  expect(await run("file-write", { path: "kept", bytes: "%%%" })).toEqual({ ok: false, error: "refused" });
+  await expect(lock.perform({ id: "bad-bytes", kind: "file-write", input: { path: "kept", bytes: "%%%" } }, new AbortController().signal)).rejects.toMatchObject({ reason: "damaged" });
+  await putData("revision", null);
+  expect(await run("file-write", { path: "kept", bytes: btoa("failed") })).toEqual({ ok: false, error: "damaged" });
+  expect(await blobNames()).toEqual(before);
+  expect(await run("file-read", { path: "kept" })).toEqual({ ok: true, value: btoa("old") });
+  await putData("revision", 1);
+  expect(await run("file-write", { path: "kept", bytes: btoa("new") })).toEqual({ ok: true, value: null });
+  expect(await run("file-read", { path: "kept" })).toEqual({ ok: true, value: btoa("new") });
+  await expect.poll(blobNames).toHaveLength(1);
+  await (await directory()).removeEntry((await blobNames())[0]!);
+  expect(await run("file-read", { path: "kept" })).toEqual({ ok: false, error: "damaged" });
+});
+
+it("reports committed revisions even when cancellation arrives before the completion callback", async () => {
+  const lock = await open();
+  const descriptor = Object.getOwnPropertyDescriptor(IDBTransaction.prototype, "oncomplete")!;
+  const reached = deferred<void>();
+  let deliver!: () => void;
+  let saving: IDBTransaction | undefined;
+  const put = IDBObjectStore.prototype.put;
+  vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (value, key) {
+    if (key === "setting:late") saving = this.transaction;
+    return put.call(this, value, key);
+  });
+  const log: unknown[] = [];
+  const runner = new BrowserJobs(lock, {
+    answer: (id, result, generation) => log.push({ answer: id, result, generation }),
+    committed: (id, revision, generation) => log.push({ committed: id, revision, generation }),
+    report: () => {},
+  }, protocol);
+  Object.defineProperty(IDBTransaction.prototype, "oncomplete", {
+    ...descriptor,
+    set(handler: (this: IDBTransaction, event: Event) => void) {
+      descriptor.set!.call(this, function (this: IDBTransaction, event: Event) {
+        if (this !== saving) { handler.call(this, event); return; }
+        deliver = () => handler.call(this, event);
+        runner.cancel("save", 1);
+        reached.resolve();
+      });
+    },
+  });
+  let releasing: Promise<void> | undefined;
+  try {
+    runner.start({ id: "save", kind: "setting-write", input: { key: "late", value: "landed" } }, 1);
+    await reached.promise;
+    releasing = lock.release().then(() => { log.push("released"); });
+    expect(await BrowserStoreLock.acquire(name)).toBeNull();
+    deliver();
+    await releasing;
+    expect(log).toEqual([
+      { answer: "save", result: { ok: false, error: "cancelled" }, generation: 1 },
+      { committed: "save", revision: 1, generation: 1 },
+      "released",
+    ]);
+    store = await BrowserStoreLock.acquire(name);
+    expect(await jobs(store!)("setting-read", { key: "late" })).toEqual({ ok: true, value: "landed" });
+    expect(await store!.revision(new AbortController().signal)).toBe(1);
+  } finally {
+    Object.defineProperty(IDBTransaction.prototype, "oncomplete", descriptor);
+    deliver?.();
+    await releasing;
+  }
+});
+
+it("aborts timed-out actions once and ignores their late result and repeated cancellation", async () => {
+  const lock = await open();
+  const late = deferred<string>();
+  const ended = deferred<void>();
+  const answers: BrowserResult[] = [];
+  const reports: string[][] = [];
+  let signal!: AbortSignal;
+  const runner = new BrowserJobs(lock, {
+    answer: (_id, result) => answers.push(result),
+    committed: () => {},
+    report: (_id, problems) => reports.push(problems),
+  }, protocol, { slow: async (_input, active) => {
+    signal = active;
+    try { return await late.promise; } finally { ended.resolve(); }
+  } }, { action: 1000 });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    runner.start({ id: "slow", kind: "action", input: { name: "slow", input: null } }, 1);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(signal.aborted).toBe(true);
+    expect(answers).toEqual([{ ok: false, error: "timed-out" }]);
+    runner.cancel("slow", 1);
+    runner.cancel("absent", 1);
+    late.resolve("late");
+    await ended.promise;
+    await vi.runAllTimersAsync();
+    expect(answers).toEqual([{ ok: false, error: "timed-out" }]);
+    expect(reports).toEqual([]);
+    expect(() => runner.start({ id: "slow", kind: "random", input: { count: 1 } }, 1)).toThrow(/already started/);
+    expect(() => runner.start({ id: "old", kind: "random", input: { count: 1 } }, 0)).toThrow(RangeError);
+  } finally {
+    late.resolve("late");
+    vi.useRealTimers();
+  }
+});
+
+it("validates deadlines and advertises only namespaced app jobs", async () => {
+  const lock = await open();
+  const host: BrowserJobHost = { answer: () => {}, committed: () => {}, report: () => {} };
+  for (const timeLimits of [{ action: 0 }, { action: -1 }, { action: NaN }, { action: Infinity }, { action: 2 ** 31 }, { "App.absent": 5 }]) {
+    expect(() => new BrowserJobs(lock, host, protocol, {}, timeLimits)).toThrow(RangeError);
+  }
+  const runner = new BrowserJobs(lock, host, protocol, {}, { "App.echo": 1, action: 2 ** 31 - 1 }, {
+    "App.echo": async (input) => input,
+    "App.": async () => null,
+    other: async () => null,
+  });
+  expect(runner.capabilities()).toContain("App.echo");
+  expect(runner.capabilities()).not.toContain("App.");
+  expect(runner.capabilities()).not.toContain("other");
+});
+
+it("runs app jobs and rejects inherited actions, malformed jobs and invalid handler results", async () => {
+  const lock = await open();
+  const answers: { id: string; result: BrowserResult; generation: number }[] = [];
+  const reports: { id: string; problems: string[]; generation: number }[] = [];
+  const runner = new BrowserJobs(lock, {
+    answer: (id, result, generation) => answers.push({ id, result, generation }),
+    committed: () => {},
+    report: (id, problems, generation) => reports.push({ id, problems, generation }),
+  }, protocol, { invalid: async () => undefined as unknown as BrowserJob["input"] }, {}, { "App.echo": async (input) => input });
+  runner.start({ id: "echo", kind: "App.echo", input: { text: "value" } }, 1);
+  runner.start({ id: "inherited", kind: "action", input: { name: "toString", input: null } }, 1);
+  runner.start({ id: "unknown", kind: "App.absent", input: null }, 1);
+  runner.start({ id: "malformed", kind: "random", input: { count: "bad" } }, 1);
+  runner.start({ id: "invalid", kind: "action", input: { name: "invalid", input: null } }, 1);
+  await expect.poll(() => answers.length).toBe(5);
+  expect(answers).toEqual(expect.arrayContaining([
+    { id: "echo", result: { ok: true, value: { text: "value" } }, generation: 1 },
+    { id: "inherited", result: { ok: false, error: "unsupported" }, generation: 1 },
+    { id: "unknown", result: { ok: false, error: "unsupported" }, generation: 1 },
+    { id: "malformed", result: { ok: false, error: "refused" }, generation: 1 },
+    { id: "invalid", result: { ok: false, error: "refused" }, generation: 1 },
+  ]));
+  expect(reports).toEqual([{ id: "invalid", problems: expect.any(Array), generation: 1 }]);
+  expect(reports[0]!.problems.length).toBeGreaterThan(0);
 });
