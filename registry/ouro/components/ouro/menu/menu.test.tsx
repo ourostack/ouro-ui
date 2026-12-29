@@ -5,6 +5,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, server, userEvent } from "vitest/browser";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
+import { TabsList, TabsRoot, TabsTab } from "@/registry/ouro/components/ouro/tabs/tabs-parts";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import {
   Menu,
@@ -231,6 +232,24 @@ describe("Menu dropdown", () => {
     expect(onClick).toHaveBeenCalledOnce();
     await expect.poll(menu).toBeNull();
     await expect.poll(() => document.activeElement).toBe(trigger());
+  });
+
+  it("ignores a held Space's repeats in a tab list, where Base UI clicks a button as Space goes down", async () => {
+    await render(
+      <TabsRoot defaultValue="first">
+        <TabsList aria-label="Parts">
+          <TabsTab value="first">First</TabsTab>
+          <Menu trigger={<Button>Actions</Button>}>{basicItems}</Menu>
+        </TabsList>
+      </TabsRoot>,
+    );
+    trigger().focus();
+    const space = (repeat: boolean) => act(async () => void trigger().dispatchEvent(new KeyboardEvent("keydown", { key: " ", repeat, bubbles: true, cancelable: true })));
+    await space(true);
+    expect(trigger().getAttribute("aria-expanded")).toBe("false");
+    await space(false);
+    expect(trigger().getAttribute("aria-expanded")).toBe("true");
+    await settled();
   });
 
   it("leaves focus with the action destination when the menu finishes closing", async () => {

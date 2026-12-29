@@ -601,6 +601,14 @@ describe("Reorderable", () => {
       expect(page.getByRole("menu").elements()).toEqual([]);
     });
 
+    it("keeps moving a picked-up row while an arrow key is held", async () => {
+      const element = await render(list());
+      await focus("Sear");
+      await press(" ");
+      await press("{ArrowDown>2/}");
+      expect(order(element).indexOf("Sear")).toBe(2);
+    });
+
     it("opens the menu on a screen reader's activation, a click with no pointer and no key", async () => {
       const onReorder = vi.fn();
       const element = await render(list({ onReorder }));

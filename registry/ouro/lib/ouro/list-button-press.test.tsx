@@ -72,6 +72,12 @@ describe("listButtonPress", () => {
     expect(sends(one, "keyup", " ")).toBe(false);
   });
 
+  it("does not take an Enter press for the start of a Space press", async () => {
+    const { one } = await buttons();
+    sends(one, "keydown", "Enter");
+    expect(sends(one, "keyup", " ")).toBe(false);
+  });
+
   it("forgets a Space press at its release, and when focus leaves", async () => {
     const { one } = await buttons();
     sends(one, "keydown", " ");
@@ -98,5 +104,8 @@ describe("listButtonPress", () => {
     sends(one, "keydown", "Enter");
     sends(one, "keydown", "Enter", true);
     expect(press).toHaveBeenCalledOnce();
+    // An arrow key opens a list at a repeat too.
+    sends(one, "keydown", "ArrowDown", true);
+    expect(press).toHaveBeenCalledTimes(2);
   });
 });
