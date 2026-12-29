@@ -20,7 +20,7 @@ const procs = () => sh("ps -axo pid,etime,comm | grep -E '[t]ccd$|[U]serNotifica
 const tccd = (since) => sh(`log show --start '${since}' --info --debug --style compact --predicate 'process == "tccd"' | grep -iE "indirect|AppleEvents|systemevents|System Events|prompt|hosted-compute|AUTHREQ|identity" | grep -vE "WindowServer|widget|ListenEvent" | tail -45 | cut -c1-700`);
 const now = () => sh("date '+%Y-%m-%d %H:%M:%S'");
 
-const { recoverSystemEvents } = await import(new URL("../sr-system-events.mjs", import.meta.url));
+const { closePermissionPrompts } = await import(new URL("../sr-permission-prompts.mjs", import.meta.url));
 const drop = () => sql(`delete from access where ${ae}`);
 const spawnAsk = async () => { spawn("/usr/bin/osascript", ["-e", script], { stdio: "ignore" }); await sleep(6000); };
 const states = {
@@ -33,9 +33,9 @@ for (const [name, make] of Object.entries(states)) {
   for (const way of (mode.startsWith("control") ? ["plain retry"] : ["recovery", "recovery"])) {
     await make();
     log(`${name}: first setup`, setup());
-    if (way === "recovery") log(`${name}: recovery`, await recoverSystemEvents());
+    if (way === "recovery") log(`${name}: recovery`, await closePermissionPrompts());
     log(`${name}: ${way}, second setup`, setup());
     // Back to a clean state for the next one.
-    await updateTccDb(user); log(`${name}: reset`, await recoverSystemEvents({ log: () => {} }));
+    log(`${name}: reset`, await closePermissionPrompts({ log: () => {} })); await updateTccDb(user); await sleep(1000); log(`${name}: ask after reset`, ask().text);
   }
 }
