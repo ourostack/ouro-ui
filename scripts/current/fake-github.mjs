@@ -48,7 +48,7 @@ export function fakeRepo(files, { mergeMethods = ["SQUASH"], latestRelease = nul
   const pulls = [];
   const calls = [];
   const blob = (content) => {
-    const sha = sha256(content).slice(0, 40);
+    const sha = createHash("sha1").update(`blob ${Buffer.byteLength(content)}\0`).update(content).digest("hex");
     blobs.set(sha, Buffer.from(content));
     return sha;
   };
@@ -61,6 +61,18 @@ export function fakeRepo(files, { mergeMethods = ["SQUASH"], latestRelease = nul
   const main = id();
   commits.set(main, { tree: root, parents: [] });
   refs.set("main", main);
+  /** A commit and every commit it reaches. */
+  const history = (from) => {
+    const seen = new Set();
+    const walk = [from];
+    while (walk.length) {
+      const sha = walk.pop();
+      if (seen.has(sha)) continue;
+      seen.add(sha);
+      walk.push(...(commits.get(sha)?.parents ?? []));
+    }
+    return seen;
+  };
   const ok = (data, status = 200) => ({ status, headers: new Map(), text: async () => JSON.stringify(data), arrayBuffer: async () => Buffer.from(JSON.stringify(data)) });
   const missing = () => ({ status: 404, headers: new Map(), text: async () => "Not Found" });
   const fetch = async (url, init) => {
@@ -81,15 +93,10 @@ export function fakeRepo(files, { mergeMethods = ["SQUASH"], latestRelease = nul
     if ((match = /^repos\/o\/r\/git\/blobs\/(.+)$/.exec(path)) && method === "GET") return ok({ content: blobs.get(match[1]).toString("base64") });
     if ((match = /^repos\/o\/r\/compare\/([0-9a-f]+)\.\.\.(.+)$/.exec(path))) {
       const head = refs.get(decodeURIComponent(match[2])) ?? match[2];
-      const seen = new Set();
-      const walk = [head];
-      while (walk.length) {
-        const sha = walk.pop();
-        if (seen.has(sha)) continue;
-        seen.add(sha);
-        walk.push(...(commits.get(sha)?.parents ?? []));
-      }
-      return ok({ status: match[1] === head ? "identical" : seen.has(match[1]) ? "ahead" : "diverged" });
+      const seen = history(head);
+      const shared = [...history(match[1])].filter((sha) => seen.has(sha));
+      const fork = shared.find((sha) => !shared.some((other) => other !== sha && history(other).has(sha)));
+      return ok({ status: match[1] === head ? "identical" : seen.has(match[1]) ? "ahead" : "diverged", merge_base_commit: fork ? { sha: fork } : null });
     }
     if ((match = /^repos\/o\/r\/git\/commits\/(.+)$/.exec(path)) && method === "GET") {
       const commit = commits.get(match[1]);
@@ -116,6 +123,7 @@ export function fakeRepo(files, { mergeMethods = ["SQUASH"], latestRelease = nul
     if ((match = /^repos\/o\/r\/git\/refs\/heads\/(.+)$/.exec(path)) && method === "PATCH") {
       // GitHub's answer for the branch of a pull request in a merge queue.
       if (queued()) return { status: 422, headers: new Map(), text: async () => JSON.stringify({ message: "A pull request for this branch has been added to a merge queue. Branches that\nare queued for merging cannot be updated. To modify this branch, dequeue the\nassociated pull request.\n" }) };
+      if (!input.force && !history(input.sha).has(refs.get(match[1]))) return { status: 422, headers: new Map(), text: async () => JSON.stringify({ message: "Update is not a fast forward" }) };
       refs.set(match[1], input.sha);
       for (const pr of pulls) if (pr.head.ref === match[1]) pr.head.sha = input.sha;
       return ok({});
