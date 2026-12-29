@@ -148,9 +148,12 @@ function findThemeIssues({ maxControls = 60, minWidth = 48, minHeight = 24, ligh
     if (!textEntry) {
       settle(was);
       const ringed = looks(was);
+      // What Ouro's focus tracker had written, read before the blur takes the mark off, so a failure in CI says why.
+      const root = document.documentElement;
+      const tracked = `data-ouro-pressed-focus ${was.hasAttribute("data-ouro-pressed-focus") ? "present" : "absent"}, data-ouro-modality ${root.getAttribute("data-ouro-modality") ?? "none"}, data-ouro-input-seen ${root.hasAttribute("data-ouro-input-seen") ? "present" : "absent"}`;
       was.blur();
       settle(was);
-      if (looks(was) !== ringed) issues.push({ ref: ref(was), rule: "unbidden-ring", element: describe(was), detail: "draws a focus ring though no key was pressed; show the ring only for keyboard focus (:focus-visible)" });
+      if (looks(was) !== ringed) issues.push({ ref: ref(was), rule: "unbidden-ring", element: describe(was), detail: `draws a focus ring though no key was pressed (${tracked}); show the ring only for keyboard focus (:focus-visible)` });
     }
   }
   // A screen reached by clicks leaves the page in pointer modality, where Ouro draws no ring; this judges keyboard focus, so it sets keyboard modality and puts it back.

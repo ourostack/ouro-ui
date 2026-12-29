@@ -20,7 +20,7 @@ import type { RunResult } from "./probe/probe.ts";
 
 const measures = ["motionProperties", "motionDurations", "motionEasing", "motionKeyboard", "motionFrequent", "motionReduced", "motionGesture", "motionInterruption", "motionSettleJumps"] as const;
 type Measure = (typeof measures)[number];
-type Target = { target: string; undrawn?: boolean; typing: boolean; arrows: boolean; gesture?: "range" | "drag"; menu: boolean; haspopup?: boolean; tooltip?: boolean; tooltipContent?: boolean; plain?: boolean; native?: boolean; tabIndex?: number; catalogue?: string; kind?: string; command?: boolean; popup?: number; label?: string; moved?: string };
+type Target = { target: string; look: string; undrawn?: boolean; typing: boolean; arrows: boolean; gesture?: "range" | "drag"; menu: boolean; haspopup?: boolean; tooltip?: boolean; tooltipContent?: boolean; plain?: boolean; native?: boolean; tabIndex?: number; catalogue?: string; kind?: string; command?: boolean; popup?: number; label?: string; moved?: string };
 /** Whether a press or a hover reached its control, and if not, where it went. */
 type Landing = { landed: boolean; wentTo?: string };
 /** Whether a hover reached its control, and if not, where it went and whether the control moved off the point. */
@@ -42,7 +42,7 @@ const listOf = (items: Target[]) =>
   items.some((item) => item.label) && items.every((item) => item.label !== "") ? items.map((item) => `${kindNamed(item.target)} ${item.label ?? ""}`).join("\n") : undefined;
 /** The rows of long lists a control's name says it is in (`@<key>`), so a control in one row never answers for another's. */
 const rowsOf = (name: string) => (name.match(/@[^>⇢]*/g) ?? []).join(">");
-type Located = Target & { x: number; y: number; axis: "x" | "y"; reachable: boolean; concealed?: boolean; focused: boolean; focusedOn?: string; blocked?: string; absent?: string; unjudged?: string };
+type Located = Target & { x: number; y: number; axis: "x" | "y"; reachable: boolean; concealed?: boolean; focused: boolean; focusedOn?: string; blocked?: string; absent?: string; otherLook?: boolean; unjudged?: string };
 type Finished = RunResult & { stillMoving?: string[] };
 /**
  * A catalogue: more than `CATALOGUE` controls that are one Ouro part in one shape inside one instance of a component
@@ -110,6 +110,8 @@ interface Attempt {
   controls?: Record<string, Record<string, number>>;
   incomplete: string[];
   skipped?: string[];
+  /** Failed in-place replay steps before a fresh render, without changing the attempt's verdict. */
+  replayFailures?: { target: string; focus: boolean; steps: { opener: string; stage: "opener" | "target"; reason: string }[] }[];
   /** How long the attempt took, in milliseconds. */
   ms?: number;
   result?: Finished;
@@ -605,6 +607,8 @@ for (const engine of engines) {
           // exists on the fresh render and `place()` shortens its path with `…`.
           const catalogues = new Map<string, string>();
           const kinds = new Map<string, string>();
+          // What each visited control said when it was found, then what it said when its visit located it to hover and press.
+          const looks = new Map<string, string>();
           // The controls a resting pointer showed (a tooltip), each with the control the pointer rested on.
           const restedOn = new Map<string, string>();
           // The controls a hover showed (a message's action bar), each with the control the pointer was on.
@@ -821,30 +825,46 @@ for (const engine of engines) {
                 if (fromAt?.reachable) from = index;
                 break;
               }
+              // Whether a control under this one's name was passed over on the way because it says something else.
+              let passedOver = false;
+              const failures: NonNullable<Attempt["replayFailures"]>[number]["steps"] = [];
               for (const start of from > 0 ? [from, 0] : [0]) {
                 for (const [index, ancestor] of ancestors.entries()) {
                   if (index < start) continue;
                   // A key's way is its key: a press may do something else (choose an option and close its menu, where Space opens it again).
                   if (ancestor.key) {
                     const keyed = await call<Located | undefined>(service, "locate", ancestor.target, true, false, index > start);
-                    if (!keyed?.focused) continue;
+                    if (!keyed?.focused) {
+                      failures.push({ opener: ancestor.target, stage: "opener", reason: keyed && !keyed.absent ? "did not take keyboard focus" : why(keyed) });
+                      continue;
+                    }
                     await pressKey(page, service, ancestor.key);
-                    await paint(page);
-                    await drawnOut();
-                    found = await call<Located | undefined>(service, "locate", target, focus, rest, true);
-                    if (reached(found)) return found;
-                    continue;
+                  } else {
+                    // The control a hover brought back is pressed where it was found, while the hover still holds it.
+                    const opener = start > 0 && index === start ? fromAt : await call<Located | undefined>(service, "locate", ancestor.target, false);
+                    if (!opener?.reachable) {
+                      failures.push({ opener: ancestor.target, stage: "opener", reason: why(opener) });
+                      continue;
+                    }
+                    await page.mouse.click(opener.x, opener.y);
                   }
-                  // The control a hover brought back is pressed where it was found, while the hover still holds it.
-                  const opener = start > 0 && index === start ? fromAt : await call<Located | undefined>(service, "locate", ancestor.target, false);
-                  if (!opener?.reachable) continue;
-                  await page.mouse.click(opener.x, opener.y);
                   await paint(page);
                   await drawnOut();
-                  found = await call<Located | undefined>(service, "locate", target, focus, rest, true);
+                  // A popup that holds its own state may show another control under this one's name until the rest of the
+                  // way is pressed (#6820), so one that says something else is not taken while steps remain. After the
+                  // last step it is: a control's own words can change (a calendar's day, a picker's row after a choice).
+                  // Not when one was passed over on the way: that may have been this control with new words, and the presses
+                  // after it may have put another in its place, so only one that says what `looks` holds is taken.
+                  const look = target.includes("⇢") && (passedOver || index < ancestors.length - 1) ? looks.get(target) : undefined;
+                  found = await call<Located | undefined>(service, "locate", target, focus, rest, true, look);
+                  if (found?.otherLook) passedOver = true;
                   if (reached(found)) return found;
+                  failures.push({ opener: ancestor.target, stage: "target", reason: focus && found && !found.absent
+                    ? `did not take keyboard focus${found.focusedOn ? `; focus went to ${found.focusedOn}` : ""}`
+                    : why(found) });
                 }
               }
+              if (failures.length) (attempt.replayFailures ??= []).push({ target, focus, steps: failures });
               // What the sweep did since it found the control took it away or covered it (a choice that closed its popup,
               // a filter, a dismissal, another popup): render the story afresh and open the way to it again.
               // The fresh render shows the story's own popups again, so a control one covers is uncovered there too.
@@ -1193,6 +1213,7 @@ for (const engine of engines) {
                   if (parent !== undefined && !(attempt.skipped ?? []).includes(again)) (attempt.skipped ??= []).push(again);
                   continue;
                 }
+                looks.set(target.target, target.look);
                 // One found in a panel hidden until found, which nothing before it opened, is left out: no one can operate it there.
                 if (target.undrawn && await call<boolean>(service, "undrawn", target.target)) {
                   seen.add(target.target);
@@ -1303,6 +1324,10 @@ for (const engine of engines) {
                     attempt.incomplete.push(`${target.target}: not reachable by pointer: ${why(position)}`);
                     continue;
                   }
+                  // What a control says once its way is opened again may not be what it said when it was found (a calendar's
+                  // day, first seen while its month slid past). What the one located here says is what `locate` compares with
+                  // when it opens the way to a control in a popup again in place.
+                  looks.set(target.target, position.look);
                   if (!position.concealed) {
                     // Read before the hovers, so what a hover reveals (a message's action bar) counts as revealed and is visited.
                     // For a control inside a hover-opened panel, stay on its trigger instead of moving to (0, 0) and closing it.

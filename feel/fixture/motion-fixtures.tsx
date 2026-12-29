@@ -744,6 +744,23 @@ function TooltipContentKeys() {
   );
 }
 
+function ChartTooltipWrapper() {
+  return (
+    <div>
+      <div className="recharts-tooltip-wrapper" tabIndex={-1} style={{ pointerEvents: "none", padding: 8 }}>
+        <div data-ouro-chart-tooltip="" role="status">January</div>
+      </div>
+      <div className="recharts-tooltip-wrapper" tabIndex={-1} role="button" data-ouro-part="role" style={{ padding: 8 }}>
+        <div data-ouro-chart-tooltip="" role="status">A control</div>
+      </div>
+      <div className="recharts-tooltip-wrapper" tabIndex={-1} data-ouro-control="fixture" data-ouro-part="marked" style={{ padding: 8 }}>
+        <div data-ouro-chart-tooltip="" role="status">Another control</div>
+      </div>
+      <button type="button" data-ouro-control="fixture" data-ouro-part="blocked" style={{ pointerEvents: "none" }}>Blocked</button>
+    </div>
+  );
+}
+
 let focusMisses = 0;
 /**
  * A button that refuses the first two times it is focused by anything but a pointer press, then takes focus: a key's focus
@@ -1249,6 +1266,21 @@ function ClosingChoices({ menu = false, count = 6 }: { menu?: boolean; count?: n
             <span key={n}><button type="button" role={menu ? "menuitem" : undefined} data-ouro="fixture-badge" data-ouro-control="fixture-picker" data-ouro-part="choice" onClick={() => setOpen(false)}>Choice {n + 1}</button></span>
           ))}
         </div>
+      )}
+    </div>
+  );
+}
+
+/** A choice closes its popup, then either covers its trigger or fails to reappear when the trigger is pressed again. */
+function ReplayFailure({ cover }: { cover: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [failed, setFailed] = useState(false);
+  return (
+    <div style={{ position: "relative", width: "max-content" }}>
+      <button type="button" data-ouro-control="replay" data-ouro-part="trigger" onClick={() => setOpen(true)}>Open</button>
+      {failed && cover && <div data-fixture="replay-cover" style={{ position: "absolute", inset: 0 }} />}
+      {open && (!failed || cover) && (
+        <button type="button" data-ouro-control="replay" data-ouro-part="choice" onClick={() => { setOpen(false); setFailed(true); }}>Choice</button>
       )}
     </div>
   );
@@ -2464,6 +2496,85 @@ function OwnedPanels() {
 }
 
 /**
+ * Two popups that are opened again in place. The first holds its own state, so opening it again puts that state back:
+ * Restore swaps Plain for Extra in the same place and under the same name, and Extra's press closes the popup, which then
+ * opens on Plain, which a key moves (#6820). In the second (`toggle`), the control is the same one each time: its own
+ * press changes its state and its words (Pin, Unpin), which outlive the popup, and Enter closes the popup. In the third
+ * (`swap`), a sibling's presses show Pin and Plain by turns, and Pin's own press changes its words and closes the popup:
+ * the popup opens again on Unpin, and one more press on the sibling puts Plain under its name. The fourth (`steady`) is the
+ * third with a Pin that stays once shown and keeps its word when pressed.
+ */
+function InPlace({ toggle = false, swap = false, steady = false }: { toggle?: boolean; swap?: boolean; steady?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [pressed, setPressed] = useState(false);
+  const [turns, setTurns] = useState(0);
+  const close = () => setOpen(false);
+  return (
+    <div style={{ position: "fixed", left: 48, top: 48, width: 200 }}>
+      <button type="button" data-ouro-control="fixture-in-place" data-ouro-part="trigger" aria-haspopup="dialog" aria-expanded={open} aria-controls="in-place-popup" style={{ height: 40 }} onClick={() => setOpen((value) => !value)}>Options</button>
+      {open && createPortal(
+        <div id="in-place-popup" role="dialog" aria-label="Options" style={{ position: "fixed", left: 48, top: 120, width: 200, display: "grid", gap: 8, padding: 8 }}>
+          {swap || steady ? <InPlaceSwap steady={steady} turns={turns} turn={() => setTurns((value) => value + 1)} pressed={pressed} press={() => { setPressed((value) => !value); close(); }} /> : toggle ? <InPlaceToggle pressed={pressed} press={() => setPressed((value) => !value)} close={close} /> : <InPlaceOptions close={close} />}
+        </div>,
+        document.body,
+      )}
+    </div>
+  );
+}
+
+function InPlaceOptions({ close }: { close: () => void }) {
+  const [extras, setExtras] = useState(true);
+  const [restored, setRestored] = useState(false);
+  const [current, setCurrent] = useState(false);
+  const part = (name: string) => ({ "data-ouro-control": "fixture-in-place", "data-ouro-part": name });
+  return (
+    <>
+      <button type="button" {...part("toggle")} aria-pressed={extras} style={{ height: 40 }} onClick={() => setExtras((value) => !value)}>Extras</button>
+      <button type="button" {...part("restore")} style={{ height: 40 }} onClick={() => { setExtras(true); setRestored(true); }}>Restore</button>
+      {extras && (restored
+        ? <button type="button" {...part("extra")} style={{ height: 40 }} onClick={close}>Extra</button>
+        : <button type="button" {...part("extra")} aria-current={current} style={{ height: 40, transform: current ? "scale(0.9)" : "none", transition: "transform 200ms ease-out" }} onClick={() => setCurrent((value) => !value)}>Plain</button>)}
+    </>
+  );
+}
+
+function InPlaceSwap({ steady, turns, turn, pressed, press }: { steady: boolean; turns: number; turn: () => void; pressed: boolean; press: () => void }) {
+  const [current, setCurrent] = useState(false);
+  const part = (name: string) => ({ "data-ouro-control": "fixture-in-place", "data-ouro-part": name });
+  return (
+    <>
+      <button type="button" {...part("swap")} style={{ height: 40 }} onClick={turn}>Swap</button>
+      {turns > 0 && (steady || turns % 2 === 1
+        ? <button key="pin" type="button" {...part("extra")} aria-pressed={pressed} style={{ height: 40 }} onClick={press}>{pressed && !steady ? "Unpin" : "Pin"}</button>
+        : <button key="plain" type="button" {...part("extra")} aria-current={current} style={{ height: 40, transform: current ? "scale(0.9)" : "none", transition: "transform 200ms ease-out" }} onClick={() => setCurrent((value) => !value)}>Plain</button>)}
+    </>
+  );
+}
+
+/** A calendar's shape: Next shows a day on every second press only, and choosing the day closes the popup, which reopens on that day. */
+function InPlacePassing() {
+  const [open, setOpen] = useState(false);
+  const [turns, setTurns] = useState(0);
+  const part = (name: string) => ({ "data-ouro-control": "fixture-in-place", "data-ouro-part": name });
+  return (
+    <div style={{ position: "fixed", left: 48, top: 48, width: 200 }}>
+      <button type="button" {...part("trigger")} aria-haspopup="dialog" aria-expanded={open} aria-controls="in-place-passing" style={{ height: 40 }} onClick={() => setOpen(true)}>Date</button>
+      {open && createPortal(
+        <div id="in-place-passing" role="dialog" aria-label="Date" style={{ position: "fixed", left: 48, top: 120, width: 200, display: "grid", gap: 8, padding: 8 }}>
+          <button type="button" {...part("next")} style={{ height: 40 }} onClick={() => setTurns((value) => value + 1)}>Next</button>
+          {turns > 0 && turns % 2 === 0 && <button key={turns} type="button" {...part("extra")} style={{ height: 40 }} onClick={() => setOpen(false)}>Day {turns}</button>}
+        </div>,
+        document.body,
+      )}
+    </div>
+  );
+}
+
+function InPlaceToggle({ pressed, press, close }: { pressed: boolean; press: () => void; close: () => void }) {
+  return <button type="button" data-ouro-control="fixture-in-place" data-ouro-part="extra" aria-pressed={pressed} style={{ height: 40 }} onClick={press} onKeyDown={(event) => { if (event.key === "Enter") close(); }}>{pressed ? "Unpin" : "Pin"}</button>;
+}
+
+/**
  * A stand-in for Tooltip's trigger on a control disabled with a reason, as Send is with nothing to send, that shows its
  * tooltip a few frames after keyboard focus, as a page's first tooltip does while its popup's code loads, and hides it as
  * focus leaves. `menu` gives it an open menu, which keeps the tooltip shut, as Tooltip does; `hop` hands focus straight on
@@ -2872,6 +2983,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/FocusMissOnce": FocusMissOnce,
   "feel-reach-fixture/MenuOpeners": MenuOpeners,
   "feel-reach-fixture/TooltipContentKeys": TooltipContentKeys,
+  "feel-reach-fixture/ChartTooltipWrapper": ChartTooltipWrapper,
   "feel-reach-fixture/Dismissed": Dismissed,
   "feel-reach-fixture/Guarded": () => <Guarded covers={false} />,
   "feel-reach-fixture/GuardedCovered": () => <Guarded covers />,
@@ -2895,6 +3007,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/HoverBar": HoverBar,
   "feel-reach-fixture/BarMenu": BarMenu,
   "feel-reach-fixture/ClosingChoices": () => <ClosingChoices />,
+  "feel-reach-fixture/ReplayCoveredOpener": () => <ReplayFailure cover />,
+  "feel-reach-fixture/ReplayMissingTarget": () => <ReplayFailure cover={false} />,
   "feel-reach-fixture/ClosingMenu": () => <ClosingChoices menu />,
   "feel-reach-fixture/RowMenus": RowMenus,
   "feel-reach-fixture/KeyDraws": KeyDraws,
@@ -2966,6 +3080,11 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ShutWhileClosing": ShutWhileClosing,
   "feel-reach-fixture/PanelSwitch": PanelSwitch,
   "feel-reach-fixture/OwnedPanels": OwnedPanels,
+  "feel-reach-fixture/InPlaceStandIn": InPlace,
+  "feel-reach-fixture/InPlaceOwnState": () => <InPlace toggle />,
+  "feel-reach-fixture/InPlaceSwap": () => <InPlace swap />,
+  "feel-reach-fixture/InPlaceSteady": () => <InPlace steady />,
+  "feel-reach-fixture/InPlacePassing": InPlacePassing,
   "feel-reach-fixture/UntilFound": UntilFound,
   "feel-reach-fixture/UntilFoundPress": UntilFoundPress,
   "feel-reach-fixture/CoveredOnHover": CoveredOnHover,
