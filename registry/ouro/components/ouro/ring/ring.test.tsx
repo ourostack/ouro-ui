@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
@@ -481,7 +482,7 @@ describe("Ring motion", () => {
     expect(slider).toHaveAttribute("aria-valuetext", atTop(slider));
   });
 
-  it("makes no more choices once it is disabled part of the way round", async () => {
+  it.each(["a tap", "a drag"])("makes no more choices once the app disables it for the first one %s makes", async (way) => {
     const told = vi.fn();
     function Saving() {
       const [saving, setSaving] = useState(false);
@@ -492,14 +493,21 @@ describe("Ring motion", () => {
           disabled={saving}
           onValueChange={(value) => {
             told(value);
-            setSaving(true);
+            // At once, before the ring goes on.
+            flushSync(() => setSaving(true));
           }}
         />
       );
     }
     const { slider } = await render(<Saving />);
-    await pointer(slider, "pointerdown", 180);
-    await pointer(slider, "pointerup", 180);
+    if (way === "a tap") {
+      await pointer(slider, "pointerdown", 180);
+      await pointer(slider, "pointerup", 180);
+    } else {
+      await pointer(slider, "pointerdown", 0);
+      await pointer(slider, "pointermove", 40);
+      await pointer(slider, "pointerup", 60);
+    }
     await expect.poll(() => told.mock.calls.length).toBeGreaterThan(0);
     await resting(slider);
     expect(told).toHaveBeenCalledTimes(1);
@@ -519,10 +527,16 @@ describe("Ring motion", () => {
   });
 
   it("stops at once when reduced motion is turned on, whether it coasts or settles", async () => {
-    const flick = await render(<Kept />);
-    await pointer(flick.slider, "pointerdown", 0);
-    for (const angle of [20, 45, 70, 95]) await pointer(flick.slider, "pointermove", angle);
-    await pointer(flick.slider, "pointerup", 95);
+    const flickOf = async () => {
+      const { slider } = await render(<Kept />);
+      await pointer(slider, "pointerdown", 0);
+      for (const angle of [20, 45, 70, 95]) await pointer(slider, "pointermove", angle);
+      await pointer(slider, "pointerup", 95);
+      return { slider };
+    };
+    const full = await flickOf();
+    await resting(full.slider);
+    const flick = await flickOf();
     const tap = await render(<Kept />);
     await pointer(tap.slider, "pointerdown", 180);
     await pointer(tap.slider, "pointerup", 180);
@@ -536,6 +550,8 @@ describe("Ring motion", () => {
       expect(turned(slider)).toBeCloseTo(nearestStop(turned(slider), options.length), 6);
       expect(slider).toHaveAttribute("aria-valuetext", atTop(slider));
     }
+    // Each goes where it was going.
+    expect(atTop(flick.slider)).toBe(atTop(full.slider));
     expect(atTop(tap.slider)).toBe("Large");
   });
 

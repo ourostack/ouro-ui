@@ -118,11 +118,12 @@ export function Ring(props: RingProps): JSX.Element {
   } = props;
   const reduced = useReducedMotion();
   const instructionsId = useId();
-  const [ownValue, setOwnValue] = useState(defaultValue ?? options[0]?.value);
+  const first = options[0]?.value;
+  const [ownValue, setOwnValue] = useState(defaultValue ?? first);
   // Raised each time the ring comes to rest, so a choice the app refused is looked at once its render is in.
   const [rests, setRests] = useState(0);
   // Options that load later: the ring then starts on the first, as it would have.
-  if (ownValue === undefined && options.length > 0) setOwnValue(options[0]!.value);
+  if (ownValue === undefined && first !== undefined) setOwnValue(first);
   const chosen = value ?? ownValue;
   const count = options.length;
   /** Where the chosen option is, as `findIndex` gives it. The ring shows the first when the value is not an option, and a tap can still choose it. */
@@ -143,7 +144,7 @@ export function Ring(props: RingProps): JSX.Element {
   const turning = useRef<Turning | undefined>(undefined);
   const coasting = useRef<number | undefined>(undefined);
   const settling = useRef<{ handle: SpringHandle; to: number } | undefined>(undefined);
-  /** The choice at the stop the ring is settling on, when settling there makes it. */
+  /** The choice at the stop the ring is going to rest on, when resting there makes it. */
   const goal = useRef<number | undefined>(undefined);
   const latest = useRef({ options, value, onValueChange, disabled, reduced });
   useLayoutEffect(() => {
@@ -241,15 +242,18 @@ export function Ring(props: RingProps): JSX.Element {
 
   /** Lets go of the ring: a flick coasts, slowing, before it settles. */
   const letGo = (state: Turning, at: number) => {
+    // The choice the finger made as it let go can have turned the ring off.
+    if (latest.current.disabled) return turnBack();
     const { rest, coastFor } = release(state, at, count, reduced);
     if (coastFor === 0) return settle(rest, true);
+    goal.current = onTop(rest, count);
     const started = performance.now();
     root.current?.setAttribute("data-ouro-settling", "");
     const frame = (now: number) => {
-      const elapsed = Math.min(Math.max(now - started, 0) / 1000, coastFor);
+      const elapsed = Math.max(now - started, 0) / 1000;
+      if (elapsed >= coastFor) return settle(rest, true);
       coasting.current = requestAnimationFrame(frame);
       pass(coast(state, elapsed));
-      if (elapsed === coastFor) settle(rest, true);
     };
     coasting.current = requestAnimationFrame(frame);
   };
@@ -334,12 +338,11 @@ export function Ring(props: RingProps): JSX.Element {
   useEffect(() => {
     if (!reduced || (coasting.current === undefined && !settling.current)) return;
     // The person asked for less motion while the ring was moving: it goes where it was going, at once.
-    const to = settling.current?.to;
-    const makes = goal.current !== undefined;
+    const going = goal.current;
     hold();
-    if (to === undefined) turnBack();
-    else settle(to, makes);
-  }, [hold, reduced, settle, turnBack]);
+    if (going === undefined) turnBack();
+    else turnTo(going, true);
+  }, [hold, reduced, turnBack, turnTo]);
 
   useEffect(() => hold, [hold]);
 
