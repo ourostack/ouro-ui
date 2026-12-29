@@ -128,6 +128,15 @@ describe("Ouro check", () => {
     }
   });
 
+  test("an unjudged page still says what it had found before its time ran out", async () => {
+    const folder = site("starved-found", { "index.html": page(`<h1>Stuck</h1><img src="/gone.png" alt="Gone" width="20" height="20"><button type="button" aria-expanded="false" onclick="for (;;);">Open</button>`) });
+    const lines: string[] = [];
+    const result = await check({ targets: [folder], out: dir("starved-found-out"), sizes: [[390, 844]], themes: ["light"], axe: false, pageDeadline: 15_000, calibration: { baselineMs: 0.0001, factor: 1 }, chromium, log: (line) => lines.push(line) });
+    assert.match(result.unjudged ?? "", /^runner slow/);
+    const at = lines.findIndex((l) => l.startsWith("?") && l.includes("unjudged"));
+    assert.ok(at >= 0 && lines.slice(at + 1).some((l) => /^ {2}✗ broken-image · .+ · .+/.test(l)), lines.join("\n"));
+  });
+
   test("a page that hangs on a starved runner is unjudged, not a not-ready finding", async () => {
     const open: import("node:http").ServerResponse[] = [];
     const server = createServer((_request, response) => {
