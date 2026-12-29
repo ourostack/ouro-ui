@@ -385,6 +385,18 @@ describe("EmojiPicker with a catalogue", () => {
     expect(art(cell("Smiling face"))).toBe(smile.src);
   });
 
+  it("keeps the skin tone button's emoji still under the mouse, where a cell's plays", async () => {
+    await commands.emulateMedia({ reducedMotion: "no-preference" });
+    onTestFinished(() => commands.emulateMedia({ reducedMotion: "reduce" }));
+    await open();
+    await userEvent.hover(cell("Waving hand"));
+    await expect.poll(() => art(cell("Waving hand"))).toBe(wave.animatedSrc);
+    const tone = page.getByRole("button", { name: "Skin tone: Default" });
+    await userEvent.hover(tone);
+    await expect.poll(() => art(cell("Waving hand"))).toBe(wave.src);
+    expect(art(tone.element())).toBe(wave.src);
+  });
+
   it("passes its placeholder to every emoji it draws, each picture keeping its emoji's name, until each picture has decoded", async () => {
     vi.spyOn(HTMLImageElement.prototype, "decode").mockReturnValue(new Promise(() => {}));
     /** What an emoji shows until its picture has decoded: the placeholder image's address, or the element's test id. */
