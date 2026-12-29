@@ -15,11 +15,11 @@ export interface CoverageRow {
 
 /**
  * The parity matrix's component rows (docs/platforms/parity.md, which scripts/parity-matrix.mjs writes from each kit's
- * release and the Pages build rewrites with each kit's newest), read from its Components table: Component, Web, Apple,
+ * release and the Pages build rewrites with each kit's newest), read from its component implementations table: Component, Web, Apple,
  * Android, Windows.
  */
 export function readCoverage(page: string): { rows: CoverageRow[]; counts: Record<Platform, number> } {
-  const table = page.split("### Components")[1]?.split("### ")[0] ?? "";
+  const table = page.split("### Component implementations (source names only)")[1]?.split("### ")[0] ?? "";
   const value = (text: string) => {
     const name = /^`([^`]+)`$/.exec(text.trim())?.[1];
     return name ?? null;

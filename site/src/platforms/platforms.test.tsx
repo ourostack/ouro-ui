@@ -66,7 +66,7 @@ describe("platform pages", () => {
 
   it("reads the parity matrix's component rows, and counts what each platform has", () => {
     const read = readCoverage(
-      "### Components\n\n| Component | Web | Apple | Android | Windows |\n|---|---|---|---|---|\n| [button](https://ui.ouroboros.bot/docs/button/) | `button` | `OuroButton` | Not yet | `OuroButton` |\n| nav-button | Not yet | Not yet | Not yet | `OuroNavButton` |\n\n### Claims\n",
+      "### Component implementations (source names only)\n\n| Component | Web name | Apple name | Android name | Windows name |\n|---|---|---|---|---|\n| [button](https://ui.ouroboros.bot/docs/button/) | `button` | `OuroButton` | Not yet | `OuroButton` |\n| nav-button | Not yet | Not yet | Not yet | `OuroNavButton` |\n\n### Claim mappings (not test results)\n",
     );
     expect(read.rows).toEqual([
       { name: "button", web: "button", apple: "OuroButton", android: null, windows: "OuroButton" },
