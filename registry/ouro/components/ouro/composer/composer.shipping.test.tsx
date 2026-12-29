@@ -5,7 +5,7 @@ import { userEvent } from "vitest/browser";
 import { Autocomplete } from "@/registry/ouro/components/ouro/autocomplete/autocomplete";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Composer, type ComposerEditor } from "@/registry/ouro/components/ouro/composer/composer";
-import { preloadRichEditor } from "@/registry/ouro/components/ouro/composer/composer-styles";
+import { formatEdit, preloadRichEditor } from "@/registry/ouro/components/ouro/composer/composer-styles";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 const views: { root: Root; host: HTMLElement }[] = [];
@@ -43,22 +43,40 @@ describe("Composer shipping writing modes", () => {
     expect(hint()).not.toBeNull();
     expect(hint()!.textContent).toContain(platform === "macOS" ? "Command" : "Ctrl");
     expect(hint()!.textContent).toContain(platform === "macOS" ? "Return" : "Enter");
-    expect(hint()!.textContent).toContain("to preview invitation");
-    expect(hint()!.textContent).toContain("new line");
+    expect(hint()!.textContent).toContain("Preview invitation");
+    expect(hint()!.textContent).toContain("New line");
     expect(view.frame.contains(hint())).toBe(false);
     expect(view.editor.getAttribute("aria-describedby")?.split(" ")).toContain(hint()!.id);
     await userEvent.click(view.host.querySelector<HTMLButtonElement>('[data-ouro-part="expand"]')!);
     expect(hint()!.textContent).toContain("Shift");
     expect(hint()!.textContent).not.toContain(platform === "macOS" ? "Command" : "Ctrl");
-    expect(hint()!.textContent).toContain("to preview invitation");
+    expect(hint()!.textContent).toContain("Preview invitation");
     expect(view.editor.getAttribute("aria-describedby")?.split(" ")).toContain(hint()!.id);
+  });
+
+  it("names the writing keys in the app's own language", async () => {
+    const view = await render(<Composer label="Antwort" sendLabel="Senden" newLineLabel="Neue Zeile" defaultExpanded onSend={() => {}} />);
+    const words = [...view.host.querySelectorAll("[data-ouro-composer-send-hint] > span:not([aria-hidden])")].map((word) => word.textContent);
+    expect(words).toEqual(["Senden", "Neue Zeile"]);
+  });
+
+  it.each([320, 390])("gives long text room to read beside an app's buttons, %i px wide", async (width) => {
+    const actions = <><Button variant="plain">Attach</Button><Button variant="plain">Emoji</Button></>;
+    const view = await render(<Composer label="Reply" actions={actions} defaultExpanded={false} onSend={() => {}} />, width);
+    const row = view.host.querySelector<HTMLElement>('[data-ouro-part="text-row"]')!;
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const apart = () => view.send.getBoundingClientRect().top - row.getBoundingClientRect().bottom;
+    await userEvent.fill(view.editor, "A long, wrapped reply. ".repeat(6));
+    await expect.poll(() => row.getBoundingClientRect().width).toBeGreaterThanOrEqual(12 * rem - 1);
+    await userEvent.fill(view.editor, "");
+    await expect.poll(apart).toBeLessThan(0);
   });
 
   it("keeps an explicit description alongside the writing keys", async () => {
     const view = await render(<Composer label="Reply" defaultExpanded description="Replies go to the thread" onSend={() => {}} />);
     const descriptions = view.editor.getAttribute("aria-describedby")!.split(" ").map((id) => document.getElementById(id)!.textContent);
     expect(descriptions).toContain("Replies go to the thread");
-    expect(descriptions.some((text) => text!.includes("new line"))).toBe(true);
+    expect(descriptions.some((text) => text!.includes("New line"))).toBe(true);
   });
 
   it("aligns the shortcut keys and hint text on one baseline in both writing modes", async () => {
@@ -159,6 +177,52 @@ describe("Composer shipping writing modes", () => {
   });
 });
 
+/** A change from formatEdit, applied, with the selection between ‹ and ›. */
+const linked = (value: string, start: number, end: number) => {
+  const change = formatEdit(value, start, end, "link");
+  const next = value.slice(0, change.from) + change.text + value.slice(change.to);
+  return `${next.slice(0, change.start)}‹${next.slice(change.start, change.end)}›${next.slice(change.end)}`;
+};
+
+describe("Composer shipping plain links", () => {
+  it.each([
+    ["words, selecting the address to write over", "A ‹little› light", "A [little](‹https://›) light"],
+    ["the caret, leaving it where the words go", "A ‹›light", "A [‹›](https://)light"],
+    ["an address, to itself", "See ‹https://example.test/a› now", "See [‹https://example.test/a›](https://example.test/a) now"],
+    ["an address with brackets", "‹HTTP://example.test/a_(b)›", "[‹HTTP://example.test/a_(b)›](HTTP://example.test/a_%28b%29)"],
+    ["an email address", "‹mailto:a@example.test›", "[‹mailto:a@example.test›](mailto:a@example.test)"],
+    ["words that start with an address", "‹https://example.test now›", "[https://example.test now](‹https://›)"],
+    ["words that end with an address", "‹at https://example.test›", "[at https://example.test](‹https://›)"],
+    ["words before a link", "‹A›[b](https://b.test)", "[A](‹https://›)[b](https://b.test)"],
+    ["words after a link", "[b](https://b.test)‹A›", "[b](https://b.test)[A](‹https://›)"],
+    ["words after an escaped bracket", "\\[‹b›](c)", "\\[[b](‹https://›)](c)"],
+  ])("links %s", (_, before, after) => {
+    const start = before.indexOf("‹");
+    expect(linked(before.replace(/[‹›]/g, ""), start, before.indexOf("›") - 1)).toBe(after);
+  });
+
+  it.each([
+    ["words are selected", "A [‹b›](https://b.test) c"],
+    ["caret is among its words", "A [b‹›](https://b.test) c"],
+    ["whole is selected", "A ‹[b](https://b.test)› c"],
+    ["address is partly selected from its start", "A [b](‹https›://b.test) c"],
+    ["address is partly selected to its end", "A [b](https://‹b.test›) c"],
+    ["neighbours are selected too", "‹A [b](https://b.test) c›"],
+  ])("selects a link's address when its %s, then takes the link off", (_, before) => {
+    const start = before.indexOf("‹");
+    const value = before.replace(/[‹›]/g, "");
+    expect(linked(value, start, before.indexOf("›") - 1)).toBe("A [b](‹https://b.test›) c");
+    expect(linked(value, 6, 20)).toBe("A ‹b› c");
+  });
+
+  it("edits the link the selection is in, and takes the escapes off its words", () => {
+    const value = "[a](https://a.test) [b\\]\\\\](https://b.test)";
+    const address = value.indexOf("https://b.test");
+    expect(linked(value, address - 3, address - 3)).toBe("[a](https://a.test) [b\\]\\\\](‹https://b.test›)");
+    expect(linked(value, address, address + 14)).toBe("[a](https://a.test) ‹b]\\›");
+  });
+});
+
 describe("Composer shipping resize and suggestions", () => {
   it("names the resize action on hover without covering a toolbar control", async () => {
     const view = await render(<Composer label="Reply" resizable resizeLabel="Resize the reply box" defaultExpanded toolbar={<Button variant="plain">Bold</Button>} onSend={() => {}} />);
@@ -170,6 +234,10 @@ describe("Composer shipping resize and suggestions", () => {
     expect(getComputedStyle(grip).pointerEvents).toBe("none");
     await userEvent.hover(view.host.querySelector<HTMLElement>('[data-ouro-part="resize-edge"]')!);
     await expect.poll(() => document.querySelector('[data-ouro="tooltip"]')?.textContent).toBe("Resize the reply box");
+    await expect.poll(() => {
+      const tip = document.querySelector('[data-ouro="tooltip"]')!.getBoundingClientRect();
+      return tip.height > 0 && (tip.bottom <= rect.top || tip.top >= rect.bottom || tip.right <= rect.left || tip.left >= rect.right);
+    }).toBe(true);
   });
 
   it("keeps main's whole-frame ceiling with the toolbar and action row included", async () => {
@@ -193,6 +261,20 @@ describe("Composer shipping resize and suggestions", () => {
     await userEvent.keyboard("@pe");
     await expect.poll(() => document.querySelector('[data-ouro="autocomplete"] [role="option"]')?.textContent).toContain("Peer");
     const popup = document.querySelector<HTMLElement>('[data-ouro="autocomplete"]')!;
+    const caret = () => {
+      const style = getComputedStyle(view.editor);
+      const canvas = document.createElement("canvas").getContext("2d")!;
+      canvas.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const box = view.editor.getBoundingClientRect();
+      const middle = box.top + box.height / 2;
+      const half = parseFloat(style.lineHeight) / 2;
+      return { x: box.left + parseFloat(style.paddingLeft) + canvas.measureText("@pe").width, top: middle - half, bottom: middle + half };
+    };
+    await expect.poll(() => {
+      const at = popup.getBoundingClientRect();
+      const { x, top, bottom } = caret();
+      return at.left <= x && at.right >= x && Math.max(at.top - bottom, top - at.bottom) <= 24;
+    }).toBe(true);
     expect(popup.getBoundingClientRect().width).toBeLessThanOrEqual(view.frame.getBoundingClientRect().width);
     expect(getComputedStyle(view.editor).borderTopWidth).toBe("0px");
     expect(view.host.querySelectorAll("[data-ouro-composer-frame]")).toHaveLength(1);

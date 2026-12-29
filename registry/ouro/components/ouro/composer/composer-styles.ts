@@ -111,19 +111,43 @@ interface ComposerEdit {
 /**
  * The change a format makes to `value` with `start` to `end` selected: a mark around the
  * selection, or taken away when it is there already; list or quote markers on the selected lines,
- * or taken away; or a code block around them.
+ * or taken away; a code block around them; or a link.
  *
  * @internal
  */
 function formatEdit(value: string, start: number, end: number, format: ComposerFormat): ComposerEdit {
-  if (format === "link") {
-    const label = value.slice(start, end).replaceAll(/([\\[\]])/g, "\\$1");
-    const address = start + label.length + 3;
-    return { from: start, to: end, text: `[${label}](https://)`, start: address, end: address + 8 };
-  }
+  if (format === "link") return linkEdit(value, start, end);
   if (format === "codeBlock") return codeBlockEdit(value, start, end);
   if (format === "bullets" || format === "numbers" || format === "quote") return linesEdit(value, start, end, format);
   return markEdit(value, start, end, marks[format]);
+}
+
+const markdownLink = /(?<!\\)\[((?:\\.|[^\\[\]\n])*)\]\(([^()\s]*)\)/g;
+
+/**
+ * Links the selection and selects what is still to write: the address, or the words when the selection is the address or
+ * nothing. In a link already there it selects the address, and with the address selected it leaves only the words.
+ */
+function linkEdit(value: string, start: number, end: number): ComposerEdit {
+  for (const link of value.matchAll(markdownLink)) {
+    const [whole, words, address] = link as unknown as [string, string, string];
+    const from = link.index;
+    const to = from + whole.length;
+    if (from >= end || to <= start) continue;
+    const at = to - 1 - address.length;
+    if (start !== at || end !== to - 1) return { from: at, to: to - 1, text: address, start: at, end: to - 1 };
+    const text = words.replaceAll(/\\([\\[\]])/g, "$1");
+    return { from, to, text, start: from, end: from + text.length };
+  }
+  const selected = value.slice(start, end);
+  const words = selected.replaceAll(/([\\[\]])/g, "\\$1");
+  const isAddress = /^(?:https?:\/\/|mailto:)\S+$/i.test(selected);
+  // A bracket in an address would end the link early.
+  const address = isAddress ? selected.replaceAll("(", "%28").replaceAll(")", "%29") : "https://";
+  const text = `[${words}](${address})`;
+  if (isAddress || !selected) return { from: start, to: end, text, start: start + 1, end: start + 1 + words.length };
+  const at = start + words.length + 3;
+  return { from: start, to: end, text, start: at, end: at + address.length };
 }
 
 /** Wraps the selection in `mark`, or unwraps it; spaces at its ends stay outside the marks, or they would not read as formatting. */

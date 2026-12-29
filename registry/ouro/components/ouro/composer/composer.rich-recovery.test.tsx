@@ -226,7 +226,7 @@ it("keeps the link field at its words when the draft scrolls", async () => {
   editor.scrollTop = 0;
   await expect.poll(() => anchorGap(host, editor, "Lantern a").gap).toBeLessThanOrEqual(1);
   const before = anchorGap(host, editor, "Lantern a").at.top;
-  editor.scrollTop = 12;
+  editor.scrollTop = 4;
   expect(anchorGap(host, editor, "Lantern a").at.top).toBeLessThan(before);
   await expect.poll(() => anchorGap(host, editor, "Lantern a").gap).toBeLessThanOrEqual(1);
 });
@@ -356,8 +356,163 @@ it.each([
 it("shows the caret's line again when the box gets shorter", async () => {
   const { editor } = await renderFolded();
   await act(async () => editor.setSelectionRange(lineEnd(editor, 7), lineEnd(editor, 7)));
-  await expect.poll(() => caretInside(editor).bottom).toBeGreaterThanOrEqual(-1);
+  // The caret's line at the bottom of what shows, so a shorter box hides it.
+  editor.scrollTop -= caretInside(editor).bottom;
+  await expect.poll(() => Math.abs(caretInside(editor).bottom)).toBeLessThanOrEqual(1);
   editor.style.maxHeight = `${editor.clientHeight / 2}px`;
   expect(caretInside(editor).bottom).toBeLessThan(-1);
   await expect.poll(() => Math.abs(caretInside(editor).bottom)).toBeLessThanOrEqual(1);
+});
+
+const linkField = () => document.querySelector<HTMLElement>("[data-ouro-composer-link]");
+const linkAnchor = (host: HTMLElement) => host.querySelector("[data-ouro-composer-link-anchor]")!.getBoundingClientRect();
+const linkWords = (host: HTMLElement) => [...host.querySelectorAll('[data-slot="composer-link-selection-rect"]')].map((word) => word.getBoundingClientRect());
+
+it.each([["the end", 1], ["the middle", 0.5]] as const)("opens the link field on a line that shows when the whole draft is selected and scrolled to %s", async (_, share) => {
+  const { editor, host, handle } = await renderFolded();
+  await act(async () => editor.setSelectionRange(0, editor.value.length));
+  editor.scrollTop = (editor.scrollHeight - editor.clientHeight) * share;
+  await act(async () => handle.current!.format("link"));
+  await expect.poll(linkField).not.toBeNull();
+  const box = editor.getBoundingClientRect();
+  const inside = (rect: DOMRect) => rect.height > 0 && rect.top >= box.top - 1 && rect.bottom <= box.bottom + 1;
+  await expect.poll(() => inside(linkAnchor(host))).toBe(true);
+  expect(linkAnchor(host).height).toBeLessThanOrEqual(parseFloat(getComputedStyle(editor).lineHeight) + 1);
+  expect(linkWords(host).length).toBeGreaterThan(1);
+  expect(linkWords(host).every(inside)).toBe(true);
+  await expect.poll(() => {
+    const field = linkField()!.getBoundingClientRect();
+    return field.top >= 0 && field.bottom <= window.innerHeight;
+  }).toBe(true);
+});
+
+it("keeps the link field at the box while its words are scrolled out of it", async () => {
+  const { editor, host, handle } = await renderFolded();
+  await act(async () => editor.setSelectionRange(0, 7));
+  editor.scrollTop = 0;
+  await act(async () => handle.current!.format("link"));
+  await expect.poll(() => linkWords(host).length).toBe(1);
+  editor.scrollTop = editor.scrollHeight;
+  await expect.poll(() => linkWords(host).length).toBe(0);
+  const box = editor.getBoundingClientRect();
+  for (const side of ["left", "top", "width", "height"] as const) expect(Math.abs(linkAnchor(host)[side] - box[side])).toBeLessThanOrEqual(1);
+  editor.scrollTop = 0;
+  await expect.poll(() => linkWords(host).length).toBe(1);
+  expect(anchorGap(host, editor, "Lantern a").gap).toBeLessThanOrEqual(1);
+});
+
+it("marks no words for a link asked for with only the caret, and opens its field there", async () => {
+  const handle = createRef<ComposerEditor>();
+  const { editor, host } = await render(<Composer label="Reply" format="rich" editorRef={handle} defaultValue="A little light" onSend={() => {}} />);
+  await act(async () => editor.focus());
+  await act(async () => (editor as Control).setSelectionRange(9, 9));
+  const caret = document.getSelection()!.getRangeAt(0).getBoundingClientRect();
+  await act(async () => handle.current!.format("link"));
+  await expect.poll(linkField).not.toBeNull();
+  expect(host.querySelector("[data-ouro-composer-link-selection]")).toBeNull();
+  expect(Math.abs(linkAnchor(host).left - caret.left)).toBeLessThanOrEqual(1);
+  expect(Math.abs(linkAnchor(host).top - caret.top)).toBeLessThanOrEqual(1);
+});
+
+/** The draft's lines as a person sees them: a bullet or the number shown, then the words, indented by depth. */
+function outline(editor: HTMLElement): string[] {
+  const walk = (block: Element, depth: number): string[] => {
+    if (!block.matches("ul, ol")) return [block.textContent!];
+    return [...block.children].flatMap((item) =>
+      item.firstElementChild?.matches("ul, ol")
+        ? walk(item.firstElementChild, depth + 1)
+        : [`${"  ".repeat(depth)}${block.matches("ul") ? "-" : `${(item as HTMLLIElement).value}.`} ${item.textContent}`],
+    );
+  };
+  return [...editor.children].flatMap((block) => walk(block, 0));
+}
+
+type Place = [word: string, offset: number];
+/** Selects from one place to another, so a selection can run backwards, and waits until the editor has heard. */
+async function select(editor: HTMLElement, from: Place, to: Place) {
+  const text = (word: string) => [...editor.querySelectorAll("[data-lexical-text]")].find((leaf) => leaf.textContent === word)!.firstChild!;
+  await act(async () => {
+    const heard = new Promise<void>((resolve) => document.addEventListener("selectionchange", () => resolve(), { once: true }));
+    document.getSelection()!.removeAllRanges();
+    document.getSelection()!.setBaseAndExtent(text(from[0]), from[1], text(to[0]), to[1]);
+    await heard;
+  });
+}
+const selected = () => {
+  const { anchorNode, anchorOffset, focusNode, focusOffset } = document.getSelection()!;
+  return [anchorNode!.textContent, anchorOffset, focusNode!.textContent, focusOffset];
+};
+const pressUndo = () => userEvent.keyboard(/Mac|iPhone|iPad|iPod/.test(navigator.platform) ? "{Meta>}z{/Meta}" : "{Control>}z{/Control}");
+
+const bulleted = "- one\n- two\n- three";
+const nested = "- one\n    - inner\n- three";
+it.each<[string, string, "bullets" | "numbers", Place, Place, string[]]>([
+  ["takes only the caret's item out of a list", bulleted, "bullets", ["two", 1], ["two", 1], ["- one", "two", "- three"]],
+  ["numbers only the caret's item", bulleted, "numbers", ["two", 1], ["two", 1], ["- one", "1. two", "- three"]],
+  ["keeps the numbers after an item taken out", "1. one\n2. two\n3. three", "numbers", ["two", 1], ["two", 1], ["1. one", "two", "3. three"]],
+  ["keeps a list's first number", "5. one\n6. two\n7. three", "numbers", ["one", 1], ["one", 1], ["one", "6. two", "7. three"]],
+  ["keeps an item's nested item when it is taken out", nested, "bullets", ["one", 1], ["one", 1], ["one", "  - inner", "- three"]],
+  ["changes only a nested item", nested, "numbers", ["inner", 1], ["inner", 1], ["- one", "  1. inner", "- three"]],
+  ["takes out an item and its nested item", nested, "bullets", ["one", 1], ["inner", 2], ["one", "inner", "- three"]],
+  ["numbers a list around a nested one that is numbered", "- one\n    1. inner\n- three", "numbers", ["one", 1], ["three", 2], ["1. one", "  1. inner", "2. three"]],
+  ["bullets a paragraph and an item together", "one\n- two", "bullets", ["one", 1], ["two", 2], ["- one", "- two"]],
+  ["bullets a paragraph and an item selected backwards", "one\n- two", "bullets", ["two", 2], ["one", 1], ["- one", "- two"]],
+  ["numbers a paragraph and an item together", "one\n- two", "numbers", ["one", 1], ["two", 2], ["1. one", "2. two"]],
+  ["bullets only the selected paragraphs", "one\ntwo\nthree", "bullets", ["one", 1], ["two", 2], ["- one", "- two", "three"]],
+  ["leaves a blank line between them without a bullet", "one\n\ntwo", "bullets", ["one", 1], ["two", 2], ["- one", "", "- two"]],
+  ["leaves the line a selection only reaches the start of", "one\ntwo", "bullets", ["one", 1], ["two", 0], ["- one", "two"]],
+  ["leaves the line a backwards selection starts before", "one\ntwo", "bullets", ["two", 0], ["one", 1], ["- one", "two"]],
+  ["bullets the line a selection starts at the start of", "one\ntwo", "bullets", ["one", 0], ["two", 2], ["- one", "- two"]],
+  ["bullets the line the caret is at the start of", "one\ntwo", "bullets", ["two", 0], ["two", 0], ["one", "- two"]],
+])("rich list formatting %s, keeps the selection and undoes in one step", async (_, markdown, format, from, to, expected) => {
+  const handle = createRef<ComposerEditor>();
+  const { editor } = await render(<Composer label="Reply" format="rich" editorRef={handle} defaultValue={markdown} onSend={() => {}} />);
+  await act(async () => editor.focus());
+  const before = outline(editor);
+  await select(editor, from, to);
+  const marked = selected();
+  await act(async () => handle.current!.format(format));
+  await expect.poll(() => outline(editor)).toEqual(expected);
+  expect(selected()).toEqual(marked);
+  await pressUndo();
+  await expect.poll(() => outline(editor)).toEqual(before);
+});
+
+it.each([
+  ["puts an empty last line in a list", "one", ["one", "- two"]],
+  ["takes an empty last item out of a list", "- one", ["- one", "two"]],
+])("rich list formatting %s, with the caret in it", async (_, markdown, expected) => {
+  const handle = createRef<ComposerEditor>();
+  const { editor } = await render(<Composer label="Reply" format="rich" editorRef={handle} defaultValue={markdown} onSend={() => {}} />);
+  await act(async () => editor.focus());
+  await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
+  await expect.poll(() => outline(editor)).toHaveLength(2);
+  await act(async () => handle.current!.format("bullets"));
+  await userEvent.keyboard("two");
+  await expect.poll(() => outline(editor)).toEqual(expected);
+});
+
+it.each([
+  ["bullets", "one\ntwo", ["one", "- two"]],
+  ["numbers", "one\ntwo", ["one", "1. two"]],
+  ["bullets", "", ["- "]],
+  ["numbers", "", ["1. "]],
+] as const)("formats %s at the end of a draft nobody has been in: %j", async (format, draft, expected) => {
+  const handle = createRef<ComposerEditor>();
+  const { editor } = await render(<Composer label="Reply" format="rich" editorRef={handle} defaultValue={draft} onSend={() => {}} />);
+  expect(document.activeElement).not.toBe(editor);
+  await act(async () => handle.current!.format(format));
+  await expect.poll(() => outline(editor)).toEqual(expected);
+});
+
+it.each(["A little", ""])("adds a link at the end of a draft nobody has been in: %j", async (draft) => {
+  const handle = createRef<ComposerEditor>();
+  const { editor } = await render(<Composer label="Reply" format="rich" editorRef={handle} defaultValue={draft} onSend={() => {}} />);
+  expect(document.activeElement).not.toBe(editor);
+  await act(async () => handle.current!.format("link"));
+  await expect.poll(linkField).not.toBeNull();
+  await userEvent.fill(page.getByRole("textbox", { name: "Link address" }), "https://example.com/light");
+  await userEvent.click(page.getByRole("button", { name: "Add link", exact: true }));
+  await expect.poll(() => editor.querySelector("a")?.getAttribute("href")).toBe("https://example.com/light");
+  expect(editor.textContent!.startsWith(draft)).toBe(true);
 });

@@ -87,7 +87,7 @@ export interface ComposerQuote {
 /**
  * A format Composer applies to the selected text, as light Markdown: `bold` (`**`), `italic`
  * (`_`), `underline` (`++`), `strike` (`~~`) and `code` (a backtick) wrap it in marks, `bullets`,
- * `numbers` and `quote` mark its lines, `codeBlock` fences them, and `link` asks for an address.
+ * `numbers` and `quote` mark its lines, `codeBlock` fences them, and `link` makes them a link: the rich editor asks for its address in a field, and a plain composer selects the address to write over.
  */
 export type ComposerFormat = "bold" | "italic" | "underline" | "strike" | "code" | "bullets" | "numbers" | "quote" | "codeBlock" | "link";
 
@@ -159,6 +159,8 @@ export interface ComposerOwnProps {
   sendOn?: "enter" | "mod-enter" | (string & { 'Use "enter" (Shift+Enter is a new line) or "mod-enter"': never }) | undefined;
   /** The send button's name, which its tooltip shows too. @default "Send" */
   sendLabel?: string | undefined;
+  /** What the new-line keys do, in the line under a composer that expands, after the send keys and `sendLabel`. @default "New line" */
+  newLineLabel?: string | undefined;
   /** Draw `sendLabel` beside the send icon, on a solid button, for a message that is weighty to send, such as an email. The tooltip goes, since the label is on show. @default false */
   showSendLabel?: boolean | undefined;
   /** The send button's icon, for a box whose button doesn't send a new message (an edit's Save takes a check mark). @default a paper plane */
@@ -1348,6 +1350,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     placeholder,
     sendOn: sendOnProp = "enter",
     sendLabel = "Send",
+    newLineLabel = "New line",
     showSendLabel = false,
     sendIcon,
     onStop,
@@ -1985,7 +1988,9 @@ export function Composer(props: ComposerProps): JSX.Element {
   const sendHintId = canExpand || expanded ? `${id}-send-hint` : undefined;
   const writingDescription = [describedBy, sendHintId].filter(Boolean).join(" ") || undefined;
   const writingRow = expanded || (expandable && text.includes("\n"));
-  const writingClass = writingRow ? "w-full min-w-0 flex-auto" : expandable ? "min-w-[min(6rem,100%)] flex-1 basis-24" : "min-w-[min(12rem,100%)] flex-1 basis-48";
+  const writingClass = writingRow ? "w-full min-w-0 flex-auto" : expandable ? "min-w-[min(6rem,100%)] flex-1" : "min-w-[min(12rem,100%)] flex-1 basis-48";
+  // A short reply asks for no more room than it needs, so it stays beside the buttons on a phone; a longer one asks for enough to read, and takes its own row where the buttons leave less.
+  const writingBasis = expandable && !writingRow ? { flexBasis: `clamp(6rem, calc(${text.length}ch + 2rem), 12rem)` } : undefined;
   const reasonDrawn = notes[0] !== undefined && !hideSendDisabledReason;
   const reasonHidden = notes[0] !== undefined && hideSendDisabledReason;
 
@@ -2062,7 +2067,7 @@ export function Composer(props: ComposerProps): JSX.Element {
             canExpand && "[--ouro-composer-action-pad:max(var(--ouro-gap-min),calc(var(--spacing)*2))]",
           )}
         >
-          <div data-slot="composer-text-row" data-ouro-composer-ride="" data-ouro-part="text-row" className={cn("relative flex", writingClass)}>
+          <div data-slot="composer-text-row" data-ouro-composer-ride="" data-ouro-part="text-row" className={cn("relative flex", writingClass)} style={writingBasis}>
           {richOn ? (
             <RichBox
               Editor={rich?.Editor}
@@ -2204,10 +2209,10 @@ export function Composer(props: ComposerProps): JSX.Element {
           {sendHintId && (
             <span id={sendHintId} data-slot="composer-send-hint" data-ouro-composer-send-hint="" className="flex flex-wrap items-baseline gap-1">
               <Kbd keys={modEnter ? ["mod", "enter"] : ["enter"]} />
-              <span>to {sendLabel.toLowerCase()}</span>
+              <span>{sendLabel}</span>
               <span aria-hidden="true">·</span>
               <Kbd keys={modEnter ? ["enter"] : ["shift", "enter"]} />
-              <span>new line</span>
+              <span>{newLineLabel}</span>
             </span>
           )}
           {reasonDrawn && (

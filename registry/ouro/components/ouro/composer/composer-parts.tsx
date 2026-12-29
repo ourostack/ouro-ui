@@ -3,7 +3,7 @@
 import { $isCodeNode, CodeNode } from "@lexical/code-core";
 import { createEmptyHistoryState, registerHistory } from "@lexical/history";
 import { $createLinkNode, $isLinkNode, $toggleLink, LinkNode } from "@lexical/link";
-import { $isListItemNode, $isListNode, INSERT_ORDERED_LIST_COMMAND, INSERT_UNORDERED_LIST_COMMAND, REMOVE_LIST_COMMAND, ListItemNode, ListNode, registerList } from "@lexical/list";
+import { $createListItemNode, $createListNode, $isListItemNode, $isListNode, ListItemNode, ListNode, registerList, type ListType } from "@lexical/list";
 import { $convertFromMarkdownString, $convertToMarkdownString, registerMarkdownShortcuts, BOLD_STAR, CODE, INLINE_CODE, ITALIC_UNDERSCORE, LINK, ORDERED_LIST, QUOTE, STRIKETHROUGH, UNORDERED_LIST, type ElementTransformer, type TextFormatTransformer, type TextMatchTransformer, type Transformer } from "@lexical/markdown";
 import { $isQuoteNode, QuoteNode, registerRichText } from "@lexical/rich-text";
 import { $findMatchingParent } from "@lexical/utils";
@@ -28,7 +28,7 @@ export type { RichEditorHandle, RichEditorProps, RichKeys };
 /** What Composer drives the rich editor with. @internal */
 interface RichEditorHandle {
   /** Applies a mark to the selection (or the given offset range, keeping the mark active at its end), or takes it away when the selection has it already. */
-  format: (format: ComposerFormat | "link", range?: { start: number; end: number }) => void;
+  format: (format: ComposerFormat, range?: { start: number; end: number }) => void;
   /** Puts text or Markdown in place of the selection. */
   insert: (text: string, options?: { format?: "text" | "markdown" }) => void;
   /** Puts the caret at the end of the text and focuses the editor. */
@@ -476,6 +476,76 @@ function leaveOrContinueBlock(editor: LexicalEditor): boolean {
   return editor.dispatchCommand(INSERT_PARAGRAPH_COMMAND, undefined);
 }
 
+// The selection, or the end of the draft in a box nobody has been in yet.
+function $rangeOrEnd(): RangeSelection {
+  const selection = $getSelection();
+  return $isRangeSelection(selection) ? selection : $getRoot().selectEnd();
+}
+
+// One line of the draft: a list item, with its list's type, how deep it is and the number it shows, or any other block.
+interface DraftLine {
+  block: ElementNode;
+  list?: ListType;
+  depth: number;
+  number: number;
+}
+function $draftLines(block: ElementNode, depth = 0): DraftLine[] {
+  if (!$isListNode(block)) return [{ block, depth, number: 1 }];
+  const list = block.getListType();
+  return (block.getChildren() as ListItemNode[]).flatMap((item) => {
+    // A nested list sits in an item of its own, after the item it belongs to.
+    const nested = item.getFirstChild();
+    return $isListNode(nested) ? $draftLines(nested, depth + 1) : [{ block: item, list, depth, number: list === "number" ? item.getValue() : 1 }];
+  });
+}
+// Moves a line's words into another kind of block, and a caret that was on the line itself, as in an empty one, with them.
+function $recast<T extends ElementNode>(from: ElementNode, to: T, { anchor, focus }: RangeSelection): T {
+  to.append(...from.getChildren());
+  for (const point of [anchor, focus]) if (point.key === from.getKey()) point.set(to.getKey(), point.offset, "element");
+  from.remove();
+  return to;
+}
+// Puts the lines the selection touches in a list, or takes them out when each is in one of that type already. Lexical's own commands
+// change every item of the list the selection is in, so the draft's lists are built again from its lines instead: each line
+// the selection doesn't touch keeps its type, depth and number, and each block of words is moved, not copied, so the selection stays.
+function $toggleList(list: ListType) {
+  const selection = $rangeOrEnd();
+  const nodes = selection.getNodes();
+  const blocks = $getRoot().getChildren() as ElementNode[];
+  const lines = blocks.flatMap((block) => $draftLines(block));
+  const touched = lines.filter(({ block }) => nodes.some((node) => block.is(node) || block.isParentOf(node)));
+  const end = selection.isBackward() ? selection.anchor : selection.focus;
+  // A selection that ends before a line's first letter ends on the line above it.
+  if (touched.length > 1 && end.offset === 0) {
+    const last = touched.at(-1)!.block;
+    if ([last, last.getFirstDescendant()].some((node) => end.getNode().is(node))) touched.pop();
+  }
+  // A blank line between the selected ones gets no marker.
+  const written = touched.filter((line) => line.list || !line.block.isEmpty());
+  const chosen = new Set(written.length ? written : touched);
+  const off = [...chosen].every((line) => line.list === list);
+  // The list being written at each depth.
+  const open: ListNode[] = [];
+  for (const line of lines) {
+    const type = !chosen.has(line) ? line.list : off ? undefined : list;
+    if (!type) {
+      open.length = 0;
+      $getRoot().append(line.list ? $recast(line.block, $createParagraphNode(), selection) : line.block);
+      continue;
+    }
+    open.length = Math.min(open.length, open[line.depth]?.getListType() === type ? line.depth + 1 : line.depth);
+    while (open.length <= line.depth) {
+      const inner = $createListNode(type, type === line.list ? line.number : 1);
+      const outer = open.at(-1);
+      if (outer) outer.append($createListItemNode().append(inner));
+      else $getRoot().append(inner);
+      open.push(inner);
+    }
+    open[line.depth]!.append(line.list ? line.block : $recast(line.block, $createListItemNode(), selection));
+  }
+  blocks.filter($isListNode).forEach((emptied) => emptied.remove());
+}
+
 // A private-use character that stands for a caret while the Markdown is written, so its place in it can be read.
 const CARET = "\uE000";
 
@@ -648,6 +718,13 @@ function $insertHtmlOrText(selection: RangeSelection, html: string, text: string
 let LinkForm: typeof import("@/registry/ouro/components/ouro/composer/composer-lazy").default | undefined;
 const loadLinkForm = lazyImport(() => import("@/registry/ouro/components/ouro/composer/composer-lazy"), (module) => (LinkForm = module.default));
 
+// A strip of the page, from the composer frame's top left.
+interface LinkBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
 // ⌘K: with the caret or selection in a link, gives back that link's words and address for the editor to edit in its own
 // popover; makes a selected web address a link to itself, and otherwise gives back the selection, for the popover to ask
 // for the address (with just the caret, the typed address becomes the new link's own text).
@@ -665,11 +742,7 @@ function $linkOfSelection(selection: RangeSelection): LinkNode | null {
   return null;
 }
 function toggleLinkOfSelection(): LinkAsk | null {
-  const selection = $getSelection();
-  // Stryker disable next-line ConditionalExpression: this only runs from the editor's own ⌘K handler, inside an update
-  // while the editor still has focus, so $getSelection() is always this RangeSelection; the guard only narrows its type.
-  /* istanbul ignore if @preserve -- only the editor's own ⌘K handler calls this, with its RangeSelection in place; the guard only narrows the type */
-  if (!$isRangeSelection(selection)) return null;
+  const selection = $rangeOrEnd();
   const link = $linkOfSelection(selection);
   if (link) return { selection: selection.clone(), label: link.getTextContent(), address: link.getURL(), existing: true };
   const label = selection.getTextContent();
@@ -1049,8 +1122,8 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
   // ⌘K over words that aren't an address asks for one in the editor's own popover: the selection it links, and the address typed.
   const [linking, setLinking] = useState<(LinkAsk & { original: string; range: Range }) | null>(null);
   const linkAnchor = useRef<HTMLSpanElement>(null);
-  // Stryker disable next-line ArrayDeclaration: the layout effect below measures before the first paint, so what the list starts with is never drawn.
-  const [linkRects, setLinkRects] = useState<{ x: number; y: number; width: number; height: number }[]>([]);
+  // Where the link field opens, and the selected words it leaves marked, from the frame's top left.
+  const [linkPlace, setLinkPlace] = useState<{ anchor: LinkBox; words: LinkBox[] }>();
   // A link popover open for the last conversation's words closes with it.
   const [linkConversation, setLinkConversation] = useState(conversation);
   if (linkConversation !== conversation) {
@@ -1064,9 +1137,18 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
     const root = rootRef.current!;
     const measure = () => {
       const origin = frame.getBoundingClientRect();
-      const rects = textRects(linkingRange);
-      const rect = linkingRange.getBoundingClientRect();
-      setLinkRects((rects.length ? rects : [rect.height ? rect : root.getBoundingClientRect()]).map((part) => ({ x: part.left - origin.left, y: part.top - origin.top, width: part.width, height: part.height })));
+      const box = root.getBoundingClientRect();
+      // Only what shows: the draft scrolls inside the box, and the rest of it is laid out above and below.
+      const shown = (rects: DOMRect[]): LinkBox[] =>
+        rects
+          .map((rect) => {
+            const top = Math.max(rect.top, box.top);
+            return { x: rect.left - origin.left, y: top - origin.top, width: rect.width, height: Math.max(0, Math.min(rect.bottom, box.bottom) - top) };
+          })
+          .filter((rect) => rect.height);
+      const words = linkingRange.collapsed ? [] : shown(textRects(linkingRange));
+      const [anchor] = [...words, ...shown([linkingRange.getBoundingClientRect(), box])];
+      setLinkPlace({ anchor: anchor!, words });
     };
     // Stryker disable next-line CallExpression: the observer reports the frame's size as soon as it observes it, which measures once more.
     measure();
@@ -1758,12 +1840,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
         return;
       }
       if (format === "bullets" || format === "numbers") {
-        const editor = editorRef.current!;
-        const selected = editor.getEditorState().read(() => {
-          const selection = $getSelection();
-          return $isRangeSelection(selection) ? $findMatchingParent(selection.anchor.getNode(), $isListNode)?.getListType() : undefined;
-        });
-        editor.dispatchCommand(selected === (format === "bullets" ? "bullet" : "number") ? REMOVE_LIST_COMMAND : format === "bullets" ? INSERT_UNORDERED_LIST_COMMAND : INSERT_ORDERED_LIST_COMMAND, undefined);
+        editorRef.current!.update(() => $toggleList(format === "bullets" ? "bullet" : "number"));
         return;
       }
       const command = markCommands[format];
@@ -1807,8 +1884,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
       if (readOnly) return;
       if (options?.format === "markdown") {
         editorRef.current!.update(() => {
-          const current = $getSelection();
-          const selection = ($isRangeSelection(current) ? current : $getRoot().selectEnd()).clone();
+          const selection = $rangeOrEnd().clone();
           const fragment = $createParagraphNode();
           $fromMarkdown(text, readingRef.current, fragment, true);
           const blocks = fragment.getChildren();
@@ -1821,8 +1897,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
         return;
       }
       editorRef.current!.update(() => {
-        const selection = $getSelection();
-        $insertWithEmoji($isRangeSelection(selection) ? selection : $getRoot().selectEnd(), text, emoji.current);
+        $insertWithEmoji($rangeOrEnd(), text, emoji.current);
       });
     },
     focus,
@@ -1846,15 +1921,17 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
           {marksDescription}
         </span>
       )}
-      {linking && linkRects[0] && (
+      {linking && linkPlace && (
         <>
-          <span ref={linkAnchor} aria-hidden="true" data-slot="composer-link-anchor" data-ouro-composer-link-anchor="" className="pointer-events-none absolute" style={{ left: linkRects[0].x, top: linkRects[0].y, width: linkRects[0].width, height: linkRects[0].height }} />
-          {!linking.range.collapsed && <div aria-hidden="true" data-slot="composer-link-selection" data-ouro-composer-link-selection="" className="pointer-events-none absolute inset-0 overflow-hidden">
-            {linkRects.map((rect, index) => <span key={index} data-slot="composer-link-selection-rect" className="absolute bg-primary/10" style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }} />)}
-          </div>}
+          <span ref={linkAnchor} aria-hidden="true" data-slot="composer-link-anchor" data-ouro-composer-link-anchor="" className="pointer-events-none absolute" style={{ left: linkPlace.anchor.x, top: linkPlace.anchor.y, width: linkPlace.anchor.width, height: linkPlace.anchor.height }} />
+          {linkPlace.words.length > 0 && (
+            <div aria-hidden="true" data-slot="composer-link-selection" data-ouro-composer-link-selection="" className="pointer-events-none absolute inset-0 overflow-hidden">
+              {linkPlace.words.map((rect, index) => <span key={index} data-slot="composer-link-selection-rect" className="absolute bg-primary/10" style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }} />)}
+            </div>
+          )}
         </>
       )}
-      {linking && LinkForm && linkRects[0] && (
+      {linking && LinkForm && linkPlace && (
         <LinkForm
           ask={linking}
           href={linkHref}
