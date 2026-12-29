@@ -143,20 +143,21 @@ export function SettingsPage({
                   Save
                 </Button>
                 <Text role="status" size="sm" tone="muted">
-                  {saved ? "Settings saved." : gone ? "Account deleted." : ""}
+                  {saved ? "Settings saved." : ""}
                 </Text>
               </div>
             </Stack>
           </Form>
         </Card>
         <Card title="Delete account" description="This deletes your profile and settings. It can't be undone." headingLevel={2}>
-          <div>
+          <div className="flex flex-wrap items-center gap-3">
             <ConfirmDialog
               title="Delete your account?"
               description="This deletes your profile and settings. It can't be undone."
               confirmLabel="Delete account"
               tone="destructive"
               onConfirm={async () => {
+                setGone(false);
                 await onDelete?.();
                 // Only once it's deleted, so a failed delete leaves the last save's answer.
                 latest.current++;
@@ -166,11 +167,14 @@ export function SettingsPage({
                 setSaving(false);
                 setDeleted(true);
                 setForm((n) => n + 1);
-                // A frame after the form is replaced, so the new status region is there to announce it.
+                // A frame after the clear, so a screen reader hears each deletion, even one that resolves at once.
                 frame.current = requestAnimationFrame(() => setGone(true));
               }}
               trigger={<Button tone="destructive" variant="soft">Delete account</Button>}
             />
+            <Text role="status" size="sm" tone="muted">
+              {gone ? "Account deleted." : ""}
+            </Text>
           </div>
         </Card>
       </Stack>
