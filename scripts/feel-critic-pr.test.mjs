@@ -21,6 +21,12 @@ test("critic capture selects changed component pages once and ignores unrelated 
   ["button", "checkbox", "checkbox-group", "dialog", "toaster"]);
 });
 
+test("critic capture launches Chromium through the unattended browser helper", () => {
+  const source = readFileSync(new URL("../feel/critic/pr-frames.mjs", import.meta.url), "utf8");
+  assert.match(source, /import \{ launchBrowser \} from "\.\.\/\.\.\/scripts\/chromium-launch\.mjs"/);
+  assert.match(source, /await launchBrowser\(chromium\)/);
+});
+
 test("critic capture compares the pull request with its merge base", () => {
   const root = scratchDir("critic-pr-diff");
   const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: "pipe" }).trim();

@@ -57,7 +57,13 @@ jobs:
             echo "No COPILOT_GITHUB_TOKEN is available; no model review was run." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          (unset COPILOT_GITHUB_TOKEN; npm i --prefix "$RUNNER_TEMP/feel-copilot" --ignore-scripts --no-save --no-audit --no-fund @github/copilot@1.0.129)
+          (
+            unset COPILOT_GITHUB_TOKEN
+            export npm_config_fetch_retries=5 npm_config_fetch_retry_mintimeout=2000 npm_config_fetch_retry_maxtimeout=60000
+            export npm_config_before="${npm_config_before:-$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)}"
+            export PATH="$GITHUB_WORKSPACE/scripts/npm-cutoff:$PATH" OURO_NPM_BEFORE_FILE="${OURO_NPM_BEFORE_FILE:-$RUNNER_TEMP/npm-before}"
+            npm i --prefix "$RUNNER_TEMP/feel-copilot" --ignore-scripts --no-save --no-audit --no-fund @github/copilot@1.0.129
+          )
           export OURO_FEEL_COPILOT="$RUNNER_TEMP/feel-copilot/node_modules/.bin/copilot"
           node feel/critic/critic.mts "${frames[@]}" --out "$RUNNER_TEMP/feel-critic-report" --app "Ouro UI" --purpose "help people build interfaces" || result=$?
           if [ -f "$RUNNER_TEMP/feel-critic-report/critic-summary.md" ]; then

@@ -4,6 +4,7 @@ import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileS
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { launchBrowser } from "../../scripts/chromium-launch.mjs";
 
 export function changedPages(files, components = (folder) =>
   JSON.parse(readFileSync(join("registry/ouro/components/ouro", folder, "component.json"), "utf8")).components) {
@@ -53,7 +54,7 @@ async function capture(base, head, output) {
   if (pages.length > 20) throw new Error("More than 20 changed component pages; no partial review was run.");
   const { chromium } = await import("playwright");
   const staging = mkdtempSync(join(tmpdir(), "feel-critic-capture-"));
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
     for (const name of pages) {
