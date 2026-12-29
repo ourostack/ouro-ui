@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-29T03:33:08.387Z",
+  "generatedAt": "2026-12-29T03:44:18.795Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -185,7 +185,7 @@
     },
     {
       "repo": "ourostack/flow-review",
-      "state": "pr",
+      "state": "scheduled",
       "pins": [
         {
           "file": "upstream-sources.lock.json",
@@ -198,16 +198,13 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "core",
-          "current": "commit 2dc6e1a",
-          "label": "the 28 Dec build",
+          "current": "commit a699115",
+          "label": "the 29 Dec build",
           "latest": "v1.17.20",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1133,
-        "url": "https://github.com/ourostack/flow-review/pull/1133"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/friends",
@@ -385,20 +382,17 @@
     },
     {
       "repo": "ourostack/ouro-ui-windows",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "core-provenance.json",
           "follows": "core",
-          "current": "v1.17.19",
+          "current": "v1.17.20",
           "latest": "v1.17.20",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 162,
-        "url": "https://github.com/ourostack/ouro-ui-windows/pull/162"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-work-substrate",
