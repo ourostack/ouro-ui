@@ -246,6 +246,8 @@ Answer with only a JSON array, no prose. Each item: {"class": "<id>", "title": "
 interface ReaderQuote {
   quote: string;
   why: string;
+  /** On a confusing line: the reader would have done the wrong thing because of it, or still didn't know what it meant after every screen it was given. */
+  stopped?: boolean;
   frames: string[];
 }
 
@@ -256,6 +258,8 @@ interface ReaderAnswer {
   happened: string;
   confusing: ReaderQuote[];
   unnecessary: ReaderQuote[];
+  /** Lines true only for now, each with what will make it wrong. */
+  forNow: ReaderQuote[];
   questions: string[];
 }
 
@@ -267,11 +271,12 @@ ${list}
 ${where ? `${where}\n` : ""}
 Answer plainly, without praise:
 1. What happened, in two sentences?
-2. Quote every word or line that is odd, confusing, or that you had to read twice, and say why.
+2. Quote every word or line that is odd, confusing, or that you had to read twice, and say why. Mark it stopped if you'd have done the wrong thing because of it, even if a later screen put you right, or if you still don't know what it means after seeing every screen here. A line you worked out before it could mislead you is not stopped.${where ? " You have only part of the run, so don't mark a line stopped when a screen you weren't given could explain it." : ""}
 3. Quote every line, switch or label that could be deleted with nothing lost, and say why.
 4. What would you wonder that the screens do not answer?
+5. Quote every line that only says how things stand for now, which its own makers already expect to change: what's coming, what isn't ready yet, which version this is, where something has got to. For each, say what will make it wrong. Leave out anything that would need somebody else to change something, or the makers to change their minds. Leave out what changes as people use it, such as a list that's empty until something is added, a count, or a message that something is loading. If there are none, just say none.
 
-Do not invent problems: leave a list empty when nothing belongs there. Cite only the listed frames. Answer with only a JSON array containing one object: [{"happened":"<two sentences>","confusing":[{"quote":"<exact words>","why":"<why>","frames":["<frame id>"]}],"unnecessary":[{"quote":"<exact words>","why":"<why>","frames":["<frame id>"]}],"questions":["<question>"]}].`;
+Do not invent problems: leave a list empty when nothing belongs there. Cite only the listed frames. Answer with only a JSON array containing one object: [{"happened":"<two sentences>","confusing":[{"quote":"<exact words>","why":"<why>","stopped":<true or false>,"frames":["<frame id>"]}],"unnecessary":[{"quote":"<exact words>","why":"<why>","frames":["<frame id>"]}],"questions":["<question>"],"for_now":[{"quote":"<exact words>","why":"<what will make it wrong>","frames":["<frame id>"]}]}]. An empty list is how you say none.`;
 }
 
 function readerAnswer(items: unknown[] | null, frames: Frame[]): Omit<ReaderAnswer, "source" | "frames"> | null {
@@ -282,9 +287,9 @@ function readerAnswer(items: unknown[] | null, frames: Frame[]): Omit<ReaderAnsw
     q && typeof q === "object" && typeof q.quote === "string" && q.quote.trim() && typeof q.why === "string" && q.why.trim()
     && Array.isArray(q.frames) && q.frames.length > 0 && q.frames.every((id: unknown) => typeof id === "string" && ids.has(id)),
   );
-  if (typeof item.happened !== "string" || !item.happened.trim() || !quotes(item.confusing) || !quotes(item.unnecessary)
+  if (typeof item.happened !== "string" || !item.happened.trim() || !quotes(item.confusing) || !item.confusing.every((q) => typeof q.stopped === "boolean") || !quotes(item.unnecessary) || !quotes(item.for_now)
     || !Array.isArray(item.questions) || !item.questions.every((q) => typeof q === "string" && q.trim())) return null;
-  return { happened: item.happened, confusing: item.confusing, unnecessary: item.unnecessary, questions: item.questions };
+  return { happened: item.happened, confusing: item.confusing, unnecessary: item.unnecessary, forNow: item.for_now, questions: item.questions };
 }
 
 /** The model's items from its text: a JSON array, bare or fenced, the last one in the text. */
@@ -613,7 +618,7 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
   const readerErrors: typeof errors = [];
   // Read whole, because words make sense or not in order; a flow the model can't answer for is halved, like a batch.
   const read = async (part: Frame[], source: string, file: string): Promise<void> => {
-    let error = "the model did not answer all four questions in the requested format";
+    let error = "the model did not answer all five questions in the requested format";
     for (let attempt = 1; attempt <= attempts; attempt++) {
       try {
         const text = await models({ prompt: readerPrompt(part, app, purpose, readerContext, whereInRun(part, frames)), images: part.map((f) => resolve(f.file)), cmd, model, timeoutMs: timeoutS * 1000 });
@@ -661,7 +666,7 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
   };
   const scored = await match(findings, "", "match-critic");
   const readerScored = readerErrors.length ? null : await match(
-    reader.flatMap((r) => toFindings([...r.confusing, ...r.unnecessary].map((q) => ({ class: "other", title: q.quote, observation: q.why, frames: q.frames })), frames).findings),
+    reader.flatMap((r) => toFindings([...r.confusing, ...r.unnecessary, ...r.forNow].map((q) => ({ class: "other", title: q.quote, observation: q.why, frames: q.frames })), frames).findings),
     "reader ",
     "match-reader",
   );
@@ -699,12 +704,18 @@ function summary(report: { findings: number; frames: unknown[]; sources: Record<
   if (report.unguarded.length) lines.push(`Classes no deterministic check guards yet: ${report.unguarded.join(", ")}.`, "");
   for (const f of findings) lines.push(`- **${f.class}**, ${f.step}${f.frameAtMs === undefined ? "" : ` (${(f.frameAtMs / 1000).toFixed(1)} s)`}: ${f.title}. ${f.measured}${f.fix ? ` Fix: ${f.fix}` : ""}`);
   for (const answer of report.reader) {
-    lines.push("", `## Fresh reader: ${report.sources[answer.source] ?? answer.source}${report.reader.filter((r) => r.source === answer.source).length > 1 ? `, ${answer.frames[0]} to ${answer.frames.at(-1)}` : ""}`, "", answer.happened, "", "### Confusing", "");
-    for (const q of answer.confusing) lines.push(`- “${q.quote}” (${q.frames.join(", ")}): ${q.why}`);
+    lines.push("", `## Fresh reader: ${report.sources[answer.source] ?? answer.source}${report.reader.filter((r) => r.source === answer.source).length > 1 ? `, ${answer.frames[0]} to ${answer.frames.at(-1)}` : ""}`, "", answer.happened, "", "### Stopped the reader", "");
+    const said = (q: ReaderQuote) => `- “${q.quote}” (${q.frames.join(", ")}): ${q.why}`;
+    const stopped = answer.confusing.filter((q) => q.stopped);
+    const workedOut = answer.confusing.filter((q) => !q.stopped);
+    lines.push(...(stopped.length ? stopped.map(said) : ["Nothing did."]), "", "### Took a second look", "", ...workedOut.map(said));
     lines.push("", "### Could be deleted", "");
     for (const q of answer.unnecessary) lines.push(`- “${q.quote}” (${q.frames.join(", ")}): ${q.why}`);
     lines.push("", "### Questions", "");
     for (const q of answer.questions) lines.push(`- ${q}`);
+    lines.push("", "### Only true for now", "");
+    if (answer.forNow.length) lines.push("Take each line out, or have the page read it from where it changes. Leave a line the page already takes away by itself, and say so where you report this review.", "");
+    for (const q of answer.forNow) lines.push(`- “${q.quote}” (${q.frames.join(", ")}): ${q.why}`);
   }
   return `${lines.join("\n")}\n`;
 }
@@ -772,8 +783,9 @@ export async function main(argv: string[], models: Model = runModel): Promise<nu
       expect: flags["expect"] ? (JSON.parse(readFileSync(flags["expect"], "utf8")) as Expectation[]) : undefined,
       models,
     });
-    const readerFindings = report.reader.reduce((n, r) => n + r.confusing.length + r.unnecessary.length + r.questions.length, 0);
-    console.log(`${report.findings} critic findings and ${readerFindings} reader observations from ${report.frames.length} frames; wrote ${flags["out"] ?? "critic"}/critic-summary.md${report.recall ? `; critic recall ${report.recall.found} of ${report.recall.expected}` : ""}${report.readerRecall ? `; reader recall ${report.readerRecall.found} of ${report.readerRecall.expected}` : ""}`);
+    const readerFindings = report.reader.reduce((n, r) => n + r.confusing.length + r.unnecessary.length + r.forNow.length + r.questions.length, 0);
+    const stopped = report.reader.reduce((n, r) => n + r.confusing.filter((q) => q.stopped).length, 0);
+    console.log(`${report.findings} critic findings and ${readerFindings} reader observations (${stopped} stopped the reader) from ${report.frames.length} frames; wrote ${flags["out"] ?? "critic"}/critic-summary.md${report.recall ? `; critic recall ${report.recall.found} of ${report.recall.expected}` : ""}${report.readerRecall ? `; reader recall ${report.readerRecall.found} of ${report.readerRecall.expected}` : ""}`);
     if (report.incomplete) {
       console.error(`Incomplete: ${report.errors.length} review errors. Run again, or check --model and --cmd.`);
       return 3;
