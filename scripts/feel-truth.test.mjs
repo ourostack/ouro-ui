@@ -17,10 +17,10 @@ const app = () => {
 const sent = { quote: 'Everybody has your note.', at: 'src/send.ts:2', says: 'the note arrived' };
 const kept = { quote: 'Kept on this phone.', at: 'src/send.ts:3', says: 'it is saved here' };
 const offline = { when: 'there is no signal', reads: 'Everybody has your note.', because: 'It waits in a queue.', evidence: ['src/send.ts:1'], see: 'Turn on airplane mode and send.' };
-const verdicts = [{ line: 1, madeTrue: 'the queue', cases: [offline] }, { line: 2, madeTrue: 'the disk', cases: [] }];
-const stands = [{ case: 1, stands: true, why: 'send.ts:1 only queues it.' }];
+const verdicts = [{ item: 1, madeTrue: 'the queue', cases: [offline] }, { item: 2, madeTrue: 'the disk', cases: [] }];
+const stands = [{ case: 1, stands: true, everyday: true, why: 'send.ts:1 only queues it.' }];
 const replies = (traced = verdicts, looks = stands) => async ({ prompt }) =>
-  JSON.stringify(prompt.includes('List every line') ? [sent, kept] : prompt.includes('Expected defects') ? [{ id: 'note', findings: [1], note: 'same' }] : prompt.includes('prove each one wrong') ? looks : traced);
+  JSON.stringify(prompt.includes('List every line') ? [sent, kept] : prompt.includes('Expected defects') ? [{ id: 'note', findings: [1], note: 'same' }] : prompt.includes('prove each one wrong') ? looks : prompt.includes('share a cause') ? [{ cause: 'It only queues the note.', cases: [1] }] : traced);
 
 test('words against code: only a line that can be untrue is reported, with its case and how to see it', async () => {
   const { dir, code } = app();
@@ -66,7 +66,7 @@ test('words against code: a second look, told to prove each case wrong, sets asi
   assert.equal(await main([code, '--out', out, '--tries', '1'], replies(two, [falls])), 3);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(out, 'truth-report.json'), 'utf8')).untrue[0].cases.map((c) => c.unchecked), [true]);
   assert.match(fs.readFileSync(path.join(out, 'truth-summary.md'), 'utf8'), /there is no signal.*No second look was taken/);
-  for (const bad of [[], [falls, falls], [{ ...falls, stands: 'no' }], [{ ...falls, why: '' }], [{ ...falls, case: 3 }]]) assert.deepEqual(toStands([stands[0], ...bad], 2), [{ stands: true, why: stands[0].why }, null]);
+  for (const bad of [[], [falls, falls], [{ ...falls, stands: 'no' }], [{ ...falls, why: '' }], [{ ...falls, case: 3 }], [{ case: 2, stands: true, why: 'No word on how often.' }]]) assert.deepEqual(toStands([stands[0], ...bad], 2), [{ stands: true, everyday: true, why: stands[0].why }, null]);
 });
 
 test('words against code: the second look gets the whole claim, and each answer goes to its own case', async () => {
@@ -75,14 +75,40 @@ test('words against code: the second look gets the whole claim, and each answer 
   const models = async ({ prompt }) => {
     if (prompt.includes('List every line')) return JSON.stringify([sent, kept]);
     const mine = prompt.includes(sent.quote) ? sent : kept;
-    if (!prompt.includes('prove each one wrong')) return JSON.stringify([{ line: 1, madeTrue: 'x', cases: [{ ...offline, reads: `now ${mine.quote}` }] }]);
+    if (!prompt.includes('prove each one wrong')) return JSON.stringify([{ item: 1, madeTrue: 'x', cases: [{ ...offline, reads: `now ${mine.quote}` }] }]);
     looks.push(prompt);
-    return JSON.stringify([{ case: 1, stands: mine === kept, why: 'Read.' }]);
+    return JSON.stringify([{ case: 1, stands: mine === kept, everyday: false, why: 'Read.' }]);
   };
   const report = await checkWords({ code, out: path.join(dir, 'out'), batchSize: 1, models });
   assert.deepEqual([report.untrue.map((u) => u.at), report.setAside.map((a) => a.at)], [[kept.at], [sent.at]]);
   const look = looks.find((p) => p.includes(sent.quote));
   for (const part of [sent.at, offline.when, `now ${sent.quote}`, offline.because, offline.evidence[0]]) assert.ok(look.includes(part), part);
+});
+
+test('words against code: cases met in ordinary use come first, joined by cause and in its order, and only they are scored', async () => {
+  const { dir, code } = app();
+  const out = path.join(dir, 'out');
+  const more = [{ ...verdicts[0], cases: [offline, { ...offline, when: 'two phones race' }] }, { ...verdicts[1], cases: [{ ...offline, when: 'the disk is full' }] }];
+  const looks = [stands[0], { ...stands[0], case: 2, everyday: false }, { ...stands[0], case: 3 }];
+  let scored = '';
+  const run = async (causes) => {
+    const models = async (call) => {
+      if (call.prompt.includes('Expected defects')) scored = call.prompt;
+      if (!call.prompt.includes('share a cause')) return replies(more, looks)(call);
+      assert.ok(!call.prompt.includes('two phones race'));
+      return JSON.stringify(causes);
+    };
+    const report = await checkWords({ code, out, attempts: 1, expect: [{ id: 'note', text: 'x' }], models });
+    return { report, summary: fs.readFileSync(path.join(out, 'truth-summary.md'), 'utf8') };
+  };
+  const joined = await run([{ cause: 'Disk.', cases: [2] }, { cause: 'Queue.', cases: [1] }]);
+  assert.equal(joined.report.incomplete, false);
+  assert.match(joined.summary, /ordinary use: 2 causes[^]*1\. Disk\.[^]*the disk is full[^]*2\. Queue\.[^]*no signal[^]*Seldom met \(1\)[^]*two phones race/);
+  assert.ok(scored.includes('the disk is full') && !scored.includes('two phones race'));
+  for (const bad of [[], [{ cause: 'Disk.', cases: [2] }], [{ cause: 'Both.', cases: [1, 2, 2] }], [{ cause: '', cases: [1, 2] }]]) {
+    const { report } = await run(bad);
+    assert.deepEqual([report.incomplete, report.causes.length], [true, 2]);
+  }
 });
 
 test('words against code: a listed line with misquoted words is found again, set down as gone, or leaves the run incomplete', async () => {
@@ -93,16 +119,16 @@ test('words against code: a listed line with misquoted words is found again, set
     const models = async ({ prompt }) => {
       if (prompt.includes('List every line')) return JSON.stringify([sent, wrong]);
       if (prompt.includes('not at the place given')) return JSON.stringify(place);
-      return JSON.stringify([1, 2].filter((l) => prompt.includes(`\n${l}. "`)).map((line) => ({ line, madeTrue: 'x', cases: [] })));
+      return JSON.stringify([1, 2].filter((l) => prompt.includes(`\n${l}. "`)).map((item) => ({ item, madeTrue: 'x', cases: [] })));
     };
     const exit = await main([code, '--out', out, '--tries', '1'], models);
     return { exit, report: JSON.parse(fs.readFileSync(path.join(out, 'truth-report.json'), 'utf8')) };
   };
-  const found = await run(1, [{ line: 1, ...kept }]);
+  const found = await run(1, [{ item: 1, ...kept }]);
   assert.deepEqual([found.exit, found.report.lines], [0, [sent, kept]]);
-  const gone = await run(2, [{ line: 1, gone: 'Nothing writes it.' }]);
+  const gone = await run(2, [{ item: 1, gone: 'Nothing writes it.' }]);
   assert.deepEqual([gone.exit, gone.report.gone], [0, [{ quote: wrong.quote, why: 'Nothing writes it.' }]]);
-  const lost = await run(3, [{ line: 1, ...wrong }]);
+  const lost = await run(3, [{ item: 1, ...wrong }]);
   assert.equal(lost.exit, 3);
   assert.match(lost.report.errors[0], /Kept on your phone/);
 });
@@ -111,11 +137,11 @@ test('words against code: words that are not in the file, and a case with no rea
   const { code } = app();
   assert.deepEqual(toLines([sent, sent, { ...sent, quote: 'Never written.' }, { ...kept, at: 'src/none.ts:1' }, null], code), { lines: [sent], unplaced: [{ ...sent, quote: 'Never written.' }, { ...kept, at: 'src/none.ts:1' }, {}] });
   for (const at of ['src/send.ts:99', '../outside.ts:1', path.join(code, 'src/send.ts:1'), 'src:1', 'src/send.ts', 7]) assert.equal(placed(code, at), false, String(at));
-  const r = toVerdicts([{ line: 1, madeTrue: 'the queue', cases: [offline, { ...offline, evidence: ['src/none.ts:1'] }, { ...offline, see: '' }] }], [sent], code);
+  const r = toVerdicts([{ item: 1, madeTrue: 'the queue', cases: [offline, { ...offline, evidence: ['src/none.ts:1'] }, { ...offline, see: '' }] }], [sent], code);
   assert.equal(r.untrue[0].cases.length, 1);
   assert.equal(r.rejected, 2);
-  assert.deepEqual(toVerdicts([{ line: 1, madeTrue: 'x', cases: [{ ...offline, evidence: [] }] }], [sent], code).left, [sent]);
-  assert.deepEqual(toVerdicts([{ line: 1, madeTrue: 'x', cases: [] }, { line: 1, madeTrue: 'x', cases: [] }], [sent, kept], code).left, [sent, kept]);
+  assert.deepEqual(toVerdicts([{ item: 1, madeTrue: 'x', cases: [{ ...offline, evidence: [] }] }], [sent], code).left, [sent]);
+  assert.deepEqual(toVerdicts([{ item: 1, madeTrue: 'x', cases: [] }, { item: 1, madeTrue: 'x', cases: [] }], [sent, kept], code).left, [sent, kept]);
 });
 
 test('words against code: the same words in two places are two lines, each at the place nearest the one named', () => {
@@ -138,14 +164,15 @@ test('words against code: the expected defects reach only the scoring call, and 
   };
   const report = await checkWords({ code, screens, out: path.join(dir, 'out'), app: 'Lantern', expect: [{ id: 'note', text: 'SECRET EXPECTATION' }], models });
   assert.equal(report.recall.found, 1);
-  const [list, trace, second, match] = calls;
-  assert.equal(calls.length, 4);
+  const [list, trace, second, cause, match] = calls;
+  assert.equal(calls.length, 5);
   assert.deepEqual(list.images.map((f) => path.basename(f)), ['2.png', '10.png']);
-  assert.deepEqual([trace.images, second.images, match.images], [[], [], []]);
+  assert.deepEqual([trace.images, second.images, cause.images, match.images], [[], [], [], []]);
   for (const c of [list, trace, second]) {
     assert.doesNotMatch(c.prompt, /SECRET EXPECTATION/);
     assert.equal(c.code, code);
   }
+  assert.doesNotMatch(cause.prompt, /SECRET EXPECTATION/);
   assert.match(match.prompt, /SECRET EXPECTATION/);
   assert.equal(match.code, undefined);
 });
@@ -163,8 +190,9 @@ test('words against code: a long list of reports is scored a part at a time, and
       expect: [{ id: 'late', text: 'late' }, { id: 'none', text: 'none' }],
       models: async ({ prompt }) => {
         if (prompt.includes('List every line')) return JSON.stringify(many);
-        if (prompt.includes('prove each one wrong')) return JSON.stringify([1, 2, 3, 4, 5, 6].filter((n) => prompt.includes(`\n${n}. "Sent`)).map((n) => ({ case: n, stands: true, why: 'Read.' })));
-        if (!prompt.includes('Expected defects')) return JSON.stringify([1, 2, 3, 4, 5, 6].filter((n) => prompt.includes(`\n${n}. "Sent`)).map((line) => ({ line, madeTrue: 'x', cases: [offline] })));
+        if (prompt.includes('prove each one wrong')) return JSON.stringify([1, 2, 3, 4, 5, 6].filter((n) => prompt.includes(`\n${n}. "Sent`)).map((n) => ({ case: n, stands: true, everyday: true, why: 'Read.' })));
+        if (prompt.includes('share a cause')) return JSON.stringify([{ cause: 'It only queues.', cases: many.map((_, i) => i + 1) }]);
+        if (!prompt.includes('Expected defects')) return JSON.stringify([1, 2, 3, 4, 5, 6].filter((n) => prompt.includes(`\n${n}. "Sent`)).map((item) => ({ item, madeTrue: 'x', cases: [offline] })));
         parts.push(prompt);
         if (unanswered && prompt.includes(unanswered)) return 'I could not say.';
         const hits = prompt.split('\n').filter((l) => /Sent (2|83)\./.test(l)).map((l) => parseInt(l, 10));
