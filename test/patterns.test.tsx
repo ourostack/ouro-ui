@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot, hydrateRoot, type Root } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { DashboardPage } from "@/registry/ouro/patterns/dashboard-page/dashboard-page";
@@ -407,6 +408,20 @@ describe("ListDetailPage", () => {
     await render(<ListDetailPage />);
     await expect.element(cakeHeading()).toBeVisible();
     expect(host.contains(document.activeElement)).toBe(false);
+  });
+
+  it("on a phone takes over a server's page, which can't see the address and shows the list, with no mismatch, and opens the entry the address names", async () => {
+    await page.viewport(390, 844);
+    nameEntry("cake");
+    host = document.createElement("div");
+    host.innerHTML = renderToString(<ListDetailPage />);
+    document.body.append(host);
+    expect(listShows()).toBe(true);
+    const mismatches: unknown[] = [];
+    await act(async () => void roots.push(hydrateRoot(host, <ListDetailPage />, { onRecoverableError: (error) => mismatches.push(error) })));
+    await expect.element(cakeHeading()).toBeVisible();
+    expect(listShows()).toBe(false);
+    expect(mismatches).toEqual([]);
   });
 
   it("on a phone shows the list while the entry the address names is not among the entries, and the entry once it arrives, with focus", async () => {
