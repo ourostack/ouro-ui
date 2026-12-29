@@ -20,7 +20,7 @@ import type { RunResult } from "./probe/probe.ts";
 
 const measures = ["motionProperties", "motionDurations", "motionEasing", "motionKeyboard", "motionFrequent", "motionReduced", "motionGesture", "motionInterruption", "motionSettleJumps"] as const;
 type Measure = (typeof measures)[number];
-type Target = { target: string; look: string; undrawn?: boolean; typing: boolean; arrows: boolean; gesture?: "range" | "drag"; menu: boolean; haspopup?: boolean; tooltip?: boolean; tooltipContent?: boolean; plain?: boolean; native?: boolean; tabIndex?: number; catalogue?: string; kind?: string; command?: boolean; popup?: number; moved?: string };
+type Target = { target: string; look: string; undrawn?: boolean; typing: boolean; arrows: boolean; gesture?: "range" | "drag"; menu: boolean; haspopup?: boolean; tooltip?: boolean; tooltipContent?: boolean; plain?: boolean; native?: boolean; tabIndex?: number; catalogue?: string; kind?: string; command?: boolean; popup?: number; label?: string; moved?: string };
 /** Whether a press or a hover reached its control, and if not, where it went. */
 type Landing = { landed: boolean; wentTo?: string };
 /** Whether a hover reached its control, and if not, where it went and whether the control moved off the point. */
@@ -30,6 +30,21 @@ type Pressed = Landing & { present: boolean; under: boolean; cover?: string; hid
 type Step = { target: string; selected?: string | null; key?: string; type?: string; typedInto?: string };
 /** A control's structural path without copy suffixes, sibling indices or rows, to match a control shifted by an unplayed sibling on reset. */
 const shapeOf = (name: string) => name.replace(/~\d+(?=⇢|$)/g, "").replace(/(?::\d+|@[^>⇢]*)(?=(?:>|⇢|$))/g, "");
+/** The popup a control's name says it is in, by its innermost popup's name; none for a control in the page. */
+const popupNamed = (name: string) => /^(.*⇢[^>⇢]*)/.exec(name)?.[1];
+/** Whether a control is in one of the popups that hold another control: its own, or one on the way to it. */
+const inPopupsOf = (name: string, of: string) => {
+  const popup = popupNamed(name);
+  return popup !== undefined && (of === popup || of.startsWith(`${popup}>`) || of.startsWith(`${popup}⇢`));
+};
+/** What a control is, wherever it is drawn: its name from its last Ouro part on (`[model-picker:option]`), or from its popup on when nothing there is marked. */
+const kindNamed = (name: string) => {
+  const inside = shapeOf(name).split("⇢").at(-1)!;
+  return inside.slice(Math.max(0, inside.lastIndexOf("[")));
+};
+/** What a popup's controls are and say, in order, to tell whether another popup holds the same list; none when one of them says nothing, or all only hold others. */
+const listOf = (items: Target[]) =>
+  items.some((item) => item.label) && items.every((item) => item.label !== "") ? items.map((item) => `${kindNamed(item.target)} ${item.label ?? ""}`).join("\n") : undefined;
 /** The rows of long lists a control's name says it is in (`@<key>`), so a control in one row never answers for another's. */
 const rowsOf = (name: string) => (name.match(/@[^>⇢]*/g) ?? []).join(">");
 type Located = Target & { x: number; y: number; axis: "x" | "y"; reachable: boolean; concealed?: boolean; focused: boolean; focusedOn?: string; blocked?: string; absent?: string; otherLook?: boolean; unjudged?: string };
@@ -648,6 +663,12 @@ for (const engine of engines) {
             // The catalogues keys showed, each member with every key and control it was pressed on that showed it, for the last
             // look to account for once per catalogue, whichever keys and controls showed which of it.
             const keyShownCatalogues = new Map<string, Map<string, Set<string>>>();
+            // The controls that open a list or a menu, which a choice in it may change.
+            const listOpeners = new Set<string>();
+            // What a choice brought to its menu, seen once the menu was opened again: visited through that choice.
+            const choiceShown = new Set<string>();
+            // Each popup's list as the sweep set out to visit it, by the popup's name.
+            const popupLists: { popup: string; controls: string[]; list: string }[] = [];
             let rendered = false;
             const look = async () => {
               const found = await call<Target[]>(service, "targets");
@@ -1145,11 +1166,60 @@ for (const engine of engines) {
                 .filter((item, index, all) => all.findIndex((other) => other.target === item.target) === index);
               return unique.filter((item) => !before.has(item.target) || (hidden.has(item.target) && !item.undrawn) || (item.popup !== undefined && !popupsBefore.has(item.popup)));
             }
+            /**
+             * What a choice brought to its menu. A press that closed the menu it is in (a model picker's option) may have
+             * changed what the menu holds: its opener is pressed again, and what is there that the sweep has not met, and is
+             * no more of a catalogue it has, is visited later, through the choice and then the opener. The menu is left open
+             * when that is how the choice's keys find it, and closed otherwise.
+             */
+            async function choiceBrought(choice: string, ancestors: Step[], keepOpen: boolean): Promise<void> {
+              let opener: string | undefined;
+              for (const step of ancestors.toReversed()) {
+                const expanded = await call<string | null>(service, "expanded", step.target);
+                if (expanded === null) continue;
+                if (expanded === "false" && !step.key && !step.type && listOpeners.has(step.target) && choice.startsWith(`${step.target}⇢`)) opener = step.target;
+                break;
+              }
+              if (opener === undefined) return;
+              await drawnOut();
+              const at = await call<Located | undefined>(service, "locate", opener, false);
+              // Something the choice opened (a dialog) covers it.
+              if (!at?.reachable) return;
+              await page.mouse.click(at.x, at.y);
+              await paint(page);
+              await drawnOut();
+              if (await call<string | null>(service, "expanded", opener) !== "true") return;
+              const met = new Set(catalogues.values());
+              const steps: Step[] = [...ancestors, { target: choice }, { target: opener }];
+              for (const item of await look()) {
+                if (item.undrawn || seen.has(item.target) || queued.has(item.target) || choiceShown.has(item.target) || !item.target.startsWith(`${opener}⇢`)) continue;
+                // Commands and what opens a popup are each their own; anything else of a catalogue the sweep met is alike to it.
+                if (!item.command && !item.haspopup && item.catalogue !== undefined && met.has(item.catalogue)) continue;
+                choiceShown.add(item.target);
+                keyedLater.push({ item, steps, opens: false });
+              }
+              if (keepOpen && ancestors.at(-1)?.target === opener) return;
+              await page.keyboard.press("Escape");
+              await paint(page);
+              await drawnOut();
+              if (await call<string | null>(service, "expanded", opener) !== "true") return;
+              const still = await call<Located | undefined>(service, "locate", opener, false);
+              if (!still?.reachable) return;
+              await page.mouse.click(still.x, still.y);
+              await paint(page);
+              await drawnOut();
+            }
             async function visit(targets: Target[], ancestors: Step[]): Promise<void> {
               for (const item of targets) {
                 queued.add(item.target);
                 if (item.catalogue !== undefined) catalogues.set(item.target, item.catalogue);
                 if (item.kind !== undefined) kinds.set(item.target, item.kind);
+                if (item.haspopup) listOpeners.add(item.target);
+              }
+              for (const popup of new Set(targets.flatMap((item) => popupNamed(item.target) ?? []))) {
+                const inside = targets.filter((item) => popupNamed(item.target) === popup);
+                const list = listOf(inside);
+                if (list !== undefined) popupLists.push({ popup, controls: inside.map((item) => item.target), list });
               }
               const exercised = sample(targets);
               // Alike controls met in an earlier step: the kinds this step's controls already have `ALIKE` of in full.
@@ -1342,7 +1412,30 @@ for (const engine of engines) {
                     // opens under the pointer, which the press then closes), and is reached again through this control; a
                     // plain popup is left to the rest above. What the presses left open (`pressedAwayTargets`) is kept even
                     // if `restOn` closed that popup with Escape so the trigger's tooltip could show.
-                    const revealed = revealedBy(shown, after, [...between, ...pressedAwayTargets.filter((item) => !plain(item)), ...hovered.filter((item) => !plain(item))]).sort((a, b) => Number(rested.has(b.target)) - Number(rested.has(a.target)));
+                    let revealed = revealedBy(shown, after, [...between, ...pressedAwayTargets.filter((item) => !plain(item)), ...hovered.filter((item) => !plain(item))]).sort((a, b) => Number(rested.has(b.target)) - Number(rested.has(a.target)));
+                    // A popup that closed and opened again around this control's own press shows its other controls anew. Those an
+                    // earlier step has yet to visit are left to that step, whose way opens the popup without this press: a way
+                    // through it can end with the popup closed, or without them (a choice that leaves its list).
+                    revealed = revealed.filter((item) => !inPopupsOf(item.target, target.target) || !queued.has(item.target) || seen.has(item.target));
+                    if (presses === 1 && landed === 1) await choiceBrought(target.target, ancestors, revealed.every((item) => inPopupsOf(item.target, target.target)));
+                    revealed = revealed.filter((item) => !choiceShown.has(item.target));
+                    // A row a choice brought that opens the very list of a popup the sweep has exercised, the same controls saying the
+                    // same in the same order (a picker's Model row, which opens the list its trigger opened before), opens that list
+                    // again. The same parts alone are not enough: every menu's items are one part.
+                    let shownAlready = false;
+                    if (choiceShown.has(target.target)) {
+                      const opened = revealed.filter((item) => item.target.startsWith(`${target.target}⇢`));
+                      const list = listOf(opened);
+                      const same = list === undefined ? undefined : popupLists.find((other) => other.list === list && other.controls.every((name) => attempt.controls?.[name] !== undefined));
+                      if (same) {
+                        shownAlready = true;
+                        for (const item of opened) {
+                          seen.add(item.target);
+                          (attempt.skipped ??= []).push(`${item.target}: ${target.target} opened it, and its popup holds the list of ${same.popup}, which the sweep has exercised, control for control, so not visited`);
+                        }
+                        revealed = revealed.filter((item) => !opened.includes(item));
+                      }
+                    }
                     // A control the press only moved keeps its name and is not visited again; `skipped` says where it went.
                     for (const item of after) {
                       const note = `${item.target}: moved to ${item.moved}, the same control, so not visited again`;
@@ -1350,7 +1443,7 @@ for (const engine of engines) {
                     }
                     // A menu or list trigger the presses left open must show what it opened.
                     // One that says it has a popup only once open (a calendar event's details) is held to it the same way.
-                    if ((target.haspopup || state.haspopup) && expandedBefore !== "true" && state.expanded === "true" && revealed.filter((item) => !rested.has(item.target)).length === 0) {
+                    if (!shownAlready && (target.haspopup || state.haspopup) && expandedBefore !== "true" && state.expanded === "true" && revealed.filter((item) => !rested.has(item.target)).length === 0) {
                       attempt.incomplete.push(`${target.target}: opened its popup, which showed no control`);
                     }
                     const opener: Step = { target: target.target };
