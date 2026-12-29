@@ -1159,6 +1159,21 @@ function ClosingChoices({ menu = false, count = 6 }: { menu?: boolean; count?: n
   );
 }
 
+/** A choice closes its popup, then either covers its trigger or fails to reappear when the trigger is pressed again. */
+function ReplayFailure({ cover }: { cover: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [failed, setFailed] = useState(false);
+  return (
+    <div style={{ position: "relative", width: "max-content" }}>
+      <button type="button" data-ouro-control="replay" data-ouro-part="trigger" onClick={() => setOpen(true)}>Open</button>
+      {failed && cover && <div data-fixture="replay-cover" style={{ position: "absolute", inset: 0 }} />}
+      {open && (!failed || cover) && (
+        <button type="button" data-ouro-control="replay" data-ouro-part="choice" onClick={() => { setOpen(false); setFailed(true); }}>Choice</button>
+      )}
+    </div>
+  );
+}
+
 /**
  * Marks an element settling, then moves it 40px in one frame: a settle that jumps. It moves back on the next jump, or
  * with `onward`, 40px further, so two jumps in one frame still move it.
@@ -2797,6 +2812,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/HoverBar": HoverBar,
   "feel-reach-fixture/BarMenu": BarMenu,
   "feel-reach-fixture/ClosingChoices": () => <ClosingChoices />,
+  "feel-reach-fixture/ReplayCoveredOpener": () => <ReplayFailure cover />,
+  "feel-reach-fixture/ReplayMissingTarget": () => <ReplayFailure cover={false} />,
   "feel-reach-fixture/ClosingMenu": () => <ClosingChoices menu />,
   "feel-reach-fixture/RowMenus": RowMenus,
   "feel-reach-fixture/KeyDraws": KeyDraws,

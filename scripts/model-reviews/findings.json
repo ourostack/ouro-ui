@@ -938,7 +938,7 @@
       ],
       "issue": 2304,
       "status": "changed",
-      "change": "A guide for teams with a shipping React Native or Flutter app says that Ouro AX and its X-ray work beside it with the steps that were run, and marks Ouro check on those toolkits and composed cards there as not yet. The measurement the finding asks for is still not made, so the issue stays open."
+      "change": "A guide for teams with a shipping React Native or Flutter app says that Ouro AX and its X-ray work beside it with the steps that were run, and marks Ouro check on those toolkits and composed cards there as not yet. The upkeep page now counts the kits' pull requests and those of a shipping app with a web and a native Apple version (#7487). The counts don't show that native apps are cheap to maintain. The page says so, and says what a real comparison would have to count."
     },
     {
       "id": "native-kits-drift",
@@ -1397,8 +1397,8 @@
         }
       ],
       "issue": 2316,
-      "status": "in progress",
-      "change": "A decision record sets release sets, the rule for core 1.0, a deprecation rule and a security policy (ourostack/ouro-ui-core#98), and core now writes which release of each kit meets which core (ourostack/ouro-ui-core#99). Core 1.0 waits for the first full release set."
+      "status": "changed",
+      "change": "A decision record sets release sets, the rule for core 1.0, a deprecation rule and a security policy (ourostack/ouro-ui-core#98), and core now writes which release of each kit meets which core (ourostack/ouro-ui-core#99). Core 1.0 followed the first full release set, core's releases now refresh the set (ourostack/ouro-ui-core#296), Windows is on nuget.org and Android on Maven Central, and the company guide answers what a procurement review asks. A second maintainer is still open."
     },
     {
       "id": "card-catalog-ceiling-or-queue",

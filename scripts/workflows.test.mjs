@@ -1457,6 +1457,17 @@ test("the route profile probe runs by hand only, in WebKit, and no CI shard runs
   assert.doesNotMatch(workflow("ci.yml"), /route-profile/);
 });
 
+test("Time tests, which the shard check names for a test with no time, runs by hand, takes its files as data and keeps the times only of a run that passed", () => {
+  const times = workflow("time-tests.yml");
+  const on = times.split(/^on:\n/m)[1].split(/\n(?=\S)/)[0];
+  assert.deepEqual([...on.matchAll(/^ {2}(\w+):/gm)].map((match) => match[1]), ["workflow_dispatch"]);
+  assert.match(on, /^ {6}files:$/m);
+  assert.match(times, /^ {10}FILES: \$\{\{ inputs\.files \}\}\n {8}run: node scripts\/shard\.mjs time "\$FILES"$/m);
+  assert.equal(times.split("inputs.files").length, 2);
+  assert.match(times, /if: steps\.time\.outcome == 'success'\n {8}uses: [^\n]+\n {8}with:\n {10}name: timings\n {10}path: \.tmp\/timings\/\n {10}include-hidden-files: true\n {10}if-no-files-found: error/);
+  assert.match(readFileSync(join(root, "scripts/shard.test.mjs"), "utf8"), /gh workflow run time-tests\.yml --ref <branch> -f files=.*gh run download <run id> -n timings /);
+});
+
 test("the skeleton frame probe runs daily and by hand, never on a pull request or a push", () => {
   assert.deepEqual([...probeOn.matchAll(/^ {2}(\w+):/gm)].map((match) => match[1]), ["schedule", "workflow_dispatch"]);
   const cron = /^ {4}- cron: "(\d+) (\d+) \* \* \*"$/m.exec(probeOn);
@@ -1661,6 +1672,21 @@ test("an Apple check on main that finds nothing behind closes its open issue, an
   assert.deepEqual(run([other, { number: 42, title: "Apple pages are behind" }]), ["CALL gh issue close 42 --comment The Apple release check passed on main: https://github.com/o/r/actions/runs/1"]);
   assert.deepEqual(run([other]), [], "an issue that only resembles it stays open");
   assert.deepEqual(run([]), []);
+});
+
+test("a red Apple check labels the open Apple pin red-main-fix, so it goes to the front of the merge queue", () => {
+  const job = workflow("apple-release.yml").split("\n  report:\n")[1].split("\n  resolve:\n")[0];
+  assert.match(job, /^ {6}pull-requests: write/m);
+  const bin = scratchDir("ouro-gh-");
+  writeFileSync(join(bin, "gh"), `#!/usr/bin/env bash\nprintf 'CALL gh %s\\n' "$*" >&2\ncase "$2" in *"head=o:docs/point-at-apple") printf '%s' "$PINS" | jq -r "\${@: -1}" ;; esac\n`);
+  chmodSync(join(bin, "gh"), 0o755);
+  const labelled = (pins) => {
+    const result = runStep(stepScript(job, "Send the Apple pin to the front of the merge queue"), { PINS: JSON.stringify(pins), GITHUB_REPOSITORY: "o/r" }, { bins: [bin] });
+    assert.equal(result.status, 0, result.calls);
+    return result.calls.split("\n").filter((line) => line.includes("/labels"));
+  };
+  assert.deepEqual(labelled([{ number: 42 }]), ["CALL gh api repos/o/r/issues/42/labels -f labels[]=red-main-fix --silent"]);
+  assert.deepEqual(labelled([]), []);
 });
 
 test("Pages writes the other kits' newest releases into the parity matrix before it builds, and keeps main's copy when GitHub cannot be read", () => {
@@ -4583,6 +4609,10 @@ test("Quarantine retry judges every run with main's own script and list, never t
   const text = workflow("quarantine-retry.yml");
   assert.doesNotMatch(text, /^\s*ref:/m);
   assert.doesNotMatch(text, /workflow_run\.head_sha/);
+});
+
+test("Quarantine retry reads a cancelled run too, as a lost runner leaves it, except a merge group's", () => {
+  assert.match(workflow("quarantine-retry.yml"), /if: \(github\.event\.workflow_run\.conclusion == 'failure' \|\| \(github\.event\.workflow_run\.conclusion == 'cancelled' && github\.event\.workflow_run\.event != 'merge_group'\)\) &&/);
 });
 
 test("Release and its rehearsal retry once only a failure of quarantined tests with open issues, and any other failure stops them", () => {
