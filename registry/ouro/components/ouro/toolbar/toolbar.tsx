@@ -124,7 +124,7 @@ export interface ToolbarProps {
    * `end={<Button tone="destructive">Leave</Button>}`. It is drawn inside the same glass, keeps
    * its own Tab stop (the arrow keys move between the items, not onto it), and the items and
    * More share the room it leaves. In a `floating` bar a button here is as tall as the other controls,
-   * and so is one inside a `ShareButton`, a `ButtonGroup` or a wrapper of your own.
+   * and so is one inside a `ShareButton`, a `ButtonGroup` or a wrapper of your own; a field's own buttons fit the field.
    * The slot is a wrapper with `data-slot="toolbar-end"`.
    *
    * @claim "a button here is as tall as the other controls" registry/ouro/components/ouro/toolbar/toolbar.touch.test.tsx verify:testExists(registry/ouro/components/ouro/toolbar/toolbar.touch.test.tsx::Toolbar keeps the space even round a floating bar's ends on a touch tablet, with toggles between buttons, at %s)
@@ -1230,11 +1230,11 @@ function moreButton(moreLabel: string, size: ToolbarSize, disabled: boolean | un
 }
 
 // The one height of a floating bar's controls, at Toggle's steps, which keep 44px on a tablet where Button's would drop: with one
-// height, the space round the first and last is even whatever they are.
+// height, the space round the first and last is even whatever they are. At the least it is 24px and a glass group's rim.
 const floatingHeights = {
-  sm: "[--ouro-toolbar-h:max(calc(var(--spacing)*9),var(--ouro-size-6))] sm:pointer-fine:[--ouro-toolbar-h:max(calc(var(--spacing)*8),var(--ouro-size-6))]",
-  md: "[--ouro-toolbar-h:max(calc(var(--spacing)*11),var(--ouro-size-6))] sm:pointer-fine:[--ouro-toolbar-h:max(calc(var(--spacing)*9),var(--ouro-size-6))]",
-  lg: "[--ouro-toolbar-h:max(calc(var(--spacing)*12),var(--ouro-size-6))] sm:pointer-fine:[--ouro-toolbar-h:max(calc(var(--spacing)*11),var(--ouro-size-6))]",
+  sm: "[--ouro-toolbar-h:max(calc(var(--spacing)*9),calc(var(--ouro-size-6)+2px))] sm:pointer-fine:[--ouro-toolbar-h:max(calc(var(--spacing)*8),calc(var(--ouro-size-6)+2px))]",
+  md: "[--ouro-toolbar-h:max(calc(var(--spacing)*11),calc(var(--ouro-size-6)+2px))] sm:pointer-fine:[--ouro-toolbar-h:max(calc(var(--spacing)*9),calc(var(--ouro-size-6)+2px))]",
+  lg: "[--ouro-toolbar-h:max(calc(var(--spacing)*12),calc(var(--ouro-size-6)+2px))] sm:pointer-fine:[--ouro-toolbar-h:max(calc(var(--spacing)*11),calc(var(--ouro-size-6)+2px))]",
 } as const;
 
 // Glass over content: translucent card with a blur, a hairline, a soft shadow and the corners of the
@@ -1245,8 +1245,8 @@ const floatingHeights = {
 // through. Forced colours drop rings, so the bar keeps an edge as a border there.
 const floatingClass =
   "rounded-[calc(min(var(--ouro-control-radius,var(--radius))*var(--ouro-radius-scale,1),var(--ouro-toolbar-h)/2)+var(--spacing))] " +
-  "[&_:is([data-ouro-control=toolbar],[data-ouro-toolbar-end]_:is(button,a):not([data-ouro-toolbar-end]_[data-ouro=field]_*))]:[--ouro-button-h:calc(var(--ouro-toolbar-h)-var(--ouro-group-rim,0px))] " +
-  "[&_:is([data-ouro-control=toolbar],[data-ouro-toolbar-end]_:is(button,a):not([data-ouro-toolbar-end]_[data-ouro=field]_*))]:[--ouro-toggle-h:calc(var(--ouro-toolbar-h)-var(--ouro-group-rim,0px))] " +
+  "[&_:is([data-ouro-control=toolbar],[data-ouro-toolbar-end]_:is(button,a):not([data-ouro-toolbar-end]_:is([data-ouro$=field],[data-ouro=date-picker])_*))]:[--ouro-button-h:calc(var(--ouro-toolbar-h)-var(--ouro-group-rim,0px))] " +
+  "[&_:is([data-ouro-control=toolbar],[data-ouro-toolbar-end]_:is(button,a):not([data-ouro-toolbar-end]_:is([data-ouro$=field],[data-ouro=date-picker])_*))]:[--ouro-toggle-h:calc(var(--ouro-toolbar-h)-var(--ouro-group-rim,0px))] " +
   "[&_[data-ouro-toolbar-end]_[data-ouro=button-group]]:[--ouro-glass-h:var(--ouro-toolbar-h)] " +
   "[--corner-shape:var(--ouro-control-corner-shape,var(--ouro-corner-shape))] [corner-shape:var(--corner-shape)] " +
   "bg-card/75 [--ouro-scroller-surface:transparent] p-1 text-card-foreground shadow-(--shadow-lg) ring-1 ring-border/60 backdrop-blur-xl " +

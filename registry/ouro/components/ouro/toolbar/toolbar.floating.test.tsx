@@ -7,6 +7,9 @@ import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { ButtonGroup } from "@/registry/ouro/components/ouro/button-group/button-group";
 import { DatePicker } from "@/registry/ouro/components/ouro/calendar/date-picker";
 import { Dialog } from "@/registry/ouro/components/ouro/dialog/dialog";
+import { Field } from "@/registry/ouro/components/ouro/field/field";
+import { FileField } from "@/registry/ouro/components/ouro/file-field/file-field";
+import { ImageField } from "@/registry/ouro/components/ouro/image-field/image-field";
 import { Popover } from "@/registry/ouro/components/ouro/popover/popover";
 import { ShareButton } from "@/registry/ouro/components/ouro/share-button/share-button";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
@@ -215,7 +218,7 @@ describe("Toolbar floating", () => {
     }
   });
 
-  it.each(["sm", "md", "lg"] as const)("makes a button nested in the end slot as tall as the bar's controls, and leaves a field's own button alone, at %s", async (size) => {
+  it.each(["sm", "md", "lg"] as const)("makes a button nested in the end slot as tall as the bar's controls, at %s", async (size) => {
     const other = size === "lg" ? "sm" : "lg";
     for (const end of [
       <ShareButton key="share" title="Notes" url="https://example.com/" size={other} />,
@@ -229,22 +232,60 @@ describe("Toolbar floating", () => {
       expect(nested.length).toBeGreaterThan(0);
       for (const height of nested) expect(height).toBeCloseTo(item!, 1);
     }
+  });
+
+  it.each([["sm", {}], ["md", {}], ["lg", {}], ["sm", { "--spacing": "0.15rem" }], ["md", { "--spacing": "0.15rem" }]] as const)("makes a glass ButtonGroup in the end slot as tall as the bar's controls, with its buttons inside its rim, at %s in %o", async (size, theme) => {
     for (const glass of [true, "sm"] as const) {
-      const { toolbar } = await render(<Toolbar label="Call controls" className="w-fit" floating size={size} items={[{ label: "Share" }]} end={<ButtonGroup label="Call" glass={glass}><Button variant="plain" size={other}>Join</Button><Button variant="plain" size={other}>Later</Button></ButtonGroup>} />);
-      const [bar, item, group, first] = [toolbar, toolbar.querySelector("button")!, toolbar.querySelector('[data-ouro="button-group"]')!, toolbar.querySelector('[data-ouro="button-group"] button')!].map((el) => el.getBoundingClientRect()) as [DOMRect, DOMRect, DOMRect, DOMRect];
+      const { toolbar } = await render(
+        <div style={theme as CSSProperties}>
+          <Toolbar label="Call controls" className="w-fit" floating size={size} items={[{ label: "Share" }]} end={<ButtonGroup label="Call" glass={glass}><Button variant="plain">Join</Button><Button variant="plain">Later</Button></ButtonGroup>} />
+        </div>,
+      );
+      const box = (selector: string) => toolbar.querySelector(selector)!.getBoundingClientRect();
+      const [item, group, button] = [box("button"), box('[data-ouro="button-group"]'), box('[data-ouro="button-group"] button')];
       expect(group.height).toBeCloseTo(item.height, 1);
-      expect(first.height).toBeCloseTo(group.height - 2, 1);
-      expect(item.top - bar.top).toBeCloseTo(parseFloat(getComputedStyle(toolbar).paddingTop), 1);
+      expect(button.height).toBeCloseTo(group.height - 2, 1);
+      expect(button.height).toBeGreaterThanOrEqual(24);
+      expect(item.top - toolbar.getBoundingClientRect().top).toBeCloseTo(parseFloat(getComputedStyle(toolbar).paddingTop), 1);
     }
-    for (const [field, own] of [
-      [<TextField key="text" label="Find" hideLabel name="find" type="search" clearable defaultValue="Ari" />, "[data-ouro-clear]"],
-      [<DatePicker key="date" label="Day" hideLabel name="day" />, "[data-ouro-choose-date]"],
+  });
+
+  it.each(["sm", "md", "lg"] as const)("leaves the buttons of a field in the end slot the size they have without the bar, at %s", async (size) => {
+    for (const [name, field] of [
+      ["clear", <TextField key="clear" label="Find" hideLabel name="find" type="search" clearable defaultValue="Ari" />],
+      ["show password", <TextField key="show password" label="Password" hideLabel name="password" type="password" />],
+      ["adornment", <TextField key="adornment" label="Code" hideLabel name="code" endAdornment={<Button size="sm">Send</Button>} />],
+      ["date", <DatePicker key="date" label="Day" hideLabel name="day" />],
+      ["image", <ImageField key="image" label="Photo" hideLabel name="photo" />],
+      ["file", <FileField key="file" label="Notes" hideLabel name="notes" />],
+      ["plain field", <Field key="plain field" label="Room" name="room"><Button size="sm">Choose</Button></Field>],
     ] as const) {
-      const alone = await render(field);
-      const inBar = await render(<Toolbar label="Call controls" className="w-fit" floating size={size} items={[{ label: "Share" }]} end={field} />);
-      const height = (host: HTMLElement) => host.querySelector(own)!.getBoundingClientRect().height;
-      expect(height(inBar.host), own).toBe(height(alone.host));
+      const sizes = async (tree: ReactNode) => {
+        const { host } = await render(tree);
+        const input = host.querySelector<HTMLInputElement>('[data-field] input[type="file"][name="notes"]');
+        if (input) {
+          const data = new DataTransfer();
+          data.items.add(new File(["x"], "notes.txt", { type: "text/plain" }));
+          await act(async () => {
+            input.files = data.files;
+            input.dispatchEvent(new Event("change", { bubbles: true }));
+          });
+        }
+        return [...host.querySelectorAll("[data-field] button")].map((button) => {
+          const { width, height } = button.getBoundingClientRect();
+          return [Math.round(width * 10) / 10, Math.round(height * 10) / 10];
+        });
+      };
+      const alone = await sizes(<div data-field="" style={{ width: 240 }}>{field}</div>);
+      expect(alone.length, name).toBeGreaterThan(0);
+      expect(await sizes(<Toolbar label="Call controls" className="w-fit" floating size={size} items={[{ label: "Share" }]} end={<div data-field="" style={{ width: 240 }}>{field}</div>} />), name).toEqual(alone);
     }
+  });
+
+  it("gives a button beside a field in the end slot the bar's height", async () => {
+    const { toolbar } = await render(<Toolbar label="Find" className="w-fit" floating size="lg" items={[{ label: "Share" }]} end={<div style={{ display: "flex" }}><TextField label="Find" hideLabel name="find" /><Button size="sm">Next</Button></div>} />);
+    const [item, next] = [...toolbar.querySelectorAll("button")].map((button) => button.getBoundingClientRect().height);
+    expect(next).toBe(item);
   });
 
   it("is a plain row without floating", async () => {
