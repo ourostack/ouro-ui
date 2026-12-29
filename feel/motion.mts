@@ -585,7 +585,7 @@ for (const engine of engines) {
           // exists on the fresh render and `place()` shortens its path with `…`.
           const catalogues = new Map<string, string>();
           const kinds = new Map<string, string>();
-          // What each visited control said when it was found, then what it said once the pointer's visit had reached it.
+          // What each visited control said when it was found, then what it said when its visit located it to hover and press.
           const looks = new Map<string, string>();
           // The controls a resting pointer showed (a tooltip), each with the control the pointer rested on.
           const restedOn = new Map<string, string>();
@@ -815,7 +815,7 @@ for (const engine of engines) {
                   // way is pressed (#6820), so one that says something else is not taken while steps remain. After the
                   // last step it is: a control's own words can change (a calendar's day, a picker's row after a choice).
                   // Not when one was passed over on the way: that may have been this control with new words, and the presses
-                  // after it may have put another in its place, so only one that says what it said when last found is taken.
+                  // after it may have put another in its place, so only one that says what `looks` holds is taken.
                   const look = target.includes("⇢") && (passedOver || index < ancestors.length - 1) ? looks.get(target) : undefined;
                   found = await call<Located | undefined>(service, "locate", target, focus, rest, true, look);
                   if (found?.otherLook) passedOver = true;
@@ -1281,7 +1281,8 @@ for (const engine of engines) {
                     continue;
                   }
                   // What a control says once its way is opened again may not be what it said when it was found (a calendar's
-                  // day, first seen while its month slid past). The one the pointer reaches is the one the keys must find.
+                  // day, first seen while its month slid past). What the one located here says is what `locate` compares with
+                  // when it opens the way to a control in a popup again in place.
                   looks.set(target.target, position.look);
                   if (!position.concealed) {
                     // Read before the hovers, so what a hover reveals (a message's action bar) counts as revealed and is visited.
