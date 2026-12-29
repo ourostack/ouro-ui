@@ -729,6 +729,15 @@ describe("SegmentedControl", () => {
       expect(r.onValueChange.mock.calls).toEqual([["list"]]);
     });
 
+    it("waits for a default that starts with no segments, telling the app nothing when it comes", async () => {
+      const r = await setup([], { defaultValue: "map" });
+      await r.show([list, grid]);
+      expect(r.checked()).toEqual([]);
+      await r.show(items);
+      expect(r.checked()).toEqual([map.label]);
+      expect(r.onValueChange).not.toHaveBeenCalled();
+    });
+
     const why = "Pick a recipe first";
     it("passes over segments that are off with a reason, and waits when all are", async () => {
       const r = await setup([{ ...list, disabledReason: why }, grid, map], { defaultValue: "map" });
@@ -852,6 +861,22 @@ describe("SegmentedControl", () => {
         await r.rerender(ui(value));
         expect(document.activeElement).toBe(r.segments[2]);
       }
+    });
+
+    it.each([
+      ["refused", "grid", "{ArrowRight}", ["list", "map"], [["map"]]],
+      ["asked for twice", "list", "{ArrowRight}{ArrowLeft}{ArrowRight}", ["grid", "list", "grid"], [["grid"], ["grid"]]],
+    ])("follows the app's own checks after a segment was %s", async (_name, start, keys, checks, calls) => {
+      const onValueChange = vi.fn();
+      const ui = (value: string) => <SegmentedControl label="View" items={items} value={value} onValueChange={onValueChange} />;
+      const r = await render(ui(start));
+      r.segments.find((segment) => segment.getAttribute("aria-checked") === "true")!.focus();
+      await userEvent.keyboard(keys);
+      for (const value of checks) {
+        await r.rerender(ui(value));
+        expect(document.activeElement!.getAttribute("aria-checked")).toBe("true");
+      }
+      expect(onValueChange.mock.calls).toEqual(calls);
     });
 
     it("leaves the choice to an app that passes value", async () => {

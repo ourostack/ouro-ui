@@ -81,11 +81,13 @@ export interface SegmentedControlProps {
   defaultValue?: string | undefined;
   /**
    * Called with the new segment's value when the person presses a segment. Pressing the pressed one does nothing.
-   * Without `value`, also called when the pressed segment goes away and another is pressed in its place, and when a
-   * control that started with nothing to press gets a segment. The segment pressed on mount is not reported.
+   * Without `value`, also called when the pressed segment goes away and another is pressed in its place, and, without
+   * `defaultValue` too, when a control that started with nothing to press gets a segment. The segment pressed on mount
+   * is not reported, nor is a `defaultValue` whose segment comes later.
    * @claim "also called when the pressed segment" registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx verify:testExists(registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx::SegmentedControl > when the app takes away the segment the control chose itself > chooses the first enabled segment, submits it and tells the app once)
    * @claim "control that started with nothing to press" registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx verify:testExists(registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx::SegmentedControl > when the app takes away the segment the control chose itself > chooses once one can be pressed when it starts with %s)
-   * @claim "The segment pressed on mount is not reported" registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx verify:testExists(registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx::SegmentedControl > when the app takes away the segment the control chose itself > starts on the first segment that can be pressed, telling the app nothing)
+   * @claim "nor is a `defaultValue` whose segment" registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx verify:testExists(registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx::SegmentedControl > when the app takes away the segment the control chose itself > waits for a default that starts with no segments, telling the app nothing when it comes)
+   * @claim "The segment pressed on mount" registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx verify:testExists(registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx::SegmentedControl > when the app takes away the segment the control chose itself > starts on the first segment that can be pressed, telling the app nothing)
    */
   onValueChange?: ((value: string) => void) | undefined;
   /**
@@ -368,8 +370,11 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
     const group = thumbRef.current!.parentElement!;
     const answered = asked.current.indexOf(selected);
     asked.current = asked.current.slice(answered + 1);
-    if (!group.contains(active()) || answered !== -1) return;
-    group.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
+    const checked = group.querySelector<HTMLElement>('[aria-checked="true"]');
+    if (!group.contains(active()) || answered !== -1 || !checked) return;
+    // What was asked for before this is over: one the app refused must not pass for an answer later.
+    asked.current = [];
+    checked.focus();
   }, [selected]);
   useEffect(() => {
     // Read from the page, since a window in the back sends no event for the moves above.
