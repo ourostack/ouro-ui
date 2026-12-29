@@ -88,11 +88,16 @@ it("keeps a queued rich insertion on its original range and cancels it after the
   await queue(5);
   await userEvent.keyboard("{Enter}");
   expect(sent).toHaveBeenCalledTimes(2);
-  await queue(0);
+  await act(async () => editors[0]!.focus());
+  editors[0]!.setSelectionRange(8, 13);
+  await act(async () => editors[0]!.blur());
+  await act(async () => handles[0]!.current!.insert("@[Noor](noor)", { format: "markdown" }));
+  expect(document.activeElement).toBe(editors[0]);
+  await act(async () => handles[0]!.current!.insert("@[Jules](jules)", { format: "markdown" }));
   editors[0]!.setSelectionRange(0, 0);
   await act(async () => loader.resume());
   await expect.poll(() => editors.every((editor) => editor.hasAttribute("data-lexical-editor"))).toBe(true);
-  expect(editors.map((editor) => editor.textContent)).toEqual(["Ask Noor", "Ask !", "Ask today", "New draft", "Ask today", "Ask today"]);
+  expect(editors.map((editor) => editor.textContent)).toEqual(["Ask NoorJules", "Ask !", "Ask today", "New draft", "Ask today", "Ask today"]);
   expect(editors[0]!.querySelector("strong")?.textContent).toBe("Ask");
   expect(editors[0]!.querySelector("[data-ouro-mention]")?.textContent).toBe("Noor");
   expect(document.activeElement).toBe(editors[0]);

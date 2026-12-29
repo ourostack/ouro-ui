@@ -1091,7 +1091,9 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
   // Format, link or rich paste actions pressed before the editor bound, replayed right after RichEditor's mount effect.
   const pendingRef = useRef<(() => void)[]>([]);
   const draftRevision = useRef(0);
-  const pendingSelection = useRef<{ revision: number; text: string; start: number; end: number } | null>(null);
+  const pendingSelection = useRef<{ revision: number; text: string; start: number; end: number; inserts: string[] } | null>(null);
+  const savedSelection = useRef<{ text: string; start: number; end: number } | null>(null);
+  const replayingInserts = useRef(false);
   // A delayed import can outlive its conversation. Activity can also reconnect this effect in the same one.
   const pendingConversation = useRef(editorProps.conversation);
   useLayoutEffect(() => {
@@ -1120,7 +1122,13 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
   };
   useLayoutEffect(() => {
     const root = rootRef.current!;
-    const unbind = bindRichControl(root, plainBoxControl);
+    const unbind = bindRichControl(root, {
+      ...plainBoxControl,
+      setSelectionRange: (element, start, end) => {
+        selectBox(element, start, end);
+        savedSelection.current = { text: readBox(element).text, start, end };
+      },
+    });
     drawBox(root, value);
     const from = focusFrom.current;
     if (from) {
@@ -1147,8 +1155,10 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
     if (document.activeElement === root) select(value.length, value.length);
   }, [value]);
   const typed = () => {
-    draftRevision.current++;
-    pendingSelection.current = null;
+    if (!replayingInserts.current) {
+      draftRevision.current++;
+      pendingSelection.current = null;
+    }
     const text = readBox(rootRef.current!).text;
     setEmpty(text === "");
     if (text === held.current) return;
@@ -1195,14 +1205,32 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
       if (options?.format === "markdown") {
         const root = rootRef.current!;
         const draft = readBox(root).text;
-        const selection = document.activeElement === root ? plainBoxControl.readSelection(root) : { start: draft.length, end: draft.length };
-        const pending = { revision: draftRevision.current, text: draft, ...selection };
-        pendingSelection.current ??= pending;
+        if (document.activeElement !== root) {
+          const selection = savedSelection.current?.text === draft ? savedSelection.current : { start: draft.length, end: draft.length };
+          root.focus({ preventScroll: true });
+          selectBox(root, selection.start, selection.end);
+        }
+        const existing = pendingSelection.current;
+        if (existing && existing.revision === draftRevision.current && existing.text === draft) {
+          existing.inserts.push(text);
+          return;
+        }
+        const selection = plainBoxControl.readSelection(root);
+        const pending = { revision: draftRevision.current, text: draft, ...selection, inserts: [text] };
+        pendingSelection.current = pending;
         pendingRef.current.push(() => {
-          if (pendingSelection.current === pending) pendingSelection.current = null;
           if (pending.revision !== draftRevision.current || pending.text !== held.current || root.getAttribute("contenteditable") !== "true" || document.activeElement !== root) return;
-          draftRevision.current++;
-          editorRef.current!.insert(text, options);
+          replayingInserts.current = true;
+          try {
+            for (const insertion of pending.inserts) {
+              if (pendingSelection.current !== pending || pending.revision !== draftRevision.current || document.activeElement !== root) break;
+              editorRef.current!.insert(insertion, options);
+            }
+          } finally {
+            replayingInserts.current = false;
+            if (pendingSelection.current === pending) pendingSelection.current = null;
+            draftRevision.current++;
+          }
         });
         onNeedEditor();
       } else insertPlain(text);
@@ -1225,9 +1253,22 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
           typed();
           onInput?.(event);
         }}
-        onSelect={onSelect}
+        onSelect={(event) => {
+          if (!keysRef.current) savedSelection.current = { text: readBox(event.currentTarget).text, ...plainBoxControl.readSelection(event.currentTarget) };
+          onSelect?.(event);
+        }}
         onFocus={onFocus}
-        onBlur={onBlur}
+        onBlur={(event) => {
+          if (!keysRef.current) {
+            const root = event.currentTarget;
+            if (root.contains(document.getSelection()?.anchorNode ?? null)) savedSelection.current = { text: readBox(root).text, ...plainBoxControl.readSelection(root) };
+            if (pendingSelection.current) {
+              draftRevision.current++;
+              pendingSelection.current = null;
+            }
+          }
+          onBlur?.(event);
+        }}
         // Until the editor binds, plain text (and pasteText Markdown) goes in at once; HTML without pasteText replays once Lexical binds.
         onPaste={(event) => {
           if (keysRef.current || event.defaultPrevented) return;
