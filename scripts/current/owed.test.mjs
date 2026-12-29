@@ -128,6 +128,16 @@ test("owed: the issue lists each finding under its rule with the fix once, and n
   assert.doesNotMatch(issueBody([{ rule: "no-walk", element: "site (index.html)", detail: "no walk" }]), /No iPhone Duo layout/);
 });
 
+test("owed: an app whose Ouro Feel tests never call look() is told so in the log, the summary and its issue, with the line to add", async () => {
+  const app = { ...walked, "AppUITests/FeelUITests.swift": "import OuroFeel\nfeel.expect(feel.clearOfChrome())" };
+  const { report, lines } = await run(fakeGitHub({ "o/app": { files: app } }));
+  assert.match(lines[0], /^o\/app: 1 Ouro Feel runs without look\(\); issue opened /);
+  assert.match(summaryOf(publicView(report)), /\| Repository \| No iPhone Duo layout \| Ouro Feel runs without look\(\) \| No walked evidence \| Issue \|\n\|---\|---\|---\|---\|---\|\n\| o\/app \| 0 \| 1 \| 0 \| /);
+  const body = issueBody(owedOf(files(app)));
+  assert.match(body, /### Ouro Feel runs without look\(\)\n\n- \[ \] iPhone app \(project\.yml\): its Ouro Feel tests \(AppUITests\/FeelUITests\.swift\) never call look\(\)/);
+  assert.match(body, /Fix: in the UI tests, call `feel\.expect\(feel\.look\(\)\)` on each main screen/);
+});
+
 test("owed: the issue names a surface in plain words with all of its files or folders, and its fix says who to go through it as, how many, and what proof to keep", () => {
   const wrangler = 'send_email = [{ name = "MAIL" }]';
   const many = { "api/wrangler.toml": wrangler, "sites/com/wrangler.toml": "", "sites/com/index.html": "", "sites/org/index.html": "", "sites/net/index.html": "", "sites/net/about/index.html": "", "index.html": "", "tool/package.json": '{"name":"@o/tool","bin":"x.js"}', "src/mcp/server.ts": "" };
@@ -384,7 +394,7 @@ test("owed: the summary counts the repositories whose issue was denied, and a qu
   const { report } = await run(fakeGitHub({ "o/tool": { files: bare }, "o/app": { files: bare } }, { issuesStatus: { "o/tool": 403, "o/app": 403 } }));
   const text = summaryOf(publicView(report));
   assert.match(text, /could not write an issue in 2 repositories/);
-  assert.match(text, /\| o\/app \| 1 \| 1 \| denied \|/);
+  assert.match(text, /\| o\/app \| 1 \| 0 \| 1 \| denied \|/);
   assert.equal(lineOf(report.repos.find((repo) => repo.repo === "o/app")), "o/app: 1 no iPhone Duo layout, 1 no walked evidence; issue denied (403)");
   const quiet = summaryOf(publicView((await run(fakeGitHub({ "o/fine": { files: walked } }))).report));
   assert.doesNotMatch(quiet, /\| Repository|could not/);
@@ -510,13 +520,13 @@ test("owed: an issue is kept only in the repositories the list names, the others
   assert.deepEqual(report.repos.map((repo) => [repo.repo, repo.issue.state]), [["o/app", "opened"], ["o/tool", "report-only"]]);
   assert.deepEqual(github.asked, ["o/app", "o/tool"]);
   const summary = summaryOf(publicView(report));
-  assert.match(summary, /\| o\/tool \| 1 \| 1 \| report-only \|/);
+  assert.match(summary, /\| o\/tool \| 1 \| 0 \| 1 \| report-only \|/);
   assert.match(summary, /1 of them are reported here only/);
 });
 
 test("owed: the workflow's list names the app repositories where an issue is kept and the fixtures it skips, and the command reads it", async () => {
   const list = JSON.parse(readFileSync(new URL("../../.github/owed-issues.json", import.meta.url), "utf8"));
-  assert.deepEqual(list.issues, ["ourostack/poopalz", "ourostack/anyhoo", "spoonjoy/spoonjoy-apple", "spoonjoy/spoonjoy-v2"]);
+  assert.deepEqual(list.issues, ["ourostack/poopalz", "ourostack/anyhoo", "ourostack/drift-remote", "spoonjoy/spoonjoy-apple", "spoonjoy/spoonjoy-v2"]);
   assert.deepEqual(list.skip, ["ourostack/ouro-current-fixture-android", "ourostack/ouro-current-fixture-windows"]);
   assert.deepEqual(list.known, { "ourostack/poopalz": 128, "ourostack/anyhoo": 1272, "spoonjoy/spoonjoy-apple": 566 });
   const dir = scratchDir("owed-list-");
