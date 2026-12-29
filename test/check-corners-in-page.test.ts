@@ -3292,6 +3292,15 @@ it("reports the painted corner of a wrapped link's clipped focus ring, not an em
   expect(issue!.detail).not.toContain("top right corner");
 });
 
+it("reports a wrapped link's focus ring that is cut on its second line only, and passes it with room", () => {
+  const root = render(`<style>#link { outline:none } #link:focus { outline:2px solid #345; outline-offset:1px }</style>
+    <div id="box" style="box-sizing:border-box;width:320px;padding:8px;overflow:hidden;background:#ddd;font:14px/24px monospace"><a id="link" href="#x">guide<br><span id="second" style="display:inline-block;width:311px;height:14px"></span></a></div>`);
+  const [issue] = findFocusRingIssues();
+  expect(issue!.detail).toMatch(/^right by 2px: div#box clips the ring/);
+  root.querySelector<HTMLElement>("#second")!.style.width = "300px";
+  expect(findFocusRingIssues()).toEqual([]);
+});
+
 it("leaves a wrapped link whose second line is scrolled out of its scroller to other rules", () => {
   const root = render(`<style>#link { outline:none } #link:focus { outline:2px solid #345; outline-offset:1px }</style>
     <div id="box" style="padding:8px;overflow:hidden;background:#ddd;font:14px/24px monospace"><a id="link" href="#x">guide<br>to rings</a></div>`);
