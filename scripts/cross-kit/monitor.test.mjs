@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { URL } from "node:url";
 import { parseBehaviour } from "./table.mjs";
-import { collectResults, decide, monitorIssues, publish, readCurrent, readHistory, reconcile, render, reportFailure } from "./monitor.mjs";
+import { collectResults, decide, monitorIssues, publish, readCurrent, readHistory, reconcile, render, reportFailure, writeIssue } from "./monitor.mjs";
 
 const pass = "behaviour button/press: pass\nbehaviour switch/toggle: pass";
 const failure = "behaviour button/press: FAIL: focus differs\nbehaviour switch/toggle: pass";
@@ -147,14 +147,14 @@ test("an expired historical log does not make current columns unread", () => {
 
 test("publishing twice keeps the grid and fault in the same issues", () => {
   const store = [];
-  const save = (number, title, body, reopen) => {
+  const save = (number, title, body, state) => {
     const issue = store.find((item) => item.number === number);
     if (issue) {
       issue.body = body;
-      if (reopen) issue.state = "open";
+      if (state) issue.state = state;
       return issue;
     }
-    const created = { number: store.length + 1, title, body, state: "open" };
+    const created = { number: store.length + 1, title, body, state: state ?? "open" };
     store.push(created);
     return created;
   };
@@ -169,6 +169,24 @@ test("publishing twice keeps the grid and fault in the same issues", () => {
   publish(store, collect, save);
   assert.equal(store.length, 2);
   assert.equal(store[1].state, "open");
+});
+
+test("the grid's report stays closed, so nobody is offered it as work, and a failing case's issue stays open", () => {
+  const store = [];
+  const call = (...args) => {
+    const fields = Object.fromEntries(args.filter((arg) => /^(title|body|state)=/.test(arg)).map((arg) => [arg.slice(0, arg.indexOf("=")), arg.slice(arg.indexOf("=") + 1)]));
+    if (args[1] === "POST") {
+      store.push({ number: store.length + 1, ...fields, state: "open" });
+      return store.at(-1);
+    }
+    return Object.assign(store.find((issue) => args[2].endsWith(`/issues/${issue.number}`)), fields);
+  };
+  const run = () => publish(store, () => ({ summary: "", tables: grid({ web: column(failure) }), history: {} }), (number, title, body, state) => writeIssue(number, title, body, state, call));
+  run();
+  assert.deepEqual(store.map((issue) => issue.state), ["closed", "open"]);
+  store[0].state = "open";
+  run();
+  assert.deepEqual(store.map((issue) => issue.state), ["closed", "open"]);
 });
 
 test("a fault from a partially unread run names its kit repository, run and commit", () => {
@@ -220,9 +238,9 @@ test("the grid workflow runs on a hosted Linux schedule with serialized issue wr
 
 test("a broken grid opens or reopens one monitoring issue", () => {
   const store = [];
-  const save = (number, title, body, reopen) => {
+  const save = (number, title, body, state) => {
     const issue = store.find((item) => item.number === number);
-    if (issue) { issue.body = body; if (reopen) issue.state = "open"; return issue; }
+    if (issue) { issue.body = body; if (state) issue.state = state; return issue; }
     const created = { number: 1, title, body, state: "open" };
     store.push(created);
     return created;
