@@ -11,6 +11,7 @@ import { Popover } from "@/registry/ouro/components/ouro/popover/popover";
 import { ShareButton } from "@/registry/ouro/components/ouro/share-button/share-button";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
 import { Toggle } from "@/registry/ouro/components/ouro/toggle/toggle";
+import { ToggleGroup } from "@/registry/ouro/components/ouro/toggle/toggle-group";
 import { Toolbar, type ToolbarEntry, type ToolbarProps } from "@/registry/ouro/components/ouro/toolbar/toolbar";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { parseDuration } from "@/registry/ouro/lib/ouro/testing/motion";
@@ -220,11 +221,20 @@ describe("Toolbar floating", () => {
       <ShareButton key="share" title="Notes" url="https://example.com/" size={other} />,
       <ButtonGroup key="group" label="Call"><Button size={other}>Join</Button><Button size={other}>Later</Button></ButtonGroup>,
       <div key="wrapper"><div><Button size={other}>Join</Button><Button size={other} href="/later">Later</Button><Toggle label="Mute" size={other} /></div></div>,
+      <Button key="part" size={other} data-ouro-part="primary">Start</Button>,
+      <ToggleGroup key="toggles" label="View" hideLabel size={other} items={[{ value: "day", label: "Day" }, { value: "week", label: "Week" }]} defaultValue="day" />,
     ]) {
       const { toolbar } = await render(<Toolbar label="Call controls" className="w-fit" floating size={size} items={[{ label: "Share" }]} end={end} />);
       const [item, ...nested] = [...toolbar.querySelectorAll("button, a")].map((el) => el.getBoundingClientRect().height);
       expect(nested.length).toBeGreaterThan(0);
       for (const height of nested) expect(height).toBeCloseTo(item!, 1);
+    }
+    for (const glass of [true, "sm"] as const) {
+      const { toolbar } = await render(<Toolbar label="Call controls" className="w-fit" floating size={size} items={[{ label: "Share" }]} end={<ButtonGroup label="Call" glass={glass}><Button variant="plain" size={other}>Join</Button><Button variant="plain" size={other}>Later</Button></ButtonGroup>} />);
+      const [bar, item, group, first] = [toolbar, toolbar.querySelector("button")!, toolbar.querySelector('[data-ouro="button-group"]')!, toolbar.querySelector('[data-ouro="button-group"] button')!].map((el) => el.getBoundingClientRect()) as [DOMRect, DOMRect, DOMRect, DOMRect];
+      expect(group.height).toBeCloseTo(item.height, 1);
+      expect(first.height).toBeCloseTo(group.height - 2, 1);
+      expect(item.top - bar.top).toBeCloseTo(parseFloat(getComputedStyle(toolbar).paddingTop), 1);
     }
     for (const [field, own] of [
       [<TextField key="text" label="Find" hideLabel name="find" type="search" clearable defaultValue="Ari" />, "[data-ouro-clear]"],

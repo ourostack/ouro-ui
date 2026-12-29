@@ -1239,14 +1239,15 @@ const floatingHeights = {
 
 // Glass over content: translucent card with a blur, a hairline, a soft shadow and the corners of the
 // controls in it (the theme's, up to half their height) plus its padding, so the space round them is even at every size and in
-// every theme. The controls and the buttons in `end`, wrapped or not, take the bar's one height, except those inside another control (a TextField's clear button, a DatePicker's calendar button), which fit it;
+// every theme. The controls and the buttons in `end`, wrapped or not, take the bar's one height, except a field's own (its clear or calendar button), which fit the field. A glass ButtonGroup there is that tall itself, rim included;
 // solid where the system asks for less transparency, and with a defined edge for more contrast, a
 // ring so the box keeps its size. It takes presses inside a wrapper that passes them
 // through. Forced colours drop rings, so the bar keeps an edge as a border there.
 const floatingClass =
   "rounded-[calc(min(var(--ouro-control-radius,var(--radius))*var(--ouro-radius-scale,1),var(--ouro-toolbar-h)/2)+var(--spacing))] " +
-  "[&_:is([data-ouro-control=toolbar],[data-ouro-toolbar-end]_:is(button,a):is([data-ouro-part=root],[data-ouro-part=trigger]):not([data-ouro-choose-date]))]:[--ouro-button-h:var(--ouro-toolbar-h)] " +
-  "[&_:is([data-ouro-control=toolbar],[data-ouro-toolbar-end]_:is(button,a):is([data-ouro-part=root],[data-ouro-part=trigger]):not([data-ouro-choose-date]))]:[--ouro-toggle-h:var(--ouro-toolbar-h)] " +
+  "[&_:is([data-ouro-control=toolbar],[data-ouro-toolbar-end]_:is(button,a):not([data-ouro-toolbar-end]_[data-ouro=field]_*))]:[--ouro-button-h:calc(var(--ouro-toolbar-h)-var(--ouro-group-rim,0px))] " +
+  "[&_:is([data-ouro-control=toolbar],[data-ouro-toolbar-end]_:is(button,a):not([data-ouro-toolbar-end]_[data-ouro=field]_*))]:[--ouro-toggle-h:calc(var(--ouro-toolbar-h)-var(--ouro-group-rim,0px))] " +
+  "[&_[data-ouro-toolbar-end]_[data-ouro=button-group]]:[--ouro-glass-h:var(--ouro-toolbar-h)] " +
   "[--corner-shape:var(--ouro-control-corner-shape,var(--ouro-corner-shape))] [corner-shape:var(--corner-shape)] " +
   "bg-card/75 [--ouro-scroller-surface:transparent] p-1 text-card-foreground shadow-(--shadow-lg) ring-1 ring-border/60 backdrop-blur-xl " +
   "[@media(prefers-reduced-transparency:reduce)]:bg-card [@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none " +
