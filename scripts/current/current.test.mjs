@@ -2799,6 +2799,53 @@ test("a conflict someone settled inside a merge of main is kept, and what main b
   assert.deepEqual(notesLike(repo, "Keeps this update's own"), []);
 });
 
+test("what someone wrote while settling a merge of main in a file the update moves is kept, and that merge counts as theirs", async () => {
+  const pinned = (version, last) => `${SWIFT.replace("0.6.0", version)}\n// 1\n// 2\n// 3\n// 4\n// ${last}\n`;
+  // They settled the pin the update's way, then main's way.
+  for (const settled of ["0.9.0", "0.8.0"]) {
+    const repo = fakeRepo({ "Package.swift": pinned("0.6.0", "5") });
+    await keepRepo(repo.gh, "o/r", RELEASES, {});
+    repo.setMain({ "Package.swift": pinned("0.8.0", "5") });
+    const merged = await pushFix(repo, { "Package.swift": pinned(settled, "five") }, `Merge branch 'main' into ${BRANCH}`, repo.refs.get("main"));
+    assert.equal((await keepRepo(repo.gh, "o/r", NEWER, {})).pr.edited, true, "left to them while it merges");
+    assert.equal(repo.refs.get(BRANCH), merged);
+    repo.setMain({ "Package.swift": pinned("0.8.1", "5") });
+    repo.pulls[0].mergeable = false;
+    await keepRepo(repo.gh, "o/r", NEWER, {});
+    assert.equal(repo.fileAt(BRANCH, "Package.swift"), pinned("0.10.0", "five"), settled);
+    assert.deepEqual(notesLike(repo, "Keeps this update's own"), []);
+  }
+});
+
+test("a merge of main that only takes one side of a conflict is still Ouro Current's", async () => {
+  for (const side of ["0.9.0", "0.8.0"]) {
+    const repo = fakeRepo({ "Package.swift": SWIFT });
+    await keepRepo(repo.gh, "o/r", RELEASES, {});
+    repo.setMain({ "Package.swift": SWIFT.replace("0.6.0", "0.8.0") });
+    await pushFix(repo, { "Package.swift": SWIFT.replace("0.6.0", side) }, `Merge branch 'main' into ${BRANCH}`, repo.refs.get("main"));
+    assert.equal((await keepRepo(repo.gh, "o/r", NEWER, {})).pr.edited, undefined);
+    assert.equal(repo.fileAt(BRANCH, "Package.swift"), SWIFT.replace("0.6.0", "0.10.0"));
+  }
+});
+
+test("a push made while Ouro Current moves its own update stays, and auto-merge stays on", async () => {
+  const repo = fakeRepo({ "Package.swift": SWIFT, "test.mjs": "a\n" });
+  await keepRepo(repo.gh, "o/r", RELEASES, {});
+  let late;
+  const racing = {
+    ...repo.gh,
+    post: async (path, body) => {
+      const made = await repo.gh.post(path, body);
+      if (path.endsWith("/git/commits")) late = await pushFix(repo, { "test.mjs": "b\n" }, "A fix");
+      return made;
+    },
+  };
+  assert.equal((await keepRepo(racing, "o/r", NEWER, {})).pr.edited, true);
+  assert.ok(late);
+  assert.equal(repo.refs.get(BRANCH), late, "their push is not overwritten");
+  assert.ok(repo.pulls[0].auto_merge);
+});
+
 test("an update branch someone rebuilt without Ouro Current's commit is replaced too when it conflicts", async () => {
   const repo = fakeRepo({ "Package.swift": SWIFT, "test.mjs": "a\n" });
   repo.setMain({ "main.txt": "main\n" });
@@ -2810,6 +2857,7 @@ test("an update branch someone rebuilt without Ouro Current's commit is replaced
   await keepRepo(repo.gh, "o/r", RELEASES, {});
   assert.equal(repo.fileAt(BRANCH, "test.mjs"), "b\n");
   assert.deepEqual(repo.pulls[0].body.match(/\/commit\/[0-9a-f]+/g), [`/commit/${theirs}`]);
+  assert.equal(notesLike(repo, "Someone rewrote this branch").length, 1);
 });
 
 test("a push made while Ouro Current replaces a conflicting update stays, and auto-merge stays on", async () => {
@@ -3718,9 +3766,8 @@ test("an update pull request with only merges of main on top of Ouro Current's c
   const merge = async (message) => {
     repo.setMain({ "README.md": `# App\n${message}\n` });
     const head = repo.refs.get(BRANCH);
-    const commit = await repo.gh.post("repos/o/r/git/commits", { message, tree: repo.commitTree(repo.refs.get("main")), parents: [head, repo.refs.get("main")] });
-    await repo.gh.patch(`repos/o/r/git/refs/heads/${BRANCH}`, { sha: commit.sha, force: true });
-    return commit.sha;
+    await pushFix(repo, { "README.md": `# App\n${message}\n` }, message, repo.refs.get("main"));
+    assert.notEqual(repo.refs.get(BRANCH), head);
   };
   await merge("Merge branch 'main' into ouro-current/update");
   await merge("Merge branch 'main' into ouro-current/update");

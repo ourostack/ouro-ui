@@ -19,7 +19,7 @@ import { fileURLToPath } from "node:url";
 import { appJwt, createGitHub } from "./github.mjs";
 import { AGENTS_PATH, agentsBar } from "./agents.mjs";
 import { lowerBaseline } from "./baseline.mjs";
-import { carryWork } from "./carry.mjs";
+import { carryWork, settledByHand } from "./carry.mjs";
 import { GENERATOR, regenerate } from "./generate.mjs";
 import { DESK, NAMES, REPOS, UPDATERS, WORKFLOWS_PERMISSION, appleRequirement, asBytes, findPins, hxSquircleBehind, hxStylesheetBehind, isAppleCommit, isBehind, isCandidate, ourostackPackages, takes } from "./pins.mjs";
 import { bringsCheck, checkConfigs, checkRulesSection, seedKnown } from "./known.mjs";
@@ -539,7 +539,7 @@ const MARK = "\n\nOuro Current: ";
  * Current's own: its commit, or that commit with only merges of the default branch on top ("Update branch", or an agent
  * keeping it current, as ourostack/ouroboros#1389 had three of).
  * Such a merge brings in nothing but the default branch, which the next update is built on anyway, so it is replaced;
- * any other commit on top is someone's fix, and is left to them. `theirs` is the commit of other people's that Ouro
+ * any other commit on top, a merge someone settled by hand too, is someone's fix, and is left to them. `theirs` is the commit of other people's that Ouro
  * Current's own already carries, its second parent (#7525).
  */
 async function branchState(gh, repo, base) {
@@ -557,12 +557,22 @@ async function branchState(gh, repo, base) {
   }
 }
 
-/** Whether a commit is a merge of the default branch into the update branch: two parents, the second on `base`. */
+/** The commit the bot's branch is at now, or null when it is gone. */
+async function branchTip(gh, repo) {
+  try {
+    return (await gh.get(`repos/${repo}/git/ref/heads/${BRANCH}`)).object.sha;
+  } catch (error) {
+    if (error.status === 404) return null;
+    throw error;
+  }
+}
+
+/** Whether a commit only merges the default branch into the update branch: two parents, the second on `base`, and nothing written by hand. */
 async function mergesBase(gh, repo, commit, base) {
   if (!base || commit.parents?.length !== 2) return false;
   if (!new RegExp(`^Merge (remote-tracking )?branch '(origin/)?${base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}'`).test(String(commit.message ?? ""))) return false;
   try {
-    return await isOnBase(gh, repo, commit.parents[1].sha, base);
+    return (await isOnBase(gh, repo, commit.parents[1].sha, base)) && !(await settledByHand(gh, repo, commit));
   } catch {
     return false;
   }
@@ -1091,6 +1101,13 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
   if (manualPackages && existingPr?.auto_merge && !disarmed) throw new Error(`#${existingPr.number} needs a package update and GitHub would not turn off auto-merge`);
   if (commit.changed) {
     try {
+      // This push may be a forced one, which GitHub takes whatever is on the branch, so a commit someone pushed since
+      // this run read it is looked for just before.
+      const now = existing && existingPr ? await branchTip(gh, repo) : null;
+      if (now && now !== existing.sha) {
+        if (disarmed && !review && !manualPackages) await autoMerge(gh, existingPr, moves);
+        return leftToThem();
+      }
       if (existing) await gh.patch(`repos/${repo}/git/refs/heads/${BRANCH}`, { sha: commit.sha, force: !edited });
       else await gh.post(`repos/${repo}/git/refs`, { ref: `refs/heads/${BRANCH}`, sha: commit.sha });
     } catch (error) {
