@@ -1032,18 +1032,25 @@ function hashOf(text: string): string {
   for (const char of text) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
   return (hash >>> 0).toString(36);
 }
-/** What an icon's look leaves out: inline styles, which motion writes, and the dashes a line is drawn in with. */
-const drawnInWith = new Set(["style", "stroke-dasharray", "stroke-dashoffset"]);
-/**
- * How a control without words is drawn: its icon's shapes and pictures and their attributes, but for those above. So two
- * icons that differ only in their dashes or inline styles look the same here, and one that motion draws by any other
- * attribute looks different as it goes. A part of a drawing that takes focus itself (a chart's line, bars or area) is no
- * icon: its shapes are its data and change as it draws itself in, so they are left out altogether.
- */
-const drawing = (element: Element) => element instanceof SVGElement ? "" : [...element.querySelectorAll("svg, svg *, img")]
-  .map((shape) => `${shape.localName} ${[...shape.attributes].filter(({ name }) => !drawnInWith.has(name)).map(({ name, value }) => `${name}=${value}`).join(" ")}`).join(";");
 /** What holds words of its own. */
 const wordedControl = `button, a, input, select, textarea, summary, ${["button", "link", "option", "menuitem", "menuitemcheckbox", "menuitemradio", "tab", "checkbox", "radio", "switch", "slider", "spinbutton", "gridcell", "treeitem", "combobox"].map((role) => `[role=${role}]`).join(", ")}`;
+/** What an icon's look leaves out: ids, inline styles, which motion writes, and the dashes a line is drawn in with. */
+const notDrawn = new Set(["id", "style", "stroke-dasharray", "stroke-dashoffset"]);
+/**
+ * How a control without words is drawn: its icon's shapes and pictures and their attributes, but for those above. An id
+ * made on each page (`useId`) is read as its place in the icon where a shape refers to it, and an object URL as any other.
+ * So two icons that differ only in their dashes, inline styles or object URLs look the same here, and one with any other
+ * attribute that motion writes, or that is new on each page, looks different. A part of a drawing that takes focus itself
+ * without a control's role (a chart's line, bars or area) is no icon: its shapes are its data and change as it draws
+ * itself in, so they are left out altogether.
+ */
+const drawing = (element: Element) => {
+  if (element instanceof SVGElement && !element.matches(wordedControl)) return "";
+  const ids = [...element.querySelectorAll("[id]")].map(({ id }) => id);
+  const steady = (value: string) => value.replace(/^blob:.*/, "blob:").replace(/#([^\s"')]+)/g, (whole, id: string) => ids.includes(id) ? `#${ids.indexOf(id)}` : whole);
+  return [...element.querySelectorAll("svg, svg *, img")]
+    .map((shape) => `${shape.localName} ${[...shape.attributes].filter(({ name }) => !notDrawn.has(name)).map(({ name, value }) => `${name}=${steady(value)}`).join(" ")}`).join(";");
+};
 /** What holds rows, and is known by its label even while it holds none. */
 const rowHolder = `ul, ol, menu, table, ${["listbox", "list", "menu", "menubar", "grid", "table", "tree", "treegrid", "tablist", "radiogroup", "toolbar", "feed", "log"].map((role) => `[role=${role}]`).join(", ")}`;
 /** The label a control has besides its text: its own, or the elements that label it. */

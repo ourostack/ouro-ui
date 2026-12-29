@@ -70,6 +70,7 @@ test("the motion sweep keys the control its pointer reached, when another held t
 for (const [story, how, clicks] of [
   ["InPlaceOneStep", "one press away", 3],
   ["InPlaceIcons", "one press away, both drawn as icons without a label", 3],
+  ["InPlaceSvgButtons", "one press away, both SVGs that are buttons themselves", 3],
   ["InPlaceInline", "in a block that nothing marks as a popup", 3],
   ["InPlacePanels", "both panels of text that take focus", 3],
   ["InPlaceSibling", "with words a sibling's press gave it", 1],
@@ -155,14 +156,18 @@ test("the motion sweep knows a control by the words its own press gave it as its
   assert.equal(row.actions.reset, undefined, JSON.stringify(row.actions));
 });
 
-for (const [story, what] of [["InPlaceDrawnIn", "a line"], ["InPlaceBar", "a chart's bar"]]) {
-  test(`the motion sweep knows ${what} without words on a fresh page while it is still drawing itself in (#7577)`, { timeout: 300_000 }, async () => {
+for (const [story, what] of [
+  ["InPlaceDrawnIn", "a line without words on a fresh page while it is still drawing itself in"],
+  ["InPlaceBar", "a chart's bar without words on a fresh page while it is still drawing itself in"],
+  ["InPlaceFilled", "an icon without words on a fresh page that gives its gradient another id"],
+]) {
+  test(`the motion sweep knows ${what} (#7577)`, { timeout: 300_000 }, async () => {
     const { run, attempt } = await sweep([story]);
     for (const motion of ["normal", "reduced"]) {
       const row = attempt(story, "exercise", motion);
       assert.deepEqual(row.incomplete, [], run.output);
       const counts = extra(row);
-      // Its press takes it away, so every key needs a fresh page, where it is drawn at another length.
+      // Its press takes it away, so every key needs a fresh page, where its length, height or id is another.
       assert.ok(counts?.click === 1 && counts.Tab && counts.Enter && counts.Space, `${motion}: ${JSON.stringify(row.controls)}`);
       assert.ok(row.actions.reset > 0, `${motion}: ${JSON.stringify(row.actions)}`);
     }

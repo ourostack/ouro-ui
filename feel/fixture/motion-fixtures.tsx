@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { Menu as BaseUiMenu } from "@base-ui/react/menu";
 import { createPortal, flushSync } from "react-dom";
 import { spring, type SpringHandle } from "@/registry/ouro/lib/ouro/spring";
@@ -2500,6 +2500,21 @@ function InPlaceOneStep({ icons = false, inline = false, panels = false }: { ico
   );
 }
 
+/** As InPlaceOneStep's icons, where each button is the SVG itself and the two hold different lines. */
+function InPlaceSvgButtons() {
+  const [open, setOpen] = useState(false);
+  const [restored, setRestored] = useState(false);
+  const svg = { role: "button", tabIndex: 0, width: 40, height: 40, viewBox: "0 0 16 16", stroke: "currentColor" };
+  return (
+    <InPlacePanel label="Options" open={open} onOpen={() => setOpen(true)}>
+      <button type="button" {...inPlacePart("restore")} style={{ height: 40 }} onClick={() => setRestored(true)}>Restore</button>
+      {restored
+        ? <svg key="extra" {...inPlacePart("extra")} {...svg} onClick={() => { setOpen(false); setRestored(false); }}><path d="M2 8h12" /></svg>
+        : <svg key="plain" {...inPlacePart("extra")} {...svg}><path d="M8 2v12" /></svg>}
+    </InPlacePanel>
+  );
+}
+
 /** A list that takes focus, with rows of text. Its press closes the popup at once, which opens again with no rows to show. `panel` makes it a panel of text that opens again with a button. */
 function InPlaceList({ panel = false }: { panel?: boolean }) {
   const [open, setOpen] = useState(false);
@@ -2753,8 +2768,10 @@ function InPlaceHandover({ field = false }: { field?: boolean }) {
 /**
  * A line without words, caught partway through drawing itself in, at another length on each page. Its press takes it away.
  * `bar` makes it a chart's bar, a part of its drawing that takes focus itself, at another height on each page.
+ * `filled` makes it a still icon, filled from a gradient whose id is another on each page.
  */
-function InPlaceDrawnIn({ bar = false }: { bar?: boolean }) {
+function InPlaceDrawnIn({ bar = false, filled = false }: { bar?: boolean; filled?: boolean }) {
+  const id = useId();
   const [length] = useState(() => performance.timeOrigin + performance.now());
   const [gone, setGone] = useState(false);
   if (gone) return <p>Gone</p>;
@@ -2762,7 +2779,9 @@ function InPlaceDrawnIn({ bar = false }: { bar?: boolean }) {
   if (bar) return <svg width="120" height="60" viewBox="0 0 120 60"><g tabIndex={0} {...inPlacePart("extra")} onClick={press}><rect x="10" y="10" width="100" height={20 + (length % 20)} fill="currentColor" /></g></svg>;
   return (
     <button type="button" {...inPlacePart("extra")} style={{ width: 120, height: 40 }} onClick={press}>
-      <svg width="80" height="16" viewBox="0 0 80 16" fill="none" stroke="currentColor"><path d="M2 8h76" strokeDasharray={`${length}px 80px`} strokeDashoffset={length} /></svg>
+      {filled
+        ? <svg width="80" height="16" viewBox="0 0 80 16"><linearGradient id={id}><stop stopColor="currentColor" /></linearGradient><path d="M2 2h76v12H2z" fill={`url(#${id})`} /></svg>
+        : <svg width="80" height="16" viewBox="0 0 80 16" fill="none" stroke="currentColor"><path d="M2 8h76" strokeDasharray={`${length}px 80px`} strokeDashoffset={length} /></svg>}
     </button>
   );
 }
@@ -3332,6 +3351,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/InPlaceOnce": InPlaceOnce,
   "feel-reach-fixture/InPlaceDrawnIn": () => <InPlaceDrawnIn />,
   "feel-reach-fixture/InPlaceBar": () => <InPlaceDrawnIn bar />,
+  "feel-reach-fixture/InPlaceFilled": () => <InPlaceDrawnIn filled />,
+  "feel-reach-fixture/InPlaceSvgButtons": InPlaceSvgButtons,
   "feel-reach-fixture/UntilFound": UntilFound,
   "feel-reach-fixture/UntilFoundPress": UntilFoundPress,
   "feel-reach-fixture/CoveredOnHover": CoveredOnHover,
