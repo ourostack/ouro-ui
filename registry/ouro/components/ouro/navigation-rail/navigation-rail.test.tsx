@@ -652,6 +652,17 @@ describe("NavigationRail overflow", () => {
     await expect.poll(() => document.activeElement).toBe(more);
   });
 
+  it.each(["Enter", " "])("opens More's menu with a fresh press of %j, and not with the rest of a press that chose an item", async (key) => {
+    const { more } = await render(<NavigationRail label="Main" items={many} />, 200);
+    await act(async () => more!.focus());
+    // What reaches More when an item closed the menu as the key went down: the key's repeats, then its release.
+    const sends = (type: "keydown" | "keyup", repeat = false) => more!.dispatchEvent(new KeyboardEvent(type, { key, repeat, bubbles: true, cancelable: true }));
+    expect(sends("keydown", true)).toBe(false);
+    expect(sends("keyup")).toBe(key === "Enter");
+    await userEvent.keyboard(`{${key}}`);
+    await expect.element(page.getByRole("menu")).toBeVisible();
+  });
+
   it("measures nothing while the app hides it, and fits its items once shown", async () => {
     const { host, nav } = await render(<NavigationRail label="Main" items={many} />, 200);
     const more = nav.querySelector('[data-ouro-part="more"]');

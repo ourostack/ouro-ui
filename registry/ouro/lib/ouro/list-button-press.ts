@@ -18,16 +18,21 @@ let spaceDownOn: EventTarget | null = null;
  */
 const listButtonPress = {
   onPointerDown: (event: PointerEvent<HTMLElement>) => holdPageAtPress.listButton.onPointerDown(event),
-  onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
+  // The guard runs as the key goes down the page, before the button's own handlers: a button that turns Base UI's key handlers off
+  // (an arrow key moves through its rail or grid) skips every handler here that waits for the key to come back up.
+  onKeyDownCapture: (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
     // Enter clicks at every repeat, and a repeated Space readies a native button to click on release.
-    if (event.repeat && (event.key === "Enter" || event.key === " ")) {
-      event.preventDefault();
-      return;
-    }
-    holdPageAtPress.listButton.onKeyDown(event);
-    if (event.key === " ") spaceDownOn = event.defaultPrevented ? null : event.currentTarget;
+    if (event.repeat) event.preventDefault();
+    else if (event.key === " ") spaceDownOn = event.defaultPrevented ? null : event.currentTarget;
   },
-  onKeyUp: (event: KeyboardEvent<HTMLElement>) => {
+  onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
+    if (event.repeat && (event.key === "Enter" || event.key === " ")) return;
+    holdPageAtPress.listButton.onKeyDown(event);
+    // The button's own handler ignored this Space.
+    if (event.key === " " && event.defaultPrevented) spaceDownOn = null;
+  },
+  onKeyUpCapture: (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== " ") return;
     // Base UI clicks a button that isn't a native one at any Space release, wherever the press began.
     if (spaceDownOn !== event.currentTarget) event.preventDefault();

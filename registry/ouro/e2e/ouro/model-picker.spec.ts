@@ -6,6 +6,8 @@ test("a held Space chooses a model without reopening the menu", async ({ page })
   const trigger = page.getByRole("button", { name: /^Model/ });
   await trigger.click();
   const sonnet = page.getByRole("menuitemradio", { name: /^Claude Sonnet 5/ });
+  // The menu takes the keyboard just after it shows; an arrow pressed before that moves nothing.
+  await expect(page.locator('[role="menu"]:focus, [role="menu"] :focus')).toHaveCount(1);
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
