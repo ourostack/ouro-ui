@@ -16,13 +16,13 @@ An empty component cell is one of three things.[^gaps] "Not built yet" is work t
 
 - **Android:** [ourostack/ouro-ui-android v0.16.6](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.16.6 "verify:equals(scripts/parity-data/platforms.json#android.tag)=v0.16.6")
 
-- **Windows:** [ourostack/ouro-ui-windows v0.19.0](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.19.0 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.19.0")
+- **Windows:** [ourostack/ouro-ui-windows v0.20.4](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.20.4 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.20.4")
 
-Component names: Web has 154 of 160, Apple has 39 of 160, Android has 29 of 160, Windows has 32 of 160.[^matrix]
+Component names: Web has 154 of 161, Apple has 39 of 161, Android has 29 of 161, Windows has 33 of 161.[^matrix]
 
 Claim mappings: Web 11 of 20, Apple 17 of 20, Android 12 of 20, Windows 12 of 20.[^matrix]
 
-Components with no name there: Web 2 not built yet, 4 covered, 0 not needed; Apple 108 not built yet, 9 covered, 4 not needed; Android 116 not built yet, 11 covered, 4 not needed; Windows 119 not built yet, 5 covered, 4 not needed.[^matrix]
+Components with no name there: Web 3 not built yet, 4 covered, 0 not needed; Apple 109 not built yet, 9 covered, 4 not needed; Android 117 not built yet, 11 covered, 4 not needed; Windows 119 not built yet, 5 covered, 4 not needed.[^matrix]
 
 ### Component implementations (source names only)
 
@@ -186,6 +186,7 @@ Components with no name there: Web 2 not built yet, 4 covered, 0 not needed; App
 | pushed-page | Not built yet | `OuroPushedPage` | Not built yet | Not built yet |
 | list-button | Covered by tab-bar, whose item it is | Not built yet | Covered by tab-bar, whose item it is | `OuroListButton` |
 | nav-button | Covered by tabs, whose tab it is | Covered by tabs, whose tab it is | Covered by tabs, whose tab it is | `OuroNavButton` |
+| ring | Not built yet | Not built yet | Not built yet | `OuroRing` |
 | select-box | Covered by select, whose box it is | Covered by select, whose box it is | Covered by select, whose box it is | `OuroSelectBox` |
 | sidebar-button | Covered by sidebar, whose row it is | Covered by sidebar, whose row it is | Covered by sidebar, whose row it is | `OuroSidebarButton` |
 
