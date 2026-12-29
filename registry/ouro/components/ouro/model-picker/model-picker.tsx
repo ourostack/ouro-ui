@@ -899,7 +899,8 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
       onBlur={() => { spaceDown.current = false; }}
       onKeyDown={(event) => {
         holdPageAtPress.listButton.onKeyDown(event);
-        if (event.key === " ") spaceDown.current = !event.defaultPrevented;
+        // A repeat can land here from a Space still held since a menu item closed the menu: only a fresh press counts.
+        if (event.key === " " && !event.repeat) spaceDown.current = !event.defaultPrevented;
       }}
       onKeyUp={(event) => {
         if (event.key === " ") {

@@ -30,6 +30,21 @@ test("a held Space chooses a model without reopening the menu", async ({ page })
   await expect(page.getByRole("menu")).toHaveCount(0);
 });
 
+test("a Space held until it repeats chooses a model without reopening the menu", async ({ page }) => {
+  await openStory(page, "chat-modelpicker--more-models");
+  const trigger = page.getByRole("button", { name: /^Model/ });
+  await trigger.click();
+  await page.getByRole("menuitem", { name: /^Model/ }).click();
+  await page.getByRole("menuitemradio", { name: /^GPT-6 mini/ }).focus();
+  await page.keyboard.down("Space");
+  await expect(trigger).toBeFocused();
+  // Playwright marks a key pressed again before its release as a repeat, as a held key is.
+  await page.keyboard.down("Space");
+  await page.keyboard.up("Space");
+  await expect(trigger).toContainText("GPT-6 mini");
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+});
+
 test("a Space released after focus leaves and returns does not open ModelPicker", async ({ page }) => {
   await openStory(page, "chat-modelpicker--more-models");
   const trigger = page.getByRole("button", { name: /^Model/ });

@@ -16,6 +16,19 @@ test.describe("on a desktop", () => {
     await expect(menu).toBeHidden();
   });
 
+  test("a Space held until it repeats runs an item without reopening the menu", async ({ page }) => {
+    await openStory(page, "menus-menu--playground");
+    const trigger = page.getByRole("button", { name: "Actions" });
+    await trigger.click();
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByRole("menuitem", { name: /^Edit/ })).toBeFocused();
+    await page.keyboard.down("Space");
+    await expect(trigger).toBeFocused();
+    await page.keyboard.down("Space");
+    await page.keyboard.up("Space");
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  });
+
   test("opens below its trigger, runs an item from the keyboard, and returns focus to the trigger", async ({ page }) => {
     await openStory(page, "menus-menu--playground");
     const trigger = page.getByRole("button", { name: "Actions" });

@@ -15,6 +15,19 @@ test("a held Space chooses an option without reopening the list", async ({ page 
   await expect(page.getByRole("listbox")).toBeVisible();
 });
 
+test("a Space held until it repeats chooses an option without reopening the list", async ({ page }) => {
+  await openStory(page, "forms-select--playground");
+  const course = page.getByRole("combobox", { name: "Course" });
+  await course.click();
+  await page.getByRole("option", { name: "Main", exact: true }).focus();
+  await page.keyboard.down("Space");
+  await expect(course).toBeFocused();
+  await page.keyboard.down("Space");
+  await page.keyboard.up("Space");
+  await expect(course).toHaveText("Main");
+  await expect(course).toHaveAttribute("aria-expanded", "false");
+});
+
 test("chooses an option with the mouse and the keyboard", async ({ page }) => {
   await openStory(page, "forms-select--playground");
   const course = page.getByRole("combobox", { name: "Course" });
