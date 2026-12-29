@@ -2500,15 +2500,17 @@ function InPlaceOneStep({ icons = false, inline = false, panels = false }: { ico
   );
 }
 
-/** A list that takes focus, with rows of text. Its press closes the popup at once, which opens again with no rows to show. */
-function InPlaceList() {
+/** A list that takes focus, with rows of text. Its press closes the popup at once, which opens again with no rows to show. `panel` makes it a panel of text that opens again with a button. */
+function InPlaceList({ panel = false }: { panel?: boolean }) {
   const [open, setOpen] = useState(false);
   const [emptied, setEmptied] = useState(false);
   return (
     <InPlacePanel label="Results" open={open} onOpen={() => setOpen(true)}>
-      <ul {...inPlacePart("extra")} tabIndex={0} aria-label="Drinks" style={{ margin: 0, height: 60 }} onClick={() => { setOpen(false); setEmptied(true); }}>
+      {panel ? <div {...inPlacePart("extra")} role="dialog" tabIndex={0} aria-label="Drinks" style={{ height: 60 }} onClick={() => { setOpen(false); setEmptied(true); }}>
+        {emptied ? <button type="button" {...inPlacePart("order")} style={{ height: 20 }}>Order</button> : "Loading"}
+      </div> : <ul {...inPlacePart("extra")} tabIndex={0} aria-label="Drinks" style={{ margin: 0, height: 60 }} onClick={() => { setOpen(false); setEmptied(true); }}>
         {emptied ? <li>No results</li> : ["Tea", "Coffee"].map((row) => <li key={row}>{row}</li>)}
-      </ul>
+      </ul>}
     </InPlacePanel>
   );
 }
@@ -2558,6 +2560,22 @@ function InPlaceChooser() {
     <InPlacePanel label={chosen ?? "Choose a drink"} open={open} onOpen={() => setOpen((value) => !value)}>
       <button type="button" {...inPlacePart("extra")} style={{ height: 40 }} onClick={() => { setChosen("Tea"); setOpen(false); }}>Tea</button>
     </InPlacePanel>
+  );
+}
+
+let handedOver = false;
+/** Extra's Enter shows Found and hands its place to Plain for the page's life, so a fresh render shows Plain, whose Space shows Found. */
+function InPlaceHandover() {
+  const [plain, setPlain] = useState(handedOver);
+  const [found, setFound] = useState(false);
+  const show = (key: string) => (event: { key: string }) => { if (event.key === key) { handedOver = true; setPlain(true); setFound(true); } };
+  return (
+    <div style={{ position: "fixed", left: 48, top: 48, width: 200, display: "grid", gap: 8 }}>
+      {plain
+        ? <button key="plain" type="button" {...inPlacePart("extra")} style={{ height: 40 }} onKeyDown={show(" ")}>Plain</button>
+        : <button key="extra" type="button" {...inPlacePart("extra")} style={{ height: 40 }} onKeyDown={show("Enter")}>Extra</button>}
+      {found && <button type="button" {...inPlacePart("found")} style={{ height: 40 }}>Found</button>}
+    </div>
   );
 }
 
@@ -3096,7 +3114,9 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/InPlaceIcons": () => <InPlaceOneStep icons />,
   "feel-reach-fixture/InPlaceInline": () => <InPlaceOneStep inline />,
   "feel-reach-fixture/InPlacePanels": () => <InPlaceOneStep panels />,
-  "feel-reach-fixture/InPlaceList": InPlaceList,
+  "feel-reach-fixture/InPlaceList": () => <InPlaceList />,
+  "feel-reach-fixture/InPlaceLoading": () => <InPlaceList panel />,
+  "feel-reach-fixture/InPlaceHandover": InPlaceHandover,
   "feel-reach-fixture/InPlaceAtOnce": InPlaceAtOnce,
   "feel-reach-fixture/InPlaceChooser": InPlaceChooser,
   "feel-reach-fixture/InPlaceSibling": InPlaceSibling,

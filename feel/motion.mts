@@ -1395,7 +1395,7 @@ for (const engine of engines) {
                   const moreOfAKind = (item: Target, now: Target[]) => item.catalogue !== undefined && (kindsBeforeKeys.has(item.catalogue) ||
                     (item.kind !== undefined && kindsBeforeKeys.has(item.kind)) || item.menu || item.haspopup ||
                     now.some((other) => other !== item && other.catalogue === item.catalogue));
-                  const keyRevealed = new Map<string, { item: Target; key: string; opens: boolean }>();
+                  const keyRevealed = new Map<string, { item: Target; key: string; opens: boolean; before?: boolean }>();
                   const focusShown: Target[] = [];
                   // A catalogue a key shows that the page showed none of before the keys is left to its sample like any
                   // other, but nothing queues it: the exercise lists it as incomplete unless one of it is visited.
@@ -1430,6 +1430,8 @@ for (const engine of engines) {
                     const now = shown.find((item) => item.target === target.target) ?? target;
                     keys = keysOf(now);
                     current = now;
+                    // A way the first one's key found gives place to one this one's key finds: only that is known to work on it.
+                    for (const found of keyRevealed.values()) found.before = true;
                     if (now.tooltipContent) attempt.skipped.push(`${target.target}: takes no key: a tooltip's content, which no key reaches`);
                     if (at.concealed) {
                       attempt.skipped.push(`${target.target}: visually hidden, so only the keyboard reaches it`);
@@ -1517,7 +1519,7 @@ for (const engine of engines) {
                         keyCatalogues.set(item.catalogue, members);
                       }
                       if (item.target === tip?.tip && focusShownBy.get(item.target)?.trigger === tip.trigger && !seen.has(item.target) && !queued.has(item.target) && !focusShown.some((other) => other.target === item.target)) focusShown.push(item);
-                      else if (!focusShownBy.has(item.target) && !focusTipsMissed.has(item.target) && !focusTipsLeft.has(item.target) && !beforeKeys.has(item.target) && !item.undrawn && !moreOfAKind(item, lookedNow) && !shapesBeforeKeys.has(shape(item.target)) && !keyRevealed.has(item.target)) keyRevealed.set(item.target, { item, key, opens: !!(current.menu || current.haspopup) });
+                      else if (!focusShownBy.has(item.target) && !focusTipsMissed.has(item.target) && !focusTipsLeft.has(item.target) && !beforeKeys.has(item.target) && !item.undrawn && !moreOfAKind(item, lookedNow) && !shapesBeforeKeys.has(shape(item.target)) && (!keyRevealed.has(item.target) || keyRevealed.get(item.target)!.before)) keyRevealed.set(item.target, { item, key, opens: !!(current.menu || current.haspopup) });
                     }
                   }
                   if (current.typing) {

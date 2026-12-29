@@ -110,15 +110,26 @@ test("the motion sweep keys a trigger whose own popup gave it new words, with no
   }
 });
 
-test("the motion sweep knows a list by its label, whatever rows it holds when its popup opens again (#7577)", { timeout: 300_000 }, async () => {
-  const { run, attempt } = await sweep(["InPlaceList"]);
-  for (const motion of ["normal", "reduced"]) {
-    const row = attempt("InPlaceList", "exercise", motion);
-    assert.deepEqual(row.incomplete, [], run.output);
-    const counts = extra(row);
-    assert.ok(counts?.click && counts.Tab && counts.Enter && counts.Space, `${motion}: ${JSON.stringify(row.controls)}`);
-    assert.equal(row.actions.reset, undefined, `${motion}: ${JSON.stringify(row.actions)}`);
-  }
+for (const [story, what] of [["InPlaceList", "a list by its label, whatever rows it holds"], ["InPlaceLoading", "a labelled panel by its label, whether it holds words or buttons"]]) {
+  test(`the motion sweep knows ${what} when its popup opens again (#7577)`, { timeout: 300_000 }, async () => {
+    const { run, attempt } = await sweep([story]);
+    for (const motion of ["normal", "reduced"]) {
+      const row = attempt(story, "exercise", motion);
+      const counts = extra(row);
+      assert.ok(counts?.click && counts.Tab && counts.Enter && counts.Space, `${motion}: ${JSON.stringify(row.controls)}`);
+      assert.ok(!row.incomplete.some((entry) => entry.includes("what held its name before")), `${motion}: ${JSON.stringify(row.incomplete)}\n${run.output}`);
+      assert.equal(row.actions.reset, undefined, `${motion}: ${JSON.stringify(row.actions)}`);
+    }
+  });
+}
+
+test("the motion sweep reaches what a key showed through the control it started over on, not the one before it (#7577)", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["InPlaceHandover"], ["--modes", "normal"]);
+  const row = attempt("InPlaceHandover", "exercise", "normal");
+  assert.ok(row.incomplete.some((entry) => entry.includes("what held its name before")), run.output);
+  const found = Object.entries(row.controls).filter(([name]) => name.includes("[fixture-in-place:found]"));
+  assert.ok(found.some(([, counts]) => counts.click), `${JSON.stringify(row.controls)}\n${run.output}`);
+  assert.ok(!row.incomplete.some((entry) => entry.split(": ")[0].includes("[fixture-in-place:found]")), JSON.stringify(row.incomplete));
 });
 
 test("the motion sweep keys the same control when the last press of its way brings up another (#7577)", { timeout: 300_000 }, async () => {

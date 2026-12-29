@@ -1025,12 +1025,12 @@ const nameOf = (element: Element) => element.getAttribute("aria-label")
 /**
  * What a control says, or how an icon without words is drawn, but not whether its attributes say it is open or pressed,
  * so a trigger is known again shut, and a toggle that keeps its words after its press. A list or panel that takes focus is
- * known by its label alone: the words in it are its rows'.
+ * known by its label alone, since the words in it are its rows', and a panel of text without a label by that text.
  */
 const triggerLook = (element: Element) => {
   const label = nameOf(element);
   const disabled = element.getAttribute("aria-disabled") ?? "";
-  if (!element.matches(wordedControl) && (element.matches(rowHolder) || element.querySelector(`${wordedControl}, [tabindex]`))) return hashOf(`\0${label}\0${disabled}`);
+  if (!element.matches(wordedControl) && (label || element.matches(rowHolder) || element.querySelector(`${wordedControl}, [tabindex]`))) return hashOf(`\0${label}\0${disabled}`);
   const text = element.textContent?.trim() ?? "";
   return hashOf(`${text || label ? `${text}\0${label}` : `\0\0${drawing(element)}`}\0${disabled}`);
 };
