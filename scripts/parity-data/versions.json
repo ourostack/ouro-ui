@@ -7,10 +7,10 @@
     "treeCoreTag": "v1.17.18"
   },
   "windows": {
-    "tag": "v0.19.0",
-    "commit": "879678c01deb1febc660cff7b2d0b3a45bf00e02",
-    "coreTag": "v1.17.19",
-    "treeCoreTag": "v1.17.19"
+    "tag": "v0.20.4",
+    "commit": "813f2190746b038582add7564cf8bec77c298947",
+    "coreTag": "v1.17.24",
+    "treeCoreTag": "v1.17.24"
   },
   "android": {
     "tag": "v0.16.6",

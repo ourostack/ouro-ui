@@ -116,7 +116,8 @@ describe("Ouro check", () => {
       const hung = result.findings.filter((f) => f.page === "/hang");
       assert.deepEqual(hung.map((f) => [f.rule, f.detail, f.timedOut]), [["not-ready", "did not finish its checks in 5 s, in opening the page", true]]);
       assert.ok(lines.some((l) => l.startsWith("→") && l.includes("/hang")), lines.join("\n"));
-      assert.ok(lines.some((l) => l.startsWith("✗") && l.includes("/hang") && l.includes("did not finish")), lines.join("\n"));
+      const failed = lines.findIndex((l) => l.startsWith("✗") && l.endsWith("/hang: 1"));
+      assert.equal(lines[failed + 1], "  ✗ not-ready · the page · did not finish its checks in 5 s, in opening the page", lines.join("\n"));
       assert.ok(lines.some((l) => l.startsWith("→") && l.includes("/fine")), "the next page started");
       assert.ok(lines.some((l) => l.startsWith("✓") && l.includes("/fine")), lines.join("\n"));
       assert.deepEqual(result.findings.filter((f) => f.page === "/hang").length, 1);
@@ -125,6 +126,15 @@ describe("Ouro check", () => {
       server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));
     }
+  });
+
+  test("an unjudged page still says what it had found before its time ran out", async () => {
+    const folder = site("starved-found", { "index.html": page(`<h1>Stuck</h1><img src="/gone.png" alt="Gone" width="20" height="20"><button type="button" aria-expanded="false" onclick="for (;;);">Open</button>`) });
+    const lines: string[] = [];
+    const result = await check({ targets: [folder], out: dir("starved-found-out"), sizes: [[390, 844]], themes: ["light"], axe: false, pageDeadline: 15_000, calibration: { baselineMs: 0.0001, factor: 1 }, chromium, log: (line) => lines.push(line) });
+    assert.match(result.unjudged ?? "", /^runner slow/);
+    const at = lines.findIndex((l) => l.startsWith("?") && l.includes("unjudged"));
+    assert.ok(at >= 0 && lines.slice(at + 1).some((l) => /^ {2}✗ broken-image · .+ · .+/.test(l)), lines.join("\n"));
   });
 
   test("a page that hangs on a starved runner is unjudged, not a not-ready finding", async () => {
