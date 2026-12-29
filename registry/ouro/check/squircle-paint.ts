@@ -3,8 +3,8 @@ export type { PaintCapture, PaintClip, PaintSlice };
 
 import type { PageIssue } from "./size-check.ts";
 
-/** Which part of the page's painted surfaces to judge: `count` reports how many there are, `slice` is a part [index, parts] of them. */
-interface PaintSlice { count?: boolean; slice?: [number, number]; surfaceMs?: number }
+/** Which of the page's painted surfaces to judge: `count` reports how many there are, `slice` is a part [index, parts] of them, `inside` keeps those in these elements and `outside` those in none of them. */
+interface PaintSlice { count?: boolean; slice?: [number, number]; surfaceMs?: number; inside?: readonly Element[]; outside?: readonly Element[] }
 /** A rectangle in viewport CSS pixels, with its document-space origin for hosts that capture via CDP without a layout-metrics query. */
 interface PaintClip { x: number; y: number; width: number; height: number; pageX?: number; pageY?: number }
 /** Captures the whole rectangle as a base64 PNG or data URL, at a consistent pixel scale. */
@@ -13,7 +13,7 @@ type PaintCapture = (clip: PaintClip) => Promise<string>;
 // Runs in the page. The host supplies __ouroPaintCapture, which returns a PNG of the requested viewport rectangle.
 async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]> {
   type Corner = { x: number; y: number; squircle: boolean };
-  /** A badge's box and its corner radius. One drawn by an SVG gets no radius, as its own shape can reach anywhere in the box. */
+  /** A badge's box and its corner radius. An SVG's radius is 0, as its own shape can reach anywhere in the box. */
   type Badge = Pick<DOMRect, "left" | "top" | "right" | "bottom" | "width" | "height"> & { radius: number };
   type Saved = { value: string; priority: string };
   type InlineElement = Element & { style: CSSStyleDeclaration };
@@ -729,7 +729,9 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
   const targets = [document.documentElement, document.body, ...document.body.querySelectorAll<HTMLElement>("*")]
     .filter((el) => !el.closest("svg, script, style, template") && !optedOut(el) && visible(el));
   const svgLayers = [...document.querySelectorAll<SVGSVGElement>("svg")].filter((svg) => visible(svg) && !optedOut(svg));
+  const { inside, outside } = options;
   const painted = targets.filter((el) => {
+    if ((inside && !inside.some((part) => part.contains(el))) || outside?.some((part) => part.contains(el))) return false;
     const initial = geometry(el);
     return initial && !inverseCutout(el, initial);
   });

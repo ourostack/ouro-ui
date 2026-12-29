@@ -52,8 +52,8 @@ afterEach(async () => {
   await page.viewport(390, 844);
 });
 
-async function paintFindings(phase: string, size: string): Promise<PaintFinding[]> {
-  return (await findSquirclePaint()).map(({ rule, element, detail }) => ({ rule, phase, size, element, detail }));
+async function paintFindings(phase: string, size: string, part?: Parameters<typeof findSquirclePaint>[0]): Promise<PaintFinding[]> {
+  return (await findSquirclePaint(part)).map(({ rule, element, detail }) => ({ rule, phase, size, element, detail }));
 }
 
 /** Reads the page while the popups a phase opened show, and fails if one wasn't open for the whole reading, since its corners may not have been read. */
@@ -75,6 +75,50 @@ async function whileOpen<T>(phase: string, popups: Element[], read: () => Promis
     watch.disconnect();
   }
 }
+
+/**
+ * Reads the page while the popups a phase opened show: the popups first, which must stay open for it, and then the rest of the
+ * page. Reading the rest scrolls each surface into view, which can move a tooltip's trigger off the pointer and close it.
+ */
+async function openFindings(phase: string, size: string, popups: Element[]): Promise<PaintFinding[]> {
+  // The portal, when there is one, so the parts drawn round a popup are read with it.
+  const own = popups.map((popup) => popup.closest("[data-base-ui-portal]") ?? popup);
+  const found = await whileOpen(phase, popups, () => paintFindings(phase, size, { inside: own }));
+  await settle();
+  return [...found, ...(await paintFindings(phase, size, { outside: own }))];
+}
+
+describe("a popup is read before the rest of the page can close it", () => {
+  /** Reads a popup that closes when its page scrolls, as a tooltip does whose trigger leaves the pointer, and a card far below it. */
+  const read = async (leaks: { popup?: boolean; card?: boolean }) => {
+    const surface = (attributes: string, leak = false) =>
+      `<div ${attributes} class="rounded-ouro-xl bg-card" style="width:160px;height:100px;margin:24px${leak ? ";clip-path:none" : ""}"><div style="height:100px;background:rgb(200 0 0)"></div></div>`;
+    const markup = `${surface('role="dialog" data-open="" aria-label="Details"', leaks.popup)}<div style="height:3000px"></div>${surface('id="card"', leaks.card)}`;
+    await renderStoryPage(() => <div dangerouslySetInnerHTML={{ __html: markup }} />);
+    const popup = document.querySelector('[aria-label="Details"]')!;
+    const close = () => popup.remove();
+    addEventListener("scroll", close, { capture: true });
+    try {
+      const found = await openFindings("with Details open", "", [popup]);
+      expect(popup.isConnected).toBe(false);
+      return found.map(({ element }) => (element.includes("#card") ? "card" : "popup"));
+    } finally {
+      removeEventListener("scroll", close, { capture: true });
+    }
+  };
+
+  it("passes a page whose scrolling closes the popup, when nothing leaks", async () => {
+    expect(await read({})).toEqual([]);
+  });
+
+  it("can fail: finds a leak in the popup", async () => {
+    expect(await read({ popup: true })).toEqual(["popup"]);
+  });
+
+  it("can fail: finds a leak in the rest of the page, once the popup has closed", async () => {
+    expect(await read({ card: true })).toEqual(["card"]);
+  });
+});
 
 describe("a popup that isn't open for the whole reading is not a pass", () => {
   const popup = (name: string) => document.querySelector(`[aria-label="${name}"]`)!;
@@ -209,7 +253,7 @@ describe("stories keep paint inside squircle corners", () => {
         await decodeImages();
         found.push(...(await paintFindings("closed", size)));
         await visitStoryOverlays(id, host, async (phase, _, popups) => {
-          found.push(...(await whileOpen(phase, popups, () => paintFindings(phase, size))));
+          found.push(...(await openFindings(phase, size, popups)));
         });
         vi.useRealTimers();
         await cleanupStories();

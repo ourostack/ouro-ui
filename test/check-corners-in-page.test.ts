@@ -2479,14 +2479,35 @@ it.each(["curved", "square"] as const)("checks a %s focus ring that the fallback
   }
 }, paintTimeout);
 
-it("does not mistake a line behind the fallback's focus ring for paint outside the corner", async () => {
+// Each reaches past the surface, so it is what lies behind and not a layer painted with it.
+it.each([
+  ["lines", [21, 23, 25, 27].map((y) => `<span style="position:absolute;left:0;top:${y}px;width:220px;height:1px;background:#777"></span>`).join("")],
+  ["a panel", '<span style="position:absolute;inset:0;background:#246"></span>'],
+] as const)("does not mistake %s behind the fallback's focus ring for paint outside the corner", async (_, behind) => {
   const restore = forceSquircleFallback();
   try {
     render(`<div style="position:relative;width:220px;height:180px">
-      ${[21, 23, 25, 27].map((y) => `<span style="position:absolute;left:20px;top:${y}px;width:120px;height:1px;background:#777"></span>`).join("")}
+      ${behind}
       <button id="lined" class="rounded-ouro-xl border-0 border-s-3 border-solid border-black outline-2 outline-solid outline-offset-2 outline-ring" style="position:absolute;left:30px;top:24px;width:160px;height:120px;background:white"></button>
     </div>`);
     expect((await findSquirclePaint()).filter((issue) => issue.element.startsWith("button#lined"))).toEqual([]);
+  } finally {
+    restore();
+  }
+}, paintTimeout);
+
+it("judges only the surfaces inside the elements it is given, or only those outside them", async () => {
+  const restore = forceSquircleFallback();
+  try {
+    const leaking = (id: string) => `<div id="${id}" class="rounded-ouro-xl" style="width:120px;height:80px;margin:24px;background:white;clip-path:none"><div style="height:100%;background:rgb(200 0 0)"></div></div>`;
+    const root = render(`<section>${leaking("in")}</section>${leaking("out")}`);
+    const part = [root.querySelector("section")!];
+    const names = async (options: Parameters<typeof findSquirclePaint>[0]) => (await findSquirclePaint(options)).map(({ element }) => element.replace(/\..*/, "")).sort();
+    expect(await names({})).toEqual(["div#in", "div#out"]);
+    expect(await names({ inside: part })).toEqual(["div#in"]);
+    expect(await names({ outside: part })).toEqual(["div#out"]);
+    expect(await names({ inside: [] })).toEqual([]);
+    expect(await names({ outside: [] })).toEqual(["div#in", "div#out"]);
   } finally {
     restore();
   }

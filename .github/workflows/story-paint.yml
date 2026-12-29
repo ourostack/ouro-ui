@@ -35,6 +35,7 @@ jobs:
       stories: ${{ steps.reach.outputs.stories }}
     steps:
       # A checkout that stalls or fails is cleared and tried again, twice, with the steps ci.yml uses (#1765).
+      # Its depth of 2 holds a pull request's merge commit and the base it merges into.
       - id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: 1
@@ -45,7 +46,6 @@ jobs:
           GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
         with:
           persist-credentials: false
-          # A pull request's merge commit and the base it merges into.
           fetch-depth: 2
       - &checkout-stalled
         name: actions/checkout stalled; clear it for one more try (#1765)
