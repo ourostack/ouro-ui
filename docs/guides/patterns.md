@@ -36,7 +36,7 @@ npx shadcn@latest add @ouro/dashboard-page --yes
 
 ## `list-detail-page`
 
-A header with the light and dark toggle, a list you can search, and the detail of the entry chosen beside it; on a phone the list comes first, and choosing an entry shows its detail in its place, and the browser's Back returns to the list, as the page's own does.[^list-detail] It takes `entries` and a `title`, and shows made-up entries without them. Change the `Entry` type and the detail to what your app shows.
+A header with the light and dark toggle, a list you can search, and the detail of the entry chosen beside it; on a phone the list comes first, and choosing an entry shows its detail in its place, and the browser's Back returns to the list, as the page's own does.[^list-detail] It takes `entries` and a `title`, and shows made-up entries without them. Change the `Entry` type and the detail to what your app shows. If your router can hold a person on a page, or writes its own history state over the page's, give entries routes of their own instead.
 
 ```sh
 npx shadcn@latest add @ouro/list-detail-page --yes

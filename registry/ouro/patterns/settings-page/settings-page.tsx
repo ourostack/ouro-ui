@@ -167,7 +167,7 @@ export function SettingsPage({
                 setSaving(false);
                 setDeleted(true);
                 setForm((n) => n + 1);
-                // A frame after the form is replaced, so the new status region is there to announce it.
+                // A frame after the clear, so a screen reader hears each deletion, even one that resolves at once.
                 frame.current = requestAnimationFrame(() => setGone(true));
               }}
               trigger={<Button tone="destructive" variant="soft">Delete account</Button>}

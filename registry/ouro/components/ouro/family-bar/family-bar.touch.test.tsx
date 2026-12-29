@@ -100,6 +100,23 @@ describe("FamilyBar and FamilyFooter on a phone", () => {
     expect(heading.getBoundingClientRect().left).toBeGreaterThanOrEqual(row.getBoundingClientRect().left);
   });
 
+  it.each(["ltr", "rtl"])("rests the FamilyBar's row with the whole of the current link in view after a long heading too (%s)", async (dir) => {
+    const host = await render(null);
+    host.dir = dir;
+    for (const heading of ["Ouro family", "Lantern product family", "The whole Lantern product family"]) {
+      for (const { id } of sites) {
+        // A new row each time, which starts at its start.
+        await act(async () => root!.render(<FamilyBar key={`${heading} ${id}`} heading={heading} links={sites} current={id} />));
+        // The browser snaps the row as it lays it out and draws it.
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const row = host.querySelector("[data-ouro-family-row]")!.getBoundingClientRect();
+        const link = host.querySelector('[aria-current="true"]')!.getBoundingClientRect();
+        expect(link.left, `${heading}: ${id}`).toBeGreaterThanOrEqual(row.left - 1);
+        expect(link.right, `${heading}: ${id}`).toBeLessThanOrEqual(row.right + 1);
+      }
+    }
+  });
+
   it("keeps the FamilyBar on a phone as one row that scrolls with no scroll bar, and rests a swipe on a whole link", async () => {
     const host = await render(<FamilyBar links={sites} current="blog" />);
     const row = host.querySelector<HTMLElement>("[data-ouro-family-row]")!;

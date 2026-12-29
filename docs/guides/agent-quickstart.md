@@ -22,7 +22,7 @@ Replace these four files whole.
 @import "tailwindcss";
 ```
 
-`vite.config.ts`, with Tailwind's plugin, the `@` alias, the initial color scheme and Safari's fragment-focus protection (`.ts` on the imports: `tsconfig.node.json` resolves imports as Node does):
+`vite.config.ts`, with Tailwind, the `@` alias, the first color scheme and Safari's focus fix (`.ts` on the imports: `tsconfig.node.json` resolves imports as Node does):
 
 ```ts
 import tailwindcss from "@tailwindcss/vite";
@@ -108,6 +108,7 @@ Add other components the same way, `@ouro/<item>`; [llms.txt](https://ui.ourobor
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Settings</title>
   </head>

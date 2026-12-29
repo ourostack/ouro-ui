@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -236,6 +236,8 @@ test("the agent quickstart's commands build and pass Ouro check from an empty fo
         writeFileSync(join(app, "src/App.tsx"), `import { ${component} } from "@/components/patterns/${pattern}";\nexport default function App() { return <${component} />; }\n`);
       }
       await shell(commands.find((line) => line === "npm run build"), app);
+      const icon = readFileSync(join(app, "dist/index.html"), "utf8").match(/<link rel="icon"[^>]* href="\/([^"]+)"/)?.[1];
+      assert.ok(icon && existsSync(join(app, "dist", icon)), `the page links the app's icon, and the build has it: ${icon}`);
       const output = await shell(commands.find((line) => /^node \S*check\.ts /.test(line)), app);
       console.log(`${pattern ?? "quickstart"}:\n${output}`);
       assert.match(output, /\b0 finding\(s\)/);

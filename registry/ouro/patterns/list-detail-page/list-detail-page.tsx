@@ -123,8 +123,8 @@ export function ListDetailPage({
   const said = settled?.query === query ? settled.found : "";
   // The entry chosen, or the first while none is (entries that arrive later, or the chosen one gone).
   const open = entries.find((entry) => entry.id === openId) ?? entries[0];
-  // On a phone the detail shows in the list's place while there is one to read.
-  const inPlace = reading && open !== undefined;
+  // On a phone the detail shows in the list's place while there is one to read: not once the entry chosen is gone.
+  const inPlace = reading && open?.id === openId;
   // Beside the list (md and wider) the chosen entry always shows; on a phone, only in the list's place.
   const wide = useMediaQuery("(min-width: 48rem)", true);
   const showing = wide || inPlace ? open : undefined;
@@ -132,25 +132,54 @@ export function ListDetailPage({
   // browser's own fix-up: the focused row or Back button is hidden by that commit, and a browser that put focus on
   // the page in between would have a screen reader start reading the page, cut off by the move that follows.
   const focusNext = useRef<"heading" | null>(null);
-  // The browser's Back and Forward, and an entry a reload or a return to the page finds in the history. A change that is
-  // not this list's (a link to a place on the page) leaves the detail and focus alone.
+  // On a phone the detail is a step of its own in the browser's history, above one for the list. `stepped` says it is there
+  // below what shows now, and `closing` that the page's own Back has left it but the browser is still above the list's.
+  const stepped = useRef(false);
+  const closing = useRef(false);
+  // An entry a reload, or a return to the page, finds in the history.
   useEffect(() => {
-    const show = (id: string | null) => {
-      setReading(id !== null);
-      if (id !== null) setOpenId(id);
-    };
-    const now = entryIn(history.state);
-    if (now) show(now);
+    const id = entryIn(history.state);
+    if (!id) return;
+    stepped.current = true;
+    setOpenId(id);
+    setReading(true);
+  }, []);
+  // The step is made once the detail is in the list's place, by a press or by turning a tablet upright, beside whatever the
+  // app's router keeps in the history. It then holds the entry chosen last, so a reload opens that one.
+  useEffect(() => {
+    if (!inPlace) return;
+    const held = entryIn(history.state);
+    if (held) {
+      if (held !== openId) history.replaceState({ ...history.state, listEntry: openId }, "");
+    } else if (!wide && !stepped.current) {
+      history.replaceState({ ...history.state, listEntry: null }, "");
+      history.pushState({ ...history.state, listEntry: openId }, "");
+      stepped.current = true;
+    }
+  }, [inPlace, wide, openId]);
+  // The browser's Back and Forward. A step that is not this list's (a link to a place on the page), or that shows what is
+  // already there, leaves the detail and focus alone.
+  useEffect(() => {
     const move = (event: PopStateEvent) => {
       const id = entryIn(event.state);
       if (id === undefined) return;
-      if (id !== null) focusNext.current = "heading";
-      else if (list.current?.checkVisibility() === false) setReturning(true);
-      show(id);
+      if (id === null) {
+        stepped.current = false;
+        closing.current = false;
+        if (reading && list.current?.checkVisibility() === false) setReturning(true);
+        setReading(false);
+      } else if (closing.current) {
+        history.back();
+      } else {
+        stepped.current = true;
+        if (!reading || id !== openId) focusNext.current = "heading";
+        setOpenId(id);
+        setReading(true);
+      }
     };
     addEventListener("popstate", move);
     return () => removeEventListener("popstate", move);
-  }, []);
+  }, [reading, openId]);
   useLayoutEffect(() => {
     const target = focusNext.current;
     focusNext.current = null;
@@ -172,11 +201,7 @@ export function ListDetailPage({
     return () => cancelAnimationFrame(frame);
   }, [returning, open]);
   const choose = (id: string) => {
-    // On a phone the detail is a step of its own in the browser's history, beside whatever the app's router keeps there.
-    if (!wide) {
-      history.replaceState({ ...history.state, listEntry: null }, "");
-      history.pushState({ ...history.state, listEntry: id }, "");
-    }
+    closing.current = false;
     focusNext.current = "heading";
     setOpenId(id);
     setReading(true);
@@ -187,7 +212,10 @@ export function ListDetailPage({
   const back = () => {
     setReturning(true);
     setReading(false);
-    if (entryIn(history.state)) history.back();
+    if (!stepped.current) return;
+    stepped.current = false;
+    closing.current = true;
+    history.back();
   };
 
   return (
