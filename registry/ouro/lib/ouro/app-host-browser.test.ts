@@ -108,6 +108,46 @@ it("persists separate files, settings and keys across owners and advances revisi
   expect(commits).toEqual([1, 2, 3, 4, 5]);
 });
 
+it("creates the blob directory on the first file write", async () => {
+  const root = await navigator.storage.getDirectory();
+  const isolatedName = `browser-vitest-root-${crypto.randomUUID()}`;
+  const isolated = await root.getDirectoryHandle(isolatedName, { create: true });
+  const getDirectory = vi.spyOn(navigator.storage, "getDirectory").mockResolvedValue(isolated);
+  try {
+    const lock = await open();
+    const run = jobs(lock);
+    expect(await run("file-write", { path: "first", bytes: btoa("contents") })).toEqual({ ok: true, value: null });
+    expect(await run("file-read", { path: "first" })).toEqual({ ok: true, value: btoa("contents") });
+    await lock.release();
+  } finally {
+    await store?.release();
+    getDirectory.mockRestore();
+    await root.removeEntry(isolatedName, { recursive: true });
+  }
+});
+
+it("does not read the master key for file or setting reads", async () => {
+  const lock = await open();
+  const run = jobs(lock);
+  expect(await run("file-write", { path: "file", bytes: btoa("contents") })).toEqual({ ok: true, value: null });
+  expect(await run("setting-write", { key: "setting", value: true })).toEqual({ ok: true, value: null });
+  expect(await run("key-write", { key: "key", bytes: btoa("secret") })).toEqual({ ok: true, value: null });
+  const get = vi.spyOn(IDBObjectStore.prototype, "get");
+  expect(await run("file-read", { path: "file" })).toEqual({ ok: true, value: btoa("contents") });
+  expect(await run("setting-read", { key: "setting" })).toEqual({ ok: true, value: true });
+  expect(get.mock.calls.some(([key]) => key === "master")).toBe(false);
+  expect(await run("key-read", { key: "key" })).toEqual({ ok: true, value: btoa("secret") });
+  expect(get.mock.calls.some(([key]) => key === "master")).toBe(true);
+});
+
+it("rejects a stopped job before interpreting its kind", async () => {
+  const lock = await open();
+  const controller = new AbortController();
+  controller.abort();
+  await expect(lock.perform({ id: "stopped", kind: "unknown", input: {} }, controller.signal))
+    .rejects.toMatchObject({ reason: "cancelled" });
+});
+
 it("excludes another owner until release and supports an aborted acquisition", async () => {
   const lock = await open();
   expect(await BrowserStoreLock.acquire(name)).toBeNull();
