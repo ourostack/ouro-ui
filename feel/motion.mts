@@ -29,7 +29,7 @@ type Pressed = Landing & { present: boolean; under: boolean; cover?: string; hid
 // A typing step names where the text went when the sweep found what it revealed: the field itself, or where it handed focus.
 type Step = { target: string; selected?: string | null; key?: string; type?: string; typedInto?: string };
 /** A control's structural path without copy suffixes, sibling indices or rows, to match a control shifted by an unplayed sibling on reset. */
-const shapeOf = (name: string) => name.replace(/~\d+$/, "").replace(/(?::\d+|@[^>⇢]*)(?=(?:>|⇢|$))/g, "");
+const shapeOf = (name: string) => name.replace(/~\d+(?=⇢|$)/g, "").replace(/(?::\d+|@[^>⇢]*)(?=(?:>|⇢|$))/g, "");
 /** The rows of long lists a control's name says it is in (`@<key>`), so a control in one row never answers for another's. */
 const rowsOf = (name: string) => (name.match(/@[^>⇢]*/g) ?? []).join(">");
 type Located = Target & { x: number; y: number; axis: "x" | "y"; reachable: boolean; concealed?: boolean; focused: boolean; focusedOn?: string; blocked?: string; absent?: string; otherLook?: boolean; unjudged?: string };
@@ -1109,8 +1109,8 @@ for (const engine of engines) {
               const opened = ancestors.length > 0;
               let found = await locateOwn(target, focus, rest, opened);
               // A popup the way just opened (a sheet from another side) may mount a moment after its press: a control whose keys
-              // are tried waits for it, up to a second and a half, rather than reading gone before them.
-              if (found?.absent && focus && opened) {
+              // are tried, or one in a popup, waits for it, up to a second and a half, rather than reading gone before it is tried.
+              if (found?.absent && opened && (focus || target.includes("⇢"))) {
                 await call(service, "appears", target);
                 found = await locateOwn(target, focus, rest, opened);
               }

@@ -174,12 +174,15 @@ test("the motion sweep follows a shifting listbox, keeps outer clear controls, a
 
 test("the motion sweep follows a shifted popup opener but never credits a different opener's identical choices", { timeout: 300_000 }, async () => {
   const { attempt } = await sweep(["ShiftedOpener", "LateOpener", "OtherOpener"]);
-  // The popup is named by the name its trigger keeps, the one a fresh page gives it with the notice back: `button:1`.
+  // The popup is named by the name its trigger keeps, the one a fresh page gives it with the notice back: `button:1`. The
+  // trigger itself moved to `button:0` as the notice went.
+  const moved = (row) => (row.skipped ?? []).some((entry) => /button:1: moved to [^ ]*button:0, the same control/.test(entry));
   for (const motion of ["normal", "reduced"]) {
     const choices = (row) => Object.entries(row.controls).filter(([name]) => name.includes("button:1⇢div>button:"));
     for (const story of ["ShiftedOpener", "LateOpener"]) {
       const shifted = attempt(story, "exercise", motion);
       assert.ok(shifted.actions.reset > 0, JSON.stringify(shifted.actions));
+      assert.ok(moved(shifted), JSON.stringify(shifted.skipped));
       assert.deepEqual(shifted.incomplete, [], `${story} ${motion}: ${JSON.stringify(shifted.incomplete)}`);
       assert.ok(!Object.keys(shifted.controls).some((name) => name.includes("button:0⇢div>button:")), JSON.stringify(shifted.controls));
       assert.equal(choices(shifted).length, 2, JSON.stringify(shifted.controls));
@@ -195,11 +198,14 @@ test("the motion sweep follows a shifted popup opener but never credits a differ
 
 test("the motion sweep follows a popup opener that moved between its hovers and its press, and never credits a different opener's identical choices", { timeout: 300_000 }, async () => {
   const { attempt } = await sweep(["PressShiftedOpener", "PressOtherOpener"]);
-  // The popup is named by the name its trigger keeps, the one a fresh page gives it with the notice back: `button:1`.
+  // The popup is named by the name its trigger keeps, the one a fresh page gives it with the notice back: `button:1`. The
+  // trigger itself moved to `button:0` as the notice went.
+  const moved = (row) => (row.skipped ?? []).some((entry) => /button:1: moved to [^ ]*button:0, the same control/.test(entry));
   for (const motion of ["normal", "reduced"]) {
     const choices = (row) => Object.entries(row.controls).filter(([name]) => name.includes("button:1⇢div>button:"));
     const shifted = attempt("PressShiftedOpener", "exercise", motion);
     assert.ok(shifted.actions.reset > 0, JSON.stringify(shifted.actions));
+    assert.ok(moved(shifted), JSON.stringify(shifted.skipped));
     assert.deepEqual(shifted.incomplete, [], `${motion}: ${JSON.stringify(shifted.incomplete)}`);
     assert.ok(!Object.keys(shifted.controls).some((name) => name.includes("button:0⇢div>button:")), JSON.stringify(shifted.controls));
     assert.equal(choices(shifted).length, 2, JSON.stringify(shifted.controls));

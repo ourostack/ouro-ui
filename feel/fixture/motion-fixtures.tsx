@@ -2551,6 +2551,57 @@ function InPlaceEnabled() {
   );
 }
 
+/**
+ * As InPlaceEnabled, with Send an Ouro part in its component, whose own place changes as the block before it goes. Send is
+ * held off by `aria-disabled` or `data-disabled` rather than disabled, as a composer's is.
+ */
+function InPlaceHeldOff({ by }: { by: "aria-disabled" | "data-disabled" }) {
+  const [waiting, setWaiting] = useState(true);
+  return (
+    <div style={{ position: "fixed", left: 48, top: 48, width: 200 }}>
+      {waiting && <div><button type="button" style={{ height: 40 }} onClick={() => setWaiting(false)}>Clear</button></div>}
+      <div data-ouro="fixture-in-place"><button type="button" {...inPlacePart("extra")} {...(waiting ? { [by]: "true" } : {})} style={{ height: 40 }}>Send</button></div>
+    </div>
+  );
+}
+
+/**
+ * Send is drawn disabled until Confirm, which the first button's press brings to the place Send was named by, is pressed:
+ * before Send, or with `clear` after it, as the first button goes.
+ */
+function InPlaceConfirm({ clear = false }: { clear?: boolean }) {
+  const [asked, setAsked] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
+  const confirm = asked && <button key="confirm" type="button" {...inPlacePart("confirm")} style={{ height: 40 }} onClick={() => setConfirmed(true)}>Confirm</button>;
+  return (
+    <div style={{ position: "fixed", left: 48, top: 48, width: 300 }}>
+      {!(clear && asked) && <button key="first" type="button" {...inPlacePart("first")} style={{ height: 40 }} onClick={() => setAsked(true)}>{clear ? "Clear" : "Attach"}</button>}
+      {!clear && confirm}
+      <button key="send" type="button" {...inPlacePart("confirm")} disabled={!confirmed} style={{ height: 40 }}>Send</button>
+      {clear && confirm}
+    </div>
+  );
+}
+
+/** Clear's press takes Clear away and draws Filter after Sort, in the place Sort was named by. Each opens a list of its own. */
+function InPlaceTwoOwners() {
+  const [cleared, setCleared] = useState(false);
+  const [open, setOpen] = useState<string>();
+  const trigger = (label: string) => <button key={label} type="button" aria-controls={`in-place-${label}`} aria-expanded={open === label} style={{ height: 40 }} onClick={() => setOpen(label)}>{label}</button>;
+  return (
+    <div style={{ position: "fixed", left: 48, top: 48, width: 300 }}>
+      {!cleared && <button key="clear" type="button" style={{ height: 40 }} onClick={() => setCleared(true)}>Clear</button>}
+      {trigger("Sort")}
+      {cleared && trigger("Filter")}
+      {open && (
+        <div key="list" id={`in-place-${open}`}>
+          {["first", "second"].map((choice) => <button key={`${open}-${choice}`} type="button" style={{ height: 40 }}>{open} {choice}</button>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** All, a sibling, gives Pin new words, and Pin's own press closes the popup, which opens again with its first ones. */
 function InPlaceSibling() {
   const [open, setOpen] = useState(false);
@@ -2998,8 +3049,8 @@ function ShiftedOpener({ replay, onPress = false }: { replay?: "other" | "late";
   const delayed = replay === "late" && notice && open === 0;
   useEffect(() => {
     if (!delayed) return;
-    // On reset the trigger expands immediately, but its options mount after the three quick presses.
-    let remaining = 12;
+    // On reset the trigger expands immediately, but its options mount well after the three quick presses.
+    let remaining = 45;
     let next = requestAnimationFrame(draw);
     function draw() {
       if (--remaining > 0) next = requestAnimationFrame(draw);
@@ -3205,6 +3256,11 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/InPlaceHandoverField": () => <InPlaceHandover field />,
   "feel-reach-fixture/InPlaceAtOnce": InPlaceAtOnce,
   "feel-reach-fixture/InPlaceEnabled": InPlaceEnabled,
+  "feel-reach-fixture/InPlaceHeldOff": () => <InPlaceHeldOff by="aria-disabled" />,
+  "feel-reach-fixture/InPlaceMarkedOff": () => <InPlaceHeldOff by="data-disabled" />,
+  "feel-reach-fixture/InPlaceConfirm": () => <InPlaceConfirm />,
+  "feel-reach-fixture/InPlaceConfirmAfter": () => <InPlaceConfirm clear />,
+  "feel-reach-fixture/InPlaceTwoOwners": InPlaceTwoOwners,
   "feel-reach-fixture/InPlaceSwapped": () => <InPlaceSwapped />,
   "feel-reach-fixture/InPlaceRelabelled": () => <InPlaceSwapped relabel />,
   "feel-reach-fixture/InPlaceForGood": () => <InPlaceSwapped forGood />,

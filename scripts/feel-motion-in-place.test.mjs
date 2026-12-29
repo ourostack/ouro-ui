@@ -246,3 +246,41 @@ test("the motion sweep exercises a control that was drawn disabled at first unde
     assert.ok(send?.click === 3 && send.Tab && send.Enter && send.Space, `${motion}: ${JSON.stringify(row.controls)}`);
   }
 });
+
+for (const [story, how] of [["InPlaceHeldOff", "aria-disabled"], ["InPlaceMarkedOff", "data-disabled"]]) {
+  test(`the motion sweep exercises a part held off by ${how} at first under the name a fresh page gives it (#7577)`, { timeout: 300_000 }, async () => {
+    const { run, attempt } = await sweep([story]);
+    for (const motion of ["normal", "reduced"]) {
+      const row = attempt(story, "exercise", motion);
+      assert.deepEqual(row.incomplete, [], run.output);
+      const send = Object.entries(row.controls).filter(([name]) => name.includes("[fixture-in-place:extra]"));
+      assert.ok(send.length === 1 && send[0][0].endsWith(">div:1>…>button[fixture-in-place:extra]"), `${motion}: ${JSON.stringify(row.controls)}`);
+      assert.ok(send[0][1].click === 3 && send[0][1].Tab && send[0][1].Enter && send[0][1].Space, `${motion}: ${JSON.stringify(row.controls)}`);
+    }
+  });
+}
+
+for (const [story, where] of [["InPlaceConfirm", "before it"], ["InPlaceConfirmAfter", "after it"]]) {
+  test(`the motion sweep tells a disabled control from one drawn ${where} in the place it was named by (#7577)`, { timeout: 300_000 }, async () => {
+    const { run, attempt } = await sweep([story]);
+    for (const motion of ["normal", "reduced"]) {
+      const row = attempt(story, "exercise", motion);
+      assert.deepEqual(row.incomplete, [], run.output);
+      // Confirm and Send: one name each, and a whole exercise each.
+      const both = Object.entries(row.controls).filter(([name]) => name.includes("[fixture-in-place:confirm]"));
+      assert.equal(both.length, 2, `${motion}: ${JSON.stringify(row.controls)}`);
+      for (const [, counts] of both) assert.ok(counts.click === 3 && counts.Tab && counts.Enter && counts.Space, `${motion}: ${JSON.stringify(row.controls)}`);
+    }
+  });
+}
+
+test("the motion sweep tells the popups of two triggers apart when one took the other's place (#7577)", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["InPlaceTwoOwners"]);
+  for (const motion of ["normal", "reduced"]) {
+    const row = attempt("InPlaceTwoOwners", "exercise", motion);
+    assert.deepEqual(row.incomplete, [], run.output);
+    const choices = Object.entries(row.controls).filter(([name]) => /⇢div>button:[01]$/.test(name));
+    assert.equal(choices.length, 4, `${motion}: ${JSON.stringify(row.controls)}`);
+    for (const [, counts] of choices) assert.ok(counts.click === 3 && counts.Tab && counts.Enter && counts.Space, `${motion}: ${JSON.stringify(row.controls)}`);
+  }
+});

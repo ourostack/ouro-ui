@@ -111,11 +111,12 @@ function describe(element: Element): string {
   const activeOwner = currentOwner ?? portalOwner(element);
   let name = place(element);
   for (let copy = 2; ; copy++) {
-    // A name is free again once its holder is gone, or is no control a person can operate (a closing popup's choice). A
-    // control in a panel leaving beside the one that replaces it keeps its name while it is in the page, so the new
-    // panel's control in the same place is told from it.
+    // A name is free again once its holder is gone, or is no control a person can operate (a closing popup's choice). One
+    // shown disabled keeps its name, since it answers to that name once it is enabled. A control in a panel leaving beside
+    // the one that replaces it keeps its name while it is in the page, so the new panel's control in the same place is
+    // told from it.
     const holder = holdersOf.get(name)?.deref();
-    if (!holder || holder === element || (!operable(holder) && !(holder.isConnected && leavingBeside(holder)))) break;
+    if (!holder || holder === element || (!operable(holder) && !shownDisabled(holder) && !(holder.isConnected && leavingBeside(holder)))) break;
     name = `${place(element)}~${copy}`;
   }
   named.set(element, activeOwner ? { name, owner: new WeakRef(activeOwner) } : { name });
@@ -128,13 +129,16 @@ type Control = HTMLElement | SVGElement;
 
 /**
  * The control a name stands for. A name with a `~2` was given while another control held its place; once no control has
- * that name, the control in that place answers to it.
+ * that name, the control in that place answers to it. A popup's name holds its owner's, whose own `~2` is left off the same
+ * way, but only while no control in the page has that owner's name: else a popup of the control that held the place would
+ * answer for it.
  */
 function find(target: string): Control | undefined {
   const all = controls();
   const exact = all.find((control) => describe(control) === target);
-  const base = /^(.*)~\d+$/.exec(target)?.[1];
-  return exact ?? (base === undefined ? undefined : all.find((control) => place(control) === base));
+  if (exact) return exact;
+  const base = target.replace(/~\d+(?=⇢|$)/g, (copy, at: number) => at + copy.length < target.length && holdersOf.get(target.slice(0, at + copy.length))?.deref()?.isConnected ? copy : "");
+  return base === target ? undefined : all.find((control) => place(control) === base);
 }
 
 // How many owners deep a name is being built, so panels that own each other end in a place.
@@ -216,13 +220,13 @@ function rowIdentity(node: Element): string | undefined {
 
 /**
  * What a panel is named by: the name its owner keeps, or the owner's place while it has no name. So the panel of a field
- * that a chip's going moved has the name a fresh page, with the chip back, gives it. A name's own `~2` is left off, since
- * only the end of a name may hold one.
+ * that a chip's going moved has the name a fresh page, with the chip back, gives it, and the popups of two triggers never
+ * share a name.
  */
 function ownerName(owner: Element): string {
   const known = named.get(owner);
   if (!known || (known.owner && known.owner.deref() !== portalOwner(owner))) return place(owner);
-  return known.name.replace(/~\d+$/, "");
+  return known.name;
 }
 
 /**
