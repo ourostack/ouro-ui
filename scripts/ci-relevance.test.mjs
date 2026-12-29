@@ -279,6 +279,14 @@ test("every file under scripts/, test/ and .github/ is scoped to the tiers it re
   for (const rule of scoped) assert.ok(files.some((path) => rule.pattern.test(path)), `${rule.pattern} matches no file`);
 });
 
+test("the subset watchdog budget runs the same CI tiers as subset coverage", () => {
+  const helper = "scripts/subset-watchdog-budget.mjs";
+  assert.deepEqual(classify(helper), { scope: "all" });
+  for (const target of Object.keys(targets)) {
+    assert.equal(runs(target, [helper]), runs(target, ["scripts/subset-coverage.mjs"]), target);
+  }
+});
+
 test("a change to a CI helper, a Node script test or another workflow starts no browser, install or heavy tier, and a path that reaches them still does", () => {
   for (const path of ["scripts/main-green.mjs", "scripts/fetch-newest-release.sh", "scripts/workflows.test.mjs", ".github/workflows/release.yml", "test/__screenshots__/a/b-linux.png", "scripts/release-candidate.mjs", "scripts/release-proof.mjs"]) {
     assert.equal(runs("browser", [path]), false, path);

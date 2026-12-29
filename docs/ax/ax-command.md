@@ -176,6 +176,7 @@ interface FlagSpec {
   placeholder?: string;
   values?: readonly string[];
   min?: number;
+  exclusiveMinimum?: number;
   max?: number;
   stdin?: boolean;
   unless?: string | readonly string[];
@@ -199,6 +200,14 @@ type FlagType = "boolean" | "string" | "number" | "enum" | "list";
 
 ```ts
 function flagUsage(name: string, spec: FlagSpec): string
+```
+
+### `groupCommands`
+
+The listed commands under a group: `draft set` and `draft send` for `["draft"]`.
+
+```ts
+function groupCommands(cli: Cli<RunContext>, words: readonly string[]): readonly CommandDef<unknown, RunContext>[]
 ```
 
 ### `HelpAsked`
@@ -251,6 +260,7 @@ interface JsonSchema {
   enum?: readonly string[];
   items?: JsonSchema;
   minimum?: number;
+  exclusiveMinimum?: number;
   maximum?: number;
   properties?: Record<string, JsonSchema>;
   required?: string[];
