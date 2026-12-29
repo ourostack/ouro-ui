@@ -14,7 +14,7 @@ export default function RingDemo(): JSX.Element {
   return (
     <div className="grid justify-items-center gap-3">
       <Ring label="Size" options={sizes} value={size} onValueChange={setSize} />
-      <output aria-live="polite">Selected size: {selected}</output>
+      <p>Selected size: {selected}</p>
     </div>
   );
 }

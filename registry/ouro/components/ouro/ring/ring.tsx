@@ -21,8 +21,8 @@ import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { useDrag } from "@/registry/ouro/lib/ouro/use-drag";
 import { useReducedMotion } from "@/registry/ouro/lib/ouro/use-reduced-motion";
-import { angleOf, coast, follow, grab, onTop, place, release, stopFor, under, TURN, type Turning } from "@/registry/ouro/lib/ouro/turn";
-import { centerClass, controlClass, rotorClass, stopClass, trackClass } from "@/registry/ouro/components/ouro/ring/ring-styles";
+import { angleOf, coast, follow, grab, nearestStop, onTop, place, release, stopFor, under, TURN, type Turning } from "@/registry/ouro/lib/ouro/turn";
+import { anchorClass, centerClass, controlClass, dialClass, pointerClass, stopClass } from "@/registry/ouro/components/ouro/ring/ring-styles";
 
 /** One choice around a `Ring`. */
 export interface RingOption {
@@ -68,7 +68,8 @@ export interface RingProps {
  *
  * Drag or tap the ring to turn it; ArrowUp and ArrowDown choose the next or previous option.
  * It is one slider to a screen reader, which reads the chosen option as its value. With reduced
- * motion it settles at once, without coasting.
+ * motion it settles at once, without coasting. If you keep `value` and don't take a choice, the
+ * ring turns back to the one you kept. Keep labels to a word or two, and to about six choices.
  *
  * Use `RadioGroup` instead when the choices should be read and operated as a list, and `Slider`
  * instead for a continuous numeric value.
@@ -84,7 +85,8 @@ export interface RingProps {
  * @claim "The chosen option rests at the top" registry/ouro/components/ouro/ring/ring.test.tsx verify:testExists(registry/ouro/components/ouro/ring/ring.test.tsx::Ring > settles the selected option at the top after a drag or tap)
  * @claim "ArrowUp and ArrowDown choose the next or previous option" registry/ouro/components/ouro/ring/ring.test.tsx verify:testExists(registry/ouro/components/ouro/ring/ring.test.tsx::Ring > moves to the next or previous option with ArrowUp and ArrowDown)
  * @claim "It is one slider to a screen reader" registry/ouro/components/ouro/ring/ring.test.tsx verify:testExists(registry/ouro/components/ouro/ring/ring.test.tsx::Ring > is a named slider whose value text is the chosen option)
- * @claim "With reduced motion it settles at once, without coasting" registry/ouro/components/ouro/ring/ring.test.tsx verify:testExists(registry/ouro/components/ouro/ring/ring.test.tsx::Ring motion > follows the finger and settles to a stop using Turn, and with reduced motion snaps without coasting)
+ * @claim "If you keep `value` and don't take" registry/ouro/components/ouro/ring/ring.test.tsx verify:testExists(registry/ouro/components/ouro/ring/ring.test.tsx::Ring motion > turns back to the kept value when the app refuses a choice)
+ * @claim "With reduced motion it settles at once, without coasting" registry/ouro/components/ouro/ring/ring.test.tsx verify:testExists(registry/ouro/components/ouro/ring/ring.test.tsx::Ring motion > settles at once with reduced motion, without coasting)
  */
 export function Ring(props: RingProps): JSX.Element {
   const {
@@ -102,174 +104,194 @@ export function Ring(props: RingProps): JSX.Element {
   } = props;
   const reduced = useReducedMotion();
   const instructionsId = useId();
-  const initialValue = defaultValue ?? options[0]?.value ?? "";
-  const [ownValue, setOwnValue] = useState(initialValue);
-  const selectedValue = value ?? ownValue;
-  const foundIndex = options.findIndex((option) => option.value === selectedValue);
-  const selectedIndex = foundIndex < 0 ? 0 : foundIndex;
+  const [ownValue, setOwnValue] = useState(defaultValue ?? options[0]?.value ?? "");
+  // Raised each time the ring comes to rest, so a choice the app refused is looked at once its render is in.
+  const [rests, setRests] = useState(0);
+  const chosen = value ?? ownValue;
   const count = options.length;
+  const selected = Math.max(options.findIndex((option) => option.value === chosen), 0);
   const signature = JSON.stringify(options.map((option) => option.value));
-  const [initialRotation] = useState(() => stopFor(selectedIndex, 0, count));
-  const rotation = useRef(initialRotation);
-  const lastTop = useRef(selectedIndex);
-  const selectedIndexRef = useRef(selectedIndex);
-  const previous = useRef({ value, signature });
-  const turning = useRef<Turning | undefined>(undefined);
-  const rotor = useRef<HTMLDivElement>(null);
+  const [initialRotation] = useState(() => stopFor(selected, 0, count));
+
   const root = useRef<HTMLDivElement>(null);
-  const springHandle = useRef<SpringHandle | undefined>(undefined);
-  const coastFrame = useRef<number | undefined>(undefined);
-  const dragging = useRef(false);
+  /** How far the ring has turned, in degrees: what is on screen. */
+  const rotation = useRef(initialRotation);
+  /** The choice the ring last made or was given. */
+  const top = useRef(selected);
+  /** Choices told to the app that have not come back as `value` yet. */
+  const pending = useRef<string[]>([]);
+  const previous = useRef({ value, signature });
+  const press = useRef({ at: 0, middle: false });
+  const turning = useRef<Turning | undefined>(undefined);
+  const coasting = useRef<number | undefined>(undefined);
+  const settling = useRef<{ handle: SpringHandle; to: number } | undefined>(undefined);
+  /** The choice at the stop the ring is settling on. */
+  const goal = useRef(selected);
   const latest = useRef({ options, value, onValueChange, disabled, reduced });
   useLayoutEffect(() => {
-    selectedIndexRef.current = selectedIndex;
     latest.current = { options, value, onValueChange, disabled, reduced };
   });
 
-  const setRotation = useCallback((next: number, notify = true) => {
+  const draw = useCallback((next: number) => {
     rotation.current = next;
-    rotor.current?.style.setProperty("--ouro-ring-rotation", `${next}deg`);
-    const current = latest.current;
-    if (current.options.length === 0) return;
-    const index = onTop(next, current.options.length);
-    if (index === lastTop.current) return;
-    lastTop.current = index;
-    const option = current.options[index];
-    if (!option) return;
-    if (current.value === undefined) setOwnValue(option.value);
-    if (notify) {
-      current.onValueChange?.(option.value);
-      tick();
-    }
+    root.current?.style.setProperty("--ouro-ring-turned", `${next}deg`);
   }, []);
 
-  const stopMotion = useCallback(() => {
-    if (coastFrame.current !== undefined) {
-      cancelAnimationFrame(coastFrame.current);
-      coastFrame.current = undefined;
-    }
-    springHandle.current?.stop();
-    springHandle.current = undefined;
-    rotor.current?.removeAttribute("data-dragging");
+  const choose = useCallback((index: number) => {
+    const { options: now, value: kept, onValueChange: tell } = latest.current;
+    const next = now[index]!.value;
+    top.current = index;
+    if (kept === undefined) setOwnValue(next);
+    else pending.current.push(next);
+    tell?.(next);
+    navigator.vibrate?.(TICK);
   }, []);
 
+  /** Draws the ring, and chooses what it brings to the top. */
+  const pass = useCallback(
+    (next: number) => {
+      draw(next);
+      const index = onTop(next, latest.current.options.length);
+      if (index !== top.current) choose(index);
+    },
+    [choose, draw],
+  );
+
+  /** Holds the ring where it is on screen. */
+  const hold = useCallback(() => {
+    turning.current = undefined;
+    root.current?.removeAttribute("data-dragging");
+    if (coasting.current !== undefined) cancelAnimationFrame(coasting.current);
+    coasting.current = undefined;
+    root.current?.removeAttribute("data-ouro-settling");
+    settling.current?.handle.stop();
+    settling.current = undefined;
+  }, []);
+
+  /** Turns the ring to a stop and rests there, choosing what it passes until the stop's own choice is made. */
   const settle = useCallback(
-    (target: number, velocity = 0, shouldReduce = latest.current.reduced) => {
-      stopMotion();
-      const element = rotor.current;
-      if (!element) {
-        setRotation(target);
+    (to: number) => {
+      goal.current = onTop(to, latest.current.options.length);
+      if (settling.current) {
+        // Another key press goes on at the speed the ring has.
+        settling.current.to = to;
+        settling.current.handle.retarget(to);
         return;
       }
-      element.setAttribute("data-dragging", "");
+      hold();
       const handle = spring({
         from: rotation.current,
-        to: target,
-        velocity,
+        to,
         ...TURN.spring,
-        reduced: shouldReduce,
-        element,
-        onUpdate: (next) => setRotation(next),
+        reduced: latest.current.reduced,
+        element: root.current,
+        // The spring swings past its stop and back, which chooses nothing.
+        onUpdate: (next) => (top.current === goal.current ? draw(next) : pass(next)),
         onRest: () => {
-          springHandle.current = undefined;
-          element.removeAttribute("data-dragging");
+          settling.current = undefined;
+          setRests((times) => times + 1);
         },
       });
-      springHandle.current = handle.running ? handle : undefined;
+      if (handle.running) settling.current = { handle, to };
     },
-    [setRotation, stopMotion],
+    [draw, hold, pass],
   );
 
-  const rotateAfterTurn = useCallback(
-    (state: Turning, at: number, cancelled = false) => {
-      const current = latest.current;
-      const result = release(state, at, current.options.length, current.reduced || cancelled);
-      if (result.coastFor <= 0) {
-        settle(result.rest, (current.reduced ? 0 : state.speed) / 1000, current.reduced);
-        return;
-      }
-      const started = performance.now();
-      const cappedSpeed = Math.max(-TURN.fastest, Math.min(TURN.fastest, state.speed));
-      const coastState = { rotation: state.rotation, speed: cappedSpeed };
-      const animate = (now: number) => {
-        const elapsed = Math.min((now - started) / 1000, result.coastFor);
-        setRotation(coast(coastState, elapsed));
-        if (elapsed < result.coastFor) {
-          coastFrame.current = requestAnimationFrame(animate);
-          return;
-        }
-        coastFrame.current = undefined;
-        settle(result.rest, (cappedSpeed * TURN.friction ** result.coastFor) / 1000, current.reduced);
-      };
-      rotor.current?.setAttribute("data-dragging", "");
-      coastFrame.current = requestAnimationFrame(animate);
-    },
-    [setRotation, settle],
+  /** Turns the short way to a choice, from where the ring is or was already going. */
+  const turnTo = useCallback(
+    (index: number) => settle(stopFor(index, settling.current?.to ?? rotation.current, latest.current.options.length)),
+    [settle],
   );
+  const settleNearest = useCallback(() => settle(nearestStop(rotation.current, latest.current.options.length)), [settle]);
 
-  const drag = useDrag({
+  /** Lets go of the ring: a flick coasts, slowing, before it settles. */
+  const letGo = (state: Turning, at: number) => {
+    const { rest, coastFor } = release(state, at, count, reduced);
+    if (coastFor === 0) return settle(rest);
+    const started = performance.now();
+    root.current?.setAttribute("data-ouro-settling", "");
+    const frame = (now: number) => {
+      const elapsed = Math.min(Math.max(now - started, 0) / 1000, coastFor);
+      coasting.current = requestAnimationFrame(frame);
+      pass(coast(state, elapsed));
+      if (elapsed === coastFor) settle(rest);
+    };
+    coasting.current = requestAnimationFrame(frame);
+  };
+
+  const { ref: dragRef, ...dragHandlers } = useDrag({
     axis: "angle",
     threshold: TURN.tapWithin,
     crossAxis: "follow",
-    onPress: () => {
-      stopMotion();
-      root.current?.focus({ preventScroll: true });
+    onPress: (event) => {
+      const box = root.current!.getBoundingClientRect();
+      const middle = Math.hypot(event.clientX - box.left - box.width / 2, event.clientY - box.top - box.height / 2) < box.width * MIDDLE;
+      press.current = { at: event.timeStamp / 1000, middle };
+      if (middle || disabled || count === 0) return;
+      hold();
+      root.current!.focus({ preventScroll: true });
     },
     onPressEnd: (event) => {
-      const current = latest.current;
-      if (event?.type !== "pointerup" || current.disabled || current.options.length === 0) return;
-      const box = root.current?.getBoundingClientRect();
-      if (!box) return;
-      const angle = angleOf(event.clientX - (box.left + box.width / 2), event.clientY - (box.top + box.height / 2));
-      const index = under(angle, rotation.current, current.options.length);
-      settle(stopFor(index, rotation.current, current.options.length));
+      if (press.current.middle || count === 0) return;
+      if (disabled || event?.type !== "pointerup") return settleNearest();
+      const box = root.current!.getBoundingClientRect();
+      const angle = angleOf(event.clientX - box.left - box.width / 2, event.clientY - box.top - box.height / 2);
+      turnTo(under(angle, rotation.current, count));
     },
-    onStart: (state) => {
-      const current = latest.current;
-      if (current.disabled || current.options.length < 2) return false;
-      dragging.current = true;
-      rotor.current?.setAttribute("data-dragging", "");
-      turning.current = grab(rotation.current, 0, state.event.timeStamp / 1000);
+    onStart: () => {
+      if (press.current.middle || disabled || count < 2) return false;
+      hold();
+      turning.current = grab(rotation.current, 0, press.current.at);
+      root.current!.setAttribute("data-dragging", "");
     },
-    onMove: (state) => {
-      const active = turning.current;
-      if (!active) return;
-      const next = follow(active, state.delta, state.event.timeStamp / 1000);
-      turning.current = next;
-      setRotation(next.rotation);
+    onMove: ({ delta, event }) => {
+      if (!turning.current) return;
+      turning.current = follow(turning.current, delta, event.timeStamp / 1000);
+      pass(turning.current.rotation);
     },
-    onEnd: (state) => {
-      const active = turning.current;
-      turning.current = undefined;
-      dragging.current = false;
-      if (!active) return;
-      const at = state.event.timeStamp / 1000;
-      const final = state.delta === active.angle ? active : follow(active, state.delta, at);
-      setRotation(final.rotation);
-      rotateAfterTurn(final, at, state.cancelled);
+    onEnd: ({ delta, event, cancelled }) => {
+      const last = turning.current;
+      // The app chose something else, or turned the ring off, while the finger was down.
+      if (!last) return;
+      hold();
+      if (cancelled) return settleNearest();
+      const at = event.timeStamp / 1000;
+      const state = delta === last.angle ? last : follow(last, delta, at);
+      pass(state.rotation);
+      letGo(state, at);
     },
   });
-
-  const { ref: dragRef, ...dragHandlers } = drag;
   const merged = useMergedRef(ref, root);
   const combinedRef = useMergedRef(dragRef as RefCallback<HTMLDivElement>, merged);
 
   useLayoutEffect(() => {
-    if (previous.current.value === value && previous.current.signature === signature) return;
+    const before = previous.current;
     previous.current = { value, signature };
-    if (dragging.current) return;
-    stopMotion();
-    lastTop.current = selectedIndexRef.current;
-    setRotation(stopFor(selectedIndexRef.current, rotation.current, count), false);
-  }, [count, setRotation, signature, stopMotion, value]);
+    if (before.signature !== signature) {
+      // Other choices sit at other stops, so there is no turn to draw between them.
+      hold();
+      pending.current = [];
+      top.current = selected;
+      draw(stopFor(selected, rotation.current, count));
+      return;
+    }
+    const echo = pending.current.indexOf(value ?? "");
+    const outside = before.value !== value && echo < 0;
+    pending.current.splice(0, echo + 1);
+    const moving = turning.current !== undefined || coasting.current !== undefined || settling.current !== undefined;
+    if (moving && !outside) return;
+    pending.current = [];
+    if (top.current === selected) return;
+    // The app chose this, or kept the choice it had.
+    top.current = selected;
+    turnTo(selected);
+  }, [count, draw, hold, rests, selected, signature, turnTo, value]);
 
-  useEffect(
-    () => () => {
-      if (coastFrame.current !== undefined) cancelAnimationFrame(coastFrame.current);
-      springHandle.current?.stop();
-    },
-    [],
-  );
+  useEffect(() => {
+    if (disabled && (turning.current || coasting.current !== undefined)) settleNearest();
+  }, [disabled, settleNearest]);
+
+  useEffect(() => hold, [hold]);
 
   useAppearanceClassNameCheck(
     "Ring",
@@ -280,9 +302,9 @@ export function Ring(props: RingProps): JSX.Element {
     "Ring",
     process.env.NODE_ENV !== "production"
       ? () => {
-          const valid = options.some((option) => option.value === selectedValue);
+          const valid = options.some((option) => option.value === chosen);
           return [
-            !valid && options.length > 0 && [`value "${selectedValue}" is not one of its options`, `<Ring value="${options[0]!.value}">`],
+            !valid && options.length > 0 && [`value "${chosen}" is not one of its options`, `<Ring value="${options[0]!.value}">`],
             itemsHint !== undefined && ["items is not a prop; pass options", '<Ring label="Size" options={[{ value: "small", label: "Small" }]} />'],
             onChangeHint !== undefined && ["onChange is not a prop; use onValueChange", "<Ring onValueChange={(value) => setSize(value)} />"],
             selectedHint !== undefined && ["selected is not a prop; use value", '<Ring value={size} onValueChange={setSize} />'],
@@ -292,21 +314,22 @@ export function Ring(props: RingProps): JSX.Element {
   );
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    const current = latest.current;
-    if (current.disabled || current.options.length < 2) return;
+    // With a modifier, a key is the browser's or the app's: Alt and Left goes back a page.
+    if (disabled || count < 2 || event.altKey || event.ctrlKey || event.metaKey) return;
     let next: number;
-    if (event.key === "ArrowUp" || event.key === "ArrowRight") next = (selectedIndex + 1) % count;
-    else if (event.key === "ArrowDown" || event.key === "ArrowLeft") next = (selectedIndex - 1 + count) % count;
+    if (event.key === "ArrowUp" || event.key === "ArrowRight") next = (top.current + 1) % count;
+    else if (event.key === "ArrowDown" || event.key === "ArrowLeft") next = (top.current - 1 + count) % count;
     else if (event.key === "Home") next = 0;
     else if (event.key === "End") next = count - 1;
     else return;
     event.preventDefault();
-    stopMotion();
-    setRotation(stopFor(next, rotation.current, count));
+    // A finger on the ring has it.
+    if (turning.current || next === top.current) return;
+    choose(next);
+    turnTo(next);
   };
 
-  const style = { "--ouro-ring-rotation": `${initialRotation}deg` } as CSSProperties;
-  const option = options[selectedIndex];
+  const option = options[selected];
   return (
     <div
       ref={combinedRef}
@@ -315,7 +338,7 @@ export function Ring(props: RingProps): JSX.Element {
       aria-orientation="vertical"
       aria-valuemin={count === 0 ? 0 : 1}
       aria-valuemax={Math.max(count, 1)}
-      aria-valuenow={count === 0 ? 0 : selectedIndex + 1}
+      aria-valuenow={count === 0 ? 0 : selected + 1}
       aria-valuetext={option?.label}
       aria-describedby={instructionsId}
       aria-disabled={disabled || count === 0 || undefined}
@@ -324,51 +347,35 @@ export function Ring(props: RingProps): JSX.Element {
       data-slot="ring"
       data-ouro-control="ring"
       data-ouro-part="control"
+      data-disabled={disabled ? "" : undefined}
       className={cn(controlClass, className)}
+      style={{ "--ouro-ring-turned": `${initialRotation}deg` } as CSSProperties}
       onKeyDown={onKeyDown}
       {...dragHandlers}
     >
       <TouchTarget />
-      <span data-slot="ring-instructions" id={instructionsId} className="sr-only">Use the up and down arrow keys to choose.</span>
-      <div
-        ref={rotor}
-        data-slot="ring-rotor"
-        data-ouro-part="ring"
-        className={rotorClass}
-        style={style}
-        aria-hidden="true"
-      >
-        <span data-slot="ring-track" className={trackClass} />
-        {options.map((item, index) => {
-          const point = place(index, count);
-          return (
-            <span
-              key={item.value}
-              data-slot="ring-stop"
-              className={stopClass}
-              data-selected={index === selectedIndex ? "true" : undefined}
-              style={{
-                left: `calc(50% + ${point.x * 34}%)`,
-                top: `calc(50% + ${point.y * 34}%)`,
-                translate: "-50% -50%",
-              }}
-            >
+      <span id={instructionsId} className="sr-only">
+        Use the up and down arrow keys to choose.
+      </span>
+      <div className={dialClass} aria-hidden="true">
+        <span className={pointerClass} />
+        {options.map((item, index) => (
+          <span key={item.value} className={anchorClass} style={{ "--ouro-ring-angle": `${place(index, count).angle}deg` } as CSSProperties}>
+            <span data-slot="ring-stop" data-selected={index === selected ? "" : undefined} className={stopClass}>
               {item.label}
             </span>
-          );
-        })}
+          </span>
+        ))}
+        <span data-slot="ring-center" className={centerClass}>
+          {option?.label}
+        </span>
       </div>
-      <span data-slot="ring-center" className={centerClass} aria-hidden="true">{option?.label}</span>
     </div>
   );
 }
 
-function tick(): void {
-  if (typeof navigator === "undefined" || typeof navigator.vibrate !== "function") return;
-  try {
-    navigator.vibrate(10);
-  } catch {
-    return;
-  }
-}
+// The middle shows the choice and is no part of the turn: how far it reaches, as a share of the ring's width.
+const MIDDLE = 0.21;
 
+// The light tick as each choice reaches the top, in milliseconds, where the device can.
+const TICK = 10;

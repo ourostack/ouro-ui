@@ -48,7 +48,7 @@ function editCheckbox(dir, edit) {
 /** The checkbox's `data-checked` state in a manifest. */
 const checked = (manifest) => manifest.motion.checkbox.states["data-checked"];
 
-test("Checkbox declares today's motion, part by part, and the other mapped components declare theirs", () => {
+test("Checkbox declares today's motion, part by part, and only StackedLayout, Chart, Message, Checklist, Inspector, TabBar, RouteProgress, Celebrate, ChoiceCard, Composer, NavigationRail, LevelMeter, MediaTile, Moment, Hero, Porthole, RingCard and Ring besides it declare any yet", () => {
   const motion = readMotion(root);
   assert.deepEqual(
     motion.map((entry) => entry.stem),
@@ -134,9 +134,6 @@ test("the reader rejects a motion map that names nothing real", () => {
     ["a transition to a metadata attribute", (manifest) => (manifest.motion.checkbox.transitions = [{ from: "data-checked", to: "data-side", interrupt: true, tests: [tickTest] }]), /checkbox's transition data-checked to data-side names data-side, which is not a state attribute/],
     ["a transition with no interrupt flag", (manifest) => (manifest.motion.checkbox.transitions = [{ from: "data-checked", to: "data-checked", tests: [tickTest] }]), /checkbox's transitions each need "from", "to", "interrupt" and "tests"/],
     ["a gesture with no tests", (manifest) => (manifest.motion.checkbox.gestures = [{ name: "swipe", tests: [] }]), /checkbox's gestures each need a kebab-case "name" and "tests"/],
-    ["a gesture with no parts", (manifest) => (manifest.motion.checkbox.gestures = [{ name: "swipe", parts: [], tests: [tickTest] }]), /gesture swipe needs "parts" to name rendered/],
-    ["a gesture with a missing part", (manifest) => (manifest.motion.checkbox.gestures = [{ name: "swipe", parts: ["missing"], tests: [tickTest] }]), /gesture swipe needs "parts" to name rendered/],
-    ["a gesture with duplicate parts", (manifest) => (manifest.motion.checkbox.gestures = [{ name: "swipe", parts: ["tick", "tick"], tests: [tickTest] }]), /gesture swipe needs "parts" to name rendered/],
   ];
   for (const [what, edit, message] of cases) {
     const dir = scratch();
@@ -222,6 +219,7 @@ test("the motion matrix is plain data a browser test can import, one row per ste
       "hero data-starting-style media",
       "porthole data-open panel",
       "ring-card data-starting-style root",
+      "ring data-disabled -",
       "ring data-dragging -",
     ],
   );

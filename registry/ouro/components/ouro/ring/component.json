@@ -9,20 +9,19 @@
   "motion": {
     "ring": {
       "states": {
+        "data-disabled": {
+          "kind": "none",
+          "tests": ["registry/ouro/components/ouro/ring/ring.test.tsx::Ring motion > stays still while disabled, with any motion setting"]
+        },
         "data-dragging": {
           "kind": "none",
-          "tests": [
-            "registry/ouro/components/ouro/ring/ring.test.tsx::Ring motion > follows the finger and settles to a stop using Turn, and with reduced motion snaps without coasting"
-          ]
+          "tests": ["registry/ouro/components/ouro/ring/ring.test.tsx::Ring motion > follows the finger with no transition of its own, with any motion setting"]
         }
       },
       "gestures": [
         {
           "name": "turn",
-          "parts": ["ring"],
-          "tests": [
-            "registry/ouro/components/ouro/ring/ring.test.tsx::Ring motion > follows the finger and settles to a stop using Turn, and with reduced motion snaps without coasting"
-          ]
+          "tests": ["registry/ouro/components/ouro/ring/ring.test.tsx::Ring motion > coasts after a flick and settles on a stop, while the app keeps the value"]
         }
       ]
     }

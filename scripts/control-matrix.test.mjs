@@ -152,7 +152,7 @@ test("every control marker in the components' source names a part its item decla
   const { markers, animated, problems } = sourceMarkers(root);
   assert.deepEqual(problems, []);
   // An animated part that is no control (Checkbox's tick, a Checklist row's strike) carries data-ouro-part alone, declared in "motion".
-  assert.deepEqual(animated.map((marker) => `${marker.folder}/${marker.part}`), ["celebrate/piece", "celebrate/message", "chart/dot", "checkbox/tick", "checklist/tick", "checklist/label", "checklist/strike", "checklist/note", "checklist/value", "checklist/row", "choice-card/card", "composer/resize-line", "composer/frame", "composer/context", "composer/toolbar", "composer/quote-row", "composer/text-row", "composer/ring", "hero/media", "inspector/layer", "inspector/scan", "inspector/outlines", "level-meter/segment", "media-tile/ring", "message/bar", "message/times", "moment/halo", "moment/sparkle", "navigation-rail/indicator", "porthole/panel", "ring-card/root", "ring/ring", "route-progress/bar", "route-progress/indicator", "sidebar/bars", "tab-bar/bar"]);
+  assert.deepEqual(animated.map((marker) => `${marker.folder}/${marker.part}`), ["celebrate/piece", "celebrate/message", "chart/dot", "checkbox/tick", "checklist/tick", "checklist/label", "checklist/strike", "checklist/note", "checklist/value", "checklist/row", "choice-card/card", "composer/resize-line", "composer/frame", "composer/context", "composer/toolbar", "composer/quote-row", "composer/text-row", "composer/ring", "hero/media", "inspector/layer", "inspector/scan", "inspector/outlines", "level-meter/segment", "media-tile/ring", "message/bar", "message/times", "moment/halo", "moment/sparkle", "navigation-rail/indicator", "porthole/panel", "ring-card/root", "route-progress/bar", "route-progress/indicator", "sidebar/bars", "tab-bar/bar"]);
   const declared = new Set(components.flatMap((component) => (component.controls ?? []).map((control) => `${component.name}/${control.part}`)));
   const marked = new Set(markers.map((marker) => `${marker.item}/${marker.part}`));
   const undeclared = markers.filter((marker) => !declared.has(`${marker.item}/${marker.part}`)).map((marker) => `${marker.item}/${marker.part} (${marker.where})`);
@@ -172,17 +172,4 @@ test("the source scan reports a part with no item beside it", () => {
   assert.match(problems[0], /button\.tsx:1 .*data-ouro-part.*no data-ouro-control/);
   assert.match(problems[0], /"motion" declares no such animated part/);
   assert.deepEqual(markers.map((marker) => `${marker.item}/${marker.part}`), ["button/extra"]);
-});
-
-test("the source scan recognizes a part named by a gesture, but not another part", () => {
-  const dir = scratch();
-  const folder = join(dir, "registry/ouro/components/ouro/button");
-  editManifest(dir, "button", (manifest) => {
-    manifest.motion = { button: { gestures: [{ name: "turn", parts: ["rotor"], tests: ["test"] }] } };
-  });
-  writeFileSync(join(folder, "button.tsx"), 'export const a = <div data-ouro-part="rotor" />;\nexport const b = <div data-ouro-part="missing" />;\n');
-  const { animated, problems } = sourceMarkers(dir);
-  assert.deepEqual(animated.map((marker) => `${marker.folder}/${marker.part}`), ["button/rotor"]);
-  assert.equal(problems.length, 1);
-  assert.match(problems[0], /data-ouro-part missing/);
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { turnCaseDifferences, type TurnCase, type TurnCases } from "./fixtures/turn/ouro-turn.mts";
+import { TURN, turnCaseDifferences, type TurnCase, type TurnCases } from "./fixtures/turn/ouro-turn.mts";
 import * as runtimeTurn from "@/registry/ouro/lib/ouro/turn";
 import core from "./fixtures/turn/core.json";
 import cases from "./fixtures/turn/turn.cases.json";
@@ -50,6 +50,10 @@ describe("Turn files vendored from core", () => {
     for (const [path, pin] of Object.entries(core.files)) {
       expect(await sha256(raw[`/${path}`]!), `${path} differs from ${core.coreTag}'s ${pin.from}. Fix: take the release's file, never edit it, and update core.json.`).toBe(pin.sha256);
     }
+  });
+
+  it("give the component's own copy of the rule its settings", () => {
+    expect(runtimeTurn.TURN).toEqual(TURN);
   });
 
   it.each((cases as TurnCases).cases.map((turnCase) => [turnCase.why, turnCase] as const))("%s", (_why, turnCase) => {

@@ -18,6 +18,35 @@ const roots: Root[] = [];
 const hosts: HTMLElement[] = [];
 let clock = 1000;
 
+/** How far the ring has turned, in degrees. */
+const turned = (slider: HTMLElement) => Number.parseFloat(slider.style.getPropertyValue("--ouro-ring-turned"));
+
+/** The label of the choice drawn at the top. */
+const atTop = (slider: HTMLElement) => options[onTop(turned(slider), options.length)]!.label;
+
+const resting = (slider: HTMLElement) => expect.poll(() => slider.hasAttribute("data-ouro-settling")).toBe(false);
+
+/** A ring whose value the app keeps, as most apps do. */
+function Kept({ told, take = () => true }: { told?: (value: string) => void; take?: (value: string) => boolean }) {
+  const [value, setValue] = useState("small");
+  return (
+    <>
+      <Ring
+        label="Size"
+        options={options}
+        value={value}
+        onValueChange={(next) => {
+          told?.(next);
+          if (take(next)) setValue(next);
+        }}
+      />
+      <button type="button" onClick={() => setValue("large")}>
+        Choose large
+      </button>
+    </>
+  );
+}
+
 async function render(node: ReactNode) {
   const host = document.createElement("div");
   host.style.width = "256px";
@@ -27,14 +56,14 @@ async function render(node: ReactNode) {
   const root = createRoot(host);
   roots.push(root);
   await act(async () => root.render(node));
-  return { host, slider: host.querySelector<HTMLElement>('[role="slider"]')!, rotor: host.querySelector<HTMLElement>('[data-ouro-part="ring"]')! };
+  return { host, slider: host.querySelector<HTMLElement>('[role="slider"]')! };
 }
 
 function ring(props: Partial<RingProps> = {}) {
   return <Ring label="Size" options={options} {...props} />;
 }
 
-async function pointer(target: HTMLElement, type: string, angle: number, ms = 16): Promise<void> {
+async function pointer(target: HTMLElement, type: string, angle: number, ms = 16, from = 80): Promise<void> {
   const box = target.getBoundingClientRect();
   const radians = (angle * Math.PI) / 180;
   clock += ms;
@@ -46,8 +75,8 @@ async function pointer(target: HTMLElement, type: string, angle: number, ms = 16
     isPrimary: true,
     button: 0,
     buttons: type === "pointerup" ? 0 : 1,
-    clientX: box.left + box.width / 2 + Math.sin(radians) * 80,
-    clientY: box.top + box.height / 2 - Math.cos(radians) * 80,
+    clientX: box.left + box.width / 2 + Math.sin(radians) * from,
+    clientY: box.top + box.height / 2 - Math.cos(radians) * from,
   });
   Object.defineProperty(event, "timeStamp", { value: clock });
   await act(async () => target.dispatchEvent(event));
@@ -98,62 +127,285 @@ describe("Ring", () => {
   it("settles the selected option at the top after a drag or tap", async () => {
     await commands.emulateMedia({ reducedMotion: "reduce" });
     const onValueChange = vi.fn();
-    const { slider, rotor } = await render(ring({ onValueChange }));
+    const { slider } = await render(ring({ onValueChange }));
 
     await pointer(slider, "pointerdown", 180);
     await pointer(slider, "pointerup", 180);
     expect(slider).toHaveAttribute("aria-valuetext", "Large");
     expect(onValueChange).toHaveBeenLastCalledWith("large");
-    expect(onTop(Number.parseFloat(rotor.style.getPropertyValue("--ouro-ring-rotation")), options.length)).toBe(2);
+    expect(atTop(slider)).toBe("Large");
 
     await pointer(slider, "pointerdown", 0);
     await pointer(slider, "pointermove", 90);
     await pointer(slider, "pointerup", 90);
     expect(slider).toHaveAttribute("aria-valuetext", "Medium");
     expect(onValueChange).toHaveBeenLastCalledWith("medium");
-    expect(onTop(Number.parseFloat(rotor.style.getPropertyValue("--ouro-ring-rotation")), options.length)).toBe(1);
+    expect(atTop(slider)).toBe("Medium");
   });
 
-  it("follows a controlled value", async () => {
-    function Controlled() {
-      const [value, setValue] = useState("small");
-      return (
-        <>
-          <Ring label="Size" options={options} value={value} onValueChange={setValue} />
-          <output>{value}</output>
-        </>
-      );
-    }
-    const { slider, host } = await render(<Controlled />);
+  it("leaves an arrow with a modifier to the browser", async () => {
+    const { slider } = await render(ring());
+    const pressed = (init: KeyboardEventInit) => {
+      const event = new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true, ...init });
+      slider.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    await act(async () => {
+      expect([pressed({ altKey: true }), pressed({ ctrlKey: true }), pressed({ metaKey: true })]).toEqual([false, false, false]);
+    });
+    expect(slider).toHaveAttribute("aria-valuetext", "Small");
+    await act(async () => expect(pressed({})).toBe(true));
+    expect(slider).toHaveAttribute("aria-valuetext", "Family");
+  });
+
+  it("leaves other keys alone, and tells the app nothing for the choice it has", async () => {
+    const onValueChange = vi.fn();
+    const { slider } = await render(ring({ onValueChange }));
+    slider.focus();
+    await userEvent.keyboard("a{Home}");
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+
+  it("goes round from the last option to the first with ArrowRight, and back with ArrowLeft", async () => {
+    const { slider } = await render(ring({ defaultValue: "family" }));
+    slider.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(slider).toHaveAttribute("aria-valuetext", "Small");
+    await userEvent.keyboard("{ArrowLeft}");
+    expect(slider).toHaveAttribute("aria-valuetext", "Family");
+  });
+
+  it("does nothing for a finger or a key while disabled", async () => {
+    const onValueChange = vi.fn();
+    const { slider } = await render(ring({ disabled: true, onValueChange }));
+    expect(slider).toHaveAttribute("aria-disabled", "true");
     slider.focus();
     await userEvent.keyboard("{ArrowUp}");
-    expect(host.querySelector("output")!.textContent).toBe("medium");
+    await pointer(slider, "pointerdown", 180);
+    await pointer(slider, "pointerup", 180);
+    await pointer(slider, "pointerdown", 0);
+    await pointer(slider, "pointermove", 90);
+    await pointer(slider, "pointerup", 90);
+    expect(onValueChange).not.toHaveBeenCalled();
+    expect(turned(slider)).toBe(0);
+  });
+
+  it("takes no tap or drag that starts in the middle", async () => {
+    const onValueChange = vi.fn();
+    const { slider } = await render(ring({ onValueChange }));
+    await pointer(slider, "pointerdown", 180, 16, 50);
+    await pointer(slider, "pointerup", 180, 16, 50);
+    await pointer(slider, "pointerdown", 180, 16, 50);
+    await pointer(slider, "pointermove", 90, 16, 50);
+    await pointer(slider, "pointerup", 90, 16, 50);
+    expect(onValueChange).not.toHaveBeenCalled();
+    expect(turned(slider)).toBe(0);
+  });
+
+  it("shows no choice and takes no input with no options", async () => {
+    const { slider } = await render(ring({ options: [] }));
+    expect(slider).toHaveAttribute("aria-disabled", "true");
+    expect(slider).toHaveAttribute("aria-valuenow", "0");
+    await pointer(slider, "pointerdown", 90);
+    await pointer(slider, "pointerup", 90);
+    slider.focus();
+    await userEvent.keyboard("{ArrowUp}");
+    expect(turned(slider)).toBe(0);
+  });
+
+  it("shows the kept choice at the top when the options change", async () => {
+    let change = () => {};
+    function Changing() {
+      const [some, setSome] = useState(options);
+      change = () => setSome([{ value: "tiny", label: "Tiny" }, ...options]);
+      return <Ring label="Size" options={some} value="medium" />;
+    }
+    const { slider } = await render(<Changing />);
+    expect(turned(slider)).toBe(-90);
+    await act(async () => change());
+    expect(slider).toHaveAttribute("aria-valuenow", "3");
+    expect(turned(slider)).toBe(-144);
+    expect(slider).not.toHaveAttribute("data-ouro-settling");
   });
 });
 
 describe("Ring motion", () => {
-  it("follows the finger and settles to a stop using Turn, and with reduced motion snaps without coasting", async () => {
-    const { slider, rotor } = await render(ring());
+  it("coasts after a flick and settles on a stop, while the app keeps the value", async () => {
+    const told = vi.fn();
+    const { slider } = await render(<Kept told={told} />);
     await pointer(slider, "pointerdown", 0);
-    await pointer(slider, "pointermove", 75);
-    expect(rotor).toHaveAttribute("data-dragging", "");
-    await expectNoMotion(rotor, { stem: "ring", state: "data-dragging", reduced: false });
-    await pointer(slider, "pointerup", 75);
-    const released = Number.parseFloat(rotor.style.getPropertyValue("--ouro-ring-rotation"));
-    await expect.poll(() => rotor.hasAttribute("data-ouro-settling")).toBe(true);
-    await expectGestureSettle(rotor, { stem: "ring", gesture: "turn" });
-    expect(Number.parseFloat(rotor.style.getPropertyValue("--ouro-ring-rotation"))).not.toBe(released);
-    const settled = Number.parseFloat(rotor.style.getPropertyValue("--ouro-ring-rotation"));
-    expect(settled).toBeCloseTo(nearestStop(settled, options.length), 6);
-    expect(onTop(settled, options.length)).toBe(Number(slider.getAttribute("aria-valuenow")) - 1);
+    for (const angle of [20, 45, 70, 95]) await pointer(slider, "pointermove", angle);
+    await pointer(slider, "pointerup", 95);
+    const released = turned(slider);
+    expect(released).toBeCloseTo(95, 6);
+    expect(slider).not.toHaveAttribute("data-dragging");
+    expect(slider).toHaveAttribute("data-ouro-settling", "");
+    await expectGestureSettle(slider, { stem: "ring", gesture: "turn" });
+    expect(turned(slider) - released).toBeGreaterThan(180);
+    expect(turned(slider)).toBeCloseTo(nearestStop(turned(slider), options.length), 6);
+    expect(slider).toHaveAttribute("aria-valuetext", atTop(slider));
+    expect(told.mock.calls.length).toBeGreaterThan(2);
+  });
 
-    await commands.emulateMedia({ reducedMotion: "reduce" });
+  it("goes only to the nearest stop when the finger rested before it lifted", async () => {
+    const { slider } = await render(<Kept />);
     await pointer(slider, "pointerdown", 0);
-    await pointer(slider, "pointermove", 70);
-    const beforeRelease = Number.parseFloat(rotor.style.getPropertyValue("--ouro-ring-rotation"));
-    await pointer(slider, "pointerup", 70);
-    const reducedStop = Number.parseFloat(rotor.style.getPropertyValue("--ouro-ring-rotation"));
-    expect(reducedStop).toBeCloseTo(nearestStop(beforeRelease, options.length), 6);
-    expect(rotor).not.toHaveAttribute("data-dragging");
+    for (const angle of [20, 45, 70, 95]) await pointer(slider, "pointermove", angle);
+    await pointer(slider, "pointerup", 95, 200);
+    await resting(slider);
+    expect(turned(slider)).toBe(90);
+    expect(slider).toHaveAttribute("aria-valuetext", "Family");
+  });
+
+  it("starts the settle from rest, however fast the finger went", async () => {
+    const { slider } = await render(<Kept />);
+    await pointer(slider, "pointerdown", 0);
+    for (const angle of [20, 45, 70, 100]) await pointer(slider, "pointermove", angle);
+    const seen: number[] = [];
+    const watch = new MutationObserver(() => seen.push(turned(slider)));
+    watch.observe(slider, { attributes: true, attributeFilter: ["style"] });
+    await pointer(slider, "pointerup", 100, 200);
+    await resting(slider);
+    watch.disconnect();
+    expect(Math.max(...seen)).toBeLessThanOrEqual(100);
+  });
+
+  it.each(["pointercancel", "pointerup"])("settles on the nearest stop when a drag ends with %s after a rest", async (ends) => {
+    const { slider } = await render(ring());
+    await pointer(slider, "pointerdown", 0);
+    await pointer(slider, "pointermove", 60);
+    await pointer(slider, ends, 60, 200);
+    await resting(slider);
+    expect(turned(slider)).toBe(90);
+  });
+
+  it("settles again when a press that stopped it is cancelled", async () => {
+    const { slider } = await render(ring());
+    await pointer(slider, "pointerdown", 180);
+    await pointer(slider, "pointerup", 180);
+    await expect.poll(() => Math.abs(turned(slider))).toBeGreaterThan(5);
+    await pointer(slider, "pointerdown", 0);
+    expect(slider).not.toHaveAttribute("data-ouro-settling");
+    await pointer(slider, "pointercancel", 0);
+    await resting(slider);
+    expect(turned(slider)).toBeCloseTo(nearestStop(turned(slider), options.length), 6);
+    expect(slider).toHaveAttribute("aria-valuetext", atTop(slider));
+  });
+
+  it("turns back to the kept value when the app refuses a choice", async () => {
+    const told = vi.fn();
+    const { slider } = await render(<Kept told={told} take={() => false} />);
+    await pointer(slider, "pointerdown", 90);
+    await pointer(slider, "pointerup", 90);
+    await expect.poll(() => told.mock.calls).toEqual([["medium"]]);
+    await expect.poll(() => turned(slider)).toBe(0);
+    expect(slider).toHaveAttribute("aria-valuetext", "Small");
+    expect(told).toHaveBeenCalledTimes(1);
+  });
+
+  it("turns to a choice the app makes, and takes it from the finger", async () => {
+    const told = vi.fn();
+    const { slider, host } = await render(<Kept told={told} />);
+    await pointer(slider, "pointerdown", 0);
+    await pointer(slider, "pointermove", 30);
+    expect(slider).toHaveAttribute("data-dragging", "");
+    await act(async () => host.querySelector("button")!.click());
+    expect(slider).not.toHaveAttribute("data-dragging");
+    expect(slider).toHaveAttribute("data-ouro-settling", "");
+    await pointer(slider, "pointermove", 60);
+    await pointer(slider, "pointerup", 60);
+    await resting(slider);
+    expect(atTop(slider)).toBe("Large");
+    expect(slider).toHaveAttribute("aria-valuetext", "Large");
+    expect(told).not.toHaveBeenCalled();
+  });
+
+  it("counts every quick press of a key, and turns on the same way", async () => {
+    const { slider } = await render(<Kept />);
+    slider.focus();
+    await userEvent.keyboard("{ArrowUp}{ArrowUp}{ArrowUp}");
+    expect(slider).toHaveAttribute("aria-valuetext", "Family");
+    await resting(slider);
+    expect(turned(slider)).toBe(-270);
+  });
+
+  it("leaves the ring to the finger while a key is pressed", async () => {
+    const { slider } = await render(ring());
+    await pointer(slider, "pointerdown", 0);
+    await pointer(slider, "pointermove", 30);
+    await userEvent.keyboard("{ArrowUp}");
+    expect(turned(slider)).toBeCloseTo(30, 6);
+    expect(slider).toHaveAttribute("aria-valuetext", "Small");
+    await pointer(slider, "pointerup", 30, 200);
+  });
+
+  it("settles when it is disabled under a finger", async () => {
+    let disable = () => {};
+    function Disabling() {
+      const [disabled, setDisabled] = useState(false);
+      disable = () => setDisabled(true);
+      return <Ring label="Size" options={options} disabled={disabled} />;
+    }
+    const { slider } = await render(<Disabling />);
+    await pointer(slider, "pointerdown", 0);
+    await pointer(slider, "pointermove", 30);
+    await act(async () => disable());
+    await pointer(slider, "pointermove", 80);
+    await resting(slider);
+    expect(turned(slider)).toBe(0);
+    await pointer(slider, "pointerup", 80);
+  });
+
+  it("ticks once for each choice that reaches the top, and not for one the app makes", async () => {
+    const vibrate = vi.spyOn(navigator, "vibrate").mockReturnValue(true);
+    try {
+      const { slider, host } = await render(<Kept />);
+      await pointer(slider, "pointerdown", 0);
+      await pointer(slider, "pointermove", 60);
+      await pointer(slider, "pointermove", 80);
+      expect(vibrate.mock.calls).toEqual([[10]]);
+      await pointer(slider, "pointerup", 80, 200);
+      await resting(slider);
+      await act(async () => host.querySelector("button")!.click());
+      await resting(slider);
+      expect(vibrate).toHaveBeenCalledTimes(1);
+    } finally {
+      vibrate.mockRestore();
+    }
+  });
+
+  it("settles at once with reduced motion, without coasting", async () => {
+    await commands.emulateMedia({ reducedMotion: "reduce" });
+    const { slider } = await render(<Kept />);
+    await pointer(slider, "pointerdown", 0);
+    for (const angle of [20, 45, 70, 95]) await pointer(slider, "pointermove", angle);
+    await pointer(slider, "pointerup", 95);
+    expect(turned(slider)).toBe(90);
+    expect(slider).not.toHaveAttribute("data-ouro-settling");
+    expect(slider).not.toHaveAttribute("data-dragging");
+    slider.focus();
+    await userEvent.keyboard("{ArrowUp}");
+    expect(turned(slider)).toBe(0);
+  });
+
+  it("follows the finger with no transition of its own, with any motion setting", async () => {
+    for (const reduced of [false, true]) {
+      await commands.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
+      const { slider } = await render(ring());
+      await pointer(slider, "pointerdown", 0);
+      await pointer(slider, "pointermove", 75);
+      expect(turned(slider)).toBeCloseTo(75, 6);
+      await expectNoMotion(slider, { stem: "ring", state: "data-dragging", reduced });
+      await pointer(slider, "pointerup", 75, 200);
+      await resting(slider);
+    }
+  });
+
+  it("stays still while disabled, with any motion setting", async () => {
+    for (const reduced of [false, true]) {
+      await commands.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
+      const { slider } = await render(ring({ disabled: true }));
+      await expectNoMotion(slider, { stem: "ring", state: "data-disabled", reduced });
+    }
   });
 });

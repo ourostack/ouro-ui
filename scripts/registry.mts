@@ -524,7 +524,7 @@ const devFile = /\.(test|touch\.test)\.tsx?$|\.test-d\.ts$|\.stories\.tsx$|\.spe
 function libItem(file: string): string {
   // The claims checker is a Node script that ships with claim(), the helper it checks.
   if (file === "claims-check.mjs") return "lib-claims";
-  const stem = file.replace(/(\.touch)?\.test\.tsx?$|\.d\.ts$|\.tsx?$|\.test\.mts$|\.mts$|\.usage\.md$/, "");
+  const stem = file.replace(/(\.touch)?\.test\.tsx?$|\.d\.ts$|\.tsx?$|\.test\.mts$|\.usage\.md$/, "");
   return devFile.test(file) ? `lib-${stem}-tests` : `lib-${stem}`;
 }
 

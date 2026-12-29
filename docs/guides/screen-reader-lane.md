@@ -9,6 +9,7 @@ Each spec opens one story from a static build of this repository's Storybook, wa
 | Spec | Story | What the screen reader must say |
 | --- | --- | --- |
 | Button | `actions-button--loading` | "Save to cookbook", button; "Loading" from the live region after Enter, while the button keeps focus |
+| Ring | `forms-ring--size-picker` | "Size", slider, Medium; then "Large" after ArrowUp and "Medium" after ArrowDown |
 | Checkbox | `forms-checkbox--playground` | "Email me new recipes", checkbox, unchecked; then checked after Space |
 | Checklist | `lists-checklist--in-context` | the first item's name, checkbox and its state; then the other state after Space |
 | Dialog | `overlays-dialog--playground` | "Edit", button; "Edit recipe", dialog, as it opens; the "Edit" button again after Escape |

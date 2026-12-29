@@ -27,8 +27,18 @@ export const SizePicker: Story = {
     return (
       <div style={{ display: "grid", justifyItems: "center", gap: 12, width: 320 }}>
         <Ring label="Size" options={options} value={value} onValueChange={setValue} />
-        <output aria-live="polite">Selected size: {options.find((option) => option.value === value)?.label}</output>
+        <p style={{ margin: 0 }}>Selected size: {options.find((option) => option.value === value)?.label}</p>
       </div>
     );
   },
+};
+
+/** Unavailable: it can be reached and read, and it doesn't turn. */
+export const Disabled: Story = {
+  args: { disabled: true },
+  render: (args) => (
+    <div style={{ display: "grid", justifyItems: "center", width: 320 }}>
+      <Ring {...args} />
+    </div>
+  ),
 };
