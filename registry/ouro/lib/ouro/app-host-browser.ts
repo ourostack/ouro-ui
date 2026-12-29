@@ -1,3 +1,5 @@
+import type { stepAppHostModel } from "./app-host-model";
+
 type Json = null | boolean | number | bigint | string | Json[] | { [key: string]: Json };
 type Failure = "missing" | "damaged" | "locked" | "offline" | "refused" | "timed-out" | "cancelled" | "unsupported";
 export type BrowserJob = { id: string; kind: string; input: Json; finish?: boolean };
@@ -170,7 +172,9 @@ export class BrowserStoreLock {
     stopped(signal);
     const tx = db.transaction("data", mode, mode === "readwrite" ? { durability: "strict" } : undefined);
     const finished = new Promise<void>((resolve, reject) => {
-      tx.oncomplete = () => { try { onCommit?.(); } finally { resolve(); } };
+      tx.oncomplete = () => {
+        try { onCommit?.(); resolve(); } catch (error) { reject(error); }
+      };
       tx.onabort = () => reject(tx.error ?? new JobFailure("cancelled"));
       tx.onerror = () => {};
     });
@@ -338,6 +342,8 @@ export type BrowserJobProtocol = {
 
 /** What a runner tells its host. */
 export type BrowserJobHost = {
+  /** A store job is starting platform work that may outlive its answer. */
+  started?(id: string, generation: number): void;
   /**
    * Called exactly once for each job.
    * @claim "Called exactly once for each job" scripts/app-host-browser.test.mjs verify:testExists(scripts/app-host-browser.test.mjs::app host runs storage and lock cases in Chromium)
@@ -346,11 +352,37 @@ export type BrowserJobHost = {
   /**
    * A save landed, and the store is now at this revision. It comes before the store's lock is released, and before the
    * job's `ok`. A job answered `cancelled` or `timed-out` may still have landed, so it can also come after that answer.
+   * If delivery throws, the runner reports the failure and withholds settlement; discard the host rather than restart
+   * a brain with a potentially stale revision.
    */
   committed(id: string, revision: number, generation: number): void;
+  /** The store job can no longer commit. */
+  settled?(id: string, generation: number): void;
   /** A job gave a result it can't have. The job is answered `refused`. */
   report(id: string, problems: string[], generation: number): void;
 };
+
+/**
+ * Connects a BrowserJobs runner to the host model's synchronous input dispatcher.
+ * Apply inputs synchronously and process effects in order; await lock release before reacquiring it.
+ *
+ * @internal
+ * @example
+ * const callbacks = browserJobModelHost(dispatch, () => Date.now(), report);
+ */
+export function browserJobModelHost(
+  dispatch: (input: Parameters<typeof stepAppHostModel>[1]) => void,
+  now: () => number | bigint,
+  report: BrowserJobHost["report"],
+): BrowserJobHost {
+  return {
+    started: (id, generation) => dispatch({ type: "job-started", id, generation, now: now() }),
+    answer: (id, answer, generation) => dispatch({ type: "job-result", id, generation, answer, now: now() }),
+    committed: (id, revision, generation) => dispatch({ type: "job-committed", id, revision, generation, now: now() }),
+    settled: (id, generation) => dispatch({ type: "job-settled", id, generation, now: now() }),
+    report,
+  };
+}
 
 /**
  * Runs core's jobs for the host model. A generation is one brain's lifetime, as in the model's effects: core lets a new
@@ -413,15 +445,35 @@ export class BrowserJobs {
       finish({ ok: false, error: "timed-out" });
     }, this.timeLimits[job.kind] ?? 30_000);
     this.jobs.set(running, { controller, finish });
+    const saving = ["file-write", "file-delete", "setting-write", "key-write"].includes(job.kind);
+    if (saving) {
+      try {
+        this.host.started?.(job.id, generation);
+      } catch (error) {
+        try { finish({ ok: false, error: "refused" }); } catch { /* Preserve the original callback error. */ }
+        try { this.host.settled?.(job.id, generation); } catch { /* Preserve the original callback error. */ }
+        throw error;
+      }
+    }
+    let commitDeliveryFailed = false;
     const settle = (result: BrowserResult) => {
       if (!this.jobs.has(running)) return;
       const problems = this.problems(job, result);
       finish(problems.length ? { ok: false, error: "refused" } : result);
       if (problems.length) this.host.report(job.id, problems, generation);
     };
-    void this.run(job, generation, controller.signal).then(
-      (value) => settle({ ok: true, value }),
-      (error: unknown) => settle({ ok: false, error: this.reason(job.kind, error) }),
+    const landed = (revision: number) => {
+      try {
+        this.host.committed(job.id, revision, generation);
+      } catch (error) {
+        commitDeliveryFailed = true;
+        try { this.host.report(job.id, ["Could not deliver the committed revision"], generation); } catch { /* Fail closed. */ }
+        throw error;
+      }
+    };
+    void this.run(job, controller.signal, landed).then(
+      (value) => { try { settle({ ok: true, value }); } finally { if (saving && !commitDeliveryFailed) this.host.settled?.(job.id, generation); } },
+      (error: unknown) => { try { settle({ ok: false, error: this.reason(job.kind, error) }); } finally { if (saving && !commitDeliveryFailed) this.host.settled?.(job.id, generation); } },
     );
   }
 
@@ -454,7 +506,7 @@ export class BrowserJobs {
     return kind === "random" || kind === "file-delete" ? "refused" : "damaged";
   }
 
-  private async run(job: BrowserJob, generation: number, signal: AbortSignal): Promise<Json> {
+  private async run(job: BrowserJob, signal: AbortSignal, landed: (revision: number) => void): Promise<Json> {
     const input = job.input as unknown as Inputs;
     if (job.kind === "request") {
       const headers = new Headers(input.headers);
@@ -482,6 +534,6 @@ export class BrowserJobs {
     if (job.kind.startsWith("App.") && Object.hasOwn(this.appJobs, job.kind)) {
       return this.appJobs[job.kind]!(job.input, signal);
     }
-    return this.store.perform(job, signal, (revision) => this.host.committed(job.id, revision, generation));
+    return this.store.perform(job, signal, landed);
   }
 }

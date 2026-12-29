@@ -1,0 +1,1 @@
+- Preview: OuroApp's browser job callbacks now [connect save commits and settlement to the host model](registry/ouro/lib/ouro/app-host-browser.test.ts "verify:testExists(registry/ouro/lib/ouro/app-host-browser.test.ts::connects an actual save commit and answer without counting the revision twice)"); the host is not yet runnable.

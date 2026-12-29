@@ -17,6 +17,8 @@ type RunningJob = {
   generation: number;
   status: "running" | "finishing" | "waiting" | "delivered" | "ended";
   holdsLock: boolean;
+  platformPending?: boolean;
+  committedRevision?: number;
 };
 type Effect = AnyObject & { type: string };
 type HostAnswer = { ok: boolean; value?: unknown; error?: string };
@@ -30,6 +32,8 @@ type AppHostInput =
   | { type: "reply"; generation: number; now: Timestamp; reply: unknown }
   | { type: "job-result"; id: string; generation: number; answer: HostAnswer; now: Timestamp }
   | { type: "job-timeout"; id: string; generation: number; now: Timestamp }
+  | { type: "job-started" | "job-settled"; id: string; generation: number; now: Timestamp }
+  | { type: "job-committed"; id: string; generation: number; revision: number; now: Timestamp }
   | { type: "inbox-arrived"; entry: InboxEntry; now: Timestamp }
   | { type: "brain-fault"; generation: number; now: Timestamp; start: StartMessage }
   | { type: "takeover-asked"; now: Timestamp }
@@ -397,7 +401,7 @@ function eventIsStillValid(host: AppHostModel, item: QueuedEvent, protocol: AppH
 
 function settle(host: AppHostModel, now: Timestamp, effects: Effect[], protocol: AppHostProtocol): void {
   if (!finished(host)) host.phase = host.lock === "held" ? "running" : host.lock === "waiting" ? "waiting" : "background";
-  const activeJobs = host.jobs.filter((job) => job.status === "running" || job.status === "finishing");
+  const activeJobs = host.jobs.filter((job) => job.status === "running" || job.status === "finishing" || job.platformPending);
   if (host.phase === "fallback") {
     if (!activeJobs.length) releaseLock(host, effects);
     return;
@@ -420,7 +424,7 @@ function settle(host: AppHostModel, now: Timestamp, effects: Effect[], protocol:
   if (host.lock !== "held" || host.active !== null) return;
 
   if (host.loadedRevision === null && (host.inForeground || host.backWork || host.queue.length > 0 || host.inbox.some(errandAvailable))) {
-    if (host.nextStart === null || activeJobs.some((job) => job.status === "finishing")) return;
+    if (host.nextStart === null || activeJobs.some((job) => job.status === "finishing" || job.platformPending)) return;
     const start = { ...clone(host.nextStart), now, link: host.openedWith?.link ?? null } as unknown as HostMessage & { capabilities: string[] };
     host.generation++;
     host.loadedRevision = host.revision;
@@ -483,6 +487,9 @@ function settle(host: AppHostModel, now: Timestamp, effects: Effect[], protocol:
 
 function haltJob(host: AppHostModel, item: RunningJob, effects: Effect[], answerAt: Timestamp | null, protocol: AppHostProtocol): void {
   if (item.status === "ended" || item.status === "delivered") return;
+  if (item.status === "waiting" && item.committedRevision !== undefined && item.generation === host.generation && host.loadedRevision !== null) {
+    host.loadedRevision = -1;
+  }
   if (item.status === "running" || item.status === "finishing") effects.push({ type: "cancel-job", id: item.job.id, generation: item.generation });
   if (item.generation === host.generation) {
     host.queue = host.queue.filter((part) =>
@@ -681,6 +688,7 @@ function storeProblems(value: unknown, protocol: AppHostProtocol): string[] {
 function inputProblems(input: AppHostInput, protocol: AppHostProtocol): string[] {
   if (!isPlainObject(input)) return ["input: expected an object"];
   if (!["open", "lock-busy", "lock-acquired", "message", "event", "reply", "job-result", "job-timeout",
+    "job-started", "job-settled", "job-committed",
     "inbox-arrived", "brain-fault", "takeover-asked", "carry-on", "time-up", "clock"].includes(input.type)) {
     return ["input.type: unsupported host input"];
   }
@@ -691,6 +699,9 @@ function inputProblems(input: AppHostInput, protocol: AppHostProtocol): string[]
   const message = messageInput ? input.message : undefined;
   const now = messageInput ? (isPlainObject(message) ? message.now : undefined) : input.now;
   if (!isTimestamp(now)) return ["input.now: expected an exactly represented signed timestamp"];
+  if (input.type === "job-committed" && (!Number.isSafeInteger(input.revision) || input.revision < 1)) {
+    return ["job-committed.revision: expected a positive safe integer"];
+  }
   if (input.type === "clock" && (!Number.isSafeInteger(input.ran) || input.ran < 0)) {
     return ["input.ran: expected a non-negative safe integer"];
   }
@@ -828,6 +839,26 @@ export function stepAppHostModel(before: AppHostModel, input: AppHostInput, prot
       if (input.generation === host.generation && host.loadedRevision !== null) takeReply(host, input.reply, now, effects, protocol);
       break;
 
+    case "job-started": {
+      const item = jobFor(host, input.id, input.generation);
+      if (item && item.status === "running" && item.platformPending === undefined && isStoreJob(item.job, protocol)) item.platformPending = true;
+      break;
+    }
+
+    case "job-settled": {
+      const item = jobFor(host, input.id, input.generation);
+      if (item?.platformPending) item.platformPending = false;
+      break;
+    }
+
+    case "job-committed": {
+      const item = jobFor(host, input.id, input.generation);
+      if (!item || !item.platformPending || !isStoreJob(item.job, protocol) || item.committedRevision !== undefined) break;
+      item.committedRevision = input.revision;
+      host.revision = Math.max(host.revision, input.revision);
+      break;
+    }
+
     case "job-result":
     case "job-timeout": {
       const item = jobFor(host, input.id, input.generation);
@@ -844,8 +875,12 @@ export function stepAppHostModel(before: AppHostModel, input: AppHostInput, prot
       item.status = "ended";
       if (isStoreJob(item.job, protocol)) {
         if (result.ok) {
-          host.revision++;
-          if (host.loadedRevision !== null) host.loadedRevision = host.revision;
+          if (item.committedRevision === undefined && item.platformPending === undefined) {
+            host.revision++;
+            if (item.generation === host.generation && host.loadedRevision !== null) host.loadedRevision = host.revision;
+          } else if (item.committedRevision !== undefined && item.generation === host.generation && host.loadedRevision === item.committedRevision - 1) {
+            host.loadedRevision = item.committedRevision;
+          }
         }
         saveFinished(host, item, result.ok, effects);
       }

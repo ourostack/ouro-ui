@@ -1,10 +1,14 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { APP_HOST_VERSION, messageProblems, replyProblems } from "../../../../test/fixtures/app-host/core-v1.17.25/src/app-host.mts";
-import { BrowserJobs, BrowserStoreLock, type BrowserJob, type BrowserJobHost, type BrowserJobProtocol, type BrowserResult } from "./app-host-browser";
+import { APP_HOST_VERSION, JOB_ERRORS_BY_KIND, STORE_JOBS, messageProblems, replyProblems, replyTreeProblems, stringifyAppHostJson } from "../../../../test/fixtures/app-host/core-v1.17.25/src/app-host.mts";
+import { screenCatalog, screenEventProblems } from "../../../../test/fixtures/app-host/core-v1.17.25/src/screen.mts";
+import casesText from "../../../../test/fixtures/app-host/core-v1.17.25.cases.json?raw";
+import { BrowserJobs, BrowserStoreLock, browserJobModelHost, type BrowserJob, type BrowserJobHost, type BrowserJobProtocol, type BrowserResult } from "./app-host-browser";
+import { newAppHostModel, stepAppHostModel, type AppHostProtocol } from "./app-host-model";
 
 const protocol = { version: APP_HOST_VERSION, checkReplyPart: replyProblems, checkMessage: messageProblems } as BrowserJobProtocol;
 let store: BrowserStoreLock | null = null;
 let name = "";
+let restoreTransaction: (() => void) | undefined;
 
 async function open() {
   name = `browser-vitest-${crypto.randomUUID()}`;
@@ -15,6 +19,8 @@ async function open() {
 
 afterEach(async () => {
   vi.useRealTimers();
+  restoreTransaction?.();
+  restoreTransaction = undefined;
   vi.restoreAllMocks();
   await store?.release();
   store = null;
@@ -85,6 +91,260 @@ async function putData(key: string, value: unknown) {
   }
 }
 
+  const modelProtocol = {
+    ...protocol, storeJobs: STORE_JOBS, jobKinds: Object.keys(JOB_ERRORS_BY_KIND),
+    makeCatalog: screenCatalog, checkReplyTree: replyTreeProblems, checkEvent: screenEventProblems,
+    stringifyJson: stringifyAppHostJson,
+  } as unknown as AppHostProtocol;
+
+  async function connectedSave(error?: "cancelled" | "timed-out", faultBeforeCommit = false, releaseInFlight = false, busyBrain = false) {
+    const lock = await open();
+    const cases = JSON.parse(casesText) as { cases: { steps: { input: Parameters<typeof stepAppHostModel>[1] }[] }[] };
+    const opening = cases.cases.flatMap((item) => item.steps).map((step) => step.input)
+      .find((input) => input.type === "open" && input.platform === "web" && input.lock === "acquired" && !input.inBack && input.start.link === null);
+    if (!opening || opening.type !== "open" || opening.lock !== "acquired") throw new Error("Missing open case");
+    let model = newAppHostModel(modelProtocol);
+    const effects: { type: string; [key: string]: unknown }[] = [];
+    const dispatch = (input: Parameters<typeof stepAppHostModel>[1]) => {
+      const result = stepAppHostModel(model, input, modelProtocol);
+      model = result.host;
+      effects.push(...result.effects);
+    };
+    dispatch({ ...opening, store: { revision: 0, unprovedStarts: 0, inbox: [] } });
+    dispatch({ type: "reply", generation: 1, now: opening.now, reply: {
+      v: 1, jobs: [{ id: "save", kind: "setting-write", input: { key: "late", value: "landed" } }],
+    } });
+    const job = effects.find((effect) => effect.type === "start-job");
+    if (!job) throw new Error("Missing save effect");
+    if (busyBrain) dispatch({ type: "message", message: { v: 1, now: opening.now, type: "life", state: "foreground" } });
+    let deliver: (() => void) | undefined;
+    const reached = deferred<void>();
+    if (error) {
+      const descriptor = Object.getOwnPropertyDescriptor(IDBTransaction.prototype, "oncomplete")!;
+      const put = IDBObjectStore.prototype.put;
+      let saving: IDBTransaction | undefined;
+      vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (this: IDBObjectStore, value, key) {
+        if (key === "setting:late") saving = this.transaction;
+        return put.call(this, value, key);
+      });
+      Object.defineProperty(IDBTransaction.prototype, "oncomplete", {
+        ...descriptor,
+        set(handler: ((this: IDBTransaction, event: Event) => void) | null) {
+          descriptor.set!.call(this, function (this: IDBTransaction, event: Event) {
+            if (this === saving) {
+              deliver = () => { deliver = undefined; handler!.call(this, event); };
+              reached.resolve();
+            }
+            else handler?.call(this, event);
+          });
+        },
+      });
+      restoreTransaction = () => {
+        Object.defineProperty(IDBTransaction.prototype, "oncomplete", descriptor);
+        deliver?.();
+      };
+    }
+    const callback = browserJobModelHost(dispatch, () => opening.now, () => {});
+    const runner = new BrowserJobs(lock, callback, protocol, {}, error === "timed-out" ? { "setting-write": 1000 } : {});
+    if (error) vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    runner.start(job.job as BrowserJob, 1);
+    if (error) {
+      await reached.promise;
+      if (error === "cancelled") runner.cancel("save", 1);
+      else await vi.advanceTimersByTimeAsync(1000);
+      vi.useRealTimers();
+      expect(model.jobs.find((item) => item.job.id === "save")?.status).not.toBe("running");
+      if (faultBeforeCommit) {
+        dispatch({ type: "brain-fault", generation: 1, now: opening.now, start: opening.start });
+        expect(model.generation).toBe(1);
+        expect(effects.filter((effect) => effect.type === "send" && effect.generation === 2)).toHaveLength(0);
+      }
+      let release: Promise<void> | undefined;
+      let reacquiring: Promise<BrowserStoreLock | null> | undefined;
+      if (releaseInFlight) {
+        dispatch({ type: "message", message: { v: 1, now: opening.now, type: "life", state: "background" } });
+        dispatch({ type: "time-up", now: opening.now });
+        release = lock.release();
+        reacquiring = BrowserStoreLock.acquire(name, true);
+        expect(await BrowserStoreLock.acquire(name)).toBeNull();
+        expect(model.generation).toBe(1);
+      }
+      deliver!();
+      if (releaseInFlight) {
+        await release;
+        const reacquired = await reacquiring;
+        if (!reacquired) throw new Error("Could not reacquire store");
+        store = reacquired;
+        const revision = await reacquired.revision(new AbortController().signal);
+        dispatch({ type: "message", message: { v: 1, now: opening.now, type: "life", state: "foreground" } });
+        dispatch({ type: "lock-acquired", now: opening.now, store: { revision, unprovedStarts: 0, inbox: [] }, start: opening.start });
+      }
+    }
+    await expect.poll(() => model.revision).toBe(1);
+    if (!error) await expect.poll(() => model.jobs[0]?.status).not.toBe("running");
+    if (faultBeforeCommit) await expect.poll(() => model.generation).toBe(2);
+    return { lock, opening, dispatch, callback, effects, model: () => model };
+  }
+
+  it("connects an actual save commit and answer without counting the revision twice", async () => {
+    const connected = await connectedSave();
+    expect(connected.model().loadedRevision).toBe(1);
+    connected.callback.committed("save", 1, 1);
+    connected.callback.answer("save", { ok: true, value: null }, 1);
+    expect(connected.model().revision).toBe(1);
+    expect(connected.model().loadedRevision).toBe(1);
+  });
+
+  it("restarts when a successful save answer is cancelled before the brain hears it", async () => {
+    const connected = await connectedSave(undefined, false, false, true);
+    const { dispatch, opening, lock, effects } = connected;
+    expect(connected.model().jobs[0]?.status).toBe("waiting");
+    expect(connected.model().loadedRevision).toBe(1);
+    dispatch({ type: "reply", generation: 1, now: opening.now, reply: { v: 1, cancel: ["save"] } });
+    expect(connected.model().loadedRevision).not.toBe(1);
+    dispatch({ type: "message", message: { v: 1, now: opening.now, type: "life", state: "background" } });
+    dispatch({ type: "time-up", now: opening.now });
+    await lock.release();
+    const reacquired = await BrowserStoreLock.acquire(name);
+    if (!reacquired) throw new Error("Could not reacquire store");
+    store = reacquired;
+    dispatch({ type: "message", message: { v: 1, now: opening.now, type: "life", state: "foreground" } });
+    dispatch({ type: "lock-acquired", now: opening.now,
+      store: { revision: await reacquired.revision(new AbortController().signal), unprovedStarts: 0, inbox: [] }, start: opening.start });
+    expect(effects.some((effect) => effect.type === "drop-brain" && effect.generation === 1)).toBe(true);
+    expect(connected.model().loadedRevision).toBe(1);
+    expect(connected.model().generation).toBe(2);
+  });
+
+  it.each(["cancelled", "timed-out"] as const)("restarts after a %s save lands before lock reacquisition", async (error) => {
+    const connected = await connectedSave(error);
+    const { dispatch, opening, lock, callback, effects } = connected;
+    expect(connected.model().loadedRevision).toBe(0);
+    dispatch({ type: "message", message: { v: 1, now: opening.now, type: "life", state: "background" } });
+    dispatch({ type: "time-up", now: opening.now });
+    await lock.release();
+    const reacquired = await BrowserStoreLock.acquire(name);
+    if (!reacquired) throw new Error("Could not reacquire store");
+    store = reacquired;
+    const revision = await reacquired.revision(new AbortController().signal);
+    dispatch({ type: "message", message: { v: 1, now: opening.now, type: "life", state: "foreground" } });
+    dispatch({ type: "lock-acquired", now: opening.now, store: { revision, unprovedStarts: 0, inbox: [] }, start: opening.start });
+    expect(effects.some((effect) => effect.type === "drop-brain" && effect.generation === 1)).toBe(true);
+    expect(connected.model().generation).toBe(2);
+    callback.committed("save", 1, 1);
+    callback.answer("save", { ok: true, value: null }, 1);
+    expect(connected.model().revision).toBe(1);
+    expect(connected.model().loadedRevision).toBe(1);
+    expect(connected.model().generation).toBe(2);
+    dispatch({ type: "reply", generation: 2, now: opening.now, reply: {
+      v: 1, jobs: [{ id: "save", kind: "setting-write", input: { key: "next", value: "next" } }],
+    } });
+    const next = effects.filter((effect) => effect.type === "start-job" && effect.generation === 2).at(-1);
+    expect(next).toBeDefined();
+    const runner = new BrowserJobs(reacquired, callback, protocol);
+    runner.start(next!.job as BrowserJob, 2);
+    callback.started?.("save", 1);
+    callback.committed("save", 99, 1);
+    callback.settled?.("save", 1);
+    await expect.poll(() => connected.model().revision).toBe(2);
+    await expect.poll(() => connected.model().loadedRevision).toBe(2);
+    expect(await reacquired.revision(new AbortController().signal)).toBe(2);
+  });
+
+  it.each(["cancelled", "timed-out"] as const)("waits for the %s save to settle before starting another brain", async (error) => {
+    const connected = await connectedSave(error, true);
+    expect(connected.model().loadedRevision).toBe(1);
+    expect(connected.effects.filter((effect) => effect.type === "send" && effect.generation === 2)).toHaveLength(1);
+  });
+
+  it.each(["cancelled", "timed-out"] as const)("waits for a %s save while the lock is being reacquired", async (error) => {
+    const connected = await connectedSave(error, false, true);
+    await expect.poll(() => connected.model().generation).toBe(2);
+    expect(connected.model().loadedRevision).toBe(1);
+    expect(connected.effects.some((effect) => effect.type === "drop-brain" && effect.generation === 1)).toBe(true);
+  });
+
+  it("tracks start, commit and settlement for every browser store job", async () => {
+    const lock = await open();
+    const examples = JSON.parse(casesText) as { cases: { steps: { input: Parameters<typeof stepAppHostModel>[1] }[] }[] };
+    const opening = examples.cases.flatMap((item) => item.steps).map((step) => step.input)
+      .find((input) => input.type === "open" && input.platform === "web" && input.lock === "acquired" && !input.inBack && input.start.link === null);
+    if (!opening || opening.type !== "open" || opening.lock !== "acquired") throw new Error("Missing open case");
+    let model = newAppHostModel(modelProtocol);
+    const effects: { type: string; [key: string]: unknown }[] = [];
+    const dispatch = (input: Parameters<typeof stepAppHostModel>[1]) => {
+      const result = stepAppHostModel(model, input, modelProtocol);
+      model = result.host;
+      effects.push(...result.effects);
+    };
+    dispatch({ ...opening, store: { revision: 0, unprovedStarts: 0, inbox: [] } });
+    const saves: BrowserJob[] = [
+      { id: "file", kind: "file-write", input: { path: "file", bytes: btoa("value") } },
+      { id: "delete", kind: "file-delete", input: { path: "file" } },
+      { id: "setting", kind: "setting-write", input: { key: "key", value: true } },
+      { id: "key", kind: "key-write", input: { key: "key", bytes: btoa("secret") } },
+    ];
+    dispatch({ type: "reply", generation: 1, now: opening.now, reply: { v: 1, jobs: saves } });
+    expect(effects.filter((effect) => effect.type === "start-job")).toHaveLength(4);
+    const bridge = browserJobModelHost(dispatch, () => opening.now, () => {});
+    const log: string[] = [];
+    const runner = new BrowserJobs(lock, {
+      ...bridge,
+      started: (id, generation) => { log.push(`start:${id}`); bridge.started?.(id, generation); },
+      committed: (id, revision, generation) => { log.push(`commit:${id}:${revision}`); bridge.committed(id, revision, generation); },
+      settled: (id, generation) => { log.push(`settled:${id}`); bridge.settled?.(id, generation); },
+    }, protocol);
+    for (const job of saves) runner.start(job, 1);
+    await expect.poll(() => log.filter((entry) => entry.startsWith("settled:"))).toHaveLength(4);
+    for (const [index, job] of saves.entries()) {
+      expect(log.filter((entry) => entry === `start:${job.id}`)).toHaveLength(1);
+      expect(log.filter((entry) => entry === `commit:${job.id}:${index + 1}`)).toHaveLength(1);
+      expect(log.filter((entry) => entry === `settled:${job.id}`)).toHaveLength(1);
+    }
+    expect(model.revision).toBe(4);
+    expect(model.loadedRevision).toBe(4);
+    expect(await lock.revision(new AbortController().signal)).toBe(4);
+  });
+
+  it("settles and refuses a store job if its start callback throws", async () => {
+    const lock = await open();
+    const calls: string[] = [];
+    const runner = new BrowserJobs(lock, {
+      started: () => { calls.push("start"); throw new Error("dispatcher failed"); },
+      answer: (_id, result) => calls.push(`answer:${result.ok ? "ok" : result.error}`),
+      committed: () => calls.push("commit"),
+      settled: () => calls.push("settled"),
+      report: () => {},
+    }, protocol, {}, { "setting-write": 1000 });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      expect(() => runner.start({ id: "save", kind: "setting-write", input: { key: "key", value: true } }, 1))
+        .toThrow("dispatcher failed");
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(calls).toEqual(["start", "answer:refused", "settled"]);
+      expect(await lock.revision(new AbortController().signal)).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("fails closed if a committed revision cannot be delivered", async () => {
+    const lock = await open();
+    const answered = deferred<BrowserResult>();
+    const calls: string[] = [];
+    const runner = new BrowserJobs(lock, {
+      started: () => calls.push("start"),
+      committed: () => { calls.push("commit"); throw new Error("dispatcher failed"); },
+      answer: (_id, result) => { calls.push("answer"); answered.resolve(result); },
+      settled: () => calls.push("settled"),
+      report: (_id, problems) => calls.push(problems.join()),
+    }, protocol);
+    runner.start({ id: "save", kind: "setting-write", input: { key: "key", value: true } }, 1);
+    expect(await answered.promise).toEqual({ ok: false, error: "damaged" });
+    expect(calls).toEqual(["start", "commit", "Could not deliver the committed revision", "answer"]);
+    expect(await lock.revision(new AbortController().signal)).toBe(1);
+    expect(calls).not.toContain("settled");
+  });
 it("persists separate files, settings and keys across owners and advances revisions only on writes", async () => {
   let lock = await open();
   const commits: number[] = [];
