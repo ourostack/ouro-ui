@@ -98,6 +98,12 @@ describe("findForNowIssues", () => {
     expect(found("<ul><li>Version 1.2 <time>December</time></li></ul>")).toEqual([]);
   });
 
+  it("reads a line in a plain block, and names the element by its id", () => {
+    expect(found('<div id="notes">Version 1.2</div>')).toEqual(['says a version number: "Version 1.2"']);
+    expect(findForNowIssues()[0]!.element).toBe('div#notes "Version 1.2"');
+    expect(found('<div id="notes">Version 1.2, 3 December 2026</div>')).toEqual([]);
+  });
+
   it("passes a line tied to its source, and one that opted out with a reason only", () => {
     const page = '<main><p data-ouro-until="app-store 1.2">Version 1.2 is coming soon.</p><p>Tides, at a glance.</p></main>';
     expect(found(page)).toHaveLength(1);
