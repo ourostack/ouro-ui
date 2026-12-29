@@ -37,7 +37,7 @@ interface Walk {
   walked: string[];
 }
 
-/** An Ouro Feel check each app has to call for itself, because `look()` can't run it: the call, and where it goes with the line. */
+/** An Ouro Feel check for an app to call itself, because `look()` can't run it: the call, and where it goes with the line. */
 interface FeelLine {
   call: string;
   line: string;
@@ -162,6 +162,7 @@ function lacks(entry: Record<string, unknown>, surface: Surface, tracked: Set<st
  * run's own config, by its path from the root, read for walks beside every tracked ouro-check.json. `lines` are the
  * Ouro Feel calls each iPhone app has to write; one its tests lack is found, unless a comment in them says why the app
  * has no use for it: `// No feel.keepsMoving: nothing here slides.`
+ * @claim "one its tests lack is found, unless a comment in them says why the app has no use for it" scripts/check/check-repository.test.mts verify:testExists(scripts/check/check-repository.test.mts::Ouro check's repository rules > a check every app has to call for itself is found with its line where an iPhone app's Feel tests lack it, and a call or a reason passes)
  * @claim "an app whose Ouro Feel tests never call" scripts/check/check-repository.test.mts verify:testExists(scripts/check/check-repository.test.mts::Ouro check's repository rules > an app whose Ouro Feel tests never call look() is found with the tests named, and one call in any of them passes)
  * @claim "an iPhone app with no iPhone Duo layout" scripts/check/check-repository.test.mts verify:testExists(scripts/check/check-repository.test.mts::Ouro check's repository rules > an iPhone app with no fold layout and no iPhone Duo run in CI is found, and the finding says which is missing)
  * @claim "each surface with no walk on record" scripts/check/check-repository.test.mts verify:testExists(scripts/check/check-repository.test.mts::Ouro check's repository rules > each surface people or agents use is found where the repository shows it: an app, a site, an email, a command-line tool and an MCP server)
@@ -188,7 +189,7 @@ function repositoryIssues(repo: Repository, pages = false, config?: string, line
     const project = iphone ?? own.find((file) => /\.xcodeproj\/project\.pbxproj$/.test(file) || nameOf(file) === "project.yml") ?? feel[0]!.file;
     issues.push({ rule: "no-feel-look", element: `${iphone === undefined ? "app" : "iPhone app"} (${project})`, detail: `its Ouro Feel tests (${named(feel.map(({ file }) => file))}) never call look(), so a check of that kind Ouro Feel adds never runs on it` });
   }
-  // A test belongs to the project in the nearest folder above it, so a Mac app's tests ask nothing of an iPhone app beside it.
+  // A test belongs to the project in the nearest folder above it, so a Mac app's tests don't speak for an iPhone app beside it.
   const folderOf = (project: string) => project.replace(/(?:[^/]+\.xcodeproj\/)?[^/]+$/, "");
   const onIphone = ({ file }: { file: string }) => {
     const above = projects.filter((project) => file.startsWith(folderOf(project)));
