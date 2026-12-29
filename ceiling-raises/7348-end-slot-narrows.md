@@ -1,5 +1,3 @@
-ceiling-raise: home CSS, gzip bytes +16 A flag or unread dot that leaves a conversation row narrows to nothing in newer WebKit too, so the title beside it doesn't jump; with the one-piece wash CI measured 63,186 bytes on main and 63,290 here.[^slot]
-ceiling-raise: nautilus CSS, gzip bytes +16 A flag or unread dot that leaves a conversation row narrows to nothing in newer WebKit too, so the title beside it doesn't jump; with the one-piece wash CI measured 63,186 bytes on main and 63,290 here.[^slot]
 ceiling-raise: docs CSS, gzip bytes +31 A flag or unread dot that leaves a conversation row narrows to nothing in newer WebKit too, so the title beside it doesn't jump; with the one-piece wash CI measured 65,297 bytes on main and 65,462 here.[^slot]
 ceiling-raise: docs-demo CSS, gzip bytes +29 A flag or unread dot that leaves a conversation row narrows to nothing in newer WebKit too, so the title beside it doesn't jump; with the one-piece wash CI measured 67,911 bytes on main and 68,071 here.[^slot]
 
