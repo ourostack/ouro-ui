@@ -137,8 +137,9 @@ describe("a phase is given its own opener's popup", () => {
         return () => removeEventListener("keydown", close);
       }, []);
       useLayoutEffect(() => {
-        // The visit waits for animations to finish, so this one closes the popup after it is seen and before the visit.
-        if (open && own === "closes before the visit") void popup.current!.animate([{ opacity: 0.5 }, { opacity: 1 }], 200).finished.then(() => setOpen(false));
+        // Once the popup is seen open, settle() ends this animation, which closes it before the visit. It runs far longer than any
+        // wait here, so a slow runner never closes the popup before it is seen.
+        if (open && own === "closes before the visit") void popup.current!.animate([{ opacity: 0.5 }, { opacity: 1 }], 600_000).finished.then(() => setOpen(false));
       }, [open]);
       const box = { width: 120, height: 48, margin: 24 };
       return (
