@@ -214,9 +214,9 @@ function KeyShownShared() {
 /**
  * A picker whose menu a key changes, as a model picker's does. A press on a choice chooses it and closes the menu; Space on B
  * does too, and gives focus back to Picker a frame later, so the Space let go there opens the menu again, which then shows
- * what B brings in place of the choices: Model, whose menu holds the same choices, and Effort and Speed, alike rows whose
- * menus hold levels. A press on any of those closes everything. Each menu is an unmarked control itself, as Base UI's popups
- * are. A fresh render chooses A again. With `other`, every item is a menu's plain item, and B brings one row, Move, whose
+ * what B brings in place of the choices: Model, whose menu holds the same choices and separator, and Effort and Speed, alike
+ * rows whose menus hold levels. A press on any of those closes everything. Each menu is an unmarked control itself, as Base UI's
+ * popups are. A fresh render chooses A again. With `other`, every item is a menu's plain item, and B brings one row, Move, whose
  * menu holds commands of its own.
  */
 function KeyShownOpener({ other = false }: { other?: boolean }) {
@@ -233,7 +233,7 @@ function KeyShownOpener({ other = false }: { other?: boolean }) {
       onKeyDown={(event) => { if (event.key === " " && choice === "b") { event.preventDefault(); setChosen("b"); close(); requestAnimationFrame(() => picker.current?.focus()); } }}>
       {choice.toUpperCase()}
     </button>
-  ));
+  )).concat(<div key="separator" role="separator" style={{ minWidth: 24, height: 12 }} />);
   return (
     <div data-ouro="keyopener" style={{ display: "grid", gap: 8, justifyItems: "start", paddingBottom: 200 }}>
       <div ref={picker} role="button" tabIndex={0} {...part("trigger")} aria-haspopup="menu" aria-expanded={open} aria-controls="keyopener-menu" onClick={toggle}
