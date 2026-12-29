@@ -973,7 +973,7 @@ function targetInfo(element: Control) {
   const popup = popupOf(element);
   const command = role.startsWith("menuitem");
   const alike = catalogue(element);
-  return { target: name, typing, arrows, gesture, menu, haspopup, ...(tooltip ? { tooltip } : {}), ...(tooltipContent ? { tooltipContent } : {}), ...(command ? { command } : {}), ...(plain ? { plain } : {}), native: element.matches(nativelyFocusable), tabIndex: element.tabIndex, catalogue: alike?.catalogue, ...(alike ? { kind: alike.kind } : {}), ...(popup === undefined ? {} : { popup }), ...(now !== name && !name.startsWith(`${now}~`) ? { moved: now } : {}) };
+  return { target: name, look: triggerLook(element), typing, arrows, gesture, menu, haspopup, ...(tooltip ? { tooltip } : {}), ...(tooltipContent ? { tooltipContent } : {}), ...(command ? { command } : {}), ...(plain ? { plain } : {}), native: element.matches(nativelyFocusable), tabIndex: element.tabIndex, catalogue: alike?.catalogue, ...(alike ? { kind: alike.kind } : {}), ...(popup === undefined ? {} : { popup }), ...(now !== name && !name.startsWith(`${now}~`) ? { moved: now } : {}) };
 }
 
 declare global {
@@ -1012,7 +1012,7 @@ function hashOf(text: string): string {
   for (const char of text) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
   return (hash >>> 0).toString(36);
 }
-/** What a tooltip's trigger says, but not whether its tooltip is open, so the same trigger is known again shut. */
+/** What a control says, but not whether it is open or pressed, so a trigger is known again shut, and a toggle that keeps its words after its press. */
 const triggerLook = (element: Element) => hashOf(`${element.textContent?.trim() ?? ""}\0${element.getAttribute("aria-label") ?? ""}\0${element.getAttribute("aria-disabled") ?? ""}`);
 /**
  * The element keyboard focus is on, when it is a tooltip's trigger that is held off with a reason (`aria-disabled`, as Send
@@ -1397,7 +1397,7 @@ const calls = {
   /** Elements a person could operate that the sweep cannot (an element of another kind, a popup's closing contents). */
   unoperated: () => [...document.querySelectorAll(selector)].filter((element) => present(element) && !operable(element) && !undrawn(element))
     .map((element) => `${describe(element)}${element.closest("[data-ending-style]") ? " (in a closing popup)" : " (neither an HTML nor an SVG element)"}`),
-  async locate(target: string, focus: boolean, rest = !focus, opened = false) {
+  async locate(target: string, focus: boolean, rest = !focus, opened = false, look?: string | null) {
     await busyEnded();
     let element = find(target);
     // A popup that is still opening or closing (a menu pressed shut and open again) may not hold it yet: wait for that
@@ -1416,6 +1416,9 @@ const calls = {
       element = find(target);
     }
     if (!element) return { target, absent: absent(target) };
+    // Before any focus: a popup that keeps its own state may reopen with another control under this one's name (#6820).
+    // A call crosses to the page as JSON, so a look left out arrives as null.
+    if (typeof look === "string" && triggerLook(element) !== look) return { target, absent: "what holds its name says something other than what the sweep last recorded for it", otherLook: true };
     bringIntoView(element);
     if (focus) element.focus();
     let before = element.getBoundingClientRect();
