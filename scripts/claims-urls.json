@@ -39,6 +39,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-windows/blob/813f2190746b038582add7564cf8bec77c298947/core-provenance.json": {
+    "status": 200,
+    "checked": "2026-12-29"
+  },
   "https://capacitorjs.com/docs/guides/live-reload": {
     "status": 200,
     "checked": "2026-12-14"
@@ -134,6 +138,10 @@
   "https://developer.mozilla.org/en-US/docs/Web/CSS/scrollbar-gutter": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://developers.google.com/style/timeless-documentation": {
+    "status": 200,
+    "checked": "2026-12-28"
   },
   "https://docs.github.com/en/actions/managing-workflow-runs-and-deployments/managing-workflow-runs/disabling-and-enabling-a-workflow": {
     "status": 200,
@@ -543,10 +551,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-core/blob/adce88fabea6ea5da423c09df2a571cddecc7f8f/parity.json": {
-    "status": 200,
-    "checked": "2026-12-28"
-  },
   "https://github.com/ourostack/ouro-ui-apple/releases/tag/v0.5.0": {
     "status": 200,
     "checked": "2026-12-14"
@@ -591,10 +595,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-windows/blob/974c3d4690f83bb974e9e9b12f686603db236eb5/.github/workflows/ci.yml#L37-L48": {
-    "status": 200,
-    "checked": "2026-12-28"
-  },
   "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.16.6": {
     "status": 200,
     "checked": "2026-12-28"
@@ -606,6 +606,10 @@
   "https://github.com/ourostack/ouro-ui-core/blob/2e8069b82fbcf88ae7fa01f7c409af5c4ae2a5a5/docs/decisions/2026-11-17-composed-fields.md": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.20.4": {
+    "status": 200,
+    "checked": "2026-12-29"
   },
   "https://github.com/ourostack/ouro-ui-core/blob/2e8069b82fbcf88ae7fa01f7c409af5c4ae2a5a5/src/composed.mts#L120-L150": {
     "status": 200,
@@ -626,6 +630,10 @@
   "https://github.com/ourostack/ouro-ui-core/blob/3ff42918ed91d5b99930d31a04b751b5c9e8551d/docs/guides/actions.md": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-windows/blob/813f2190746b038582add7564cf8bec77c298947/.github/workflows/ci.yml#L37-L48": {
+    "status": 200,
+    "checked": "2026-12-29"
   },
   "https://github.com/ourostack/ouro-ui-core/blob/5f520a112feb806aa51a8e8bf6a716acdcdf6a54/docs/decisions/2026-11-17-native-kits-no-cross-platform.md": {
     "status": 200,
@@ -666,10 +674,6 @@
   "https://github.com/ourostack/ouro-ui-core/blob/8ffe74b1e8a0e60325866403f7316b2c900845be/docs/decisions/2026-11-17-native-kits-no-cross-platform.md#L33": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.16.4": {
-    "status": 200,
-    "checked": "2026-12-28"
   },
   "https://github.com/ourostack/ouro-ui-core/blob/8ffe74b1e8a0e60325866403f7316b2c900845be/docs/decisions/2026-11-20-hover-and-selected-states.md#L25": {
     "status": 200,
@@ -1059,6 +1063,10 @@
     "status": 200,
     "checked": "2026-12-24"
   },
+  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.17.21": {
+    "status": 200,
+    "checked": "2026-12-29"
+  },
   "https://github.com/ourostack/ouro-ui/issues/4300": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1187,10 +1195,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-windows/blob/974c3d4690f83bb974e9e9b12f686603db236eb5/core-provenance.json": {
-    "status": 200,
-    "checked": "2026-12-28"
-  },
   "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.6": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1226,6 +1230,10 @@
   "https://github.com/ourostack/ouroboros/blob/9969ef6168c6d36eee8473ee91a5dce76e42a568/src/heart/session-events.ts#L151": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-core/blob/d17f1032d8d26b136fb2dfcfd6e7620d621601bb/parity.json": {
+    "status": 200,
+    "checked": "2026-12-29"
   },
   "https://github.com/ourostack/ouroboros/blob/9969ef6168c6d36eee8473ee91a5dce76e42a568/src/heart/tool-approval.ts#L405-L439": {
     "status": 200,
@@ -1351,6 +1359,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://schema.org/softwareVersion": {
+    "status": 200,
+    "checked": "2026-12-28"
+  },
   "https://support.apple.com/en-us/102650": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1387,10 +1399,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.17.13": {
-    "status": 200,
-    "checked": "2026-12-28"
-  },
   "https://ui.shadcn.com/docs/components/toggle": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1402,6 +1410,10 @@
   "https://ui.shadcn.com/docs/theming": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://vale.sh/docs": {
+    "status": 200,
+    "checked": "2026-12-28"
   },
   "https://vite.dev/config/server-options.html#server-hmr": {
     "status": 200,
@@ -1486,6 +1498,10 @@
   "https://www.w3.org/TR/CSS2/visufx.html#overflow": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://www.w3.org/TR/esi-lang/": {
+    "status": 200,
+    "checked": "2026-12-28"
   },
   "https://www.w3.org/TR/WCAG22/#keyboard": {
     "status": 200,

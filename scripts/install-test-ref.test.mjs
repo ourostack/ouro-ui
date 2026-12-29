@@ -75,6 +75,7 @@ function fixture() {
   git(dir, "init", "-q", "-b", "main", checkout);
   git(checkout, "remote", "add", "origin", pathToFileURL(origin).href);
   write(checkout, "scripts/install-test.sh", readFileSync(join(root, "scripts/install-test.sh"), "utf8"), 0o755);
+  write(checkout, "scripts/retry.sh", readFileSync(join(root, "scripts/retry.sh"), "utf8"), 0o755);
   for (const script of ["raw-fetch-retry.mjs", "raw-fetch-retry-preload.mjs"]) write(checkout, `scripts/${script}`, readFileSync(join(root, "scripts", script), "utf8"));
   git(checkout, "add", "-A");
   git(checkout, "commit", "-q", "-m", "main");
