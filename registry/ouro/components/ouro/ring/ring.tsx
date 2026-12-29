@@ -38,15 +38,16 @@ export interface RingProps {
    * What the ring chooses, read as its name. Required: every control needs a name.
    * @example
    * <Ring label="Size" options={sizes} />
+   * @claim "every control needs a name" registry/ouro/components/ouro/ring/ring.test.tsx verify:testExists(registry/ouro/components/ouro/ring/ring.test.tsx::Ring > is a named slider whose value text is the chosen option)
    */
   label: string;
-  /** The ordered choices around the ring. Each value is unique and each label names that choice. */
+  /** The choices in ring order. Give each a distinct value and a label. */
   options: readonly RingOption[];
   /** The chosen value, when the app keeps it. Pair with `onValueChange`. */
   value?: string | undefined;
   /** The value chosen at first, when the ring keeps its own choice. Defaults to the first option. */
   defaultValue?: string | undefined;
-  /** Called as each choice reaches the top, with its `value`. */
+  /** Called with the option's value as it reaches the top. */
   onValueChange?: ((value: string) => void) | undefined;
   /** Keeps the ring focusable but unavailable to pointer and keyboard input. */
   disabled?: boolean | undefined;
@@ -73,7 +74,7 @@ export interface RingProps {
  * instead for a continuous numeric value.
  *
  * @group Forms
- * @see https://github.com/ourostack/ouro-ui-core/blob/v1.17.21/standard/hx/turn.md
+ * @see https://github.com/ourostack/ouro-ui-core/blob/d17f1032d8d26b136fb2dfcfd6e7620d621601bb/standard/hx/turn.md
  * @example
  * <Ring label="Size" options={[
  *   { value: "small", label: "Small" },
@@ -84,7 +85,6 @@ export interface RingProps {
  * @claim "ArrowUp and ArrowDown choose the next or previous option" registry/ouro/components/ouro/ring/ring.test.tsx verify:testExists(registry/ouro/components/ouro/ring/ring.test.tsx::Ring > moves to the next or previous option with ArrowUp and ArrowDown)
  * @claim "It is one slider to a screen reader" registry/ouro/components/ouro/ring/ring.test.tsx verify:testExists(registry/ouro/components/ouro/ring/ring.test.tsx::Ring > is a named slider whose value text is the chosen option)
  * @claim "With reduced motion it settles at once, without coasting" registry/ouro/components/ouro/ring/ring.test.tsx verify:testExists(registry/ouro/components/ouro/ring/ring.test.tsx::Ring motion > follows the finger and settles to a stop using Turn, and with reduced motion snaps without coasting)
- * @claim "A preview ring for choosing one of a few ordered options" https://github.com/ourostack/ouro-ui-core/blob/v1.17.21/standard/hx/turn.md verify:urlOk(https://github.com/ourostack/ouro-ui-core/blob/v1.17.21/standard/hx/turn.md)
  */
 export function Ring(props: RingProps): JSX.Element {
   const {
@@ -345,6 +345,7 @@ export function Ring(props: RingProps): JSX.Element {
               style={{
                 left: `calc(50% + ${point.x * 34}%)`,
                 top: `calc(50% + ${point.y * 34}%)`,
+                translate: "-50% -50%",
               }}
             >
               {item.label}

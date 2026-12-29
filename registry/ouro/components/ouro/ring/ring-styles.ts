@@ -8,7 +8,7 @@ const rotorClass = "pointer-events-none absolute inset-0 [transform:rotate(var(-
 const trackClass = "absolute inset-[12%] rounded-full border-2 border-solid border-border bg-muted/25";
 
 const stopClass = [
-  "absolute flex min-h-ouro-11 min-w-ouro-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-solid border-border bg-background px-2",
+  "absolute flex min-h-ouro-11 min-w-ouro-11 items-center justify-center rounded-full border border-solid border-border bg-background px-2",
   "text-xs font-medium text-foreground shadow-(--shadow-sm) transition-colors duration-(--ouro-duration-fast) ease",
   "[rotate:calc(0deg_-_var(--ouro-ring-rotation))]",
   "data-[selected=true]:border-primary data-[selected=true]:bg-primary data-[selected=true]:text-primary-foreground",

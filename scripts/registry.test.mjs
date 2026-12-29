@@ -935,12 +935,12 @@ test("each lib helper is its own item, so an item installs only the helpers it i
     const imported = new Set();
     for (const path of files) {
       // A helper loaded by a dynamic import() counts too, as registry.mts's own importsOf does.
-      for (const match of readFileSync(join(root, path), "utf8").matchAll(/(?:from|^import|import\()\s*"@\/(registry\/ouro\/lib\/ouro\/[\w-]+)"/gm)) imported.add(match[1]);
+      for (const match of readFileSync(join(root, path), "utf8").matchAll(/(?:from|^import|import\()\s*"@\/(registry\/ouro\/lib\/ouro\/[\w-]+(?:\.mts)?)"/gm)) imported.add(match[1].replace(/\.mts$/, ""));
     }
     // OuroProvider is the one helper the app imports: it comes with the components that render links.
     const helpers = files
       .filter((path) => path.startsWith("registry/ouro/lib/ouro/") && !path.endsWith("env.d.ts") && !path.endsWith("/ouro-provider.tsx"))
-      .map((path) => path.replace(/\.tsx?$/, ""));
+      .map((path) => path.replace(/\.(?:tsx?|mts)$/, ""));
     assert.equal(files.includes("registry/ouro/lib/ouro/ouro-provider.tsx"), files.includes("registry/ouro/lib/ouro/router-link.ts") || installed.has("tooltip"), `${entry.name} has OuroProvider exactly when it renders links or is the tooltip, which the provider groups`);
     assert.deepEqual(helpers.filter((path) => !imported.has(path)), [], `${entry.name} installs helpers nothing it installs imports`);
   }

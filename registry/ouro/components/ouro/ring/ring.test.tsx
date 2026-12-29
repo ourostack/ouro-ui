@@ -5,6 +5,7 @@ import { commands, page, userEvent } from "vitest/browser";
 import { Ring, type RingProps } from "@/registry/ouro/components/ouro/ring/ring";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { onTop, nearestStop } from "@/registry/ouro/lib/ouro/turn.mts";
+import { expectGestureSettle, expectNoMotion } from "@/registry/ouro/lib/ouro/testing/motion";
 
 const options = [
   { value: "small", label: "Small" },
@@ -125,10 +126,12 @@ describe("Ring motion", () => {
     await pointer(slider, "pointerdown", 0);
     await pointer(slider, "pointermove", 75);
     expect(rotor).toHaveAttribute("data-dragging", "");
+    await expectNoMotion(rotor, { stem: "ring", state: "data-dragging", reduced: false });
     await pointer(slider, "pointerup", 75);
     const released = Number.parseFloat(rotor.style.getPropertyValue("--ouro-ring-rotation"));
-    await expect.poll(() => Number.parseFloat(rotor.style.getPropertyValue("--ouro-ring-rotation"))).not.toBe(released);
-    await expect.poll(() => rotor.hasAttribute("data-dragging")).toBe(false);
+    await expect.poll(() => rotor.hasAttribute("data-ouro-settling")).toBe(true);
+    await expectGestureSettle(rotor, { stem: "ring", gesture: "turn" });
+    expect(Number.parseFloat(rotor.style.getPropertyValue("--ouro-ring-rotation"))).not.toBe(released);
     const settled = Number.parseFloat(rotor.style.getPropertyValue("--ouro-ring-rotation"));
     expect(settled).toBeCloseTo(nearestStop(settled, options.length), 6);
     expect(onTop(settled, options.length)).toBe(Number(slider.getAttribute("aria-valuenow")) - 1);

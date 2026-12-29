@@ -10,15 +10,20 @@
     "ring": {
       "states": {
         "data-dragging": {
-          "kind": "gesture-settle",
-          "parts": {
-            "ring": {"properties": ["transform"], "reduced": []}
-          },
+          "kind": "none",
           "tests": [
             "registry/ouro/components/ouro/ring/ring.test.tsx::Ring motion > follows the finger and settles to a stop using Turn, and with reduced motion snaps without coasting"
           ]
         }
-      }
+      },
+      "gestures": [
+        {
+          "name": "turn",
+          "tests": [
+            "registry/ouro/components/ouro/ring/ring.test.tsx::Ring motion > follows the finger and settles to a stop using Turn, and with reduced motion snaps without coasting"
+          ]
+        }
+      ]
     }
   }
 }
