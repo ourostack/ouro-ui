@@ -423,6 +423,7 @@ test("a skipped or incomplete entry in dropsAgainst excuses only the actions it 
   // A key the sweep could not focus the control for excuses that key alone, never the keys after it, which it still tries.
   assert.deepEqual(actionsFor("takes focus but did not for Tab"), ["Tab"]);
   assert.deepEqual(actionsFor("gone before Enter"), ["Enter"]);
+  assert.deepEqual(actionsFor("what held its name before Tab said something else, so the sweep started over on that, and the first one's keys are not all tried"), []);
   assert.deepEqual(actionsFor("takes focus but did not for Tab, so no later key was pressed"), ["Tab"]);
   assert.deepEqual(actionsFor("takes no focus, so no key reaches it"), ["Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", "Space"]);
   assert.deepEqual(actionsFor("takes no key: a tooltip's content, which no key reaches"), ["Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", "Space"]);

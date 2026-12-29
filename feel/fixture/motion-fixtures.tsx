@@ -2458,20 +2458,6 @@ function InPlacePassing() {
   );
 }
 
-/** The same, but the day says Pin or Unpin, and its own press turns one into the other as the popup closes; Enter only closes. */
-function InPlaceTurning() {
-  const [open, setOpen] = useState(false);
-  const [turns, setTurns] = useState(0);
-  const [presses, setPresses] = useState(0);
-  return (
-    <InPlacePanel label="Turning" open={open} onOpen={() => setOpen(true)}>
-      <button type="button" {...inPlacePart("next")} style={{ height: 40 }} onClick={() => setTurns((value) => value + 1)}>Next</button>
-      {turns > 0 && turns % 2 === 0 && <button key={turns} type="button" {...inPlacePart("extra")} style={{ height: 40 }} onClick={() => { setPresses((value) => value + 1); setOpen(false); }}
-        onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); setOpen(false); } }}>{(turns / 2 + presses) % 2 ? "Pin" : "Unpin"}</button>}
-    </InPlacePanel>
-  );
-}
-
 const inPlacePart = (name: string) => ({ "data-ouro-control": "fixture-in-place", "data-ouro-part": name });
 /** A trigger and what it opens: a popup, or with `inline` a plain block beside it that nothing marks as a popup. */
 function InPlacePanel({ label, open, onOpen, inline = false, closing = false, children }: { label: string; open: boolean; onOpen: () => void; inline?: boolean; closing?: boolean; children: ReactNode }) {
@@ -2523,6 +2509,28 @@ function InPlaceLate() {
       {shown && (turns % 2 === 1
         ? <button key={turns} type="button" {...inPlacePart("extra")} style={{ height: 40 }} onClick={() => { setOpen(false); setShown(false); }}>Choice {turns}</button>
         : <InPlacePlain key={turns}>Choice {turns}</InPlacePlain>)}
+    </InPlacePanel>
+  );
+}
+
+/** On the page from the start: Extra's press puts Plain in its place at once. */
+function InPlaceSwap() {
+  const [pressed, setPressed] = useState(false);
+  return (
+    <div style={{ position: "fixed", left: 48, top: 48, width: 200 }}>
+      {pressed ? <InPlacePlain key="plain">Plain</InPlacePlain> : <button key="extra" type="button" {...inPlacePart("extra")} style={{ height: 40 }} onClick={() => setPressed(true)}>Extra</button>}
+    </div>
+  );
+}
+
+/** All, a sibling, gives Pin new words, and Pin's own press closes the popup, which opens again with its first ones. */
+function InPlaceSibling() {
+  const [open, setOpen] = useState(false);
+  const [all, setAll] = useState(false);
+  return (
+    <InPlacePanel label="Sibling" open={open} onOpen={() => setOpen(true)}>
+      <button type="button" {...inPlacePart("all")} style={{ height: 40 }} onClick={() => setAll(true)}>All</button>
+      <button type="button" {...inPlacePart("extra")} style={{ height: 40 }} onClick={() => { setOpen(false); setAll(false); }}>{all ? "Pin all" : "Pin"}</button>
     </InPlacePanel>
   );
 }
@@ -3058,10 +3066,11 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/InPlaceSwap": () => <InPlace swap />,
   "feel-reach-fixture/InPlaceSteady": () => <InPlace steady />,
   "feel-reach-fixture/InPlacePassing": InPlacePassing,
-  "feel-reach-fixture/InPlaceTurning": InPlaceTurning,
   "feel-reach-fixture/InPlaceOneStep": () => <InPlaceOneStep />,
   "feel-reach-fixture/InPlaceIcons": () => <InPlaceOneStep icons />,
   "feel-reach-fixture/InPlaceInline": () => <InPlaceOneStep inline />,
+  "feel-reach-fixture/InPlaceSwap": InPlaceSwap,
+  "feel-reach-fixture/InPlaceSibling": InPlaceSibling,
   "feel-reach-fixture/InPlaceLate": InPlaceLate,
   "feel-reach-fixture/InPlaceOnce": InPlaceOnce,
   "feel-reach-fixture/UntilFound": UntilFound,

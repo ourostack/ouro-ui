@@ -1015,12 +1015,17 @@ function hashOf(text: string): string {
 /** What an icon is drawn with: its shapes and pictures and their attributes, without inline styles, which motion writes. */
 const drawing = (element: Element) => [...element.querySelectorAll("svg, svg *, img")]
   .map((shape) => `${shape.localName} ${[...shape.attributes].filter(({ name }) => name !== "style").map(({ name, value }) => `${name}=${value}`).join(" ")}`).join(";");
+/** The controls a person knows by their words. Any other that takes focus (a list, a menu's panel, a message) holds words that are its rows', not its own. */
+const wordedControl = `button, a, input, select, textarea, summary, ${["button", "link", "option", "menuitem", "menuitemcheckbox", "menuitemradio", "tab", "checkbox", "radio", "switch", "treeitem", "combobox"].map((role) => `[role=${role}]`).join(", ")}`;
 /** What a control says, or an icon without words shows, but not whether it is open or pressed, so a trigger is known again shut, and a toggle that keeps its words after its press. */
 const triggerLook = (element: Element) => {
-  const words = `${element.textContent?.trim() ?? ""}\0${element.getAttribute("aria-label") ?? ""}`;
-  return hashOf(`${words === "\0" ? `\0\0${drawing(element)}` : words}\0${element.getAttribute("aria-disabled") ?? ""}`);
+  const label = element.getAttribute("aria-label") ?? "";
+  const disabled = element.getAttribute("aria-disabled") ?? "";
+  if (!element.matches(wordedControl)) return hashOf(`\0${label}\0${disabled}`);
+  const text = element.textContent?.trim() ?? "";
+  return hashOf(`${text || label ? `${text}\0${label}` : `\0\0${drawing(element)}`}\0${disabled}`);
 };
-/** What each control a popup or press revealed said when it was claimed, and what it said while the sweep's last located control: a name alone may pass to another control. */
+/** What each control the sweep's pointer took said then, and while it was the last one located: a name alone may pass to another control. The same element with new words is the same control. */
 const ownLooks = new Map<string, Set<string>>();
 let watching: { target: string; stop: () => void } | undefined;
 /** Records what a control says while the sweep acts on it, so new words its own press gave it are known as its own. */
