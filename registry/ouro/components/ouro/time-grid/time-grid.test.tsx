@@ -1324,10 +1324,10 @@ describe("TimeGrid", () => {
     expect(plain(titled("Architecture retrospective").getAttribute("aria-label"))).toBe("Architecture retrospective, 1:00 – 2:00 PM, Thursday");
   });
 
-  it("balances a title over two lines, so its last line never holds one word alone", async () => {
-    // Days about 150px wide, where the title wraps with its last word alone unless it is balanced.
+  it("lets a multiline event title fill its lines before wrapping", async () => {
     await render({ view: "week", events: [{ id: "interview", title: "Interview: front-end engineer", start: at(12, "13:00"), end: at(12, "14:00") }] }, (grid) => <div style={{ width: "1110px" }}>{grid}</div>);
     const text = titled("Interview: front-end engineer").querySelector<HTMLElement>(":scope > span:not([data-ouro-touch-target])")!.firstElementChild!.firstChild as Text;
+    expect(getComputedStyle(text.parentElement!).textWrap).not.toContain("balance");
     const rows = new Map<number, string>();
     for (let index = 0; index < text.data.length; index++) {
       const range = document.createRange();
@@ -1338,7 +1338,7 @@ describe("TimeGrid", () => {
     }
     const lines = [...rows.values()].map((line) => line.trim()).filter(Boolean);
     expect(lines).toHaveLength(2);
-    expect(lines.at(-1)!.split(/\s+/).length).toBeGreaterThan(1);
+    expect(lines.at(-1)).toContain("engineer");
   });
 
   it("never cuts an event's text with an ellipsis: each line it draws is whole, and a line that doesn't fit isn't drawn", async () => {
