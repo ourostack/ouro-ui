@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { pressTab } from "../ouro/story";
 import { said, startReading, test, type ScreenReader } from "./screen-reader";
 import { storyIds } from "./stories";
 
@@ -51,24 +52,41 @@ const build = (page: Page, around: boolean, plain: boolean) =>
   }, { around, plain });
 
 test.use({ storyId: storyIds.menuBar });
-const variants: [name: string, around: boolean, plain: boolean, steps: string][] = [
-  ["alone, not opened", false, false, "next next back"],
-  ["around, not opened", true, false, "next next back back back"],
-  ["around, not opened, into the bar", true, false, "in next next"],
-  ["plain bar alone", false, true, "next next back"],
-  ["plain bar around", true, true, "next next back back back"],
-  ["around, Escape", true, false, "open escape next next back back back"],
-  ["around, Save, Escape", true, false, "open next escape next next back back back"],
-  ["around, Escape, into the bar", true, false, "open escape in next next"],
-  ["alone, Escape, back", false, false, "open escape back back next"],
-  ["alone, Save, Escape, into the bar", false, false, "open next escape in next next"],
+const variants: [name: string, around: boolean, plain: boolean, steps: string, change?: string][] = [
+  ["arrow key, never opened", true, false, "right next next"],
+  ["cursor into the bar, then arrow key", true, false, "next right next next"],
+  ["Tab in, arrow key", true, false, "tabin right next next"],
+  ["plain bar from the start", true, true, "next right next next", "early"],
+  ["Tab in, Escape", true, false, "tabin open escape next next"],
+  ["toolbar of buttons", true, false, "right next open escape next next right next", "toolbar"],
+  ["focus the bar, then File", true, false, "open escape next next right next", "bar"],
+  ["focus a control before, then File", true, false, "open escape next next right next", "before"],
 ];
-for (const [name, around, plain, steps] of variants)
+for (const [name, around, plain, steps, change = ""] of variants)
   test(`bar probe: ${name}`, async ({ page, sr }) => {
     test.setTimeout(300_000);
     try {
+      if (change === "early") await build(page, around, plain);
       await startReading(sr, page);
-      await build(page, around, plain);
+      if (change !== "early") await build(page, around, plain);
+      await page.evaluate((change) => {
+        const bar = document.querySelector<HTMLElement>("[data-probe-bar]")!;
+        const file = bar.querySelector("button")!;
+        if (change === "toolbar") {
+          bar.setAttribute("role", "toolbar");
+          bar.querySelectorAll("button").forEach((item) => item.removeAttribute("role"));
+        }
+        if (change !== "bar" && change !== "before") return;
+        const via = change === "bar" ? bar : (bar.previousElementSibling as HTMLElement);
+        if (change === "bar") bar.tabIndex = -1;
+        document.addEventListener("keydown", (event) => {
+          if (event.key !== "Escape") return;
+          setTimeout(() => {
+            via.focus();
+            setTimeout(() => file.focus(), 500);
+          }, 500);
+        }, true);
+      }, change);
       const file = page.locator("[data-probe-bar] button").first();
       await said(sr, () => file.focus(), "focus to File");
       await step(sr, page, `${name}: on File`, async () => {});
@@ -76,7 +94,12 @@ for (const [name, around, plain, steps] of variants)
         await step(sr, page, `${name}: ${i + 1} ${what}`, async () => {
           const act = sr as unknown as Record<string, (options: object) => Promise<void>>;
           if (what === "open") await page.keyboard.press("Enter");
-          else if (what === "escape") await page.keyboard.press("Escape");
+          else if (what === "right") await page.keyboard.press("ArrowRight");
+          else if (what === "tabin") {
+            await page.getByRole("button", { name: "Before the bar" }).focus();
+            await page.waitForTimeout(1500);
+            await pressTab(page);
+          } else if (what === "escape") await page.keyboard.press("Escape");
           else await act[{ next: "next", back: "previous", in: "interact" }[what]!]!({ capture: true });
         });
     } catch (error) {
