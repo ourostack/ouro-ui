@@ -1,26 +1,25 @@
 {
-  "spoonjoy/spoonjoy-apple": {
+  "ourostack/ouro-md": {
     "OuroButton": {
-      "commit": "78485e81e5cca09992f6201129a63aa2e4eb6250",
-      "at": "2026-12-29T11:32:03.575Z",
-      "total": 8,
-      "paths": [
-        "Apps/Spoonjoy/Shared/Views/PendingCoverUploadBanner.swift",
-        "Apps/Spoonjoy/Shared/Views/SearchView.swift",
-        "Apps/Spoonjoy/Shared/Views/MealPlanView.swift",
-        "docs/native-design-language.md",
-        "scripts/validate-design-review.rb",
-        "Apps/Spoonjoy/Shared/Views/KitchenView.swift",
-        "scripts/capture-native-screenshots.sh",
-        "Apps/Spoonjoy/Shared/Components/ScreenshotAccessibilityProofWriter.swift"
-      ]
-    },
-    "\"import OuroAX\"": {
-      "commit": "78485e81e5cca09992f6201129a63aa2e4eb6250",
-      "at": "2026-12-29T10:30:36.403Z",
+      "commit": "9c21be242691aef8c0821966ea70544dde0864fc",
+      "at": "2026-12-29T12:42:45.921Z",
       "total": 1,
       "paths": [
-        "Tests/SpoonjoyCoreTests/XrayExpectationTests.swift"
+        "Sources/OuroMD/Sidebar.swift"
+      ]
+    },
+    "OuroToast": {
+      "commit": "9c21be242691aef8c0821966ea70544dde0864fc",
+      "at": "2026-12-29T12:43:04.968Z",
+      "total": 0,
+      "paths": []
+    },
+    "OuroBanner": {
+      "commit": "9c21be242691aef8c0821966ea70544dde0864fc",
+      "at": "2026-12-29T12:43:28.080Z",
+      "total": 1,
+      "paths": [
+        "Sources/OuroMD/Sidebar.swift"
       ]
     }
   }
