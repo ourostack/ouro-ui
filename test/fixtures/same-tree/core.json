@@ -1,6 +1,6 @@
 {
   "repository": "ourostack/ouro-ui-core",
-  "coreTag": "v1.17.14",
+  "coreTag": "v1.17.19",
   "note": "Copied from the ouro-ui-core release's dist/hx assets, byte for byte. Never edit them: take a new release and update this file.",
   "files": {
     "test/fixtures/same-tree/ouro-same-tree.mts": {
