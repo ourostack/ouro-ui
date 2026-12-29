@@ -78,7 +78,10 @@ export function sharedInstrumenter(options: object): Instrumenter {
       const key = createHash("sha1").update(filename).update("\0").update(code).update("\0").update(JSON.stringify(inputSourceMap ?? null)).digest("hex");
       let result = results.get(key);
       if (!result) {
+        const t0 = performance.now();
         const instrumented = instrumenter.instrumentSync(code, filename, inputSourceMap);
+        const took = Math.round(performance.now() - t0);
+        if (took >= 100) console.info(`[probe] instrument ${took} ms ${filename}`);
         const coverage = instrumenter.lastFileCoverage();
         result = { code: restoring ? countsOnly(instrumented, coverage) : instrumented, map: instrumenter.lastSourceMap(), coverage };
         results.set(key, result);
