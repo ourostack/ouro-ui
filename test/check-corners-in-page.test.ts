@@ -2039,6 +2039,11 @@ it.each([
   ["the glow of a blurred wrapper round a sharp surface", "wrapped halo leak"],
   ["the glow of a blurred wrapper round a sharp frame", "wrapped painted leak"],
   ["the glow of a blurred wrapper with no surface in it", "wrapped alone leak"],
+  ["the glow of a blurred wrapper with an empty surface in it", "wrapped empty leak"],
+  ["the glow of a blurred wrapper with a small clipped shape in it", "wrapped small leak"],
+  ["the glow of a blurred wrapper with a square clipped layer in it", "wrapped square leak"],
+  ["the glow of a blurred wrapper under a sharp sibling", "wrapped sibling leak"],
+  ["the glow of a blurred wrapper under a drawn outline", "wrapped outline leak"],
   ["the painted cutout inside a blurred wrapper beside hidden paint", "wrapped beside hidden"],
   ["the glow of a blurred child beside it", "glow leak"],
 ] as const)("checks a round badge against %s", async (_description, scenario) => {
@@ -2069,6 +2074,24 @@ it.each([
     if (scenario === "wrapped alone leak") {
       wrapper.style.filter = "blur(8px)";
       wrapper.innerHTML = '<div style="position:absolute;inset:10px;background:#b44939"></div><i style="position:absolute;left:14px;top:14px;width:8px;height:8px;border-radius:50%;corner-shape:round;background:#149b55"></i>';
+    }
+    if (scenario === "wrapped empty leak" || scenario === "wrapped small leak" || scenario === "wrapped square leak") {
+      wrapper.style.filter = "blur(8px)";
+      surface.style.clipPath = scenario === "wrapped square leak" ? "inset(0)" : `path("${badgedShape}")`;
+      if (scenario === "wrapped square leak") surface.style.cssText = "position:absolute;inset:0;clip-path:inset(0)";
+      if (scenario === "wrapped small leak") surface.style.transform = "scale(.2)";
+      else surface.style.background = "none";
+      badge.remove();
+      wrapper.insertAdjacentHTML("afterbegin", '<div style="position:absolute;inset:10px;background:#b44939"></div>');
+      if (scenario === "wrapped square leak") surface.innerHTML = '<div style="position:absolute;inset:20px;background:#b44939"></div>';
+    }
+    if (scenario === "wrapped sibling leak" || scenario === "wrapped outline leak") {
+      wrapper.style.filter = "blur(8px)";
+      surface.style.clipPath = `path("${badgedShape}")`;
+      badge.remove();
+      frame.insertAdjacentHTML("afterend", scenario === "wrapped sibling leak"
+        ? `<div style='position:absolute;left:0;top:0;width:80px;height:80px;background:#dce5ef;clip-path:path("${badgedShape}")'></div>`
+        : `<svg style="position:absolute;left:0;top:0;width:80px;height:80px;overflow:visible" viewBox="0 0 80 80"><path d="${badgedShape}" fill="none" stroke="#111" stroke-width="2"/></svg>`);
     }
     if (scenario === "wrapped painted leak") {
       frame.style.background = "#dce5ef";

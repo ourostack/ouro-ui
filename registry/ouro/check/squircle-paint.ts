@@ -175,16 +175,16 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     });
   };
   /**
-   * The blurred elements inside a surface that draw it: each holds a clipped squircle that fills the surface's box, and
-   * nothing else in the surface that has a background, border or picture is outside it. Such a blur is the surface's own. Any other blur inside a
-   * surface is left, as its glow can be paint outside the squircle.
+   * The blurred elements inside a surface that draw it: each holds a painted, clipped squircle that fills the surface's box,
+   * and no other element with paint, in the surface or drawn with it (`others`), is outside it. Such a blur is the surface's
+   * own. Any other blur inside a surface is left, as its glow can be paint outside the squircle.
    */
-  const blurredPictures = (el: HTMLElement) => {
+  const blurredPictures = (el: HTMLElement, others: Element[]) => {
     const inside = [...el.querySelectorAll("*")];
     const blurred = inside.filter((node) => /\bblur\(/.test(getComputedStyle(node).filter));
     if (blurred.length === 0) return [];
-    const painted = [el, ...inside].filter((node) => visible(node) && hasPaint(node));
-    const surfaces = clippedSurfaces(el, el.getBoundingClientRect());
+    const painted = [el, ...others, ...inside].filter((node) => visible(node) && hasPaint(node));
+    const surfaces = clippedSurfaces(el, el.getBoundingClientRect()).filter(({ surface }) => painted.some((other) => surface.contains(other)));
     return blurred.filter((node) => painted.every((other) => node.contains(other)) && surfaces.some(({ surface }) => node.contains(surface)));
   };
   const notchedBadges = (el: HTMLElement, siblings: HTMLElement[], bounds: DOMRect, initial: NonNullable<ReturnType<typeof geometry>>, hasOutline: boolean) => {
@@ -1046,7 +1046,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       }
       const { initial, nested, style, ownEffects, ownBorderImage, scaleX, scaleY, siblings, outlines, surfaceLayers, clipped, clippedContents, strokes } = single;
       // Before the layers' styles are saved, and undone after they are restored, so each saved style is the held one.
-      const blurs = holdBlurs(el, blurredPictures(el));
+      const blurs = holdBlurs(el, blurredPictures(el, [...siblings, ...outlines]));
       const layers = [el, ...siblings, ...outlines].map((layer) => ({
         el: layer,
         originalStyle: layer.getAttribute("style"),
