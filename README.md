@@ -197,7 +197,7 @@ v0.1.0 installed each component with its tests, and v0.2.0 moves some shared hel
 
 What an app on v0.1.0 has to know beyond these steps.[^upgrade-test] The release notes list every change.[^upgrade-releases]
 
-- **Pending release (Composer):** Rich `editorRef.insert` takes `{ format: "markdown" }` to replace selected words with formatted text; its default still inserts text.[^upgrade-composer-shipping] `editorRef.format` applies and removes lists, and `format("link")` opens address entry beside the selected rich words.[^upgrade-composer-shipping] Expandable replies name their writing keys, keep empty phone replies beside their actions and move line-broken drafts to their own writing row.[^upgrade-composer-shipping]
+- **Pending release (Composer):** Rich `editorRef.insert` takes `{ format: "markdown" }` to replace selected words with formatted text; its default still inserts text.[^upgrade-composer-shipping] `editorRef.format` applies and removes lists on the selected lines, and `format("link")` opens address entry beside the selected rich words.[^upgrade-composer-shipping] Expandable replies name their writing keys (translate them with `sendLabel` and `newLineLabel`), keep empty phone replies beside their actions and move line-broken drafts to their own writing row.[^upgrade-composer-shipping]
 
 - **After v1.3.1423 (Ouro check):** An app whose Ouro Feel tests never call `look()` gets a `no-feel-look` finding.[^upgrade-feel-look] Call `feel.expect(feel.look())` on each main screen.
 
