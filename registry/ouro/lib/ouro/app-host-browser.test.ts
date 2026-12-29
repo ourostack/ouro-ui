@@ -440,6 +440,60 @@ it.each([0, Number.MAX_SAFE_INTEGER - 1])("reads and advances the valid revision
   expect(commits).toEqual([revision + 1]);
 });
 
+it("normalizes a damaged delete revision before checking the answer and preserves missing and refused", async () => {
+  const lock = await open();
+  const checked: BrowserResult[] = [];
+  const reports: string[][] = [];
+  const result = deferred<BrowserResult>();
+  const runner = new BrowserJobs(lock, {
+    answer: (_id, answer) => result.resolve(answer),
+    committed: () => {},
+    report: (_id, problems) => reports.push(problems),
+  }, {
+    ...protocol,
+    checkMessage: (message, job) => {
+      checked.push((message as { result: BrowserResult }).result);
+      return protocol.checkMessage(message, job);
+    },
+  });
+  await putData("revision", null);
+  runner.start({ id: "damaged-delete", kind: "file-delete", input: { path: "file" } }, 1);
+  expect(await result.promise).toEqual({ ok: false, error: "refused" });
+  expect(checked).toEqual([{ ok: false, error: "refused" }]);
+  expect(reports).toEqual([]);
+
+  await putData("revision", 0);
+  expect(await jobs(lock)("file-delete", { path: "file" })).toEqual({ ok: false, error: "missing" });
+  await putData("revision", Number.MAX_SAFE_INTEGER);
+  expect(await jobs(lock)("file-delete", { path: "file" })).toEqual({ ok: false, error: "refused" });
+});
+
+it("preserves a blocked database as a locked file-delete answer", async () => {
+  name = `browser-vitest-${crypto.randomUUID()}`;
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    const opening = indexedDB.open(`ouro-app:${name}`, 1);
+    opening.onsuccess = () => resolve(opening.result);
+    opening.onerror = () => reject(opening.error);
+  });
+  const openDatabase = indexedDB.open.bind(indexedDB);
+  const opening = vi.spyOn(indexedDB, "open").mockImplementation((database, version) =>
+    openDatabase(database, database === `ouro-app:${name}` && version === 1 ? 2 : version));
+  try {
+    store = await BrowserStoreLock.acquire(name);
+    expect(store).not.toBeNull();
+    expect(await jobs(store!)("file-delete", { path: "file" })).toEqual({ ok: false, error: "locked" });
+  } finally {
+    opening.mockRestore();
+    db.close();
+  }
+});
+
+it("preserves cancellation when a file-delete starts after its store is released", async () => {
+  const lock = await open();
+  await lock.release();
+  expect(await jobs(lock)("file-delete", { path: "file" })).toEqual({ ok: false, error: "cancelled" });
+});
+
 it("rejects a failed IndexedDB request without committing and permits a later write", async () => {
   const lock = await open();
   await putData("revision", 2);

@@ -181,6 +181,60 @@ describe("app host model boundaries", () => {
     expect(life.host.queue).toEqual([]);
   });
 
+  it("announces background before delivering a queued call after acquiring the lock", () => {
+    let host = stepAppHostModel(newAppHostModel(protocol), {
+      type: "open", platform: "web", now: 1, lock: "busy", inBack: true, start,
+    }, protocol).host;
+    const call = { v: 1, now: 2, type: "device" as const, change: "push" as const, value: {} };
+    host = stepAppHostModel(host, { type: "message", message: call, keepAs: "push-1" }, protocol).host;
+
+    const acquired = stepAppHostModel(host, {
+      type: "lock-acquired", now: 3,
+      store: { revision: 1, unprovedStarts: 0, inbox: [] }, start,
+    }, protocol);
+    expect(acquired.effects).toEqual([{ type: "send", generation: 1, message: { ...start, now: 3 } }]);
+    expect(acquired.host.queue).toEqual([
+      { v: 1, now: 3, type: "life", state: "background" },
+      { queueType: "call", message: call, keepAs: "push-1" },
+    ]);
+    const background = stepAppHostModel(acquired.host, {
+      type: "reply", generation: 1, now: 4, reply: { v: 1 },
+    }, protocol);
+    expect(background.effects).toEqual([
+      { type: "send", generation: 1, message: { v: 1, now: 3, type: "life", state: "background" } },
+    ]);
+  });
+
+  it("leaves a running job alone when cancellation is omitted or names another job", () => {
+    const id = "Stryker was here";
+    let host = stepAppHostModel(newAppHostModel(protocol), {
+      type: "open", platform: "web", now: 1, lock: "acquired",
+      store: { revision: 1, unprovedStarts: 0, inbox: [] }, start,
+    }, protocol).host;
+    host = stepAppHostModel(host, {
+      type: "reply", generation: 1, now: 2,
+      reply: { v: 1, jobs: [{ id, kind: "file-write", input: { path: "/log", bytes: "e30=" } }] },
+    }, protocol).host;
+    host = stepAppHostModel(host, {
+      type: "message", message: { v: 1, now: 3, type: "device", change: "back" },
+    }, protocol).host;
+    const omitted = stepAppHostModel(host, {
+      type: "reply", generation: 1, now: 4, reply: { v: 1 },
+    }, protocol);
+    expect(omitted.effects).toEqual([]);
+    expect(omitted.host.jobs.find((job) => job.job.id === id)?.status).toBe("running");
+
+    host = stepAppHostModel(omitted.host, {
+      type: "message", message: { v: 1, now: 5, type: "device", change: "back" },
+    }, protocol).host;
+    const unknown = stepAppHostModel(host, {
+      type: "reply", generation: 1, now: 6, reply: { v: 1, cancel: ["missing"] },
+    }, protocol);
+    expect(unknown.effects).toEqual([]);
+    expect(unknown.host.jobs.find((job) => job.job.id === id)?.status).toBe("running");
+    expect(unknown.host.active).toBeNull();
+  });
+
   it("tracks only unfinished store jobs as saves for a completed errand", () => {
     let host = stepAppHostModel(newAppHostModel(protocol), {
       type: "open", platform: "web", now: 1, lock: "acquired",
