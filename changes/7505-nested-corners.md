@@ -1,3 +1,4 @@
 - Fixed: SegmentedControl's thumb, an item in Combobox and Select, Attachment's picture and a loading Avatar take the corner of the box around them less the space between, so the gap is even round the corner. A Combobox chip with a person's Avatar rounds to fit it.
 - Fixed: Ouro check's `corners-nest` rule no longer reports a picture that a rounded box of its own size clips, a clip whose hairline lands on part of a pixel, or a toast fixed over a panel it only passes over.
 - Fixed: MessageList's focus ring follows a corner radius set on the list, so a rounded frame that clips the list no longer cuts the ring's corners off.
+- Fixed: the wordmark in ThemePicker's popover button has the same space above and below it as before it, so it no longer touches the button's edges on a wide screen.
