@@ -31,6 +31,7 @@ jobs:
       - run: mkdir -p .tmp
       - continue-on-error: true
         run: |
+          set +e
           F=registry/ouro/check/squircle-paint.ts
           cp "$F" .tmp/paint.orig
           for limit in 2 1 5; do
