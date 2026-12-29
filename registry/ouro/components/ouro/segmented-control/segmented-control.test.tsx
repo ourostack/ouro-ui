@@ -634,6 +634,19 @@ describe("SegmentedControl", () => {
     expect(seen).toHaveLength(1);
   });
 
+  it("measures nothing for a slide when it first appears", async () => {
+    const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetWidth")!.get!;
+    let reads = 0;
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) {
+      if (this.hasAttribute("data-ouro-segment-thumb")) reads++;
+      return width.call(this) as number;
+    });
+    const r = await render(<SegmentedControl label="View" items={items} value="grid" onValueChange={() => {}} />);
+    expect(reads).toBe(0);
+    await r.rerender(<SegmentedControl label="View" items={items} value="map" onValueChange={() => {}} />);
+    expect(reads).toBe(1);
+  });
+
   it("does not slide a thumb whose group has no width", async () => {
     const r = await render(<SegmentedControl label="View" items={items} value="grid" onValueChange={() => {}} />);
     let reads = 0;
