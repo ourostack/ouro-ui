@@ -233,7 +233,7 @@ describe("ModelPicker", () => {
       expect(expanded(trigger())).toBe("false");
     });
 
-    it("forgets a press once it is released, or once focus leaves", async () => {
+    it("forgets a press once focus leaves, for another control or for its own menu", async () => {
       const { trigger } = await render(<ModelPicker label="Model" models={models} defaultValue="haiku-5" />);
       trigger().focus();
       await key("keydown", trigger());
