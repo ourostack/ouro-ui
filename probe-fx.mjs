@@ -13,6 +13,9 @@ const hole = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' 
 const at = "calc(var(--ouro-bite-c) - var(--ouro-bite-r))";
 const cut = (side) => `mask:${hole} ${side} ${at} bottom ${at} / calc(2*var(--ouro-bite-r)) calc(2*var(--ouro-bite-r)) no-repeat border-box exclude, linear-gradient(#000 0 0) border-box`;
 sheets.mask = `${sheets.main}\n.av[data-ouro-bite]{--sq-notch:initial !important;${cut("right")}}[dir="rtl"] .av[data-ouro-bite]{${cut("left")}}`;
+// The same notch drawn inside one image the size of the box: an outer box and the notch as a hole, placed by fractions of the box.
+const boxHole = (c, r, rtl) => { const f = (n) => +n.toFixed(5), X = (u) => f(rtl ? c - r * (u - 1) : 1 - c + r * (u - 1)), Y = (v) => f(1 - c + r * (v - 1)), P = (u, v) => `${X(u)} ${Y(v)}`; const d = `M-1-1H2V2H-1zM${P(2, 1)}C${P(2, .1)} ${P(1.9, 0)} ${P(1, 0)}C${P(.1, 0)} ${P(0, .1)} ${P(0, 1)}C${P(0, 1.9)} ${P(.1, 2)} ${P(1, 2)}C${P(1.9, 2)} ${P(2, 1.9)} ${P(2, 1)}z`; return `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'%3E%3Cpath fill-rule='evenodd' d='${d}'/%3E%3C/svg%3E")`; };
+sheets.boxmask = `${sheets.main}\n.av[data-ouro-bite]{--sq-notch:initial !important;mask:var(--hole) 0 0 / 100% 100% no-repeat}`;
 const tried = Object.keys(sheets).filter((k) => k !== "native");
 const variants = [["native", "native", true], ["nativeWhole", "native", false], ["whole", "main", false], ...tried.map((k) => [k, k, true])];
 const src = readFileSync("registry/ouro/components/ouro/avatar/avatar.tsx", "utf8");
@@ -53,9 +56,11 @@ for (const name of (process.env.ENGINES ?? "firefox,chromium,webkit").split(",")
         const rtl = dir === "rtl", got = { exact: exact(box, c, r, rtl, scale, true), exactWhole: exact(box, c, r, rtl, scale, false) };
         for (const [variant, sheet, bitten] of variants) {
           await page.evaluate(([css, c, r, box, dir, bitten]) => { document.querySelector("style").textContent = css; document.body.innerHTML = `<div dir="${dir}"><div class="av" ${bitten ? "data-ouro-bite" : ""} style="width:${box}px;height:${box}px;--ouro-bite-c:${c};--ouro-bite-r:${r};--ouro-avatar-size:${box}px"></div></div>`; }, [sheets[sheet], m[1], m[2], box, dir, bitten]);
+          if (variant === "boxmask") await page.evaluate((h) => document.querySelector(".av").style.setProperty("--hole", h), boxHole(c / box, r / box, rtl));
           got[variant] = await read({ x: 20, y: 20, width: box, height: box });
         }
         const n = box * scale, line = {};
+        if (!rtl && ((size === "md" && scale === 1) || (size === "xs" && scale === 2))) for (const k of ["exact", "native", "strip", "mask", "boxmask"]) { console.log(`DUMP ${name} ${size} ${scale}x ${k}`); for (let y = n - 14; y < n; y++) console.log("DUMP", got[k].slice(y * n + n - 14, y * n + n).map((v) => String(v).padStart(4)).join("")); }
         for (const k of ["native", "nativeWhole", "whole", ...tried]) {
           const own = k.endsWith("hole") ? got.exactWhole : got.exact;
           let gap = 0, off = 0, moved = 0, edge = 0;
