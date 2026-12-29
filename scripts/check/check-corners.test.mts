@@ -289,6 +289,30 @@ test("corners-nest finds a square toolbar fixed inside a rounded panel that cann
   assert.deepEqual(await nest("toolbar-scroller", `<div class="scroller"><div class="panel"></div></div>${toolbar}`), []);
 });
 
+test("corners-nest finds a fixed toolbar that stays in a panel's corner through all the page scrolls, and leaves out one the panel leaves", async () => {
+  const css = await styles(`
+    .panel { position: absolute; left: 8px; right: 8px; height: 500px; border-radius: 24px; background: #dce5ef; }
+    .toolbar { position: fixed; inset: 12px 12px auto; height: 60px; background: #557799; }
+  `);
+  // How far the page scrolls past the window, where it stands, and where the panel starts on it.
+  const nest = async (scroll: number, at: number, top: number) => {
+    const browser = await launchBrowser(chromium, { headless: true });
+    try {
+      const tab = await browser.newPage({ viewport: { width: 390, height: 600 } });
+      await tab.setContent(`<style>body { margin: 0; height: ${600 + scroll}px } ${css}</style><div class="panel" style="top: ${top}px"></div><div class="toolbar">Projects</div>`);
+      await tab.evaluate((top) => scrollTo({ top, behavior: "instant" }), at);
+      return (await tab.evaluate(findCornerIssues)).length;
+    } finally {
+      await browser.close();
+    }
+  };
+  assert.equal(await nest(4, 0, 8), 1);
+  assert.equal(await nest(4, 4, 8), 1);
+  assert.equal(await nest(400, 0, 8), 0);
+  // Four pixels short of the page's end, the panel stays on the way down and leaves on the way up.
+  assert.equal(await nest(400, 396, 404), 0);
+});
+
 test("corners-nest finds a fixed toolbar over a panel that scrolling leaves where it is, sticky or placed outside the scroller", async () => {
   const css = await styles(`
     .panel { border-radius: 24px; background: #dce5ef; }
@@ -323,6 +347,9 @@ test("corners-nest leaves out a sticky panel that still scrolls out from under a
   assert.deepEqual(await nest("sticky-in-hidden", '<div class="long hidden"><div class="panel"></div></div>'), []);
   assert.deepEqual(await nest("sticky-in-idle-scroller", '<div class="long idle"><div class="panel"></div></div>'), []);
   assert.deepEqual(await nest("sticky-bottom", '<div class="long"><div class="panel bottom"></div></div>'), []);
+  // Stuck down the page, but a wide board carries it out sideways.
+  assert.deepEqual(await nest("sticky-wide", '<div class="long" style="width: 3000px"><div class="panel" style="width: 374px"></div></div>'), []);
+  assert.equal((await nest("sticky-both-ways", '<div class="long" style="width: 3000px"><div class="panel" style="width: 374px; left: 8px"></div></div>')).length, 1);
 });
 
 test("corners-nest puts back every scroller it moves to see whether a panel stays", async () => {
@@ -336,6 +363,27 @@ test("corners-nest puts back every scroller it moves to see whether a panel stay
     await tab.evaluate(() => scrollTo({ top: 700, behavior: "instant" }));
     assert.equal((await tab.evaluate(findCornerIssues)).length, 1);
     assert.equal(await tab.evaluate(() => scrollY), 700);
+    // Nested scrollers that move both ways go back too, whether the panel stays (stuck in both) or leaves.
+    for (const [stuck, found] of [["position: sticky; top: 8px; left: 8px;", 1], ["position: relative; top: 8px; left: 8px;", 0]] as const) {
+      await tab.setContent(`<style>html { scroll-behavior: smooth } body { margin: 0; width: 1200px; height: 2000px }
+        .scroller { position: sticky; top: 0; left: 0; width: 390px; height: 600px; overflow: auto; scroll-behavior: smooth }
+        .board { width: 3000px; height: 3000px }
+        .panel { ${stuck} width: 374px; height: 400px; border-radius: 24px; background: #dce5ef; }
+        .toolbar { position: fixed; left: 12px; top: 12px; width: 366px; height: 60px; background: #557799; }</style>
+        <div class="scroller"><div class="board"><div class="panel"></div></div></div><div class="toolbar">Projects</div>`);
+      const places = () => tab.evaluate(() => {
+        const scroller = document.querySelector(".scroller")!;
+        return [scrollX, scrollY, scroller.scrollLeft, scroller.scrollTop];
+      });
+      const at = found ? [90, 300, 200, 500] : [90, 300, 0, 0];
+      await tab.evaluate(([x, y, left, top]) => {
+        scrollTo({ left: x!, top: y!, behavior: "instant" });
+        document.querySelector(".scroller")!.scrollTo({ left: left!, top: top!, behavior: "instant" });
+      }, at);
+      assert.deepEqual(await places(), at);
+      assert.equal((await tab.evaluate(findCornerIssues)).length, found, stuck);
+      assert.deepEqual(await places(), at);
+    }
   } finally {
     await browser.close();
   }

@@ -123,7 +123,10 @@ export interface ToolbarProps {
    * A control at the bar's end that stays in the bar when the items move into More, such as a call's Leave button:
    * `end={<Button tone="destructive">Leave</Button>}`. It is drawn inside the same glass, keeps
    * its own Tab stop (the arrow keys move between the items, not onto it), and the items and
-   * More share the room it leaves. The slot is a wrapper with `data-slot="toolbar-end"`.
+   * More share the room it leaves. In a `floating` bar a button here is as tall as the other controls.
+   * The slot is a wrapper with `data-slot="toolbar-end"`.
+   *
+   * @claim "a button here is as tall as the other controls" registry/ouro/components/ouro/toolbar/toolbar.touch.test.tsx verify:testExists(registry/ouro/components/ouro/toolbar/toolbar.touch.test.tsx::Toolbar keeps the space even round a floating bar's ends on a touch tablet, with toggles between buttons, at %s)
    */
   end?: ReactNode | undefined;
   /**
@@ -387,7 +390,7 @@ export function Toolbar(props: ToolbarProps): JSX.Element {
       className={cn(
         "box-border flex min-w-0 flex-nowrap items-center gap-[calc(4px_+_var(--spacing))]",
         toolbarToneClass,
-        floating && floatingClass,
+        floating && [floatingClass, floatingHeights[size]],
         hidden && faded && "backdrop-blur-none",
         delay !== undefined && fadeClass,
         className,
@@ -1225,13 +1228,24 @@ function moreButton(moreLabel: string, size: ToolbarSize, disabled: boolean | un
   );
 }
 
+// The one height of a floating bar's controls, at Toggle's steps, which keep 44px on a tablet where Button's would drop: with one
+// height, the space round the first and last is even whatever they are.
+const floatingHeights = {
+  sm: "[--ouro-toolbar-h:max(calc(var(--spacing)*9),var(--ouro-size-6))] sm:pointer-fine:[--ouro-toolbar-h:max(calc(var(--spacing)*8),var(--ouro-size-6))]",
+  md: "[--ouro-toolbar-h:max(calc(var(--spacing)*11),var(--ouro-size-6))] sm:pointer-fine:[--ouro-toolbar-h:max(calc(var(--spacing)*9),var(--ouro-size-6))]",
+  lg: "[--ouro-toolbar-h:max(calc(var(--spacing)*12),var(--ouro-size-6))] sm:pointer-fine:[--ouro-toolbar-h:max(calc(var(--spacing)*11),var(--ouro-size-6))]",
+} as const;
+
 // Glass over content: translucent card with a blur, a hairline, a soft shadow and the corners of the
-// controls in it plus its padding, so the space round them is even at every size and in every theme;
+// controls in it (the theme's, up to half their height) plus its padding, so the space round them is even at every size and in
+// every theme. The controls and what `end` holds take the bar's one height;
 // solid where the system asks for less transparency, and with a defined edge for more contrast, a
 // ring so the box keeps its size. It takes presses inside a wrapper that passes them
 // through. Forced colours drop rings, so the bar keeps an edge as a border there.
 const floatingClass =
-  "rounded-[calc(var(--ouro-control-radius,var(--radius))*var(--ouro-radius-scale,1)+var(--spacing))] " +
+  "rounded-[calc(min(var(--ouro-control-radius,var(--radius))*var(--ouro-radius-scale,1),var(--ouro-toolbar-h)/2)+var(--spacing))] " +
+  "[&_:is([data-ouro-control=toolbar],[data-ouro-toolbar-end]>*)]:[--ouro-button-h:var(--ouro-toolbar-h)] " +
+  "[&_:is([data-ouro-control=toolbar],[data-ouro-toolbar-end]>*)]:[--ouro-toggle-h:var(--ouro-toolbar-h)] " +
   "[--corner-shape:var(--ouro-control-corner-shape,var(--ouro-corner-shape))] [corner-shape:var(--corner-shape)] " +
   "bg-card/75 [--ouro-scroller-surface:transparent] p-1 text-card-foreground shadow-(--shadow-lg) ring-1 ring-border/60 backdrop-blur-xl " +
   "[@media(prefers-reduced-transparency:reduce)]:bg-card [@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none " +

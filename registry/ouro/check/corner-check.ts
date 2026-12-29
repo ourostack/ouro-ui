@@ -426,9 +426,10 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
     return false;
   };
   // Whether scrolling moves a panel out from under what is fixed over it. It is scrolled and measured, not read from the styles, since
-  // what a sticky panel does depends on its scroller, its parent's room and what is above it. A panel that keeps its place through a
-  // screenful of scrolling stays; every scroller goes back to where it was before the page draws again.
-  const scrollsAway = (panel: Element, layer: Element) => {
+  // what a sticky panel does depends on its scroller, its parent's room and what is above it. A panel stays when a screenful of
+  // scrolling, down or across, leaves its corner round the layer (`holds`, given how far the panel moved); every scroller goes back
+  // to where it was before the page draws again.
+  const scrollsAway = (panel: Element, layer: Element, holds: (x: number, y: number) => boolean) => {
     const root = document.documentElement;
     const rootStyle = getComputedStyle(root);
     // The page's own scrolling follows <html>, or <body> when <html> leaves its overflow alone.
@@ -447,13 +448,16 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
       const { scrollLeft: left, scrollTop: top } = scroller;
       const by = { x: scrolls.test(style.overflowX) ? innerWidth : 0, y: scrolls.test(style.overflowY) ? innerHeight : 0 };
       try {
-        for (const [dx, dy] of [[0, by.y], [0, -by.y], [by.x, 0], [-by.x, 0]] as const) {
-          if (dx === 0 && dy === 0) continue;
-          scroller.scrollTo({ left: left + dx, top: top + dy, behavior: "instant" });
-          const [nowX, nowY] = place();
-          if (Math.abs(nowX - x) > 1 || Math.abs(nowY - y) > 1) return true;
-          // Room this way settles it: the other way is where a stuck panel came from.
-          if (scroller.scrollTop !== top || scroller.scrollLeft !== left) break;
+        for (const [dx, dy] of [[0, by.y], [by.x, 0]] as const) {
+          for (const way of [1, -1]) {
+            scroller.scrollTo({ left: left + dx * way, top: top + dy * way, behavior: "instant" });
+            const [nowX, nowY] = place();
+            if (!holds(nowX - x, nowY - y)) return true;
+            // A panel that held still while there was room this way is stuck: the other way is where it came from.
+            const roomy = scroller.scrollTop !== top || scroller.scrollLeft !== left;
+            if (roomy && Math.abs(nowX - x) <= 1 && Math.abs(nowY - y) <= 1) break;
+          }
+          scroller.scrollTo({ left, top, behavior: "instant" });
         }
       } finally {
         scroller.scrollTo({ left, top, behavior: "instant" });
@@ -486,11 +490,13 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
         const oc = outer.corners[index]!;
         if (oc.inverse || Math.min(oc.x, oc.y) < 6 || oc.x >= oc.box.width / 2 - 0.5 || oc.y >= oc.box.height / 2 - 0.5) continue;
         const { dx, dy } = insets(inner, outer, index);
-        if (dx < -1 || dy < -1 || dx >= oc.x / 2 || dy >= oc.y / 2) continue;
+        const near = (x: number, y: number) => x >= -1 && y >= -1 && x < oc.x / 2 && y < oc.y / 2;
+        if (!near(dx, dy)) continue;
         // A toast or a menu only passes over a panel that is not around it, and so does a bar the panel scrolls out from under. A bar
         // fixed over a panel that keeps its place, as two fixed boxes do, or right on the panel's corner is still compared.
         if (layer && outer.el && !outer.el.contains(inner.el!) && !layer.contains(outer.el) && !fixedLayer(outer.el) &&
-          (passes || ((dx > 1 || dy > 1) && scrollsAway(outer.el, layer)))) continue;
+          (passes || ((dx > 1 || dy > 1) &&
+            scrollsAway(outer.el, layer, (x, y) => near(index === 0 || index === 3 ? dx - x : dx + x, index < 2 ? dy - y : dy + y))))) continue;
         // A small box well inside the curve is content, not a nested corner.
         const exponent = oc.squircle ? 4 : 2;
         const norm = ((1 - Math.max(0, dx) / oc.x) ** exponent + (1 - Math.max(0, dy) / oc.y) ** exponent) ** (1 / exponent);

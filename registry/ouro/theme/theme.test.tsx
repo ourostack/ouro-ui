@@ -189,6 +189,16 @@ describe("nested corners and floating surfaces", () => {
     }
   });
 
+  it("nests a frame against the control around it, not the frame the control sits in", () => {
+    const host = mount(`
+      <div style="--ouro-fr:40px;--ouro-fi:8px">
+        <div class="rounded-ouro-control" style="--ouro-control-radius:20px;--ouro-radius-scale:1;--ouro-fi:4px;width:100px;height:60px">
+          <div class="rounded-ouro-inner" style="width:60px;height:40px"></div>
+        </div>
+      </div>`);
+    expect(radius(host.querySelector(".rounded-ouro-inner")!)).toBeCloseTo(16);
+  });
+
   it("nests a frame against its scoped theme's radius", () => {
     const host = mount(`
       <div style="--radius:32px;--ouro-radius-scale:1">

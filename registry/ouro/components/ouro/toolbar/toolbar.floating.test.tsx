@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
+import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Dialog } from "@/registry/ouro/components/ouro/dialog/dialog";
 import { Popover } from "@/registry/ouro/components/ouro/popover/popover";
 import { Toolbar, type ToolbarEntry, type ToolbarProps } from "@/registry/ouro/components/ouro/toolbar/toolbar";
@@ -188,14 +189,24 @@ describe("Toolbar floating", () => {
 
   it.each([
     ["sm", {}], ["md", {}], ["lg", {}], ["md", { "--ouro-control-radius": "9999px" }], ["md", { "--radius": "4px" }],
+    ["sm", { "--spacing": "0.15rem" }], ["md", { "--spacing": "0.15rem" }], ["md", { "--spacing": "0.15rem", "--ouro-control-radius": "9999px" }],
   ] as const)("rounds the bar to its controls' corners plus the space around them, at %s in %o", async (size, theme) => {
-    const { host, toolbar } = await render(<Toolbar label="Call controls" floating size={size} items={controls} />);
-    for (const [name, value] of Object.entries(theme)) host.style.setProperty(name, value);
     // The radius a box is drawn with: no more than half its height.
     const drawn = (el: Element) => Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius), el.getBoundingClientRect().height / 2);
-    const space = parseFloat(getComputedStyle(toolbar).paddingTop);
-    expect(space).toBeGreaterThan(0);
-    for (const button of toolbar.querySelectorAll("button")) expect(drawn(toolbar)).toBeCloseTo(drawn(button) + space, 1);
+    const mixed: ToolbarEntry[] = [{ label: "Share", icon: Icon, hideLabel: true }, { type: "toggle", label: "Mute" }, { label: "Leave" }];
+    for (const bar of [
+      <Toolbar label="Call controls" className="w-fit" floating size={size} items={controls} />,
+      <Toolbar label="Call controls" className="w-fit" floating size={size} items={mixed} menu={[{ label: "Settings" }]} />,
+      <Toolbar label="Call controls" className="w-fit" floating size={size} items={mixed} end={<Button size={size === "lg" ? "sm" : "lg"}>Join</Button>} />,
+    ]) {
+      const { toolbar } = await render(<div style={theme as CSSProperties}>{bar}</div>);
+      const buttons = [...toolbar.querySelectorAll("button")];
+      const space = parseFloat(getComputedStyle(toolbar).paddingTop);
+      expect(space).toBeGreaterThan(0);
+      for (const button of buttons) expect(drawn(toolbar), button.textContent!).toBeCloseTo(drawn(button) + space, 1);
+      const [box, first, last] = [toolbar, buttons[0]!, buttons.at(-1)!].map((el) => el.getBoundingClientRect()) as [DOMRect, DOMRect, DOMRect];
+      for (const inset of [first.left - box.left, first.top - box.top, box.right - last.right, last.top - box.top, box.bottom - last.bottom]) expect(inset).toBeCloseTo(space, 1);
+    }
   });
 
   it("is a plain row without floating", async () => {

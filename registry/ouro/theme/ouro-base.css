@@ -495,10 +495,12 @@
    rounds to match (a stepper inside a field); --ouro-sq-r is the same radius under its older name.
    Both stop at half the control's height (--ouro-control-cap, from the height variable the control sets), so a capsule's
    ends are squircles that meet: corner-shape draws the same at that radius, and where it is missing squircleCorners() draws it. */
+/* A control is the frame of what nests in it (rounded-ouro-inner), whatever frame it sits in itself. */
 @utility rounded-ouro-control {
   --ouro-control-cap: calc(var(--ouro-control-h, var(--ouro-button-h, var(--ouro-toggle-h, var(--ouro-segmented-h, 19998px)))) / 2);
   --ouro-sq-r: min(calc(var(--ouro-control-radius, var(--radius)) * var(--ouro-radius-scale, 1)), var(--ouro-control-cap));
   --ouro-control-r: calc(var(--ouro-sq-r));
+  --ouro-fr: var(--ouro-control-r);
   --corner-shape: var(--ouro-control-corner-shape, var(--ouro-corner-shape));
   border-radius: var(--ouro-control-r);
   corner-shape: var(--ouro-control-corner-shape, var(--ouro-corner-shape));

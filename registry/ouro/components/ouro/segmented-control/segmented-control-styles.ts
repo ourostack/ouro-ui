@@ -60,7 +60,7 @@ const labelClass = "m-0 block text-sm leading-5 font-medium text-foreground sele
 const groupClass =
   "relative isolate m-0 box-border inline-grid max-w-full grid-flow-col auto-cols-[minmax(max-content,1fr)] p-0.5 [anchor-scope:--ouro-segment] " +
   "min-h-(--ouro-segmented-h) [--ouro-segmented-h:calc(var(--spacing)*11)] sm:pointer-fine:[--ouro-segmented-h:calc(var(--spacing)*9)] " +
-  "rounded-ouro-control [--ouro-fi:calc(var(--spacing)*0.5)] [--ouro-fr:var(--ouro-control-r)] bg-muted forced-colors:border forced-colors:border-solid";
+  "rounded-ouro-control [--ouro-fi:calc(var(--spacing)*0.5)] bg-muted forced-colors:border forced-colors:border-solid";
 
 /**
  * The track while its segments may take more rows (see the component's `wraps`). One row stretches to the
