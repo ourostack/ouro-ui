@@ -2566,14 +2566,19 @@ function InPlaceChooser() {
 let swappedForGood = false;
 /**
  * On the page from the start: Swap's press puts Plain in Extra's place, or with `relabel` gives Extra new words. With
- * `forGood`, a fresh render shows Plain too.
+ * `forGood`, a fresh render shows Plain too. With `between`, a button that goes when pressed comes before Extra, so its keys
+ * need a fresh render. With `options`, both take no focus.
  */
-function InPlaceSwapped({ relabel = false, forGood = false }: { relabel?: boolean; forGood?: boolean }) {
+function InPlaceSwapped({ relabel = false, forGood = false, between = false, options = false }: { relabel?: boolean; forGood?: boolean; between?: boolean; options?: boolean }) {
+  const [gone, setGone] = useState(false);
   const [swapped, setSwapped] = useState(forGood && swappedForGood);
   return (
     <div style={{ position: "fixed", left: 48, top: 48, width: 200, display: "grid", gap: 8 }}>
       <button type="button" {...inPlacePart("next")} style={{ height: 40 }} onClick={() => { setSwapped(true); swappedForGood = true; }}>Swap</button>
-      {swapped && !relabel
+      {between && !gone && <button type="button" {...inPlacePart("all")} style={{ height: 40 }} onClick={() => setGone(true)}>Dismiss</button>}
+      {options
+        ? <div key={String(swapped)} role="option" aria-selected="false" {...inPlacePart("extra")} style={{ height: 40 }}>{swapped ? "Plain" : "Extra"}</div>
+        : swapped && !relabel
         ? <InPlacePlain key="plain">Plain</InPlacePlain>
         : <button key="extra" type="button" {...inPlacePart("extra")} style={{ height: 40 }}>{swapped ? "Extra, too" : "Extra"}</button>}
     </div>
@@ -2589,6 +2594,21 @@ function InPlaceUnreached() {
       onKeyDown={(event) => { if (event.key === "Enter") { keyTaken = true; setTaken(true); event.currentTarget.blur(); } }}>
       Extra
     </div>
+  );
+}
+
+let panelSwapped = false;
+/** In a popup: Swap's press puts Plain, which takes no focus, in place of Extra, which does, for the page's life. */
+function InPlaceUnreachedPanel() {
+  const [open, setOpen] = useState(false);
+  const [swapped, setSwapped] = useState(panelSwapped);
+  return (
+    <InPlacePanel label="Unreached" open={open} onOpen={() => setOpen(true)}>
+      <button type="button" {...inPlacePart("next")} style={{ height: 40 }} onClick={() => { panelSwapped = true; setSwapped(true); }}>Swap</button>
+      {swapped
+        ? <div key="plain" role="button" {...inPlacePart("extra")} style={{ height: 40 }}>Plain</div>
+        : <div key="extra" role="button" tabIndex={0} {...inPlacePart("extra")} style={{ height: 40 }}>Extra</div>}
+    </InPlacePanel>
   );
 }
 
@@ -3176,7 +3196,10 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/InPlaceSwapped": () => <InPlaceSwapped />,
   "feel-reach-fixture/InPlaceRelabelled": () => <InPlaceSwapped relabel />,
   "feel-reach-fixture/InPlaceForGood": () => <InPlaceSwapped forGood />,
+  "feel-reach-fixture/InPlaceForGoodBetween": () => <InPlaceSwapped forGood between />,
+  "feel-reach-fixture/InPlaceSwappedOptions": () => <InPlaceSwapped options />,
   "feel-reach-fixture/InPlaceUnreached": InPlaceUnreached,
+  "feel-reach-fixture/InPlaceUnreachedPanel": InPlaceUnreachedPanel,
   "feel-reach-fixture/InPlaceKeyless": InPlaceKeyless,
   "feel-reach-fixture/InPlaceRoving": () => <div role="menuitem" tabIndex={-1} {...inPlacePart("extra")} style={{ width: 120, height: 40 }}>Rename</div>,
   "feel-reach-fixture/InPlaceChooser": InPlaceChooser,

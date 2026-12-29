@@ -424,7 +424,7 @@ test("a skipped or incomplete entry in dropsAgainst excuses only the actions it 
   assert.deepEqual(actionsFor("takes focus but did not for Tab"), ["Tab"]);
   assert.deepEqual(actionsFor("gone before Enter"), ["Enter"]);
   assert.deepEqual(actionsFor("what held its name before Tab said something else, so the sweep started over on that, and the first one's keys are not all tried"), []);
-  assert.deepEqual(actionsFor("a fresh page shows something else under its name, so that was tried and the control first found was not"), []);
+  assert.deepEqual(actionsFor("what a fresh page shows under its name says something other than what it said when it was found, so what was tried may be another control"), []);
   assert.deepEqual(actionsFor("took focus when it was found, and what holds its name before Space takes none, so Space and the keys after it were not tried"), []);
   assert.deepEqual(actionsFor("takes focus but did not for Tab, so no later key was pressed"), ["Tab"]);
   assert.deepEqual(actionsFor("takes no focus, so no key reaches it"), ["Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", "Space"]);

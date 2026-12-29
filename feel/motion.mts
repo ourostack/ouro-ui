@@ -1305,7 +1305,7 @@ for (const engine of engines) {
                       position = await uncover(target.target, await reset(target.target, ancestors, false, true), false, true);
                       held = position && !position.absent && position.look !== target.look ? "unlike" : null;
                     }
-                    if (held === "unlike") attempt.incomplete.push(`${target.target}: a fresh page shows something else under its name, so that was tried and the control first found was not`);
+                    if (held === "unlike") attempt.incomplete.push(`${target.target}: what a fresh page shows under its name says something other than what it said when it was found, so what was tried may be another control`);
                   }
                   if (position?.concealed) (attempt.skipped ??= []).push(`${target.target}: visually hidden, so only the keyboard reaches it`);
                   else if (!position || !position.reachable) {

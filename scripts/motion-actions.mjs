@@ -39,8 +39,8 @@ export function actionsFor(reason) {
   if (unjudged && keyActions.includes(unjudged[1])) return keyActions.slice(keyActions.indexOf(unjudged[1]));
   // The sweep started over on another control under this name, and its counts are that one's whole exercise: no drop is excused.
   if (/^what held its name before [A-Za-z]+ said something else\b/.test(reason)) return [];
-  // Another control was tried in place of the one found, or its keys were lost part of the way: no drop is excused.
-  if (/^(?:a fresh page shows something else under its name|took focus when it was found)\b/.test(reason)) return [];
+  // Another control may have been tried in place of the one found, or its keys were lost part of the way: no drop is excused.
+  if (/^(?:what a fresh page shows under its name says something other|took focus when it was found)\b/.test(reason)) return [];
   if (/^takes no (?:focus|key)\b/.test(reason)) return keyActions;
   if (/^(?:not reachable for repeated hover\b|its (?:resting )?hover\b)|\b(?:no pointer hovers it|not hovered(?: again)?)$/.test(reason)) return ["hover"];
   if (/^its press \d+\b|\bnot pressed again$/.test(reason)) return ["click", "reversal"];

@@ -196,10 +196,26 @@ test("the motion sweep keeps the page for the controls after one that takes no f
   assert.deepEqual(row.incomplete, [], run.output);
 });
 
-test("the motion sweep says so when a fresh page shows another control in place of the one it found (#7577)", { timeout: 300_000 }, async () => {
-  const { run, attempt } = await sweep(["InPlaceForGood"], ["--modes", "normal"]);
-  const row = attempt("InPlaceForGood", "exercise", "normal");
-  assert.ok(row.incomplete.some((entry) => /\[fixture-in-place:extra\]: a fresh page shows something else under its name\b/.test(entry)), run.output);
+for (const [story, when] of [["InPlaceForGood", "it went to"], ["InPlaceForGoodBetween", "an earlier control's keys needed"]]) {
+  test(`the motion sweep says so when a fresh page ${when} shows other words in place of the control it found (#7577)`, { timeout: 300_000 }, async () => {
+    const { run, attempt } = await sweep([story], ["--modes", "normal"]);
+    const row = attempt(story, "exercise", "normal");
+    assert.ok(row.incomplete.some((entry) => /\[fixture-in-place:extra\]: what a fresh page shows under its name says something other\b/.test(entry)), run.output);
+  });
+}
+
+test("the motion sweep's pointer goes to a fresh page for a replaced control that takes no focus (#7577)", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["InPlaceSwappedOptions"], ["--modes", "normal"]);
+  const row = attempt("InPlaceSwappedOptions", "exercise", "normal");
+  assert.deepEqual(row.incomplete, [], run.output);
+  assert.equal(extra(row)?.click, 3, JSON.stringify(row.controls));
+  assert.equal(row.actions.reset, 1, JSON.stringify(row.actions));
+});
+
+test("the motion sweep does not excuse a popup control's keys by what took its place taking no focus (#7577)", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["InPlaceUnreachedPanel"], ["--modes", "normal"]);
+  const row = attempt("InPlaceUnreachedPanel", "exercise", "normal");
+  assert.ok(row.incomplete.some((entry) => /\[fixture-in-place:extra\]: took focus when it was found, /.test(entry)), run.output);
 });
 
 test("the motion sweep names the keys it could not try once a control it found stopped taking focus (#7577)", { timeout: 300_000 }, async () => {
