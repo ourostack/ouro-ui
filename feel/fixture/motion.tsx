@@ -129,9 +129,10 @@ type Control = HTMLElement | SVGElement;
 
 /**
  * The control a name stands for. A name with a `~2` was given while another control held its place; once no control has
- * that name, the control in that place answers to it. The owner's name in a popup's is never loosened that way: a popup's
- * control answers only while a trigger has the whole name its own had, and a choice whose trigger has another name on a
- * fresh page is reported as not tried. A fresh page that gives that same name to another trigger is not told apart here.
+ * that name, the control in that place answers to it. The owner's name in a popup's is not loosened that way,
+ * so what a fresh page draws under a renamed trigger does not answer to the names its choices had. Not told apart here:
+ * another trigger that comes to have the very name the first one had, and a choice already exercised that is then found
+ * again under its trigger's new name, which is counted under both.
  */
 function find(target: string): Control | undefined {
   const all = controls();

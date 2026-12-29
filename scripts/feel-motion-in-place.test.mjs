@@ -301,17 +301,28 @@ for (const [story, trigger] of [["InPlaceOwnerStays", "a trigger still there"], 
 }
 
 test("the motion sweep says so when it cannot try a choice whose trigger a fresh page gives another name (#7577)", { timeout: 300_000 }, async () => {
-  const { run, attempt } = await sweep(["InPlaceOwnerHidden"]);
+  const { run, attempt } = await sweep(["InPlaceOwnerHidden", "InPlaceOwnerDrawn"]);
   for (const motion of ["normal", "reduced"]) {
     const row = attempt("InPlaceOwnerHidden", "exercise", motion);
     const said = `${motion}: ${JSON.stringify(row.controls)} ${JSON.stringify(row.incomplete)} ${run.output}`;
     // Filter is `button:0~2` as it is found, beside Close under its plain name, and `button:0` on a fresh page, where Close is hidden.
     const choice = (index) => `div:2>button:0~2⇢div>button:${index}`;
-    const counts = (index) => Object.entries(row.controls).find(([name]) => name.endsWith(choice(index)))?.[1] ?? {};
-    // Its first choice takes Filter away, so what is left of the first and all of the second needs that fresh page.
-    assert.equal(counts(0).click, 1, said);
-    for (const key of ["Tab", "Enter", "Space"]) assert.ok(counts(0)[key] || row.incomplete.some((entry) => entry.includes(`${choice(0)}: gone before ${key}`)), said);
+    // Its first choice takes Filter away, so the first one's keys and all of the second need that fresh page. The first has
+    // the pointer's counts alone, and nothing in a popup is counted under any other name.
+    const inPopups = Object.entries(row.controls).filter(([name, counts]) => name.includes("⇢") && Object.keys(counts).length > 0);
+    assert.equal(inPopups.length, 1, said);
+    assert.ok(inPopups[0][0].endsWith(choice(0)), said);
+    assert.deepEqual(inPopups[0][1], { hover: 2, click: 1 }, said);
+    for (const key of ["Tab", "Enter", "Space"]) assert.ok(row.incomplete.some((entry) => entry.includes(`${choice(0)}: gone before ${key}`)), said);
     assert.ok(row.incomplete.some((entry) => entry.includes(`${choice(1)}: not reachable by pointer`)), said);
-    assert.equal(counts(1).click, undefined, said);
+
+    // With Close drawn from the start, Filter keeps its name on a fresh page. The same way there then reaches both choices,
+    // so it is the name, and not a list that never opened, that the entries above come from.
+    const drawn = attempt("InPlaceOwnerDrawn", "exercise", motion);
+    const drew = `${motion}: ${JSON.stringify(drawn.controls)} ${JSON.stringify(drawn.incomplete)} ${run.output}`;
+    assert.deepEqual(drawn.incomplete, [], drew);
+    const both = Object.entries(drawn.controls).filter(([name]) => /⇢div>button:[01]$/.test(name));
+    assert.equal(both.length, 2, drew);
+    for (const [, counts] of both) assert.ok(counts.click === 1 && counts.Tab && counts.Enter && counts.Space, drew);
   }
 });

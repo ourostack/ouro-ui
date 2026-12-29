@@ -2610,17 +2610,18 @@ function InPlaceTwoOwners({ then }: { then?: "stays" | "goes" }) {
 /**
  * Clear's press takes Clear away and draws Filter in the place Close, in a panel hidden until found, was named by. Show
  * draws that panel, so Filter has a name of its own only once Show is pressed. A choice in Filter's list takes Filter away.
+ * With `drawn`, the panel is there from the start, so Filter has the same name on every page.
  */
-function InPlaceOwnerHidden() {
+function InPlaceOwnerHidden({ drawn }: { drawn?: boolean }) {
   const [shown, setShown] = useState(false);
   const [cleared, setCleared] = useState(false);
   const [gone, setGone] = useState(false);
   const [open, setOpen] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (shown) panel.current?.removeAttribute("hidden");
+    if (shown || drawn) panel.current?.removeAttribute("hidden");
     else panel.current?.setAttribute("hidden", "until-found");
-  }, [shown]);
+  }, [shown, drawn]);
   return (
     <div style={{ position: "fixed", left: 48, top: 48, width: 300 }}>
       <button key="show" type="button" style={{ height: 40 }} onClick={() => setShown(true)}>Show</button>
@@ -3297,7 +3298,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/InPlaceTwoOwners": () => <InPlaceTwoOwners />,
   "feel-reach-fixture/InPlaceOwnerStays": () => <InPlaceTwoOwners then="stays" />,
   "feel-reach-fixture/InPlaceOwnerGoes": () => <InPlaceTwoOwners then="goes" />,
-  "feel-reach-fixture/InPlaceOwnerHidden": InPlaceOwnerHidden,
+  "feel-reach-fixture/InPlaceOwnerHidden": () => <InPlaceOwnerHidden />,
+  "feel-reach-fixture/InPlaceOwnerDrawn": () => <InPlaceOwnerHidden drawn />,
   "feel-reach-fixture/InPlaceSwapped": () => <InPlaceSwapped />,
   "feel-reach-fixture/InPlaceRelabelled": () => <InPlaceSwapped relabel />,
   "feel-reach-fixture/InPlaceForGood": () => <InPlaceSwapped forGood />,
