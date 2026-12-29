@@ -186,6 +186,18 @@ describe("Toolbar floating", () => {
     expect(style.position).toBe("static");
   });
 
+  it.each([
+    ["sm", {}], ["md", {}], ["lg", {}], ["md", { "--ouro-control-radius": "9999px" }], ["md", { "--radius": "4px" }],
+  ] as const)("rounds the bar to its controls' corners plus the space around them, at %s in %o", async (size, theme) => {
+    const { host, toolbar } = await render(<Toolbar label="Call controls" floating size={size} items={controls} />);
+    for (const [name, value] of Object.entries(theme)) host.style.setProperty(name, value);
+    // The radius a box is drawn with: no more than half its height.
+    const drawn = (el: Element) => Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius), el.getBoundingClientRect().height / 2);
+    const space = parseFloat(getComputedStyle(toolbar).paddingTop);
+    expect(space).toBeGreaterThan(0);
+    for (const button of toolbar.querySelectorAll("button")) expect(drawn(toolbar)).toBeCloseTo(drawn(button) + space, 1);
+  });
+
   it("is a plain row without floating", async () => {
     const { toolbar } = await render(<Toolbar label="Call controls" items={controls} />);
     const style = getComputedStyle(toolbar);

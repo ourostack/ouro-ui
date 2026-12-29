@@ -40,7 +40,8 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
   if (windowBounds && (windowBounds.x > 1 || windowBounds.y > 1 || windowBounds.x + windowBounds.width < innerWidth - 1 || windowBounds.y + windowBounds.height < innerHeight - 1)) {
     throw new Error("native window bounds must contain the viewport; use windowInsets for a sweep of sizes");
   }
-  type Corner = { name: string; key: string; x: number; y: number; squircle: boolean; round?: boolean; continuous?: string; capsule?: boolean; cutout?: boolean; inverse?: boolean; cutoutMismatch?: boolean; clippingCorners?: Corner[] };
+  type CornerBox = { x: number; y: number; width: number; height: number; square: boolean };
+  type Corner = { name: string; key: string; x: number; y: number; box: CornerBox; squircle: boolean; round?: boolean; continuous?: string; capsule?: boolean; cutout?: boolean; inverse?: boolean; cutoutMismatch?: boolean; clippingCorners?: Corner[] };
   type Surface = { el: Element | null; rect: DOMRect; corners: Corner[] };
   const names = [
     { name: "top left", key: "tl", property: "TopLeft", shape: "top-left" },
@@ -193,16 +194,43 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
     }
     return corners[index]!;
   };
+  // Where a corner is painted, and the size that limits its radius. A wrapped element's bounding rectangle spans empty space
+  // beside its lines, so its top corners are its first line's (or column's) and its bottom corners its last one's.
+  // box-decoration-break: slice rounds the pieces as one box, the lines joined end to end and the columns top to bottom, which
+  // leaves a line's end square where it breaks.
+  const cornerBox = (rect: DOMRect, lines: DOMRect[], s: CSSStyleDeclaration, index: number): CornerBox => {
+    const left = index === 0 || index === 3;
+    const top = index < 2;
+    const line = lines.length > 1 ? lines[top ? 0 : lines.length - 1]! : rect;
+    const inline = s.display === "inline";
+    const joined = (side: "width" | "height") => lines.reduce((sum, piece) => sum + piece[side], 0);
+    const slice = lines.length > 1 && s.getPropertyValue("-webkit-box-decoration-break") === "slice";
+    return {
+      x: left ? line.left : line.right,
+      y: top ? line.top : line.bottom,
+      width: slice && inline ? joined("width") : line.width,
+      height: slice && !inline ? joined("height") : line.height,
+      square: slice && inline && (left === top) === (s.direction === "rtl"),
+    };
+  };
   const surface = (el: Element): Surface => {
     const rect = el.getBoundingClientRect();
+    const lines = [...el.getClientRects()].filter(({ width, height }) => width > 0 && height > 0);
     const s = getComputedStyle(el);
-    const html = el as HTMLElement;
-    const sx = html.offsetWidth ? rect.width / html.offsetWidth : 1;
-    const sy = html.offsetHeight ? rect.height / html.offsetHeight : 1;
+    // Browsers disagree on the offset size of a block split across columns, so its scale is read from the nearest ancestor in one piece.
+    let whole = el;
+    if (lines.length > 1 && s.display !== "inline") {
+      while (whole.getClientRects().length !== 1 && whole.parentElement) whole = whole.parentElement;
+    }
+    const html = whole as HTMLElement;
+    const scaled = whole.getBoundingClientRect();
+    const sx = html.offsetWidth ? scaled.width / html.offsetWidth : 1;
+    const sy = html.offsetHeight ? scaled.height / html.offsetHeight : 1;
     const length = (value: string, dimension: number, scale: number) => value.endsWith("%") ? (parseFloat(value) / 100) * dimension : (parseFloat(value) || 0) * scale;
     const shadowOnly = s.boxShadow !== "none" && !paintedFill(el, s) && !paintedOutline(s) &&
       !(["Top", "Right", "Bottom", "Left"] as const).some((side) => paintedSide(s, side)) && !el.matches("img, video, canvas");
-    const corners = names.map(({ name, key, property, shape }) => {
+    const corners = names.map(({ name, key, property, shape }, index) => {
+      const box = cornerBox(rect, lines, s, index);
       const token = `--sq-${key}`;
       let fallback = s.getPropertyValue(token).trim();
       const parent = el.parentElement;
@@ -225,28 +253,32 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
         }
       }
       const parts = (parseFloat(fallback) > 0 ? fallback : s[`border${property}Radius`]).trim().split(/\s+/);
-      const x = length(parts[0]!, rect.width, sx);
-      const y = length(parts[1] ?? parts[0]!, rect.height, sy);
+      const x = length(parts[0]!, box.width, sx);
+      const y = length(parts[1] ?? parts[0]!, box.height, sy);
       const native = s.getPropertyValue(`corner-${shape}-shape`).trim();
       const border = s[`border${property}Radius`].trim().split(/\s+/);
       // The fallback's rounded shadow envelope can anchor a descendant's clipping curve.
       const shadowEnvelope = shadowOnly &&
-        Math.abs(length(border[0]!, rect.width, sx) - x * 0.55) < 0.1 &&
-        Math.abs(length(border[1] ?? border[0]!, rect.height, sy) - y * 0.55) < 0.1;
+        Math.abs(length(border[0]!, box.width, sx) - x * 0.55) < 0.1 &&
+        Math.abs(length(border[1] ?? border[0]!, box.height, sy) - y * 0.55) < 0.1;
       const squircle = native === "squircle" || native === "superellipse(2)" || (parseFloat(fallback) > 0 && (s.clipPath !== "none" || shadowEnvelope));
       // A curve between a circle's and a squircle's, such as Apple's continuous capsule, superellipse(1.05).
       const curve = Number(/^superellipse\((.+)\)$/.exec(native)?.[1]);
-      return { name, key, x, y, squircle, round: !native || native === "round" || native === "superellipse(1)", continuous: curve > 1 && curve < 2 ? native : "" };
+      return { name, key, x, y, box, squircle, round: !native || native === "round" || native === "superellipse(1)", continuous: curve > 1 && curve < 2 ? native : "" };
     });
     const [tl, tr, br, bl] = corners;
-    const factor = Math.min(1, rect.width / Math.max(1, tl!.x + tr!.x), rect.width / Math.max(1, bl!.x + br!.x), rect.height / Math.max(1, tl!.y + bl!.y), rect.height / Math.max(1, tr!.y + br!.y));
-    const end = Math.min(rect.width, rect.height) / 2 - 0.5;
-    return { el, rect, corners: corners.map((corner) => ({ ...corner, x: corner.x * factor, y: corner.y * factor, capsule: Math.min(corner.x, corner.y) * factor >= end })) };
+    return {
+      el,
+      rect,
+      corners: corners.map((corner) => {
+        const { width, height, square } = corner.box;
+        const factor = square ? 0 : Math.min(1, width / Math.max(1, tl!.x + tr!.x), width / Math.max(1, bl!.x + br!.x), height / Math.max(1, tl!.y + bl!.y), height / Math.max(1, tr!.y + br!.y));
+        return { ...corner, x: corner.x * factor, y: corner.y * factor, capsule: Math.min(corner.x, corner.y) * factor >= Math.min(width, height) / 2 - 0.5 };
+      }),
+    };
   };
-  // Inline text that wraps is painted a line at a time, so the box around all its lines is drawn nowhere and has no corners.
-  const wraps = (el: Element) => getComputedStyle(el).display === "inline" && el.getClientRects().length > 1;
   const surfaces = [document.documentElement, document.body, ...document.body.querySelectorAll("*")]
-    .filter((el) => !el.closest("svg, script, style, template") && visible(el) && painted(el) && !wraps(el))
+    .filter((el) => !el.closest("svg, script, style, template") && visible(el) && painted(el))
     .map(surface);
   const cutouts = surfaces.filter(({ el, corners }) => {
     const s = getComputedStyle(el!);
@@ -303,28 +335,33 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
   const nativeBounds = windowBounds ?? (windowInsets
     ? { x: -windowInsets.left, y: -windowInsets.top, width: innerWidth + windowInsets.left + windowInsets.right, height: innerHeight + windowInsets.top + windowInsets.bottom }
     : { x: 0, y: 0, width: innerWidth, height: innerHeight });
+  const windowRect = new DOMRect(nativeBounds.x, nativeBounds.y, nativeBounds.width, nativeBounds.height);
   const windowSurface: Surface | null = windowRadius === undefined ? null : {
     el: null,
-    rect: new DOMRect(nativeBounds.x, nativeBounds.y, nativeBounds.width, nativeBounds.height),
-    corners: names.map(({ name, key }) => ({ name, key, x: windowRadius, y: windowRadius, squircle: true })),
+    rect: windowRect,
+    corners: names.map(({ name, key }, index) => ({
+      name, key, x: windowRadius, y: windowRadius, squircle: true, box: cornerBox(windowRect, [], getComputedStyle(document.documentElement), index),
+    })),
   };
   const cutoutOwners = surfaces.filter((surface) => surface.corners.some((corner) => corner.cutout));
+  // How far in from the outer's corner the inner's is, along each axis.
+  const insets = (inner: Surface, outer: Surface, index: number) => {
+    const i = inner.corners[index]!.box;
+    const o = outer.corners[index]!.box;
+    return { dx: index === 0 || index === 3 ? i.x - o.x : o.x - i.x, dy: index < 2 ? i.y - o.y : o.y - i.y };
+  };
   const clippedCorner = (inner: Surface, outer: Surface, index: number) => {
     if (outer.el && !outer.el.contains(inner.el!)) return false;
-    const i = inner.rect;
-    const o = outer.rect;
-    const horizontal = index === 0 || index === 3 ? i.left - o.left : o.right - i.right;
-    const vertical = index < 2 ? i.top - o.top : o.bottom - i.bottom;
-    // A 1px border is a hair over 1px where the layout lands on part of a pixel.
-    if (Math.abs(horizontal) > 1.05 || Math.abs(vertical) > 1.05) return false;
+    const flush = (owner: Surface) => {
+      const { dx, dy } = insets(inner, owner, index);
+      // A 1px border is a hair over 1px where the layout lands on part of a pixel.
+      return Math.abs(dx) <= 1.05 && Math.abs(dy) <= 1.05;
+    };
+    if (!flush(outer)) return false;
     if (outer.el) {
       const outside = getComputedStyle(outer.el);
-      const covered = cutoutOwners.some((owner) => {
-        if (!owner.corners[index]!.cutout || !owner.el?.contains(inner.el!) || owner === inner) return false;
-        const horizontal = index === 0 || index === 3 ? i.left - owner.rect.left : owner.rect.right - i.right;
-        const vertical = index < 2 ? i.top - owner.rect.top : owner.rect.bottom - i.bottom;
-        return Math.abs(horizontal) <= 1 && Math.abs(vertical) <= 1;
-      });
+      const covered = cutoutOwners.some((owner) =>
+        owner.corners[index]!.cutout && owner.el?.contains(inner.el!) && owner !== inner && flush(owner));
       if (!covered && !(/hidden|clip/.test(outside.overflowX) && /hidden|clip/.test(outside.overflowY)) && outside.clipPath === "none") return false;
     }
     const own = getComputedStyle(inner.el!);
@@ -388,29 +425,39 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
     for (let node: Element | null = el; node; node = node === layer ? null : node.parentElement) if (node.matches(passing)) return true;
     return false;
   };
-  // Whether a box moves under what is fixed: the page, or a box around it, has somewhere to scroll.
-  const scrollsAway = (el: Element) => {
+  // Whether scrolling moves a panel out from under what is fixed over it. It is scrolled and measured, not read from the styles, since
+  // what a sticky panel does depends on its scroller, its parent's room and what is above it. A panel that keeps its place through a
+  // screenful of scrolling stays; every scroller goes back to where it was before the page draws again.
+  const scrollsAway = (panel: Element, layer: Element) => {
     const root = document.documentElement;
     const rootStyle = getComputedStyle(root);
     // The page's own scrolling follows <html>, or <body> when <html> leaves its overflow alone.
     const ofPage = rootStyle.overflowX === "visible" && rootStyle.overflowY === "visible" ? document.body : root;
-    // An absolute box moves with its containing block, not with a scroller between them; a sticky one stays put in its nearest scroller.
-    let containing: Element | null = null;
-    let stuck = false;
-    for (let node: Element | null = el; node; node = node.parentElement) {
-      if (node === containing) containing = null;
-      if (node !== el && !containing && (node === root || node !== ofPage)) {
-        const style = getComputedStyle(node === root ? ofPage : node);
-        const moves = node === root ? /visible|auto|scroll/ : /auto|scroll/;
-        if ((moves.test(style.overflowY) && node.scrollHeight > node.clientHeight + 1) || (moves.test(style.overflowX) && node.scrollWidth > node.clientWidth + 1)) {
-          if (!stuck) return true;
-          stuck = false;
+    const place = () => {
+      const a = panel.getBoundingClientRect();
+      const b = layer.getBoundingClientRect();
+      return [a.left - b.left, a.top - b.top] as const;
+    };
+    const [x, y] = place();
+    for (let node = panel.parentElement; node; node = node.parentElement) {
+      if (node === ofPage && node !== root) continue;
+      const style = getComputedStyle(node === root ? ofPage : node);
+      const scrolls = node === root ? /visible|auto|scroll/ : /auto|scroll/;
+      const scroller = node === root ? document.scrollingElement ?? root : node;
+      const { scrollLeft: left, scrollTop: top } = scroller;
+      const by = { x: scrolls.test(style.overflowX) ? innerWidth : 0, y: scrolls.test(style.overflowY) ? innerHeight : 0 };
+      try {
+        for (const [dx, dy] of [[0, by.y], [0, -by.y], [by.x, 0], [-by.x, 0]] as const) {
+          if (dx === 0 && dy === 0) continue;
+          scroller.scrollTo({ left: left + dx, top: top + dy, behavior: "instant" });
+          const [nowX, nowY] = place();
+          if (Math.abs(nowX - x) > 1 || Math.abs(nowY - y) > 1) return true;
+          // Room this way settles it: the other way is where a stuck panel came from.
+          if (scroller.scrollTop !== top || scroller.scrollLeft !== left) break;
         }
+      } finally {
+        scroller.scrollTo({ left, top, behavior: "instant" });
       }
-      const { position, top, bottom } = getComputedStyle(node);
-      if (position === "absolute") containing = (node as HTMLElement).offsetParent ?? root;
-      // With no room to slide in its parent, a sticky box scrolls like any other.
-      if (position === "sticky" && (top !== "auto" || bottom !== "auto") && node.parentElement!.clientHeight > node.getBoundingClientRect().height + 1) stuck = true;
     }
     return false;
   };
@@ -436,19 +483,14 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
     for (const index of inner.corners.keys()) {
       const corner = effectiveCorner(inner, index);
       for (const outer of outers) {
-        const o = outer.rect;
         const oc = outer.corners[index]!;
-        if (oc.inverse || Math.min(oc.x, oc.y) < 6 || oc.x >= o.width / 2 - 0.5 || oc.y >= o.height / 2 - 0.5) continue;
-        const left = index === 0 || index === 3;
-        const top = index < 2;
-        const dx = left ? i.left - o.left : o.right - i.right;
-        const dy = top ? i.top - o.top : o.bottom - i.bottom;
+        if (oc.inverse || Math.min(oc.x, oc.y) < 6 || oc.x >= oc.box.width / 2 - 0.5 || oc.y >= oc.box.height / 2 - 0.5) continue;
+        const { dx, dy } = insets(inner, outer, index);
         if (dx < -1 || dy < -1 || dx >= oc.x / 2 || dy >= oc.y / 2) continue;
-        // A toast or a menu, or a bar fixed over a page that scrolls, only passes over a panel that is not around it. A bar fixed over a
-        // panel that cannot scroll keeps its place in it, as two fixed boxes do, and one right on the panel's corner covers it:
-        // those are still compared.
-        if (layer && outer.el && !outer.el.contains(inner.el!) && !layer.contains(outer.el) && !fixedLayer(outer.el) && (dx > 1 || dy > 1) &&
-          (passes || scrollsAway(outer.el))) continue;
+        // A toast or a menu only passes over a panel that is not around it, and so does a bar the panel scrolls out from under. A bar
+        // fixed over a panel that keeps its place, as two fixed boxes do, or right on the panel's corner is still compared.
+        if (layer && outer.el && !outer.el.contains(inner.el!) && !layer.contains(outer.el) && !fixedLayer(outer.el) &&
+          (passes || ((dx > 1 || dy > 1) && scrollsAway(outer.el, layer)))) continue;
         // A small box well inside the curve is content, not a nested corner.
         const exponent = oc.squircle ? 4 : 2;
         const norm = ((1 - Math.max(0, dx) / oc.x) ** exponent + (1 - Math.max(0, dy) / oc.y) ** exponent) ** (1 / exponent);

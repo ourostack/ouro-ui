@@ -1225,12 +1225,15 @@ function moreButton(moreLabel: string, size: ToolbarSize, disabled: boolean | un
   );
 }
 
-// Glass over content: translucent card with a blur, a hairline, a soft shadow and the theme's
-// corners; solid where the system asks for less transparency, and with a defined edge for more
-// contrast, a ring so the box keeps its size. It takes presses inside a wrapper that passes them
+// Glass over content: translucent card with a blur, a hairline, a soft shadow and the corners of the
+// controls in it plus its padding, so the space round them is even at every size and in every theme;
+// solid where the system asks for less transparency, and with a defined edge for more contrast, a
+// ring so the box keeps its size. It takes presses inside a wrapper that passes them
 // through. Forced colours drop rings, so the bar keeps an edge as a border there.
 const floatingClass =
-  "rounded-ouro-xl bg-card/75 [--ouro-scroller-surface:transparent] p-1 text-card-foreground shadow-(--shadow-lg) ring-1 ring-border/60 backdrop-blur-xl " +
+  "rounded-[calc(var(--ouro-control-radius,var(--radius))*var(--ouro-radius-scale,1)+var(--spacing))] " +
+  "[--corner-shape:var(--ouro-control-corner-shape,var(--ouro-corner-shape))] [corner-shape:var(--corner-shape)] " +
+  "bg-card/75 [--ouro-scroller-surface:transparent] p-1 text-card-foreground shadow-(--shadow-lg) ring-1 ring-border/60 backdrop-blur-xl " +
   "[@media(prefers-reduced-transparency:reduce)]:bg-card [@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none " +
   "pointer-events-auto contrast-more:bg-card contrast-more:ring-current contrast-more:[outline:1px_solid_currentColor] contrast-more:outline-offset-1 contrast-more:backdrop-blur-none " +
   "forced-colors:border forced-colors:border-solid";

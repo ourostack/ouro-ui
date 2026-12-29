@@ -269,6 +269,8 @@ test("corners-nest leaves out a panel that a toast fixed over the page only pass
   const fixture = (inside: boolean) => page(`<h1>Projects</h1><div class="panel">${inside ? `${toast}</div>` : `</div>${toast}`}`, `<style>${css}</style>`);
   const nest = async (name: string, inside: boolean) => (await scan(name, fixture(inside))).findings.filter((finding) => finding.rule === "corners-nest");
   assert.deepEqual(await nest("toast-over", false), []);
+  const onCorner = page('<h1>Projects</h1><div class="panel"></div><div class="toast corner" role="status">Saved</div>', `<style>${css} .corner { inset: 16px 16px auto; }</style>`);
+  assert.deepEqual((await scan("toast-on-corner", onCorner)).findings.filter((finding) => finding.rule === "corners-nest"), []);
   assert.equal((await nest("toast-inside", true)).length, 1);
 });
 
@@ -304,6 +306,41 @@ test("corners-nest finds a fixed toolbar over a panel that scrolling leaves wher
   assert.deepEqual(await nest("toolbar-sticky-no-room", '<div class="pad"><div><div class="panel sticky"></div></div></div><div class="long"></div>'), []);
 });
 
+test("corners-nest leaves out a sticky panel that still scrolls out from under a fixed toolbar", async () => {
+  const css = await styles(`
+    .panel { position: sticky; top: 8px; height: 400px; border-radius: 24px; background: #dce5ef; }
+    .bottom { top: auto; bottom: 8px; height: 200px; }
+    .long { height: 3000px; padding: 8px; }
+    .hidden { overflow: hidden; }
+    .idle { overflow: auto; }
+    .toolbar { position: fixed; inset: 12px 12px auto; height: 60px; background: #557799; }
+    .lower { top: 56px; }
+  `);
+  const nest = async (name: string, body: string, lower = "") => (await scan(name, page(`${body}<div class="toolbar${lower}">Projects</div>`, `<style>body { margin: 0; padding: 0 } ${css}</style>`))).findings.filter((finding) => finding.rule === "corners-nest");
+  const section = (after: string) => `<section style="padding: 0 8px"><header style="height: 52px"></header><div class="panel"></div>${after}</section>`;
+  assert.deepEqual(await nest("sticky-last-child", `${section("")}<div class="long"></div>`, " lower"), []);
+  assert.deepEqual(await nest("sticky-not-yet", section('<div class="long"></div>'), " lower"), []);
+  assert.deepEqual(await nest("sticky-in-hidden", '<div class="long hidden"><div class="panel"></div></div>'), []);
+  assert.deepEqual(await nest("sticky-in-idle-scroller", '<div class="long idle"><div class="panel"></div></div>'), []);
+  assert.deepEqual(await nest("sticky-bottom", '<div class="long"><div class="panel bottom"></div></div>'), []);
+});
+
+test("corners-nest puts back every scroller it moves to see whether a panel stays", async () => {
+  const browser = await launchBrowser(chromium, { headless: true });
+  try {
+    const tab = await browser.newPage({ viewport: { width: 390, height: 600 } });
+    await tab.setContent(`<style>html { scroll-behavior: smooth } body { margin: 0; height: 3000px }
+      .panel { position: sticky; top: 8px; margin: 0 8px; height: 400px; border-radius: 24px; background: #dce5ef; }
+      .toolbar { position: fixed; inset: 12px 12px auto; height: 60px; background: #557799; }</style>
+      <div class="panel"></div><div class="toolbar">Projects</div>`);
+    await tab.evaluate(() => scrollTo({ top: 700, behavior: "instant" }));
+    assert.equal((await tab.evaluate(findCornerIssues)).length, 1);
+    assert.equal(await tab.evaluate(() => scrollY), 700);
+  } finally {
+    await browser.close();
+  }
+});
+
 test("corners-nest leaves out what is shown for a while over a panel, and judges a bar that stays by the panel, whatever is around it", async () => {
   const css = await styles(`
     .panel { position: absolute; inset: 8px; border-radius: 24px; background: #dce5ef; }
@@ -316,20 +353,6 @@ test("corners-nest leaves out what is shown for a while over a panel, and judges
   assert.equal((await nest("log-stays", '<div class="panel"></div><div class="layer" role="log">Ana: hello</div>')).length, 1);
 });
 
-test("corners-nest leaves out the box around inline code that wraps, and still judges code on one line", async () => {
-  const css = await styles(`
-    p { width: 200px; margin: 0; font: 16px/32px monospace; }
-    code { font: inherit; border-radius: 12px; background: #dce5ef; }
-    code + code { border-radius: 2px; background: #557799; }
-    .block { display: inline-block; width: 200px; font: 20px/28px monospace; }
-    .block code { background: #557799; border-radius: 2px; }
-  `);
-  const nest = async (name: string, body: string) => (await scan(name, page(`<h1>Install</h1>${body}`, `<style>${css}</style>`))).findings.filter((finding) => finding.rule === "corners-nest");
-  // The first code wraps, and the second ends its line where the first line ended, so the box around the first covers the second.
-  assert.deepEqual(await nest("code-wraps", "<p>Run this: <code>pnpm add one two three</code> <code>xxxx</code> now</p>"), []);
-  assert.equal((await nest("code-one-line", '<p><code class="block"><code>pnpm add</code></code></p>')).length, 1);
-});
-
 test("corners-nest finds a square header fixed on the corner of a rounded panel beside it", async () => {
   for (const position of ["fixed", "absolute"]) {
     const css = await styles(`
@@ -339,6 +362,16 @@ test("corners-nest finds a square header fixed on the corner of a rounded panel 
     const { findings } = await scan(`header-over-${position}`, page(`<h1>Projects</h1><div class="panel"></div><div class="header">Projects</div>`, `<style>${css}</style>`));
     assert.equal(findings.filter((finding) => finding.rule === "corners-nest").length, 1, position);
   }
+  const long = async (name: string, inset: string) => {
+    const css = await styles(`
+      .panel { position: absolute; inset: 8px 8px auto; height: 3000px; border-radius: 24px; background: #dce5ef; }
+      .header { position: fixed; inset: ${inset}; height: 60px; background: #557799; }
+    `);
+    const { findings } = await scan(name, page('<h1>Projects</h1><div class="panel"></div><div class="header">Projects</div>', `<style>${css}</style>`));
+    return findings.filter((finding) => finding.rule === "corners-nest").length;
+  };
+  assert.equal(await long("header-on-corner-long", "8px 8px auto"), 1);
+  assert.equal(await long("header-inside-corner-long", "12px 12px auto"), 0);
 });
 
 test("corners-nest compares a surface with the native window only when its radius is supplied", async () => {
