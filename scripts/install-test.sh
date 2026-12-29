@@ -353,7 +353,7 @@ if [ "$variant" = github ]; then
     named=$(names) || { echo "Could not read what $tag names."; exit 1; }
     echo "before $named" > "$evidence/refs"
     [ "$named" = "$want" ] || { echo "$tag names '${named:-nothing}', not $want: nothing is installed."; exit 1; }
-    git -C "$root" fetch --quiet --depth=1 origin "$want"
+    "$root/scripts/retry.sh" git -C "$root" fetch --quiet --depth=1 origin "$want"
     export OURO_EXPECT_SHA=$want OURO_FETCH_LOG=$evidence/fetches
     : > "$OURO_FETCH_LOG"
     harness="$registry/tag"
@@ -364,7 +364,7 @@ if [ "$variant" = github ]; then
     tar -x -f "$registry/tag.tar" -C "$harness"
   else
     tag=$(node "$root/scripts/latest-release.mjs")
-    git -C "$root" rev-parse -q --verify "refs/tags/$tag^{commit}" >/dev/null || git -C "$root" fetch --quiet --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
+    git -C "$root" rev-parse -q --verify "refs/tags/$tag^{commit}" >/dev/null || "$root/scripts/retry.sh" git -C "$root" fetch --quiet --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
     harness="$registry/tag"
     mkdir -p "$harness"
     # Through a file, as in ref mode: tar may stop at the archive's end marker while git still writes its padding.
@@ -445,7 +445,7 @@ if [ "$variant" = current ]; then
   # so it has what this commit's ouro-base adds (#1843's `--radius-ouro-*`, which `rounded-ouro-*` reads), and an app
   # already on this commit whose stylesheet is behind must get it too.
   from=${OURO_CURRENT_FROM:-$(node "$root/scripts/latest-release.mjs")}
-  git -C "$root" rev-parse -q --verify "refs/tags/$from^{commit}" >/dev/null || git -C "$root" fetch --quiet --depth=1 origin "refs/tags/$from:refs/tags/$from"
+  git -C "$root" rev-parse -q --verify "refs/tags/$from^{commit}" >/dev/null || "$root/scripts/retry.sh" git -C "$root" fetch --quiet --depth=1 origin "refs/tags/$from:refs/tags/$from"
   harness="$registry/tag"
   mkdir -p "$harness"
   git -C "$root" archive "$from" test/install-fixture scripts/install-test.sh registry.json | tar -x -C "$harness"

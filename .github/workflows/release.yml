@@ -675,14 +675,39 @@ jobs:
           # dispatching --ref main reuses main's HEAD SHA, which an earlier push Pages run already deployed
           # under the previous release, so GitHub Pages treats pages_build_version as already succeeded and
           # skips publishing the new artifact (#5929, #5819, #5807, #5746).
-          # Only a successful Pages run on this tag's commit, or a push Pages run created at or after this
-          # release's publish time (any newer main commit with a fresh SHA), can already serve $TAG.
+          # A successful Pages run on this tag's commit, or a push Pages run created at or after this
+          # release's publish time (any newer main commit with a fresh SHA), already serves $TAG.
           tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)
           [ -n "$tag_sha" ] || { echo "::error::Could not resolve commit SHA for tag $TAG."; exit 1; }
           published=$(gh release view "$TAG" --json publishedAt --jq .publishedAt)
           done_run=$(gh run list --workflow pages.yml --status success --created ">=$published" --limit 10 --json databaseId,headSha,event --jq "[.[] | select(.headSha == \"$tag_sha\" or .event == \"push\")][0].databaseId // 0")
+          # A push Pages run created before the release still serves $TAG when it read GitHub's newest release after
+          # publication, as one that waited for a runner does (#7542). Its "Name the newest release" step says when it read
+          # it. A dispatch would only wait behind that run, so follow it. When it read too early or didn't deploy, as when a
+          # newer push took main's tip, follow the newer push's run instead, and dispatch when there is none.
+          if [ "$done_run" = 0 ]; then
+            push_run=0
+            serves=no
+            for _ in $(seq "${PUSH_TRIES:-60}"); do
+              if [ "$serves" = no ]; then
+                newer=$(gh run list --workflow pages.yml --event push --limit 10 --json databaseId,conclusion --jq "[.[] | select(.databaseId > $push_run) | select((.conclusion // \"\") == \"\" or .conclusion == \"success\")][0].databaseId // 0") || newer=0
+                [ "$newer" != 0 ] || break
+                push_run=$newer
+              fi
+              serves=$(gh run view "$push_run" --json conclusion,jobs --jq "
+                ([.jobs[].steps[]? | select(.name == \"Name the newest release\" and (.status == \"in_progress\" or .status == \"completed\"))][0]) as \$read
+                | if \$read != null and (\$read.conclusion == \"skipped\" or \$read.startedAt <= \"$published\") then \"no\"
+                  elif (.conclusion // \"\") == \"\" then \"wait\"
+                  elif .conclusion == \"success\" and \$read != null then \"yes\"
+                  else \"no\" end") || serves=wait
+              case "$serves" in
+                yes) done_run=$push_run; break ;;
+                wait) sleep "${PUSH_SECONDS:-30}" ;;
+              esac
+            done
+          fi
           if [ "$done_run" != 0 ]; then
-            echo "::notice::Pages run $done_run started after $TAG was published, so no new Pages run is dispatched."
+            echo "::notice::Pages run $done_run read the newest release after $TAG was published, so no new Pages run is dispatched."
           else
             dispatch_tag() {
               dispatched_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
