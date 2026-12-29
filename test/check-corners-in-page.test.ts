@@ -2523,10 +2523,32 @@ it.each(counts)("checks a %s count on an icon beside the surface", async (_, wid
   }
 }, paintTimeout);
 
+// NavigationRail draws a count from an attribute, so that an item's name holds only its words.
+const written = (content: string, count = "99+") =>
+  `<style>.written::after { content: ${content}; }</style>${countOf("right:-5px", "30px", "999px", "").replace("<span ", `<span class="written" data-count="${count}" `)}`;
+
+it.each([
+  ["an attribute", written("attr(data-count)")],
+  ["a string", written("'99+'")],
+  ["a counter", written("counter(new)")],
+] as const)("checks a count that ::after writes from %s", async (_, pill) => {
+  const restore = forceSquircleFallback();
+  try {
+    render(`<div style="position:relative;width:48px;height:44px"><span id="hover" class="rounded-ouro-md" style="position:absolute;inset:0;background:#ddd"></span>${pill}</div>`);
+    expect((await findSquirclePaint()).filter((issue) => issue.element.startsWith("span#hover"))).toEqual([]);
+  } finally {
+    restore();
+  }
+}, paintTimeout);
+
 // Each breaks one of the things that make a pill a count, and only that one.
 it.each([
   ["a long pill with text", countOf("right:-5px", "60px", "999px", "Half done")],
   ["a short pill with no text", countOf("right:-5px", "30px", "999px", "")],
+  ["a short pill whose ::after is empty", written("''")],
+  ["a short pill whose ::after reads an empty attribute", written("attr(data-count)", "")],
+  ["a short pill whose ::after is only read aloud", written("'' / '99+'")],
+  ["a short pill whose ::after is a picture", written("url(data:image/gif;base64,R0lGODlhAQABAAAAACw=)")],
   ["an upright bar with no text", countOf("right:-5px", "10px", "999px", "")],
   ["a short pill whose text only a screen reader gets", countOf("right:-5px", "30px", "999px", '<span style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap">10%</span>')],
 ] as const)("finds %s that hangs past the surface's corner", async (_, pill) => {

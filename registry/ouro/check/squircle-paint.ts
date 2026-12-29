@@ -196,6 +196,17 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
   const notchedBadges = (el: HTMLElement, siblings: HTMLElement[], bounds: DOMRect, initial: NonNullable<ReturnType<typeof geometry>>, hasOutline: boolean) => {
     const drawn = new Set<HTMLElement>();
     const beside = new Set(siblings.flatMap((sibling) => [...sibling.querySelectorAll("*")]));
+    // Whether an element's ::before or ::after writes text, as `content: attr(data-count)` does. What follows a slash is only read aloud.
+    const writesText = (node: Element) => ["::before", "::after"].some((pseudo) => {
+      const style = getComputedStyle(node, pseudo);
+      if (style.display === "none" || style.visibility !== "visible" || Number(style.opacity) === 0 || parseFloat(style.fontSize) === 0) return false;
+      for (const [part, text, attribute] of style.content.matchAll(/url\("[^"]*"\)|"((?:[^"\\]|\\.)*)"|attr\(\s*([\w-]+)|counters?\(|\//g)) {
+        if (part.startsWith("url(")) continue;
+        if (part === "/") return false;
+        if (part.startsWith("counter") || (text ?? node.getAttribute(attribute!) ?? "").trim()) return true;
+      }
+      return false;
+    });
     // Whether a box shows text to a person: text only a screen reader gets sits in a box a pixel wide, or out of sight.
     const showsText = (box: HTMLElement, rect: DOMRect) => {
       const texts = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
@@ -211,7 +222,10 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
         const drawn = range.getBoundingClientRect();
         if (drawn.width > 0 && drawn.left < rect.right && drawn.right > rect.left && drawn.top < rect.bottom && drawn.bottom > rect.top) return true;
       }
-      return false;
+      return [box, ...box.querySelectorAll("*")].some((node) => {
+        const held = node.getBoundingClientRect();
+        return held.width >= 2 && held.height >= 2 && visible(node) && writesText(node);
+      });
     };
     // A count beside the surface, or on an icon there: its pill is a shape of its own, as wide as its number makes it, from a
     // narrow 1 to 99+. It hangs past the surface's box. A pill that shows no text, or a long one, is a bar or a track, which the
