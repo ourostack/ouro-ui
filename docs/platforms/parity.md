@@ -8,17 +8,17 @@ Every Ouro HX component and every core claim, on web, Apple, Android and Windows
 
 - **Web:** this repository
 
-- **Apple:** [ourostack/ouro-ui-apple v1.25.0](https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.25.0 "verify:equals(scripts/parity-data/platforms.json#apple.tag)=v1.25.0")
+- **Apple:** [ourostack/ouro-ui-apple v1.26.0](https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.26.0 "verify:equals(scripts/parity-data/platforms.json#apple.tag)=v1.26.0")
 
 - **Android:** [ourostack/ouro-ui-android v0.16.6](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.16.6 "verify:equals(scripts/parity-data/platforms.json#android.tag)=v0.16.6")
 
 - **Windows:** [ourostack/ouro-ui-windows v0.16.4](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.16.4 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.16.4")
 
-Components: Web has 154 of 159, Apple has 35 of 159, Android has 29 of 159, Windows has 32 of 159.[^matrix]
+Components: Web has 154 of 160, Apple has 37 of 160, Android has 29 of 160, Windows has 32 of 160.[^matrix]
 
 Claims covered: Web 11 of 20, Apple 17 of 20, Android 12 of 20, Windows 12 of 20.[^matrix]
 
-Gap cells: 414.[^matrix]
+Gap cells: 416.[^matrix]
 
 ### Components
 
@@ -86,7 +86,7 @@ Gap cells: 414.[^matrix]
 | [toggle](https://ui.ouroboros.bot/docs/toggle/) | `toggle` | Not yet | Not yet | Not yet |
 | [toggle-group](https://ui.ouroboros.bot/docs/toggle-group/) | `toggle-group` | Not yet | Not yet | Not yet |
 | [button-group](https://ui.ouroboros.bot/docs/button-group/) | `button-group` | Not yet | Not yet | Not yet |
-| [otp-field](https://ui.ouroboros.bot/docs/otp-field/) | `otp-field` | Not yet | Not yet | Not yet |
+| [otp-field](https://ui.ouroboros.bot/docs/otp-field/) | `otp-field` | `OuroOtpField` | Not yet | Not yet |
 | [file-field](https://ui.ouroboros.bot/docs/file-field/) | `file-field` | Not yet | Not yet | Not yet |
 | [color-field](https://ui.ouroboros.bot/docs/color-field/) | `color-field` | Not yet | Not yet | Not yet |
 | [swipe-actions](https://ui.ouroboros.bot/docs/swipe-actions/) | `swipe-actions` | Not yet | `OuroSwipeActions` | `OuroSwipeActions` |
@@ -179,6 +179,7 @@ Gap cells: 414.[^matrix]
 | [update-surface](https://ui.ouroboros.bot/docs/update-surface/) | `update-surface` | Not yet | `OuroUpdateSurface` | Not yet |
 | [fluid-surface](https://ui.ouroboros.bot/docs/fluid-surface/) | `fluid-surface` | Not yet | Not yet | Not yet |
 | immersive-controls | Not yet | `OuroImmersiveControls` | Not yet | Not yet |
+| pushed-page | Not yet | `OuroPushedPage` | Not yet | Not yet |
 | list-button | Not yet | Not yet | Not yet | `OuroListButton` |
 | nav-button | Not yet | Not yet | Not yet | `OuroNavButton` |
 | select-box | Not yet | Not yet | Not yet | `OuroSelectBox` |
