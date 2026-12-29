@@ -2032,6 +2032,13 @@ it.each([
   ["a dark surface's cutout under an ancestor's 4px blur", "blurred dark 4"],
   ["an uncovered corner of a masked surface under an ancestor's blur", "blurred masked leak"],
   ["a thin strip crossing the badge's edge under an ancestor's blur", "blurred strip 2"],
+  ["the painted cutout inside a blurred wrapper", "wrapped"],
+  ["the painted cutout inside two blurred wrappers", "wrapped twice"],
+  ["an uncovered corner inside a blurred wrapper", "wrapped leak"],
+  ["an unnotched surface inside a blurred wrapper", "wrapped unnotched"],
+  ["the glow of a blurred wrapper round a sharp surface", "wrapped halo leak"],
+  ["the glow of a blurred wrapper with no badge in it", "wrapped alone leak"],
+  ["the glow of a blurred child beside it", "glow leak"],
 ] as const)("checks a round badge against %s", async (_description, scenario) => {
   const root = render(badgedSurface);
   const frame = root.querySelector<HTMLElement>(".frame")!;
@@ -2045,6 +2052,24 @@ it.each([
     }
   }
   if (scenario.startsWith("blurred")) (scenario.startsWith("blurred frame") ? frame : root).style.filter = `blur(${/\d$/.exec(scenario)?.[0] ?? 4}px)`;
+  if (scenario.startsWith("wrapped")) {
+    const wrapper = document.createElement("div");
+    wrapper.style.cssText = "position:absolute;inset:0;filter:blur(4px)";
+    frame.append(wrapper);
+    wrapper.append(surface, badge);
+    if (scenario === "wrapped twice") {
+      const inner = wrapper.cloneNode() as HTMLElement;
+      inner.append(surface, badge);
+      wrapper.append(inner);
+    }
+    if (scenario === "wrapped leak") wrapper.insertAdjacentHTML("beforeend", '<div style="position:absolute;left:-6px;top:-6px;width:8px;height:8px;background:#b44939"></div>');
+    if (scenario === "wrapped halo leak") wrapper.before(surface.cloneNode());
+    if (scenario === "wrapped alone leak") {
+      wrapper.style.filter = "blur(8px)";
+      wrapper.innerHTML = '<div style="position:absolute;inset:10px;background:#b44939"></div>';
+    }
+  }
+  if (scenario === "glow leak") frame.insertAdjacentHTML("beforeend", '<div style="position:absolute;left:4px;top:4px;width:20px;height:20px;background:#b44939;filter:blur(8px)"></div>');
   if (scenario === "leak" || scenario === "distant" || scenario === "blurred leak" || scenario === "blurred frame leak" || scenario === "blurred masked leak") {
     frame.insertAdjacentHTML("beforeend", '<div style="position:absolute;left:-6px;top:-6px;width:8px;height:8px;background:#b44939"></div>');
   }
@@ -2059,7 +2084,7 @@ it.each([
     badge.style.background = "rgba(20,155,85,.5)";
     badge.insertAdjacentHTML("beforebegin", '<div style="position:absolute;right:-4px;bottom:0;width:8px;height:8px;background:#b44939"></div>');
   }
-  if (scenario === "unnotched") surface.style.clipPath = `path("${badgedShape}")`;
+  if (scenario.endsWith("unnotched")) surface.style.clipPath = `path("${badgedShape}")`;
   if (scenario === "blurred strip 2") {
     badge.style.background = "rgba(20,155,85,.5)";
     badge.insertAdjacentHTML("beforebegin", '<div style="position:absolute;left:73.4px;top:74.8px;width:4px;height:1.2px;transform:rotate(-45deg);background:#b44939"></div>');
@@ -2075,8 +2100,8 @@ it.each([
   const original = styles();
   const findings = await findSquirclePaint();
   expect(styles()).toEqual(original);
-  if (scenario === "leak" || scenario === "blurred leak" || scenario === "blurred frame leak" || scenario === "blurred masked leak" || scenario === "blurred strip 2" || scenario === "distant" || scenario === "adjacent" || scenario === "translucent") expect(findings.map((issue) => issue.element)).toContain("div.frame");
-  else if (scenario === "unnotched") expect(findings).not.toEqual([]);
+  if (scenario.endsWith("leak") || scenario === "blurred strip 2" || scenario === "distant" || scenario === "adjacent" || scenario === "translucent") expect(findings.map((issue) => issue.element)).toContain("div.frame");
+  else if (scenario.endsWith("unnotched")) expect(findings).not.toEqual([]);
   else expect(findings).toEqual([]);
 }, paintTimeout);
 

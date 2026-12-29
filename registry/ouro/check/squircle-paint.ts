@@ -164,10 +164,9 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     }
     return { width, height, corners, native: corners.filter((corner) => corner.squircle).every((corner) => corner.native) };
   };
-  const notchedBadges = (el: HTMLElement, siblings: HTMLElement[], bounds: DOMRect, initial: NonNullable<ReturnType<typeof geometry>>, hasOutline: boolean) => {
-    const sameBox = (rect: DOMRect) =>
-      [rect.left - bounds.left, rect.top - bounds.top, rect.right - bounds.right, rect.bottom - bounds.bottom].every((distance) => Math.abs(distance) < 0.5);
-    const candidates = [...el.querySelectorAll("*"), ...siblings].filter((candidate): candidate is HTMLElement => {
+  /** The round elements over one of a surface's squircle corners. */
+  const cornerBadges = (el: HTMLElement, siblings: HTMLElement[], bounds: DOMRect, initial: NonNullable<ReturnType<typeof geometry>>) =>
+    [...el.querySelectorAll("*"), ...siblings].filter((candidate): candidate is HTMLElement => {
       if (!(candidate instanceof HTMLElement)) return false;
       const rect = candidate.getBoundingClientRect();
       if (rect.width < 2 || Math.abs(rect.width - rect.height) > 0.5 || rect.width > Math.min(bounds.width, bounds.height) / 2) return false;
@@ -189,6 +188,22 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
         return length(x!, width) >= width / 2 && length(y ?? x!, height) >= height / 2;
       });
     });
+  /**
+   * The blurred elements inside a surface that hold everything it paints, a badge over its corner included. Their blur is
+   * the surface's own. Any other blur inside it is left, as its glow can be paint outside the squircle.
+   */
+  const blurredPictures = (el: HTMLElement, others: Element[], initial: NonNullable<ReturnType<typeof geometry>>) => {
+    const inside = [...el.querySelectorAll("*")];
+    const blurred = inside.filter((node) => /\bblur\(/.test(getComputedStyle(node).filter));
+    if (blurred.length === 0) return [];
+    const painted = [el, ...others, ...inside].filter((node) => visible(node) && hasPaint(node));
+    const badges = cornerBadges(el, [], el.getBoundingClientRect(), initial);
+    return blurred.filter((node) => painted.every((other) => node.contains(other)) && badges.some((badge) => node !== badge && node.contains(badge)));
+  };
+  const notchedBadges = (el: HTMLElement, siblings: HTMLElement[], bounds: DOMRect, initial: NonNullable<ReturnType<typeof geometry>>, hasOutline: boolean) => {
+    const sameBox = (rect: DOMRect) =>
+      [rect.left - bounds.left, rect.top - bounds.top, rect.right - bounds.right, rect.bottom - bounds.bottom].every((distance) => Math.abs(distance) < 0.5);
+    const candidates = cornerBadges(el, siblings, bounds, initial);
     if (candidates.length === 0) return [];
     if (!hasOutline && !hasPaint(el) &&
       ![...el.querySelectorAll("*"), ...siblings].some((other) => !candidates.some((candidate) => candidate.contains(other)) && visible(other) && hasPaint(other))) return candidates;
@@ -478,8 +493,8 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
   // A blur on a surface or above it spreads each layer's paint over its neighbours, so a badge can't be told from the surface under it.
   // Hold it at zero while the surface is measured: blur(0px), not none, keeps the element's containing block and stacking.
   // The walk follows slots into open shadow roots; a closed one hides itself from every script.
-  const holdBlurs = (el: HTMLElement) => {
-    const above: Element[] = [];
+  const holdBlurs = (el: HTMLElement, pictures: Element[]) => {
+    const above: Element[] = [...pictures];
     for (let node: Element | null = el; node; node = node.assignedSlot ?? (node.parentNode instanceof ShadowRoot ? node.parentNode.host : node.parentElement)) above.push(node);
     const roots = [document, ...new Set(above.map((node) => node.getRootNode()).filter((root) => root instanceof ShadowRoot))];
     const held: { node: InlineElement; style: string | null; temporary: string | null; filter: Saved; written: string }[] = [];
@@ -1029,7 +1044,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       }
       const { initial, nested, style, ownEffects, ownBorderImage, scaleX, scaleY, siblings, outlines, surfaceLayers, clipped, clippedContents, strokes } = single;
       // Before the layers' styles are saved, and undone after they are restored, so each saved style is the held one.
-      const blurs = holdBlurs(el);
+      const blurs = holdBlurs(el, blurredPictures(el, [...siblings, ...outlines], initial));
       const layers = [el, ...siblings, ...outlines].map((layer) => ({
         el: layer,
         originalStyle: layer.getAttribute("style"),
