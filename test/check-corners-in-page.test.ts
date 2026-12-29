@@ -69,6 +69,15 @@ it("keeps a later forced fallback when an earlier cleanup runs again", () => {
   }
 });
 
+it("numbers a finding's elements from one when no earlier check has set the counter", () => {
+  delete state.__ouroCheckRef;
+  render('<div id="outer" style="width:160px;height:120px;padding:4px;box-sizing:border-box;background:#345;border-radius:24px;corner-shape:squircle"><div id="inner" style="width:100%;height:100%;background:#789;border-radius:6px;corner-shape:squircle"></div></div>');
+  const issues = findCornerIssues();
+  expect(issues.length).toBeGreaterThan(0);
+  expect(issues[0]!.ref).toBe("n1");
+  expect(state.__ouroCheckRef).toBeGreaterThanOrEqual(1);
+});
+
 it("finds mismatched nested corners in the browser", () => {
   render('<div id="outer" style="width:160px;height:120px;padding:4px;box-sizing:border-box;background:#345;border-radius:24px;corner-shape:squircle"><div id="inner" style="width:100%;height:100%;background:#789;border-radius:6px;corner-shape:squircle"></div></div>');
   expect(findCornerIssues().map((issue) => issue.element)).toContain("div#inner in div#outer");
