@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type 
 import { Menu as BaseUiMenu } from "@base-ui/react/menu";
 import { createPortal, flushSync } from "react-dom";
 import { spring, type SpringHandle } from "@/registry/ouro/lib/ouro/spring";
+import { Combobox } from "@/registry/ouro/components/ouro/combobox/combobox";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 
 // A list that holds its rows hidden while its code loads, then shows them while its opening scroll is still owed, then
@@ -2731,6 +2732,19 @@ function ShiftedOpener({ replay, onPress = false }: { replay?: "other" | "late";
   );
 }
 
+/**
+ * A Combobox that takes several choices, whose popup is slow to leave, in reduced motion too. Base UI's hidden Dismiss button
+ * stands beside the popup and stays in the page, unmarked, until the exit ends.
+ */
+function SlowLeavingCombobox() {
+  return (
+    <div style={{ padding: 16, width: 320 }}>
+      <style>{`[data-ouro="combobox-popup"] { transition: opacity 600ms linear !important; } [data-ouro="combobox-popup"][data-ending-style] { opacity: 0 !important; }`}</style>
+      <Combobox label="Tags" multiple items={["Vegan", "Quick lunch"]} defaultValue={["Vegan"]} />
+    </div>
+  );
+}
+
 const withPlay = (Story: ComponentType, play: (context: { canvasElement: HTMLElement }) => Promise<void>) => Object.assign((() => <Story />) as ComponentType, { play });
 
 /**
@@ -2921,4 +2935,5 @@ export const fixtures: Record<string, ComponentType> = {
   }),
   "feel-reach-fixture/ScrolledOutWhileSettling": ScrolledOutWhileSettling,
   "feel-reach-fixture/YankedClippedRow": YankedClippedRow,
+  "feel-reach-fixture/SlowLeavingCombobox": SlowLeavingCombobox,
 };

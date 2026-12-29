@@ -320,8 +320,14 @@ function hiddenByModal(target: string): Element | undefined {
 }
 
 /**
- * Whether a person can operate a control now: in the page, with a box, enabled, visible, drawn, and in no popup on its way
- * out.
+ * Whether a control stands beside a positioned popup playing its exit, in the box that holds both, as the hidden Dismiss
+ * button Base UI puts after a Combobox's popup does: it goes when the popup goes, though only the popup is marked as leaving.
+ */
+const leavesWithPopup = (control: Element) => !!control.parentElement?.querySelector(":scope > [data-side][data-ending-style]");
+
+/**
+ * Whether a person can operate a control now: in the page, with a box, enabled, visible, drawn, and neither in a popup on
+ * its way out nor leaving with one.
  */
 function operable(control: Element): control is Control {
   if (!control.isConnected || !(control instanceof HTMLElement || control instanceof SVGElement) || chartTooltipWrapper(control)) return false;
@@ -330,7 +336,7 @@ function operable(control: Element): control is Control {
   // A popup playing its exit (Base UI's data-ending-style) is on its way out, and no one can operate what it holds. A
   // control in a panel hidden until found keeps a box, but the page does not draw it: a hit there is on the page around it.
   return rect.width > 0 && rect.height > 0 && !control.matches(":disabled, [aria-disabled=true], [data-disabled], [inert], [type=hidden]") &&
-    !control.closest("[inert], [aria-hidden=true], [data-ending-style]") && style.visibility !== "hidden" && style.display !== "none" && control.checkVisibility();
+    !control.closest("[inert], [aria-hidden=true], [data-ending-style]") && !leavesWithPopup(control) && style.visibility !== "hidden" && style.display !== "none" && control.checkVisibility();
 }
 
 /** Whether a control a person could operate is one the page does not draw: in a panel hidden until found. */

@@ -185,3 +185,14 @@ test("the motion sweep opens and closes again only what opens a menu, and only h
     assert.ok(submenu.menu >= 1, JSON.stringify(frequent.controls));
   }
 });
+
+test("the motion sweep reaches the Dismiss button beside an open popup, and never takes it for a control while the popup leaves", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["SlowLeavingCombobox"]);
+  for (const motion of ["normal", "reduced"]) {
+    const exercise = attempt("SlowLeavingCombobox", "exercise", motion);
+    assert.equal(exercise.error, undefined, run.output);
+    const dismiss = Object.keys(exercise.controls).filter((name) => name.includes("[combobox:popup-dismiss]"));
+    assert.equal(dismiss.length, 1, JSON.stringify(exercise.controls));
+    assert.deepEqual(exercise.incomplete, [], run.output);
+  }
+});
