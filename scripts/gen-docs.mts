@@ -13,8 +13,8 @@
 //   summary, so the docs index lists the pages without loading their Markdown;
 // - README.md "Upgrading from v0.1.0", between <!-- upgrade:start --> and <!-- upgrade:end -->,
 //   copied from UPGRADING.md with its {{latestRelease}} placeholder filled in;
-// - the release tag in the install commands of README.md, site/public/llms.txt and
-//   package.json's description: package.json's ouro.latestRelease (scripts/latest-release.mjs);
+// - the release tag in the install commands of README.md and
+//   site/public/llms.txt: package.json's ouro.latestRelease (scripts/latest-release.mjs);
 // - the usage pages an install brings: one beside each component's source and an index of them
 //   (registry/ouro/components/ouro/README.md), from scripts/kit-pages.mts;
 // - docs/ax/<item>.md, Ouro AX's page per ax item, from registry/ouro/ax/ (scripts/ax-docs.mts).
