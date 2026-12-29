@@ -1,4 +1,4 @@
-# Ouro in existing apps
+# Native apps
 
 A team with a shipping React Native or Flutter app does not have to rewrite it to use Ouro. Ouro AX checks the interface an agent uses, a CLI, an HTTP API or an MCP server, and that interface is the same whatever toolkit draws the screens.[^surfaces] This page says which parts of Ouro work beside such an app today, with a path, and which parts do not yet.
 
