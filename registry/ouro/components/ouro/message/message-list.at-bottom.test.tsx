@@ -292,13 +292,36 @@ it("releases keepWhole padding before keyboard reveal scrolls away from the end 
   expect(parseFloat(content.style.paddingTop)).toBeGreaterThan(16);
   expect(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop).toBe(0);
 
+  const revealStartedAt = performance.now();
   await userEvent.keyboard("{ArrowUp}");
   expect(document.activeElement).toBe(long);
   // The reveal and the padding's release land over frames a loaded runner stretches, so wait on the state, not on a frame count.
+  const samples: {
+    paddingTop: string;
+    topOffset: number;
+    scrollTop: number;
+    distanceFromEnd: number;
+    activeElement: string | null;
+    elapsedMs: number;
+    ready: boolean;
+  }[] = [];
   await expect.poll(async () => {
     await frames();
-    return content.style.paddingTop === "" && Math.abs(long.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 8) < 0.5;
-  }).toBe(true);
+    const topOffset = long.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+    const activeElement = document.activeElement as HTMLElement | null;
+    const sample = {
+      paddingTop: content.style.paddingTop,
+      topOffset,
+      scrollTop: scroller.scrollTop,
+      distanceFromEnd: scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop,
+      activeElement: activeElement?.id || activeElement?.tagName.toLowerCase() || null,
+      elapsedMs: Math.round(performance.now() - revealStartedAt),
+      ready: content.style.paddingTop === "" && Math.abs(topOffset - 8) < 0.5,
+    };
+    samples.push(sample);
+    if (samples.length > 5) samples.shift();
+    return sample.ready ? "ready" : JSON.stringify(samples);
+  }).toBe("ready");
 
   // Returning to the end restores keepWhole padding; growing #long above the view while unpinning must hold
   // scrollTop by #long's own +1.5px growth rather than subtracting keepWhole's dropped 0.75px twice.

@@ -1,0 +1,7 @@
+[
+  { "id": "unknown-agent", "text": "The name Nori is unfamiliar and does not explain who will handle the errand." },
+  { "id": "maker", "text": "The line about Lantern Lab making the app is unnecessary and confusing." },
+  { "id": "somebody-asked", "text": "Somebody asked is an odd, unclear heading for the errand list." },
+  { "id": "field-hint", "text": "The fill-in-the-blank hint A task for…, a way to… is confusing." },
+  { "id": "switch", "text": "The Allow ripple switch does not explain what it does." }
+]

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="600" viewBox="0 0 900 600">
+  <rect width="900" height="600" fill="#f3f4f6"/>
+  <rect x="125" y="52" width="650" height="496" rx="18" fill="white"/>
+  <g font-family="sans-serif" fill="#20242c">
+    <text x="165" y="105" font-size="24" font-weight="bold">Lantern</text>
+    <text x="165" y="165" font-size="30" font-weight="bold">Review errand</text>
+    <text x="165" y="225" font-size="19">Pick up the parcel</text>
+    <text x="165" y="275" font-size="19">Nori will take it from here.</text>
+    <text x="165" y="335" font-size="19">Allow ripple</text>
+    <rect x="665" y="309" width="60" height="32" rx="16" fill="#374c9b"/>
+    <circle cx="708" cy="325" r="12" fill="white"/>
+    <rect x="165" y="390" width="160" height="48" rx="9" fill="#374c9b"/>
+    <text x="208" y="421" font-size="18" fill="white">Save</text>
+  </g>
+</svg>

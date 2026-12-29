@@ -137,7 +137,8 @@ test("--gate fails the motion sweep only on findings for the measures it names, 
 test("the joint gate proves a component only in each motion preference one of its stories measured, and names a story's unmeasured pass", { timeout: 300_000 }, async () => {
   const out = scratchDir("feel-motion-proof-");
   try {
-    const gate = (stories) => runMotion([...stories.flatMap((story) => ["--story", `feel-timeout-fixture/${story}`]), "--story-timeout", "8", "--gate", "motionSettleJumps", "--gate", "motionReduced"], out);
+    // The deadline includes launching two browsers, and the pass that isn't stalled has to finish inside it (#7306).
+    const gate = (stories) => runMotion([...stories.flatMap((story) => ["--story", `feel-timeout-fixture/${story}`]), "--story-timeout", "20", "--gate", "motionSettleJumps", "--gate", "motionReduced"], out);
     const rows = () => JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8")).unproven;
     // Its only story measured normal motion, and its reduced pass timed out: nothing proves the component with reduced motion.
     const sole = await gate(["StalledReduced"]);

@@ -2863,9 +2863,12 @@ describe("Resizable slide", () => {
     const hideFirst = async (screen: Awaited<ReturnType<typeof render>>, travel = "24px") => {
       await settle();
       await screen.rerender(settling(true, travel));
-      screen.panels[1]!.getAnimations().forEach((animation) => animation.finish());
+      const animations = screen.group.getAnimations({ subtree: true });
+      animations.forEach((animation) => animation.finish());
+      expect(animations.every((animation) => animation.playState === "finished")).toBe(true);
       await expect.poll(() => getComputedStyle(screen.panels[1]!).display).toBe("none");
       await settle();
+      return animations.length;
     };
     const frames = (target: Element) => (target.getAnimations()[0]!.effect as KeyframeEffect).getKeyframes();
 
@@ -2892,7 +2895,7 @@ describe("Resizable slide", () => {
       expect(middle.style.opacity).toBe("0");
       expect(frames(middle).map((frame) => [frame.transform, frame.opacity])).toEqual([["translateX(-24px)", "0"], ["none", "1"]]);
       expect(screen.handles.flatMap((handle) => handle.getAnimations())).toHaveLength(0);
-      middle.getAnimations().forEach((animation) => animation.finish());
+      screen.group.getAnimations({ subtree: true }).forEach((animation) => animation.finish());
       await expect.poll(() => middle.style.transform + middle.style.opacity).toBe("");
       expect(middle.getAnimations()).toHaveLength(0);
       await screen.unmount();
@@ -2939,7 +2942,7 @@ describe("Resizable slide", () => {
     it("keeps the panel's own slide for a travel with other text around it", async () => {
       for (const travel of ["x18px", "18pxx", "18em"]) {
         const screen = await render(settling(false, travel));
-        await hideFirst(screen, travel);
+        expect(await hideFirst(screen, travel)).toBeGreaterThan(1);
         await screen.rerender(settling(false, travel));
         expect(frames(screen.panels[1]!)[0]!.opacity).toBeUndefined();
         await screen.unmount();
@@ -4073,7 +4076,8 @@ describe("Resizable panel renders", () => {
     const screen = await render(tree("Resize panels"));
     expect(panelFibers(screen.host)).toHaveLength(2);
     // Each panel measures its box when its row is first reported and renders once with it. Our observer joins after theirs, so it is
-    // told in the same pass; one frame later those renders have committed, and the commit under test is the only one left.
+    // told in the same pass. React commits those renders when its scheduler gets to them, which on a busy runner is more than a frame
+    // later (#6321), so a render of our own takes them with it, and the commit under test is the only one left.
     await new Promise<void>((resolve) => {
       const observer = new ResizeObserver(() => {
         observer.disconnect();
@@ -4081,7 +4085,7 @@ describe("Resizable panel renders", () => {
       });
       observer.observe(screen.group);
     });
-    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await screen.rerender(tree("Resize the panels"));
     await screen.rerender(tree("Resize the sidebar"));
     expect(screen.handles[0]!.getAttribute("aria-label")).toBe("Resize the sidebar");
     expect(rendered(screen.host)).toBe(0);

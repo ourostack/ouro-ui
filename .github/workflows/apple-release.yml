@@ -7,13 +7,12 @@ name: Apple release
 # any other kit's: the same build writes the parity matrix's kits (scripts/parity-matrix.mjs --write). Only the
 # Apple components the matrix pins are held to GitHub (--live).
 # Hourly, since a release in another repository starts no workflow here, and on a change to the pages
-# that state a version. Behind on main warns for two hours after ouro-ui-apple's release came out, while the kit pin
-# (kit-pin.yml) catches main up; after that it opens, or comments on (at most daily), one "Apple pages are
-# behind" issue; an API error fails the run but is no drift.
-# On a pull request the check judges what the pull request changed (scripts/apple-release.mjs judge): a fresh
-# release that main is still behind on only warns, and the kit pin pull request (kit-pin.yml) catches main up.
-# It fails the pull request when main has been behind for more than two hours, or when the pull request itself
-# states a wrong version.
+# that state a version. A push to main only warns when it is behind, since the release did that and not the commit. The
+# hourly run warns for two hours after ouro-ui-apple's release came out, while the kit pin (kit-pin.yml) catches main up;
+# after that it fails and opens, or comments on (at most daily), one "Apple pages are
+# behind" issue; an API error fails the run but is no drift. A run on main that finds nothing behind closes that issue.
+# On a pull request the check judges what the pull request changed (scripts/apple-release.mjs judge): it
+# fails when the pull request itself states a wrong version, and only warns about a release main is already behind on.
 on:
   schedule:
     - cron: "17 * * * *"
@@ -67,6 +66,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       behind: ${{ steps.compare.outputs.behind == 'true' || steps.versions.outputs.behind == 'true' || steps.parity.outputs.behind == 'true' }}
+      current: ${{ steps.compare.outputs.current }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -152,6 +152,7 @@ jobs:
     permissions:
       contents: read
       issues: write
+      pull-requests: write # label the pin's pull request
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -162,3 +163,32 @@ jobs:
           GH_REPO: ${{ github.repository }}
           QUIET_HOURS: 24
         run: scripts/scheduled-failure.sh "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" "Apple pages are behind" "The Apple or Platforms pages state a version other than the newest release of ouro-ui-apple, the Platforms pages pin an Apple release GitHub does not match, or the parity matrix's pinned Apple components are not that release's"
+      # That pull request is what clears this red, so it goes first: queue-fixes-first in ourostack/.github reads the label.
+      - name: Send the Apple pin to the front of the merge queue
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pins=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=${GITHUB_REPOSITORY%/*}:docs/point-at-apple" --jq '.[].number')
+          for number in $pins; do
+            gh api "repos/$GITHUB_REPOSITORY/issues/$number/labels" -f "labels[]=red-main-fix" --silent
+          done
+  resolve:
+    # The issue ends when main's pages are current, so nobody has to close it by hand (#7363). A run that only warned leaves it open.
+    needs: [compare]
+    if: needs.compare.result == 'success' && needs.compare.outputs.current == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      issues: write
+    steps:
+      - name: Close the issue once main's check passes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          title="Apple pages are behind"
+          number=$(gh issue list --state open --search "in:title \"$title\"" --json number,title --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+          [ -z "$number" ] || gh issue close "$number" --comment "The Apple release check passed on main: $RUN_URL"

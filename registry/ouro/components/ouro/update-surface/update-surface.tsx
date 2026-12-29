@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type JSX, type Ref, type RefObject } from "react";
+import { useEffect, useRef, useState, type JSX, type Ref, type RefObject } from "react";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Progress } from "@/registry/ouro/components/ouro/progress/progress";
@@ -124,8 +124,11 @@ export interface UpdateSurfaceProps {
   error?: { 'Use <UpdateSurface state="failed" warning="No network">': never };
 }
 
-/** The sentence for a state, in sentence case with a typographic ellipsis while work is in progress. */
-function statusLine(state: UpdateState, appName: string, version: string | undefined): string {
+/**
+ * The sentence for a state, in sentence case with a typographic ellipsis while work is in progress. `failed` covers a
+ * check, a download and an install, so `before`, the state it came from, says which; unknown, the line names both.
+ */
+function statusLine(state: UpdateState, before: UpdateState | null, appName: string, version: string | undefined): string {
   switch (state) {
     case "notChecked":
       return "Updates have not been checked yet.";
@@ -144,7 +147,9 @@ function statusLine(state: UpdateState, appName: string, version: string | undef
     case "unavailable":
       return "Updates are unavailable.";
     case "failed":
-      return "Install failed.";
+      if (before === "checking") return "Couldn't check for updates.";
+      if (before === "installing" || before === "readyToRelaunch") return version ? `Update ${version} failed.` : "The update failed.";
+      return "The update check or install failed.";
   }
 }
 
@@ -168,7 +173,7 @@ function statusLine(state: UpdateState, appName: string, version: string | undef
  * | `readyToRelaunch` | Ready | warning | no | Downloaded; a relaunch finishes it. |
  * | `installed` | Installed | success | no | Updated on this launch; an inline About or settings row. |
  * | `unavailable` | Unavailable | neutral | no | This build can't update itself. |
- * | `failed` | Failed | destructive | no | The update didn't finish; `warning` or `message` says why, and Try again checks again. |
+ * | `failed` | Failed | destructive | no | The check or the update didn't finish, and the line says which when `checking`, `installing` or `readyToRelaunch` came just before (first rendered as `failed`, it names both); `warning` or `message` says why, and Try again checks again. |
  *
  * An update opens in a compact window of its own (a desktop shell; `presentation="window"` fills it),
  * a compact popover from `UpdateChit` (web) or an About or settings row. Keep it out of a Sheet, a bar and a modal, and don't blur or cover the app or ask
@@ -221,7 +226,13 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
   const state: UpdateState = (updateStates as readonly string[]).includes(stateProp) ? (stateProp as UpdateState) : "notChecked";
   const presentation = presentationProp === "window" ? "window" : presentationProp === "prominent" && state !== "installed" ? "prominent" : "inline";
   const info = stateInfo[state];
-  const line = statusLine(state, appName, version);
+  const [last, setLast] = useState(state);
+  const [before, setBefore] = useState<UpdateState | null>(null);
+  if (last !== state) {
+    setLast(state);
+    setBefore(last);
+  }
+  const line = statusLine(state, before, appName, version);
   const text = warning ?? message ?? detail;
   const word = { check: "Check for updates", retry: "Try again", download: "Download update", relaunch: "Relaunch to update", goBack: "Go back", releaseNotes: "View release notes", ...labels };
   useAppearanceClassNameCheck(

@@ -148,11 +148,13 @@ test("motion sweep abandons a stalled story and measures the next in both engine
 
 test("with two workers a story's motion passes run side by side under one deadline, and only a pass it cuts off is unmeasured", { timeout: 180_000 }, async () => {
   const out = scratchDir("feel-motion-split-");
+  // The deadline includes launching two browsers, and the normal pass has to finish inside it: 8 seconds was too short on a busy runner.
+  const seconds = 20;
   try {
     const run = await sweep([
       "--engine", "chromium", "--fixtures", "--workers", "2",
       "--story", "feel-timeout-fixture/StalledFrame", "--story", "feel-timeout-fixture/StalledReduced", "--story", "feel-fixture/Static",
-      "--story-timeout", "8", "--out", out,
+      "--story-timeout", String(seconds), "--out", out,
     ]);
     const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
     const of = (story) => report.attempts.filter((a) => a.story === story);
@@ -160,7 +162,7 @@ test("with two workers a story's motion passes run side by side under one deadli
     const stalled = of("feel-timeout-fixture/StalledFrame");
     assert.deepEqual(stalled.map((a) => a.motion).sort(), ["normal", "reduced"], run.output);
     for (const attempt of stalled) {
-      assert.match(attempt.error, new RegExp(`story timed out after 8 seconds; all its ${attempt.motion} motion measures are unmeasured`));
+      assert.match(attempt.error, new RegExp(`story timed out after ${seconds} seconds; all its ${attempt.motion} motion measures are unmeasured`));
       assert.equal(attempt.result, undefined);
     }
     // A story only its reduced pass stalls: the normal pass keeps what it measured, and only the reduced pass is unmeasured.
@@ -170,7 +172,7 @@ test("with two workers a story's motion passes run side by side under one deadli
     assert.ok(normal.every((a) => a.result && !a.error), JSON.stringify(normal));
     const reduced = half.filter((a) => a.motion === "reduced");
     assert.equal(reduced.length, 1, run.output);
-    assert.match(reduced[0].error, /story timed out after 8 seconds; all its reduced motion measures are unmeasured/);
+    assert.match(reduced[0].error, new RegExp(`story timed out after ${seconds} seconds; all its reduced motion measures are unmeasured`));
     const following = of("feel-fixture/Static");
     assert.equal(following.length, 4, run.output);
     assert.ok(following.every((a) => a.result && !a.error), run.output);

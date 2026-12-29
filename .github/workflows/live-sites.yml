@@ -2,7 +2,9 @@ name: Live sites
 
 # Once a day, opens the home page and a wrong address of each live site in .github/live-sites.json, at one size, for what
 # only the deployed site can show: its HTTPS answers, a file that never deployed, its page at a wrong address. Every page
-# at every size is checked on a build, in each site's own CI (.github/actions/check). Each site has one issue labelled
+# at every size is checked on a build, in each site's own CI (.github/actions/check). It also counts the past week's requests
+# per sender from Cloudflare's analytics, so a tool of ours that floods a site is on that site's issue the next morning
+# (scripts/live-site-requests.mjs). Each site has one issue labelled
 # ouro-check: opened or reopened when the look finds something, kept up to date, and closed when the site is clean
 # (scripts/live-sites.mjs). The run ends green on findings: the issue is the report. It ends red when a
 # site could not be checked or its issue could not be updated.
@@ -21,6 +23,8 @@ jobs:
   look:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Holds CLOUDFLARE_ANALYTICS_TOKEN (zone analytics read, ouroboros.bot only), and gives it to main alone.
+    environment: live-sites
     permissions:
       contents: read
       issues: write
@@ -41,6 +45,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          CLOUDFLARE_ANALYTICS_TOKEN: ${{ secrets.CLOUDFLARE_ANALYTICS_TOKEN }}
         run: |
           mkdir -p "$RUNNER_TEMP/live"
           node scripts/live-sites.mjs look "$RUNNER_TEMP/live" "$RUN_URL"

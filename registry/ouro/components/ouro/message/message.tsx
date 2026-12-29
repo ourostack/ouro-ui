@@ -20,6 +20,7 @@ import {
   type SVGProps,
 } from "react";
 import { Avatar, type AvatarPresence } from "@/registry/ouro/components/ouro/avatar/avatar";
+import { presenceWords } from "@/registry/ouro/components/ouro/avatar/avatar-styles";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Skeleton } from "@/registry/ouro/components/ouro/skeleton/skeleton";
 import type { MenuEntry, MenuShortcut } from "@/registry/ouro/components/ouro/menu/menu";
@@ -388,13 +389,18 @@ export interface MessageOwnProps {
    * second shows it: a small clock fades in beside the message, or after the time on a post or
    * reply, taking no room, so a quick send never flashes and confirming it moves nothing. Screen
    * readers hear "Sending" once, after that second, and as the message's description while it
-   * lasts. `failed` takes its place.
+   * lasts. `failed` takes its place. In a message first shown pending, the text and pictures stay
+   * the same elements when it is sent and gets its `actions`, `menu` or `quickReactions`, so
+   * nothing in it loads or measures again. For a sent message that gains its first action later,
+   * pass `actions={[]}` until then.
    * @claim "a small clock fades in beside the message" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message pending > shows a %s %s message's clock %s its bubble after a second, taking no room)
    * @claim "or after the time on a post or" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message pending > puts a pending %s's clock after its time, on the same line, taking no room)
    * @claim "taking no room" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message pending > puts a continued reply's clock in its gutter, clear of a long first line)
    * @claim "Only a send that takes longer" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message pending > still waits its second inside OuroProvider's reduced motion, which ends every transition)
    * @claim "once, after that second" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message pending > announcements > says Sending once a second has passed, once for every message pending together)
    * @claim "once, after that second" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message pending > announcements > says nothing for a send confirmed within the second)
+   * @claim "the text and pictures stay the same elements" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message content identity > keeps a %s message's picture the same element as it is sent and gains its menu)
+   * @claim "pass `actions={[]}` until then" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message content identity > keeps the picture of a sent message given an empty actions list, as it gains its first action and loses it)
    * @claim "`failed` takes its place" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message pending > describes a pending message as Sending once it shows, gives way to failed, and drops the description once confirmed)
    */
   pending?: boolean | undefined;
@@ -466,8 +472,8 @@ export interface MessageFailed {
 export interface MessagePresenceProps {
   /**
    * The author's presence, as Avatar's dot on the avatar's lower end corner: available,
-   * busy, away, do not disturb, offline or out of office, each in its own shape and tone. It
-   * shows wherever the avatar does, so not on a `continued` message or the user's own `chat`
+   * busy, away, do not disturb, offline or out of office (alone, or with available, busy or do
+   * not disturb), each in its own shape and tone. It shows wherever the avatar does, so not on a `continued` message or the user's own `chat`
    * messages. With an `Avatar` element as `avatar`, pass `presence` to that Avatar instead.
    * @claim "as Avatar's dot on the avatar's" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message presence > shows the author's presence on the avatar in every variant, and says it)
    * @claim "It shows wherever the avatar does" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message presence > shows no dot where there is no avatar)
@@ -645,14 +651,14 @@ const focusRing = "rounded-ouro-lg outline-ring outline-offset-2 focus-visible:o
 function authorName(name: string, content: ReactNode, loading: string | undefined): ReactNode {
   if (loading !== undefined) {
     return (
-      <span data-ouro-message-name-loading="" className="relative inline-block max-w-full">
-        <span aria-hidden="true" className="invisible">
+      <span data-slot="message-name-loading" data-ouro-message-name-loading="" className="relative inline-block max-w-full">
+        <span data-slot="message-name-loading-room" aria-hidden="true" className="invisible">
           {loading}
         </span>
-        <span aria-hidden="true" className="absolute inset-0 flex items-center">
+        <span data-slot="message-name-loading-bar" aria-hidden="true" className="absolute inset-0 flex items-center">
           <Skeleton shape="text" />
         </span>
-        <span className="sr-only">{loading}</span>
+        <span data-slot="message-name-loading-label" className="sr-only">{loading}</span>
       </span>
     );
   }
@@ -660,7 +666,7 @@ function authorName(name: string, content: ReactNode, loading: string | undefine
   return (
     <>
       <span aria-hidden="true">{content}</span>
-      <span className="sr-only">{name}</span>
+      <span data-slot="message-name-text" className="sr-only">{name}</span>
     </>
   );
 }
@@ -898,17 +904,17 @@ export function Message(props: MessageProps): JSX.Element {
   // Beside a bubble, out of the flow, or after a post's or reply's time on its line: it takes no room, so going moves nothing.
   const sending = (place: string) =>
     showing && (
-      <span data-ouro-message-pending="" className={cn(pendingClass, place)}>
-        <PendingIcon aria-hidden="true" className="size-ouro-3_5 shrink-0" />
-        <span id={pendingId} className="sr-only">
+      <span data-slot="message-pending" data-ouro-message-pending="" className={cn(pendingClass, place)}>
+        <PendingIcon data-slot="message-pending-icon" aria-hidden="true" className="size-ouro-3_5 shrink-0" />
+        <span data-slot="message-pending-label" id={pendingId} className="sr-only">
           {pendingLabel}
         </span>
       </span>
     );
   const notSent = failed !== false && (
-    <div data-ouro-message-failed="" className={cn("flex max-w-full flex-wrap items-center gap-x-1 text-xs", variant === "post" && postRow)}>
-      <span id={failedId} className="inline-flex items-center gap-1 font-medium text-destructive [[data-ouro=message-list]_&]:text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))]">
-        <NotSentIcon aria-hidden="true" className="size-ouro-3_5 shrink-0" />
+    <div data-slot="message-failed" data-ouro-message-failed="" className={cn("flex max-w-full flex-wrap items-center gap-x-1 text-xs", variant === "post" && postRow)}>
+      <span data-slot="message-failed-label" id={failedId} className="inline-flex items-center gap-1 font-medium text-destructive [[data-ouro=message-list]_&]:text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))]">
+        <NotSentIcon data-slot="message-failed-icon" aria-hidden="true" className="size-ouro-3_5 shrink-0" />
         {failedLabel}
       </span>
       <Button data-ouro-control="message" data-ouro-part="retry" tone="primary" variant="plain" size="sm" onClick={() => ((retried.current = true), failed.onRetry())}>
@@ -932,6 +938,7 @@ export function Message(props: MessageProps): JSX.Element {
   const quoted = quote && quoteBox(quote, primaryBubble);
   const contextLine = hasContext ? (
     <div
+      data-slot="message-context"
       data-ouro-message-context=""
       className={cn("m-0 mb-1 text-xs", !primaryBubble && "text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]")}
     >
@@ -972,8 +979,12 @@ export function Message(props: MessageProps): JSX.Element {
   ) : null;
   // Room for a bar around the bubble: the message's own bar, or the list's, which goes in while it is on this message. The
   // message's own is kept from the first frame, before its code arrives, so the bar coming moves nothing. A layered message
-  // has a bar too, so a message with a bar has room.
-  const room = hasBar;
+  // has a bar too, so a message with a bar has room. So does one that mounts likely to gain a bar (it is being sent, did not
+  // send, or was given a list with nothing in it), and one that had room keeps it: the content box then stays the same element
+  // as the bar comes and goes, so its pictures, folds and selection stay too. A message that mounted without room gets it only
+  // with its first bar, since giving it room draws its content again. A plain message gets no extra box.
+  const [room, setRoom] = useState(hasBar || isPending || isFailed || actions !== undefined || menu !== undefined || quickReactions !== undefined);
+  if (hasBar && !room) setRoom(true);
   // What the list's bar and menu show for this message, given again on every render, so they show what it shows now.
   // The element the list knows this message by, so the cleanup below takes out the one it set. A mounted message keeps
   // one element: both of its branches draw an article in the same place, so React keeps the node when it switches.
@@ -1010,7 +1021,7 @@ export function Message(props: MessageProps): JSX.Element {
     const marked = role === "user" && statusMark !== undefined && statusMark !== null && statusMark !== false;
     const bubble = (
       // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: on a fine pointer the article is text-sm already; the touch tests hold the system note's smaller text.
-      <div data-ouro-message-content="" data-ouro-arrival-target="" style={primaryBubble && quote ? primaryQuoteColors : undefined} className={cn("relative max-w-full leading-relaxed pointer-fine:leading-5.5 [overflow-wrap:anywhere]", richBlockGap, bubbles[role], layer === null && role !== "system" && standaloneRunNext[role], marked && "pb-6", role === "system" && "text-sm")}>
+      <div data-slot="message-content" data-ouro-message-content="" data-ouro-arrival-target="" style={primaryBubble && quote ? primaryQuoteColors : undefined} className={cn("relative max-w-full leading-relaxed pointer-fine:leading-5.5 [overflow-wrap:anywhere]", richBlockGap, bubbles[role], layer === null && role !== "system" && standaloneRunNext[role], marked && "pb-6", role === "system" && "text-sm")}>
         {contextLine}
         {quoted}
         {body}
@@ -1023,6 +1034,7 @@ export function Message(props: MessageProps): JSX.Element {
     );
     return (
       <article
+        data-slot="message"
         {...rest}
         ref={ref}
         data-ouro="message"
@@ -1042,30 +1054,31 @@ export function Message(props: MessageProps): JSX.Element {
           className,
         )}
       >
-        {role !== "system" && avatar !== false && (continued ? <span aria-hidden="true" className="w-ouro-8 shrink-0" /> : avatarSlot(avatar, nameLoading ? null : name, presence, presenceLabel, "mb-0.5"))}
+        {role !== "system" && avatar !== false && (continued ? <span data-slot="message-avatar-room" aria-hidden="true" className="w-ouro-8 shrink-0" /> : avatarSlot(avatar, nameLoading ? null : name, presence, presenceLabel, "mb-0.5"))}
         <div
+          data-slot="message-column"
           className={cn(
             "relative flex max-w-[min(85%,42rem)] min-w-0 flex-col gap-1",
             role === "user" ? "items-end" : role === "system" ? "items-center" : "items-start",
           )}
         >
-          <span id={nameId} data-ouro-message-author="" className={role === "assistant" && !continued ? "px-1 text-xs font-medium text-muted-foreground [[data-ouro=message-list]_&]:text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]" : "sr-only"}>
+          <span data-slot="message-author" id={nameId} data-ouro-message-author="" className={role === "assistant" && !continued ? "px-1 text-xs font-medium text-muted-foreground [[data-ouro=message-list]_&]:text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]" : "sr-only"}>
             {authorName(name, nameContent, nameLoading ? nameLoadingLabel : undefined)}
-            {nameTag && <span className="sr-only">, </span>}
+            {nameTag && <span data-slot="message-comma" className="sr-only">, </span>}
             {nameTag && (
-              <span data-ouro-message-name-tag="" className="ms-1.5 font-normal">
+              <span data-slot="message-name-tag" data-ouro-message-name-tag="" className="ms-1.5 font-normal">
                 {nameTag}
               </span>
             )}
-            {time !== undefined && <span className="sr-only">, </span>}
+            {time !== undefined && <span data-slot="message-comma" className="sr-only">, </span>}
             {time !== undefined && (
-              <time id={timeId} dateTime={dateTime} className="ms-1.5 font-normal tabular-nums">
+              <time data-slot="message-time" id={timeId} dateTime={dateTime} className="ms-1.5 font-normal tabular-nums">
                 {time}
               </time>
             )}
           </span>
           {room ? (
-            <div ref={slot} className="relative flex max-w-full flex-col">
+            <div data-slot="message-bubble-row" ref={slot} className="relative flex max-w-full flex-col">
               {bubble}
               {bar}
             </div>
@@ -1073,7 +1086,7 @@ export function Message(props: MessageProps): JSX.Element {
             bubble
           )}
           {attachments !== undefined && attachments !== null && (
-            <div data-ouro-message-attachments="" className={cn("mt-1 flex max-w-full flex-wrap gap-2", role === "user" && "justify-end")}>
+            <div data-slot="message-attachments" data-ouro-message-attachments="" className={cn("mt-1 flex max-w-full flex-wrap gap-2", role === "user" && "justify-end")}>
               {attachments}
             </div>
           )}
@@ -1096,19 +1109,19 @@ export function Message(props: MessageProps): JSX.Element {
   // In chat the user's own name is not shown (the side says whose it is), only the time.
   const nameShown = !continued && !end;
   const header = (
-    <span data-ouro-message-header="" className={continued ? "sr-only" : cn("flex max-w-full min-w-0 items-baseline", nameTag ? "flex-wrap gap-x-2 gap-y-0.5" : "gap-2", people ? "text-sm" : "px-0.5 text-xs", post && "order-1")}>
-      <span id={nameId} data-ouro-message-author="" className={nameShown ? "min-w-0 truncate font-semibold text-foreground" : "sr-only"}>
+    <span data-slot="message-header" data-ouro-message-header="" className={continued ? "sr-only" : cn("flex max-w-full min-w-0 items-baseline", nameTag ? "flex-wrap gap-x-2 gap-y-0.5" : "gap-2", people ? "text-sm" : "px-0.5 text-xs", post && "order-1")}>
+      <span data-slot="message-author" id={nameId} data-ouro-message-author="" className={nameShown ? "min-w-0 truncate font-semibold text-foreground" : "sr-only"}>
         {authorName(name, nameContent, nameLoading ? nameLoadingLabel : undefined)}
       </span>
       {nameTag && (
-        <span data-ouro-message-name-tag="" className={nameShown ? cn("shrink-0 text-muted-foreground [[data-ouro=message-list]_&]:text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]", people && "text-xs") : "sr-only"}>
-          <span className="sr-only">, </span>
+        <span data-slot="message-name-tag" data-ouro-message-name-tag="" className={nameShown ? cn("shrink-0 text-muted-foreground [[data-ouro=message-list]_&]:text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]", people && "text-xs") : "sr-only"}>
+          <span data-slot="message-comma" className="sr-only">, </span>
           {nameTag}
         </span>
       )}
-      {time !== undefined && <span className="sr-only">, </span>}
+      {time !== undefined && <span data-slot="message-comma" className="sr-only">, </span>}
       {time !== undefined && (
-        <time id={timeId} dateTime={dateTime} className={cn("shrink-0 text-muted-foreground [[data-ouro=message-list]_&]:text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] tabular-nums", people && "text-xs")}>
+        <time data-slot="message-time" id={timeId} dateTime={dateTime} className={cn("shrink-0 text-muted-foreground [[data-ouro=message-list]_&]:text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] tabular-nums", people && "text-xs")}>
           {time}
         </time>
       )}
@@ -1133,6 +1146,7 @@ export function Message(props: MessageProps): JSX.Element {
   const marked = end && statusMark !== undefined && statusMark !== null && statusMark !== false;
   const contentBox = (
     <div
+      data-slot="message-content"
       data-ouro-message-content=""
       data-ouro-arrival-target={worded ? "" : undefined}
       hidden={!worded}
@@ -1151,7 +1165,7 @@ export function Message(props: MessageProps): JSX.Element {
     >
       {contextLine}
       {titled && (
-        <p data-ouro-message-subject="" className="m-0 mb-1.5 font-[family-name:var(--font-heading,inherit)] text-base leading-snug font-semibold text-balance pointer-coarse:text-lg">
+        <p data-slot="message-subject" data-ouro-message-subject="" className="m-0 mb-1.5 font-[family-name:var(--font-heading,inherit)] text-base leading-snug font-semibold text-balance pointer-coarse:text-lg">
           {subject}
         </p>
       )}
@@ -1166,6 +1180,7 @@ export function Message(props: MessageProps): JSX.Element {
   );
   return (
     <article
+      data-slot="message"
       {...rest}
       ref={ref}
       data-ouro="message"
@@ -1199,16 +1214,17 @@ export function Message(props: MessageProps): JSX.Element {
       )}
     >
       {!end && avatar !== false && (
-        <span data-ouro-message-gutter="" className="flex w-ouro-8 shrink-0 justify-end">
+        <span data-slot="message-gutter" data-ouro-message-gutter="" className="flex w-ouro-8 shrink-0 justify-end">
           {continued ? (
             // A continued reply's line holds its text, so its pending clock sits in the gutter.
-            showing && <PendingIcon data-ouro-message-pending-gutter="" aria-hidden="true" className={cn(pendingClass, "mt-1.5 size-ouro-3_5")} />
+            showing && <PendingIcon data-slot="message-pending-icon" data-ouro-message-pending-gutter="" aria-hidden="true" className={cn(pendingClass, "mt-1.5 size-ouro-3_5")} />
           ) : (
             avatarSlot(avatar, nameLoading ? null : name, presence, presenceLabel)
           )}
         </span>
       )}
       <div
+        data-slot="message-body"
         ref={post ? slot : undefined}
         data-ouro-message-body=""
         data-ouro-arrival-target={worded ? undefined : ""}
@@ -1244,6 +1260,7 @@ export function Message(props: MessageProps): JSX.Element {
           contentBox
         ) : (
           <div
+            data-slot="message-column"
             ref={post ? undefined : slot}
             className={cn(
               "relative box-border flex max-w-full min-w-0 flex-col",
@@ -1253,7 +1270,7 @@ export function Message(props: MessageProps): JSX.Element {
               // The bar beside the bubble is absolutely positioned level with its top, so a bubble shorter than the bar
               // (36px, 40px below the button's sm: breakpoint) would let it overflow past the row's own bottom edge,
               // eating into the gap below: reserve the bar's height so a short bubble's row is never shorter than it (#3617).
-              room && worded && beside !== undefined && "min-h-10 sm:min-h-9",
+              hasBar && worded && beside !== undefined && "min-h-10 sm:min-h-9",
             )}
           >
             {contentBox}
@@ -1261,7 +1278,7 @@ export function Message(props: MessageProps): JSX.Element {
           </div>
         )}
         {attachments !== undefined && attachments !== null && (
-          <div data-ouro-message-attachments="" className={cn("flex w-full max-w-full min-w-0 flex-wrap gap-2", end && "justify-end", post && ["mt-1", postRow])}>
+          <div data-slot="message-attachments" data-ouro-message-attachments="" className={cn("flex w-full max-w-full min-w-0 flex-wrap gap-2", end && "justify-end", post && ["mt-1", postRow])}>
             {attachments}
           </div>
         )}
@@ -1281,7 +1298,7 @@ export function Message(props: MessageProps): JSX.Element {
  */
 function avatarSlot(avatar: string | ReactElement | undefined, name: string | null, presence: string | undefined, presenceLabel: string | undefined, className?: string): JSX.Element {
   if (isValidElement(avatar)) return avatar;
-  const dot = presence === undefined ? {} : { presence: presence as AvatarPresence, presenceLabel: presenceLabel || presence.replaceAll("-", " ") };
+  const dot = presence === undefined ? {} : { presence: presence as AvatarPresence, presenceLabel: presenceLabel || presenceWords(presence) };
   return <Avatar name={name} src={avatar} alt="" size="sm" className={className} {...dot} />;
 }
 
@@ -1347,11 +1364,11 @@ function quoteBox(quote: MessageQuote, primaryBubble: boolean): JSX.Element {
   const day = quoteDay(quote);
   const body = (
     <>
-      <span aria-hidden="true" data-ouro-message-quote-bar="" className="w-0.5 shrink-0 self-stretch rounded-full bg-primary/70 forced-colors:bg-[Highlight]" />
+      <span data-slot="message-quote-bar" aria-hidden="true" data-ouro-message-quote-bar="" className="w-0.5 shrink-0 self-stretch rounded-full bg-primary/70 forced-colors:bg-[Highlight]" />
       {quote.avatar}
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="sr-only">{quote.label ?? (day ? <>Reply to {quote.author}, {day.node}</> : `Reply to ${quote.author}`)}: </span>
-        <span aria-hidden="true" data-ouro-message-quote-author="" className="min-w-0 truncate text-xs font-semibold text-foreground">
+      <span data-slot="message-quote-text" className="flex min-w-0 flex-1 flex-col">
+        <span data-slot="message-quote-label" className="sr-only">{quote.label ?? (day ? <>Reply to {quote.author}, {day.node}</> : `Reply to ${quote.author}`)}: </span>
+        <span data-slot="message-quote-author" aria-hidden="true" data-ouro-message-quote-author="" className="min-w-0 truncate text-xs font-semibold text-foreground">
           {quote.author}
           {day ? (
             <span data-slot="message-quote-day" data-ouro-message-quote-day="" className="font-normal text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]">
@@ -1360,7 +1377,7 @@ function quoteBox(quote: MessageQuote, primaryBubble: boolean): JSX.Element {
             </span>
           ) : null}
         </span>
-        <span data-ouro-message-quote-excerpt="" className="truncate text-sm text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]">
+        <span data-slot="message-quote-excerpt" data-ouro-message-quote-excerpt="" className="truncate text-sm text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]">
           {quote.excerpt}
         </span>
       </span>
@@ -1394,11 +1411,11 @@ function quoteBox(quote: MessageQuote, primaryBubble: boolean): JSX.Element {
       {body}
     </RouterLink>
   ) : onOpen ? (
-    <button type="button" data-ouro-control="message" data-ouro-part="quote" data-ouro-message-quote="" data-ouro-allow="nested-frame" data-ouro-allow-why={why} onClick={onOpen} className={cn(quoteClass, quoteButtonClass, own.className)} style={own.style}>
+    <button data-slot="message-quote" type="button" data-ouro-control="message" data-ouro-part="quote" data-ouro-message-quote="" data-ouro-allow="nested-frame" data-ouro-allow-why={why} onClick={onOpen} className={cn(quoteClass, quoteButtonClass, own.className)} style={own.style}>
       {body}
     </button>
   ) : (
-    <blockquote data-ouro-message-quote="" data-ouro-allow="nested-frame" data-ouro-allow-why={why} className={cn(quoteClass, own.className)} style={own.style}>
+    <blockquote data-slot="message-quote" data-ouro-message-quote="" data-ouro-allow="nested-frame" data-ouro-allow-why={why} className={cn(quoteClass, own.className)} style={own.style}>
       {body}
     </blockquote>
   );
@@ -1419,7 +1436,7 @@ function quoteBox(quote: MessageQuote, primaryBubble: boolean): JSX.Element {
 
 /** The words a presence's fix suggests: the app's own label, else the presence's name ("Do not disturb"). */
 function wordsFor(presence: string, label: string | undefined): string {
-  return label || `${presence[0]!.toUpperCase()}${presence.slice(1).replaceAll("-", " ")}`;
+  return label || `${presence[0]!.toUpperCase()}${presenceWords(presence.slice(1))}`;
 }
 
 /**
@@ -1428,17 +1445,19 @@ function wordsFor(presence: string, label: string | undefined): string {
  */
 function extra(slot: "footer" | "thread", end: boolean, post: boolean, children: ReactNode, spaced = false): JSX.Element | null {
   if (children === undefined || children === null || children === false) return null;
-  return (
-    <div
-      {...{ [`data-ouro-message-${slot}`]: "" }}
-      className={cn(
-        "flex max-w-full min-w-0 flex-wrap items-center gap-2",
-        end && "justify-end",
-        post && ["mt-1", postRow],
-        spaced && "mt-1",
-        post && slot === "thread" && "has-data-ouro-thread-summary-unanswered:order-2 has-data-ouro-thread-summary-unanswered:mt-0 has-data-ouro-thread-summary-unanswered:basis-auto",
-      )}
-    >
+  const className = cn(
+    "flex max-w-full min-w-0 flex-wrap items-center gap-2",
+    end && "justify-end",
+    post && ["mt-1", postRow],
+    spaced && "mt-1",
+    post && slot === "thread" && "has-data-ouro-thread-summary-unanswered:order-2 has-data-ouro-thread-summary-unanswered:mt-0 has-data-ouro-thread-summary-unanswered:basis-auto",
+  );
+  return slot === "footer" ? (
+    <div data-slot="message-footer" data-ouro-message-footer="" className={className}>
+      {children}
+    </div>
+  ) : (
+    <div data-slot="message-thread" data-ouro-message-thread="" className={className}>
       {children}
     </div>
   );
@@ -1483,11 +1502,11 @@ const typingDot = "size-ouro-1_5 animate-[ouro-pulse_1.2s_ease-in-out_infinite] 
  */
 function typing(label: string): JSX.Element {
   return (
-    <span data-ouro-message-typing="" className="inline-flex h-[1lh] items-center gap-1">
-      <span aria-hidden="true" className={typingDot} />
-      <span aria-hidden="true" className={typingDot} style={{ animationDelay: "0.2s" }} />
-      <span aria-hidden="true" className={typingDot} style={{ animationDelay: "0.4s" }} />
-      <span className="sr-only">{label}</span>
+    <span data-slot="message-typing" data-ouro-message-typing="" className="inline-flex h-[1lh] items-center gap-1">
+      <span data-slot="message-typing-dot" aria-hidden="true" className={typingDot} />
+      <span data-slot="message-typing-dot" aria-hidden="true" className={typingDot} style={{ animationDelay: "0.2s" }} />
+      <span data-slot="message-typing-dot" aria-hidden="true" className={typingDot} style={{ animationDelay: "0.4s" }} />
+      <span data-slot="message-typing-label" className="sr-only">{label}</span>
     </span>
   );
 }

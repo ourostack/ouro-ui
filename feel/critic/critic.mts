@@ -6,7 +6,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { lookAtSite, type SiteLook } from "./site.mts";
+import type { lookAtSite, SiteLook } from "./site.mts";
 
 export interface DefectClass {
   id: string;
@@ -246,36 +246,89 @@ ${classes}
 Answer with only a JSON array, no prose. Each item: {"class": "<id>", "title": "<short>", "frames": ["<frame id>", ...], "observation": "<what is wrong, with positions or text you read>", "fix": "<what a good app does>", "confidence": 0 to 1}. One item per distinct defect; cite only frame ids from the list; say only what you can see.`;
 }
 
+interface ReaderQuote {
+  quote: string;
+  why: string;
+  /** On a confusing line: the reader would have done the wrong thing because of it, or still didn't know what it meant after every screen it was given. */
+  stopped?: boolean;
+  frames: string[];
+}
+
+interface ReaderAnswer {
+  source: string;
+  /** The frames this answer is about: the whole flow, or a part of one too long to read at once. */
+  frames: string[];
+  happened: string;
+  confusing: ReaderQuote[];
+  unnecessary: ReaderQuote[];
+  /** Lines true only for now, each with what will make it wrong. */
+  forNow: ReaderQuote[];
+  questions: string[];
+}
+
+/** A reader gets the flow, not the critic's rubric, references, notes or findings. */
+export function readerPrompt(frames: Frame[], app = "an app", purpose = "its purpose is not specified", readerContext?: string, where = ""): string {
+  const list = frames.map((f, i) => `${i + 1}. ${f.id}`).join("\n");
+  return `You are somebody who uses ${app}, ${purpose}.${readerContext ? ` You are ${readerContext}.` : ""} You have never seen these screens and nobody has explained them. Look at every attached image in order:
+${list}
+${where ? `${where}\n` : ""}
+Answer plainly, without praise:
+1. What happened, in two sentences?
+2. Quote every word or line that is odd, confusing, or that you had to read twice, and say why. Mark it stopped if you'd have done the wrong thing because of it, even if a later screen put you right, or if you still don't know what it means after seeing every screen here. A line you worked out before it could mislead you is not stopped.${where ? " You have only part of the run, so don't mark a line stopped when a screen you weren't given could explain it." : ""}
+3. Quote every line, switch or label that could be deleted with nothing lost, and say why.
+4. What would you wonder that the screens do not answer?
+5. Quote every line that only says how things stand for now, which its own makers already expect to change: what's coming, what isn't ready yet, which version this is, where something has got to. For each, say what will make it wrong. Leave out anything that would need somebody else to change something, or the makers to change their minds. Leave out what changes as people use it, such as a list that's empty until something is added, a count, or a message that something is loading. If there are none, just say none.
+
+Do not invent problems: leave a list empty when nothing belongs there. Cite only the listed frames. Answer with only a JSON array containing one object: [{"happened":"<two sentences>","confusing":[{"quote":"<exact words>","why":"<why>","stopped":<true or false>,"frames":["<frame id>"]}],"unnecessary":[{"quote":"<exact words>","why":"<why>","frames":["<frame id>"]}],"questions":["<question>"],"for_now":[{"quote":"<exact words>","why":"<what will make it wrong>","frames":["<frame id>"]}]}]. An empty list is how you say none.`;
+}
+
+function readerAnswer(items: unknown[] | null, frames: Frame[]): Omit<ReaderAnswer, "source" | "frames"> | null {
+  if (!items || items.length !== 1 || !items[0] || typeof items[0] !== "object") return null;
+  const item = items[0] as Record<string, unknown>;
+  const ids = new Set(frames.map((f) => f.id));
+  const quotes = (value: unknown): value is ReaderQuote[] => Array.isArray(value) && value.every((q) =>
+    q && typeof q === "object" && typeof q.quote === "string" && q.quote.trim() && typeof q.why === "string" && q.why.trim()
+    && Array.isArray(q.frames) && q.frames.length > 0 && q.frames.every((id: unknown) => typeof id === "string" && ids.has(id)),
+  );
+  if (typeof item.happened !== "string" || !item.happened.trim() || !quotes(item.confusing) || !item.confusing.every((q) => typeof q.stopped === "boolean") || !quotes(item.unnecessary) || !quotes(item.for_now)
+    || !Array.isArray(item.questions) || !item.questions.every((q) => typeof q === "string" && q.trim())) return null;
+  return { happened: item.happened, confusing: item.confusing, unnecessary: item.unnecessary, forNow: item.for_now, questions: item.questions };
+}
+
 /** Asks about a whole website at once: who turns up, and where each of them is let down. */
 export function sitePrompt({ pictures, left, dark }: SiteLook, { note, craft = principles(GUIDE, "Judge a website") }: { note?: string | undefined; craft?: string } = {}): string {
-  const list = pictures.map((p, i) => `${i + 1}. ${p.id}: ${p.address}, "${p.title}", on a ${p.device}${p.dark ? " in dark mode" : ""}${p.device === "laptop" ? `\n   Links: ${p.links.join("; ")}` : ""}`).join("\n");
-  return `Each attached picture is one page of a website, whole, from its top to its end. A long page is cut into columns: read down the first, then down the next. In order:
+  const list = pictures.map((p, i) => `${i + 1}. ${p.id}: ${p.address}, "${p.title}", on a ${p.device}${p.dark ? " in dark mode" : ""}${p.cut ? ", cut off before its end" : ""}${p.device === "laptop" ? `\n   Links: ${p.links.join("; ")}` : ""}`).join("\n");
+  const hosts = new Set(pictures.map((p) => new URL(p.address.split(",")[0] ?? p.address).host));
+  return `Each attached picture is one page of a website, from its top to its end unless its line says it is cut off; don't say what a cut page lacks below that. A long page is cut into columns: read down the first, then down the next. In order:
 ${list}
 ${left.length ? `\nPages found and not pictured, so don't say what is on them: ${left.join(", ")}\n` : ""}${dark ? "" : "\nThe site looks the same in dark mode.\n"}${note ? `\nContext: ${note}\n` : ""}
 You are not its designer or its critic. You are the people who arrive on it. Judge it this way:
 
 ${craft}
 
-Report where somebody who really turns up is let down: they can't tell it's for them, what they came for is missing, late or on a page they wouldn't open, they are told about a thing they needed to see, or they leave believing something untrue. Look at the whole before the parts, and put what costs people most first. Leave out what the site already answers one obvious step away, somebody it plainly isn't for, taste, and anything that would only be nice to add. A site that serves its visitors well has no findings, and an empty list of them is a good answer.
+Report where somebody who really turns up is let down: they can't tell it's for them, what they came for is missing, late or on a page they wouldn't open, they are told about a thing they needed to see, they leave believing something untrue, they lose their place or their way back, or a page plainly wasn't meant for the screen they're holding. Look at the whole before the parts, and put what costs people most first. Leave out what the site already answers one obvious step away, somebody it plainly isn't for, taste, and anything that would only be nice to add. A site that serves its visitors well has no findings, and an empty list of them is a good answer.
 
-Answer with only a JSON array, no prose. Its first item says who turns up: {"visitors": [{"who": "<who, and what brought them>", "came_for": "<what>", "leaves_with": "<what they really leave with>"}]}. Then one item per distinct fault: {"class": "${VISITOR}", "title": "<short>", "frames": ["<picture id>", ...], "observation": "<who is let down, where, and what they see instead>", "fix": "<what would serve them>", "confidence": 0 to 1}. Cite only picture ids from the list, and say only what you can see.`;
+Answer with only a JSON array, no prose. Its first item is what you saw as them, before you judge it: {"visitors": [{"who": "<who, and what brought them>", "came_for": "<what>", "first_screen": "<the page they land on, and what the top of it says to them>", "way_there": "<what they pass, page by page and how far down each, before they have it>", "leaves_with": "<what they really leave with>"}], "whole": {"starts_from": "<which of those visitors the first screen speaks to, which it doesn't, and what those have to pass>", "one_place": "<what stays and what changes in the name, menu and look between ${hosts.size > 1 ? `${[...hosts].join(" and ")}, and how somebody who crosses gets back` : "its pages"}>", "phone": "<how the pages use a phone's screen>", "laptop": "<how much of a laptop's width the text and pictures use, and what the rest is>"}}. Read that first item back: whatever in it costs one of them something is a fault to report, and whatever costs nobody anything is not. Then one item per distinct fault: {"class": "${VISITOR}", "title": "<short>", "frames": ["<picture id>", ...], "observation": "<who is let down, where, and what they see instead>", "fix": "<what would serve them>", "confidence": 0 to 1}. Cite only picture ids from the list, and say only what you can see.`;
 }
 
 /** The model's items from its text: a JSON array, bare or fenced, the last one in the text. */
 export function parseItems(text: string): unknown[] | null {
   const fenced = [...String(text).matchAll(/```(?:json)?\s*([\s\S]*?)```/g)].map((m) => m[1] ?? "");
   for (const candidate of [...fenced.reverse(), String(text)]) {
-    const start = candidate.indexOf("[");
-    const end = candidate.lastIndexOf("]");
-    if (start < 0 || end < start) continue;
-    const body = candidate.slice(start, end + 1);
-    // The Copilot CLI hard-wraps its output, which puts line breaks inside strings; a break is a space.
-    for (const attempt of [body, body.replace(/\s*\n\s*/g, " ")]) {
-      try {
-        const v: unknown = JSON.parse(attempt);
-        if (Array.isArray(v)) return v;
-      } catch {
-        /* try the next */
+    const end = candidate.lastIndexOf("]") + 1;
+    // The Copilot CLI may print an answer more than once, so an array may also start where another has just ended, the last first.
+    const starts = [...candidate.matchAll(/(?<=\]\s*)\[/g)].map((m) => m.index).reverse();
+    for (const start of [candidate.indexOf("["), ...starts]) {
+      if (start < 0 || end <= start) continue;
+      const body = candidate.slice(start, end);
+      // It also hard-wraps its output, which puts line breaks inside strings; a break is a space.
+      for (const attempt of [body, body.replace(/\s*\n\s*/g, " ")]) {
+        try {
+          const v: unknown = JSON.parse(attempt);
+          if (Array.isArray(v)) return v;
+        } catch {
+          /* try the next */
+        }
       }
     }
   }
@@ -365,6 +418,16 @@ Findings:
 ${f}`;
 }
 
+/** Whether an answer to matchPrompt has one item per expectation, each naming only findings that exist. */
+function matchesAll(answer: unknown[], expectations: Expectation[], findings: number): boolean {
+  const left = new Set(expectations.map((e) => e.id));
+  return answer.every((raw) => {
+    const item = (raw ?? {}) as Answer;
+    return typeof item.id === "string" && left.delete(item.id) && Array.isArray(item.findings)
+      && item.findings.every((n) => /^\d+$/.test(String(n)) && Number(n) >= 1 && Number(n) <= findings);
+  }) && !left.size;
+}
+
 /** Recall against an expectation list, from a model's answer to matchPrompt. */
 export function recall(findings: Finding[], expectations: Expectation[], answer: unknown[] | null) {
   const byId = new Map((answer ?? []).map((a) => (a ?? {}) as Answer).filter((a) => typeof a.id === "string").map((a) => [a.id as string, a]));
@@ -391,6 +454,11 @@ export interface CritiqueOptions {
   cmd?: string | undefined;
   model?: string | undefined;
   note?: string | undefined;
+  /** The app's name, purpose and reader's situation, the only context the fresh reader receives. */
+  app?: string | undefined;
+  purpose?: string | undefined;
+  /** A neutral description of who the reader is in this flow, not what to find. */
+  readerContext?: string | undefined;
   reference?: Reference | undefined;
   expect?: Expectation[] | undefined;
   concurrency?: number;
@@ -400,11 +468,16 @@ export interface CritiqueOptions {
   attempts?: number;
   flow?: string | undefined;
   models?: Model;
+  /** Runs the fresh reader and nothing else: no design review, and no guide or reference is read. */
+  only?: "reader";
   /** Takes a website's pictures; tests replace it. */
   look?: typeof lookAtSite;
 }
 
 const isAddress = (input: string) => /^https?:\/\//.test(input);
+
+/** Loaded only for a website, because it needs a browser installed and an app's recording doesn't. */
+const openSite: typeof lookAtSite = async (...args) => (await import("./site.mts")).lookAtSite(...args);
 
 /** A batch whose every item was rejected got no usable answer, so it can't read as clean. */
 function answered(r: { findings: Finding[]; rejected: number }, batch: number) {
@@ -480,12 +553,18 @@ export function dedupePrompt(findings: Finding[]): string {
 }
 
 /** Reviews inputs end to end and writes the critic's files to `out`. */
-export async function critique({ inputs, out = "critic", everyMs, scene, batchSize = 8, minConfidence, cmd, model, note, reference, expect, concurrency = 6, timeoutS = 240, attempts = 3, flow, models = runModel, look = lookAtSite }: CritiqueOptions) {
+export async function critique({ inputs, out = "critic", everyMs, scene, batchSize = 8, minConfidence, cmd, model, note, app, purpose, readerContext, reference, expect, concurrency = 6, timeoutS = 240, attempts = 3, flow, only, models = runModel, look = openSite }: CritiqueOptions) {
   mkdirSync(out, { recursive: true });
+  const clear = () => { for (const file of ["critic-findings.jsonl", "critic-report.json", "critic-summary.md", "reader-report.json", "reader-summary.md"]) rmSync(join(out, file), { force: true }); };
+  // Before it reads anything, so a reader-only run that can't finish leaves no older clean result to be taken for its own.
+  if (only) clear();
+  if (only && inputs.some(isAddress)) throw new Error("--only reader goes with an app's recording; a website's one look already answers as its visitors, so leave --only out");
   if (inputs.some(isAddress) && !inputs.every(isAddress)) throw new Error("review a website's addresses and an app's recordings in separate runs");
+  if (inputs.some(isAddress) && reference) throw new Error("a reference goes with an app's recording; a website is judged by its visitors, so leave --reference out");
+  if (inputs.some(isAddress) && (app ?? purpose ?? readerContext) !== undefined) throw new Error("--app, --purpose and --reader go with an app's recording; a website's visitors are worked out from its pages, so put what they can't show in --note");
   const site = inputs.some(isAddress) ? await look(inputs, join(out, "frames")) : undefined;
   const frames = site ? site.pictures.map((p): Frame => ({ id: p.id, source: "site", input: p.address, file: p.file, atMs: null })) : collectFrames(inputs, join(out, "frames"), { ...(everyMs === undefined ? {} : { everyMs }), ...(scene === undefined ? {} : { scene }) });
-  const craft = principles();
+  const craft = only ? "" : principles();
   const split = splitReference(reference);
   const placeNames = [...split.places.keys()];
   const call = async (prompt: string, images: string[], file: string) => {
@@ -505,7 +584,8 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
   };
   const placeErrors: { batch: number | null; frames: string[]; error: string }[] = [];
   let jobs: { batch: Frame[]; reference: Reference | undefined; place?: string | undefined }[];
-  if (placeNames.length) {
+  if (only) jobs = [];
+  else if (placeNames.length) {
     const tagBatches: Frame[][] = [];
     for (let at = 0; at < frames.length; at += 12) tagBatches.push(frames.slice(at, at + 12));
     const tagged: unknown[] = [];
@@ -533,6 +613,7 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
     );
   } else jobs = (site ? [frames] : batchFrames(frames, batchSize)).map((batch) => ({ batch, reference }));
   let visitors: unknown[] | undefined;
+  let whole: Record<string, string> | undefined;
   const batches = jobs.map((j) => j.batch);
   const results: { findings: Finding[]; rejected: number; error?: string; batch: number }[] = [];
   let next = 0;
@@ -548,7 +629,11 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
           const prompt = site ? sitePrompt(site, { note }) : promptFor(part, { note, where: whereInRun(part, frames), craft, reference: job?.reference, place: job?.place });
           const images = [...(job?.reference?.images ?? []).map((f) => resolve(f)), ...part.map((f) => resolve(f.file))];
           const r = await call(prompt, images, file);
-          if ("items" in r && site) visitors = r.items.flatMap((it) => (it as { visitors?: unknown[] })?.visitors ?? []);
+          if ("items" in r && site) {
+            const seen = r.items as ({ visitors?: unknown[]; whole?: Record<string, string> } | null)[];
+            visitors = seen.flatMap((it) => it?.visitors ?? []);
+            whole = seen.find((it) => it?.whole)?.whole;
+          }
           if ("items" in r) return toFindings(site ? r.items.filter((it) => !(it as { visitors?: unknown })?.visitors) : r.items, part, { flow: flowName });
           if (site || part.length < 2) return { findings: [], rejected: 0, error: r.error };
           const mid = Math.ceil(part.length / 2);
@@ -562,9 +647,10 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
     }),
   );
   const found = results.flatMap((r) => r.findings);
-  const settled = settle(found, minConfidence);
-  // A website is judged in one answer, worst first, so it keeps that order and has no other batch to repeat.
-  let findings = site ? found.filter((f) => settled.kept.some((k) => k.title === f.title)) : settled.kept;
+  // A website is judged in one answer, worst first, so it keeps that order, repeats nothing to merge, and keeps what the reader was less sure of.
+  const sure = found.filter((f) => (f.confidence ?? 1) >= (minConfidence ?? 0.3));
+  const settled = site ? { kept: sure, merged: 0, lowConfidence: found.length - sure.length } : settle(found, minConfidence);
+  let findings = settled.kept;
   if (!site && findings.length > 1) {
     try {
       const grouped = mergeGroups(findings, parseItems(await models({ prompt: dedupePrompt(findings), images: [], cmd, model, timeoutMs: timeoutS * 1000 })));
@@ -575,24 +661,74 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
     }
   }
   const errors: { batch: number | null; frames: string[]; error: string }[] = [...placeErrors, ...results.flatMap((r) => (r.error ? [{ batch: r.batch, frames: (batches[r.batch] ?? []).map((f) => f.id), error: r.error }] : []))];
-  const rel = (p: string) => relative(out, p);
-  let scored: ReturnType<typeof recall> | null = null;
-  if (expect && !findings.length) scored = recall([], expect, null);
-  else if (expect) {
-    try {
-      scored = recall(findings, expect, parseItems(await models({ prompt: matchPrompt(findings, expect), images: [], cmd, model, timeoutMs: timeoutS * 1000 })));
-    } catch (e) {
-      errors.push({ batch: null, frames: [], error: `matching expectations: ${(e as Error).message}` });
+  const reader: ReaderAnswer[] = [];
+  const readerErrors: typeof errors = [];
+  // Read whole, because words make sense or not in order; a flow the model can't answer for is halved, like a batch.
+  const read = async (part: Frame[], source: string, file: string): Promise<void> => {
+    let error = "the model did not answer all five questions in the requested format";
+    for (let attempt = 1; attempt <= attempts; attempt++) {
+      try {
+        const text = await models({ prompt: readerPrompt(part, app, purpose, readerContext, whereInRun(part, frames)), images: part.map((f) => resolve(f.file)), cmd, model, timeoutMs: timeoutS * 1000 });
+        mkdirSync(join(out, "raw"), { recursive: true });
+        writeFileSync(join(out, "raw", `${file}.txt`), text);
+        const answer = readerAnswer(parseItems(text), part);
+        if (answer) {
+          reader.push({ source, frames: part.map((f) => f.id), ...answer });
+          return;
+        }
+      } catch (e) {
+        error = (e as Error).message;
+      }
     }
-  }
+    if (part.length < 2) {
+      readerErrors.push({ batch: null, frames: part.map((f) => f.id), error: `fresh reader for ${source}, which left ${part.map((f) => f.id).join(", ")} unread: ${error} (after ${attempts} tries)` });
+      return;
+    }
+    const mid = Math.ceil(part.length / 2);
+    await read(part.slice(0, mid), source, `${file}a`);
+    await read(part.slice(mid), source, `${file}b`);
+  };
+  // A website's one look already answers as its visitors.
+  if (!site) for (const source of new Set(frames.map((f) => f.source))) await read(frames.filter((f) => f.source === source), source, `reader-${source}`);
+  // Nothing else looks at a reader-only run's inputs, so one with no pictures in it is said, not passed over.
+  if (only) for (const [i, input] of inputs.entries()) if (!frames.some((f) => f.source === `s${i + 1}`)) readerErrors.push({ batch: null, frames: [], error: `fresh reader: ${basename(input)} has no pictures, so nobody read it` });
+  errors.push(...readerErrors);
+  const rel = (p: string) => relative(out, p);
+  // An answer that can't be read says nothing about what was found, so it is asked for again and then reported, never scored as a miss.
+  const match = async (list: Finding[], whose: string, file: string): Promise<ReturnType<typeof recall> | null> => {
+    if (!expect) return null;
+    if (!list.length) return recall([], expect, null);
+    let error = "";
+    for (let attempt = 1; attempt <= attempts; attempt++) {
+      try {
+        const text = await models({ prompt: matchPrompt(list, expect), images: [], cmd, model, timeoutMs: timeoutS * 1000 });
+        mkdirSync(join(out, "raw"), { recursive: true });
+        writeFileSync(join(out, "raw", `${file}.txt`), text);
+        const answer = parseItems(text);
+        if (answer && matchesAll(answer, expect, list.length)) return recall(list, expect, answer);
+        error = "the model did not match every expectation with a findings list";
+      } catch (e) {
+        error = (e as Error).message;
+      }
+    }
+    errors.push({ batch: null, frames: [], error: `matching ${whose}expectations: ${error} (after ${attempts} tries)` });
+    return null;
+  };
+  const scored = only ? null : await match(findings, "", "match-critic");
+  const readerScored = site || readerErrors.length ? null : await match(
+    reader.flatMap((r) => toFindings([...r.confusing, ...r.unnecessary, ...r.forNow].map((q) => ({ class: "other", title: q.quote, observation: q.why, frames: q.frames })), frames).findings),
+    "reader ",
+    "match-reader",
+  );
   const report = {
-    schema: "ouro-feel-critic/0",
+    schema: only ? "ouro-feel-reader/0" : "ouro-feel-critic/0",
+    ...(only ? { only } : {}),
     classes: CLASSES.schema,
     // Which input each source id stands for, by its file or folder name, so a report reads without the command line that
     // made it. The model never sees these: its prompts name frames by id only.
-    sources: Object.fromEntries([...new Map(frames.map((f) => [f.source, basename(f.input)]))]),
-    frames: frames.map((f) => ({ id: f.id, source: f.source, file: rel(f.file), atMs: f.atMs })),
-    ...(site ? { visitors, left: site.left } : {}),
+    sources: site ? { site: inputs.join(", ") } : Object.fromEntries([...new Map(frames.map((f) => [f.source, basename(f.input)]))]),
+    frames: frames.map((f) => ({ id: f.id, source: f.source, file: rel(f.file), atMs: f.atMs, ...(site ? { address: f.input, cut: site.pictures.find((p) => p.id === f.id)?.cut } : {}) })),
+    ...(site ? { visitors, whole, left: site.left } : {}),
     batches: batches.length,
     findings: findings.length,
     merged: settled.merged,
@@ -600,29 +736,58 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
     rejected: results.reduce((n, r) => n + r.rejected, 0),
     incomplete: errors.length > 0,
     errors,
+    reader,
     byClass: Object.fromEntries([...new Set(findings.map((f) => f.class))].sort().map((c) => [c, findings.filter((f) => f.class === c).length])),
     unguarded: [...new Set(findings.filter((f) => !f.detector).map((f) => f.class))].sort(),
     ...(scored ? { recall: scored } : {}),
+    ...(readerScored ? { readerRecall: readerScored } : {}),
   };
+  // Each kind of run replaces the other's files. A reader-only run's have no design fields: a count of no findings
+  // there would read as a clean design review that nobody did.
+  clear();
+  if (only) {
+    const design = new Set(["classes", "batches", "findings", "merged", "lowConfidence", "rejected", "byClass", "unguarded"]);
+    const read = Object.fromEntries(Object.entries(report).filter(([field]) => !design.has(field)));
+    writeFileSync(join(out, "reader-report.json"), `${JSON.stringify(read, null, 2)}\n`);
+    writeFileSync(join(out, "reader-summary.md"), summary(report, findings));
+    return { report, findings };
+  }
   writeFileSync(join(out, "critic-findings.jsonl"), findings.map((f) => `${JSON.stringify({ ...f, evidence: rel(f.evidence) })}\n`).join(""));
   writeFileSync(join(out, "critic-report.json"), `${JSON.stringify(report, null, 2)}\n`);
   writeFileSync(join(out, "critic-summary.md"), summary(report, findings));
   return { report, findings };
 }
 
-function summary(report: { findings: number; frames: unknown[]; visitors?: unknown[] | undefined; left?: string[]; incomplete: boolean; errors: { error: string }[]; batches: number; recall?: ReturnType<typeof recall>; unguarded: string[] }, findings: Finding[]): string {
-  const lines = [`# Critic: ${report.findings} findings from ${report.frames.length} frames`, ""];
-  if (report.incomplete) lines.push(`**Incomplete:** ${report.errors.length} of ${report.batches} batches got no usable answer (${report.errors.map((e) => e.error).join("; ")}). This is not a clean review.`, "");
+function summary(report: { only?: "reader"; findings: number; frames: { id: string; source: string; address?: string }[]; visitors?: unknown[] | undefined; whole?: Record<string, string> | undefined; left?: string[]; sources: Record<string, string>; incomplete: boolean; errors: { error: string }[]; batches: number; reader: ReaderAnswer[]; recall?: ReturnType<typeof recall>; readerRecall?: ReturnType<typeof recall>; unguarded: string[] }, findings: Finding[]): string {
+  const lines = [report.only ? `# Fresh reader only: ${report.frames.length} frames, not reviewed for design` : `# Critic: ${report.findings} findings from ${report.frames.length} frames`, ""];
+  if (report.incomplete) lines.push(`**Incomplete:** ${report.errors.length} review errors (${report.errors.map((e) => e.error).join("; ")}). This is not a clean review.`, "");
   if (report.recall) lines.push(`Recall against the expectation list: ${report.recall.found} of ${report.recall.expected} (${(report.recall.recall * 100).toFixed(0)}%); ${report.recall.unmatchedFindings} findings matched no expectation. Missed: ${report.recall.missed.map((m) => m.id).join(", ") || "none"}.`, "");
+  if (report.readerRecall) lines.push(`Fresh reader recall against the expectation list: ${report.readerRecall.found} of ${report.readerRecall.expected} (${(report.readerRecall.recall * 100).toFixed(0)}%); ${report.readerRecall.unmatchedFindings} observations matched no expectation. Missed: ${report.readerRecall.missed.map((m) => m.id).join(", ") || "none"}.`, "");
   if (report.unguarded.length) lines.push(`Classes no deterministic check guards yet: ${report.unguarded.join(", ")}.`, "");
   for (const v of (report.visitors ?? []) as { who?: string; came_for?: string; leaves_with?: string }[]) lines.push(`- ${v.who} came for ${v.came_for} and leaves with ${v.leaves_with}`);
+  for (const [what, seen] of Object.entries(report.whole ?? {})) lines.push(`- ${what.replaceAll("_", " ")}: ${seen}`);
   if (report.left?.length) lines.push(`- Not looked at: ${report.left.join(", ")}`);
   if (report.visitors) lines.push("");
-  for (const f of findings) lines.push(`- **${f.class}**, ${f.step}${f.frameAtMs === undefined ? "" : ` (${(f.frameAtMs / 1000).toFixed(1)} s)`}: ${f.title}. ${f.measured}${f.fix ? ` Fix: ${f.fix}` : ""}`);
+  const page = (f: Finding) => (report.visitors ? ` on ${[...new Set(f.frames.map((id) => report.frames.find((x) => x.id === id)?.address))].join(" and ")}` : "");
+  for (const f of findings) lines.push(`- **${f.class}**${report.visitors && (f.confidence ?? 1) < 0.5 ? " (less sure)" : ""}, ${f.step}${page(f)}${f.frameAtMs === undefined ? "" : ` (${(f.frameAtMs / 1000).toFixed(1)} s)`}: ${f.title}. ${f.measured}${f.fix ? ` Fix: ${f.fix}` : ""}`);
+  for (const answer of report.reader) {
+    lines.push("", `## Fresh reader: ${report.sources[answer.source] ?? answer.source}${answer.frames.length < report.frames.filter((f) => f.source === answer.source).length ? `, ${answer.frames[0]} to ${answer.frames.at(-1)}` : ""}`, "", answer.happened, "", "### Stopped the reader", "");
+    const said = (q: ReaderQuote) => `- “${q.quote}” (${q.frames.join(", ")}): ${q.why}`;
+    const stopped = answer.confusing.filter((q) => q.stopped);
+    const workedOut = answer.confusing.filter((q) => !q.stopped);
+    lines.push(...(stopped.length ? stopped.map(said) : ["Nothing did."]), "", "### Took a second look", "", ...workedOut.map(said));
+    lines.push("", "### Could be deleted", "");
+    for (const q of answer.unnecessary) lines.push(`- “${q.quote}” (${q.frames.join(", ")}): ${q.why}`);
+    lines.push("", "### Questions", "");
+    for (const q of answer.questions) lines.push(`- ${q}`);
+    lines.push("", "### Only true for now", "");
+    if (answer.forNow.length) lines.push("Take each line out, or have the page read it from where it changes. Leave a line the page already takes away by itself, and say so where you report this review.", "");
+    for (const q of answer.forNow) lines.push(`- “${q.quote}” (${q.frames.join(", ")}): ${q.why}`);
+  }
   return `${lines.join("\n")}\n`;
 }
 
-const USAGE = `usage: node feel/critic/critic.mts <videos, frame folders or a website's addresses> [--out critic] [--every seconds] [--batch frames] [--model name] [--cmd shell] [--expect file] [--note text] [--reference folder] [--rules file] [--scene change] [--min-confidence 0-1] [--workers n] [--timeout seconds] [--tries n]
+const USAGE = `usage: node feel/critic/critic.mts <videos, frame folders or a website's addresses> [--out critic] [--every seconds] [--batch frames] [--model name] [--cmd shell] [--expect file] [--note text] [--app name] [--purpose text] [--reader context] [--reference folder] [--rules file] [--scene change] [--min-confidence 0-1] [--workers n] [--timeout seconds] [--tries n] [--only reader]
 exit: 0 nothing found, 1 findings, 2 bad input, 3 a batch got no usable answer`;
 
 /** The command line: `node feel/critic/critic.mts`. Returns the exit code. */
@@ -642,7 +807,7 @@ export async function main(argv: string[], models: Model = runModel): Promise<nu
     }
     else inputs.push(a);
   }
-  const bad = Object.keys(flags).filter((f) => !["out", "every", "batch", "model", "cmd", "expect", "note", "reference", "rules", "workers", "timeout", "tries", "scene", "min-confidence"].includes(f));
+  const bad = Object.keys(flags).filter((f) => !["out", "every", "batch", "model", "cmd", "expect", "note", "app", "purpose", "reader", "reference", "rules", "workers", "timeout", "tries", "scene", "min-confidence", "only"].includes(f));
   if (!inputs.length || bad.length) {
     console.error(bad.length ? `unknown flag --${bad[0]}.\n${USAGE}` : `Name a recording, a folder of frames or a website's address to review.\n${USAGE}`);
     return 2;
@@ -660,6 +825,15 @@ export async function main(argv: string[], models: Model = runModel): Promise<nu
       return 2;
     }
   }
+  if (flags["only"] !== undefined && flags["only"] !== "reader") {
+    console.error(`--only takes "reader".\n${USAGE}`);
+    return 2;
+  }
+  const design = ["batch", "note", "reference", "rules", "min-confidence"].find((f) => flags["only"] && flags[f] !== undefined);
+  if (design) {
+    console.error(`--${design} is for the design review, so it can't go with --only reader.\n${USAGE}`);
+    return 2;
+  }
   if (flags["rules"] && !flags["reference"]) {
     console.error(`--rules goes with --reference.\n${USAGE}`);
     return 2;
@@ -675,19 +849,25 @@ export async function main(argv: string[], models: Model = runModel): Promise<nu
       ...(flags["workers"] ? { concurrency: Number(flags["workers"]) } : {}),
       ...(flags["timeout"] ? { timeoutS: Number(flags["timeout"]) } : {}),
       ...(flags["tries"] ? { attempts: Number(flags["tries"]) } : {}),
+      ...(flags["only"] ? { only: "reader" as const } : {}),
       model: flags["model"],
       cmd: flags["cmd"],
       note: flags["note"],
+      app: flags["app"],
+      purpose: flags["purpose"],
+      readerContext: flags["reader"],
       reference: flags["reference"] ? { images: readdirSync(flags["reference"]).filter((f) => IMAGE.test(f)).sort().map((f) => join(flags["reference"] ?? "", f)), rules: flags["rules"] ? readFileSync(flags["rules"], "utf8") : undefined } : undefined,
       expect: flags["expect"] ? (JSON.parse(readFileSync(flags["expect"], "utf8")) as Expectation[]) : undefined,
       models,
     });
-    console.log(`${report.findings} findings from ${report.frames.length} frames; wrote ${flags["out"] ?? "critic"}/critic-summary.md${report.recall ? `; recall ${report.recall.found} of ${report.recall.expected}` : ""}`);
+    const readerFindings = report.reader.reduce((n, r) => n + r.confusing.length + r.unnecessary.length + r.forNow.length + r.questions.length, 0);
+    const stopped = report.reader.reduce((n, r) => n + r.confusing.filter((q) => q.stopped).length, 0);
+    console.log(`${report.incomplete ? "Incomplete, not a clean review: " : ""}${report.only ? "" : `${report.findings} critic findings and `}${readerFindings} reader observations (${stopped} stopped the reader) from ${report.frames.length} frames; wrote ${flags["out"] ?? "critic"}/${report.only ?? "critic"}-summary.md${report.recall ? `; critic recall ${report.recall.found} of ${report.recall.expected}` : ""}${report.readerRecall ? `; reader recall ${report.readerRecall.found} of ${report.readerRecall.expected}` : ""}`);
     if (report.incomplete) {
-      console.error(`Incomplete: ${report.errors.length} batches got no usable answer. Run again, or check --model and --cmd.`);
+      console.error(`Incomplete: ${report.errors.length} review errors. Run again, or check --model and --cmd.`);
       return 3;
     }
-    return report.findings ? 1 : 0;
+    return report.findings || readerFindings ? 1 : 0;
   } catch (e) {
     console.error(`${(e as Error).message}\n${USAGE}`);
     return 2;

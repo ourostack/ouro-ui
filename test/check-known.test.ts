@@ -57,8 +57,4 @@ describe("known findings that show only sometimes", () => {
     expect(staleEntries([base], [])).toEqual([base]);
     expect(staleEntries([base], [{ rule: "overlap" }])).toEqual([]);
   });
-
-  it("marks Message/Chat's overlap as sometimes, since it comes and goes on CI with no change to Message", () => {
-    expect(knownFindings.find((entry) => entry.story === "Message/Chat" && entry.rule === "overlap")?.sometimes).toBe(true);
-  });
 });

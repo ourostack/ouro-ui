@@ -80,19 +80,23 @@ function kitCore({ coreTag, treeCoreTag }) {
   return treeCoreTag && treeCoreTag !== coreTag ? `core ${coreTag}, and ${treeCoreTag} for its A2UI conformance cases` : `core ${coreTag}`;
 }
 
-const GENERATED_NOTES = /^\[\^(web-release|web-core|apple-release|apple-core|windows-release|windows-core|android-release|android-core|core-latest|core-v\d+\.\d+\.\d+)\]: .*\n?/gm;
+const GENERATED_NOTES = /^\[\^(web-release|web-core|apple-release|apple-core|windows-release|windows-core|android-release|android-core|core-latest|core-v\d+\.\d+\.\d+)\]: .*\n*/gm;
 
-/** docs/platforms/README.md with its version table, the newest-core line and their footnotes rendered from `facts`. */
+/**
+ * Between two statements that different pins move. Each kit's pin and core's has its own pull request, and git calls changes
+ * to neighbouring lines a conflict, so without the blank line whichever merged first put the others in conflict (#7302).
+ */
+const APART = "\n\n";
+
+/** docs/platforms/README.md with its list of kit versions, the newest-core line and their footnotes rendered from `facts`. */
 export function renderPlatforms(page, { core, web, apple, windows, android }) {
-  const table = [
-    "| Ouro HX & AX | Release checked | The core it meets | How we know |",
-    "| --- | --- | --- | --- |",
-    `| For web | [${web.tag}](${tagUrl(WEB, web.tag)})[^web-release] | core ${core.tag}, for its tokens[^web-core] | Core's parity check compares its web stylesheets with web's, byte for byte.[^web-core] |`,
-    `| For Apple | [${apple.tag}](${tagUrl(APPLE, apple.tag)})[^apple-release] | ${kitCore(apple)}[^apple-core] | The release's \`core-provenance.json\` names the tag and each file's SHA-256, and CI checks the hashes.[^apple-core] |`,
-    `| For Android | [${android.tag}](${tagUrl(ANDROID, android.tag)})[^android-release] | ${kitCore(android)}[^android-core] | The release's \`core-provenance.json\` names the tag and each file's SHA-256, and CI checks the hashes.[^android-core] |`,
-    `| For Windows | [${windows.tag}](${tagUrl(WINDOWS, windows.tag)})[^windows-release] | ${kitCore(windows)}[^windows-core] | The release's \`core-provenance.json\` names the tag and each file's SHA-256, and CI checks the hashes.[^windows-core] |`,
-  ].join("\n");
-  const newest = `Core's newest release is ${core.tag}.[^core-latest] Web's row names the web release that core's parity check compares against, which can be older than web's [latest release](https://github.com/ourostack/ouro-ui/releases/latest).`;
+  const kits = [
+    `- **Web:** [${web.tag}](${tagUrl(WEB, web.tag)})[^web-release] meets core ${core.tag}, for its tokens. Core's parity check compares its web stylesheets with web's, byte for byte.[^web-core]`,
+    `- **Apple:** [${apple.tag}](${tagUrl(APPLE, apple.tag)})[^apple-release] meets ${kitCore(apple)}. The release's \`core-provenance.json\` names the tag and each file's SHA-256, and CI checks the hashes.[^apple-core]`,
+    `- **Android:** [${android.tag}](${tagUrl(ANDROID, android.tag)})[^android-release] meets ${kitCore(android)}. The release's \`core-provenance.json\` names the tag and each file's SHA-256, and CI checks the hashes.[^android-core]`,
+    `- **Windows:** [${windows.tag}](${tagUrl(WINDOWS, windows.tag)})[^windows-release] meets ${kitCore(windows)}. The release's \`core-provenance.json\` names the tag and each file's SHA-256, and CI checks the hashes.[^windows-core]`,
+  ].join(APART);
+  const newest = `Core's newest release is ${core.tag}.[^core-latest] Web's line names the web release that core's parity check compares against, which can be older than web's [latest release](https://github.com/ourostack/ouro-ui/releases/latest).`;
   const parity = blobUrl(CORE, core.commit, "parity.json");
   const provenance = blobUrl(APPLE, apple.commit, "core-provenance.json");
   const windowsProvenance = blobUrl(WINDOWS, windows.commit, "core-provenance.json");
@@ -107,9 +111,9 @@ export function renderPlatforms(page, { core, web, apple, windows, android }) {
     `[^android-release]: ${tagUrl(ANDROID, android.tag)} ${urlOk(tagUrl(ANDROID, android.tag))} ${equals(VERSIONS, "android.tag", android.tag)}`,
     `[^android-core]: ${androidProvenance}; ${androidCi(android.commit)} ${urlOk(androidProvenance)} ${urlOk(androidCi(android.commit))} ${equals(VERSIONS, "android.coreTag", android.coreTag)}`,
     `[^core-latest]: ${tagUrl(CORE, core.tag)} ${urlOk(tagUrl(CORE, core.tag))} ${equals(PROVENANCE, "coreTag", core.tag)}`,
-  ].join("\n");
+  ].join(APART);
   const body = page
-    .replace(/^\| Ouro HX & AX \| Release checked \|[\s\S]*?\n(?=\n)/m, `${table}\n`)
+    .replace(/(?<=^## Which core they meet\n\n)[\s\S]*?(?=\n\nCore's newest release)/m, () => kits)
     .replace(/^Core's newest release.*$/m, newest)
     .replace(GENERATED_NOTES, "")
     .replace(/\n*$/, "\n");

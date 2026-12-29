@@ -201,7 +201,7 @@ test("the reduced Vitest run keeps every project, measures coverage over the sel
   for (const project of ["ouro-chromium", "ouro-webkit", "ouro-touch", "site"]) assert.ok(args.includes(`--project=${project}`), project);
   assert.ok(args.includes("--coverage"));
   // lib/ files load at run time through checkbox-styles (cn) and through cn (tones); not kind (a type), toast (unloaded) or the test kit.
-  assert.deepEqual(args.filter((arg) => arg.startsWith("--coverage.include=")), [`--coverage.include=${components}/checkbox/**`, `--coverage.include=${components}/checklist/**`, "--coverage.include=registry/ouro/lib/ouro/cn.ts", "--coverage.include=registry/ouro/lib/ouro/tones.ts"]);
+  assert.deepEqual(args.filter((arg) => arg.startsWith("--coverage.include=")), [`--coverage.include=${components}/checkbox/**/*.{ts,tsx}`, `--coverage.include=${components}/checklist/**/*.{ts,tsx}`, "--coverage.include=registry/ouro/lib/ouro/cn.ts", "--coverage.include=registry/ouro/lib/ouro/tones.ts"]);
   // Those lib/ files' own tests, the shared suites in test/ and the site's tests run too, so every project writes its partition.
   assert.deepEqual(args.filter((arg) => !arg.startsWith("--")), [`${components}/checkbox/`, `${components}/checklist/`, "registry/ouro/lib/ouro/cn.", "test/", "site/"]);
   assert.equal(storyFolders(["checkbox-group", "checklist"], dir), "checkbox,checklist");
@@ -209,7 +209,7 @@ test("the reduced Vitest run keeps every project, measures coverage over the sel
 
 test("a folder the selected components import is measured and tested too: checklist brings checkbox, and not slider", () => {
   const args = vitestArgs(["checklist"], fixture());
-  assert.ok(args.includes(`--coverage.include=${components}/checkbox/**`) && args.includes(`${components}/checkbox/`), args.join(" "));
+  assert.ok(args.includes(`--coverage.include=${components}/checkbox/**/*.{ts,tsx}`) && args.includes(`${components}/checkbox/`), args.join(" "));
   assert.ok(!args.some((arg) => arg.includes("/slider/")));
   // Its stories stay out: only the selected folders' stories are scanned.
   assert.equal(storyFolders(["checklist"], fixture()), "checklist");
@@ -217,12 +217,12 @@ test("a folder the selected components import is measured and tested too: checkl
 
 test("a folder only the selected components' tests or stories import is measured and tested too, one step out: field's test brings radio, and not radio's checkbox", () => {
   const args = vitestArgs(["field"], fixture());
-  assert.ok(args.includes(`--coverage.include=${components}/radio/**`) && args.includes(`${components}/radio/`), args.join(" "));
+  assert.ok(args.includes(`--coverage.include=${components}/radio/**/*.{ts,tsx}`) && args.includes(`${components}/radio/`), args.join(" "));
   // radio is reached by field's test, not changed: what radio's own test imports stays out.
   assert.ok(!args.some((arg) => arg.includes("/checkbox/")), args.join(" "));
   // form's story renders checklist, whose code renders checkbox: both are measured, with the lib/ files checkbox loads.
   const form = vitestArgs(["form"], fixture());
-  for (const folder of ["checklist", "checkbox"]) assert.ok(form.includes(`--coverage.include=${components}/${folder}/**`), `${folder}: ${form.join(" ")}`);
+  for (const folder of ["checklist", "checkbox"]) assert.ok(form.includes(`--coverage.include=${components}/${folder}/**/*.{ts,tsx}`), `${folder}: ${form.join(" ")}`);
   assert.ok(form.includes("--coverage.include=registry/ouro/lib/ouro/cn.ts"), form.join(" "));
 });
 
@@ -230,7 +230,7 @@ test("in this repository, a change to radio-group's tests measures form, which o
   const impact = testImpact([`${components}/radio-group/radio-group.test.tsx`]);
   assert.equal(impact.full, false);
   const args = vitestArgs(impact.components);
-  assert.ok(args.includes(`--coverage.include=${components}/form/**`) && args.includes(`${components}/form/`), args.join(" "));
+  assert.ok(args.includes(`--coverage.include=${components}/form/**/*.{ts,tsx}`) && args.includes(`${components}/form/`), args.join(" "));
 });
 
 test("in this repository, a change to dialog's tests measures button, sheet and the lib/ files they load too, so a branch only dialog's tests reached cannot drop out", () => {
@@ -239,7 +239,7 @@ test("in this repository, a change to dialog's tests measures button, sheet and 
   assert.ok(impact.components.includes("dialog"));
   const args = vitestArgs(impact.components);
   for (const folder of ["dialog", "button", "sheet"]) {
-    assert.ok(args.includes(`--coverage.include=${components}/${folder}/**`), folder);
+    assert.ok(args.includes(`--coverage.include=${components}/${folder}/**/*.{ts,tsx}`), folder);
     assert.ok(args.includes(`${components}/${folder}/`), folder);
   }
   // confirm-dialog loads tones and button loads appearance-hints; nothing in dialog's reach loads toast or the test kit.
@@ -555,7 +555,9 @@ test("reduced Vitest coverage skips unselected dependency stories' lib/ imports 
   const radioArgs = vitestArgs(["radio"], dir);
   assert.ok(radioArgs.includes("--coverage.include=registry/ouro/lib/ouro/toast.ts"), radioArgs.join(" "));
   assert.ok(radioArgs.includes(`${components}/toast/`), radioArgs.join(" "));
-  assert.ok(radioArgs.includes(`--coverage.include=${components}/toast/**`), radioArgs.join(" "));
+  assert.ok(radioArgs.includes(`--coverage.include=${components}/toast/**/*.{ts,tsx}`), radioArgs.join(" "));
+  // A folder's generated usage.md is not source: it must never reach the coverage include, which parses each match as code.
+  assert.ok(!radioArgs.some((arg) => arg.startsWith("--coverage.include=") && !/\.(ts|\{ts,tsx\})$/.test(arg)), radioArgs.join(" "));
   assert.equal(storyFolders(["radio"], dir), "radio");
 
   // 3. Selecting slider runs slider.test.tsx, which loads toast.ts, so toast/ is included too.

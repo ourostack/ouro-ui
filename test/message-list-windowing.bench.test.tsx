@@ -148,7 +148,14 @@ describe("MessageList older page", () => {
     for (let wait = 0; wait < 5; wait++) await frame();
     const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
     await act(async () => void (scroller.scrollTop = scroller.scrollHeight / 2));
-    for (let wait = 0; wait < 8; wait++) await frame();
+    // The band widens and drips in a slice a frame; a prepend landing mid-way would count those slices as its own.
+    // It is not yet marked in the frames after the scroll, so the band must also hold its size over several frames.
+    for (let held = 0, last = -1; held < 4; ) {
+      await frame();
+      const now = host.querySelectorAll("[data-ouro-message-list-slot]").length;
+      held = now === last && !scroller.hasAttribute("data-ouro-message-list-drawing") ? held + 1 : 0;
+      last = now;
+    }
     const band = host.querySelectorAll("[data-ouro-message-list-slot]").length;
     renders.clear();
     await act(async () => root.render(<Flat from={-200} count={700} />));

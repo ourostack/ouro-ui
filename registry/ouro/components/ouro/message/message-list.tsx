@@ -1212,7 +1212,7 @@ const Announcements = memo(function Announcements({ announce }: { announce: Ref<
     [],
   );
   return (
-    <div data-ouro-message-list-live="" aria-live="polite" className="sr-only">
+    <div data-slot="message-list-live" data-ouro-message-list-live="" aria-live="polite" className="sr-only">
       {spoken.map((item) => (
         <p key={item.id}>{item.text}</p>
       ))}
@@ -1246,14 +1246,15 @@ const JumpToLatest = memo(function JumpToLatest({
   if (!shown) return null;
   return (
     <div
+      data-slot="message-list-jump-overlay"
       className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center"
       // Stryker disable next-line ConditionalExpression,EqualityOperator: forcing this true, or reading 0 as a foot, when footHeight is 0 computes calc(0.75rem + 0px), which equals the bottom-3 class it would otherwise fall back to.
       style={footHeight > 0 ? { bottom: `calc(0.75rem + ${footHeight}px)` } : undefined}
     >
-      <button ref={buttonRef} type="button" data-ouro-message-list-jump="" data-ouro-control="message-list" data-ouro-part="jump" onClick={onJump} className={cn(jumpClass, painted && jumpFadeClass)}>
+      <button data-slot="message-list-jump" ref={buttonRef} type="button" data-ouro-message-list-jump="" data-ouro-control="message-list" data-ouro-part="jump" onClick={onJump} className={cn(jumpClass, painted && jumpFadeClass)}>
         <TouchTarget />
         {label}
-        <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="size-ouro-4">
+        <svg data-slot="message-list-jump-icon" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="size-ouro-4">
           <path d="M8 3v10M4 9l4 4 4-4" />
         </svg>
       </button>
@@ -1885,7 +1886,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     }
     // Children that draw nothing take no space, and no gap either.
     // Stryker disable next-line ConditionalExpression,EqualityOperator: a run of only such children lies between two kept children far from the view, which the window then draws together.
-    if (height > 0) slots.push(<div key={`space:${keys[run!]}`} aria-hidden="true" data-ouro-message-list-space="" className="shrink-0" style={{ height: Math.max(0, height - (run! > 0 ? measured.gap : 0)) }} />);
+    if (height > 0) slots.push(<div data-slot="message-list-space" key={`space:${keys[run!]}`} aria-hidden="true" data-ouro-message-list-space="" className="shrink-0" style={{ height: Math.max(0, height - (run! > 0 ? measured.gap : 0)) }} />);
     run = null;
   };
   // Where each key starts counting from, among all of them, by the messages each held last sync (one, until counted
@@ -1951,7 +1952,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         );
     drawnNow.add(key);
     slots.push(
-      <div key={key} {...{ [SLOT]: key }} className="contents">
+      <div data-slot="message-list-slot" key={key} {...{ [SLOT]: key }} className="contents">
         {divider}
         {drawn}
       </div>,
@@ -2241,7 +2242,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // While unpinned, the first message whose top is in view stays where it is, so older history
   // loading above it never moves the reader, even in the frame they scroll. This replaces the
   // browser's scroll anchoring, which is off: Chrome's adjustment read as the reader scrolling
-  // up, and Safari has none. Where an app turns the browser's anchoring back on
+  // up, and Safari 27.2's let the reader's place jump by hundreds of pixels as older history went
+  // in (measured in ourostack/ouro-ui#1628). Where an app turns the browser's anchoring back on
   // (`overflow-anchor: auto` on the scroller) and the browser has it, the browser corrects alone.
   useLayoutEffect(() => {
     const scroller = scrollerRef.current!;
@@ -2903,8 +2905,14 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // hold()'s write is put back to only for three frames: a stray can arrive in the frame after it or the one after that on a loaded
     // machine, and a scroll later is another's.
     let disarm = 0;
-    const armHeld = (applied: number) => {
-      held.current = applied !== 0;
+    const armHeld = (applied: number, before: boolean) => {
+      // The write itself ended the hold before it. A correction the browser rounded away changed nothing (WebKit scrolls by
+      // whole pixels), so that hold stands for the rest of its three frames.
+      if (applied === 0) {
+        held.current = before;
+        return;
+      }
+      held.current = true;
       // Stryker disable next-line CallExpression: hold() writes again within three frames only in the frame it wrote, whose disarm comes in the same frame either way.
       cancelAnimationFrame(disarm);
       disarm = requestAnimationFrame(() => (disarm = requestAnimationFrame(() => (disarm = requestAnimationFrame(() => (held.current = false))))));
@@ -2972,11 +2980,11 @@ export function MessageList(props: MessageListProps): JSX.Element {
         // Each message held that is still in the page, with where it sat in the content and how far it moved since. With each, how many
         // of the others it passed or fell behind: a message that moved on its own (a post that a reply moved to the end) passed them.
         const origin = contentOrigin();
-        const held = anchors.filter(({ node }) => node.isConnected).map(({ node, at }) => ({ at, moved: boxOf(node).top - origin - at }));
-        const ranked = held.map((message) => ({
+        const placedNow = anchors.filter(({ node }) => node.isConnected).map(({ node, at }) => ({ at, moved: boxOf(node).top - origin - at }));
+        const ranked = placedNow.map((message) => ({
           moved: message.moved,
           // Stryker disable next-line EqualityOperator: two messages never sit at one place, and a message compared with itself is alike either way.
-          passed: held.filter((other) => other.at < message.at !== other.at + other.moved < message.at + message.moved).length,
+          passed: placedNow.filter((other) => other.at < message.at !== other.at + other.moved < message.at + message.moved).length,
         }));
         // The place is held by the messages that moved together, not one that moved away: of those, the one that moved least (with only
         // one other in view, the one that did not go), and the first of those that moved alike.
@@ -3003,11 +3011,13 @@ export function MessageList(props: MessageListProps): JSX.Element {
         owed = moved;
         if (Math.abs(moved) >= 0.5) {
           const before = readTop(scroller);
+          const heldBefore = held.current;
           writeTop(scroller, before + moved);
           ownTop.current = heldTop.current = readTop(scroller);
           if (placed !== null) placed = readTop(scroller);
           const applied = readTop(scroller) - before;
-          armHeld(applied);
+          // A whole pixel or more that did not apply is not rounding: the browser may still apply it, and that is not a stray.
+          armHeld(applied, heldBefore && Math.abs(moved) < 1);
           springsRef.current?.moved(applied);
           // What rounding left over, carried: under a pixel. A move the browser did not apply in full (the list's end or start stopped it, smooth scrolling or snapping took it) is not a debt a later write can pay.
           owed = Math.abs(moved - applied) < 1 ? moved - applied : 0;
@@ -4734,8 +4744,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Skip a duplicate full sync() when the same commit's layout effect already marked newly appended slots and focus/items stayed intact.
       // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,MethodExpression,ArrowFunction,StringLiteral,BlockStatement,BooleanLiteral: fast path only skips redundant rescanning of already-marked slots; falling through to sync() produces identical DOM marks.
       if (marked && !waiting && !switched.current && !unplaced && (focused === null || focused.isConnected) && current !== null && current.isConnected && lastHasItems && records.every((record) => record.type === "childList" && ((record.target === content && record.removedNodes.length === 0) || !touchesItems(record)))) return;
-      // A message that changes its variant without the list rendering re-renders its children, which the child list shows; one
-      // that joins or leaves a run changes only its own data-continued, so that attribute is watched. The marks that move are
+      // A message can change its variant, or join or leave a run, without the list rendering and with only its own
+      // data-variant or data-continued changing, so both attributes are watched. The marks that move are
       // the next slot's, the only one that reads this slot's post, and the previous slot's, the only one that reads its run.
       for (const { target } of records) {
         const slot = (target as Element).closest(`[${SLOT}]`);
@@ -4745,7 +4755,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Stryker disable next-line ConditionalExpression,MethodExpression,BooleanLiteral: after only the bar moved, syncing finds and marks the same messages again; skipping it only spares the work.
       if (!records.every(barOnly)) sync(records.some(touchesItems));
     });
-    observer.observe(content, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-continued"] });
+    observer.observe(content, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-continued", "data-variant"] });
     scroller.addEventListener("focusin", focusIn);
     scroller.addEventListener("focusout", focusOut);
     // Stryker disable next-line ObjectLiteral,BooleanLiteral: passive only lets the browser scroll without waiting for this listener.
@@ -4792,7 +4802,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   );
 
   return (
-    <div {...rest} data-ouro="message-list" className={cn("relative box-border flex min-h-0 flex-col [--ouro-message-list-bubble:var(--ouro-message-list-bubble-default,var(--background))]", hasFind && findMarks, className)}>
+    <div data-slot="message-list" {...rest} data-ouro="message-list" className={cn("relative box-border flex min-h-0 flex-col [--ouro-message-list-bubble:var(--ouro-message-list-bubble-default,var(--background))]", hasFind && findMarks, className)}>
       {guardEnabled && (
         <BeforeBand
           read={() => {
@@ -4807,11 +4817,12 @@ export function MessageList(props: MessageListProps): JSX.Element {
         />
       )}
       {/* Holds the scroller and its focus ring, drawn over it, so content that sticks to an edge never covers the ring. */}
-      <div className="relative flex min-h-0 flex-1 flex-col">
+      <div data-slot="message-list-frame" className="relative flex min-h-0 flex-1 flex-col">
         {/* No browser scroll anchoring; the layout effect above keeps the reader's place instead. Positioned, so
             parts placed absolutely inside it (screen-reader text, the list's edges) stay in its overflow, not its
             ancestors': there they would let focus or scrollIntoView scroll the page around the list. */}
         <div
+          data-slot="message-list-scroller"
           ref={setScroller}
           role="region"
           aria-label={label}
@@ -4828,8 +4839,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
           // Stryker disable next-line ConditionalExpression,EqualityOperator: a scroll-padding of 0 is the same as none.
           style={{ touchAction: "pan-y pinch-zoom", ...(footHeight > 0 ? { scrollPaddingBottom: footHeight } : null) }}
         >
-          <span ref={startRef} tabIndex={-1} aria-hidden="true" data-ouro-message-list-edge="" className="absolute outline-none" />
+          <span data-slot="message-list-edge" ref={startRef} tabIndex={-1} aria-hidden="true" data-ouro-message-list-edge="" className="absolute outline-none" />
           <div
+            data-slot="message-list-content"
             ref={contentRef}
             data-ouro-message-list-content=""
             className="box-border flex min-h-full flex-col justify-end gap-4 p-4 [&>[data-ouro-message-list-slot]>[data-continued]]:-mt-[calc(1rem-var(--ouro-message-run-gap,var(--ouro-size-2)))] [&>[data-ouro-message-list-slot]>*:focus-within]:z-1"
@@ -4840,12 +4852,12 @@ export function MessageList(props: MessageListProps): JSX.Element {
             }}
           >
             {/* With the content's own padding, keeps the first message below "Loading older messages", which sits over the list's top. */}
-            {room && <div ref={roomRef} aria-hidden="true" data-ouro-message-list-older-room="" className="-mb-4 h-11 shrink-0" />}
+            {room && <div data-slot="message-list-older-room" ref={roomRef} aria-hidden="true" data-ouro-message-list-older-room="" className="-mb-4 h-11 shrink-0" />}
             <RowLayerContext.Provider value={layer as RowLayer<unknown>}>{slots}</RowLayerContext.Provider>
             {/* While "Jump to latest" shows, keeps the newest message clear of its own raised pill at the list's bottom. */}
             <JumpRoom key={stateTrack.switches} roomRef={jumpRoomRef} control={jumpRoomControl} />
           </div>
-          <span ref={endRef} tabIndex={-1} aria-hidden="true" data-ouro-message-list-edge="" className="absolute outline-none" />
+          <span data-slot="message-list-edge" ref={endRef} tabIndex={-1} aria-hidden="true" data-ouro-message-list-edge="" className="absolute outline-none" />
           {/* The one bar and menu: portals, so nothing of theirs is here in the page; inside the scroller in React, so a key
               in the bar (Tab, the arrows) reaches the list's keyboard handling as a key in its message would. */}
           {/* The layer portals into the scroller, which server HTML can't hold: it joins once hydration is done. */}
@@ -4853,6 +4865,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
           {/* The slide draws nothing until a press, so it can hydrate with the list: server HTML has nothing of it either. */}
           {Slide && <Slide handleRef={slideRef} scroller={scrollerRef} content={contentRef} reduced={() => reducesMotion(motionRef.current)} />}
           <span
+            data-slot="message-list-floor"
             ref={floorRef}
             aria-hidden="true"
             data-ouro-message-list-floor=""
@@ -4864,6 +4877,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         </div>
         {/* There only while the scroller has focus: at rest nothing lies over the content, so a contrast check sees the text's own background. */}
         <span
+          data-slot="message-list-focus-ring"
           aria-hidden="true"
           data-ouro-message-list-focus-ring=""
           className="pointer-events-none absolute inset-0 hidden rounded-[inherit] outline-ring -outline-offset-2 peer-focus-visible:block peer-focus-visible:outline-2 peer-focus-visible:outline-solid"
@@ -4873,12 +4887,12 @@ export function MessageList(props: MessageListProps): JSX.Element {
       {/* Outside the list, in the body once hydrated, so no live region sits deep in the page for a modal to walk past. */}
       {hydrating ? <Announcements announce={announce} /> : createPortal(<Announcements announce={announce} />, document.body)}
       {/* Over the list, never in it, so it moves no message. Said through the page's shared announcer, so no live region sits inside the list for a modal to walk past. Marked, so an app can set it lower, below a header of its own over the list. */}
-      <div data-ouro-message-list-older="" className="pointer-events-none absolute inset-x-0 top-3 flex justify-center">
+      <div data-slot="message-list-older" data-ouro-message-list-older="" className="pointer-events-none absolute inset-x-0 top-3 flex justify-center">
         <div>
           {loadingOlder && (
             // eslint-disable-next-line react-hooks/refs -- ref only tells initial mount from later loadingOlder flips without scheduling an extra post-mount commit
-            <span className={cn(olderClass, mountedRef.current && olderFadeClass)}>
-              <svg ref={visibleAnimation} data-ouro-spinner="" aria-hidden="true" viewBox="0 0 24 24" fill="none" className="size-ouro-4 animate-[ouro-spin_0.8s_linear_infinite] motion-reduce:animate-none">
+            <span data-slot="message-list-older-pill" className={cn(olderClass, mountedRef.current && olderFadeClass)}>
+              <svg data-slot="message-list-older-spinner" ref={visibleAnimation} data-ouro-spinner="" aria-hidden="true" viewBox="0 0 24 24" fill="none" className="size-ouro-4 animate-[ouro-spin_0.8s_linear_infinite] motion-reduce:animate-none">
                 <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2.5" opacity="0.25" />
                 <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
               </svg>

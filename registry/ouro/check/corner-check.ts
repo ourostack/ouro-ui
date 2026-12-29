@@ -40,7 +40,7 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
   if (windowBounds && (windowBounds.x > 1 || windowBounds.y > 1 || windowBounds.x + windowBounds.width < innerWidth - 1 || windowBounds.y + windowBounds.height < innerHeight - 1)) {
     throw new Error("native window bounds must contain the viewport; use windowInsets for a sweep of sizes");
   }
-  type Corner = { name: string; key: string; x: number; y: number; squircle: boolean; round?: boolean; cutout?: boolean; inverse?: boolean; cutoutMismatch?: boolean; clippingCorners?: Corner[] };
+  type Corner = { name: string; key: string; x: number; y: number; squircle: boolean; round?: boolean; continuous?: string; capsule?: boolean; cutout?: boolean; inverse?: boolean; cutoutMismatch?: boolean; clippingCorners?: Corner[] };
   type Surface = { el: Element | null; rect: DOMRect; corners: Corner[] };
   const names = [
     { name: "top left", key: "tl", property: "TopLeft", shape: "top-left" },
@@ -234,12 +234,14 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
         Math.abs(length(border[0]!, rect.width, sx) - x * 0.55) < 0.1 &&
         Math.abs(length(border[1] ?? border[0]!, rect.height, sy) - y * 0.55) < 0.1;
       const squircle = native === "squircle" || native === "superellipse(2)" || (parseFloat(fallback) > 0 && (s.clipPath !== "none" || shadowEnvelope));
-      return { name, key, x, y, squircle, round: !native || native === "round" || native === "superellipse(1)" };
+      // A curve between a circle's and a squircle's, such as Apple's continuous capsule, superellipse(1.05).
+      const curve = Number(/^superellipse\((.+)\)$/.exec(native)?.[1]);
+      return { name, key, x, y, squircle, round: !native || native === "round" || native === "superellipse(1)", continuous: curve > 1 && curve < 2 ? native : "" };
     });
     const [tl, tr, br, bl] = corners;
     const factor = Math.min(1, rect.width / Math.max(1, tl!.x + tr!.x), rect.width / Math.max(1, bl!.x + br!.x), rect.height / Math.max(1, tl!.y + bl!.y), rect.height / Math.max(1, tr!.y + br!.y));
-    for (const corner of corners) { corner.x *= factor; corner.y *= factor; }
-    return { el, rect, corners };
+    const end = Math.min(rect.width, rect.height) / 2 - 0.5;
+    return { el, rect, corners: corners.map((corner) => ({ ...corner, x: corner.x * factor, y: corner.y * factor, capsule: Math.min(corner.x, corner.y) * factor >= end })) };
   };
   const surfaces = [document.documentElement, document.body, ...document.body.querySelectorAll("*")]
     .filter((el) => !el.closest("svg, script, style, template") && visible(el) && painted(el))
@@ -412,10 +414,13 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
         const wantY = Math.max(0, oc.y - Math.max(0, dy));
         const wrongRadius = Math.abs(corner.x - wantX) > 1 || Math.abs(corner.y - wantY) > 1;
         const clipMismatch = corner.clippingCorners?.some((part) => !part.squircle || Math.abs(part.x - wantX) > 1 || Math.abs(part.y - wantY) > 1);
-        if (wrongRadius || !corner.squircle || !oc.squircle || clipMismatch) {
+        // A capsule's end nests in a corner of the same continuous curve: a squircle round it would leave a wedge between them.
+        const capsuleEnd = corner.capsule && Boolean(corner.continuous) && corner.continuous === oc.continuous;
+        const wrongShape = !capsuleEnd && (!corner.squircle || !oc.squircle);
+        if (wrongRadius || wrongShape || clipMismatch) {
           const actual = Math.abs(corner.x - corner.y) < 0.5 ? `${Math.round(corner.x)}px` : `${Math.round(corner.x)}x${Math.round(corner.y)}px`;
           const expected = Math.abs(wantX - wantY) < 0.5 ? `${Math.round(wantX)}px` : `${Math.round(wantX)}x${Math.round(wantY)}px`;
-          const shape = clipMismatch ? "; the visible corner combines incompatible clipping curves" : corner.cutoutMismatch ? "; the painted cutout does not match its stated squircle radius" : !oc.squircle || !corner.squircle ? "; both corners must be squircles" : "";
+          const shape = clipMismatch ? "; the visible corner combines incompatible clipping curves" : corner.cutoutMismatch ? "; the painted cutout does not match its stated squircle radius" : wrongShape ? "; both corners must be squircles" : "";
           const details = failures.get(outer) ?? [];
           const unknown = typeof innerPaint === "string" ? innerPaint : typeof outerPaint === "string" ? outerPaint : null;
           details.push(unknown === "cross-origin"

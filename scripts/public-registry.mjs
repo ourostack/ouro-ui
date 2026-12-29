@@ -12,21 +12,26 @@
 // file at its path byte for byte; and the folder's registry.json is the commit's registry with
 // those dependencies. release.yml runs it on the release commit before it tags.
 //
-//   node scripts/public-registry.mjs verify-live <tag> [--wait <seconds>]
+//   node scripts/public-registry.mjs verify-live <tag> [--wait <seconds>] [--allow-superseded]
 //
 // builds the namespace from <tag> into a temporary folder (namespace.sh), checks that build as
 // verify-build does, then fetches https://<owner>.github.io/<repo>/r/<item>.json for every item
 // and the index, and requires each to equal the local build byte for byte, and the served index
 // to list no other item. With --wait it keeps trying for that long while the deploy is stale,
 // because Pages and its cache take minutes to show a deploy. release.yml runs it last, after
-// published-release.mjs. Each problem is a GitHub ::error:: line naming the item; exit 1.
+// published-release.mjs. With --allow-superseded it also passes, and says so in the job summary, once
+// the served index is a newer release's that GitHub lists as published and stable: that release's own
+// run checks what it serves. Each problem is a GitHub ::error:: line naming the item; exit 1. The temporary folder (about
+// 410 MB) is removed when the command passes, fails or is stopped by a signal (#7282).
 import { Buffer } from "node:buffer";
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { setTimeout } from "node:timers";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { releaseProblem, reportSuperseded, supersession } from "./published-release.mjs";
 
 export const ITEM_SCHEMA = "https://ui.shadcn.com/schema/registry-item.json";
 const INDEX = "registry.json";
@@ -187,11 +192,25 @@ export async function liveProblems(local, fetchFile, tag) {
   return problems;
 }
 
-/** liveProblems, again every `intervalMs` while there are any and `waitMs` has not passed. */
-export async function waitForLive({ local, tag, fetchFile, waitMs, intervalMs = 20_000, now = Date.now, sleep: pause = sleep, log = console.log }) {
+/** The release tag of the index the deploy serves, read through `fetchFile`; undefined when it can't be read. */
+export async function servedRelease(fetchFile) {
+  try {
+    const { status, body } = await fetchFile(INDEX);
+    const version = status === 200 ? parse(body)?.version : undefined;
+    return version === undefined ? undefined : `v${version}`;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * liveProblems, again every `intervalMs` while there are any and `waitMs` has not passed.
+ * It stops early, with the problems it has, once `superseded()` resolves to true.
+ */
+export async function waitForLive({ local, tag, fetchFile, waitMs, superseded = async () => false, intervalMs = 20_000, now = Date.now, sleep: pause = sleep, log = console.log }) {
   const deadline = now() + waitMs;
   let problems = await liveProblems(local, fetchFile, tag);
-  while (problems.length > 0 && now() < deadline) {
+  while (problems.length > 0 && !(await superseded()) && now() < deadline) {
     log(`The deploy does not serve the ${tag} build yet (${problems.length} problem${problems.length === 1 ? "" : "s"}, first: ${problems[0]}); trying again in ${intervalMs / 1000} s.`);
     await pause(intervalMs);
     problems = await liveProblems(local, fetchFile, tag);
@@ -234,6 +253,55 @@ function verifyBuild(dir, commit, repo) {
   return { problems, namespace, ref, summary: `${registry.items.length} items, ${files} files and its index` };
 }
 
+/**
+ * A temporary folder that goes when this process does, whether it passes, fails or gets a signal, and `run`, which runs
+ * a command that writes in it. A signal stops that command and everything it started first, so nothing writes into the
+ * folder as it is removed; that is why the command runs in a process group of its own, and not in execFileSync, which
+ * would hold the signal until the command ended.
+ */
+function scratch(prefix) {
+  const dir = mkdtempSync(join(process.env.RUNNER_TEMP ?? tmpdir(), prefix));
+  process.on("exit", () => rmSync(dir, { recursive: true, force: true, maxRetries: 3 }));
+  let child;
+  let exitCode;
+  const signalGroup = (signal) => {
+    try {
+      process.kill(-child.pid, signal);
+    } catch (error) {
+      // It has ended already; macOS says EPERM while the group's last process waits to be collected.
+      if (error.code !== "ESRCH" && error.code !== "EPERM") throw error;
+    }
+  };
+  for (const [signal, code] of [["SIGHUP", 129], ["SIGINT", 130], ["SIGTERM", 143]]) {
+    process.on(signal, () => {
+      if (!child) process.exit(code);
+      if (exitCode === undefined) setTimeout(() => signalGroup("SIGKILL"), 5000);
+      exitCode ??= code;
+      signalGroup("SIGTERM");
+    });
+  }
+  const run = (command, args) =>
+    new Promise((done, fail) => {
+      let output = "";
+      const started = spawn(command, args, { detached: true, stdio: ["ignore", "pipe", "pipe"] });
+      if (started.pid !== undefined) child = started;
+      for (const stream of [started.stdout, started.stderr]) stream.on("data", (chunk) => (output += chunk));
+      started.on("error", fail);
+      // "close" comes once no process holds its output.
+      started.on("close", (status, signal) => {
+        if (exitCode !== undefined) {
+          signalGroup("SIGKILL"); // Any process that let go of its output and ignored SIGTERM.
+          process.exit(exitCode);
+        }
+        child = undefined;
+        if (status === 0) return done();
+        process.stderr.write(output);
+        fail(new Error(`${command} ended with ${signal ?? `exit code ${status}`}.`));
+      });
+    });
+  return { dir, run };
+}
+
 function report(problems) {
   const shownProblems = problems.slice(0, 50);
   for (const problem of shownProblems) console.log(`::error::${problem}`);
@@ -251,18 +319,17 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (problems.length > 0) report(problems);
     else console.log(`The namespace in ${resolve(dir)} matches ${ref} byte for byte: ${summary}.`);
   } else if (command === "verify-live") {
-    const [tag, flag, seconds] = args;
-    if (!/^v\d+\.\d+\.\d+$/.test(tag ?? "")) throw new Error("usage: public-registry.mjs verify-live v<x.y.z> [--wait <seconds>]");
+    const allowSuperseded = args.includes("--allow-superseded");
+    const [tag, flag, seconds] = args.filter((arg) => arg !== "--allow-superseded");
+    if (!/^v\d+\.\d+\.\d+$/.test(tag ?? "")) throw new Error("usage: public-registry.mjs verify-live v<x.y.z> [--wait <seconds>] [--allow-superseded]");
     const waitMs = flag === "--wait" ? Number(seconds) * 1000 : 0;
     if (!Number.isFinite(waitMs) || waitMs < 0 || (flag !== undefined && flag !== "--wait")) throw new Error("--wait takes a number of seconds.");
-    const work = mkdtempSync(join(process.env.RUNNER_TEMP ?? tmpdir(), "ouro-live-"));
+    // Kept from the build below, which runs npm packages.
+    const token = process.env.GH_TOKEN;
+    delete process.env.GH_TOKEN;
+    const { dir: work, run } = scratch("ouro-live-");
     const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-    try {
-      execFileSync(join(root, "scripts/namespace.sh"), [join(work, "ns"), tag, join(work, "src")], { stdio: "pipe" });
-    } catch (error) {
-      process.stderr.write(`${error.stdout ?? ""}${error.stderr ?? ""}`);
-      throw error;
-    }
+    await run(join(root, "scripts/namespace.sh"), [join(work, "ns"), tag, join(work, "src")]);
     const build = verifyBuild(join(work, "ns"), `refs/tags/${tag}`, repo);
     if (build.problems.length > 0) {
       console.log(`The namespace built from ${tag} does not match the tag:`);
@@ -275,13 +342,20 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         const response = await globalThis.fetch(`${base}${file}?t=${Date.now()}`);
         return { status: response.status, body: Buffer.from(await response.arrayBuffer()) };
       };
-      const problems = await waitForLive({ local: build.namespace, tag, fetchFile, waitMs });
-      if (problems.length > 0) {
+      let replaced = {};
+      const superseded = async () => {
+        if (allowSuperseded) replaced = await supersession(await servedRelease(fetchFile), tag, (served) => releaseProblem(served, { repo, token }));
+        return replaced.newer !== undefined;
+      };
+      const problems = await waitForLive({ local: build.namespace, tag, fetchFile, waitMs, superseded });
+      if (problems.length > 0 && replaced.newer) reportSuperseded(tag, replaced.newer, `${base} serves`);
+      else if (problems.length > 0) {
+        if (replaced.problem) problems.unshift(`${replaced.problem}.`);
         console.log(`${base} does not serve the ${tag} build. Pages builds the namespace from GitHub's newest release (pages.yml); run it on main once the release is out.`);
         report(problems);
       } else console.log(`${base} serves the ${tag} build byte for byte: ${build.summary}.`);
     }
   } else {
-    throw new Error("usage: public-registry.mjs verify-build <namespace-dir> <commit> | verify-live v<x.y.z> [--wait <seconds>]");
+    throw new Error("usage: public-registry.mjs verify-build <namespace-dir> <commit> | verify-live v<x.y.z> [--wait <seconds>] [--allow-superseded]");
   }
 }

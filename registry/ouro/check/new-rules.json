@@ -93,6 +93,10 @@
     "summary": "A pointer cursor on an element that is no control and holds none: a person expects a press to do something, and a keyboard can't reach it."
   },
   {
+    "rule": "clearance",
+    "summary": "Words drawn across the edge of a surface they don't belong to, or across a focus ring, at rest or when a card that reveals a part is hovered or focused."
+  },
+  {
     "rule": "near-miss",
     "summary": "Two separate surfaces, or a surface and the edge of the one it sits in, that are neither touching nor at least the minimum gap (--ouro-gap-min) apart."
   },
@@ -248,6 +252,10 @@
     "summary": "An iPhone app with no iPhone Duo layout: nothing in its Swift reads the fold (OuroFoldReader, OuroFoldPosture, a hinge), or no workflow runs it on an iPhone Duo. Found by reading the repository the check runs in."
   },
   {
+    "rule": "no-feel-look",
+    "summary": "An app whose Ouro Feel tests never call look(), so a check of that kind Ouro Feel adds later never runs on it. Found by reading the repository the check runs in."
+  },
+  {
     "rule": "no-walk",
     "summary": "An app, site, email, command-line tool or MCP server that no ouro-check.json records a walk of: three seats, three candidates for each piece of copy with one chosen, and screenshots or an agent's transcript. Found by reading the repository the check runs in."
   },
@@ -270,5 +278,13 @@
     "rule": "opens-unasked",
     "widened": "one that slow data opens in the page's first five seconds",
     "summary": "A dialog, sheet or modal open over a page nobody has clicked, tapped or typed on; open it from the control that asks for it."
+  },
+  {
+    "rule": "closes-on-answer",
+    "summary": "A dialog or page that closes or changes after an answer is picked while it has another question to answer; keep it there, and close it from the control that says it finishes."
+  },
+  {
+    "rule": "for-now",
+    "summary": "Words typed into a page that are only true for now, such as a version number or what is coming; say what stays true, or have the page read it from its source with live-facts. It is reported and never fails."
   }
 ]
