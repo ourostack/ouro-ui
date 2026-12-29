@@ -265,10 +265,26 @@ test("corners-nest leaves out a panel that a toast fixed over the page only pass
     .panel { position: absolute; inset: 16px 16px auto; height: 200px; border-radius: 24px; background: #dce5ef; }
     .toast { position: fixed; inset: 20px 20px auto; height: 60px; border-radius: 12px; background: #557799; }
   `);
-  const fixture = (inside: boolean) => page(`<h1>Projects</h1><div class="panel">${inside ? '<div class="toast">Saved</div></div>' : '</div><div class="toast">Saved</div>'}`, `<style>${css}</style>`);
+  const toast = '<div class="toast" role="status">Saved</div>';
+  const fixture = (inside: boolean) => page(`<h1>Projects</h1><div class="panel">${inside ? `${toast}</div>` : `</div>${toast}`}`, `<style>${css}</style>`);
   const nest = async (name: string, inside: boolean) => (await scan(name, fixture(inside))).findings.filter((finding) => finding.rule === "corners-nest");
   assert.deepEqual(await nest("toast-over", false), []);
   assert.equal((await nest("toast-inside", true)).length, 1);
+});
+
+test("corners-nest finds a square toolbar fixed inside a rounded panel that cannot scroll away from it, and leaves out one the panel scrolls under", async () => {
+  const css = await styles(`
+    .panel { position: absolute; inset: 8px; border-radius: 24px; background: #dce5ef; }
+    .long .panel { height: 3000px; }
+    .scroller { position: absolute; inset: 0; overflow: auto; }
+    .scroller .panel { height: 3000px; }
+    .toolbar { position: fixed; inset: 12px 12px auto; height: 60px; background: #557799; }
+  `);
+  const nest = async (name: string, body: string) => (await scan(name, page(body, `<style>${css}</style>`))).findings.filter((finding) => finding.rule === "corners-nest");
+  const toolbar = '<div class="toolbar">Projects</div>';
+  assert.equal((await nest("toolbar-still", `<div class="panel"></div>${toolbar}`)).length, 1);
+  assert.deepEqual(await nest("toolbar-long-page", `<div class="long"><div class="panel"></div></div>${toolbar}`), []);
+  assert.deepEqual(await nest("toolbar-scroller", `<div class="scroller"><div class="panel"></div></div>${toolbar}`), []);
 });
 
 test("corners-nest finds a square header fixed on the corner of a rounded panel beside it", async () => {

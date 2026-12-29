@@ -379,10 +379,27 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
     for (let node: Element | null = el; node; node = node.parentElement) if (getComputedStyle(node).position === "fixed") return node;
     return null;
   };
+  // Something shown for a while over whatever is there: a toast, a notice or a dialog.
+  const passing = '[role="status"], [role="alert"], [role="log"], [role="dialog"], [role="alertdialog"], [aria-live]';
+  // Whether a box moves under what is fixed: the page, or a box around it, has somewhere to scroll.
+  const scrollsAway = (el: Element) => {
+    const root = document.documentElement;
+    const rootStyle = getComputedStyle(root);
+    // The page's own scrolling follows <html>, or <body> when <html> leaves its overflow alone.
+    const ofPage = rootStyle.overflowX === "visible" && rootStyle.overflowY === "visible" ? document.body : root;
+    for (let node = el.parentElement; node; node = node.parentElement) {
+      const style = getComputedStyle(node === root ? ofPage : node);
+      if (node === ofPage && node !== root) continue;
+      const moves = node === root ? /visible|auto|scroll/ : /auto|scroll/;
+      if ((moves.test(style.overflowY) && node.scrollHeight > node.clientHeight + 1) || (moves.test(style.overflowX) && node.scrollWidth > node.clientWidth + 1)) return true;
+    }
+    return false;
+  };
   for (const inner of surfaces) {
     if (optedOut(inner.el!)) continue;
     const i = inner.rect;
     const layer = fixedLayer(inner.el!);
+    const passes = layer !== null && inner.el!.closest(passing) !== null;
     const roundAction = inner.el!.matches('button, [role="button"]') && Math.abs(i.width - i.height) < 1 &&
       inner.corners.every((corner) => corner.round && !corner.squircle &&
         Math.abs(corner.x - i.width / 2) < 1 && Math.abs(corner.y - i.height / 2) < 1);
@@ -408,9 +425,11 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
         const dx = left ? i.left - o.left : o.right - i.right;
         const dy = top ? i.top - o.top : o.bottom - i.bottom;
         if (dx < -1 || dy < -1 || dx >= oc.x / 2 || dy >= oc.y / 2) continue;
-        // A toast fixed over the page only passes over a panel that is not around it. Two fixed boxes keep their places, and one
-        // that sits right on the panel's corner covers it, so those are still compared.
-        if (layer && outer.el && !outer.el.contains(inner.el!) && !layer.contains(outer.el) && !fixedLayer(outer.el) && (dx > 1 || dy > 1)) continue;
+        // A toast, or a bar fixed over a page that scrolls, only passes over a panel that is not around it. A bar fixed over a
+        // panel that cannot scroll keeps its place in it, as two fixed boxes do, and one right on the panel's corner covers it:
+        // those are still compared.
+        if (layer && outer.el && !outer.el.contains(inner.el!) && !layer.contains(outer.el) && !fixedLayer(outer.el) && (dx > 1 || dy > 1) &&
+          (passes || scrollsAway(outer.el))) continue;
         // A small box well inside the curve is content, not a nested corner.
         const exponent = oc.squircle ? 4 : 2;
         const norm = ((1 - Math.max(0, dx) / oc.x) ** exponent + (1 - Math.max(0, dy) / oc.y) ** exponent) ** (1 / exponent);

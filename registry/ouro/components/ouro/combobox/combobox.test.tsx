@@ -1532,20 +1532,52 @@ describe("Combobox looks", () => {
     expect(parseFloat(item.borderTopLeftRadius)).toBeCloseTo(parseFloat(frame.borderTopLeftRadius) - inset, 1);
   });
 
-  it.each([
-    ["with a mouse", 1280],
-    ["on a phone", 390],
-  ])("rounds a chip's start to fit its avatar's corner, %s", async (_, width) => {
+  const chipCases = (["0.2rem", "0.25rem", "0.3rem"] as const).flatMap((spacing) =>
+    ([["with a mouse", 1280], ["on a phone", 390]] as const).flatMap(([where, width]) => (["ltr", "rtl"] as const).map((dir) => [where, spacing, dir, width] as const)),
+  );
+  it.each(chipCases)("rounds a chip's start to fit its avatar's corner, %s at a %s --spacing, %s", async (_, spacing, dir, width) => {
     await page.viewport(width, 800);
     const { host } = await render(<Combobox label="To" multiple items={people} defaultValue={["iris"]} />);
+    host.style.setProperty("--spacing", spacing);
+    host.dir = dir;
     const chip = host.querySelector<HTMLElement>("[data-ouro-combobox-chip]")!;
     const face = chip.querySelector<HTMLElement>("[data-ouro-avatar-surface]")!;
     const [box, at] = [chip.getBoundingClientRect(), face.getBoundingClientRect()];
-    // 44% is the avatar's corner; the space around the avatar is the same at its side as above it.
-    expect(at.left - box.left).toBeCloseTo(at.top - box.top, 1);
-    expect(Math.abs(parseFloat(getComputedStyle(chip).borderTopLeftRadius) - at.width * 0.44 - (at.left - box.left))).toBeLessThan(0.5);
+    const before = dir === "ltr" ? at.left - box.left : box.right - at.right;
+    // The avatar keeps its size, and the space around it is the same at its side as above and below it.
+    expect(at.width).toBe(24);
+    expect(before).toBeGreaterThanOrEqual(-0.05);
+    expect(before).toBeCloseTo(at.top - box.top, 1);
+    expect(before).toBeCloseTo(box.bottom - at.bottom, 1);
+    // 44% is the avatar's corner.
+    expect(parseFloat(getComputedStyle(chip).borderTopLeftRadius)).toBeCloseTo(at.width * 0.44 + before, 1);
     const remove = chip.querySelector("[data-ouro-combobox-chip-remove]")!;
     expect(getComputedStyle(remove).borderTopRightRadius).toBe(getComputedStyle(chip).borderTopRightRadius);
+  });
+
+  it.each(["0.125rem", "0.625rem", "1rem"])("draws one field's chips as one set, with and without an avatar, in a theme with a %s radius", async (radius) => {
+    await page.viewport(1280, 800);
+    const root = document.documentElement;
+    root.style.setProperty("--radius", radius);
+    try {
+      const items = [people[0]!, { value: "team", label: "Everyone" }];
+      const { host } = await render(
+        <>
+          <Combobox label="To" multiple items={items} defaultValue={["rowan", "team"]} />
+          <Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />
+        </>,
+      );
+      const chips = [...host.querySelectorAll<HTMLElement>("[data-ouro-combobox-chip]")];
+      const drawn = chips.map((chip) => [chip.getBoundingClientRect().height, getComputedStyle(chip).borderTopLeftRadius]);
+      expect(drawn).toHaveLength(3);
+      expect(drawn[1]).toEqual(drawn[0]);
+      // Without an avatar, a field's chips keep the theme's own small step.
+      const probe = host.appendChild(document.createElement("div"));
+      probe.style.borderRadius = "var(--radius-ouro-sm)";
+      expect(drawn[2]![1]).toBe(getComputedStyle(probe).borderTopLeftRadius);
+    } finally {
+      root.style.removeProperty("--radius");
+    }
   });
 
   it.each(["square", "agent"] as const)("keeps a %s avatar inside its chip's corners with a mouse", async (shape) => {

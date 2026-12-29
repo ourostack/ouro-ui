@@ -23,6 +23,17 @@ export {
 // compiles. The one-line box reuses TextField's classes; these are what Combobox adds.
 
 /**
+ * What the chips in one field share: their height, and their corner. A person's `xs` Avatar in any of them sets both for
+ * the whole field, so its chips stay one set in every theme: the chips are at least as tall as the avatar, and their
+ * corner is the avatar's (44% of its size) plus the space above it. The avatar keeps its size when `--spacing` changes.
+ */
+const chipSetClass =
+  "[--ouro-chip-h:calc(var(--spacing)*8)] sm:pointer-fine:[--ouro-chip-h:calc(var(--spacing)*6)] [--ouro-chip-r:var(--radius-ouro-sm)] " +
+  "[--ouro-chip-gap:max(0px,calc((var(--ouro-chip-h)-var(--ouro-size-6))/2))] " +
+  "has-[.size-ouro-6[data-ouro=avatar][data-shape=circle]]:[--ouro-chip-face:var(--ouro-size-6)] " +
+  "has-[.size-ouro-6[data-ouro=avatar][data-shape=circle]]:[--ouro-chip-r:calc(var(--ouro-size-6)*0.44+var(--ouro-chip-gap))] ";
+
+/**
  * The box with chips (`multiple`): Field's control look, but at least one control tall and
  * growing a row at a time as the chips wrap. The chips start past its corner's curve: the start
  * inset is the corner's radius (`--ouro-sq-r`, which its `rounded-ouro-control-md` sets), and at least 8px.
@@ -31,6 +42,7 @@ export {
  * @claim "The chips start past its corner's curve" registry/ouro/components/ouro/combobox/combobox.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.test.tsx::Combobox chips clear the field's corner > starts one chip and wrapped rows of chips past %s, with a gap between the rows)
  */
 const chipsGroupClass =
+  chipSetClass +
   "relative m-0 box-border flex w-full min-w-0 flex-wrap items-center gap-(--ouro-gap-min) py-2 ps-[max(calc(var(--spacing)*2),var(--ouro-sq-r))] pe-3 cursor-text " +
   "min-h-(--ouro-control-h) [--ouro-control-h:calc(var(--spacing)*11)] sm:pointer-fine:[--ouro-control-h:calc(var(--spacing)*9)] " +
   "rounded-ouro-control-md border border-solid border-input bg-transparent text-base text-foreground sm:pointer-fine:text-sm " +
@@ -56,10 +68,8 @@ const chipsInputClass =
  * @internal
  */
 const chipClass =
-  "inline-flex h-8 max-w-full min-w-0 items-center gap-1 rounded-ouro-sm bg-secondary ps-2 text-sm text-secondary-foreground " +
-  // A person's avatar is 24px with a corner of 44%: the chip rounds the 4px outside it on a phone, and with a mouse the two are one height and one corner.
-  "has-[[data-ouro=avatar][data-shape=circle]]:rounded-[calc(var(--spacing)*3.64)] sm:pointer-fine:has-[[data-ouro=avatar][data-shape=circle]]:rounded-[calc(var(--spacing)*2.64)] " +
-  "sm:pointer-fine:h-6 outline-ring outline-offset-1 data-highlighted:outline-2 data-highlighted:outline-solid " +
+  "inline-flex h-[max(var(--ouro-chip-h),var(--ouro-chip-face,0px))] max-w-full min-w-0 items-center gap-1 rounded-(--ouro-chip-r) bg-secondary ps-2 text-sm text-secondary-foreground " +
+  "outline-ring outline-offset-1 data-highlighted:outline-2 data-highlighted:outline-solid " +
   "[&>span]:truncate";
 
 /**
@@ -182,6 +192,7 @@ const sheetChipsTriggerClass =
  * @claim "They start past the button's corner" registry/ouro/components/ouro/combobox/combobox.touch.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.touch.test.tsx::Combobox chips on a phone clear the field's corner > starts one chip and wrapped rows of chips past %s, with a gap between the rows)
  */
 const sheetChipsClass =
+  chipSetClass +
   "pointer-events-none relative col-start-1 row-start-1 box-border flex min-w-0 flex-wrap items-center gap-(--ouro-gap-min) self-center py-1.5 pe-9 " +
   "ps-[max(calc(var(--spacing)*1.5),min(calc(var(--ouro-control-radius,var(--radius)*0.8)*var(--ouro-radius-scale,1)),calc(var(--ouro-control-h)/2)))] " +
   "empty:hidden [&_button]:pointer-events-auto";
