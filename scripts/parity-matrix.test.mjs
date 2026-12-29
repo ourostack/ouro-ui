@@ -11,6 +11,13 @@ test("the parity page shows what its data renders", () => {
   assert.equal(renderPage(real(PAGE), readData()), real(PAGE));
 });
 
+test("the pinned composed surfaces name their own platform implementations", () => {
+  const { platforms } = readData();
+  for (const [platform, name] of [["apple", "ComposedSurface"], ["android", "OuroComposedSurface"], ["windows", "OuroComposedSurface"]]) {
+    assert.deepEqual(platforms[platform].components.filter((component) => component.web === "composed-surface"), [{ name, web: "composed-surface" }]);
+  }
+});
+
 test("the parity page separates implementation names and claim mappings from case-pass results", () => {
   const page = real(PAGE);
   assert.match(page, /source names; the claim rows show platform mappings/);
@@ -171,7 +178,7 @@ test("every platform gets a cell for every component, and a component only one p
   ]);
 });
 
-test("a claim records whether core names a platform's check, or an action surface runs there", () => {
+test("a claim is covered where core names a platform's check, or where an action surface runs, and Not yet elsewhere", () => {
   const rows = claimMatrix(
     { claims: [{ id: "a", tier: "must", checks: { web: "x.test.tsx", apple: "ButtonTests. Not yet checked on apple: the sheet.", android: "Not yet checked on Android: every spec case's events." } }] },
     { claims: [{ id: "b", tier: "should", appliesTo: ["app-intent"] }, { id: "c", tier: "must", appliesTo: ["cli"] }] },

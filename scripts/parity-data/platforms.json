@@ -30,6 +30,10 @@
         "web": "checkbox"
       },
       {
+        "name": "ComposedSurface",
+        "web": "composed-surface"
+      },
+      {
         "name": "OuroComposer",
         "web": "composer"
       },
@@ -169,7 +173,7 @@
         "web": "checkbox"
       },
       {
-        "name": "ComposedSurface",
+        "name": "OuroComposedSurface",
         "web": "composed-surface"
       },
       {

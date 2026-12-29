@@ -26,7 +26,7 @@ const PANELS: Record<Platform, { label: string; body: ReactNode; links: Array<{ 
           {counts.web}{" "}
           {claim("React components on Base UI and Tailwind, copied into your app from a shadcn registry, so the source is yours to read and change.", {
             source: [{ file: "docs/platforms/parity.md" }, { file: "package.json" }],
-            verify: [{ testExists: "scripts/parity-matrix.test.mjs::the parity page shows what its data renders" }, { fileLine: "package.json", pattern: "\"@base-ui/react\"" }, { fileLine: "docs/platforms/parity.md", pattern: "Components: Web has \\d+ of \\d+" }],
+            verify: [{ testExists: "scripts/parity-matrix.test.mjs::the parity page shows what its data renders" }, { fileLine: "package.json", pattern: "\"@base-ui/react\"" }, { fileLine: "docs/platforms/parity.md", pattern: "Component names: Web has \\d+ of \\d+" }],
           })}{" "}
           Your app&rsquo;s own Tailwind compiles them, and your theme paints them.
         </p>
@@ -275,13 +275,13 @@ export default function HxPage(): JSX.Element {
         title={"Ouro HX, for people's\u00a0screens."}
         description={
           <p>
-            {claim("Components for people's screens, built by your agent: focus, touch targets, motion, contrast and screen readers handled, in React, SwiftUI, WinUI and Compose.", {
+            {claim("Components for people's screens in React, SwiftUI, WinUI and Compose. The parity matrix lists mappings for touch, reduced motion and spoken names.", {
               source: { file: "docs/platforms/parity.md" },
               verify: [
                 { testExists: "scripts/parity-matrix.test.mjs::the parity page shows what its data renders" },
-                { fileLine: "docs/platforms/parity.md", pattern: "\\| `target\\.touch` \\| must \\| component \\| Partly \\| Covered \\| Covered \\| Covered \\|" },
-                { fileLine: "docs/platforms/parity.md", pattern: "\\| `motion\\.reduced` \\| must \\| component \\| Partly \\| Covered \\| Covered \\| Covered \\|" },
-                { fileLine: "docs/platforms/parity.md", pattern: "\\| `name\\.spoken` \\| must \\| component \\| Partly \\| Covered \\| Covered \\| Covered \\|" },
+                { fileLine: "docs/platforms/parity.md", pattern: "\\| `target\\.touch` \\| must \\| component \\| Partly \\| Mapped \\| Mapped \\| Mapped \\|" },
+                { fileLine: "docs/platforms/parity.md", pattern: "\\| `motion\\.reduced` \\| must \\| component \\| Partly \\| Mapped \\| Mapped \\| Mapped \\|" },
+                { fileLine: "docs/platforms/parity.md", pattern: "\\| `name\\.spoken` \\| must \\| component \\| Partly \\| Mapped \\| Mapped \\| Mapped \\|" },
               ],
             })}
           </p>

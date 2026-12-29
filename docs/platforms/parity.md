@@ -2,7 +2,7 @@
 
 Every Ouro HX component and every core claim, on web, Apple, Android and Windows.[^matrix] The component rows are an inventory of source names; the claim rows show platform mappings. Component claims name checks, while action claims name surfaces where they apply.
 
-The matrix has no per-case test-result feed. A name in a cell is not proof that a component matches its spec, and a named claim check is not a report that the test passed. Read the core spec and its cases before treating a component as complete on a platform.
+The matrix has no per-case test-result feed.[^foundations] A name in a cell is not proof that a component matches its spec, and a named claim check is not a report that the test passed. Read the core spec and its cases before treating a component as complete on a platform.
 
 A missing name or check is shown as "Not yet", but the current data does not distinguish a missing implementation from a part that does not apply or is covered by another platform feature. Do not treat every such cell as a build request.
 
@@ -18,11 +18,11 @@ A missing name or check is shown as "Not yet", but the current data does not dis
 
 - **Windows:** [ourostack/ouro-ui-windows v0.16.4](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.16.4 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.16.4")
 
-Component names: Web has 154 of 159, Apple has 35 of 159, Android has 29 of 159, Windows has 32 of 159.[^matrix]
+Component names: Web has 154 of 159, Apple has 36 of 159, Android has 29 of 159, Windows has 32 of 159.[^matrix]
 
 Claim mappings: Web 11 of 20, Apple 17 of 20, Android 12 of 20, Windows 12 of 20.[^matrix]
 
-Missing implementation-name or claim-check entries: 414.[^matrix]
+Missing implementation-name or claim-check entries: 413.[^matrix]
 
 ### Component implementations (source names only)
 
@@ -150,7 +150,7 @@ Missing implementation-name or claim-check entries: 414.[^matrix]
 | [a2ui-surface](https://ui.ouroboros.bot/docs/a2ui-surface/) | `a2ui-surface` | Not yet | Not yet | Not yet |
 | [thread-rail](https://ui.ouroboros.bot/docs/thread-rail/) | `thread-rail` | Not yet | Not yet | Not yet |
 | [ouro-mcp-app](https://ui.ouroboros.bot/docs/ouro-mcp-app/) | `ouro-mcp-app` | Not yet | Not yet | Not yet |
-| [composed-surface](https://ui.ouroboros.bot/docs/composed-surface/) | `composed-surface` | Not yet | `ComposedSurface` | `OuroComposedSurface` |
+| [composed-surface](https://ui.ouroboros.bot/docs/composed-surface/) | `composed-surface` | `ComposedSurface` | `OuroComposedSurface` | `OuroComposedSurface` |
 | [unread-dot](https://ui.ouroboros.bot/docs/unread-dot/) | `unread-dot` | Not yet | Not yet | Not yet |
 | [agent-handoff](https://ui.ouroboros.bot/docs/agent-handoff/) | `agent-handoff` | Not yet | Not yet | Not yet |
 | [app-window](https://ui.ouroboros.bot/docs/app-window/) | `app-window` | Not yet | Not yet | Not yet |
@@ -233,9 +233,22 @@ These foundational behaviors are not component rows, and this matrix does not re
 | Gestures | Not tracked |
 | Rotation | Not tracked |
 
+### Building a part
+
+A new component or part, and a change to its public API, behavior, states, motion or conformance, starts with its core spec and cases. Coordinate implementations and tests on web, Apple, Android and Windows against those cases. An implementation name alone does not establish parity. The web files below do not replace the other kits' work ([core's decision](https://github.com/ourostack/ouro-ui-core/blob/main/docs/decisions/2026-11-14-native-kits.md)).
+
+For the web side:
+
+1. Add `registry/ouro/components/ouro/<folder>/component.json` with `{ "order": <the highest order of any folder>, "components": ["<stem>"] }`. Equal orders sort by folder name; regenerate after a rebase if additions conflict.
+2. Add `<folder>/<stem>.tsx` (and `<stem>-parts.tsx`, `<stem>-styles.ts` as needed). Each export's JSDoc includes `@example` and `@group <group>`, using a group in `scripts/catalog-groups.mts`.[^exports]
+3. In the same folder add `<stem>.test.tsx`, `<stem>.test-d.ts` and `<stem>.stories.tsx` (with story `plainOpeners` and `screenshot` parameters where applicable), plus `registry/ouro/e2e/ouro/<stem>.spec.ts`.
+
+The [remaining web files and regeneration steps](../../AGENTS.md#adding-a-component) complete the local work.
+
 [^matrix]: scripts/parity-matrix.test.mjs verify:testExists(scripts/parity-matrix.test.mjs::the parity page shows what its data renders)
 [^generated]: scripts/parity-matrix.test.mjs verify:testExists(scripts/parity-matrix.test.mjs::the parity page shows what its data renders)
 [^hourly]: .github/workflows/apple-release.yml verify:fileLine(.github/workflows/apple-release.yml, /node scripts\/parity-matrix\.mjs --live/)
 [^pages-matrix]: .github/workflows/pages.yml verify:testExists(scripts/workflows.test.mjs::Pages writes the other kits' newest releases into the parity matrix before it builds, and keeps main's copy when GitHub cannot be read)
 [^foundations]: scripts/parity-matrix.mjs; scripts/parity-matrix.test.mjs verify:fileLine(scripts/parity-matrix.mjs, /export function renderMatrix/) verify:testExists(scripts/parity-matrix.test.mjs::the parity page separates implementation names and claim mappings from case-pass results)
+[^exports]: scripts/gen-docs.test.mjs verify:testExists(scripts/gen-docs.test.mjs::an export with no @group, or an unknown one, fails the generator with the fix) verify:testExists(scripts/gen-docs.test.mjs::a component doc has purpose, import, example, props, and use-instead guidance)
 [^windows]: scripts/parity-matrix.test.mjs verify:testExists(scripts/parity-matrix.test.mjs::Windows's components are the Ouro<Name> controls that derive from a XAML control, under web's name)

@@ -30,7 +30,7 @@ Core's newest release is v1.17.13.[^core-latest] Web's line names the web releas
 
 The [Apple section of the site](https://ui.ouroboros.bot/apple/#parity) has the parity tables. They come from core's component claims, which name the web test and the Apple test behind a promise, and from core's action claims. Where web or Apple lacks a test, the table says so.
 
-The [parity matrix](parity.md) puts every component name and claim mapping on web, Apple, Android and Windows side by side. Its implementation names and claim mappings are not spec-case pass results.[^parity-matrix]
+The [parity matrix](parity.md) puts every component name and claim mapping on web, Apple, Android and Windows side by side.[^parity-matrix] Its implementation names and claim mappings are not spec-case pass results.[^parity-matrix]
 
 ## Building one
 
