@@ -2564,7 +2564,7 @@ function InPlaceChooser() {
 }
 
 /** On the page from the start: Swap's press puts Plain in Extra's place, or with `relabel` gives Extra new words. */
-function InPlaceReplaced({ relabel = false }: { relabel?: boolean }) {
+function InPlaceSwapped({ relabel = false }: { relabel?: boolean }) {
   const [swapped, setSwapped] = useState(false);
   return (
     <div style={{ position: "fixed", left: 48, top: 48, width: 200, display: "grid", gap: 8 }}>
@@ -2578,7 +2578,7 @@ function InPlaceReplaced({ relabel = false }: { relabel?: boolean }) {
 
 let choicesShown = false;
 /** More shows two options once in the page's life. They take no focus, and pressing the first puts another in its place. */
-function InPlaceOptions() {
+function InPlaceKeyless() {
   const [open, setOpen] = useState(false);
   const [turns, setTurns] = useState(0);
   return (
@@ -3152,9 +3152,9 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/InPlaceHandover": () => <InPlaceHandover />,
   "feel-reach-fixture/InPlaceHandoverField": () => <InPlaceHandover field />,
   "feel-reach-fixture/InPlaceAtOnce": InPlaceAtOnce,
-  "feel-reach-fixture/InPlaceReplaced": () => <InPlaceReplaced />,
-  "feel-reach-fixture/InPlaceRelabelled": () => <InPlaceReplaced relabel />,
-  "feel-reach-fixture/InPlaceOptions": InPlaceOptions,
+  "feel-reach-fixture/InPlaceSwapped": () => <InPlaceSwapped />,
+  "feel-reach-fixture/InPlaceRelabelled": () => <InPlaceSwapped relabel />,
+  "feel-reach-fixture/InPlaceKeyless": InPlaceKeyless,
   "feel-reach-fixture/InPlaceRoving": () => <div role="menuitem" tabIndex={-1} {...inPlacePart("extra")} style={{ width: 120, height: 40 }}>Rename</div>,
   "feel-reach-fixture/InPlaceChooser": InPlaceChooser,
   "feel-reach-fixture/InPlaceSibling": InPlaceSibling,

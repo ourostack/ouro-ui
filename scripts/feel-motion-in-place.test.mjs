@@ -164,9 +164,9 @@ test("the Feel gate's summary names each control the sweep listed but could not 
 });
 
 test("the motion sweep presses and keys the control its first look found, when another control has taken its place (#7577)", { timeout: 300_000 }, async () => {
-  const { run, attempt } = await sweep(["InPlaceReplaced"]);
+  const { run, attempt } = await sweep(["InPlaceSwapped"]);
   for (const motion of ["normal", "reduced"]) {
-    const row = attempt("InPlaceReplaced", "exercise", motion);
+    const row = attempt("InPlaceSwapped", "exercise", motion);
     assert.deepEqual(row.incomplete, [], run.output);
     const counts = extra(row);
     assert.ok(counts?.hover && counts.click === 3 && counts.Tab && counts.Enter && counts.Space, `${motion}: ${JSON.stringify(row.controls)}`);
@@ -187,8 +187,8 @@ test("the motion sweep tries a control where it stands when another's press gave
 });
 
 test("the motion sweep keeps the page for the controls after one that takes no focus, when another has taken its place (#7577)", { timeout: 300_000 }, async () => {
-  const { run, attempt } = await sweep(["InPlaceOptions"], ["--modes", "normal"]);
-  const row = attempt("InPlaceOptions", "exercise", "normal");
+  const { run, attempt } = await sweep(["InPlaceKeyless"], ["--modes", "normal"]);
+  const row = attempt("InPlaceKeyless", "exercise", "normal");
   const last = Object.entries(row.controls).find(([name]) => name.includes("[fixture-in-place:found]"))?.[1];
   assert.equal(last?.click, 3, `${JSON.stringify(row.controls)}\n${run.output}`);
   assert.ok(extra(row)?.click, JSON.stringify(row.controls));
