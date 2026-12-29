@@ -34,6 +34,7 @@ jobs:
     timeout-minutes: 15
     outputs:
       commits: ${{ steps.plan.outputs.commits }}
+      newest: ${{ steps.plan.outputs.newest }}
     steps:
       # A checkout takes under half a minute here, but its fetch can hang until the job's limit (#1765). So each has 2 minutes,
       # and one more try from a clean folder.
@@ -43,7 +44,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # Main's whole history, and each file's content only when a commit is checked out.
+          # Main's whole history, and each file's content only when a commit is checked out. Without this ref, checkout moves
+          # origin/main back to the commit that started the run, and a run that waited its turn misses every commit since.
+          ref: ${{ github.sha }}
           fetch-depth: 0
           filter: blob:none
       - &checkout-stalled
@@ -57,7 +60,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # Main's whole history, and each file's content only when a commit is checked out.
+          # Main's whole history, and each file's content only when a commit is checked out. Without this ref, checkout moves
+          # origin/main back to the commit that started the run, and a run that waited its turn misses every commit since.
+          ref: ${{ github.sha }}
           fetch-depth: 0
           filter: blob:none
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -71,6 +76,7 @@ jobs:
         run: |
           commits=$(node scripts/install-outputs.mjs plan --days "$DAYS" --limit "$LIMIT" --commit "$COMMIT")
           echo "commits=$commits" | tee -a "$GITHUB_OUTPUT"
+          echo "newest=$(git rev-parse refs/remotes/origin/main)" | tee -a "$GITHUB_OUTPUT"
   # Runs one commit's code, on a machine of its own, so it can't write and can't touch another commit's list.
   install:
     needs: plan
@@ -108,7 +114,8 @@ jobs:
       - name: Install the commit, and list what its install wrote
         env:
           COMMIT: ${{ matrix.commit }}
-        run: node scripts/install-outputs.mjs build "$RUNNER_TEMP/lists" "$COMMIT"
+          NEWEST: ${{ needs.plan.outputs.newest }}
+        run: node scripts/install-outputs.mjs build "$RUNNER_TEMP/lists" "$COMMIT" "$NEWEST"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: install-list-${{ matrix.commit }}
