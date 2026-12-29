@@ -12,6 +12,7 @@ interface Node {
   selectors?: string[];
   prop?: string;
   value?: string;
+  important?: boolean;
   parent?: Node;
   nodes?: Node[];
   walkDecls?: (cb: (decl: Node) => void) => void;
@@ -109,16 +110,16 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
         const ltr = cornersOf(rule);
         const rtl = cornersOf(rule, true);
         const corners = [...ltr, ...rtl];
-        if (!corners.some((c) => c !== null && !isRound(c, rule))) {
+        if (!corners.some((c) => c !== null && !isRound(c.value, rule))) {
           const own = (rule.nodes ?? []).some((d) => d.type === "decl" && d.prop === "corner-shape");
           // A rule that rounds every corner fully draws round in its own layer, so it beats ouro-base's squircle and preflight's alike.
-          if (!own && corners.every((c) => c !== null && isRound(c, rule))) rule.append!({ prop: "corner-shape", value: "round" });
+          if (!own && corners.every((c) => c !== null && isRound(c.value, rule))) rule.append!({ prop: "corner-shape", value: "round" });
           return;
         }
         // A corner squared to 0 draws no curve, so only a rule with a squircle corner makes a fallback host: Tailwind's
         // preflight squares every button and input, and a fully round class on one of them must keep its own corners and
         // outline. A native engine still gets corner-shape there, so an element an app rounds inline draws a squircle.
-        if (!corners.some((c) => c !== null && !isRound(c, rule) && !isSquare(c))) {
+        if (!corners.some((c) => c !== null && !isRound(c.value, rule) && !isSquare(c.value))) {
           for (const s of rule.selectors ?? [rule.selector!]) (vendorOnly(s) ? nativeLone : native).add(s);
           // The radius is written again because an earlier rule's fallback may share this one's block, after this rule.
           fallbacks.push(...fallbacksOf(rule, ltr, rtl));
@@ -127,7 +128,8 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
         fallbacks.push(...fallbacksOf(rule, ltr, rtl));
         for (const s of rule.selectors ?? [rule.selector!]) (vendorOnly(s) ? lone : selectors).add(s);
       });
-      if (selectors.size + lone.size > 0) insertFallbacks(fallbacks);
+      // A sheet that only squares corners writes its fallbacks too: the hosts it squares may be in another sheet of the same bundle.
+      insertFallbacks(fallbacks);
       // A host that sets --sq-hold on itself holds its squircle by that share: only its own rule reads the variable, so every other host keeps the literal factor.
       // It also keeps the border layer's overlap at 1px: its held circle already sits closer to a capsule, so a radius-scaled seam would widen a translucent rim.
       const holds = new Map<Node, Set<string>>();
@@ -438,7 +440,8 @@ function dedupeStyleRules(body: string): string {
     if (declBody.startsWith("\0")) return `${declBody.slice(1)}{${dedupeStyleRules(nested.get(declBody.slice(1))!)}}`;
     const seen = new Set<string>();
     const merged = bySelectors.get(declBody)!.filter((s) => (seen.has(s) ? false : (seen.add(s), true)));
-    return `${merged.join(",")}{${declBody}}`;
+    const shared = merged.filter((s) => !vendorOnly(s));
+    return [...(shared.length ? [shared.join(",")] : []), ...merged.filter(vendorOnly)].map((list) => `${list}{${declBody}}`).join("");
   }).join("");
 }
 
@@ -517,34 +520,41 @@ function skipped(rule: Node): boolean {
 }
 
 interface Fallback { rule: Node; selector: string; nodes: object[] }
+interface Corner { value: string; important: boolean }
 
 // A rule's fallback, or one for each direction when a start or end corner lands on a different side in each.
-function fallbacksOf(rule: Node, ltr: (string | null)[], rtl: (string | null)[]): Fallback[] {
-  if (ltr.every((c, i) => c === rtl[i])) return [{ rule, selector: rule.selector!, nodes: cornerDecls(ltr, rule) }];
-  return ([[ltr, "ltr"], [rtl, "rtl"]] as const).map(([drawn, direction]) => ({
+// A vendor selector gets one of its own, so an engine that can't parse it keeps the others.
+function fallbacksOf(rule: Node, ltr: (Corner | null)[], rtl: (Corner | null)[]): Fallback[] {
+  const all = rule.selectors ?? [rule.selector!];
+  const shared = all.filter((s) => !vendorOnly(s));
+  const lists = [...(shared.length ? [shared] : []), ...all.filter(vendorOnly).map((s) => [s])];
+  if (ltr.every((c, i) => c?.value === rtl[i]?.value && c?.important === rtl[i]?.important)) return lists.map((list) => ({ rule, selector: list.join(","), nodes: cornerDecls(ltr, rule) }));
+  return ([[ltr, "ltr"], [rtl, "rtl"]] as const).flatMap(([drawn, direction]) => lists.map((list) => ({
     rule,
-    selector: (rule.selectors ?? [rule.selector!]).map((s) => inDirection(s, direction)).join(","),
+    selector: list.map((s) => inDirection(s, direction)).join(","),
     nodes: cornerDecls(drawn, rule),
-  }));
+  })));
 }
 
 /**
  * What a fallback sets: only the corners its rule sets, so the others keep an earlier rule's.
  * A squircle's radius is read through the variable set beside it, so most rules write the same text, which compresses well.
+ * Each corner reads its own variable, even when all four match, because a later rule may change one of them.
+ * An important corner stays important, so a later ordinary rule can't clear the clip of a radius that still wins.
  * A round or square corner and a CSS-wide keyword such as inherit, which can't go in calc(), are written as they are.
  */
-function cornerDecls(drawn: (string | null)[], rule: Node): object[] {
+function cornerDecls(drawn: (Corner | null)[], rule: Node): object[] {
   const vars: object[] = [];
   const radii = drawn.map((c, i) => {
     if (c === null) return null;
-    const plain = isRound(c, rule) || isSquare(c);
-    vars.push({ prop: `--sq-${KEYS[i]}`, value: plain ? "0px" : c });
-    return plain || isWide(c) ? c : held(`var(--sq-${KEYS[i]})`);
+    const plain = isRound(c.value, rule) || isSquare(c.value);
+    vars.push({ prop: `--sq-${KEYS[i]}`, value: plain ? "0px" : c.value, important: c.important });
+    return plain || isWide(c.value) ? c.value : held(`var(--sq-${KEYS[i]})`);
   });
-  const same = new Set(drawn).size === 1;
-  // A shorthand can't hold a keyword beside other values, or leave a corner alone.
-  if (same || drawn.every((c) => c !== null && !isWide(c))) return [...vars, { prop: "border-radius", value: same ? radii[0]! : radii.join(" ") }];
-  return [...vars, ...radii.flatMap((value, i) => value === null ? [] : [{ prop: `border-${["top-left", "top-right", "bottom-right", "bottom-left"][i]}-radius`, value }])];
+  const same = new Set(radii).size === 1;
+  // A shorthand can't hold a keyword beside other values, leave a corner alone, or make only some corners important.
+  if (drawn.every((c) => c !== null && c.important === drawn[0]!.important && (same || !isWide(c.value)))) return [...vars, { prop: "border-radius", value: same ? radii[0]! : radii.join(" "), important: drawn[0]!.important }];
+  return [...vars, ...radii.flatMap((value, i) => value === null ? [] : [{ prop: `border-${["top-left", "top-right", "bottom-right", "bottom-left"][i]}-radius`, value, important: drawn[i]!.important }])];
 }
 
 const isWide = (value: string) => /^(?:inherit|initial|unset|revert|revert-layer)$/i.test(value);
@@ -586,17 +596,22 @@ function setsCorner(node: Node): boolean {
 }
 
 // The four corners' radii as written (top-left, top-right, bottom-right, bottom-left), or null for a corner the rule leaves alone.
-function cornersOf(rule: Node, rtl = false): (string | null)[] {
-  const out: (string | null)[] = [null, null, null, null];
+// Within the rule a later declaration wins, unless only the earlier one is important.
+function cornersOf(rule: Node, rtl = false): (Corner | null)[] {
+  const out: (Corner | null)[] = [null, null, null, null];
   for (const decl of rule.nodes ?? []) {
     if (decl.type !== "decl") continue;
     const value = decl.value!.trim();
+    const important = decl.important === true;
+    const set = (i: number, radius: string | undefined) => {
+      if (important || !out[i]?.important) out[i] = radius === undefined ? null : { value: radius, important };
+    };
     if (decl.prop === "border-radius" && !value.includes("/")) {
       const [a, b = a, c = a, d = b] = splitCornerRadii(value);
-      out.splice(0, 4, a ?? null, b ?? null, c ?? null, d ?? null);
+      [a, b, c, d].forEach((radius, i) => set(i, radius));
     } else if (decl.prop! in LONGHANDS) {
       const corner = LONGHANDS[decl.prop!]!;
-      out[rtl && /-(start|end)-radius$/.test(decl.prop!) ? corner ^ 1 : corner] = splitCornerRadii(value)[0] ?? null;
+      set(rtl && /-(start|end)-radius$/.test(decl.prop!) ? corner ^ 1 : corner, splitCornerRadii(value)[0]);
     }
   }
   return out;

@@ -57,7 +57,7 @@ const dedupe = (source) => {
 test("squircle corners: a rounded rule gets a sibling that records its radii and shrinks its own, and one --sq-clip shape in the lowest layer, which and the fallback clip", async () => {
   const out = await run("@layer utilities{.card{border-radius:12px}.card:focus-visible{outline:2px solid blue}}");
   assert.match(out, /^@layer squircle-corners;@property --sq-notch/);
-  assert.match(out, /\.card\{--sq-tl:12px;--sq-tr:12px;--sq-br:12px;--sq-bl:12px;border-radius:calc\(0\.55 \* min\(var\(--sq-tl\), 50%\)\)\}/);
+  assert.match(out, /\.card\{--sq-tl:12px;--sq-tr:12px;--sq-br:12px;--sq-bl:12px;border-radius:(calc\(0\.55 \* min\(var\(--sq-(?:tl|tr|br|bl)\), 50%\)\) ?){4}\}/);
   assert.match(out, /@layer squircle-corners\{@supports \(corner-shape: squircle\)\{\.card\{corner-shape:squircle\}\}/);
   assert.match(out, /--sq-clip:shape\(nonzero from -9999px -9999px.*move to 0px calc\(\(min\(var\(--sq-tl, 0px\), var\(--sq-m\), 50%\)\)\), curve to/);
   assert.match(out, /close, var\(--sq-notch, move to 0 0, close\)\);clip-path:var\(--sq-clip\);/);
@@ -120,7 +120,7 @@ test("squircle corners: keyframes, nested rules, slash radii, longhands and var 
 
 test("squircle corners: only a host that sets --sq-hold reads it, so every other host keeps the literal factor", async () => {
   const out = await run("@layer utilities{.card{border-radius:12px}.glass{--sq-hold:0.9}}");
-  assert.match(out, /\.card\{--sq-tl:12px;--sq-tr:12px;--sq-br:12px;--sq-bl:12px;border-radius:calc\(0\.55 \* min\(var\(--sq-tl\), 50%\)\)\}/);
+  assert.match(out, /\.card\{--sq-tl:12px;--sq-tr:12px;--sq-br:12px;--sq-bl:12px;border-radius:(calc\(0\.55 \* min\(var\(--sq-(?:tl|tr|br|bl)\), 50%\)\) ?){4}\}/);
   assert.match(out, /\.glass\{border-radius:(calc\(var\(--sq-hold\) \* min\(var\(--sq-(?:tl|tr|br|bl)\), 50%\)\) ?){4};--sq-seam:1px\}/);
   assert.equal((out.match(/--sq-hold\)/g) ?? []).length, 4);
 });
@@ -153,6 +153,7 @@ test("squircle corners: partial and zero rules follow the authored cascade witho
       .a { border-radius: 24px }
       .b { border-top-right-radius: 8px }
       .logical { border-start-end-radius: 8px }
+      .forced { border-radius: 24px !important }
       .z { border-radius: 0 }
       @media (max-width: 640px) { .mobile { border-radius: 0 } }
       .full { border-radius: 9999px; outline: 2px solid red }
@@ -161,10 +162,10 @@ test("squircle corners: partial and zero rules follow the authored cascade witho
   const browser = await launchBrowser(chromium, { headless: true });
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 600 } });
-    await page.setContent(`<style>${css}</style><div class="a b"></div><div class="a logical"></div><div class="a z"></div><div class="a mobile"></div><button class="full">Round</button><div class="a logical" dir="rtl"></div>`);
+    await page.setContent(`<style>${css}</style><div class="a b"></div><div class="a logical"></div><div class="a z"></div><div class="a mobile"></div><button class="full">Round</button><div class="a logical" dir="rtl"></div><div class="forced z"></div>`);
     const values = await page.locator("div, button").evaluateAll((elements) => elements.map((element) => {
       const style = globalThis.getComputedStyle(element);
-      return { corners: ["tl", "tr", "br", "bl"].map((key) => style.getPropertyValue(`--sq-${key}`).trim()), radius: style.borderRadius, clip: style.clipPath, outline: style.outlineStyle };
+      return { corners: ["tl", "tr", "br", "bl"].map((key) => style.getPropertyValue(`--sq-${key}`).trim()), radii: [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius], radius: style.borderRadius, clip: style.clipPath, outline: style.outlineStyle };
     }));
     assert.deepEqual(values[0].corners, ["24px", "8px", "24px", "24px"]);
     assert.deepEqual(values[1].corners, ["24px", "8px", "24px", "24px"]);
@@ -175,9 +176,22 @@ test("squircle corners: partial and zero rules follow the authored cascade witho
     assert.equal(values[4].clip, "none");
     assert.equal(values[4].outline, "solid");
     assert.deepEqual(values[5].corners, ["8px", "24px", "24px", "24px"]);
+    // Each native radius follows its own corner, so changing the top left leaves the other three.
+    assert.equal(new Set(values[5].radii.slice(1)).size, 1);
+    assert.notEqual(values[5].radii[0], values[5].radii[1]);
+    assert.deepEqual(values[5].radii.slice(1), values[0].radii.slice(2).concat(values[0].radii[0]));
+    // An important radius still wins over a later ordinary zero, so its clip stays.
+    assert.deepEqual(values[6].corners, ["24px", "24px", "24px", "24px"]);
+    assert.notEqual(values[6].radius, "0px");
   } finally {
     await browser.close();
   }
+});
+
+test("squircle corners: a sheet that only squares corners still squares a host from another sheet, and makes no host", async () => {
+  const out = await run("@media (max-width:640px){.z{border-radius:0}}");
+  assert.match(out, /\.z\{border-radius:0\}@supports[^{]*\{\.z\{--sq-tl:0px;--sq-tr:0px;--sq-br:0px;--sq-bl:0px;border-radius:0\}/);
+  assert.doesNotMatch(out, /--sq-clip:/);
 });
 
 test("squircleCornersDedupe: merges two source files' complete squircle-corners layers, bundled into one chunk, into one", async () => {
@@ -219,6 +233,8 @@ test("squircle corners: a vendor pseudo-element selector gets a rule of its own,
   const layer = out.slice(out.indexOf("@layer squircle-corners{"));
   assert.match(layer, /\.a\{corner-shape:squircle\}\.b::-moz-color-swatch\{corner-shape:squircle\}/);
   assert.match(layer, /\.a\{--sq-clip:[^}]*\}\.b::-moz-color-swatch\{--sq-clip:/);
+  assert.match(dedupe(out), /\.a\{--sq-clip:[^}]*\}\.b::-moz-color-swatch\{--sq-clip:/);
+  assert.match(await run(".a,.b::-moz-color-swatch{border-radius:8px}"), /@supports[^{]*\{\.a\{--sq-tl:8px[^}]*\}\.b::-moz-color-swatch\{--sq-tl:8px/);
 });
 
 test("squircle corners: a WebKit-only pseudo-element or pseudo-class also gets a rule of its own", async () => {
