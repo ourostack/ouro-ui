@@ -2607,6 +2607,35 @@ function InPlaceTwoOwners({ then }: { then?: "stays" | "goes" }) {
   );
 }
 
+/**
+ * Clear's press takes Clear away and draws Filter in the place Close, in a panel hidden until found, was named by. Show
+ * draws that panel, so Filter has a name of its own only once Show is pressed. A choice in Filter's list takes Filter away.
+ */
+function InPlaceOwnerHidden() {
+  const [shown, setShown] = useState(false);
+  const [cleared, setCleared] = useState(false);
+  const [gone, setGone] = useState(false);
+  const [open, setOpen] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (shown) panel.current?.removeAttribute("hidden");
+    else panel.current?.setAttribute("hidden", "until-found");
+  }, [shown]);
+  return (
+    <div style={{ position: "fixed", left: 48, top: 48, width: 300 }}>
+      <button key="show" type="button" style={{ height: 40 }} onClick={() => setShown(true)}>Show</button>
+      {!cleared && <button key="clear" type="button" style={{ height: 40 }} onClick={() => setCleared(true)}>Clear</button>}
+      <div key="panel" ref={panel}><button type="button" style={{ height: 40 }}>Close</button></div>
+      {cleared && !gone && <div key="filter"><button type="button" aria-controls="in-place-hidden" aria-expanded={open} style={{ height: 40 }} onClick={() => setOpen(true)}>Filter</button></div>}
+      {open && !gone && (
+        <div key="list" id="in-place-hidden">
+          {["first", "second"].map((choice) => <button key={choice} type="button" style={{ height: 40 }} onClick={() => setGone(true)}>Filter {choice}</button>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** All, a sibling, gives Pin new words, and Pin's own press closes the popup, which opens again with its first ones. */
 function InPlaceSibling() {
   const [open, setOpen] = useState(false);
@@ -3268,6 +3297,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/InPlaceTwoOwners": () => <InPlaceTwoOwners />,
   "feel-reach-fixture/InPlaceOwnerStays": () => <InPlaceTwoOwners then="stays" />,
   "feel-reach-fixture/InPlaceOwnerGoes": () => <InPlaceTwoOwners then="goes" />,
+  "feel-reach-fixture/InPlaceOwnerHidden": InPlaceOwnerHidden,
   "feel-reach-fixture/InPlaceSwapped": () => <InPlaceSwapped />,
   "feel-reach-fixture/InPlaceRelabelled": () => <InPlaceSwapped relabel />,
   "feel-reach-fixture/InPlaceForGood": () => <InPlaceSwapped forGood />,

@@ -299,3 +299,19 @@ for (const [story, trigger] of [["InPlaceOwnerStays", "a trigger still there"], 
     }
   });
 }
+
+test("the motion sweep says so when it cannot try a choice whose trigger a fresh page gives another name (#7577)", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["InPlaceOwnerHidden"]);
+  for (const motion of ["normal", "reduced"]) {
+    const row = attempt("InPlaceOwnerHidden", "exercise", motion);
+    const said = `${motion}: ${JSON.stringify(row.controls)} ${JSON.stringify(row.incomplete)} ${run.output}`;
+    // Filter is `button:0~2` as it is found, beside Close under its plain name, and `button:0` on a fresh page, where Close is hidden.
+    const choice = (index) => `div:2>button:0~2⇢div>button:${index}`;
+    const counts = (index) => Object.entries(row.controls).find(([name]) => name.endsWith(choice(index)))?.[1] ?? {};
+    // Its first choice takes Filter away, so what is left of the first and all of the second needs that fresh page.
+    assert.equal(counts(0).click, 1, said);
+    for (const key of ["Tab", "Enter", "Space"]) assert.ok(counts(0)[key] || row.incomplete.some((entry) => entry.includes(`${choice(0)}: gone before ${key}`)), said);
+    assert.ok(row.incomplete.some((entry) => entry.includes(`${choice(1)}: not reachable by pointer`)), said);
+    assert.equal(counts(1).click, undefined, said);
+  }
+});
