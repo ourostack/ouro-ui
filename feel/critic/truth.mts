@@ -214,6 +214,8 @@ export interface TruthOptions {
   concurrency?: number;
   timeoutS?: number;
   attempts?: number;
+  /** How long to wait after a model command fails before trying it again, and twice that the next time, since a rate limit outlasts quick tries. */
+  waitS?: number;
   cmd?: string | undefined;
   model?: string | undefined;
   /** Scored against after the review; no reviewing prompt carries it. */
@@ -222,7 +224,7 @@ export interface TruthOptions {
 }
 
 /** Reviews an app's words against its code and writes the report to `out`. */
-export async function checkWords({ code, out = "truth", screens, app, purpose, batchSize = 6, concurrency = 4, timeoutS = 900, attempts = 3, cmd, model, expect, models = runModel }: TruthOptions) {
+export async function checkWords({ code, out = "truth", screens, app, purpose, batchSize = 6, concurrency = 4, timeoutS = 900, attempts = 3, waitS = 60, cmd, model, expect, models = runModel }: TruthOptions) {
   if (!existsSync(code) || !statSync(code).isDirectory()) throw new Error(`${code} is not a folder of code`);
   const images = screens
     ? readdirSync(screens)
@@ -247,6 +249,7 @@ export async function checkWords({ code, out = "truth", screens, app, purpose, b
         error = "no usable answer";
       } catch (e) {
         error = (e as Error).message;
+        if (attempt < attempts) await new Promise((go) => setTimeout(go, waitS * attempt * 1000));
       }
     }
     errors.push(`${what()}: ${error} (after ${attempts} tries)`);
@@ -426,8 +429,8 @@ function summary(report: { lines: Line[]; gone: { quote: string; why: string }[]
   return `${out.join("\n").trimEnd()}\n`;
 }
 
-const FLAGS = ["out", "screens", "app", "purpose", "expect", "model", "cmd", "batch", "workers", "timeout", "tries"];
-const USAGE = `usage: node feel/critic/truth.mts <code folder> [--screens folder] [--out truth] [--app name] [--purpose text] [--expect file] [--model name] [--cmd shell] [--batch lines] [--workers n] [--timeout seconds] [--tries n]
+const FLAGS = ["out", "screens", "app", "purpose", "expect", "model", "cmd", "batch", "workers", "timeout", "tries", "wait"];
+const USAGE = `usage: node feel/critic/truth.mts <code folder> [--screens folder] [--out truth] [--app name] [--purpose text] [--expect file] [--model name] [--cmd shell] [--batch lines] [--workers n] [--timeout seconds] [--tries n] [--wait seconds]
 exit: 0 every line is so, 1 lines that can be untrue, 2 bad input, 3 a line went unchecked`;
 
 /** The command line: `node feel/critic/truth.mts`. Returns the exit code. */
@@ -452,6 +455,7 @@ export async function main(argv: string[], models: Model = runModel): Promise<nu
   const code = folders[0];
   if (code === undefined || folders.length > 1) return bad("Name one folder of code to check.");
   for (const n of ["batch", "workers", "timeout", "tries"]) if (flags[n] !== undefined && !(Number.isInteger(Number(flags[n])) && Number(flags[n]) >= 1)) return bad(`--${n} must be a whole number of at least 1.`);
+  if (flags["wait"] !== undefined && !/^\d+(\.\d+)?$/.test(flags["wait"])) return bad("--wait must be a number of seconds.");
   const { screens, app, purpose, model, cmd } = flags;
   const out = flags["out"] ?? "truth";
   if (flags["expect"] && existsSync(code) && inside(resolve(code), resolve(flags["expect"]))) return bad(`${flags["expect"]} is inside ${code}, where the review would read it. Move it out.`);
@@ -469,6 +473,7 @@ export async function main(argv: string[], models: Model = runModel): Promise<nu
       ...(flags["workers"] ? { concurrency: Number(flags["workers"]) } : {}),
       ...(flags["timeout"] ? { timeoutS: Number(flags["timeout"]) } : {}),
       ...(flags["tries"] ? { attempts: Number(flags["tries"]) } : {}),
+      ...(flags["wait"] ? { waitS: Number(flags["wait"]) } : {}),
       expect: flags["expect"] ? (JSON.parse(readFileSync(flags["expect"], "utf8")) as Expectation[]) : undefined,
     });
     console.log(`${report.untrue.length} of ${report.lines.length} lines can be untrue, ${report.causes.length} causes met in ordinary use; wrote ${out}/truth-summary.md${report.recall ? `; recall ${report.recall.found} of ${report.recall.expected}` : ""}`);

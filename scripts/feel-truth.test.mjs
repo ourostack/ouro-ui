@@ -289,6 +289,16 @@ test('words against code: the model runs in the code folder and can only read an
   }
 });
 
+test('words against code: a failed model command is tried again after the wait, and the report says why it failed, not only its closing advice', async () => {
+  const { dir, code } = app();
+  const cmd = 'printf "API rate limit exceeded for this user.\\n\\nTo sign in, run gh auth login\\n" >&2; exit 1';
+  const started = performance.now();
+  assert.equal(await main([code, '--out', path.join(dir, 'out'), '--tries', '3', '--wait', '0.1', '--cmd', cmd]), 3);
+  assert.ok(performance.now() - started >= 295, 'waits 0.1 s, then 0.2 s');
+  assert.match(fs.readFileSync(path.join(dir, 'out/truth-summary.md'), 'utf8'), /API rate limit exceeded for this user\. To sign in/);
+  assert.equal(await main([code, '--out', path.join(dir, 'out2'), '--wait', 'soon'], replies()), 2);
+});
+
 test('words against code: bad input exits 2 with the usage', async () => {
   const { dir, code } = app();
   for (const argv of [[], [code, code], [code, '--every', '1'], [code, '--out'], [code, '--workers', '0'], [path.join(dir, 'none')], [code, '--screens', code], [code, '--out', path.join(code, 'truth')], [code, '--expect', path.join(code, 'src/send.ts')]]) assert.equal(await main(argv, replies()), 2, argv.join(' '));

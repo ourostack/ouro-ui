@@ -313,6 +313,12 @@ export function parseItems(text: string): unknown[] | null {
   return null;
 }
 
+/** What a failed command said, on one line. Its last line is often only advice, so the start is kept too. */
+const said = (text: string) => {
+  const line = text.trim().replace(/\s+/g, " ");
+  return line.length > 800 ? `${line.slice(0, 500)} … ${line.slice(-300)}` : line;
+};
+
 /** Runs the model once: `cmd` (a shell command; the prompt on stdin, the image paths in OURO_FEEL_CRITIC_IMAGES) or the Copilot CLI. With `code`, a folder, it runs there, and the Copilot CLI may read and search that folder; without it, the CLI has no tools. */
 export const runModel: Model = ({ prompt, images, cmd, model, timeoutMs = 240000, code }) =>
   new Promise((done, fail) => {
@@ -342,7 +348,7 @@ export const runModel: Model = ({ prompt, images, cmd, model, timeoutMs = 240000
     child.on("close", (code) => {
       clearTimeout(timer);
       if (code === 0) done(out);
-      else fail(new Error(`the model command exited ${code}: ${err.trim().split("\n").pop()}`));
+      else fail(new Error(`the model command exited ${code}: ${said(err)}`));
     });
     if (cmd) {
       child.stdin?.on("error", () => {});
