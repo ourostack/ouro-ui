@@ -718,6 +718,7 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-find-text`,
 `lib-first-character`,
 `lib-floating`,
+`lib-focus-before-commit`,
 `lib-focus-handoff`,
 `lib-fold-nav-placement`,
 `lib-fold-posture`,
