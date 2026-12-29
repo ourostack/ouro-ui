@@ -176,6 +176,15 @@ describe("Ouro check's command", () => {
     assert.match(regated.err, /reading .*none\.json stopped the check: /);
   });
 
+  test("lists what it only reports after the count, with the fix once, and passes", async () => {
+    const folder = site("command-reported", { "index.html": readFileSync(join(fixtures, "for-now-fail.html"), "utf8") });
+    const result = await run([folder, ...fast, "--no-axe", "--out", dir("command-reported-out")]);
+    assert.equal(result.code, 0, result.out);
+    assert.match(result.out, /\nWorth a look \(reported, so it does not fail\):\n· true only for now on [^\n]*: say what stays true/);
+    assert.equal(result.out.match(/^· true only for now on /gm)?.length, 3, result.out);
+    assert.equal(result.out.match(/say what stays true/g)?.length, 1, "the fix is said once");
+  });
+
   test("--json prints the outcome alone and exits 3 on gated findings, with the progress lines on stderr", async () => {
     const cwd = dir("json");
     const failing = await run([folder, ...fast, "--json"], { cwd, env: { BROWSER_EXECUTABLE: browser } });
