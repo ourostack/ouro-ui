@@ -919,6 +919,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.17.25": {
+    "status": 200,
+    "checked": "2026-12-29"
+  },
   "https://github.com/ourostack/ouro-ui/actions/runs/49027948038/job/150807913241": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1063,10 +1067,6 @@
     "status": 200,
     "checked": "2026-12-24"
   },
-  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.17.21": {
-    "status": 200,
-    "checked": "2026-12-29"
-  },
   "https://github.com/ourostack/ouro-ui/issues/4300": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1130,6 +1130,10 @@
   "https://github.com/ourostack/ouro-ui/releases/tag/v0.3.1": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-core/blob/4166c369babdd42ab1c02bfd53ac6e2022c941cd/parity.json": {
+    "status": 200,
+    "checked": "2026-12-29"
   },
   "https://github.com/ourostack/ouro-ui/releases/tag/v0.7.0": {
     "status": 200,
@@ -1230,10 +1234,6 @@
   "https://github.com/ourostack/ouroboros/blob/9969ef6168c6d36eee8473ee91a5dce76e42a568/src/heart/session-events.ts#L151": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-core/blob/d17f1032d8d26b136fb2dfcfd6e7620d621601bb/parity.json": {
-    "status": 200,
-    "checked": "2026-12-29"
   },
   "https://github.com/ourostack/ouroboros/blob/9969ef6168c6d36eee8473ee91a5dce76e42a568/src/heart/tool-approval.ts#L405-L439": {
     "status": 200,
