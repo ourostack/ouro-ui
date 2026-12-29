@@ -1,6 +1,6 @@
 // The merge queue drops an entry when its group's `ci` check fails, and a rerun does not put it back. So an
 // entry that failed only because of its runner (an Ouro check or a latency shard too slow to judge, an image
-// that could not be pulled, a runner GitHub shut down) lost its place until a person noticed (#7199:
+// that could not be pulled, a runner GitHub shut down or lost) lost its place until a person noticed (#7199:
 // ourostack/ouro-ui#7344 waited eight hours in the queue, and one slow runner dropped it). This turns the pull
 // request's auto-merge on again, which queues it, once for each head commit. Nothing passes unjudged: its new
 // group runs every check again.

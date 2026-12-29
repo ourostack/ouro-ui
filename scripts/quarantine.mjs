@@ -274,6 +274,29 @@ export function runnerShutdown(job) {
   return found.failed === 0 && found.tests.length === 0 && found.unexplained.length === 0 && hungTests(log) === undefined;
 }
 
+/** How long a job in a workflow may run, in minutes, or undefined when its `timeout-minutes` is an expression or missing. */
+function minutesAllowed(workflow, id) {
+  const minutes = /^ {4}timeout-minutes: (\d+)$/m.exec(jobBlock(workflow, id) ?? "")?.[1];
+  return minutes === undefined ? undefined : Number(minutes);
+}
+
+/**
+ * Whether a job's runner went silent and never came back (#4293). GitHub then cancels the job once its
+ * time is up, with no log and none of its steps, so nothing says what it had tested. A job that only ran
+ * too long still lists its steps, one cancelled for a newer push ends before its time is up, and one
+ * that never left the queue has no runner.
+ */
+export function runnerLost(job, minutes) {
+  if (job.conclusion !== "cancelled" || job.steps !== 0 || !job.runner || minutes === undefined) return false;
+  return Date.parse(job.completedAt) - Date.parse(job.startedAt) >= minutes * 60_000;
+}
+
+/** Whether a run's job is one whose runner GitHub lost, by the time its workflow allows it. */
+function isLost(run, job, graph) {
+  const node = graph.find((candidate) => candidate.pattern.test(job.name) || candidate.template === job.name);
+  return node !== undefined && runnerLost(job, minutesAllowed(run.workflow, node.id));
+}
+
 /**
  * The steps that say their runner was too slow to judge, with no finding beside it, and what each says: Ouro check's
  * action (.github/actions/check/unjudged.mjs) and a latency shard's measurement (scripts/latency-retry.mjs). The line
@@ -369,6 +392,7 @@ function makeExplainer(entries, { pullRetry = false } = {}) {
   const retried = [];
   const pulls = [];
   const shutdowns = [];
+  const lost = [];
   const unjudged = [];
   const explained = new Map();
   const explain = (run, job, graph, seen = new Set()) => {
@@ -397,6 +421,10 @@ function makeExplainer(entries, { pullRetry = false } = {}) {
     if (job.conclusion === "skipped" && node && node.needs.length > 0) {
       // Skipped because a job it needs failed: a rerun of the failed jobs runs it again too.
       ok = upstreamExplained(new Set(node.needs));
+    } else if (pullRetry && isLost(run, job, graph)) {
+      // GitHub lost the job's runner: a single rerun tests what the lost one never reported (#4293).
+      ok = true;
+      lost.push({ run: run.id, job: job.name, url: job.url });
     } else if (job.conclusion !== "failure") {
       problems.push(`${job.name} (run ${run.id}) is ${job.conclusion || "not finished"}, not a test failure`);
     } else if (pullRetry && failedPull(job)) {
@@ -411,8 +439,8 @@ function makeExplainer(entries, { pullRetry = false } = {}) {
       // The job's runner was too slow to judge: a rerun judges the whole job again, on another runner (#7199, #6980).
       ok = true;
       unjudged.push({ run: run.id, job: job.name, url: job.url, why: unjudgedCheck(job) });
-    } else if (pullRetry && job.name === "ci-budget" && run.jobs.some((other) => unconfirmedPath(job).includes(other.name) && unjudgedCheck(other) !== undefined)) {
-      // The slow runner's own time took the critical path past the budget: the rerun measures it again.
+    } else if (pullRetry && job.name === "ci-budget" && run.jobs.some((other) => unconfirmedPath(job).includes(other.name) && (unjudgedCheck(other) !== undefined || isLost(run, other, graph)))) {
+      // The slow or lost runner's own time took the critical path past the budget: the rerun measures it again.
       ok = true;
     } else if (found.tests.length > 0) {
       const block = node ? jobBlock(run.workflow, node.id) : undefined;
@@ -464,7 +492,7 @@ function makeExplainer(entries, { pullRetry = false } = {}) {
     explained.set(key, ok);
     return ok;
   };
-  return { explain, problems, retried, pulls, shutdowns, unjudged };
+  return { explain, problems, retried, pulls, shutdowns, lost, unjudged };
 }
 
 /**
@@ -481,14 +509,14 @@ export function retryPlan({ runs, contexts, entries }) {
   const conclusions = (context) => runs.flatMap((run) => run.jobs.filter((job) => job.name === context).map((job) => job.conclusion));
   const failing = contexts.filter((context) => conclusions(context).length > 0 && !passes(context, conclusions(context)) && !planSkipped(context, runs));
   if (failing.length === 0) return { retry: false, problems: ["no check failed"], retried: [] };
-  const { explain, problems, retried, pulls, shutdowns, unjudged } = makeExplainer(entries, { pullRetry: true });
+  const { explain, problems, retried, pulls, shutdowns, lost, unjudged } = makeExplainer(entries, { pullRetry: true });
   for (const context of failing) {
     for (const run of runs) for (const job of run.jobs) if (job.name === context && job.conclusion !== "success") explain(run, job, jobGraph(run.workflow));
   }
   for (const run of runs) {
-    if (run.attempt > 1 && (retried.some((entry) => entry.run === run.id) || pulls.some((pull) => pull.run === run.id) || shutdowns.some((shutdown) => shutdown.run === run.id) || unjudged.some((one) => one.run === run.id))) problems.push(`run ${run.id} is already on attempt ${run.attempt}: a quarantined test is retried only once (a failed image pull, a runner shutdown or a runner too slow to judge too)`);
+    if (run.attempt > 1 && (retried.some((entry) => entry.run === run.id) || pulls.some((pull) => pull.run === run.id) || shutdowns.some((shutdown) => shutdown.run === run.id) || lost.some((one) => one.run === run.id) || unjudged.some((one) => one.run === run.id))) problems.push(`run ${run.id} is already on attempt ${run.attempt}: a quarantined test is retried only once (a failed image pull, a runner shutdown, a lost runner or a runner too slow to judge too)`);
   }
-  return { retry: problems.length === 0 && retried.length + pulls.length + shutdowns.length + unjudged.length > 0, problems, retried, pulls, shutdowns, unjudged };
+  return { retry: problems.length === 0 && retried.length + pulls.length + shutdowns.length + lost.length + unjudged.length > 0, problems, retried, pulls, shutdowns, lost, unjudged };
 }
 
 /**
@@ -545,26 +573,28 @@ export function failedEarly(job) {
 /**
  * Whether a merge group's run failed for its runners alone: `{ runner, problems, jobs }`, where `jobs` says
  * each such job and why. Every failed job must be one `retry` would run again for its runner (an unjudged
- * check, a failed image pull, a runner shutdown), or a gate on those. A quarantined test is no runner's
+ * check, a failed image pull, a runner shutdown or a lost runner), or a gate on those. A quarantined test is no runner's
  * fault, so none is forgiven here. Fail-fast cancels the rest of a merge group's run, so a cancelled job is
  * no reason against it by itself. One that had already failed a step is judged as a failed job is, and one whose
  * log shows a failed test, or cannot be read, counts against it.
  */
 export function runnerFailure(run) {
-  if (!run.jobs.some((job) => job.conclusion === "failure" || job.conclusion === "timed_out")) return { runner: false, problems: ["no job failed"], jobs: [] };
-  const { explain, problems, pulls, shutdowns, unjudged } = makeExplainer([], { pullRetry: true });
-  const cancelled = run.jobs.filter((job) => job.conclusion === "cancelled" && job.failedSteps.length === 0);
-  const settled = { ...run, jobs: run.jobs.filter((job) => !cancelled.includes(job)).map((job) => (job.conclusion === "cancelled" ? { ...job, conclusion: "failure" } : job)) };
   const graph = jobGraph(run.workflow);
-  for (const job of settled.jobs) if (job.conclusion === "failure" || job.conclusion === "timed_out") explain(settled, job, graph);
+  const gone = run.jobs.filter((job) => isLost(run, job, graph));
+  if (gone.length === 0 && !run.jobs.some((job) => job.conclusion === "failure" || job.conclusion === "timed_out")) return { runner: false, problems: ["no job failed"], jobs: [] };
+  const { explain, problems, pulls, shutdowns, lost, unjudged } = makeExplainer([], { pullRetry: true });
+  const cancelled = run.jobs.filter((job) => job.conclusion === "cancelled" && job.failedSteps.length === 0 && !gone.includes(job));
+  const settled = { ...run, jobs: run.jobs.filter((job) => !cancelled.includes(job)).map((job) => (job.conclusion === "cancelled" && !gone.includes(job) ? { ...job, conclusion: "failure" } : job)) };
+  for (const job of settled.jobs) if (job.conclusion === "failure" || job.conclusion === "timed_out" || gone.includes(job)) explain(settled, job, graph);
   for (const job of cancelled) {
-    if (job.started && !job.log?.trim()) problems.push(`the log of ${job.name}, which was cancelled, could not be read`);
+    if (job.steps > 0 && !job.log?.trim()) problems.push(`the log of ${job.name}, which was cancelled, could not be read`);
     else if (failedEarly(job)) problems.push(`${job.name} had a failed test before it was cancelled`);
   }
   const jobs = [
     ...unjudged.map(({ job, url, why }) => ({ job, url, why })),
     ...pulls.map(({ job, url }) => ({ job, url, why: "its container image could not be pulled" })),
     ...shutdowns.map(({ job, url }) => ({ job, url, why: "GitHub shut its runner down" })),
+    ...lost.map(({ job, url }) => ({ job, url, why: "GitHub lost its runner" })),
   ];
   return { runner: problems.length === 0 && jobs.length > 0, problems, jobs };
 }
@@ -633,7 +663,7 @@ export async function readJobLog(job, read, { tries = 5, delayMs = 10_000, log =
  */
 export async function buildRun(repo, id, { cancelled = false, first = false } = {}) {
   const [attempt, path] = gh(["api", `repos/${repo}/actions/runs/${id}`, "--jq", "[.run_attempt, .path] | @tsv"]).trim().split("\t");
-  const jobs = gh(["api", `repos/${repo}/actions/runs/${id}${first ? "/attempts/1" : ""}/jobs?per_page=${JOBS_PER_PAGE}`, "--paginate", "--jq", ".jobs[] | {id, name, conclusion, url: .html_url, started: ((.steps | length) > 0), failedSteps: [.steps[] | select(.conclusion == \"failure\") | .name]} | tojson"])
+  const jobs = gh(["api", `repos/${repo}/actions/runs/${id}${first ? "/attempts/1" : ""}/jobs?per_page=${JOBS_PER_PAGE}`, "--paginate", "--jq", ".jobs[] | {id, name, conclusion, url: .html_url, startedAt: .started_at, completedAt: .completed_at, runner: .runner_name, steps: (.steps | length), failedSteps: [.steps[] | select(.conclusion == \"failure\") | .name]} | tojson"])
     .split("\n")
     .filter(Boolean)
     .map((line) => JSON.parse(line));
@@ -644,7 +674,7 @@ export async function buildRun(repo, id, { cancelled = false, first = false } = 
     const read = () => ghWithError(["api", `repos/${repo}/actions/jobs/${job.id}/logs`, "--allow-escape-sequences"]);
     if (job.conclusion === "failure") job.log = await readJobLog(job, read);
     // A cancelled browser shard names no failed test, which readJobLog would take for a log cut short.
-    else if (cancelled && job.conclusion === "cancelled" && job.started) job.log = await readJobLog({ ...job, name: `cancelled ${job.name}` }, read, { tries: 3, delayMs: 5000 });
+    else if (cancelled && job.conclusion === "cancelled" && job.steps > 0) job.log = await readJobLog({ ...job, name: `cancelled ${job.name}` }, read, { tries: 3, delayMs: 5000 });
   }
   return { id, attempt: first ? 1 : Number(attempt), workflow: readFileSync(join(root, path), "utf8"), jobs };
 }
@@ -665,7 +695,23 @@ function prepareEntries(entries, runs) {
   return entries;
 }
 
+/** A check suite's cancelled jobs, for `lostJobs`. */
+const CANCELLED_QUERY = `query($suite: ID!, $endCursor: String) { node(id: $suite) { ... on CheckSuite { checkRuns(first: 100, after: $endCursor, filterBy: { checkType: LATEST, conclusions: [CANCELLED] }) { pageInfo { hasNextPage endCursor } nodes { name steps(first: 1) { totalCount } annotations(first: 5) { nodes { message } } } } } } }`;
+
+/** The jobs of a cancelled run that GitHub ended at their time limit with no steps, in a GraphQL request for each 100 cancelled jobs. */
+function lostJobs(suite) {
+  return gh(["api", "graphql", "--paginate", "-f", `query=${CANCELLED_QUERY}`, "-f", `suite=${suite}`, "--jq", '.data.node.checkRuns.nodes[] | select(.steps.totalCount == 0 and any(.annotations.nodes[]; .message | startswith("The job has exceeded the maximum execution time of "))) | .name'])
+    .split("\n")
+    .filter(Boolean);
+}
+
 async function retry(args, { dryRun = false } = {}) {
+  // Every push to a pull request cancels the run before it, and only a lost runner makes one worth a full read.
+  const suite = process.env["CANCELLED_SUITE"];
+  if (suite && lostJobs(suite).length === 0) {
+    console.log("Not retried: the run was cancelled, and GitHub lost none of its runners.");
+    return 0;
+  }
   const also = [];
   while (args[0] === "--also") {
     also.push(args[1]);
@@ -695,16 +741,18 @@ async function retry(args, { dryRun = false } = {}) {
   if (dryRun) {
     for (const retried of plan.retried) console.log(`Would record: ${record(retried)}`);
     for (const shutdown of plan.shutdowns) console.log(`Would retry runner shutdown: ${shutdown.job} (${shutdown.url}).`);
+    for (const one of plan.lost) console.log(`Would retry lost runner: ${one.job} (${one.url}).`);
     for (const one of plan.unjudged) console.log(`Would retry unjudged job: ${one.job} (${one.url}): ${one.why}`);
     return 0;
   }
   const by = process.env["GITHUB_RUN_ID"] ? `${process.env["GITHUB_SERVER_URL"]}/${repo}/actions/runs/${process.env["GITHUB_RUN_ID"]}` : undefined;
   const summary = process.env["GITHUB_STEP_SUMMARY"];
-  for (const id of new Set([...plan.retried, ...plan.pulls, ...plan.shutdowns, ...plan.unjudged].map((retried) => retried.run))) {
+  for (const id of new Set([...plan.retried, ...plan.pulls, ...plan.shutdowns, ...plan.lost, ...plan.unjudged].map((retried) => retried.run))) {
     const before = runs.find((run) => run.id === id).attempt;
     const ofRun = plan.retried.filter((retried) => retried.run === id);
     const pullsOfRun = plan.pulls.filter((pull) => pull.run === id);
     const shutdownsOfRun = plan.shutdowns.filter((shutdown) => shutdown.run === id);
+    const lostOfRun = plan.lost.filter((one) => one.run === id);
     const unjudgedOfRun = plan.unjudged.filter((one) => one.run === id);
     // Recorded as retried only once GitHub has accepted the rerun.
     if (gh(["run", "rerun", id, "--repo", repo, "--failed"], { allowFail: true }) === undefined) {
@@ -715,6 +763,7 @@ async function retry(args, { dryRun = false } = {}) {
       }
       for (const pull of pullsOfRun) console.log(`::error title=Image pull not retried::Retry requested but the rerun failed: ${pull.job} could not pull its image (${pull.url}).`);
       for (const shutdown of shutdownsOfRun) console.log(`::error title=Runner shutdown not retried::Retry requested but the rerun failed: ${shutdown.job} received a runner shutdown signal (${shutdown.url}).`);
+      for (const one of lostOfRun) console.log(`::error title=Lost runner not retried::Retry requested but the rerun failed: GitHub lost the runner of ${one.job} (${one.url}).`);
       for (const one of unjudgedOfRun) console.log(`::error title=Unjudged job not retried::Retry requested but the rerun failed: ${one.job} (${one.url}): ${one.why}`);
       return 1;
     }
@@ -726,6 +775,11 @@ async function retry(args, { dryRun = false } = {}) {
     for (const shutdown of shutdownsOfRun) {
       const line = `Retried once, as GitHub's runner received a shutdown signal: ${shutdown.job} (${shutdown.url}).${by ? ` By ${by}.` : ""}`;
       console.log(`::warning title=Runner shutdown retried::${line}`);
+      if (summary) appendFileSync(summary, `- ${line}\n`);
+    }
+    for (const one of lostOfRun) {
+      const line = `Retried once, as GitHub lost its runner and kept no log: ${one.job} (${one.url}).${by ? ` By ${by}.` : ""}`;
+      console.log(`::warning title=Lost runner retried::${line}`);
       if (summary) appendFileSync(summary, `- ${line}\n`);
     }
     for (const one of unjudgedOfRun) {

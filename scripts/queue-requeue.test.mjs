@@ -22,11 +22,11 @@ const errors = (...said) => lines(...said.map((one) => `##[error]${one}`), "##[e
 const slow = "Ouro check could not judge every page: runner slow (calibration 93 ms vs baseline 15 ms). Out of time: /docs/ at 390×844 dark. Run this job again on another runner.";
 const finding = "Ouro check found what the job's summary lists: fix it, or waive it with a reason in ouro-check.json. It also could not judge every page: runner slow (calibration 93 ms vs baseline 15 ms).";
 const failedTest = lines(" FAIL  ouro-chromium (chromium) registry/ouro/components/ouro/tabs/tabs.test.tsx > Tabs > moves", "      Tests  1 failed | 20 passed (21)");
-const job = (id, name, conclusion, extra = {}) => ({ id, name, conclusion, started: true, url: `https://github.com/o/r/actions/runs/5/job/${id}`, failedSteps: [], log: lines("Set up job"), ...extra });
+const job = (id, name, conclusion, extra = {}) => ({ id, name, conclusion, steps: 3, url: `https://github.com/o/r/actions/runs/5/job/${id}`, failedSteps: [], log: lines("Set up job"), ...extra });
 const design = (said) => job(4, "design (4/28)", "failure", { failedSteps: ["Run ./.github/actions/check"], log: errors(said) });
 const gate = (part = "design") => job(1, "ci", "failure", { failedSteps: ["Every part passed, or was forgiven as quarantined"], log: errors(`The ${part} jobs did not pass (failure): see them above this run's ci check.`) });
 const install = (extra) => job(6, "install (shadcn, nova, 3/10)", "cancelled", extra);
-const rest = [job(2, "plan", "success"), job(7, "ci-budget", "cancelled", { started: false }), job(8, "screen-reader", "skipped")];
+const rest = [job(2, "plan", "success"), job(7, "ci-budget", "cancelled", { steps: 0 }), job(8, "screen-reader", "skipped")];
 const run = (...jobs) => ({ id: "5", attempt: 1, workflow: ciYml, jobs: [...jobs, ...rest] });
 
 test("a merge group's run failed for its runner when the slow shard and its gate are all that failed", () => {
@@ -42,8 +42,21 @@ test("a merge group's run failed for its runner when the slow shard and its gate
   assert.deepEqual(late.jobs.map((one) => one.job), ["design (4/28)", "design (5/28)", "design (6/28)"]);
   // A script shard prints other runners' failures as its fixtures, and a job that never started has no log.
   const fixtures = job(9, "scripts (2/3)", "cancelled", { log: lines("  ✘  1 [site-latency] › a.spec.ts:1:3 › depth (1.2s)", "✔ a failing spec is reported (3.1ms)") });
-  assert.deepEqual(runnerFailure(run(design(slow), gate(), fixtures, install({ started: false, log: "" }))).problems, []);
+  assert.deepEqual(runnerFailure(run(design(slow), gate(), fixtures, install({ steps: 0, log: "" }))).problems, []);
   assert.deepEqual(runnerFailure(run(shutdown, pull)).jobs.map((one) => one.why), ["its container image could not be pulled", "GitHub shut its runner down"]);
+});
+
+test("a merge group's run failed for its runner when GitHub lost a job's machine, unless something else failed too", () => {
+  // As GitHub reported a lost job in #4293: no log, no steps, and past its time limit.
+  const lost = (extra = {}) => job(5, "design (5/28)", "cancelled", { steps: 0, log: "", runner: "GitHub Actions 1000123", startedAt: "2026-12-15T10:09:22Z", completedAt: "2026-12-15T10:44:22Z", ...extra });
+  const verdict = runnerFailure(run(lost(), gate()));
+  assert.deepEqual(verdict.problems, []);
+  assert.deepEqual(verdict.jobs.map((one) => [one.job, one.why]), [["design (5/28)", "GitHub lost its runner"]]);
+  assert.equal(verdict.runner, true);
+  // The gate may be cancelled before it can fail.
+  assert.equal(runnerFailure(run(lost(), { ...gate(), conclusion: "cancelled", failedSteps: [], log: lines("Set up job") })).runner, true);
+  assert.equal(runnerFailure(run(lost(), design(finding), gate())).runner, false);
+  assert.equal(runnerFailure(run(lost({ completedAt: "2026-12-15T10:20:00Z" }))).runner, false);
 });
 
 test("a finding, a failed test or another workflow's failed check keeps the entry out", () => {

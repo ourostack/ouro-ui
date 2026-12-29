@@ -1,6 +1,6 @@
 name: Queue requeue
 # When a merge group's CI run ends, puts its pull request back in the merge queue if the queue dropped it only
-# because its runner failed: too slow to judge, no container image, or shut down (scripts/queue-requeue.mjs,
+# because its runner failed: too slow to judge, no container image, shut down or lost (scripts/queue-requeue.mjs,
 # #7199). Once for each head commit, with a comment saying so. Anything else that failed keeps it out. It
 # checks out main, as workflow_run does by default, never the code of the group it reads.
 # By hand, for a run it missed: gh workflow run queue-requeue.yml -f run=<CI run id>
