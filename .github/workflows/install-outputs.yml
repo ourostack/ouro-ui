@@ -22,10 +22,12 @@ on:
         default: ""
 permissions:
   contents: read
+# A run lists every commit that has no list, so of the pushes and daily runs that wait, only the newest is kept. Keeping them
+# all made a queue of 40 runs, the oldest over 14 hours old (ourostack/.github#789). A run started by hand has a group of its
+# own, so no push replaces it.
 concurrency:
-  group: install-outputs
+  group: install-outputs-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'main' }}
   cancel-in-progress: false
-  queue: max # every waiting run is kept, so a push never replaces a manual run that names a commit
 jobs:
   # Names the commits to list. It installs nothing, so no commit's code can choose.
   plan:
@@ -92,6 +94,11 @@ jobs:
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.install.result != 'skipped' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    # One at a time, because two runs that add to the branch at once would make one of them fail. Each waits its turn.
+    concurrency:
+      group: install-outputs-publish
+      cancel-in-progress: false
+      queue: max
     permissions:
       contents: write # the install-outputs branch
       id-token: write # sign the attestation

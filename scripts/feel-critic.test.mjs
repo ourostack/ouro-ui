@@ -52,6 +52,85 @@ test('a fresh reader sees each whole flow in order without the design context an
   assert.match(fs.readFileSync(path.join(out, 'critic-summary.md'), 'utf8'), /What happens next/);
 });
 
+test('--only reader asks the fresh reader alone, and never passes for a design review', async () => {
+  const dir = scratchDir('critic-reader-only');
+  const out = path.join(dir, 'out'), empty = path.join(dir, 'empty'), expect = path.join(dir, 'expect.json');
+  const flow = (name, pictures) => {
+    fs.mkdirSync(path.join(dir, name));
+    for (let n = 1; n <= pictures; n++) fs.writeFileSync(path.join(dir, name, `${n}.png`), '');
+    return path.join(dir, name);
+  };
+  const one = flow('one', 1), two = flow('two', 2);
+  fs.mkdirSync(empty);
+  fs.writeFileSync(expect, JSON.stringify([{ id: 'owner', text: 'the owner line' }]));
+  const line = { quote: 'Only the owner', why: 'Who?', stopped: true, frames: ['s1-f001'] };
+  const reads = (confusing, unread = () => false) => async ({ prompt, images }) =>
+    prompt.includes('You are somebody who uses') ? (unread(images) ? 'nothing' : JSON.stringify([{ happened: 'It opened.', confusing, unnecessary: [], for_now: [], questions: [] }])) : prompt.includes('expected defect') ? '[{"id":"owner","findings":[1]}]' : '[]';
+  const run = async (model, ...args) => {
+    const said = [], calls = [], { log } = console;
+    console.log = (text) => said.push(text);
+    try {
+      return { code: await main([...args, '--out', out], async (call) => (calls.push(call.prompt), model(call))), calls, said: said.join('\n'), files: fs.readdirSync(out).filter((f) => /^(critic|reader)-/.test(f)).sort() };
+    } finally {
+      console.log = log;
+    }
+  };
+  const report = () => JSON.parse(fs.readFileSync(path.join(out, 'reader-report.json'), 'utf8'));
+  const summary = () => fs.readFileSync(path.join(out, 'reader-summary.md'), 'utf8');
+  const only = ['--only', 'reader'];
+
+  const full = await run(reads([]), one);
+  assert.deepEqual([full.code, full.files], [0, ['critic-findings.jsonl', 'critic-report.json', 'critic-summary.md']]);
+  const clean = await run(reads([]), one, ...only);
+  assert.deepEqual([clean.code, clean.calls.length, clean.files], [0, 1, ['reader-report.json', 'reader-summary.md']]);
+  assert.equal(report().schema, 'ouro-feel-reader/0');
+  assert.equal('findings' in report() || 'byClass' in report() || 'batches' in report(), false);
+  assert.match(summary(), /^# Fresh reader only: 1 frames, not reviewed for design/);
+
+  assert.equal((await run(reads([line]), one, ...only)).code, 1);
+  assert.equal(report().reader[0].confusing[0].quote, 'Only the owner');
+  const scored = await run(reads([line]), one, ...only, '--expect', expect);
+  assert.deepEqual([scored.code, scored.calls.length, report().readerRecall.found, report().recall], [1, 2, 1, undefined]);
+
+  const unread = await run(reads([], () => true), one, ...only, '--tries', '1');
+  assert.deepEqual([unread.code, report().incomplete], [3, true]);
+  const half = await run(reads([], (images) => images.some((f) => f.endsWith('2.png'))), two, ...only, '--tries', '1');
+  assert.equal(half.code, 3);
+  for (const { said } of [unread, half]) assert.match(said, /^Incomplete, not a clean review: /);
+  assert.match(summary(), /which left s1-f002 unread/);
+  assert.match(summary(), /## Fresh reader: two, s1-f001 to s1-f001\n/);
+
+  for (const inputs of [[one, empty], [empty, one]]) {
+    assert.equal((await run(reads([]), ...inputs, ...only)).code, 3);
+    assert.match(summary(), /empty has no pictures, so nobody read it/);
+  }
+  assert.equal((await run(reads([]), one, two, ...only)).code, 0);
+
+  const odd = path.join(dir, 'odd.txt');
+  fs.writeFileSync(odd, '');
+  for (const earlier of [[], only]) {
+    for (const input of [empty, odd, path.join(dir, 'gone')]) {
+      assert.equal((await run(reads([]), one, ...earlier)).files.length > 0, true);
+      const stopped = await run(reads([]), input, ...only);
+      assert.deepEqual([stopped.code, stopped.files], [2, []], input);
+    }
+  }
+
+  for (const flags of [['--batch', '4'], ['--reference', path.join(dir, 'missing')], ['--rules', expect], ['--note', 'x'], ['--min-confidence', '0.5']]) {
+    const refused = await run(reads([]), one, ...only, ...flags);
+    assert.deepEqual([refused.code, refused.calls.length], [2, 0], flags[0]);
+  }
+  assert.equal((await run(reads([]), one, '--only', 'critic')).code, 2);
+  // A website's review has no fresh reader, so a reader-only run of one would read nothing and look clean.
+  for (const earlier of [[], only]) {
+    for (const inputs of [['https://ourostack.test/'], ['https://ourostack.test/', one], [one, 'https://ourostack.test/']]) {
+      assert.equal((await run(reads([]), one, ...earlier)).files.length > 0, true);
+      const website = await run(reads([]), ...inputs, ...only);
+      assert.deepEqual([website.code, website.calls.length, website.files], [2, 0, []], inputs.join(' '));
+    }
+  }
+});
+
 test('lines that are only true for now reach the report, its recall and the exit code', async () => {
   const dir = scratchDir('critic-reader-for-now');
   const frames = path.join(dir, 'frames');

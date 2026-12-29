@@ -1254,6 +1254,84 @@ it("judges each nested corner and honors explained allowances", () => {
   expect(findCornerIssues()).toEqual([]);
 });
 
+it("compares a wrapped surface only at the corners its lines paint", () => {
+  const root = render(`<style>
+    p { width:320px; margin:0; font:14px/24px monospace; }
+    code { padding:3px 4px; background:#ddd; border-radius:8px; corner-shape:squircle; -webkit-box-decoration-break:clone; box-decoration-break:clone; }
+  </style><p><code id="separate" style="border-radius:4px">@/*</code> <code id="wrapped">npx shadcn add<br>button</code></p>`);
+  const separate = root.querySelector("#separate")!.getBoundingClientRect();
+  const wrapped = root.querySelector<HTMLElement>("#wrapped")!;
+  const bounds = wrapped.getBoundingClientRect();
+  expect(wrapped.getClientRects()).toHaveLength(2);
+  expect([separate.left, separate.top]).toEqual([bounds.left, bounds.top]);
+  expect(findCornerIssues()).toEqual([]);
+  wrapped.insertAdjacentHTML("beforeend", '<b style="position:fixed;width:12px;height:12px;background:#579;border-radius:2px;corner-shape:squircle"></b>');
+  const chip = wrapped.querySelector("b")!;
+  const intoFirstLine = () => {
+    const line = wrapped.getClientRects()[0]!;
+    chip.style.left = `${line.right - 14}px`;
+    chip.style.top = `${line.top + 2}px`;
+  };
+  intoFirstLine();
+  expect(findCornerIssues().map((issue) => issue.detail)).toEqual([expect.stringMatching(/^top right: 2px/)]);
+  wrapped.style.setProperty("-webkit-box-decoration-break", "slice");
+  intoFirstLine();
+  expect(findCornerIssues()).toEqual([]);
+});
+
+it("measures a wrapped surface's corner from the line that paints it", () => {
+  const root = render(`<style>
+    #card { box-sizing:content-box; width:200px; padding:4px; background:#ddd; border-radius:24px; corner-shape:squircle; font:14px/20px monospace; text-align:center; }
+    #mark { padding:1px 6px; background:#579; border-radius:8px; corner-shape:squircle; -webkit-box-decoration-break:clone; box-decoration-break:clone; }
+    #mark i { display:inline-block; height:8px; }
+  </style><div id="card">Notes<br><span id="mark"><i style="width:188px"></i><br><i style="width:182px"></i></span></div>`);
+  expect(findCornerIssues().map((issue) => issue.detail)).toEqual([
+    expect.stringMatching(/^bottom right: 8px, expected 17x\d+px; bottom left: 8px, expected 17x\d+px:/),
+  ]);
+  const mark = root.querySelector<HTMLElement>("#mark")!;
+  mark.style.borderRadius = "40px";
+  const drawn = /^bottom right: (\d+)px/.exec(findCornerIssues()[0]!.detail)![1];
+  expect(Math.abs(Number(drawn) - mark.getClientRects()[1]!.height / 2)).toBeLessThan(1);
+  mark.style.borderRadius = "";
+  mark.style.setProperty("-webkit-box-decoration-break", "slice");
+  root.querySelectorAll<HTMLElement>("i")[1]!.style.width = "188px";
+  expect(findCornerIssues().map((issue) => issue.detail)).toEqual([
+    expect.stringMatching(/^bottom right: 8px, expected 17x\d+px; bottom left: 0px, expected 17x\d+px:/),
+  ]);
+});
+
+it("limits a surface split across columns by its joined height", () => {
+  const root = render(`<div style="width:200px;height:100px;columns:2;column-gap:20px;column-fill:auto">
+    <div id="split" style="height:140px;background:#ddd;border-radius:24px;corner-shape:squircle"></div></div>`);
+  const split = root.querySelector<HTMLElement>("#split")!;
+  expect([...split.getClientRects()].map(({ height }) => height)).toEqual([100, 40]);
+  const last = split.getClientRects()[1]!;
+  root.insertAdjacentHTML("beforeend", `<b style="position:fixed;left:${last.right - 24}px;top:${last.bottom - 24}px;width:20px;height:20px;background:#579;border-radius:4px;corner-shape:squircle"></b>`);
+  expect(findCornerIssues().map((issue) => issue.detail)).toEqual([expect.stringMatching(/^bottom right: 4px, expected 20px/)]);
+});
+
+it("scales a surface split across columns with the card around it", () => {
+  const root = render(`<div style="transform:scale(1.5);transform-origin:0 0;width:200px;height:100px;columns:2;column-gap:20px;column-fill:auto"><div style="display:contents">
+    <div id="split" style="height:140px;background:#ddd;border-radius:24px;corner-shape:squircle"></div></div></div>`);
+  const split = root.querySelector<HTMLElement>("#split")!;
+  expect([...split.getClientRects()].map(({ height }) => height)).toEqual([150, 60]);
+  const last = split.getClientRects()[1]!;
+  root.insertAdjacentHTML("beforeend", `<b style="position:fixed;left:${last.right - 24}px;top:${last.bottom - 24}px;width:20px;height:20px;background:#579;border-radius:4px;corner-shape:squircle"></b>`);
+  expect(findCornerIssues().map((issue) => issue.detail)).toEqual([expect.stringMatching(/^bottom right: 4px, expected 32px/)]);
+});
+
+it("does not take a wrapped surface's short last line for one its card clips", () => {
+  const root = render(`<style>
+    #card { box-sizing:content-box; width:200px; overflow:hidden; background:#ddd; border-radius:24px; corner-shape:squircle; font:14px/20px monospace; }
+    #mark { padding:1px 6px; background:#579; border-radius:8px; corner-shape:squircle; -webkit-box-decoration-break:clone; box-decoration-break:clone; }
+    #mark i { display:inline-block; height:8px; }
+  </style><div id="card">Notes<br><span id="mark"><i style="width:188px"></i><br><i style="width:184px"></i></span></div>`);
+  const mark = root.querySelector<HTMLElement>("#mark")!;
+  const below = root.querySelector("#card")!.getBoundingClientRect().bottom - mark.getBoundingClientRect().bottom;
+  mark.style.paddingBottom = `${1 + below}px`;
+  expect(findCornerIssues().map((issue) => issue.detail)).toEqual([expect.stringMatching(/^bottom right: 8px, expected 20x24px/)]);
+});
+
 it("treats a clipped full-size fill as the outer paint and checks a native window edge", () => {
   const root = render('<div id="outer" style="position:relative;width:160px;height:120px;overflow:hidden;background:#345;border-radius:24px;corner-shape:squircle"><div id="fill" style="position:absolute;inset:0;background:#789"></div></div>');
   expect(findCornerIssues()).toEqual([]);
