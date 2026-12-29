@@ -190,17 +190,13 @@ export function useDrag(options: DragOptions): DragProps {
     const radius = (at: PointerEvent) => Math.hypot(at.clientX - centerX, at.clientY - centerY);
     let lastAngle = angular ? pointAngle(event.nativeEvent) : 0;
     let angularDelta = 0;
-    const anglePositions = new WeakMap<PointerEvent, number>();
-    anglePositions.set(event.nativeEvent, angularDelta);
+    // Each event is read in the order it happened, and reading the last one again adds nothing.
     const anglePosition = (at: PointerEvent) => {
-      const cached = anglePositions.get(at);
-      if (cached !== undefined) return cached;
       const current = pointAngle(at);
       const moved = current - lastAngle;
       const short = moved - 360 * (Math.sign(moved) * Math.floor(Math.abs(moved / 360) + 0.5) || 0);
       angularDelta += short;
       lastAngle = current;
-      anglePositions.set(at, angularDelta);
       return angularDelta;
     };
     const along = (at: PointerEvent) => angular ? anglePosition(at) : (horizontal ? at.clientX : at.clientY);

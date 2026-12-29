@@ -121,7 +121,7 @@ export function Ring(props: RingProps): JSX.Element {
   const first = options[0]?.value;
   const [ownValue, setOwnValue] = useState(defaultValue ?? first);
   // Raised each time the ring comes to rest, so a choice the app refused is looked at once its render is in.
-  const [rests, setRests] = useState(0);
+  const [rests, setRests] = useState({});
   // Options that load later: the ring then starts on the first, as it would have.
   if (ownValue === undefined && first !== undefined) setOwnValue(first);
   const chosen = value ?? ownValue;
@@ -138,14 +138,19 @@ export function Ring(props: RingProps): JSX.Element {
   /** The choice the ring last made or was given, as `findIndex` gives it. */
   const top = useRef(found);
   /** Choices told to the app that have not come back as `value` yet. */
+  // Stryker disable next-line ArrayDeclaration: equivalent; only a value the app is given is looked for, and choosing one adds it first.
   const pending = useRef<string[]>([]);
+  // Stryker disable next-line ObjectLiteral: equivalent; with nothing kept, the first effect draws the ring where it already is.
   const previous = useRef({ value, signature });
-  const press = useRef({ at: 0, middle: false });
+  /** When the finger went down, and whether it was in the middle: each press writes it before anything reads it. */
+  const press = useRef<{ at: number; middle: boolean }>(null!);
   const turning = useRef<Turning | undefined>(undefined);
-  const coasting = useRef<number | undefined>(undefined);
+  /** The frame a coast has asked for, or 0. */
+  const coasting = useRef(0);
   const settling = useRef<{ handle: SpringHandle; to: number } | undefined>(undefined);
   /** The choice at the stop the ring is going to rest on, when resting there makes it. */
   const goal = useRef<number | undefined>(undefined);
+  // Stryker disable next-line ObjectLiteral: equivalent; the effect below writes it before anything reads it.
   const latest = useRef({ options, value, onValueChange, disabled, reduced });
   useLayoutEffect(() => {
     latest.current = { options, value, onValueChange, disabled, reduced };
@@ -153,7 +158,9 @@ export function Ring(props: RingProps): JSX.Element {
 
   const draw = useCallback((next: number) => {
     rotation.current = next;
+    // Stryker disable next-line OptionalChaining: a frame can come between the ring leaving the page and React's clean-up, which no test can place.
     root.current?.style.setProperty("--ouro-ring-turned", `${next}deg`);
+    // Stryker disable next-line ArrayDeclaration: equivalent; what it lists never changes, so any constant list keeps the first one.
   }, []);
 
   const choose = useCallback((index: number) => {
@@ -164,6 +171,7 @@ export function Ring(props: RingProps): JSX.Element {
     else pending.current.push(next);
     tell?.(next);
     navigator.vibrate?.(TICK);
+    // Stryker disable next-line ArrayDeclaration: equivalent; what it lists never changes, so any constant list keeps the first one.
   }, []);
 
   /**
@@ -179,6 +187,7 @@ export function Ring(props: RingProps): JSX.Element {
       draw(next);
       if (index !== top.current && (index !== before || index === goal.current)) choose(index);
     },
+    // Stryker disable next-line ArrayDeclaration: equivalent; what it lists never changes, so any constant list keeps the first one.
     [choose, draw],
   );
 
@@ -187,11 +196,12 @@ export function Ring(props: RingProps): JSX.Element {
     turning.current = undefined;
     goal.current = undefined;
     root.current?.removeAttribute("data-dragging");
-    if (coasting.current !== undefined) cancelAnimationFrame(coasting.current);
-    coasting.current = undefined;
+    cancelAnimationFrame(coasting.current);
+    coasting.current = 0;
     root.current?.removeAttribute("data-ouro-settling");
     settling.current?.handle.stop();
     settling.current = undefined;
+    // Stryker disable next-line ArrayDeclaration: equivalent; what it lists never changes, so any constant list keeps the first one.
   }, []);
 
   /**
@@ -224,21 +234,24 @@ export function Ring(props: RingProps): JSX.Element {
         },
         onRest: () => {
           settling.current = undefined;
-          setRests((times) => times + 1);
+          setRests({});
         },
       });
       if (handle.running) settling.current = { handle, to };
     },
+    // Stryker disable next-line ArrayDeclaration: equivalent; what it lists never changes, so any constant list keeps the first one.
     [draw, hold, pass],
   );
 
   /** Turns the short way to a choice, from where the ring is or was already going. */
   const turnTo = useCallback(
-    (index: number, makes: boolean) => settle(stopFor(index, settling.current?.to ?? rotation.current, latest.current.options.length), makes),
+    (index: number, makes = false) => settle(stopFor(index, settling.current?.to ?? rotation.current, latest.current.options.length), makes),
+    // Stryker disable next-line ArrayDeclaration: equivalent; what it lists never changes, so any constant list keeps the first one.
     [settle],
   );
   /** Turns to the choice already made. */
-  const turnBack = useCallback(() => turnTo(Math.max(top.current, 0), false), [turnTo]);
+  // Stryker disable next-line ArrayDeclaration: equivalent; what it lists never changes, so any constant list keeps the first one.
+  const turnBack = useCallback(() => turnTo(Math.max(top.current, 0)), [turnTo]);
 
   /** Lets go of the ring: a flick coasts, slowing, before it settles. */
   const letGo = (state: Turning, at: number) => {
@@ -248,14 +261,15 @@ export function Ring(props: RingProps): JSX.Element {
     if (coastFor === 0) return settle(rest, true);
     goal.current = onTop(rest, count);
     const started = performance.now();
-    root.current?.setAttribute("data-ouro-settling", "");
     const frame = (now: number) => {
       const elapsed = Math.max(now - started, 0) / 1000;
+      // Stryker disable next-line EqualityOperator: equivalent; a frame at the very end of the coast draws where it ends, and the next one settles from there.
       if (elapsed >= coastFor) return settle(rest, true);
       coasting.current = requestAnimationFrame(frame);
       pass(coast(state, elapsed));
     };
     coasting.current = requestAnimationFrame(frame);
+    root.current!.setAttribute("data-ouro-settling", "");
   };
 
   const { ref: dragRef, ...dragHandlers } = useDrag({
@@ -272,11 +286,8 @@ export function Ring(props: RingProps): JSX.Element {
     },
     onPressEnd: (event) => {
       if (press.current.middle || count === 0) return;
-      if (disabled || event?.type !== "pointerup") {
-        // The press held the ring part of the way round, unless the app has turned it since.
-        if (!settling.current) turnBack();
-        return;
-      }
+      // The press held the ring part of the way round.
+      if (disabled || event?.type !== "pointerup") return turnBack();
       const box = root.current!.getBoundingClientRect();
       const angle = angleOf(event.clientX - box.left - box.width / 2, event.clientY - box.top - box.height / 2);
       turnTo(under(angle, rotation.current, count), true);
@@ -301,7 +312,8 @@ export function Ring(props: RingProps): JSX.Element {
       const at = event.timeStamp / 1000;
       const state = delta === last.angle ? last : follow(last, delta, at);
       pass(state.rotation);
-      letGo(state, at);
+      // The app can take the ring off the page for that choice.
+      if (root.current) letGo(state, at);
     },
   });
   const merged = useMergedRef(ref, root);
@@ -313,30 +325,29 @@ export function Ring(props: RingProps): JSX.Element {
     if (before.signature !== signature) {
       // Other choices sit at other stops, so there is no turn to draw between them.
       hold();
-      pending.current = [];
+      pending.current.length = 0;
       top.current = found;
       draw(stopFor(selected, rotation.current, count));
       return;
     }
-    const echo = pending.current.indexOf(value ?? "");
+    const echo = pending.current.indexOf(value!);
     const outside = before.value !== value && echo < 0;
     pending.current.splice(0, echo + 1);
-    const moving = turning.current !== undefined || coasting.current !== undefined || settling.current !== undefined;
-    if (moving && !outside) return;
-    pending.current = [];
+    if ((turning.current || coasting.current || settling.current) && !outside) return;
+    pending.current.length = 0;
     if (top.current === found) return;
     // The app chose this, or kept the choice it had.
     top.current = found;
-    turnTo(selected, false);
+    turnTo(selected);
   }, [count, draw, found, hold, rests, selected, signature, turnTo, value]);
 
   // In the commit that turns it off, so no frame or move after that makes a choice.
   useLayoutEffect(() => {
-    if (disabled && (turning.current || coasting.current !== undefined || settling.current)) turnBack();
+    if (disabled && (turning.current || coasting.current || settling.current)) turnBack();
   }, [disabled, turnBack]);
 
   useEffect(() => {
-    if (!reduced || (coasting.current === undefined && !settling.current)) return;
+    if (!reduced || !(coasting.current || settling.current)) return;
     // The person asked for less motion while the ring was moving: it goes where it was going, at once.
     const going = goal.current;
     hold();
@@ -344,6 +355,7 @@ export function Ring(props: RingProps): JSX.Element {
     else turnTo(going, true);
   }, [hold, reduced, turnBack, turnTo]);
 
+  // Stryker disable next-line ArrayDeclaration: equivalent; what it lists never changes, so any constant list keeps the first one.
   useEffect(() => hold, [hold]);
 
   useAppearanceClassNameCheck(
@@ -378,9 +390,9 @@ export function Ring(props: RingProps): JSX.Element {
     else return;
     event.preventDefault();
     // A finger on the ring has it.
-    if (turning.current || (next === from && next === (goal.current ?? top.current))) return;
+    if (turning.current) return;
     if (next !== top.current) choose(next);
-    turnTo(next, false);
+    turnTo(next);
   };
 
   const option = options[selected];

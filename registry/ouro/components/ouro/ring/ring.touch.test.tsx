@@ -39,7 +39,10 @@ async function renderInPage(props: Partial<RingProps> = {}, around: Record<strin
   return { slider, at, onValueChange };
 }
 
-it.each([{ inside: "a page", around: {} }, { inside: "a group that is disabled", around: { "aria-disabled": "true" } }])("turns with a finger in $inside, and holds the page still", async ({ around }) => {
+it.each<{ inside: string; around: Record<string, string> }>([
+  { inside: "a page", around: {} },
+  { inside: "a group that is disabled", around: { "aria-disabled": "true" } },
+])("turns with a finger in $inside, and holds the page still", async ({ around }) => {
   const { slider, at, onValueChange } = await renderInPage({}, around);
   // Up its right-hand side turns it back, and the slow end leaves nothing to coast on.
   await commands.touchDrag({ from: at(0.35, 0.3), to: at(0.35, -0.3), steps: 20, durationMs: 1500 });
