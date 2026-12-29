@@ -535,9 +535,11 @@ const resizeLineClass =
 const rideAnimation = "ouro-composer-reveal var(--ouro-duration-slow) var(--ouro-ease-drawer) both";
 
 // The toolbar fades and slides up into place when the box expands, and out when it collapses; with
-// reduced motion it only fades in. The move itself sets the full-motion entrance and exit inline.
+// reduced motion it only fades in. The move itself sets the full-motion entrance and exit inline, over the
+// motion-safe class here. The class stays because an installed app's Tailwind drops keyframes that no class or rule names.
 const toolbarClass =
   "flex min-w-0 flex-wrap items-center gap-0.5 border-0 border-b border-solid border-border px-1 py-1 " +
+  "group-data-[ouro-moving=grow]/frame:motion-safe:animate-[ouro-composer-toolbar-in_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] " +
   "group-data-[ouro-moving=grow]/frame:motion-reduce:animate-[ouro-composer-fade-in_var(--ouro-duration-fast)_var(--ouro-ease-out)]";
 
 // The quote: a box on the muted surface with a hairline, which fades in when it appears after the
