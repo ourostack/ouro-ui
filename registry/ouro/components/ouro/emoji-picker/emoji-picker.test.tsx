@@ -1593,14 +1593,6 @@ describe("EmojiPicker opening and closing", () => {
     expect(html).not.toContain('data-ouro="emoji-picker"');
   });
 
-  it("keeps an Enter still held from clicking a plain button given as its trigger, and runs the button's own onKeyDown", async () => {
-    const keys: string[] = [];
-    const { host } = await render(picker({ trigger: <button type="button" onKeyDown={(event) => keys.push(event.key)}>React</button> }));
-    const sends = (repeat: boolean) => trigger(host).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", repeat, bubbles: true, cancelable: true }));
-    expect([sends(false), sends(true)]).toEqual([true, false]);
-    expect(keys).toEqual(["Enter", "Enter"]);
-  });
-
   it("is controlled by open, onOpenChange and anchor, and asks to close on a choice and on Escape", async () => {
     const changes: boolean[] = [];
     const chosen: string[] = [];

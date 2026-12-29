@@ -1,2 +1,2 @@
-- DatePicker, EmojiPicker, ReactionBar and Combobox's phone sheet: holding Enter to choose an item closes the picker without opening it again.
-- Dialog, ConfirmDialog, Sheet, Popover, Command and Lightbox: holding Enter to close one no longer opens it again from the button that has focus back.
+- DatePicker, EmojiPicker and Combobox's phone sheet: holding down the Enter that chose an item closes the picker without opening it again, from the picker's own button or an app's.
+- Dialog, ConfirmDialog and Popover: an Enter held down counts only in the overlay or page where it was pressed, so it no longer opens the overlay again as it closes, or presses a button in one as it opens.

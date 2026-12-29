@@ -14,7 +14,6 @@ import {
 } from "react";
 import { announce } from "@/registry/ouro/lib/ouro/announce";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
-import { ignoreHeldEnter } from "@/registry/ouro/lib/ouro/held-enter";
 import { checkOpenMode, type TriggerOrOpen } from "@/registry/ouro/lib/ouro/open-mode";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { serverElement } from "@/registry/ouro/lib/ouro/server-element";
@@ -301,7 +300,6 @@ export type EmojiPickerProps = EmojiPickerWithTriggerProps | EmojiPickerControll
 type TriggerProps = {
   ref?: Ref<HTMLElement> | undefined;
   onClick?: ((event: MouseEvent<HTMLElement>) => void) | undefined;
-  onKeyDown?: ((event: KeyboardEvent<HTMLElement>) => void) | undefined;
 };
 
 const categoriesFix = '<EmojiPicker label="Add a reaction" categories={[{ label: "Smileys", emoji: [{ emoji: "😀", name: "grinning face" }] }]} onSelect={react}>';
@@ -474,10 +472,6 @@ export function EmojiPicker(props: EmojiPickerProps): JSX.Element {
       onClick: (event: MouseEvent<HTMLElement>) => {
         triggerProps.onClick?.(event);
         if (!event.defaultPrevented) setOwnOpen(!ownOpen);
-      },
-      onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
-        triggerProps.onKeyDown?.(event);
-        ignoreHeldEnter(event);
       },
       "aria-haspopup": "dialog",
       "aria-expanded": isOpenNow,

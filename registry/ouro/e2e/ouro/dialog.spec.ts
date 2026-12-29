@@ -14,6 +14,16 @@ test.describe("on a desktop", () => {
     await closesWithHeldKey(page, "Enter", dialog, trigger);
   });
 
+  test("an app's own button leaves it closed when the Enter that pressed Close is held down, and opens it at a fresh press", async ({ page }) => {
+    await openStory(page, "overlays-dialog--controlled");
+    const opener = page.getByRole("button", { name: "Open", includeHidden: true });
+    await opener.focus();
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Controlled" });
+    await dialog.getByRole("button", { name: "Close" }).focus();
+    await closesWithHeldKey(page, "Enter", dialog, opener);
+  });
+
   test("opens centered, edits a field, and closes with Escape", async ({ page }) => {
     await openStory(page, "overlays-dialog--playground");
     const trigger = page.getByRole("button", { name: "Edit" });

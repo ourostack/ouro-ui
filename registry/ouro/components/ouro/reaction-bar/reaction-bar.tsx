@@ -8,7 +8,6 @@ import { catalogueIndex } from "@/registry/ouro/components/ouro/emoji/emoji-styl
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
-import { ignoreHeldEnter } from "@/registry/ouro/lib/ouro/held-enter";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { useReducedMotion } from "@/registry/ouro/lib/ouro/use-reduced-motion";
 import { useOptimisticAction } from "@/registry/ouro/lib/ouro/use-optimistic-action";
@@ -333,7 +332,6 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
             {...softOff}
             disabled={reasoned ? undefined : disabled}
             onClick={reasoned ? () => {} : onMore}
-            onKeyDown={ignoreHeldEnter}
           >
             <span className="sr-only">{moreLabel}</span>
           </Badge>

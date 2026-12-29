@@ -1,5 +1,4 @@
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
-import { ignoreHeldEnter } from "@/registry/ouro/lib/ouro/held-enter";
 
 export { holdPageAtPress, holdPageScroll, preloadPageScrollHold };
 
@@ -37,21 +36,9 @@ function lazyPress(kind: Kind) {
   };
 }
 
-/** The same, for a trigger that a click opens: an Enter still held from closing its popup does not click it again. */
-function lazyClickPress(kind: "button" | "dialog") {
-  const press = lazyPress(kind);
-  return {
-    ...press,
-    onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {
-      if (!ignoreHeldEnter(event)) press.onKeyDown(event);
-    },
-  };
-}
-
 /**
  * Event props that hold the page from a press on a trigger, as {@link holdPageScroll}'s hold does from a popup:
  * the same props as the page scroll hold's own, which run once its code has loaded.
- * `button` and `dialog` also ignore an Enter that is still held ({@link ignoreHeldEnter}), from the first press on.
  *
  * Internal: Ouro UI components use it; apps don't need to.
  *
@@ -59,10 +46,10 @@ function lazyClickPress(kind: "button" | "dialog") {
  * <BaseMenu.Trigger render={trigger} {...holdPageAtPress.listButton} />
  */
 const holdPageAtPress = {
-  button: lazyClickPress("button"),
+  button: lazyPress("button"),
   listButton: lazyPress("listButton"),
   listInput: lazyPress("listInput"),
-  dialog: lazyClickPress("dialog"),
+  dialog: lazyPress("dialog"),
   contextMenu: lazyPress("contextMenu"),
 };
 

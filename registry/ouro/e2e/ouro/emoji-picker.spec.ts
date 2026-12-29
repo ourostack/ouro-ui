@@ -36,6 +36,16 @@ for (const key of ["Enter", "Space"] as const) {
   });
 }
 
+test("an app's own button leaves it closed when the Enter that chose an emoji is held down, and opens it at a fresh press", async ({ page }) => {
+  await openStory(page, "chat-emojipicker--insert-into-text");
+  const opener = page.getByRole("button", { name: "Insert emoji", includeHidden: true });
+  await opener.focus();
+  await page.keyboard.press("Enter");
+  const picker = page.getByRole("dialog", { name: "Insert emoji" });
+  await picker.getByRole("button", { name: "party popper" }).first().focus();
+  await closesWithHeldKey(page, "Enter", picker, opener);
+});
+
 test("jumps to a category and chooses a skin tone that the emoji then show", async ({ page }) => {
   await openStory(page, "chat-emojipicker--skin-tone");
   await page.getByRole("button", { name: "Add a reaction" }).click();

@@ -169,13 +169,6 @@ describe("ReactionBar", () => {
     await expect.element(more).toHaveAttribute("aria-expanded", "false");
   });
 
-  it("keeps an Enter still held from clicking the Add reaction button", async () => {
-    await render(<ReactionBar reactions={reactions} onMore={() => {}} />);
-    const more = page.getByRole("button", { name: "Add reaction" }).element();
-    const sends = (repeat: boolean) => more.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", repeat, bubbles: true, cancelable: true }));
-    expect([sends(false), sends(true)]).toEqual([true, false]);
-  });
-
   it("shows the Add reaction button alone when there is nothing else, and takes other words", async () => {
     const onMore = vi.fn();
     const { host } = await render(<ReactionBar reactions={[]} onMore={onMore} moreLabel="Ajouter une réaction" />);

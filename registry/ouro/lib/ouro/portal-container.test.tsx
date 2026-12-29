@@ -386,3 +386,57 @@ describe("usePageEnd", () => {
     expect(end.textContent).toBe("");
   });
 });
+
+describe("a held Enter", () => {
+  /** Sends one Enter to `target`: whether its default action still runs, and whether the page's own handlers hear it. */
+  function enter(target: EventTarget, repeat = false, key = "Enter") {
+    let heard = false;
+    const hear = () => {
+      heard = true;
+    };
+    document.addEventListener("keydown", hear);
+    const acts = target.dispatchEvent(new KeyboardEvent("keydown", { key, repeat, bubbles: true, cancelable: true }));
+    document.removeEventListener("keydown", hear);
+    return { acts, heard };
+  }
+  const reaches = { acts: true, heard: true };
+  const nothing = { acts: false, heard: false };
+  const appButton = () => {
+    const button = document.createElement("button");
+    document.body.append(button);
+    return button;
+  };
+
+  it("reaches nothing in another layer than the one it was pressed in, and a fresh press does", async () => {
+    await render(<Layer name="Outer"><button type="button" id="outer">Save</button><Layer name="Inner"><button type="button" id="inner">Done</button></Layer></Layer>);
+    const page = appButton();
+    const outer = document.querySelector("#outer")!;
+    const inner = document.querySelector("#inner")!;
+    expect(portalOf("Outer").contains(portalOf("Inner"))).toBe(true);
+    for (const pressed of [page, outer, inner]) {
+      expect(enter(pressed)).toEqual(reaches);
+      for (const next of [page, outer, inner]) expect([pressed.id, next.id, enter(next, true)]).toEqual([pressed.id, next.id, next === pressed ? reaches : nothing]);
+    }
+  });
+
+  it("stays stopped after the layer it was pressed in has gone", async () => {
+    await render(<Layer name="Gone"><button type="button" id="done">Done</button></Layer>);
+    const page = appButton();
+    enter(document.querySelector("#done")!);
+    await act(async () => roots.at(-1)!.render(null));
+    expect(enter(page, true)).toEqual(nothing);
+    expect(enter(page)).toEqual(reaches);
+    expect(enter(page, true)).toEqual(reaches);
+  });
+
+  it("leaves every other key alone, and takes a key sent to the document as the page's", async () => {
+    await render(<Layer name="Keys"><button type="button" id="keys">Done</button></Layer>);
+    const inside = document.querySelector("#keys")!;
+    enter(document);
+    expect(enter(document.body, true)).toEqual(reaches);
+    expect(enter(inside, true)).toEqual(nothing);
+    for (const key of [" ", "ArrowDown"]) expect([key, enter(inside, true, key)]).toEqual([key, reaches]);
+    expect(enter(inside, false, "a")).toEqual(reaches);
+    expect(enter(inside, true)).toEqual(nothing);
+  });
+});
