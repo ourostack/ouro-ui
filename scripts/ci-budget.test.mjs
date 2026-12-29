@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { fileURLToPath, URL } from "node:url";
 import { setTimeout, clearTimeout } from "node:timers";
 import { deflateRawSync } from "node:zlib";
+import { parse } from "yaml";
 import { scratchDir } from "./scratch.mjs";
 import { ApiUnavailable, ceilingSeconds, mergeQueueRunsFrom, mergeQueueRunsUrl, main, reportUnavailable, backoffSeconds, baseline, budget, get, retry, criticalPath, earlierWork, freshAttempt, heldSeconds, jobGraph, judge, judgeLane, laneCriticalPath, laneLine, passedAttempt, percentile, previousFull, previousRuns, previousRunWorkFrom, recordPassed, runnerTime, runWalls, unzipOne, waitSteps, wallTime, workSeconds } from "./ci-budget.mjs";
 
@@ -364,6 +365,65 @@ test("a stalled checkout's tries, their clearings and their retries are setup, s
   const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
   assert.match(ci, /^ {8}name: actions\/checkout stalled; clear it for one more try \(#1765\)$/m);
   assert.match(ci, /^ {8}name: actions\/checkout stalled again; clear it for a last try \(#1765\)$/m);
+});
+
+test("a stalled artifact download and its retry are setup, so the work time leaves them out, and the slower test they cause still counts (#7592)", () => {
+  // install (ouro, nova, 6/10) of run 52472190085: the prepared app's download timed out twice, so the shard built the app itself.
+  const download = "Run actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333";
+  const stalled = stepped("install (ouro, nova, 6/10)", [["Set up job", 0.5], [download, 1], [download, 3], ["The prepared app did not download", 0], ["Install test", 11], ["Run ./.github/actions/upload-artifact", 0.5]]);
+  assert.equal(workSeconds(stalled), 11.5 * 60);
+});
+
+/** What fetches an artifact in a step's `run`: the scripts that read one, or the wait for a download another step started. */
+const fetches = /download-newest-artifacts\.mjs|size-gate\.mjs base\b|-download\.status\b/;
+/** A `run` that fetches and does nothing else: one of those scripts, alone or read from the contents API first, or the wait's loop. */
+const onlyFetches = (run) =>
+  /^(?:gh api [^\n&;|]+ > "\$RUNNER_TEMP\/download-newest\.mjs" && )?node [^\s&;|]*(?:download-newest(?:-artifacts)?\.mjs|size-gate\.mjs base)\b[^\n&;|]*$/.test(run.trim()) ||
+  run.trim().split("\n").every((line) => /^\s*(?:for kind in|until \[ -f|echo "::|cat "\$RUNNER_TEMP|if \[ "\$\(cat|exit 1$|fi$|done$)/.test(line) && !/&&|\|/.test(line));
+/** Each step of a workflow that downloads the run's artifacts, by the name the API reports for it, whichever tool downloads. */
+const downloadSteps = (yaml) =>
+  Object.entries(parse(yaml, { maxAliasCount: -1 }).jobs).flatMap(([name, { steps = [] }]) =>
+    steps
+      .filter((step) => /^actions\/download-artifact@/.test(step.uses ?? "") || fetches.test(step.run ?? ""))
+      .map((step) => ({ job: name, step: step.name ?? `Run ${step.uses ?? step.run.trim().split("\n")[0]}`, only: step.run === undefined || onlyFetches(step.run) })),
+  );
+/** The download steps still counted as work, and why. */
+const countedDownloads = {
+  "coverage: Start the shard artifact downloads": "starts the downloads in the background, and Shard artifacts downloaded waits for them",
+  "ci: Motion coverage": "downloads only on a fallback run, which is not judged",
+};
+const leftOut = ({ step }) => workSeconds(stepped("a", [[step, 3], ["Tests", 6]])) === 6 * 60;
+const named = ({ job: name, step }) => `${name}: ${step}`;
+const countedAsWork = (yaml) => downloadSteps(yaml).filter((step) => !leftOut(step)).map(named);
+/** The steps left out of the work time that do more than download. */
+const hiddenWork = (yaml) => downloadSteps(yaml).filter((step) => leftOut(step) && !step.only).map(named);
+
+test("every step of ci.yml that downloads the run's artifacts is setup, whichever tool downloads and wherever its name is, except the ones listed with a reason (#7592)", () => {
+  const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
+  assert.deepEqual(countedAsWork(ci).sort(), Object.keys(countedDownloads).sort(), "Add the step's name to setupSteps in scripts/ci-budget.mjs, or list it in countedDownloads with why its time is the change's.");
+  assert.ok(downloadSteps(ci).some(({ job: name, step }) => name === "install-gate" && step.startsWith("Run gh api ")), "the install gate's downloads are read");
+  const one = (step) => `jobs:\n  a:\n    steps:\n${step}`;
+  const artifact = "        with:\n          name: app\n";
+  assert.deepEqual(countedAsWork(one(`      - uses: actions/download-artifact@abc\n${artifact}`)), []);
+  assert.deepEqual(countedAsWork(one(`      - name: Get the app\n        uses: actions/download-artifact@abc\n${artifact}`)), ["a: Get the app"]);
+  assert.deepEqual(countedAsWork(one(`      - uses: actions/download-artifact@abc\n        name: Get the app\n${artifact}`)), ["a: Get the app"]);
+  assert.deepEqual(countedAsWork(one(`      - uses: actions/download-artifact@abc\n${artifact}        name: Get the app\n`)), ["a: Get the app"]);
+  // Renaming the wait for the background downloads, or a step that reads the base's size report, is caught.
+  for (const name of ["Shard artifacts downloaded", "The base commit's pattern sizes"]) assert.ok(countedAsWork(ci.replace(`name: ${name}\n`, "name: Something else\n")).some((step) => step.endsWith(": Something else")), name);
+});
+
+test("a step the budget leaves out for its download does nothing else, so work that shares a step with one still counts (#7592)", () => {
+  const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
+  assert.deepEqual(hiddenWork(ci), [], "Move the work to a step of its own, after the download.");
+  const get = "node scripts/download-newest-artifacts.mjs check-coverage- .tmp/all";
+  const run = (name, ...lines) => `jobs:\n  a:\n    steps:\n      - ${name === null ? "" : `name: ${name}\n        `}run: |\n${lines.map((line) => `          ${line}\n`).join("")}`;
+  for (const name of [null, "Download the pieces' coverage"]) {
+    assert.deepEqual(hiddenWork(run(name, get)), []);
+    for (const lines of [[`${get} && node merge.mjs`], [`${get}; node merge.mjs`], [get, "node merge.mjs"]]) assert.equal(hiddenWork(run(name, ...lines)).length, 1, lines.join(" / "));
+  }
+  const wait = ci.replace('          for kind in coverage motion; do\n            until', "          node merge.mjs\n          for kind in coverage motion; do\n            until");
+  assert.notEqual(wait, ci);
+  assert.deepEqual(hiddenWork(wait), ["coverage: Shard artifacts downloaded"]);
 });
 
 test("a pnpm setup that fails is tried once more: its warning and its retry are setup too (#1911)", () => {
