@@ -9,6 +9,10 @@
 
 export const CONFIG = "ouro-check.json";
 
+// The rules that report and never fail a run, the same list as registry/ouro/check/run.ts's REPORTED. Recording their
+// findings as known would hide them from the person they are for.
+const REPORTED = ["for-now"];
+
 // The measures the window's width moves, which knownKey leaves out: the same list as registry/ouro/check/run.ts's.
 const WIDTH_MEASURES = [/ drawn at \d+×\d+/g, / \([\d.]+px of room on the left, [\d.]+px on the right, by their text\)/g, / \(\d+ characters\)/g];
 
@@ -89,7 +93,7 @@ export async function seedKnown({ files, oldCheck, reports, base, branch, widene
   if (!old) return null;
   const fresh = folders.flatMap((folder) => Object.entries(files).filter(([path]) => path.startsWith(folder)).map(([, text]) => String(text))).join("\n");
   // A rule the release widened finds what the app wrote before, as a new rule does, so its findings are recorded too.
-  const brings = (rule) => widened.includes(rule) || (!old.includes(`"${rule}"`) && fresh.includes(`"${rule}"`));
+  const brings = (rule) => !REPORTED.includes(rule) && (widened.includes(rule) || (!old.includes(`"${rule}"`) && fresh.includes(`"${rule}"`)));
   const found = new Map();
   for (const finding of reports.flatMap((report) => report?.findings ?? [])) {
     if (!finding?.rule || !brings(finding.rule)) continue;
@@ -112,6 +116,7 @@ export function checkRulesSection(listed, seed, config = CONFIG) {
   const id = (rule) => `ouro-check-${rule.replace(/[^\w-]/g, "-")}`;
   const file = seed?.path ?? config;
   const recorded = (rule) => {
+    if (REPORTED.includes(rule)) return "It reports what it finds and never fails a run.";
     const count = seed?.counts?.[rule];
     if (count === undefined) return `The findings this app already has are recorded in \`${file}\`'s \`known\` once this pull request's checks report them: they pass, and a new one fails.`;
     if (count === 0) return "This app has no finding of it, so none is recorded: a new one fails.";

@@ -14,6 +14,18 @@ after(() => {
   if (sharedWork) rmSync(sharedWork, { recursive: true, force: true });
 });
 
+/**
+ * Finds one attempt of a reach fixture. A story whose worker failed has one attempt with no actions and nothing incomplete,
+ * its reason in `error` alone, so an attempt that failed, or that a failure of its story left out, throws with that reason.
+ */
+export const attemptFinder = (attempts) => (story, interaction, motion) => {
+  const of = attempts.filter((a) => a.story === `feel-reach-fixture/${story}`);
+  const found = of.find((a) => a.interaction === interaction && a.motion === motion);
+  const failed = found ? found.error && found : of.find((a) => a.error);
+  if (failed) assert.fail(`${story}'s ${motion} ${interaction} was not measured: its ${failed.motion} ${failed.interaction} failed: ${failed.error}`);
+  return found;
+};
+
 /** Sweeps the reach fixtures `stories` in Chromium, and returns the run, its report and a finder for one attempt. */
 export async function sweep(stories, extraArgs = []) {
   const out = scratchDir("feel-motion-alike-");
@@ -33,7 +45,7 @@ export async function sweep(stories, extraArgs = []) {
   try {
     const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
     assert.equal(report.selected.length, stories.length, run.output);
-    return { run, report, attempt: (story, interaction, motion) => report.attempts.find((a) => a.story === `feel-reach-fixture/${story}` && a.interaction === interaction && a.motion === motion) };
+    return { run, report, attempt: attemptFinder(report.attempts) };
   } finally {
     rmSync(out, { recursive: true, force: true });
   }
