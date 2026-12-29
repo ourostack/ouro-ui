@@ -823,6 +823,11 @@ describe("findSizeIssues: narrow-text", () => {
     expect(narrow(await findSizeIssues())).toEqual([]);
   });
 
+  it("passes a max-width wider than the space offered to the text", async () => {
+    render(`<section style="width:1200px"><p style="max-width:1500px">${LONG} ${LONG}</p></section>`);
+    expect(narrow(await findSizeIssues())).toEqual([]);
+  });
+
   it("passes what is narrow by its layout or a container, not by a max-width on the text: sidebars, grids, cards, cells, centred and one-line text", async () => {
     render(`
       <section style="width:1200px">
@@ -910,6 +915,14 @@ describe("findSizeIssues: narrow-text", () => {
         render(column("max-width:44rem").replace("<p>", "<p data-ouro-measure>"));
         host.style.width = "auto";
         expect(narrow(await findSizeIssues()).map(({ element }) => element)).toEqual(["main.col (the page's column)"]);
+      });
+    });
+
+    it("finds a narrow page column with an overlapping sibling", async () => {
+      await filled(1440, async () => {
+        render(`<div style="margin-inline:calc(50% - 50vw);position:relative"><main style="width:44rem;margin-inline:auto"><p>${LONG} ${LONG}</p><p>${LONG}</p></main><div style="position:absolute;left:400px;top:0;width:40px;height:40px">Mark</div></div>`);
+        host.style.width = "auto";
+        expect(narrow(await findSizeIssues()).map(({ element }) => element)).toEqual(["main (the page's column)"]);
       });
     });
 
