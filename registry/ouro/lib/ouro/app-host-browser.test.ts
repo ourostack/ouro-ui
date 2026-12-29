@@ -680,7 +680,7 @@ it.each([null, 1.5, Number.MAX_SAFE_INTEGER])("does not write or advance an inva
   else await expect(lock.revision(new AbortController().signal)).rejects.toMatchObject({ reason: "damaged" });
 });
 
-it.each(["1", NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])("rejects a stored revision that is not a safe nonnegative integer: %s", async (revision) => {
+it.each(["1", -1, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])("rejects a stored revision that is not a safe nonnegative integer: %s", async (revision) => {
   const lock = await open();
   await putData("revision", revision);
   const commits: number[] = [];
