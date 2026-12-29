@@ -868,7 +868,10 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
       }
     }
     for (const pin of pins.filter((item) => item.follows === "core")) {
-      if ((!coreEligible && coreWindowed && targetReleases.core.tag === releases.core.tag) || await pinAtOrAhead(pin, targetReleases.core, coreHistory, sources, "core")) windowedAhead.add(pin);
+      const newerProvenance = pin.kind === "core-provenance" && (await Promise.all(pin.tags.map((tag) =>
+        pinAtOrAhead({ current: targetReleases.core.tag }, { kind: "core-pin", current: tag }, coreHistory, sources, "core"),
+      ))).some((atOrAhead) => !atOrAhead);
+      if ((!coreEligible && coreWindowed && targetReleases.core.tag === releases.core.tag) || newerProvenance || await pinAtOrAhead(pin, targetReleases.core, coreHistory, sources, "core")) windowedAhead.add(pin);
     }
   }
   // An install record that waits for its window can lack what its own release's stylesheet or squircles need, as one on

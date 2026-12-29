@@ -2009,6 +2009,22 @@ test("core releases wait when no release predates the window and do not roll bac
   assert.equal(ahead.pulls.length, 0);
 });
 
+test("a core provenance record with a file ahead of the window waits rather than moving that file back", async () => {
+  const offset = repositoryWindowOffset("o/r");
+  const boundary = windowStart(new Date(Date.UTC(2026, 11, 23, 0) + offset), offset);
+  const entry = (tag, minutes) => webReleaseEntry(tag, new Date(boundary.getTime() + minutes * 60_000).toISOString());
+  const history = [entry("v0.15.0", 40), entry("v0.14.0", -20), entry("v0.13.1", -90)];
+  const record = { coreTag: "v0.13.1", files: { "vendor/file.mts": { from: "dist/file.mts", sha256: "x", coreTag: "v0.15.0" } } };
+  const repo = fakeRepo({ "core-provenance.json": JSON.stringify(record), "vendor/file.mts": "old" });
+  const sources = {
+    coreReleaseHistory: async () => history,
+    coreRelease: async (tag) => ({ ...RELEASES.core, ...history.find((item) => item.tag_name === tag), tag }),
+  };
+  const result = await keepRepo(repo.gh, "o/r", RELEASES, sources, { now: () => new Date(boundary.getTime() + 60 * 60_000) });
+  assert.equal(result.state, "scheduled");
+  assert.equal(repo.pulls.length, 0);
+});
+
 test("web pins coalesce stable releases at staggered windows, preserve an early update, and bypass a failed check", async () => {
   const offset = repositoryWindowOffset("o/r");
   const boundary = windowStart(new Date(Date.UTC(2026, 11, 23, 0) + offset), offset);
@@ -2379,7 +2395,7 @@ test("an unknown web commit is not presented as the whole release history", asyn
   assert.match(repo.pulls[0].body, /https:\/\/github\.com\/ourostack\/ouro-ui\/actions\/workflows\/ouro-current\.yml/);
 });
 
-test("a merged early web update stays ahead of the window and core still moves while web waits", async () => {
+test("a merged early web update stays ahead while an eligible core release moves", async () => {
   const offset = repositoryWindowOffset("o/r");
   const boundary = windowStart(new Date(Date.UTC(2026, 11, 23, 0) + offset), offset);
   const history = [
@@ -2406,11 +2422,17 @@ test("a merged early web update stays ahead of the window and core still moves w
   const coreFile = "vendor/ouro-ui-core/pin.json";
   const corePin = { tag: "v0.13.1", release: "https://github.com/ourostack/ouro-ui-core/releases/tag/v0.13.1", asset: "ouro-ui-core-v0.13.1-dist.zip", path: "web/themes/cookbook.css", sha256: "x" };
   repo.setMain({ [coreFile]: JSON.stringify(corePin) });
-  const core = await keepRepo(repo.gh, "o/r", releases, { ...sources, assetFile: async () => Buffer.from("css v2") }, { now: () => now });
+  const coreHistory = [webReleaseEntry(RELEASES.core.tag, new Date(boundary.getTime() - 30 * 60_000).toISOString())];
+  const core = await keepRepo(repo.gh, "o/r", releases, {
+    ...sources,
+    coreReleaseHistory: async () => coreHistory,
+    coreRelease: async () => RELEASES.core,
+    assetFile: async () => Buffer.from("css v2"),
+  }, { now: () => now });
   assert.equal(core.state, "pr");
   assert.equal(JSON.parse(repo.fileAt(BRANCH, coreFile)).tag, RELEASES.core.tag);
   assert.equal(JSON.parse(repo.fileAt(BRANCH, file)).sources[0].commit, history[1].sha);
-  assert.doesNotMatch(repo.pulls[1].body, /repositories.*owner\/repo/);
+  assert.match(repo.pulls[1].body, /repositories.*owner\/repo/);
 });
 
 test("a stylesheet repair uses the latest web release while another pin waits for its window", async () => {
