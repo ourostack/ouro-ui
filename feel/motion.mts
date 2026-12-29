@@ -1299,9 +1299,13 @@ for (const engine of engines) {
                   // When what the sweep did has put another control under the name of one the story's first look found (a
                   // field's button that clears its choices, once its search was cleared), the pointer goes to a fresh page, as
                   // the keys will, so both try the control that was found. The same control with new words is tried where it is.
-                  if (ancestors.length === 0 && position && !position.absent && position.look !== target.look &&
-                    (takesFocus(position) || takesFocus(target)) && await call<boolean>(service, "replaced", target.target)) {
-                    position = await uncover(target.target, await reset(target.target, ancestors, false, true), false, true);
+                  if (ancestors.length === 0 && position && !position.absent && position.look !== target.look) {
+                    let held = await call<"another" | "unlike" | null>(service, "replaced", target.target, target.look);
+                    if (held === "another") {
+                      position = await uncover(target.target, await reset(target.target, ancestors, false, true), false, true);
+                      held = position && !position.absent && position.look !== target.look ? "unlike" : null;
+                    }
+                    if (held === "unlike") attempt.incomplete.push(`${target.target}: a fresh page shows something else under its name, so that was tried and the control first found was not`);
                   }
                   if (position?.concealed) (attempt.skipped ??= []).push(`${target.target}: visually hidden, so only the keyboard reaches it`);
                   else if (!position || !position.reachable) {
@@ -1472,7 +1476,7 @@ for (const engine of engines) {
                     const holder = await locate(target.target, ancestors, true);
                     claimed.add(target.target);
                     if (own !== undefined) looks.set(target.target, own);
-                    if (holder && !holder.absent && !holder.focused && !holder.focusedOn && !takesFocus(holder)) {
+                    if (holder && !holder.absent && !holder.focused && !takesFocus(holder)) {
                       (attempt.skipped ??= []).push(`${target.target}: takes no focus, so no key reaches it`);
                       keys = [];
                     }
@@ -1496,7 +1500,7 @@ for (const engine of engines) {
                       // One that takes no focus at all (an option its listbox's input keeps focus for, a screen reader's
                       // Dismiss) takes none for the next key either.
                       if (located && !located.absent && !takesFocus(located)) {
-                        if (takesFocus(current)) attempt.incomplete.push(`${target.target}: took focus when it was found, and what holds its name now takes none, so no key was tried`);
+                        if (takesFocus(current)) attempt.incomplete.push(`${target.target}: took focus when it was found, and what holds its name before ${key} takes none, so ${key} and the keys after it were not tried`);
                         else (attempt.skipped ??= []).push(`${target.target}: takes no focus, so no key reaches it`);
                         break;
                       }

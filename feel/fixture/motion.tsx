@@ -1040,8 +1040,8 @@ const triggerLook = (element: Element) => {
  */
 const ownLooks = new Map<string, { said: Set<string>; element?: WeakRef<Element> }>();
 let watching: { target: string; stop: () => void } | undefined;
-/** The control each name was given to on this render, before the sweep did anything there. */
-const atFirst = new Map<string, WeakRef<Element>>();
+/** The control each name was given to on this render and what it said, before the sweep did anything there. */
+const atFirst = new Map<string, { element: WeakRef<Element>; look: string }>();
 /** Records what a control says while the sweep acts on it, so new words its own press gave it are known as its own. */
 function watchOwn(target: string, element: Element): void {
   watching?.stop();
@@ -1446,12 +1446,18 @@ const calls = {
   /** Names every control as this render shows it, and keeps which control got each name (`replaced`). */
   nameAll() {
     atFirst.clear();
-    for (const element of document.querySelectorAll(selector)) if (operable(element) || undrawn(element)) atFirst.set(describe(element), new WeakRef(element));
+    for (const element of document.querySelectorAll(selector)) if (operable(element) || undrawn(element)) atFirst.set(describe(element), { element: new WeakRef(element), look: triggerLook(element) });
   },
-  /** Whether a name this render gave one control is held by another now. */
-  replaced(target: string): boolean {
+  /**
+   * Whether a name this render gave one control is held by `another` now, or the control this render gave it to said
+   * something `unlike` what the one first found said (`look`). Neither when the first one only has new words.
+   */
+  replaced(target: string, look: string): "another" | "unlike" | null {
     const element = find(target);
-    return !!element && atFirst.has(target) && atFirst.get(target)!.deref() !== element;
+    const first = atFirst.get(target);
+    if (!element || !first) return null;
+    if (first.element.deref() !== element) return "another";
+    return first.look === look ? null : "unlike";
   },
   /** Takes the control that holds a name now as the one every later action under that name is for. */
   claim(target: string, look: string) {

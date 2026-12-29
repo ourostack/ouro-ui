@@ -192,7 +192,22 @@ test("the motion sweep keeps the page for the controls after one that takes no f
   const last = Object.entries(row.controls).find(([name]) => name.includes("[fixture-in-place:found]"))?.[1];
   assert.equal(last?.click, 3, `${JSON.stringify(row.controls)}\n${run.output}`);
   assert.ok(extra(row)?.click, JSON.stringify(row.controls));
+  assert.ok((row.skipped ?? []).some((entry) => entry.includes("[fixture-in-place:extra]") && entry.includes("takes no focus")), JSON.stringify(row.skipped));
   assert.deepEqual(row.incomplete, [], run.output);
+});
+
+test("the motion sweep says so when a fresh page shows another control in place of the one it found (#7577)", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["InPlaceForGood"], ["--modes", "normal"]);
+  const row = attempt("InPlaceForGood", "exercise", "normal");
+  assert.ok(row.incomplete.some((entry) => /\[fixture-in-place:extra\]: a fresh page shows something else under its name\b/.test(entry)), run.output);
+});
+
+test("the motion sweep names the keys it could not try once a control it found stopped taking focus (#7577)", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["InPlaceUnreached"], ["--modes", "normal"]);
+  const row = attempt("InPlaceUnreached", "exercise", "normal");
+  assert.ok(row.incomplete.some((entry) => /\[fixture-in-place:extra\]: took focus when it was found, .* so Space and the keys after it were not tried$/.test(entry)), run.output);
+  const counts = extra(row);
+  assert.ok(counts?.Tab && counts.Enter && !counts.Space, JSON.stringify(row.controls));
 });
 
 test("the motion sweep keys a control that focus reaches though Tab does not (#7577)", { timeout: 300_000 }, async () => {

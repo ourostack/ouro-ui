@@ -2563,12 +2563,16 @@ function InPlaceChooser() {
   );
 }
 
-/** On the page from the start: Swap's press puts Plain in Extra's place, or with `relabel` gives Extra new words. */
-function InPlaceSwapped({ relabel = false }: { relabel?: boolean }) {
-  const [swapped, setSwapped] = useState(false);
+let swappedForGood = false;
+/**
+ * On the page from the start: Swap's press puts Plain in Extra's place, or with `relabel` gives Extra new words. With
+ * `forGood`, a fresh render shows Plain too.
+ */
+function InPlaceSwapped({ relabel = false, forGood = false }: { relabel?: boolean; forGood?: boolean }) {
+  const [swapped, setSwapped] = useState(forGood && swappedForGood);
   return (
     <div style={{ position: "fixed", left: 48, top: 48, width: 200, display: "grid", gap: 8 }}>
-      <button type="button" {...inPlacePart("next")} style={{ height: 40 }} onClick={() => setSwapped(true)}>Swap</button>
+      <button type="button" {...inPlacePart("next")} style={{ height: 40 }} onClick={() => { setSwapped(true); swappedForGood = true; }}>Swap</button>
       {swapped && !relabel
         ? <InPlacePlain key="plain">Plain</InPlacePlain>
         : <button key="extra" type="button" {...inPlacePart("extra")} style={{ height: 40 }}>{swapped ? "Extra, too" : "Extra"}</button>}
@@ -2576,16 +2580,33 @@ function InPlaceSwapped({ relabel = false }: { relabel?: boolean }) {
   );
 }
 
+let keyTaken = false;
+/** On the page from the start: its Enter takes it out of the keyboard's reach for the page's life. */
+function InPlaceUnreached() {
+  const [taken, setTaken] = useState(keyTaken);
+  return (
+    <div role="button" {...inPlacePart("extra")} {...(taken ? {} : { tabIndex: 0 })} style={{ width: 120, height: 40 }}
+      onKeyDown={(event) => { if (event.key === "Enter") { keyTaken = true; setTaken(true); event.currentTarget.blur(); } }}>
+      Extra
+    </div>
+  );
+}
+
 let choicesShown = false;
-/** More shows two options once in the page's life. They take no focus, and pressing the first puts another in its place. */
+/**
+ * More shows two options once in the page's life, and focuses the field, which keeps focus while they are pressed. They
+ * take no focus, and pressing the first puts another in its place.
+ */
 function InPlaceKeyless() {
   const [open, setOpen] = useState(false);
   const [turns, setTurns] = useState(0);
+  const field = useRef<HTMLInputElement>(null);
   return (
     <div style={{ position: "fixed", left: 48, top: 48, width: 200, display: "grid", gap: 8 }}>
-      <button type="button" {...inPlacePart("next")} style={{ height: 40 }} onClick={() => { if (!choicesShown) setOpen(true); choicesShown = true; }}>More</button>
-      {open && <div key={turns} role="option" aria-selected="false" {...inPlacePart("extra")} style={{ height: 40 }} onClick={() => setTurns((value) => value + 1)}>Choice {turns}</div>}
-      {open && <div role="option" aria-selected="false" {...inPlacePart("found")} style={{ height: 40 }}>Last</div>}
+      <button type="button" {...inPlacePart("next")} style={{ height: 40 }} onClick={() => { if (!choicesShown) setOpen(true); choicesShown = true; field.current?.focus(); }}>More</button>
+      <input ref={field} aria-label="Choice" style={{ height: 40 }} />
+      {open && <div key={turns} role="option" onMouseDown={(event) => event.preventDefault()} aria-selected="false" {...inPlacePart("extra")} style={{ height: 40 }} onClick={() => setTurns((value) => value + 1)}>Choice {turns}</div>}
+      {open && <div role="option" onMouseDown={(event) => event.preventDefault()} aria-selected="false" {...inPlacePart("found")} style={{ height: 40 }}>Last</div>}
     </div>
   );
 }
@@ -3154,6 +3175,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/InPlaceAtOnce": InPlaceAtOnce,
   "feel-reach-fixture/InPlaceSwapped": () => <InPlaceSwapped />,
   "feel-reach-fixture/InPlaceRelabelled": () => <InPlaceSwapped relabel />,
+  "feel-reach-fixture/InPlaceForGood": () => <InPlaceSwapped forGood />,
+  "feel-reach-fixture/InPlaceUnreached": InPlaceUnreached,
   "feel-reach-fixture/InPlaceKeyless": InPlaceKeyless,
   "feel-reach-fixture/InPlaceRoving": () => <div role="menuitem" tabIndex={-1} {...inPlacePart("extra")} style={{ width: 120, height: 40 }}>Rename</div>,
   "feel-reach-fixture/InPlaceChooser": InPlaceChooser,
