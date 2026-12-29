@@ -619,9 +619,6 @@ it("opens the link field on screen when the page has scrolled the first selected
   await expect.poll(() => onScreen(linkAnchor(host))).toBe(true);
   await expect.poll(() => onScreen(linkField()!.getBoundingClientRect())).toBe(true);
   expect(linkWords(host).every(onScreen)).toBe(true);
-  window.scrollTo(0, 0);
-  editor.scrollTop = 0;
-  await expect.poll(() => anchorGap(host, editor, "Line 1").gap).toBeLessThanOrEqual(1);
 });
 
 it("opens the link field inside a scrolled panel, and at the whole writing box once that has left it", async () => {

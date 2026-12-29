@@ -296,10 +296,10 @@ describe("Composer shipping plain links", () => {
     const { from, to, text } = formatEdit(before, start, end, "link");
     const after = (before.slice(0, from) + text + before.slice(to)).replace("[](https://)", "[∎](https://c.test/)").replace("(https://)", "(https://c.test/)");
     const { host } = await render(<><div><Markdown>{before}</Markdown></div><div><Markdown>{after}</Markdown></div></>);
-    // Each block's kind and words, without what a link adds for screen readers and the new link's own words.
+    // Each block's kind and words, without what a link adds for screen readers and before its icon, and the new link's own words.
     const [was, is] = [...host.children].map((sent) =>
       [...sent.querySelectorAll("h1, h2, h3, h4, h5, h6, p, li, blockquote, pre, hr, th, td")]
-        .map((block) => `${block.tagName} ${block.textContent!.replaceAll(" (opens in a new tab)", "").replace("∎", "").trim()}`)
+        .map((block) => `${block.tagName} ${block.textContent!.replaceAll(" (opens in a new tab)", "").replaceAll("\u2060", "").replace("∎", "").trim()}`)
         .filter((block) => block !== "P "),
     );
     expect(is).toEqual(was);
