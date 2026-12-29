@@ -3292,6 +3292,17 @@ it("reports the painted corner of a wrapped link's clipped focus ring, not an em
   expect(issue!.detail).not.toContain("top right corner");
 });
 
+it("leaves a wrapped link whose second line is scrolled out of its scroller to other rules", () => {
+  const root = render(`<style>#link { outline:none } #link:focus { outline:2px solid #345; outline-offset:1px }</style>
+    <div id="box" style="padding:8px;overflow:hidden;background:#ddd;font:14px/24px monospace"><a id="link" href="#x">guide<br>to rings</a></div>`);
+  const box = root.querySelector<HTMLElement>("#box")!;
+  const [first, second] = root.querySelector("#link")!.getClientRects();
+  expect(findFocusRingIssues()).toEqual([]);
+  box.style.cssText += `;box-sizing:border-box;height:${first!.bottom + 1 - box.getBoundingClientRect().top}px`;
+  expect(second!.top).toBeGreaterThan(box.getBoundingClientRect().bottom);
+  expect(findFocusRingIssues()).toEqual([]);
+});
+
 it("finds a focus ring that the element's own clip-path cuts, as the squircle fallback's does", () => {
   render(`<button id="ring" style="${ringStyle};clip-path:inset(0 round 8px)"></button>`);
   expect(findFocusRingIssues()[0]!.detail).toContain("its own clip-path cuts the 4px ring");

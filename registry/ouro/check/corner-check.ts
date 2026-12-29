@@ -513,8 +513,9 @@ function findFocusRingIssues(): PageIssue[] {
       if (s.outlineStyle === "none" || width <= 0) continue;
       const grow = width + px(s.outlineOffset);
       if (grow <= 0) continue;
-      // The bounding box of a wrapped inline includes empty space where no outline is painted.
-      const boxes = [...el.getClientRects()].filter((box) => box.width > 0 && box.height > 0);
+      const whole = el.getBoundingClientRect();
+      // A wrapped link's outline is drawn round each line; its bounding box also covers the empty space beside them.
+      const lines = [...el.getClientRects()].filter((line) => line.width > 0 && line.height > 0);
       const ringN = exponent(s);
       const problems: string[] = [];
       if (s.clipPath !== "none") problems.push(`its own clip-path cuts the ${Math.round(grow * 10) / 10}px ring off at the element's edge`);
@@ -526,12 +527,12 @@ function findFocusRingIssues(): PageIssue[] {
         // overflow clips at the padding box; a clip-path is taken at the border box, where a squircle fallback draws its curve.
         const byPath = as.clipPath !== "none" && as.overflowX === "visible" && as.overflowY === "visible";
         const clip = byPath ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : { left: r.left + bw.l, top: r.top + bw.t, right: r.right - bw.r, bottom: r.bottom - bw.b };
-        for (const box of boxes) {
+        const inside = whole.left >= clip.left - 0.5 && whole.top >= clip.top - 0.5 && whole.right <= clip.right + 0.5 && whole.bottom <= clip.bottom + 0.5;
+        // A control scrolled partly out of its scroller is cut by the scroll, not by the ring's size.
+        if (!inside) continue;
+        for (const box of lines) {
           const ring = { left: box.left - grow, top: box.top - grow, right: box.right + grow, bottom: box.bottom + grow };
           const own = radii(s, box.width, box.height).map((v) => ({ x: v.x > 0 ? v.x + grow : 0, y: v.y > 0 ? v.y + grow : 0 }));
-          const inside = box.left >= clip.left - 0.5 && box.top >= clip.top - 0.5 && box.right <= clip.right + 0.5 && box.bottom <= clip.bottom + 0.5;
-          // A control scrolled partly out of its scroller is cut by the scroll, not by the ring's size.
-          if (!inside) continue;
           const cuts = [
             ["left", clip.left - ring.left], ["top", clip.top - ring.top], ["right", ring.right - clip.right], ["bottom", ring.bottom - clip.bottom],
           ].filter(([, by]) => (by as number) > 0.5);
