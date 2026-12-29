@@ -181,6 +181,8 @@ const namedButUnread = {
     ),
     "scripts/registry.mts registry/ouro/e2e/mcp-app-host/": "the repository-only specs, which no item ships and no page shows",
     "scripts/registry.mts registry/ouro/e2e/probes/": "the repository-only probes, which no item ships and no page shows",
+    "scripts/registry.mts registry/ouro/lib/ouro/app-host-browser.test.ts": "a repository-only test, which no item ships and no page shows",
+    "scripts/registry.mts registry/ouro/lib/ouro/app-host-model.test.ts": "a repository-only test, which no item ships and no page shows",
     "scripts/registry.mts feel/probe/probe.ts": "the source of the ouro-feel-probe item's script, which no page shows",
     "scripts/registry.mts feel/layout-stability.ts": "the source of the ouro-feel-probe item's script, which no page shows",
     "scripts/registry.mts feel/transition-check.ts": "the source of the ouro-feel-probe item's script, which no page shows",

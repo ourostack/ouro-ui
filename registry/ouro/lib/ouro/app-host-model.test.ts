@@ -59,8 +59,8 @@ describe("app host core replay", () => {
 });
 
 describe("app host model boundaries", () => {
-  const firstInput = cases.cases[0].steps[0].input;
-  if (firstInput.type !== "open") throw new Error("The first core case must open the host");
+  const firstInput = cases.cases[0]?.steps[0]?.input;
+  if (firstInput?.type !== "open") throw new Error("The first core case must open the host");
   const start = firstInput.start;
 
   it("creates independent hosts with the requested catalog and empty initial state", () => {
