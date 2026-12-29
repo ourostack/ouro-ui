@@ -178,6 +178,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
    * The blurred elements inside a surface that draw it: each holds a painted, clipped squircle that fills the surface's box,
    * and no other element with paint, in the surface or drawn with it (`others`), is outside it. Such a blur is the surface's
    * own. Any other blur inside a surface is left, as its glow can be paint outside the squircle.
+   * @claim "each holds a painted, clipped squircle that fills the surface's box" test/check-corners-in-page.test.ts verify:testExists(test/check-corners-in-page.test.ts::checks a round badge against %s)
    */
   const blurredPictures = (el: HTMLElement, others: Element[]) => {
     const inside = [...el.querySelectorAll("*")];
