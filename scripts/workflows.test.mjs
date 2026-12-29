@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL, URL } from "node:url";
 import { runInNewContext } from "node:vm";
+import { parse } from "yaml";
 import { CORE } from "./branch-holds-pin.mjs";
 import { assemble, releasedAt } from "./changes.mjs";
 import { relevance } from "./ci-relevance.mjs";
@@ -28,10 +29,10 @@ const dir = join(root, ".github/workflows");
 const installPreps = ["install-prep", "install-prep-ouro", "install-prep-vega", "install-prep-vega-full"];
 const installChecks = ["install-checks", "install-checks-ouro", "install-checks-vega"];
 /**
- * ci.yml's checkouts as each would read without its stall guard (#1765): a first try with a one-minute limit and a
- * packet trace, the step that clears a stalled one, a second try, the step that clears that one, and a last try. They
- * fold back into the one step they guard, so the tests of each job read its checkout as written. The guard itself is
- * tested on the raw text.
+ * Checkouts, in ci.yml and in each workflow that copies its stall guard (#1765), as each would read without it: a
+ * first try with a one-minute limit and a packet trace, the step that clears a stalled one, a second try, the step
+ * that clears that one, and a last try. They fold back into the one step they guard, so the tests of each job read its
+ * checkout as written. The guard itself is tested on the raw text.
  */
 const checkoutGuard = new RegExp(
   [
@@ -201,6 +202,171 @@ test("a checkout that stalls or fails is cleared and tried again, twice, each tr
   assert.match(stalledAgain, /::warning title=actions\/checkout stalled again::.*ourostack\/ouro-ui#1765/);
   assert.match(stalledAgain, /tail -n 60 \/tmp\/ouro-checkout-packets\.log/);
   assert.match(stalledAgain, /rm -rf "\$GITHUB_WORKSPACE\/\.git"/);
+});
+
+/** A workflow as GitHub reads it, its anchors resolved (ci.yml has more aliases than the parser's default allows). */
+const parsedWorkflow = (text) => parse(text, { maxAliasCount: -1 });
+/**
+ * Whether a job's condition rules out a pull request and a merge group. Only a condition that plainly does is believed:
+ * other events' names joined by `||`, or one of them required with `&&`. Any other condition counts as one that can run.
+ */
+const neverForPullRequest = (condition) => {
+  const text = String(condition ?? "").trim().replace(/^\$\{\{(.*)\}\}$/s, "$1").trim();
+  const otherEvent = (term) => /^github\.event_name == '(?!pull_request|merge_group)\w+'$/.test(term.trim());
+  if (!text.includes("||")) return !/\((?!\))/.test(text) && text.split("&&").some(otherEvent);
+  return text.split("||").every(otherEvent);
+};
+/** Whether a workflow starts on every pull request or merge group; one that only some paths start does not. */
+const startsOnEveryPullRequest = ({ on }) => {
+  const events = typeof on === "string" ? { [on]: null } : Array.isArray(on) ? Object.fromEntries(on.map((event) => [event, null])) : on;
+  if ("merge_group" in events) return true;
+  return ["pull_request", "pull_request_target"].some((event) => event in events && !events[event]?.paths && !events[event]?.["paths-ignore"]);
+};
+/** The jobs with a checkout that any pull request or merge group can start, as [file, job name, job], called workflows' jobs too. */
+const checkoutJobsOfPullRequests = (files) => {
+  const read = Object.fromEntries(files.map(({ file, text }) => [file, parsedWorkflow(text)]));
+  const found = new Map();
+  const visit = (file) => {
+    for (const [name, job] of Object.entries(read[file].jobs)) {
+      if (neverForPullRequest(job.if)) continue;
+      const called = job.uses?.match(/^\.\/\.github\/workflows\/(.+)$/)?.[1];
+      if (called) visit(called);
+      if (job.steps?.some((step) => step.uses?.startsWith("actions/checkout@"))) {
+        // A job runs with its workflow's defaults where it sets none of its own.
+        const run = { ...read[file].defaults?.run, ...job.defaults?.run };
+        found.set(`${file} ${name}`, [file, name, { ...job, defaults: { run } }]);
+      }
+    }
+  };
+  for (const file of Object.keys(read)) if (startsOnEveryPullRequest(read[file])) visit(file);
+  return [...found.values()];
+};
+const checkoutFailed = "steps.checkout.outcome == 'failure'";
+const checkoutFailedAgain = "steps.checkout-again.outcome == 'failure'";
+const without = (step, ...keys) => Object.fromEntries(Object.entries(step).filter(([key]) => !keys.includes(key)));
+/** ci.yml's own guard, which every other is compared with, read once: its traces, its two clearing steps and its tarball. */
+const ciSteps = Object.values(parsedWorkflow(rawWorkflows.find(({ file }) => file === "ci.yml").text).jobs).flatMap((job) => job.steps ?? []);
+const ciGuard = {
+  traces: ciSteps.find((step) => step.id === "checkout").env,
+  clear: ciSteps.find((step) => step.name?.startsWith("actions/checkout stalled") && step.if === checkoutFailed),
+  clearAgain: ciSteps.find((step) => step.name?.startsWith("actions/checkout stalled") && step.if === checkoutFailedAgain),
+  tarball: ciSteps.find((step) => step.if === "steps.checkout-last.outcome == 'failure'"),
+};
+/**
+ * Fails unless every checkout of a job has ci.yml's stall guard, a last try that fails stops the job or is followed by
+ * the tarball, and the job leaves the guard room: time for three tries, and clearing steps that need no folder.
+ */
+const assertStallGuard = ({ steps, defaults, "timeout-minutes": limit }) => {
+  // A limit can be an expression that picks a number by event (ci.yml's plan): its smallest has to leave the room.
+  const limits = String(limit).match(/\b\d+\b/g) ?? [];
+  assert.ok(limits.length > 0 && limits.every((minutes) => Number(minutes) > 3), "the job's limit leaves time for three tries of a minute each");
+  assert.equal(defaults?.run?.["working-directory"], undefined, "a cleared workspace has no folder to run in");
+  const checkouts = steps.flatMap((step, index) => (step.uses?.startsWith("actions/checkout@") ? [index] : []));
+  const firsts = checkouts.filter((index) => steps[index].id === "checkout");
+  assert.equal(checkouts.length, firsts.length * 3, "every checkout is a first try, a second try and a last try");
+  for (const index of firsts) {
+    const [first, stalled, again, stalledAgain, last, next] = steps.slice(index, index + 6);
+    assert.deepEqual(stalled, ciGuard.clear, "a failed first try is cleared as ci.yml clears it");
+    assert.deepEqual(stalledAgain, ciGuard.clearAgain, "a failed second try is cleared as ci.yml clears it");
+    const tried = without(first, "if", "id");
+    assert.deepEqual(tried.env, ciGuard.traces, "each try leaves the traces the clearing steps print");
+    assert.equal(tried["timeout-minutes"], 1);
+    assert.equal(tried["continue-on-error"], true, "a failed first try goes on to the second");
+    assert.deepEqual(again, { ...tried, id: "checkout-again", if: checkoutFailed }, "the second try is the first, run when the first failed");
+    if (last["continue-on-error"] === undefined) {
+      assert.deepEqual(without(last, "id"), { ...without(tried, "continue-on-error"), if: checkoutFailedAgain }, "the last try is the first, run when the second failed, and fails the job");
+    } else {
+      assert.deepEqual(last, { ...tried, id: "checkout-last", if: checkoutFailedAgain }, "the last try is the first, run when the second failed");
+      assert.deepEqual(next, ciGuard.tarball, "a last try the job goes on from is followed by the tarball");
+    }
+  }
+};
+/**
+ * The guard's clearing step is bash, its traces go to /tmp, and it removes a .git a stalled git may still hold open. None
+ * of that has been tried on a Windows runner, so the jobs that use one are left out until it has (#1765).
+ */
+const checkoutsWithoutGuard = ["lcd-text-windows.yml lcd-text-windows", "screen-reader-lane.yml lane"];
+/** The jobs of `files` with a checkout a pull request always reaches and no stall guard, each with what is missing. */
+const jobsWithoutGuard = (files) =>
+  Object.fromEntries(
+    checkoutJobsOfPullRequests(files).flatMap(([file, name, job]) => {
+      try {
+        assertStallGuard(job);
+        return [];
+      } catch (error) {
+        return [[`${file} ${name}`, error.message]];
+      }
+    }),
+  );
+test("every checkout a pull request or merge group always reaches has ci.yml's stall guard, or its job is listed as left out (#1765)", () => {
+  const missing = jobsWithoutGuard(rawWorkflows);
+  for (const [job, message] of Object.entries(missing)) {
+    assert.ok(checkoutsWithoutGuard.includes(job), `${job}: a checkout without ci.yml's stall guard (#1765): copy the five steps from claims.yml.\n${message}`);
+  }
+  for (const job of checkoutsWithoutGuard) assert.ok(job in missing, `${job} has the guard, or no pull request reaches it: take it off checkoutsWithoutGuard`);
+  const files = new Set(checkoutJobsOfPullRequests(rawWorkflows).map(([file]) => file));
+  for (const file of ["ci.yml", "claims.yml", "conformance-exemptions.yml", "feel-corners.yml", "release-note.yml"]) assert.ok(files.has(file), `${file} is read`);
+});
+test("a job added to a workflow whose other job is left out still needs the stall guard (#1765)", () => {
+  const { file, text } = rawWorkflows.find((entry) => entry.file === "lcd-text-windows.yml");
+  const added = `${text}\n  added:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - uses: actions/checkout@abc # v7.0.1\n`;
+  assert.deepEqual(Object.keys(jobsWithoutGuard([{ file, text: added }])), ["lcd-text-windows.yml lcd-text-windows", "lcd-text-windows.yml added"]);
+});
+test("checkoutJobsOfPullRequests reads each job a pull request or merge group can start, however its trigger or condition is written", () => {
+  const checkout = "    steps:\n      - uses: actions/checkout@abc # v7.0.1\n";
+  const jobs = (on, body = `  one:\n${checkout}`, others = []) => checkoutJobsOfPullRequests([{ file: "x.yml", text: `on:${on}jobs:\n${body}  none:\n    steps:\n      - run: true\n` }, ...others]).map(([file, name]) => `${file} ${name}`);
+  const one = ["x.yml one"];
+  assert.deepEqual(jobs("\n  pull_request:\n"), one);
+  assert.deepEqual(jobs(" pull_request\n"), one);
+  assert.deepEqual(jobs(" [pull_request, merge_group]\n"), one);
+  assert.deepEqual(jobs(" [push, merge_group]\n"), one);
+  assert.deepEqual(jobs("\n  pull_request_target:\n"), one);
+  assert.deepEqual(jobs("\n  pull_request:\n    types: [opened]\n"), one);
+  assert.deepEqual(jobs("\n  pull_request:\n    paths: [feel/**]\n  merge_group:\n"), one);
+  assert.deepEqual(jobs("\n  pull_request:\n  push:\n    paths: [feel/**]\n"), one, "a push's paths say nothing of a pull request");
+  assert.deepEqual(jobs("\n  pull_request:\n    paths:\n      - feel/**\n"), []);
+  assert.deepEqual(jobs("\n  pull_request:\n    paths-ignore: [docs/**]\n"), []);
+  assert.deepEqual(jobs(" push\n"), []);
+  const when = (condition) => jobs(" pull_request\n", `  one:\n    if: ${condition}\n${checkout}`);
+  assert.deepEqual(when("failure() && github.event_name == 'push'"), []);
+  assert.deepEqual(when("${{ github.event_name == 'workflow_run' || github.event_name == 'workflow_dispatch' }}"), []);
+  for (const condition of ["github.event_name == 'push' || github.event_name == 'pull_request'", "github.event_name == 'push' || needs.plan.outputs.run == 'true'", "${{ !(github.event_name == 'push') }}", "${{ !(always() && github.event_name == 'push' && true) }}", "${{ github.event_name != 'push' }}", "${{ needs.plan.outputs.run == 'true' }}"]) {
+    assert.deepEqual(when(condition), one, condition);
+  }
+  assert.deepEqual(jobs(" pull_request\n", `  push-only:\n    if: github.event_name == 'push'\n${checkout}  one: # note\n${checkout}`), one);
+  const called = { file: "called.yml", text: `on:\n  workflow_call:\njobs:\n  lane:\n${checkout}` };
+  assert.deepEqual(jobs(" pull_request\n", "  call:\n    uses: ./.github/workflows/called.yml\n", [called]), ["called.yml lane"]);
+  assert.deepEqual(jobs(" push\n", "  call:\n    uses: ./.github/workflows/called.yml\n", [called]), []);
+});
+test("a default folder set for a whole workflow counts for each job's stall guard, and a default shell does not (#1765)", () => {
+  const { file, text } = rawWorkflows.find((entry) => entry.file === "form-answer-proof.yml");
+  assert.match(text, /^defaults:\n {2}run:\n {4}shell: bash\n/m);
+  assert.deepEqual(jobsWithoutGuard([{ file, text }]), {});
+  const inFolder = text.replace(/^( {4})shell: bash\n/m, "$&$1working-directory: test/form-answer-fixture\n");
+  assert.deepEqual(Object.keys(jobsWithoutGuard([{ file, text: inFolder }])), ["form-answer-proof.yml form-answer"]);
+});
+test("assertStallGuard fails a guard that never clears a stalled try, or lets a job go on with no checkout (#1765)", () => {
+  const { text } = rawWorkflows.find(({ file }) => file === "claims.yml");
+  const guard = (from, to) => {
+    assert.ok(text.includes(from), from);
+    return () => assertStallGuard(parsedWorkflow(text.replace(from, to)).jobs["pr-text"]);
+  };
+  const traces = /^ {8}env:\n(?: {10}GIT_TRACE_.*\n)+/gm;
+  const altered = (change) => () => assertStallGuard(change(parsedWorkflow(text).jobs["pr-text"]));
+  altered((job) => job)();
+  assert.equal(text.match(traces).length, 3);
+  assert.throws(() => assertStallGuard(parsedWorkflow(text.replace(traces, "")).jobs["pr-text"]), /leaves the traces/);
+  assert.throws(altered((job) => ({ ...job, "timeout-minutes": 1 })), /leaves time/);
+  assert.throws(altered((job) => ({ ...job, defaults: { run: { "working-directory": "site" } } })), /no folder/);
+  const goesOn = (next) =>
+    altered((job) => ({ ...job, steps: job.steps.flatMap((step) => (step.if === checkoutFailedAgain && step.uses ? [{ ...step, id: "checkout-last", "continue-on-error": true }, next] : [step])) }));
+  goesOn(ciGuard.tarball)();
+  assert.throws(goesOn({ if: ciGuard.tarball.if, run: "echo no tarball here" }), /followed by the tarball/);
+  assert.throws(guard("try (#1765)\n        if: steps.checkout.outcome == 'failure'", "try (#1765)\n        if: steps.checkout.outcome == 'cancelled'"));
+  assert.throws(guard("last try (#1765)\n        if: steps.checkout-again.outcome == 'failure'", "last try (#1765)\n        if: false"));
+  assert.throws(guard("      - if: steps.checkout-again.outcome == 'failure'\n", "      - if: steps.checkout-again.outcome == 'failure'\n        continue-on-error: true\n"));
+  assert.throws(guard("        timeout-minutes: 1\n", ""));
+  assert.throws(guard("          persist-credentials: false\n", ""), "the tries fetch the same thing");
 });
 
 /**
@@ -517,11 +683,13 @@ test("every action is pinned to a full commit SHA, with its version in a comment
   const ownActions = new Set(actions.map(({ file }) => `./.github/${file.replace(/\/action\.yml$/, "")}`));
   // A reusable workflow of this repository is called by its path: it is this commit's own file, not another repository's.
   const ownWorkflows = new Set(workflows.map(({ file }) => `./.github/workflows/${file}`));
+  // The organization's own shared workflow, which every repository follows at main so a fix there reaches all of them.
+  const shared = "ourostack/.github/.github/workflows/auto-revert-reusable.yml@main";
   const unpinned = [...workflows, ...actions].flatMap(({ file, text }) =>
     text
       .split("\n")
       .filter((line) => /^\s*(- )?uses: /.test(line))
-      .filter((line) => !/uses: [\w.-]+\/[\w.-]+(\/[\w.-]+)*@[0-9a-f]{40} # v\d+\.\d+\.\d+$/.test(line) && !ownActions.has(line.replace(/^\s*(- )?uses: /, "").trim()) && !ownWorkflows.has(line.replace(/^\s*(- )?uses: /, "").trim()))
+      .filter((line) => !/uses: [\w.-]+\/[\w.-]+(\/[\w.-]+)*@[0-9a-f]{40} # v\d+\.\d+\.\d+$/.test(line) && !ownActions.has(line.replace(/^\s*(- )?uses: /, "").trim()) && !ownWorkflows.has(line.replace(/^\s*(- )?uses: /, "").trim()) && line !== `    uses: ${shared}`)
       .map((line) => `${file}: ${line.trim()}`),
   );
   assert.deepEqual(unpinned, [], "Pin with owner/repo@<40-character SHA> # vX.Y.Z, or use one of .github/actions.");
@@ -614,7 +782,34 @@ test("no job in a container uses setup-node's own cache, whose saved path does n
   }
 });
 
-const queueRunner = "${{ github.event_name == 'merge_group' && 'ubuntu-latest' || 'ubuntu-24.04' }}";
+const queueLabel = "ubuntu-26.04";
+const queueRunner = `\${{ github.event_name == 'merge_group' && '${queueLabel}' || 'ubuntu-24.04' }}`;
+const queueRunnerPlain = `\${{ github.event_name == 'merge_group' && '${queueLabel}' || 'ubuntu-latest' }}`;
+
+test("a merge group's jobs ask for a runner label no other run's jobs use, so the queue never waits behind pull requests (#7468)", () => {
+  // Its browsers' system packages need Ubuntu 24.04 (#4176).
+  const fixedHost = ["form-answer-proof.yml form-answer"];
+  let queued = 0;
+  for (const { file, text } of workflows) {
+    const [head, body] = text.split("\njobs:\n");
+    const inQueue = /^ {2}merge_group:/m.test(head);
+    for (const block of body.split(/\n(?= {2}[\w-]+:\n)/)) {
+      const runner = block.match(/^ {4}runs-on: (.+)$/m)?.[1];
+      if (!runner) continue;
+      const id = `${file} ${block.match(/^ {2}([\w-]+):/m)[1]}`;
+      if (runner === queueRunner || runner === queueRunnerPlain) {
+        queued += 1;
+        continue;
+      }
+      assert.ok(!runner.includes(queueLabel), `${id} takes the merge queue's label: ${runner}`);
+      const condition = block.match(/^ {4}if: (.+)$/m)?.[1] ?? "";
+      const topLevel = condition.replace(/\([^()]*\)/g, "").replace(/\([^()]*\)/g, "");
+      const never = /^(?:\$\{\{ (?:!cancelled\(\) && )?github\.event_name == 'pull_request'(?: && | \}\}$)|github\.ref == 'refs\/heads\/main' && )/.test(condition);
+      assert.ok(!inQueue || (never && !topLevel.includes("||")) || /^windows-[\w.-]+$/.test(runner) || fixedHost.includes(id), `${id} waits behind pull requests in a merge group: ${runner}`);
+    }
+  }
+  assert.ok(queued > 0);
+});
 
 test("CI's browser jobs run in the pinned Playwright image without a browser install", () => {
   const { devDependencies } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
@@ -634,7 +829,7 @@ test("CI's browser jobs run in the pinned Playwright image without a browser ins
     assert.match(jobs[id], new RegExp(`^ {4}container:\\n {6}image: ghcr\\.io/ourostack/ouro-ui-playwright@sha256:[0-9a-f]{64} # ${tag.replace(/[.]/g, "\\.")}\\n {6}credentials:\\n {8}username: \\$\\{\\{ github\\.actor \\}\\}\\n {8}password: \\$\\{\\{ github\\.token \\}\\}\\n {6}options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro\\n {6}env:\\n {8}OURO_SYSTEM_PACKAGES: image\\n`, "m"), id);
     // The pnpm store's path differs in the image, so the runner's cache of it never matches: it is off.
     assert.match(jobs[id], /uses: actions\/setup-node@[^\n]*\n {8}with:\n {10}node-version: 24\n {10}cache: ""\n/, id);
-    // A merge group's jobs take another label's machines, so they don't wait behind pull requests' jobs (#7468).
+    // A merge group's jobs wait in a line of their own, never behind pull requests' jobs (#7468).
     assert.equal(jobs[id].match(/^ {4}runs-on: (.+)$/m)?.[1], queueRunner, id);
     assert.doesNotMatch(jobs[id], /playwright-browsers|browser-deps|sudo|apt-get/, id);
   }
@@ -1031,7 +1226,7 @@ test("Form answer proof propagates a failing test command through both logged pi
 });
 
 test("Form answer proof skips its fixture, browsers and tests only on a pull request whose change cannot reach it", () => {
-  const proof = readFileSync(join(dir, "form-answer-proof.yml"), "utf8");
+  const proof = unguarded(readFileSync(join(dir, "form-answer-proof.yml"), "utf8"));
   assert.match(proof, /^on:\n {2}pull_request:\n {2}merge_group:\n {2}push:\n {4}branches: \[main\]\n {2}workflow_dispatch:\n/m);
   // HEAD^1 is the pull request's base in its merge commit.
   assert.match(proof, /^ {6}- uses: actions\/checkout@\S+ # v[\d.]+\n {8}with:\n {10}persist-credentials: false\n {10}fetch-depth: 2$/m);
@@ -1977,8 +2172,12 @@ test("a release checks last that Pages serves the tag's @ouro namespace byte for
   assert.doesNotMatch(deploy, /--exit-status/, "the dispatched run's conclusion decides, not gh run watch's exit status");
 });
 
-/** Runs the Pages step with a tag dispatch, an optional replacement and a stand-in for live verification. */
-function runDeployStep(conclusion, replacement, emptyReads = 0, listedAfter = 0, pagesRun = "") {
+/**
+ * Runs the Pages step with a tag dispatch, an optional replacement and a stand-in for live verification. `pushViews` are
+ * what each look at a push run that began before the release answers, in order (the last one repeats), and `newerViews`
+ * the same for a newer push's run, listed once that run has been looked at.
+ */
+function runDeployStep(conclusion, replacement, emptyReads = 0, listedAfter = 0, pagesRun = "", pushViews = [], newerViews = []) {
   mkdirSync(join(root, ".tmp"), { recursive: true });
   const dir = mkdtempSync(join(root, ".tmp", "ci-pages-"));
   const log = join(dir, "calls.log");
@@ -2002,9 +2201,12 @@ function runDeployStep(conclusion, replacement, emptyReads = 0, listedAfter = 0,
         : pagesRun === "dispatch-main"
           ? JSON.stringify([{ databaseId: 77, event: "workflow_dispatch", headSha: head }])
           : "[]";
+  for (const [id, views] of [[60, pushViews], [62, newerViews]]) writeFileSync(join(dir, `push-views-${id}`), views.map((view) => `${JSON.stringify(view)}\n`).join(""));
   const stub = `gh() {
   printf 'gh %s\\n' "$*" >> "$LOG"
   case "$*" in
+    *"--event push --limit 10 --json databaseId,conclusion"*) older='{"databaseId":61,"conclusion":"cancelled"},{"databaseId":60,"conclusion":""}'; if [ ! -s "$DIR/push-views-60" ]; then echo '[]'; elif [ -s "$DIR/push-views-62" ] && [ -f "$DIR/push-looks-60" ]; then echo "[{\\"databaseId\\":62,\\"conclusion\\":\\"\\"},$older]"; else echo "[$older]"; fi | jq -r "\${@: -1}" ;;
+    "run view 60 --json conclusion,jobs"*|"run view 62 --json conclusion,jobs"*) n=$(( $(cat "$DIR/push-looks-$3" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$DIR/push-looks-$3"; awk -v n="$n" '{ look = $0 } NR == n { exit } END { print look }' "$DIR/push-views-$3" | jq -r "\${@: -1}" ;;
     "api repos/ourostack/ouro-ui/commits/v9.9.9 --jq .sha") echo "$TAG_SHA" ;;
     "workflow run pages.yml --ref v9.9.9") echo >> "$DIR/dispatched" ;;
     "release view"*) echo '{"publishedAt":"2026-12-02T19:51:18Z"}' | jq -r "\${@: -1}" ;;
@@ -2023,7 +2225,7 @@ node() { printf 'node %s\\n' "$*" >> "$LOG"; }`;
     const result = spawnSync("bash", ["-e", "-o", "pipefail", "-c", `${stub}\n${releaseStep("Deploy Pages and check the namespace it serves")}`], {
       cwd: root,
       encoding: "utf8",
-      env: sandboxEnv({ DIR: dir, LOG: log, GITHUB_REPOSITORY: "ourostack/ouro-ui", TAG: "v9.9.9", TAG_SHA: tagSha, CONCLUSION: conclusion, RUNS: JSON.stringify(runs), REPLACEMENT: replacement || "", DONE_LIST: doneList, EMPTY_READS: String(emptyReads), LISTED_AFTER: String(listedAfter), LIST_TRIES: "6", LIST_SECONDS: "0", POLL_SECONDS: "0" }),
+      env: sandboxEnv({ DIR: dir, LOG: log, GITHUB_REPOSITORY: "ourostack/ouro-ui", TAG: "v9.9.9", TAG_SHA: tagSha, CONCLUSION: conclusion, RUNS: JSON.stringify(runs), REPLACEMENT: replacement || "", DONE_LIST: doneList, EMPTY_READS: String(emptyReads), LISTED_AFTER: String(listedAfter), LIST_TRIES: "6", LIST_SECONDS: "0", POLL_SECONDS: "0", PUSH_TRIES: "4", PUSH_SECONDS: "0" }),
     });
     return { status: result.status, output: result.stdout + result.stderr, calls: existsSync(log) ? readFileSync(log, "utf8") : "" };
   } finally {
@@ -2098,17 +2300,75 @@ test("a release's Pages step counts a Pages run for the tag or a post-release pu
   for (const mode of ["tag", "push-after", "push-newer-main"]) {
     const result = runDeployStep("failure", false, 0, 99, mode);
     assert.equal(result.status, 0, `${mode}: ${result.output}`);
-    assert.match(result.output, /::notice::Pages run 77 started after v9\.9\.9 was published/);
+    assert.match(result.output, /::notice::Pages run 77 read the newest release after v9\.9\.9 was published/);
     assert.doesNotMatch(result.calls, /workflow run/);
     assert.match(result.calls, /^node scripts\/public-registry\.mjs verify-live v9\.9\.9 --wait 900$/m);
   }
+});
+
+/** A look at a Pages run: its conclusion ("" while it runs), and its step that reads the newest release. */
+const pagesLook = (conclusion, read) => ({
+  conclusion,
+  jobs: [{ steps: [{ name: "Set up job", status: "completed", conclusion: "success", startedAt: "2026-12-02T19:40:00Z" }, ...(read ? [{ name: "Name the newest release", ...read }] : [])] }],
+});
+const unread = { status: "pending", conclusion: "", startedAt: "0001-01-01T00:00:00Z" };
+const readAt = (startedAt) => ({ status: "completed", conclusion: "success", startedAt });
+
+test("a release's Pages step follows a push run that began before the release and read it after, and dispatches nothing (#7542)", () => {
+  const late = readAt("2026-12-02T19:59:31Z");
+  const result = runDeployStep("failure", false, 0, 99, "", [{ conclusion: "", jobs: [] }, pagesLook("", unread), pagesLook("", late), pagesLook("success", late)]);
+  assert.equal(result.status, 0, result.output);
+  assert.match(result.output, /::notice::Pages run 60 read the newest release after v9\.9\.9 was published/);
+  assert.equal(result.calls.match(/^gh run view 60 /gm)?.length, 4, result.calls);
+  assert.doesNotMatch(result.calls, /workflow run/);
+  assert.match(result.calls, /^node scripts\/public-registry\.mjs verify-live v9\.9\.9 --wait 900$/m);
+});
+
+test("a release's Pages step dispatches at once when the push run read the release before, or ended without deploying it (#7542)", () => {
+  const late = readAt("2026-12-02T19:59:31Z");
+  for (const [name, looks, views] of [
+    ["read before, still running", 1, [pagesLook("", readAt("2026-12-02T19:50:00Z"))]],
+    ["read in the second it was published", 1, [pagesLook("success", readAt("2026-12-02T19:51:18Z"))]],
+    ["not main's tip, so it skipped the read", 1, [pagesLook("success", { status: "completed", conclusion: "skipped", startedAt: "2026-12-02T19:59:31Z" })]],
+    ["cancelled while it waited", 2, [pagesLook("", unread), { conclusion: "cancelled", jobs: [] }]],
+    ["failed after it read", 2, [pagesLook("", late), pagesLook("failure", late)]],
+    ["never ended", 4, [pagesLook("", late)]],
+  ]) {
+    const result = runDeployStep("success", false, 0, 0, "", views);
+    assert.equal(result.status, 0, `${name}: ${result.output}`);
+    assert.equal(result.calls.match(/^gh run view 60 /gm)?.length, looks, `${name}: ${result.calls}`);
+    assert.equal(result.calls.match(/^gh workflow run pages\.yml --ref v9\.9\.9$/gm)?.length, 1, `${name}: ${result.calls}`);
+    assert.doesNotMatch(result.output, /no new Pages run is dispatched/, name);
+  }
+});
+
+test("a release's Pages step follows a newer push's run when the one it followed gave way to it, and dispatches nothing (#7542)", () => {
+  const late = readAt("2026-12-02T19:59:31Z");
+  for (const [name, first] of [
+    ["no longer main's tip", [pagesLook("", unread), pagesLook("success", { status: "completed", conclusion: "skipped", startedAt: "2026-12-02T19:59:31Z" })]],
+    ["cancelled while it waited", [pagesLook("", unread), { conclusion: "cancelled", jobs: [] }]],
+    ["read before the release", [pagesLook("", readAt("2026-12-02T19:50:00Z"))]],
+  ]) {
+    const result = runDeployStep("failure", false, 0, 99, "", first, [pagesLook("", unread), pagesLook("success", late)]);
+    assert.equal(result.status, 0, `${name}: ${result.output}`);
+    assert.match(result.output, /::notice::Pages run 62 read the newest release after v9\.9\.9 was published/, name);
+    assert.equal(result.calls.match(/^gh run view 60 /gm)?.length, first.length, `${name}: ${result.calls}`);
+    assert.doesNotMatch(result.calls, /workflow run/, name);
+    assert.match(result.calls, /^node scripts\/public-registry\.mjs verify-live v9\.9\.9 --wait 900$/m, name);
+  }
+});
+
+test("Pages reads the newest release in the step Release looks for by name", () => {
+  const step = workflow("pages.yml").split(/\n(?= {6}- )/).find((text) => text.includes("- name: Name the newest release\n"));
+  assert.match(step ?? "", /newest=\$\(gh api "repos\/\$REPO\/releases\/latest" --jq \.tag_name\)/);
+  assert.ok(releaseStep("Deploy Pages and check the namespace it serves").includes('\\"Name the newest release\\"'));
 });
 
 test("a release's Pages step does not count a main workflow_dispatch run on the already-deployed SHA, and dispatches on the tag", () => {
   const result = runDeployStep("success", false, 0, 0, "dispatch-main");
   assert.equal(result.status, 0, result.output);
   assert.match(result.calls, /^gh workflow run pages\.yml --ref v9\.9\.9$/m);
-  assert.doesNotMatch(result.output, /started after/);
+  assert.doesNotMatch(result.output, /no new Pages run is dispatched/);
   assert.match(result.calls, /^node scripts\/public-registry\.mjs verify-live v9\.9\.9 --wait 900$/m);
 });
 
@@ -2681,8 +2941,8 @@ test("the design shards check the dist the site-build job builds from the same t
   assert.match(jobs.design, /download-artifact@[^\n]+\n {8}with:\n {10}name: \$\{\{ steps\.tree\.outputs\.name \}\}\n {10}path: site\/dist\n {6}- name: Restore git-tracked brand art[^\n]*\n {8}run: cp -al site\/public\/brand site\/dist\/brand\n/);
   assert.doesNotMatch(jobs.design, /site:build/);
   assert.match(jobs.design, /^ {4}needs: \[plan, yield, site-build\]$/m);
-  // site-build needs no browser, so it runs directly on ubuntu-latest without pulling the Playwright image.
-  assert.match(jobs["site-build"], /^ {4}runs-on: ubuntu-latest$/m);
+  // site-build needs no browser, so it runs directly on the runner without pulling the Playwright image.
+  assert.equal(jobs["site-build"].match(/^ {4}runs-on: (.+)$/m)?.[1], queueRunnerPlain);
   assert.doesNotMatch(jobs["site-build"], /^ {4}container:/m);
   assert.equal(jobs["site-build"].match(/^ {4}if: (.+)$/m)[1], jobs.design.match(/^ {4}if: (.+)$/m)[1]);
 });
@@ -5327,7 +5587,7 @@ test("Kit pin pushes a kit's branch only when main has moved since its last push
   const script = stepScript(workflow("kit-pin.yml").split("\n  pin:\n")[1], "Commit the pages and push their branch, unless the branch already holds this pin");
   for (const [unchanged, pushed] of [[true, false], [false, true]]) {
     const dir = scratchDir("ouro-kit-pin-");
-    const git = `git() {\n  printf 'git %s\\n' "$*" >> "$LOG"\n  case "$1" in\n    fetch) return 0 ;;\n    diff) return ${unchanged ? 0 : 1} ;;\n    rev-parse) echo abc123 ;;\n  esac\n}\nnode() { return 1; }\nbash() {\n  case "$1" in *push-pin-branch*) printf 'git push %s\\n' "$*" >> "$LOG" ;; *pin-needs-rebuild*) return 1 ;; esac\n}`;
+    const git = `git() {\n  printf 'git %s\\n' "$*" >> "$LOG"\n  case "$1" in\n    fetch) return 0 ;;\n    diff) return ${unchanged ? 0 : 1} ;;\n    rev-parse) echo abc123 ;;\n  esac\n}\nnode() { return 1; }\nbash() {\n  case "$1" in *push-pin-branch*) printf 'git push %s\\n' "$*" >> "$LOG" ;; *pin-needs-rebuild*|*pin-has-other-work*) return 1 ;; esac\n}`;
     const result = runStep(`${git}\n${script}`, { TAG: "v0.11.0", KIT: "windows", NAME: "Windows", BRANCH: "docs/point-at-windows", LOG: join(dir, "git.log") });
     assert.equal(result.status, 0, result.stdout + result.calls);
     const calls = readFileSync(join(dir, "git.log"), "utf8");
@@ -5994,7 +6254,7 @@ test("Docs pin cleans up a current pin only for one unqueued maintainer pull req
         "pr list "*) echo "$OPEN"; return "$LIST_STATUS" ;;
         *) return 1 ;;
       esac
-    }\ngit() { echo "git $*" >&2; }`;
+    }\ngit() { echo "git $*" >&2; }\nbash() { case "$1" in *pin-has-other-work*) return 1 ;; esac; }`;
     return runStep(`${gh}\n${cleanup}`, { BRANCH: docsPinBranch, TAG: "v1.3.56", NUMBER: result.output.number, HEAD_SHA: result.output.head, CLOSE_STATUS: "0", OPEN: "0", LIST_STATUS: "0", ...env }).calls;
   };
   for (const other of [{ author: { login: "ouro-current" } }, { author: null }, { headRepository: { nameWithOwner: "fork/ouro-ui" } }, { baseRefName: "other" }, { headRefName: oldPinBranch }, { headRefOid: "" }, { headRefOid: "b".repeat(40) }, { isInMergeQueue: true }, { isInMergeQueue: null }]) {
@@ -6047,7 +6307,7 @@ test("The pin workflows push through push-pin-branch.sh: a push refused because 
     const text = workflow(`${name}.yml`);
     assert.match(text, /bash scripts\/push-pin-branch\.sh "\$BRANCH"/, `${name} pushes through the script`);
     const forced = text.match(/git push [^\n]*--force[^\n]*/g) ?? [];
-    assert.deepEqual(forced, name === "docs-pin" ? ['git push -q --force-with-lease="refs/heads/$BRANCH:$SHA" origin "$PREVIOUS:refs/heads/$BRANCH"; then', 'git push -q --force-with-lease="refs/heads/$BRANCH:$HEAD_SHA" origin ":refs/heads/$BRANCH"'] : [], `${name} permits only the head-checked pushes: taking back one whose pull request never opened, and cleanup`);
+    assert.deepEqual(forced, name === "docs-pin" ? ['git push -q --force-with-lease="refs/heads/$BRANCH:$SHA" origin "$PREVIOUS:refs/heads/$BRANCH"; then', 'git push -q --force-with-lease="refs/heads/$BRANCH:$HEAD_SHA" origin ":refs/heads/$BRANCH"'] : name === "kit-pin" ? ['git push -q --force-with-lease="refs/heads/$BRANCH:$head" origin ":refs/heads/$BRANCH"'] : [], `${name} permits only the head-checked pushes: taking back one whose pull request never opened, and cleanup`);
     assert.match(text, /steps\.push\.outputs\.queued != 'true'/, `${name} skips its later steps when the push was refused for the queue`);
   }
 });
@@ -6115,7 +6375,7 @@ case "$1" in
   switch|add|commit|fetch) ;;
   *) exit 1 ;;
 esac\n`, { mode: 0o755 });
-  const run = (version, number = "7", rebuild = "1") => runStep(`bash() { echo "bash $*" >&2; case "$1" in *pin-needs-rebuild*) return ${rebuild} ;; esac; }\nnode() { command node "$@"; }\n${push}`, { BRANCH: docsPinBranch, NUMBER: number, TAG: "v1.3.99", HEAD_SHA: docsPinPr.headRefOid, NEW_SHA: "b".repeat(40), PIN: version }, { bins: [bin] });
+  const run = (version, number = "7", rebuild = "1") => runStep(`bash() { echo "bash $*" >&2; case "$1" in *pin-needs-rebuild*) return ${rebuild} ;; *pin-has-other-work*) return 1 ;; esac; }\nnode() { command node "$@"; }\n${push}`, { BRANCH: docsPinBranch, NUMBER: number, TAG: "v1.3.99", HEAD_SHA: docsPinPr.headRefOid, NEW_SHA: "b".repeat(40), PIN: version }, { bins: [bin] });
   const newer = run("v1.3.100");
   assert.equal(newer.status, 0, newer.calls);
   assert.doesNotMatch(newer.calls, /push-pin-branch/);
@@ -6704,7 +6964,8 @@ test("each pin workflow leaves a branch that already pins its release or a newer
 // a stand-in gh, which applies each call's own --jq, and its own event types, to GitHub's records. Its push is only recorded.
 const pinHeads = { old: "c".repeat(40), fresh: "b".repeat(40) };
 const droppedPin = [{ type: "PULL_REQUEST_COMMIT" }, { type: "ADDED_TO_MERGE_QUEUE_EVENT" }, { type: "REMOVED_FROM_MERGE_QUEUE_EVENT", reason: "failed_checks" }];
-function pinGh(dir, { number = "7", mergeable = [], ahead = 1, behind = 1, events = [], subjects = [] }) {
+function pinGh(dir, { number = "7", mergeable = [], subjects, ahead = subjects?.length ?? 1, behind = 1, events = [], commitsReadable = true }) {
+  const listed = subjects ?? Array(Number(ahead) || 0).fill("Point the Apple pages at ouro-ui-apple v1.16.0");
   const bin = join(dir, "bin");
   mkdirSync(bin);
   writeFileSync(join(dir, "answers"), mergeable.map((word) => `${word}\n`).join(""));
@@ -6712,7 +6973,7 @@ function pinGh(dir, { number = "7", mergeable = [], ahead = 1, behind = 1, event
 echo "gh $*" >&2
 filter="\${@: -1}"
 case "$*" in
-  "pr list "*"--json commits "*) jq -r "$filter" <<< "$COMMITS" ;;
+  "pr list "*"--json commits "*) [ "$COMMITS" != fail ] || exit 1; jq -r "$filter" <<< "$COMMITS" ;;
   "pr list "*) [ "$OPEN" != fail ] || exit 1; echo "$OPEN" ;;
   "pr view "*) word=$(head -n 1 "$DIR/answers"); sed 1d "$DIR/answers" > "$DIR/rest"; mv "$DIR/rest" "$DIR/answers"; [ "$word" != fail ] || exit 1; echo "$word" ;;
   "api graphql "*"timelineItems(last:1,"*"-F n=$OPEN "*)
@@ -6725,8 +6986,8 @@ esac\n`, { mode: 0o755 });
   const env = {
     DIR: dir, OPEN: number, GITHUB_REPOSITORY: "ourostack/ouro-ui", MERGEABLE_RETRY_SECONDS: "0", GITHUB_STEP_SUMMARY: join(dir, "summary.md"),
     EVENTS: events === "fail" ? events : JSON.stringify(events),
-    COMPARE: ahead === "fail" ? ahead : JSON.stringify({ ahead_by: ahead, behind_by: behind }),
-    COMMITS: JSON.stringify([{ commits: subjects.map((messageHeadline) => ({ messageHeadline })) }]),
+    COMPARE: ahead === "fail" || !commitsReadable ? "fail" : JSON.stringify({ ahead_by: ahead, behind_by: behind, commits: listed.map((message) => ({ commit: { message } })) }),
+    COMMITS: commitsReadable ? JSON.stringify(number ? [{ commits: (subjects ?? []).map((messageHeadline) => ({ messageHeadline })) }] : []) : "fail",
   };
   return { bin, env, summary: () => (existsSync(env.GITHUB_STEP_SUMMARY) ? readFileSync(env.GITHUB_STEP_SUMMARY, "utf8") : "") };
 }
@@ -6740,7 +7001,7 @@ function pushPin([file, name, branch], { fetch = "0", holds = "0", ...state }) {
   const { bin, env, summary } = pinGh(scratchDir("ouro-pin-rebuild-"), state);
   const stubs = `git() { case "$1" in fetch) return "$FETCH" ;; diff) return 1 ;; rev-parse) if [ "$2" = FETCH_HEAD ]; then echo ${pinHeads.old}; else echo ${pinHeads.fresh}; fi ;; esac; }
 node() { return "$HOLDS"; }
-bash() { case "$1" in *pin-needs-rebuild*) command bash "$@" ;; *) echo "bash $*" >&2 ;; esac; }`;
+bash() { case "$1" in *pin-needs-rebuild*|*pin-has-other-work*) command bash "$@" ;; *) echo "bash $*" >&2 ;; esac; }`;
   const result = runStep(`${stubs}\n${stepScript(step, name)}`, { ...corePins().pages, TAG: "v1.17.0", KIT: "apple", NAME: "Apple", BRANCH: branch, RED: "", ...env, FETCH: fetch, HOLDS: holds }, { bins: [bin] });
   assert.equal(result.status, 0, result.calls);
   return { ...result, summary: summary(), pushed: result.calls.match(/push-pin-branch\.sh (.*)$/m)?.[1] };
@@ -6769,7 +7030,7 @@ test("Core pin and Kit pin rebuild a branch that already names the release when 
       ["rebuilt since the drop", { events: [...droppedPin, { type: "HEAD_REF_FORCE_PUSHED_EVENT" }], mergeable: ["MERGEABLE"] }],
       ["not worked out yet", { mergeable: Array(9).fill("UNKNOWN") }],
       ["no pull request, with a commit main lacks", { number: "", ahead: 1 }],
-      ["the comparison can't be read", { number: "", ahead: "fail" }],
+      ...(file === "core-pin.yml" ? [["the comparison can't be read", { number: "", ahead: "fail" }]] : []),
     ]) {
       const result = run(state);
       assert.equal(result.pushed, undefined, `${file}: ${why}`);
@@ -6785,11 +7046,10 @@ test("Core pin and Kit pin keep a commit the merge queue dropped out of the queu
   const cases = [
     ...rebuiltPins.flatMap((pin) => [
       [pin, { events: droppedPin, behind: 0 }, /main hasn't moved/],
-      [pin, { events: droppedPin, ahead: "fail" }, /couldn't say whether main has moved/],
+      ...(pin === kit ? [] : [[pin, { events: droppedPin, ahead: "fail" }, /couldn't say whether main has moved/]]),
       [pin, { number: "fail" }, /couldn't say whether docs\/point-at-\w+ has a pull request the merge queue dropped/],
       [pin, { events: "fail", mergeable: ["MERGEABLE"] }, /couldn't say whether the merge queue dropped #7 at this commit/],
     ]),
-    [kit, { events: droppedPin, subjects: [own, "Say what the new release changes"] }, /commits this workflow didn't make/],
   ];
   for (const [pin, state, why] of cases) {
     const result = pushPin(pin, state);
@@ -6798,7 +7058,10 @@ test("Core pin and Kit pin keep a commit the merge queue dropped out of the queu
     assert.match(result.summary, /so it stays out of the queue/);
     assert.match(result.summary, why);
   }
-  assert.equal(pushPin(kit, { events: droppedPin, subjects: [own, "Merge branch 'main' into docs/point-at-apple"] }).pushed, `docs/point-at-apple ${pinHeads.old}`);
+  const other = pushPin(kit, { events: droppedPin, subjects: [own, "Say what the new release changes"] });
+  assert.equal(other.pushed, undefined);
+  assert.equal(other.output.kept, "true");
+  assert.equal(pushPin(kit, { events: droppedPin, subjects: [own, "Merge branch 'main' into docs/point-at-apple"] }).output.kept, "true");
   for (const [file] of rebuiltPins) {
     const step = workflow(file).split("\n  pin:\n")[1];
     for (const name of ["Open or update the pull request, and turn auto-merge on", "Start the pull request's CI, and fail when it has not started"]) {
@@ -6806,6 +7069,66 @@ test("Core pin and Kit pin keep a commit the merge queue dropped out of the queu
       const runs = (kept) => runInNewContext(condition, { steps: { pin: { outputs: { result: "changed" } }, queued: { outputs: {} }, push: { outputs: { kept } }, pr: { outputs: { number: "7" } } } });
       assert.deepEqual([runs(undefined), runs("true")], [true, false], `${file}: ${name}`);
     }
+  }
+});
+
+test("Kit pin and Docs pin keep other work on an older or conflicting pin, and stop if its commits cannot be read (#7350)", () => {
+  const kit = rebuiltPins[1];
+  const kitOwn = "Point the Apple pages at ouro-ui-apple v1.16.0";
+  for (const state of [
+    { holds: "1", subjects: [kitOwn, "Fix the page"] },
+    { mergeable: ["CONFLICTING"], subjects: [kitOwn, "Fix the page"] },
+    { holds: "1", commitsReadable: false },
+    { holds: "1", number: "", subjects: [kitOwn, "Fix the page"] },
+    { holds: "1", number: "", commitsReadable: false },
+    { holds: "1", subjects: [kitOwn], ahead: 2 },
+  ]) {
+    const result = pushPin(kit, state);
+    assert.equal(result.pushed, undefined);
+    assert.equal(result.output.kept, "true");
+  }
+  assert.equal(pushPin(kit, { holds: "1", subjects: [kitOwn] }).pushed, `docs/point-at-apple ${pinHeads.old}`);
+
+  const pin = workflow("docs-pin.yml").split("\n  pin:\n")[1];
+  const script = stepScript(pin, "Commit the docs and push their branch");
+  const run = (state) => {
+    const { bin, env } = pinGh(scratchDir("ouro-docs-other-work-"), state);
+    const stubs = `git() { case "$1" in fetch|switch|add|commit) ;; rev-parse) if [ "$2" = FETCH_HEAD ]; then echo ${pinHeads.old}; else echo ${pinHeads.fresh}; fi ;; show) echo '{"ouro":{"latestRelease":"v1.3.98"}}' ;; esac; }
+node() { return 1; }
+bash() { case "$1" in *pin-has-other-work*) command bash "$@" ;; *) echo "bash $*" >&2 ;; esac; }`;
+    const result = runStep(`${stubs}\n${script}`, { ...env, BRANCH: docsPinBranch, NUMBER: "7", HEAD_SHA: pinHeads.old, TAG: "v1.3.99" }, { bins: [bin] });
+    assert.equal(result.status, 0, result.calls);
+    return result;
+  };
+  for (const state of [{ subjects: ["Point docs at v1.3.98", "Fix the page"] }, { subjects: ["Point docs at v1.3.98", "Merge branch 'main' into docs/maintainer-pin"] }, { commitsReadable: false }]) {
+    const result = run(state);
+    assert.equal(result.output.sha, undefined);
+    assert.doesNotMatch(result.calls, /push-pin-branch/);
+  }
+  const own = run({ subjects: ["Point docs at v1.3.98"] });
+  assert.equal(own.output.sha, pinHeads.fresh);
+  assert.match(own.calls, /push-pin-branch/);
+});
+
+test("Kit pin and Docs pin do not clean up a current pin with other work or unreadable commits (#7350)", () => {
+  for (const [file, name, branch, own] of [
+    ["kit-pin.yml", "Close the pull request, since main already pins the kit's newest release", "docs/point-at-apple", "Point the Apple pages at ouro-ui-apple v1.3.98"],
+    ["docs-pin.yml", "Close the docs pull request, since main already names the release", docsPinBranch, "Point docs at v1.3.98"],
+  ]) {
+    const script = stepScript(workflow(file).split("\n  pin:\n")[1], name);
+    const run = (state) => {
+      const { bin, env } = pinGh(scratchDir("ouro-pin-cleanup-work-"), state);
+      const stubs = `gh() { echo "gh $*" >&2; case "$*" in "pr list "*) echo 0 ;; esac; }\ngit() { echo "git $*" >&2; [ "$1" != ls-remote ] || echo "${pinHeads.old} refs/heads/$BRANCH"; }`;
+      const result = runStep(`${stubs}\n${script}`, { ...env, BRANCH: branch, NUMBER: "7", HEAD_SHA: pinHeads.old, NAME: "Apple", KIT: "apple", TAG: "v1.3.99" }, { bins: [bin] });
+      assert.equal(result.status, 0, result.calls);
+      return result.calls;
+    };
+    for (const state of [{ subjects: [own, "Fix the page"] }, { number: "", subjects: [own, "Fix the page"] }, { subjects: [own, "Merge branch 'main' into pin"] }, { commitsReadable: false }]) {
+      assert.doesNotMatch(run(state), /gh pr close|git push/, file);
+    }
+    const calls = run({ subjects: [own] });
+    assert.match(calls, /gh pr close/, file);
+    if (file === "kit-pin.yml") assert.ok(calls.includes(`--force-with-lease=refs/heads/${branch}:${pinHeads.old}`), calls);
   }
 });
 
