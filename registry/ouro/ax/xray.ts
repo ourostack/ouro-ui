@@ -1643,7 +1643,7 @@ interface RpcReply {
 const MCP_MODERN = "2026-07-28";
 const MCP_LEGACY = "2025-06-18";
 
-/** The errors the client makes itself when no reply came, kept apart from any error a server sends. */
+/** The errors the client makes itself for a request left unanswered, kept apart from those a server sends. */
 const unanswered = new WeakSet<RpcReply>();
 
 function noReply(message: string): RpcReply {
