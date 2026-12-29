@@ -395,6 +395,30 @@ describe("MessageList", () => {
     await expect.poll(() => distanceFromBottom(scroller)).toBeLessThanOrEqual(1);
   });
 
+  it("returns focus to the newest message when Jump to latest is pressed from the keyboard", async () => {
+    const { scroller } = await render(
+      <>
+        <button type="button">Before conversation</button>
+        <Chat items={history(20)} />
+      </>,
+    );
+    const newest = [...scroller.querySelectorAll('[data-ouro="message"]')].at(-1)!;
+    page.getByRole("button", { name: "Before conversation" }).element().focus();
+    await pressTab();
+    expect(document.activeElement).toBe(newest);
+
+    await wheel(scroller, -400);
+    const jump = page.getByRole("button", { name: "Jump to latest" });
+    await expect.element(jump).toBeVisible();
+    await pressTab();
+    expect(document.activeElement).toBe(jump.element());
+
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => distanceFromBottom(scroller)).toBeLessThanOrEqual(1);
+    await expect.poll(() => jump.query()).toBeNull();
+    expect(document.activeElement).toBe(newest);
+  });
+
   it("keeps the reader's place when older history loads in the same update that changes the key of the message they are on", async () => {
     const items = history(20, 10);
     const { scroller, rerender } = await render(<Chat windowing={false} items={items} />);
