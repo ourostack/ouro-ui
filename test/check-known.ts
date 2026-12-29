@@ -25,7 +25,7 @@ export interface KnownFinding {
    * without it is no sign it was fixed. Its reason says why; a new finding of another rule in the story still fails.
    */
   sometimes?: true;
-  /** The only browser that shows the finding, every time; the other must not show it. Absent when both do. */
+  /** The only browser that shows the finding, every time; the other must not show it. Absent when both do. Only the paint sweep reads it, so only `knownPaint` takes it. */
   browser?: "chromium" | "webkit";
 }
 
@@ -77,7 +77,7 @@ export function knownProblems(entries: readonly KnownFinding[]): string[] {
 
 
 
-export const knownFindings: KnownFinding[] = [
+export const knownFindings: (KnownFinding & { browser?: never })[] = [
   {
     story: "ThemePicker/InPopover",
     rule: "corners-nest",

@@ -4,12 +4,16 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import { conformanceShards, storyFolders, testImpact } from "./test-impact.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** What the sweep runs on: a change to one is judged on every story, since it can change what the sweep reads. */
-export const sweep = /^(test\/paint\/|test\/(squircle-fallback|squircle-command|check-known|story-axe|slice|slice-core|stories|story-selection|scroll-rest)\.tsx?$|registry\/ouro\/check\/(squircle-paint|in-page)\.ts$|registry\/ouro\/lib\/ouro\/testing\/popups\.ts$|scripts\/story-paint-plan\.mjs$|\.github\/workflows\/story-paint\.yml$|vitest\.config\.ts$|package\.json$|pnpm-lock\.yaml$)/;
+/**
+ * What decides which stories are swept, how they are opened and how their pixels are read, so a change to one is judged on every
+ * story. The components and what they share (the theme, the squircle fallback) aren't here: they are what is swept.
+ */
+export const sweep = /^(test\/paint\/|test\/(squircle-fallback|squircle-command|check-known|story-axe|slice|slice-core|stories|story-selection|scroll-rest)\.tsx?$|registry\/ouro\/check\/(squircle-paint|in-page)\.ts$|registry\/ouro\/lib\/ouro\/testing\/[\w-]+\.ts$|scripts\/(story-paint-plan|test-impact|offline-browser|chromium-launch)\.mjs$|\.github\/workflows\/story-paint\.yml$|vitest\.config\.ts$|package\.json$|pnpm-lock\.yaml$)/;
 
 const slices = (count) => JSON.stringify(Array.from({ length: count }, (_, index) => `${index + 1}/${count}`));
 const everyStory = (reason) => ({ run: true, shards: slices(8), stories: "", reason });
@@ -30,16 +34,20 @@ export function paintPlan(event, changed, at = root) {
   return { run: true, shards: slices(JSON.parse(conformanceShards(rendered, at)).length), stories, reason: `The stories of ${stories}.${later}` };
 }
 
-/** Whether a diff of package.json moves only the release the docs name, which no story reads. */
-export const onlyReleasePin = (diff) => {
-  const lines = diff.split("\n").filter((line) => /^[-+](?![-+]{2} )/.test(line));
-  return lines.length > 0 && lines.every((line) => /^[-+]\s*"latestRelease": "v[\d.]+",?$/.test(line));
-};
+/** Whether two texts of package.json differ only in the release the docs name (its field, and the tag in the description), which no story reads. */
+export function onlyReleasePin(before, after) {
+  if (!before || !after) return false;
+  const rest = (text) => {
+    const { description, ouro, ...others } = JSON.parse(text);
+    return { ...others, description: description?.replace(/#v\d+\.\d+\.\d+\b/g, "#"), ouro: { ...ouro, latestRelease: null } };
+  };
+  return isDeepStrictEqual(rest(before), rest(after));
+}
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const git = (...args) => spawnSync("git", ["diff", "--no-renames", ...args], { cwd: root, encoding: "utf8" });
-  const diff = git("--name-only", "HEAD^1", "HEAD");
-  const pinOnly = onlyReleasePin(git("-U0", "HEAD^1", "HEAD", "--", "package.json").stdout ?? "");
+  const git = (...args) => spawnSync("git", args, { cwd: root, encoding: "utf8" });
+  const diff = git("diff", "--no-renames", "--name-only", "HEAD^1", "HEAD");
+  const pinOnly = onlyReleasePin(git("show", "HEAD^1:package.json").stdout, git("show", "HEAD:package.json").stdout);
   const files = diff.status === 0 ? diff.stdout.split("\n").filter((file) => file && !(pinOnly && file === "package.json")) : null;
   const { run, shards, stories, reason } = paintPlan(process.env["EVENT"], files);
   console.log(reason);

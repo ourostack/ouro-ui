@@ -2,7 +2,6 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { commands, page, server } from "vitest/browser";
 import { decodeImages } from "@/registry/ouro/check/in-page";
 import { findSquirclePaint, type PaintCapture } from "@/registry/ouro/check/squircle-paint";
-import { openPopupSelector, otherPopups } from "@/registry/ouro/lib/ouro/testing/popups";
 import { knownFor, knownPaint, sweepVerdict } from "../check-known.ts";
 import { sliced } from "../slice.ts";
 import { forceSquircleFallback } from "../squircle-fallback.ts";
@@ -56,34 +55,72 @@ async function paintFindings(phase: string, size: string): Promise<PaintFinding[
   return (await findSquirclePaint()).map(({ rule, element, detail }) => ({ rule, phase, size, element, detail }));
 }
 
-const openPopups = [openPopupSelector, ...otherPopups.map(({ popup }) => popup)].join(", ");
-
-/** Reads the page with a popup open, and fails if one closed before the reading ended, since its corners may not have been read. */
-async function whileOpen<T>(phase: string, read: () => Promise<T>): Promise<T> {
-  const open = [...document.querySelectorAll(openPopups)];
-  const result = await read();
-  const closed = open.filter((popup) => !popup.isConnected || !popup.matches(openPopups));
-  if (open.length === 0 || closed.length > 0) throw new Error(`the popup closed before its corners were read, ${phase}`);
-  return result;
+/** Reads the page while the popups a phase opened show, and fails if one wasn't open for the whole reading, since its corners may not have been read. */
+async function whileOpen<T>(phase: string, popups: Element[], read: () => Promise<T>): Promise<T> {
+  const isOpen = (popup: Element) => popup.isConnected && popup.hasAttribute("data-open");
+  let closed = popups.length === 0 || !popups.every(isOpen);
+  const note = (records: MutationRecord[]) => {
+    // A popup that had no data-open to change was closed until then, however soon it opened again.
+    closed ||= !popups.every(isOpen) || records.some(({ type, target, oldValue }) => type === "attributes" && oldValue === null && popups.includes(target as Element));
+  };
+  const watch = new MutationObserver(note);
+  watch.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-open"], attributeOldValue: true });
+  try {
+    const result = await read();
+    note(watch.takeRecords());
+    if (closed) throw new Error(`the popup closed before its corners were read, ${phase}`);
+    return result;
+  } finally {
+    watch.disconnect();
+  }
 }
 
-it("can fail: a popup that closes while its corners are being read is not a pass", async () => {
-  const Popup = () => (
-    <div role="dialog" data-open="" aria-label="Details" className="rounded-ouro-xl bg-card" style={{ width: 160, height: 100, margin: 24 }} />
-  );
-  await renderStoryPage(Popup);
-  expect(await whileOpen("with it open", () => paintFindings("open", ""))).toEqual([]);
-  const capture = state.__ouroPaintCapture!;
-  state.__ouroPaintCapture = async (clip) => {
-    const picture = await capture(clip);
-    document.querySelector(openPopups)?.removeAttribute("data-open");
-    return picture;
+describe("a popup that isn't open for the whole reading is not a pass", () => {
+  const popup = (name: string) => document.querySelector(`[aria-label="${name}"]`)!;
+  // Markup React doesn't own, so a test can take a popup off the page and the story still unmounts.
+  const markup = ["Stays", "Details"].map((name) => `<div role="dialog" data-open="" aria-label="${name}" class="rounded-ouro-xl bg-card" style="width:160px;height:100px;margin:24px"></div>`).join("");
+  const Popups = () => <div dangerouslySetInnerHTML={{ __html: markup }} />;
+  const findings = () => paintFindings("open", "");
+  /** Reads with `change` made to the page once the first picture is taken. */
+  const readWhile = async (change: () => void) => {
+    const capture = state.__ouroPaintCapture!;
+    let changed = false;
+    state.__ouroPaintCapture = async (clip) => {
+      const picture = await capture(clip);
+      if (!changed) change();
+      changed = true;
+      return picture;
+    };
+    try {
+      return await whileOpen("with Details open", [popup("Details")], findings);
+    } finally {
+      state.__ouroPaintCapture = capture;
+      expect(changed).toBe(true);
+    }
   };
-  try {
-    await expect(whileOpen("with it closing", () => paintFindings("open", ""))).rejects.toThrow("the popup closed before its corners were read, with it closing");
-  } finally {
-    state.__ouroPaintCapture = capture;
-  }
+
+  it("passes a popup that stays open, with another open beside it", async () => {
+    await renderStoryPage(Popups);
+    expect(await whileOpen("with Details open", [popup("Details")], findings)).toEqual([]);
+    expect(await readWhile(() => popup("Stays").removeAttribute("data-open"))).toEqual([]);
+  });
+
+  it.each([
+    ["closes", () => popup("Details").removeAttribute("data-open")],
+    ["closes and opens again", () => { popup("Details").removeAttribute("data-open"); popup("Details").setAttribute("data-open", ""); }],
+    ["leaves the page", () => popup("Details").remove()],
+  ])("can fail: a popup that %s during the reading, with another open beside it", async (_, change) => {
+    await renderStoryPage(Popups);
+    await expect(readWhile(change)).rejects.toThrow("the popup closed before its corners were read, with Details open");
+  });
+
+  it("can fail: a popup that closed before the reading, with another open beside it", async () => {
+    await renderStoryPage(Popups);
+    const details = popup("Details");
+    details.removeAttribute("data-open");
+    await expect(whileOpen("with Details open", [details], findings)).rejects.toThrow("the popup closed before its corners were read, with Details open");
+    await expect(whileOpen("with Details open", [], findings)).rejects.toThrow("the popup closed before its corners were read, with Details open");
+  });
 });
 
 it("can fail: finds a square child that paints over its parent's squircle corner, and nothing while the fallback clips it", async () => {
@@ -120,8 +157,8 @@ describe("stories keep paint inside squircle corners", () => {
         await settle();
         await decodeImages();
         found.push(...(await paintFindings("closed", size)));
-        await visitStoryOverlays(id, host, async (phase) => {
-          found.push(...(await whileOpen(phase, () => paintFindings(phase, size))));
+        await visitStoryOverlays(id, host, async (phase, _, popups) => {
+          found.push(...(await whileOpen(phase, popups, () => paintFindings(phase, size))));
         });
         vi.useRealTimers();
         await cleanupStories();

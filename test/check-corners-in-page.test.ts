@@ -2492,7 +2492,7 @@ it("does not mistake a line behind the fallback's focus ring for paint outside t
   }
 }, paintTimeout);
 
-const counts = [["round", "16px", "999px", "3", false], ["wide", "30px", "999px", "99+", false], ["square", "16px", "0", "3", true]] as const;
+const counts = [["round", "16px", "999px", "3", false], ["wide", "30px", "999px", "99+", false], ["narrow", "13px", "999px", "1", false], ["square", "16px", "0", "3", true]] as const;
 const countOf = (place: string, width: string, radius: string, text: string) =>
   `<span style="position:absolute;${place};top:-4px;width:${width};height:16px;border-radius:${radius};background:#b44939;color:white;font:10px/16px sans-serif;text-align:center">${text}</span>`;
 
@@ -2523,7 +2523,23 @@ it.each(counts)("checks a %s count on an icon beside the surface", async (_, wid
   }
 }, paintTimeout);
 
+// Each breaks one of the things that make a pill a count, and only that one.
 it.each([
+  ["a long pill with text", countOf("right:-5px", "60px", "999px", "Half done")],
+  ["a short pill with no text", countOf("right:-5px", "30px", "999px", "")],
+  ["a short pill whose text only a screen reader gets", countOf("right:-5px", "30px", "999px", '<span style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap">10%</span>')],
+] as const)("finds %s that hangs past the surface's corner", async (_, pill) => {
+  const restore = forceSquircleFallback();
+  try {
+    render(`<div style="position:relative;width:48px;height:44px"><span id="hover" class="rounded-ouro-md" style="position:absolute;inset:0;background:#ddd"></span>${pill}</div>`);
+    expect((await findSquirclePaint()).some((issue) => issue.element.startsWith("span#hover"))).toBe(true);
+  } finally {
+    restore();
+  }
+}, paintTimeout);
+
+it.each([
+  ["a short pill with text inside the box", '<span style="position:absolute;right:0;top:0;width:20px;height:8px;border-radius:999px;background:#b44939;color:white;font:6px/8px sans-serif;text-align:center">9</span>'],
   ["a bar in a content layer over the surface", '<div style="position:absolute;inset:0"><span style="position:absolute;left:0;bottom:0;width:60%;height:4px;border-radius:999px;background:#b44939"></span></div>'],
   ["a square picture in a round wrapper", '<span style="position:absolute;right:0;bottom:0;width:18px;height:18px;border-radius:999px;display:flex"><svg viewBox="0 0 18 18" width="18" height="18" style="display:block"><rect width="18" height="18" fill="#b44939"/></svg></span>'],
   ...[["the start edge", "left:-1px;bottom:0"], ["the start edge by more", "left:-2px;bottom:0"], ["the bottom edge", "left:0;bottom:-1px"], ["the bottom edge by more", "left:0;bottom:-2px"]].map(([edge, place]) =>

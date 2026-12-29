@@ -196,10 +196,26 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
   const notchedBadges = (el: HTMLElement, siblings: HTMLElement[], bounds: DOMRect, initial: NonNullable<ReturnType<typeof geometry>>, hasOutline: boolean) => {
     const drawn = new Set<HTMLElement>();
     const beside = new Set(siblings.flatMap((sibling) => [...sibling.querySelectorAll("*")]));
-    // A count beside the surface, or on an icon there: its pill is a shape of its own, as wide as its number makes it. It
-    // hangs past the surface's box. A pill with no text or a long one is a bar or a track, which the corner should clip.
+    // Whether a box shows text to a person: text only a screen reader gets sits in a box a pixel wide, or out of sight.
+    const showsText = (box: HTMLElement, rect: DOMRect) => {
+      const texts = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+      const range = document.createRange();
+      while (texts.nextNode()) {
+        const holder = texts.currentNode.parentElement!;
+        const held = holder.getBoundingClientRect();
+        if (!texts.currentNode.nodeValue!.trim() || !visible(holder) || held.width < 2 || held.height < 2) continue;
+        range.selectNodeContents(texts.currentNode);
+        const drawn = range.getBoundingClientRect();
+        if (drawn.width > 0 && drawn.left < rect.right && drawn.right > rect.left && drawn.top < rect.bottom && drawn.bottom > rect.top) return true;
+      }
+      return false;
+    };
+    // A count beside the surface, or on an icon there: its pill is a shape of its own, as wide as its number makes it, from a
+    // narrow 1 to 99+. It hangs past the surface's box. A pill that shows no text, or a long one, is a bar or a track, which the
+    // corner should clip.
     const count = (candidate: HTMLElement, rect: DOMRect) =>
-      (beside.has(candidate) || siblings.includes(candidate)) && rect.width > rect.height + 0.5 && rect.width <= rect.height * 3 && Boolean(candidate.textContent?.trim());
+      (beside.has(candidate) || siblings.includes(candidate)) && Math.abs(rect.width - rect.height) > 0.5 &&
+      rect.width <= rect.height * 3 && rect.height <= rect.width * 1.5 && showsText(candidate, rect);
     const hangs = (rect: DOMRect) => rect.left <= bounds.left - 0.5 || rect.top <= bounds.top - 0.5 || rect.right >= bounds.right + 0.5 || rect.bottom >= bounds.bottom + 0.5;
     const candidates = [...el.querySelectorAll("*"), ...siblings, ...beside].filter((candidate): candidate is HTMLElement => {
       if (!(candidate instanceof HTMLElement)) return false;
@@ -222,7 +238,8 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       if (names.every(({ property }) => {
         const [x, y] = radiusParts(style[`border${property}Radius`]);
         const length = radiusLength;
-        return length(x!, width) >= (pill ? height : width) / 2 && length(y ?? x!, height) >= height / 2;
+        const [across, down] = pill ? [Math.min(width, height), Math.min(width, height)] : [width, height];
+        return length(x!, width) >= across / 2 && length(y ?? x!, height) >= down / 2;
       })) return true;
       if (beside.has(candidate) || !drawnBadge(candidate)) return false;
       drawn.add(candidate);

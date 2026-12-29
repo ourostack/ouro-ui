@@ -7,6 +7,8 @@ describe("known findings name an issue and a reason", () => {
   it("gives every entry a positive issue number and a reason", () => {
     expect(knownProblems([...knownFindings, ...knownPaint])).toEqual([]);
     expect(knownPaint.filter(({ rule }) => rule !== "squircle-paint")).toEqual([]);
+    // The other sweeps don't say which browser they run in, so an entry for one would waive nothing.
+    expect(knownFindings.filter((entry) => "browser" in entry)).toEqual([]);
   });
 
   it("fails an entry a cast left without its issue", () => {
