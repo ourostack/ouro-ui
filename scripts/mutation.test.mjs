@@ -347,20 +347,33 @@ test("a mutant's own error is still a kill, beside a lost browser too", async ()
   assert.equal(isConnectionFailure(undefined), false);
 });
 
-/** A runner over one test file, whose `answer(call)` stands for each Vitest run; `calls()` counts them. */
+/** A runner over one test file, whose `answer(call)` stands for each Vitest run; `calls()` counts them and `opened()` the instances after the first. */
 function stubbedRunner(answer) {
   const specification = { project: { name: "ouro-chromium" }, moduleId: "/repo/one.test.tsx" };
   const runner = new VitestBrowserRunner({});
   runner.byFile = new Map([["one.tsx", { own: [specification], wider: [] }]]);
   let calls = 0;
-  runner.vitest = {
-    config: { root: "/repo" },
-    async runTestSpecifications() {
-      const { state = "passed", unhandledErrors = [] } = await answer(++calls);
-      return { testModules: [mutationTestModule(specification, state)], unhandledErrors };
-    },
+  let opened = 0;
+  const vitest = () => {
+    let closed = false;
+    return {
+      config: { root: "/repo" },
+      async runTestSpecifications() {
+        assert.equal(closed, false, "a closed Vitest runs nothing");
+        const { state = "passed", unhandledErrors = [] } = await answer(++calls);
+        return { testModules: [mutationTestModule(specification, state)], unhandledErrors };
+      },
+      async close() {
+        closed = true;
+      },
+    };
   };
-  return { calls: () => calls, mutantRun: (timeout) => runner.mutantRun({ activeMutant: { id: "7", fileName: "/repo/one.tsx" }, timeout }) };
+  runner.vitest = vitest();
+  runner.init = async () => {
+    opened++;
+    runner.vitest = vitest();
+  };
+  return { runner, calls: () => calls, opened: () => opened, mutantRun: (timeout) => runner.mutantRun({ activeMutant: { id: "7", fileName: "/repo/one.tsx" }, timeout }) };
 }
 
 test("a mutant no page asked for in time is an error before Stryker's own limit, and one that hung after that is caught", async () => {
@@ -368,13 +381,13 @@ test("a mutant no page asked for in time is an error before Stryker's own limit,
   let connect;
   const late = new Promise((resolve) => (connect = () => resolve({ unhandledErrors: [neverOpened] })));
   const unopened = stubbedRunner(() => late);
-  const started = performance.now();
+  const started = Date.now();
   const result = await unopened.mutantRun(2_050);
   assert.equal(result.status, MutantRunStatus.Error);
   assert.match(result.errorMessage, /No ouro-chromium page asked for the mutant/);
-  assert.ok(performance.now() - started < 2_050, "answers before the limit Stryker also times");
+  assert.ok(Date.now() - started < 2_050, "answers before the limit Stryker also times");
   // The unfinished run must not hold up the next mutant: a runner that throws is restarted.
-  await assert.rejects(unopened.mutantRun(2_050), /has not ended/);
+  await assert.rejects(unopened.mutantRun(2_050), /lost its page or has not ended/);
   assert.equal(unopened.calls(), 1);
   connect();
 
@@ -385,32 +398,50 @@ test("a mutant no page asked for in time is an error before Stryker's own limit,
   assert.equal((await hung.mutantRun(100)).status, MutantRunStatus.Timeout);
 });
 
-test("a mutant whose page crashed runs once more, and only a second crash counts as caught", async () => {
-  const crash = Object.assign(new Error("The chromium page crashed while running tests. This can happen if the browser ran out of memory."), { code: "VITEST_BROWSER_CONNECTION_CLOSED" });
+test("a mutant whose page was lost runs once more in a new browser, and only a second loss counts as caught", async () => {
+  // What Vitest says when a page runs out of memory or its browser is killed, and what it says when the crash is reported first.
+  const closed = Object.assign(new Error(lost.message, { cause: new Error('[birpc] rpc is closed, cannot call "createTesters"') }), { code: lost.code });
+  const crash = Object.assign(new Error("The chromium page crashed while running tests. This can happen if the browser ran out of memory."), { code: lost.code });
   const outcomes = {
+    lost: { unhandledErrors: [wrapped(closed)] },
     crash: { unhandledErrors: [wrapped(crash)] },
     pass: {},
     fail: { state: "failed" },
-    lost: { unhandledErrors: [lost] },
+    unopened: { unhandledErrors: [neverOpened] },
   };
-  for (const [runs, status] of [
-    [["crash", "crash"], MutantRunStatus.Killed],
-    [["crash", "pass"], MutantRunStatus.Survived],
-    [["crash", "fail"], MutantRunStatus.Killed],
-    [["crash", "lost"], MutantRunStatus.Error],
-    [["lost"], MutantRunStatus.Error],
+  for (const [runs, status, spent] of [
+    [["lost", "lost"], MutantRunStatus.Killed, true],
+    [["crash", "lost"], MutantRunStatus.Killed, true],
+    [["lost", "pass"], MutantRunStatus.Survived, false],
+    [["lost", "fail"], MutantRunStatus.Killed, false],
+    [["lost", "unopened"], MutantRunStatus.Error, true],
+    [["unopened"], MutantRunStatus.Error, true],
   ]) {
-    const runner = stubbedRunner((call) => {
+    const name = runs.join(", then ");
+    const stub = stubbedRunner((call) => {
       globalThis.__ouroMutant();
-      return outcomes[runs[call - 1]];
+      return outcomes[runs[call - 1] ?? "pass"];
     });
-    assert.equal((await runner.mutantRun(10_000)).status, status, runs.join(", then "));
-    assert.equal(runner.calls(), runs.length, runs.join(", then "));
+    assert.equal((await stub.mutantRun(10_000)).status, status, name);
+    assert.equal(stub.calls(), runs.length, name);
+    assert.equal(stub.opened(), runs.length - 1, name);
+    // A runner whose last page was lost judges no other mutant: Stryker restarts one that throws.
+    if (spent) await assert.rejects(stub.mutantRun(10_000), /lost its page/, name);
+    else assert.equal((await stub.mutantRun(10_000)).status, MutantRunStatus.Survived, name);
   }
-  // Before a page asked for the mutant, the mutant is off and cannot be why it crashed.
-  const early = stubbedRunner(() => outcomes.crash);
+  // Before a page asked for the mutant, the mutant is off and cannot be why the page was lost.
+  const early = stubbedRunner(() => outcomes.lost);
   assert.equal((await early.mutantRun(10_000)).status, MutantRunStatus.Error);
   assert.equal(early.calls(), 1);
+  // A browser that does not open again in time leaves the first loss as the answer.
+  const stuck = stubbedRunner(() => {
+    globalThis.__ouroMutant();
+    return outcomes.lost;
+  });
+  stuck.runner.init = () => new Promise(() => {});
+  const result = await stuck.mutantRun(2_050);
+  assert.equal(result.status, MutantRunStatus.Error);
+  assert.match(result.errorMessage, /connection was closed/);
 });
 
 test("a mutant with no verdict fails the run with its reason, and is neither a survivor nor counted as caught", () => {

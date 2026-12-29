@@ -97,8 +97,8 @@ const connectionMessages = [
   /^browserContext\.newPage: /,
 ];
 
-/** Vitest gives a crashed page the code of a lost connection, so only its message tells them apart. */
-const pageCrash = /^The \w+ page crashed while running tests/;
+/** What Vitest says when an open page went away. A page that ran out of memory says it too: its connection closes before Playwright reports the crash. */
+const pageLoss = /^\[vitest\] Browser connection was closed|^\[vitest\] The browser .+ did not respond to a heartbeat ping|^The \w+ page crashed while running tests/;
 
 /**
  * How long before a mutant's limit the runner says that no page asked for the mutant. Stryker times
@@ -120,8 +120,8 @@ export function isConnectionFailure(error) {
   return isConnectionFailure(error.cause);
 }
 
-/** Whether an error, or one it wraps, says that the page crashed. */
-const isPageCrash = (error) => Boolean(error) && (pageCrash.test(error.message ?? "") || (error.errors ?? []).some(isPageCrash) || isPageCrash(error.cause));
+/** Whether an error, or one it wraps, says that an open page went away. */
+const isPageLoss = (error) => Boolean(error) && (pageLoss.test(error.message ?? "") || (error.errors ?? []).some(isPageLoss) || isPageLoss(error.cause));
 
 /**
  * Whether the page could not fetch the test file itself. Every mutant has the same source text, so
@@ -192,6 +192,7 @@ export class VitestBrowserRunner {
   }
 
   async init(create = createVitest) {
+    this.create = create;
     process.env["OURO_MUTATION"] = "1";
     // vitest.config.ts reads it: runners that start together must not build into one cache.
     process.env["OURO_MUTATION_VITE_CACHE"] = claimViteCache();
@@ -279,22 +280,43 @@ export class VitestBrowserRunner {
   }
 
   async mutantRun({ activeMutant, timeout }) {
-    // Vitest would queue this mutant behind the unfinished run. Stryker restarts a runner that throws, and runs the mutant there.
-    if (this.unfinished) throw new Error("This runner's last test run has not ended.");
+    // Vitest would queue this mutant behind an unfinished run, does not open a lost browser again, and
+    // blames a later mutant when a lost page's watchdog fires. Stryker restarts a runner that throws,
+    // and runs the mutant there.
+    if (this.spent) throw new Error("This runner's last test run lost its page or has not ended.");
     const deadline = Date.now() + timeout;
     try {
       const first = await this.judge(activeMutant, deadline);
-      if (!first.crashed) return first;
-      // One crash can be the machine running out of memory; the same mutant crashing its page twice is the mutant.
+      if (!first.lost) return first;
+      // One lost page can be the machine's doing (short of memory, a killed browser). The same mutant
+      // losing its page again, in a new browser, is the mutant's.
+      if (!(await this.reopen(deadline))) return { status: MutantRunStatus.Error, errorMessage: first.errorMessage };
       const second = await this.judge(activeMutant, deadline);
-      if (!second.crashed) return second;
-      return { status: MutantRunStatus.Killed, killedBy: [], failureMessage: `The page crashed twice with this mutant. ${second.errorMessage}`, nrOfTests: second.ran };
+      if (!second.lost) return second;
+      return { status: MutantRunStatus.Killed, killedBy: [], failureMessage: `The page was lost twice with this mutant on. ${second.errorMessage}`, nrOfTests: second.ran };
     } finally {
       globalThis.__ouroMutant = undefined;
     }
   }
 
-  /** Runs a mutant's phases once. A page that crashed with the mutant in it is an error with `crashed`. */
+  /** Replaces the Vitest instance and its browser, and says whether that was done before the mutant's time ran out. */
+  async reopen(deadline) {
+    let timer;
+    const late = new Promise((resolve) => {
+      timer = setTimeout(() => resolve(false), Math.max(0, deadline - unreachedMarginMs - Date.now()));
+    });
+    // Not awaited: closing what is left of a lost browser must not use up the mutant's time.
+    void this.dispose().catch(() => {});
+    const opened = this.init(this.create).then(() => true);
+    try {
+      this.spent = !(await Promise.race([opened, late]));
+      return !this.spent;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** Runs a mutant's phases once. A page lost with the mutant in it is an error with `lost`. */
   async judge(activeMutant, deadline) {
     const reached = new Set();
     globalThis.__ouroMutant = () => {
@@ -305,7 +327,7 @@ export class VitestBrowserRunner {
     for (const specifications of this.phases(activeMutant.fileName)) {
       if (specifications.length === 0) continue;
       const run = await this.run(Math.max(0, deadline - Date.now()), specifications, { changedTests: this.changedTests, reached });
-      this.unfinished = Boolean(run.timeout || run.unreached);
+      if (run.timeout || run.unreached) this.spent = true;
       if (run.unreached) return { status: MutantRunStatus.Error, errorMessage: `No ${run.unreached} page asked for the mutant before its time ran out, so no test ran with it.` };
       if (run.timeout) return { status: MutantRunStatus.Timeout };
       ran += run.tests.length;
@@ -313,10 +335,11 @@ export class VitestBrowserRunner {
       if (failed.length === 0 && run.errors.length === 0) continue;
       const proof = failed.filter((test) => !test.disconnected);
       const thrown = run.errors.filter((error) => !isConnectionFailure(error));
+      if (proof.length < failed.length || thrown.length < run.errors.length) this.spent = true;
       if (proof.length === 0 && thrown.length === 0) {
         // Returned, not thrown: Stryker's own retry would run the mutant again and hide the failure.
         const errorMessage = [...failed.map((test) => `${test.name}: ${test.failureMessage}`), ...run.errors.map(describe)].join("\n");
-        return { status: MutantRunStatus.Error, errorMessage, ...(reached.has(this.project) && run.errors.some(isPageCrash) && { crashed: true, ran }) };
+        return { status: MutantRunStatus.Error, errorMessage, ...(reached.has(this.project) && run.errors.some(isPageLoss) && { lost: true, ran }) };
       }
       return { status: MutantRunStatus.Killed, killedBy: proof.map((test) => test.id), failureMessage: proof[0]?.failureMessage ?? String(thrown[0]), nrOfTests: ran };
     }
