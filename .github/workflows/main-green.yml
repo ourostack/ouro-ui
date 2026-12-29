@@ -55,7 +55,7 @@ jobs:
       actions: read
       statuses: write
     steps:
-      # A checkout that stalls or fails is cleared and tried again, twice, as in ci.yml (#1765).
+      # A checkout that stalls or fails is cleared and tried again, twice, with the steps ci.yml uses (#1765).
       - id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: 1

@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL, URL } from "node:url";
 import { runInNewContext } from "node:vm";
+import { parse } from "yaml";
 import { CORE } from "./branch-holds-pin.mjs";
 import { assemble, releasedAt } from "./changes.mjs";
 import { relevance } from "./ci-relevance.mjs";
@@ -28,7 +29,7 @@ const dir = join(root, ".github/workflows");
 const installPreps = ["install-prep", "install-prep-ouro", "install-prep-vega", "install-prep-vega-full"];
 const installChecks = ["install-checks", "install-checks-ouro", "install-checks-vega"];
 /**
- * A workflow's checkouts, in ci.yml and in the others that guard theirs, as each would read without its stall guard (#1765): a first try with a one-minute limit and a
+ * Checkouts as each would read without its stall guard (#1765), in ci.yml and in each workflow that copies it: a first try with a one-minute limit and a
  * packet trace, the step that clears a stalled one, a second try, the step that clears that one, and a last try. They
  * fold back into the one step they guard, so the tests of each job read its checkout as written. The guard itself is
  * tested on the raw text.
@@ -169,8 +170,8 @@ test("Feel corners' gate says a stopped scale wasn't judged, and still fails it 
   assert.match(failed.stdout, /did not pass \(failure\)/);
 });
 
-/** Fails unless every checkout in a workflow's text has the stall guard, and returns how many it guards. */
-const assertCheckoutsGuarded = (ci) => {
+test("a checkout that stalls or fails is cleared and tried again, twice, each try a minute long, with a trace of its HTTP requests and packets (#1765)", () => {
+  const ci = rawWorkflows.find(({ file }) => file === "ci.yml").text;
   // Every guard folds back into the step it guards, and the fold leaves none behind (the other tests read the fold).
   assert.doesNotMatch(unguarded(ci), /checkout-stalled|checkout-again|checkout-last|checkout-tarball|steps\.checkout\.outcome|ouro-checkout-(trace|packets)/);
   // Each step, by its "- " at the steps' indent, with its lines.
@@ -178,6 +179,7 @@ const assertCheckoutsGuarded = (ci) => {
   const checkouts = steps.flatMap((step, index) => (/uses: actions\/checkout@/.test(step) ? [index] : []));
   const withBlock = (step) => step.slice(step.indexOf("\n        with:") + 1 || step.length);
   const attempts = checkouts.filter((index) => /^ {6}- id: checkout$/m.test(steps[index]));
+  assert.ok(attempts.length >= 30, `${attempts.length} checkouts with a time limit`);
   assert.equal(checkouts.length, attempts.length * 3, "every checkout is a first try, a second try and a last try");
   for (const index of attempts) {
     const [attempt, stalled, retry, stalledAgain, lastTry] = steps.slice(index, index + 5);
@@ -200,64 +202,132 @@ const assertCheckoutsGuarded = (ci) => {
   assert.match(stalledAgain, /::warning title=actions\/checkout stalled again::.*ourostack\/ouro-ui#1765/);
   assert.match(stalledAgain, /tail -n 60 \/tmp\/ouro-checkout-packets\.log/);
   assert.match(stalledAgain, /rm -rf "\$GITHUB_WORKSPACE\/\.git"/);
-  return attempts.length;
-};
-test("a checkout that stalls or fails is cleared and tried again, twice, each try a minute long, with a trace of its HTTP requests and packets (#1765)", () => {
-  const guarded = assertCheckoutsGuarded(rawWorkflows.find(({ file }) => file === "ci.yml").text);
-  assert.ok(guarded >= 30, `${guarded} checkouts with a time limit`);
 });
 
+/** A workflow as GitHub reads it, its anchors resolved (ci.yml has more aliases than the parser's default allows). */
+const parsedWorkflow = (text) => parse(text, { maxAliasCount: -1 });
 /**
- * A stalled fetch in any workflow that runs on every pull request or merge group holds that pull request up until the
- * job's own limit (#1765), so each job there that can run for one has the guard. A workflow that only some paths start
- * is not read, and neither is a job whose condition names only a push or another workflow's run.
+ * Whether a job's condition rules out a pull request and a merge group. Only a condition that plainly does is believed:
+ * other events' names joined by `||`, or one of them required with `&&`. Any other condition counts as one that can run.
  */
-const checkoutJobsOnEveryPullRequest = (text) => {
-  const [head, body] = text.split("\njobs:\n");
-  const pullRequest = head.match(/^ {2}pull_request:.*\n((?: {4}.*\n| *#.*\n)*)/m);
-  if (!/^ {2}merge_group:/m.test(head) && (!pullRequest || /^ {4}paths(?:-ignore)?:/m.test(pullRequest[1]))) return [];
-  return body
-    .split(/\n(?= {2}[\w-]+:\n)/)
-    .filter((job) => /uses: actions\/checkout@/.test(job))
-    .filter((job) => {
-      const condition = job.match(/^ {4}if: (.*)$/m)?.[1] ?? "";
-      return !/event_name == '(?:push|workflow_run)'/.test(condition) || /pull_request|merge_group/.test(condition);
-    });
+const neverForPullRequest = (condition) => {
+  const text = String(condition ?? "").trim().replace(/^\$\{\{(.*)\}\}$/s, "$1").trim();
+  const otherEvent = (term) => /^github\.event_name == '(?!pull_request|merge_group)\w+'$/.test(term.trim());
+  if (!text.includes("||")) return !/\((?!\))/.test(text) && text.split("&&").some(otherEvent);
+  return text.split("||").every(otherEvent);
 };
-// The guard's clearing step is bash and its traces go to /tmp, which a Windows runner has not been shown to take.
-const unguardedCheckouts = ["lcd-text-windows.yml"];
-test("every workflow that runs on each pull request or merge group guards its checkouts against a stall, as ci.yml does (#1765)", () => {
-  const guarded = [];
-  for (const { file, text } of rawWorkflows) {
-    const jobs = checkoutJobsOnEveryPullRequest(text);
-    if (jobs.length === 0) continue;
-    if (unguardedCheckouts.includes(file)) {
-      for (const job of jobs) assert.match(job, /^ {4}runs-on: windows-/m, `${file} is left out only because it runs on Windows`);
+/** Whether a workflow starts on every pull request or merge group; one that only some paths start does not. */
+const startsOnEveryPullRequest = ({ on }) => {
+  const events = typeof on === "string" ? { [on]: null } : Array.isArray(on) ? Object.fromEntries(on.map((event) => [event, null])) : on;
+  if ("merge_group" in events) return true;
+  return ["pull_request", "pull_request_target"].some((event) => event in events && !events[event]?.paths && !events[event]?.["paths-ignore"]);
+};
+/** The jobs with a checkout that any pull request or merge group can start, as [file, job name, job], called workflows' jobs too. */
+const checkoutJobsOfPullRequests = (files) => {
+  const read = Object.fromEntries(files.map(({ file, text }) => [file, parsedWorkflow(text)]));
+  const found = new Map();
+  const visit = (file) => {
+    for (const [name, job] of Object.entries(read[file].jobs)) {
+      if (neverForPullRequest(job.if)) continue;
+      const called = job.uses?.match(/^\.\/\.github\/workflows\/(.+)$/)?.[1];
+      if (called) visit(called);
+      if (job.steps?.some((step) => step.uses?.startsWith("actions/checkout@"))) found.set(`${file} ${name}`, [file, name, job]);
+    }
+  };
+  for (const file of Object.keys(read)) if (startsOnEveryPullRequest(read[file])) visit(file);
+  return [...found.values()];
+};
+const checkoutFailed = "steps.checkout.outcome == 'failure'";
+const checkoutFailedAgain = "steps.checkout-again.outcome == 'failure'";
+const without = (step, ...keys) => Object.fromEntries(Object.entries(step).filter(([key]) => !keys.includes(key)));
+/** Fails unless every checkout of a job has ci.yml's stall guard, and a last try that fails stops the job or is followed by the tarball. */
+const assertStallGuard = ({ steps }) => {
+  const ci = parsedWorkflow(rawWorkflows.find(({ file }) => file === "ci.yml").text);
+  const clearings = Object.values(ci.jobs).flatMap((job) => job.steps ?? []).filter((step) => /^actions\/checkout stalled/.test(step.name));
+  const clear = clearings.find((step) => step.if === checkoutFailed);
+  const clearAgain = clearings.find((step) => step.if === checkoutFailedAgain);
+  const checkouts = steps.flatMap((step, index) => (step.uses?.startsWith("actions/checkout@") ? [index] : []));
+  const firsts = checkouts.filter((index) => steps[index].id === "checkout");
+  assert.equal(checkouts.length, firsts.length * 3, "every checkout is a first try, a second try and a last try");
+  for (const index of firsts) {
+    const [first, stalled, again, stalledAgain, last, next] = steps.slice(index, index + 6);
+    assert.deepEqual(stalled, clear, "a failed first try is cleared as ci.yml clears it");
+    assert.deepEqual(stalledAgain, clearAgain, "a failed second try is cleared as ci.yml clears it");
+    const tried = without(first, "if", "id");
+    assert.equal(tried["timeout-minutes"], 1);
+    assert.equal(tried["continue-on-error"], true, "a failed first try goes on to the second");
+    assert.deepEqual(again, { ...tried, id: "checkout-again", if: checkoutFailed }, "the second try is the first, run when the first failed");
+    if (last["continue-on-error"] === undefined) {
+      assert.deepEqual(without(last, "id"), { ...without(tried, "continue-on-error"), if: checkoutFailedAgain }, "the last try is the first, run when the second failed, and fails the job");
+    } else {
+      assert.deepEqual(last, { ...tried, id: "checkout-last", if: checkoutFailedAgain }, "the last try is the first, run when the second failed");
+      assert.equal(next?.if, "steps.checkout-last.outcome == 'failure'", "a last try the job goes on from is followed by the tarball");
+      assert.match(next.run, /tarball/);
+    }
+  }
+};
+/**
+ * The guard's clearing step is bash, its traces go to /tmp, and it removes a .git a stalled git may still hold open. None
+ * of that has been tried on a Windows runner, so the workflows that use one are left out until it has (#1765).
+ */
+const checkoutsWithoutGuard = ["lcd-text-windows.yml", "screen-reader-lane.yml"];
+test("every checkout a pull request or merge group always reaches has ci.yml's stall guard, or its workflow is listed as left out (#1765)", () => {
+  const jobs = checkoutJobsOfPullRequests(rawWorkflows);
+  const unguardedFiles = new Set();
+  for (const [file, name, job] of jobs) {
+    if (checkoutsWithoutGuard.includes(file)) {
+      assert.throws(() => assertStallGuard(job), `${file} has the guard now: take it off checkoutsWithoutGuard`);
+      unguardedFiles.add(file);
       continue;
     }
-    // The anchors sit in a workflow's first guarded job, so the jobs are read together.
     try {
-      assertCheckoutsGuarded(`\n${jobs.join("\n")}`);
+      assertStallGuard(job);
     } catch (error) {
-      assert.fail(`${file}: a checkout without ci.yml's stall guard (#1765): copy the guard's five steps from claims.yml.\n${error.message}`);
+      assert.fail(`${file}, job ${name}: a checkout without ci.yml's stall guard (#1765): copy the five steps from claims.yml.\n${error.message}`);
     }
-    guarded.push(file);
   }
-  for (const file of ["ci.yml", "claims.yml", "conformance-exemptions.yml", "feel-corners.yml", "release-note.yml"]) assert.ok(guarded.includes(file), `${file} is read`);
+  assert.deepEqual([...unguardedFiles].sort(), checkoutsWithoutGuard, "a workflow left out still has a checkout a pull request reaches");
+  const files = new Set(jobs.map(([file]) => file));
+  for (const file of ["ci.yml", "claims.yml", "conformance-exemptions.yml", "feel-corners.yml", "release-note.yml"]) assert.ok(files.has(file), `${file} is read`);
 });
-test("checkoutJobsOnEveryPullRequest reads each job a pull request or merge group can start, and skips a workflow only some paths start", () => {
+test("checkoutJobsOfPullRequests reads each job a pull request or merge group can start, however its trigger or condition is written", () => {
   const checkout = "    steps:\n      - uses: actions/checkout@abc # v7.0.1\n";
-  const jobs = (on, condition = "") => checkoutJobsOnEveryPullRequest(`name: x\non:\n${on}permissions:\n  contents: read\njobs:\n  one:\n${condition}${checkout}  none:\n    steps:\n      - run: true\n`).length;
-  assert.equal(jobs("  pull_request:\n"), 1);
-  assert.equal(jobs("  pull_request:\n    types: [opened]\n"), 1);
-  assert.equal(jobs("  pull_request:\n    paths:\n      - feel/**\n"), 0);
-  assert.equal(jobs("  pull_request:\n    types: [opened]\n    paths: [feel/**]\n"), 0);
-  assert.equal(jobs("  pull_request:\n    paths: [feel/**]\n  merge_group:\n"), 1);
-  assert.equal(jobs("  pull_request:\n  push:\n    paths: [feel/**]\n"), 1, "a push's paths say nothing of a pull request");
-  assert.equal(jobs("  push:\n"), 0);
-  assert.equal(jobs("  pull_request:\n", "    if: failure() && github.event_name == 'push'\n"), 0);
-  assert.equal(jobs("  pull_request:\n", "    if: github.event_name == 'push' || github.event_name == 'pull_request'\n"), 1);
-  assert.equal(jobs("  pull_request:\n", "    if: ${{ needs.plan.outputs.run == 'true' }}\n"), 1);
+  const jobs = (on, body = `  one:\n${checkout}`, others = []) => checkoutJobsOfPullRequests([{ file: "x.yml", text: `on:${on}jobs:\n${body}  none:\n    steps:\n      - run: true\n` }, ...others]).map(([file, name]) => `${file} ${name}`);
+  const one = ["x.yml one"];
+  assert.deepEqual(jobs("\n  pull_request:\n"), one);
+  assert.deepEqual(jobs(" pull_request\n"), one);
+  assert.deepEqual(jobs(" [pull_request, merge_group]\n"), one);
+  assert.deepEqual(jobs(" [push, merge_group]\n"), one);
+  assert.deepEqual(jobs("\n  pull_request_target:\n"), one);
+  assert.deepEqual(jobs("\n  pull_request:\n    types: [opened]\n"), one);
+  assert.deepEqual(jobs("\n  pull_request:\n    paths: [feel/**]\n  merge_group:\n"), one);
+  assert.deepEqual(jobs("\n  pull_request:\n  push:\n    paths: [feel/**]\n"), one, "a push's paths say nothing of a pull request");
+  assert.deepEqual(jobs("\n  pull_request:\n    paths:\n      - feel/**\n"), []);
+  assert.deepEqual(jobs("\n  pull_request:\n    paths-ignore: [docs/**]\n"), []);
+  assert.deepEqual(jobs(" push\n"), []);
+  const when = (condition) => jobs(" pull_request\n", `  one:\n    if: ${condition}\n${checkout}`);
+  assert.deepEqual(when("failure() && github.event_name == 'push'"), []);
+  assert.deepEqual(when("${{ github.event_name == 'workflow_run' || github.event_name == 'workflow_dispatch' }}"), []);
+  for (const condition of ["github.event_name == 'push' || github.event_name == 'pull_request'", "github.event_name == 'push' || needs.plan.outputs.run == 'true'", "${{ !(github.event_name == 'push') }}", "${{ !(always() && github.event_name == 'push' && true) }}", "${{ github.event_name != 'push' }}", "${{ needs.plan.outputs.run == 'true' }}"]) {
+    assert.deepEqual(when(condition), one, condition);
+  }
+  assert.deepEqual(jobs(" pull_request\n", `  push-only:\n    if: github.event_name == 'push'\n${checkout}  one: # note\n${checkout}`), one);
+  const called = { file: "called.yml", text: `on:\n  workflow_call:\njobs:\n  lane:\n${checkout}` };
+  assert.deepEqual(jobs(" pull_request\n", "  call:\n    uses: ./.github/workflows/called.yml\n", [called]), ["called.yml lane"]);
+  assert.deepEqual(jobs(" push\n", "  call:\n    uses: ./.github/workflows/called.yml\n", [called]), []);
+});
+test("assertStallGuard fails a guard that never clears a stalled try, or lets a job go on with no checkout (#1765)", () => {
+  const { text } = rawWorkflows.find(({ file }) => file === "claims.yml");
+  const guard = (from, to) => {
+    assert.ok(text.includes(from), from);
+    return () => assertStallGuard(parsedWorkflow(text.replace(from, to)).jobs["pr-text"]);
+  };
+  guard("name: Claims", "name: Claims")();
+  assert.throws(guard("try (#1765)\n        if: steps.checkout.outcome == 'failure'", "try (#1765)\n        if: steps.checkout.outcome == 'cancelled'"));
+  assert.throws(guard("last try (#1765)\n        if: steps.checkout-again.outcome == 'failure'", "last try (#1765)\n        if: false"));
+  assert.throws(guard("      - if: steps.checkout-again.outcome == 'failure'\n", "      - if: steps.checkout-again.outcome == 'failure'\n        continue-on-error: true\n"));
+  assert.throws(guard("        timeout-minutes: 1\n", ""));
+  assert.throws(guard("          persist-credentials: false\n", ""), "the tries fetch the same thing");
 });
 
 /**

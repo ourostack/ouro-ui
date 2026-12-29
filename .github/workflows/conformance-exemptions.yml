@@ -33,7 +33,7 @@ jobs:
     steps:
       - if: github.event_name == 'merge_group'
         run: echo "Checked on the pull request, against its description; nothing to check in the merge queue."
-      # A checkout that stalls or fails is cleared and tried again, twice, as in ci.yml (#1765).
+      # A checkout that stalls or fails is cleared and tried again, twice, with the steps ci.yml uses (#1765).
       - id: checkout
         if: github.event_name != 'merge_group'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
