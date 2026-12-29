@@ -6,7 +6,7 @@ import { build } from "vite";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** Every chunk of an app's Vite production build of the Composer probe, with React left out as the app's own: whether the page loads it at once, and how many Lexical modules it holds. */
+/** Every chunk of an app's Vite production build of the Composer probe, with React left out as the app's own: whether the page loads it at once, and how many Lexical and Popover modules it holds. */
 async function chunks() {
   const result = await build({
     root,
@@ -22,6 +22,7 @@ async function chunks() {
       file: chunk.fileName,
       entry: chunk.isEntry,
       lexical: Object.keys(chunk.modules).filter((id) => id.includes("/node_modules/lexical/") || id.includes("/node_modules/@lexical/")).length,
+      popover: Object.keys(chunk.modules).filter((id) => id.includes("/popover/")).length,
     }));
 }
 
@@ -37,4 +38,14 @@ test("a page with a plain Composer loads no Lexical with it: the rich editor is 
     built.some((chunk) => !chunk.entry && chunk.lexical > 0),
     `Lexical sits in a lazy chunk: ${built.map((chunk) => chunk.file).join(", ")}`,
   );
+});
+
+test("the rich editor's link popover is a chunk of its own, so the editor's chunk holds no Popover", async () => {
+  const built = await chunks();
+  assert.deepEqual(
+    built.filter((chunk) => chunk.lexical > 0).map((chunk) => chunk.popover),
+    built.filter((chunk) => chunk.lexical > 0).map(() => 0),
+    "no chunk with a Lexical module holds a Popover module",
+  );
+  assert.ok(built.some((chunk) => !chunk.entry && chunk.popover > 0), `Popover sits in a lazy chunk: ${built.map((chunk) => chunk.file).join(", ")}`);
 });

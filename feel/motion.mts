@@ -100,6 +100,8 @@ interface Attempt {
   controls?: Record<string, Record<string, number>>;
   incomplete: string[];
   skipped?: string[];
+  /** Failed in-place replay steps before a fresh render, without changing the attempt's verdict. */
+  replayFailures?: { target: string; focus: boolean; steps: { opener: string; stage: "opener" | "target"; reason: string }[] }[];
   /** How long the attempt took, in milliseconds. */
   ms?: number;
   result?: Finished;
@@ -792,19 +794,27 @@ for (const engine of engines) {
                 if (fromAt?.reachable) from = index;
                 break;
               }
+              const failures: NonNullable<Attempt["replayFailures"]>[number]["steps"] = [];
               for (const start of from > 0 ? [from, 0] : [0]) {
                 for (const [index, ancestor] of ancestors.entries()) {
                   if (index < start) continue;
                   // The control a hover brought back is pressed where it was found, while the hover still holds it.
                   const opener = start > 0 && index === start ? fromAt : await call<Located | undefined>(service, "locate", ancestor.target, false);
-                  if (!opener?.reachable) continue;
+                  if (!opener?.reachable) {
+                    failures.push({ opener: ancestor.target, stage: "opener", reason: why(opener) });
+                    continue;
+                  }
                   await page.mouse.click(opener.x, opener.y);
                   await paint(page);
                   await drawnOut();
                   found = await call<Located | undefined>(service, "locate", target, focus, rest, true);
                   if (reached(found)) return found;
+                  failures.push({ opener: ancestor.target, stage: "target", reason: focus && found && !found.absent
+                    ? `did not take keyboard focus${found.focusedOn ? `; focus went to ${found.focusedOn}` : ""}`
+                    : why(found) });
                 }
               }
+              if (failures.length) (attempt.replayFailures ??= []).push({ target, focus, steps: failures });
               // What the sweep did since it found the control took it away or covered it (a choice that closed its popup,
               // a filter, a dismissal, another popup): render the story afresh and open the way to it again.
               // The fresh render shows the story's own popups again, so a control one covers is uncovered there too.

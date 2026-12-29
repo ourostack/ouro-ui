@@ -17,7 +17,13 @@
 //   node scripts/shard.mjs refresh <dir>             rewrites scripts/shard-timings.json and
 //                                                    test/story-costs.json from the timing reports
 //                                                    under <dir> (any depth; several runs average)
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+//   node scripts/shard.mjs refresh <dir> --only <file>...
+//                                                    changes only the named test files' times
+//   node scripts/shard.mjs time <file>...            runs the named browser tests and end-to-end specs
+//                                                    and writes how long each took to .tmp/timings/
+//                                                    (.github/workflows/time-tests.yml)
+import { spawnSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { quarantinedFilesNow } from "./quarantined-files.mjs";
 import { storyCostsFile, writeStoryCosts } from "./story-costs.mjs";
@@ -260,6 +266,54 @@ export function sweepFiles(rootDir = root) {
   return existsSync(dir) ? treeFiles(dir).map((file) => `site/e2e/${file}`).filter((file) => SWEEP.test(file)).sort() : [];
 }
 
+/** The test file a timing key names: a `vitest` key's path after its project, and any other kind's whole key. */
+const fileOf = (kind, key) => (kind === "vitest" ? key.slice(projectOf(key).length + 1) : key);
+
+/**
+ * `previous` (every kind's times) with the times of `files` alone replaced by the ones in `found`, for a
+ * new test file whose run timed nothing else. Throws when `found` has no time for one of them, or when one
+ * is a sliced suite, whose recorded time is one shard's slice and not the whole file's. Every other line
+ * stays where it is, so two pull requests that each add a test rarely conflict.
+ */
+export function mergeTimings(previous, found, files) {
+  if (files.length === 0) throw new Error("--only needs the test files whose times to add.");
+  const sliced = files.filter((file) => slicedSuites.includes(file));
+  if (sliced.length > 0) throw new Error(`Every shard runs a slice of ${sliced.join(", ")}, so only a whole CI run can time it.`);
+  const next = Object.fromEntries(Object.entries(previous).map(([kind, times]) => [kind, { ...times }]));
+  for (const file of files) {
+    const kinds = ["vitest", "e2e"].filter((kind) => Object.keys(found[kind]).some((key) => fileOf(kind, key) === file));
+    if (kinds.length === 0) throw new Error(`The timing reports have no time for ${file}.`);
+    for (const kind of kinds) {
+      const entries = Object.entries(next[kind] ?? {}).filter(([key]) => fileOf(kind, key) !== file);
+      for (const [key, ms] of Object.entries(found[kind]).filter(([key]) => fileOf(kind, key) === file)) {
+        const after = entries.findIndex(([other]) => other > key);
+        entries.splice(after === -1 ? entries.length : after, 0, [key, ms]);
+      }
+      next[kind] = Object.fromEntries(entries);
+    }
+  }
+  return next;
+}
+
+/**
+ * The commands that time `files` as CI's shards do: browser tests with coverage in one Vitest shard, whose
+ * reporter writes their times, and end-to-end specs with Playwright's timings reporter. Throws on a path
+ * that is neither, before anything runs.
+ */
+export function timeCommands(files, rootDir = root) {
+  if (files.length === 0) throw new Error("Name the test files to time.");
+  const specs = new Set([...e2eFiles(rootDir), ...sweepFiles(rootDir)]);
+  const e2e = files.filter((file) => specs.has(file));
+  const vitest = files.filter((file) => !specs.has(file));
+  const tests = new Set(["registry/ouro", "site/src", "site/test", "test"].flatMap((dir) => (existsSync(join(rootDir, dir)) ? treeFiles(join(rootDir, dir)).map((file) => `${dir}/${file}`) : [])).filter((file) => /\.test\.tsx?$/.test(file) && !/^test\/conformance\/|\.visual\.test\./.test(file) && !slicedSuites.includes(file)));
+  const unknown = vitest.filter((file) => !tests.has(file));
+  if (unknown.length > 0) throw new Error(`Not a browser test or end-to-end spec that runs whole in one shard: ${unknown.join(", ")}`);
+  return [
+    ...(vitest.length > 0 ? [{ args: ["exec", "vitest", "run", "--coverage", "--shard=1/1", ...vitest], env: {} }] : []),
+    ...(e2e.length > 0 ? [{ args: ["test:e2e", ...e2e], env: { CI: "true", OURO_E2E_TIMINGS: ".tmp/timings/e2e-1of1.json" } }] : []),
+  ];
+}
+
 /**
  * The `files` that are one of `paths` or under one of them (a path ending in / or not), in their order:
  * a reduced run's selected specs (scripts/test-impact.mjs e2e), split by measured time as a full
@@ -388,7 +442,22 @@ function main([command, ...args]) {
     for (const [position, shard] of balance(keys, Number(count), timings).entries()) console.log(`${position + 1}/${count}: ${((shard.weight + sliced) / 1000).toFixed(0)} s of test files, ${shard.keys.length} files${sliced ? " and a slice of each sliced suite" : ""}`);
     return 0;
   }
+  if (command === "time") {
+    // One argument may hold several paths, as the workflow's input does.
+    const files = args.join(" ").split(/[\s,]+/).filter(Boolean);
+    const dir = join(root, ".tmp/timings");
+    const commands = timeCommands(files);
+    rmSync(dir, { recursive: true, force: true });
+    for (const { args: command, env } of commands) {
+      const { status } = spawnSync("pnpm", command, { cwd: root, env: { ...process.env, ...env }, stdio: "inherit" });
+      if (status !== 0) return status ?? 1;
+    }
+    mergeTimings({}, collectTimings(dir), files);
+    return 0;
+  }
   if (command === "refresh") {
+    const [, only, ...files] = args;
+    if (only !== undefined && only !== "--only") throw new Error(`Unknown argument ${only}: refresh <dir> [--only <file>...]`);
     const found = collectTimings(args[0]);
     const counts = Object.entries(found).map(([kind, times]) => `${Object.keys(times).length} ${kind}`);
     if (Object.values(found).every((times) => Object.keys(times).length === 0)) {
@@ -396,6 +465,12 @@ function main([command, ...args]) {
       return 1;
     }
     const previous = existsSync(timingsFile) ? JSON.parse(readFileSync(timingsFile, "utf8")) : {};
+    if (only) {
+      const merged = mergeTimings(previous, found, files);
+      writeFileSync(timingsFile, `${JSON.stringify(merged, null, 2)}\n`);
+      console.log(`Wrote ${relative(root, timingsFile)}: the times of ${files.join(", ")}.`);
+      return 0;
+    }
     const next = Object.fromEntries(["vitest", "scripts", "e2e", "subset", "install"].map((kind) => [kind, sortedObject(Object.keys(found[kind]).length > 0 ? found[kind] : (previous[kind] ?? {}))]));
     writeFileSync(timingsFile, `${JSON.stringify(next, null, 2)}\n`);
     console.log(`Wrote ${relative(root, timingsFile)}: ${counts.join(", ")} timings.`);
@@ -403,7 +478,7 @@ function main([command, ...args]) {
     if (items > 0) console.log(`Wrote ${relative(root, storyCostsFile)}: ${items} story and page costs.`);
     return 0;
   }
-  console.error("Usage: node scripts/shard.mjs scripts <index>/<count> | scripts-browser [<index>/<count>] | e2e <index>/<count> [<path>...] | install <index>/<count> <app> | install-e2e <index>/<count> <app> | plan <kind> <count> | refresh <dir>");
+  console.error("Usage: node scripts/shard.mjs scripts <index>/<count> | scripts-browser [<index>/<count>] | e2e <index>/<count> [<path>...] | install <index>/<count> <app> | install-e2e <index>/<count> <app> | plan <kind> <count> | refresh <dir> [--only <file>...] | time <file>...");
   return 2;
 }
 
