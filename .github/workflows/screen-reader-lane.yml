@@ -128,6 +128,12 @@ jobs:
       - name: Guidepup's OS setup failed; trying it once more (#2396)
         if: steps.os.outcome == 'failure'
         run: echo "::warning title=Guidepup setup failed::Guidepup's OS setup failed, as when macOS refuses osascript's keystrokes for Do Not Disturb (ourostack/ouro-ui#2396); setting up once more."
+      # A permission prompt nobody answers outlives the setup that caused it and refuses the next one too (ourostack/ouro-ui#7594).
+      - name: Close the permission prompts the failed setup left
+        if: steps.os.outcome == 'failure' && runner.os == 'macOS'
+        continue-on-error: true
+        timeout-minutes: 10
+        run: node scripts/sr-permission-prompts.mjs
       - if: steps.os.outcome == 'failure'
         env:
           GUIDEPUP: ${{ steps.guidepup.outputs.bin }}
