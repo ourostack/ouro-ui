@@ -25,17 +25,21 @@ export class WarmStories implements Reporter {
   }
 }
 
+/** The path of each static import or re-export that isn't type-only, or of each `import()`. */
+const importPaths = /^(?:import|export)\b(?! type\b)(?:[^"';]*\bfrom)?\s*["']([^"']+)["']|\bimport\(\s*["']([^"']+)["']/gm;
+
 /**
- * The Ouro check modules test/stories.test.tsx loads, through any helper in test/ and however the import is written.
- * Read from source, because those test files import vitest and so cannot be warmed themselves.
+ * The Ouro check modules test/stories.test.tsx loads, through any helper in test/, by static import or
+ * by `import()` of a literal path. Read from source, because those test files import vitest and so cannot be warmed themselves.
  */
 function storyRules(root: string): string[] {
   const rules = new Set<string>();
   const files = new Set(["test/stories.test.tsx"]);
   // A Set's loop also visits what is added during it.
   for (const file of files) {
-    for (const [, specifier] of readFileSync(join(root, file), "utf8").matchAll(/^(?:import|export)\b(?! type\b)[^"';]*["']([^"']+)["']/gm)) {
-      const path = specifier!.startsWith("@/") ? specifier!.slice(2) : specifier!.startsWith(".") ? posix.join(posix.dirname(file), specifier!) : "";
+    for (const [, fixed, dynamic] of readFileSync(join(root, file), "utf8").matchAll(importPaths)) {
+      const specifier = (fixed ?? dynamic)!.replace(/\?.*$/, "");
+      const path = specifier.startsWith("@/") ? specifier.slice(2) : specifier.startsWith(".") ? posix.join(posix.dirname(file), specifier) : "";
       const isRule = path.startsWith("registry/ouro/check/");
       if (!isRule && !path.startsWith("test/")) continue;
       const found = ["", ".ts", ".tsx", ".mts"].map((extension) => path + extension).find((candidate) => existsSync(join(root, candidate)));

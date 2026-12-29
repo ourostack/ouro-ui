@@ -38,8 +38,10 @@ test("the warm-up finds a check rule however its import is written and whichever
   const files = {
     "test/stories.test.tsx": 'import { it } from "vitest";\nimport { a } from "./a.ts";\n',
     "test/a.ts": 'import {\n  alias,\n} from "@/registry/ouro/check/alias";\nimport { b } from "./b";\nimport type { T } from "@/registry/ouro/check/type-only";\n',
-    "test/b.ts": 'import { relative } from "../registry/ouro/check/relative.mts";\nimport { a } from "./a.ts";\n',
+    "test/b.ts": 'import css from "./b.css?raw";\nexport const card = ".card";\nconst later = () => import("@/registry/ouro/check/dynamic");\nimport { relative } from "../registry/ouro/check/relative.mts";\nimport { a } from "./a.ts";\n',
+    "test/b.css": "",
     "registry/ouro/check/alias.ts": "",
+    "registry/ouro/check/dynamic.ts": "",
     "registry/ouro/check/relative.mts": "",
     "registry/ouro/check/type-only.ts": "",
   };
@@ -47,7 +49,9 @@ test("the warm-up finds a check rule however its import is written and whichever
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), text);
   }
-  assert.deepEqual((await warmed("ouro-webkit (webkit)", {}, dir)).sort(), ["/registry/ouro/check/alias.ts", "/registry/ouro/check/relative.mts"]);
+  assert.deepEqual((await warmed("ouro-webkit (webkit)", {}, dir)).sort(), ["/registry/ouro/check/alias.ts", "/registry/ouro/check/dynamic.ts", "/registry/ouro/check/relative.mts"]);
+  writeFileSync(join(dir, "test/b.ts"), 'import { gone } from "@/registry/ouro/check/gone";\n');
+  await assert.rejects(warmed("ouro-webkit (webkit)", {}, dir), /test\/b\.ts imports @\/registry\/ouro\/check\/gone, which names no file/);
 });
 
 test("the warm-up leaves the site's project alone", async () => {
