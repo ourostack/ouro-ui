@@ -174,6 +174,7 @@ export function ChoiceCard(props: ChoiceCardProps): JSX.Element {
       ref={ref}
       data-slot="choice-card"
       data-ouro="choice-card"
+      data-ouro-field=""
       disabled={disabled}
       aria-labelledby={`${id}-legend`}
       aria-describedby={describedBy}

@@ -6,6 +6,7 @@ import { commands, page, userEvent } from "vitest/browser";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { ButtonGroup } from "@/registry/ouro/components/ouro/button-group/button-group";
 import { DatePicker } from "@/registry/ouro/components/ouro/calendar/date-picker";
+import { ChoiceCard } from "@/registry/ouro/components/ouro/choice-card/choice-card";
 import { Combobox } from "@/registry/ouro/components/ouro/combobox/combobox";
 import { Dialog } from "@/registry/ouro/components/ouro/dialog/dialog";
 import { Field } from "@/registry/ouro/components/ouro/field/field";
@@ -266,6 +267,7 @@ describe("Toolbar floating", () => {
       ["small glass group", <Field key="small glass group" label="Room" name="room"><ButtonGroup label="Room" glass="sm"><Button variant="plain">A</Button><Button variant="plain">B</Button></ButtonGroup></Field>],
       ["combobox", <Combobox key="combobox" label="Fruit" hideLabel name="fruit" items={["Apple", "Pear"]} defaultValue="Apple" />],
       ["select", <Select key="select" label="Plan" name="plan" options={[{ value: "a", label: "A" }]} description={<Button size="sm">Manage</Button>} />],
+      ["choice card", <ChoiceCard key="choice card" legend="Plan" name="plan" items={[{ value: "a", label: "A" }]} description={<><Button size="sm">Compare</Button><ButtonGroup label="Plan" glass><Button variant="plain">A</Button><Button variant="plain">B</Button></ButtonGroup></>} />],
       ["switch", <Switch key="switch" label="Alerts" name="alerts" description={<Button size="sm">Manage</Button>} />],
     ] as const) {
       const sizes = async (tree: ReactNode) => {
