@@ -1,0 +1,186 @@
+name: Mutation runner probe
+on:
+  push:
+    branches: ["probe/ouro700-stalls-mutation**"]
+permissions:
+  contents: read
+  packages: read
+  issues: read
+  pull-requests: read
+jobs:
+  mutants:
+    name: mutants (${{ matrix.code }}, ${{ matrix.mode }})
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    strategy:
+      fail-fast: false
+      matrix:
+        code: [before, after]
+        mode: [each, cold]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: git config --global --add safe.directory "$PWD"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PROBE_NAME: mutants (${{ matrix.code }}, ${{ matrix.mode }})
+          CODE: ${{ matrix.code }}
+          MODE: ${{ matrix.mode }}
+          CHECK: ${{ matrix.check }}
+        run: |
+          if [ "$CODE" = before ]; then git checkout 42a84da72 -- scripts/mutation scripts/mutation.mjs vitest.config.ts; git -c user.name=probe -c user.email=probe@example.com commit -qm before --no-verify; fi
+          node probe/mutant.mjs
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutants-${{ strategy.job-index }}
+          path: probe-out/
+          if-no-files-found: ignore
+          retention-days: 30
+  gate:
+    name: gate (${{ matrix.code }})
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    strategy:
+      fail-fast: false
+      matrix:
+        code: [before, after]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: git config --global --add safe.directory "$PWD"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PROBE_NAME: gate (${{ matrix.code }})
+          CODE: ${{ matrix.code }}
+          MODE: ${{ matrix.mode }}
+          CHECK: ${{ matrix.check }}
+        run: |
+          if [ "$CODE" = before ]; then git checkout 42a84da72 -- scripts/mutation scripts/mutation.mjs vitest.config.ts; git -c user.name=probe -c user.email=probe@example.com commit -qm before --no-verify; fi
+          node probe/gate.mjs
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gate-${{ strategy.job-index }}
+          path: probe-out/
+          if-no-files-found: ignore
+          retention-days: 30
+  undo:
+    name: undo
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: git config --global --add safe.directory "$PWD"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PROBE_NAME: undo
+        run: |
+          node probe/undo.mjs
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: undo
+          path: probe-out/
+          if-no-files-found: ignore
+          retention-days: 30
+  checks:
+    name: check (${{ matrix.check }})
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    strategy:
+      fail-fast: false
+      matrix:
+        check: ["pnpm exec eslint scripts/mutation/plugins.mjs scripts/mutation.test.mjs vitest.config.ts", "node --test scripts/mutation.test.mjs", "node --test scripts/workflows.test.mjs scripts/source-rules.test.mjs scripts/links.test.mjs", "pnpm claims:check", "pnpm typecheck", "node scripts/links.mjs"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: git config --global --add safe.directory "$PWD"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PROBE_NAME: check (${{ matrix.check }})
+          CODE: ${{ matrix.code }}
+          MODE: ${{ matrix.mode }}
+          CHECK: ${{ matrix.check }}
+        run: |
+          mkdir -p probe-out
+          git checkout "$GITHUB_SHA^" -- . && git rm -rqf --cached probe .github/workflows/mutation-probe.yml && mv probe .github/workflows/mutation-probe.yml node_modules/
+          code=0; $CHECK > probe-out/log.txt 2>&1 || code=$?
+          tail -c 3000 probe-out/log.txt
+          { echo "\`$CHECK\` exited $code"; echo; grep -E "^(ℹ|#|not ok|✖)" probe-out/log.txt | tail -20 | sed "s/^/    /"; } >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: checks-${{ strategy.job-index }}
+          path: probe-out/
+          if-no-files-found: ignore
+          retention-days: 30
