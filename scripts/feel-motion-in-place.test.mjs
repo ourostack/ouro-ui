@@ -123,14 +123,17 @@ for (const [story, what] of [["InPlaceList", "a list by its label, whatever rows
   });
 }
 
-test("the motion sweep reaches what a key showed through the control it started over on, not the one before it (#7577)", { timeout: 300_000 }, async () => {
-  const { run, attempt } = await sweep(["InPlaceHandover"], ["--modes", "normal"]);
-  const row = attempt("InPlaceHandover", "exercise", "normal");
-  assert.ok(row.incomplete.some((entry) => entry.includes("what held its name before")), run.output);
-  const found = Object.entries(row.controls).filter(([name]) => name.includes("[fixture-in-place:found]"));
-  assert.ok(found.some(([, counts]) => counts.click), `${JSON.stringify(row.controls)}\n${run.output}`);
-  assert.ok(!row.incomplete.some((entry) => entry.split(": ")[0].includes("[fixture-in-place:found]")), JSON.stringify(row.incomplete));
-});
+for (const [story, how] of [["InPlaceHandover", "a key on"], ["InPlaceHandoverField", "typing in"]]) {
+  test(`the motion sweep reaches what a key showed through ${how} the control it started over on, not the one before it (#7577)`, { timeout: 300_000 }, async () => {
+    const { run, attempt } = await sweep([story], ["--modes", "normal"]);
+    const row = attempt(story, "exercise", "normal");
+    assert.ok(row.incomplete.some((entry) => entry.includes("what held its name before")), run.output);
+    const found = Object.entries(row.controls).filter(([name]) => name.includes("[fixture-in-place:found]"));
+    // Found's press hides it, so its keys need the way back to it.
+    assert.ok(found.some(([, counts]) => counts.click && counts.Tab && counts.Enter && counts.Space), `${JSON.stringify(row.controls)}\n${run.output}`);
+    assert.ok(!row.incomplete.some((entry) => entry.split(": ")[0].includes("[fixture-in-place:found]")), JSON.stringify(row.incomplete));
+  });
+}
 
 test("the motion sweep keys the same control when the last press of its way brings up another (#7577)", { timeout: 300_000 }, async () => {
   const { run, attempt } = await sweep(["InPlaceLate"]);
