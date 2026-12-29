@@ -48,7 +48,8 @@ export const budget = { targetMinutes: 10, margin: 0.2, baselineRuns: 5, regress
  * built-in "Initialize containers" step, which pulls and starts a job's container image before
  * checkout, #6040), the checkout, pnpm and Node, the install, and the browsers and their system
  * packages; a stalled checkout's clearings and its tries too (ourostack/ouro-ui#1765), a failed
- * pnpm setup's warning and its retry (#1911), and a failed pnpm i's warning and its retry (#1914).
+ * pnpm setup's warning and its retry (#1911), a failed pnpm i's warning and its retry (#1914), and
+ * an artifact's download, which can stall on GitHub's storage until its time limit (#7592).
  * Their time is the runner's and the network's more than the change's, so a regression is judged
  * without them (`workSeconds`), while the critical path, wall time and runner time still report
  * them. Install prep's "Add the shipped tests" is setup too: it brings the cached test app up to
@@ -57,7 +58,7 @@ export const budget = { targetMinutes: 10, margin: 0.2, baselineRuns: 5, regress
  * the app stay in the work time (#3927). So are the screen-reader lane's browsers, its OS setup
  * and that setup's retry (#2396), and its screen reader download (#2017).
  */
-export const setupSteps = [/^Set up job$/, /^Initialize containers$/, /^Run actions\/checkout@/, /^actions\/checkout stalled\b/, /^Run pnpm\/action-setup@/, /^pnpm setup failed\b/, /^Run actions\/setup-node@/, /^Run pnpm i\b/, /^pnpm install failed\b/, /^Run \.\/\.github\/actions\/playwright-browsers\b/, /^Browser system packages\b/, /install-deps/, /^Add the shipped tests$/, /^Run pnpm exec playwright install\b/, /^Find Guidepup's setup command$/, /^Set up the OS for screen reader automation$/, /^Guidepup's OS setup failed\b/, /^Run pnpm exec "\$GUIDEPUP" setup\b/, /^Install the screen reader assets$/];
+export const setupSteps = [/^Set up job$/, /^Initialize containers$/, /^Run actions\/checkout@/, /^actions\/checkout stalled\b/, /^Run pnpm\/action-setup@/, /^pnpm setup failed\b/, /^Run actions\/setup-node@/, /^Run pnpm i\b/, /^pnpm install failed\b/, /^Run actions\/download-artifact@/, /^Run .*\bdownload-newest-artifacts\.mjs\b/, /^Download (?:the|every) (?:pieces|shards?|sweeps)\b/, /^Shard artifacts downloaded$/, /^The base commit's (?:pattern|page JavaScript and CSS|page CSS) sizes$/, /^Run \.\/\.github\/actions\/playwright-browsers\b/, /^Browser system packages\b/, /install-deps/, /^Add the shipped tests$/, /^Run pnpm exec playwright install\b/, /^Find Guidepup's setup command$/, /^Set up the OS for screen reader automation$/, /^Guidepup's OS setup failed\b/, /^Run pnpm exec "\$GUIDEPUP" setup\b/, /^Install the screen reader assets$/];
 
 /**
  * The steps that wait for runners rather than use one for the change: the plan's yield to the

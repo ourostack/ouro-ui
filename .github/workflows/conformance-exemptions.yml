@@ -28,7 +28,7 @@ concurrency:
 jobs:
   exemptions:
     name: conformance exemptions
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-26.04' || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - if: github.event_name == 'merge_group'
