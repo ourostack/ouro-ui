@@ -38,6 +38,22 @@ async function render(node: ReactNode, { dir }: { dir?: "rtl" } = {}) {
   };
 }
 
+/**
+ * Reports focus as Chromium 150 does: none on a control from the moment it is disabled, where later versions
+ * still name it until the next frame. Returns how to undo it.
+ */
+function dropFocusOnDisable(): () => void {
+  const read = Object.getOwnPropertyDescriptor(Document.prototype, "activeElement")!.get!;
+  Object.defineProperty(document, "activeElement", {
+    configurable: true,
+    get() {
+      const active = read.call(document) as Element | null;
+      return active?.matches(":disabled") ? document.body : active;
+    },
+  });
+  return () => void Reflect.deleteProperty(document, "activeElement");
+}
+
 /** Five photo stand-ins. */
 const photos = (count = 5) =>
   Array.from({ length: count }, (_, index) => (
@@ -307,6 +323,65 @@ describe("Carousel navigation", () => {
     expect(screen.button("Next slide").disabled).toBe(true);
     expect(screen.button("Previous slide").disabled).toBe(true);
     expect(document.activeElement).toBe(screen.carousel);
+  });
+
+  it("hands focus on where the browser drops it as the button is disabled, and not once the person has left", async () => {
+    const restore = dropFocusOnDisable();
+    try {
+      const screen = await render(<Carousel label="Recipe photos">{photos(3)}</Carousel>);
+      screen.button("Next slide").focus();
+      await screen.rerender(<Carousel label="Recipe photos">{photos(1)}</Carousel>);
+      expect(document.activeElement).toBe(screen.carousel);
+      await screen.rerender(<Carousel label="Recipe photos">{photos(3)}</Carousel>);
+      screen.button("Next slide").focus();
+      screen.button("Next slide").blur();
+      await screen.rerender(<Carousel label="Recipe photos">{photos(1)}</Carousel>);
+      expect(document.activeElement).toBe(document.body);
+      // A window sent to the background: the button hears a blur and stays the page's focused element.
+      await screen.rerender(<Carousel label="Recipe photos">{photos(3)}</Carousel>);
+      screen.button("Next slide").focus();
+      await act(async () => void screen.button("Next slide").dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+      await screen.rerender(<Carousel label="Recipe photos">{photos(1)}</Carousel>);
+      expect(document.activeElement).toBe(screen.carousel);
+    } finally {
+      restore();
+    }
+  });
+
+  it("leaves focus on the page once a slide's control has lost it, however it was lost", async () => {
+    const restore = dropFocusOnDisable();
+    try {
+      const deck = (added: boolean) => (
+        <Carousel label="Recipe photos">
+          <div>
+            <input aria-label="Note" onBlur={(event) => event.stopPropagation()} />
+            <button type="button" disabled={added}>Add</button>
+          </div>
+          <div style={{ height: 120 }}>Two</div>
+        </Carousel>
+      );
+      const screen = await render(deck(false));
+      const step = async (to: number) => {
+        screen.viewport.scrollTo({ left: to * screen.viewport.clientWidth, behavior: "instant" });
+        await expect.poll(() => screen.slides[to]!.inert).toBe(false);
+      };
+      // The app keeps the blur to itself.
+      const note = screen.host.querySelector<HTMLInputElement>("input")!;
+      await act(async () => note.focus());
+      await act(async () => note.blur());
+      await step(1);
+      await screen.rerender(deck(false));
+      expect(document.activeElement).toBe(document.body);
+      // The app disables the control, which then holds no focus to move.
+      await step(0);
+      await act(async () => screen.slides[0]!.querySelector("button")!.focus());
+      await screen.rerender(deck(true));
+      await step(1);
+      await screen.rerender(deck(true));
+      expect(document.activeElement).toBe(document.body);
+    } finally {
+      restore();
+    }
   });
 
   it("leaves focus alone when the app has moved it elsewhere", async () => {

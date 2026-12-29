@@ -4,6 +4,7 @@ import { Children, useEffect, useLayoutEffect, useRef, useState, type JSX, type 
 import { announce } from "@/registry/ouro/lib/ouro/announce";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
+import { FocusBeforeCommit } from "@/registry/ouro/lib/ouro/focus-before-commit";
 import { RouterLink } from "@/registry/ouro/lib/ouro/router-link";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { useReducedMotion } from "@/registry/ouro/lib/ouro/use-reduced-motion";
@@ -248,7 +249,7 @@ export function Carousel(props: CarouselProps): JSX.Element {
   const viewportRef = useRef<HTMLDivElement>(null);
   const previousRef = useRef<HTMLButtonElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
-  // What had focus when the position settled: a re-render may disable it or make it inert.
+  // What had focus just before this render reached the page: the render may disable it or make it inert.
   const focused = useRef<Element | null>(null);
   // The latest props for the scroll listener, which is attached once.
   // Stryker disable next-line ObjectLiteral: the layout effect below sets it before anything reads it.
@@ -307,7 +308,6 @@ export function Carousel(props: CarouselProps): JSX.Element {
       onTargetChange?.(null);
       const next = Math.min(nearestSlide(viewport), lastIndex);
       if (next === settled.current) return;
-      focused.current = document.activeElement;
       settled.current = next;
       setIndex(next);
       // A move to the app's own index is the app's, so it is not reported back.
@@ -400,11 +400,11 @@ export function Carousel(props: CarouselProps): JSX.Element {
 
   // Focus never falls to the page. A button disabled under focus hands it to the other
   // button, or to the carousel when both are disabled; focus inside a slide that left
-  // the view (now inert) moves to the scroller. Runs before the browser drops the focus.
+  // the view (now inert) moves to the scroller.
   useLayoutEffect(() => {
-    const had = focused.current ?? document.activeElement!;
+    const had = focused.current;
     focused.current = null;
-    if (document.activeElement !== had && document.activeElement !== document.body) return;
+    if (had === null || (document.activeElement !== had && document.activeElement !== document.body)) return;
     const previous = previousRef.current!;
     const next = nextRef.current!;
     const button = had === previous ? next : had === next ? previous : undefined;
@@ -458,6 +458,7 @@ export function Carousel(props: CarouselProps): JSX.Element {
       tabIndex={-1}
       className={cn(rootClass, className)}
     >
+      <FocusBeforeCommit into={focused} changes={`${current} ${perView} ${lastIndex} ${total} ${loop}`} />
       <div data-slot="carousel-content" data-ouro-carousel-viewport="" data-ouro-control="carousel" data-ouro-part="viewport" ref={viewportRef} tabIndex={0} className={cn(viewportClass, slidesPerViewClass[perView])}>
         {slides.map((slide, position) => (
           <div

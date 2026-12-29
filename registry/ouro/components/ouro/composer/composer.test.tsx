@@ -2093,6 +2093,26 @@ describe("Composer expanded motion", () => {
     }
   });
 
+  it("draws the same corners where the browser computes corner-shape as its keyword, as Chromium 150 does", async () => {
+    const { root } = await render(<Composer label="Reply" defaultExpanded={false} onSend={() => {}} />);
+    const frame = frameOf(root);
+    const radius = parseFloat(getComputedStyle(frame).borderTopLeftRadius);
+    let shape = "";
+    const read = CSSStyleDeclaration.prototype.getPropertyValue;
+    vi.spyOn(CSSStyleDeclaration.prototype, "getPropertyValue").mockImplementation(function (this: CSSStyleDeclaration, name: string) {
+      return name === "corner-shape" ? shape : read.call(this, name);
+    });
+    for (const [keyword, middle] of [["round", 1 - Math.SQRT1_2], ["squircle", 1 - 2 ** -0.25], ["bevel", 0.5], ["scoop", 0.75], ["square", 0], ["notch", 1]] as const) {
+      shape = keyword;
+      await act(async () => expandButton()!.click());
+      const points = getComputedStyle(frame).clipPath.slice(8, -1).split(/,\s*(?![^(]*\))/);
+      expect(parseFloat(points[2 + 6]!.trim()), keyword).toBeCloseTo(radius * middle, 1);
+      await expect.poll(() => frame.hasAttribute("data-ouro-moving")).toBe(false);
+      await act(async () => expandButton()!.click());
+      await expect.poll(() => frame.hasAttribute("data-ouro-moving")).toBe(false);
+    }
+  });
+
   it("tells the surroundings the heights it moves between, and when it has stopped", async () => {
     const { host, root } = await render(<Composer label="Reply" defaultExpanded={false} onSend={() => {}} />);
     const moves: ComposerMove[] = [];

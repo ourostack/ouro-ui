@@ -1,6 +1,6 @@
 # Browser support[^smoke]
 
-Ouro UI's documented Chromium floor is 150.[^smoke] It is set no higher than the oldest Chromium in the Electron versions that Electron supports, so an app on any of them is covered.
+Ouro UI's documented Chromium floor is 150.[^smoke]
 
 ## The floor: Chromium 150[^smoke]
 
@@ -22,7 +22,7 @@ Before raising the floor, check Electron's schedule: it must not pass the oldest
 
 - the floor, the browser version and the Electron versions on this page;
 - `floorVersion` in `scripts/chromium-floor-smoke.mjs`;
-- the download address and its SHA-256 in `.github/workflows/chromium-floor-smoke.yml`.
+- the download address and its checksum in `.github/workflows/chromium-floor-smoke.yml`.
 
 Keep the static guard for the Chromium 149–157 regression while those versions are supported.[^static]
 

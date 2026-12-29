@@ -3,6 +3,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type JSX, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject, type SVGProps } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
+import { FocusBeforeCommit } from "@/registry/ouro/lib/ouro/focus-before-commit";
 import { holdPageAtPress } from "@/registry/ouro/lib/ouro/page-scroll-hold";
 import { useDevWarnings, type DevWarning } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { useMountedOpen } from "@/registry/ouro/lib/ouro/use-mounted-open";
@@ -757,11 +758,8 @@ function LightboxViewer({
     }
   }
   const header = useRef<HTMLDivElement>(null);
-  // Starting the carousel again takes away the scroller that had focus: give it to the new one.
-  useLayoutEffect(() => {
-    const viewer = header.current!.parentElement!;
-    if (run > 0 && !viewer.contains(document.activeElement)) viewer.querySelector<HTMLElement>("[data-ouro-carousel-viewport]")!.focus();
-  }, [run]);
+  // What had focus just before this render reached the page, as in Carousel.
+  const focused = useRef<Element | null>(null);
   const total = images.length;
   // The app may remove images while the viewer is open.
   const shown = Math.min(current, total - 1);
@@ -784,9 +782,16 @@ function LightboxViewer({
   }, [fit, shown]);
   // As on the carousel's own, focus never falls to the page: Previous or Next disabled under focus at an end hands it on.
   useLayoutEffect(() => {
-    const had = document.activeElement as HTMLButtonElement;
-    if (had.disabled && header.current!.contains(had)) header.current!.querySelector<HTMLElement>("button:enabled")!.focus();
-  }, [chosen]);
+    const had = focused.current as HTMLButtonElement | null;
+    if (document.activeElement !== had && document.activeElement !== document.body) return;
+    if (had?.disabled && header.current!.contains(had)) header.current!.querySelector<HTMLElement>("button:enabled")!.focus();
+  }, [chosen, total]);
+  // Starting the carousel again takes away the scroller that had focus: give it to the new one. After the
+  // effect above, so a header button disabled by the same change hands focus along the header.
+  useLayoutEffect(() => {
+    const viewer = header.current!.parentElement!;
+    if (run > 0 && !viewer.contains(document.activeElement)) viewer.querySelector<HTMLElement>("[data-ouro-carousel-viewport]")!.focus();
+  }, [run]);
   const variant = fit ? "plain" : "outline";
   const position = (
     <span data-slot="lightbox-position" data-ouro-lightbox-position="" data-pending={chosen !== shown ? "" : undefined} className={cn(counterClass, fit && fitCounterClass)}>
@@ -836,6 +841,7 @@ function LightboxViewer({
   );
   return (
     <>
+      <FocusBeforeCommit into={focused} changes={`${chosen} ${total} ${loop}`} />
       <div ref={header} data-slot="lightbox-header" data-ouro-lightbox-header="" className={fit ? fitHeaderClass : headerClass}>
         <div data-slot="lightbox-title" className={cn(titleClass, fit && fitQuietTitleClass)}>
           <DialogTitle>{label}</DialogTitle>

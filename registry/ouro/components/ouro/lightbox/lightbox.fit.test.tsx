@@ -29,6 +29,22 @@ async function render(fit: boolean, imgs: LightboxImage[] = images) {
   return host;
 }
 
+/**
+ * Reports focus as Chromium 150 does: none on a control from the moment it is disabled, where later versions
+ * still name it until the next frame. Returns how to undo it.
+ */
+function dropFocusOnDisable(): () => void {
+  const read = Object.getOwnPropertyDescriptor(Document.prototype, "activeElement")!.get!;
+  Object.defineProperty(document, "activeElement", {
+    configurable: true,
+    get() {
+      const active = read.call(document) as Element | null;
+      return active?.matches(":disabled") ? document.body : active;
+    },
+  });
+  return () => void Reflect.deleteProperty(document, "activeElement");
+}
+
 const popup = () => document.querySelector<HTMLElement>('[data-ouro="dialog"]');
 const thumbnail = (host: Element) => host.querySelector<HTMLButtonElement>('[data-ouro-part="thumbnail"]')!;
 async function settled() {
@@ -361,6 +377,56 @@ describe("Lightbox fit", () => {
     group.querySelector<HTMLButtonElement>('[data-ouro-part="close"]')!.focus();
     await userEvent.keyboard("{ArrowRight}");
     expect(popup()).not.toBeNull();
+  });
+
+  it("hands focus on where the browser drops it as Next is disabled, and not once the person has left", async () => {
+    const host = await render(true);
+    await userEvent.click(thumbnail(host));
+    await settled();
+    const button = (part: string) => popup()!.querySelector<HTMLButtonElement>(`[data-ouro-lightbox-header] [data-ouro-part="${part}"]`)!;
+    const restore = dropFocusOnDisable();
+    try {
+      await userEvent.click(button("next"));
+      await expect.poll(() => button("next").disabled).toBe(true);
+      expect(document.activeElement).toBe(button("previous"));
+      button("previous").blur();
+      await act(async () => button("previous").click());
+      await expect.poll(() => button("previous").disabled).toBe(true);
+      expect(document.activeElement).not.toBe(button("next"));
+      // A window sent to the background: the button hears a blur and stays the page's focused element.
+      button("next").focus();
+      await act(async () => void button("next").dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+      await act(async () => button("next").click());
+      await expect.poll(() => button("next").disabled).toBe(true);
+      expect(document.activeElement).toBe(button("previous"));
+    } finally {
+      restore();
+    }
+  });
+
+  it.each([
+    ["the app's index reaches the end", 2, 0, 2, 1],
+    ["the app removes the images after it", 3, 1, 2, 1],
+  ] as const)("hands focus from Next to Previous when %s", async (_, count, at, left, then) => {
+    const three = [...images, { ...images[0]!, alt: "The dock again" }];
+    const restore = dropFocusOnDisable();
+    try {
+      const host = document.createElement("div");
+      document.body.append(host);
+      mounted.push(host);
+      const root = createRoot(host);
+      roots.push(root);
+      const show = (total: number, index: number) => act(async () => root.render(<Lightbox label="Photos" images={three.slice(0, total)} open index={index} onOpenChange={() => {}} fit />));
+      await show(count, at);
+      await settled();
+      const button = (part: string) => popup()!.querySelector<HTMLButtonElement>(`[data-ouro-lightbox-header] [data-ouro-part="${part}"]`)!;
+      button("next").focus();
+      await show(left, then);
+      expect(button("next").disabled).toBe(true);
+      expect(document.activeElement).toBe(button("previous"));
+    } finally {
+      restore();
+    }
   });
 
   it("rounds the picture with the large squircle, not the thumbnail's small one", async () => {
