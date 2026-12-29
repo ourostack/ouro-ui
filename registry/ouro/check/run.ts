@@ -924,9 +924,11 @@ const oneLine = (text: string, most: number) => {
   const start = Math.ceil(((most - 1) * 2) / 3);
   return chars.length <= most ? chars.join("") : `${chars.slice(0, start).join("")}…${chars.slice(start + 1 - most).join("")}`;
 };
-// A log's line for each finding of one page at one size and theme, the gated first, and past LINES how many more there are.
+// A log's line for each finding of one page at one size and theme, and past LINES how many more there are. A page that
+// did not finish says so first, since it is recorded after what it did find; then the gated.
 function findingLines(findings: Finding[]): string[] {
-  const sorted = [...findings].sort((a, b) => Number(b.gated) - Number(a.gated));
+  const first = (f: Finding) => (f.rule === "not-ready" ? 2 : 0) + Number(f.gated);
+  const sorted = [...findings].sort((a, b) => first(b) - first(a));
   const lines = sorted.slice(0, LINES).map((f) => `  ${f.gated ? "✗" : "·"} ${f.rule} · ${oneLine(f.element, 80)} · ${oneLine(f.detail, 240)}${f.gated ? "" : " (waived or known)"}`);
   const rest = sorted.slice(LINES);
   if (rest.length) {

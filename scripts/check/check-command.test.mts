@@ -211,10 +211,14 @@ describe("Ouro check's command", () => {
     assert.ok(many.listed.slice(0, 10).every((l) => /^ {2}✗ [a-z-]+ · .+ · .+$/.test(l)), result.out);
     assert.match(many.listed[10]!, new RegExp(`^ {2}… ${count("many.html") - 10} more, ${count("many.html") - 10} gated \\([a-z-]+ \\d+.*\\), in report\\.json$`));
 
-    // A merge of shards visits nothing, so it lists what the shares found.
+    // A merge of shards visits nothing, so it lists what the shares found. A page that ran out of time records that last.
+    const report = JSON.parse(readFileSync(join(cwd, "ouro-check/report.json"), "utf8")) as { findings: Finding[] };
+    report.findings.push({ ...report.findings.find((f) => f.page === "/many.html")!, rule: "not-ready", element: "the page", detail: "did not finish its checks" });
+    writeFileSync(join(cwd, "ouro-check/report.json"), JSON.stringify(report));
     const merged = await run(["merge", "ouro-check", "--out", "merged"], { cwd });
     assert.equal(merged.code, 3, merged.err);
     assert.match(merged.out, /^✗ 390×844 {3}light lines \/loud\.html: \d+\n {2}✗ console-error · /m);
+    assert.match(merged.out, /\/many\.html: \d+\n {2}✗ not-ready · the page · did not finish its checks\n/, "past the limit, it is still listed");
     assert.match(merged.out, /\n {2}… \d+ more, \d+ gated /);
     assert.match(merged.out, /Report: merged\/report\.json and merged\/summary\.md/);
   });
