@@ -845,7 +845,8 @@ describe("EmojiPicker categories", () => {
     await expect.poll(async () => { const now = await frame(); const same = now === settled; settled = now; return same; }).toBe(true);
     const bottom = scroller.scrollTop;
     // WebKit has once shown the grid back at the bottom here, and why isn't known (ouro-ui#5469). So a failure says where
-    // the grid is, each scroll of it and focus change on the page since, and what each call that can scroll was made on.
+    // the grid is, the scroll and focus events since, and the calls named in `calls` below, whose targets are described as
+    // they are when it fails. Moves the browser merges into one event, or reports with none, don't show.
     const from = performance.now();
     const place = () => `${scroller.scrollTop} of ${scroller.scrollHeight - scroller.clientHeight}`;
     const name = (target: unknown) =>
