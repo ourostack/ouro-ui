@@ -1,0 +1,173 @@
+# Probe only, never merged: #7645's held keys. Ends green; verdicts are annotations.
+name: Probe held pickers
+on:
+  push:
+    branches: ["probe/held-pickers-r49499"]
+permissions:
+  contents: read
+  packages: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  table:
+    name: table ${{ matrix.code }} ${{ matrix.engine }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix: { engine: [chromium, webkit], code: [fixed, unfixed] }
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - continue-on-error: true
+        env: { ENGINE: "${{ matrix.engine }}", CODE: "${{ matrix.code }}" }
+        run: |
+          set +e
+          mkdir -p .tmp/probe
+          if [ "$CODE" = unfixed ]; then sed -i 's/else if (layer !== enterLayer)/else if (layer === undefined)/' registry/ouro/lib/ouro/portal-container.ts; git diff --stat; fi
+          cp .github/probe-held-pickers.spec.ts.txt registry/ouro/e2e/ouro/zz-held-pickers.spec.ts
+          cp .github/probe-held.stories.tsx.txt stories/reference/zz-probe-held.stories.tsx
+          pnpm exec playwright test --project "$ENGINE" --retries 0 registry/ouro/e2e/ouro/zz-held-pickers.spec.ts > .tmp/probe/table.log 2>&1
+          code=$?
+          grep '^ROW' .tmp/probe/table.log | sort -u > .tmp/probe/rows.log
+          cut -d'|' -f2-4 .tmp/probe/rows.log > .tmp/probe/short.log
+          echo "::notice title=table $CODE $ENGINE exit $code::$(sed 's/%/%25/g' .tmp/probe/short.log | awk 'NR>1{printf "%s","%0A"} {printf "%s",$0}')"
+          cat .tmp/probe/rows.log
+          exit 0
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "table-${{ matrix.code }}-${{ matrix.engine }}", path: .tmp/probe, include-hidden-files: true }
+  kept:
+    name: kept ${{ matrix.code }} ${{ matrix.engine }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix: { engine: [chromium, webkit], code: [fixed, unfixed] }
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - continue-on-error: true
+        env: { ENGINE: "${{ matrix.engine }}", CODE: "${{ matrix.code }}" }
+        run: |
+          set +e
+          mkdir -p .tmp/probe
+          if [ "$CODE" = unfixed ]; then sed -i 's/else if (layer !== enterLayer)/else if (layer === undefined)/' registry/ouro/lib/ouro/portal-container.ts; git diff --stat; fi
+          pnpm exec playwright test --project "$ENGINE" --retries 0 --repeat-each 3 registry/ouro/e2e/ouro/date-picker.spec.ts registry/ouro/e2e/ouro/combobox.spec.ts registry/ouro/e2e/ouro/emoji-picker.spec.ts registry/ouro/e2e/ouro/reaction-bar.spec.ts registry/ouro/e2e/ouro/dialog.spec.ts registry/ouro/e2e/ouro/popover.spec.ts registry/ouro/e2e/ouro/confirm-dialog.spec.ts registry/ouro/e2e/ouro/menu.spec.ts registry/ouro/e2e/ouro/select.spec.ts registry/ouro/e2e/ouro/time-grid.spec.ts registry/ouro/e2e/ouro/command.spec.ts > .tmp/probe/e2e.log 2>&1
+          node .github/probe-note.mjs "e2e $CODE $ENGINE exit $?" .tmp/probe/e2e.log
+          pnpm exec vitest run --project "ouro-$ENGINE" registry/ouro/components/ouro/combobox registry/ouro/components/ouro/emoji-picker registry/ouro/components/ouro/reaction-bar registry/ouro/components/ouro/date-picker registry/ouro/components/ouro/dialog registry/ouro/components/ouro/popover registry/ouro/components/ouro/sheet registry/ouro/components/ouro/button registry/ouro/components/ouro/time-grid registry/ouro/lib/ouro/portal-container.test.tsx registry/ouro/components/ouro/command registry/ouro/components/ouro/menu registry/ouro/components/ouro/select registry/ouro/components/ouro/edit-sheet registry/ouro/components/ouro/lightbox registry/ouro/components/ouro/model-picker > .tmp/probe/unit.log 2>&1
+          node .github/probe-note.mjs "unit $CODE $ENGINE exit $?" .tmp/probe/unit.log
+          if [ "$ENGINE" = chromium ]; then pnpm exec vitest run --project ouro-touch registry/ouro/components/ouro/combobox > .tmp/probe/touch.log 2>&1; node .github/probe-note.mjs "touch $CODE exit $?" .tmp/probe/touch.log; fi
+          exit 0
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "kept-${{ matrix.code }}-${{ matrix.engine }}", path: .tmp/probe, include-hidden-files: true }
+  checks:
+    name: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    continue-on-error: true
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - continue-on-error: true
+        run: |
+          set +e
+          mkdir -p .tmp/probe
+          pnpm run docs --check > .tmp/probe/docs.log 2>&1; node .github/probe-note.mjs "docs exit $?" .tmp/probe/docs.log
+          pnpm registry --check > .tmp/probe/registry.log 2>&1; node .github/probe-note.mjs "registry exit $?" .tmp/probe/registry.log
+          pnpm typecheck > .tmp/probe/types.log 2>&1; node .github/probe-note.mjs "types exit $?" .tmp/probe/types.log
+          pnpm lint > .tmp/probe/lint.log 2>&1; node .github/probe-note.mjs "lint exit $?" .tmp/probe/lint.log
+          pnpm claims:check > .tmp/probe/claims.log 2>&1; node .github/probe-note.mjs "claims exit $?" .tmp/probe/claims.log
+          node --test scripts/source-rules.test.mjs scripts/registry.test.mjs scripts/comment-utilities.test.mjs scripts/control-matrix.test.mjs > .tmp/probe/rules.log 2>&1; node .github/probe-note.mjs "rules exit $?" .tmp/probe/rules.log
+          node scripts/changes.mjs check changes > .tmp/probe/changes.log 2>&1; node .github/probe-note.mjs "changes exit $?" .tmp/probe/changes.log
+          node scripts/subset-coverage.mjs > .tmp/probe/subset.log 2>&1; node .github/probe-note.mjs "subset exit $?" .tmp/probe/subset.log
+          exit 0
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "checks", path: .tmp/probe, include-hidden-files: true }
+  mutation:
+    name: mutation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    continue-on-error: true
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - continue-on-error: true
+        run: |
+          set +e
+          mkdir -p .tmp/probe
+          pnpm mutation origin/main > .tmp/probe/mutation.log 2>&1
+          node .github/probe-note.mjs "mutation exit $?" .tmp/probe/mutation.log
+          exit 0
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "mutation", path: .tmp/probe, include-hidden-files: true }
