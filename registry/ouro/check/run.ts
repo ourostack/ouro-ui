@@ -9,7 +9,7 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { availableParallelism, freemem, tmpdir } from "node:os";
 import type { Browser, BrowserType, Page, Request } from "playwright";
-import { findCornerIssues, type CornerOptions } from "./corner-check.ts";
+import { findCornerIssues, findFocusRingIssues, type CornerOptions } from "./corner-check.ts";
 import { findDesignIssues, listCornerMedia, mediaDrawn, readCorners, shownCorners, type CornerReading } from "./design-check.ts";
 import { findImageFades } from "./fade-check.ts";
 import { findHiddenAnimations, findOffPivot } from "./animation-check.ts";
@@ -348,6 +348,7 @@ const LABELS: Record<string, string> = {
   "cramped-heading": "cramped heading",
   "nested-frame": "frame in a frame",
   "corners-nest": "corners do not nest",
+  "ring-nest": "focus ring cut off",
   "squircle-paint": "paint outside a squircle",
   "hard-corner": "hard corner in a rounded theme",
   "doubled-line": "line drawn twice",
@@ -460,6 +461,7 @@ const HINTS: Record<string, string> = {
   "cramped-heading": "give the heading room: more space above it than between it and what follows",
   "nested-frame": "drop the inner border and use a step between theme surface tokens; for mismatched corners, make the inner radius the outer one less the inset",
   "corners-nest": "make each inner corner a squircle with the outer radius less its inset",
+  "ring-nest": "give the control room for its ring inside the box that clips it, or draw the ring inside the control with a negative outline-offset",
   "squircle-paint": "clip every painted layer to the squircle's corner curve",
   "hard-corner": "round it on the theme's radius steps (rounded-ouro-*), and give the theme a --radius whose steps draw rounded corners",
   "doubled-line": "keep one line: drop the inner divider where a frame or another divider already separates, or give the two room apart",
@@ -1044,7 +1046,7 @@ const REPORTED = ["for-now"];
 // the same words of everything it finds.
 const DRAWN = new Set([
   "blank-row", "clearance", "corners-nest", "count-badge", "doubled-line", "edge-gutter", "hard-corner", "idle-card", "moves-under-press", "near-miss", "nested-frame", "narrow-text", "off-centre-ink", "off-centre-text",
-  "off-pivot", "person-shape", "squircle-missing", "squircle-paint", "linked-card-dead-zone", "popup-first-frame", "empty-panel", "panel-clip", "panel-off-screen",
+  "off-pivot", "person-shape", "ring-nest", "squircle-missing", "squircle-paint", "linked-card-dead-zone", "popup-first-frame", "empty-panel", "panel-clip", "panel-off-screen",
   "still-toggle", "uneven-rows", "unused-width", "wrapped-short-line", "backtrack", "dropped-frames", "jump", "off-curve", "opacity-step", "overshoot", "text-rewrap",
 ]);
 // The measures the window's width moves in a finding whose other words say which one it is: a picture's drawn size, a
@@ -1919,8 +1921,8 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       elements = await page.evaluate(`document.querySelectorAll("*").length`);
       // The rules that run at every page, size and theme below: overlap, size, image-fades, design, text, layout,
       // theme, interaction, decision, wrap, panel, first-run, dead-zones, dark-art, image corners, hidden-animation, off-pivot,
-      // eye, corner and clearance checks (21), plus the ones that run only sometimes.
-      rulesRun = 21 + (config.corners === "rounded" ? 1 : 0) + (measured ? 1 : 0) + (axe && axeAt.has(`${width}x${height}`) ? 1 : 0) + (inpAt === `${width}x${height} ${theme}` ? 3 : 0);
+      // eye, corner, focus-ring and clearance checks (22), plus the ones that run only sometimes.
+      rulesRun = 22 + (config.corners === "rounded" ? 1 : 0) + (measured ? 1 : 0) + (axe && axeAt.has(`${width}x${height}`) ? 1 : 0) + (inpAt === `${width}x${height} ${theme}` ? 3 : 0);
       issues.push(...await page.evaluate(findHiddenAnimations), ...await page.evaluate(findOffPivot));
       // The loading measures first, before any rule scrolls: a script's scroll doesn't end largest-contentful-paint as a
       // person's does, so a picture far down that a later rule scrolls to would otherwise read as the first content.
@@ -2070,6 +2072,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       shown.push(...(await findFirstRun()));
       loadedAt = await page.evaluate("performance.timeOrigin");
       shown.push(...(await page.evaluate(findEyeIssues, {})));
+      shown.push(...(await page.evaluate(findFocusRingIssues)));
       // Last, as it scrolls the window to each linked card to hit-test it, and puts the scroll back.
       shown.push(...(await page.evaluate(findDeadZones)));
       const shownRefs = [...new Set(shown.map((issue) => issue.ref))];

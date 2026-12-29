@@ -77,6 +77,10 @@
     "summary": "A painted surface near an outer corner whose radius is not the outer radius less its inset, or whose corner or outer corner is not a squircle."
   },
   {
+    "rule": "ring-nest",
+    "summary": "A control whose keyboard focus ring a box around it, or its own clip-path, cuts off; give the ring room inside the box."
+  },
+  {
     "rule": "squircle-paint",
     "summary": "Paint visible beyond a squircle's corner curve, including a descendant's fill, border, outline, shadow or pseudo-element."
   },

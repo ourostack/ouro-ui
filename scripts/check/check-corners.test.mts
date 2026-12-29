@@ -2242,3 +2242,17 @@ test("hard-corner holds a popup the walk opens to the rounded theme", async () =
   const result = await check({ targets: [site("hard-corner-walk", { "index.html": html })], out: dir("hard-corner-walk"), sizes: [[390, 844]], themes: ["light"], axe: false, config: { corners: "rounded" }, chromium, log: quiet });
   assert.deepEqual(result.findings.filter((f) => f.rule === "hard-corner").map((f) => f.element), ['opening button#open "Opus": div#menu.menu[role=menu] "Models"']);
 });
+
+test("ring-nest reports a clipped button and a clipped wrapped link in Chromium and WebKit, and nothing for rings that fit", async () => {
+  const rings = (room: number) => page(
+    `<h1>Rings</h1><div class="box"><button id="save">Save</button></div><div class="box"><a id="guide" href="#x">the guide<br>to focus rings</a></div>`,
+    `<style>.box { width: max-content; margin: 16px 0; padding: ${room}px; overflow: hidden } button { min-height: 48px; border: 0 } a { line-height: 48px }
+      button:focus-visible, a:focus-visible { outline: 2px solid #111; outline-offset: 2px }</style>`,
+  );
+  const folder = site("ring-nest", { "cut.html": rings(0), "fits.html": rings(4) });
+  for (const [name, browser] of [["chromium", { chromium }], ["webkit", { engine: "wkwebview" as const, chromium: webkit }]] as const) {
+    const report = await check({ targets: [folder], out: dir(`ring-nest-${name}`), sizes: [[390, 844]], themes: ["light"], axe: false, measured: false, log: quiet, ...browser });
+    const rings = report.findings.filter((finding) => finding.rule === "ring-nest");
+    assert.deepEqual(rings.map((finding) => [finding.page, finding.element]).sort(), [["/cut.html", "a#guide focus ring"], ["/cut.html", "button#save focus ring"]], name);
+  }
+});
