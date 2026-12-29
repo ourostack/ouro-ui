@@ -4,6 +4,7 @@ import { readFileSync, rmSync } from "node:fs";
 import { test } from "node:test";
 // The sweep starts Playwright in a child process; route this test to scripts-browser.
 import {} from "playwright";
+import { attemptFinder } from "./feel-reach-sweep.mjs";
 import { scratchDir } from "./scratch.mjs";
 
 async function sweep(stories) {
@@ -21,10 +22,7 @@ async function sweep(stories) {
     });
     const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
     assert.equal(report.selected.length, stories.length, run.output);
-    return {
-      run,
-      attempt: (story, interaction, motion) => report.attempts.find((a) => a.story === `feel-reach-fixture/${story}` && a.interaction === interaction && a.motion === motion),
-    };
+    return { run, attempt: attemptFinder(report.attempts) };
   } finally {
     rmSync(out, { recursive: true, force: true });
     rmSync(work, { recursive: true, force: true });
