@@ -77,17 +77,23 @@ test("a job that ran out of its own time keeps the entry out, whichever runner f
         assert.match(verdict.problems.join("; "), /scripts \(2\/3\) ran past its own time limit/);
       }
       assert.deepEqual(runnerFailure(run(beside, ci, job(9, "scripts (2/3)", "cancelled", from(5)))).problems, [], beside.name);
+      // One that had already said it could not judge, then hung.
+      const late = (minutes) => ({ ...design(slow), id: 9, name: "design (8/28)", conclusion: "cancelled", ...from(minutes) });
+      assert.match(runnerFailure(run(beside, ci, late(45))).problems.join("; "), /design \(8\/28\) ran past its own time limit/);
+      assert.deepEqual(runnerFailure(run(beside, ci, late(5))).problems, [], beside.name);
     }
   }
 });
 
-test("GitHub losing the machine of any job of ci.yml puts the entry back, unless the job's time limit is in another workflow", () => {
+test("GitHub losing the machine of any job a merge group runs puts the entry back", () => {
   const cancelled = { ...gate(), conclusion: "cancelled", failedSteps: [], log: lines("Set up job") };
   const out = jobGraph(ciYml).filter((node) => {
     const lost = job(20, node.template, "cancelled", { steps: 0, log: "", runner: "GitHub Actions 1", startedAt: "2026-12-15T10:00:00Z", completedAt: "2026-12-15T13:00:00Z" });
     return !runnerFailure({ id: "5", attempt: 1, workflow: ciYml, jobs: node.id === "ci" ? [lost] : [lost, cancelled] }).runner;
   });
+  // Its limit is in screen-reader-lane.yml, and no merge group runs it.
   assert.deepEqual(out.map((node) => node.id), ["screen-reader"]);
+  assert.match(/^  screen-reader:\n(?:    .*\n|\n)+/m.exec(ciYml)[0], /^    if: .*github\.event_name == 'pull_request'/m);
   // The plan's limit differs by event: 15 minutes in a merge group.
   const plan = (minutes) => job(20, "plan", "cancelled", { steps: 0, log: "", runner: "GitHub Actions 1", startedAt: "2026-12-15T10:00:00Z", completedAt: `2026-12-15T10:${minutes}:00Z` });
   assert.equal(runnerFailure({ id: "5", attempt: 1, workflow: ciYml, jobs: [plan(16), cancelled] }).runner, true);

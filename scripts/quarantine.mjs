@@ -602,9 +602,9 @@ export function runnerFailure(group) {
   const cancelled = run.jobs.filter((job) => job.conclusion === "cancelled" && job.failedSteps.length === 0 && !gone.includes(job));
   const settled = { ...run, jobs: run.jobs.filter((job) => !cancelled.includes(job)).map((job) => (job.conclusion === "cancelled" && !gone.includes(job) ? { ...job, conclusion: "failure" } : job)) };
   for (const job of settled.jobs) if (job.conclusion === "failure" || job.conclusion === "timed_out" || gone.includes(job)) explain(settled, job, graph);
+  for (const job of run.jobs) if (ranOut(run, job, graph)) problems.push(`${job.name} ran past its own time limit`);
   for (const job of cancelled) {
-    if (ranOut(run, job, graph)) problems.push(`${job.name} ran past its own time limit`);
-    else if (job.steps > 0 && !job.log?.trim()) problems.push(`the log of ${job.name}, which was cancelled, could not be read`);
+    if (job.steps > 0 && !job.log?.trim()) problems.push(`the log of ${job.name}, which was cancelled, could not be read`);
     else if (failedEarly(job)) problems.push(`${job.name} had a failed test before it was cancelled`);
   }
   const jobs = [
