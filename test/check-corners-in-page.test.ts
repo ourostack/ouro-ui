@@ -2483,7 +2483,7 @@ it("does not mistake a line behind the fallback's focus ring for paint outside t
   const restore = forceSquircleFallback();
   try {
     render(`<div style="position:relative;width:220px;height:180px">
-      ${[21, 23, 25, 27].map((y) => `<span style="position:absolute;left:0;top:${y}px;width:220px;height:1px;background:#777"></span>`).join("")}
+      ${[21, 23, 25, 27].map((y) => `<span style="position:absolute;left:20px;top:${y}px;width:120px;height:1px;background:#777"></span>`).join("")}
       <button id="lined" class="rounded-ouro-xl border-0 border-s-3 border-solid border-black outline-2 outline-solid outline-offset-2 outline-ring" style="position:absolute;left:30px;top:24px;width:160px;height:120px;background:white"></button>
     </div>`);
     expect((await findSquirclePaint()).filter((issue) => issue.element.startsWith("button#lined"))).toEqual([]);
@@ -2492,13 +2492,29 @@ it("does not mistake a line behind the fallback's focus ring for paint outside t
   }
 }, paintTimeout);
 
-it.each([["round", "16px", "999px", false], ["wide", "30px", "999px", false], ["square", "16px", "0", true]] as const)("checks a %s count on an icon beside the surface", async (_, width, radius, reported) => {
+const counts = [["round", "16px", "999px", "3", false], ["wide", "30px", "999px", "99+", false], ["square", "16px", "0", "3", true]] as const;
+const countOf = (place: string, width: string, radius: string, text: string) =>
+  `<span style="position:absolute;${place};top:-4px;width:${width};height:16px;border-radius:${radius};background:#b44939;color:white;font:10px/16px sans-serif;text-align:center">${text}</span>`;
+
+it.each(counts)("checks a %s count that is itself beside the surface", async (_, width, radius, text, reported) => {
+  const restore = forceSquircleFallback();
+  try {
+    render(`<div style="position:relative;width:48px;height:44px">
+      <span id="hover" class="rounded-ouro-md" style="position:absolute;inset:0;background:#ddd"></span>${countOf("right:-5px", width, radius, text)}
+    </div>`);
+    expect((await findSquirclePaint()).some((issue) => issue.element.startsWith("span#hover"))).toBe(reported);
+  } finally {
+    restore();
+  }
+}, paintTimeout);
+
+it.each(counts)("checks a %s count on an icon beside the surface", async (_, width, radius, text, reported) => {
   const restore = forceSquircleFallback();
   try {
     render(`<div style="position:relative;width:48px;height:44px">
       <span id="hover" class="rounded-ouro-md" style="position:absolute;inset:0;background:#ddd"></span>
       <span style="position:absolute;left:16px;top:2px;width:24px;height:24px">
-        <span style="position:absolute;right:-11px;top:-4px;width:${width};height:16px;border-radius:${radius};background:#b44939"></span>
+        ${countOf("right:-11px", width, radius, text)}
       </span>
     </div>`);
     expect((await findSquirclePaint()).some((issue) => issue.element.startsWith("span#hover"))).toBe(reported);
@@ -2510,6 +2526,8 @@ it.each([["round", "16px", "999px", false], ["wide", "30px", "999px", false], ["
 it.each([
   ["a bar in a content layer over the surface", '<div style="position:absolute;inset:0"><span style="position:absolute;left:0;bottom:0;width:60%;height:4px;border-radius:999px;background:#b44939"></span></div>'],
   ["a square picture in a round wrapper", '<span style="position:absolute;right:0;bottom:0;width:18px;height:18px;border-radius:999px;display:flex"><svg viewBox="0 0 18 18" width="18" height="18" style="display:block"><rect width="18" height="18" fill="#b44939"/></svg></span>'],
+  ...[["the start edge", "left:-1px;bottom:0"], ["the start edge by more", "left:-2px;bottom:0"], ["the bottom edge", "left:0;bottom:-1px"], ["the bottom edge by more", "left:0;bottom:-2px"]].map(([edge, place]) =>
+    [`a bar that ends just past ${edge}`, `<div style="position:absolute;inset:0"><span style="position:absolute;${place};width:60%;height:4px;border-radius:999px;background:#b44939"></span></div>`] as const),
 ] as const)("finds %s past the surface's corner", async (_, sibling) => {
   const restore = forceSquircleFallback();
   try {

@@ -13,7 +13,7 @@ type PaintCapture = (clip: PaintClip) => Promise<string>;
 // Runs in the page. The host supplies __ouroPaintCapture, which returns a PNG of the requested viewport rectangle.
 async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]> {
   type Corner = { x: number; y: number; squircle: boolean };
-  /** A badge's box and its corner radius: 0 for one drawn by an SVG, whose own shape can reach anywhere in the box. */
+  /** A badge's box and its corner radius. One drawn by an SVG gets no radius, as its own shape can reach anywhere in the box. */
   type Badge = Pick<DOMRect, "left" | "top" | "right" | "bottom" | "width" | "height"> & { radius: number };
   type Saved = { value: string; priority: string };
   type InlineElement = Element & { style: CSSStyleDeclaration };
@@ -195,13 +195,16 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
   };
   const notchedBadges = (el: HTMLElement, siblings: HTMLElement[], bounds: DOMRect, initial: NonNullable<ReturnType<typeof geometry>>, hasOutline: boolean) => {
     const drawn = new Set<HTMLElement>();
-    // A count on an icon beside the surface: its pill is a shape of its own, however wide the number makes it. It hangs
-    // past the surface's box; a pill inside the box can be a bar in a content layer, which the corner should clip.
     const beside = new Set(siblings.flatMap((sibling) => [...sibling.querySelectorAll("*")]));
+    // A count beside the surface, or on an icon there: its pill is a shape of its own, as wide as its number makes it. It
+    // hangs past the surface's box. A pill with no text or a long one is a bar or a track, which the corner should clip.
+    const count = (candidate: HTMLElement, rect: DOMRect) =>
+      (beside.has(candidate) || siblings.includes(candidate)) && rect.width > rect.height + 0.5 && rect.width <= rect.height * 3 && Boolean(candidate.textContent?.trim());
+    const hangs = (rect: DOMRect) => rect.left <= bounds.left - 0.5 || rect.top <= bounds.top - 0.5 || rect.right >= bounds.right + 0.5 || rect.bottom >= bounds.bottom + 0.5;
     const candidates = [...el.querySelectorAll("*"), ...siblings, ...beside].filter((candidate): candidate is HTMLElement => {
       if (!(candidate instanceof HTMLElement)) return false;
       const rect = candidate.getBoundingClientRect();
-      const pill = beside.has(candidate) && rect.width > rect.height && rect.width < bounds.width;
+      const pill = count(candidate, rect);
       if (rect.width < 2 || (!pill && Math.abs(rect.width - rect.height) > 0.5) || (pill ? rect.height : rect.width) > Math.min(bounds.width, bounds.height) / 2) return false;
       if (rect.right <= bounds.left || rect.left >= bounds.right || rect.bottom <= bounds.top || rect.top >= bounds.bottom) return false;
       if (!initial.corners.some((corner, index) => {
@@ -213,7 +216,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
         return rect.left < left + width && rect.right > left && rect.top < top + height && rect.bottom > top;
       })) return false;
       if (!visible(candidate)) return false;
-      if (beside.has(candidate) && rect.left > bounds.left - 0.5 && rect.top > bounds.top - 0.5 && rect.right < bounds.right + 0.5 && rect.bottom < bounds.bottom + 0.5) return false;
+      if ((pill || beside.has(candidate)) && !hangs(rect)) return false;
       const style = getComputedStyle(candidate);
       const { width, height } = dimensions(candidate, style);
       if (names.every(({ property }) => {

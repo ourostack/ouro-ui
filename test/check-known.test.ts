@@ -39,6 +39,16 @@ describe("known findings name an issue and a reason", () => {
     expect(knownFor([ouro, nova], "Button/Disabled", "vega")).toEqual([]);
   });
 
+  it("asks for an entry only in the browser it names, and lets the other browser's finding fail", () => {
+    const chromium: KnownFinding = { story: "Popover/Glass", rule: "squircle-paint", issue: 4682, reason: "A reason.", browser: "chromium" };
+    const found = [{ rule: "squircle-paint" }];
+    const verdict = (browser: string, findings: { rule: string }[]) => sweepVerdict(findings, knownFor([chromium], "Popover/Glass", undefined, browser));
+    expect(verdict("chromium", found)).toEqual({ unknown: [], stale: [] });
+    expect(verdict("chromium", [])).toEqual({ unknown: [], stale: [chromium] });
+    expect(verdict("webkit", found)).toEqual({ unknown: found, stale: [] });
+    expect(verdict("webkit", [])).toEqual({ unknown: [], stale: [] });
+  });
+
   it("waives a finding with the Ouro-theme run's entry in a fixture's run, without requiring that entry to show there", () => {
     const ouro = { story: "Button/Disabled", rule: "disabled-no-reason", issue: 1953, reason: "A reason." };
     const nova = { ...ouro, rule: "dark-miss", theme: "nova" };

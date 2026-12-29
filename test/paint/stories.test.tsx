@@ -1,7 +1,8 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { commands, page } from "vitest/browser";
+import { commands, page, server } from "vitest/browser";
 import { decodeImages } from "@/registry/ouro/check/in-page";
 import { findSquirclePaint, type PaintCapture } from "@/registry/ouro/check/squircle-paint";
+import { openPopupSelector, otherPopups } from "@/registry/ouro/lib/ouro/testing/popups";
 import { knownFor, knownPaint, sweepVerdict } from "../check-known.ts";
 import { sliced } from "../slice.ts";
 import { forceSquircleFallback } from "../squircle-fallback.ts";
@@ -55,6 +56,36 @@ async function paintFindings(phase: string, size: string): Promise<PaintFinding[
   return (await findSquirclePaint()).map(({ rule, element, detail }) => ({ rule, phase, size, element, detail }));
 }
 
+const openPopups = [openPopupSelector, ...otherPopups.map(({ popup }) => popup)].join(", ");
+
+/** Reads the page with a popup open, and fails if one closed before the reading ended, since its corners may not have been read. */
+async function whileOpen<T>(phase: string, read: () => Promise<T>): Promise<T> {
+  const open = [...document.querySelectorAll(openPopups)];
+  const result = await read();
+  const closed = open.filter((popup) => !popup.isConnected || !popup.matches(openPopups));
+  if (open.length === 0 || closed.length > 0) throw new Error(`the popup closed before its corners were read, ${phase}`);
+  return result;
+}
+
+it("can fail: a popup that closes while its corners are being read is not a pass", async () => {
+  const Popup = () => (
+    <div role="dialog" data-open="" aria-label="Details" className="rounded-ouro-xl bg-card" style={{ width: 160, height: 100, margin: 24 }} />
+  );
+  await renderStoryPage(Popup);
+  expect(await whileOpen("with it open", () => paintFindings("open", ""))).toEqual([]);
+  const capture = state.__ouroPaintCapture!;
+  state.__ouroPaintCapture = async (clip) => {
+    const picture = await capture(clip);
+    document.querySelector(openPopups)?.removeAttribute("data-open");
+    return picture;
+  };
+  try {
+    await expect(whileOpen("with it closing", () => paintFindings("open", ""))).rejects.toThrow("the popup closed before its corners were read, with it closing");
+  } finally {
+    state.__ouroPaintCapture = capture;
+  }
+});
+
 it("can fail: finds a square child that paints over its parent's squircle corner, and nothing while the fallback clips it", async () => {
   const Square = ({ clip }: { clip: boolean }) => (
     <div className="rounded-ouro-xl bg-card" style={{ width: 160, height: 100, margin: 24, clipPath: clip ? undefined : "none" }}>
@@ -90,13 +121,13 @@ describe("stories keep paint inside squircle corners", () => {
         await decodeImages();
         found.push(...(await paintFindings("closed", size)));
         await visitStoryOverlays(id, host, async (phase) => {
-          found.push(...(await paintFindings(phase, size)));
+          found.push(...(await whileOpen(phase, () => paintFindings(phase, size))));
         });
         vi.useRealTimers();
         await cleanupStories();
         await parkPointer();
       }
-      const own = knownFor(knownPaint, id);
+      const own = knownFor(knownPaint, id, undefined, server.browser);
       const { unknown, stale } = sweepVerdict(found, own);
       if (unknown.length > 0) throw new Error(`paint outside a squircle corner, as JSON:\n${JSON.stringify(unknown, null, 2)}`);
       if (stale.length > 0) throw new Error(`known findings that no longer show: remove them from check-known.ts, as JSON:\n${JSON.stringify(stale, null, 2)}`);
