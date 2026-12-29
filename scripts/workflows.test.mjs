@@ -614,7 +614,34 @@ test("no job in a container uses setup-node's own cache, whose saved path does n
   }
 });
 
-const queueRunner = "${{ github.event_name == 'merge_group' && 'ubuntu-latest' || 'ubuntu-24.04' }}";
+const queueLabel = "ubuntu-26.04";
+const queueRunner = `\${{ github.event_name == 'merge_group' && '${queueLabel}' || 'ubuntu-24.04' }}`;
+const queueRunnerPlain = `\${{ github.event_name == 'merge_group' && '${queueLabel}' || 'ubuntu-latest' }}`;
+
+test("a merge group's jobs ask for a runner label no other run's jobs use, so the queue never waits behind pull requests (#7468)", () => {
+  // Its browsers' system packages need Ubuntu 24.04 (#4176).
+  const fixedHost = ["form-answer-proof.yml form-answer"];
+  let queued = 0;
+  for (const { file, text } of workflows) {
+    const [head, body] = text.split("\njobs:\n");
+    const inQueue = /^ {2}merge_group:/m.test(head);
+    for (const block of body.split(/\n(?= {2}[\w-]+:\n)/)) {
+      const runner = block.match(/^ {4}runs-on: (.+)$/m)?.[1];
+      if (!runner) continue;
+      const id = `${file} ${block.match(/^ {2}([\w-]+):/m)[1]}`;
+      if (runner === queueRunner || runner === queueRunnerPlain) {
+        queued += 1;
+        continue;
+      }
+      assert.ok(!runner.includes(queueLabel), `${id} takes the merge queue's label: ${runner}`);
+      const condition = block.match(/^ {4}if: (.+)$/m)?.[1] ?? "";
+      const topLevel = condition.replace(/\([^()]*\)/g, "").replace(/\([^()]*\)/g, "");
+      const never = /^(?:\$\{\{ (?:!cancelled\(\) && )?github\.event_name == 'pull_request'(?: && | \}\}$)|github\.ref == 'refs\/heads\/main' && )/.test(condition);
+      assert.ok(!inQueue || (never && !topLevel.includes("||")) || /^windows-[\w.-]+$/.test(runner) || fixedHost.includes(id), `${id} waits behind pull requests in a merge group: ${runner}`);
+    }
+  }
+  assert.ok(queued > 0);
+});
 
 test("CI's browser jobs run in the pinned Playwright image without a browser install", () => {
   const { devDependencies } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
@@ -634,7 +661,7 @@ test("CI's browser jobs run in the pinned Playwright image without a browser ins
     assert.match(jobs[id], new RegExp(`^ {4}container:\\n {6}image: ghcr\\.io/ourostack/ouro-ui-playwright@sha256:[0-9a-f]{64} # ${tag.replace(/[.]/g, "\\.")}\\n {6}credentials:\\n {8}username: \\$\\{\\{ github\\.actor \\}\\}\\n {8}password: \\$\\{\\{ github\\.token \\}\\}\\n {6}options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro\\n {6}env:\\n {8}OURO_SYSTEM_PACKAGES: image\\n`, "m"), id);
     // The pnpm store's path differs in the image, so the runner's cache of it never matches: it is off.
     assert.match(jobs[id], /uses: actions\/setup-node@[^\n]*\n {8}with:\n {10}node-version: 24\n {10}cache: ""\n/, id);
-    // A merge group's jobs take another label's machines, so they don't wait behind pull requests' jobs (#7468).
+    // A merge group's jobs wait in a line of their own, never behind pull requests' jobs (#7468).
     assert.equal(jobs[id].match(/^ {4}runs-on: (.+)$/m)?.[1], queueRunner, id);
     assert.doesNotMatch(jobs[id], /playwright-browsers|browser-deps|sudo|apt-get/, id);
   }
@@ -2650,8 +2677,8 @@ test("the design shards check the dist the site-build job builds from the same t
   assert.match(jobs.design, /download-artifact@[^\n]+\n {8}with:\n {10}name: \$\{\{ steps\.tree\.outputs\.name \}\}\n {10}path: site\/dist\n {6}- name: Restore git-tracked brand art[^\n]*\n {8}run: cp -al site\/public\/brand site\/dist\/brand\n/);
   assert.doesNotMatch(jobs.design, /site:build/);
   assert.match(jobs.design, /^ {4}needs: \[plan, yield, site-build\]$/m);
-  // site-build needs no browser, so it runs directly on ubuntu-latest without pulling the Playwright image.
-  assert.match(jobs["site-build"], /^ {4}runs-on: ubuntu-latest$/m);
+  // site-build needs no browser, so it runs directly on the runner without pulling the Playwright image.
+  assert.equal(jobs["site-build"].match(/^ {4}runs-on: (.+)$/m)?.[1], queueRunnerPlain);
   assert.doesNotMatch(jobs["site-build"], /^ {4}container:/m);
   assert.equal(jobs["site-build"].match(/^ {4}if: (.+)$/m)[1], jobs.design.match(/^ {4}if: (.+)$/m)[1]);
 });
