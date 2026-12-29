@@ -2576,7 +2576,10 @@ function InPlaceHandover({ field = false }: { field?: boolean }) {
         ? field
           ? <input key="plain" aria-label="Plain" {...inPlacePart("extra")} style={{ height: 40 }} onChange={() => setFound(true)} />
           : <button key="plain" type="button" {...inPlacePart("extra")} style={{ height: 40 }} onKeyDown={show(" ")}>Plain</button>
-        : <button key="extra" type="button" {...inPlacePart("extra")} style={{ height: 40 }} onKeyDown={show("Enter")}>Extra</button>}
+        // The field takes the button's name only as the same kind of element.
+        : field
+          ? <input key="extra" aria-label="Extra" {...inPlacePart("extra")} style={{ height: 40 }} onKeyDown={show("Enter")} />
+          : <button key="extra" type="button" {...inPlacePart("extra")} style={{ height: 40 }} onKeyDown={show("Enter")}>Extra</button>}
       {found && <button type="button" {...inPlacePart("found")} style={{ height: 40 }} onClick={() => setFound(false)}>Found</button>}
     </div>
   );

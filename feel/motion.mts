@@ -694,6 +694,8 @@ for (const engine of engines) {
               const way = await call<Located | undefined>(service, "locate", shower, false, false);
               return way?.reachable ? { x: way.x, y: way.y } : undefined;
             }
+            /** Whether focus can go to a control at all, natively or by its `tabIndex`. */
+            const takesFocus = (item: Target) => !!item.native || (item.tabIndex ?? -1) >= 0;
             /** Looks for a control under its name, and for the same one once the sweep has acted on it. */
             const locateOwn = (target: string, focus: boolean, rest: boolean, opened = false, look: string | null = null) =>
               call<Located | undefined>(service, "locate", target, focus, rest, opened, look, claimed.has(target));
@@ -1293,7 +1295,13 @@ for (const engine of engines) {
                 if (target.catalogue !== undefined) alikeDone.set(target.catalogue, (alikeDone.get(target.catalogue) ?? 0) + 1);
                 if (target.gesture) gestures.set(target.target, target.gesture);
                 try {
-                  const position = await locate(target.target, ancestors, false);
+                  let position = await locate(target.target, ancestors, false);
+                  // A control the story's first look found is on every fresh page. When what the sweep did since has put
+                  // another under its name (a chip that slid into a removed one's place), the pointer goes to a fresh page
+                  // too, as the keys will, so both try the control that was found.
+                  if (ancestors.length === 0 && position && !position.absent && position.look !== target.look && takesFocus(position)) {
+                    position = await uncover(target.target, await reset(target.target, ancestors, false, true), false, true);
+                  }
                   if (position?.concealed) (attempt.skipped ??= []).push(`${target.target}: visually hidden, so only the keyboard reaches it`);
                   else if (!position || !position.reachable) {
                     attempt.incomplete.push(`${target.target}: not reachable by pointer: ${why(position)}`);
@@ -1304,6 +1312,7 @@ for (const engine of engines) {
                   // is the one they are for.
                   claimed.add(target.target);
                   await call(service, "claim", target.target, position.look);
+                  const keyable = takesFocus(position);
                   if (!position.concealed) {
                     // Read before the hovers, so what a hover reveals (a message's action bar) counts as revealed and is visited.
                     // For a control inside a hover-opened panel, stay on its trigger instead of moving to (0, 0) and closing it.
@@ -1452,6 +1461,21 @@ for (const engine of engines) {
                     if (revealed.length > 0) await visit(revealed, [...ancestors, { target: target.target }]);
                     return true;
                   };
+                  // No key is counted for a control that takes no focus (an option its field's input keeps focus for), so it
+                  // is not looked for on a fresh page when another like it holds its name: that would lose the page the
+                  // controls after it were found on.
+                  if (!keyable && keys.length > 0) {
+                    const own = looks.get(target.target);
+                    looks.set(target.target, position.look);
+                    claimed.delete(target.target);
+                    const holder = await locate(target.target, ancestors, true);
+                    claimed.add(target.target);
+                    if (own !== undefined) looks.set(target.target, own);
+                    if (holder && !holder.absent && !takesFocus(holder)) {
+                      (attempt.skipped ??= []).push(`${target.target}: takes no focus, so no key reaches it`);
+                      keys = [];
+                    }
+                  }
                   let startedOver = false;
                   for (let turn = 0; turn < keys.length; turn++) {
                     const key = keys[turn]!;
@@ -1470,7 +1494,7 @@ for (const engine of engines) {
                     if (!located?.focused) {
                       // One that takes no focus at all (an option its listbox's input keeps focus for, a screen reader's
                       // Dismiss) takes none for the next key either.
-                      if (located && !located.absent && !located.native && (located.tabIndex ?? -1) < 0) {
+                      if (located && !located.absent && !takesFocus(located)) {
                         (attempt.skipped ??= []).push(`${target.target}: takes no focus, so no key reaches it`);
                         break;
                       }
