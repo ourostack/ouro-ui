@@ -4,7 +4,7 @@ import * as pw from "playwright";
 import { squircleCorners as outline } from "./registry/ouro/lib/ouro/squircle-corners.ts";
 import { squircleCorners as strip } from "./registry/ouro/lib/ouro/squircle-corners-strip.ts";
 const LIB = "registry/ouro/lib/ouro/squircle-corners";
-const ats = [0, 0.1, 0.2, 0.3, 0.35], cuts = {};
+const ats = [0.26, 0.28, 0.29, 0.3, 0.31, 0.32, 0.33, 0.34, 0.35, 0.4], cuts = {};
 for (const at of ats) {
   const code = readFileSync(`${LIB}.ts`, "utf8");
   if (code.split("* 0.35").length !== 3) throw new Error("the split moved");
@@ -44,6 +44,7 @@ for (const name of (process.env.ENGINES ?? "firefox,chromium,webkit").split(",")
   const browser = await pw[name].launch().catch((e) => { console.log(name, "no launch", String(e).slice(0, 300)); });
   if (!browser) continue;
   console.log("==", name, browser.version());
+  const all = {};
   for (const scale of (process.env.SCALES ?? "1,2,3").split(",").map(Number)) {
     const context = await browser.newContext({ viewport: { width: 200, height: 200 }, deviceScaleFactor: scale });
     const page = await context.newPage();
@@ -60,24 +61,25 @@ for (const name of (process.env.ENGINES ?? "firefox,chromium,webkit").split(",")
           await page.evaluate(([css, c, r, box, dir, bitten]) => { document.querySelector("style").textContent = css; document.body.innerHTML = `<div dir="${dir}"><div class="av" ${bitten ? "data-ouro-bite" : ""} style="width:${box}px;height:${box}px;--ouro-bite-c:${c};--ouro-bite-r:${r};--ouro-avatar-size:${box}px"></div></div>`; }, [sheets[sheet], m[1], m[2], box, dir, bitten]);
           got[variant] = await read({ x: 20, y: 20, width: box, height: box });
         }
-        const n = box * scale, stats = {}, rows = [];
-        for (let i = 0; i < n * n; i++) {
-          const x = ((i % n) + 0.5) / scale, y = (Math.floor(i / n) + 0.5) / scale;
-          const q = (((rtl ? x : box - x) - c) ** 4 + (box - y - c) ** 4) ** 0.25;
-          const where = q < r - 1 ? "gap" : q > r + 1 ? "out" : null;
-          if (!where) continue;
-          const seen = (k, d) => { stats[k] = Math.max(stats[k] ?? 0, d); };
-          if (where === "gap") { for (const k of ["native", ...tried]) seen(`gap ${k}`, got[k][i]); continue; }
-          for (const k of ["native", ...tried]) seen(`out ${k}-exact`, Math.abs(got[k][i] - got.exact[i]));
-          for (const k of ["nativeWhole", "whole"]) seen(`out ${k}-exact`, Math.abs(got[k][i] - got.exactWhole[i]));
-          for (const k of tried) { seen(`out ${k}-whole`, Math.abs(got[k][i] - got.whole[i])); seen(`out ${k}-native`, Math.abs(got[k][i] - got.native[i])); }
-          if (tried.some((k) => Math.abs(got[k][i] - got.whole[i]) > 8)) rows.push([i % n, Math.floor(i / n), ...["exact", "native", "nativeWhole", "whole", ...tried].map((k) => got[k][i])]);
+        const n = box * scale, line = {};
+        for (const k of ["native", "nativeWhole", "whole", ...tried]) {
+          const own = k.endsWith("hole") ? got.exactWhole : got.exact;
+          let gap = 0, off = 0, moved = 0;
+          for (let i = 0; i < n * n; i++) {
+            const x = ((i % n) + 0.5) / scale, y = (Math.floor(i / n) + 0.5) / scale;
+            const q = (((rtl ? x : box - x) - c) ** 4 + (box - y - c) ** 4) ** 0.25;
+            if (q < r - 1) gap = Math.max(gap, got[k][i]);
+            else if (q > r + 1 && q < r + 0.25 * box) { off = Math.max(off, Math.abs(got[k][i] - own[i])); moved = Math.max(moved, Math.abs(got[k][i] - got.whole[i])); }
+          }
+          const worst = (all[k] ??= { gap: 0, off: 0, moved: 0 });
+          worst.gap = Math.max(worst.gap, gap); worst.off = Math.max(worst.off, off); worst.moved = Math.max(worst.moved, moved);
+          line[k] = [gap, off, moved].join("/");
         }
-        console.log(`${name} ${scale}x ${size} ${dir}`, JSON.stringify(stats));
-        if (rows.length) console.log("  x,y,exact,native,nativeWhole,whole,strip,at0,at.1,at.2,at.3,at.35:", rows.slice(0, 14).map((w) => w.join(",")).join(" | "), rows.length > 14 ? `(+${rows.length - 14})` : "");
+        console.log(`${name} ${scale}x ${size} ${dir}`, JSON.stringify(line));
       }
     }
     await context.close();
   }
+  console.log(`WORST ${name} gap/off exact/moved`, JSON.stringify(all));
   await browser.close();
 }
