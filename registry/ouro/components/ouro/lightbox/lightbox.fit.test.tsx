@@ -462,12 +462,13 @@ describe("Lightbox fit", () => {
   });
 
   it("leaves focus where the app put it in the same change that disables a header button", async () => {
-    let to: HTMLElement | undefined;
-    const show = await controlledViewer(() => to?.focus());
+    const target: { to?: HTMLElement } = {};
+    const show = await controlledViewer(() => target.to?.focus());
     await show(2, 1, true);
     await settled();
     headerButton("next").focus();
-    to = popup()!.querySelector<HTMLElement>('[data-ouro-part="close"]')!;
+    const to = headerButton("close");
+    target.to = to;
     await show(2, 1, false);
     expect(headerButton("next").disabled).toBe(true);
     expect(document.activeElement).toBe(to);
@@ -479,7 +480,9 @@ describe("Lightbox fit", () => {
     await settled();
     headerButton("next").focus();
     await show(1, 0, false);
-    await expect.poll(() => popup()!.contains(document.activeElement)).toBe(true);
+    expect(headerButton("next")).toBeNull();
+    // The first button left, at once: the dialog itself takes focus only where the browser reports the removal.
+    expect(document.activeElement).toBe(popup()!.querySelector("[data-ouro-lightbox-header] button:enabled"));
   });
 
   it("rounds the picture with the large squircle, not the thumbnail's small one", async () => {
