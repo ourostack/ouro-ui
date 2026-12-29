@@ -49,6 +49,9 @@ const sampleEntries: Entry[] = [
   { id: "soup", title: "Lentil soup", summary: "Forty minutes", body: "Soften onion, carrot and celery, add lentils and stock, and simmer until they break down.", updated: "Jun 25" },
 ];
 
+/** The entry a step in the browser's history shows on a phone, null for the list, or undefined for a step not this page's. */
+const entryIn = (state: { listEntry?: string | null } | null) => state?.listEntry;
+
 /**
  * A whole list-and-detail page: a header with the light and dark toggle, a list you can
  * search, and the detail of the entry chosen beside it. On a phone the list comes first,
@@ -129,19 +132,24 @@ export function ListDetailPage({
   // browser's own fix-up: the focused row or Back button is hidden by that commit, and a browser that put focus on
   // the page in between would have a screen reader start reading the page, cut off by the move that follows.
   const focusNext = useRef<"heading" | null>(null);
+  // The browser's Back and Forward, and an entry a reload or a return to the page finds in the history. A change that is
+  // not this list's (a link to a place on the page) leaves the detail and focus alone.
   useEffect(() => {
-    const restore = (event: PopStateEvent) => {
-      const id: unknown = event.state;
-      const reading = typeof id === "string";
-      setReading(reading);
-      setReturning(!reading);
-      if (reading) {
-        focusNext.current = "heading";
-        setOpenId(id);
-      }
+    const show = (id: string | null) => {
+      setReading(id !== null);
+      if (id !== null) setOpenId(id);
     };
-    addEventListener("popstate", restore);
-    return () => removeEventListener("popstate", restore);
+    const now = entryIn(history.state);
+    if (now) show(now);
+    const move = (event: PopStateEvent) => {
+      const id = entryIn(event.state);
+      if (id === undefined) return;
+      if (id !== null) focusNext.current = "heading";
+      else if (list.current?.checkVisibility() === false) setReturning(true);
+      show(id);
+    };
+    addEventListener("popstate", move);
+    return () => removeEventListener("popstate", move);
   }, []);
   useLayoutEffect(() => {
     const target = focusNext.current;
@@ -164,8 +172,10 @@ export function ListDetailPage({
     return () => cancelAnimationFrame(frame);
   }, [returning, open]);
   const choose = (id: string) => {
+    // On a phone the detail is a step of its own in the browser's history, beside whatever the app's router keeps there.
     if (!wide) {
-      history.pushState(id, "");
+      history.replaceState({ ...history.state, listEntry: null }, "");
+      history.pushState({ ...history.state, listEntry: id }, "");
     }
     focusNext.current = "heading";
     setOpenId(id);
@@ -177,9 +187,7 @@ export function ListDetailPage({
   const back = () => {
     setReturning(true);
     setReading(false);
-    if (reading && history.state === openId) {
-      history.back();
-    }
+    if (entryIn(history.state)) history.back();
   };
 
   return (

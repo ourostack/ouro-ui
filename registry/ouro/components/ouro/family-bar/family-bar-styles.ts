@@ -41,14 +41,16 @@ const familyBarLinkClass =
 
 /**
  * The FamilyBar's visible heading, before the links: capitals at the links' size in the muted foreground that say what
- * the strip is. At the links' size, the strip adds one text size to a page's type scale, not two.
+ * the strip is. At the links' size, the strip adds one text size to a page's type scale, not two. A phone's row starts
+ * with the whole heading in view, rather than snapped past it to the first link.
  *
  * @claim "At the links' size, the strip adds one text size to a page's type scale, not two." registry/ouro/components/ouro/family-bar/family-bar.test.tsx verify:testExists(registry/ouro/components/ouro/family-bar/family-bar.test.tsx::FamilyBar > shows a small heading before the links, which names the nav for screen readers and is not read again)
+ * @claim "A phone's row starts with the whole heading in view" registry/ouro/components/ouro/family-bar/family-bar.touch.test.tsx verify:testExists(registry/ouro/components/ouro/family-bar/family-bar.touch.test.tsx::FamilyBar and FamilyFooter on a phone > starts the FamilyBar's row with its whole heading in view, not snapped past it to the first link)
  *
  * @internal
  */
 const familyHeadingClass =
-  "m-0 flex shrink-0 items-center ps-1 text-xs leading-4 font-semibold tracking-[0.08em] whitespace-nowrap text-muted-foreground uppercase";
+  "m-0 flex shrink-0 snap-start items-center ps-1 text-xs leading-4 font-semibold tracking-[0.08em] whitespace-nowrap text-muted-foreground uppercase";
 
 /**
  * The FamilyBar's strip: one slim row, 32px on a phone and 28px from 640px, with no surface and no line of its own. It

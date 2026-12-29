@@ -90,6 +90,16 @@ describe("FamilyBar and FamilyFooter on a phone", () => {
     }
   });
 
+  it("starts the FamilyBar's row with its whole heading in view, not snapped past it to the first link", async () => {
+    const host = await render(<FamilyBar links={sites} current="home" />);
+    const row = host.querySelector<HTMLElement>("[data-ouro-family-row]")!;
+    expect(row.scrollWidth).toBeGreaterThan(row.clientWidth);
+    const heading = row.querySelector("[data-ouro-family-heading]")!;
+    expect(getComputedStyle(heading).scrollSnapAlign).toBe("start");
+    expect(row.scrollLeft).toBe(0);
+    expect(heading.getBoundingClientRect().left).toBeGreaterThanOrEqual(row.getBoundingClientRect().left);
+  });
+
   it("keeps the FamilyBar on a phone as one row that scrolls with no scroll bar, and rests a swipe on a whole link", async () => {
     const host = await render(<FamilyBar links={sites} current="blog" />);
     const row = host.querySelector<HTMLElement>("[data-ouro-family-row]")!;

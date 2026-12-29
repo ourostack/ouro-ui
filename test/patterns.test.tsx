@@ -286,7 +286,7 @@ describe("ListDetailPage", () => {
     const rowElement = row.element();
     await userEvent.click(row);
     await expect.element(page.getByRole("heading", { name: "Lemon olive oil cake", level: 2 })).toHaveFocus();
-    expect(window.history.state).toBe("cake");
+    expect(window.history.state).toEqual({ ...(originalHistory as object | null), listEntry: "cake" });
     window.history.back();
     await expect.element(row).toBeVisible();
     await expect.element(row).toHaveFocus();
@@ -297,6 +297,46 @@ describe("ListDetailPage", () => {
     await userEvent.click(page.getByRole("button", { name: "Back to recipes" }));
     await expect.element(row).toHaveFocus();
     expect(window.location.href).toBe(originalAddress);
+  });
+
+  it("on a phone keeps the entry open, and what the app's router keeps in the history, when a link moves within the page", async () => {
+    await page.viewport(390, 844);
+    window.history.replaceState({ key: "router" }, "");
+    await render(<ListDetailPage />);
+    await userEvent.click(page.getByRole("button", { name: /Lemon olive oil cake/ }));
+    const heading = page.getByRole("heading", { name: "Lemon olive oil cake", level: 2 });
+    await expect.element(heading).toHaveFocus();
+    expect(window.history.state).toEqual({ key: "router", listEntry: "cake" });
+    let moved = false;
+    window.addEventListener("popstate", () => { moved = true; }, { once: true });
+    window.location.hash = "#place";
+    await expect.poll(() => moved).toBe(true);
+    await expect.element(heading).toBeVisible();
+    window.history.back();
+    await expect.poll(() => (window.history.state as { listEntry?: string }).listEntry).toBe("cake");
+    await expect.element(heading).toBeVisible();
+  });
+
+  it("opens the entry the history holds after a reload on a phone, and leaves focus where it is", async () => {
+    await page.viewport(390, 844);
+    window.history.replaceState({ listEntry: "cake" }, "");
+    await render(<ListDetailPage />);
+    await expect.element(page.getByRole("heading", { name: "Lemon olive oil cake", level: 2 })).toBeVisible();
+    expect(host.contains(document.activeElement)).toBe(false);
+  });
+
+  it("leaves focus alone when browser Back passes a phone's entry on a screen wide enough to show both", async () => {
+    await page.viewport(390, 844);
+    await render(<ListDetailPage />);
+    await userEvent.click(page.getByRole("button", { name: /Lemon olive oil cake/ }));
+    await expect.element(page.getByRole("heading", { name: "Lemon olive oil cake", level: 2 })).toHaveFocus();
+    await page.viewport(1280, 800);
+    const search = page.getByRole("searchbox", { name: "Search recipes" });
+    await userEvent.click(search);
+    window.history.back();
+    await expect.poll(() => (window.history.state as { listEntry?: string | null }).listEntry).toBe(null);
+    await frame();
+    await expect.element(search).toHaveFocus();
   });
   const row = (name: string) => page.getByRole("button", { name, exact: true });
   // Found by tag, since a part hidden on a phone is out of the accessibility tree.
