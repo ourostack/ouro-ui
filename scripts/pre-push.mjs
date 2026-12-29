@@ -9,7 +9,7 @@
 //
 //   node scripts/pre-push.mjs
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -68,6 +68,18 @@ export function pushedSha(input) {
 }
 
 /**
+ * Deletes one of the hook's own temporary folders. When it can't, it says what it left and returns, so the push still
+ * goes ahead or stops on the lint's answer (#7427). On a busy machine a folder can refill while it is being emptied, so it retries.
+ */
+function removeTemporary(path) {
+  try {
+    rmSync(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  } catch (error) {
+    process.stderr.write(`The pre-push hook could not delete its temporary folder ${path} (${error.message}). This does not affect the push. Delete the folder yourself.\n`);
+  }
+}
+
+/**
  * Returns the directory to lint for a push: `cwd` when the pushed commit is already checked out (or no
  * pushed commit exists in `cwd`), or a temporary detached worktree at the pushed commit so pushing
  * `<sha>:refs/heads/<branch>` from a detached or different checkout lints `<sha>` instead of `HEAD`.
@@ -85,7 +97,7 @@ export function lintWorktree(input, cwd = root) {
   const dir = join(parent, "tree");
   const added = spawnSync("git", ["worktree", "add", "--detach", "--quiet", dir, resolved], { cwd, encoding: "utf8" });
   if (added.status !== 0) {
-    rmSync(parent, { recursive: true, force: true });
+    removeTemporary(parent);
     return { dir: cwd, cleanup: () => {} };
   }
   const modules = existsSync(join(cwd, "node_modules")) ? join(cwd, "node_modules") : existsSync(join(root, "node_modules")) ? join(root, "node_modules") : "";
@@ -98,9 +110,20 @@ export function lintWorktree(input, cwd = root) {
   return {
     dir,
     cleanup: () => {
-      if (linked) rmSync(link, { force: true });
-      spawnSync("git", ["worktree", "remove", "--force", dir], { cwd, encoding: "utf8" });
-      rmSync(parent, { recursive: true, force: true });
+      try {
+        if (linked) unlinkSync(link);
+      } catch (error) {
+        // Going on could delete the packages the link points to.
+        process.stderr.write(`The pre-push hook left its temporary checkout ${dir}, because it could not remove the link ${link} (${error.message}). This does not affect the push. Remove the link, then run git worktree remove --force ${dir}\n`);
+        return;
+      }
+      const git = (...args) => spawnSync("git", ["worktree", ...args], { cwd, encoding: "utf8" });
+      const removed = git("remove", "--force", dir).status === 0;
+      removeTemporary(parent);
+      if (removed) return;
+      // Git also unregisters a worktree whose folder is already gone.
+      if (!existsSync(dir)) git("remove", "--force", dir);
+      if (git("list", "--porcelain").stdout?.split("\n").includes(`worktree ${dir}`)) process.stderr.write(`Git still lists the pre-push hook's temporary checkout. Remove it with git worktree remove --force ${dir}\n`);
     },
   };
 }
@@ -174,7 +197,7 @@ export function main(env = process.env, input = "", cwd = root) {
     return lint.status ?? 1;
   } finally {
     target.cleanup();
-    rmSync(dir, { recursive: true, force: true });
+    removeTemporary(dir);
   }
 }
 

@@ -66,6 +66,25 @@ test("a site is checked with its own waivers, on its own paths, and the wrong ad
   assert.deepEqual(Object.keys(configFor(SITE, undefined).waive), [`/${MISSING}`]);
 });
 
+test("a host's https finding belongs to its listed root, while nested pages and hosts without a listed root keep their findings", () => {
+  const root = { url: "https://a.example/", repo: "o/root" };
+  const anyhoo = { url: "https://a.example/anyhoo/", repo: "o/anyhoo" };
+  const drift = { url: "https://a.example/drift/", repo: "o/drift" };
+  const other = { url: "https://b.example/app/", repo: "o/other" };
+  const otherPort = { url: "https://a.example:8443/app/", repo: "o/port" };
+  const sites = [root, anyhoo, drift, other, otherPort];
+  const text = JSON.stringify({ waive: { "/page": { overlap: "own waiver" } } });
+
+  assert.equal(configFor(root, text, sites).waive["/"]?.https, undefined);
+  for (const site of [anyhoo, drift]) {
+    const config = configFor(site, text, sites);
+    assert.ok(config.waive["/"].https);
+    assert.deepEqual(config.waive[`${new URL(site.url).pathname}page`], { overlap: "own waiver" });
+    assert.equal(config.waive["/"].overlap, undefined);
+  }
+  for (const site of [other, otherPort]) assert.equal(configFor(site, text, sites).waive["/"]?.https, undefined);
+});
+
 const finding = (rule, page = "/") => ({ rule, page, width: 390, height: 844, theme: "light", element: "main > p", detail: "sits 0px from the left | side of @page", gated: true });
 /** gh with an issue list, keeping what it is asked to do. */
 const fakeGh = (issues) => {

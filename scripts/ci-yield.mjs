@@ -2,7 +2,8 @@
 // step, on a pull request only). The organisation's GitHub-hosted Linux and Windows runners are one
 // pool of about 500 jobs at once (467 concurrent ci.yml non-macOS jobs measured at 2026-12-16T18:39Z
 // across 40 runs, p90 460 active during >=60 s waits while non-CI workflows take the rest), and a
-// run's jobs take runners in the order they were queued. Before a pull request's run queues its
+// run's jobs take runners in the order they were queued. On 2026-12-28 that held only within one label
+// (#7468): the plan's wait, on ubuntu-latest, does not say how long a pull request's ubuntu-24.04 jobs wait. Before a pull request's run queues its
 // jobs, this script waits while a merge group's CI run of this repository has a job waiting for a
 // Linux or Windows runner, so the queue's jobs go first.
 //

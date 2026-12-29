@@ -261,9 +261,15 @@ function controls(): Control[] {
   return [...document.querySelectorAll(selector)].filter(operable);
 }
 
+/** Recharts makes its chart tooltip's positioning wrapper focusable, but it is not itself a control. */
+function chartTooltipWrapper(element: Element): boolean {
+  return element.matches('div.recharts-tooltip-wrapper[tabindex="-1"]:not([role], [aria-haspopup], [contenteditable], [data-ouro-control], [data-feel-drag], [data-base-ui-tooltip-trigger])') &&
+    !!element.querySelector(':scope > [data-ouro-chart-tooltip][role="status"]');
+}
+
 /** Whether an element matching the selector is one a person could operate but for what `operable` rules out. */
 function present(element: Element): boolean {
-  if (!element.isConnected || element.hasAttribute("data-base-ui-focus-guard")) return false;
+  if (!element.isConnected || element.hasAttribute("data-base-ui-focus-guard") || chartTooltipWrapper(element)) return false;
   const rect = element.getBoundingClientRect();
   const style = getComputedStyle(element);
   return rect.width > 0 && rect.height > 0 && style.visibility !== "hidden" && style.display !== "none" &&
@@ -318,7 +324,7 @@ function hiddenByModal(target: string): Element | undefined {
  * out.
  */
 function operable(control: Element): control is Control {
-  if (!control.isConnected || !(control instanceof HTMLElement || control instanceof SVGElement)) return false;
+  if (!control.isConnected || !(control instanceof HTMLElement || control instanceof SVGElement) || chartTooltipWrapper(control)) return false;
   const rect = control.getBoundingClientRect();
   const style = getComputedStyle(control);
   // A popup playing its exit (Base UI's data-ending-style) is on its way out, and no one can operate what it holds. A

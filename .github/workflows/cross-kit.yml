@@ -1,0 +1,68 @@
+name: Cross-kit grid
+on:
+  schedule:
+    - cron: "19 6 * * *"
+  workflow_dispatch: {}
+permissions:
+  actions: read
+  contents: read
+  issues: write
+concurrency:
+  group: cross-kit-grid
+  cancel-in-progress: false
+jobs:
+  grid:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: ourostack/ouro-ui-core
+          path: .tmp/cross-kit/core
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: ourostack/ouro-ui-apple
+          path: .tmp/cross-kit/apple
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: ourostack/ouro-ui-windows
+          path: .tmp/cross-kit/windows
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: ourostack/ouro-ui-android
+          path: .tmp/cross-kit/android
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Publish the grid
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/cross-kit/monitor.mjs .tmp/cross-kit/core . .tmp/cross-kit/apple .tmp/cross-kit/windows .tmp/cross-kit/android
+  report:
+    needs: grid
+    if: always() && needs.grid.result == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Report a grid that could not run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          marker="<!-- cross-kit-fault $(printf '["monitor"]' | base64 -w0 | tr '+/' '-_' | tr -d '=') -->"
+          issue=$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/issues?state=all&per_page=100" |
+            jq -r --arg marker "$marker" '[.[][] | select(.pull_request == null and .user.login == "github-actions[bot]" and (.body // "" | contains($marker)))] | first | .number // empty')
+          body="${marker}
+          The cross-kit grid could not be updated. Check [the workflow run](https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})."
+          if [ -n "$issue" ]; then
+            gh api --method PATCH "repos/${GITHUB_REPOSITORY}/issues/${issue}" -f "body=${body}" -f state=open
+          else
+            gh api --method POST "repos/${GITHUB_REPOSITORY}/issues" -f "title=Cross-kit grid could not run" -f "body=${body}"
+          fi
