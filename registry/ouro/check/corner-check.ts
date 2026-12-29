@@ -217,9 +217,11 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
     const rect = el.getBoundingClientRect();
     const lines = [...el.getClientRects()].filter(({ width, height }) => width > 0 && height > 0);
     const s = getComputedStyle(el);
-    // Browsers disagree on the offset size of a box in several pieces, so its scale is read from the nearest ancestor in one piece.
+    // Browsers disagree on the offset size of a block split across columns, so its scale is read from the nearest ancestor in one piece.
     let whole = el;
-    while (whole.getClientRects().length > 1 && whole.parentElement) whole = whole.parentElement;
+    if (lines.length > 1 && s.display !== "inline") {
+      while (whole.getClientRects().length !== 1 && whole.parentElement) whole = whole.parentElement;
+    }
     const html = whole as HTMLElement;
     const scaled = whole.getBoundingClientRect();
     const sx = html.offsetWidth ? scaled.width / html.offsetWidth : 1;

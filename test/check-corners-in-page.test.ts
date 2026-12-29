@@ -1310,6 +1310,16 @@ it("limits a surface split across columns by its joined height", () => {
   expect(findCornerIssues().map((issue) => issue.detail)).toEqual([expect.stringMatching(/^bottom right: 4px, expected 20px/)]);
 });
 
+it("scales a surface split across columns with the card around it", () => {
+  const root = render(`<div style="transform:scale(1.5);transform-origin:0 0;width:200px;height:100px;columns:2;column-gap:20px;column-fill:auto"><div style="display:contents">
+    <div id="split" style="height:140px;background:#ddd;border-radius:24px;corner-shape:squircle"></div></div></div>`);
+  const split = root.querySelector<HTMLElement>("#split")!;
+  expect([...split.getClientRects()].map(({ height }) => height)).toEqual([150, 60]);
+  const last = split.getClientRects()[1]!;
+  root.insertAdjacentHTML("beforeend", `<b style="position:fixed;left:${last.right - 24}px;top:${last.bottom - 24}px;width:20px;height:20px;background:#579;border-radius:4px;corner-shape:squircle"></b>`);
+  expect(findCornerIssues().map((issue) => issue.detail)).toEqual([expect.stringMatching(/^bottom right: 4px, expected 32px/)]);
+});
+
 it("does not take a wrapped surface's short last line for one its card clips", () => {
   const root = render(`<style>
     #card { box-sizing:content-box; width:200px; overflow:hidden; background:#ddd; border-radius:24px; corner-shape:squircle; font:14px/20px monospace; }
