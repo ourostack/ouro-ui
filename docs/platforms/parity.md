@@ -18,19 +18,19 @@ An empty component cell is one of three things.[^gaps] "Not built yet" is work t
 
 - **Windows:** [ourostack/ouro-ui-windows v0.16.4](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.16.4 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.16.4")
 
-Component names: Web has 154 of 160, Apple has 38 of 160, Android has 29 of 160, Windows has 32 of 160.[^matrix]
+Component names: Web has 154 of 160, Apple has 39 of 160, Android has 29 of 160, Windows has 32 of 160.[^matrix]
 
 Claim mappings: Web 11 of 20, Apple 17 of 20, Android 12 of 20, Windows 12 of 20.[^matrix]
 
-Components with no name there: Web 2 not built yet, 4 covered, 0 not needed; Apple 109 not built yet, 9 covered, 4 not needed; Android 119 not built yet, 8 covered, 4 not needed; Windows 121 not built yet, 3 covered, 4 not needed.[^matrix]
+Components with no name there: Web 2 not built yet, 4 covered, 0 not needed; Apple 108 not built yet, 9 covered, 4 not needed; Android 116 not built yet, 11 covered, 4 not needed; Windows 119 not built yet, 5 covered, 4 not needed.[^matrix]
 
 ### Component implementations (source names only)
 
 | Component | Web name | Apple name | Android name | Windows name |
 |---|---|---|---|---|
 | [button](https://ui.ouroboros.bot/docs/button/) | `button` | `OuroButton` | `OuroButton` | `OuroButton` |
-| [text](https://ui.ouroboros.bot/docs/text/) | `text` | Not built yet | Not built yet | Not built yet |
-| [heading](https://ui.ouroboros.bot/docs/heading/) | `heading` | Not built yet | Not built yet | Not built yet |
+| [text](https://ui.ouroboros.bot/docs/text/) | `text` | Covered by SwiftUI's Text | Covered by Compose's Text | Covered by WinUI's TextBlock |
+| [heading](https://ui.ouroboros.bot/docs/heading/) | `heading` | Covered by SwiftUI's Text with a header trait | Covered by Compose's Text with heading semantics | Covered by WinUI's TextBlock with a heading level |
 | [sheet](https://ui.ouroboros.bot/docs/sheet/) | `sheet` | `OuroSheet` | `OuroSheet` | `OuroSheet` |
 | [dialog](https://ui.ouroboros.bot/docs/dialog/) | `dialog` | `OuroDialog` | `OuroDialog` | `OuroDialog` |
 | [confirm-dialog](https://ui.ouroboros.bot/docs/confirm-dialog/) | `confirm-dialog` | `OuroConfirmDialog` | `OuroConfirmDialog` | `OuroConfirmDialog` |
@@ -76,7 +76,7 @@ Components with no name there: Web 2 not built yet, 4 covered, 0 not needed; App
 | [scroll-area](https://ui.ouroboros.bot/docs/scroll-area/) | `scroll-area` | Covered by SwiftUI's ScrollView | Covered by Compose's scroll modifiers and lazy lists | Covered by WinUI's ScrollViewer |
 | [aspect-ratio](https://ui.ouroboros.bot/docs/aspect-ratio/) | `aspect-ratio` | Covered by SwiftUI's aspectRatio | Covered by Compose's aspectRatio | Not built yet |
 | [stack](https://ui.ouroboros.bot/docs/stack/) | `stack` | Covered by SwiftUI's VStack | Covered by Compose's Column | Covered by WinUI's StackPanel |
-| [row](https://ui.ouroboros.bot/docs/row/) | `row` | Covered by SwiftUI's HStack | Covered by Compose's Row | Covered by WinUI's StackPanel |
+| [row](https://ui.ouroboros.bot/docs/row/) | `row` | Not built yet | Covered by Compose's Row and FlowRow | Not built yet |
 | [navbar](https://ui.ouroboros.bot/docs/navbar/) | `navbar` | Not built yet | Not built yet | Not built yet |
 | [sidebar](https://ui.ouroboros.bot/docs/sidebar/) | `sidebar` | `OuroSidebar` | `OuroSidebar` | `OuroSidebar` |
 | [sidebar-layout](https://ui.ouroboros.bot/docs/sidebar-layout/) | `sidebar-layout` | Not built yet | Not built yet | Not built yet |
@@ -147,7 +147,7 @@ Components with no name there: Web 2 not built yet, 4 covered, 0 not needed; App
 | [hero](https://ui.ouroboros.bot/docs/hero/) | `hero` | Not built yet | Not built yet | Not built yet |
 | [porthole](https://ui.ouroboros.bot/docs/porthole/) | `porthole` | Not built yet | Not built yet | Not built yet |
 | [ring-card](https://ui.ouroboros.bot/docs/ring-card/) | `ring-card` | Not built yet | Not built yet | Not built yet |
-| [a2ui-surface](https://ui.ouroboros.bot/docs/a2ui-surface/) | `a2ui-surface` | Not built yet | Not built yet | Not built yet |
+| [a2ui-surface](https://ui.ouroboros.bot/docs/a2ui-surface/) | `a2ui-surface` | `A2UISurface` | Covered by composed-surface, which reads A2UI messages | Covered by composed-surface, which reads A2UI messages |
 | [thread-rail](https://ui.ouroboros.bot/docs/thread-rail/) | `thread-rail` | Not built yet | Not built yet | Not built yet |
 | [ouro-mcp-app](https://ui.ouroboros.bot/docs/ouro-mcp-app/) | `ouro-mcp-app` | Doesn't apply: it is a web view an MCP host frames | Doesn't apply: it is a web view an MCP host frames | Doesn't apply: it is a web view an MCP host frames |
 | [composed-surface](https://ui.ouroboros.bot/docs/composed-surface/) | `composed-surface` | `ComposedSurface` | `OuroComposedSurface` | `OuroComposedSurface` |
@@ -184,7 +184,7 @@ Components with no name there: Web 2 not built yet, 4 covered, 0 not needed; App
 | [fluid-surface](https://ui.ouroboros.bot/docs/fluid-surface/) | `fluid-surface` | Not built yet | Not built yet | Not built yet |
 | immersive-controls | Not built yet | `OuroImmersiveControls` | Not built yet | Not built yet |
 | pushed-page | Not built yet | `OuroPushedPage` | Not built yet | Not built yet |
-| list-button | Covered by tab-bar, whose item it is | Covered by tab-bar, whose item it is | Covered by tab-bar, whose item it is | `OuroListButton` |
+| list-button | Covered by tab-bar, whose item it is | Not built yet | Covered by tab-bar, whose item it is | `OuroListButton` |
 | nav-button | Covered by tabs, whose tab it is | Covered by tabs, whose tab it is | Covered by tabs, whose tab it is | `OuroNavButton` |
 | select-box | Covered by select, whose box it is | Covered by select, whose box it is | Covered by select, whose box it is | `OuroSelectBox` |
 | sidebar-button | Covered by sidebar, whose row it is | Covered by sidebar, whose row it is | Covered by sidebar, whose row it is | `OuroSidebarButton` |
@@ -248,7 +248,7 @@ The [remaining web files and regeneration steps](../../AGENTS.md#adding-a-compon
 
 [^matrix]: scripts/parity-matrix.test.mjs verify:testExists(scripts/parity-matrix.test.mjs::the parity page shows what its data renders)
 [^generated]: scripts/parity-matrix.test.mjs verify:testExists(scripts/parity-matrix.test.mjs::the parity page shows what its data renders)
-[^gaps]: scripts/parity-data/gaps.json; scripts/parity-matrix.test.mjs verify:testExists(scripts/parity-matrix.test.mjs::a component's empty cell says whether it is not built, covered or not needed, and one a kit builds shows its name) verify:testExists(scripts/parity-matrix.test.mjs::every entry in gaps.json names a component in the matrix once per platform, and says why)
+[^gaps]: scripts/parity-data/gaps.json; scripts/parity-matrix.test.mjs verify:testExists(scripts/parity-matrix.test.mjs::a component's empty cell says whether it is not built, covered or not needed, and one a kit builds shows its name) verify:testExists(scripts/parity-matrix.test.mjs::every entry in gaps.json names a platform once per component, and says why)
 [^not-yet]: scripts/parity-matrix.test.mjs verify:testExists(scripts/parity-matrix.test.mjs::a claim is covered where core names a platform's check, or where an action surface runs, and Not yet elsewhere)
 [^hourly]: .github/workflows/apple-release.yml verify:fileLine(.github/workflows/apple-release.yml, /node scripts\/parity-matrix\.mjs --live/)
 [^pages-matrix]: .github/workflows/pages.yml verify:testExists(scripts/workflows.test.mjs::Pages writes the other kits' newest releases into the parity matrix before it builds, and keeps main's copy when GitHub cannot be read)

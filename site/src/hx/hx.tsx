@@ -275,7 +275,7 @@ export default function HxPage(): JSX.Element {
         title={"Ouro HX, for people's\u00a0screens."}
         description={
           <p>
-            {claim("Components for people's screens in React, SwiftUI, WinUI and Compose. The parity matrix lists mappings for touch, reduced motion and spoken names.", {
+            {claim("Components for people's screens, built by your agent: focus, touch targets, motion, contrast and screen readers handled, in React, SwiftUI, WinUI and Compose.", {
               source: { file: "docs/platforms/parity.md" },
               verify: [
                 { testExists: "scripts/parity-matrix.test.mjs::the parity page shows what its data renders" },

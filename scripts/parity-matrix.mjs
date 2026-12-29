@@ -37,7 +37,7 @@ const VERSIONS = "scripts/parity-data/versions.json";
 export const GAPS = "scripts/parity-data/gaps.json";
 const COMPONENTS_DIR = "registry/ouro/components/ouro";
 const APPLE = "ourostack/ouro-ui-apple";
-const APPLE_FILES = /^Sources\/(?:OuroHX\/Components\/[^/]+|OuroA2UI\/ComposedSurface)\.swift$/;
+const APPLE_FILES = /^Sources\/(?:OuroHX\/Components\/[^/]+|OuroA2UI\/(?:ComposedSurface|A2UISurface))\.swift$/;
 const KITS = { android: "ourostack/ouro-ui-android", windows: "ourostack/ouro-ui-windows" };
 /** Where a kit's component sources are, and how they become components. */
 const KIT_SOURCES = {
@@ -80,8 +80,9 @@ export function appleComponents(files) {
   }
   const views = new Set();
   for (const [path, text] of Object.entries(files)) {
-    if (path === "Sources/OuroA2UI/ComposedSurface.swift") {
-      if (/public struct ComposedSurface\s*:\s*View\b/.test(text)) views.add("ComposedSurface");
+    const surface = /^Sources\/OuroA2UI\/(\w+)\.swift$/.exec(path)?.[1];
+    if (surface) {
+      if (surface in APPLE_SURFACES && new RegExp(`public struct ${surface}\\s*:\\s*View\\b`).test(text)) views.add(surface);
       continue;
     }
     const name = /(?:^|\/)Ouro(\w+)\.swift$/.exec(path)?.[1];
@@ -89,7 +90,7 @@ export function appleComponents(files) {
     if (new RegExp(`public struct Ouro${name}\\b`).test(text) || new RegExp(`public func ouro${name}\\b`).test(text)) views.add(name);
     for (const match of text.matchAll(/public struct Ouro(\w+)(?:<[^{]*?>)?\s*:[^{]*\bView\b/g)) views.add(match[1]);
   }
-  return [...views].filter((name) => !APPLE_PARTS.has(name)).sort().map((name) => ({ name: name === "ComposedSurface" ? name : `Ouro${name}`, web: webName.get(name) ?? kebab(name) }));
+  return [...views].filter((name) => !APPLE_PARTS.has(name)).sort().map((name) => ({ name: name in APPLE_SURFACES ? name : `Ouro${name}`, web: APPLE_SURFACES[name] ?? webName.get(name) ?? kebab(name) }));
 }
 
 /**
@@ -99,6 +100,9 @@ export function appleComponents(files) {
  * OuroCheckboxMark (v1.4.0) is Checkbox's box on its own, for an app's own rows.
  */
 const APPLE_PARTS = new Set(["CheckboxMark"]);
+
+/** The views OuroA2UI names without the Ouro prefix, under web's name. */
+const APPLE_SURFACES = { ComposedSurface: "composed-surface", A2UISurface: "a2ui-surface" };
 
 /**
  * Windows's components from the files of src/Ouro.UI.Windows: each Ouro<Name>.cs whose public class Ouro<Name> derives from a
@@ -180,11 +184,12 @@ const CLAIM_CELL = { checked: "Mapped", partly: "Partly", none: "Not yet" };
 
 /**
  * What a component's empty cell says: that the part doesn't apply there, what covers it, or that it isn't built yet. A
- * gap no entry names is one to build. A kit that builds the part fills the cell, so a left-over entry changes nothing.
+ * gap no entry names is one to build. A kit that builds the part fills the cell, so a left-over entry changes nothing, and
+ * an entry covered by another Ouro component (`part`) counts only where the platform has it (`has`).
  */
-export function gapText(gaps, component, platform) {
+export function gapText(gaps, component, platform, has = () => true) {
   const gap = gaps.find((entry) => entry.component === component && entry.platforms.includes(platform));
-  if (!gap) return "Not built yet";
+  if (!gap || (gap.part && !has(gap.part, platform))) return "Not built yet";
   return gap.kind === "covered" ? `Covered by ${gap.by}` : `Doesn't apply: ${gap.why}`;
 }
 
@@ -195,7 +200,8 @@ export function renderMatrix({ web, platforms, componentClaims, actionClaims, ga
   const ids = ["web", "apple", "android", "windows"];
   const have = (id) => components.filter((row) => row[id]).length;
   const mapped = (id) => claims.filter((row) => row[id] === "checked").length;
-  const empty = components.flatMap((row) => ids.filter((id) => !row[id]).map((id) => ({ id, text: gapText(gaps, row.name, id) })));
+  const has = (part, id) => components.some((row) => row.name === part && row[id]);
+  const empty = components.flatMap((row) => ids.filter((id) => !row[id]).map((id) => ({ id, text: gapText(gaps, row.name, id, has) })));
   const count = (id, start) => empty.filter((cell) => cell.id === id && cell.text.startsWith(start)).length;
   const kinds = (id) => `${PLATFORM_NAMES[id]} ${count(id, "Not built")} not built yet, ${count(id, "Covered")} covered, ${count(id, "Doesn't")} not needed`;
   const kit = (id) => {
@@ -219,7 +225,7 @@ export function renderMatrix({ web, platforms, componentClaims, actionClaims, ga
     "",
     `| Component | ${ids.map((id) => `${PLATFORM_NAMES[id]} name`).join(" | ")} |`,
     `|---|${ids.map(() => "---").join("|")}|`,
-    ...components.map((row) => `| ${row.web ? `[${row.name}](https://ui.ouroboros.bot/docs/${row.name}/)` : row.name} | ${ids.map((id) => (row[id] ? `\`${id === "web" ? row.name : row[id]}\`` : gapText(gaps, row.name, id))).join(" | ")} |`),
+    ...components.map((row) => `| ${row.web ? `[${row.name}](https://ui.ouroboros.bot/docs/${row.name}/)` : row.name} | ${ids.map((id) => (row[id] ? `\`${id === "web" ? row.name : row[id]}\`` : gapText(gaps, row.name, id, has))).join(" | ")} |`),
     "",
     "### Claim mappings (not test results)",
     "",

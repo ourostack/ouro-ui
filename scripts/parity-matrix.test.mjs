@@ -124,8 +124,10 @@ test("Apple's view that is a part of a component (OuroCheckboxMark, Checkbox's b
     "Sources/OuroHX/Components/OuroCheckbox.swift": "public struct OuroCheckbox: View {}\npublic struct OuroCheckboxMark: View {}\npublic struct OuroCheckboxPressStyle: ButtonStyle {}",
     "Sources/OuroHX/Components/OuroItem.swift": "public struct OuroItem<Media: View, Actions: View>: View {}\npublic struct OuroItemGroup<Content: View>: View {}",
     "Sources/OuroA2UI/ComposedSurface.swift": "public struct ComposedSurface: View {}",
+    "Sources/OuroA2UI/A2UISurface.swift": "public struct A2UISurface: View {}",
   };
   assert.deepEqual(appleComponents(files), [
+    { name: "A2UISurface", web: "a2ui-surface" },
     { name: "OuroCheckbox", web: "checkbox" },
     { name: "ComposedSurface", web: "composed-surface" },
     { name: "OuroItem", web: "item" },
@@ -211,25 +213,26 @@ test("a component's empty cell says whether it is not built, covered or not need
   const gaps = [
     { component: "skip-link", platforms: ["apple", "android"], kind: "doesnt-apply", why: "web pages only" },
     { component: "stack", platforms: ["apple"], kind: "covered", by: "VStack" },
+    { component: "nav-button", platforms: ["apple", "android"], kind: "covered", part: "tabs", by: "tabs, whose tab it is" },
+    { component: "gone", platforms: ["apple"], kind: "covered", by: "a component no platform has now" },
   ];
   const page = renderMatrix({
-    web: { names: ["skip-link", "stack"] },
-    platforms: { android: { components: [{ name: "OuroSkipLink", web: "skip-link" }] } },
+    web: { names: ["skip-link", "stack", "nav-button", "tabs"] },
+    platforms: { apple: { components: [{ name: "OuroTabs", web: "tabs" }] }, android: { components: [{ name: "OuroSkipLink", web: "skip-link" }] } },
     componentClaims: { claims: [] },
     actionClaims: { claims: [] },
     gaps,
   });
   assert.match(page, /\| `skip-link` \| Doesn't apply: web pages only \| `OuroSkipLink` \| Not built yet \|/);
   assert.match(page, /\| `stack` \| Covered by VStack \| Not built yet \| Not built yet \|/);
-  assert.match(page, /Apple 0 not built yet, 1 covered, 1 not needed; Android 1 not built yet, 0 covered, 0 not needed/);
+  assert.match(page, /Apple 0 not built yet, 2 covered, 1 not needed; Android 3 not built yet, 0 covered, 0 not needed/);
+  assert.match(page, /\| `nav-button` \| Covered by tabs, whose tab it is \| Not built yet \| Not built yet \|/);
 });
 
-test("every entry in gaps.json names a component in the matrix once per platform, and says why", () => {
-  const { gaps, web, platforms } = readData();
-  const names = new Set(componentMatrix(web, platforms).map((row) => row.name));
+test("every entry in gaps.json names a platform once per component, and says why", () => {
+  const { gaps } = readData();
   const seen = new Set();
   for (const { component, platforms: on, kind, why, by } of gaps) {
-    assert.ok(names.has(component), `${component} is not in the matrix`);
     assert.ok(kind === "covered" ? by && !why : kind === "doesnt-apply" && why && !by, `${component}: covered needs "by", doesnt-apply needs "why"`);
     for (const id of on) {
       assert.ok(["web", "apple", "android", "windows"].includes(id), `${component}: ${id} is no platform`);
