@@ -907,7 +907,7 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
     ));
     // The pull request itself may be what brought the base up to date. Close it even while releases wait for their window.
     if (existingPr && (await gh.get(`repos/${repo}/pulls/${existingPr.number}`)).state === "open") {
-      await gh.post(`repos/${repo}/issues/${existingPr.number}/comments`, { body: unreleased.length ? `This pull request is no longer needed. ${appleNote}` : waiting.length ? `This repository already has everything this pull request brings, so it is no longer needed. ${waiting.map((follows) => `${NAMES[follows]} ${releases[follows].tag}`).join(" and ")} comes in a new one at the next update window.` : "This repository is already on the newest releases, so this pull request is no longer needed." });
+      await gh.post(`repos/${repo}/issues/${existingPr.number}/comments`, { body: unreleased.length ? `This pull request is no longer needed. ${appleNote}` : waiting.length ? `This repository already has everything this pull request brings, so it is no longer needed. ${waiting.map((follows) => `${NAMES[follows]} ${releases[follows].tag}`).join(" and ")} ${waiting.length > 1 ? "come" : "comes"} in a new one at the next update window.` : "This repository is already on the newest releases, so this pull request is no longer needed." });
       await gh.patch(`repos/${repo}/pulls/${existingPr.number}`, { state: "closed" });
     }
     if (waiting.length) return { ...result, state: "scheduled", reason: `${waiting.map((follows) => `${NAMES[follows]} ${releases[follows].tag}`).join(" and ")} will be picked up at the next 12-hour window.${appleNote ? ` ${appleNote}` : ""}`, pr: null };
