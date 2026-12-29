@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-29T13:45:43.794Z",
+  "generatedAt": "2026-12-29T13:59:54.624Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -19,8 +19,8 @@
     },
     "windows": {
       "name": "Ouro UI for Windows",
-      "tag": "v0.20.5",
-      "url": "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.20.5"
+      "tag": "v0.21.0",
+      "url": "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.21.0"
     },
     "android": {
       "name": "Ouro UI for Android",
@@ -278,27 +278,24 @@
     },
     {
       "repo": "ourostack/ouro-current-fixture-android",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "app/build.gradle.kts",
           "follows": "android",
-          "current": "0.17.4",
+          "current": "0.17.5",
           "latest": "v0.17.5",
-          "behind": true
+          "behind": false
         },
         {
           "file": "gradle/libs.versions.toml",
           "follows": "android",
-          "current": "0.17.4",
+          "current": "0.17.5",
           "latest": "v0.17.5",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 14,
-        "url": "https://github.com/ourostack/ouro-current-fixture-android/pull/14"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-current-fixture-windows",
@@ -308,14 +305,14 @@
           "file": "src/FixtureApp/FixtureApp.csproj",
           "follows": "windows",
           "current": "0.20.4",
-          "latest": "v0.20.5",
+          "latest": "v0.21.0",
           "behind": true
         },
         {
           "file": "src/FixtureApp/FixtureApp.csproj",
           "follows": "windows",
           "current": "0.20.4",
-          "latest": "v0.20.5",
+          "latest": "v0.21.0",
           "behind": true
         }
       ],
@@ -357,37 +354,31 @@
     },
     {
       "repo": "ourostack/ouro-ui-android",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "core-provenance.json",
           "follows": "core",
-          "current": "v1.17.25",
+          "current": "v1.17.26",
           "latest": "v1.17.26",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 187,
-        "url": "https://github.com/ourostack/ouro-ui-android/pull/187"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-ui-apple",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "core-provenance.json",
           "follows": "core",
-          "current": "v1.17.25",
+          "current": "v1.17.26",
           "latest": "v1.17.26",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 794,
-        "url": "https://github.com/ourostack/ouro-ui-apple/pull/794"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-ui-windows",
@@ -451,7 +442,7 @@
           "file": "engine/apps/windows/OuroCompanion.WinUI/OuroCompanion.WinUI.csproj",
           "follows": "windows",
           "current": "0.14.1",
-          "latest": "v0.20.5",
+          "latest": "v0.21.0",
           "behind": true
         },
         {
