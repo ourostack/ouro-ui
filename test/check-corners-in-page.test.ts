@@ -3284,7 +3284,7 @@ it("does not report the empty space beside a wrapped link's focus ring", () => {
 it("reports the painted corner of a wrapped link's clipped focus ring, not an empty corner", () => {
   render(`<style>#link { outline:none } #link:focus { outline:2px solid #345; outline-offset:1px }</style>
     <div id="box" style="width:320px;padding:4px;overflow:hidden;border-radius:24px;background:#ddd;font:14px/24px monospace">
-      <a id="link" href="#x">guide<br><span style="display:inline-block;width:319px;height:14px"></span></a><br>then the rest<br>of the page
+      <a id="link" href="#x">guide<br><span style="display:inline-block;width:308px;height:14px"></span></a><br>then the rest<br>of the page
     </div>`);
   const [issue] = findFocusRingIssues();
   expect(issue).toMatchObject({ rule: "ring-nest", element: "a#link focus ring" });
@@ -3296,10 +3296,12 @@ it("leaves a wrapped link whose second line is scrolled out of its scroller to o
   const root = render(`<style>#link { outline:none } #link:focus { outline:2px solid #345; outline-offset:1px }</style>
     <div id="box" style="padding:8px;overflow:hidden;background:#ddd;font:14px/24px monospace"><a id="link" href="#x">guide<br>to rings</a></div>`);
   const box = root.querySelector<HTMLElement>("#box")!;
-  const [first, second] = root.querySelector("#link")!.getClientRects();
+  // Chromium also gives the line break a box of its own, so the second line is the last box, not the second.
+  const lines = [...root.querySelector("#link")!.getClientRects()];
+  const first = lines[0]!, last = lines.at(-1)!;
   expect(findFocusRingIssues()).toEqual([]);
-  box.style.cssText += `;box-sizing:border-box;height:${first!.bottom + 1 - box.getBoundingClientRect().top}px`;
-  expect(second!.top).toBeGreaterThan(box.getBoundingClientRect().bottom);
+  box.style.cssText += `;box-sizing:border-box;height:${first.bottom + 1 - box.getBoundingClientRect().top}px`;
+  expect(last.top).toBeGreaterThan(box.getBoundingClientRect().bottom);
   expect(findFocusRingIssues()).toEqual([]);
 });
 
