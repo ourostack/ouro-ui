@@ -26,6 +26,10 @@ export {
  * What the chips in one field share: their height, and their corner. A person's `xs` Avatar in any of them sets both for
  * the whole field, so its chips stay one set in every theme: the chips are at least as tall as the avatar, and their
  * corner is the avatar's (44% of its size) plus the space above it. The avatar keeps its size when `--spacing` changes.
+ *
+ * @internal
+ * @claim "sets both for the whole field" registry/ouro/components/ouro/combobox/combobox.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.test.tsx::Combobox looks > draws one field's chips as one set, with and without an avatar, in a theme with a %s radius)
+ * @claim "corner is the avatar's (44% of its size)" registry/ouro/components/ouro/combobox/combobox.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.test.tsx::Combobox looks > rounds a chip's start to fit its avatar's corner, %s at a %s --spacing, %s)
  */
 const chipSetClass =
   "[--ouro-chip-h:calc(var(--spacing)*8)] sm:pointer-fine:[--ouro-chip-h:calc(var(--spacing)*6)] [--ouro-chip-r:var(--radius-ouro-sm)] " +
