@@ -1951,8 +1951,11 @@ test("a release checks last that Pages serves the tag's @ouro namespace byte for
   assert.doesNotMatch(deploy, /--exit-status/, "the dispatched run's conclusion decides, not gh run watch's exit status");
 });
 
-/** Runs the Pages step with a tag dispatch, an optional replacement and a stand-in for live verification. */
-function runDeployStep(conclusion, replacement, emptyReads = 0, listedAfter = 0, pagesRun = "") {
+/**
+ * Runs the Pages step with a tag dispatch, an optional replacement and a stand-in for live verification. `pushViews` are
+ * what each look at a push run that began before the release answers, in order (the last one repeats).
+ */
+function runDeployStep(conclusion, replacement, emptyReads = 0, listedAfter = 0, pagesRun = "", pushViews = []) {
   mkdirSync(join(root, ".tmp"), { recursive: true });
   const dir = mkdtempSync(join(root, ".tmp", "ci-pages-"));
   const log = join(dir, "calls.log");
@@ -1976,9 +1979,12 @@ function runDeployStep(conclusion, replacement, emptyReads = 0, listedAfter = 0,
         : pagesRun === "dispatch-main"
           ? JSON.stringify([{ databaseId: 77, event: "workflow_dispatch", headSha: head }])
           : "[]";
+  writeFileSync(join(dir, "push-views"), pushViews.map((view) => `${JSON.stringify(view)}\n`).join(""));
   const stub = `gh() {
   printf 'gh %s\\n' "$*" >> "$LOG"
   case "$*" in
+    *"--event push --limit 10 --json databaseId,conclusion"*) if [ -s "$DIR/push-views" ]; then echo '[{"databaseId":61,"conclusion":"cancelled"},{"databaseId":60,"conclusion":""}]'; else echo '[]'; fi | jq -r "\${@: -1}" ;;
+    "run view 60 --json conclusion,jobs"*) n=$(( $(cat "$DIR/push-looks" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$DIR/push-looks"; awk -v n="$n" '{ look = $0 } NR == n { exit } END { print look }' "$DIR/push-views" | jq -r "\${@: -1}" ;;
     "api repos/ourostack/ouro-ui/commits/v9.9.9 --jq .sha") echo "$TAG_SHA" ;;
     "workflow run pages.yml --ref v9.9.9") echo >> "$DIR/dispatched" ;;
     "release view"*) echo '{"publishedAt":"2026-12-02T19:51:18Z"}' | jq -r "\${@: -1}" ;;
@@ -1997,7 +2003,7 @@ node() { printf 'node %s\\n' "$*" >> "$LOG"; }`;
     const result = spawnSync("bash", ["-e", "-o", "pipefail", "-c", `${stub}\n${releaseStep("Deploy Pages and check the namespace it serves")}`], {
       cwd: root,
       encoding: "utf8",
-      env: sandboxEnv({ DIR: dir, LOG: log, GITHUB_REPOSITORY: "ourostack/ouro-ui", TAG: "v9.9.9", TAG_SHA: tagSha, CONCLUSION: conclusion, RUNS: JSON.stringify(runs), REPLACEMENT: replacement || "", DONE_LIST: doneList, EMPTY_READS: String(emptyReads), LISTED_AFTER: String(listedAfter), LIST_TRIES: "6", LIST_SECONDS: "0", POLL_SECONDS: "0" }),
+      env: sandboxEnv({ DIR: dir, LOG: log, GITHUB_REPOSITORY: "ourostack/ouro-ui", TAG: "v9.9.9", TAG_SHA: tagSha, CONCLUSION: conclusion, RUNS: JSON.stringify(runs), REPLACEMENT: replacement || "", DONE_LIST: doneList, EMPTY_READS: String(emptyReads), LISTED_AFTER: String(listedAfter), LIST_TRIES: "6", LIST_SECONDS: "0", POLL_SECONDS: "0", PUSH_TRIES: "4", PUSH_SECONDS: "0" }),
     });
     return { status: result.status, output: result.stdout + result.stderr, calls: existsSync(log) ? readFileSync(log, "utf8") : "" };
   } finally {
@@ -2072,17 +2078,59 @@ test("a release's Pages step counts a Pages run for the tag or a post-release pu
   for (const mode of ["tag", "push-after", "push-newer-main"]) {
     const result = runDeployStep("failure", false, 0, 99, mode);
     assert.equal(result.status, 0, `${mode}: ${result.output}`);
-    assert.match(result.output, /::notice::Pages run 77 started after v9\.9\.9 was published/);
+    assert.match(result.output, /::notice::Pages run 77 read the newest release after v9\.9\.9 was published/);
     assert.doesNotMatch(result.calls, /workflow run/);
     assert.match(result.calls, /^node scripts\/public-registry\.mjs verify-live v9\.9\.9 --wait 900$/m);
   }
+});
+
+/** A look at a Pages run: its conclusion ("" while it runs), and its step that reads the newest release. */
+const pagesLook = (conclusion, read) => ({
+  conclusion,
+  jobs: [{ steps: [{ name: "Set up job", status: "completed", conclusion: "success", startedAt: "2026-12-02T19:40:00Z" }, ...(read ? [{ name: "Name the newest release", ...read }] : [])] }],
+});
+const unread = { status: "pending", conclusion: "", startedAt: "0001-01-01T00:00:00Z" };
+const readAt = (startedAt) => ({ status: "completed", conclusion: "success", startedAt });
+
+test("a release's Pages step follows a push run that began before the release and read it after, and dispatches nothing (#7542)", () => {
+  const late = readAt("2026-12-02T19:59:31Z");
+  const result = runDeployStep("failure", false, 0, 99, "", [{ conclusion: "", jobs: [] }, pagesLook("", unread), pagesLook("", late), pagesLook("success", late)]);
+  assert.equal(result.status, 0, result.output);
+  assert.match(result.output, /::notice::Pages run 60 read the newest release after v9\.9\.9 was published/);
+  assert.equal(result.calls.match(/^gh run view 60 /gm)?.length, 4, result.calls);
+  assert.doesNotMatch(result.calls, /workflow run/);
+  assert.match(result.calls, /^node scripts\/public-registry\.mjs verify-live v9\.9\.9 --wait 900$/m);
+});
+
+test("a release's Pages step dispatches at once when the push run read the release before, or ended without deploying it (#7542)", () => {
+  const late = readAt("2026-12-02T19:59:31Z");
+  for (const [name, looks, views] of [
+    ["read before, still running", 1, [pagesLook("", readAt("2026-12-02T19:50:00Z"))]],
+    ["read in the second it was published", 1, [pagesLook("success", readAt("2026-12-02T19:51:18Z"))]],
+    ["not main's tip, so it skipped the read", 1, [pagesLook("success", { status: "completed", conclusion: "skipped", startedAt: "2026-12-02T19:59:31Z" })]],
+    ["cancelled while it waited", 2, [pagesLook("", unread), { conclusion: "cancelled", jobs: [] }]],
+    ["failed after it read", 2, [pagesLook("", late), pagesLook("failure", late)]],
+    ["never ended", 4, [pagesLook("", late)]],
+  ]) {
+    const result = runDeployStep("success", false, 0, 0, "", views);
+    assert.equal(result.status, 0, `${name}: ${result.output}`);
+    assert.equal(result.calls.match(/^gh run view 60 /gm)?.length, looks, `${name}: ${result.calls}`);
+    assert.equal(result.calls.match(/^gh workflow run pages\.yml --ref v9\.9\.9$/gm)?.length, 1, `${name}: ${result.calls}`);
+    assert.doesNotMatch(result.output, /no new Pages run is dispatched/, name);
+  }
+});
+
+test("Pages reads the newest release in the step Release looks for by name", () => {
+  const step = workflow("pages.yml").split(/\n(?= {6}- )/).find((text) => text.includes("- name: Name the newest release\n"));
+  assert.match(step ?? "", /newest=\$\(gh api "repos\/\$REPO\/releases\/latest" --jq \.tag_name\)/);
+  assert.ok(releaseStep("Deploy Pages and check the namespace it serves").includes('\\"Name the newest release\\"'));
 });
 
 test("a release's Pages step does not count a main workflow_dispatch run on the already-deployed SHA, and dispatches on the tag", () => {
   const result = runDeployStep("success", false, 0, 0, "dispatch-main");
   assert.equal(result.status, 0, result.output);
   assert.match(result.calls, /^gh workflow run pages\.yml --ref v9\.9\.9$/m);
-  assert.doesNotMatch(result.output, /started after/);
+  assert.doesNotMatch(result.output, /no new Pages run is dispatched/);
   assert.match(result.calls, /^node scripts\/public-registry\.mjs verify-live v9\.9\.9 --wait 900$/m);
 });
 
