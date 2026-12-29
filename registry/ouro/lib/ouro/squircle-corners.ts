@@ -162,6 +162,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
             // no edge anti-aliased twice (a mask would also hide everything outside the border box). WebKit then paints
             // nothing a positioned descendant of a transformed element draws outside the host; Chromium does.
             ...lists.map((selector) => ({ selector, nodes: [
+              ...KEYS.map((k) => ({ prop: `--sq-d-${k}`, value: held(`var(--sq-${k})`) })),
               { prop: "--sq-clip", value: clipPath() }, { prop: "clip-path", value: "var(--sq-clip)" },
               { prop: "position", value: "relative" }, { prop: "isolation", value: "isolate" }, { prop: "opacity", value: "0.9999" },
             ] })),
@@ -538,18 +539,21 @@ function fallbacksOf(rule: Node, ltr: (Corner | null)[], rtl: (Corner | null)[])
 
 /**
  * What a fallback sets: only the corners its rule sets, so the others keep an earlier rule's.
- * A squircle's radius is read through the variable set beside it, so rules with different radii write the same text here.
- * Each corner reads its own variable, even when all four match, because a later rule may change one of them.
+ * A radius the corners share goes in --sq-r, to keep the CSS small. The corners still read their own variables, so a
+ * later rule can change some and leave the rest. The radius they draw, --sq-d-*, comes from the host's rule in the squircle-corners layer.
  * An important corner stays important, so a later ordinary rule can't clear the clip of a radius that still wins.
  * A round or square corner and a CSS-wide keyword such as inherit, which can't go in calc(), are written as they are.
  */
 function cornerDecls(drawn: (Corner | null)[], rule: Node): object[] {
   const vars: object[] = [];
+  const plain = (c: Corner) => isRound(c.value, rule) || isSquare(c.value);
+  const first = drawn[0];
+  const shared = first !== null && !plain(first) && !isWide(first.value) && drawn.every((c) => c?.value === first.value && c.important === first.important);
+  if (shared) vars.push({ prop: "--sq-r", value: first.value, important: first.important });
   const radii = drawn.map((c, i) => {
     if (c === null) return null;
-    const plain = isRound(c.value, rule) || isSquare(c.value);
-    vars.push({ prop: `--sq-${KEYS[i]}`, value: plain ? "0px" : c.value, important: c.important });
-    return plain || isWide(c.value) ? c.value : held(`var(--sq-${KEYS[i]})`);
+    vars.push({ prop: `--sq-${KEYS[i]}`, value: shared ? "var(--sq-r)" : plain(c) ? "0px" : c.value, important: c.important });
+    return plain(c) || isWide(c.value) ? c.value : `var(--sq-d-${KEYS[i]})`;
   });
   const same = new Set(radii).size === 1;
   // A shorthand can't hold a keyword beside other values, leave a corner alone, or make only some corners important.
@@ -571,7 +575,7 @@ function insertFallbacks(fallbacks: Fallback[]) {
   const byRule = new Map<Node, Fallback[]>();
   for (const fallback of fallbacks) byRule.set(fallback.rule, [...(byRule.get(fallback.rule) ?? []), fallback]);
   for (const parent of new Set(fallbacks.map(({ rule }) => rule.parent!))) {
-    let block: object[] = [];
+    let block: { selector: string; nodes: object[] }[] = [];
     let last: Node | undefined;
     const flush = () => {
       if (last) parent.insertAfter!(last, { name: "supports", params: MISSING, nodes: block });
@@ -581,7 +585,11 @@ function insertFallbacks(fallbacks: Fallback[]) {
     for (const child of [...(parent.nodes ?? [])]) {
       const own = byRule.get(child);
       if (own) {
-        for (const { selector, nodes } of own) block.push({ selector, nodes });
+        for (const { selector, nodes } of own) {
+          const before = block.at(-1);
+          if (before && !vendorOnly(before.selector) && !vendorOnly(selector) && JSON.stringify(before.nodes) === JSON.stringify(nodes)) before.selector += `,${selector}`;
+          else block.push({ selector, nodes });
+        }
         last = child;
       } else if (last && setsCorner(child)) flush();
     }
