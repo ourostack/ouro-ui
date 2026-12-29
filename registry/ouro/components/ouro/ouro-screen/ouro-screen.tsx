@@ -303,11 +303,21 @@ function fill(slot: Element, host: HTMLElement): void {
   if (host.parentNode !== slot) slot.replaceChildren(host);
 }
 
-/** First in the list of parts, so its layout effect moves every part to its slot before theirs run. */
-function PlaceParts({ screen, parts }: { screen: string; parts: Parts }): JSX.Element {
-  const marker = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const list = marker.current!.parentElement!;
+/** First in the list of parts, so it moves every part to its slot before the parts' own layout effects run. */
+class PlaceParts extends Component<{ screen: string; parts: Parts }> {
+  private readonly marker = createRef<HTMLDivElement>();
+
+  override componentDidMount(): void {
+    this.place();
+  }
+
+  override componentDidUpdate(): void {
+    this.place();
+  }
+
+  private place(): void {
+    const { screen, parts } = this.props;
+    const list = this.marker.current!.parentElement!;
     for (const kept of list.querySelectorAll<HTMLElement>(":scope > [data-ouro-screen-part]")) {
       const id = kept.getAttribute("data-ouro-screen-part")!;
       if (!parts.hosts.has(id)) parts.hosts.set(id, kept.firstElementChild as HTMLElement);
@@ -323,8 +333,11 @@ function PlaceParts({ screen, parts }: { screen: string; parts: Parts }): JSX.El
     }
     if (parts.place) restorePlace(parts.place);
     parts.place = null;
-  });
-  return <div ref={marker} />;
+  }
+
+  override render(): JSX.Element {
+    return <div ref={this.marker} />;
+  }
 }
 
 function KeptPart({ id, parts, children }: { id: string; parts: Parts; children: ReactNode }): JSX.Element {

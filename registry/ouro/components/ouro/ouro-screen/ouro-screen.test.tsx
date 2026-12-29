@@ -661,7 +661,7 @@ describe("OuroScreen", () => {
     const done = button();
     function App() {
       const [tree, setTree] = useState(button);
-      publish = setTree;
+      useLayoutEffect(() => { publish = setTree; }, []);
       if (tree === done && !ready) throw gate;
       return <OuroScreen {...props(tree, async () => {
         events();
