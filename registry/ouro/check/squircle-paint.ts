@@ -3,8 +3,8 @@ export type { PaintCapture, PaintClip, PaintSlice };
 
 import type { PageIssue } from "./size-check.ts";
 
-/** Which of the page's painted surfaces to judge: `count` reports how many there are, `slice` is a part [index, parts] of them, `inside` keeps those in these elements and `outside` those in none of them. */
-interface PaintSlice { count?: boolean; slice?: [number, number]; surfaceMs?: number; inside?: readonly Element[]; outside?: readonly Element[] }
+/** Which of the page's painted surfaces to judge: `count` reports how many there are, `slice` is a part [index, parts] of them. With `beforeScroll`, the surfaces in view are judged first, and it is called with the rest before the page is first scrolled to one. */
+interface PaintSlice { count?: boolean; slice?: [number, number]; surfaceMs?: number; beforeScroll?: (rest: HTMLElement[]) => void }
 /** A rectangle in viewport CSS pixels, with its document-space origin for hosts that capture via CDP without a layout-metrics query. */
 interface PaintClip { x: number; y: number; width: number; height: number; pageX?: number; pageY?: number }
 /** Captures the whole rectangle as a base64 PNG or data URL, at a consistent pixel scale. */
@@ -196,14 +196,31 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
   const notchedBadges = (el: HTMLElement, siblings: HTMLElement[], bounds: DOMRect, initial: NonNullable<ReturnType<typeof geometry>>, hasOutline: boolean) => {
     const drawn = new Set<HTMLElement>();
     const beside = new Set(siblings.flatMap((sibling) => [...sibling.querySelectorAll("*")]));
+    // Zero-width characters draw nothing.
+    const shows = (text: string) => /[^\s\u200b-\u200f\u2060\ufeff]/.test(text);
+    // An element with display: contents has no box, and its text sits in the nearest one around it.
+    const holderOf = (node: Element) => {
+      let holder = node;
+      while (getComputedStyle(holder).display === "contents") holder = holder.parentElement!;
+      return holder;
+    };
     // Whether an element's ::before or ::after writes text, as `content: attr(data-count)` does. What follows a slash is only read aloud.
-    const writesText = (node: Element) => ["::before", "::after"].some((pseudo) => {
+    const writesText = (node: Element, held: DOMRect) => ["::before", "::after"].some((pseudo) => {
       const style = getComputedStyle(node, pseudo);
-      if (style.display === "none" || style.visibility !== "visible" || Number(style.opacity) === 0 || parseFloat(style.fontSize) === 0) return false;
-      for (const [part, text, attribute] of style.content.matchAll(/url\("[^"]*"\)|"((?:[^"\\]|\\.)*)"|attr\(\s*([\w-]+)|counters?\(|\//g)) {
+      if (style.display === "none" || style.visibility !== "visible" || Number(style.opacity) === 0 || parseFloat(style.fontSize) === 0 || style.clipPath !== "none") return false;
+      // An absolute one is placed in the nearest positioned box, which can be larger than the pill.
+      let block = node;
+      while (style.position === "absolute" && getComputedStyle(block).position === "static") block = block.parentElement!;
+      const from = style.position === "absolute" ? block.getBoundingClientRect() : held;
+      // A length that isn't set reads `auto`, which no comparison is true of.
+      const [offsetX, offsetY, width, height] = [style.left, style.top, style.width, style.height].map(parseFloat) as [number, number, number, number];
+      const [left, top] = [from.left + offsetX, from.top + offsetY];
+      if (width < 2 || height < 2 || left >= held.right || top >= held.bottom || left + width <= held.left || top + height <= held.top) return false;
+      for (const [part, text, attribute] of style.content.matchAll(/url\("[^"]*"\)|"((?:[^"\\]|\\.)*)"|attr\(\s*([\w-]+)[^)]*\)|counters?\(|\//g)) {
         if (part.startsWith("url(")) continue;
         if (part === "/") return false;
-        if (part.startsWith("counter") || (text ?? node.getAttribute(attribute!) ?? "").trim()) return true;
+        // Only one of the two is there, and join leaves the other out.
+        if (part.startsWith("counter") || shows([text, node.getAttribute(attribute!)].join(""))) return true;
       }
       return false;
     });
@@ -213,18 +230,17 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       const range = document.createRange();
       while (texts.nextNode()) {
         const parent = texts.currentNode.parentElement!;
-        // An element with display: contents has no box, and its text sits in the nearest one around it.
-        let holder = parent;
-        while (getComputedStyle(holder).display === "contents") holder = holder.parentElement!;
+        const holder = holderOf(parent);
         const held = holder.getBoundingClientRect();
-        if (!texts.currentNode.nodeValue!.trim() || getComputedStyle(parent).visibility !== "visible" || !visible(holder) || held.width < 2 || held.height < 2) continue;
+        if (!shows(texts.currentNode.nodeValue!) || getComputedStyle(parent).visibility !== "visible" || !visible(holder) || held.width < 2 || held.height < 2) continue;
         range.selectNodeContents(texts.currentNode);
         const drawn = range.getBoundingClientRect();
         if (drawn.width > 0 && drawn.left < rect.right && drawn.right > rect.left && drawn.top < rect.bottom && drawn.bottom > rect.top) return true;
       }
       return [box, ...box.querySelectorAll("*")].some((node) => {
-        const held = node.getBoundingClientRect();
-        return held.width >= 2 && held.height >= 2 && visible(node) && writesText(node);
+        const holder = holderOf(node);
+        const held = holder.getBoundingClientRect();
+        return held.width >= 2 && held.height >= 2 && visible(holder) && writesText(node, held);
       });
     };
     // A count beside the surface, or on an icon there: its pill is a shape of its own, as wide as its number makes it, from a
@@ -729,9 +745,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
   const targets = [document.documentElement, document.body, ...document.body.querySelectorAll<HTMLElement>("*")]
     .filter((el) => !el.closest("svg, script, style, template") && !optedOut(el) && visible(el));
   const svgLayers = [...document.querySelectorAll<SVGSVGElement>("svg")].filter((svg) => visible(svg) && !optedOut(svg));
-  const { inside, outside } = options;
   const painted = targets.filter((el) => {
-    if ((inside && !inside.some((part) => part.contains(el))) || outside?.some((part) => part.contains(el))) return false;
     const initial = geometry(el);
     return initial && !inverseCutout(el, initial);
   });
@@ -978,6 +992,13 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     const mask = clipPath([{ width: prep.initial.width, height: prep.initial.height, corners, offsetX: 0, offsetY: 0 }]);
     return { index, prep, rect, clip, sourceRects, paintBounds, corners, mask };
   };
+  const { beforeScroll } = options;
+  const inView = (el: HTMLElement) => fullyVisible(el, el.getBoundingClientRect());
+  if (beforeScroll) {
+    const seen = new Set(mine.filter(inView));
+    mine.sort((a, b) => Number(seen.has(b)) - Number(seen.has(a)));
+  }
+  let scrolled = !beforeScroll;
   const done = new Uint8Array(mine.length);
   const forceSingle = new Uint8Array(mine.length);
   const prepared = new Map<number, Prepared | null>();
@@ -1012,6 +1033,10 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     for (let position = 0; position < mine.length; position++) {
       if (done[position]) continue;
       const el = mine[position]!;
+      if (!scrolled && !inView(el)) {
+        scrolled = true;
+        beforeScroll!(mine.slice(position));
+      }
       surfaceAt = `surface ${position + 1} of ${mine.length} (${describe(el)})`;
       surfaceStart = Date.now();
       steps = 0;

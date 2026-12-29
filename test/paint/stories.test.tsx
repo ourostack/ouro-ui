@@ -56,18 +56,28 @@ async function paintFindings(phase: string, size: string, part?: Parameters<type
   return (await findSquirclePaint(part)).map(({ rule, element, detail }) => ({ rule, phase, size, element, detail }));
 }
 
-/** Reads the page while the popups a phase opened show, and fails if one wasn't open for the whole reading, since its corners may not have been read. */
-async function whileOpen<T>(phase: string, popups: Element[], read: () => Promise<T>): Promise<T> {
+/**
+ * Reads the page while the popups a phase opened show, and fails if one closed before its corners were read. What is in view is read
+ * first. Scrolling to the rest can move a tooltip's trigger off the pointer and close it, so from then on the popup must stay open
+ * only while a surface it is part of, or that holds it, is still to be read.
+ */
+async function whileOpen<T>(phase: string, popups: Element[], read: (beforeScroll: (rest: Element[]) => void) => Promise<T>): Promise<T> {
+  // The portal, when there is one, so the parts drawn round a popup count as its own.
+  const own = popups.map((popup) => popup.closest("[data-base-ui-portal]") ?? popup);
   const isOpen = (popup: Element) => popup.isConnected && popup.hasAttribute("data-open");
+  let watching = true;
   let closed = popups.length === 0 || !popups.every(isOpen);
   const note = (records: MutationRecord[]) => {
     // A popup that had no data-open to change was closed until then, however soon it opened again.
-    closed ||= !popups.every(isOpen) || records.some(({ type, target, oldValue }) => type === "attributes" && oldValue === null && popups.includes(target as Element));
+    if (watching) closed ||= !popups.every(isOpen) || records.some(({ type, target, oldValue }) => type === "attributes" && oldValue === null && popups.includes(target as Element));
   };
   const watch = new MutationObserver(note);
   watch.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-open"], attributeOldValue: true });
   try {
-    const result = await read();
+    const result = await read((rest) => {
+      note(watch.takeRecords());
+      watching = rest.some((surface) => own.some((part) => part.contains(surface) || surface.contains(part)));
+    });
     note(watch.takeRecords());
     if (closed) throw new Error(`the popup closed before its corners were read, ${phase}`);
     return result;
@@ -76,24 +86,17 @@ async function whileOpen<T>(phase: string, popups: Element[], read: () => Promis
   }
 }
 
-/**
- * Reads the page while the popups a phase opened show: the popups first, which must stay open for it, and then the rest of the
- * page. Reading the rest scrolls each surface into view, which can move a tooltip's trigger off the pointer and close it.
- */
-async function openFindings(phase: string, size: string, popups: Element[]): Promise<PaintFinding[]> {
-  // The portal, when there is one, so the parts drawn round a popup are read with it.
-  const own = popups.map((popup) => popup.closest("[data-base-ui-portal]") ?? popup);
-  const found = await whileOpen(phase, popups, () => paintFindings(phase, size, { inside: own }));
-  await settle();
-  return [...found, ...(await paintFindings(phase, size, { outside: own }))];
-}
+const openFindings = (phase: string, size: string, popups: Element[]) =>
+  whileOpen(phase, popups, (beforeScroll) => paintFindings(phase, size, { beforeScroll }));
 
 describe("a popup is read before the rest of the page can close it", () => {
-  /** Reads a popup that closes when its page scrolls, as a tooltip does whose trigger leaves the pointer, and a card far below it. */
-  const read = async (leaks: { popup?: boolean; card?: boolean }) => {
-    const surface = (attributes: string, leak = false) =>
-      `<div ${attributes} class="rounded-ouro-xl bg-card" style="width:160px;height:100px;margin:24px${leak ? ";clip-path:none" : ""}"><div style="height:100px;background:rgb(200 0 0)"></div></div>`;
-    const markup = `${surface('role="dialog" data-open="" aria-label="Details"', leaks.popup)}<div style="height:3000px"></div>${surface('id="card"', leaks.card)}`;
+  const square = '<div style="height:100px;background:rgb(200 0 0)"></div>';
+  const surface = (attributes: string, inside: string, leaks = false, height = "100px") =>
+    `<div ${attributes} class="rounded-ouro-xl bg-card" style="width:160px;height:${height};margin:24px${leaks ? ";clip-path:none" : ""}">${inside}</div>`;
+  const details = (leaks = false) => surface('role="dialog" data-open="" aria-label="Details"', square, leaks);
+  const far = '<div style="height:3000px"></div>';
+  /** Reads a popup that closes when its page scrolls, as a tooltip does whose trigger leaves the pointer. */
+  const read = async (markup: string) => {
     await renderStoryPage(() => <div dangerouslySetInnerHTML={{ __html: markup }} />);
     const popup = document.querySelector('[aria-label="Details"]')!;
     const close = () => popup.remove();
@@ -101,22 +104,34 @@ describe("a popup is read before the rest of the page can close it", () => {
     try {
       const found = await openFindings("with Details open", "", [popup]);
       expect(popup.isConnected).toBe(false);
-      return found.map(({ element }) => (element.includes("#card") ? "card" : "popup"));
+      return found.map(({ element }) => /#(\w+)/.exec(element)?.[1] ?? "popup");
     } finally {
       removeEventListener("scroll", close, { capture: true });
     }
   };
 
   it("passes a page whose scrolling closes the popup, when nothing leaks", async () => {
-    expect(await read({})).toEqual([]);
+    expect(await read(details() + far + surface('id="card"', square))).toEqual([]);
   });
 
   it("can fail: finds a leak in the popup", async () => {
-    expect(await read({ popup: true })).toEqual(["popup"]);
+    expect(await read(details(true) + far + surface('id="card"', square))).toEqual(["popup"]);
   });
 
   it("can fail: finds a leak in the rest of the page, once the popup has closed", async () => {
-    expect(await read({ card: true })).toEqual(["card"]);
+    expect(await read(details() + far + surface('id="card"', square, true))).toEqual(["card"]);
+  });
+
+  it("can fail: finds a leak in view that shows only while the popup does", async () => {
+    const shows = '<style>#beside > div { visibility: hidden } [data-open] ~ #beside > div { visibility: visible }</style>';
+    expect(await read(shows + details() + surface('id="beside"', square, true) + far + surface('id="card"', square))).toEqual(["beside"]);
+  });
+
+  it.each([
+    ["holds the popup", surface('id="tall"', details(), false, "3000px")],
+    ["shares the popup's portal", `<div data-base-ui-portal="">${details()}${far}${surface('id="arrow"', square)}</div>`],
+  ])("can fail: a popup that closes before a surface that %s is read", async (_, markup) => {
+    await expect(read(markup)).rejects.toThrow("the popup closed before its corners were read, with Details open");
   });
 });
 

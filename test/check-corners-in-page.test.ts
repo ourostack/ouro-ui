@@ -2496,18 +2496,22 @@ it.each([
   }
 }, paintTimeout);
 
-it("judges only the surfaces inside the elements it is given, or only those outside them", async () => {
+it("judges the surfaces in view before it scrolls, and says which are left", async () => {
   const restore = forceSquircleFallback();
   try {
-    const leaking = (id: string) => `<div id="${id}" class="rounded-ouro-xl" style="width:120px;height:80px;margin:24px;background:white;clip-path:none"><div style="height:100%;background:rgb(200 0 0)"></div></div>`;
-    const root = render(`<section>${leaking("in")}</section>${leaking("out")}`);
-    const part = [root.querySelector("section")!];
-    const names = async (options: Parameters<typeof findSquirclePaint>[0]) => (await findSquirclePaint(options)).map(({ element }) => element.replace(/\..*/, "")).sort();
-    expect(await names({})).toEqual(["div#in", "div#out"]);
-    expect(await names({ inside: part })).toEqual(["div#in"]);
-    expect(await names({ outside: part })).toEqual(["div#out"]);
-    expect(await names({ inside: [] })).toEqual([]);
-    expect(await names({ outside: [] })).toEqual(["div#in", "div#out"]);
+    const leaking = (id: string) => `<div id="${id}" class="rounded-ouro-xl" style="flex:none;width:120px;height:80px;background:white;clip-path:none"><div style="height:100%;background:rgb(200 0 0)"></div></div>`;
+    const root = render(`<div class="scroller" style="display:flex;flex-direction:column;gap:200px;width:160px;height:100px;overflow:auto">${["first", "second", "third"].map(leaking).join("")}</div>`);
+    const scroller = root.querySelector(".scroller")!;
+    scroller.scrollTop = 280;
+    const told: { rest: string[]; at: number }[] = [];
+    const found = await findSquirclePaint({ beforeScroll: (rest) => told.push({ rest: rest.map(({ id }) => id), at: scroller.scrollTop }) });
+    expect(told).toEqual([{ rest: ["first", "third"], at: 280 }]);
+    expect(found.map(({ element }) => element.split(".")[0])).toEqual(["div#second", "div#first", "div#third"]);
+    root.querySelector("#first")!.remove();
+    root.querySelector("#third")!.remove();
+    told.length = 0;
+    expect(await findSquirclePaint({ beforeScroll: () => told.push({ rest: [], at: 0 }) })).toHaveLength(1);
+    expect(told).toEqual([]);
   } finally {
     restore();
   }
@@ -2545,13 +2549,16 @@ it.each(counts)("checks a %s count on an icon beside the surface", async (_, wid
 }, paintTimeout);
 
 // NavigationRail draws a count from an attribute, so that an item's name holds only its words.
-const written = (content: string, count = "99+") =>
-  `<style>.written::after { content: ${content}; }</style>${countOf("right:-5px", "30px", "999px", "").replace("<span ", `<span class="written" data-count="${count}" `)}`;
+const written = (content: string, count = "99+", style = "") =>
+  `<style>.written::after { content: ${content}; ${style} }</style>${countOf("right:-5px", "30px", "999px", "").replace("<span ", `<span class="written" data-count="${count}" `)}`;
 
 it.each([
   ["an attribute", written("attr(data-count)")],
   ["a string", written("'99+'")],
   ["a counter", written("counter(new)")],
+  ["an element with no box", countOf("right:-5px", "30px", "999px", '<style>.written::after { content: attr(data-count); }</style><span class="written" data-count="99+" style="display:contents"></span>')],
+  ["a box laid over the pill", written("attr(data-count)", "99+", "position: absolute; inset: 0")],
+  ["a box placed from the pill, past the element's own width", countOf("right:-5px", "30px", "999px", '<style>.written::after { content: "9"; position: absolute; left: 12px; top: 0; width: 16px; }</style><span class="written" style="display:block;width:10px;height:16px;margin-left:20px"></span>')],
 ] as const)("checks a count that ::after writes from %s", async (_, pill) => {
   const restore = forceSquircleFallback();
   try {
@@ -2568,7 +2575,12 @@ it.each([
   ["a short pill with no text", countOf("right:-5px", "30px", "999px", "")],
   ["a short pill whose ::after is empty", written("''")],
   ["a short pill whose ::after reads an empty attribute", written("attr(data-count)", "")],
+  ["a short pill whose ::after reads an attribute that isn't there", written("attr(data-missing)")],
+  ["a short pill whose ::after is a zero-width space", written("'\\200b'")],
   ["a short pill whose ::after is only read aloud", written("'' / '99+'")],
+  ...["display: none", "visibility: hidden", "opacity: 0", "font-size: 0", "clip-path: inset(50%)", "position: absolute; width: 1px; height: 1px; overflow: hidden", "position: absolute; left: -100px; width: 30px", "position: absolute; top: 40px"].map((hidden) =>
+    [`a short pill whose ::after has ${hidden}`, written("'99+'", "99+", hidden)] as const),
+  ["a short pill with ::after text on an element nobody sees", countOf("right:-5px", "30px", "999px", `<style>.written::after { content: '99+'; }</style><span class="written" style="position:absolute;width:1px;height:1px;overflow:hidden"></span>`)],
   ["a short pill whose ::after is a picture", written("url(data:image/gif;base64,R0lGODlhAQABAAAAACw=)")],
   ["an upright bar with no text", countOf("right:-5px", "10px", "999px", "")],
   ["a short pill whose text only a screen reader gets", countOf("right:-5px", "30px", "999px", '<span style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap">10%</span>')],
