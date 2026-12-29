@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { said, startReading, test, type ScreenReader } from "./screen-reader";
 import { storyIds } from "./stories";
 
@@ -24,62 +24,62 @@ async function step(sr: ScreenReader, page: Page, label: string, act: () => Prom
   }
 }
 
-/** Changes one suspect in how the focus goes back to File. */
-const change = (page: Page, suspect: string) =>
-  page.evaluate((suspect) => {
-    const bar = document.querySelector<HTMLElement>('[role="menubar"]')!;
+/** Builds the page round the bar: a control on each side, or a bar written by hand in Ouro's place. */
+const build = (page: Page, around: boolean, plain: boolean) =>
+  page.evaluate(({ around, plain }) => {
+    let bar = document.querySelector<HTMLElement>('[role="menubar"]')!;
+    if (plain) {
+      const own = document.createElement("div");
+      own.setAttribute("role", "menubar");
+      own.setAttribute("aria-label", "Recipe editor");
+      for (const name of ["File", "Edit", "View"]) {
+        const item = document.createElement("button");
+        item.setAttribute("role", "menuitem");
+        item.textContent = name;
+        own.append(item);
+      }
+      bar.after(own);
+      bar.style.display = "none";
+      bar = own;
+    }
     bar.dataset["probeBar"] = "";
     bar.style.pointerEvents = "none";
-    const items = [...bar.querySelectorAll<HTMLElement>("button")];
-    const file = items[0]!;
-    const barOff = () => bar.setAttribute("role", "group");
-    const itemsOff = () => items.forEach((e) => e.removeAttribute("role"));
-    const on = () => { bar.setAttribute("role", "menubar"); items.forEach((e) => e.setAttribute("role", "menuitem")); };
-    if (suspect === "bar role off" || suspect === "both roles off") barOff();
-    if (suspect === "item roles off" || suspect === "both roles off") itemsOff();
-    if (suspect.startsWith("handoff"))
-      document.addEventListener("keydown", (event) => {
-        if (event.key !== "Escape") return;
-        if (suspect !== "handoff: items") barOff();
-        if (suspect !== "handoff: bar") itemsOff();
-        setTimeout(on, suspect === "handoff: both, short" ? 300 : 1500);
-      }, true);
-    if (suspect === "hop" || suspect === "refocus") {
-      const other = document.createElement("button");
-      other.textContent = "Elsewhere";
-      document.body.append(other);
-      document.addEventListener("keydown", (event) => {
-        if (event.key !== "Escape") return;
-        setTimeout(() => {
-          if (suspect === "hop") other.focus();
-          else file.blur();
-          setTimeout(() => file.focus(), 1000);
-        }, 700);
-      }, true);
-    }
-  }, suspect);
+    if (!around) return;
+    const button = (name: string) => Object.assign(document.createElement("button"), { textContent: name });
+    bar.before(button("Before the bar"));
+    bar.after(button("After the bar"), button("Last"));
+  }, { around, plain });
 
 test.use({ storyId: storyIds.menuBar });
-for (const suspect of ["nothing", "bar role off", "item roles off", "both roles off", "handoff: both", "handoff: both, short", "handoff: bar", "handoff: items", "hop", "refocus"])
-  test(`escape probe: ${suspect}`, async ({ page, sr }) => {
+const variants: [name: string, around: boolean, plain: boolean, steps: string][] = [
+  ["alone, not opened", false, false, "next next back"],
+  ["around, not opened", true, false, "next next back back back"],
+  ["around, not opened, into the bar", true, false, "in next next"],
+  ["plain bar alone", false, true, "next next back"],
+  ["plain bar around", true, true, "next next back back back"],
+  ["around, Escape", true, false, "open escape next next back back back"],
+  ["around, Save, Escape", true, false, "open next escape next next back back back"],
+  ["around, Escape, into the bar", true, false, "open escape in next next"],
+  ["alone, Escape, back", false, false, "open escape back back next"],
+  ["alone, Save, Escape, into the bar", false, false, "open next escape in next next"],
+];
+for (const [name, around, plain, steps] of variants)
+  test(`bar probe: ${name}`, async ({ page, sr }) => {
     test.setTimeout(300_000);
     try {
       await startReading(sr, page);
-      await change(page, suspect);
+      await build(page, around, plain);
       const file = page.locator("[data-probe-bar] button").first();
       await said(sr, () => file.focus(), "focus to File");
-      console.log(`[probe] ${suspect}: on File | item "${await sr.itemText()}"`);
-      await said(sr, async () => {
-        await page.keyboard.press("Enter");
-        await expect(page.getByRole("menuitem", { name: /^New recipe/ })).toBeFocused();
-      }, "it opens");
-      await step(sr, page, `${suspect}: opened`, async () => {});
-      await step(sr, page, `${suspect}: Escape`, () => page.keyboard.press("Escape"));
-      await step(sr, page, `${suspect}: cursor on 1`, () => sr.next({ capture: true } as never));
-      await step(sr, page, `${suspect}: cursor on 2`, () => sr.next({ capture: true } as never));
-      await step(sr, page, `${suspect}: right arrow`, () => page.keyboard.press("ArrowRight"));
-      await step(sr, page, `${suspect}: cursor on 3`, () => sr.next({ capture: true } as never));
+      await step(sr, page, `${name}: on File`, async () => {});
+      for (const [i, what] of steps.split(" ").entries())
+        await step(sr, page, `${name}: ${i + 1} ${what}`, async () => {
+          const act = sr as unknown as Record<string, (options: object) => Promise<void>>;
+          if (what === "open") await page.keyboard.press("Enter");
+          else if (what === "escape") await page.keyboard.press("Escape");
+          else await act[{ next: "next", back: "previous", in: "interact" }[what]!]!({ capture: true });
+        });
     } catch (error) {
-      console.log(`[probe] ${suspect} stopped: ${String(error).slice(0, 300)}`);
+      console.log(`[probe] ${name} stopped: ${String(error).slice(0, 300)}`);
     }
   });
