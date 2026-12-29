@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-29T15:47:15.649Z",
+  "generatedAt": "2026-12-29T16:05:27.184Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -179,7 +179,7 @@
     },
     {
       "repo": "ourostack/flow-review",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": "upstream-sources.lock.json",
@@ -198,7 +198,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1148,
+        "url": "https://github.com/ourostack/flow-review/pull/1148"
+      }
     },
     {
       "repo": "ourostack/friends",
@@ -396,36 +399,33 @@
     },
     {
       "repo": "ourostack/ouro-work-substrate",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.17.25",
+          "current": "v1.17.26",
           "latest": "v1.17.26",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 5fed03a",
+          "current": "commit 89d3eef",
           "label": "the 29 Dec build",
           "latest": "v1.3.1442",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "core",
-          "current": "commit 4166c36",
+          "current": "commit f7e7ad9",
           "label": "the 29 Dec build",
           "latest": "v1.17.26",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1224,
-        "url": "https://github.com/ourostack/ouro-work-substrate/pull/1224"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouroboros",
