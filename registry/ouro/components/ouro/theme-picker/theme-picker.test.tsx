@@ -564,6 +564,28 @@ describe("ThemePicker", () => {
 });
 
 describe("ThemePicker popover", () => {
+  it.each([12, 24, 36])("nests the trigger wordmark inside the button with a %spx theme radius", async (radius) => {
+    const el = await render(<ThemePicker presets={presets} defaultPreset="pearl" presentation="popover" />);
+    el.style.setProperty("--radius", `${radius}px`);
+    const trigger = el.querySelector<HTMLElement>('[data-ouro-part="trigger"]')!;
+    const wordmark = trigger.querySelector<HTMLElement>('[data-shows="pearl"] [data-slot="theme-picker-wordmark"]')!;
+    const outer = trigger.getBoundingClientRect();
+    const inner = wordmark.getBoundingClientRect();
+    const inset = ((inner.left - outer.left) + (inner.top - outer.top)) / 2;
+    expect(parseFloat(getComputedStyle(wordmark).borderTopLeftRadius)).toBeCloseTo(
+      Math.max(0, parseFloat(getComputedStyle(trigger).borderTopLeftRadius) - inset),
+      1,
+    );
+  });
+
+  it("keeps an inline wordmark rounded with its option", async () => {
+    const el = await render(<ThemePicker presets={presets} defaultPreset="pearl" />);
+    const button = option(el, "pearl");
+    const wordmark = button.querySelector<HTMLElement>('[data-slot="theme-picker-wordmark"]')!;
+    expect(parseFloat(getComputedStyle(wordmark).borderTopLeftRadius)).toBeGreaterThan(0);
+    expect(getComputedStyle(wordmark).borderTopLeftRadius).toBe(getComputedStyle(button).borderTopLeftRadius);
+  });
+
   it.each([16, 18, 20])("centres the trigger's wordmark by its cap height at a %spx root", async (fontSize) => {
     const previous = html.style.fontSize;
     html.style.fontSize = `${fontSize}px`;

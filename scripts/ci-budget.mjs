@@ -6,7 +6,7 @@
 //   not count, nor the plan's yield to the merge queue or the yield job's wait for main's CI
 //   (`waitSteps`), and the run's load on the shared runner pool cannot fail it;
 // - the screen-reader lane's own critical path (`laneCriticalPath`), on its own summary line, judged
-//   against its own budget (`laneBudgetMinutes`; report-only while it is null), since the lane is
+//   against its own budget (`laneBudgetMinutes`), since the lane is
 //   left off the main path (`offPath`): nothing required sits outside every budget;
 // - the wall time: from the first job's creation to the last job's end, queues included, which is
 //   what a developer waits for, and the median and 90th percentile of it over the last runs of the
@@ -54,9 +54,10 @@ export const budget = { targetMinutes: 10, margin: 0.2, baselineRuns: 5, regress
  * them. Install prep's "Add the shipped tests" is setup too: it brings the cached test app up to
  * this tree, so its time grows with how many items the app must add again since the cache (every
  * item an `ouro-base` change reaches), once per pull request, while the install shards that test
- * the app stay in the work time (#3927).
+ * the app stay in the work time (#3927). So are the screen-reader lane's browsers, its OS setup
+ * and that setup's retry (#2396), and its screen reader download (#2017).
  */
-export const setupSteps = [/^Set up job$/, /^Initialize containers$/, /^Run actions\/checkout@/, /^actions\/checkout stalled\b/, /^Run pnpm\/action-setup@/, /^pnpm setup failed\b/, /^Run actions\/setup-node@/, /^Run pnpm i\b/, /^pnpm install failed\b/, /^Run \.\/\.github\/actions\/playwright-browsers\b/, /^Browser system packages\b/, /install-deps/, /^Add the shipped tests$/];
+export const setupSteps = [/^Set up job$/, /^Initialize containers$/, /^Run actions\/checkout@/, /^actions\/checkout stalled\b/, /^Run pnpm\/action-setup@/, /^pnpm setup failed\b/, /^Run actions\/setup-node@/, /^Run pnpm i\b/, /^pnpm install failed\b/, /^Run \.\/\.github\/actions\/playwright-browsers\b/, /^Browser system packages\b/, /install-deps/, /^Add the shipped tests$/, /^Run pnpm exec playwright install\b/, /^Find Guidepup's setup command$/, /^Set up the OS for screen reader automation$/, /^Guidepup's OS setup failed\b/, /^Run pnpm exec "\$GUIDEPUP" setup\b/, /^Install the screen reader assets$/];
 
 /**
  * The steps that wait for runners rather than use one for the change: the plan's yield to the
@@ -194,11 +195,11 @@ export function runWalls(runs) {
 
 /**
  * The screen-reader lane's own budget, in minutes, judged against the lane's critical path (its
- * jobs, the yield's wait left out) when a pull request ran it. `null` is report-only: the lane's line
- * prints, and nothing is judged. It is set from the first 10 pull requests' measurements on #2017,
- * and ratcheted down later.
+ * jobs, the yield's wait left out) when a pull request ran it. Set from the pull request runs measured
+ * on #2017, whose slowest work time is under it with its margin: lower it when the lane gets faster.
+ * `null` would be report-only: the lane's line prints, and nothing is judged.
  */
-export const laneBudgetMinutes = null;
+export const laneBudgetMinutes = 20;
 
 /** The yield job's name in ci.yml (sr-yield): its wait for main's lane is left out of the lane's own path. */
 const laneYieldName = "Screen-reader yield";
@@ -239,7 +240,7 @@ export function judgeLane({ event, fallback = false, ran, criticalSeconds, workS
 export function laneLine({ ran, seconds, workSeconds: work, yieldSeconds, budgetMinutes = laneBudgetMinutes, verdict }, { margin } = budget) {
   if (!ran) return "Screen-reader lane: not run in this run (the plan selected no spec, or this is not a pull request from this repository).";
   const path = `Screen-reader lane: critical path **${minutes(seconds)}** (its jobs; the yield's wait of ${minutes(yieldSeconds)} left out), work time **${minutes(work)}**`;
-  if (budgetMinutes === null) return `${path}; no budget yet (set from the first 10 pull requests, #2017).`;
+  if (budgetMinutes === null) return `${path}; no budget set.`;
   const limit = budgetMinutes * 60 * (1 + margin);
   const outcome = verdict.report === "within" ? "within it" : verdict.report === "not-judged" ? "not judged here" : "past it";
   return `${path}; budget ${budgetMinutes} min, judged past ${minutes(limit)} (its ${margin * 100}% margin): ${outcome}.`;
