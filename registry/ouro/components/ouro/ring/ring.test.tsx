@@ -74,6 +74,22 @@ function drawn(slider: HTMLElement): number[] {
   return seen;
 }
 
+/** An app that has only Large left, and says so at once. */
+function SoldOut({ told }: { told: (value: string) => void }) {
+  const [value, setValue] = useState("small");
+  return (
+    <Ring
+      label="Size"
+      options={options}
+      value={value}
+      onValueChange={(next) => {
+        told(next);
+        flushSync(() => setValue("large"));
+      }}
+    />
+  );
+}
+
 /** Runs held frames, each with what it renders, until the ring rests. */
 async function untilRest(frames: HeldFrames, slider: HTMLElement): Promise<void> {
   for (let count = 0; count < 2000 && slider.hasAttribute("data-ouro-settling"); count++) await act(async () => frames.step());
@@ -639,23 +655,70 @@ describe("Ring motion", () => {
     expect(turned(slider)).toBe(180);
   });
 
+  it("chooses what a tap passes when it turns the other way", async () => {
+    const told = vi.fn();
+    const hours = Array.from({ length: 12 }, (_, hour) => ({ value: `${hour}`, label: `${hour}` }));
+    const { slider } = await render(ring({ options: hours, onValueChange: told }));
+    const frames = holdFrames();
+    await pointer(slider, "pointerdown", 90);
+    await pointer(slider, "pointerup", 90);
+    await untilRest(frames, slider);
+    expect(told.mock.calls).toEqual([["1"], ["2"], ["3"]]);
+    expect(turned(slider)).toBe(-90);
+  });
+
+  it("stays with a finger that takes it in the moment a refused choice comes to rest", async () => {
+    const { slider } = await render(ring({ value: "small" }));
+    const frames = holdFrames();
+    await pointer(slider, "pointerdown", 180);
+    await pointer(slider, "pointerup", 180);
+    await act(async () => {
+      frames.step(5000);
+      fire(slider, "pointerdown", 0);
+      fire(slider, "pointermove", 30);
+    });
+    expect(slider).toHaveAttribute("data-dragging", "");
+    await pointer(slider, "pointercancel", 30);
+    await untilRest(frames, slider);
+    expect(atTop(slider)).toBe("Small");
+  });
+
+  it("still answers a finger when the app chooses another as a long frame ends the turn", async () => {
+    const told = vi.fn();
+    const { slider } = await render(<SoldOut told={told} />);
+    const frames = holdFrames();
+    await pointer(slider, "pointerdown", 90);
+    await pointer(slider, "pointerup", 90);
+    await act(async () => frames.step(5000));
+    expect(told).toHaveBeenCalledTimes(1);
+    await act(async () => frames.step(50));
+    await pointer(slider, "pointerdown", 0);
+    const held = turned(slider);
+    expect(held % 90).not.toBe(0);
+    await act(async () => {
+      for (let step = 0; step < 20; step++) frames.step(16);
+    });
+    expect(turned(slider)).toBe(held);
+    await pointer(slider, "pointercancel", 0);
+    await untilRest(frames, slider);
+    expect(atTop(slider)).toBe("Large");
+  });
+
+  it("goes on to a tap's choice when a key was turning it the same way", async () => {
+    const told = vi.fn();
+    const { slider } = await render(ring({ onValueChange: told }));
+    const frames = holdFrames();
+    await pointer(slider, "pointerdown", 180);
+    await act(async () => key(slider, "ArrowUp"));
+    await pointer(slider, "pointerup", 180);
+    await untilRest(frames, slider);
+    expect(told.mock.calls).toEqual([["medium"], ["large"]]);
+    expect(atTop(slider)).toBe("Large");
+  });
+
   it.each(["a key", "a finger as it lifts", "a flick as it lifts"])("rests on the choice the app makes instead, at once, of the one %s made", async (way) => {
     const told = vi.fn();
-    function SoldOut() {
-      const [value, setValue] = useState("small");
-      return (
-        <Ring
-          label="Size"
-          options={options}
-          value={value}
-          onValueChange={(next) => {
-            told(next);
-            flushSync(() => setValue("large"));
-          }}
-        />
-      );
-    }
-    const { slider } = await render(<SoldOut />);
+    const { slider } = await render(<SoldOut told={told} />);
     const frames = holdFrames();
     if (way === "a key") await act(async () => key(slider, "ArrowUp"));
     else {
@@ -700,6 +763,7 @@ describe("Ring motion", () => {
     expect(slider).not.toBeVisible();
     await act(async () => {
       for (let step = 0; step < 100; step++) frames.step(16);
+      key(slider, "ArrowUp");
       if (when !== "settles") {
         fire(slider, "pointermove", 90);
         fire(slider, "pointerup", 90);
@@ -1053,7 +1117,7 @@ describe("Ring motion", () => {
     frames.release();
     for (const { slider } of [flick, tap]) {
       expect(turned(slider)).toBeCloseTo(nearestStop(turned(slider), options.length), 6);
-      expect(slider).toHaveAttribute("aria-valuetext", atTop(slider));
+      await expect.poll(() => slider.getAttribute("aria-valuetext")).toBe(atTop(slider));
     }
     // Each goes where it was going.
     expect(atTop(flick.slider)).toBe(atTop(full.slider));

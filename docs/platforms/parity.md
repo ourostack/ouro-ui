@@ -18,7 +18,7 @@ Components: Web has 155 of 161, Apple has 37 of 161, Android has 29 of 161, Wind
 
 Claims covered: Web 11 of 20, Apple 17 of 20, Android 12 of 20, Windows 12 of 20.[^matrix]
 
-Gap cells: 419.[^matrix]
+Gap cells: 418.[^matrix]
 
 ### Components
 
@@ -178,12 +178,11 @@ Gap cells: 419.[^matrix]
 | [tree-row](https://ui.ouroboros.bot/docs/tree-row/) | `tree-row` | Not yet | Not yet | Not yet |
 | [update-surface](https://ui.ouroboros.bot/docs/update-surface/) | `update-surface` | Not yet | `OuroUpdateSurface` | Not yet |
 | [fluid-surface](https://ui.ouroboros.bot/docs/fluid-surface/) | `fluid-surface` | Not yet | Not yet | Not yet |
-| [ring](https://ui.ouroboros.bot/docs/ring/) | `ring` | Not yet | Not yet | Not yet |
+| [ring](https://ui.ouroboros.bot/docs/ring/) | `ring` | Not yet | Not yet | `OuroRing` |
 | immersive-controls | Not yet | `OuroImmersiveControls` | Not yet | Not yet |
 | pushed-page | Not yet | `OuroPushedPage` | Not yet | Not yet |
 | list-button | Not yet | Not yet | Not yet | `OuroListButton` |
 | nav-button | Not yet | Not yet | Not yet | `OuroNavButton` |
-| ring | Not yet | Not yet | Not yet | `OuroRing` |
 | select-box | Not yet | Not yet | Not yet | `OuroSelectBox` |
 | sidebar-button | Not yet | Not yet | Not yet | `OuroSidebarButton` |
 

@@ -81,8 +81,9 @@ export interface RingProps {
  * It is one slider to a screen reader, which reads the chosen option as its value. With reduced
  * motion it settles at once, without coasting. If you keep `value` and don't take a choice, the
  * ring turns back to the one you kept, so set `value` as soon as `onValueChange` is called and
- * save it afterwards. Give the ring 16rem or more of width, and keep it to about six choices of a
- * word or two each.
+ * save it afterwards. If a choice loads something, put what waits for it in a `Suspense` of its own:
+ * a ring hidden while it turns comes back resting on the last choice it made. Give the ring 16rem
+ * or more of width, and keep it to about six choices of a word or two each.
  *
  * Use `RadioGroup` instead when the choices should be read and operated as a list, and `Slider`
  * instead for a continuous numeric value.
@@ -99,6 +100,7 @@ export interface RingProps {
  * @claim "ArrowUp and ArrowDown choose the next or previous option" registry/ouro/components/ouro/ring/ring.test.tsx verify:testExists(registry/ouro/components/ouro/ring/ring.test.tsx::Ring > moves to the next or previous option with ArrowUp and ArrowDown)
  * @claim "It is one slider to a screen reader" registry/ouro/components/ouro/ring/ring.test.tsx verify:testExists(registry/ouro/components/ouro/ring/ring.test.tsx::Ring > is a named slider whose value text is the chosen option)
  * @claim "If you keep `value` and don't take" registry/ouro/components/ouro/ring/ring.test.tsx verify:testExists(registry/ouro/components/ouro/ring/ring.test.tsx::Ring motion > turns back to the kept value when the app refuses a choice)
+ * @claim "a ring hidden while it turns comes back" registry/ouro/components/ouro/ring/ring.test.tsx verify:testExists(registry/ouro/components/ouro/ring/ring.test.tsx::Ring motion > rests on its choice when its page hides it for a while as it %s)
  * @claim "With reduced motion it settles at once, without coasting" registry/ouro/components/ouro/ring/ring.test.tsx verify:testExists(registry/ouro/components/ouro/ring/ring.test.tsx::Ring motion > settles at once with reduced motion, without coasting)
  */
 export function Ring(props: RingProps): JSX.Element {
@@ -142,10 +144,10 @@ export function Ring(props: RingProps): JSX.Element {
   const pending = useRef<string[]>([]);
   // Stryker disable next-line ObjectLiteral: equivalent; with nothing kept, the first effect draws the ring where it already is.
   const previous = useRef({ value, signature });
-  /** When the finger went down, and whether it was in the middle: each press writes it before anything reads it. */
+  /** When the finger went down, and whether it was in the middle. A press writes it before a drag or a lift reads it. */
   const press = useRef<{ at: number; middle: boolean }>(null!);
   const turning = useRef<Turning | undefined>(undefined);
-  /** The frame a coast has asked for, or 0. */
+  /** The frame a coast has asked for; falsy when there is no coast. */
   const coasting = useRef(0);
   const settling = useRef<{ handle: SpringHandle; to: number } | undefined>(undefined);
   /** The choice at the stop the ring is going to rest on, when resting there makes it. */
@@ -156,22 +158,28 @@ export function Ring(props: RingProps): JSX.Element {
     latest.current = { options, value, onValueChange, disabled, reduced };
   });
 
-  const draw = useCallback((next: number) => {
-    rotation.current = next;
-    root.current!.style.setProperty("--ouro-ring-turned", `${next}deg`);
+  const draw = useCallback(
+    (next: number) => {
+      rotation.current = next;
+      root.current!.style.setProperty("--ouro-ring-turned", `${next}deg`);
+    },
     // Stryker disable next-line ArrayDeclaration: equivalent; what it lists never changes, so any constant list keeps the first one.
-  }, []);
+    [],
+  );
 
-  const choose = useCallback((index: number) => {
-    const { options: now, value: kept, onValueChange: tell } = latest.current;
-    const next = now[index]!.value;
-    top.current = index;
-    if (kept === undefined) setOwnValue(next);
-    else pending.current.push(next);
-    tell?.(next);
-    navigator.vibrate?.(TICK);
+  const choose = useCallback(
+    (index: number) => {
+      const { options: now, value: kept, onValueChange: tell } = latest.current;
+      const next = now[index]!.value;
+      top.current = index;
+      if (kept === undefined) setOwnValue(next);
+      else pending.current.push(next);
+      tell?.(next);
+      navigator.vibrate?.(TICK);
+    },
     // Stryker disable next-line ArrayDeclaration: equivalent; what it lists never changes, so any constant list keeps the first one.
-  }, []);
+    [],
+  );
 
   /**
    * Draws the ring, and chooses what this turn brings to the top, or the choice it was making
@@ -191,17 +199,20 @@ export function Ring(props: RingProps): JSX.Element {
   );
 
   /** Holds the ring where it is on screen. */
-  const hold = useCallback(() => {
-    turning.current = undefined;
-    goal.current = undefined;
-    root.current!.removeAttribute("data-dragging");
-    cancelAnimationFrame(coasting.current);
-    coasting.current = 0;
-    root.current!.removeAttribute("data-ouro-settling");
-    settling.current?.handle.stop();
-    settling.current = undefined;
+  const hold = useCallback(
+    () => {
+      turning.current = undefined;
+      goal.current = undefined;
+      root.current!.removeAttribute("data-dragging");
+      cancelAnimationFrame(coasting.current);
+      coasting.current = 0;
+      root.current!.removeAttribute("data-ouro-settling");
+      settling.current?.handle.stop();
+      settling.current = undefined;
+    },
     // Stryker disable next-line ArrayDeclaration: equivalent; what it lists never changes, so any constant list keeps the first one.
-  }, []);
+    [],
+  );
 
   /**
    * Turns the ring to a stop and rests there. When that `makes` a choice, it chooses what it passes
@@ -209,16 +220,15 @@ export function Ring(props: RingProps): JSX.Element {
    */
   const settle = useCallback(
     (to: number, makes: boolean) => {
-      const stop = makes ? onTop(to, latest.current.options.length) : undefined;
-      if (settling.current) {
-        // Another key press goes on at the speed the ring has.
-        goal.current = stop;
+      if (settling.current && !makes) {
+        // Another key press goes on at the speed the ring has. A tap starts afresh, so it chooses what it passes from here.
+        goal.current = undefined;
         settling.current.to = to;
         settling.current.handle.retarget(to);
         return;
       }
       hold();
-      goal.current = stop;
+      goal.current = makes ? onTop(to, latest.current.options.length) : undefined;
       const from = rotation.current;
       const handle = spring({
         from,
@@ -235,6 +245,8 @@ export function Ring(props: RingProps): JSX.Element {
           pass(next < to === from < to ? next : to);
         },
         onRest: () => {
+          // The app can answer the last choice with another, which sets the spring going again.
+          if (settling.current?.handle.running) return;
           settling.current = undefined;
           setRests({});
         },
@@ -322,11 +334,14 @@ export function Ring(props: RingProps): JSX.Element {
   const combinedRef = useMergedRef(dragRef as RefCallback<HTMLDivElement>, merged);
 
   // Each time the ring comes onto the page. React hides one whose page waits for something, and a turn it was making is over.
-  useLayoutEffect(() => {
-    draw(stopFor(Math.max(top.current, 0), rotation.current, latest.current.options.length));
-    return hold;
+  useLayoutEffect(
+    () => {
+      draw(stopFor(Math.max(top.current, 0), rotation.current, latest.current.options.length));
+      return hold;
+    },
     // Stryker disable next-line ArrayDeclaration: equivalent; what it lists never changes, so any constant list keeps the first one.
-  }, [draw, hold]);
+    [draw, hold],
+  );
 
   useLayoutEffect(() => {
     const before = previous.current;
@@ -385,7 +400,8 @@ export function Ring(props: RingProps): JSX.Element {
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     // With a modifier, a key is the browser's or the app's: Alt and Left goes back a page.
-    if (disabled || count === 0 || event.altKey || event.ctrlKey || event.metaKey) return;
+    // A ring its page has just hidden can still have the focus.
+    if (!root.current || disabled || count === 0 || event.altKey || event.ctrlKey || event.metaKey) return;
     // From where a tap or a flick is taking the ring, or else from the choice it shows.
     const from = Math.max(goal.current ?? top.current, 0);
     let next: number;
