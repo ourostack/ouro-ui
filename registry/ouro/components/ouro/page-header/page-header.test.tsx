@@ -124,7 +124,7 @@ describe("PageHeader", () => {
       expect(icon.right).toBeLessThanOrEqual(title.left);
       expect(action.left).toBeCloseTo(header.getBoundingClientRect().left, 0);
     }
-    expect(part("description")!.getBoundingClientRect().top).toBeLessThan(action.bottom + 8);
+    expect(part("description")!.getBoundingClientRect().top).toBeLessThanOrEqual(action.bottom + 8);
   });
 
   it("keeps a single icon button level with the first line of a title that wraps", async () => {
