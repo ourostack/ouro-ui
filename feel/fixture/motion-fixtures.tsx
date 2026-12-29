@@ -1735,6 +1735,47 @@ function TooltipGroup() {
 }
 
 /**
+ * A panel its opener's press shows, with focus moved onto its Close, as a thread rail does: opened with a key, that focus
+ * shows Close's tooltip, which is Close's and not the key's. Close's one press takes the panel away, tooltip and all.
+ */
+function KeyOpensOntoTip() {
+  const [open, setOpen] = useState(false);
+  const close = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (open) close.current?.focus();
+  }, [open]);
+  return (
+    <div style={{ display: "flex", gap: 48, padding: 48 }}>
+      <button type="button" onClick={() => setOpen(true)}>Open the thread</button>
+      {open && <section aria-label="Thread"><Tooltip content="Close the thread"><button ref={close} type="button" onClick={() => setOpen(false)}>Close</button></Tooltip></section>}
+    </div>
+  );
+}
+
+/**
+ * Reactions with tooltips, each taken away by its press, which moves focus onto the next, as a message's do: a key's press
+ * shows the next one's tooltip, under a name that counts the reactions left at that moment.
+ */
+function KeyRemovesOntoTip() {
+  const [left, setLeft] = useState(["Like", "Love", "Laugh"]);
+  const row = useRef<HTMLDivElement>(null);
+  const next = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (next.current !== undefined) row.current?.querySelectorAll("button")[Math.min(next.current, left.length - 1)]?.focus();
+    next.current = undefined;
+  }, [left]);
+  return (
+    <div ref={row} style={{ display: "flex", gap: 48, padding: 48 }}>
+      {left.map((name, index) => (
+        <Tooltip key={name} content={`You chose ${name}`}>
+          <button type="button" onClick={() => { next.current = index; setLeft(left.filter((other) => other !== name)); }}>{name}</button>
+        </Tooltip>
+      ))}
+    </div>
+  );
+}
+
+/**
  * One button with a tooltip and none beside it, so the tooltip opens only after its whole delay: the sweep's two quick
  * hovers end before it shows, as they do on a slow runner, and only a resting pointer shows it to visit.
  */
@@ -2952,6 +2993,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/SlideIn": SlideIn,
   "feel-reach-fixture/ReopenSlide": ReopenSlide,
   "feel-reach-fixture/TooltipGroup": TooltipGroup,
+  "feel-reach-fixture/KeyOpensOntoTip": KeyOpensOntoTip,
+  "feel-reach-fixture/KeyRemovesOntoTip": KeyRemovesOntoTip,
   "feel-reach-fixture/TooltipOnMenuTrigger": TooltipOnMenuTrigger,
   "feel-reach-fixture/TipTakesPlace": TipTakesPlace,
   "feel-reach-fixture/CappedTipTakesPlace": CappedTipTakesPlace,

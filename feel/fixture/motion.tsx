@@ -1072,6 +1072,12 @@ const calls = {
     const shown = await tipShown(trigger);
     return { trigger: describe(trigger), look: triggerLook(trigger), ...("tip" in shown ? { tip: describe(shown.tip) } : { why: shown.why, missed: shown.missed, ...(shown.seen ? { seen: describe(shown.seen) } : {}) }) };
   },
+  /** The one tooltip showing and the one trigger that says its tooltip is open, however it was opened; nothing when either is not one. */
+  openTip(): { trigger: string; tip: string } | undefined {
+    const triggers = [...document.querySelectorAll("[data-base-ui-tooltip-trigger][data-popup-open]")];
+    const tips = openTips();
+    return triggers.length === 1 && tips.length === 1 ? { trigger: describe(triggers[0]!), tip: describe(tips[0]!) } : undefined;
+  },
   /** Whether `tip` shows now as `trigger`'s, the same one (`look`), with keyboard focus on it. */
   tipStill(trigger: string, look: string, tip: string): boolean {
     const element = tipFocused();

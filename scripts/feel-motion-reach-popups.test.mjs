@@ -185,3 +185,17 @@ test("the motion sweep opens and closes again only what opens a menu, and only h
     assert.ok(submenu.menu >= 1, JSON.stringify(frequent.controls));
   }
 });
+
+test("the motion sweep visits the tooltip a key shows on the control it moves focus to by resting the pointer on that control", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["KeyOpensOntoTip", "KeyRemovesOntoTip"]);
+  for (const motion of ["normal", "reduced"]) {
+    for (const [story, triggers] of [["KeyOpensOntoTip", 1], ["KeyRemovesOntoTip", 3]]) {
+      const exercise = attempt(story, "exercise", motion);
+      assert.equal(exercise.error, undefined, run.output);
+      assert.deepEqual(exercise.incomplete, [], `${story} ${motion}\n${run.output}`);
+      // Each trigger's tooltip is hovered in its own right, once whatever it was called when a key showed it.
+      const tips = Object.entries(exercise.controls).filter(([name, actions]) => name.includes("⇢") && (actions.hover ?? 0) > 0);
+      assert.equal(tips.length, triggers, `${story} ${motion}: ${JSON.stringify(exercise.controls)}\n${JSON.stringify(exercise.skipped)}`);
+    }
+  }
+});
