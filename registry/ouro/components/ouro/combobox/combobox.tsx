@@ -19,6 +19,7 @@ import { usePickerSheet } from "@/registry/ouro/lib/ouro/use-sheet-presentation"
 import { controlRef } from "@/registry/ouro/lib/ouro/control-ref";
 import { PageDirection } from "@/registry/ouro/lib/ouro/page-direction";
 import { centerInput } from "@/registry/ouro/lib/ouro/input-center";
+import { ignoreHeldEnter } from "@/registry/ouro/lib/ouro/held-enter";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { holdPageAtPress } from "@/registry/ouro/lib/ouro/page-scroll-hold";
 import { floatingPositionMethod } from "@/registry/ouro/lib/ouro/floating";
@@ -1445,6 +1446,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
             className={multiple ? sheetChipsTriggerClass : clearNode ? `${triggerClass} [&>span]:me-10` : triggerClass}
             // With an inline list there is no Base UI popup for the trigger to open: it opens the sheet.
             onClick={() => setOpen(true)}
+            onKeyDown={ignoreHeldEnter}
             // A button that opens the sheet's dialog. Base UI, finding no input outside a popup, makes it a combobox that
             // controls its own popup, which the sheet replaces: the role, the attributes only a combobox takes and the
             // popup it names go. The sheet's search box carries aria-required.

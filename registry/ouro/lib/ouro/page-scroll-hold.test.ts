@@ -386,6 +386,24 @@ describe("holdPageAtPress", () => {
     }
   });
 
+  it("ignores an Enter still held on a trigger that a click opens, before and after its code loads, and leaves the other kinds' keys alone", async () => {
+    const html = document.documentElement;
+    html.style.scrollBehavior = "smooth";
+    vi.resetModules();
+    const unloaded = await import("@/registry/ouro/lib/ouro/page-scroll-hold");
+    for (const [when, press] of [["before", unloaded.holdPageAtPress], ["after", holdPageAtPress]] as const) {
+      for (const [kind, ignored] of [["button", true], ["dialog", true], ["listButton", false], ["listInput", false], ["contextMenu", false]] as const) {
+        const nativeEvent = new KeyboardEvent("keydown", { key: "Enter", repeat: true, cancelable: true });
+        const event = { key: "Enter", repeat: true, currentTarget: page, nativeEvent, preventDefault: () => nativeEvent.preventDefault() };
+        press[kind].onKeyDown(event as unknown as ReactKeyboardEvent<HTMLElement>);
+        expect([when, kind, nativeEvent.defaultPrevented]).toEqual([when, kind, ignored]);
+        // The rest of an old press opens nothing, so it holds nothing.
+        if (ignored) expect([when, kind, html.style.scrollBehavior, await scrollTo(40, 2100)]).toEqual([when, kind, "smooth", [40, 2100]]);
+        vi.advanceTimersByTime(1000);
+      }
+    }
+  });
+
   it("holds the page from a dialog trigger's press until its click, leaving scroll-behavior alone", async () => {
     const html = document.documentElement;
     html.style.scrollBehavior = "smooth";

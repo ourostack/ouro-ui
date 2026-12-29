@@ -1,0 +1,2 @@
+- DatePicker, EmojiPicker, ReactionBar and Combobox's phone sheet: holding Enter to choose an item closes the picker without opening it again.
+- Dialog, ConfirmDialog, Sheet, Popover, Command and Lightbox: holding Enter to close one no longer opens it again from the button that has focus back.

@@ -1501,4 +1501,11 @@ describe("Combobox pressed on a phone", () => {
     const input = document.querySelector<HTMLInputElement>('input[data-ouro-part="input"]')!;
     expect(getComputedStyle(input).paddingBlockEnd).toBe("2px");
   });
+
+  it("keeps an Enter still held from clicking the button that opens the sheet", async () => {
+    const host = await render(<Combobox label="Herb" items={herbs} />);
+    const button = host.querySelector(TRIGGER)!;
+    const sends = (repeat: boolean) => button.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", repeat, bubbles: true, cancelable: true }));
+    expect([sends(false), sends(true)]).toEqual([true, false]);
+  });
 });

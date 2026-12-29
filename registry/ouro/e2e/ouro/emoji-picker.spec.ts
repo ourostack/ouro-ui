@@ -1,5 +1,5 @@
 import { expect, test } from "../ouro-fixtures";
-import { filmTops, openStory } from "./story";
+import { closesWithHeldKey, filmTops, openStory } from "./story";
 
 test("searches, moves through the grid with the keyboard and reacts with the emoji chosen", async ({ page }) => {
   await openStory(page, "chat-emojipicker--reactions");
@@ -19,6 +19,22 @@ test("searches, moves through the grid with the keyboard and reacts with the emo
   await expect(page.getByText("Reacted with 🚀 rocket")).toBeVisible();
   await expect(trigger).toBeFocused();
 });
+
+for (const key of ["Enter", "Space"] as const) {
+  test(`stays closed when the ${key} that chose an emoji is held down, and opens at a fresh press`, async ({ page }) => {
+    await openStory(page, "chat-emojipicker--reactions");
+    const trigger = page.getByRole("button", { name: "Add a reaction", includeHidden: true });
+    await trigger.focus();
+    await page.keyboard.press(key);
+    const picker = page.getByRole("dialog", { name: "Add a reaction" });
+    await picker.getByRole("searchbox", { name: "Search emoji" }).fill("rocket");
+    await expect(picker.getByRole("grid", { name: "1 emoji" })).toBeVisible();
+    await page.keyboard.press("ArrowDown");
+    await expect(picker.getByRole("button", { name: "rocket" })).toBeFocused();
+    await closesWithHeldKey(page, key, picker, trigger);
+    await expect(page.getByText("Reacted with 🚀 rocket")).toBeAttached();
+  });
+}
 
 test("jumps to a category and chooses a skin tone that the emoji then show", async ({ page }) => {
   await openStory(page, "chat-emojipicker--skin-tone");

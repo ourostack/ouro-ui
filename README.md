@@ -725,6 +725,7 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-fragment-focus-script`,
 `lib-glide-timing`,
 `lib-halve`,
+`lib-held-enter`,
 `lib-hero-preload-script`,
 `lib-hold-last-words`,
 `lib-input-center`,
