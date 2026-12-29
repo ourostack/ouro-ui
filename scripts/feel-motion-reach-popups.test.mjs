@@ -190,12 +190,18 @@ test("the motion sweep visits the tooltip a key shows on the control it moves fo
   const { run, attempt } = await sweep(["KeyOpensOntoTip", "KeyReactsOntoTip", "KeyRemovesOntoTip"]);
   const missed = [];
   for (const motion of ["normal", "reduced"]) {
-    for (const [story, triggers] of [["KeyOpensOntoTip", 1], ["KeyReactsOntoTip", 3], ["KeyRemovesOntoTip", 3]]) {
+    // A tooltip is named for its trigger's place, so one that moves up as another goes takes a name already used: Removes
+    // hovers two under their names, and says of each other name whose tooltip it was.
+    for (const [story, hovered] of [["KeyOpensOntoTip", 1], ["KeyReactsOntoTip", 3], ["KeyRemovesOntoTip", 2]]) {
       const exercise = attempt(story, "exercise", motion);
       assert.equal(exercise.error, undefined, run.output);
-      // Every trigger's own tooltip is hovered, so none is passed over because another one took its name.
       const tips = Object.entries(exercise.controls).filter(([name, actions]) => name.includes("⇢") && (actions.hover ?? 0) > 0);
-      if (exercise.incomplete.length > 0 || tips.length < triggers) missed.push({ story, motion, triggers, tips: tips.map(([name]) => name), incomplete: exercise.incomplete, controls: exercise.controls, skipped: exercise.skipped });
+      if (exercise.incomplete.length > 0 || tips.length < hovered) missed.push({ story, motion, hovered, tips: tips.map(([name]) => name), incomplete: exercise.incomplete, controls: exercise.controls, skipped: exercise.skipped });
+    }
+    // The buttons a key moves focus onto as another goes: each one's own tooltip was visited, whatever it was called.
+    const { skipped } = attempt("KeyRemovesOntoTip", "exercise", motion);
+    for (const trigger of [1, 2]) {
+      assert.ok(skipped.some((entry) => entry.includes(`: the tooltip of div:0>div:0>button:${trigger}, visited with the pointer resting there`)), JSON.stringify(skipped, null, 1));
     }
   }
   assert.deepEqual(missed, [], JSON.stringify(missed, null, 1));
