@@ -273,6 +273,13 @@ export const knownFindings: KnownFinding[] = [
  */
 export const knownPaint: KnownFinding[] = [
   {
+    story: "Avatar/OutOfOffice",
+    rule: "squircle-paint",
+    issue: 7526,
+    reason:
+      "Where corner-shape is missing, the clip path paints the strip between the avatar's squircle and its box inside the presence notch, so a hairline crosses the gap round the dot.",
+  },
+  {
     story: "Avatar/Presence",
     rule: "squircle-paint",
     issue: 7526,
