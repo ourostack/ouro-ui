@@ -22,7 +22,7 @@ it.each(["sm", "md", "lg"] as const)("Toolbar keeps the space even round a float
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => root!.render(<Toolbar label="Call controls" className="w-fit" floating size={size} items={items} end={<Button>Join</Button>} />));
+  await act(async () => root!.render(<Toolbar label="Call controls" className="w-fit" floating size={size} items={items} end={<div><Button>Join</Button></div>} />));
   const toolbar = host.querySelector('[role="toolbar"]')!;
   const buttons = [...toolbar.querySelectorAll("button")];
   const space = parseFloat(getComputedStyle(toolbar).paddingTop);

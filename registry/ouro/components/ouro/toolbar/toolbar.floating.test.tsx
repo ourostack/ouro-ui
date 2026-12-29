@@ -4,8 +4,13 @@ import { renderToString } from "react-dom/server";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
+import { ButtonGroup } from "@/registry/ouro/components/ouro/button-group/button-group";
+import { DatePicker } from "@/registry/ouro/components/ouro/calendar/date-picker";
 import { Dialog } from "@/registry/ouro/components/ouro/dialog/dialog";
 import { Popover } from "@/registry/ouro/components/ouro/popover/popover";
+import { ShareButton } from "@/registry/ouro/components/ouro/share-button/share-button";
+import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
+import { Toggle } from "@/registry/ouro/components/ouro/toggle/toggle";
 import { Toolbar, type ToolbarEntry, type ToolbarProps } from "@/registry/ouro/components/ouro/toolbar/toolbar";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { parseDuration } from "@/registry/ouro/lib/ouro/testing/motion";
@@ -206,6 +211,29 @@ describe("Toolbar floating", () => {
       for (const button of buttons) expect(drawn(toolbar), button.textContent!).toBeCloseTo(drawn(button) + space, 1);
       const [box, first, last] = [toolbar, buttons[0]!, buttons.at(-1)!].map((el) => el.getBoundingClientRect()) as [DOMRect, DOMRect, DOMRect];
       for (const inset of [first.left - box.left, first.top - box.top, box.right - last.right, last.top - box.top, box.bottom - last.bottom]) expect(inset).toBeCloseTo(space, 1);
+    }
+  });
+
+  it.each(["sm", "md", "lg"] as const)("makes a button nested in the end slot as tall as the bar's controls, and leaves a field's own button alone, at %s", async (size) => {
+    const other = size === "lg" ? "sm" : "lg";
+    for (const end of [
+      <ShareButton key="share" title="Notes" url="https://example.com/" size={other} />,
+      <ButtonGroup key="group" label="Call"><Button size={other}>Join</Button><Button size={other}>Later</Button></ButtonGroup>,
+      <div key="wrapper"><div><Button size={other}>Join</Button><Button size={other} href="/later">Later</Button><Toggle label="Mute" size={other} /></div></div>,
+    ]) {
+      const { toolbar } = await render(<Toolbar label="Call controls" className="w-fit" floating size={size} items={[{ label: "Share" }]} end={end} />);
+      const [item, ...nested] = [...toolbar.querySelectorAll("button, a")].map((el) => el.getBoundingClientRect().height);
+      expect(nested.length).toBeGreaterThan(0);
+      for (const height of nested) expect(height).toBeCloseTo(item!, 1);
+    }
+    for (const [field, own] of [
+      [<TextField key="text" label="Find" hideLabel name="find" type="search" clearable defaultValue="Ari" />, "[data-ouro-clear]"],
+      [<DatePicker key="date" label="Day" hideLabel name="day" />, "[data-ouro-choose-date]"],
+    ] as const) {
+      const alone = await render(field);
+      const inBar = await render(<Toolbar label="Call controls" className="w-fit" floating size={size} items={[{ label: "Share" }]} end={field} />);
+      const height = (host: HTMLElement) => host.querySelector(own)!.getBoundingClientRect().height;
+      expect(height(inBar.host), own).toBe(height(alone.host));
     }
   });
 

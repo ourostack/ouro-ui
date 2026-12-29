@@ -123,7 +123,8 @@ export interface ToolbarProps {
    * A control at the bar's end that stays in the bar when the items move into More, such as a call's Leave button:
    * `end={<Button tone="destructive">Leave</Button>}`. It is drawn inside the same glass, keeps
    * its own Tab stop (the arrow keys move between the items, not onto it), and the items and
-   * More share the room it leaves. In a `floating` bar a button here is as tall as the other controls.
+   * More share the room it leaves. In a `floating` bar a button here is as tall as the other controls,
+   * and so is one inside a `ShareButton`, a `ButtonGroup` or a wrapper of your own.
    * The slot is a wrapper with `data-slot="toolbar-end"`.
    *
    * @claim "a button here is as tall as the other controls" registry/ouro/components/ouro/toolbar/toolbar.touch.test.tsx verify:testExists(registry/ouro/components/ouro/toolbar/toolbar.touch.test.tsx::Toolbar keeps the space even round a floating bar's ends on a touch tablet, with toggles between buttons, at %s)
@@ -1238,14 +1239,14 @@ const floatingHeights = {
 
 // Glass over content: translucent card with a blur, a hairline, a soft shadow and the corners of the
 // controls in it (the theme's, up to half their height) plus its padding, so the space round them is even at every size and in
-// every theme. The controls and what `end` holds take the bar's one height;
+// every theme. The controls and the buttons in `end`, wrapped or not, take the bar's one height, except those inside another control (a TextField's clear button, a DatePicker's calendar button), which fit it;
 // solid where the system asks for less transparency, and with a defined edge for more contrast, a
 // ring so the box keeps its size. It takes presses inside a wrapper that passes them
 // through. Forced colours drop rings, so the bar keeps an edge as a border there.
 const floatingClass =
   "rounded-[calc(min(var(--ouro-control-radius,var(--radius))*var(--ouro-radius-scale,1),var(--ouro-toolbar-h)/2)+var(--spacing))] " +
-  "[&_:is([data-ouro-control=toolbar],[data-ouro-toolbar-end]>*)]:[--ouro-button-h:var(--ouro-toolbar-h)] " +
-  "[&_:is([data-ouro-control=toolbar],[data-ouro-toolbar-end]>*)]:[--ouro-toggle-h:var(--ouro-toolbar-h)] " +
+  "[&_:is([data-ouro-control=toolbar],[data-ouro-toolbar-end]_:is(button,a):is([data-ouro-part=root],[data-ouro-part=trigger]):not([data-ouro-choose-date]))]:[--ouro-button-h:var(--ouro-toolbar-h)] " +
+  "[&_:is([data-ouro-control=toolbar],[data-ouro-toolbar-end]_:is(button,a):is([data-ouro-part=root],[data-ouro-part=trigger]):not([data-ouro-choose-date]))]:[--ouro-toggle-h:var(--ouro-toolbar-h)] " +
   "[--corner-shape:var(--ouro-control-corner-shape,var(--ouro-corner-shape))] [corner-shape:var(--corner-shape)] " +
   "bg-card/75 [--ouro-scroller-surface:transparent] p-1 text-card-foreground shadow-(--shadow-lg) ring-1 ring-border/60 backdrop-blur-xl " +
   "[@media(prefers-reduced-transparency:reduce)]:bg-card [@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none " +
