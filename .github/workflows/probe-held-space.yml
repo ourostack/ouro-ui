@@ -48,6 +48,7 @@ jobs:
         run: |
           set +e
           mkdir -p .tmp/probe
+          cp .github/probe-enter.spec.ts registry/ouro/e2e/ouro/zz-enter.spec.ts
           F=registry/ouro/components/ouro/model-picker/model-picker.tsx
           if [ "$CODE" = no-repeat-guard ]; then sed -i 's/ && !event.repeat) spaceDown/) spaceDown/' "$F"; git diff --stat; fi
           if [ "$CODE" = main ]; then git checkout -q origin/main -- "$F"; fi
