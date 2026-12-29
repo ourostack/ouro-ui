@@ -3272,6 +3272,26 @@ it("finds a focus ring whose corner a rounded container cuts, and passes one wit
   expect(findFocusRingIssues()).toEqual([]);
 });
 
+it("does not report the empty space beside a wrapped link's focus ring", () => {
+  const root = render(`<style>#link { outline:none } #link:focus { outline:2px solid #345; outline-offset:1px }</style>
+    <div style="width:320px;padding:4px;overflow:hidden;border-radius:24px;background:#ddd;font:14px/24px monospace">
+      Read the long <a id="link" href="#x">guide<br>to rings</a> first,<br>then the rest<br>of the page
+    </div>`);
+  expect([...root.querySelector("#link")!.getClientRects()].filter((r) => r.width > 0)).toHaveLength(2);
+  expect(findFocusRingIssues()).toEqual([]);
+});
+
+it("reports the painted corner of a wrapped link's clipped focus ring, not an empty corner", () => {
+  render(`<style>#link { outline:none } #link:focus { outline:2px solid #345; outline-offset:1px }</style>
+    <div id="box" style="width:320px;padding:4px;overflow:hidden;border-radius:24px;background:#ddd;font:14px/24px monospace">
+      <a id="link" href="#x">guide<br><span style="display:inline-block;width:319px;height:14px"></span></a><br>then the rest<br>of the page
+    </div>`);
+  const [issue] = findFocusRingIssues();
+  expect(issue).toMatchObject({ rule: "ring-nest", element: "a#link focus ring" });
+  expect(issue!.detail).toContain("top left corner");
+  expect(issue!.detail).not.toContain("top right corner");
+});
+
 it("finds a focus ring that the element's own clip-path cuts, as the squircle fallback's does", () => {
   render(`<button id="ring" style="${ringStyle};clip-path:inset(0 round 8px)"></button>`);
   expect(findFocusRingIssues()[0]!.detail).toContain("its own clip-path cuts the 4px ring");
