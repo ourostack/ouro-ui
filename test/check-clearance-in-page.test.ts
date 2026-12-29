@@ -152,6 +152,40 @@ describe("findClearanceIssues: clearance", () => {
     expect(said()).toEqual([['span "10:42 today"', 'its painted box crosses the focus ring of div#message "10:42 today"']]);
   });
 
+  it("passes paint under a matching focus overlay, but finds paint above it", async () => {
+    render(`<style>.ring-overlay::after { content:""; position:absolute; inset:0; z-index:20; outline:inherit; outline-offset:inherit; pointer-events:none }</style><div id="focused" class="ring-overlay" tabindex="0" style="position:relative;width:120px;height:40px;outline:2px solid #2459d6;outline-offset:2px"><div id="paint" style="position:absolute;left:116px;top:8px;width:20px;height:24px;background:#e22"></div></div>`);
+    const focused = document.getElementById("focused")!;
+    const paint = document.getElementById("paint")!;
+    focused.focus({ focusVisible: true } as FocusOptions);
+    const ring = focused.getBoundingClientRect();
+    const x = ring.right + parseFloat(getComputedStyle(focused).outlineOffset) + 0.5;
+    const y = ring.top + ring.height / 2;
+    expect(await pixelAt(host, x, y)).toEqual([36, 89, 214, 255]);
+    expect(findClearanceIssues()).toEqual([]);
+    paint.style.zIndex = "30";
+    expect(await pixelAt(host, x, y)).toEqual([238, 34, 34, 255]);
+    expect(findClearanceIssues()).toHaveLength(1);
+    paint.style.zIndex = "0";
+    const rule = (host.querySelector("style")!.sheet!.cssRules[0] as CSSStyleRule).style;
+    rule.opacity = "0";
+    expect(findClearanceIssues()).toHaveLength(1);
+    rule.opacity = "1";
+    rule.top = "3px";
+    expect(findClearanceIssues()).toHaveLength(1);
+    rule.top = "0";
+    rule.zIndex = "-1";
+    expect(findClearanceIssues()).toHaveLength(1);
+    rule.zIndex = "20";
+    focused.style.outlineStyle = "dashed";
+    expect(findClearanceIssues()).toHaveLength(1);
+    focused.style.outlineStyle = "solid";
+    focused.style.outlineColor = "rgba(36, 89, 214, 0.5)";
+    expect(findClearanceIssues()).toHaveLength(1);
+    focused.style.outlineColor = "#2459d6";
+    focused.style.border = "4px solid transparent";
+    expect(findClearanceIssues()).toHaveLength(1);
+  });
+
   it.each([
     ["words that fit their gutter", row("9:4", bubble("Ready"))],
     ["a caption wholly on a picture", `<div style="position:relative;width:240px"><canvas width="240" height="80" style="display:block"></canvas><span style="position:absolute;left:12px;top:12px">Bread</span></div>`],

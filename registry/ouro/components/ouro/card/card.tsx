@@ -190,7 +190,7 @@ const backdropTint = { none: "transparent", hovered: "color-mix(in oklab, var(--
 const linkRoot =
   "press cursor-pointer outline-ring -outline-offset-2 has-[[data-card-link]:focus-visible]:outline-2 has-[[data-card-link]:focus-visible]:outline-solid " +
   "motion-safe:has-[[data-card-link]:active]:scale-(--ouro-press-scale)";
-// The rising glass paints over the root's outline; repeat the outline above the glass.
+// Media and rising glass can paint over the root's outline; repeat the outline above them.
 const riseFocusRing =
   "after:pointer-events-none after:absolute after:inset-0 after:z-20 after:rounded-[inherit] after:[corner-shape:inherit] " +
   "after:[outline:inherit] after:[outline-offset:inherit]";
@@ -438,7 +438,7 @@ export function Card(props: CardProps): JSX.Element {
         variants[variant],
         rootSizes[variant][size],
         linked && linkRoot,
-        rise && riseFocusRing,
+        linked && media && riseFocusRing,
         (zoom || reveal) && "group/card",
         linked && raiseControlsClass,
         className,

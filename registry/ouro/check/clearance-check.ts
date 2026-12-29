@@ -179,15 +179,34 @@ function findClearanceIssues({ slackPx = 2, state = "" }: { slackPx?: number; st
     }
   }
   if (ringed) {
-    const { outlineOffset, outlineWidth } = styleOf(ringed);
+    const ringStyle = styleOf(ringed);
+    const { outlineOffset, outlineWidth } = ringStyle;
     const rings = [...ringed.getClientRects()].map((piece) => {
       const inner = grown(piece, parseFloat(outlineOffset));
       return { inner, outer: grown(inner, parseFloat(outlineWidth)) };
     });
     const paintedRings = rings.flatMap(({ inner, outer }) => ringBands(inner, outer));
     const textCovered = (el: Element) => [...ringText].some((text) => el === text || el.contains(text));
+    const overlay = getComputedStyle(ringed, "::after");
+    const overlayZ = Number(overlay.zIndex);
+    const clippedInside = ["hidden", "clip"].includes(ringStyle.overflowX) && ["hidden", "clip"].includes(ringStyle.overflowY) &&
+      parseFloat(outlineOffset) + parseFloat(outlineWidth) <= 0;
+    const noBorder = ["top", "right", "bottom", "left"].every((side) => parseFloat(ringStyle.getPropertyValue(`border-${side}-width`)) === 0);
+    const ringAboveChildren =
+      ringStyle.position !== "static" && overlay.content !== "none" && overlay.content !== "normal" &&
+      overlay.position === "absolute" && ["top", "right", "bottom", "left"].every((side) => overlay.getPropertyValue(side) === "0px") &&
+      Number.isFinite(overlayZ) && overlayZ > 0 && overlay.visibility === "visible" && Number(overlay.opacity) === 1 && overlay.transform === "none" &&
+      overlay.outlineStyle === "solid" && solid(overlay.outlineColor) && overlay.mixBlendMode === "normal" &&
+      overlay.clipPath === "none" && overlay.filter === "none" && overlay.maskImage === "none" &&
+      ["top", "right", "bottom", "left"].every((side) => parseFloat(overlay.getPropertyValue(`margin-${side}`)) === 0 && parseFloat(overlay.getPropertyValue(`border-${side}-width`)) === 0 && parseFloat(overlay.getPropertyValue(`padding-${side}`)) === 0) &&
+      Math.abs(parseFloat(overlay.width) - ringed.clientWidth) <= 1 && Math.abs(parseFloat(overlay.height) - ringed.clientHeight) <= 1 &&
+      ["outline-style", "outline-width", "outline-color", "outline-offset", "border-radius"].every((prop) => overlay.getPropertyValue(prop) === ringStyle.getPropertyValue(prop)) &&
+      overlay.getPropertyValue("corner-shape") === ringStyle.getPropertyValue("corner-shape") && (noBorder || clippedInside) &&
+      (parseFloat(outlineOffset) < 0 || (ringStyle.overflowX === "visible" && ringStyle.overflowY === "visible")) &&
+      ringed.scrollLeft === 0 && ringed.scrollTop === 0;
     for (const el of elements) {
       if (el === ringed || el.contains(ringed) || el instanceof SVGElement || !judged(el) || styleOf(el).visibility !== "visible" || textCovered(el)) continue;
+      if (ringAboveChildren && ringed.contains(el) && below(el, ringed).every((n) => styleOf(n).zIndex === "auto" || Number(styleOf(n).zIndex) < overlayZ)) continue;
       const rect = el.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) continue;
       const boxes = paintBoxes(el, rect).map((box) => shown(box, el.parentElement, styleOf(el).position));
