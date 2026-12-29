@@ -29,7 +29,8 @@ const dir = join(root, ".github/workflows");
 const installPreps = ["install-prep", "install-prep-ouro", "install-prep-vega", "install-prep-vega-full"];
 const installChecks = ["install-checks", "install-checks-ouro", "install-checks-vega"];
 /**
- * Checkouts as each would read without its stall guard (#1765), in ci.yml and in each workflow that copies it: a first try with a one-minute limit and a
+ * Checkouts, in ci.yml and in each workflow that copies its stall guard (#1765), as each would read without it: a
+ * first try with a one-minute limit and a
  * packet trace, the step that clears a stalled one, a second try, the step that clears that one, and a last try. They
  * fold back into the one step they guard, so the tests of each job read its checkout as written. The guard itself is
  * tested on the raw text.
@@ -240,20 +241,32 @@ const checkoutJobsOfPullRequests = (files) => {
 const checkoutFailed = "steps.checkout.outcome == 'failure'";
 const checkoutFailedAgain = "steps.checkout-again.outcome == 'failure'";
 const without = (step, ...keys) => Object.fromEntries(Object.entries(step).filter(([key]) => !keys.includes(key)));
-/** Fails unless every checkout of a job has ci.yml's stall guard, and a last try that fails stops the job or is followed by the tarball. */
-const assertStallGuard = ({ steps }) => {
-  const ci = parsedWorkflow(rawWorkflows.find(({ file }) => file === "ci.yml").text);
-  const clearings = Object.values(ci.jobs).flatMap((job) => job.steps ?? []).filter((step) => /^actions\/checkout stalled/.test(step.name));
-  const clear = clearings.find((step) => step.if === checkoutFailed);
-  const clearAgain = clearings.find((step) => step.if === checkoutFailedAgain);
+/** ci.yml's own guard, which every other is compared with, read once: its traces, its two clearing steps and its tarball. */
+const ciSteps = Object.values(parsedWorkflow(rawWorkflows.find(({ file }) => file === "ci.yml").text).jobs).flatMap((job) => job.steps ?? []);
+const ciGuard = {
+  traces: ciSteps.find((step) => step.id === "checkout").env,
+  clear: ciSteps.find((step) => step.name?.startsWith("actions/checkout stalled") && step.if === checkoutFailed),
+  clearAgain: ciSteps.find((step) => step.name?.startsWith("actions/checkout stalled") && step.if === checkoutFailedAgain),
+  tarball: ciSteps.find((step) => step.if === "steps.checkout-last.outcome == 'failure'"),
+};
+/**
+ * Fails unless every checkout of a job has ci.yml's stall guard, a last try that fails stops the job or is followed by
+ * the tarball, and the job leaves the guard room: time for three tries, and clearing steps that need no folder.
+ */
+const assertStallGuard = ({ steps, defaults, "timeout-minutes": limit }) => {
+  // A limit can be an expression that picks a number by event (ci.yml's plan): its smallest has to leave the room.
+  const limits = String(limit).match(/\b\d+\b/g) ?? [];
+  assert.ok(limits.length > 0 && limits.every((minutes) => Number(minutes) > 3), "the job's limit leaves time for three tries of a minute each");
+  assert.equal(defaults?.run?.["working-directory"], undefined, "a cleared workspace has no folder to run in");
   const checkouts = steps.flatMap((step, index) => (step.uses?.startsWith("actions/checkout@") ? [index] : []));
   const firsts = checkouts.filter((index) => steps[index].id === "checkout");
   assert.equal(checkouts.length, firsts.length * 3, "every checkout is a first try, a second try and a last try");
   for (const index of firsts) {
     const [first, stalled, again, stalledAgain, last, next] = steps.slice(index, index + 6);
-    assert.deepEqual(stalled, clear, "a failed first try is cleared as ci.yml clears it");
-    assert.deepEqual(stalledAgain, clearAgain, "a failed second try is cleared as ci.yml clears it");
+    assert.deepEqual(stalled, ciGuard.clear, "a failed first try is cleared as ci.yml clears it");
+    assert.deepEqual(stalledAgain, ciGuard.clearAgain, "a failed second try is cleared as ci.yml clears it");
     const tried = without(first, "if", "id");
+    assert.deepEqual(tried.env, ciGuard.traces, "each try leaves the traces the clearing steps print");
     assert.equal(tried["timeout-minutes"], 1);
     assert.equal(tried["continue-on-error"], true, "a failed first try goes on to the second");
     assert.deepEqual(again, { ...tried, id: "checkout-again", if: checkoutFailed }, "the second try is the first, run when the first failed");
@@ -261,34 +274,40 @@ const assertStallGuard = ({ steps }) => {
       assert.deepEqual(without(last, "id"), { ...without(tried, "continue-on-error"), if: checkoutFailedAgain }, "the last try is the first, run when the second failed, and fails the job");
     } else {
       assert.deepEqual(last, { ...tried, id: "checkout-last", if: checkoutFailedAgain }, "the last try is the first, run when the second failed");
-      assert.equal(next?.if, "steps.checkout-last.outcome == 'failure'", "a last try the job goes on from is followed by the tarball");
-      assert.match(next.run, /tarball/);
+      assert.deepEqual(next, ciGuard.tarball, "a last try the job goes on from is followed by the tarball");
     }
   }
 };
 /**
  * The guard's clearing step is bash, its traces go to /tmp, and it removes a .git a stalled git may still hold open. None
- * of that has been tried on a Windows runner, so the workflows that use one are left out until it has (#1765).
+ * of that has been tried on a Windows runner, so the jobs that use one are left out until it has (#1765).
  */
-const checkoutsWithoutGuard = ["lcd-text-windows.yml", "screen-reader-lane.yml"];
-test("every checkout a pull request or merge group always reaches has ci.yml's stall guard, or its workflow is listed as left out (#1765)", () => {
-  const jobs = checkoutJobsOfPullRequests(rawWorkflows);
-  const unguardedFiles = new Set();
-  for (const [file, name, job] of jobs) {
-    if (checkoutsWithoutGuard.includes(file)) {
-      assert.throws(() => assertStallGuard(job), `${file} has the guard now: take it off checkoutsWithoutGuard`);
-      unguardedFiles.add(file);
-      continue;
-    }
-    try {
-      assertStallGuard(job);
-    } catch (error) {
-      assert.fail(`${file}, job ${name}: a checkout without ci.yml's stall guard (#1765): copy the five steps from claims.yml.\n${error.message}`);
-    }
+const checkoutsWithoutGuard = ["lcd-text-windows.yml lcd-text-windows", "screen-reader-lane.yml lane"];
+/** The jobs of `files` with a checkout a pull request always reaches and no stall guard, each with what is missing. */
+const jobsWithoutGuard = (files) =>
+  Object.fromEntries(
+    checkoutJobsOfPullRequests(files).flatMap(([file, name, job]) => {
+      try {
+        assertStallGuard(job);
+        return [];
+      } catch (error) {
+        return [[`${file} ${name}`, error.message]];
+      }
+    }),
+  );
+test("every checkout a pull request or merge group always reaches has ci.yml's stall guard, or its job is listed as left out (#1765)", () => {
+  const missing = jobsWithoutGuard(rawWorkflows);
+  for (const [job, message] of Object.entries(missing)) {
+    assert.ok(checkoutsWithoutGuard.includes(job), `${job}: a checkout without ci.yml's stall guard (#1765): copy the five steps from claims.yml.\n${message}`);
   }
-  assert.deepEqual([...unguardedFiles].sort(), checkoutsWithoutGuard, "a workflow left out still has a checkout a pull request reaches");
-  const files = new Set(jobs.map(([file]) => file));
+  for (const job of checkoutsWithoutGuard) assert.ok(job in missing, `${job} has the guard, or no pull request reaches it: take it off checkoutsWithoutGuard`);
+  const files = new Set(checkoutJobsOfPullRequests(rawWorkflows).map(([file]) => file));
   for (const file of ["ci.yml", "claims.yml", "conformance-exemptions.yml", "feel-corners.yml", "release-note.yml"]) assert.ok(files.has(file), `${file} is read`);
+});
+test("a job added to a workflow whose other job is left out still needs the stall guard (#1765)", () => {
+  const { file, text } = rawWorkflows.find((entry) => entry.file === "lcd-text-windows.yml");
+  const added = `${text}\n  added:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - uses: actions/checkout@abc # v7.0.1\n`;
+  assert.deepEqual(Object.keys(jobsWithoutGuard([{ file, text: added }])), ["lcd-text-windows.yml lcd-text-windows", "lcd-text-windows.yml added"]);
 });
 test("checkoutJobsOfPullRequests reads each job a pull request or merge group can start, however its trigger or condition is written", () => {
   const checkout = "    steps:\n      - uses: actions/checkout@abc # v7.0.1\n";
@@ -322,7 +341,17 @@ test("assertStallGuard fails a guard that never clears a stalled try, or lets a 
     assert.ok(text.includes(from), from);
     return () => assertStallGuard(parsedWorkflow(text.replace(from, to)).jobs["pr-text"]);
   };
-  guard("name: Claims", "name: Claims")();
+  const traces = /^ {8}env:\n(?: {10}GIT_TRACE_.*\n)+/gm;
+  const altered = (change) => () => assertStallGuard(change(parsedWorkflow(text).jobs["pr-text"]));
+  altered((job) => job)();
+  assert.equal(text.match(traces).length, 3);
+  assert.throws(() => assertStallGuard(parsedWorkflow(text.replace(traces, "")).jobs["pr-text"]), /leaves the traces/);
+  assert.throws(altered((job) => ({ ...job, "timeout-minutes": 1 })), /leaves time/);
+  assert.throws(altered((job) => ({ ...job, defaults: { run: { "working-directory": "site" } } })), /no folder/);
+  const goesOn = (next) =>
+    altered((job) => ({ ...job, steps: job.steps.flatMap((step) => (step.if === checkoutFailedAgain && step.uses ? [{ ...step, id: "checkout-last", "continue-on-error": true }, next] : [step])) }));
+  goesOn(ciGuard.tarball)();
+  assert.throws(goesOn({ if: ciGuard.tarball.if, run: "echo no tarball here" }), /followed by the tarball/);
   assert.throws(guard("try (#1765)\n        if: steps.checkout.outcome == 'failure'", "try (#1765)\n        if: steps.checkout.outcome == 'cancelled'"));
   assert.throws(guard("last try (#1765)\n        if: steps.checkout-again.outcome == 'failure'", "last try (#1765)\n        if: false"));
   assert.throws(guard("      - if: steps.checkout-again.outcome == 'failure'\n", "      - if: steps.checkout-again.outcome == 'failure'\n        continue-on-error: true\n"));
