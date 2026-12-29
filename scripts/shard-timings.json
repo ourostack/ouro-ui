@@ -1023,6 +1023,7 @@
     "site (chromium) site/src/docs/call-demo.test.tsx": 53447,
     "site (chromium) site/src/docs/call-surface.test.tsx": 20832,
     "site (chromium) site/src/docs/chat-demo.test.tsx": 43532,
+    "site (chromium) site/src/docs/demos/composer.demo.test.tsx": 600,
     "site (chromium) site/src/docs/demos/date-dependent.demo.test.tsx": 5787,
     "site (chromium) site/src/docs/demos/live-captions.demo.test.tsx": 270,
     "site (chromium) site/src/docs/demos/navigation-rail.demo.test.tsx": 2945,

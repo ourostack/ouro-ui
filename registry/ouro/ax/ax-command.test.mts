@@ -768,3 +768,29 @@ test("a refused word's Fix is a command an agent can run as it stands, and the p
   const one = defineCli({ name: "t", about: [], commands: [defineCommand({ name: "go", summary: "G.", effect: "private", readOnly: true, args: [{ name: "where", description: "W.", values: ["home"] }], run: () => [] })] });
   assert.throws(() => parse(one, ["go", "zzzzzz"]), /it takes home, not "zzzzzz"\. Fix: t go home\./);
 });
+
+test("the fix for a mistyped command keeps the flags given, hides a sensitive value, and is --help when the command lacks one", () => {
+  const c = defineCli({ name: "t", about: ["t"], commands: [
+    defineCommand({ name: "draft send", summary: "Send.", effect: "others", why: "none", args: [{ name: "who", description: "Who.", rest: true }], flags: { key: { type: "string", description: "The key.", sensitive: true } } }),
+    defineCommand({ name: "draft set", summary: "Set.", effect: "private" }),
+    defineCommand({ name: "ls", summary: "List.", effect: "private", aliases: ["show"] }),
+  ] });
+  const fix = (...argv: string[]) => {
+    try {
+      parse(c, argv);
+    } catch (e) {
+      return (e as AxError).shape.fix;
+    }
+    return assert.fail("not refused");
+  };
+  assert.equal(fix("draft", "sned", "--dry-run"), "t draft send --dry-run");
+  assert.equal(fix("drfat", "send", "Jo", "--dry-run"), "t draft send Jo --dry-run");
+  assert.equal(fix("--json", "shwo"), "t show --json");
+  assert.doesNotMatch(fix("draft", "sned", "--key", "hunter2")!, /hunter2/);
+  assert.doesNotMatch(fix("draft", "sned", "--key=hunter2")!, /hunter2/);
+  assert.equal(fix("draft", "sned", "--key", "--dry-run"), "t draft send --key --dry-run");
+  assert.match(fix("draft", "send", "--key", "--dry-run")!, /^t draft send --key \S+ --dry-run$/);
+  assert.equal(fix("draft", "sned", "--dryrun"), "t draft send --help");
+  assert.equal(fix("draft", "sett", "--dry-run"), "t draft set --help");
+  assert.equal(fix("draft", "sned", "--dry-run", "--", "--odd"), "t draft send --dry-run -- --odd");
+});
