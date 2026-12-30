@@ -207,7 +207,7 @@ test("the motion sweep takes the Dismiss button beside a popup for a control onl
     assert.equal(reopened.error, undefined, run.output);
     assert.deepEqual(reopened.incomplete, [], run.output);
     assert.deepEqual(
-      reopened.skipped.flatMap((entry) => /^(\S*\[feel:popup-dismiss\]:\d+): visually hidden/.exec(entry)?.[1] ?? []).sort(),
+      reopened.skipped.flatMap((entry) => /^(\S*\[feel[\w-]*:popup-dismiss\]:\d+): visually hidden/.exec(entry)?.[1] ?? []).sort(),
       [1, 3, 4].map((parent) => `div:0>div:0>div:${parent}>span[feel:popup-dismiss]:1`),
       JSON.stringify(reopened.skipped),
     );

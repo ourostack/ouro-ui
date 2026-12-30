@@ -3166,8 +3166,9 @@ function ShiftedOpener({ replay, onPress = false }: { replay?: "other" | "late";
   );
 }
 
-/** The hidden Dismiss button Base UI puts beside a Combobox's popup. */
-const popupDismiss = <span role="button" data-ouro-control="feel" data-ouro-part="popup-dismiss" style={{ position: "fixed", top: 0, insetInlineStart: 0, width: 1, height: 1, margin: -1, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap" }}>Dismiss</span>;
+/** The hidden Dismiss button Base UI puts beside a Combobox's popup, reported under the component `of`. */
+const dismissOf = (of: string) => <span role="button" data-ouro-control={of} data-ouro-part="popup-dismiss" style={{ position: "fixed", top: 0, insetInlineStart: 0, width: 1, height: 1, margin: -1, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap" }}>Dismiss</span>;
+const popupDismiss = dismissOf("feel");
 
 /**
  * A button that shows a popup already on its way out, as the sweep finds one a press shut before it looked: beside it, the
@@ -3200,11 +3201,11 @@ function GlimpsedPopup() {
 /**
  * A popup opened again during its exit, held at the frame where it says it is open and still has its exit's mark, beside
  * another that is on its way out, in a parent of its own or in the same one, on either side. Each holds a choice and has its
- * own hidden Dismiss button.
+ * own hidden Dismiss button, and the two kinds are named apart.
  */
 function ReopenedAtExit() {
   const reopened = <><div data-side="bottom" data-open="" data-ending-style=""><button type="button" data-ouro-control="feel" data-ouro-part="choice">Vegan</button></div>{popupDismiss}</>;
-  const leaving = <><div data-side="bottom" data-ending-style=""><button type="button" data-ouro-control="feel" data-ouro-part="leaving-choice">Halal</button></div>{popupDismiss}</>;
+  const leaving = <><div data-side="bottom" data-ending-style=""><button type="button" data-ouro-control="feel" data-ouro-part="leaving-choice">Halal</button></div>{dismissOf("feel-leaving")}</>;
   return (
     <div style={{ padding: 16 }}>
       <button type="button">Beside</button>
@@ -3256,9 +3257,11 @@ function SwappedPopup() {
  * The same open popups and Next button with and without popups on their way out nearby, held there, so the two pages must
  * give each control one name: a button after a leaving popup, a component holding a popup opened again during its exit and
  * one that is leaving, two popups whose portals share a container, two popups in the body, the first opened again, and a
- * container in the body where another component's button, or one of no component, comes after a leaving popup's portal.
+ * container in the body where another component's button, or one of no component, comes after a leaving popup's portal. The
+ * last of those is disabled until Next is pressed, so it is first named while no one can use it.
  */
 function LeavingNearby({ leaving }: { leaving: boolean }) {
+  const [ready, setReady] = useState(false);
   const inBody = (key: string, insetInlineStart: number, reopened: boolean) => createPortal(
     <div data-ouro={`feel-${key}`} style={{ position: "fixed", top: 300, insetInlineStart }}><DismissedPopup open leaving={reopened} /></div>,
     document.body, key,
@@ -3268,7 +3271,7 @@ function LeavingNearby({ leaving }: { leaving: boolean }) {
       <section>
         {leaving && <div data-side="bottom" data-ending-style=""><button type="button" data-ouro-control="feel" data-ouro-part="choice">Halal</button></div>}
         {leaving && popupDismiss}
-        <button type="button">Next</button>
+        <button type="button" onClick={() => setReady(true)}>Next</button>
       </section>
       <div data-ouro="feel-nearby">
         <DismissedPopup open leaving={leaving} />
@@ -3290,7 +3293,7 @@ function LeavingNearby({ leaving }: { leaving: boolean }) {
       {createPortal(
         <div style={{ position: "fixed", top: 400, insetInlineStart: 600 }}>
           {leaving && <div data-base-ui-portal=""><DismissedPopup leaving /></div>}
-          <button type="button">Plain</button>
+          <button type="button" disabled={!ready}>Plain</button>
         </div>,
         document.body, "shared-plain",
       )}
