@@ -269,6 +269,9 @@ describe("SnapPiP", () => {
     expect(pip().offsetWidth).toBeGreaterThanOrEqual(44);
     expect(pip().offsetWidth).toBeLessThan(60);
     expect(document.activeElement).toBe(show.element());
+    // It fills the picture, so it has the picture's corner.
+    expect(getComputedStyle(show.element()).borderRadius).toBe(getComputedStyle(pip()).borderRadius);
+    expect(getComputedStyle(show.element()).getPropertyValue("corner-shape")).toBe(getComputedStyle(pip()).getPropertyValue("corner-shape"));
     await userEvent.click(show);
     expect(changes).toEqual([true, false]);
     expect(pip().hasAttribute("data-collapsed")).toBe(false);

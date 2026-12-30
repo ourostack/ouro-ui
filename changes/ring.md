@@ -1,0 +1,1 @@
+- New: [Ring](registry/ouro/components/ouro/ring/ring.tsx "verify:fileLine(registry/ouro/components/ouro/ring/ring.tsx, /A ring for choosing one of a few ordered options/)") turns one of a few ordered options to the top by touch, pointer or keyboard, with the chosen option named for screen readers. It's a preview, so it may still change.

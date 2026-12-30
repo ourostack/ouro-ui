@@ -4,6 +4,7 @@ import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, server, userEvent } from "vitest/browser";
+import { Tabs as BaseTabs } from "@base-ui/react/tabs";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import {
@@ -22,6 +23,7 @@ import {
 } from "@/registry/ouro/components/ouro/menu/menu";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
 import { Dialog } from "@/registry/ouro/components/ouro/dialog/dialog";
+import { DialogBackdrop, DialogClose, DialogPopup, DialogPortal, DialogRoot, DialogTitle, DialogTrigger, DialogViewport } from "@/registry/ouro/components/ouro/dialog/dialog-parts";
 import { Sheet } from "@/registry/ouro/components/ouro/sheet/sheet";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { drawn, expectFirstFramesInPlace, placeFarBelow, recordPopupFrames } from "@/registry/ouro/lib/ouro/testing/popup-frames";
@@ -231,6 +233,24 @@ describe("Menu dropdown", () => {
     expect(onClick).toHaveBeenCalledOnce();
     await expect.poll(menu).toBeNull();
     await expect.poll(() => document.activeElement).toBe(trigger());
+  });
+
+  it("ignores a held Space's repeats in a tab list, where Base UI clicks a button as Space goes down", async () => {
+    await render(
+      <BaseTabs.Root defaultValue="first">
+        <BaseTabs.List aria-label="Parts">
+          <BaseTabs.Tab value="first">First</BaseTabs.Tab>
+          <Menu trigger={<Button>Actions</Button>}>{basicItems}</Menu>
+        </BaseTabs.List>
+      </BaseTabs.Root>,
+    );
+    trigger().focus();
+    const space = (repeat: boolean) => act(async () => void trigger().dispatchEvent(new KeyboardEvent("keydown", { key: " ", repeat, bubbles: true, cancelable: true })));
+    await space(true);
+    expect(trigger().getAttribute("aria-expanded")).toBe("false");
+    await space(false);
+    expect(trigger().getAttribute("aria-expanded")).toBe("true");
+    await settled();
   });
 
   it("leaves focus with the action destination when the menu finishes closing", async () => {
@@ -2702,5 +2722,117 @@ describe("Menu first frame", () => {
     await userEvent.click(trigger());
     await settledBox(drawn(positioner));
     expectFirstFramesInPlace(await recording.stop());
+  });
+});
+
+describe("Dialog closed from a menu inside it", () => {
+  const dialogPopup = () => document.querySelector<HTMLElement>('[data-ouro="dialog"]');
+  function Edit() {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <Button onClick={() => setOpen(true)}>Edit</Button>
+        <Dialog title="Edit recipe" open={open} onOpenChange={setOpen}>
+          <Menu trigger={<Button>More</Button>}>
+            <MenuItem onClick={() => setOpen(false)}>Discard</MenuItem>
+          </Menu>
+        </Dialog>
+      </>
+    );
+  }
+
+  it.each(["Enter", "Space"])("stays closed while the %s that chose the item is held and let go, and opens at a fresh press", async (key) => {
+    await render(<Edit />);
+    trigger().focus();
+    await userEvent.keyboard(`[${key}]`);
+    await settledBox(dialogPopup);
+    await act(async () => (page.getByRole("button", { name: "More" }).element() as HTMLElement).focus());
+    await userEvent.keyboard("[Enter]");
+    await expect.element(page.getByRole("menuitem", { name: "Discard" })).toHaveFocus();
+    // One keyboard lets go of a key it holds before pressing it again; a second one repeats it.
+    await userEvent.setup().keyboard(`[${key}>]`);
+    await expect.poll(() => document.activeElement).toBe(trigger());
+    await userEvent.setup().keyboard(`[${key}>3/]`);
+    await expect.poll(dialogPopup).toBeNull();
+    await userEvent.keyboard(`[${key}]`);
+    await expect.poll(dialogPopup).not.toBeNull();
+  });
+
+  /** A dialog whose opener is a span: Base UI clicks one at any Space release. */
+  function SpanOpener() {
+    const [open, setOpen] = useState(false);
+    return (
+      <DialogRoot open={open} onOpenChange={setOpen}>
+        <DialogTrigger nativeButton={false} render={<span id="span-opener" tabIndex={0} />}>Edit</DialogTrigger>
+        <DialogPortal>
+          <DialogBackdrop />
+          <DialogViewport>
+            <DialogPopup>
+              <DialogTitle>Edit recipe</DialogTitle>
+              <Menu trigger={<Button>More</Button>}>
+                <MenuItem onClick={() => setOpen(false)}>Discard</MenuItem>
+              </Menu>
+            </DialogPopup>
+          </DialogViewport>
+        </DialogPortal>
+      </DialogRoot>
+    );
+  }
+
+  it.each(["Enter", "Space"])("stays closed when the %s that chose the item is let go on an opener that isn't a button, held or tapped", async (key) => {
+    await render(<SpanOpener />);
+    const opener = document.querySelector<HTMLElement>("#span-opener")!;
+    for (const repeats of [0, 3]) {
+      opener.focus();
+      await userEvent.keyboard(`[${key}]`);
+      await expect.poll(dialogPopup).not.toBeNull();
+      await settledBox(dialogPopup);
+      await act(async () => (page.getByRole("button", { name: "More" }).element() as HTMLElement).focus());
+      await userEvent.keyboard("[Enter]");
+      await expect.element(page.getByRole("menuitem", { name: "Discard" })).toHaveFocus();
+      const keyboard = userEvent.setup();
+      await keyboard.keyboard(`[${key}>]`);
+      await expect.poll(() => document.activeElement).toBe(opener);
+      if (repeats) await userEvent.setup().keyboard(`[${key}>${repeats}/]`);
+      else await keyboard.keyboard(`[/${key}]`);
+      await expect.poll(dialogPopup).toBeNull();
+      expect(opener.getAttribute("aria-expanded")).toBe("false");
+    }
+  });
+
+  it("stays open when the Space that chose a menu item is let go on its close, which isn't a button", async () => {
+    function FromMenu() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <Menu trigger={<Button>More</Button>}>
+            <MenuItem onClick={() => setOpen(true)}>Edit</MenuItem>
+          </Menu>
+          <DialogRoot open={open} onOpenChange={setOpen}>
+            <DialogPortal>
+              <DialogBackdrop />
+              <DialogViewport>
+                <DialogPopup>
+                  <DialogTitle>Edit recipe</DialogTitle>
+                  <DialogClose nativeButton={false} render={<span id="span-close" tabIndex={0} />}>Done</DialogClose>
+                </DialogPopup>
+              </DialogViewport>
+            </DialogPortal>
+          </DialogRoot>
+        </>
+      );
+    }
+    await render(<FromMenu />);
+    trigger().focus();
+    await userEvent.keyboard("[Enter]");
+    await expect.element(page.getByRole("menuitem", { name: "Edit" })).toHaveFocus();
+    const keyboard = userEvent.setup();
+    await keyboard.keyboard("[Space>]");
+    await expect.poll(() => document.activeElement?.id).toBe("span-close");
+    await keyboard.keyboard("[/Space]");
+    await settledBox(dialogPopup);
+    expect(document.activeElement?.id).toBe("span-close");
+    await userEvent.keyboard("[Space]");
+    await expect.poll(dialogPopup).toBeNull();
   });
 });

@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { scratchDir } from "../scratch.mjs";
-import { behaviourJobs, caseTable, jobLog, kits, latestMain, latestResults, parseBehaviour, sameCases, source } from "./table.mjs";
+import { appleBehaviour, behaviourCaseNames, behaviourJobs, behaviourSpecs, caseTable, componentCaseNames, componentSpecs, jobLog, kits, latestMain, latestResults, parseBehaviour, parseComponentCases, sameCases, source } from "./table.mjs";
 
 test("sameCases counts the case files a kit holds byte for byte, and names the ones that differ", () => {
   const dir = scratchDir("cross-kit");
@@ -56,8 +56,33 @@ test("a kit's behaviour lines become results keyed spec/case, and core's specs n
   assert.equal(caseTable(names, { web: results, apple: new Map() }), "| Case | web | apple |\n|---|---|---|\n| button/press-by-keyboard | pass | - |");
 });
 
+test("the grid includes Sheet's core cases and only displays behaviour cases core declares", () => {
+  const dir = scratchDir("cross-kit-sheet");
+  const specs = join(dir, "standard/hx/components");
+  mkdirSync(specs, { recursive: true });
+  for (const spec of new Set([...componentSpecs, ...behaviourSpecs])) {
+    writeFileSync(join(specs, `${spec}.spec.json`), JSON.stringify({ cases: [], behaviour: [] }));
+  }
+  const sheet = join(specs, "sheet.spec.json");
+  writeFileSync(sheet, JSON.stringify({ cases: [{ id: "save-to-cookbook" }], behaviour: [] }));
+  assert.ok(componentCaseNames(dir, componentSpecs).includes("sheet/save-to-cookbook"));
+  const android = parseBehaviour("behaviour sheet/drag-scrollable-body: pass");
+  assert.deepEqual(behaviourCaseNames(dir, behaviourSpecs), []);
+  writeFileSync(sheet, JSON.stringify({ cases: [{ id: "save-to-cookbook" }], behaviour: [{ id: "drag-from-scroll-edge" }] }));
+  const names = behaviourCaseNames(dir, behaviourSpecs);
+  assert.deepEqual(names, ["sheet/drag-from-scroll-edge"]);
+  const windows = parseBehaviour("behaviour sheet/drag-from-scroll-edge: FAIL: did not close");
+  assert.equal(caseTable(names, { web: new Map(), windows, android }), "| Case | web | windows | android |\n|---|---|---|---|\n| sheet/drag-from-scroll-edge | - | FAIL | - |");
+  assert.equal(caseTable(names, { android: parseBehaviour("behaviour sheet/drag-from-scroll-edge: pass") }), "| Case | android |\n|---|---|\n| sheet/drag-from-scroll-edge | pass |");
+  assert.equal(parseComponentCases("android", "| sheet/save-to-cookbook | pass |").get("sheet/save-to-cookbook"), true);
+});
+
 const web = kits.find((k) => k.kit === "web");
 const windows = kits.find((k) => k.kit === "windows");
+const apple = kits.find((k) => k.kit === "apple");
+const otherPhoneShards = (total, except) => Array.from({ length: total }, (_, i) => i + 1)
+  .filter((shard) => shard !== except)
+  .map((shard) => [`Gallery UI shard ${shard} of ${total} on iPhone`, "success", ""]);
 
 /** A GitHub that answers from `main` and `queue` runs, each with its jobs, and each job with its log; a log that is an Error cannot be read. */
 function github({ main, queue = [] }) {
@@ -155,6 +180,160 @@ test("a kit that prints no such case is read for five finished runs, not for its
 
 test("each column says which commit its results are from", () => {
   assert.equal(caseTable(["a"], { web: new Map([["a", true]]), apple: new Map() }, { web: "bbbbbbb", apple: "" }), "| Case | web | apple |\n|---|---|---|\n| Commit | bbbbbbb | - |\n| a | pass | - |");
+});
+
+test("Apple behaviour reads the Mac and iPhone jobs at any shard number, and includes Sheet cases", () => {
+  for (const shard of [1, 4, 17]) {
+    const { from } = github({ main: [{ id: 2, sha: "bbbbbbbb", conclusion: "success", jobs: [
+      ["Build, test, DocC and gallery", "success", "behaviour sheet/escape-closes-it: pass"],
+      [`Gallery UI shard ${shard} of 17 on iPhone (free macos-26, Xcode 26)`, "success", "behaviour sheet/drag-scrollable-body-closes-it: pass"],
+      ...otherPhoneShards(17, shard),
+    ] }] });
+    const result = appleBehaviour(from, apple);
+    assert.equal(result.read, true);
+    assert.deepEqual(Object.fromEntries(result.results), { "sheet/escape-closes-it": true, "sheet/drag-scrollable-body-closes-it": true });
+    assert.match(caseTable(["sheet/drag-scrollable-body-closes-it"], { apple: result.results }), /\| sheet\/drag-scrollable-body-closes-it \| pass \|/);
+  }
+  assert.ok(behaviourSpecs.includes("sheet"));
+});
+
+test("Apple behaviour keeps the last non-skipped iPhone shard with the newest Mac result", () => {
+  const phone = "Gallery UI shard 4 of 4 on iPhone (free macos-26, Xcode 26)";
+  const mac = "Build, test, DocC and gallery";
+  const { from } = github({ main: [
+    { id: 2, sha: "bbbbbbbb", conclusion: "success", jobs: [[mac, "success", "behaviour sheet/escape-closes-it: pass"], [phone, "skipped", ""], ...otherPhoneShards(4, 4)] },
+    { id: 1, sha: "aaaaaaaa", conclusion: "failure", jobs: [[mac, "success", "behaviour sheet/escape-closes-it: FAIL"], [phone, "failure", "behaviour sheet/drag-scrollable-body-closes-it: FAIL"]] },
+  ] });
+  const result = appleBehaviour(from, apple);
+  assert.equal(result.read, true);
+  assert.deepEqual(Object.fromEntries(result.results), { "sheet/escape-closes-it": true, "sheet/drag-scrollable-body-closes-it": false });
+  assert.equal(result.sha, "bbbbbbb / aaaaaaa");
+  assert.equal(result.provenance["sheet/drag-scrollable-body-closes-it"].url, "run/1");
+});
+
+test("an unread or unfinished Apple iPhone job renders unread, retaining explicit failures", () => {
+  const phone = "Gallery UI shard 2 of 8 on iPhone (free macos-26, Xcode 26)";
+  for (const [conclusion, log] of [["success", new Error("HTTP 403")], ["cancelled", ""], ["in_progress", ""], ["timed_out", "behaviour sheet/drag-scrollable-body-closes-it: pass"]]) {
+    const { from } = github({ main: [{ id: 2, sha: "bbbbbbbb", conclusion: "failure", jobs: [
+      ["Build, test, DocC and gallery", "failure", "behaviour sheet/escape-closes-it: FAIL"],
+      [phone, conclusion, log],
+      ...otherPhoneShards(8, 2),
+    ] }] });
+    const result = appleBehaviour(from, apple);
+    assert.equal(result.read, false);
+    assert.match(caseTable(["sheet/drag-scrollable-body-closes-it", "sheet/escape-closes-it"], { apple: result.results }, {}, { apple: !result.read }), /\| sheet\/drag-scrollable-body-closes-it \| unread \|[\s\S]*\| sheet\/escape-closes-it \| FAIL \|/);
+  }
+});
+
+test("Apple retains an omitted shard and reads a requeued shard's failure", () => {
+  const mac = "Build, test, DocC and gallery";
+  const phone = "Gallery UI shard 4 of 4 on iPhone";
+  const { from } = github({ main: [
+    { id: 2, sha: "bbbbbbbb", conclusion: "success", jobs: [[mac, "success", pass], ...otherPhoneShards(4, 4)] },
+    { id: 1, sha: "aaaaaaaa", conclusion: "failure", jobs: [[phone, "success", ""], [`${phone}, requeued on a fresh runner`, "failure", "behaviour sheet/drag-scrollable-body-closes-it: FAIL"]] },
+  ] });
+  const result = appleBehaviour(from, apple);
+  assert.equal(result.read, true);
+  assert.equal(result.results.get("sheet/drag-scrollable-body-closes-it"), false);
+  assert.equal(result.provenance["sheet/drag-scrollable-body-closes-it"].url, "run/1");
+});
+
+for (const [description, conclusion, jobs] of [
+  ["waiting", "", []],
+  ["in-progress", "", [["Build, test, DocC and gallery", "success", "behaviour sheet/escape-closes-it: FAIL"]]],
+  ["cancelled without jobs", "cancelled", []],
+]) test(`the Apple table passes over a ${description} run and shows the last finished results`, () => {
+  const { from } = github({ main: [
+    { id: 2, sha: "bbbbbbbb", conclusion, jobs },
+    { id: 1, sha: "aaaaaaaa", conclusion: "success", jobs: [
+      ["Build, test, DocC and gallery", "success", "behaviour sheet/escape-closes-it: pass"],
+      ["Gallery UI shard 1 of 1 on iPhone", "success", "behaviour sheet/drag-scrollable-body-closes-it: pass"],
+    ] },
+  ] });
+  const result = appleBehaviour(from, apple);
+  assert.equal(result.read, true);
+  assert.equal(result.sha, "aaaaaaa");
+  assert.equal(result.commit, "aaaaaaaa");
+  assert.equal(caseTable(["sheet/escape-closes-it", "sheet/drag-scrollable-body-closes-it"], { apple: result.results }, { apple: result.sha }, { apple: !result.read }),
+    "| Case | apple |\n|---|---|\n| Commit | aaaaaaa |\n| sheet/escape-closes-it | pass |\n| sheet/drag-scrollable-body-closes-it | pass |");
+});
+
+test("an Apple Mac job failing before tests keeps older passes and their commit", () => {
+  const { from } = github({ main: [
+    { id: 2, sha: "bbbbbbbb", conclusion: "failure", jobs: [["Build, test, DocC and gallery", "failure", "Not run: this main run had already failed"]] },
+    { id: 1, sha: "aaaaaaaa", conclusion: "success", jobs: [
+      ["Build, test, DocC and gallery", "success", pass],
+      ["Gallery UI shard 1 of 1 on iPhone", "success", "behaviour sheet/drag: pass"],
+    ] },
+  ] });
+  const result = appleBehaviour(from, apple);
+  assert.equal(result.read, true);
+  assert.equal(result.results.get("button/press"), true);
+  assert.equal(result.sha, "aaaaaaa");
+  assert.equal(result.provenance["button/press"].commit, "aaaaaaaa");
+});
+
+test("an Apple iPhone shard failing before tests keeps its older result beside the newest Mac results", () => {
+  const phone = "Gallery UI shard 1 of 1 on iPhone";
+  const { from } = github({ main: [
+    { id: 2, sha: "bbbbbbbb", conclusion: "failure", jobs: [
+      ["Build, test, DocC and gallery", "success", pass],
+      [phone, "failure", "Not run"],
+      [`${phone}, requeued on a fresh runner`, "failure", "Not run"],
+    ] },
+    { id: 1, sha: "aaaaaaaa", conclusion: "success", jobs: [[phone, "success", "behaviour sheet/drag: pass"]] },
+  ] });
+  const result = appleBehaviour(from, apple);
+  assert.equal(result.read, true);
+  assert.equal(result.results.get("button/press"), true);
+  assert.equal(result.results.get("sheet/drag"), true);
+  assert.equal(result.provenance["button/press"].commit, "bbbbbbbb");
+  assert.equal(result.provenance["sheet/drag"].commit, "aaaaaaaa");
+  assert.equal(result.sha, "bbbbbbb / aaaaaaa");
+});
+
+test("an Apple Mac job with an explicit FAIL retains its newest result", () => {
+  const { from } = github({ main: [
+    { id: 2, sha: "bbbbbbbb", conclusion: "failure", jobs: [
+      ["Build, test, DocC and gallery", "failure", fail],
+      ["Gallery UI shard 1 of 1 on iPhone", "success", ""],
+    ] },
+    { id: 1, sha: "aaaaaaaa", conclusion: "success", jobs: [["Build, test, DocC and gallery", "success", pass]] },
+  ] });
+  const result = appleBehaviour(from, apple);
+  assert.equal(result.results.get("button/press"), false);
+  assert.equal(result.sha, "bbbbbbb");
+});
+
+test("Apple stays unread when every job failed before testing", () => {
+  const { from } = github({ main: [2, 1].map((id) => ({
+    id, sha: `${id}aaaaaaa`, conclusion: "failure", jobs: [
+      ["Build, test, DocC and gallery", "failure", "Not run"],
+      ["Gallery UI shard 1 of 1 on iPhone", "failure", "Not run"],
+    ],
+  })) });
+  const result = appleBehaviour(from, apple);
+  assert.equal(result.read, false);
+  assert.equal(result.results.size, 0);
+  assert.equal(result.sha, "");
+});
+
+test("a requeued Apple shard that tested anything still counts beside an empty failed job", () => {
+  for (const [conclusion, log, expected] of [["success", "", undefined], ["failure", "behaviour sheet/drag: FAIL", false], ["success", "behaviour sheet/drag: pass", true]]) {
+    const phone = "Gallery UI shard 1 of 1 on iPhone";
+    const { from } = github({ main: [
+      { id: 2, sha: "bbbbbbbb", conclusion: "failure", jobs: [
+        ["Build, test, DocC and gallery", "success", pass],
+        [phone, "failure", "Not run"],
+        [`${phone}, requeued on a fresh runner`, conclusion, log],
+      ] },
+      { id: 1, sha: "aaaaaaaa", conclusion: "success", jobs: [[phone, "success", "behaviour sheet/drag: FAIL"]] },
+    ] });
+    const result = appleBehaviour(from, apple);
+    assert.equal(result.read, true);
+    assert.equal(result.sha, "bbbbbbb");
+    assert.equal(result.results.get("sheet/drag"), expected);
+  }
 });
 
 test("web's results are looked for in the jobs of ci.yml that run them", () => {

@@ -71,7 +71,6 @@ Give the site its brand by setting the theme's tokens in one `:root` rule after 
   --border: #e6d8c5;
   --font-heading: "Figtree", system-ui, sans-serif;
   --ouro-heading-weight: 800;
-  --ouro-page-column: 68rem;
 }
 ```
 

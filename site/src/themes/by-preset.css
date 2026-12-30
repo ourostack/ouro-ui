@@ -36,10 +36,10 @@ html[data-live] [data-presentation="popover"] [data-shows="live"],
 html:not([data-theme]) [data-presentation="popover"] [data-shows="pearl"] {
   display: contents;
 }
-/* As tall as the header's links on a fine pointer. */
+/* As tall as the header's links on a fine pointer. The variable, not the height, so the wordmark inside takes its own height and corners from it. */
 @media (min-width: 40rem) {
   [data-presentation="popover"] [data-ouro-part="trigger"] {
-    height: 2.25rem;
+    --ouro-button-h: 2.25rem;
   }
 }
 /* Sky (Live) is Pearl under the reader's sky: its wordmark (in the header's popover too, which is outside the picker) shows Pearl at dusk, flat, so it differs from Pearl's. */

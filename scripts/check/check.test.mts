@@ -15,6 +15,20 @@ import { axe, browser, dir, fixtures, page, quiet, run, site, spots, steady, two
 // Part of Ouro check's Node side tests; scripts/check.test.mjs runs every file here under Node's coverage.
 
 describe("Ouro check", () => {
+  test("reports readiness phrases without gating, and passes live-sourced and unrelated uses", async () => {
+    const result = await check({ targets: [fixtures], pages: "for-now-phrases-*.html", out: dir("for-now-phrases"), sizes: [[1440, 900]], themes: ["light"], measured: false, chromium, executablePath: browser, log: quiet });
+    const found = result.findings.filter((f) => f.rule === "for-now");
+    assert.deepEqual(found.map((f) => [f.page, f.detail, f.gated]).sort(), [
+      ["/for-now-phrases-fail.html", 'says a test stage: "Experimental"', false],
+      ["/for-now-phrases-fail.html", `says what isn't ready: "Not open yet"`, false],
+      ["/for-now-phrases-fail.html", `says what isn't ready: "hasn't been proven in daily use yet"`, false],
+      ["/for-now-phrases-fail.html", `says what isn't ready: "no native Codex plugin yet"`, false],
+      ["/for-now-phrases-fail.html", `says what isn't ready: "not open for sign-ups yet"`, false],
+    ]);
+    const { code, err } = await run([fixtures, "--pages", "for-now-phrases-*.html", "--sizes", "1440x900", "--themes", "light", "--out", dir("for-now-phrases-exit")]);
+    assert.equal(code, 0, err);
+  });
+
   test("finds hidden animations in reduced and normal motion without repeating a target", async () => {
     const result = await check({ targets: [fixtures], pages: "hidden-animation-*.html", out: dir("hidden-animation"), sizes: two, themes: ["light"], chromium, log: quiet });
     const hidden = result.findings.filter(({ rule }) => rule === "hidden-animation");
@@ -163,7 +177,7 @@ describe("Ouro check", () => {
     // The wrap rules read where a font broke a page's lines, and the system font the other fixtures' words are set in breaks
     // them differently on a Mac and on CI's Linux: each wrap rule is held to its own pages, set in monospace. Near-miss reads the gaps the other rules' pages leave between their demo controls,
     // so it too is held to its own pages.
-    const wrap = new Set(["lone-word", "tall-heading", "one-word-line", "narrow-heading", "near-miss"]);
+    const wrap = new Set(["early-break", "tall-heading", "one-word-line", "narrow-heading", "near-miss"]);
     for (const rule of RULES.filter((r) => r !== "http-error" && r !== "not-ready" && r !== "https" && r !== "no-duo-layout" && r !== "no-feel-look" && r !== "no-walk" && r !== "dark-art" && r !== "squircle-missing" && r !== "decision" && r !== "hard-corner")) {
       assert.ok(result.findings.some((f) => f.page === `/${rule}-fail.html` && f.rule === rule), `${rule} fires on its fail page`);
       const pass = result.findings.filter((f) => f.page === `/${rule}-pass.html` && (f.rule === rule || !wrap.has(f.rule)));

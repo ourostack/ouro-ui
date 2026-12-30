@@ -1,5 +1,5 @@
 // Core's A2UI module, vendored as one file. Core (ourostack/ouro-ui-core) splits it into src/composed.mts (Ouro's own
-// composed-UI tree), src/mcp-app.mts and src/a2ui.mts, which import each other with relative `.mts` paths. An app
+// composed-UI tree), its adapters, Ouro Fluid and the released screen module, which import each other with relative `.mts` paths. An app
 // that adds a registry item must not need `allowImportingTsExtensions`, so web ships them joined into one file
 // with no relative imports: each module's text in order, with the imports and re-exports between them taken out.
 // Nothing else changes, so every line is still core's.
@@ -41,6 +41,7 @@ const relative = (node: ts.Statement): boolean =>
 export function bundleCore(modules: Module[], banner: string): string {
   const seen = new Map<string, string>();
   const given = new Set(modules.map((module) => module.path.split("/").at(-1)));
+  if (given.has("composed.mts")) given.add("ouro-composed.mts");
   const parts = modules.map((module, index) => {
     const file = ts.createSourceFile(module.path, module.source, ts.ScriptKind.TS);
     for (const name of declared(file)) {
@@ -81,14 +82,16 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const corePath = join(root, "test/fixtures/a2ui/core.json");
 
 async function fetchCore(repository: string, tag: string, path: string): Promise<string> {
-  const url = `https://raw.githubusercontent.com/${repository}/${tag}/${path}`;
+  const url = path.startsWith("dist/")
+    ? `https://github.com/${repository}/releases/download/${tag}/${path.split("/").at(-1)}`
+    : `https://raw.githubusercontent.com/${repository}/${tag}/${path}`;
   const response = await fetch(url);
   if (!response.ok) throw new Error(`${url}: ${response.status}`);
   return response.text();
 }
 
-/** The modules a bundled file joins, in order: core's composed tree, its MCP Apps helpers, the A2UI adapter, then Ouro Fluid. */
-export const A2UI_MODULES = ["src/composed.mts", "src/mcp-app.mts", "src/a2ui.mts", "src/fluid.mts"];
+/** The modules a bundled file joins, in dependency order, including core's released screen contract. */
+export const A2UI_MODULES = ["src/composed.mts", "src/mcp-app.mts", "src/a2ui.mts", "src/fluid.mts", "dist/composed/ouro-screen.mts"];
 
 const bannerFor = (repository: string, tag: string) =>
   [
@@ -109,6 +112,11 @@ export async function build(core: Core, tag: string, fetchFile: (path: string) =
       files[path] = await fetchFile(pin.from);
       pins[path] = { from: pin.from, sha256: sha256(files[path]) };
     }
+  }
+  const bundle = pins["registry/ouro/lib/ouro/a2ui-core.ts"]?.bundled;
+  const released = pins["registry/ouro/lib/ouro/ouro-composed.mts"];
+  if (bundle && released && bundle["src/composed.mts"] !== released.sha256) {
+    throw new Error("Core's released ouro-composed.mts differs from src/composed.mts; reconcile the bundled module before updating.");
   }
   return { files, pins };
 }

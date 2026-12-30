@@ -11,7 +11,7 @@ node xray.ts --cli "<command>" [--http <url> --routes <manifest.json>] [--mcp "<
 In-turn tools are the tools a harness gives a model inside a turn. `--tools` runs a command that serves them over stdio, one JSON-RPC message a line: `tools/list` answers `{ tools: [{ type: "function", function: { name, description, parameters }, ax: { effect, when, errors: [{ code, means, fix }], confirm? } }], errors? }`, where the top-level `errors` are the cards of the dispatcher's shared codes, and `tools/call` (`{ name, arguments }`) answers the call's typed outcome, `{ state, text, code? }`: `state` is an ax-outcome state, `text` is what the model reads, and `code` is the error card's code when it was not done.
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ax-xray#v1.3.1439
+npx shadcn@latest add ourostack/ouro-ui/ax-xray#v1.3.1468
 ```
 
 It installs `scripts/ouro/ax/xray.kit.mts` and `scripts/ouro/ax/xray.ts`, with `ax-checks`, `ax-claims`, `ax-cli`, `ax-command`, `ax-component`, `ax-dev-commands`, `ax-effects`, `ax-exit-codes`, `ax-outcome`, `ax-precise-copy`, `ax-problem`, `ax-terminal`, `ax-wait`, `ax-work-event`. Its tests are `ax-xray-tests`. Every item runs on Node 22.18 or later as it is copied: the files import each other as `./<file>.ts`, and the shared kit as `#ouro-ax/<file>`. The [Ouro AX guide](../guides/ax.md) shows how they fit together.
@@ -45,6 +45,14 @@ Whether the X-ray may call what other people see, failing closed: the target is 
 function checkSafety(opts: XrayOptions, guardPassed: boolean, guardPath?: string | undefined): Promise<Safety>
 ```
 
+### `childEnv`
+
+The environment a checked program gets: the passed-on basics, the isolated home, and the --env values. An --env home that leads out of the isolated home is left out, and `checkSafety` says so. A test passes `win32` as `paths`.
+
+```ts
+function childEnv(opts: XrayOptions, paths?: PlatformPath): Record<string, string>
+```
+
 ### `claimSetHash`
 
 The SHA-256 of the claim set's canonical JSON: a report pins the exact standard it checked.
@@ -75,6 +83,14 @@ Collects sample refs from a JSON answer: the first `ref` (else `id`) of each arr
 
 ```ts
 function harvest(value: unknown, samples: Record<string, string>, key?: string | null): Record<string, string>
+```
+
+### `holdsHome`
+
+Whether `home` is or holds the real home, by its path or by the folder it leads to, whether or not either exists. A test passes `win32` as `paths`.
+
+```ts
+function holdsHome(home: string, real: string, paths?: PlatformPath): boolean
 ```
 
 ### `Inventory`
@@ -169,7 +185,7 @@ interface Report {
   checker: { version: string };
   claimSet: { version: string; hash: string };
   at: string;
-  target: { commit: string | null; app?: { name: string }; cli?: { name: string; calls: number; commands: number }; http?: { origin: string; routes: number; requests: number }; mcp?: { tools: number; revision: string | null; error?: string }; tools?: { tools: number; error?: string } };
+  target: { commit: string | null; app?: { name: string }; cli?: { name: string; calls: number; commands: number; error?: string }; http?: { origin: string; routes: number; requests: number }; mcp?: { tools: number; revision: string | null; error?: string }; tools?: { tools: number; error?: string } };
   safety: Safety;
   inventory: { given: boolean; surfaces: ClaimSurface[]; checked: ClaimSurface[]; unverified: { surface: ClaimSurface; names: string[]; reason: string }[] };
   effects: { surface: string; note: string }[];
@@ -186,6 +202,14 @@ Removes `[...]` groups (nested) from a usage line and splits it into words.
 
 ```ts
 function requiredWords(usage: string): string[]
+```
+
+### `runnable`
+
+How to start `argv`: Windows can't start a script by its `#!` line, so there the program that line names goes first.
+
+```ts
+function runnable(argv: readonly string[], windows?: boolean): string[]
 ```
 
 ### `Safety`

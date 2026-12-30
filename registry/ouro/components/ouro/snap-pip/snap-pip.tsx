@@ -766,7 +766,9 @@ export function SnapPiP(props: SnapPiPProps): JSX.Element {
           variant={collapsed ? "soft" : "plain"}
           aria-label={collapseName}
           aria-expanded={!collapsed}
-          className={collapsed ? "size-full" : "absolute end-1 top-1 z-10"}
+          className={collapsed ? "size-full [--ouro-control-corner-shape:var(--ouro-corner-shape)]" : "absolute end-1 top-1 z-10"}
+          // It fills the picture, so it takes the picture's corner: a button's own is tighter and would show past it.
+          style={collapsed ? { borderRadius: "inherit" } : undefined}
           onPointerDown={(event) => event.stopPropagation()}
           onDoubleClick={(event) => event.stopPropagation()}
           onClick={() => setCollapsed(!collapsed)}
