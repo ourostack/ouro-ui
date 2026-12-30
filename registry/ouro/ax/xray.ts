@@ -569,16 +569,14 @@ function insideRoots(real: string, roots: readonly string[]): boolean {
   });
 }
 
-/** The folder's identity on disk, or null when that is unknown. */
-const folderId = (path: string): string | null => {
+/** The folder's identity on disk, or false when that is unknown. */
+const folderId = (path: string): string | false => {
   try {
     const { dev, ino } = statSync(path, { bigint: true });
     // Early Node 24 releases on Windows give a drive's number as zero, so folders on different drives would look the same.
-    /* node:coverage ignore next */
-    if (dev === 0n) return null;
-    return `${dev}:${ino}`;
+    return dev !== 0n && `${dev}:${ino}`;
   } catch {
-    return null;
+    return false;
   }
 };
 
@@ -597,11 +595,13 @@ const systemPathOrNull = (path: string): string | null => {
  * @claim "the links are resolved in the part of it that exists" registry/ouro/ax/xray.test.mts verify:testExists(registry/ouro/ax/xray.test.mts::a link to the real home, or to a folder that holds it, is not an isolated home)
  */
 function resolvedPath(path: string, paths: PlatformPath): string {
-  for (let folder = path; ; folder = paths.dirname(folder)) {
-    const found = systemPathOrNull(folder);
-    if (found !== null) return paths.join(found, paths.relative(folder, path));
-    if (paths.dirname(folder) === folder) return path;
+  let folder = path;
+  let found = systemPathOrNull(folder);
+  while (found === null && paths.dirname(folder) !== folder) {
+    folder = paths.dirname(folder);
+    found = systemPathOrNull(folder);
   }
+  return paths.join(found ?? folder, paths.relative(folder, path));
 }
 
 /** Whether `home` is or holds the real home, by its path or by the folder it leads to. A test passes `win32` as `paths`. */
@@ -613,7 +613,7 @@ function holdsHome(home: string, real: string, paths: PlatformPath = nodePath): 
   const id = folderId(home);
   for (const start of [real, realResolved]) {
     for (let folder = start; ; folder = paths.dirname(folder)) {
-      if (paths.relative(homeResolved, resolvedPath(folder, paths)) === "" || (id !== null && folderId(folder) === id)) return true;
+      if (paths.relative(homeResolved, resolvedPath(folder, paths)) === "" || (id !== false && folderId(folder) === id)) return true;
       if (paths.dirname(folder) === folder) break;
     }
   }
