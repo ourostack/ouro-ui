@@ -3,6 +3,7 @@
 //           node feel/motion.mts --engine chromium --story dialog --out .feel-motion-dialog
 //           node feel/motion.mts --engine chromium --shard 2/4
 // --gate <measure> (repeatable) selects the measures CI's Feel gate judges. Discovery and allowance delivery must succeed.
+import { appendFileSync } from "node:fs";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fork } from "node:child_process";
 import { on } from "node:events";
@@ -165,7 +166,9 @@ for (const mode of modes) if (mode !== "normal" && mode !== "reduced") throw new
 const fixture = (story: string) => /^feel(-[a-z]+)?-fixture\//.test(story);
 
 async function call<T>(service: ProbeService, name: string, ...args: unknown[]): Promise<T> {
+  const sent = Date.now();
   const reply = await service.send({ type: "call", name, args });
+  if (process.env.FEEL_TRACE) appendFileSync(`${process.env.FEEL_TRACE}-${process.pid}.txt`, `${sent} ${Date.now() - sent} ${name} ${String(args[0] ?? "").slice(-90)}\n`);
   if (!reply.ok) throw new Error(`motion.${name} failed in the page: ${reply.error}`);
   return reply.value as T;
 }
