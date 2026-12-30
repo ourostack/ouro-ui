@@ -1,7 +1,8 @@
 {
   "why": "Where the Owed sweep (scripts/current/owed.mjs) may keep an issue. A repository that uses Ouro UI and is not listed under issues is read and reported in the run's summary only. One under own keeps its own issue from the published list, with owed-to-do.yml and its own workflow token, so the sweep never writes there. One under skip is not read. known gives the number of an issue the sweep opened before it kept a record of its own: the sweep looks for that issue, and writes nothing in that repository if its lookup does not find it.",
   "issues": [
-    "ourostack/drift-remote"
+    "ourostack/drift-remote",
+    "ourostack/housesitter"
   ],
   "own": [
     "ourostack/poopalz",

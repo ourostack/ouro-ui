@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { URL } from "node:url";
 import { tarball } from "./fake-github.mjs";
-import { MAX_NEW, TITLE, findIssue, incompleteOf, issueBody, keepIssue, lineOf, listMark, main, owedOf, publicView, readPrevious, summaryOf, sweep, usesOuroUi } from "./owed.mjs";
+import { MAX_NEW, TITLE, feelLines, findIssue, incompleteOf, issueBody, keepIssue, lineOf, listMark, main, owedOf, publicView, readPrevious, summaryOf, sweep, usesOuroUi } from "./owed.mjs";
 
 const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs8", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
 
@@ -131,11 +131,22 @@ test("owed: the issue lists each finding under its rule with the fix once, and n
 test("owed: an app whose Ouro Feel tests never call look() is told so in the log, the summary and its issue, with the line to add", async () => {
   const app = { ...walked, "AppUITests/FeelUITests.swift": "import OuroFeel\nfeel.expect(feel.clearOfChrome())" };
   const { report, lines } = await run(fakeGitHub({ "o/app": { files: app } }));
-  assert.match(lines[0], /^o\/app: 1 Ouro Feel runs without look\(\); issue opened /);
-  assert.match(summaryOf(publicView(report)), /\| Repository \| No iPhone Duo layout \| Ouro Feel runs without look\(\) \| No walked evidence \| Issue \|\n\|---\|---\|---\|---\|---\|\n\| o\/app \| 0 \| 1 \| 0 \| /);
+  assert.match(lines[0], /^o\/app: 1 Ouro Feel checks that never run; issue opened /);
+  assert.match(summaryOf(publicView(report)), /\| Repository \| No iPhone Duo layout \| Ouro Feel checks that never run \| No walked evidence \| Issue \|\n\|---\|---\|---\|---\|---\|\n\| o\/app \| 0 \| 1 \| 0 \| /);
   const body = issueBody(owedOf(files(app)));
-  assert.match(body, /### Ouro Feel runs without look\(\)\n\n- \[ \] iPhone app \(project\.yml\): its Ouro Feel tests \(AppUITests\/FeelUITests\.swift\) never call look\(\)/);
+  assert.match(body, /### Ouro Feel checks that never run\n\n- \[ \] iPhone app \(project\.yml\): its Ouro Feel tests \(AppUITests\/FeelUITests\.swift\) never call look\(\)/);
   assert.match(body, /Fix: in the UI tests, call `feel\.expect\(feel\.look\(\)\)` on each main screen/);
+});
+
+test("owed: an app that lacks a check Ouro Feel's list says every app needs is told the line, and a check that needs none is not asked for", () => {
+  const lines = feelLines({ principles: [{ checks: [
+    { name: "nothing opens unasked", calls: ["feel.nothingOpensUnasked(for:ignoring:)"], everyApp: "Straight after `app.launch()`: `feel.expect(feel.nothingOpensUnasked())`" },
+    { name: "words are whole", calls: ["feel.wordsAreWhole()"] },
+  ] }] });
+  const app = { ...walked, "AppUITests/FeelUITests.swift": "import OuroFeel\nfeel.expect(feel.look())" };
+  assert.deepEqual(owedOf(files(app), lines), [{ rule: "no-feel-look", element: "iPhone app (project.yml)", detail: "its Ouro Feel tests never call nothingOpensUnasked(), which look() can't run for it. Straight after `app.launch()`: `feel.expect(feel.nothingOpensUnasked())`" }]);
+  // The list the sweep reads by default is the site's copy of the kit's own.
+  assert.ok(Array.isArray(owedOf(files(app))));
 });
 
 test("owed: the issue names a surface in plain words with all of its files or folders, and its fix says who to go through it as, how many, and what proof to keep", () => {
@@ -544,7 +555,7 @@ test("owed: a repository that keeps its own issue is read and never written to, 
 
 test("owed: the workflow's list names the app repositories where an issue is kept and the fixtures it skips, and the command reads it", async () => {
   const list = JSON.parse(readFileSync(new URL("../../.github/owed-issues.json", import.meta.url), "utf8"));
-  assert.deepEqual(list.issues, ["ourostack/drift-remote"]);
+  assert.deepEqual(list.issues, ["ourostack/drift-remote", "ourostack/housesitter"]);
   assert.deepEqual(list.own, ["ourostack/poopalz", "ourostack/anyhoo", "spoonjoy/spoonjoy-apple", "spoonjoy/spoonjoy-v2"]);
   assert.deepEqual(list.skip, ["ourostack/ouro-current-fixture-android", "ourostack/ouro-current-fixture-windows"]);
   const dir = scratchDir("owed-list-");

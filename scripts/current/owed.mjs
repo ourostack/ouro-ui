@@ -1,4 +1,4 @@
-// What each repository still owes: Ouro check's repository rules (no iPhone Duo layout, Ouro Feel without look(), no walked evidence), run on
+// What each repository still owes: Ouro check's repository rules (no iPhone Duo layout, Ouro Feel checks that never run, no walked evidence), run on
 // the default branch of every public repository that uses Ouro UI among those the Ouro Current app can see, so no app
 // has to set anything up. One that is not public is never asked about, and one that does not use Ouro UI, a fork and an
 // archived one are left alone. Each repository that owes something gets one issue of its own, updated in place and
@@ -9,7 +9,7 @@ import { createHash } from "node:crypto";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { clearTimeout, setTimeout } from "node:timers";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, URL } from "node:url";
 import { repositoryIssues, repositorySurfaces } from "../../registry/ouro/check/repository-check.ts";
 import { appJwt, createGitHub } from "./github.mjs";
 import { REPOS, findPins, isCandidate } from "./pins.mjs";
@@ -22,10 +22,10 @@ const GUIDE = "https://ui.ouroboros.bot/docs/guardrails/";
 export const MAX_NEW = 3;
 /** How long one repository may take, in milliseconds, before the run moves on and counts it as skipped. */
 export const REPO_LIMIT_MS = 90_000;
-const LABELS = { "no-duo-layout": "No iPhone Duo layout", "no-feel-look": "Ouro Feel runs without look()", "no-walk": "No walked evidence" };
+const LABELS = { "no-duo-layout": "No iPhone Duo layout", "no-feel-look": "Ouro Feel checks that never run", "no-walk": "No walked evidence" };
 const FIXES = {
   "no-duo-layout": `read the fold with \`OuroFoldReader\` (OuroHX), lay the screen out open, half-open and closed, and call ouro-ui-apple's \`duo-tour.yml\` from this repository's workflows. Steps with code: https://ui.ouroboros.bot/apple/start/#iphone-duo`,
-  "no-feel-look": `in the UI tests, call \`feel.expect(feel.look())\` on each main screen, once it has settled. It runs the checks that need only a look at the screen, and those added later. Keep any other check you call, such as \`clockStaysReadable()\`. Fix in the app what it finds. More: ${GUIDE}#look-at-your-screens-with-ouro-feel`,
+  "no-feel-look": `in the UI tests, call \`feel.expect(feel.look())\` on each main screen, once it has settled, and each other line this list gives. \`look()\` runs the checks that need only a look at the screen, and those added later. Keep any other check you call, such as \`clockStaysReadable()\`. Fix in the app what they find. Where the app has nothing a line could check, say why in a comment in those tests, such as \`// No feel.keepsMoving: nothing here slides.\` More: ${GUIDE}#look-at-your-screens-with-ouro-feel`,
   "no-walk": `go through it as each person or agent who will meet it, such as a first-time user, someone invited, someone using VoiceOver, or an agent calling it. The check asks for at least three of them. Draft at least three versions of its main words and keep the best. Then use it for real and keep the proof: pictures of a screen, or a transcript of an agent doing a real job with a command-line tool or MCP server. Record that under \`walks\` in \`ouro-check.json\`. The entry's shape: ${GUIDE}#walked-evidence`,
 };
 
@@ -62,11 +62,18 @@ const SURFACE = {
   mcp: (places) => `The MCP server (${paths(places)})`,
 };
 
+// The Ouro Feel checks each app has to call for itself, from the newest kit release's own list (scripts/kit-pin.mjs copies it).
+const FEEL_LINES = feelLines(JSON.parse(readFileSync(new URL("../../site/src/apple/feel-checks.json", import.meta.url), "utf8")));
+/** The lines a list of Ouro Feel's checks says every app needs, each with the call it is found by. */
+export function feelLines({ principles }) {
+  return principles.flatMap(({ checks }) => checks).filter((check) => check.everyApp).map(({ calls, everyApp }) => ({ call: /^feel\.(\w+)\(/.exec(calls[0])[1], line: everyApp }));
+}
+
 /** What a repository owes, from its tracked files (a Map of path to bytes): each finding with its rule's fix, a surface named by all of its files. */
-export function owedOf(files) {
+export function owedOf(files, lines = FEEL_LINES) {
   const repo = { files: [...files.keys()], read: (file) => files.get(file)?.toString("utf8") ?? "" };
   const names = new Map(repositorySurfaces(repo).map(({ surface, element, places }) => [element, SURFACE[surface](places, repo.read)]));
-  return repositoryIssues(repo).map(({ rule, element, detail }) => ({ rule, element: rule === "no-walk" ? names.get(element) : element, detail }));
+  return repositoryIssues(repo, false, undefined, lines).map(({ rule, element, detail }) => ({ rule, element: rule === "no-walk" ? names.get(element) : element, detail }));
 }
 
 // Names in a repository's own files are written into an issue, where GitHub would tell the people they mention and link

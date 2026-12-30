@@ -6,7 +6,9 @@
 //   node scripts/install-outputs.mjs list [folder]               the list for an installed checkout
 //   node scripts/install-outputs.mjs plan [--days n] [--limit n] the commits on main with no proven list, newest first, as JSON
 //       --commit <commit>                                        only this one, even when it has a list already
-//   node scripts/install-outputs.mjs build <out> <commit>        install one commit afresh and write its list
+//   node scripts/install-outputs.mjs build <out> <commit> <newest>
+//                                                                install one commit afresh and write its list; <newest> is main's
+//                                                                newest commit, the only one whose failure fails the job
 //   node scripts/install-outputs.mjs gather <artifacts> <out> <commits>
 //                                                                keep each planned commit's list from its own job, and nothing else
 //   node scripts/install-outputs.mjs publish <out> <bundle>      commit the lists in <out> to the branch, each with the signed proof
@@ -109,8 +111,8 @@ export function installAndList(root, sha, run = install) {
   return null;
 }
 
-/** Writes `sha`'s list under `out`. Fails only for main's newest commit, so a broken install is seen and an old one is just skipped. */
-export function build(root, out, sha, list = installAndList) {
+/** Writes `sha`'s list under `out`. Fails only for `newest`, main's newest commit when the run was planned, so a broken install is seen and an old one is just skipped. */
+export function build(root, out, sha, newest, list = installAndList) {
   let text = null;
   let why = "it did not install or wrote no files";
   try {
@@ -124,7 +126,7 @@ export function build(root, out, sha, list = installAndList) {
     return;
   }
   console.log(`::warning title=No install list::${sha} has no list, so its worktrees are kept: ${why}`);
-  if (sha === git(root, ["rev-parse", "refs/remotes/origin/main"]).trim()) process.exitCode = 1;
+  if (sha === newest) process.exitCode = 1;
 }
 
 /**
@@ -186,11 +188,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const [days, limit] = [Number(values.days), Number(values.limit)];
   if (command === "list") process.stdout.write(checksums(resolve(first ?? ".")));
   else if (command === "plan" && days > 0 && limit > 0) console.log(JSON.stringify(unlisted(resolve("."), { days, limit, commit: values.commit })));
-  else if (command === "build" && first && /^[0-9a-f]{40}$/.test(second ?? "")) build(resolve("."), resolve(first), second);
+  else if (command === "build" && first && [second, third].every((sha) => /^[0-9a-f]{40}$/.test(sha ?? ""))) build(resolve("."), resolve(first), second, third);
   else if (command === "gather" && first && second && third) console.log(gather(resolve(first), resolve(second), JSON.parse(third)));
   else if (command === "publish" && first && second && process.env.GITHUB_REPOSITORY) publish(resolve(first), resolve(second), process.env.GITHUB_REPOSITORY);
   else {
-    process.stderr.write("Use: node scripts/install-outputs.mjs list [folder] | plan [--days n] [--limit n] [--commit c] | build <out> <commit> | gather <artifacts> <out> <commits> | publish <out> <bundle> (with GITHUB_REPOSITORY set)\n");
+    process.stderr.write("Use: node scripts/install-outputs.mjs list [folder] | plan [--days n] [--limit n] [--commit c] | build <out> <commit> <newest> | gather <artifacts> <out> <commits> | publish <out> <bundle> (with GITHUB_REPOSITORY set)\n");
     process.exitCode = 2;
   }
 }
