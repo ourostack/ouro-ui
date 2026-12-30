@@ -195,11 +195,10 @@ In JSDoc, add `@claim "<words of the sentence>" <source> verify:<check>` to the 
 
 ## Adding a component
 
-A component touches only its own files, so parallel pull requests do not conflict. Create:
+A new or changed part starts with core's spec and cases, then implementations and tests on web, Apple, Android and Windows; names alone are not parity. See [the parity guide](docs/platforms/parity.md#building-a-part) for scope and web files.
 
-1. `registry/ouro/components/ouro/<folder>/component.json`: `{ "order": <the highest order of any folder>, "components": ["<stem>"] }`. Equal orders sort by folder name. That makes conflicts rarer, not impossible: pull requests whose components fall in the same gap still conflict there, so regenerate after a rebase.[^a-component-json]
-2. `registry/ouro/components/ouro/<folder>/<stem>.tsx` (and `<stem>-parts.tsx`, `<stem>-styles.ts` as needed), with JSDoc on each export including `@example` and `@group <group>`, one of Actions, Text, Forms, Overlays, Menus, Feedback, Display, Lists, Layout, Navigation, Data or Chat (`scripts/catalog-groups.mts`).[^a-gen-docs-fails]
-3. In the same folder: `<stem>.test.tsx`, `<stem>.test-d.ts` and `<stem>.stories.tsx` (story `parameters` for `plainOpeners` and `screenshot` where they apply), plus `registry/ouro/e2e/ouro/<stem>.spec.ts`.
+That guide lists the component folder's own files. The rest are:
+
 4. `site/src/docs/demos/<stem>.demo.tsx`: the docs page's live demo, as its default export.
 5. `test/install-fixture-next/src/app/sections/<stem>.tsx`: a Server Component section with `// expect: <text>` lines.
 6. `scripts/fixtures/agent-types/<stem>.snippets.tsx` and `<stem>.cases.ts`, with snippet ids named after the component.
