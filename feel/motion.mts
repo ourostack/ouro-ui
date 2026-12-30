@@ -719,9 +719,12 @@ for (const engine of engines) {
             const foundLooks = new Map<string, string>();
             // Each popup's list as the sweep set out to visit it, by the popup's name.
             const popupLists: { popup: string; controls: string[]; list: string }[] = [];
+            // Every text each name in a popup was drawn with at any look.
+            const textsOf = new Map<string, Set<string>>();
             let rendered = false;
             const look = async () => {
               const found = await call<Target[]>(service, "targets");
+              for (const item of found) if (!item.undrawn && item.target.includes("⇢")) textsOf.set(item.target, (textsOf.get(item.target) ?? new Set<string>()).add(item.look));
               if (!rendered) for (const item of found) if (item.catalogue !== undefined && !item.undrawn) looked.set(item.target, item);
               return found;
             };
@@ -1194,6 +1197,7 @@ for (const engine of engines) {
                   await page.keyboard.press(step.key);
                   await paint(page);
                   await drawnOut();
+                  if (await call<string | null>(service, "expanded", step.target) === "false") cutAt ??= step.target;
                   continue;
                 }
                 const opener = await onTheWay(index, false);
@@ -1872,12 +1876,6 @@ for (const engine of engines) {
                       // Nor is one that took the name of a row a choice left, and was there before this key, this key's.
                       if (choiceLeft.has(idOf(item)) || (namesLeft.has(item.target) && there?.has(idOf(item)))) continue;
                       if (inMade && inPopupsOf(item.target, inMade.choice) && !beforeKeys.has(item.target) && !item.undrawn && !item.plain && item.target !== tip?.tip) {
-                        // Another row under a name already met is said, since the sweep knows a control by its name.
-                        const known = madeShown.get(inMade)?.items.get(item.target)?.look ?? foundLooks.get(item.target);
-                        if (known !== undefined && known !== item.look && !there?.has(idOf(item))) {
-                          const note = `${key} on ${target.target}, after ${inMade.choice} was made, showed a row under names already met, which say something else now (${item.target}), so not visited`;
-                          if (!(attempt.skipped ?? []).includes(note)) (attempt.skipped ??= []).push(note);
-                        }
                         if (seen.has(item.target) || queued.has(item.target) || choiceShown.has(item.target)) continue;
                         if (item.command || item.haspopup || sizeOf(item.catalogue) <= CATALOGUE) {
                           const shown = madeShown.get(inMade) ?? { key, items: new Map<string, Target>() };
@@ -2006,12 +2004,6 @@ for (const engine of engines) {
               const { item, with: together, steps, after, shownBy, waiting } = keyedLater[index]!;
               const all = together ?? [item];
               const left = all.filter((item) => !seen.has(item.target) && !queued.has(item.target));
-              // Two rows that took one name in turn: the sweep knows a control by its name, so the second is said, not visited.
-              for (const item of after ?? shownBy ?? together ? all : []) {
-                const visited = looks.get(item.target);
-                if (left.includes(item) || visited === undefined || visited === item.look) continue;
-                (attempt.skipped ??= []).push(`The sweep visited ${item.target} when it said something else, so what that name held after a choice or a key was not visited`);
-              }
               if (after !== undefined && left.length > 0) {
                 const how = `new in its menu after ${after} was made again or from behind another choice`;
                 let at = await locate(item.target, steps, false);
@@ -2050,6 +2042,10 @@ for (const engine of engines) {
               else if (!present.has(item.target)) attempt.incomplete.push(`${item.target}: drawn between two of the sweep's looks and gone by its last, so never visited`);
               else attempt.incomplete.push(`${item.target}: appeared after the sweep's last step and was never visited`);
             }
+            // The sweep knows a control by its name, which two rows of a menu may take in turn, whether a choice, a key or time
+            // brought the second. Whether a second text is another row or the same one saying more, only a person can tell.
+            const shared = [...textsOf].filter(([name, texts]) => texts.size > 1 && [...choices.keys()].some((choice) => inPopupsOf(name, choice))).map(([name]) => name);
+            if (shared.length > 0) (attempt.skipped ??= []).push(`Menus that a choice closes held ${shared.length} names with more than one text (${shared.slice(0, 3).join(", ")}${shared.length > 3 ? ", the first" : ""}), each visited with one at most, so a row that shared a name may not have been visited`);
             // What a key showed of a catalogue the page showed none of before the keys (a picker's Effort row, or a submenu's
             // options) is left to that catalogue's sample; when none of it was visited or queued, it is listed once, so it is no
             // silent loss. Each key and control that showed some of it is named with how many it showed.
