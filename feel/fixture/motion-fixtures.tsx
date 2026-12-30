@@ -1488,6 +1488,33 @@ function LateBar({ delay, leaves = false, crowd = 0, barless }: { delay: number;
   );
 }
 
+/** Rows whose Reply shows `delay` ms after the pointer comes in, until another row's does. The first row has Edit beside it. */
+function UnevenBars({ rows, delay }: { rows: number; delay: number }) {
+  const [shown, setShown] = useState<number | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const enter = (row: number) => {
+    clearTimeout(timer.current);
+    if (delay === 0) setShown(row);
+    else timer.current = setTimeout(() => setShown(row), delay);
+  };
+  return (
+    <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
+      {Array.from({ length: rows }, (_, row) => (
+        <li key={row} tabIndex={0} onPointerEnter={() => enter(row)} style={{ height: 32, position: "relative" }}>
+          Message {row}
+          {shown === row && (
+            <div style={{ position: "absolute", insetInlineEnd: 8, top: 4 }}>
+              <span><button type="button">Reply</button></span>
+              {row === 0 && <span><button type="button">Edit</button></span>}
+            </div>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** Rows that take focus, each with a Mark read button that leaves for good on its press. */
 function NoticeRows({ rows }: { rows: number }) {
   const [read, setRead] = useState<number[]>([]);
@@ -3504,6 +3531,10 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/LateBarMore1000": () => <LateBar delay={1000} />,
   "feel-reach-fixture/LateBarMore1400": () => <LateBar delay={1400} />,
   "feel-reach-fixture/LateBarCrowd": () => <LateBar delay={600} crowd={98} />,
+  "feel-reach-fixture/UnevenBars8": () => <UnevenBars rows={8} delay={0} />,
+  "feel-reach-fixture/UnevenBars16": () => <UnevenBars rows={16} delay={0} />,
+  "feel-reach-fixture/UnevenBarsLate8": () => <UnevenBars rows={8} delay={600} />,
+  "feel-reach-fixture/UnevenBarsLate16": () => <UnevenBars rows={16} delay={600} />,
   "feel-reach-fixture/HoverPane": () => <HoverPane />,
   "feel-reach-fixture/HoverPaneFull": () => <HoverPaneFull />,
   "feel-reach-fixture/NoticeRows4": () => <NoticeRows rows={4} />,

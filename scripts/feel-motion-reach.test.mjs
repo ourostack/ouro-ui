@@ -410,7 +410,31 @@ test("the motion sweep exercises or names each row's late hover control once, be
       }
       // Every card's hover shows Pin, so none is said to show none.
       assert.ok(!(cards.skipped ?? []).some((entry) => entry.includes("not there within 1.5 s") || (entry.startsWith("a press or a key showed") && pin.test(entry.slice(24).split(",")[0]))), said);
-      assert.ok((cards.hoverWaits ?? 0) <= 3, said);
+      // Three to find out that no hover shows Undo, and one when a slow Pin is first seen as the pointer comes to Add.
+      assert.ok((cards.hoverWaits ?? 0) <= 4, said);
+    }
+  }
+});
+
+test("the motion sweep waits for at most three rows that show fewer late hover controls than the fullest row", { timeout: 300_000 }, async () => {
+  const sizes = [8, 16];
+  const kinds = ["UnevenBars", "UnevenBarsLate"];
+  const { run, attempt } = await sweep(kinds.flatMap((kind) => sizes.map((size) => `${kind}${size}`)));
+  const full = (counts) => counts?.hover === 2 && counts.click >= 1 && counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1;
+  for (const motion of ["normal", "reduced"]) {
+    for (const kind of kinds) {
+      for (const size of sizes) {
+        const list = attempt(`${kind}${size}`, "exercise", motion);
+        const said = `${kind}${size} ${motion}: ${JSON.stringify(list)}`;
+        assert.deepEqual(list.incomplete, [], `${said}\n${run.output}`);
+        const find = (row, place) => Object.entries(list.controls).find(([name]) => name.endsWith(`li:${row}>div:0>span:${place}>button:0`))?.[1];
+        for (let row = 0; row < size; row++) {
+          const named = (list.skipped ?? []).filter((entry) => entry.split(": ")[0].endsWith(`li:${row}>div:0>span:0>button:0`)).length;
+          assert.ok(find(row, 0) ? full(find(row, 0)) && named === 0 : named === 1, `Reply ${row} of ${said}`);
+        }
+        assert.ok(full(find(0, 1)), said);
+        assert.ok((list.hoverWaits ?? 0) <= 3, said);
+      }
     }
   }
 });

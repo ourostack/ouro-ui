@@ -1719,7 +1719,7 @@ for (const engine of engines) {
              * Visits what a hover showed too late for the step that hovered: the controls the page now shows inside one a hover
              * landed on, and what a control alike to one whose hover showed something (a list's next row, with its own
              * action bar) shows once the pointer rests there, waited for once, up to 1.5 s. Once `ALIKE` of them had theirs
-             * visited, or `ALIKE` showed nothing, or the attempt has met its limit of controls, the rest are not hovered again.
+             * visited, or `ALIKE` showed fewer than the fullest row, or the attempt has met its limit of controls, the rest are not hovered again.
              * A row is judged by how many controls of the kind its own hover showed, at whatever place in it: one a press or a
              * key may have put there (an Undo) moves the bar beside it and never stands in for it, so that row is hovered too.
              * What a press or a key may have shown is only a guess while no hover is known to show its kind: alike controls are
@@ -1734,7 +1734,7 @@ for (const engine of engines) {
               // The kinds each control's hover here has answered for: every one ("*") when it was waited on for the full time.
               const answered = new Map<string, Set<string>>();
               const unhoverable = new Map<string, string>();
-              // The controls whose hover showed none of a kind, by `kindOf`, and those hovered in vain for a guess, by family.
+              // The controls whose hover showed fewer of a kind than it waited for, by `kindOf`, and those hovered in vain for a guess, by family.
               const none = new Map<string, Set<string>>();
               const guessedNone = new Map<string, Set<string>>();
               // The controls hovered though a press or a key may have shown them one, by family.
@@ -1823,7 +1823,7 @@ for (const engine of engines) {
                   return undefined;
                 };
                 const plainly = find(known.filter((kind) => had(kind) < ALIKE && setIn(none, kindOf(kind)).size < ALIKE), (kind, holder) => lacks(kind, holder) > 0 && maybes(kind, holder).length === 0);
-                const doubted = plainly ?? find(known.filter(({ family }) => setIn(unsure, family).size < ALIKE), (kind, holder) => lacks(kind, holder) > 0 && maybes(kind, holder).length > 0);
+                const doubted = plainly ?? find(known.filter((kind) => setIn(unsure, kind.family).size < ALIKE && setIn(none, kindOf(kind)).size < ALIKE), (kind, holder) => lacks(kind, holder) > 0 && maybes(kind, holder).length > 0);
                 const holder = doubted ?? find(kinds.filter(guessesLeft), mayLack);
                 if (holder === undefined) return undefined;
                 const wanted = kinds.filter((kind) => kind.family === shapeOf(holder) && !answers(holder, kind.shape))
@@ -1863,9 +1863,9 @@ for (const engine of engines) {
                     const reason = unhoverable.has(holder) ? `${holder}, whose hover may show it, could not be hovered again: ${unhoverable.get(holder)}`
                       : answers(holder, kind.shape) ? `not there within 1.5 s of a hover on ${holder}, though a control alike to that one showed one`
                       : seen.size >= 100 ? `${full}, so ${holder} was not hovered again to wait for it`
+                      : setIn(none, kindOf(kind)).size >= ALIKE ? `${ALIKE} controls alike to ${holder} showed fewer than another did when hovered again, or could not be, so it was not hovered again to wait for one`
                       : doubted.length > 0 ? `${ALIKE} controls alike to ${holder}, each with one a press or a key may have shown, were hovered again, so it was not hovered again to wait for its own`
-                      : had(kind) >= ALIKE ? `alike to ${ALIKE} a hover showed, each visited, so ${holder} was not hovered again to wait for it`
-                      : `${ALIKE} controls alike to ${holder} showed none when hovered again, or could not be, so it was not hovered again to wait for one`;
+                      : `alike to ${ALIKE} a hover showed, each visited, so ${holder} was not hovered again to wait for it`;
                     const open = kind.places.map((place) => holder + place).filter((name) => !met(name) && !kind.sure.get(holder)?.has(name)).slice(0, lacking);
                     for (const name of open) if (!present.has(name) && !leftOut.has(name)) left(name, reason);
                     // Its place is taken by the one a press or a key may have shown, so the control that holds both is named.
@@ -1932,10 +1932,10 @@ for (const engine of engines) {
                 for (const { kind } of wanted) setIn(answered, holder).add(inTime ? kind.shape : "*");
                 const found = await look();
                 const came = new Set(wanted.flatMap(({ kind }) => cameIn(found, kind)));
-                for (const { kind } of wanted) {
-                  const shows = cameIn(found, kind).length > 0;
-                  tally(holder, holder + (kind.places[0] ?? kind.shown.slice(kind.like.length)), shows);
-                  if (!shows) vain([kind]);
+                for (const { kind, count } of wanted) {
+                  const showed = cameIn(found, kind).length;
+                  tally(holder, holder + (kind.places[0] ?? kind.shown.slice(kind.like.length)), showed > 0);
+                  if (showed < count) vain([kind]);
                 }
                 if (!inTime) attempt.hoverWaits = (attempt.hoverWaits ?? 0) + 1;
                 for (const item of came) hoverShownBy.set(item.target, holder);
