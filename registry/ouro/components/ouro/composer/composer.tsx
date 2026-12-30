@@ -86,18 +86,23 @@ export interface ComposerQuote {
 
 /**
  * A format Composer applies to the selected text, as light Markdown: `bold` (`**`), `italic`
- * (`_`), `underline` (`++`), `strike` (`~~`) and `code` (a backtick) wrap it in marks. In a plain
- * box, `bullets`, `numbers` and `quote` mark lines, and `codeBlock` fences the selection. In a rich
- * box, `quote` and `codeBlock` toggle the selected lines; `bullets` and `numbers` do nothing.
+ * (`_`), `underline` (`++`), `strike` (`~~`) and `code` (a backtick) wrap it in marks, `bullets`,
+ * `numbers` and `quote` mark its lines, and `link` makes them a link: the rich editor asks for its address in a field, and a plain composer selects the address to write over.
+ * `codeBlock` fences the selected words in a plain composer, and puts every line they are on in a code block in the rich editor.
  */
-export type ComposerFormat = "bold" | "italic" | "underline" | "strike" | "code" | "bullets" | "numbers" | "quote" | "codeBlock";
+export type ComposerFormat = "bold" | "italic" | "underline" | "strike" | "code" | "bullets" | "numbers" | "quote" | "codeBlock" | "link";
 
 /** What an app's formatting bar, emoji button or link dialog changes the text with: `editorRef`. */
 export interface ComposerEditor {
   /** Applies a format to the selection, or takes it away when the selection has it already. */
   format: (format: ComposerFormat) => void;
-  /** Puts text in place of the selection, or at the caret: an emoji, a link. */
-  insert: (text: string) => void;
+  /**
+   * Puts text in place of the selection, or at the caret: an emoji, a link.
+   * Use `{ format: "markdown" }` for formatted rich text; a plain composer inserts it literally.
+   * @example
+   * editor.current?.insert("@[Noor](noor) ", { format: "markdown" });
+   */
+  insert: (text: string, options?: { format?: "text" | "markdown" }) => void;
 }
 
 /** A picture in a rich Composer's text: pasted or dropped at the caret, or read in from `![alt](src)`. */
@@ -155,6 +160,8 @@ export interface ComposerOwnProps {
   sendOn?: "enter" | "mod-enter" | (string & { 'Use "enter" (Shift+Enter is a new line) or "mod-enter"': never }) | undefined;
   /** The send button's name, which its tooltip shows too. @default "Send" */
   sendLabel?: string | undefined;
+  /** What the new-line keys do, in the line under a composer that expands, after the send keys and `sendLabel`. @default "New line" */
+  newLineLabel?: string | undefined;
   /** Draw `sendLabel` beside the send icon, on a solid button, for a message that is weighty to send, such as an email. The tooltip goes, since the label is on show. @default false */
   showSendLabel?: boolean | undefined;
   /** The send button's icon, for a box whose button doesn't send a new message (an edit's Save takes a check mark). @default a paper plane */
@@ -217,7 +224,7 @@ export interface ComposerOwnProps {
    * shows only while expanded; otherwise pass it only while it should show.
    */
   toolbar?: ReactNode;
-  /** A quiet line under the box, read as the text's description: what the marks mean, a character count. */
+  /** A quiet line under the box, read as the text's description: what the marks mean, a character count. In a composer that expands, leave out the send keys: the line already names them. */
   description?: ReactNode;
   /**
    * A quiet line inside the box, above the text and the `toolbar`: what to know before writing, such as the status
@@ -733,22 +740,25 @@ function ComposerEdge({ label, read, onResize, onPull }: { label: string; read: 
   // look right after the drag finds half-lit; the next pointer entry brings the fade back.
   const [released, setReleased] = useState(false);
   return (
-    <div
-      data-slot="composer-resize-edge"
-      {...props}
-      data-released={released ? "" : undefined}
-      onPointerEnter={() => setReleased(false)}
-      onPointerUp={(event) => {
-        // Stryker disable next-line OptionalChaining: useResize always returns this handler, so the call reads the same without the guard.
-        props.onPointerUp?.(event);
-        const rect = event.currentTarget.getBoundingClientRect();
-        setReleased(event.clientX < rect.left || event.clientX >= rect.right || event.clientY < rect.top || event.clientY >= rect.bottom);
-      }}
-      data-ouro-control="composer" data-ouro-part="resize-edge" className={resizeEdgeClass}>
-      <TouchTarget />
-      <span aria-hidden="true" data-slot="composer-resize-rule" className="pointer-events-none block h-px w-full bg-input" />
-      <span aria-hidden="true" data-slot="composer-resize-line" data-ouro-part="resize-line" className={resizeLineClass} style={released ? { transition: "none" } : undefined} />
-    </div>
+    <Tooltip content={label}>
+      <div
+        data-slot="composer-resize-edge"
+        {...props}
+        data-released={released ? "" : undefined}
+        onPointerEnter={() => setReleased(false)}
+        onPointerUp={(event) => {
+          // Stryker disable next-line OptionalChaining: useResize always returns this handler, so the call reads the same without the guard.
+          props.onPointerUp?.(event);
+          const rect = event.currentTarget.getBoundingClientRect();
+          setReleased(event.clientX < rect.left || event.clientX >= rect.right || event.clientY < rect.top || event.clientY >= rect.bottom);
+        }}
+        data-ouro-control="composer" data-ouro-part="resize-edge" className={resizeEdgeClass}>
+        <TouchTarget />
+        <span aria-hidden="true" data-slot="composer-resize-rule" className="pointer-events-none block h-px w-full bg-input" />
+        <span aria-hidden="true" data-slot="composer-resize-grip" className="pointer-events-none absolute inset-x-0 mx-auto h-0.5 w-8 rounded-full bg-muted-foreground opacity-50" />
+        <span aria-hidden="true" data-slot="composer-resize-line" data-ouro-part="resize-line" className={resizeLineClass} style={released ? { transition: "none" } : undefined} />
+      </div>
+    </Tooltip>
   );
 }
 
@@ -1173,7 +1183,8 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
       });
       onNeedEditor();
     },
-    insert: (text) => (keysRef.current ? editorRef.current!.insert(text) : readOnly || insertPlain(text)),
+    // Until the editor binds, the box holds the draft's Markdown source, so Markdown goes in as it stands and the editor reads it with the rest.
+    insert: (text, options) => (keysRef.current ? editorRef.current!.insert(text, options) : readOnly || insertPlain(text)),
     focus: () => (keysRef.current ? editorRef.current!.focus() : focusEnd()),
   }));
   return (
@@ -1343,6 +1354,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     placeholder,
     sendOn: sendOnProp = "enter",
     sendLabel = "Send",
+    newLineLabel = "New line",
     showSendLabel = false,
     sendIcon,
     onStop,
@@ -1899,11 +1911,13 @@ export function Composer(props: ComposerProps): JSX.Element {
   };
   const format = (kind: ComposerFormat) =>
     richOn ? richRef.current!.format(kind) : edit((textarea) => {
-      const change = formatEdit(textarea.value, textarea.selectionStart, textarea.selectionEnd, kind);
-      insertText(textarea, change.from, change.to, change.text);
-      textarea.setSelectionRange(change.start, change.end);
+      const { from, to, text, start, end } = formatEdit(textarea.value, textarea.selectionStart, textarea.selectionEnd, kind);
+      // A press that only moves the selection leaves Undo and Redo as they were.
+      if (textarea.value.slice(from, to) === text) textarea.focus({ preventScroll: true });
+      else insertText(textarea, from, to, text);
+      textarea.setSelectionRange(start, end);
     });
-  const insert = (text: string) => richOn ? richRef.current!.insert(text) : edit((textarea) => insertText(textarea, textarea.selectionStart, textarea.selectionEnd, text));
+  const insert: ComposerEditor["insert"] = (text, options) => richOn ? richRef.current!.insert(text, options) : edit((textarea) => insertText(textarea, textarea.selectionStart, textarea.selectionEnd, text));
   useImperativeHandle(editorRef, () => ({ format, insert }));
   const keyDown = (event: KeyboardEvent<HTMLTextAreaElement | HTMLDivElement>) => {
     onKeyDown?.(event as KeyboardEvent<HTMLTextAreaElement>);
@@ -1977,6 +1991,12 @@ export function Composer(props: ComposerProps): JSX.Element {
   const quoteIds = quote ? [`${id}-quote`, `${id}-excerpt`] : [];
   const removeLabel = quote && (quote.removeLabel ?? `Remove quote from ${quote.author}`);
   const describedBy = [describedByProp, ...quoteIds, ...notes].filter(Boolean).join(" ") || undefined;
+  const sendHintId = canExpand || expanded ? `${id}-send-hint` : undefined;
+  const writingDescription = [describedBy, sendHintId].filter(Boolean).join(" ") || undefined;
+  const writingRow = expanded || (expandable && text.includes("\n"));
+  const writingClass = writingRow ? "w-full min-w-0 flex-auto" : expandable ? "min-w-[min(4rem,100%)] flex-1" : "min-w-[min(12rem,100%)] flex-1 basis-48";
+  // A short reply asks for no more room than it needs, so it stays beside the buttons on a phone; a longer one asks for enough to read, and takes its own row where the buttons leave less.
+  const writingBasis = expandable && !writingRow ? { flexBasis: `clamp(4rem, calc(${text.length}ch + 2rem), 12rem)` } : undefined;
   const reasonDrawn = notes[0] !== undefined && !hideSendDisabledReason;
   const reasonHidden = notes[0] !== undefined && hideSendDisabledReason;
 
@@ -2053,7 +2073,7 @@ export function Composer(props: ComposerProps): JSX.Element {
             canExpand && "[--ouro-composer-action-pad:max(var(--ouro-gap-min),calc(var(--spacing)*2))]",
           )}
         >
-          <div data-slot="composer-text-row" data-ouro-composer-ride="" data-ouro-part="text-row" className={cn("relative flex min-w-[min(12rem,100%)] flex-1 basis-48", expanded && "w-full flex-auto")}>
+          <div data-slot="composer-text-row" data-ouro-composer-ride="" data-ouro-part="text-row" className={cn("relative flex", writingClass)} style={writingBasis}>
           {richOn ? (
             <RichBox
               Editor={rich?.Editor}
@@ -2072,7 +2092,7 @@ export function Composer(props: ComposerProps): JSX.Element {
               placeholder={placeholder}
               disabled={disabled}
               readOnly={rest.readOnly}
-              describedBy={describedBy}
+              describedBy={writingDescription}
               rows={rows}
               maxRows={maxRows}
               onKeyDown={keyDown}
@@ -2117,7 +2137,7 @@ export function Composer(props: ComposerProps): JSX.Element {
             onHighlightsChange={onHighlightsChange}
             onKeyDown={keyDown}
             onPaste={paste}
-            aria-describedby={describedBy}
+            aria-describedby={writingDescription}
             // Expanded, the text takes the whole width, and the buttons go on a row under it.
             className="min-w-0 flex-1 [&_textarea]:ps-3 [&_textarea]:pe-[max(calc(var(--spacing)*2),var(--ouro-gap-min))]"
           />
@@ -2190,8 +2210,17 @@ export function Composer(props: ComposerProps): JSX.Element {
         )}
       </div>
       <span ref={ringRef} aria-hidden="true" data-ouro-composer-ring="" data-slot="composer-ring" data-ouro-part="ring" className={ringClass} />
-      {(reasonDrawn || description) && (
+      {(sendHintId || reasonDrawn || description) && (
         <div data-slot="composer-footer" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-1 text-xs text-muted-foreground">
+          {sendHintId && (
+            <span id={sendHintId} data-slot="composer-send-hint" data-ouro-composer-send-hint="" className="flex flex-wrap items-baseline gap-1">
+              <Kbd keys={modEnter ? ["mod", "enter"] : ["enter"]} />
+              <span>{sendLabel}</span>
+              <span aria-hidden="true">·</span>
+              <Kbd keys={modEnter ? ["enter"] : ["shift", "enter"]} />
+              <span>{newLineLabel}</span>
+            </span>
+          )}
           {reasonDrawn && (
             <span id={notes[0]} data-slot="composer-reason" data-ouro-composer-reason="" className="font-medium text-[color-mix(in_oklab,var(--muted-foreground)_70%,var(--foreground))]">
               {sendDisabledReason}

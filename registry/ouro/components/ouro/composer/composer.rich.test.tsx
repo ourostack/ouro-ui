@@ -1240,6 +1240,14 @@ describe("Composer rich mode", () => {
     expect(shown).toBe(true);
   });
 
+  it.each([["quote", "blockquote"], ["codeBlock", "code"]] as const)("puts the last line in a %s when nobody has been in the rich box yet", async (format, tag) => {
+    const handle = createRef<ComposerEditor>();
+    const { editor } = await render(rich({ editorRef: handle, defaultValue: "one\ntwo" }));
+    await act(async () => handle.current!.format(format));
+    await expect.poll(() => editor.querySelector(tag)?.textContent).toBe("two");
+    expect(editor.querySelector("p")?.textContent).toBe("one");
+  });
+
   it("formats the lines of a given range rather than the selection's", async () => {
     const handle = createRef<ComposerEditor>();
     const { editor } = await renderFocused(rich({ editorRef: handle, defaultValue: "one\ntwo\nthree" }));
