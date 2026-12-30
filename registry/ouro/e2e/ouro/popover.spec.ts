@@ -4,7 +4,7 @@ import { closesWithHeldKey, openStory } from "./story";
 test.describe("on a desktop", () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  test("stays closed when the Enter that pressed Close is held down, and opens at a fresh press", async ({ page }) => {
+  test("stays closed when the Enter that pressed its Close button is held down, and opens at a fresh press", async ({ page }) => {
     await openStory(page, "overlays-popover--playground");
     const trigger = page.getByRole("button", { name: "Share", includeHidden: true }).first();
     await trigger.focus();
