@@ -1,16 +1,22 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { ReactionBar } from "@/registry/ouro/components/ouro/reaction-bar/reaction-bar";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { watchAnnouncements } from "@/registry/ouro/lib/ouro/testing/announcements";
+import { openPopupSelector } from "@/registry/ouro/lib/ouro/testing/popups";
 import { collectControls, controlRole } from "../controls.ts";
-import { accessibleName, cleanupStories, isVisible, openPopup, renderStory, settle, type ConformanceParameters, type StoryEntry } from "../stories.tsx";
+import { accessibleName, cleanupStories, isVisible, renderStory, settle, type ConformanceParameters, type StoryEntry } from "../stories.tsx";
 import { brokenFor, conformanceStories, describeElement, layOut } from "./harness.ts";
 
 // Focus and announcements after every action. Each story's controls are used one after another
 // as a person would: a press on each button, link, checkbox, tab or option (Enter for one shown
 // only to screen readers), a character typed into each field, an arrow key on each slider and
 // scrollable region, and Escape for each popup the actions open, once its own controls are used.
+// A choice that closes its popup leaves the rest of it unused, so once there is nothing new to use,
+// what opened that popup is pressed again, and so is whatever leads to it when that has closed too
+// (#7691). When a popup opens another (a list in a dialog, a submenu), the last one opened is used
+// first, and each Escape goes back to the one under it. What a choice left has to be offered again,
+// unless the story says why it is not (`parameters.conformance.notOfferedAgain`).
 // After every action, focus must be on an element still in the page and shown: landing on
 // <body> or on something hidden fails, unless the story declares that control's exit
 // (`parameters.conformance.focusExit`). Every action runs inside `watchAnnouncements`: a live
@@ -32,13 +38,17 @@ const exitKey = (control: Element, name: string) => `${control.getAttribute("dat
 
 const identity = (control: Element) => `${control.getAttribute("data-ouro-control") ?? "unmarked"}/${control.getAttribute("data-ouro-part") ?? "?"}/${controlRole(control)}`;
 
-/** Whether a control can be used now: shown, enabled, not inert and not hidden from assistive tech. */
-function usable(control: Element): boolean {
+/** Whether a control is shown: not inert and not hidden from assistive tech. */
+function shown(control: Element): boolean {
   if (!isVisible(control) || control.closest('[inert], [aria-hidden="true"]')) return false;
-  if (control.matches(':disabled, [aria-disabled="true"], [data-disabled]')) return false;
   const box = control.getBoundingClientRect();
   return box.width > 0 && box.height > 0;
 }
+
+const turnedOff = (control: Element) => control.matches(':disabled, [aria-disabled="true"], [data-disabled]');
+
+/** Whether a control can be used now: shown and enabled. */
+const usable = (control: Element) => shown(control) && !turnedOff(control);
 
 /** Whether a control is shown to screen readers only: clipped to a pixel, so no pointer can reach it. */
 function clipped(control: Element): boolean {
@@ -49,12 +59,22 @@ function clipped(control: Element): boolean {
 const typed = new Set(["textbox", "searchbox", "combobox", "spinbutton"]);
 const arrowed = new Set(["slider", "generic"]);
 
-/** Uses a control once, as a person would. Resolves false when the browser could not reach it (covered by something else). */
-async function operate(control: HTMLElement): Promise<boolean> {
+/** Selects what a field holds, so the next character typed replaces it. */
+function selectText(control: HTMLElement): void {
+  if (control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement) control.select();
+  else getSelection()?.selectAllChildren(control);
+}
+
+/**
+ * Uses a control once, as a person would. Resolves false when the browser could not reach it (covered by something
+ * else). With `over`, a field's text is typed over, not added to: the same text opens the same list again.
+ */
+async function operate(control: HTMLElement, over = false): Promise<boolean> {
   const role = controlRole(control);
   const editable = control.matches('input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="button"], [type="submit"], [type="reset"]), textarea, [contenteditable]');
   if (clipped(control)) {
     control.focus();
+    if (over && editable) selectText(control);
     await userEvent.keyboard(arrowed.has(role) ? "{ArrowRight}" : editable ? "a" : "{Enter}");
     return true;
   }
@@ -63,7 +83,11 @@ async function operate(control: HTMLElement): Promise<boolean> {
   } catch {
     return false;
   }
-  if (typed.has(role) && editable) await userEvent.keyboard("a");
+  if (typed.has(role) && editable) {
+    // After the click, which puts the caret in the text and so ends any selection.
+    if (over) selectText(control);
+    await userEvent.keyboard("a");
+  }
   else if (arrowed.has(role)) await userEvent.keyboard("{ArrowRight}");
   return true;
 }
@@ -102,6 +126,7 @@ beforeEach(async () => {
   await commands.emulateMedia({ reducedMotion: "no-preference" });
 });
 afterEach(async () => {
+  vi.restoreAllMocks();
   await cleanupStories();
 });
 
@@ -119,14 +144,138 @@ async function announcerWritten(): Promise<void> {
   }
 }
 
-async function actionSettled(control?: HTMLElement): Promise<void> {
+const busy = (control: HTMLElement | undefined) => control?.isConnected === true && control.getAttribute("aria-busy") === "true";
+
+/**
+ * Waits, up to three seconds, for the answer to a press that made its own button busy (a confirmation that is
+ * deleting something). An answer left behind arrives in a later action, or in the next story (#7691).
+ */
+async function answered(control: HTMLElement | undefined): Promise<void> {
+  const end = performance.now() + 3000;
+  while (busy(control) && performance.now() < end) await new Promise((resolve) => requestAnimationFrame(resolve));
+}
+
+/** The components a control is in, innermost first: read before a press, as the press may take the control away. */
+function componentsOf(control: HTMLElement | undefined): Element[] {
+  const found: Element[] = [];
+  for (let at = control?.closest("[data-ouro]"); at; at = at.parentElement?.closest("[data-ouro]")) found.push(at);
+  return found;
+}
+
+async function actionSettled(control: HTMLElement | undefined, components: Element[], wasBusy = false): Promise<void> {
   // An optimistic press stays usable while its answer is pending. Keep that answer
   // under this watch, not the next press's (whose click clears the previous refusal).
   // The pending marker distinguishes an action from a story's static loading state.
-  const pending = control?.closest('[data-ouro-pending][aria-busy="true"]');
+  const pending = components.find((component) => component.isConnected && component.matches('[data-ouro-pending][aria-busy="true"]'));
   if (pending) await expect.poll(() => pending.isConnected && pending.getAttribute("aria-busy") === "true").toBe(false);
+  if (!wasBusy) await answered(control);
   await settle();
   await announcerWritten();
+}
+
+/** A control that opened a popup, and what the run has used in that popup so far. */
+interface PopupOpener {
+  control: HTMLElement;
+  /** How to find it again when the page has built another in its place, as an item of a reopened menu is. */
+  key: string;
+  /** The controls that were on the page with it, for a story that declares it: none of them was built in its place. */
+  beside: WeakSet<Element>;
+  /** How a declaration names it. */
+  exit: string;
+  /** The opener of the popup it is in itself. */
+  parent: PopupOpener | undefined;
+  /** How many controls of each key were used in its popup, however often that opened. */
+  done: Map<string, number>;
+  /** What a choice left unused in its popup, by key and identity, until it is offered again or something new there is used. */
+  left: Map<string, string>;
+  /** Whether a choice closed its popup and nothing has looked at what it offers since: the choice can have brought another. */
+  closed: boolean;
+  /** Whether it was pressed again since that choice. */
+  retried: boolean;
+  /** Whether that press could not reach it. */
+  covered: boolean;
+  /** Whether its popup, once a choice had closed it, was not offered again in full: a press opened nothing, or something left was missing. */
+  withheld: boolean;
+  /** Whether a press since the last such choice brought its popup back with everything that was left. */
+  offered: boolean;
+  /** Whether a press after any such choice did. */
+  everOffered: boolean;
+  /** The openers in or past its popup it was pressed again to reach, each until a choice leaves something in that one's popup again. */
+  sought: Set<PopupOpener>;
+}
+
+const controlKey = (control: HTMLElement) => `${identity(control)} ${accessibleName(control)}`;
+
+/** One popup, from when it opens until it closes, whichever of its elements matches the selector meanwhile. */
+class Popup {
+  /** The elements it opened with: one popup can match at two (a positioner and the list in it), the outer one first. */
+  readonly #elements: Element[];
+
+  constructor(elements: Element[]) {
+    this.#elements = elements;
+  }
+
+  /** Its outermost element that is open now. A wrapper that matches only while it holds a list gives way to the dialog in it. */
+  root(open: ReadonlySet<Element>): Element | undefined {
+    return this.#elements.find((element) => open.has(element));
+  }
+}
+
+/** The popups open on the page, in the order they opened. */
+class PopupLevels {
+  #seen = new Set<Element>();
+  #levels: Popup[] = [];
+
+  /** Reads the page again, and returns the popups that opened since it was last read. */
+  update(): Popup[] {
+    const open = new Set(document.querySelectorAll(openPopupSelector));
+    this.#levels = this.#levels.filter((popup) => popup.root(open));
+    // A wrapper that matches once a list appears inside an open popup is that popup, not another.
+    const joined = [...open].filter((element) => !this.#seen.has(element) && !this.#levels.some((popup) => element.contains(popup.root(open)!)));
+    const outer = joined.filter((element) => !joined.some((other) => other !== element && other.contains(element)));
+    const fresh = outer.map((element) => new Popup(joined.filter((other) => element.contains(other))));
+    this.#seen = open;
+    this.#levels.push(...fresh);
+    return fresh;
+  }
+
+  /** What to look for controls in. */
+  rootOf(popup: Popup): Element {
+    return popup.root(this.#seen) ?? document.body;
+  }
+
+  get open(): readonly Popup[] {
+    return this.#levels;
+  }
+}
+
+/** The openers whose popup a choice closed, `opener` itself and each one in or past its popup, that a press of it has not looked for yet. */
+function wantedPast(opener: PopupOpener, openers: PopupOpener[]): PopupOpener[] {
+  const past = new Set([opener]);
+  // A set visits what is added to it on the way, and an opener that leads back to itself once.
+  for (const at of past) for (const other of openers) if (other.parent === at) past.add(other);
+  return [...past].filter((other) => other.closed && !other.retried && !opener.sought.has(other));
+}
+
+/** What a press of `opener` has to offer on the way to `wanted`: what a choice left in its own popup, but for parts the run has used `enough` of, or the next opener towards `wanted`. */
+function offersTowards(opener: PopupOpener, wanted: PopupOpener, enough: (part: string) => boolean): string[] {
+  if (wanted === opener) return [...opener.left].filter(([, part]) => !enough(part)).map(([key]) => key);
+  let at = wanted;
+  while (at.parent && at.parent !== opener) at = at.parent;
+  return [at.key];
+}
+
+/** The opener in the popup `parent` opened, or on the page, to press again for what a choice left in its popup or past it, on the control the page shows for it now. */
+function openerToPressAgain(openers: PopupOpener[], parent: PopupOpener | undefined, scope: ParentNode): PopupOpener | undefined {
+  const controls = collectControls(scope).filter((control): control is HTMLElement => control instanceof HTMLElement && usable(control));
+  return openers.find((opener) => {
+    if (wantedPast(opener, openers).length === 0) return false;
+    if (!opener.control.isConnected && opener.parent === parent) {
+      const rebuilt = controls.find((control) => controlKey(control) === opener.key && !openers.some((other) => other.control === control));
+      if (rebuilt) opener.control = rebuilt;
+    }
+    return controls.includes(opener.control);
+  });
 }
 
 /** What the check finds for one story: each action after which focus was lost or a message was heard twice. */
@@ -139,25 +288,113 @@ async function actionProblems({ Story, parameters }: StoryEntry): Promise<string
   const counts = new Map<string, number>();
   const problems: string[] = [];
   const exited = new Set<string>();
-  for (let step = 0; step < maxActions; step++) {
-    const popup = openPopup();
-    const pool = collectControls(popup ?? document.body).filter(
-      (control): control is HTMLElement => control instanceof HTMLElement && !used.has(control) && (counts.get(identity(control)) ?? 0) < perPart && usable(control),
-    );
-    const control = pool[0];
+  const pressed = new Set<string>();
+  const logs = declared.logs ?? {};
+  const logged = new Set<string>();
+  // Mocked only for a story that declares a message: any other story's fails its test by itself.
+  const warn = declared.logs ? vi.spyOn(console, "warn").mockImplementation(() => {}) : undefined;
+  const openers: PopupOpener[] = [];
+  const openedBy = new WeakMap<Popup, PopupOpener>();
+  const levels = new PopupLevels();
+  // A story that says a popup is not offered again is used in full, so that every choice in it can show whether that is so.
+  const enough = (part: string) => !declared.notOfferedAgain && (counts.get(part) ?? 0) >= perPart;
+  const untouched = (scope: ParentNode) => collectControls(scope).filter((control): control is HTMLElement => control instanceof HTMLElement && !used.has(control) && usable(control));
+  const unused = (scope: ParentNode) => untouched(scope).filter((control) => !enough(identity(control)));
+  let step = 0;
+  for (; step < maxActions; step++) {
+    levels.update();
+    for (const { control, exit, beside } of openers) {
+      if (!declared.notOfferedAgain?.[exit] || !control.isConnected) continue;
+      for (const part of collectControls(document.body)) if (part !== control) beside.add(part);
+    }
+    const popup = levels.open.at(-1);
+    const scope = popup ? levels.rootOf(popup) : document.body;
+    const inside = popup ? openedBy.get(popup) : undefined;
+    const pool = unused(scope);
+    // What is new comes first, so opening a popup again never takes an action from a control no action has used.
+    const again = pool.length === 0 ? openerToPressAgain(openers, inside, scope) : undefined;
+    const wanted = again && wantedPast(again, openers)[0];
+    const control = pool[0] ?? again?.control;
     const name = control ? accessibleName(control) : "Escape";
-    const action = control ? `using "${name}" (${identity(control)})` : "pressing Escape";
+    const action = control ? `using "${name}" (${identity(control)})${again ? " again" : ""}` : "pressing Escape";
     if (!control && !popup) break;
+    const key = control ? controlKey(control) : "";
+    const before = [...levels.open];
     const announcements = watchAnnouncements();
+    const wasBusy = busy(control);
+    const components = componentsOf(control);
     try {
       if (control) {
         used.add(control);
-        counts.set(identity(control), (counts.get(identity(control)) ?? 0) + 1);
-        if (!(await operate(control))) continue;
+        pressed.add(exitKey(control, name));
+        if (again) {
+          if (wanted === again) again.retried = true;
+          else again.sought.add(wanted!);
+        } else {
+          counts.set(identity(control), (counts.get(identity(control)) ?? 0) + 1);
+          inside?.done.set(key, (inside.done.get(key) ?? 0) + 1);
+          if (inside) Object.assign(inside, { left: new Map<string, string>(), closed: false });
+        }
+        // Read before the press, which may take the popup away. A part the run has used enough of counts: it can still be offered again or not.
+        const leaves = new Map(before.map((level) => [level, new Map(untouched(levels.rootOf(level)).map((part) => [controlKey(part), identity(part)]))]));
+        const reached = await operate(control, again !== undefined);
+        if (again) again.covered = !reached;
+        if (!reached) continue;
+        await actionSettled(control, components, wasBusy);
+        const fresh = levels.update();
+        // A popup, and what is in it, can load each time it opens.
+        const end = performance.now() + 1000;
+        while (again && fresh.length === 0 && performance.now() < end) {
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+          fresh.push(...levels.update());
+        }
+        for (const level of before) {
+          const opener = openedBy.get(level);
+          const left = leaves.get(level)!;
+          // A press that only led somewhere brings nothing new, so with nothing left its popup is not opened once more.
+          if (!opener || levels.open.includes(level) || (again && [...left.values()].every(enough))) continue;
+          Object.assign(opener, { left, closed: true, retried: false, offered: false });
+          for (const other of openers) other.sought.delete(opener);
+        }
+        for (const next of fresh) {
+          const known: PopupOpener | undefined = again ?? openers.find((opener) => opener.control === control);
+          const opener: PopupOpener = known ?? { control, key, beside: new WeakSet<Element>(), exit: exitKey(control, name), parent: inside, done: new Map<string, number>(), left: new Map<string, string>(), closed: false, retried: false, covered: false, withheld: false, offered: false, everOffered: false, sought: new Set<PopupOpener>() };
+          if (!known) openers.push(opener);
+          openedBy.set(next, opener);
+          // A popup is often built again each time it opens: what was used in it before counts as used in this one.
+          const left = new Map(opener.done);
+          const awaited = again && wanted ? offersTowards(again, wanted, enough) : [];
+          const offers = () => new Set(collectControls(levels.rootOf(next)).map((part) => (part instanceof HTMLElement ? controlKey(part) : "")));
+          while (awaited.length > 0 && levels.open.includes(next) && performance.now() < end) {
+            const offered = offers();
+            if (awaited.every((part) => offered.has(part))) break;
+            await new Promise((resolve) => requestAnimationFrame(resolve));
+            levels.update();
+          }
+          for (const part of collectControls(levels.rootOf(next))) {
+            if (!(part instanceof HTMLElement)) continue;
+            // Offered again, if only to say it cannot be used now.
+            opener.left.delete(controlKey(part));
+            const times = left.get(controlKey(part)) ?? 0;
+            if (times === 0) continue;
+            left.set(controlKey(part), times - 1);
+            used.add(part);
+          }
+        }
+        if (again && wanted === again) {
+          if (fresh.length === 0 || again.left.size > 0) again.withheld = true;
+          else again.offered = again.everOffered = true;
+        }
       } else {
         await userEvent.keyboard("{Escape}");
+        await actionSettled(undefined, []);
+        levels.update();
       }
-      await actionSettled(control);
+      for (const [message] of warn?.mock.calls.splice(0) ?? []) {
+        const wanted = logs[name];
+        if (control && wanted !== undefined && String(message).includes(wanted)) logged.add(name);
+        else problems.push(`after ${action}: printed "${String(message)}"`);
+      }
       const lost = lostFocus();
       const exit = control ? exitKey(control, name) : "";
       if (lost && control && declared.focusExit?.[exit]) exited.add(exit);
@@ -167,15 +404,58 @@ async function actionProblems({ Story, parameters }: StoryEntry): Promise<string
       const heard = new Map<string, number>();
       for (const { text } of announcements.changes) heard.set(text, (heard.get(text) ?? 0) + 1);
       for (const [text, times] of heard) if (times > 1) problems.push(`after ${action}: "${text}" was announced ${times} times`);
-      const expected = control ? declared.announces?.[name] : undefined;
+      const expected = control && !again ? declared.announces?.[name] : undefined;
       if (expected !== undefined && announcements.count(expected) !== 1) problems.push(`after ${action}: "${expected}" was announced ${announcements.count(expected)} times, not once`);
     } finally {
       announcements.stop();
     }
-    if (!control && openPopup() === popup) break;
+    // Escape goes back one popup at a time; one that closes none leaves nothing more to reach.
+    if (!control && before.every((level) => levels.open.includes(level))) break;
+  }
+  for (const opener of openers) {
+    const { control, exit, left, retried } = opener;
+    // One of a part the run has used enough of was not looked for.
+    const missing = [...left].filter(([, part]) => !enough(part)).map(([key]) => key);
+    if (missing.length === 0) continue;
+    const unmet = `what a choice left unused there was never used: ${missing.join(", ")}`;
+    const reason = `(if it should not, say why in parameters.conformance.notOfferedAgain["${exit}"])`;
+    // The openers that lead to it, itself first, and the first of them that was pressed for it and could not be.
+    const way = [opener];
+    for (const at of way) if (at.parent && !way.includes(at.parent)) way.push(at.parent);
+    const blocked = way.find((at) => at.covered && (at === opener ? retried : at.sought.has(opener)));
+    if (blocked) problems.push(`using "${accessibleName(blocked.control)}" again was not possible: the browser could not press it, as when something covers it, so ${blocked === opener ? "" : `"${opener.key}" was not reached and `}${unmet}`);
+    else if (declared.notOfferedAgain?.[exit]) continue;
+    else if (retried) problems.push(`using "${accessibleName(control)}" again did not offer what a choice left unused there: ${missing.join(", ")} ${reason}`);
+    else {
+      const led = way.find((at) => at !== opener && at.sought.has(opener));
+      if (led) problems.push(`using "${accessibleName(led.control)}" again did not lead back to "${opener.key}", so ${unmet} ${reason}`);
+    }
+  }
+  // The control itself, or what the page built in its place. Another that was on the page beside it is not that, whatever its name.
+  const standIns = ({ control, key, beside }: PopupOpener) => (control.isConnected ? [control] : collectControls(document.body).filter((part) => part instanceof HTMLElement && !beside.has(part) && controlKey(part) === key));
+  // One that can't be pressed any more keeps its reason. One that is not shown may only be hidden by an open popup or, at the limit, be in a popup the run had still to open again.
+  const outOfReach = (opener: PopupOpener) => {
+    const parts = standIns(opener);
+    if (opener.covered || (parts.length > 0 && parts.every((part) => shown(part) && turnedOff(part)))) return true;
+    return levels.open.length === 0 && !parts.some(usable) && (step < maxActions || !opener.parent);
+  };
+  const cutShort = step === maxActions || levels.open.length > 0;
+  for (const key of Object.keys(declared.notOfferedAgain ?? {})) {
+    const named = openers.filter(({ exit }) => exit === key);
+    if (named.some((opener) => opener.withheld || (opener.closed && !opener.offered && outOfReach(opener)))) continue;
+    const everOffered = named.some((opener) => opener.everOffered);
+    const untried = named.some(({ closed, offered }) => closed && !offered);
+    const unreached = named.length === 0 ? !pressed.has(key) : untried || !everOffered;
+    if (cutShort ? unreached : untried && !everOffered) problems.push(`notOfferedAgain declares "${key}", but the run ended before using it again showed whether that is so: give it a story of its own, with fewer controls`);
+    else if (everOffered) problems.push(`notOfferedAgain declares "${key}", but using it again offered everything: remove the declaration`);
+    else if (named.length > 0) problems.push(`notOfferedAgain declares "${key}", but no choice closed what it opens: remove the declaration`);
+    else problems.push(`notOfferedAgain declares "${key}", but no control the run used is it, or it opened nothing: remove the declaration`);
   }
   for (const key of Object.keys(declared.focusExit ?? {})) {
     if (!exited.has(key)) problems.push(`focusExit declares "${key}", but using it kept focus in the page (or no control is it): remove the declaration`);
+  }
+  for (const [name, message] of Object.entries(logs)) {
+    if (!logged.has(name)) problems.push(`logs declares "${message}" for "${name}", but using it printed no such message: remove the declaration`);
   }
   return problems;
 }
@@ -196,7 +476,7 @@ it("keeps a pending reaction's refusal inside its own action's announcement watc
     const heard = watchAnnouncements();
     try {
       await userEvent.click(button);
-      const finished = actionSettled(button).then(() => heard.stop());
+      const finished = actionSettled(button, componentsOf(button)).then(() => heard.stop());
       // Let the visual settle finish before the server answers, as an action's late
       // refusal otherwise arrives under the next action's watcher.
       await settle();
@@ -207,6 +487,31 @@ it("keeps a pending reaction's refusal inside its own action's announcement watc
     } finally {
       heard.stop();
     }
+  }
+});
+
+it("keeps the refusal of a reaction that left as it was pressed inside its own action's watch", async () => {
+  const reason = "The server refused to take that back";
+  const host = await renderStory(() => (
+    <ReactionBar
+      reactions={[
+        { key: "like", emoji: "👍", label: "Like", count: 1, mine: true },
+        { key: "laugh", emoji: "😂", label: "Laugh", count: 2 },
+      ]}
+      optimistic
+      onReact={() => new Promise<void>((_resolve, reject) => { setTimeout(() => reject(new Error(reason)), 800); })}
+    />
+  ));
+  const button = host.querySelector("button")!;
+  const heard = watchAnnouncements();
+  try {
+    const components = componentsOf(button);
+    await userEvent.click(button);
+    expect(button.isConnected).toBe(false);
+    await actionSettled(button, components);
+    expect(heard.count(reason)).toBe(1);
+  } finally {
+    heard.stop();
   }
 });
 
@@ -232,7 +537,42 @@ describe("actions prove they can fail", () => {
     await page.viewport(390, 844);
   });
 
-  it.each(brokenFor({ SelfRemovingButton: "focus fell to <body>", SameTextTwoRegions: '"Saved" was announced 2 times' }))("on $id", async (entry) => {
+  it.each(brokenFor({
+    SelfRemovingButton: "focus fell to <body>",
+    SecondChoiceDropsFocus: 'after using "Second" (unmarked/?/menuitem): focus fell to <body>',
+    ChoiceBringsFocusDrop: 'after using "Brought" (unmarked/?/menuitem): focus fell to <body>',
+    ChoiceBringsFocusDropInDialog: 'after using "Brought" (unmarked/?/menuitem): focus fell to <body>',
+    LateMenuDropsFocus: 'after using "Second" (unmarked/?/menuitem): focus fell to <body>',
+    FieldChoiceDropsFocus: 'after using "Sage" (unmarked/?/option): focus fell to <body>',
+    DialogMenuDropsFocus: 'after using "Second" (unmarked/?/menuitem): focus fell to <body>',
+    PastSubmenuDropsFocus: 'after using "Remove me" (unmarked/?/button): focus fell to <body>',
+    RepeatedPressDropsFocus: 'after using "Confirm delete" (unmarked/?/button): focus fell to <body>',
+    SlowWayBackDropsFocus: 'after using "Confirm delete" (unmarked/?/button): focus fell to <body>',
+    WayBackCovered: 'using "Actions" again was not possible: the browser could not press it, as when something covers it, so "unmarked/?/menuitem Rename" was not reached',
+    WayBackGone: 'using "Actions" again did not lead back to "unmarked/?/menuitem Delete"',
+    ListLeavesDialogDropsFocus: 'after using "Remove me" (unmarked/?/button): focus fell to <body>',
+    ListJoinsDialogDropsFocus: 'after using "Remove me" (unmarked/?/button): focus fell to <body>',
+    SlowListDropsFocus: 'after using "Second" (unmarked/?/menuitem): focus fell to <body>',
+    CoveredAfterChoice: 'using "Choose" again was not possible: the browser could not press it',
+    NotOfferedAgainOutlived: 'notOfferedAgain declares "unmarked/? Choose", but using it again offered everything',
+    ThirdNotOfferedAgainOutlived: 'notOfferedAgain declares "unmarked/? Shape", but using it again offered everything',
+    NotOfferedAgainPastTheRun: 'notOfferedAgain declares "unmarked/? Choose", but the run ended before',
+    NotOfferedAgainBeforeTheRunEnds: 'notOfferedAgain declares "unmarked/? Choose", but the run ended before',
+    NotOfferedAgainBehindDialog: 'notOfferedAgain declares "unmarked/? Choose", but the run ended before',
+    NotOfferedAgainPastDialog: 'notOfferedAgain declares "unmarked/? Choose", but the run ended before',
+    NotOfferedAgainAtTheLimit: 'notOfferedAgain declares "unmarked/? Choose", but the run ended before',
+    NotOfferedAgainNeverChosen: 'notOfferedAgain declares "unmarked/? Open", but no choice closed what it opens',
+    CoveredAfterChoiceForAReason: 'using "Choose" again was not possible: the browser could not press it',
+    ChoicesNotOfferedAgain: 'using "Choose" again did not offer what a choice left unused there: unmarked/?/menuitem Second',
+    MessageNotDeclared: 'after using "Other" (unmarked/?/button): printed "Something else"',
+    DeclaredMessageNotPrinted: 'logs declares "Never printed" for "Quiet"',
+    LateAnswerDropsFocus: 'after using "Delete" (unmarked/?/button): focus fell to <body>',
+    SameTextTwoRegions: '"Saved" was announced 2 times',
+  }))("on $id", async (entry) => {
     expect((await actionProblems(entry)).join("\n")).toContain(entry.expected);
+  });
+
+  it.each(brokenFor({ NotOfferedAgainForAReason: "", ThreeNotOfferedAgainForAReason: "", NotOfferedAgainPastTheLimit: "", NotOfferedAgainAfterOthers: "", NotOfferedAgainOnceConfirmed: "", NotOfferedAgainTurnedOff: "", NotOfferedAgainAfterTheSecond: "", NotOfferedAgainAfterTheSecondInDialog: "", NotOfferedAgainInDialogThatStays: "", NotOfferedAgainBesideItsNamesake: "", OneNotOfferedAgainForAReason: "", OneNotOfferedAgain: "" }))("and pass $id, whose menu or dialog may hold back a choice", async (entry) => {
+    expect((await actionProblems(entry)).join("\n")).toBe("");
   });
 });
