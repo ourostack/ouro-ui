@@ -227,7 +227,7 @@ describe("findEyeIssues: uneven-rows", () => {
   const layer = (fill: string) => `<span aria-hidden="true" inert style="position:absolute;inset:0;z-index:-1;background:${fill}"></span>`;
 
   it("counts a picture drawn in HTML, hidden from screen readers and presses, as part of its row", () => {
-    const even = inEach(rows("display:flex;align-items:center;gap:8px;padding:1px 0;line-height:24px"), picture);
+    const even = inEach(rows("display:flex;align-items:center;gap:8px;padding:1px 0;line-height:20px", ["Lemon", "Salt", `${long}. ${long}`, "Parsley", "Pasta water"]), picture);
     const list = render(even);
     expect(of("uneven-rows")).toEqual([]);
     list.querySelectorAll("li")[2]!.style.paddingTop = "68px";
