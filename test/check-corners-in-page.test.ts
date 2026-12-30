@@ -1793,6 +1793,20 @@ it.each(["clipped", "explained allowance", "opaque cover"] as const)("passes %s"
   expect(await findSquirclePaint()).toEqual([]);
 }, paintTimeout);
 
+it.each(["in a notch", "without a notch"] as const)("tells a badge drawn by an SVG %s from the surface's own paint", async (kind) => {
+  const restore = forceSquircleFallback();
+  try {
+    // As in Avatar: the root leaves its dot unclipped, and a surface inside it is cut round the dot.
+    const notch = kind === "in a notch" ? "clip-path:path('M 0 0 H 80 V 60 H 60 V 80 H 0 Z')" : "";
+    render(`<div id="root" class="rounded-ouro-xl" style="position:relative;width:80px;height:80px;clip-path:none"><div class="rounded-ouro-xl" style="position:absolute;inset:0;${notch}"></div><span style="position:absolute;right:-2px;bottom:-2px;width:18px;height:18px;display:flex"><svg viewBox="0 0 18 18" width="18" height="18" style="display:block"><rect width="18" height="18" rx="6" fill="#b44939"/></svg></span></div>`);
+    const issues = await findSquirclePaint();
+    if (kind === "in a notch") expect(issues).toEqual([]);
+    else expect(issues.map((issue) => issue.element)).toContain("div#root.rounded-ouro-xl");
+  } finally {
+    restore();
+  }
+}, paintTimeout);
+
 it.each(["badge", "protruding badge paint", "protruding sibling", "full-size fill"] as const)("distinguishes a transparent hit area with %s", async (kind) => {
   const restore = forceSquircleFallback();
   try {
@@ -2518,6 +2532,180 @@ it.each([
       expect(issues.map((issue) => issue.detail)).toEqual(expect.arrayContaining([expect.stringContaining(corner)]));
     }
     expect(path.getAttribute("style")).toBe(original);
+  } finally {
+    restore();
+  }
+}, paintTimeout);
+
+it.each(["curved", "square", "marked"] as const)("checks a %s focus ring that the fallback draws", async (ring) => {
+  const restore = forceSquircleFallback();
+  try {
+    const root = render(`<style>.square-ring::after { clip-path: polygon(evenodd, 12px 12px, calc(100% - 12px) 12px, calc(100% - 12px) calc(100% - 12px), 12px calc(100% - 12px), 12px 12px, 14px 14px, calc(100% - 14px) 14px, calc(100% - 14px) calc(100% - 14px), 14px calc(100% - 14px), 14px 14px) !important; }</style>
+      <button id="ringed" class="rounded-ouro-xl border-0 border-s-3 border-solid border-black outline-2 outline-solid outline-offset-2 outline-ring" style="position:relative;width:160px;height:120px;background:white"></button>`);
+    const button = root.querySelector<HTMLElement>("#ringed")!;
+    const drawn = getComputedStyle(button, "::after");
+    expect([drawn.content, drawn.clipPath.slice(0, 5)]).toEqual(['""', "shape"]);
+    if (ring !== "curved") button.classList.add("square-ring");
+    // The page's own value under the check's attribute comes back.
+    if (ring === "marked") button.setAttribute("data-ouro-paint-ringless", "existing");
+    const html = button.outerHTML;
+    const found = (await findSquirclePaint()).some((issue) => issue.element.startsWith("button#ringed"));
+    expect(found).toBe(ring !== "curved");
+    // A reported element keeps the check's own reference.
+    button.removeAttribute("data-ouro-check-ref");
+    expect(button.outerHTML).toBe(html);
+  } finally {
+    restore();
+  }
+}, paintTimeout);
+
+// The lines reach past the surface, so they are what lies behind and not a layer painted with it.
+it("does not mistake lines behind the fallback's focus ring for paint outside the corner", async () => {
+  const lines = [21, 23, 25, 27].map((y) => `<span style="position:absolute;left:0;top:${y}px;width:220px;height:1px;background:#777"></span>`).join("");
+  const restore = forceSquircleFallback();
+  try {
+    render(`<div style="position:relative;width:220px;height:180px">
+      ${lines}
+      <button id="lined" class="rounded-ouro-xl border-0 border-s-3 border-solid border-black outline-2 outline-solid outline-offset-2 outline-ring" style="position:absolute;left:30px;top:24px;width:160px;height:120px;background:white"></button>
+    </div>`);
+    expect((await findSquirclePaint()).filter((issue) => issue.element.startsWith("button#lined"))).toEqual([]);
+  } finally {
+    restore();
+  }
+}, paintTimeout);
+
+it("places ::after text from the page when no box around it holds it", async () => {
+  const restore = forceSquircleFallback();
+  const flow = document.createElement("div");
+  flow.style.cssText = "width:80px;height:44px;margin:20px";
+  flow.innerHTML = `<style>.written::after { content: "99+"; position: absolute; left: -500px; top: 0; width: 30px; }</style>
+    <div id="hover" class="rounded-ouro-md" style="height:44px;background:#ddd"></div>
+    <div class="written" style="width:30px;height:16px;margin:-48px -5px 0 auto;border-radius:999px;background:#b44939"></div>`;
+  document.body.append(flow);
+  try {
+    expect((await findSquirclePaint()).some((issue) => issue.element.startsWith("div#hover"))).toBe(true);
+  } finally {
+    flow.remove();
+    restore();
+  }
+}, paintTimeout);
+
+it("reads a surface in view before a scroll to another can take it away", async () => {
+  const restore = forceSquircleFallback();
+  const surface = (id: string, clip: string) => `<div id="${id}" class="rounded-ouro-xl" style="flex:none;width:120px;height:80px;background:white;${clip}"><div style="height:100%;background:rgb(200 0 0)"></div></div>`;
+  const flow = document.createElement("div");
+  flow.innerHTML = `<div class="scroller" style="display:flex;flex-direction:column;gap:200px;width:160px;height:100px;overflow:auto">${surface("above", "")}${surface("last", "clip-path:none")}</div>`;
+  document.body.append(flow);
+  try {
+    const scroller = flow.querySelector(".scroller")!;
+    scroller.scrollTop = 270;
+    await expect.poll(() => scroller.scrollTop).toBeGreaterThan(0);
+    // The scroll above has been heard before this listens.
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    scroller.addEventListener("scroll", () => flow.querySelector("#last")?.remove());
+    expect((await findSquirclePaint()).map(({ element }) => element.split(".")[0])).toEqual(["div#last"]);
+    expect(flow.querySelector("#last")).toBeNull();
+  } finally {
+    flow.remove();
+    restore();
+  }
+}, paintTimeout);
+
+const counts = [["round", "16px", "999px", "3", false], ["wide", "30px", "999px", "99+", false], ["narrow", "13px", "999px", "1", false], ["very narrow", "10px", "999px", "1", false], ["wrapped", "30px", "999px", '<span style="display:contents">99+</span>', false], ["square", "16px", "0", "3", true]] as const;
+const countOf = (place: string, width: string, radius: string, text: string) =>
+  `<span style="position:absolute;${place};top:-4px;width:${width};height:16px;border-radius:${radius};background:#b44939;color:white;font:10px/16px sans-serif;text-align:center">${text}</span>`;
+
+it.each(counts)("checks a %s count that is itself beside the surface", async (_, width, radius, text, reported) => {
+  const restore = forceSquircleFallback();
+  try {
+    render(`<div style="position:relative;width:48px;height:44px">
+      <span id="hover" class="rounded-ouro-md" style="position:absolute;inset:0;background:#ddd"></span>${countOf("right:-5px", width, radius, text)}
+    </div>`);
+    expect((await findSquirclePaint()).some((issue) => issue.element.startsWith("span#hover"))).toBe(reported);
+  } finally {
+    restore();
+  }
+}, paintTimeout);
+
+it.each(counts)("checks a %s count on an icon beside the surface", async (_, width, radius, text, reported) => {
+  const restore = forceSquircleFallback();
+  try {
+    render(`<div style="position:relative;width:48px;height:44px">
+      <span id="hover" class="rounded-ouro-md" style="position:absolute;inset:0;background:#ddd"></span>
+      <span style="position:absolute;left:16px;top:2px;width:24px;height:24px">
+        ${countOf("right:-11px", width, radius, text)}
+      </span>
+    </div>`);
+    expect((await findSquirclePaint()).some((issue) => issue.element.startsWith("span#hover"))).toBe(reported);
+  } finally {
+    restore();
+  }
+}, paintTimeout);
+
+// NavigationRail draws a count from an attribute, so that an item's name holds only its words.
+const written = (content: string, count = "99+", style = "") =>
+  `<style>.written::after { content: ${content}; ${style} }</style>${countOf("right:-5px", "30px", "999px", "").replace("<span ", `<span class="written" data-count="${count}" `)}`;
+
+it.each([
+  ["an attribute", written("attr(data-count)")],
+  ["a string", written("'99+'")],
+  ["a counter", written("counter(new)")],
+  ["an element with no box", countOf("right:-5px", "30px", "999px", '<style>.written::after { content: attr(data-count); }</style><span class="written" data-count="99+" style="display:contents"></span>')],
+  ["a box laid over the pill", written("attr(data-count)", "99+", "position: absolute; inset: 0")],
+  ["a box in the pill, outside the element's own", countOf("right:-5px", "30px", "999px", '<style>.written::after { content: "9"; position: absolute; left: 0; top: 0; width: 16px; }</style><span class="written" style="display:block;width:10px;height:16px;margin-left:20px"></span>')],
+  ["a box centred by a transform", written("attr(data-count)", "99+", "position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%)")],
+  ["a box whose clip hides nothing", written("attr(data-count)", "99+", "clip-path: inset(0)")],
+  ["a box placed from the pill, past the element's own width", countOf("right:-5px", "30px", "999px", '<style>.written::after { content: "9"; position: absolute; left: 12px; top: 0; width: 16px; }</style><span class="written" style="display:block;width:10px;height:16px;margin-left:20px"></span>')],
+] as const)("checks a count that ::after writes from %s", async (_, pill) => {
+  const restore = forceSquircleFallback();
+  try {
+    render(`<div style="position:relative;width:48px;height:44px"><span id="hover" class="rounded-ouro-md" style="position:absolute;inset:0;background:#ddd"></span>${pill}</div>`);
+    expect((await findSquirclePaint()).filter((issue) => issue.element.startsWith("span#hover"))).toEqual([]);
+  } finally {
+    restore();
+  }
+}, paintTimeout);
+
+// Each breaks one of the things that make a pill a count, and only that one.
+it.each([
+  ["a long pill with text", countOf("right:-5px", "60px", "999px", "Half done")],
+  ["a short pill with no text", countOf("right:-5px", "30px", "999px", "")],
+  ["a short pill whose ::after is empty", written("''")],
+  ["a short pill whose ::after reads an empty attribute", written("attr(data-count)", "")],
+  ["a short pill whose ::after reads an attribute that isn't there", written("attr(data-missing)")],
+  ["a short pill whose ::after is a zero-width space", written("'\\200b'")],
+  ["a short pill whose ::after is only read aloud", written("'' / '99+'")],
+  ...["display: none", "visibility: hidden", "opacity: 0", "font-size: 0", "clip-path: inset(50%)", "position: absolute; width: 1px; height: 1px; overflow: hidden", "position: absolute; left: -100px; width: 30px", "position: absolute; top: 40px", "position: fixed; left: -100px; top: 0; width: 30px", "position: relative; left: -100px", "margin-left: -100px", "display: inline-block; transform: translateX(-100px)", "clip-path: circle(0)"].map((hidden) =>
+    [`a short pill whose ::after has ${hidden}`, written("'99+'", "99+", hidden)] as const),
+  ...[["beside it", "position:absolute;left:100px"], ["on a faded element", "display:block;opacity:0"]].map(([where, style]) =>
+    [`a short pill with ::after text ${where}`, countOf("right:-5px", "30px", "999px", `<style>.written::after { content: '10%'; }</style><span class="written" style="${style}"></span>`)] as const),
+  ["a short pill with ::after text on an element nobody sees", countOf("right:-5px", "30px", "999px", `<style>.written::after { content: '99+'; }</style><span class="written" style="position:absolute;width:1px;height:1px;overflow:hidden"></span>`)],
+  ["a short pill whose ::after is a picture", written("url(data:image/gif;base64,R0lGODlhAQABAAAAACw=)")],
+  ["an upright bar with no text", countOf("right:-5px", "10px", "999px", "")],
+  ["a short pill whose text is drawn beside it", countOf("right:-5px", "30px", "999px", '<span style="position:absolute;left:100px">10%</span>')],
+  ["a short pill whose text only a screen reader gets", countOf("right:-5px", "30px", "999px", '<span style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap">10%</span>')],
+] as const)("finds %s that hangs past the surface's corner", async (_, pill) => {
+  const restore = forceSquircleFallback();
+  try {
+    // Wider than the long pill: one wider than the surface is no part of it, whatever its shape.
+    render(`<div style="position:relative;width:80px;height:44px"><span id="hover" class="rounded-ouro-md" style="position:absolute;inset:0;background:#ddd"></span>${pill}</div>`);
+    expect((await findSquirclePaint()).some((issue) => issue.element.startsWith("span#hover"))).toBe(true);
+  } finally {
+    restore();
+  }
+}, paintTimeout);
+
+it.each([
+  ["a short pill with text inside the box", '<span style="position:absolute;right:0;top:0;width:20px;height:8px;border-radius:999px;background:#b44939;color:white;font:6px/8px sans-serif;text-align:center">9</span>'],
+  ["a bar in a content layer over the surface", '<div style="position:absolute;inset:0"><span style="position:absolute;left:0;bottom:0;width:60%;height:4px;border-radius:999px;background:#b44939"></span></div>'],
+  ["a square picture in a round wrapper", '<span style="position:absolute;right:0;bottom:0;width:18px;height:18px;border-radius:999px;display:flex"><svg viewBox="0 0 18 18" width="18" height="18" style="display:block"><rect width="18" height="18" fill="#b44939"/></svg></span>'],
+  ...[["the start edge", "left:-1px;bottom:0"], ["the start edge by more", "left:-2px;bottom:0"], ["the bottom edge", "left:0;bottom:-1px"], ["the bottom edge by more", "left:0;bottom:-2px"]].map(([edge, place]) =>
+    [`a bar that ends just past ${edge}`, `<div style="position:absolute;inset:0"><span style="position:absolute;${place};width:60%;height:4px;border-radius:999px;background:#b44939"></span></div>`] as const),
+] as const)("finds %s past the surface's corner", async (_, sibling) => {
+  const restore = forceSquircleFallback();
+  try {
+    render(`<div style="position:relative;width:160px;height:80px"><span id="card" class="rounded-ouro-xl" style="position:absolute;inset:0;background:#ddd"></span>${sibling}</div>`);
+    expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("span#card.rounded-ouro-xl");
   } finally {
     restore();
   }

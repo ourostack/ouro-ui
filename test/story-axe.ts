@@ -2,7 +2,7 @@ import type { ComponentType } from "react";
 import { vi } from "vitest";
 import { commands, userEvent } from "vitest/browser";
 import { audit, axeExclude, describeFindings, type GateFinding } from "@/registry/ouro/lib/ouro/testing/axe";
-import { otherPopups } from "@/registry/ouro/lib/ouro/testing/popups";
+import { openPopupSelector, otherPopups } from "@/registry/ouro/lib/ouro/testing/popups";
 import { accessibleName, closeOverlay, isVisible, OpenerGoneError, openOverlay, overlayOpeners, renderStoryPage, settle } from "./stories.tsx";
 
 // The axe scan every story gets: test/stories.test.tsx under the Ouro theme at two widths, and
@@ -65,7 +65,21 @@ export async function scanStoryViolations(id: string, Story: ComponentType): Pro
   // with none is scanned once, and keeping would only cost it the page's paint snapshots.
   const keepPasses = overlayOpeners(id, host).length > 0 || passingOpeners(host).length > 0;
   record("closed", await scan(undefined, { keepPasses }));
+  await visitStoryOverlays(id, host, async (phase, openedBy) => {
+    record(phase, [...(await scan(undefined, { keepPasses })), ...(openedBy === "trigger" ? tintsOverLivePage() : [])]);
+  });
+  return { violations, text: found.join("\n\n"), phases };
+}
+
+/**
+ * Opens each overlay of a rendered story in turn, calls `visit` while it shows, and closes it: the overlays a trigger with
+ * `aria-haspopup` (or a story's `plainOpeners`) opens, then those that open in passing (a tooltip, a hover card). `visit` gets
+ * this opener's popups, without any other the story already showed: none when they closed again before it was called.
+ */
+export async function visitStoryOverlays(id: string, host: HTMLElement, visit: (phase: string, openedBy: "trigger" | "passing", popups: Element[]) => Promise<void>): Promise<void> {
+  const open = () => [...document.querySelectorAll([openPopupSelector, ...otherPopups.map(({ popup }) => popup)].join(", "))];
   for (const opener of overlayOpeners(id, host)) {
+    const before = open();
     // The rail re-partitions as fonts settle, so More can be replaced between the listing and the press: find it again.
     for (let pressed = opener, until = Date.now() + waitOptions.timeout; ; ) {
       try {
@@ -80,26 +94,28 @@ export async function scanStoryViolations(id: string, Story: ComponentType): Pro
         }, waitOptions);
       }
     }
-    record(`with "${opener.name}" open`, [...(await scan(undefined, { keepPasses })), ...tintsOverLivePage()]);
+    await visit(`with "${opener.name}" open`, "trigger", open().filter((popup) => !before.includes(popup)));
     await closeOverlay();
   }
   // Found afresh after each one closes: a trigger that mounts only while its row is hovered or focused
   // (MessageList's one action bar) is a new element each time, and an element held from before is gone.
   const opened = new Set<string>();
   for (let opener = nextPassingOpener(host, opened); opener; opener = nextPassingOpener(host, opened)) {
+    const before = open();
     await opener.open();
     await vi.waitFor(() => {
       if (!opener.popup()) throw new Error(`${opener.name} opened nothing`);
     }, waitOptions);
     await settle();
-    record(`with ${opener.name} open`, await scan(undefined, { keepPasses }));
+    const own = open().filter((popup) => !before.includes(popup));
+    // The pointer can come to rest on this trigger when the last popup closes, so its own is open before its turn.
+    await visit(`with ${opener.name} open`, "passing", own.length === 0 && opener.isOpen() ? opener.popups() : own);
     await opener.close();
     await vi.waitFor(() => {
       if (opener.popup()) throw new Error(`${opener.name} did not close`);
     }, waitOptions);
     if (passingOpeners(host).some(({ key }) => !opened.has(key))) await settle();
   }
-  return { violations, text: found.join("\n\n"), phases };
 }
 
 /**
@@ -152,6 +168,10 @@ interface PassingOpener {
   open: () => Promise<void>;
   close: () => Promise<void>;
   popup: () => Element | null;
+  /** Whether this trigger's own popup is open. */
+  isOpen: () => boolean;
+  /** Every popup of its kind that is open. */
+  popups: () => Element[];
 }
 
 /**
@@ -230,8 +250,22 @@ function passingOpeners(host: HTMLElement): (PassingOpener & { key: string })[] 
             const nudgeIfCovered = async () => {
               await bringBack();
               if (!target.isConnected) return;
-              const box = target.getBoundingClientRect();
-              const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+              const atCentre = () => {
+                const box = target.getBoundingClientRect();
+                return document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+              };
+              let hit = atCentre();
+              // Leaving the last trigger can put the pointer on another one, whose popup then covers this target and stays open
+              // under every nudge (ReactionBar/ImageCatalogue): take the pointer off the page until it closes.
+              if (hit?.closest(popup)) {
+                await parkPointer();
+                await vi.waitFor(() => {
+                  if (document.querySelector(popup)) throw new Error("the popup covering it did not close");
+                }, { ...waitOptions, timeout: 2_000 }).catch(() => {});
+                await bringBack();
+                if (!target.isConnected) return;
+                hit = atCentre();
+              }
               // The trigger can still go between this check and the hover's own lookup of it, as Message/Chat's Like did in
               // WebKit (#6230): unbounded, the hover would wait out the test for an element that is gone. A nudge is only a
               // nudge, so one that finds nothing ends, and the hover below, or the next nudge, brings the trigger back.
@@ -278,6 +312,8 @@ function passingOpeners(host: HTMLElement): (PassingOpener & { key: string })[] 
           await userEvent.keyboard("{Escape}");
         },
         popup: () => document.querySelector(popup),
+        isOpen: () => (target.isConnected ? target : element).hasAttribute("data-popup-open"),
+        popups: () => [...document.querySelectorAll(popup)],
       };
     }),
   );

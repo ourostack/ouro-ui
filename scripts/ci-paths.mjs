@@ -118,6 +118,7 @@ export const scoped = [
   },
   hxSpecTests,
   { pattern: /^test\/same-screen\//, tiers: ["browser"], components: false, reason: "core's list journey screen and its reader, which only test/same-screen.test.tsx imports" },
+  { pattern: /^(?:scripts\/story-paint-plan\.mjs$|test\/paint\/)/, tiers: [], components: false, reason: "the sweep that reads every story's corners pixel by pixel and its plan, which only the Story paint workflow (story-paint.yml) and the plan's Node script test run" },
   { pattern: /^test\/__screenshots__\//, tiers: ["heavy"], components: false, reason: "a screenshot baseline, which only the visual job reads" },
   { pattern: /^\.github\/workflows\/(?!ci\.yml$|screens\.yml$)/, tiers: [], components: false, reason: "another workflow, which runs on its own trigger" },
 ];

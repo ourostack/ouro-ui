@@ -8,7 +8,7 @@ import { treeFiles } from "./tree.mjs";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 // The projects vitest.config.ts adds only for some jobs: read the config with all of them.
-Object.assign(process.env, { OURO_THEMES: "1", OURO_CONFORMANCE: "1", CI_VISUAL: "1" });
+Object.assign(process.env, { OURO_THEMES: "1", OURO_CONFORMANCE: "1", OURO_PAINT: "1", CI_VISUAL: "1" });
 
 test("every browser a Vitest project launches reaches only this machine, and keeps its own launch options", async () => {
   const { default: config } = await import("../vitest.config.ts");
@@ -17,7 +17,7 @@ test("every browser a Vitest project launches reaches only this machine, and kee
   );
   assert.deepEqual(
     launches.map(({ name }) => name).sort(),
-    ["conformance/chromium", "ouro-chromium/chromium", "ouro-touch/chromium", "ouro-webkit/webkit", "site/chromium", "themes-contrast/chromium", "themes/chromium", "visual/chromium", "visual/webkit"],
+    ["conformance/chromium", "ouro-chromium/chromium", "ouro-touch/chromium", "ouro-webkit/webkit", "paint/chromium", "paint/webkit", "site/chromium", "themes-contrast/chromium", "themes/chromium", "visual/chromium", "visual/webkit"],
   );
   for (const { name, options } of launches) {
     assert.deepEqual(options.proxy, offlineProxy, name);

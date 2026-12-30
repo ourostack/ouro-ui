@@ -1,0 +1,1 @@
+- Fixed: Ouro check's `squircle-paint` rule no longer reports a rounded focus ring, or a count pill on an icon beside the surface, as paint outside a corner. A square ring or a square count is still reported.
