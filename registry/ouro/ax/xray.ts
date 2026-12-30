@@ -1,4 +1,4 @@
-export { audienceWho, checkSafety, claimSetHash, compareInventory, harvest, holdsHome, main, misspell, parseArgs, refsOf, refusalVerdict, renderHtml, renderMarkdown, renderText, requiredWords, splitCommand, stateDelta, summarize, usageWords, wordProblems, xray, XRAY_VERSION };
+export { audienceWho, checkSafety, childEnv, claimSetHash, compareInventory, harvest, holdsHome, main, misspell, parseArgs, refsOf, refusalVerdict, renderHtml, renderMarkdown, renderText, requiredWords, runnable, splitCommand, stateDelta, summarize, usageWords, wordProblems, xray, XRAY_VERSION };
 export type { CheckResult, Coverage, Inventory, InventoryCompare, Report, Safety, Verdict, XrayOptions };
 
 // The export list comes first because the shadcn CLI drops comments before a file's
@@ -6,8 +6,8 @@ export type { CheckResult, Coverage, Inventory, InventoryCompare, Report, Safety
 
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { accessSync, constants, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { accessSync, constants, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { userInfo } from "node:os";
 import nodePath, { basename, isAbsolute, resolve, type PlatformPath } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { CLAIM_SET, claimSetText, type Claim, type ClaimSurface, isChecksReport, type ChecksReport, isReservedPersonOnly, type UiEntry, devCommandIn, devCommandsIn, sourceCheckoutTexts, checkFailureCopyAllow, vagueFailureIn, vagueFailuresIn, type FailureCopyAllow, isGenericAudience, isOutcome, OUTCOME_STATES, validateOutcome, hasAnsi, stripAnsi, isWait, validateWait, checkWorkEvent, quietPipes, runCli, defineCli, defineCommand, parse, type FlagSpec, type Input, defineExitCodes, AxError, isAxError, shellWord as typedWord } from "./xray.kit.mts";
@@ -161,13 +161,48 @@ interface RunResult {
   timedOut: boolean;
 }
 
-/** Runs argv with exactly `env` (nothing inherited); resolves its exit code and output. */
+/**
+ * How to start `argv`: Windows can't start a script by its `#!` line, so there the program that line names goes first.
+ *
+ * @claim "Windows can't start a script by its `#!` line" registry/ouro/ax/xray.test.mts verify:testExists(registry/ouro/ax/xray.test.mts::on Windows a script starts with the program its first line names)
+ */
+function runnable(argv: readonly string[], windows = process.platform === "win32"): string[] {
+  const [program = "", ...args] = argv;
+  // A bare name is looked up in PATH, not read from this folder, and a built program has no such line.
+  if (!windows || !/[\\/]/.test(program) || /\.(?:exe|com)$/i.test(program)) return [...argv];
+  let text: string;
+  try {
+    text = readFileSync(program, "latin1");
+  } catch {
+    return [...argv];
+  }
+  const line = /^#!\s*(\S+)[ \t]*(.*)/.exec(text);
+  if (!line) return [...argv];
+  const words = [line[1]!, ...splitCommand(line[2]!)];
+  if (basename(words[0]!) === "env") words.splice(0, words[1] === "-S" ? 2 : 1);
+  const [interpreter = "", ...flags] = words;
+  const name = basename(interpreter);
+  return [name === "node" ? process.execPath : name, ...flags, program, ...args];
+}
+
+/** Starts argv with exactly `env`, or says why it could not start and what to pass instead. */
+function start(argv: readonly string[], env: Record<string, string>) {
+  const [program, ...args] = runnable(argv);
+  try {
+    return spawn(program!, args, { env, stdio: ["pipe", "pipe", "pipe"] });
+  } catch (e) {
+    return `could not start ${argv[0]}: ${(e as Error).message}. Put the program that runs it first, such as "node tool.mjs" or "cmd /c tool.cmd"`;
+  }
+}
+
+/** Runs argv with exactly `env`; resolves its exit code and output, with Windows line ends as plain ones. */
 function run(argv: readonly string[], env: Record<string, string>, timeoutMs: number, input: string | null = null, closed = false): Promise<RunResult> {
   return new Promise((done) => {
     let stdout = "";
     let stderr = "";
     let timedOut = false;
-    const child = spawn(argv[0]!, argv.slice(1), { env, stdio: ["pipe", "pipe", "pipe"] });
+    const child = start(argv, env);
+    if (typeof child === "string") return done({ code: 127, stdout, stderr: child, timedOut });
     // A reader that has already gone, as `tool --help | head -0` leaves the tool.
     if (closed) child.stdout.destroy();
     const timer = setTimeout(() => {
@@ -181,7 +216,7 @@ function run(argv: readonly string[], env: Record<string, string>, timeoutMs: nu
       clearTimeout(timer);
       // A native tool writing to a reader that has gone is ended by SIGPIPE, which is its quiet exit.
       const quiet = closed && signal === "SIGPIPE";
-      done({ code: timedOut ? null : quiet ? 0 : code, stdout, stderr, timedOut });
+      done({ code: timedOut ? null : quiet ? 0 : code, stdout: stdout.replaceAll("\r\n", "\n"), stderr: stderr.replaceAll("\r\n", "\n"), timedOut });
     });
     // The program may exit before it reads its input; that is its answer, not the X-ray's error.
     /* node:coverage ignore next */
@@ -513,19 +548,75 @@ const isLoopback = (url: string) => {
   }
 };
 
-/** The environment a checked program gets: the passed-on basics, the isolated home, and the --env values. */
-function childEnv(opts: XrayOptions): Record<string, string> {
+/**
+ * The environment a checked program gets: the passed-on basics, the isolated home, and the --env values. An --env home
+ * that leads out of the isolated home is left out, and `checkSafety` says so. A test passes `win32` as `paths`.
+ *
+ * @claim "An --env home that leads out of the isolated home is left out" registry/ouro/ax/xray.test.mts verify:testExists(registry/ouro/ax/xray.test.mts::an --env home that leads out of the isolated home is refused and never reaches the program)
+ */
+function childEnv(opts: XrayOptions, paths: PlatformPath = nodePath): Record<string, string> {
+  const windows = paths.sep === "\\";
   const env: Record<string, string> = {};
   for (const k of PASSED_ENV) {
     const v = process.env[k];
     if (v !== undefined) env[k] = v;
   }
-  const home = opts.home ? resolve(opts.home) : process.env["HOME"];
+  const home = opts.home ? paths.resolve(opts.home) : process.env["HOME"];
   if (home !== undefined) {
     env["HOME"] = home;
     env["USERPROFILE"] = home;
+    // Windows gives a program its parent's HOMEDRIVE and HOMEPATH when they are not set here.
+    if (windows && opts.home) [env["HOMEDRIVE"], env["HOMEPATH"]] = splitDrive(home, paths);
   }
-  return { ...env, ...opts.env };
+  const strays = opts.home ? strayHomes(opts.home, opts.env, paths) : [];
+  for (const [key, value] of Object.entries(opts.env)) {
+    if (strays.includes(key)) continue;
+    // Windows reads names in any letter case and keeps one of two that differ only by it: the --env one has to win.
+    if (windows) for (const had of Object.keys(env)) if (had.toUpperCase() === key.toUpperCase()) delete env[had];
+    env[key] = value;
+  }
+  return env;
+}
+
+/** A Windows path as its HOMEDRIVE and HOMEPATH. */
+const splitDrive = (path: string, paths: PlatformPath): [string, string] => {
+  const drive = paths.parse(path).root.replace(/\\$/, "");
+  return [drive, path.slice(drive.length)];
+};
+
+/** The variables a program finds the person's home, or the settings inside it, by. */
+const HOME_NAME = /^(?:HOME|USERPROFILE|XDG_.*_HOME|CFFIXED_USER_HOME|APPDATA|LOCALAPPDATA|HOMESHARE)$/;
+const HOME_PAIR = /^HOME(?:DRIVE|PATH)$/;
+
+/** The --env names that would give the program a home outside the isolated one. */
+function strayHomes(home: string, env: Record<string, string>, paths: PlatformPath = nodePath): string[] {
+  const windows = paths.sep === "\\";
+  const isolated = resolvedPath(paths.resolve(home), paths);
+  const named = (key: string) => (windows ? key.toUpperCase() : key);
+  const given = new Map(Object.entries(env).map(([key, value]) => [named(key), value]));
+  const [drive, path] = splitDrive(paths.resolve(home), paths);
+  const pair = `${given.get("HOMEDRIVE") ?? drive}${given.get("HOMEPATH") ?? path}`;
+  return Object.entries(env).flatMap(([key, typed]) => {
+    const isPair = windows && HOME_PAIR.test(named(key));
+    if (!isPair && !HOME_NAME.test(named(key))) return [];
+    const value = isPair ? pair : typed;
+    return value !== "" && holdsHome(isolated, resolvedPath(paths.resolve(value), paths), paths) ? [] : [key];
+  });
+}
+
+/** Why `home` is no isolated home, or null: it is or holds the account's own home, or one the environment names. */
+function realHomeProblem(home: string): string | null {
+  const { HOME, USERPROFILE, HOMEDRIVE, HOMEPATH } = process.env;
+  const homes = [HOME, USERPROFILE, HOMEDRIVE && HOMEPATH && `${HOMEDRIVE}${HOMEPATH}`];
+  try {
+    // The system's own record, whatever the environment says.
+    homes.push(userInfo().homedir);
+  } catch {
+    // An account with no record has only the homes its environment names.
+  }
+  const real = homes.flatMap((h) => (h ? [resolve(h)] : []));
+  if (real.length === 0) return "the real home is unknown, so nothing shows that this is another one: set HOME to it";
+  return real.some((h) => holdsHome(home, h)) ? `${home} is or holds the real home` : null;
 }
 
 /** Reads `a.b.c` from a JSON value. */
@@ -569,16 +660,14 @@ function insideRoots(real: string, roots: readonly string[]): boolean {
   });
 }
 
-/** The folder's identity on disk, or null when that is unknown. */
-const folderId = (path: string): string | null => {
+/** The folder's identity on disk, or false when that is unknown. */
+const folderId = (path: string): string | false => {
   try {
     const { dev, ino } = statSync(path, { bigint: true });
     // Early Node 24 releases on Windows give a drive's number as zero, so folders on different drives would look the same.
-    /* node:coverage ignore next */
-    if (dev === 0n) return null;
-    return `${dev}:${ino}`;
+    return dev !== 0n && `${dev}:${ino}`;
   } catch {
-    return null;
+    return false;
   }
 };
 
@@ -591,29 +680,94 @@ const systemPathOrNull = (path: string): string | null => {
   }
 };
 
-/**
- * Where `path` leads: the links are resolved in the part of it that exists, and the rest is kept as typed.
- *
- * @claim "the links are resolved in the part of it that exists" registry/ouro/ax/xray.test.mts verify:testExists(registry/ouro/ax/xray.test.mts::a link to the real home, or to a folder that holds it, is not an isolated home)
- */
-function resolvedPath(path: string, paths: PlatformPath): string {
-  for (let folder = path; ; folder = paths.dirname(folder)) {
-    const found = systemPathOrNull(folder);
-    if (found !== null) return paths.join(found, paths.relative(folder, path));
-    if (paths.dirname(folder) === folder) return path;
+/** Where a link that leads to nothing points, or null for anything else. */
+const linkOrNull = (path: string): string | null => {
+  try {
+    return readlinkSync(path);
+  } catch {
+    return null;
   }
+};
+
+/**
+ * Where `path` leads: the folder its part that exists is, by its real path, and the rest as typed. A link to something
+ * that does not exist yet is followed too.
+ *
+ * @claim "A link to something that does not exist yet is followed too" registry/ouro/ax/xray.test.mts verify:testExists(registry/ouro/ax/xray.test.mts::a real home that does not exist yet is refused under another name, and a different missing folder is not)
+ */
+function leadsTo(path: string, paths: PlatformPath, links = 0): { folder: string; rest: string } {
+  let folder = path;
+  let found = systemPathOrNull(folder);
+  // The same limit as Linux, so links that lead to each other end.
+  let link = found === null && links < 40 ? linkOrNull(folder) : null;
+  while (found === null && link === null && paths.dirname(folder) !== folder) {
+    folder = paths.dirname(folder);
+    found = systemPathOrNull(folder);
+    link = found === null && links < 40 ? linkOrNull(folder) : null;
+  }
+  const rest = paths.relative(folder, path);
+  if (link === null) return { folder: found ?? folder, rest };
+  return leadsTo(paths.join(paths.resolve(resolvedPath(paths.dirname(folder), paths), link), rest), paths, links + 1);
 }
 
-/** Whether `home` is or holds the real home, by its path or by the folder it leads to. A test passes `win32` as `paths`. */
+const resolvedPath = (path: string, paths: PlatformPath): string => {
+  const { folder, rest } = leadsTo(path, paths);
+  return paths.join(folder, rest);
+};
+
+const flipCase = (name: string) => name.replace(/[a-z]/gi, (c) => (c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase()));
+
+/** Whether `folder` takes a name in another letter case as the same one, or undefined when it has none to try or can't be read. */
+const takesEitherCase = (folder: string, paths: PlatformPath): boolean | undefined => {
+  try {
+    const names = readdirSync(folder);
+    const name = names.find((n) => /[a-z]/i.test(n) && !names.includes(flipCase(n)));
+    return name === undefined ? undefined : lstatSync(paths.join(folder, flipCase(name)), { throwIfNoEntry: false }) !== undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * Whether the disk that holds `folder` takes names that differ only in letter case as one. A folder that can't answer
+ * asks the one above it, which is most often on the same disk; with no answer at all it does, so what might be the real
+ * home is refused.
+ */
+function ignoresCase(folder: string, paths: PlatformPath): boolean {
+  let at = folder;
+  let answer = takesEitherCase(at, paths);
+  while (answer === undefined && paths.dirname(at) !== at) {
+    at = paths.dirname(at);
+    answer = takesEitherCase(at, paths);
+  }
+  return answer ?? true;
+}
+
+/** Where macOS also shows the disk that holds people's homes. */
+const DATA_VOLUME = "/System/Volumes/Data";
+
+/**
+ * Whether `home` is or holds the real home, by its path or by the folder it leads to, whether or not either exists.
+ * A test passes `win32` as `paths`.
+ *
+ * @claim "whether or not either exists" registry/ouro/ax/xray.test.mts verify:testExists(registry/ouro/ax/xray.test.mts::a real home that does not exist yet is refused under another name, and a different missing folder is not)
+ */
 function holdsHome(home: string, real: string, paths: PlatformPath = nodePath): boolean {
-  const homeResolved = resolvedPath(home, paths);
-  const realResolved = resolvedPath(real, paths);
-  if (contains(home, real, paths) || contains(homeResolved, realResolved, paths)) return true;
+  const to = leadsTo(home, paths);
+  const from = leadsTo(real, paths);
+  const realResolved = paths.join(from.folder, from.rest);
+  if (contains(home, real, paths) || contains(paths.join(to.folder, to.rest), realResolved, paths)) return true;
   // Resolving does not show that macOS's data volume holds the same folders as `/`: only the folder's identity does.
-  const id = folderId(home);
-  for (const start of [real, realResolved]) {
+  const id = folderId(to.folder);
+  const isTo = (folder: string) => paths.relative(to.folder, resolvedPath(folder, paths)) === "" || (id !== false && folderId(folder) === id);
+  if (to.rest !== "") {
+    const fold = (rest: string) => paths.join(paths.sep, ignoresCase(to.folder, paths) ? rest.normalize("NFC").toLowerCase() : rest);
+    return isTo(from.folder) && contains(fold(to.rest), fold(from.rest), paths);
+  }
+  const onDataVolume = [`${DATA_VOLUME}${from.folder}`].filter((folder) => String(folderId(folder)) === folderId(from.folder));
+  for (const start of [real, realResolved, ...onDataVolume]) {
     for (let folder = start; ; folder = paths.dirname(folder)) {
-      if (paths.relative(homeResolved, resolvedPath(folder, paths)) === "" || (id !== null && folderId(folder) === id)) return true;
+      if (isTo(folder)) return true;
       if (paths.dirname(folder) === folder) break;
     }
   }
@@ -630,10 +784,10 @@ function mockFileProblem(opts: XrayOptions, name: string, guardPath?: string): s
   }
   if (!/^[A-Za-z_]\w*$/.test(name) || !Object.hasOwn(opts.env, name)) return "name the file variable, for example --mock-file DATABASE_URL --env DATABASE_URL=file:///tmp/xray/test.db";
   if (Object.keys(opts.env).some((key) => CREDENTIAL.test(key))) return "remove credential variables from --env";
-  if (Object.keys(opts.env).some((key) => /^(?:HOME|USERPROFILE|XDG_.*_HOME|APPDATA|LOCALAPPDATA)$/i.test(key))) return "set the isolated home with --home, not --env";
+  if (Object.keys(opts.env).some((key) => HOME_NAME.test(key.toUpperCase()) || HOME_PAIR.test(key.toUpperCase()))) return "set the isolated home with --home, not --env";
   if (Object.entries(opts.env).some(([key, value]) => key !== name && /^[a-z][\w+.-]*:/i.test(value.trim()))) return "use only the test file as the server's address";
   const home = opts.home && realOrNull(opts.home);
-  if (!home || !statSync(home).isDirectory() || holdsHome(home, homedir())) return "use an existing isolated --home directory";
+  if (!home || !statSync(home).isDirectory() || realHomeProblem(home) !== null) return "use an existing isolated --home directory";
   const value = opts.env[name]!;
   const invalid = `set --env ${name} to an absolute local path or file URL for an existing test file inside --home or the repository`;
   let path = value;
@@ -683,8 +837,16 @@ async function checkSafety(opts: XrayOptions, guardPassed: boolean, guardPath?: 
         : { name: "loopback", ok: far.length === 0, note: far.length ? `not loopback: ${far.join(", ")}` : `${urls.length} address${urls.length === 1 ? "" : "es"}, all loopback` },
   );
   const home = opts.home ? resolve(opts.home) : null;
-  const inside = home !== null && holdsHome(home, homedir());
-  checks.push(home === null ? { name: "isolated home", ok: false, note: "no --home <dir>: the checked program would run with the real home" } : { name: "isolated home", ok: !inside, note: inside ? `${home} is or holds the real home` : `HOME=${home}` });
+  if (home === null) checks.push({ name: "isolated home", ok: false, note: "no --home <dir>: the checked program would run with the real home" });
+  else {
+    const held = realHomeProblem(home);
+    const strays = strayHomes(home, opts.env);
+    const problems = [
+      ...(held ? [held] : []),
+      ...(strays.length ? [`--env ${strays.join(", ")} leads out of ${home}, so it is not passed on: leave it out, or name a folder inside --home`] : []),
+    ];
+    checks.push({ name: "isolated home", ok: problems.length === 0, note: problems.join("; ") || `HOME=${home}` });
+  }
   const leaked = Object.keys(opts.env).filter((k) => CREDENTIAL.test(k));
   checks.push({ name: "no credentials", ok: leaked.length === 0, note: leaked.length ? `--env passes ${leaked.join(", ")}` : `only ${PASSED_ENV.filter((k) => process.env[k] !== undefined).join(", ")} and the --env values are passed on` });
   let identity: { ok: boolean; note: string };
@@ -1712,8 +1874,11 @@ function noReply(message: string): RpcReply {
 
 /** A JSON-RPC client over a command's stdio, one message a line; a request left unanswered past its timeout, or by a server that ended, resolves to an error. */
 function rpcClient(line: string, env: Record<string, string>, timeoutMs: number) {
-  const argv = splitCommand(line);
-  const child = spawn(argv[0]!, argv.slice(1), { env, stdio: ["pipe", "pipe", "pipe"] });
+  const child = start(splitCommand(line), env);
+  if (typeof child === "string") {
+    const nothing = () => undefined;
+    return { request: (method: string): Promise<RpcReply> => Promise.resolve(noReply(`server process ${child}; no answer to ${method}`)), notify: nothing, kill: nothing };
+  }
   let buf = "";
   let ended: string | null = null;
   const waiting = new Map<number, (v: RpcReply) => void>();
