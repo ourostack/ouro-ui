@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { build, censusAtZero, configPath, createContext, gaveBack, hxFull, isCurrent, main, measureActions, measureCensus, measureBenchmark, measureModelReviews, measurePrevious, mergedPrs, measureGiveBack, measurePins, measurePublished, measureXray, mustPasses, parseSteps } from "./ledger.mjs";
+import { build, censusAtZero, configPath, createContext, gaveBack, hxFull, isCurrent, main, measureActions, measureCensus, measureBenchmark, measureModelReviews, measureParts, measurePrevious, mergedPrs, measureGiveBack, measurePins, measurePublished, measureXray, mustPasses, parseSteps } from "./ledger.mjs";
 import childProcess, { execFileSync } from "node:child_process";
 import { syncBuiltinESMExports } from "node:module";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -195,6 +195,17 @@ test("the ledger measures every cell, counts confirmed, and leaves unknowns null
   assert.equal(ledger.program.headline.find((item) => item.key === "benchmark").value, null);
   for (const surface of ledger.surfaces) for (const value of Object.values(surface.cells)) assert.ok(value.measuredAt, "every cell says when it was measured");
   assert.deepEqual(ledger.summary.order[0], ledger.surfaces.filter((surface) => surface.inScope).sort((a, b) => a.met - b.met)[0].id);
+});
+
+test("the parts a web product installed are read by file name from its file list alone, and an unreadable list is null", () => {
+  const surface = { repo: "o/app", hx: { kind: "web", treeDirs: "components/ouro/" } };
+  const paths = ["app/components/ouro/toast/toaster.tsx", "app/components/ouro/stack/row.tsx", "app/components/ouro/stack/stack.test.tsx", "app/pages/badge.tsx"];
+  const ctx = (truncated) => ({ stamp: () => NOW.toISOString(), tree: () => ({ paths, truncated }) });
+  const names = ["badge", "row", "stack", "toaster"];
+  assert.deepEqual(measureParts(ctx(false), surface, names).value, ["row", "toaster"]);
+  assert.equal(measureParts(ctx(true), surface, names).value, null);
+  assert.equal(measureParts(ctx(false), { ...surface, privateRepo: true }, names).value, null);
+  assert.equal(measureParts(ctx(false), { ...surface, hx: { kind: "apple" } }, names).value, "n/a");
 });
 
 test("code search waits its turn and retries a refusal", () => {

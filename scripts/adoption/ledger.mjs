@@ -14,6 +14,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { currentTrials } from "../agent-benchmark/page.mjs";
 import { summarize } from "../agent-benchmark/run.mjs";
+import { webComponents } from "../parity-matrix.mjs";
 import { headline as reviewHeadline, publishedRuns as publishedReviews, seriesOf, tally } from "../model-reviews/page.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -294,6 +295,23 @@ export function measureHx(ctx, surface) {
     const used = hx.self ? imports : Math.min(installed, imports);
     const value = used >= 20 ? "full" : (installed ?? 0) > 0 || imports > 0 || tokens > 0 ? "partial" : "none";
     return cell(ctx, value, { note, source: searchUrl(surface.repo, hx.search) });
+  });
+}
+
+/**
+ * The Ouro HX parts a web product has installed, by the names web's registry gives them. It reads only the file list, so
+ * a code search GitHub turns away leaves it measured. scripts/part-needs.mjs ranks what the other kits lack by it.
+ */
+export function measureParts(ctx, surface, names) {
+  const source = `https://github.com/${surface.repo}`;
+  if (surface.privateRepo) return unmeasured(ctx, "the repository is private, so a public run cannot read it");
+  if (surface.hx.kind !== "web" || surface.hx.self) return cell(ctx, "n/a", { source });
+  return attempt(ctx, source, () => {
+    const tree = ctx.tree(surface.repo);
+    if (tree.truncated) throw new Error("the repository's file list was truncated");
+    const inKit = new RegExp(surface.hx.treeDirs);
+    const files = new Set(tree.paths.filter((path) => inKit.test(path)).map((path) => path.slice(path.lastIndexOf("/") + 1)));
+    return cell(ctx, names.filter((name) => files.has(`${name}.tsx`)), { source });
   });
 }
 
@@ -942,6 +960,7 @@ export function build(ctx, config, { only = null } = {}) {
   })();
   const distinctGiveBack = new Set();
   const selected = config.surfaces.filter((surface) => !only || only.includes(surface.id));
+  const partNames = webComponents().names;
   const surfaces = selected.map((surface) => {
     const url = surface.privateRepo ? null : `https://github.com/${surface.repo}`;
     const cards = config.cards.filter((card) => card.surfaces.includes(surface.id));
@@ -994,6 +1013,9 @@ export function build(ctx, config, { only = null } = {}) {
       id: surface.id,
       name: surface.name,
       kind: surface.kind,
+      product: surface.product ?? surface.id,
+      platform: { web: "web", apple: "apple", android: "android", windows: "windows" }[surface.hx.kind] ?? null,
+      parts: measureParts(ctx, surface, partNames),
       repo: surface.privateRepo ? null : surface.repo,
       url,
       inScope: surface.inScope !== false,

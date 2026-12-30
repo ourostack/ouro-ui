@@ -79,6 +79,10 @@ export interface Surface {
   id: string;
   name: string;
   kind: string;
+  /** What a product's web and native surfaces share, its platform and the web parts it installed: scripts/part-needs.mjs reads them. */
+  product?: string;
+  platform?: string | null;
+  parts?: LedgerCell<string[] | "n/a">;
   repo: string;
   url: string | null;
   inScope: boolean;

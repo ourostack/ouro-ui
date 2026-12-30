@@ -218,6 +218,16 @@ Components with no name there: Web 4 not built yet, 4 covered, 0 not needed; App
 
 <!-- parity-matrix:end -->
 
+## What to build next
+
+The parts web has that another platform hasn't built yet, in the order to build them: first a part one of our products uses on web and needs on a platform it also has an app on, then the parts more of our products use, then the newest part.[^needs] The list below is filled in when the site is built.[^needs-pages]
+
+<!-- part-needs:start (filled in by node scripts/part-needs.mjs --render when the site is built) -->
+
+[See the list on the site](https://ui.ouroboros.bot/docs/platforms/parity/#what-to-build-next).
+
+<!-- part-needs:end -->
+
 ## How it is made
 
 The names and claims come from the kits' own sources. The reason a gap isn't work to do is the one part written by hand, in `scripts/parity-data/gaps.json`.[^generated][^gaps] Web's components are the ones its registry lists. Apple's are the SwiftUI views in `Sources/OuroHX/Components` and the composed surface in `Sources/OuroA2UI` of the ouro-ui-apple release the [Platforms page](README.md) names, under web's name where Apple's differs. Windows's are the WinUI controls `Ouro<Name>` in `src/Ouro.UI.Windows` of the ouro-ui-windows release the table names, under web's name in kebab case.[^windows] The claims are core's component and action claims, the same copies the [Apple page's parity tables](https://ui.ouroboros.bot/apple/#parity) use. A component claim counts as a named check where core gives that platform a check. An action claim counts as applicable where it names a surface that runs there. Android's are the composables `Ouro<Name>` in `ouro-hx` of the ouro-ui-android release the table names, under web's name in kebab case.[^matrix]
@@ -255,5 +265,7 @@ The [remaining web files and regeneration steps](../../AGENTS.md#adding-a-compon
 [^hourly]: .github/workflows/apple-release.yml verify:fileLine(.github/workflows/apple-release.yml, /node scripts\/parity-matrix\.mjs --live/)
 [^pages-matrix]: .github/workflows/pages.yml verify:testExists(scripts/workflows.test.mjs::Pages writes the other kits' newest releases into the parity matrix before it builds, and keeps main's copy when GitHub cannot be read)
 [^foundations]: scripts/parity-matrix.mjs; scripts/parity-matrix.test.mjs verify:fileLine(scripts/parity-matrix.mjs, /export function renderMatrix/) verify:testExists(scripts/parity-matrix.test.mjs::the parity page separates implementation names and claim mappings from case-pass results)
+[^needs]: scripts/part-needs.mjs verify:testExists(scripts/part-needs.test.mjs::a part an app needs now comes first, then the parts more products use, then the newest)
+[^needs-pages]: .github/workflows/pages.yml verify:testExists(scripts/workflows.test.mjs::Pages fills in what to build next from the newest adoption ledger, before the site builds)
 [^exports]: scripts/gen-docs.test.mjs verify:testExists(scripts/gen-docs.test.mjs::an export with no @group, or an unknown one, fails the generator with the fix) verify:testExists(scripts/gen-docs.test.mjs::a component doc has purpose, import, example, props, and use-instead guidance)
 [^windows]: scripts/parity-matrix.test.mjs verify:testExists(scripts/parity-matrix.test.mjs::Windows's components are the Ouro<Name> controls that derive from a XAML control, under web's name)
