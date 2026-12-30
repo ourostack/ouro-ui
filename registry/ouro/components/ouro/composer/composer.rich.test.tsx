@@ -805,6 +805,45 @@ describe("Composer rich mode", () => {
     expect(editor.getAttribute("aria-readonly")).toBe("true");
   });
 
+  it.each([
+    ["quote", "blockquote", "> two", "> three"],
+    ["codeBlock", "pre", "```", "three"],
+  ] as const)("toggles %s on the selected rich lines, keeps the selection and sends the displayed blocks", async (format, tag, first, last) => {
+    const handle = createRef<ComposerEditor>();
+    const onSend = vi.fn();
+    const { editor, send } = await renderFocused(rich({ editorRef: handle, defaultValue: "one\ntwo\nthree\nfour", onSend }));
+    const field = editor as HTMLElement & { setSelectionRange: (start: number, end: number) => void };
+    await act(async () => field.setSelectionRange(5, 11));
+    const selected = getSelection()!.toString();
+    await act(async () => handle.current!.format(format));
+    expect(editor.querySelectorAll(tag).length).toBeGreaterThan(0);
+    expect(editor.querySelector(tag)?.textContent).toContain("two");
+    expect(getSelection()!.toString()).toBe(selected);
+    await act(async () => handle.current!.format(format));
+    expect(editor.querySelector(tag)).toBeNull();
+    expect(getSelection()!.toString()).toBe(selected);
+    await act(async () => handle.current!.format(format));
+    await userEvent.click(send);
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(onSend.mock.calls[0]![0]).toContain(first);
+    expect(onSend.mock.calls[0]![0]).toContain(last);
+  });
+
+  it.each(["quote", "codeBlock"] as const)("undoes rich %s formatting in one step and leaves read-only text alone", async (format) => {
+    const handle = createRef<ComposerEditor>();
+    const { editor, rerender } = await renderFocused(rich({ editorRef: handle, defaultValue: "one\ntwo" }));
+    const field = editor as HTMLElement & { setSelectionRange: (start: number, end: number) => void };
+    await act(async () => field.setSelectionRange(1, 6));
+    await act(async () => handle.current!.format(format));
+    expect(editor.querySelector(format === "quote" ? "blockquote" : "pre")).not.toBeNull();
+    await userEvent.keyboard(`{${nativeMod}>}z{/${nativeMod}}`);
+    await expect.poll(() => editor.querySelector(format === "quote" ? "blockquote" : "pre")).toBeNull();
+    expect(editor.textContent).toBe("onetwo");
+    await rerender(rich({ editorRef: handle, defaultValue: "one\ntwo", readOnly: true }));
+    await act(async () => handle.current!.format(format));
+    expect(editor.querySelector(format === "quote" ? "blockquote" : "pre")).toBeNull();
+  });
+
   it("reports to the newest onValueChange, not the one it first mounted with", async () => {
     const first = vi.fn();
     const second = vi.fn();
