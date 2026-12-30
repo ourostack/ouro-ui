@@ -11,10 +11,10 @@ import { ThreadRail } from "@/registry/ouro/components/ouro/thread-rail/thread-r
 
 /** A page of fixed height, as an app gives the layout: the layout takes the page's height. */
 function Page({ width, children }: { width?: number; children: ReactNode }) {
-  // The reply box sits 8px inside the hairline, with the controls' corner.
+  // The reply box sits 8px inside the 1px hairline (2.25 spacing steps in all), with the controls' corner.
   return (
     <div
-      className="rounded-[calc(var(--radius)+9px)] border border-solid border-border"
+      className="rounded-[calc(var(--radius)+var(--spacing)*2.25)] border border-solid border-border"
       style={{
         width: width ?? "100%",
         height: 520,

@@ -210,9 +210,9 @@ describe("Toolbar floating", () => {
     const drawn = (el: Element) => Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius), el.getBoundingClientRect().height / 2);
     const mixed: ToolbarEntry[] = [{ label: "Share", icon: Icon, hideLabel: true }, { type: "toggle", label: "Mute" }, { label: "Leave" }];
     for (const bar of [
-      <Toolbar label="Call controls" className="w-fit" floating size={size} items={controls} />,
-      <Toolbar label="Call controls" className="w-fit" floating size={size} items={mixed} menu={[{ label: "Settings" }]} />,
-      <Toolbar label="Call controls" className="w-fit" floating size={size} items={mixed} end={<Button size={size === "lg" ? "sm" : "lg"}>Join</Button>} />,
+      <Toolbar key="controls" label="Call controls" className="w-fit" floating size={size} items={controls} />,
+      <Toolbar key="menu" label="Call controls" className="w-fit" floating size={size} items={mixed} menu={[{ label: "Settings" }]} />,
+      <Toolbar key="end" label="Call controls" className="w-fit" floating size={size} items={mixed} end={<Button size={size === "lg" ? "sm" : "lg"}>Join</Button>} />,
     ]) {
       const { toolbar } = await render(<div style={theme as CSSProperties}>{bar}</div>);
       const buttons = [...toolbar.querySelectorAll("button")];

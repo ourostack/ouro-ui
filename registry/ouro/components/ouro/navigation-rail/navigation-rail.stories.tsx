@@ -60,9 +60,9 @@ const settings = (
 /** An app's window: the rail on its frame, beside the page. */
 function Frame({ children, height = 560, page = "The page for the current item." }: { children: ReactNode; height?: number; page?: ReactNode }) {
   return (
-    <div className="rounded-[calc(var(--radius)+4px)]" style={{ display: "flex", height, background: "var(--muted)", color: "var(--foreground)", overflow: "hidden" }}>
+    <div className="rounded-[calc(var(--radius)+var(--spacing))]" style={{ display: "flex", height, background: "var(--muted)", color: "var(--foreground)", overflow: "hidden" }}>
       {children}
-      <div className="rounded-[calc(var(--radius)+4px-var(--ouro-gap-min))] border border-solid border-border" style={{ flex: 1, margin: "var(--ouro-gap-min)", marginInlineStart: 0, padding: 24, background: "var(--background)" }}>
+      <div className="rounded-[calc(var(--radius)+var(--spacing)-var(--ouro-gap-min))] border border-solid border-border" style={{ flex: 1, margin: "var(--ouro-gap-min)", marginInlineStart: 0, padding: 24, background: "var(--background)" }}>
         <Text>{page}</Text>
       </div>
     </div>

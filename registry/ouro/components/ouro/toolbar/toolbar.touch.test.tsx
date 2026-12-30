@@ -45,7 +45,7 @@ it.each([[390, 844, "sm"], [390, 844, "md"], [390, 844, "lg"], [820, 1180, "sm"]
   ] as const) {
     const held = <div data-field="" style={{ width: 200 }}>{field}</div>;
     const sizes: Array<Array<Array<number | string>>> = [];
-    for (const tree of [held, <Toolbar label="Find" className="w-fit" floating size={size} items={[{ label: "Go" }]} end={held} />]) {
+    for (const tree of [held, <Toolbar key="toolbar" label="Find" className="w-fit" floating size={size} items={[{ label: "Go" }]} end={held} />]) {
       host = document.createElement("div");
       // Capsules: each corner is half its own control's height.
       host.style.setProperty("--ouro-control-radius", "9999px");
