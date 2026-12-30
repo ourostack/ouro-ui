@@ -565,8 +565,9 @@ function reachablePoint(element: Control): { x: number; y: number } | undefined 
       const hit = document.elementFromPoint(x, y);
       if (!hit) continue;
       if (reaches(element, hit)) {
-        // A point on a control inside this one that opens a popup (a thumbnail in a scroller) opens it; a gap in the container is taken first.
-        if (!within(element, hit)) return { x, y };
+        // A point on a control inside this one that opens a popup (a thumbnail in a scroller) opens it, and one on a dialog's
+        // option (a palette's result) picks it and closes the dialog; a point clear of those is taken first.
+        if (!within(element, hit) && !onOption(element, hit)) return { x, y };
         onInner ??= { x, y };
         continue;
       }
@@ -583,6 +584,12 @@ function within(element: Element, hit: Element): boolean {
   if (element.scrollHeight <= element.clientHeight && element.scrollWidth <= element.clientWidth) return false;
   const inner = hit.closest(selector);
   return !!inner && inner !== element && element.contains(inner) && inner.hasAttribute("aria-haspopup") && operable(inner);
+}
+
+/** Whether `element` is a dialog with `hit` on an option it holds. */
+function onOption(element: Element, hit: Element): boolean {
+  const option = element.matches("[role=dialog]") ? hit.closest("[role=option]") : null;
+  return !!option && element.contains(option);
 }
 
 /**
