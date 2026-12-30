@@ -28,7 +28,7 @@ export {
  * of its size) plus the space above it, which comes to half the chip's height less 6% of the avatar's size.
  *
  * @internal
- * @claim "never less than an `xs` Avatar's at any `--spacing`" registry/ouro/components/ouro/combobox/combobox.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.test.tsx::Combobox looks > rounds a chip's start to fit its avatar's corner, %s at a %s --spacing, %s)
+ * @claim "never less than an `xs` Avatar's at any `--spacing`" registry/ouro/components/ouro/combobox/combobox.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.test.tsx::Combobox looks > keeps a chip without an avatar at least 24px tall at a compact --spacing, %s)
  * @claim "sets the corner for the whole field" registry/ouro/components/ouro/combobox/combobox.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.test.tsx::Combobox looks > draws one field's chips as one set, with and without an avatar, in a theme with a %s radius)
  * @claim "it is the avatar's (44% of its size)" registry/ouro/components/ouro/combobox/combobox.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.test.tsx::Combobox looks > rounds a chip's start to fit its avatar's corner, %s at a %s --spacing, %s)
  */
