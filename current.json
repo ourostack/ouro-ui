@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-30T00:55:45.292Z",
+  "generatedAt": "2026-12-30T01:12:32.097Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -356,7 +356,7 @@
         {
           "file": "core-provenance.json",
           "follows": "core",
-          "current": "v1.17.27",
+          "current": "v1.18.1",
           "latest": "v1.18.2",
           "behind": true
         }
@@ -368,20 +368,17 @@
     },
     {
       "repo": "ourostack/ouro-ui-apple",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "core-provenance.json",
           "follows": "core",
-          "current": "v1.18.1",
+          "current": "v1.18.2",
           "latest": "v1.18.2",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 833,
-        "url": "https://github.com/ourostack/ouro-ui-apple/pull/833"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-ui-windows",
@@ -452,7 +449,7 @@
           "file": "engine/crates/ouro-daemon/desk.lock.json",
           "follows": "desk",
           "current": "v3.2.1603",
-          "latest": "v3.2.1623",
+          "latest": "v3.2.1610",
           "behind": true
         },
         {
