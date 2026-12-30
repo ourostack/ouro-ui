@@ -197,6 +197,36 @@ describe("Ouro check", () => {
     });
   }
 
+  test("a page deadline fails a real script loop without retrying", async () => {
+    const folder = site("deadline-real-loop", { "index.html": page("<h1>Page</h1>") });
+    const loopingChromium = Object.create(chromium, {
+      launch: {
+        value: async (opts: Parameters<typeof chromium.launch>[0]) => {
+          const launched = await launchBrowser(chromium, opts);
+          const newContext = launched.newContext.bind(launched);
+          launched.newContext = (async (...args: Parameters<typeof launched.newContext>) => {
+            const context = await newContext(...args);
+            const newPage = context.newPage.bind(context);
+            context.newPage = (async () => {
+              const tab = await newPage();
+              const evaluate = tab.evaluate.bind(tab) as (fn: unknown, arg?: unknown) => Promise<unknown>;
+              tab.evaluate = ((fn: unknown, arg?: unknown) =>
+                typeof fn === "function" && fn.name === "findEyeIssues" ? evaluate("for (;;) {}") : evaluate(fn, arg)) as typeof tab.evaluate;
+              return tab;
+            }) as typeof context.newPage;
+            return context;
+          }) as typeof launched.newContext;
+          return launched;
+        },
+      },
+    }) as typeof chromium;
+    const lines: string[] = [];
+    const result = await check({ targets: [folder], out: dir("deadline-real-loop-out"), sizes: [[390, 844]], themes: ["light"], pageDeadline: 5000, measured: false, config: { skipPaint: { "/": "test" } }, chromium: loopingChromium, log: (line) => lines.push(line) });
+    assert.equal(result.findings.filter((f) => f.rule === "not-ready").length, 1, lines.join("\n"));
+    assert.ok(lines.some((line) => /eval=unanswered.*renderer:(?!0\.00)\d+\.\d+s/.test(line)), lines.join("\n"));
+    assert.ok(lines.every((line) => !line.includes("running it again in a new context")), lines.join("\n"));
+  });
+
   test("an unjudged page still says what it had found before its time ran out", async () => {
     const folder = site("starved-found", { "index.html": page(`<h1>Stuck</h1><img src="/gone.png" alt="Gone" width="20" height="20"><button type="button" aria-expanded="false" onclick="for (;;);">Open</button>`) });
     const lines: string[] = [];
@@ -218,7 +248,7 @@ describe("Ouro check", () => {
       const result = await check({ targets: [`${origin}/hang`], out: dir("hung-starved"), sizes: [[390, 844]], themes: ["light"], pageDeadline: 3000, calibration: { baselineMs: 0.0001, factor: 1 }, chromium, log: (line) => lines.push(line) });
       assert.deepEqual(result.findings.filter((f) => f.rule === "not-ready"), []);
       assert.match(result.unjudged ?? "", /^runner slow \(calibration \d+ ms vs baseline 0\.0001 ms\)$/);
-      assert.ok(lines.some((l) => l.startsWith("?") && l.includes("unjudged")), lines.join("\n"));
+      assert.ok(lines.some((l) => l.startsWith("?") && l.includes("unjudged") && l.includes("eval=")), lines.join("\n"));
     } finally {
       for (const response of open) response.destroy();
       server.closeAllConnections();

@@ -807,6 +807,7 @@ async function diagnoseFreeze(
   tab: Pick<Page, "evaluate">,
   browser: { newBrowserCDPSession?: () => Promise<FreezeCdp> },
   sampleMs = 500,
+  sample?: { idleRenderers: boolean },
 ): Promise<string> {
   const parts: string[] = [];
   const frameState = await race(
@@ -837,6 +838,13 @@ async function diagnoseFreeze(
     const after = await readProcs();
     if (before && after) {
       const prior = new Map(before.map((p) => [p.id, p.cpuTime]));
+      const renderersBefore = before.filter((p) => p.type === "renderer");
+      const renderersAfter = after.filter((p) => p.type === "renderer");
+      if (sample) {
+        const priorRenderers = new Map(renderersBefore.map((p) => [p.id, p.cpuTime]));
+        sample.idleRenderers = renderersBefore.length > 0 && renderersBefore.length === renderersAfter.length &&
+          renderersAfter.every((p) => Number.isFinite(p.cpuTime) && Number.isFinite(priorRenderers.get(p.id)) && p.cpuTime === priorRenderers.get(p.id));
+      }
       const busy = after
         .filter((p) => (p.type === "renderer" || p.type === "GPU") && prior.has(p.id))
         .map((p) => ({ type: p.type, delta: Math.max(0, p.cpuTime - prior.get(p.id)!) }))
@@ -846,7 +854,7 @@ async function diagnoseFreeze(
       if (busy.length) parts.push(`cpu=[${busy.join(",")}]`);
     }
     if (tracing) {
-      const trace = await readSchedulerTrace(cdp, 2000);
+      const trace = await race(readSchedulerTrace(cdp, 2000), 3000, null);
       if (trace) parts.push(`scheduler=${trace}`);
     }
   } finally {
@@ -2216,9 +2224,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
             if (after) await after.promise;
             log(`→ ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}`);
             const visitTag = `${target.site}\u0000${target.page}\u0000${width}x${height}\u0000${theme}`;
-            // When a screenshot stalls with eval=no-frame (Chromium's compositor deadlocked while script still runs,
-            // #3785 / #5601), discard the partial visit, close the deadlocked context and run the visit once more in a
-            // fresh context; any live-frame stall (eval=frame), hung script (eval=unanswered) or second freeze fails.
+            // A proven freeze gets one fresh context; a busy or unmeasured unanswered renderer and a second freeze fail.
             for (let attempt = 1; ; attempt++) {
               const prevCloseUps = closeUps.get(target)!;
               const context = await contextFor(width, height, theme);
@@ -2250,6 +2256,18 @@ async function check(options: CheckOptions): Promise<CheckResult> {
                   stopped = (problem as Error).message.split("\n")[0];
                   return hung;
                 });
+                let diagnosis = "";
+                if (outcome === hung && !stopped) {
+                  const sample = { idleRenderers: false };
+                  diagnosing.add(tab);
+                  try {
+                    diagnosis = await race(diagnoseFreeze(tab, cdpBrowser, 500, sample), 8000, "diagnosis timed out");
+                  } finally {
+                    diagnosing.delete(tab);
+                  }
+                  froze = diagnosis.startsWith("eval=no-frame") || (diagnosis.startsWith("eval=unanswered") && sample.idleRenderers);
+                  diagnosis = `${diagnosis}, ${memoryFree()}`;
+                }
                 if (froze && attempt === 1) {
                   for (let i = findings.length - 1; i >= 0; i--) {
                     const f = findings[i]!;
@@ -2259,20 +2277,20 @@ async function check(options: CheckOptions): Promise<CheckResult> {
                     }
                   }
                   closeUps.set(target, prevCloseUps);
-                  log(`  ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: compositor froze in ${doing} (${stopped}); running it again in a new context`);
+                  log(`  ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: ${stopped ? "compositor froze" : "page froze"} in ${doing} (${stopped ?? diagnosis}); running it again in a new context`);
                   continue;
                 }
                 const slowness = outcome === hung ? await runnerSlowness() : null;
                 if (slowness) {
                   slowedBy = slowness;
-                  log(`? ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: unjudged, ${slowness}`);
+                  log(`? ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: unjudged, ${slowness}${diagnosis ? ` (${diagnosis})` : ""}`);
                   for (const line of findingLines(foundAt(target, width, height, theme))) log(line);
                 } else if (outcome === hung) {
                   const prefix = `${pageOf(target)} ${width}×${height} ${theme} slice `;
                   const where = [...paintMarks].filter(([key]) => key.startsWith(prefix)).map(([key, at]) => `${key.slice(prefix.length - 6)}: ${at}`);
                   const detail = stopped
                     ? `stopped in ${doing}: ${stopped}`
-                    : `did not finish its checks in ${pageDeadline / 1000} s, in ${doing}${where.length ? ` (${where.join("; ")})` : ""}`;
+                    : `did not finish its checks in ${pageDeadline / 1000} s, in ${doing}${where.length ? ` (${where.join("; ")})` : ""} (${diagnosis})`;
                   findings.push({ site: target.site, page: target.page, width, height, theme, rule: "not-ready", element: "the page", detail, gated: isGated(config, target.page, "not-ready", detail), ...(stopped ? {} : { timedOut: true as const }), dpr: dprAt(width) });
                   tell(log, foundAt(target, width, height, theme));
                 }

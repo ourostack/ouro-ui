@@ -2241,6 +2241,7 @@ test("diagnoseFreeze reports eval state, renderer CPU delta, and Chromium compos
     endTimeout?: boolean;
     chunks?: Array<{ data?: string; eof?: boolean } | null | Error>;
     closeReject?: boolean;
+    hungRead?: boolean;
   }): FreezeCdp => {
     const listeners = new Map<string, Set<(payload: unknown) => void>>();
     let procIndex = 0;
@@ -2271,6 +2272,7 @@ test("diagnoseFreeze reports eval state, renderer CPU delta, and Chromium compos
           return {};
         }
         if (method === "IO.read") {
+          if (opts.hungRead) return new Promise(() => {});
           const next = opts.chunks?.[chunkIndex++] ?? { eof: true };
           if (next instanceof Error) throw next;
           return next;
@@ -2308,6 +2310,31 @@ test("diagnoseFreeze reports eval state, renderer CPU delta, and Chromium compos
     20,
   );
   assert.equal(full, "eval=unanswered, cpu=[renderer:0.45s,GPU:0.10s], scheduler=READY_TO_COMMIT(pending=true,ready=false)");
+
+  for (const [before, after, idle] of [
+    [[{ type: "renderer", id: 1, cpuTime: 1 }], [{ type: "renderer", id: 1, cpuTime: 1 }], true],
+    [[{ type: "renderer", id: 1, cpuTime: 1 }, { type: "renderer", id: 2, cpuTime: 2 }], [{ type: "renderer", id: 1, cpuTime: 1 }, { type: "renderer", id: 2, cpuTime: 2.5 }], false],
+    [[{ type: "renderer", id: 1, cpuTime: 1 }], [{ type: "renderer", id: 2, cpuTime: 1 }], false],
+    [[], [], false],
+  ] as const) {
+    const sample = { idleRenderers: false };
+    await diagnoseFreeze(
+      { evaluate: async () => "unanswered" } as never,
+      { newBrowserCDPSession: async () => makeCdp({ procs: [{ processInfo: [...before] }, { processInfo: [...after] }], tracingFail: true }) },
+      20,
+      sample,
+    );
+    assert.equal(sample.idleRenderers, idle);
+  }
+
+  assert.equal(
+    await diagnoseFreeze(
+      { evaluate: async () => "frame" } as never,
+      { newBrowserCDPSession: async () => makeCdp({ hungRead: true }) },
+      20,
+    ),
+    "eval=frame",
+  );
 
   // Missing process samples, empty renderer list, tracing failure, and non-matching trace all degrade cleanly.
   assert.equal(
