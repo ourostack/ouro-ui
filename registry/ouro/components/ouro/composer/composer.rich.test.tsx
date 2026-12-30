@@ -1003,6 +1003,7 @@ describe("Composer rich mode", () => {
       document.dispatchEvent(new Event("selectionchange"));
     });
     await act(async () => handle.current!.format(format));
+    expect(getSelection()!.isCollapsed).toBe(true);
     if (format === "codeBlock") {
       const field = editor as HTMLElement & { selectionStart: number };
       expect(field.selectionStart).toBe(side === "before" ? 0 : value.length);
@@ -1049,6 +1050,7 @@ describe("Composer rich mode", () => {
     });
     await act(async () => handle.current!.format("quote"));
     const first = editor.querySelector("[data-ouro-picture]")!;
+    expect(getSelection()!.isCollapsed).toBe(true);
     expect(getSelection()!.anchorNode).toBe(first.parentNode);
     expect(getSelection()!.anchorOffset).toBe([...first.parentNode!.childNodes].indexOf(first) + boundary);
   });
