@@ -19,6 +19,44 @@ function SelfRemoving() {
 /** Focus: a button that removes itself when pressed, and hands focus nowhere. */
 export const SelfRemovingButton: Story = { render: () => <SelfRemoving /> };
 
+/** A menu that every choice closes, handing focus back to its button except after `drops`; `brings` joins it once "First" is chosen. */
+function ChoiceMenu({ choices, brings = [], drops }: { choices: string[]; brings?: string[]; drops: string }) {
+  const [open, setOpen] = useState(false);
+  const [shown, setShown] = useState(choices);
+  const opener = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    opener.current?.focus();
+    setOpen(false);
+  };
+  const choose = (choice: string) => {
+    if (choice === "First") setShown([...choices, ...brings]);
+    if (choice === drops) setOpen(false);
+    else close();
+  };
+  return (
+    <div>
+      <button type="button" ref={opener} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(true)}>
+        Choose
+      </button>
+      {open ? (
+        <div role="menu" aria-label="Choices" data-open="" onKeyDown={(event) => event.key === "Escape" && close()}>
+          {shown.map((choice, index) => (
+            <button key={choice} type="button" role="menuitem" autoFocus={index === 0} onClick={() => choose(choice)}>
+              {choice}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Focus: a menu that closes on each choice, and whose second choice alone hands focus nowhere. */
+export const SecondChoiceDropsFocus: Story = { render: () => <ChoiceMenu choices={["First", "Second"]} drops="Second" /> };
+
+/** Focus: a menu whose first choice brings another, which alone hands focus nowhere. */
+export const ChoiceBringsFocusDrop: Story = { render: () => <ChoiceMenu choices={["First"]} brings={["Brought"]} drops="Brought" /> };
+
 function TwoRegions() {
   const [saved, setSaved] = useState(false);
   return (

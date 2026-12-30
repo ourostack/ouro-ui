@@ -3,6 +3,7 @@ import { commands, page, userEvent } from "vitest/browser";
 import { ReactionBar } from "@/registry/ouro/components/ouro/reaction-bar/reaction-bar";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { watchAnnouncements } from "@/registry/ouro/lib/ouro/testing/announcements";
+import { openPopupSelector } from "@/registry/ouro/lib/ouro/testing/popups";
 import { collectControls, controlRole } from "../controls.ts";
 import { accessibleName, cleanupStories, isVisible, openPopup, renderStory, settle, type ConformanceParameters, type StoryEntry } from "../stories.tsx";
 import { brokenFor, conformanceStories, describeElement, layOut } from "./harness.ts";
@@ -11,6 +12,8 @@ import { brokenFor, conformanceStories, describeElement, layOut } from "./harnes
 // as a person would: a press on each button, link, checkbox, tab or option (Enter for one shown
 // only to screen readers), a character typed into each field, an arrow key on each slider and
 // scrollable region, and Escape for each popup the actions open, once its own controls are used.
+// A choice that closes its popup leaves the rest of it unused, so once the page has nothing new,
+// what opened that popup is pressed again, until the popup too has nothing new (#7691).
 // After every action, focus must be on an element still in the page and shown: landing on
 // <body> or on something hidden fails, unless the story declares that control's exit
 // (`parameters.conformance.focusExit`). Every action runs inside `watchAnnouncements`: a live
@@ -129,6 +132,34 @@ async function actionSettled(control?: HTMLElement): Promise<void> {
   await announcerWritten();
 }
 
+/** A control that opened a popup, and what the run has used in that popup so far. */
+interface PopupOpener {
+  control: HTMLElement;
+  /** How to find it again when the page has built another in its place, as an item of a reopened menu is. */
+  key: string;
+  /** How many controls of each key were used in its popup, however often that opened. */
+  done: Map<string, number>;
+  /** Whether a choice closed its popup, so what is left there still has to be used. */
+  again: boolean;
+}
+
+const controlKey = (control: HTMLElement) => `${identity(control)} ${accessibleName(control)}`;
+
+const openPopups = () => new Set(document.querySelectorAll(openPopupSelector));
+
+/** The opener under `scope` whose popup a choice closed, on the control the page shows for it now. */
+function openerToPressAgain(openers: PopupOpener[], scope: ParentNode): PopupOpener | undefined {
+  const controls = collectControls(scope).filter((control): control is HTMLElement => control instanceof HTMLElement && usable(control));
+  return openers.find((opener) => {
+    if (!opener.again) return false;
+    if (!opener.control.isConnected) {
+      const rebuilt = controls.find((control) => controlKey(control) === opener.key && !openers.some((other) => other.control === control));
+      if (rebuilt) opener.control = rebuilt;
+    }
+    return controls.includes(opener.control);
+  });
+}
+
 /** What the check finds for one story: each action after which focus was lost or a message was heard twice. */
 async function actionProblems({ Story, parameters }: StoryEntry): Promise<string[]> {
   const declared: ConformanceParameters = parameters.conformance ?? {};
@@ -139,25 +170,56 @@ async function actionProblems({ Story, parameters }: StoryEntry): Promise<string
   const counts = new Map<string, number>();
   const problems: string[] = [];
   const exited = new Set<string>();
+  const openers: PopupOpener[] = [];
+  const openedBy = new WeakMap<Element, PopupOpener>();
   for (let step = 0; step < maxActions; step++) {
     const popup = openPopup();
     const pool = collectControls(popup ?? document.body).filter(
       (control): control is HTMLElement => control instanceof HTMLElement && !used.has(control) && (counts.get(identity(control)) ?? 0) < perPart && usable(control),
     );
-    const control = pool[0];
+    // What is new comes first, so opening a popup again never takes an action from a control no action has used.
+    const again = pool.length === 0 ? openerToPressAgain(openers, popup ?? document.body) : undefined;
+    const control = pool[0] ?? again?.control;
     const name = control ? accessibleName(control) : "Escape";
-    const action = control ? `using "${name}" (${identity(control)})` : "pressing Escape";
+    const action = control ? `using "${name}" (${identity(control)})${again ? " again" : ""}` : "pressing Escape";
     if (!control && !popup) break;
+    const key = control ? controlKey(control) : "";
+    const shown = openPopups();
+    const inside = popup ? openedBy.get(popup) : undefined;
     const announcements = watchAnnouncements();
     try {
       if (control) {
         used.add(control);
-        counts.set(identity(control), (counts.get(identity(control)) ?? 0) + 1);
+        if (again) {
+          again.again = false;
+          // A field opened its list by what was typed in it: replaced, not added to, the same text opens the same list.
+          if (control instanceof HTMLInputElement) control.select();
+        } else {
+          counts.set(identity(control), (counts.get(identity(control)) ?? 0) + 1);
+          inside?.done.set(key, (inside.done.get(key) ?? 0) + 1);
+        }
         if (!(await operate(control))) continue;
       } else {
         await userEvent.keyboard("{Escape}");
       }
       await actionSettled(control);
+      const next = openPopup();
+      if (control && inside && popup && !openPopups().has(popup)) inside.again = true;
+      if (control && next && !shown.has(next)) {
+        const known = again ?? openers.find((opener) => opener.control === control);
+        const opener = known ?? { control, key, done: new Map<string, number>(), again: false };
+        if (!known) openers.push(opener);
+        openedBy.set(next, opener);
+        // A popup is often built again each time it opens: what was used in it before counts as used in this one.
+        const left = new Map(opener.done);
+        for (const part of collectControls(next)) {
+          if (!(part instanceof HTMLElement)) continue;
+          const times = left.get(controlKey(part)) ?? 0;
+          if (times === 0) continue;
+          left.set(controlKey(part), times - 1);
+          used.add(part);
+        }
+      }
       const lost = lostFocus();
       const exit = control ? exitKey(control, name) : "";
       if (lost && control && declared.focusExit?.[exit]) exited.add(exit);
@@ -167,7 +229,7 @@ async function actionProblems({ Story, parameters }: StoryEntry): Promise<string
       const heard = new Map<string, number>();
       for (const { text } of announcements.changes) heard.set(text, (heard.get(text) ?? 0) + 1);
       for (const [text, times] of heard) if (times > 1) problems.push(`after ${action}: "${text}" was announced ${times} times`);
-      const expected = control ? declared.announces?.[name] : undefined;
+      const expected = control && !again ? declared.announces?.[name] : undefined;
       if (expected !== undefined && announcements.count(expected) !== 1) problems.push(`after ${action}: "${expected}" was announced ${announcements.count(expected)} times, not once`);
     } finally {
       announcements.stop();
@@ -232,7 +294,12 @@ describe("actions prove they can fail", () => {
     await page.viewport(390, 844);
   });
 
-  it.each(brokenFor({ SelfRemovingButton: "focus fell to <body>", SameTextTwoRegions: '"Saved" was announced 2 times' }))("on $id", async (entry) => {
+  it.each(brokenFor({
+    SelfRemovingButton: "focus fell to <body>",
+    SecondChoiceDropsFocus: 'after using "Second" (unmarked/?/menuitem): focus fell to <body>',
+    ChoiceBringsFocusDrop: 'after using "Brought" (unmarked/?/menuitem): focus fell to <body>',
+    SameTextTwoRegions: '"Saved" was announced 2 times',
+  }))("on $id", async (entry) => {
     expect((await actionProblems(entry)).join("\n")).toContain(entry.expected);
   });
 });
