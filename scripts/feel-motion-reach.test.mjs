@@ -345,7 +345,8 @@ test("the motion sweep never lets one row, or one kind of control, settle whethe
   const barless = ["LateBarBarless600", "LateBarBarless1000", "LateBarBarless1400"];
   const mixed = ["PressAndHoverShow600", "PressAndHoverShow1000", "PressAndHoverShow1400"];
   const notices = ["NoticesThenBar300", "NoticesThenBar700", "NoticesThenBar1100", "NoticesThenBar1400"];
-  const { run, attempt } = await sweep(["ChipsBesideHover", "RowsAddedAbove", "PressShowsKinds", ...barless, ...mixed, ...notices, "PressShowsInCards", "PressShowsInCrowd"]);
+  const lastCard = ["PressInLastCard600", "PressInLastCard1000", "PressInLastCard1400"];
+  const { run, attempt } = await sweep(["ChipsBesideHover", "RowsAddedAbove", "PressShowsKinds", ...barless, ...mixed, ...lastCard, ...notices, "PressShowsInCards", "PressShowsInCrowd"]);
   const full = (counts) => counts?.hover === 2 && counts.click >= 1 && counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1;
   const named = ({ incomplete, skipped }) => [...incomplete, ...(skipped ?? [])].map((entry) => entry.split(": ")[0]);
   for (const motion of ["normal", "reduced"]) {
@@ -357,7 +358,7 @@ test("the motion sweep never lets one row, or one kind of control, settle whethe
     // So is one whose whole row lands elsewhere, though the row named as its own once is there and was hovered.
     const rows = attempt("RowsAddedAbove", "exercise", motion);
     assert.deepEqual(rows.incomplete, [], run.output);
-    const marks = Object.entries(rows.controls).filter(([name]) => /li:\d>button:0$/.test(name));
+    const marks = Object.entries(rows.controls).filter(([name]) => /li:[^>]+>button:[^>]+$/.test(name));
     assert.ok(marks.length === 2 && marks.every(([, counts]) => full(counts)), `${motion}: ${JSON.stringify(rows)}`);
     // Three kinds of button one press shows cost three waits in other cards, not three each.
     const kinds = attempt("PressShowsKinds", "exercise", motion);
@@ -380,6 +381,17 @@ test("the motion sweep never lets one row, or one kind of control, settle whethe
       for (const card of pins.length > 0 ? [0, 1, 2, 3, 4, 5] : []) {
         assert.ok(pins.some(([name, counts]) => name.includes(`li:${card}>`) && full(counts)) || named(cards).some((name) => name.includes(`li:${card}>`) && name.endsWith(">span:0>button:0")), `${story} card ${card} ${motion}: ${JSON.stringify(cards)}`);
       }
+    }
+    // A card whose Pin follows an Undo a press put before it has its Pin at another place: no card is said to show none.
+    for (const story of lastCard) {
+      const cards = attempt(story, "exercise", motion);
+      const pinned = Object.entries(cards.controls).filter(([name]) => /li:\d>span:\d>button:0$/.test(name));
+      for (const card of pinned.length > 0 ? [0, 1, 2, 3, 4, 5] : []) {
+        assert.ok(pinned.some(([name, counts]) => name.includes(`li:${card}>`) && full(counts)) || named(cards).some((name) => name.includes(`li:${card}>span:`)), `${story} card ${card} ${motion}: ${JSON.stringify(cards)}`);
+      }
+      const none = (cards.skipped ?? []).filter((entry) => /^a press or a key showed \S+li:\d>span:\d>button:0,/.test(entry) || entry.includes("not there within 1.5 s"));
+      assert.deepEqual(none, [], `${story} ${motion}: ${JSON.stringify(cards)}`);
+      assert.ok((cards.hoverWaits ?? 0) <= 3, `${story} ${motion}: ${cards.hoverWaits} waits`);
     }
     // Three buttons that leave for good never stop Reply being hovered for.
     for (const story of notices) {

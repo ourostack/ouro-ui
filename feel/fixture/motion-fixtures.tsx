@@ -1505,9 +1505,9 @@ function NoticeRows({ rows }: { rows: number }) {
 
 /**
  * Six cards that take focus, then `adds` buttons, each putting Undo in a card of its own when pressed: no hover shows one.
- * With `bar`, a card also shows Pin that many ms after the pointer comes in. `crowd` adds that many alike buttons.
+ * The first of them is for card `from`. With `bar`, a card also shows Pin that many ms after the pointer comes in. `crowd` adds that many alike buttons.
  */
-function PressShowsInCard({ adds = 1, bar, crowd = 0 }: { adds?: number; bar?: number; crowd?: number }) {
+function PressShowsInCard({ adds = 1, from = 0, bar, crowd = 0 }: { adds?: number; from?: number; bar?: number; crowd?: number }) {
   const [undo, setUndo] = useState<number[]>([]);
   const [shown, setShown] = useState<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -1522,12 +1522,12 @@ function PressShowsInCard({ adds = 1, bar, crowd = 0 }: { adds?: number; bar?: n
         {[0, 1, 2, 3, 4, 5].map((card) => (
           <li key={card} tabIndex={0} onPointerEnter={() => enter(card)} style={{ height: 48, position: "relative" }}>
             Card {card}
-            {undo.includes(card) && <button type="button">Undo</button>}
+            {undo.includes(card) && (from > 0 ? <span><b><button type="button">Undo</button></b></span> : <button type="button">Undo</button>)}
             {shown === card && <span style={{ position: "absolute", insetInlineEnd: 8, top: 8 }}><button type="button">Pin</button></span>}
           </li>
         ))}
       </ul>
-      {Array.from({ length: adds }, (_, card) => <button key={card} type="button" onClick={() => setUndo((all) => [...all, card])}>Add {card}</button>)}
+      {Array.from({ length: adds }, (_, card) => <button key={card} type="button" onClick={() => setUndo((all) => [...all, from + card])}>Add {from + card}</button>)}
       {crowd > 0 && (
         <div data-ouro="fixture-crowd" style={{ width: 600 }}>
           {Array.from({ length: crowd }, (_, index) => <button key={index} type="button" data-ouro-control="fixture-crowd" data-ouro-part="one">{index}</button>)}
@@ -1589,8 +1589,9 @@ function ChipsBesideHover() {
 }
 
 /**
- * Two rows a hover shows nothing in, then Add A and Add B. Each leaves on its press and puts a row above the others whose
- * Mark read leaves on its press too: on a fresh render B's row is first, without A's.
+ * Two rows a hover shows nothing in, then Add A and Add B. Each leaves on its press and puts a row after the ones
+ * added before it and above the two, whose Mark read leaves on its press too: B's row is second, and first on a fresh render
+ * without A's.
  */
 function RowsAddedAbove() {
   const [added, setAdded] = useState<string[]>([]);
@@ -1606,7 +1607,7 @@ function RowsAddedAbove() {
         ))}
       </ul>
       {["A", "B"].filter((name) => !added.includes(name)).map((name) => (
-        <button key={name} type="button" onClick={() => setAdded((all) => [name, ...all])}>Add {name}</button>
+        <button key={name} type="button" onClick={() => setAdded((all) => [...all, name])}>Add {name}</button>
       ))}
     </div>
   );
@@ -3507,6 +3508,9 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/NoticeRows8": () => <NoticeRows rows={8} />,
   "feel-reach-fixture/PressShowsInCard": () => <PressShowsInCard />,
   "feel-reach-fixture/PressShowsInCards": () => <PressShowsInCard adds={3} />,
+  "feel-reach-fixture/PressInLastCard600": () => <PressShowsInCard from={5} bar={600} />,
+  "feel-reach-fixture/PressInLastCard1000": () => <PressShowsInCard from={5} bar={1000} />,
+  "feel-reach-fixture/PressInLastCard1400": () => <PressShowsInCard from={5} bar={1400} />,
   "feel-reach-fixture/PressShowsInCrowd": () => <PressShowsInCard crowd={98} />,
   "feel-reach-fixture/PressAndHoverShow600": () => <PressShowsInCard bar={600} />,
   "feel-reach-fixture/PressAndHoverShow1000": () => <PressShowsInCard bar={1000} />,

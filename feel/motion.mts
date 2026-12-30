@@ -1740,6 +1740,9 @@ for (const engine of engines) {
                 await visit(items, [...hoveredAt.get(holder)!, { target: holder }]);
                 for (const item of items) if (!seen.has(item.target)) left(item.target, `${full}, so not visited`);
               };
+              /** How many controls of `shape` a hover on `holder` showed, or may have: at whatever place in it. */
+              const showedIn = (holder: string, shape: string) =>
+                new Set([...hoverShownBy, ...hoverMayShow].filter(([name, by]) => by === holder && name.startsWith(`${holder}>`) && shapeOf(name) === shape).map(([name]) => name)).size;
               /** A control alike to one whose hover showed something inside it, to hover for its own, and what that would be. */
               const owing = (): { holder: string; expected: string; guess?: string[] } | undefined => {
                 for (const [shown, like] of [...hoverShownBy, ...hoverMayShow]) {
@@ -1754,6 +1757,8 @@ for (const engine of engines) {
                   for (const holder of alike) {
                     const expected = holder + inside;
                     if (seen.has(expected) || queued.has(expected) || tried.has(expected)) continue;
+                    // It showed as many of the kind, one of them at another place in it (after an Undo a press put before the bar).
+                    if (showedIn(holder, shapeOf(shown)) >= showedIn(like, shapeOf(shown))) continue;
                     if (guess) {
                       // One hover answers for whatever it may show, so no control is hovered twice for guesses.
                       if (rested.has(holder) || guessedAt.has(holder)) continue;
@@ -1783,7 +1788,7 @@ for (const engine of engines) {
                 const next = owing();
                 if (!next) {
                   for (const { shown, like, full: atLimit } of guesses.values()) {
-                    const none = noneFor(like).filter((name) => !seen.has(name + shown.slice(like.length)));
+                    const none = noneFor(like).filter((name) => !seen.has(name + shown.slice(like.length)) && showedIn(name, shapeOf(shown)) === 0);
                     const said = [
                       ...(none.length > 0 ? [`${none.join(", ")}, alike to that one, showed none within 1.5 s of a hover or could not be hovered`] : []),
                       ...(atLimit ? [full] : []),
