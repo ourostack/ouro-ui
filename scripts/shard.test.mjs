@@ -109,10 +109,10 @@ test("CI's browser shards: every shared suite in test/ and site/ has a measured 
   const count = Number(/name: browser \(\$\{\{ matrix\.shard \}\}\/\$\{\{[^}]*?&& (\d+) \|\|/.exec(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"))[1]);
   // A suite with no time takes its turn by name, as if it took no time: test/feel-chrome-craft.test.tsx put ~140 s per engine
   // on one shard that way (#5520). A component's own test file is small, and a new one can have no time until its first run.
-  // test/conformance/ and the visual test run in their own jobs (vitest.config.ts), apart from the browser shards.
+  // test/conformance/, test/paint/ and the visual test run in their own jobs (vitest.config.ts), apart from the browser shards.
   const measured = new Set(Object.keys(timings).map((key) => key.slice(projectOf(key).length + 1)));
   const shared = ["test", "site/src", "site/test"].flatMap((dir) => treeFiles(join(root, dir)).map((file) => `${dir}/${file}`));
-  const unmeasured = shared.filter((file) => /\.test\.tsx?$/.test(file) && !/^test\/conformance\/|\.visual\.test\./.test(file) && !measured.has(file) && !slicedSuites.includes(file));
+  const unmeasured = shared.filter((file) => /\.test\.tsx?$/.test(file) && !/^test\/(?:conformance|paint)\/|\.visual\.test\./.test(file) && !measured.has(file) && !slicedSuites.includes(file));
   assert.deepEqual(unmeasured, [], `a shared suite has no time in scripts/shard-timings.json: slice it if it iterates the stories or pages (slicedSuites, test/slice.ts), or ${howToTime(unmeasured)}`);
   // A test over every story that is not sliced runs them all in one shard, or, in a sliced suite, in every shard.
   const whole = shared.filter((file) => /\.tsx?$/.test(file) && /\b(?:it|test|describe)\.each\((?:selectedStories|stories)\)/.test(readFileSync(join(root, file), "utf8")));
@@ -222,7 +222,7 @@ test("the sliced suites are exactly the browser tests that slice what they itera
       .filter((file) => /\.tsx?$/.test(file))
       .map((file) => `${dir}/${file}`),
   );
-  const slicing = sources.filter((file) => /\bsliced\(/.test(readFileSync(join(root, file), "utf8")) && file !== "test/slice.ts");
+  const slicing = sources.filter((file) => /\bsliced\(/.test(readFileSync(join(root, file), "utf8")) && file !== "test/slice.ts" && !file.startsWith("test/paint/"));
   // control-suite.tsx is the controls suites' shared body.
   // theme-axe.ts is the theme fixtures' shared body, one file per fixture and scheme.
   const themeFiles = ["cookbook", "nova", "vega"].flatMap((name) => ["dark", "light"].map((scheme) => `test/themes/${name}-${scheme}.test.ts`));

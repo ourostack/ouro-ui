@@ -305,7 +305,7 @@ export function timeCommands(files, rootDir = root) {
   const specs = new Set([...e2eFiles(rootDir), ...sweepFiles(rootDir)]);
   const e2e = files.filter((file) => specs.has(file));
   const vitest = files.filter((file) => !specs.has(file));
-  const tests = new Set(["registry/ouro", "site/src", "site/test", "test"].flatMap((dir) => (existsSync(join(rootDir, dir)) ? treeFiles(join(rootDir, dir)).map((file) => `${dir}/${file}`) : [])).filter((file) => /\.test\.tsx?$/.test(file) && !/^test\/conformance\/|\.visual\.test\./.test(file) && !slicedSuites.includes(file)));
+  const tests = new Set(["registry/ouro", "site/src", "site/test", "test"].flatMap((dir) => (existsSync(join(rootDir, dir)) ? treeFiles(join(rootDir, dir)).map((file) => `${dir}/${file}`) : [])).filter((file) => /\.test\.tsx?$/.test(file) && !/^test\/(?:conformance|paint)\/|\.visual\.test\./.test(file) && !slicedSuites.includes(file)));
   const unknown = vitest.filter((file) => !tests.has(file));
   if (unknown.length > 0) throw new Error(`Not a browser test or end-to-end spec that runs whole in one shard: ${unknown.join(", ")}`);
   return [

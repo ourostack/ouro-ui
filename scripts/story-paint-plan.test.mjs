@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { existsSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
+import { URL } from "node:url";
 import { withRelease } from "./latest-release.mjs";
 import { onlyReleasePin, paintPlan, sweep } from "./story-paint-plan.mjs";
 
@@ -84,10 +85,10 @@ test("the story paint plan names each file the sweep loads, however it imports i
 
 test("a package.json that moves only the docs' release is no change to the sweep, and any other change to it is one", () => {
   const before = readFileSync(new URL("../package.json", import.meta.url), "utf8");
-  // As the docs pin writes it: the release's field and the tag in the description.
+  // As the docs pin writes it: the release's field, and any tag in the text.
   const release = JSON.parse(before).ouro.latestRelease;
   const pin = withRelease(before, "v99.0.1").replace(`"latestRelease": "${release}"`, '"latestRelease": "v99.0.1"');
-  assert.equal(pin.split("v99.0.1").length, 3);
+  assert.equal(JSON.parse(pin).ouro.latestRelease, "v99.0.1");
   assert.equal(onlyReleasePin(before, pin), true);
   for (const [from, to] of [["React components", "Vue components"], ['"dependencies": {', '"dependencies": {\n    "left-pad": "1.0.0",'], ['"scripts": {', '"scripts": {\n    "extra": "true",']]) {
     const more = pin.replace(from, to);
