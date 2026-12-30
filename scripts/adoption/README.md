@@ -44,6 +44,8 @@ A cell is `{ value, note, source, measuredAt }`.[^cell] A value of `null` means 
 | Tracking issue | the issues for the product's work items | The `adoption` issues whose work item lists the product, with their state. A product that lacks a work item is shown as not having an issue yet. |
 | Confirmed | the conditions below, together | The list that follows. |
 
+Beside its cells, a surface carries `product` (what a product's web and native surfaces share), `platform` and `parts`, the web components it installed. `scripts/part-needs.mjs` orders the parts the other kits lack by them.
+
 The target is that no product goes more than a day without an Ouro UI release (web, core or Apple) it lacks.[^late] The summary names each product past it, and adds up every counted product's releases behind; that total is context, since Ouro UI releases several times a day.[^late] While one has, the hourly run keeps one issue open, "Products are more than a day behind Ouro UI", and comments on it at most daily.[^late-issue] m365crawl is the one product held on purpose, in maintenance mode with its own `.github/ouro-current.json` excluding its lock file: while that exclusion is live the request names it with its lag but does not ask for a bump, and the ledger still measures it; if the opt-out is removed, unreadable or invalid the product is asked to bump again, and the workflow log (not the issue comment) says why. When only the held product is late, nothing is written to the issue.[^held][^held-step]
 
 ### Confirmed
