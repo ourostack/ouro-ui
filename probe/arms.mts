@@ -7,7 +7,8 @@ const at = JSON.parse(process.env.AT ?? "[]") as string[];
 const ef = process.env.EXPECT ?? "";
 const expect = existsSync(ef) ? JSON.parse(readFileSync(ef, "utf8")) : undefined;
 mkdirSync("out/look", { recursive: true });
-const look = await lookAtSite(at, "out/look");
+// Pictures saved by an earlier run are asked about again, so only the wording differs.
+const look = existsSync("out/look/look.json") ? JSON.parse(readFileSync("out/look/look.json", "utf8")) : await lookAtSite(at, "out/look");
 writeFileSync("out/look/look.json", JSON.stringify(look, null, 1));
 const jobs = arms.split(",").flatMap((arm) => Array.from({ length: Number(runs) }, (_, i) => ({ arm, i: i + 1 })));
 const say = (s: string) => { console.log(s); if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, s + "\n"); };

@@ -4,6 +4,7 @@ on:
     branches: [probe/whole-site-critic]
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: probe-whole-site-${{ github.sha }}
 jobs:
@@ -42,6 +43,15 @@ jobs:
         with:
           browsers: chromium webkit
       - run: npm i -g --no-audit --no-fund @github/copilot@1.0.129
+      - name: Pictures from an earlier run
+        if: matrix.job.reuse
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ matrix.job.target }}
+          REUSE: ${{ matrix.job.reuse }}
+        run: |
+          gh run download "$REUSE" -n "${TARGET//\//-}" -D saved
+          mkdir -p out && mv saved/look out/look
       - name: Review
         continue-on-error: true
         env:
