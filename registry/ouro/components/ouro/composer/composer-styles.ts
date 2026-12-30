@@ -418,7 +418,7 @@ function separateBlocks(markdown: string): string {
 // Where an offset of `text` falls once its blocks are separated, which only ever puts blank lines in.
 function separatedOffset(text: string, separated: string, offset: number): number {
   for (let from = 0, to = 0; ; from++, to++) {
-    while (from < text.length && separated[to] !== text[from]) to++;
+    while (separated[to] !== text[from]) to++;
     if (from === offset) return to;
   }
 }
@@ -627,7 +627,7 @@ function lineRuns(line: string): LineRun[] | undefined {
     i += mark.length;
   }
   end(line.length, line.length);
-  return open.length === 0 && runsMarkdown(runs) === line ? runs : undefined;
+  return runsMarkdown(runs) === line ? runs : undefined;
 }
 
 const markTokens: Readonly<Record<string, MarkFormat>> = {
@@ -749,7 +749,7 @@ function selectedRuns(value: string, start: number, end: number): { from: number
     if (parts.includes(null)) return undefined;
     lines.push(parts.filter((part) => part != null && part.text !== "") as (LineRun & { selected: boolean })[]);
     from = to + 1;
-  } while (from <= end);
+  } while (from < end);
   return { from: first, to, lines };
 }
 
@@ -887,6 +887,7 @@ function armedMarkdown(armed: ArmedFormats): { text: string; at: (offset: number
   const text = line ? plain.slice(0, line.from) + runsMarkdown([...line.before, ...typed, ...line.after]) + plain.slice(line.to) : before + runsMarkdown(typed) + after;
   const at = (offset: number) => {
     const into = offset - before.length;
+    // Stryker disable next-line EqualityOperator: right before the words the loop below passes no letter, and gives the same offset
     if (into <= 0) return offset;
     if (into > words.length) return offset + text.length - plain.length - words.length;
     let place = before.length;

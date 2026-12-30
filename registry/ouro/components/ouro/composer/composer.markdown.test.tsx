@@ -90,6 +90,10 @@ describe("Composer's Markdown: a format put on a selection", () => {
     ["‹**a** **b**›", "bold", "‹a b›"],
     ["‹a_b **c**›", "code", undefined],
     ["**_‹a›_**", "bold", "_‹a›_"],
+    ["‹a  b›c", "italic", "*‹a  b›*c"],
+    ["‹>one›", "bold", ">**‹one›**"],
+    ["‹one\n›a `b", "bold", "**‹one›**\na `b"],
+    ["**c‹d**\ne›", "italic", undefined],
   ])("%s with %s", (marked, format, expected) => {
     const { value, start, end } = selection(marked);
     expect(applied(value, richFormatEdit(value, start, end, format))).toBe(expected);
@@ -189,6 +193,8 @@ describe("Composer's Markdown: the formats on at a caret", () => {
     ["**[a](https://x.test/)‹›**", ["bold"]],
     ["[a‹›](https://x.test/)", undefined],
     ["one\n**‹›two**", ["bold"]],
+    ["‹›\n**a", []],
+    ["_‹›a_", ["italic"]],
     ["", []],
   ])("%s", (marked, expected) => {
     expect(marked ? formatsAt(selection(marked).value, selection(marked).start) : formatsAt("", 0)).toEqual(expected);
@@ -242,6 +248,8 @@ describe("Composer's Markdown: formats on for the words typed next", () => {
     ["a letter typed on from the last press leaves it there", armed({ words: "ab", marks: at(0, 2) }), "abx", 3, armed({ words: "abx", marks: at(0, 2) })],
     ["all of the text replaced ends them", armed({ before: "a ", words: "b", after: " c" }), "zzzzzz", 6, null],
     ["words taken from what follows", armed({ before: "a ", words: "b", after: " c d" }), "a b d", 3, armed({ before: "a ", words: "b", after: " d" })],
+    ["another letter in place of their first at a line's start", armed({ words: "b", after: " c" }), "x c", 0, armed({ words: "x", after: " c" })],
+    ["the same letters taken with nothing to tell from which side", armed({ before: "aaa", words: "a", after: "aaa" }), "aaaa", 3, armed({ words: "a", after: "aaa" })],
     ["words taken from before them", armed({ before: "ab ", words: "b", after: " c" }), "b b c", 0, armed({ before: "b ", words: "b", after: " c" })],
   ])("%s", (_name, was, text, caret, expected) => {
     expect(armedAfter(was, text, caret)).toEqual(expected);
@@ -278,6 +286,7 @@ describe("Composer's Markdown: formats on for the words typed next", () => {
 describe("Composer's Markdown: blocks kept apart", () => {
   it.each([
     ["one\na - b", "one\na - b", 5, 5],
+    ["x- a\nb", "x- a\nb", 6, 6],
     ["- a\nb", "- a\n\nb", 4, 5],
     ["- a\nb", "- a\n\nb", 3, 3],
     ["- a\nb\n> c", "- a\n\nb\n\n> c", 9, 11],
