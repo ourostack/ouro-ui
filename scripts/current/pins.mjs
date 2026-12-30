@@ -266,10 +266,11 @@ export const isAppleCommit = (pin) => ["swiftpm", "swiftpm-resolved", "xcodegen"
 export const isBehind = (pin, release) => (pin.kind === "desk-lock" || isAppleCommit(pin) ? Boolean(pin.behind) : pin.kind === "core-provenance" ? pin.tags.some((tag) => bare(tag) !== bare(release.tag)) : pin.kind === "vendor-lock" ? pin.commit !== release.sha : bare(pin.current) !== bare(release.tag));
 
 /**
- * The case files a record that is otherwise on the release still holds at an older tag. They don't make the pin behind,
- * since a new pull request could not move them, so the run and the public page name them instead.
+ * The case files a record still holds at an older tag. They don't make the pin behind, since a new pull request could not
+ * move them, so the run and the public page name them instead. In a record that is itself behind, a case at the record's
+ * own tag isn't counted: it may move with the record, which only the update knows (`keepRepo` asks it).
  */
-export const laggingCases = (pin, release) => (pin.heldCases && !isBehind(pin, release) ? pin.heldCases.filter(({ tag }) => bare(tag) !== bare(release.tag)) : []);
+export const laggingCases = (pin, release) => (pin.heldCases ?? []).filter(({ tag }) => bare(tag) !== bare(release.tag) && !(isBehind(pin, release) && bare(tag) === bare(pin.current)));
 
 // ---- Updaters: each takes the pin, the file's text, the release, and `ctx` (tarballs, assets, the consumer's files) ----
 

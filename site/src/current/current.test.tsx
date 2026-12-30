@@ -61,6 +61,14 @@ describe("Ouro Current's page", () => {
     expect(text).toContain("Tests/turn.cases.json v1.18.2, waiting for this repository’s code to be ready for the newer one");
   });
 
+  it("names the case files that wait while their record is itself behind", async () => {
+    const pin = { file: "core-provenance.json", follows: "core" as const, current: "v1.18.7", latest: "v1.18.8", behind: true, heldCases: [{ file: "Tests/turn.cases.json", tag: "v1.18.2" }] };
+    const host = await renderFixture(<CurrentPage initial={{ ...SNAPSHOT, repos: [{ ...SNAPSHOT.repos[0]!, state: "pr", pins: [pin], pr: null }] }} live={false} />);
+    const text = host.querySelector(".current-repo")?.textContent;
+    expect(text).toContain("core-provenance.json v1.18.7 to v1.18.8");
+    expect(text).toContain("Tests/turn.cases.json v1.18.2, waiting for this repository’s code to be ready for the newer one");
+  });
+
   it.each(["light", "dark"] as const)("passes the accessibility scan in %s", async (scheme) => {
     setScheme(scheme);
     await renderPage("/current/");

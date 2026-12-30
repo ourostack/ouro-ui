@@ -911,7 +911,11 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
   const appleNote = unreleased.length ? commitNote(unreleased, releases.apple) : swiftHolds.length ? holdNote(swiftHolds, releases.apple) : null;
   if (appleNote) behind = behind.filter((pin) => pin.follows !== "apple");
   for (const pin of pins) if (pin.kind === "vendor-lock" || isAppleCommit(pin)) pin.label = (await sources.buildName?.(pin.follows, pin.commit)) ?? "an earlier build";
-  const result = { repo, private: Boolean(info.private), pins: pins.map((pin) => ({ kind: pin.kind, file: pin.file, follows: pin.follows, current: pin.current, label: pin.label, latest: releases[pin.follows].tag, behind: Boolean(pin.stylesheet || pin.squircles || isBehind(pin, releases[pin.follows])), ...(unreleased.includes(pin.commit) ? { waiting: true } : {}), ...(laggingCases(pin, releases[pin.follows]).length ? { heldCases: laggingCases(pin, releases[pin.follows]).map(({ file, tag }) => ({ file, tag })) } : {}) })) };
+  const heldCasesOf = (pin) => {
+    const lagging = laggingCases(pin, releases[pin.follows]).map(({ file, tag }) => ({ file, tag }));
+    return lagging.length ? { heldCases: lagging } : {};
+  };
+  const result = { repo, private: Boolean(info.private), pins: pins.map((pin) => ({ kind: pin.kind, file: pin.file, follows: pin.follows, current: pin.current, label: pin.label, latest: releases[pin.follows].tag, behind: Boolean(pin.stylesheet || pin.squircles || isBehind(pin, releases[pin.follows])), ...(unreleased.includes(pin.commit) ? { waiting: true } : {}), ...heldCasesOf(pin) })) };
   if (swiftHolds.length && behind.length === 0) return { ...result, state: "skipped", reason: appleNote, pr: null };
   if (pins.length === 0 || behind.length === 0) {
     const waiting = ["web", "core"].filter((follows) => (follows === "web" ? webWindowed : coreWindowed) && pins.some((pin) =>
@@ -968,6 +972,16 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
   // Every pin held back: nothing to propose, not even what the repository's rules ask of a change.
   if (heldPins.size === behind.length) return { ...result, state: "skipped", reason: [...new Set(notes)].join(" "), pr: null };
   behind = behind.filter((pin) => !heldPins.has(pin));
+  // The record as the update leaves it says exactly which cases wait, so the page names them while the pull request is open.
+  for (const pin of behind) {
+    if (pin.kind !== "core-provenance" || !files[pin.file]) continue;
+    const [after] = findPins(pin.file, String(files[pin.file]));
+    // A case at a commit keeps what was worked out above: its build's name, or nothing when it is ahead of the release.
+    after.heldCases = after.heldCases.flatMap((held) => (held.commit ? pin.heldCases.filter(({ file }) => file === held.file) : [held]));
+    const shown = result.pins[pins.indexOf(pin)];
+    delete shown.heldCases;
+    Object.assign(shown, heldCasesOf(after));
+  }
   // A new ouro-actions generator generates the projections again, as the repository runs generate (ouro-ui-core#123).
   const generated = await regenerate(files, ctx);
   Object.assign(files, generated.files);

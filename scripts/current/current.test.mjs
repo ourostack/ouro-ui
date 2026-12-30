@@ -1850,6 +1850,27 @@ test("once the update merges, a run still says which host cases are behind, and 
   assert.equal("heldCases" in level.pin, false);
 });
 
+test("while a record is itself behind, the public list names the cases its update leaves waiting, and only those", async () => {
+  const cases = "Specs/turn.cases.json";
+  const run = async (tag, core, record = "v0.14.0") => {
+    const data = { coreTag: record, files: { [cases]: { from: "standard/hx/turn.cases.json", coreTag: tag, sha256: sha256("old cases") }, "Specs/turn.schema.json": { from: "standard/hx/turn.schema.json", sha256: sha256("old schema") } } };
+    const repo = fakeRepo({ "core-provenance.json": json(data), [cases]: "old cases", "Specs/turn.schema.json": "old schema" }, { name: "ourostack/ouro-ui-android" });
+    const sources = { ...kitCore({}, { [RELEASES.core.tag]: { "standard/hx/turn.cases.json": core, "standard/hx/turn.schema.json": "new schema" } }), releaseHolds: async () => false };
+    const result = await keepRepo(repo.gh, "ourostack/ouro-ui-android", RELEASES, sources);
+    assert.equal(result.state, "pr", result.reason);
+    const { pins: [pin] } = publicView({ generatedAt: "", releases: {}, installations: 1, repos: [result] }).repos[0];
+    assert.equal(pin.behind, true);
+    return { pin, body: repo.pulls[0].body };
+  };
+  for (const tag of ["v0.13.0", "v0.14.0"]) {
+    const { pin, body } = await run(tag, "new cases");
+    assert.deepEqual(pin.heldCases, [{ file: cases, tag }]);
+    assert.match(body, new RegExp(`turn\\.cases\\.json\` at \`${tag.replaceAll(".", "\\.")}\``));
+    assert.equal("heldCases" in (await run(tag, "old cases")).pin, false);
+  }
+  assert.equal("heldCases" in (await run(COMMIT, "new cases")).pin, false, "a case ahead of the release isn't behind it");
+});
+
 test("host cases pinned at a core commit are named by their build only once the release has that commit, and move to a real release tag", async () => {
   const cases = "Tests/Host/app-host.cases.json";
   const record = (coreTag) => ({ coreTag, files: {}, assets: { [cases]: { coreTag: COMMIT, asset: "app-host.cases.json", sha256: sha256("old cases") } } });
