@@ -57,11 +57,11 @@ after(async () => { await Promise.all(Object.values(browsers).map((browser) => b
  * One watch in each engine: `set` puts the first picture up, `change` runs once it has stood still, and the count is read once
  * the page has come to rest.
  */
-async function watch(set, change, { reducedMotion = "no-preference", tries = 3, again = (reason) => /without a frame/.test(reason), routes } = {}) {
+async function watch(set, change, { reducedMotion = "no-preference", viewport = { width: 480, height: 480 }, tries = 3, again = (reason) => /without a frame/.test(reason), routes } = {}) {
   const results = {};
   // A busy machine can leave a gap between frames, which the measure says it could not judge: that watch is taken again.
   for (const engine of ["chromium", "webkit"]) for (let tried = 0; tried < tries; tried++) {
-    const page = await browsers[engine].newPage({ viewport: { width: 480, height: 480 }, reducedMotion });
+    const page = await browsers[engine].newPage({ viewport, reducedMotion });
     try {
       if (routes) await routes(page);
       await page.setContent(fixture);
@@ -308,16 +308,19 @@ describe("a picture that hard cuts to another fails", () => {
     })()`));
     test(`a ${kind} that a slider in its card steps through others, with a value in every frame`, () => cuts(`${put}; ${card};`, `(async () => {
       const slider = document.getElementById("segments").appendChild(Object.assign(document.createElement("input"), { type: "range" }));
-      for (const which of ["b", "c", "a", "b", "c"]) {
-        ${show};
-        for (let frame = 0; frame < 8; frame++) {
-          slider.dispatchEvent(new Event("input", { bubbles: true }));
-          await window.frames(1);
-        }
+      let values = 0;
+      slider.addEventListener("input", () => {
+        const which = ["b", "c", "a", "b", "c"][values / 8];
+        values++;
+        if (which) { ${show}; }
+      });
+      while (values < 40) {
+        slider.dispatchEvent(new Event("input", { bubbles: true }));
+        await window.frames(1);
       }
     })()`));
   }
-  for (const ms of [500, 2000, 3000]) test(`a canvas that a drag spins through others before the finger rests for ${ms}ms`, () => cuts(() => { window.place.append(window.paint(document.createElement("canvas"), "a")); }, `(async () => {
+  for (const ms of [500, 1500, 2500]) test(`a canvas that a drag spins through others before the finger rests for ${ms}ms`, () => cuts(() => { window.place.append(window.paint(document.createElement("canvas"), "a")); }, `(async () => {
     window.place.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1 }));
     for (const [turn, which] of ["b", "c", "a", "b", "c", "b", "c"].entries()) {
       window.place.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 1, clientX: 20 * (turn + 1) }));
@@ -415,7 +418,7 @@ describe("a picture that hard cuts to another fails", () => {
     () => { document.querySelector("path").outerHTML = `<circle cx="80" cy="95" r="55" fill="#fff"/>`; }));
   test("a pale drawing whose middle is scrolled out of view", () => cuts(() => {
     window.place.style.overflow = "hidden";
-    window.place.innerHTML = `<div style="position: relative; height: 400px"><div style="position: absolute; inset: 0; background: #111; pointer-events: none"></div><svg viewBox="0 0 160 400" width="160" height="400" style="position: absolute; inset: 0"><path d="M20 20H140V60H20z" fill="#fff"/></svg></div>`;
+    window.place.innerHTML = `<div style="position: relative; height: 400px"><div style="position: absolute; inset: 0 0 auto; height: 160px; background: #111; pointer-events: none"></div><svg viewBox="0 0 160 400" width="160" height="400" style="position: absolute; inset: 0"><path d="M20 20H140V60H20z" fill="#fff"/></svg></div>`;
   }, () => { document.querySelector("path").outerHTML = `<circle cx="80" cy="95" r="55" fill="#fff"/>`; }));
   const split = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240"><rect width="240" height="240" fill="#f5f5f4"/><rect width="240" height="96" fill="#111"/></svg>')}`;
   test("a pale drawing over the dark part of a light photo", () => cuts(`window.place.classList.add("stack");
@@ -427,6 +430,102 @@ describe("a picture that hard cuts to another fails", () => {
     await window.after(450);
     document.querySelector("rect").setAttribute("fill", "#b91c1c");
   }));
+  // A real slider's keys: each sends a value, the page answers it, and the key goes on being held at the end.
+  for (const each of [1, 2]) test(`a canvas that arrow keys held on a slider step through others, ${each === 1 ? "a value" : "two values"} a picture, held on at its end`, () => cuts(() => { window.place.append(window.paint(document.createElement("canvas"), "a")); }, `(async () => {
+    const slider = document.querySelector("main").appendChild(Object.assign(document.createElement("input"), { type: "range", min: 0, max: ${each * 5}, value: 0 }));
+    slider.addEventListener("input", () => { if (slider.value % ${each} === 0) window.paint(document.querySelector("canvas"), "abcabc"[slider.value / ${each}]); });
+    for (let turn = 0; turn < ${each * 5 + 12}; turn++) {
+      slider.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, code: "ArrowRight", repeat: turn > 0 }));
+      if (Number(slider.value) < ${each * 5}) {
+        slider.value = Number(slider.value) + 1;
+        slider.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      await window.after(${130 / each});
+    }
+    slider.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, code: "ArrowRight" }));
+  })()`));
+  test("a canvas that a page steps through others in a microtask after each tap", () => cuts(() => { window.place.append(window.paint(document.createElement("canvas"), "a")); }, async () => {
+    const [next, turns] = [document.getElementById("next"), ["b", "c", "a", "b", "c"]];
+    next.addEventListener("click", () => queueMicrotask(() => window.paint(document.querySelector("canvas"), turns.shift())));
+    while (turns.length > 0) {
+      next.click();
+      await window.after(130);
+    }
+  }));
+  for (const [input, start, step] of [
+    ["a drag", `new PointerEvent("pointerdown", { bubbles: true, pointerId: 1 })`, `new PointerEvent("pointermove", { bubbles: true, pointerId: 1, clientX: window.moved = (window.moved ?? 0) + 20 })`],
+    ["a wheel", `new Event("wheel-begins")`, `new WheelEvent("wheel", { bubbles: true, deltaY: 40 })`],
+  ]) test(`a canvas that ${input} steps through others in a card that fills most of a phone's window`, () => cuts(`window.place.append(window.paint(document.createElement("canvas"), "a"));
+    const card = document.querySelector("main").appendChild(document.createElement("div"));
+    card.style.cssText = "position: fixed; inset: 0 0 auto; height: 700px; background: #fff";
+    card.append(window.place, Object.assign(document.createElement("div"), { id: "segments", textContent: "Rain, sun, wind" }));`, `(async () => {
+    const segments = document.getElementById("segments");
+    segments.dispatchEvent(${start});
+    for (const which of ["b", "c", "a", "b", "c"]) {
+      segments.dispatchEvent(${step});
+      // A framework can draw in a task of its own, after the event.
+      await new Promise((done) => setTimeout(done));
+      window.paint(document.querySelector("canvas"), which);
+      await window.after(130);
+    }
+    segments.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1 }));
+  })()`, { viewport: { width: 390, height: 844 } }));
+  for (const [when, from] of [["shows", 20], ["is off", 220]]) test(`a drawing whose scenery changes while its blinking part ${when}`, () => cuts(() => {
+    window.place.innerHTML = `<style>@keyframes blink { 50% { opacity: 0 } } .dot { animation: blink 400ms steps(1) infinite }</style><svg viewBox="0 0 160 160"><rect width="160" height="160" fill="#1d4ed8"/><circle class="dot" cx="80" cy="80" r="50" fill="#facc15"/></svg>`;
+  }, `(async () => {
+    const [blink] = document.querySelector(".dot").getAnimations();
+    do await window.frames(1); while (blink.currentTime % 400 < ${from} || blink.currentTime % 400 > ${from + 100});
+    document.querySelector("rect").setAttribute("fill", "#b91c1c");
+  })()`));
+  test("a canvas that cuts to a dim scene, which then brightens", () => cuts(() => {
+    window.scene = (sky, land, light) => {
+      const context = document.querySelector("canvas").getContext("2d");
+      for (const [colour, top] of [[sky, 0], [land, 80]]) {
+        context.fillStyle = `rgb(${colour.map((value) => value * light).join(" ")})`;
+        context.fillRect(0, top, 160, 80);
+      }
+    };
+    window.place.innerHTML = `<canvas width="160" height="160"></canvas>`;
+    window.scene([30, 58, 138], [120, 130, 90], 1);
+  }, async () => {
+    for (let frame = 0; frame <= 20; frame++) {
+      window.scene([191, 219, 254], [187, 247, 208], 0.75 + frame / 80);
+      await window.frames(1);
+    }
+  }));
+  test("a canvas that goes from night to dusk to day, each for a moment", () => cuts(() => {
+    window.sky = (colour) => {
+      const context = document.querySelector("canvas").getContext("2d");
+      context.fillStyle = colour;
+      context.fillRect(0, 0, 160, 160);
+      context.fillStyle = "#facc15";
+      context.fillRect(60, 60, 40, 40);
+    };
+    window.place.innerHTML = `<canvas width="160" height="160"></canvas>`;
+    window.sky("rgb(20 30 60)");
+  }, async () => {
+    window.sky("rgb(100 120 150)");
+    await window.after(300);
+    window.sky("rgb(180 210 240)");
+  }));
+  test("a pale drawing over a see-through scrim", () => cuts(() => {
+    window.place.classList.add("stack");
+    window.place.innerHTML = `<div style="background: rgb(0 0 0 / 60%)"></div><svg viewBox="0 0 160 160"><path d="M20 20H140V60H20z" fill="#fff"/></svg>`;
+  }, () => { document.querySelector("path").outerHTML = `<circle cx="80" cy="95" r="55" fill="#fff"/>`; }));
+  test("a pale drawing over a dark strip that misses its middle", () => cuts(() => {
+    window.place.innerHTML = `<style>#place, #place > svg { width: 240px; height: 240px }</style><div style="position: absolute; inset: 0 0 auto; width: 240px; height: 100px; background: #111"></div><svg viewBox="0 0 240 240" style="position: absolute; inset: 0"><path d="M20 3H120V93H20z" fill="#fff"/></svg>`;
+  }, () => { document.querySelector("path").setAttribute("d", "M110 93H230L170 3z"); }, { size: 240 }));
+  test("a figure on clear ground that changes in part where it stands", () => cuts(() => {
+    window.place.innerHTML = `<style>#place, #place > canvas { width: 240px; height: 240px }</style><canvas width="240" height="240"></canvas>`;
+    const context = document.querySelector("canvas").getContext("2d");
+    context.fillStyle = "#1d4ed8";
+    context.fillRect(60, 60, 120, 120);
+  }, () => {
+    const context = document.querySelector("canvas").getContext("2d");
+    context.fillStyle = "#facc15";
+    context.fillRect(60, 60, 30, 30);
+    context.fillRect(150, 150, 30, 30);
+  }, { size: 240 }));
   for (const [kind, put] of closeTones) test(`a ${kind} that changes at once to another in tones close to it`, () => cuts(put, () => window.blend(1)));
   test("a picture whose button darkens as it is pressed", () => cuts(() => {
     window.place.innerHTML = `<button style="padding: 0; border: 0; transition: filter 150ms"></button>`;
@@ -621,11 +720,30 @@ describe("a picture that changes over time, or at once as it should, passes", ()
       clearInterval(dragging);
       slider.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1 }));
     }, 1500);`],
-    ["plays while a key is held in a list elsewhere", `const list = document.body.appendChild(Object.assign(document.createElement("ul"), { tabIndex: 0 }));
-    const holding = setInterval(() => list.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, code: "ArrowDown", repeat: true })), 33);
+    ...[33, 60, 100, 130].map((every) => [`plays while a key is held in a list elsewhere, every ${every}ms`, `const list = document.body.appendChild(Object.assign(document.createElement("ul"), { tabIndex: 0 }));
+    const holding = setInterval(() => list.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, code: "ArrowDown", repeat: true })), ${every});
     setTimeout(() => {
       clearInterval(holding);
       list.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, code: "ArrowDown" }));
+    }, 1500);`]),
+    ["plays through quick taps elsewhere", `for (const at of [80, 200, 320]) setTimeout(() => {
+      const next = document.getElementById("next");
+      for (const type of ["pointerdown", "pointerup"]) next.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1 }));
+      next.click();
+    }, at);`],
+    ["plays while the volume slider in its card is dragged", `const card = document.createElement("div");
+    window.place.before(card);
+    const slider = Object.assign(document.createElement("input"), { type: "range" });
+    card.append(window.place, slider);
+    slider.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1 }));
+    let x = 0;
+    const dragging = setInterval(() => {
+      slider.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 1, clientX: x += 8 }));
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+    }, 16);
+    setTimeout(() => {
+      clearInterval(dragging);
+      slider.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1 }));
     }, 1500);`],
   ]) for (const [ms, turns] of [[67, 10], [125, 12]]) test(`a canvas that ${how}, a picture each ${ms}ms`, () => play(act, ms, turns));
   test("the whole page changing colour", () => passes(() => { window.place.innerHTML = window.svg("a"); }, () => {
@@ -653,7 +771,7 @@ describe("a picture that changes over time, or at once as it should, passes", ()
   }));
   test("a drawing whose own part blinks", () => passes(() => {
     window.place.innerHTML = `<style>@keyframes blink { 50% { opacity: 0 } } .dot { animation: blink 400ms steps(1) infinite }</style><svg viewBox="0 0 160 160"><rect width="160" height="160" fill="#1d4ed8"/><circle class="dot" cx="80" cy="80" r="60" fill="#facc15"/></svg>`;
-  }, () => window.after(900)));
+  }, () => window.after(1600)));
   const [blink, bob] = ["blink 400ms steps(1) infinite", "bob 800ms linear infinite"];
   const [blinks, bobs] = [`<animate attributeName="opacity" values="1;0" calcMode="discrete" dur="400ms" repeatCount="indefinite"/>`, `<animateTransform attributeName="transform" type="translate" values="0 0;0 3;0 0" dur="800ms" repeatCount="indefinite"/>`];
   for (const [name, style, inside] of [
@@ -661,7 +779,22 @@ describe("a picture that changes over time, or at once as it should, passes", ()
     ["CSS, the bob first", `${bob}, ${blink}`, ""],
     ["SVG's own animations, the blink first", "none", blinks + bobs],
     ["SVG's own animations, the bob first", "none", bobs + blinks],
-  ]) test(`a drawing whose own part blinks and bobs by ${name}`, () => passes(`window.place.innerHTML = ${JSON.stringify(`<style>@keyframes blink { 50% { opacity: 0 } } @keyframes bob { 50% { transform: translateY(3px) } } .dot { animation: ${style} }</style><svg viewBox="0 0 160 160"><rect width="160" height="160" fill="#1d4ed8"/><circle class="dot" cx="80" cy="80" r="60" fill="#facc15">${inside}</circle></svg>`)}`, () => window.after(900)));
+  ]) test(`a drawing whose own part blinks and bobs by ${name}`, () => passes(`window.place.innerHTML = ${JSON.stringify(`<style>@keyframes blink { 50% { opacity: 0 } } @keyframes bob { 50% { transform: translateY(3px) } } .dot { animation: ${style} }</style><svg viewBox="0 0 160 160"><rect width="160" height="160" fill="#1d4ed8"/><circle class="dot" cx="80" cy="80" r="60" fill="#facc15">${inside}</circle></svg>`)}`, () => window.after(1600)));
+  test("a photo arriving over a drawing whose own grey part pulses", () => passes(() => {
+    window.place.innerHTML = `<style>@keyframes pulse { 50% { opacity: 0 } } .bar { animation: pulse 400ms steps(1) infinite }</style><svg viewBox="0 0 160 160"><rect width="160" height="160" fill="#eee"/><rect class="bar" x="20" y="20" width="120" height="60" fill="#ddd"/></svg>`;
+  }, async () => {
+    const next = window.image("b");
+    await next.decode();
+    window.place.replaceChildren(next);
+  }));
+  for (const [part, wide] of [["a quarter", 60], ["a third", 80], ["half", 120]]) test(`a pale band ${part} of the chart wide that moves along it`, () => passes(`window.place.innerHTML = '<style>#place, #place > canvas { width: 240px; height: 240px }</style><canvas width="240" height="240"></canvas>';
+    window.band = (x) => {
+      const context = document.querySelector("canvas").getContext("2d");
+      context.clearRect(0, 0, 240, 240);
+      context.fillStyle = "rgb(29 78 216 / 30%)";
+      context.fillRect(x, 0, ${wide}, 240);
+    };
+    window.band(0);`, `window.band(240 - ${wide})`));
   test("a drawing whose scenery fades", () => passes(() => {
     window.place.innerHTML = `<svg viewBox="0 0 160 160"><rect width="160" height="160" fill="#1d4ed8" style="transition: fill 200ms"/><circle cx="80" cy="80" r="40" fill="#facc15"/></svg>`;
   }, () => { document.querySelector("rect").style.fill = "#b91c1c"; }));

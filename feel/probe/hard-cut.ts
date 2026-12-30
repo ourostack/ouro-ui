@@ -36,7 +36,7 @@ interface CutLook {
   around: Element[];
 }
 interface CutShape { key: string; paint: string; tag: string }
-interface CutDrawing { signature: string; shapes: CutShape[]; print: Uint8ClampedArray; top: (Element | undefined)[]; written: Map<Element, string> }
+interface CutDrawing { signature: string; shapes: CutShape[]; print: Uint8ClampedArray; /** What it draws with every part that blinks for ever showing. */ full: Uint8ClampedArray; top: (Element | undefined)[]; written: Map<Element, string> }
 interface CutPlace extends CutBox { text: string; heading: boolean }
 interface CutLeaving { look: CutLook; at: number; gap: number; standing: Map<CutLook, number>; places: CutPlace[] }
 interface CutCandidate {
@@ -73,6 +73,8 @@ const CUT_FADE_MS = 50;
 const CUT_SLIDES = 0.3;
 /** How many times a picture's size the card it shares with its controls may be. */
 const CUT_CARD = 16;
+/** How much of the window a card may fill before it is taken for the page. */
+const CUT_PAGE = 0.9;
 /** How far a pointer moves before a press is a drag, in px. */
 const CUT_DRAG = 6;
 const CUT_GRID = 32;
@@ -168,16 +170,18 @@ function cutMarks(a: CutLook, b: CutLook): boolean {
   return changed < CUT_GRID * CUT_GRID / (went ? 2 : 4);
 }
 
-/** Whether a drawing that is clear but for one small part shows that part in another place, as a highlight laid over a chart does. */
+/** Whether a drawing that is clear but for one part shows that part in another place, as a highlight laid over a chart does. A part of one colour may take half of it, as a wide band does. */
 function cutMoved(a: Uint8ClampedArray, b: Uint8ClampedArray): boolean {
   const [one, other] = [a, b].map((print) => {
     const dots = Array.from({ length: CUT_GRID * CUT_GRID }, (_, dot) => dot).filter((dot) => print[dot * 4 + 3]! >= 25);
     const [across, along] = [dots.map((dot) => dot % CUT_GRID), dots.map((dot) => Math.floor(dot / CUT_GRID))];
-    return { dots, left: Math.min(...across), top: Math.min(...along) };
-  }) as [{ dots: number[]; left: number; top: number }, { dots: number[]; left: number; top: number }];
+    return { dots, left: Math.min(...across), top: Math.min(...along), plain: dots.every((dot) => cutApart(cutDot(print, dot), cutDot(print, dots[0]!)) <= 24) };
+  }) as [{ dots: number[]; left: number; top: number; plain: boolean }, { dots: number[]; left: number; top: number; plain: boolean }];
   const most = Math.max(one.dots.length, other.dots.length);
-  if (one.dots.length === 0 || other.dots.length === 0 || most > 0.3 * CUT_GRID * CUT_GRID) return false;
+  if (one.dots.length === 0 || other.dots.length === 0 || most > (one.plain && other.plain ? 0.55 : 0.3) * CUT_GRID * CUT_GRID) return false;
   const [right, down] = [other.left - one.left, other.top - one.top];
+  // A figure that changes where it stands has not moved.
+  if (right === 0 && down === 0) return false;
   const same = one.dots.filter((dot) => {
     const [x, y] = [dot % CUT_GRID + right, Math.floor(dot / CUT_GRID) + down];
     return x >= 0 && x < CUT_GRID && y >= 0 && y < CUT_GRID && b[(y * CUT_GRID + x) * 4 + 3]! >= 25 && cutApart(cutDot(a, dot), cutDot(b, y * CUT_GRID + x)) <= 24;
@@ -261,10 +265,13 @@ function cutSolid(print: CutPrint | undefined, least = 230): number {
   for (let dot = 0; dot < CUT_GRID * CUT_GRID; dot++) if (print[dot * 4 + 3]! >= least) solid++;
   return solid / (CUT_GRID * CUT_GRID);
 }
-/** Whether `middle` is a blend of two prints, most of what changed standing between them, and not part one and part the other. */
+/**
+ * Whether `middle` is a blend of two prints: most of what changed stands between them, and all of it about as far along, as a fade
+ * takes it. A scene that cut in dim and then brightens is further along in some parts than in others.
+ */
 function cutBlend(a: Uint8ClampedArray, middle: Uint8ClampedArray, b: Uint8ClampedArray, grounds: CutGround[]): boolean {
   let changed = 0;
-  let between = 0;
+  const between: number[] = [];
   for (let dot = 0; dot < CUT_GRID * CUT_GRID; dot++) {
     // On the ground where the two are furthest apart, since a white drawing's fade shows on black alone.
     const tone = grounds.map((ground) => cutTone(ground, dot)).reduce((best, each) => cutApart(cutDot(a, dot, each), cutDot(b, dot, each)) > cutApart(cutDot(a, dot, best), cutDot(b, dot, best)) ? each : best);
@@ -275,9 +282,11 @@ function cutBlend(a: Uint8ClampedArray, middle: Uint8ClampedArray, b: Uint8Clamp
     // How far along the way from one colour to the other it is, and how far off that way: another picture is off it.
     const way = to.map((value, channel) => value - from[channel]!);
     const along = way.reduce((sum, value, channel) => sum + value * (at[channel]! - from[channel]!), 0) / way.reduce((sum, value) => sum + value * value, 0);
-    if (along > 0.08 && along < 0.92 && cutApart(at, from.map((value, channel) => value + way[channel]! * along)) <= Math.min(32, apart / 2)) between++;
+    if (along > 0.08 && along < 0.92 && cutApart(at, from.map((value, channel) => value + way[channel]! * along)) <= Math.min(32, apart / 2)) between.push(along);
   }
-  return changed > 0 && between >= changed / 2;
+  if (changed === 0 || between.length < changed / 2) return false;
+  const middling = between.sort((one, other) => one - other)[between.length >> 1]!;
+  return between.filter((along) => Math.abs(along - middling) <= 0.08).length >= 0.75 * between.length;
 }
 
 /** The dialog or popover on the browser's top layer that holds an element. */
@@ -344,8 +353,12 @@ export function createHardCuts({ visible, found, unsure }: {
   const suspects = new Set<Element>();
   /** Presses and keys that are down, when and where each went down, and whether a pointer has moved far enough since to drag. */
   const down = new Map<string, { began: number; x: number; y: number; around: Element[]; drags: boolean }>();
-  /** When a person last did anything that can step a picture on, and to what: a drag or a wheel, a slider's new value, a press, a key, or another new value, such as an arrow key's in a field. */
-  const acts: { at: number; kind: "drag" | "slider" | "press" | "key" | "value"; around: Element[] }[] = [];
+  /** When a person dragged or turned a wheel, and on what: a picture they spin coasts on after they let go. */
+  const drags: { at: number; around: Element[] }[] = [];
+  /** What the page changed while it handled something a person did, and when: only the page's own answer tells their doing from what happens meanwhile. */
+  const answers: { at: number; element: Element }[] = [];
+  let answering = false;
+  let turn = 0;
   let linked = -Infinity;
   let released: { began: number; at: number } | undefined;
   const chosen: { element: Element; at: number }[] = [];
@@ -551,13 +564,27 @@ export function createHardCuts({ visible, found, unsure }: {
         ...(place ? [place.a / frame.width, place.b / frame.height, place.c / frame.width, place.d / frame.height].map((value) => value * 100) : [])].map(near).join();
       const drawnWith = [style.fill, style.stroke].map(serverName).map((name) => name ? server(name).text : "");
       if (shape.tagName === "use" && reference(shape).startsWith("#")) drawnWith.push(server(reference(shape).slice(1), shape).text);
-      return [{ shape, tag: shape.tagName, style, clear, slack, key: `${at}/${written(shape)}/${style.getPropertyValue("d")}/${near(slack / frame.width)}/${style.fill === "none"}`, paint: `${drawnWith.join()}/${style.fill}/${style.fillOpacity}/${style.stroke}/${style.strokeOpacity}/${near(clear)}` }];
+      let shown = style.visibility === "visible" || moverOf(shape, svg, now)?.loop ? 1 : 0;
+      for (let node: Element | null = shape; node && node !== svg; node = node.parentElement) {
+        const mover = movers.get(node);
+        if (!mover?.loop || !mover.fades) shown *= Number(getComputedStyle(node).opacity);
+      }
+      return [{ shape, tag: shape.tagName, style, clear, shown, slack, key: `${at}/${written(shape)}/${style.getPropertyValue("d")}/${near(slack / frame.width)}/${style.fill === "none"}`, paint: `${drawnWith.join()}/${style.fill}/${style.fillOpacity}/${style.stroke}/${style.strokeOpacity}/${near(clear)}` }];
     });
-    const signature = shapes.map(({ key, paint }) => `${key}/${paint}`).join("|");
+    const signature = shapes.map(({ key, paint, shown }) => `${key}/${paint}/${near(shown)}`).join("|");
     if (old?.signature === signature) return old;
     const print = new Uint8ClampedArray(CUT_GRID * CUT_GRID * 4);
+    const blinks = shapes.some(({ clear, shown }) => clear !== shown);
+    const full = blinks ? new Uint8ClampedArray(CUT_GRID * CUT_GRID * 4) : print;
     const top: (Element | undefined)[] = [];
-    for (const { shape, style, clear, slack, key } of shapes) {
+    const lay = (to: Uint8ClampedArray, dot: number, colour: number[], share: number) => {
+      const over = colour[3]! * share / 255;
+      const under = to[dot * 4 + 3]! / 255 * (1 - over);
+      const alpha = over + under;
+      for (let channel = 0; channel < 3; channel++) to[dot * 4 + channel] = alpha === 0 ? 0 : (colour[channel]! * over + to[dot * 4 + channel]! * under) / alpha;
+      to[dot * 4 + 3] = alpha * 255;
+    };
+    for (const { shape, style, clear, shown, slack, key } of shapes) {
       const cover = coverOf(shape, key, frame, slack, style.fill !== "none");
       const box = shape.getBoundingClientRect();
       type Paint = (dot: number) => number[];
@@ -566,7 +593,7 @@ export function createHardCuts({ visible, found, unsure }: {
       const paint = (value: string, opacity: string): Paint | undefined => {
         if (value === "none") return undefined;
         const name = serverName(value);
-        const faded = (colour: number[]) => [colour[0]!, colour[1]!, colour[2]!, colour[3]! * Number(opacity) * clear];
+        const faded = (colour: number[]) => [colour[0]!, colour[1]!, colour[2]!, colour[3]! * Number(opacity)];
         if (name) return (dot) => faded(server(name).colour(...within(dot)));
         const colour = faded(value.startsWith("context-") ? standIn(value) : colourOf(value));
         return () => colour;
@@ -575,7 +602,7 @@ export function createHardCuts({ visible, found, unsure }: {
       const pattern = shape instanceof SVGGeometryElement ? undefined : shape.tagName === "use" && other.startsWith("#") ? server(other.slice(1), shape).colour : standPattern(other, []);
       const stand: Paint = (dot) => {
         const colour = pattern!(...within(dot));
-        return [colour[0]!, colour[1]!, colour[2]!, colour[3]! * clear];
+        return colour;
       };
       const [fill, stroke] = shape instanceof SVGGeometryElement
         ? [paint(style.fill, style.fillOpacity), paint(style.stroke, style.strokeOpacity)]
@@ -583,15 +610,12 @@ export function createHardCuts({ visible, found, unsure }: {
       for (let dot = 0; dot < CUT_GRID * CUT_GRID; dot++) {
         const colour = (cover.stroke[dot] ? stroke : undefined)?.(dot) ?? (cover.fill[dot] ? fill : undefined)?.(dot);
         if (!colour) continue;
-        if (colour[3]! >= 13) top[dot] = shape;
-        const over = colour[3]! / 255;
-        const under = print[dot * 4 + 3]! / 255 * (1 - over);
-        const alpha = over + under;
-        for (let channel = 0; channel < 3; channel++) print[dot * 4 + channel] = alpha === 0 ? 0 : (colour[channel]! * over + print[dot * 4 + channel]! * under) / alpha;
-        print[dot * 4 + 3] = alpha * 255;
+        if (colour[3]! * clear >= 13) top[dot] = shape;
+        lay(print, dot, colour, clear);
+        if (blinks) lay(full, dot, colour, shown);
       }
     }
-    return { signature, shapes: shapes.map(({ key, paint, tag }) => ({ key, paint, tag })), print, top, written: wrote };
+    return { signature, shapes: shapes.map(({ key, paint, tag }) => ({ key, paint, tag })), print, full, top, written: wrote };
   };
   /** The dots where a drawing's own moving part is on top. A part that always moves hides nothing but itself, while its shapes stay the same. */
   const movingDots = (svg: Element, now: number, old: CutDrawing, next: CutDrawing) => {
@@ -640,15 +664,15 @@ export function createHardCuts({ visible, found, unsure }: {
     return 255 - (255 - (red! + green! + blue!) / 3) * alpha! / 255;
   };
   /**
-   * What a drawing stands on, dot by dot: the nearest solid colour or picture behind it there, from the parts behind the middle of
-   * what shows of it; white and black where that can't be told.
+   * What a drawing stands on, dot by dot: the colours and pictures behind it there, added up from the nearest until
+   * they hide the rest; white and black where that can't be told.
    */
   const groundsOf = (element: Element): CutGround[] => {
     if (!element.isConnected) return CUT_GROUNDS;
     const shown = visible(element);
     const frame = element.getBoundingClientRect();
     const { left, top, right, bottom } = cutArea(shown) > 0 ? shown : frame;
-    const [x, y] = [(left + right) / 2, (top + bottom) / 2];
+    const points = [1, 3, 5].flatMap((across) => [1, 3, 5].map((along) => [left + (right - left) * across / 6, top + (bottom - top) * along / 6] as const));
     const around = cutAround(element);
     // The browser leaves out what takes no pointer, as a backdrop often doesn't, so the parts beside it and in those are looked at too.
     const passed: Element[] = [];
@@ -658,45 +682,50 @@ export function createHardCuts({ visible, found, unsure }: {
       for (const node of [beside, ...[...beside.querySelectorAll("*")].slice(0, 50)]) {
         if (reads-- <= 0) break;
         const box = node.getBoundingClientRect();
-        if (x >= box.left && x <= box.right && y >= box.top && y <= box.bottom && getComputedStyle(node).pointerEvents === "none") passed.push(node);
+        if (cutShared(box, { left, top, right, bottom }) > 0 && getComputedStyle(node).pointerEvents === "none") passed.push(node);
       }
     }
-    const behind = [...new Set([...document.elementsFromPoint(x, y), ...passed])].filter((node) => !element.contains(node) && !node.contains(element) && cutInFront(node, element) < 0);
+    const behind = [...new Set([...points.flatMap(([x, y]) => document.elementsFromPoint(x, y)), ...passed])].filter((node) => !element.contains(node) && !node.contains(element) && cutInFront(node, element) < 0);
     // Where a part beside its parents stands behind it, that part is nearer than the parents they share.
     const nearer = (node: Element) => around.findIndex((parent) => parent.contains(node)) - 0.5;
     const order = [...around.map((node, index) => ({ node, index })), ...behind.map((node) => ({ node, index: nearer(node) }))].sort((one, other) => one.index - other.index || cutInFront(other.node, one.node));
-    const tones = new Float32Array(CUT_GRID * CUT_GRID).fill(-1);
-    let open = tones.length;
-    const lay = (node: Element, toneAt: (across: number, along: number) => number | undefined) => {
+    const tones = new Float32Array(CUT_GRID * CUT_GRID);
+    /** How much of what is further back still shows at each dot. */
+    const clear = new Float32Array(CUT_GRID * CUT_GRID).fill(1);
+    const lay = (node: Element, colourAt: (across: number, along: number) => ArrayLike<number>) => {
+      const own = around.includes(node) ? 1 : opacityOf(node);
       // The page's own ground fills the window, whatever its size.
       const box = node === document.body || node === document.documentElement ? frame : node.getBoundingClientRect();
       for (let dot = 0; dot < tones.length; dot++) {
-        if (tones[dot]! >= 0) continue;
+        if (clear[dot]! < 0.1) continue;
         const across = (frame.left + (dot % CUT_GRID + 0.5) / CUT_GRID * frame.width - box.left) / Math.max(1, box.width);
         const along = (frame.top + (Math.floor(dot / CUT_GRID) + 0.5) / CUT_GRID * frame.height - box.top) / Math.max(1, box.height);
-        const tone = across >= 0 && across < 1 && along >= 0 && along < 1 ? toneAt(across, along) : undefined;
-        if (tone === undefined) continue;
-        tones[dot] = tone;
-        open--;
+        if (across < 0 || across >= 1 || along < 0 || along >= 1) continue;
+        const colour = colourAt(across, along);
+        const hides = colour[3]! / 255 * own;
+        // A tint this faint tells no pale drawing from the page.
+        if (hides < 0.15) continue;
+        tones[dot] = tones[dot]! + clear[dot]! * hides * (colour[0]! + colour[1]! + colour[2]!) / 3;
+        clear[dot] = clear[dot]! * (1 - hides);
       }
     };
     for (const { node } of order) {
-      if (open === 0) break;
-      const holds = around.includes(node);
-      if (!holds && opacityOf(node) < 0.1) continue;
+      if (clear.every((share) => share < 0.1)) break;
+      if (!around.includes(node) && opacityOf(node) < 0.1) continue;
       const { backgroundColor, backgroundImage } = getComputedStyle(node);
       if (backgroundImage !== "none" || (node !== element && pictureKind(node))) {
         const print = node === element ? undefined : looks.get(node)?.print;
         if (!print) return CUT_GROUNDS;
         lay(node, (across, along) => {
           const dot = Math.floor(along * CUT_GRID) * CUT_GRID + Math.floor(across * CUT_GRID);
-          return print[dot * 4 + 3]! < 128 ? undefined : cutDot(print, dot).reduce((sum, value) => sum + value / 3, 0);
+          return print.subarray(dot * 4, dot * 4 + 4);
         });
       }
-      if (colourOf(backgroundColor)[3]! >= 230 && (holds || opacityOf(node) >= 0.9)) lay(node, () => lightness(backgroundColor));
+      const colour = colourOf(backgroundColor);
+      if (colour[3]! > 0) lay(node, () => colour);
     }
-    if (open === 0) return [tones];
-    return (/dark/.test(getComputedStyle(document.documentElement).colorScheme) ? [255, 0] : [255]).map((page) => tones.map((tone) => tone < 0 ? page : tone));
+    if (clear.every((share) => share < 0.1)) return [tones.map((tone, dot) => tone / (1 - clear[dot]!))];
+    return (/dark/.test(getComputedStyle(document.documentElement).colorScheme) ? [255, 0] : [255]).map((page) => tones.map((tone, dot) => tone + clear[dot]! * page));
   };
   /** Whether an element's two prints differ on what is behind it. White and black set the most they can, and what is solid shows no ground, so most changes need no search for one. */
   const differs = (a: Uint8ClampedArray, b: Uint8ClampedArray, box: CutBox, element: Element, skip?: (dot: number) => boolean) =>
@@ -940,8 +969,8 @@ export function createHardCuts({ visible, found, unsure }: {
   };
 
   /**
-   * Whether an act was at the place: on its picture, on a part around it that is not much bigger, or on a part beside it that
-   * shares a card with it, as a ring's segments or a slider do. One elsewhere on the page has nothing to do with it.
+   * Whether a drag or a wheel was at the place: on its picture, on a part around it that is not much bigger, or on a part beside it that
+   * shares a card with it, as a ring's segments do. One elsewhere on the page has nothing to do with it.
    */
   const over = ({ before, steps }: CutCandidate, around: Element[]) => {
     const [target] = around;
@@ -951,30 +980,31 @@ export function createHardCuts({ visible, found, unsure }: {
     if (within.includes(target) && cutArea(target.getBoundingClientRect()) <= 4 * cutArea(box)) return true;
     const card = around.find((node) => within.includes(node));
     const size = card && !card.matches("html, body, main, [role=main]") ? cutArea(card.getBoundingClientRect()) : 0;
-    return size > 0 && size <= CUT_CARD * cutArea(box) && size <= 0.75 * innerWidth * innerHeight;
+    return size > 0 && size <= CUT_CARD * cutArea(box) && size <= CUT_PAGE * innerWidth * innerHeight;
   };
   /**
-   * Whether a person stepped through the pictures: with a drag, a wheel or a slider at them, which coasts on when they let go, or
-   * with an act for at least every other one. One press starts a drawing that plays, and a slider or a key elsewhere that sends
-   * far more values than the place showed pictures belongs to something else.
+   * Whether a person stepped through the pictures: with a drag or a wheel at them, which coasts on when they let go, or because
+   * the page drew nearly each one while it handled something they did, wherever they did it. What they do while a drawing plays
+   * by itself draws none of its pictures, however often they do it.
    */
   const stepped = (candidate: CutCandidate) => {
     const { steps } = candidate;
     const [first, last] = [steps[0]!.at, steps.at(-1)!.at];
     const known = new Map<Element | undefined, boolean>();
-    let [presses, values] = [0, 0];
-    for (const { at, kind, around } of acts) {
-      if (at < first - 3 * CUT_HELD_MS || at > last + CUT_HELD_MS) continue;
-      const [target] = around;
-      if (!known.has(target)) known.set(target, over(candidate, around));
-      const here = known.get(target)!;
-      if (here && (kind === "drag" || kind === "slider")) {
-        if (at >= first - 2 * CUT_HELD_MS && at <= first + CUT_HELD_MS) return true;
-        presses++;
-      } else if (kind === "press" || (kind === "key" && (here || !target || target.matches("html, body")))) presses++;
-      else if (kind !== "drag") values++;
+    let drawnBy = 0;
+    for (const { at, around } of drags) {
+      if (at < first - 2 * CUT_HELD_MS || at > last + CUT_HELD_MS) continue;
+      if (!known.has(around[0])) known.set(around[0], over(candidate, around));
+      if (!known.get(around[0])) continue;
+      if (at <= first + CUT_HELD_MS) return true;
+      drawnBy++;
     }
-    return presses >= steps.length / 2 || (values >= steps.length / 2 && values <= 2 * steps.length);
+    if (drawnBy >= steps.length / 2) return true;
+    // A frame can carry an earlier time than what led to it.
+    const answered = steps.filter(({ look: { element: picture, around }, at }, index) => answers.some(({ at: then, element }) =>
+      then > (index > 0 ? steps[index - 1]!.at : at - 2 * CUT_HELD_MS) && then < at + 34 &&
+      (picture.contains(element) || (around.includes(element) && !element.matches("html, body, main, [role=main]")))));
+    return answered.length >= 0.75 * steps.length;
   };
   /** Whether a change came so soon after the one before it that the two are one movement. What a person steps through moves only when it changes in nearly every frame. */
   const follows = ({ steps }: CutCandidate, index: number, ms: number, person: boolean) => {
@@ -1026,13 +1056,16 @@ export function createHardCuts({ visible, found, unsure }: {
     if (before.source === after.source && before.source !== "") return;
     let doubt = "";
     if (a && b) {
-      if (cutSolid(b, 25) < 0.02 || cutEven(a) || cutEven(b) || !differs(a, b, after.whole, after.element) || cutMarks(before, after) || cutMoved(a, b)) return;
+      // A part that blinks is off half the time, and its scene is no blank place then.
+      if (cutSolid(b, 25) < 0.02 || [before, after].some(({ drawing, print }) => cutEven(drawing?.full ?? print!)) || !differs(a, b, after.whole, after.element) || cutMarks(before, after) || cutMoved(a, b)) return;
       const [size, next] = [before.natural, after.natural];
       if (next && ((size && (size[0] !== next[0] || size[1] !== next[1])) || cutDetail(a) < 0.7 * cutDetail(b)) && cutSamePhoto(a, b)) return;
       if (after.natural && cutPlaceholder(a) && !cutPlaceholder(b)) return;
       // What each picture drew as it came counts too: a quick fade's first frame goes most of the way, and the rest only drifts.
       const grounds = groundsOf(after.element);
-      if (steps.some(({ look: { arrived, print } }) => [arrived, print].some((each) => each && each !== b && cutBlend(a, each, b, grounds)))) return;
+      // One that stood for a moment on the way was a picture of its own.
+      const passing = steps.filter(({ look: { drift, stirred }, at }, index) => drift > 0 || (steps[index + 1]?.at ?? Infinity) - Math.max(at, stirred) < CUT_HELD_MS || index === steps.length - 1);
+      if (passing.some(({ look: { arrived, print } }) => [arrived, print].some((each) => each && each !== b && cutBlend(a, each, b, grounds)))) return;
       // An outline or a badge that arrives over a picture leaves it standing.
       if (cutSolid(b) < CUT_SAME_PLACE && before.element.isConnected && looks.get(before.element) === before && opacityOf(before.element) >= 0.9) return;
     } else if (a && after.natural && (cutSolid(a, 25) < 0.02 || cutEven(a) || cutPlaceholder(a))) return;
@@ -1122,7 +1155,7 @@ export function createHardCuts({ visible, found, unsure }: {
     });
     playing = playing.filter(({ at }) => now - at < CUT_SETTLE_MS);
     while (chosen.length > 0 && now - chosen[0]!.at > 2 * CUT_SETTLE_MS) chosen.shift();
-    while (acts.length > 0 && now - acts[0]!.at > CUT_PRESS_MS + 4 * CUT_SETTLE_MS) acts.shift();
+    for (const past of [drags, answers]) while (past.length > 0 && now - past[0]!.at > CUT_PRESS_MS + 4 * CUT_SETTLE_MS) past.shift();
   };
 
   // A change of the page shows in the next frame; what it starts, and a style that follows a press, in the one after.
@@ -1132,6 +1165,7 @@ export function createHardCuts({ visible, found, unsure }: {
     const now = performance.now();
     for (const { type, target, attributeName, addedNodes } of records) {
       if (attributeName === "class" || attributeName === "style") suspects.add(target as Element);
+      if (answering) for (const node of [...addedNodes, ...(type !== "childList" || (target as Element).closest?.("svg") ? [target] : [])]) if (node instanceof Element) answers.push({ at: now, element: node });
       for (const node of addedNodes) if (node instanceof Element) for (const element of [node, ...[...node.querySelectorAll("*")].slice(0, 200)]) suspects.add(element);
       if (type !== "attributes" || !(target instanceof Element)) continue;
       if (target instanceof HTMLCanvasElement) drawn.add(target);
@@ -1151,22 +1185,19 @@ export function createHardCuts({ visible, found, unsure }: {
     }
     stir();
   };
-  /** Whether an event is a person writing, which steps no picture on. */
+  /** Whether an event is a person writing, which holds no picture up. */
   const writes = ({ target }: Event) => target instanceof HTMLTextAreaElement || (target instanceof HTMLElement && target.isContentEditable) ||
     (target instanceof HTMLInputElement && /^(text|search|email|url|tel|password)$/.test(target.type));
   const press = (event: Event) => {
     const now = performance.now();
     const name = event instanceof KeyboardEvent ? `key ${event.code}` : event instanceof PointerEvent ? `pointer ${event.pointerId}` : "";
-    const writing = event.type === "keydown" && writes(event);
-    // An arrow key in a search field moves through what it found, and a preview beside it follows.
-    if (writing && !(event.target instanceof HTMLInputElement && /^key (Arrow(Up|Down)|Page(Up|Down))$/.test(name))) {
+    if (event.type === "keydown" && writes(event)) {
       stir();
       return;
     }
     if (event.type === "pointerdown" || event.type === "keydown") {
       const [x, y] = event instanceof PointerEvent ? [event.clientX, event.clientY] : [0, 0];
       if (!down.has(name)) down.set(name, { began: now, x, y, around: event.target instanceof Element ? cutAround(event.target) : [], drags: false });
-      acts.push({ at: now, kind: writing ? "value" : event.type === "keydown" ? "key" : "press", around: event.target instanceof Element ? cutAround(event.target) : [] });
     } else {
       const ended = event.type === "blur" ? [...down.keys()] : [name];
       for (const each of ended) {
@@ -1177,22 +1208,42 @@ export function createHardCuts({ visible, found, unsure }: {
     }
     stir();
   };
-  const act = (event: Event) => {
+  const drag = (event: Event) => {
     const at = performance.now();
-    if (event.type === "input") {
-      if (!writes(event)) acts.push({ at, kind: event.target instanceof HTMLInputElement && event.target.type === "range" ? "slider" : "value", around: event.target instanceof Element ? cutAround(event.target) : [] });
-    } else if (event instanceof PointerEvent) {
+    if (event instanceof PointerEvent) {
       const held = down.get(`pointer ${event.pointerId}`);
-      if (!held) return;
+      // A slider's picture follows its value and never coasts, so the page's answers tell whether it stepped one.
+      if (!held || held.around[0]?.matches("input")) return;
       // A finger that only trembles as it presses drags nothing.
       held.drags ||= Math.hypot(event.clientX - held.x, event.clientY - held.y) >= CUT_DRAG;
-      if (held.drags) acts.push({ at, kind: "drag", around: held.around });
-    } else acts.push({ at, kind: "drag", around: event.target instanceof Element ? cutAround(event.target) : [] });
+      if (held.drags) drags.push({ at, around: held.around });
+    } else drags.push({ at, around: event.target instanceof Element ? cutAround(event.target) : [] });
+  };
+  /** The page has handled an event once its last listener ran, and the microtasks in which a framework draws. */
+  const answered = () => {
+    const mine = turn;
+    let hops = 10;
+    const hop = () => {
+      if (turn !== mine) return;
+      if (hops-- > 0) queueMicrotask(hop);
+      else answering = false;
+    };
+    queueMicrotask(hop);
+  };
+  const ask = ({ type }: Event) => {
+    answering = true;
+    const mine = ++turn;
+    // Put last again, after any listener the page has added since.
+    removeEventListener(type, answered);
+    addEventListener(type, answered, { passive: true });
+    // For an event that something stops on its way up.
+    setTimeout(() => { if (turn === mine) answering = false; });
   };
   const follow = (event: Event) => {
     if (event.type === "popstate" || (event.target instanceof Element && event.target.closest("a[href]"))) linked = performance.now();
   };
-  const steers = ["pointermove", "wheel", "input"];
+  const steers = ["pointermove", "wheel"];
+  const deeds = ["pointerdown", "pointermove", "pointerup", "click", "wheel", "keydown", "keyup", "input", "change"];
   const presses = ["pointerdown", "pointerup", "pointercancel", "keydown", "keyup"];
   const signs = ["load", "pointerover", "focusin", "focusout", "click", "transitionend", "animationend"];
   const draws = typeof CanvasRenderingContext2D === "undefined" ? undefined : CanvasRenderingContext2D.prototype as unknown as Record<string, unknown>;
@@ -1200,7 +1251,8 @@ export function createHardCuts({ visible, found, unsure }: {
   watcher?.observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
   for (const type of signs) document.addEventListener(type, stir, { capture: true, passive: true });
   for (const type of presses) document.addEventListener(type, press, { capture: true, passive: true });
-  for (const type of steers) document.addEventListener(type, act, { capture: true, passive: true });
+  for (const type of steers) document.addEventListener(type, drag, { capture: true, passive: true });
+  for (const type of deeds) addEventListener(type, ask, { capture: true, passive: true });
   document.addEventListener("click", follow, true);
   addEventListener("popstate", follow);
   addEventListener("blur", press);
@@ -1212,7 +1264,11 @@ export function createHardCuts({ visible, found, unsure }: {
     const original = draws?.[method];
     if (!draws || typeof original !== "function") continue;
     const wrapped = function (this: CanvasRenderingContext2D, ...args: unknown[]) {
-      if (this.canvas instanceof HTMLCanvasElement) drawn.add(this.canvas);
+      if (this.canvas instanceof HTMLCanvasElement) {
+        drawn.add(this.canvas);
+        const at = performance.now();
+        if (answering && !(answers.at(-1)?.element === this.canvas && at - answers.at(-1)!.at < 4)) answers.push({ at, element: this.canvas });
+      }
       return (original as (...rest: unknown[]) => unknown).apply(this, args);
     };
     draws[method] = wrapped;
@@ -1298,7 +1354,11 @@ export function createHardCuts({ visible, found, unsure }: {
       watcher?.disconnect();
       for (const type of signs) document.removeEventListener(type, stir, true);
       for (const type of presses) document.removeEventListener(type, press, true);
-      for (const type of steers) document.removeEventListener(type, act, true);
+      for (const type of steers) document.removeEventListener(type, drag, true);
+      for (const type of deeds) {
+        removeEventListener(type, ask, true);
+        removeEventListener(type, answered);
+      }
       document.removeEventListener("click", follow, true);
       removeEventListener("popstate", follow);
       removeEventListener("blur", press);
