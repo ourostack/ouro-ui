@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-30T18:07:13.425Z",
+  "generatedAt": "2026-12-30T18:37:46.251Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -24,8 +24,8 @@
     },
     "android": {
       "name": "Ouro UI for Android",
-      "tag": "v0.23.7",
-      "url": "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.23.7"
+      "tag": "v0.24.0",
+      "url": "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.24.0"
     }
   },
   "installations": 3,
@@ -278,14 +278,14 @@
           "file": "app/build.gradle.kts",
           "follows": "android",
           "current": "0.23.6",
-          "latest": "v0.23.7",
+          "latest": "v0.24.0",
           "behind": true
         },
         {
           "file": "gradle/libs.versions.toml",
           "follows": "android",
           "current": "0.23.6",
-          "latest": "v0.23.7",
+          "latest": "v0.24.0",
           "behind": true
         }
       ],
@@ -428,43 +428,43 @@
         {
           "file": "engine/apps/apple/Package.swift",
           "follows": "apple",
-          "current": "1.24.0",
+          "current": "1.26.0",
           "latest": "v1.27.0",
           "behind": true
         },
         {
           "file": "engine/apps/windows/OuroCompanion.WinUI/OuroCompanion.WinUI.csproj",
           "follows": "windows",
-          "current": "0.16.4",
+          "current": "0.21.2",
           "latest": "v0.24.0",
           "behind": true
         },
         {
           "file": "engine/crates/ouro-daemon/desk.lock.json",
           "follows": "desk",
-          "current": "v3.2.1603",
+          "current": "v3.2.1610",
           "latest": "v3.2.1610",
           "behind": true
         },
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.17.14",
+          "current": "v1.17.26",
           "latest": "v1.18.7",
           "behind": true
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 6821add",
-          "label": "the 28 Dec build",
+          "current": "commit e42063f",
+          "label": "the 29 Dec build",
           "latest": "v1.3.1468",
           "behind": true
         }
       ],
       "pr": {
-        "number": 5115,
-        "url": "https://github.com/ourostack/ouroboros/pull/5115"
+        "number": 5506,
+        "url": "https://github.com/ourostack/ouroboros/pull/5506"
       }
     },
     {
