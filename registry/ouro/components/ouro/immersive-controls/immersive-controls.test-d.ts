@@ -1,8 +1,11 @@
-import { createElement, type ComponentProps } from "react";
+import type { ComponentProps } from "react";
 import { expectTypeOf } from "vitest";
 import { ImmersiveControls, type ImmersiveControlsProps } from "@/registry/ouro/components/ouro/immersive-controls/immersive-controls";
 
 // Type tests: `pnpm typecheck` compiles this file.
+
+// A call site's props, typed as the component takes them.
+const propsOf = <P>(value: P): P => value;
 
 expectTypeOf<{ presented: boolean; children: null; top: null; topLabel: "Photo" }>().toExtend<ImmersiveControlsProps>();
 expectTypeOf<{ presented: boolean; children: null; top: null; topLabel: "Photo"; bottom: null; bottomLabel: "Edit" }>().toExtend<ImmersiveControlsProps>();
@@ -18,4 +21,4 @@ expectTypeOf<{ presented: true; children: null; open: true }>().not.toExtend<Imm
 expectTypeOf<{ presented: true; children: null; footer: "x" }>().not.toExtend<ImmersiveControlsProps>();
 
 // @ts-expect-error visible is not a prop.
-createElement(ImmersiveControls, { presented: true, children: null, visible: true });
+propsOf<ComponentProps<typeof ImmersiveControls>>({ presented: true, children: null, visible: true });

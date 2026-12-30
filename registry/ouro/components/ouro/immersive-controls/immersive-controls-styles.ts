@@ -20,12 +20,12 @@ const barEdges = {
 
 /**
  * The bar's controls, spread from its leading end to its trailing end. Once the bar has gone they are not
- * drawn: `visibility` changes when the fade ends, and at once when the bar comes back. Glass here is mostly
+ * drawn: `visibility` changes when the fade ends, and at once when the bar comes back, so only a closed bar transitions it. Glass here is mostly
  * card colour, since a picture can be as light or as dark as the text on it, and is solid card colour where a
  * person asks for more contrast or less transparency.
  */
 const controlsClass =
   "flex flex-wrap items-center justify-between gap-2 *:pointer-events-auto " +
   "[--ouro-glass:var(--card)] [--ouro-glass-tint:80%] [--ouro-glass-solid:var(--card)] " +
-  "duration-(--ouro-duration-base) motion-reduce:duration-(--ouro-duration-fast) " +
+  "transition-none duration-(--ouro-duration-base) motion-reduce:duration-(--ouro-duration-fast) " +
   "group-data-closed/immersive-bar:invisible group-data-closed/immersive-bar:transition-[visibility]";

@@ -7,7 +7,7 @@ import { ImmersiveControls, type ImmersiveControlsBaseProps } from "@/registry/o
 
 /** A drawn landscape, standing in for a photo. */
 const landscape = (
-  <svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true" style={{ display: "block", width: "100%", height: "100%" }}>
+  <svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Hills beside a lake" style={{ display: "block", width: "100%", height: "100%" }}>
     <rect width="400" height="300" fill="#a9cfe4" />
     <circle cx="300" cy="80" r="30" fill="#fff3c9" />
     <path d="M0 210 90 120l70 70 60-50 180 110v50H0z" fill="#5d8a86" />
@@ -70,6 +70,8 @@ export const InContext: Story = {
         <button
           type="button"
           data-test-harness=""
+          data-ouro-allow="edge-gutter"
+          data-ouro-allow-why="the photo fills the screen and is itself the button, so it reaches both edges"
           aria-label={shown ? "Hide controls" : "Show controls"}
           onClick={() => setShown(!shown)}
           style={{ appearance: "none", border: 0, padding: 0, display: "block", width: "100%", height: "100%", background: "none", outlineOffset: -4 }}

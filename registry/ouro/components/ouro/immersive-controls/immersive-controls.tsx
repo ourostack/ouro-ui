@@ -59,8 +59,8 @@ const operable = `${tabbable}, summary, iframe, video[controls], audio[controls]
 
 /**
  * Moves focus to the content's first control that takes it (the one that brings the bars back, usually), else to
- * the content itself. A control that is hidden or disabled in a way no selector shows leaves focus where it was,
- * so each is tried in turn. The content never scrolls for it.
+ * the content itself. A control can be hidden or disabled in a way the selector misses, and then focus stays where
+ * it was, so this tries them in turn, without scrolling the content.
  */
 function focusContent(content: HTMLElement) {
   for (const control of content.querySelectorAll<HTMLElement>(operable)) {
