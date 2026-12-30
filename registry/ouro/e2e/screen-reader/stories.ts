@@ -19,6 +19,7 @@ export const storyIds = {
   item: "lists-item--in-context",
   menu: "menus-menu--playground",
   menuBar: "menus-menu--bar",
+  ouroScreen: "display-ouroscreen--recipe",
   patternDashboard: "reference-patterns--dashboard",
   patternListDetail: "reference-patterns--list-detail",
   reorderableDisabled: "lists-reorderable--disabled",

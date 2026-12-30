@@ -27,6 +27,7 @@ const onDisk = (path) => readFileSync(join(root, path));
 const committed = { a2ui: JSON.parse(onDisk(A2UI)), names: JSON.parse(onDisk(NAMES)) };
 const core = new Map(Object.entries(modules).map(([path, text]) => [path, Buffer.from(text)]));
 for (const [path, { from }] of [...Object.entries(committed.a2ui.files), ...Object.entries(committed.names.files)]) if (path !== BUNDLE) core.set(from, onDisk(path));
+core.set("dist/composed/ouro-composed.mts", core.get("src/composed.mts"));
 
 const commits = { "v8.0.0": { "src/composed.mts": ["old"] }, "v9.0.0": { "src/composed.mts": ["new", "old"], "src/accessible-name.mts": ["name"] } };
 const messages = { new: "A confirmed press says how it arrived (#264)\n\nMore.", old: "An older change (#1)", name: "Names may hold an emoji (#270)" };
@@ -39,6 +40,10 @@ const github = {
 const release = (changes) => {
   const all = new Map(core);
   for (const [from, text] of Object.entries(changes)) if (text === null) all.delete(from); else all.set(from, Buffer.from(text));
+  if ("src/composed.mts" in changes && !("dist/composed/ouro-composed.mts" in changes)) {
+    if (changes["src/composed.mts"] === null) all.delete("dist/composed/ouro-composed.mts");
+    else all.set("dist/composed/ouro-composed.mts", all.get("src/composed.mts"));
+  }
   const dist = [...all].filter(([from]) => from.startsWith("dist/"));
   const asset = new Map([...dist.map(([from, bytes]) => [from.slice(5), bytes]), ["dist-manifest.json", Buffer.from(JSON.stringify({ files: Object.fromEntries(dist.map(([from, bytes]) => [from, sha256(bytes)])) }))]]);
   return { tarball: async () => new Map([...all].filter(([from]) => !from.startsWith("dist/"))), assetFiles: async (follows, tag, name, paths) => new Map(paths.filter((path) => asset.has(path)).map((path) => [path, asset.get(path)])) };
@@ -56,7 +61,7 @@ for (const [path, bytes] of (await take("v8.0.0")).files) web.set(path, bytes);
 test("a core release that changes the A2UI module brings it joined, names itself in both records, and adds core's title as the release note", async () => {
   const { files, problems } = await take("v9.0.0", { "src/composed.mts": `${modules["src/composed.mts"]}export const added = 1;\n` });
   assert.deepEqual(problems, []);
-  assert.deepEqual([...files.keys()].sort(), [A2UI, NAMES, BUNDLE, "changes/core-apps-v9.0.0.md"].sort());
+  assert.deepEqual([...files.keys()].sort(), [A2UI, NAMES, BUNDLE, "registry/ouro/lib/ouro/ouro-composed.mts", "changes/core-apps-v9.0.0.md"].sort());
   assert.match(String(files.get(BUNDLE)), /ouro-ui-core v9\.0\.0[\s\S]*export const added = 1;/);
   const record = JSON.parse(files.get(A2UI));
   assert.equal(record.coreTag, "v9.0.0");
@@ -74,6 +79,32 @@ test("a core release that changes the accessible-name rule brings it with its ow
   assert.equal(String(files.get(RULE)), "export {};\n");
   assert.match(String(files.get("changes/core-apps-v9.0.0.md")), /^- Changed: Ouro check's `accessible-name` rule is .*Names may hold an emoji/);
   assert.equal(JSON.parse(files.get(NAMES)).files[RULE].sha256, sha256(files.get(RULE)));
+});
+
+test("the released screen module and cases update together and an asset missing or inconsistent with the manifest stops the take", async () => {
+  const module = "dist/composed/ouro-screen.mts";
+  const cases = "dist/hx/screens.cases.json";
+  const { files, problems } = await take("v9.0.0", { [module]: `${core.get(module)}\n`, [cases]: "{}\n" });
+  assert.deepEqual(problems, []);
+  assert.equal(String(files.get("registry/ouro/lib/ouro/ouro-screen.mts")), `${core.get(module)}\n`);
+  assert.equal(String(files.get("test/fixtures/a2ui/screen/screens.cases.json")), "{}\n");
+  assert.equal(JSON.parse(files.get(A2UI)).files[BUNDLE].bundled[module], sha256(files.get("registry/ouro/lib/ouro/ouro-screen.mts")));
+  const missing = await take("v9.0.0", { [cases]: null });
+  assert.equal(missing.files.size, 0);
+  assert.match(missing.problems.join("\n"), /no longer has dist\/hx\/screens\.cases\.json/);
+  const sources = release({});
+  const assetFiles = sources.assetFiles;
+  sources.assetFiles = async (...args) => {
+    const assets = await assetFiles(...args);
+    assets.set("composed/ouro-screen.mts", Buffer.from("tampered"));
+    return assets;
+  };
+  const bad = await takeApps({ tag: "v9.0.0", read, sources, github });
+  assert.equal(bad.files.size, 0);
+  assert.match(bad.problems.join("\n"), /dist\/composed\/ouro-screen\.mts .* not the file its dist-manifest\.json lists/);
+  const mismatch = await take("v9.0.0", { "dist/composed/ouro-composed.mts": "export const VERSION = 2;\n" });
+  assert.equal(mismatch.files.size, 0);
+  assert.match(mismatch.problems.join("\n"), /released ouro-composed\.mts differs from src\/composed\.mts/);
 });
 
 test("a core release that changes only the version stamped in these files writes nothing", async () => {
