@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { scratchDir } from "../scratch.mjs";
-import { behaviourJobs, caseTable, jobLog, kits, latestMain, latestResults, parseBehaviour, sameCases, source } from "./table.mjs";
+import { behaviourCaseNames, behaviourJobs, behaviourSpecs, caseTable, componentCaseNames, componentSpecs, jobLog, kits, latestMain, latestResults, parseBehaviour, parseComponentCases, sameCases, source } from "./table.mjs";
 
 test("sameCases counts the case files a kit holds byte for byte, and names the ones that differ", () => {
   const dir = scratchDir("cross-kit");
@@ -54,6 +54,27 @@ test("a kit's behaviour lines become results keyed spec/case, and core's specs n
   const names = behaviourCaseNames(dir, ["button", "tabs"]);
   assert.deepEqual(names, ["button/press-by-keyboard"]);
   assert.equal(caseTable(names, { web: results, apple: new Map() }), "| Case | web | apple |\n|---|---|---|\n| button/press-by-keyboard | pass | - |");
+});
+
+test("the grid includes Sheet's core cases and only displays behaviour cases core declares", () => {
+  const dir = scratchDir("cross-kit-sheet");
+  const specs = join(dir, "standard/hx/components");
+  mkdirSync(specs, { recursive: true });
+  for (const spec of new Set([...componentSpecs, ...behaviourSpecs])) {
+    writeFileSync(join(specs, `${spec}.spec.json`), JSON.stringify({ cases: [], behaviour: [] }));
+  }
+  const sheet = join(specs, "sheet.spec.json");
+  writeFileSync(sheet, JSON.stringify({ cases: [{ id: "save-to-cookbook" }], behaviour: [] }));
+  assert.ok(componentCaseNames(dir, componentSpecs).includes("sheet/save-to-cookbook"));
+  const android = parseBehaviour("behaviour sheet/drag-scrollable-body: pass");
+  assert.deepEqual(behaviourCaseNames(dir, behaviourSpecs), []);
+  writeFileSync(sheet, JSON.stringify({ cases: [{ id: "save-to-cookbook" }], behaviour: [{ id: "drag-from-scroll-edge" }] }));
+  const names = behaviourCaseNames(dir, behaviourSpecs);
+  assert.deepEqual(names, ["sheet/drag-from-scroll-edge"]);
+  const windows = parseBehaviour("behaviour sheet/drag-from-scroll-edge: FAIL: did not close");
+  assert.equal(caseTable(names, { web: new Map(), windows, android }), "| Case | web | windows | android |\n|---|---|---|---|\n| sheet/drag-from-scroll-edge | - | FAIL | - |");
+  assert.equal(caseTable(names, { android: parseBehaviour("behaviour sheet/drag-from-scroll-edge: pass") }), "| Case | android |\n|---|---|\n| sheet/drag-from-scroll-edge | pass |");
+  assert.equal(parseComponentCases("android", "| sheet/save-to-cookbook | pass |").get("sheet/save-to-cookbook"), true);
 });
 
 const web = kits.find((k) => k.kit === "web");

@@ -1013,7 +1013,7 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
   if (Object.keys(files).length === 0) return { ...result, state: "skipped", reason: notes.join(" "), pr: null };
   // Ouro UI's bar for the agents working here rides along in AGENTS.md, between markers (agents.mjs).
   if (!isIgnored(rules, AGENTS_PATH)) {
-    const agents = await agentsBar(read);
+    const agents = await agentsBar(read, info.owner.login);
     Object.assign(files, agents.files);
     notes.push(...agents.notes);
   }
