@@ -617,6 +617,14 @@ describe("SegmentedControl", () => {
     expect(spills()).toEqual([]);
   });
 
+  it("ends the thumb's shadow at the track's edge, on a rounded corner", async () => {
+    const r = await render(<SegmentedControl label="View" items={items} defaultValue="list" />);
+    const track = r.thumb.parentElement!;
+    const [, outset, corner] = /^inset\(-([\d.]+)px round ([\d.]+)px/.exec(getComputedStyle(r.thumb).clipPath) ?? [];
+    expect(Number(outset)).toBeCloseTo(r.thumb.getBoundingClientRect().left - track.getBoundingClientRect().left, 1);
+    expect(Number(corner)).toBeGreaterThan(0);
+  });
+
   it("slides the thumb from the old segment's box: its offset and width ratio, set with no transition, once per change", async () => {
     const r = await render(<SegmentedControl label="View" items={items} />);
     const seen: { transform: string; transition: string }[] = [];
