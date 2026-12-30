@@ -1784,6 +1784,26 @@ test("once the update merges, a run still says which host cases are behind, and 
   assert.equal("hostCases" in level.pin, false);
 });
 
+test("host cases pinned at a core commit are named by their build only once the release has that commit, and move to a real release tag", async () => {
+  const cases = "Tests/Host/app-host.cases.json";
+  const record = (coreTag) => ({ coreTag, files: {}, assets: { [cases]: { coreTag: COMMIT, asset: "app-host.cases.json", sha256: sha256("old cases") } } });
+  const run = async (holds) => {
+    const repo = fakeRepo({ "core-provenance.json": json(record("v0.15.0")), [cases]: "old cases" }, { name: "ourostack/ouro-ui-apple" });
+    const result = await keepRepo(repo.gh, "ourostack/ouro-ui-apple", RELEASES, { ...kitCore({ "hx/app-host.cases.json": "new cases" }, {}, holds), buildName: async () => "the 4 Dec build" });
+    assert.equal(result.state, "current");
+    return result;
+  };
+  const held = await run(true);
+  assert.match(held.reason, /app-host\.cases\.json` is still at the 4 Dec build while the rest is at `v0\.15\.0`/);
+  assert.deepEqual(held.pins[0].hostCases, [{ file: cases, tag: "the 4 Dec build" }]);
+  const ahead = await run(false);
+  assert.equal(ahead.reason, undefined);
+  assert.equal("hostCases" in ahead.pins[0], false);
+
+  const same = await moveKit(record("v0.13.0"), { [cases]: "old cases" }, kitCore({ "hx/app-host.cases.json": "old cases" }, {}));
+  assert.equal(same.record.assets[cases].coreTag, RELEASES.core.tag);
+});
+
 test("a file a kit pins at a core commit moves to a release only once the release has that commit", async () => {
   const from = "standard/hx/same-tree.cases.json";
   const record = { coreTag: "v0.13.0", files: {}, tree: { coreTag: "v0.13.0", files: { "Specs/same-tree.cases.json": pinned(from, "unreleased", { coreTag: COMMIT }) } } };

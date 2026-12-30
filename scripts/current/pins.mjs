@@ -207,7 +207,7 @@ export function findPins(path, text) {
     if (typeof data.coreTag === "string" && data.files && typeof data.files === "object") {
       const entries = provenanceEntries(data);
       const tags = (items) => [...new Set([data.coreTag, ...items.map((entry) => entry.tag)].filter((tag) => !COMMIT.test(tag)))];
-      pins.push({ kind: "core-provenance", file: path, follows: "core", current: data.coreTag, tags: tags(entries.filter((entry) => !hostCases(entry, data))), allTags: tags(entries), hostCases: entries.filter((entry) => hostCases(entry, data) && !COMMIT.test(entry.tag)).map(({ path: file, tag }) => ({ file, tag })) });
+      pins.push({ kind: "core-provenance", file: path, follows: "core", current: data.coreTag, tags: tags(entries.filter((entry) => !hostCases(entry, data))), allTags: tags(entries), hostCases: entries.filter((entry) => hostCases(entry, data)).map(({ path: file, tag }) => ({ file, tag, ...(COMMIT.test(tag) ? { commit: tag } : {}) })) });
     }
   } else if (base === "upstream-sources.lock.json") {
     for (const source of JSON.parse(text).sources ?? []) {
@@ -1703,6 +1703,8 @@ async function updateCoreProvenance(pin, text, release, ctx) {
   }
   for (const entry of dropped) files[entry.path] = null;
 
+  // A commit has no tag's shape to keep.
+  const moveTag = (old) => (COMMIT.test(old) ? release.tag : like(old, release.tag));
   const section = (name, old) => {
     const out = {};
     for (const [path, value] of Object.entries(old)) {
@@ -1715,7 +1717,7 @@ async function updateCoreProvenance(pin, text, release, ctx) {
           const { coreTag, ...rest } = value;
           // Host cases keep a tag of their own, or the next change to them could not stay behind.
           const own = name === "assets" || hostCases({ section: name, path }, data) && coreTag;
-          out[path] = { ...(own ? { coreTag: like(coreTag, release.tag) } : {}), ...rest, sha256: hashes.get(path) };
+          out[path] = { ...(own ? { coreTag: moveTag(coreTag) } : {}), ...rest, sha256: hashes.get(path) };
         }
       }
       for (const entry of added) {
@@ -1729,7 +1731,7 @@ async function updateCoreProvenance(pin, text, release, ctx) {
   const moved = { ...data, coreTag: like(data.coreTag, release.tag) };
   if ("coreCommit" in data) moved.coreCommit = release.sha;
   moved.files = section("files", data.files);
-  if (data.tree) moved.tree = { ...data.tree, coreTag: like(data.tree.coreTag, release.tag), files: section("tree", data.tree.files) };
+  if (data.tree) moved.tree = { ...data.tree, coreTag: moveTag(data.tree.coreTag), files: section("tree", data.tree.files) };
   if (data.assets) moved.assets = section("assets", data.assets);
   files[pin.file] = `${JSON.stringify(moved, null, 2)}\n`;
 
