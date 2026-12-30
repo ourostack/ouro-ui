@@ -1365,7 +1365,12 @@ for (const engine of engines) {
                       for (const item of after) if (plain(item) && !shownNames.has(item.target) && !seen.has(item.target) && !restedOn.has(item.target)) restedOn.set(item.target, restingTrigger);
                     }
                     const shownBefore = new Set(shown.map((item) => item.target));
-                    for (const item of hovered) if (!plain(item) && !shownBefore.has(item.target) && !seen.has(item.target) && !hoverShownBy.has(item.target)) hoverShownBy.set(item.target, target.target);
+                    for (const item of hovered) {
+                      if (plain(item) || shownBefore.has(item.target) || seen.has(item.target) || hoverShownBy.has(item.target)) continue;
+                      // One inside another control hovered earlier (the row before's bar, late) is that hover's, not this one's.
+                      const holder = hoveredHolder(item.target);
+                      hoverShownBy.set(item.target, holder !== undefined && !target.target.startsWith(`${holder}>`) ? holder : target.target);
+                    }
                     // What the hovers showed counts as revealed even when a press took it away (a panel a navigation menu
                     // opens under the pointer, which the press then closes), and is reached again through this control; a
                     // plain popup is left to the rest above. What the presses left open (`pressedAwayTargets`) is kept even
