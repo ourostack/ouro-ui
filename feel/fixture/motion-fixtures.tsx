@@ -285,6 +285,89 @@ function ChoiceJoinsList() {
 }
 
 /**
+ * A picker whose More menu holds what is not chosen, while the picker's own list stays A and B: a choice from More only
+ * leaves the rest behind in More, one of two under a name of its own, or two of three under names already met.
+ */
+function ChoiceLeavesRest({ names }: { names: string[] }) {
+  const [open, setOpen] = useState(false);
+  const [more, setMore] = useState(false);
+  const [chosen, setChosen] = useState("A");
+  const part = (name: string) => ({ "data-ouro-control": "rest", "data-ouro-part": name });
+  const choice = (name: string) => <button key={name} type="button" role="menuitem" {...part("choice")} onClick={() => { setChosen(name); setMore(false); setOpen(false); }}>{name}</button>;
+  return (
+    <div data-ouro="rest" style={{ display: "grid", gap: 8, justifyItems: "start", paddingBottom: 200 }}>
+      <button type="button" {...part("trigger")} aria-haspopup="menu" aria-expanded={open} aria-controls="rest-menu" onClick={() => { setMore(false); setOpen((was) => !was); }}>Picker</button>
+      {open ? (
+        <div data-ouro="rest-menu" id="rest-menu" role="menu" tabIndex={-1} style={{ display: "grid", gap: 4, padding: 12 }}>
+          {["A", "B"].map(choice)}
+          <div style={{ display: "flex", gap: 4 }}>
+            <button type="button" role="menuitem" {...part("more")} aria-haspopup="menu" aria-expanded={more} aria-controls="rest-more" onClick={() => setMore((was) => !was)}>More</button>
+            {more ? <div data-ouro="rest-menu" id="rest-more" role="menu" tabIndex={-1} style={{ display: "flex", gap: 4, padding: 12 }}>{names.filter((name) => name !== chosen).map(choice)}</div> : null}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** A short list of options, not menu items, that a choice adds a third to, as a picker keeps one chosen elsewhere. */
+function ChoiceJoinsOptions() {
+  const [open, setOpen] = useState(false);
+  const [chosen, setChosen] = useState<string>();
+  const part = (name: string) => ({ "data-ouro-control": "options", "data-ouro-part": name });
+  return (
+    <div data-ouro="options" style={{ display: "grid", gap: 8, justifyItems: "start", paddingBottom: 200 }}>
+      <button type="button" {...part("trigger")} aria-haspopup="listbox" aria-expanded={open} aria-controls="options-list" onClick={() => setOpen((was) => !was)}>Size</button>
+      {open ? (
+        <div data-ouro="options-list" id="options-list" role="listbox" aria-label="Size" tabIndex={-1} style={{ display: "grid", gap: 4, padding: 12 }}>
+          {["Small", "Large", ...(chosen ? ["Custom"] : [])].map((name) => (
+            <button key={name} type="button" role="option" aria-selected={name === chosen} {...part("option")} onClick={() => { setChosen(name); setOpen(false); }}>{name}</button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** A menu every choice adds another item to, as Duplicate does: followed without end, it would never be done. */
+function ChoiceGrowsMenu() {
+  const [open, setOpen] = useState(false);
+  const [count, setCount] = useState(2);
+  const part = (name: string) => ({ "data-ouro-control": "grows", "data-ouro-part": name });
+  return (
+    <div data-ouro="grows" style={{ display: "grid", gap: 8, justifyItems: "start", paddingBottom: 200 }}>
+      <button type="button" {...part("trigger")} aria-haspopup="menu" aria-expanded={open} aria-controls="grows-menu" onClick={() => setOpen((was) => !was)}>Duplicate</button>
+      {open ? (
+        <div data-ouro="grows-menu" id="grows-menu" role="menu" tabIndex={-1} style={{ display: "grid", gridTemplateColumns: "repeat(6, auto)", gap: 4, padding: 12 }}>
+          {Array.from({ length: count }, (_, index) => (
+            <button key={index} type="button" role="menuitem" {...part("item")} onClick={() => { setCount((was) => was + 1); setOpen(false); }}>{`Copy ${index + 1}`}</button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** A search whose three results come 1.2 seconds after its text, on a list marked busy until then. */
+function TypedRowsLate() {
+  const [query, setQuery] = useState("");
+  const [found, setFound] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setFound(query), 1200);
+    return () => clearTimeout(timer);
+  }, [query]);
+  const part = (name: string) => ({ "data-ouro-control": "late", "data-ouro-part": name });
+  return (
+    <div data-ouro="late" style={{ display: "grid", gap: 8, justifyItems: "start" }}>
+      <input aria-label="Search" {...part("input")} value={query} onChange={(event) => setQuery(event.target.value)} />
+      <div aria-busy={query !== found} style={{ display: "flex", gap: 8 }}>
+        {query !== "" && query === found ? ["One", "Two", "Three"].map((name) => <button key={name} type="button" {...part("row")}>{name}</button>) : null}
+      </div>
+    </div>
+  );
+}
+
+/**
  * A menu that closes as the pointer leaves it and whose choices leave its list, as a model picker's More models do: a press
  * on one chooses it, closes the menu and leaves the other two in it. Moving the pointer out and back in, as each hover does,
  * opens the menu anew while a choice is visited, so it shows the other choices again. A fresh render lists all three.
@@ -3301,6 +3384,11 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ChoiceShutsMenu": () => <ChoiceChangesMenu stuck />,
   "feel-reach-fixture/ChoiceJoinsList": ChoiceJoinsList,
   "feel-reach-fixture/ChoiceLeavesList": ChoiceLeavesList,
+  "feel-reach-fixture/ChoiceLeavesOne": () => <ChoiceLeavesRest names={["C", "D"]} />,
+  "feel-reach-fixture/ChoiceLeavesTwo": () => <ChoiceLeavesRest names={["C", "D", "E"]} />,
+  "feel-reach-fixture/ChoiceJoinsOptions": ChoiceJoinsOptions,
+  "feel-reach-fixture/ChoiceGrowsMenu": ChoiceGrowsMenu,
+  "feel-reach-fixture/TypedRowsLate": TypedRowsLate,
   "feel-reach-fixture/KeyShownUnderMenu": KeyShownUnderMenu,
   "feel-reach-fixture/TypedReveal": TypedReveal,
   "feel-reach-fixture/TypedElsewhere": TypedElsewhere,
