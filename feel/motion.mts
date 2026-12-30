@@ -1689,6 +1689,17 @@ for (const engine of engines) {
                   // A tooltip keyboard focus showed on its trigger is visited now, while this control's page is open.
                   if (focusShown.length > 0) await visit(focusShown, ancestors);
                   for (const entry of keyRevealed.values()) {
+                    // A menu on the way to the choice that brought this control (a picker's More) may hold something else once
+                    // that choice is made. The way back here opened it, not this key, so it is visited through its own opener.
+                    const other = choiceShown.has(target.target)
+                      ? ancestors.slice(0, -1).findLast((step) => popupNamed(entry.item.target)?.startsWith(`${step.target}⇢`) && step.target !== ancestors.at(-1)!.target && !inPopupsOf(entry.item.target, target.target))
+                      : undefined;
+                    if (other) {
+                      choiceShown.add(entry.item.target);
+                      foundLooks.set(entry.item.target, entry.item.look);
+                      keyedLater.push({ item: entry.item, steps: [...ancestors, { target: other.target }], opens: false });
+                      continue;
+                    }
                     const later = { item: entry.item, steps: [...ancestors, { target: target.target, key: entry.key }], opens: entry.opens };
                     // A key on a control that opens a popup can leave that popup over what it showed; a key on one that opens
                     // nothing showing the same control is the way back to it instead.
