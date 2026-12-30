@@ -11,7 +11,7 @@
   "homepage": "https://github.com/ourostack/ouro-ui",
   "type": "module",
   "ouro": {
-    "latestRelease": "v1.3.1468"
+    "latestRelease": "v1.3.1475"
   },
   "packageManager": "pnpm@10.34.10",
   "engines": {
