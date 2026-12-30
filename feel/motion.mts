@@ -616,7 +616,7 @@ for (const engine of engines) {
           // Whether that choice was made since the sweep last looked at what it left in its menu.
           let madeUnlooked = false;
           // Controls only a key revealed, with the steps that reveal them, left until every other path has had its turn.
-          const keyedLater: { item: Target; with?: Target[]; steps: Step[]; opens?: boolean; after?: string; ways?: Step[][] }[] = [];
+          const keyedLater: { item: Target; with?: Target[]; steps: Step[]; opens?: boolean; after?: string; shownBy?: string; ways?: Step[][] }[] = [];
           // The popups an Escape left open in this exercise.
           const escapeLeftOpen = new Set<string>();
           // Each control's catalogue (if any), so reset() can still match an Ouro part even when only one of its kind
@@ -1875,7 +1875,7 @@ for (const engine of engines) {
                       const reason = behindChoice(choice) ? "which another choice is on the way to" : `past the first ${BROUGHT} of their kind that choices brought`;
                       (attempt.skipped ??= []).push(`${key} on ${target.target} after ${choice.choice} showed ${over.length} the sweep had not met (${over[0]!.target}${over.length > 1 ? ", the first" : ""}), ${reason}, so not visited`);
                     }
-                    if (left.length > 0) keyedLater.push({ item: left[0]!, with: left, steps: [...choice.ancestors, { target: choice.choice }, ...ancestors, { target: target.target, key }], opens: false });
+                    if (left.length > 0) keyedLater.push({ item: left[0]!, with: left, steps: [...choice.ancestors, { target: choice.choice }, ...ancestors, { target: target.target, key }], opens: false, shownBy: `shown by ${key} on ${target.target} after ${choice.choice} was made` });
                   }
                   for (const entry of keyRevealed.values()) {
                     // One found through a choice keeps that way: this key shows it only while the choice is made.
@@ -1910,20 +1910,24 @@ for (const engine of engines) {
             await visit(first, []);
             // What a fresh page held behind each way already tried, so a way is walked once however many rows wait on it.
             const heldBehind = new Map<string, Set<string>>();
+            // One that goes when it is used, and that a fresh page lacks, has no keys to try: that is no fault of it.
+            const visitOnce = async (items: Target[], steps: Step[], how: string): Promise<void> => {
+              const from = attempt.incomplete.length;
+              await visit(items, steps);
+              for (const { target } of items) {
+                const gone = attempt.incomplete.slice(from).filter((line) => line.startsWith(`${target}: gone before `));
+                if (gone.length === 0) continue;
+                attempt.incomplete.splice(from, Infinity, ...attempt.incomplete.slice(from).filter((line) => !gone.includes(line)));
+                (attempt.skipped ??= []).push(`${target}: ${how}, and not there on a fresh page once it was used, so ${gone.length} of its keys were not tried`);
+              }
+            };
             for (let index = 0; index < keyedLater.length; index++) {
-              const { item, with: all = [item], steps, after, ways = [] } = keyedLater[index]!;
+              const { item, with: all = [item], steps, after, shownBy, ways = [] } = keyedLater[index]!;
               const left = all.filter((item) => !seen.has(item.target) && !queued.has(item.target));
               if (after !== undefined && left.length > 0) {
                 const at = await locate(item.target, steps, false);
                 if (at && !at.absent && at.look === item.look) {
-                  const from = attempt.incomplete.length;
-                  await visit(left, steps);
-                  // One that goes when it is used, and that a fresh page lacks, has no keys to try: that is no fault of it.
-                  const gone = attempt.incomplete.slice(from).filter((line) => line.startsWith(`${item.target}: gone before `));
-                  if (gone.length > 0) {
-                    attempt.incomplete.splice(from, Infinity, ...attempt.incomplete.slice(from).filter((line) => !gone.includes(line)));
-                    (attempt.skipped ??= []).push(`${item.target}: new in its menu after ${after} was made again or from behind another choice, and not there on a fresh page once it was used, so ${gone.length} of its keys were not tried`);
-                  }
+                  await visitOnce(left, steps, `new in its menu after ${after} was made again or from behind another choice`);
                   continue;
                 }
                 let behind: Step[] | undefined;
@@ -1942,7 +1946,7 @@ for (const engine of engines) {
                 else (attempt.skipped ??= []).push(`${item.target}: new in its menu after ${after} was made again or from behind another choice, and not there when the menu was opened without that, so not visited`);
                 continue;
               }
-              if (left.length > 0) await visit(left, steps);
+              if (left.length > 0) await (shownBy ? visitOnce(left, steps, shownBy) : visit(left, steps));
             }
             // A control the sweep never queued showed up after its last look, or between two looks and was gone by its last
             // (an alike one any look before a fresh render found): said, so it is no silent loss.
