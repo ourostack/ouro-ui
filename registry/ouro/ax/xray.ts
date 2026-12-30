@@ -604,7 +604,7 @@ function strayHomes(home: string, env: Record<string, string>, paths: PlatformPa
   });
 }
 
-/** Why `home` is no isolated home, or null: it is or holds the account's own home, or one the environment names. */
+/** What stops `home` from counting as isolated, or null: it is or holds the account's own home, or one the environment names. */
 function realHomeProblem(home: string): string | null {
   const { HOME, USERPROFILE, HOMEDRIVE, HOMEPATH } = process.env;
   const homes = [HOME, USERPROFILE, HOMEDRIVE && HOMEPATH && `${HOMEDRIVE}${HOMEPATH}`];
@@ -717,7 +717,7 @@ const resolvedPath = (path: string, paths: PlatformPath): string => {
 
 const flipCase = (name: string) => name.replace(/[a-z]/gi, (c) => (c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase()));
 
-/** Whether `folder` takes a name in another letter case as the same one, or undefined when it has none to try or can't be read. */
+/** Whether `folder` takes a name in another letter case as the same one, or undefined when it can't tell: the folder can't be read, or holds nothing to try. */
 const takesEitherCase = (folder: string, paths: PlatformPath): boolean | undefined => {
   try {
     const names = readdirSync(folder);
@@ -730,8 +730,11 @@ const takesEitherCase = (folder: string, paths: PlatformPath): boolean | undefin
 
 /**
  * Whether the disk that holds `folder` takes names that differ only in letter case as one. A folder that can't answer
- * asks the one above it, which is most often on the same disk; with no answer at all it does, so what might be the real
+ * asks the one above it, which is usually on the same disk. With no answer at all it does, so what might be the real
  * home is refused.
+ *
+ * @claim "With no answer at all it does" registry/ouro/ax/xray.test.mts verify:testExists(registry/ouro/ax/xray.test.mts::an isolated home on another Windows drive is not the real home, and one that is or holds it still is)
+ * @claim "A folder that can't answer asks the one above it" registry/ouro/ax/xray.test.mts verify:testExists(registry/ouro/ax/xray.test.mts::a real home that does not exist yet is refused under another name, and a different missing folder is not)
  */
 function ignoresCase(folder: string, paths: PlatformPath): boolean {
   let at = folder;
