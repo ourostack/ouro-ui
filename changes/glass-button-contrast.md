@@ -1,0 +1,1 @@
+- Fixed: [Glass Button text stays readable on its solid surface under more contrast or reduced transparency, in light and dark.](registry/ouro/components/ouro/button/button.glass.test.tsx "verify:testExists(registry/ouro/components/ouro/button/button.glass.test.tsx::Button glass > keeps every tone readable on its solid surface in light and dark with %s)")

@@ -289,9 +289,8 @@ const glass =
   "[--ouro-control-radius:9999px] [--ouro-control-corner-shape:superellipse(1.05)] " +
   "[--ouro-button-h:var(--ouro-glass-h)] " +
   "shadow-(--shadow-sm) backdrop-blur-xl not-data-disabled:active:bg-(--ouro-glass-button-active-bg,var(--ouro-bg)) aria-expanded:[--ouro-state:var(--ouro-state-pressed,14%)] aria-expanded:state-wash " +
-  // Stryker disable next-line StringLiteral: a test cannot emulate reduced transparency (Playwright has no option for it)
-  "[@media(prefers-reduced-transparency:reduce)]:[--ouro-bg:var(--ouro-glass-solid)] [@media(prefers-reduced-transparency:reduce)]:[--ouro-bd:var(--ouro-glass-edge)] [@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none " +
-  "contrast-more:[--ouro-bg:var(--ouro-glass-solid)] contrast-more:[--ouro-bd:currentColor] contrast-more:backdrop-blur-none";
+  "[@media(prefers-reduced-transparency:reduce)]:[--ouro-bg:var(--background)] [@media(prefers-reduced-transparency:reduce)]:[--ouro-bd:currentColor] [@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none " +
+  "contrast-more:[--ouro-bg:var(--background)] contrast-more:[--ouro-bd:currentColor] contrast-more:backdrop-blur-none";
 
 // `soft` is the tone at low opacity behind text in the tone, the pattern shadcn uses for
 // destructive, with the text mixed 20% toward the foreground so it keeps 4.5:1 on the

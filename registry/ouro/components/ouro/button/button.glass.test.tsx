@@ -29,7 +29,8 @@ function contrast(foreground: string, background: string) {
     context.clearRect(0, 0, 1, 1);
     context.fillStyle = color;
     context.fillRect(0, 0, 1, 1);
-    const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
+    const [r, g, b, alpha] = context.getImageData(0, 0, 1, 1).data;
+    expect(alpha).toBe(255);
     const linear = (value: number) => {
       const channel = value / 255;
       return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
