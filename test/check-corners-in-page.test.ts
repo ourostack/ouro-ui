@@ -3661,7 +3661,7 @@ const swatch = "display:inline-block;width:20px;height:60px;background:#567";
 it.each([
   ["an inline-block", `<span style="${swatch}"></span>`],
   ["an inline-block in a span", `<b><span style="${swatch}"></span></b>`],
-  ["a picture", `<svg width="20" height="60" style="vertical-align:top"></svg>`],
+  ["a picture", `<svg width="20" height="60" style="display:inline;vertical-align:top"></svg>`],
 ])("measures a link's ring round %s taller than its line", (_, child) => {
   const root = render(tallLink(child, "0 12px"));
   expect(findFocusRingIssues()[0]!.detail).toMatch(/(^|; )top by 3px(, bottom by [\d.]+px)?: div#box clips the ring/);

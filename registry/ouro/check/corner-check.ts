@@ -582,7 +582,7 @@ function findFocusRingIssues(): PageIssue[] {
     return parts;
   };
   const ringOf = ({ box }: Part, grow: number): Box => ({ left: box.left - grow, top: box.top - grow, right: box.right + grow, bottom: box.bottom + grow });
-  /** Points 0.5px inside the ring's outer edge, with the direction that leads in to the control. */
+  /** Points just inside the ring's outer edge, with the direction that leads in to the control. */
   const ringPoints = (part: Part, grow: number, n: number): Point[] => {
     const ring = ringOf(part, grow);
     const points: Point[] = [];
@@ -695,9 +695,9 @@ function findFocusRingIssues(): PageIssue[] {
           const cuts = new Map<string, number>();
           for (const { x, y, inX, inY, at } of ringPoints(part, grow, ringN)) {
             let by = 0;
-            while (by < grow && !test.visible(x + inX * by, y + inY * by)) by += 0.5;
-            // The first point is already 0.5px in.
-            if (by) cuts.set(at, Math.max(cuts.get(at) ?? 0, Math.min(by + 0.5, grow)));
+            while (by < grow && !test.visible(x + inX * by, y + inY * by)) by += by ? 0.5 : 0.25;
+            // Steps fall between half pixels, since browsers differ on whether a point on the clip's edge is visible.
+            if (by) cuts.set(at, Math.max(cuts.get(at) ?? 0, Math.min(by + 0.25, grow)));
           }
           if (cuts.size) problems.push(report(cuts));
         }
