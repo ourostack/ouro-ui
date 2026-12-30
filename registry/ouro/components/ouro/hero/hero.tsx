@@ -629,7 +629,8 @@ export function Hero(props: HeroProps): JSX.Element {
           onTransitionEnd={() => setRising(false)}
           style={pictureStyle}
           className={cn(
-            "block w-[var(--hero-width)] overflow-clip rounded-ouro-xl",
+            // The clip rounds a picture, and would cut the focus ring of a control at the edge of a live demo.
+            "block w-[var(--hero-width)] overflow-clip rounded-ouro-xl has-[:focus-visible]:overflow-visible",
             layoutMedia[layout],
             motion === "rise" && riseMotion,
             crop && "relative min-[40rem]:aspect-[var(--hero-crop)]",
