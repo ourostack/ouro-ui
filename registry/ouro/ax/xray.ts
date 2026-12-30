@@ -575,16 +575,26 @@ const folderId = (path: string): string | null => {
   }
 };
 
+/** Where `path` leads, with every link resolved in the part of it that exists. */
+function resolvedPath(path: string, paths: PlatformPath): string {
+  for (let folder = path; ; folder = paths.dirname(folder)) {
+    const found = realOrNull(folder);
+    if (found !== null) return paths.join(found, paths.relative(folder, path));
+    if (paths.dirname(folder) === folder) return path;
+  }
+}
+
 /** Whether `home` is or holds the real home, by its path or by the folder it leads to. A test passes `win32` as `paths`. */
 function holdsHome(home: string, real: string, paths: PlatformPath = nodePath): boolean {
-  const resolved = realOrNull(real) ?? real;
-  if (contains(home, real, paths) || contains(realOrNull(home) ?? home, resolved, paths)) return true;
-  // Neither path shows a drive letter made with `subst`: only the folder's identity does.
+  const homeResolved = resolvedPath(home, paths);
+  const realResolved = resolvedPath(real, paths);
+  if (contains(home, real, paths) || contains(homeResolved, realResolved, paths)) return true;
+  // No path shows a drive letter made with `subst`: only the folder's identity does. Identity alone is not enough
+  // either: in Node 24.0 and 24.1 on Windows, a junction can report another `dev` than the folder it leads to.
   const id = folderId(home);
-  if (id === null) return false;
-  for (const start of [real, resolved]) {
+  for (const start of [real, realResolved]) {
     for (let folder = start; ; folder = paths.dirname(folder)) {
-      if (folderId(folder) === id) return true;
+      if (paths.relative(homeResolved, resolvedPath(folder, paths)) === "" || (id !== null && folderId(folder) === id)) return true;
       if (paths.dirname(folder) === folder) break;
     }
   }

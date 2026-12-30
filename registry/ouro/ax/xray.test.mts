@@ -273,6 +273,9 @@ test("a link to the real home, or to a folder that holds it, is not an isolated 
   assert.equal(holdsHome(at("outer"), join(link("to-inner", at("outer", "inner")), "me")), true);
   symlinkSync(real, at("typed", "me"), "junction");
   assert.equal(holdsHome(link("to-typed", at("typed")), at("typed", "me")), true);
+  // Neither folder exists yet, but both paths name the same place.
+  assert.equal(holdsHome(at("to-outer", "new"), at("outer", "new")), true);
+  assert.equal(holdsHome(at("to-outer", "new"), at("outer", "other")), false);
 
   const names = ["HOME", "USERPROFILE"] as const;
   const before = names.map((name) => process.env[name]);
@@ -282,6 +285,30 @@ test("a link to the real home, or to a folder that holds it, is not an isolated 
     assert.equal(refused?.ok, false);
   } finally {
     names.forEach((name, i) => (before[i] === undefined ? delete process.env[name] : (process.env[name] = before[i])));
+  }
+});
+
+test("a second name for a folder that holds the real home, which no path shows, is not an isolated home", { skip: !["darwin", "win32"].includes(process.platform) && "needs a macOS data volume or a Windows subst drive" }, () => {
+  if (process.platform === "darwin") {
+    assert.equal(holdsHome("/System/Volumes/Data/private", "/var/folders"), true);
+    assert.equal(holdsHome("/System/Volumes/Data/private/var/empty", "/var/folders"), false);
+    return;
+  }
+  const at = (...parts: string[]) => join(scratch, "drives", ...parts);
+  mkdirSync(at("outer", "inner", "me"), { recursive: true });
+  mkdirSync(at("typed"));
+  mkdirSync(at("isolated"));
+  symlinkSync(at("outer", "inner"), at("typed", "to-inner"), "junction");
+  const real = at("typed", "to-inner", "me");
+  const drive = ["Q:", "R:", "S:", "T:"].find((letter) => !existsSync(`${letter}\\`));
+  assert.ok(drive, "a free drive letter");
+  for (const [folder, held] of [["outer", true], ["typed", true], ["isolated", false]] as const) {
+    execFileSync("subst", [drive, at(folder)]);
+    try {
+      assert.equal(holdsHome(`${drive}\\`, real), held, folder);
+    } finally {
+      execFileSync("subst", [drive, "/D"]);
+    }
   }
 });
 
