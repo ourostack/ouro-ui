@@ -131,7 +131,7 @@ test("the motion sweep visits only the first six a menu every choice adds to gai
   }
 });
 
-test("the motion sweep visits the rows that come to a popup on their own, whenever they come", { timeout: 300_000 }, async () => {
+test("the motion sweep visits the rows that come to a popup with a text field on their own, within a second and a half of its opening", { timeout: 300_000 }, async () => {
   const stories = [100, 400, 700, 900, 1200].map((after) => `PopupRowsAfter${after}`);
   const { run, attempt } = await sweep(stories);
   for (const [story, motion] of stories.flatMap((story) => ["normal", "reduced"].map((motion) => [story, motion]))) {
