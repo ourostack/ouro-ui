@@ -1,4 +1,4 @@
-import { Suspense, createContext, startTransition, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Suspense, createContext, startTransition, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
@@ -1257,6 +1257,76 @@ describe("OuroScreen keeps an app part by its id", () => {
     find(layer, "[data-ouro-screen-node]").focus({ preventScroll: true });
     await act(async () => root.render(draw(false)));
     expect(document.activeElement).toBe(find(layer, close ? "[data-close]" : '[role="dialog"]'));
+  });
+
+  it.each(["in the part", "in a portal", "in a portal straight into the page"] as const)("keeps a child part's scroll offset, focus and text when its parent part reorders its children from its own state, %s", async (where) => {
+    const layer = document.createElement("div");
+    document.body.append(layer);
+    hosts.push(layer);
+    let reverse!: (reversed: boolean) => void;
+    function Sorted({ children }: OuroScreenPartProps) {
+      const [reversed, setReversed] = useState(false);
+      useEffect(() => { reverse = setReversed; }, []);
+      const list = (children as ReactElement[]).map((child) => <article key={child.key}>{child}</article>);
+      const drawn = reversed ? list.reverse() : list;
+      return where === "in the part" ? drawn : createPortal(drawn, where === "in a portal" ? layer : document.body);
+    }
+    const tree = part("panel", "App.Panel", ["one", "two", "three"].map((id) => part(id, "App.Note", [node(`${id}-text`, "Text", { text: `Words of ${id}` })])));
+    await mount(<OuroScreen {...partProps(tree)} components={{ ...partComponents, "App.Panel": Sorted }} />);
+    const notes = ["one", "two", "three"].map((id) => find(document.body, `[data-note="${id}"]`));
+    const order = () => [...document.querySelectorAll("[data-note]")].map((note) => note.getAttribute("data-note"));
+    const scrollers = notes.map((note) => find(note, "[data-scroller]"));
+    for (const [index, scroller] of scrollers.entries()) {
+      const scrolled = new Promise((resolve) => scroller.addEventListener("scroll", resolve, { once: true }));
+      scroller.scrollTo({ top: 50 * (index + 1), behavior: "instant" });
+      await scrolled;
+    }
+    const offsets = () => scrollers.map((scroller) => scroller.scrollTop);
+
+    const inputs = notes.map((note) => find<HTMLInputElement>(note, "input"));
+    for (const [index, input] of inputs.entries()) {
+      input.value = "typed text";
+      input.focus({ preventScroll: true });
+      input.setSelectionRange(2, 5);
+      await act(async () => reverse(index % 2 === 0));
+      expect(document.activeElement).toBe(input);
+      expect([input.value, input.selectionStart, input.selectionEnd]).toEqual(["typed text", 2, 5]);
+      expect(offsets()).toEqual([50, 100, 150]);
+    }
+    expect(order()).toEqual(["three", "two", "one"]);
+
+    inputs[2]!.blur();
+    const texts = notes.map((note) => find(note, '[data-slot="ouro-screen-text"]').firstChild!);
+    for (const [index, text] of texts.entries()) {
+      const heard = new Promise((resolve) => document.addEventListener("selectionchange", resolve, { once: true }));
+      document.getSelection()!.setBaseAndExtent(text, 1, text, 7);
+      await heard;
+      await act(async () => reverse(index % 2 !== 0));
+      expect(document.getSelection()!.toString()).toBe("ords o");
+      expect(document.getSelection()!.anchorNode).toBe(text);
+      expect(offsets()).toEqual([50, 100, 150]);
+    }
+    expect(order()).toEqual(["one", "two", "three"]);
+  });
+
+  it("leaves a scroll offset, a smooth scroll and the selection alone when a parent part adds something beside its children", async () => {
+    let add!: (added: boolean) => void;
+    function Growing({ children }: OuroScreenPartProps) {
+      const [added, setAdded] = useState(false);
+      useEffect(() => { add = setAdded; }, []);
+      return <>{added && <p>More</p>}{children}</>;
+    }
+    const { host } = await mount(<OuroScreen {...partProps(part("panel", "App.Panel", [part("note", "App.Note", [node("text", "Text", { text: "Some words" })])]))} components={{ ...partComponents, "App.Panel": Growing }} />);
+    const scroller = find(host, "[data-scroller]");
+    const started = new Promise((resolve) => scroller.addEventListener("scroll", resolve, { once: true }));
+    const text = find(host, '[data-slot="ouro-screen-text"]').firstChild!;
+    document.getSelection()!.setBaseAndExtent(text, 0, text, 4);
+    scroller.scrollTo({ top: 300 });
+    await started;
+    document.getSelection()!.setBaseAndExtent(text, 5, text, 10);
+    await act(async () => add(true));
+    expect(document.getSelection()!.toString()).toBe("words");
+    await expect.poll(() => scroller.scrollTop).toBe(300);
   });
 
   it("does not put back the scroll offset of a hidden list once the person has scrolled it", async () => {

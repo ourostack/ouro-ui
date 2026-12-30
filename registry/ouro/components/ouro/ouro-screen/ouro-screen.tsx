@@ -32,7 +32,7 @@ export interface OuroScreenPartProps {
    * leaves `children` out. Pass what it needs in the tree, or listen with `addEventListener`.
    * Wrapper elements with `display: contents` surround it, so a list of parts takes `role="list"` and `role="listitem"`, not `ul` and `li`.
    * Moving a part takes its element out of the page and puts it back, so a frame in it loads again, a video pauses, a modal
-   * `<dialog>` closes and half-composed text ends. A part that reorders its children from its own state loses their scroll offsets and selected text.
+   * `<dialog>` closes and half-composed text ends.
    * In a page the server drew, what a person typed, chose and focused in a part's fields before it started is kept, by each field's
    * label, name and type, through the part's own handlers; not in fields nothing tells apart when their number differs, and not an
    * attached file, an opened `<details>` or focus on its summary, editable text, selected text or scroll offsets.
@@ -114,11 +114,22 @@ function keep(host: HTMLElement): Kept {
   return { host, scrolls, scrolled };
 }
 
-/** What one screen keeps by node id. `kept` lasts; the others last for one commit: `around` is the scrollers the screen is in, and `saved` the elements read so far. */
+/**
+ * What a part's own drawing needs to move its children: React draws them again only where the tree changes, so nothing says
+ * beforehand that they are about to leave the page. The offsets and the selection are noted as they change instead.
+ */
+interface OwnMoves {
+  offsets: WeakMap<Element, Offset>;
+  selection: Parts["selection"];
+  observer: MutationObserver | null;
+}
+
+/** What one screen keeps by node id. `kept` and `own` last; the others last for one commit: `around` is the scrollers the screen is in, and `saved` the elements read so far. */
 interface Parts {
   kept: Map<string, Kept>;
   around: Map<Element, Offset>;
   saved: Set<Element>;
+  own: OwnMoves;
   focus: { element: HTMLElement; restoreSelection: () => void } | null;
   selection: [Node, number, Node, number] | null;
   button: string | null;
@@ -170,6 +181,51 @@ function savePlace(parts: Parts, { host, scrolls }: Kept): void {
     if (!parts.around.has(around)) parts.around.set(around, { left: around.scrollLeft, top: around.scrollTop });
   }
   forgetAfterCommit(parts);
+}
+
+const readSelection = (): Parts["selection"] => {
+  const { anchorNode, anchorOffset, focusNode, focusOffset } = document.getSelection()!;
+  return anchorNode && focusNode && [anchorNode, anchorOffset, focusNode, focusOffset];
+};
+
+/** Notes offsets as they change, in a part and in every part inside it: a scroll event does not bubble, but it can be captured. */
+function noteScrolls({ own }: Parts, host: HTMLElement): void {
+  host.addEventListener("scroll", ({ target }) => {
+    const { scrollLeft: left, scrollTop: top } = target as Element;
+    own.offsets.set(target as Element, { left, top });
+  }, { capture: true, passive: true });
+}
+
+/** Watches the elements a part draws around a child part, in the part or in its portal. */
+function watchMoves({ own }: Parts, slot: Element): void {
+  let top = slot;
+  while (top.parentElement && top.parentElement !== document.body) {
+    top = top.parentElement;
+    // Only the tree moves what the screen itself draws.
+    if (top.matches('[data-ouro="ouro-screen"]')) return;
+    if (top.matches('[data-slot="ouro-screen-part"]')) break;
+  }
+  own.observer!.observe(top, { childList: true, subtree: true });
+  if (top.parentElement === document.body) own.observer!.observe(document.body, { childList: true });
+}
+
+/** Puts back the place in each child part that its parent part has moved by itself. */
+function settleMoves(parts: Parts, records: MutationRecord[]): void {
+  const { own, kept } = parts;
+  const added = records.flatMap((record) => [...record.addedNodes]);
+  // Its own element comes to a slot by `fill`, which reads the place itself.
+  const moved = [...kept.values()].filter(({ host }) => added.some((element) => element !== host && element.contains(host)));
+  if (!moved.length) return;
+  for (const { host, scrolls } of moved) {
+    for (const element of host.querySelectorAll("*")) {
+      const offset = own.offsets.get(element);
+      if (offset && !scrolls.has(element)) scrolls.set(element, offset);
+    }
+  }
+  // In a field React puts the caret back, and setting the page's selection would take it out again.
+  const inField = typeof (document.activeElement as HTMLInputElement | null)?.selectionStart === "number";
+  if (!inField && own.selection && moved.some(({ host }) => host.contains(own.selection![0]) || host.contains(own.selection![2]))) parts.selection ??= own.selection;
+  restorePlaces(parts);
 }
 
 const isDrawn = (element: Element) => element.getClientRects().length > 0;
@@ -394,7 +450,7 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
       }
     });
   };
-  const [parts] = useState<Parts>(() => ({ kept: new Map(), around: new Map(), saved: new Set(), focus: null, selection: null, button: null }));
+  const [parts] = useState<Parts>(() => ({ kept: new Map(), around: new Map(), saved: new Set(), own: { offsets: new WeakMap(), selection: null, observer: null }, focus: null, selection: null, button: null }));
   return <ScreenRoot className={className} tree={drawing?.tree} parts={parts}>{drawing && <ScreenDrawing drawing={drawing} send={send} parts={parts} />}</ScreenRoot>;
 }
 
@@ -466,8 +522,18 @@ function fill(slot: Element, kept: Kept): void {
 class PlaceParts extends Component<{ screen: string; parts: Parts }> {
   private readonly marker = createRef<HTMLDivElement>();
 
+  private readonly noteSelection = () => {
+    this.props.parts.own.selection = readSelection();
+  };
+
   override componentDidMount(): void {
+    document.addEventListener("selectionchange", this.noteSelection);
     this.place();
+  }
+
+  override componentWillUnmount(): void {
+    document.removeEventListener("selectionchange", this.noteSelection);
+    this.props.parts.own.observer!.disconnect();
   }
 
   override componentDidUpdate(): void {
@@ -477,9 +543,14 @@ class PlaceParts extends Component<{ screen: string; parts: Parts }> {
   private place(): void {
     const { screen, parts } = this.props;
     const list = this.marker.current!.parentElement!;
+    parts.own.observer ??= new MutationObserver((records) => settleMoves(parts, records));
+    settleMoves(parts, parts.own.observer.takeRecords());
     for (const kept of list.querySelectorAll<HTMLElement>(":scope > [data-ouro-screen-part]")) {
       const id = kept.getAttribute("data-ouro-screen-part")!;
-      if (!parts.kept.has(id)) parts.kept.set(id, keep(kept.firstElementChild as HTMLElement));
+      if (parts.kept.has(id)) continue;
+      const host = kept.firstElementChild as HTMLElement;
+      parts.kept.set(id, keep(host));
+      noteScrolls(parts, host);
     }
     const slots = new Map<string, Element>();
     // A slot can be inside a part that is not in the page yet, so look in each part as well as in the screen.
@@ -490,6 +561,7 @@ class PlaceParts extends Component<{ screen: string; parts: Parts }> {
       const slot = slots.get(screen + id);
       if (slot) fill(slot, kept);
     }
+    for (const slot of slots.values()) watchMoves(parts, slot);
     // After them all: a part inside another is in the page, and gives it its height, only once both are in place.
     restorePlaces(parts);
   }
@@ -541,7 +613,10 @@ function Slot({ id, pen: { screen, parts, hydrating }, children }: { id: string;
   const place = useCallback((slot: HTMLDivElement) => {
     const kept = parts.kept.get(id);
     if (kept) {
+      // Before any part's effects, which may choose another place.
+      settleMoves(parts, parts.own.observer!.takeRecords());
       fill(slot, kept);
+      watchMoves(parts, slot);
       restorePlaces(parts);
     }
     return () => {
