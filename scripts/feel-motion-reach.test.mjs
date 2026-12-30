@@ -263,14 +263,60 @@ test("the motion sweep exercises or names every control a late hover may show, a
     assert.deepEqual(pane.incomplete, [], run.output);
     const [, open] = Object.entries(pane.controls).find(([name]) => name.endsWith(">button:0")) ?? [];
     assert.ok(full(open), `${motion}: ${JSON.stringify(pane)}`);
-    // Eight notices that leave on their press, in a region the pointer hovered: one wait of 1.5 s for them all, not eight.
+    // Eight notices that leave on their press, in a region the pointer hovered: at most three waits for one to come back, not eight.
     const [notices, focusable] = ["Notices", "NoticesFocusable"].map((story) => attempt(story, "exercise", motion));
     for (const { controls, incomplete } of [notices, focusable]) {
       assert.deepEqual(incomplete, [], run.output);
       const dismiss = Object.entries(controls).filter(([name]) => />button:0$/.test(name));
       assert.ok(dismiss.length === 8 && dismiss.every(([, counts]) => full(counts)), `${motion}: ${JSON.stringify(controls)}`);
     }
-    assert.ok(focusable.ms - notices.ms < 7000, `${motion}: ${notices.ms} ms, and ${focusable.ms} ms in a region that takes focus`);
+    assert.equal(notices.hoverWaits, undefined, JSON.stringify(notices));
+    assert.ok((focusable.hoverWaits ?? 0) <= 3, `${motion}: ${focusable.hoverWaits} waits`);
+  }
+});
+
+test("the motion sweep bounds its waits for late hover controls, and names the ones past its limit", { timeout: 300_000 }, async () => {
+  const more = ["LateBarMore600", "LateBarMore1000", "LateBarMore1400"];
+  const leaves = ["LateBarLeaves200", "LateBarLeaves350"];
+  const { run, attempt } = await sweep([...more, ...leaves, "LateBarCrowd", "HoverPaneFull"]);
+  const full = (counts) => counts?.hover === 2 && counts.click >= 1 && counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1;
+  const inBars = ({ controls }, end) => Object.entries(controls).filter(([name]) => name.endsWith(end));
+  for (const motion of ["normal", "reduced"]) {
+    // The last item's bar may first show while Load more is hovered or pressed: once one bar is seen, each is exercised or named.
+    for (const story of more) {
+      const list = attempt(story, "exercise", motion);
+      const done = inBars(list, ">span:0>button:0");
+      for (const item of done.length > 0 ? [0, 1, 2] : []) {
+        const [, counts] = done.find(([name]) => name.includes(`li:${item}>`)) ?? [];
+        assert.ok(full(counts) || [...list.incomplete, ...(list.skipped ?? [])].some((entry) => entry.split(": ")[0].includes(`li:${item}>`) && entry.split(": ")[0].endsWith(">button:0")), `${story} item ${item} ${motion}: ${JSON.stringify(list)}`);
+      }
+    }
+    // Mark read leaving for good never stops Reply being hovered for: only Mark read's keys need a fresh render.
+    for (const story of leaves) {
+      const list = attempt(story, "exercise", motion);
+      assert.deepEqual(list.incomplete, [], `${story} ${motion}: ${run.output}`);
+      for (const end of [">span:0>button:0", ">span:1>button:0"]) {
+        const buttons = inBars(list, end);
+        assert.ok(buttons.length === 3 && buttons.every(([, counts]) => full(counts)), `${story} ${end} ${motion}: ${JSON.stringify(list)}`);
+      }
+      assert.ok((list.actions.reset ?? 0) <= 9, `${story} ${motion}: ${JSON.stringify(list.actions)}`);
+    }
+    // Past the limit of controls no row is waited for, and each bar's Done is exercised or named.
+    const crowd = attempt("LateBarCrowd", "exercise", motion);
+    assert.equal(crowd.hoverWaits, undefined, `${motion}: ${JSON.stringify(crowd)}`);
+    assert.ok(crowd.incomplete.filter((entry) => entry === "control discovery limit reached").length <= 1, JSON.stringify(crowd.incomplete));
+    const crowdDone = inBars(crowd, ">span:0>button:0");
+    const said = [...crowd.incomplete, ...(crowd.skipped ?? [])].map((entry) => entry.split(": ")[0]);
+    for (const item of crowdDone.length > 0 || said.some((name) => />li:\d>.*button:0$/.test(name)) ? [0, 1, 2] : []) {
+      assert.ok(crowdDone.some(([name, counts]) => name.includes(`li:${item}>`) && full(counts)) || said.some((name) => name.includes(`li:${item}>`) && name.endsWith(">button:0")), `item ${item} ${motion}: ${JSON.stringify(crowd)}`);
+    }
+    // Eight buttons a hover shows in another control, each gone for good on its press: hovering that other control as well is
+    // given up after three, so the waits stay under two for each button.
+    const pane = attempt("HoverPaneFull", "exercise", motion);
+    assert.deepEqual(pane.incomplete, [], run.output);
+    const dismiss = inBars(pane, ">button:0");
+    assert.ok(dismiss.length === 8 && dismiss.every(([, counts]) => full(counts)), `${motion}: ${JSON.stringify(pane)}`);
+    assert.ok((pane.hoverWaits ?? 0) <= 11, `${motion}: ${pane.hoverWaits} waits`);
   }
 });
 

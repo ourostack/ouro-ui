@@ -1448,6 +1448,66 @@ function HoverBar({ delay = 600, late = false, items = 3, actions, shared = fals
   );
 }
 
+/**
+ * Three items whose bar shows `delay` ms after the pointer comes in, unless it comes into another item first. With `leaves`,
+ * the bar has Mark read, which leaves for good on its press, and Reply, which hides the bar until the pointer comes in
+ * again. Otherwise it has Done, which hides nothing, and the list ends with Load more. `crowd` adds that many alike buttons.
+ */
+function LateBar({ delay, leaves = false, crowd = 0 }: { delay: number; leaves?: boolean; crowd?: number }) {
+  const [shown, setShown] = useState<number | null>(null);
+  const [read, setRead] = useState<number[]>([]);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const enter = (item: number) => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setShown(item), delay);
+  };
+  return (
+    <div>
+      <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
+        {[0, 1, 2].map((item) => (
+          <li key={item} tabIndex={0} onPointerEnter={() => enter(item)} style={{ height: 60, position: "relative" }}>
+            Item {item}
+            {shown === item && (
+              <div style={{ position: "absolute", insetInlineEnd: 8, top: 8 }}>
+                {leaves && <span>{!read.includes(item) && <button type="button" onClick={() => setRead((all) => [...all, item])}>Mark read</button>}</span>}
+                <span><button type="button" onClick={() => leaves && setShown(null)}>{leaves ? "Reply" : "Done"}</button></span>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+      {!leaves && <button type="button">Load more</button>}
+      {crowd > 0 && (
+        <div data-ouro="fixture-crowd" style={{ width: 600 }}>
+          {Array.from({ length: crowd }, (_, index) => <button key={index} type="button" data-ouro-control="fixture-crowd" data-ouro-part="one">{index}</button>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A pane before a list: an item's hover fills it with eight buttons that each leave for good on their press. */
+function HoverPaneFull() {
+  const [open, setOpen] = useState(false);
+  const [left, setLeft] = useState([0, 1, 2, 3, 4, 5, 6, 7]);
+  return (
+    <div>
+      <div tabIndex={0} style={{ height: 340, width: 320 }}>
+        Details
+        {[0, 1, 2, 3, 4, 5, 6, 7].map((entry) => (
+          <div key={entry} style={{ height: 36 }}>
+            {open && left.includes(entry) && <button type="button" onClick={() => setLeft((all) => all.filter((other) => other !== entry))}>Dismiss {entry}</button>}
+          </div>
+        ))}
+      </div>
+      <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
+        <li tabIndex={0} onPointerEnter={() => setOpen(true)} style={{ height: 60 }}>Item</li>
+      </ul>
+    </div>
+  );
+}
+
 /** A pane before a list: an item's hover shows Open in the pane, and pressing the item hides it until the pointer comes into an item again. */
 function HoverPane() {
   const [open, setOpen] = useState(false);
@@ -3290,7 +3350,14 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/HoverBarActionsShared": () => <HoverBar delay={1200} actions={3} shared />,
   "feel-reach-fixture/HoverBarGap": () => <HoverBar delay={1200} barless={1} />,
   "feel-reach-fixture/HoverBarFive": () => <HoverBar delay={1200} items={5} />,
+  "feel-reach-fixture/LateBarLeaves200": () => <LateBar delay={200} leaves />,
+  "feel-reach-fixture/LateBarLeaves350": () => <LateBar delay={350} leaves />,
+  "feel-reach-fixture/LateBarMore600": () => <LateBar delay={600} />,
+  "feel-reach-fixture/LateBarMore1000": () => <LateBar delay={1000} />,
+  "feel-reach-fixture/LateBarMore1400": () => <LateBar delay={1400} />,
+  "feel-reach-fixture/LateBarCrowd": () => <LateBar delay={600} crowd={98} />,
   "feel-reach-fixture/HoverPane": () => <HoverPane />,
+  "feel-reach-fixture/HoverPaneFull": () => <HoverPaneFull />,
   "feel-reach-fixture/Notices": () => <Notices />,
   "feel-reach-fixture/NoticesFocusable": () => <Notices focusable />,
   "feel-reach-fixture/BarMenu": BarMenu,
