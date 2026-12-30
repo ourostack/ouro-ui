@@ -1589,7 +1589,7 @@ describe("head tags", () => {
     const described = (name: string) => routes.find((route) => route.path === `/docs/${name}/`)!.description;
     expect(described("a2ui-surface")).toMatch(/^An A2UI renderer for React/);
     expect(described("ouro-mcp-app")).toMatch(/^An MCP Apps view for React/);
-    expect(described("composed-ui")).toMatch(/A2UI.*MCP Apps/);
+    expect(described("composed-ui")).toMatch(/generative UI.*A2UI.*MCP Apps/);
   });
 
   it("pin each docs route's install command to the newest release", () => {
