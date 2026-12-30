@@ -41,7 +41,6 @@
     {"component":"tooltip","platforms":["android"],"kind":"covered","by":"Compose's TooltipBox"},
     {"component":"tooltip","platforms":["windows"],"kind":"covered","by":"WinUI's ToolTip"},
     {"component":"local-date","platforms":["apple"],"kind":"covered","by":"SwiftUI's Text with a date format"},
-    {"component":"relative-time","platforms":["apple"],"kind":"covered","by":"SwiftUI's Text with the relative date style"},
     {"component":"fieldset","platforms":["apple"],"kind":"covered","by":"SwiftUI's Section"},
     {"component":"breadcrumb","platforms":["windows"],"kind":"covered","by":"WinUI's BreadcrumbBar"}
   ]

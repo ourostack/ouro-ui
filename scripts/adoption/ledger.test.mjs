@@ -202,6 +202,7 @@ test("a web product's parts are those its own code imports, not every part it in
   const app = {
     "app/pages/home.tsx": 'import { Row } from "@/components/ouro/stack/row";\nconst Toaster = lazy(() => import("../components/ouro/toast/toaster"));',
     "app/pages/pay.tsx": "import {\n  DialogClose,\n} from '~/components/ouro/dialog/dialog-parts';\nimport { Badge } from \"./badge\";",
+    "app/components/footer.astro": 'import { Switch } from "./ouro/switch/switch";',
     "app/components/ouro/dialog/dialog.tsx": 'import { Stack } from "@/components/ouro/stack/stack";',
     "app/pages/home.test.tsx": 'import { Stack } from "@/components/ouro/stack/stack";',
     "app/components/ouro/stack/stack.tsx": "",
@@ -214,8 +215,8 @@ test("a web product's parts are those its own code imports, not every part it in
     return JSON.stringify({ data: { repository: Object.fromEntries(files.map(([, alias, path]) => [alias, { text: app[path] }])) } });
   };
   const ctx = createContext({ gh, now: () => NOW, sleep: () => {} });
-  const names = ["badge", "dialog", "row", "stack", "toaster"];
-  assert.deepEqual(measureParts(ctx, surface, names).value, ["dialog", "row", "toaster"]);
+  const names = ["badge", "dialog", "row", "stack", "switch", "toaster"];
+  assert.deepEqual(measureParts(ctx, surface, names).value, ["dialog", "row", "switch", "toaster"]);
   assert.equal(measureParts({ ...ctx, tree: () => ({ paths: [], truncated: true }) }, surface, names).value, null);
   assert.equal(measureParts({ ...ctx, texts: () => { throw new Error("no answer"); } }, surface, names).value, null);
   assert.equal(measureParts(ctx, { ...surface, privateRepo: true }, names).value, null);

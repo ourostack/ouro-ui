@@ -319,7 +319,7 @@ export function measureHx(ctx, surface) {
 
 const SOURCE_FILE = /\.(tsx?|jsx?|mdx|astro)$/;
 const NOT_THE_APP = /(^|\/)(components|lib)\/ouro\/|\.(test|spec|stories)\.|(^|\/)(tests?|__tests__|e2e|scripts|node_modules)\//;
-const PART_IMPORT = /(?:\bfrom|\bimport)\s*\(?\s*["'][^"']*\bcomponents\/ouro\/[^"'/]+\/([^"'/]+?)(?:-parts)?(?:\.tsx)?["']/g;
+const PART_IMPORT = /(?:\bfrom|\bimport)\s*\(?\s*["'](?:[^"']*\bcomponents|\.\.?)\/ouro\/[^"'/]+\/([^"'/]+?)(?:-parts)?(?:\.tsx)?["']/g;
 
 /**
  * The Ouro HX parts a web product uses, by the names web's registry gives them: those its own code imports. A part that is

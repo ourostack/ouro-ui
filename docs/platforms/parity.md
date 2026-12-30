@@ -22,7 +22,7 @@ Component names: Web has 156 of 163, Apple has 39 of 163, Android has 31 of 163,
 
 Claim mappings: Web 12 of 20, Apple 17 of 20, Android 12 of 20, Windows 12 of 20.[^matrix]
 
-Components with no name there: Web 3 not built yet, 4 covered, 0 not needed; Apple 100 not built yet, 15 covered, 9 not needed; Android 109 not built yet, 14 covered, 9 not needed; Windows 110 not built yet, 9 covered, 9 not needed.[^matrix]
+Components with no name there: Web 3 not built yet, 4 covered, 0 not needed; Apple 101 not built yet, 14 covered, 9 not needed; Android 109 not built yet, 14 covered, 9 not needed; Windows 110 not built yet, 9 covered, 9 not needed.[^matrix]
 
 ### Component implementations (source names only)
 
@@ -123,7 +123,7 @@ Components with no name there: Web 3 not built yet, 4 covered, 0 not needed; App
 | [share-button](https://ui.ouroboros.bot/docs/share-button/) | `share-button` | Covered by SwiftUI's ShareLink | Not built yet | Not built yet |
 | [sync-status](https://ui.ouroboros.bot/docs/sync-status/) | `sync-status` | `OuroSyncStatus` | Not built yet | Not built yet |
 | [local-date](https://ui.ouroboros.bot/docs/local-date/) | `local-date` | Covered by SwiftUI's Text with a date format | Not built yet | Not built yet |
-| [relative-time](https://ui.ouroboros.bot/docs/relative-time/) | `relative-time` | Covered by SwiftUI's Text with the relative date style | Not built yet | Not built yet |
+| [relative-time](https://ui.ouroboros.bot/docs/relative-time/) | `relative-time` | Not built yet | Not built yet | Not built yet |
 | [install-prompt](https://ui.ouroboros.bot/docs/install-prompt/) | `install-prompt` | Doesn't apply: it installs a web app | Doesn't apply: it installs a web app | Doesn't apply: it installs a web app |
 | [conversation-list](https://ui.ouroboros.bot/docs/conversation-list/) | `conversation-list` | `OuroConversationList` | `OuroConversationList` | `OuroConversationList` |
 | [attention-card](https://ui.ouroboros.bot/docs/attention-card/) | `attention-card` | Not built yet | Not built yet | Not built yet |
