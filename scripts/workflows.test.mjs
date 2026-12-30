@@ -4885,6 +4885,10 @@ test("a job whose container image could not be pulled is retried once, and never
   const runs = (jobs, attempt = 1) => [{ id: "5", attempt, workflow: ciYml, jobs }];
   const contexts = ["install (shadcn, nova)"];
   assert.equal(failedPull(pulled), true);
+  // As e2e (3/10) failed in run 52798804721: its uploads ran anyway, with nothing checked out to run them from.
+  const uploads = { ...pulled, failedSteps: ["Initialize containers", "Run ./.github/actions/upload-artifact", "Run ./.github/actions/upload-artifact"] };
+  assert.equal(failedPull(uploads), true);
+  assert.equal(retryPlan({ runs: runs([uploads]), contexts, entries: [] }).retry, true);
   assert.equal(failedPull({ ...pulled, failedSteps: ["Initialize containers", "Run tests"] }), false);
   assert.equal(failedPull({ ...pulled, log: logLines("j", ["1 failed"]) }), false);
   const plan = retryPlan({ runs: runs([pulled]), contexts, entries: [] });
