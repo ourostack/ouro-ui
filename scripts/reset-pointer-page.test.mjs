@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { resetPointer } from "../registry/ouro/lib/ouro/testing/commands.ts";
 
-// Playwright waits for a drag its move started to be handed over. When two moves overlap, the first to end switches the
-// handover off, and the other waits for good (ouro-ui#6620). Which one is a race in a real browser, so this page never answers a move.
+// By its code, Playwright's move waits for good when the page reports a drag that the browser never hands over, which two
+// moves at once could cause. No recorded run shows it (moves that overlapped returned), so this page never answers a move.
 test("resetPointer still releases every button and cancels the drag when Playwright's moves never return", async () => {
   const sent = [];
   const session = { send: async (_method, { type }) => void sent.push(type) };

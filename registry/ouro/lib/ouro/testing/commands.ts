@@ -1537,8 +1537,8 @@ export const parkPointer: BrowserCommand<[]> = async (ctx) => {
  * (testing/pointer-setup.ts), and so does `ouro-touch` (testing/touch-setup.ts). It would end a press or drag a test is
  * holding, so a test that only wants the mouse out of the way calls `parkPointer`.
  * When nothing was left, the page gets no press, release, click or drag event; a hover ends, as with `parkPointer`.
- * It cannot stop a command that a timed-out test left waiting or running. That command may still move the mouse, press,
- * release a button or open a drag after it, in the next test.
+ * It cannot stop a test that timed out: a command it left waiting or running, or one its code sends later, may still move the
+ * mouse, press, release a button or open a drag in the next test.
  * @claim "Ends whatever an earlier test left the mouse doing: a button still down, or a native drag." registry/ouro/lib/ouro/testing/commands.test.ts verify:testExists(registry/ouro/lib/ouro/testing/commands.test.ts::resetPointer releases a button left down on a draggable, and no drag opens after it) verify:testExists(registry/ouro/lib/ouro/testing/commands.test.ts::resetPointer releases the right and middle buttons too, alone or with another) verify:testExists(registry/ouro/lib/ouro/testing/commands.test.ts::resetPointer ends a drag the mouse still holds, with no drop, so the next presses arrive)
  * @claim "While a drag is open, Chromium drops the moves and clicks Playwright sends" registry/ouro/lib/ouro/testing/commands.test.ts verify:testExists(registry/ouro/lib/ouro/testing/commands.test.ts::resetPointer ends a native drag Playwright does not know of, so the next presses arrive)
  * @claim "The mouse projects call this before each test" registry/ouro/lib/ouro/testing/pointer-setup.ts verify:fileLine(registry/ouro/lib/ouro/testing/pointer-setup.ts, /commands\.resetPointer/) verify:testExists(registry/ouro/lib/ouro/testing/commands.test.ts::the next test's presses arrive after a drag was left open)
