@@ -156,6 +156,7 @@ const namedButUnread = {
   },
   installs: {},
   "install-current": {
+    "scripts/current/owed.mjs ../../site/src/apple/feel-checks.json": "Ouro Feel's catalog, which only the daily Owed run (owed-sweep.yml) loads; the install test never runs owed.mjs",
     "scripts/current/pins.mjs plugins/desk": "a folder in ourostack/desk, read over the API, not one of this repository",
   },
   heavy: {},

@@ -1,0 +1,157 @@
+What Ouro did in an Electron app, tried on 2026-12-29 on GitHub-hosted machines.
+The app, its setup and the script that drives it are in 2026-12-29-electron-trial.patch. The guide says how to run them again.
+
+Versions: Ouro UI v1.3.1432; Electron 45.8.2 (Chromium 156.0.8078.159); Node 24.24.0; Vite 8.4.6; React 19.3.1; Tailwind CSS 4.3.5; shadcn 4.24.1; Base UI 1.10.0; Playwright 1.66.1; TypeScript 7.1.2
+Machines: macOS (darwin arm64); Windows (win32 x64); Linux (linux x64)
+
+Every window check below ran in the real Electron window, over its DevTools port, with contextIsolation on, nodeIntegration off and the sandbox on.
+
+built files, loadFile:
+  window opens: macOS passed, Windows passed, Linux passed
+  page draws: macOS passed, Windows passed, Linux passed
+  safe defaults: macOS passed, Windows passed, Linux passed
+  styles and font load: macOS passed, Windows passed, Linux passed
+  Button reaches the main process and back: macOS passed, Windows passed, Linux passed
+  Dialog and TextField: macOS passed, Windows passed, Linux passed
+  Select: macOS passed, Windows passed, Linux passed
+  composed card: read and write run: macOS passed, Windows passed, Linux passed
+  composed card: consequential asks first: macOS passed, Windows passed, Linux passed
+  composed card: person-only hands off: macOS passed, Windows passed, Linux passed
+  dark and X-ray: macOS passed, Windows passed, Linux passed
+
+built files, loadFile, 480 pixels wide:
+  window opens: macOS passed, Windows passed, Linux passed
+  page draws: macOS passed, Windows passed, Linux passed
+  safe defaults: macOS passed, Windows passed, Linux passed
+  styles and font load: macOS passed, Windows passed, Linux passed
+  Button reaches the main process and back: macOS passed, Windows passed, Linux passed
+  Dialog and TextField: macOS passed, Windows passed, Linux passed
+  Select: macOS passed, Windows passed, Linux passed
+  composed card: read and write run: macOS passed, Windows passed, Linux passed
+  composed card: consequential asks first: macOS passed, Windows passed, Linux passed
+  composed card: person-only hands off: macOS passed, Windows passed, Linux passed
+  dark and X-ray: macOS passed, Windows passed, Linux passed
+
+built with Vite's default base, loadFile:
+  window opens: macOS passed, Windows passed, Linux passed
+  page draws: macOS FAILED, Windows FAILED, Linux FAILED
+
+built files, policy default-src 'self'; script-src 'self':
+  window opens: macOS passed, Windows passed, Linux passed
+  page draws: macOS passed, Windows passed, Linux passed
+  safe defaults: macOS passed, Windows passed, Linux passed
+  styles and font load: macOS passed, Windows passed, Linux passed
+  Button reaches the main process and back: macOS passed, Windows passed, Linux passed
+  Dialog and TextField: macOS passed, Windows passed, Linux passed
+  Select: macOS passed, Windows passed, Linux passed
+  composed card: read and write run: macOS passed, Windows passed, Linux passed
+  composed card: consequential asks first: macOS passed, Windows passed, Linux passed
+  composed card: person-only hands off: macOS passed, Windows passed, Linux passed
+  dark and X-ray: macOS passed, Windows passed, Linux passed
+  blocked by the policy: macOS style-src-elem inline, Windows style-src-elem inline, Linux style-src-elem inline
+
+the same policy, with OuroProvider strictCsp:
+  window opens: macOS passed, Windows passed, Linux passed
+  page draws: macOS passed, Windows passed, Linux passed
+  safe defaults: macOS passed, Windows passed, Linux passed
+  styles and font load: macOS passed, Windows passed, Linux passed
+  Button reaches the main process and back: macOS passed, Windows passed, Linux passed
+  Dialog and TextField: macOS passed, Windows passed, Linux passed
+  Select: macOS passed, Windows passed, Linux passed
+  composed card: read and write run: macOS passed, Windows passed, Linux passed
+  composed card: consequential asks first: macOS passed, Windows passed, Linux passed
+  composed card: person-only hands off: macOS passed, Windows passed, Linux passed
+  dark and X-ray: macOS passed, Windows passed, Linux passed
+  blocked by the policy: macOS nothing, Windows nothing, Linux nothing
+
+the same policy, with style-src 'self' 'unsafe-inline':
+  window opens: macOS passed, Windows passed, Linux passed
+  page draws: macOS passed, Windows passed, Linux passed
+  safe defaults: macOS passed, Windows passed, Linux passed
+  styles and font load: macOS passed, Windows passed, Linux passed
+  Button reaches the main process and back: macOS passed, Windows passed, Linux passed
+  Dialog and TextField: macOS passed, Windows passed, Linux passed
+  Select: macOS passed, Windows passed, Linux passed
+  composed card: read and write run: macOS passed, Windows passed, Linux passed
+  composed card: consequential asks first: macOS passed, Windows passed, Linux passed
+  composed card: person-only hands off: macOS passed, Windows passed, Linux passed
+  dark and X-ray: macOS passed, Windows passed, Linux passed
+  blocked by the policy: macOS nothing, Windows nothing, Linux nothing
+
+Vite dev server, loadURL:
+  window opens: macOS passed, Windows passed, Linux passed
+  page draws: macOS passed, Windows passed, Linux passed
+  safe defaults: macOS passed, Windows passed, Linux passed
+  styles and font load: macOS passed, Windows passed, Linux passed
+  Button reaches the main process and back: macOS passed, Windows passed, Linux passed
+  Dialog and TextField: macOS passed, Windows passed, Linux passed
+  Select: macOS passed, Windows passed, Linux passed
+  composed card: read and write run: macOS passed, Windows passed, Linux passed
+  composed card: consequential asks first: macOS passed, Windows passed, Linux passed
+  composed card: person-only hands off: macOS passed, Windows passed, Linux passed
+  dark and X-ray: macOS passed, Windows passed, Linux passed
+  tried again: this run loaded the dev server five times on each system, and all fifteen passed every check above.
+  an earlier run of the same app: on Windows the window opened but the page stayed blank, with net::ERR_NO_BUFFER_SPACE on one file; macOS and Linux passed.
+
+packaged with @electron/packager, not signed:
+  window opens: macOS passed, Windows passed, Linux passed
+  page draws: macOS passed, Windows passed, Linux passed
+  safe defaults: macOS passed, Windows passed, Linux passed
+  styles and font load: macOS passed, Windows passed, Linux passed
+  Button reaches the main process and back: macOS passed, Windows passed, Linux passed
+  Dialog and TextField: macOS passed, Windows passed, Linux passed
+  Select: macOS passed, Windows passed, Linux passed
+  composed card: read and write run: macOS passed, Windows passed, Linux passed
+  composed card: consequential asks first: macOS passed, Windows passed, Linux passed
+  composed card: person-only hands off: macOS passed, Windows passed, Linux passed
+  dark and X-ray: macOS passed, Windows passed, Linux passed
+
+The X-ray says a server that never answers conforms (0 of 0 claims, exit 0). That is a fault in the X-ray: https://github.com/ourostack/ouro-ui/issues/7621
+
+AX X-ray, with --inventory and --conformance, on the MCP server:
+  every run that listed 2 tools: 5 of 6 claims holding, 1 of 9 checks skipped
+  started with node:
+    macOS: 2 tools listed, must claims holding 3 of 3, exit 0
+    Windows: 2 tools listed, must claims holding 3 of 3, exit 0
+    Linux: 2 tools listed, must claims holding 3 of 3, exit 0
+  started with Electron and ELECTRON_RUN_AS_NODE=1:
+    macOS: 2 tools listed, must claims holding 3 of 3, exit 0
+    Windows: 2 tools listed, must claims holding 3 of 3, exit 0
+    Linux: 2 tools listed, must claims holding 3 of 3, exit 0
+  started with the packaged app's own program and ELECTRON_RUN_AS_NODE=1:
+    macOS: 2 tools listed, must claims holding 3 of 3, exit 0
+    Windows: 2 tools listed, must claims holding 3 of 3, exit 0
+    Linux: 2 tools listed, must claims holding 3 of 3, exit 0
+  in the main process of the app:
+    macOS: 2 tools listed, must claims holding 3 of 3, exit 0
+    Windows: 0 tools listed, must claims holding 0 of 0, exit 0 "no answer to initialize"
+    Linux: 2 tools listed, must claims holding 3 of 3, exit 0
+  in the main process of the packaged app:
+    macOS: 2 tools listed, must claims holding 3 of 3, exit 0
+    Windows: 0 tools listed, must claims holding 0 of 0, exit 0 "no answer to initialize"
+    Linux: 2 tools listed, must claims holding 3 of 3, exit 0
+
+An agent's tools/call over stdio to the main process changes the open window:
+  the app: macOS passed, Windows FAILED (the app quit at once with exit 0, as it does when its standard input closes), Linux passed
+  the packaged app: macOS passed, Windows FAILED (the app quit at once with exit 0, as it does when its standard input closes), Linux passed
+
+Ouro check, in its own browsers:
+  the built folder, every size, light and dark:
+    macOS: exit 3, findings: focus lost to a link's place
+    Windows: exit 3, findings: focus lost to a link's place
+    Linux: exit 3, findings: focus lost to a link's place
+  the dev server, 1100x900, light:
+    macOS: exit 3, findings: console error
+    Windows: exit 3, findings: console error
+    Linux: exit 3, findings: console error
+    the message: [ouro-ui] Select: the open popup renders outside every landmark
+  a build whose page needs the preload API, 1100x900, light:
+    macOS: exit 3, findings: page not ready; focus lost to a link's place; blank screen; console error
+    Windows: exit 3, findings: page not ready; focus lost to a link's place; blank screen; console error
+    Linux: exit 3, findings: page not ready; focus lost to a link's place; blank screen; console error
+  with BROWSER_EXECUTABLE set to Electron: macOS stopped: Failed to create browser context, Windows stopped: Failed to create browser context, Linux stopped: Failed to create browser context
+    each then hung, and the trial ended it after 120 seconds
+
+Linux, before the sandbox helper was set up:
+  The SUID sandbox helper binary was found, but is not configured correctly. Rather than run without sandboxing I'm aborting now.
+Set up for the trial with: sudo chown root chrome-sandbox, then sudo chmod 4755 chrome-sandbox
