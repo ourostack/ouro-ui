@@ -2110,6 +2110,20 @@ it.each([
   ["a dark surface's cutout under an ancestor's 4px blur", "blurred dark 4"],
   ["an uncovered corner of a masked surface under an ancestor's blur", "blurred masked leak"],
   ["a thin strip crossing the badge's edge under an ancestor's blur", "blurred strip 2"],
+  ["the painted cutout inside a blurred wrapper", "wrapped"],
+  ["the painted cutout inside two blurred wrappers", "wrapped twice"],
+  ["an uncovered corner inside a blurred wrapper", "wrapped leak"],
+  ["an unnotched surface inside a blurred wrapper", "wrapped unnotched"],
+  ["the glow of a blurred wrapper round a sharp surface", "wrapped halo leak"],
+  ["the glow of a blurred wrapper round a sharp frame", "wrapped painted leak"],
+  ["the glow of a blurred wrapper with no surface in it", "wrapped alone leak"],
+  ["the glow of a blurred wrapper with an empty surface in it", "wrapped empty leak"],
+  ["the glow of a blurred wrapper with a small clipped shape in it", "wrapped small leak"],
+  ["the glow of a blurred wrapper with a square clipped layer in it", "wrapped square leak"],
+  ["the glow of a blurred wrapper under a sharp sibling", "wrapped sibling leak"],
+  ["the glow of a blurred wrapper under a drawn outline", "wrapped outline leak"],
+  ["the painted cutout inside a blurred wrapper beside hidden paint", "wrapped beside hidden"],
+  ["the glow of a blurred child beside it", "glow leak"],
 ] as const)("checks a round badge against %s", async (_description, scenario) => {
   const root = render(badgedSurface);
   const frame = root.querySelector<HTMLElement>(".frame")!;
@@ -2123,6 +2137,48 @@ it.each([
     }
   }
   if (scenario.startsWith("blurred")) (scenario.startsWith("blurred frame") ? frame : root).style.filter = `blur(${/\d$/.exec(scenario)?.[0] ?? 4}px)`;
+  if (scenario.startsWith("wrapped")) {
+    const wrapper = document.createElement("div");
+    wrapper.style.cssText = "position:absolute;inset:0;filter:blur(4px)";
+    frame.append(wrapper);
+    wrapper.append(surface, badge);
+    if (scenario === "wrapped twice") {
+      const inner = wrapper.cloneNode() as HTMLElement;
+      inner.append(surface, badge);
+      wrapper.append(inner);
+    }
+    if (scenario === "wrapped leak") wrapper.insertAdjacentHTML("beforeend", '<div style="position:absolute;left:-6px;top:-6px;width:8px;height:8px;background:#b44939"></div>');
+    if (scenario === "wrapped halo leak") wrapper.before(surface.cloneNode());
+    if (scenario === "wrapped alone leak") {
+      wrapper.style.filter = "blur(8px)";
+      wrapper.innerHTML = '<div style="position:absolute;inset:10px;background:#b44939"></div><i style="position:absolute;left:14px;top:14px;width:8px;height:8px;border-radius:50%;corner-shape:round;background:#149b55"></i>';
+    }
+    if (scenario === "wrapped empty leak" || scenario === "wrapped small leak" || scenario === "wrapped square leak") {
+      wrapper.style.filter = "blur(8px)";
+      surface.style.clipPath = scenario === "wrapped square leak" ? "inset(0)" : `path("${badgedShape}")`;
+      if (scenario === "wrapped square leak") surface.style.cssText = "position:absolute;inset:0;clip-path:inset(0)";
+      if (scenario === "wrapped small leak") surface.style.transform = "scale(.2)";
+      else surface.style.background = "none";
+      badge.remove();
+      wrapper.insertAdjacentHTML("afterbegin", '<div style="position:absolute;inset:10px;background:#b44939"></div>');
+      if (scenario === "wrapped square leak") surface.innerHTML = '<div style="position:absolute;inset:20px;background:#b44939"></div>';
+    }
+    if (scenario === "wrapped sibling leak" || scenario === "wrapped outline leak") {
+      wrapper.style.filter = "blur(8px)";
+      surface.style.clipPath = `path("${badgedShape}")`;
+      badge.remove();
+      frame.insertAdjacentHTML("afterend", scenario === "wrapped sibling leak"
+        ? `<div style='position:absolute;left:0;top:0;width:80px;height:80px;background:#dce5ef;clip-path:path("${badgedShape}")'></div>`
+        : `<svg style="position:absolute;left:0;top:0;width:80px;height:80px;overflow:visible" viewBox="0 0 80 80"><path d="${badgedShape}" fill="none" stroke="#111" stroke-width="2"/></svg>`);
+    }
+    if (scenario === "wrapped painted leak") {
+      frame.style.background = "#dce5ef";
+      surface.style.clipPath = `path("${badgedShape}")`;
+      badge.remove();
+    }
+    if (scenario === "wrapped beside hidden") frame.insertAdjacentHTML("beforeend", '<div style="position:absolute;inset:0;background:#fff;visibility:hidden"></div>');
+  }
+  if (scenario === "glow leak") frame.insertAdjacentHTML("beforeend", '<div style="position:absolute;left:4px;top:4px;width:20px;height:20px;background:#b44939;filter:blur(8px)"></div>');
   if (scenario === "leak" || scenario === "distant" || scenario === "blurred leak" || scenario === "blurred frame leak" || scenario === "blurred masked leak") {
     frame.insertAdjacentHTML("beforeend", '<div style="position:absolute;left:-6px;top:-6px;width:8px;height:8px;background:#b44939"></div>');
   }
@@ -2137,7 +2193,7 @@ it.each([
     badge.style.background = "rgba(20,155,85,.5)";
     badge.insertAdjacentHTML("beforebegin", '<div style="position:absolute;right:-4px;bottom:0;width:8px;height:8px;background:#b44939"></div>');
   }
-  if (scenario === "unnotched") surface.style.clipPath = `path("${badgedShape}")`;
+  if (scenario.endsWith("unnotched")) surface.style.clipPath = `path("${badgedShape}")`;
   if (scenario === "blurred strip 2") {
     badge.style.background = "rgba(20,155,85,.5)";
     badge.insertAdjacentHTML("beforebegin", '<div style="position:absolute;left:73.4px;top:74.8px;width:4px;height:1.2px;transform:rotate(-45deg);background:#b44939"></div>');
@@ -2149,12 +2205,12 @@ it.each([
     surface.style.maskImage = `linear-gradient(rgb(0 0 0 / ${alpha}), rgb(0 0 0 / ${alpha}))`;
     surface.style.setProperty("mask-size", "100% 100%", "important");
   }
-  const styles = () => [root, frame, surface, badge].map((element) => element.getAttribute("style"));
+  const styles = () => [root, ...root.querySelectorAll("*")].map((element) => element.getAttribute("style"));
   const original = styles();
   const findings = await findSquirclePaint();
   expect(styles()).toEqual(original);
-  if (scenario === "leak" || scenario === "blurred leak" || scenario === "blurred frame leak" || scenario === "blurred masked leak" || scenario === "blurred strip 2" || scenario === "distant" || scenario === "adjacent" || scenario === "translucent") expect(findings.map((issue) => issue.element)).toContain("div.frame");
-  else if (scenario === "unnotched") expect(findings).not.toEqual([]);
+  if (scenario.endsWith("leak") || scenario === "blurred strip 2" || scenario === "distant" || scenario === "adjacent" || scenario === "translucent") expect(findings.map((issue) => issue.element)).toContain("div.frame");
+  else if (scenario.endsWith("unnotched")) expect(findings).not.toEqual([]);
   else expect(findings).toEqual([]);
 }, paintTimeout);
 
@@ -3421,6 +3477,48 @@ it("finds a focus ring whose corner a rounded container cuts, and passes one wit
   const [issue] = findFocusRingIssues();
   expect(issue!.detail).toMatch(/top left corner by [\d.]+px: div#box's rounded corner clips the ring/);
   root.querySelector<HTMLElement>("#box")!.style.padding = "14px";
+  expect(findFocusRingIssues()).toEqual([]);
+});
+
+it("does not report the empty space beside a wrapped link's focus ring", () => {
+  const root = render(`<style>#link { outline:none } #link:focus { outline:2px solid #345; outline-offset:1px }</style>
+    <div style="width:320px;padding:4px;overflow:hidden;border-radius:24px;background:#ddd;font:14px/24px monospace">
+      Read the long <a id="link" href="#x">guide<br>to rings</a> first,<br>then the rest<br>of the page
+    </div>`);
+  expect([...root.querySelector("#link")!.getClientRects()].filter((r) => r.width > 0)).toHaveLength(2);
+  expect(findFocusRingIssues()).toEqual([]);
+});
+
+it("reports the painted corner of a wrapped link's clipped focus ring, not an empty corner", () => {
+  render(`<style>#link { outline:none } #link:focus { outline:2px solid #345; outline-offset:1px }</style>
+    <div id="box" style="width:320px;padding:4px;overflow:hidden;border-radius:24px;background:#ddd;font:14px/24px monospace">
+      <a id="link" href="#x">guide<br><span style="display:inline-block;width:308px;height:14px"></span></a><br>then the rest<br>of the page
+    </div>`);
+  const [issue] = findFocusRingIssues();
+  expect(issue).toMatchObject({ rule: "ring-nest", element: "a#link focus ring" });
+  expect(issue!.detail).toContain("top left corner");
+  expect(issue!.detail).not.toContain("top right corner");
+});
+
+it("reports a wrapped link's focus ring that is cut on its second line only, and passes it with room", () => {
+  const root = render(`<style>#link { outline:none } #link:focus { outline:2px solid #345; outline-offset:1px }</style>
+    <div id="box" style="box-sizing:border-box;width:320px;padding:8px;overflow:hidden;background:#ddd;font:14px/24px monospace"><a id="link" href="#x">guide<br><span id="second" style="display:inline-block;width:311px;height:14px"></span></a></div>`);
+  const [issue] = findFocusRingIssues();
+  expect(issue!.detail).toMatch(/^right by 2px: div#box clips the ring/);
+  root.querySelector<HTMLElement>("#second")!.style.width = "300px";
+  expect(findFocusRingIssues()).toEqual([]);
+});
+
+it("leaves a wrapped link whose second line is scrolled out of its scroller to other rules", () => {
+  const root = render(`<style>#link { outline:none } #link:focus { outline:2px solid #345; outline-offset:1px }</style>
+    <div id="box" style="padding:8px;overflow:hidden;background:#ddd;font:14px/24px monospace"><a id="link" href="#x">guide<br>to rings</a></div>`);
+  const box = root.querySelector<HTMLElement>("#box")!;
+  // Chromium also gives the line break a box of its own, so the second line is the last box, not the second.
+  const lines = [...root.querySelector("#link")!.getClientRects()];
+  const first = lines[0]!, last = lines.at(-1)!;
+  expect(findFocusRingIssues()).toEqual([]);
+  box.style.cssText += `;box-sizing:border-box;height:${first.bottom + 1 - box.getBoundingClientRect().top}px`;
+  expect(last.top).toBeGreaterThan(box.getBoundingClientRect().bottom);
   expect(findFocusRingIssues()).toEqual([]);
 });
 
