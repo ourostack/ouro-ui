@@ -929,7 +929,6 @@
   font-size: 0.875rem;
   line-height: 1.375;
   color: var(--foreground);
-  text-wrap: pretty;
 }
 @container (min-width: 32rem) {
   .stage-crew {

@@ -185,7 +185,7 @@ export const hintClass = [
 
 /** The hint itself: one quiet line, as a tooltip is. */
 export const hintTextClass =
-  "block rounded-ouro-md bg-foreground px-2 py-1 text-xs leading-4 text-balance text-background forced-colors:border forced-colors:border-solid";
+  "block rounded-ouro-md bg-foreground px-2 py-1 text-xs leading-4 text-background forced-colors:border forced-colors:border-solid";
 
 /** How long the pointer rests on the picture before the hint shows, in ms: a tooltip's delay. */
 export const HINT_DELAY = 600;
