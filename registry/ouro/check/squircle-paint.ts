@@ -414,6 +414,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       throw new Error(`squircle-paint capture must cover the requested clip at CSS or device pixel scale: requested ${clip.width}x${clip.height} at ${window.devicePixelRatio}x, received ${image.width}x${image.height}`);
     }
   };
+  let probeUnstable = "";
   const differences = async (actual: string, masked: string, hidden: string, solo: string | null, withoutBadges: string | null, badges: Badge[], clippedBadgeBackground: ((x: number, y: number) => boolean) | undefined, withoutStrokes: string | null, strokePads: { x: number; y: number }[], clip: PaintClip, rect: DOMRect, width: number, height: number, corners: Corner[], native: boolean, clipped: boolean, clippedContents: boolean, ownBorderImage: boolean, fragmentRects: DOMRect[], fragmented: boolean, attributable: (x: number, y: number) => boolean, restored: string | null, withoutEffects: string | null, withoutNativePaint: string | null, roundedEffects: boolean[], clippedEffects: boolean[], withoutLines: string | null, region: PaintClip = clip) => {
     const [a, b, c, own, noBadges, noStrokes, stable, noEffects, noNativePaint, noLines] = await together([pixels(actual), pixels(masked), pixels(hidden), solo ? pixels(solo) : null, withoutBadges ? pixels(withoutBadges) : null, withoutStrokes ? pixels(withoutStrokes) : null, restored ? pixels(restored) : null, withoutEffects ? pixels(withoutEffects) : null, withoutNativePaint ? pixels(withoutNativePaint) : null, withoutLines ? pixels(withoutLines) : null]);
     if (a.width !== b.width || a.height !== b.height || a.width !== c.width || a.height !== c.height || (own && (a.width !== own.width || a.height !== own.height)) || (noBadges && (a.width !== noBadges.width || a.height !== noBadges.height)) || (noStrokes && (a.width !== noStrokes.width || a.height !== noStrokes.height)) || (stable && (a.width !== stable.width || a.height !== stable.height)) || (noEffects && (a.width !== noEffects.width || a.height !== noEffects.height)) || (noNativePaint && (a.width !== noNativePaint.width || a.height !== noNativePaint.height)) || (noLines && (a.width !== noLines.width || a.height !== noLines.height))) {
@@ -556,7 +557,9 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
           }
           if (outsideCorner && !attributable(px, py)) continue;
           if (delta >= 64 || (x > startX && row[x - startX - 1]) || previous[x - startX]) {
-            return { corner: cornerIndex, x: Math.round(px - rect.left), y: Math.round(py - rect.top) };
+            const at = (image: ImageData | null) => image ? [...image.data.slice(index, index + 4)].join(" ") : "-";
+            const probe = ` PROBE px=${px} py=${py} rect=${[rect.left, rect.top, rect.right, rect.bottom, width, height].join(" ")} snapped=${snapped} radius=${corner.x} ${corner.y} clip=${clip.x} ${clip.y} ${clip.width} ${clip.height} image=${a.width}x${a.height} inside=${insideX.toFixed(3)} ${insideY.toFixed(3)} native=${native} delta=${delta} actual=[${at(a)}] masked=[${at(b)}] hidden=[${at(c)}] solo=[${at(own)}] noBadges=[${at(noBadges)}] noStrokes=[${at(noStrokes)}] noEffects=[${at(noEffects)}] noNative=[${at(noNativePaint)}] restored=[${at(stable)}] badges=${JSON.stringify(badges)}`;
+            return { corner: cornerIndex, x: Math.round(px - rect.left), y: Math.round(py - rect.top), probe } as { corner: number; x: number; y: number };
           }
           row[x - startX] = 1;
         }
@@ -1254,7 +1257,10 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
                 if (stable) return current;
                 previous = current;
               }
-              throw new Error(`squircle-paint could not capture a stable corner on ${describe(el)}`);
+              const [one, two] = [await pixels(captures.at(-2)!.data), await pixels(captures.at(-1)!.data)];
+              const moved: string[] = [];
+              for (let i = 0; i < one.data.length; i += 4) if ([0, 1, 2, 3].some((k) => one.data[i + k] !== two.data[i + k])) moved.push(`${(i / 4) % one.width},${Math.floor(i / 4 / one.width)}:${[...one.data.slice(i, i + 4)].join(" ")}>${[...two.data.slice(i, i + 4)].join(" ")}`);
+              throw new Error(`squircle-paint could not capture a stable corner on ${describe(el)} PROBE frames image=${one.width}x${one.height} clip=${clip.x} ${clip.y} ${clip.width} ${clip.height} moved=${moved.length} ${moved.slice(0, 6).join(" | ")}`);
             };
           let effectBounds: { rect: DOMRect; pad: number }[] | undefined;
           let unboundedEffect = false;
@@ -1879,12 +1885,14 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
               }
             }
             let changed = false;
+            const before = differs;
             // Restored layers can still show the masked frame until the compositor catches up.
             await nextFrame(2);
             if (differs) {
               const restored = await captureFrame();
               differs = await compare(withoutBadges, badgeRects, withoutStrokes, restored, withoutEffects, roundedEffects, withoutNativePaint);
               changed = !differs;
+              if (changed) probeUnstable = JSON.stringify(before);
             } else {
               const restored = await captureFrame();
               if (restored !== actual) {
@@ -1902,12 +1910,13 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
                   restoredDifference = await compare(withoutBadges, badgeRects, withoutStrokes, null, withoutEffects, roundedEffects, withoutNativePaint, restored);
                 }
                 changed = !differs && restoredDifference !== null;
+                probeUnstable = JSON.stringify(restoredDifference);
               }
             }
             if (differs) { found = differs; break; }
             if (!changed) break;
             checkConnected();
-            if (attempt === 1) throw new Error(`squircle-paint could not capture a stable corner on ${describe(el)}`);
+            if (attempt === 1) throw new Error(`squircle-paint could not capture a stable corner on ${describe(el)} PROBE restored ${probeUnstable}`);
           }
           if (found) break;
         }
@@ -1938,7 +1947,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       done[position] = 1;
       if (found && el.isConnected) {
         const corner = ["top left", "top right", "bottom right", "bottom left"][found.corner]!;
-        issues.push({ ref: ref(el), rule: "squircle-paint", element: describe(el), detail: `paint shows outside the ${corner} squircle corner at (${found.x}, ${found.y})` });
+        issues.push({ ref: ref(el), rule: "squircle-paint", element: describe(el), detail: `paint shows outside the ${corner} squircle corner at (${found.x}, ${found.y})${(found as { probe?: string }).probe ?? ""}` });
       }
     }
     threw = false;

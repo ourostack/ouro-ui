@@ -70,7 +70,7 @@ jobs:
         continue-on-error: true
         with:
           targets: site/dist
-          pages: "/,/actions/,/apple/ax/,/apple/feel/,/docs/,/docs/avatar/,/docs/calendar-demo/,/docs/call-demo/,/docs/chat-demo/,/docs/chat-header/,/docs/color-scheme-toggle/,/docs/message/,/docs/ring-card/,/docs/segmented-control/,/docs/theming/,/nautilus/,/xray/"
+          pages: "/,/nautilus/,/docs/,/docs/avatar/,/docs/call-demo/"
           args: --no-axe
           shard: ${{ matrix.shard }}/6
           script: registry/ouro/check/check.ts
