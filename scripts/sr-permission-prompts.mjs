@@ -2,7 +2,7 @@
 // Between the screen-reader lane's two tries at Guidepup's OS setup, on macOS (ourostack/ouro-ui#7594). It prints what
 // macOS recorded about who may control System Events, then clears the prompt a failed try can leave on screen, which
 // outlives the process that asked. In probes that made the first setup fail with an open prompt, a plain second setup mostly
-// failed and one after this passed. Why macOS first refused is not known, and a denial that lasts is not shown to be cured.
+// failed (ourostack/ouro-ui actions run 52611574222) and one after this passed (run 52666308072). Why macOS first refused is not known, and a denial that lasts is not shown to be cured.
 // It asks System Events nothing, because an ask can open another prompt. It always exits 0: the setup gives the verdict.
 // Usage: node scripts/sr-permission-prompts.mjs [--report]   (--report only prints, and ends nothing)
 import { spawnSync } from "node:child_process";
@@ -13,8 +13,8 @@ export const QUIET_CHECKS = 5;
 export const MAX_CHECKS = 90;
 export const COMMAND_LIMIT_MS = 60_000;
 
-export function run(command, args, limit = COMMAND_LIMIT_MS) {
-  const result = spawnSync(command, args, { encoding: "utf8", timeout: limit, killSignal: "SIGKILL", maxBuffer: 64 * 1024 * 1024 });
+export function run(command, args, { limit = COMMAND_LIMIT_MS, spawn = spawnSync } = {}) {
+  const result = spawn(command, args, { encoding: "utf8", timeout: limit, killSignal: "SIGKILL", maxBuffer: 64 * 1024 * 1024 });
   return { ok: result.status === 0, output: `${result.stdout ?? ""}${result.stderr ?? ""}${result.error?.message ?? ""}`.trim() };
 }
 

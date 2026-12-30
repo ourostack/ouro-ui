@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { scratchDir } from "./scratch.mjs";
 import { closePermissionPrompts, COMMAND_LIMIT_MS, EVERY_MS, MAX_CHECKS, QUIET_CHECKS, report, run } from "./sr-permission-prompts.mjs";
 
 const none = { ok: false, output: "No matching processes were found" };
@@ -126,8 +131,31 @@ test("sr-permission-prompts' report ends nothing and waits for nothing", () => {
 });
 
 test("sr-permission-prompts gives up on a command that hangs, after a minute by default", () => {
+  let limit;
+  run("ps", [], { spawn: (command, args, options) => { limit = options.timeout; return { status: 0 }; } });
+  assert.equal(limit, 60_000);
   assert.equal(COMMAND_LIMIT_MS, 60_000);
-  const { ok, output } = run(process.execPath, ["-e", "setTimeout(() => {}, 600_000)"], 200);
+  const { ok, output } = run(process.execPath, ["-e", "setTimeout(() => {}, 600_000)"], { limit: 200 });
   assert.equal(ok, false);
   assert.match(output, /ETIMEDOUT/);
+});
+
+test("sr-permission-prompts, started as each workflow step starts it, only prints with --report and clears the prompt without it", () => {
+  const folder = scratchDir("sr-permission-prompts-");
+  const calls = join(folder, "calls");
+  // The only commands on the PATH are these fakes, so nothing on the machine running this test is read or ended.
+  for (const name of ["sudo", "ps", "log"]) writeFileSync(join(folder, name), `#!/bin/sh\necho "${name} $*" >> "${calls}"\necho "sudo: a password is required"\nexit 1\n`, { mode: 0o755 });
+  const start = (...flags) => {
+    writeFileSync(calls, "");
+    const { status, stdout } = spawnSync(process.execPath, [fileURLToPath(new URL("./sr-permission-prompts.mjs", import.meta.url)), ...flags], { encoding: "utf8", env: { PATH: folder, HOME: folder } });
+    return { status, stdout, called: readFileSync(calls, "utf8").trim().split("\n") };
+  };
+  const printed = start("--report");
+  assert.equal(printed.status, 0);
+  assert.deepEqual(printed.called.map((call) => call.split(" ").slice(0, 3).join(" ")), ["sudo -n sqlite3", "sudo -n sqlite3", "ps -axo pid,etime,comm", "log show --last"]);
+  assert.equal(printed.stdout.match(/could not tell: /g).length, 4);
+  const cleared = start();
+  assert.equal(cleared.status, 0);
+  assert.deepEqual(cleared.called.slice(4), ["sudo -n killall osascript", "sudo -n killall UserNotificationCenter"]);
+  assert.match(cleared.stdout, /Could not tell whether a permission prompt is open/);
 });
