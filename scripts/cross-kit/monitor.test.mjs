@@ -5,7 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { URL } from "node:url";
 import { scratchDir } from "../scratch.mjs";
-import { behaviourSpecs, componentSpecs, kits, parseBehaviour } from "./table.mjs";
+import { behaviourJobs, behaviourSpecs, componentSpecs, kits, parseBehaviour, source } from "./table.mjs";
 import { collectResults, decide, gridGroups, monitorIssues, publish, readCurrent, readHistory, reconcile, render, reportFailure, writeIssue } from "./monitor.mjs";
 
 const pass = "behaviour button/press: pass\nbehaviour switch/toggle: pass";
@@ -205,6 +205,101 @@ test("a fault from a partially unread run names its kit repository, run and comm
   assert.match(saved[1].title, /apple/);
 });
 
+test("the monitor publishes Apple failures from either job with the failing job's run", () => {
+  const kit = kits.find((entry) => entry.kit === "apple");
+  const phone = "Gallery UI shard 4 of 4 on iPhone (free macos-26, Xcode 26)";
+  const mac = "Build, test, DocC and gallery";
+  const names = ["sheet/escape-closes-it", "sheet/drag-scrollable-body-closes-it"];
+  const groups = [{ kind: "Behaviour", names, shown: [kit], pattern: () => behaviourJobs.apple, parse: (_kit, log) => parseBehaviour(log) }];
+  for (const failing of ["mac", "phone"]) {
+    const runs = [{ headSha: "bbbbbbbb", url: "run/2", conclusion: "success" }, { headSha: "aaaaaaaa", url: "run/1", conclusion: "failure" }];
+    const source = {
+      runs: () => runs,
+      jobs: (_kit, run) => run === runs[0] ? [
+        { name: mac, conclusion: failing === "mac" ? "failure" : "success", log: `behaviour sheet/escape-closes-it: ${failing === "mac" ? "FAIL" : "pass"}` },
+        { name: phone, conclusion: "skipped" },
+        ...[1, 2, 3].map((shard) => ({ name: `Gallery UI shard ${shard} of 4 on iPhone`, conclusion: "success", log: "" })),
+      ] : [{ name: phone, conclusion: failing === "phone" ? "failure" : "success", log: `behaviour sheet/drag-scrollable-body-closes-it: ${failing === "phone" ? "FAIL" : "pass"}` }],
+      log: (_kit, job) => job.log,
+    };
+    const { tables } = collectResults(groups, { apple: source }, { apple: [] }, false);
+    const saved = [];
+    publish([], () => ({ summary: "", tables, history: {} }), (_number, title, body) => { saved.push({ title, body }); return { number: saved.length }; });
+    assert.equal(saved.length, 2);
+    assert.match(render(tables), failing === "mac" ? /\| sheet\/escape-closes-it \| FAIL \|/ : /\| sheet\/drag-scrollable-body-closes-it \| FAIL \|/);
+    assert.match(saved[1].body, failing === "mac" ? /Run: run\/2\nCommit: `bbbbbbbb`/ : /Run: run\/1\nCommit: `aaaaaaaa`/);
+  }
+});
+
+test("the monitor displays an unread or unfinished iPhone job as unread, not pass or missing", () => {
+  const kit = kits.find((entry) => entry.kit === "apple");
+  const names = ["sheet/drag-scrollable-body-closes-it"];
+  const groups = [{ kind: "Behaviour", names, shown: [kit], pattern: () => behaviourJobs.apple, parse: (_kit, log) => parseBehaviour(log) }];
+  for (const conclusion of ["success", "cancelled", "in_progress", "timed_out"]) {
+    const source = {
+      runs: () => [{ headSha: "bbbbbbbb", url: "run/2", conclusion: "failure" }],
+      jobs: () => [{ name: "Build, test, DocC and gallery", conclusion: "success" }, { name: "Gallery UI shard 1 of 1 on iPhone", conclusion }],
+      log: (_kit, job) => job.name.startsWith("Gallery") ? null : "behaviour sheet/drag-scrollable-body-closes-it: pass",
+    };
+    const { tables } = collectResults(groups, { apple: source }, { apple: [] }, false);
+    assert.match(render(tables), /\| sheet\/drag-scrollable-body-closes-it \| unread \|/);
+    assert.deepEqual(decide(tables, { Behaviour: { apple: names } }).faults, []);
+  }
+});
+
+test("the Apple monitor keeps older passes when the newest Mac job failed before tests", () => {
+  const kit = kits.find((entry) => entry.kit === "apple");
+  const runs = [
+    { databaseId: 2, headSha: "bbbbbbbb", conclusion: "failure", url: "run/2", jobs: [
+      { name: "Build, test, DocC and gallery", conclusion: "failure", log: "Not run: this main run had already failed" },
+    ] },
+    { databaseId: 1, headSha: "aaaaaaaa", conclusion: "success", url: "run/1", jobs: [
+      { name: "Build, test, DocC and gallery", conclusion: "success", log: "behaviour button/press: pass" },
+      { name: "Gallery UI shard 1 of 1 on iPhone", conclusion: "success", log: "" },
+    ] },
+  ];
+  const from = source((_run, verb, ...args) => verb === "list" ? runs : {
+    jobs: runs.find((run) => String(run.databaseId) === args[0]).jobs.map((job, i) => ({ ...job, databaseId: `${args[0]}/${i}` })),
+  }, (_repo, id) => {
+    const [run, index] = id.split("/");
+    return runs.find((entry) => String(entry.databaseId) === run).jobs[Number(index)].log;
+  });
+  const groups = [{ kind: "Behaviour", names: ["button/press"], shown: [kit], pattern: () => behaviourJobs.apple, parse: (_kit, log) => parseBehaviour(log) }];
+  const { tables } = collectResults(groups, { apple: from }, { apple: [] }, false);
+  assert.equal(tables[0].columns.apple.read, true);
+  assert.equal(tables[0].columns.apple.commit, "aaaaaaaa");
+  assert.match(render(tables), /\| Commit \| aaaaaaa \|[\s\S]*\| button\/press \| pass \|/);
+  assert.deepEqual(decide(tables, { Behaviour: { apple: ["button/press"] } }).faults, []);
+});
+
+for (const [description, conclusion, jobs] of [
+  ["waiting", "", []],
+  ["in-progress", "", [{ name: "Build, test, DocC and gallery", conclusion: "success", log: "behaviour sheet/escape-closes-it: FAIL" }]],
+  ["cancelled without jobs", "cancelled", []],
+]) test(`the Apple monitor passes over a ${description} run and shows the last finished results`, () => {
+  const kit = kits.find((entry) => entry.kit === "apple");
+  const names = ["sheet/escape-closes-it", "sheet/drag-scrollable-body-closes-it"];
+  const runs = [
+    { databaseId: 2, headSha: "bbbbbbbb", conclusion, url: "run/2", jobs },
+    { databaseId: 1, headSha: "aaaaaaaa", conclusion: "success", url: "run/1", jobs: [
+      { name: "Build, test, DocC and gallery", conclusion: "success", log: "behaviour sheet/escape-closes-it: pass" },
+      { name: "Gallery UI shard 1 of 1 on iPhone", conclusion: "success", log: "behaviour sheet/drag-scrollable-body-closes-it: pass" },
+    ] },
+  ];
+  const from = source((_run, verb, ...args) => verb === "list" ? runs : {
+    jobs: runs.find((run) => String(run.databaseId) === args[0]).jobs.map((job, i) => ({ ...job, databaseId: `${args[0]}/${i}` })),
+  }, (_repo, id) => {
+    const [run, index] = id.split("/");
+    return runs.find((entry) => String(entry.databaseId) === run).jobs[Number(index)].log;
+  });
+  const groups = [{ kind: "Behaviour", names, shown: [kit], pattern: () => behaviourJobs.apple, parse: (_kit, log) => parseBehaviour(log) }];
+  const { tables } = collectResults(groups, { apple: from }, { apple: [] }, false);
+  assert.equal(tables[0].columns.apple.commit, "aaaaaaaa");
+  assert.equal(tables[0].columns.apple.url, "run/1");
+  assert.match(render(tables), /\| Commit \| aaaaaaa \|[\s\S]*\| sheet\/drag-scrollable-body-closes-it \| pass \|[\s\S]*\| sheet\/escape-closes-it \| pass \|/);
+  assert.deepEqual(decide(tables, {}).faults, []);
+});
+
 test("an unread first run retries history before deciding whether a case disappeared", () => {
   const store = [];
   const save = (number, title, body) => {
@@ -272,8 +367,11 @@ test("the scheduled grid lists a case of every spec the table lists, Sheet's inc
   }
   const logs = { android: "| sheet/drawn | pass |\nbehaviour sheet/used: FAIL: did not close" };
   const sources = Object.fromEntries(kits.map(({ kit }) => [kit, {
-    runs: () => [{ headSha: "abc123456789", url: "run/1" }],
-    jobs: () => [{ name: { web: "browser (1/18)", apple: "Build, test, DocC and gallery", windows: "windows", android: "build" }[kit], conclusion: "success" }],
+    runs: () => [{ headSha: "abc123456789", url: "run/1", conclusion: "success" }],
+    jobs: () => [
+      { name: { web: "browser (1/18)", apple: "Build, test, DocC and gallery", windows: "windows", android: "build" }[kit], conclusion: "success" },
+      ...(kit === "apple" ? [{ name: "Gallery UI shard 1 of 1 on iPhone", conclusion: "success" }] : []),
+    ],
     log: () => logs[kit] ?? "",
   }]));
   const saved = [];

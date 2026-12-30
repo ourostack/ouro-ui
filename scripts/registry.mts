@@ -69,6 +69,9 @@ const repoOnly = new Set(["registry/ouro/theme/theme.test.tsx", "registry/ouro/t
  * and the probes (playwright.probes.config.ts) measure on a schedule, not in an app's tests.
  */
 const repoOnlyDirs = ["registry/ouro/e2e/screen-reader/", "registry/ouro/e2e/mcp-app-host/", "registry/ouro/e2e/probes/"];
+// Exact upstream assets are kept beside the generated bundle, but only the bundle is installed.
+repoOnly.add("registry/ouro/lib/ouro/ouro-composed.mts");
+repoOnly.add("registry/ouro/lib/ouro/ouro-screen.mts");
 
 /** Packages every app already has. */
 const appPackages = new Set(["react", "react-dom"]);

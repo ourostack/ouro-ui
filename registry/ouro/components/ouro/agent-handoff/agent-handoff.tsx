@@ -4,7 +4,6 @@ import { Fragment, useId, type HTMLAttributes, type JSX, type ReactNode, type Re
 import { CopyButton } from "@/registry/ouro/components/ouro/copy-button/copy-button";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
-import { holdLastWords } from "@/registry/ouro/lib/ouro/hold-last-words";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 
 /** The props AgentHandoff adds to the `<div>` attributes it passes through. */
@@ -164,7 +163,7 @@ export function AgentHandoff(props: AgentHandoffProps): JSX.Element {
       </div>
       {caption != null ? (
         <p data-slot="agent-handoff-caption" className="m-0 text-(length:--text-sm) text-muted-foreground">
-          {holdLastWords(caption)}
+          {caption}
         </p>
       ) : null}
     </div>
