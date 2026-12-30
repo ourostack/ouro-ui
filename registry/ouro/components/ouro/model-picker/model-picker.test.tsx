@@ -10,6 +10,7 @@ import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 import { settled } from "@/registry/ouro/lib/ouro/testing/settled";
 import { effortsOf } from "@/registry/ouro/components/ouro/model-picker/model-picker-styles";
 import { itemFor } from "@/registry/ouro/components/ouro/inspector/inspector-styles";
+import { holdPageAtPress } from "@/registry/ouro/lib/ouro/page-scroll-hold";
 
 const roots: Root[] = [];
 let mounted: Element[] = [];
@@ -185,6 +186,100 @@ describe("ModelPicker", () => {
     await userEvent.keyboard("{Escape}");
     await closed();
     expect(document.activeElement).toBe(trigger());
+  });
+
+  it.each(["Enter", " ", "ArrowDown", "ArrowUp"])("holds the page on a trigger's %s keydown", async (key) => {
+    const hold = vi.spyOn(holdPageAtPress.listButton, "onKeyDown");
+    const { trigger } = await render(<ModelPicker label="Model" models={models} defaultValue="haiku-5" />);
+    trigger().focus();
+    await userEvent.keyboard(key === " " ? " " : `{${key}}`);
+    expect(hold).toHaveBeenCalledOnce();
+  });
+
+  describe("Space on the button", () => {
+    /** One key event on the button; `repeat` is what a key still held sends. */
+    const key = (type: "keydown" | "keyup", target: HTMLElement, init: KeyboardEventInit = {}) =>
+      act(async () => {
+        target.dispatchEvent(new KeyboardEvent(type, { key: " ", code: "Space", bubbles: true, cancelable: true, ...init }));
+      });
+    const expanded = (trigger: HTMLElement) => trigger.getAttribute("aria-expanded");
+
+    it("opens the menu when Space goes down and up on it, held or not", async () => {
+      const { trigger } = await render(<ModelPicker label="Model" models={models} defaultValue="haiku-5" />);
+      trigger().focus();
+      await key("keydown", trigger());
+      await key("keydown", trigger(), { repeat: true });
+      expect(expanded(trigger())).toBe("false");
+      await key("keyup", trigger());
+      expect(expanded(trigger())).toBe("true");
+    });
+
+    it("stays closed when a Space that chose a model is released on it", async () => {
+      const { trigger } = await render(<Kept models={models} start="gpt-6-mini" />);
+      await open(trigger());
+      await key("keydown", option(/^Claude Haiku 5/).element() as HTMLElement);
+      await closed();
+      expect(trigger().querySelector('[data-slot="model-picker-value"]')!.textContent).toBe("Claude Haiku 5");
+      expect(document.activeElement).toBe(trigger());
+      await key("keyup", trigger());
+      expect(expanded(trigger())).toBe("false");
+    });
+
+    it("does not count a repeated Space as a press that began on it", async () => {
+      const { trigger } = await render(<ModelPicker label="Model" models={models} defaultValue="haiku-5" />);
+      trigger().focus();
+      await key("keydown", trigger(), { repeat: true });
+      await key("keyup", trigger());
+      expect(expanded(trigger())).toBe("false");
+    });
+
+    it("forgets a press once focus leaves", async () => {
+      const { trigger } = await render(<ModelPicker label="Model" models={models} defaultValue="haiku-5" />);
+      trigger().focus();
+      await key("keydown", trigger());
+      await act(async () => trigger().blur());
+      await act(async () => trigger().focus());
+      await key("keyup", trigger());
+      expect(expanded(trigger())).toBe("false");
+    });
+
+    it("forgets a press once it is released, before focus has left", async () => {
+      const { trigger } = await render(<ModelPicker label="Model" models={models} defaultValue="haiku-5" />);
+      // Focus moves into the menu a moment after it opens; keeping that from the button tests the release alone.
+      const keep = (event: Event) => event.stopImmediatePropagation();
+      window.addEventListener("focusout", keep, true);
+      try {
+        trigger().focus();
+        await key("keydown", trigger());
+        await key("keyup", trigger());
+        expect(expanded(trigger())).toBe("true");
+        await act(async () => trigger().click());
+        await closed();
+        await key("keyup", trigger());
+        expect(expanded(trigger())).toBe("false");
+      } finally {
+        window.removeEventListener("focusout", keep, true);
+      }
+    });
+
+    it("keeps a press through another key's events", async () => {
+      const { trigger } = await render(<ModelPicker label="Model" models={models} defaultValue="haiku-5" />);
+      trigger().focus();
+      await key("keydown", trigger());
+      await key("keydown", trigger(), { key: "Shift", code: "ShiftLeft" });
+      await key("keyup", trigger(), { key: "Shift", code: "ShiftLeft" });
+      await key("keyup", trigger());
+      expect(expanded(trigger())).toBe("true");
+    });
+
+    it("does not count another key as a Space press that began on it", async () => {
+      const { trigger } = await render(<ModelPicker label="Model" models={models} defaultValue="haiku-5" />);
+      trigger().focus();
+      await key("keydown", trigger(), { key: "Shift", code: "ShiftLeft" });
+      await key("keyup", trigger(), { key: "Shift", code: "ShiftLeft" });
+      await key("keyup", trigger());
+      expect(expanded(trigger())).toBe("false");
+    });
   });
 
   it("shows why a model is off on its row, which can't be chosen", async () => {
