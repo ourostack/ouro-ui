@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-30T17:02:52.057Z",
+  "generatedAt": "2026-12-30T17:35:52.056Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -47,7 +47,7 @@
     },
     {
       "repo": "ourostack/anyhoo",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -71,7 +71,10 @@
           "behind": false
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1704,
+        "url": "https://github.com/ourostack/anyhoo/pull/1704"
+      }
     },
     {
       "repo": "ourostack/apple-distribution-kit",
@@ -272,27 +275,24 @@
     },
     {
       "repo": "ourostack/ouro-current-fixture-android",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "app/build.gradle.kts",
           "follows": "android",
-          "current": "0.23.5",
+          "current": "0.23.6",
           "latest": "v0.23.6",
-          "behind": true
+          "behind": false
         },
         {
           "file": "gradle/libs.versions.toml",
           "follows": "android",
-          "current": "0.23.5",
+          "current": "0.23.6",
           "latest": "v0.23.6",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 22,
-        "url": "https://github.com/ourostack/ouro-current-fixture-android/pull/22"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-current-fixture-windows",
