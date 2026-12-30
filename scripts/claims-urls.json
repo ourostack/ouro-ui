@@ -223,6 +223,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.21.0": {
+    "status": 200,
+    "checked": "2026-12-30"
+  },
   "https://github.com/actions/setup-node/blob/949feb2413d6458794dcd2491c4babbbce0c15c1/action.yml#L21": {
     "status": 200,
     "checked": "2026-12-14"
@@ -350,10 +354,6 @@
   "https://github.com/ourostack/ouro-ui-android/blob/e38acea984aa202707f6a0c8ea9c6fd889aabf1f/samples/shop/src/androidTest/kotlin/bot/ouro/shop/ConfirmTest.kt": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-android/blob/c6835be6c6a016d64f36877a0a5c144f3baee43f/.github/workflows/ci.yml#L37-L48": {
-    "status": 200,
-    "checked": "2026-12-29"
   },
   "https://github.com/ourostack/ouro-ui-android/blob/ed5ad0f74837fea89d87502e9a2ffc4e7bd17033/README.md": {
     "status": 200,
@@ -522,10 +522,6 @@
   "https://github.com/ourostack/ouro-ui-apple/blob/d096f5f2ac6ada9fcb5fafcd531f287401880d2e/README.md#siri-ai": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.20.0": {
-    "status": 200,
-    "checked": "2026-12-29"
   },
   "https://github.com/ourostack/ouro-ui-apple/blob/d096f5f2ac6ada9fcb5fafcd531f287401880d2e/README.md#whats-in-the-box": {
     "status": 200,
@@ -767,6 +763,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-android/blob/2fedd8fed6787809a31e7c553bcdf2fa92c789ba/core-provenance.json": {
+    "status": 200,
+    "checked": "2026-12-30"
+  },
   "https://github.com/ourostack/ouro-ui-core/releases/tag/v0.21.0": {
     "status": 200,
     "checked": "2026-12-14"
@@ -991,10 +991,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-android/blob/c6835be6c6a016d64f36877a0a5c144f3baee43f/core-provenance.json": {
-    "status": 200,
-    "checked": "2026-12-29"
-  },
   "https://github.com/ourostack/ouro-ui/blob/5a09987c3646c43ecee291b3c285752fea737377/scripts/registry.mts#L439": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1038,6 +1034,10 @@
   "https://github.com/ourostack/ouro-ui/issues/2294": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-android/blob/2fedd8fed6787809a31e7c553bcdf2fa92c789ba/.github/workflows/ci.yml#L37-L48": {
+    "status": 200,
+    "checked": "2026-12-30"
   },
   "https://github.com/ourostack/ouro-ui/issues/2315": {
     "status": 200,
