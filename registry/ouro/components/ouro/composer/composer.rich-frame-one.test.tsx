@@ -503,8 +503,9 @@ describe("Composer rich mode, its box before the editor binds", () => {
     flushSync(() => document.execCommand("insertText", false, "X"));
     await expect.poll(() => bound(box)).toBe(true);
     expect(box.querySelector(format === "quote" ? "blockquote" : "code")?.textContent).toBe("tXwo");
-    expect(box.selectionStart).toBe(5);
-    expect(box.selectionEnd).toBe(6);
+    expect([box.selectionStart, box.selectionEnd]).toEqual([6, 6]);
+    await userEvent.keyboard("Y");
+    await expect.poll(() => box.querySelector(format === "quote" ? "blockquote" : "code")?.textContent).toBe("tXYwo");
   });
 
   it("replays early formatting pressed before the editor binds across words typed since, keeping the mark active, and skips read-only boxes", async () => {

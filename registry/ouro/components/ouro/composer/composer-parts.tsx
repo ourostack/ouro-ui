@@ -534,30 +534,11 @@ function $joinLines([first, ...rest]: ElementNode[], selection: RangeSelection) 
 }
 // Nothing but spaces, or the zero-width ones the draft is written without, which Markdown reads as a blank line.
 const $isBlank = (block: ElementNode) => block.getChildren().every((node) => $isTextNode(node) && /^[\s\u200b]*$/.test(node.getTextContent()));
-// Puts the lines the selection touches in a list, or takes them out when each is in one of that type already. Lexical's own commands
-// change every item of the list the selection is in, so the draft's lists are built again from its lines instead: each line
-// the selection doesn't touch keeps its type and its place, and each block of words is moved, not copied, so the selection stays.
-// A code block's text is what it says, so it takes no markers.
-function $toggleList(list: ListType) {
-  const selection = $rangeOrEnd();
-  const touching = selection.getNodes();
-  const inCode = touching.filter((node) => $findMatchingParent(node, $isCodeNode));
-  if (inCode.length && touching.every((node) => $isElementNode(node) || inCode.includes(node))) return;
-  const split = ($getRoot().getChildren() as ElementNode[]).filter((block) => !$isCodeNode(block)).map((block) => $splitLines(block, selection));
-  const nodes = selection.getNodes();
-  const blocks = $getRoot().getChildren() as ElementNode[];
-  const lines = blocks.flatMap((block) => $draftLines(block));
-  const touched = lines.filter(({ block }) => !$isCodeNode(block) && nodes.some((node) => block.is(node) || block.isParentOf(node)));
-  const end = selection.isBackward() ? selection.anchor : selection.focus;
-  // A selection that ends before a line's first letter ends on the line above it.
-  if (touched.length > 1 && end.offset === 0) {
-    const last = touched.at(-1)!.block;
-    if ([last, last.getFirstDescendant()].some((node) => end.getNode().is(node))) touched.pop();
-  }
-  // A blank line between the selected ones gets no marker.
-  const written = touched.filter((line) => line.list || !$isBlank(line.block));
-  const chosen = new Set(written.length ? written : touched);
-  const off = [...chosen].every((line) => line.list === list);
+const $allLines = () => ($getRoot().getChildren() as ElementNode[]).flatMap((block) => $draftLines(block));
+// Writes the draft's lists again from its lines, each in a list of the type `typeOf` gives it. An item it gives none leaves
+// its list for a block that `$made` makes, and the items around it keep their numbers.
+function $rebuildLists(lines: DraftLine[], typeOf: (line: DraftLine) => ListType | undefined, $made: () => ElementNode, selection: RangeSelection) {
+  const before = $getRoot().getChildren().filter($isListNode);
   // The lists being written, outermost first, each with the depth its lines had. One whose parent has left the list moves out
   // with it, since Markdown reads an indented item under no parent as text or code.
   const open: { node: ListNode; depth: number }[] = [];
@@ -565,10 +546,10 @@ function $toggleList(list: ListType) {
   let next: number | undefined;
   for (const line of lines) {
     const { depth } = line;
-    const type = !chosen.has(line) ? line.list : off ? undefined : list;
+    const type = typeOf(line);
     if (!type) {
       open.length = 0;
-      const block = line.list ? $recast(line.block, $createParagraphNode(), selection) : line.block;
+      const block = line.list ? $recast(line.block, $made(), selection) : line.block;
       if (!$isParagraphNode(block) || !$isBlank(block)) next = undefined;
       $getRoot().append(block);
       continue;
@@ -591,7 +572,32 @@ function $toggleList(list: ListType) {
     node.append(line.list ? line.block : $recast(line.block, $createListItemNode(), selection));
     if (open.length === 1) next = type === "number" ? next! + 1 : undefined;
   }
-  blocks.filter($isListNode).forEach((emptied) => emptied.remove());
+  before.forEach((emptied) => emptied.remove());
+}
+// Puts the lines the selection touches in a list, or takes them out when each is in one of that type already. Lexical's own commands
+// change every item of the list the selection is in, so the draft's lists are built again from its lines instead: each line
+// the selection doesn't touch keeps its type and its place, and each block of words is moved, not copied, so the selection stays.
+// A code block's text is what it says, so it takes no markers.
+function $toggleList(list: ListType) {
+  const selection = $rangeOrEnd();
+  const touching = selection.getNodes();
+  const inCode = touching.filter((node) => $findMatchingParent(node, $isCodeNode));
+  if (inCode.length && touching.every((node) => $isElementNode(node) || inCode.includes(node))) return;
+  const split = ($getRoot().getChildren() as ElementNode[]).filter((block) => !$isCodeNode(block)).map((block) => $splitLines(block, selection));
+  const nodes = selection.getNodes();
+  const lines = $allLines();
+  const touched = lines.filter(({ block }) => !$isCodeNode(block) && nodes.some((node) => block.is(node) || block.isParentOf(node)));
+  const end = selection.isBackward() ? selection.anchor : selection.focus;
+  // A selection that ends before a line's first letter ends on the line above it.
+  if (touched.length > 1 && end.offset === 0) {
+    const last = touched.at(-1)!.block;
+    if ([last, last.getFirstDescendant()].some((node) => end.getNode().is(node))) touched.pop();
+  }
+  // A blank line between the selected ones gets no marker.
+  const written = touched.filter((line) => line.list || !$isBlank(line.block));
+  const chosen = new Set(written.length ? written : touched);
+  const off = [...chosen].every((line) => line.list === list);
+  $rebuildLists(lines, (line) => (!chosen.has(line) ? line.list : off ? undefined : list), $createParagraphNode, selection);
   split.forEach((pieces) => $joinLines(pieces, selection));
 }
 
@@ -1036,7 +1042,12 @@ function $splitLineAt(offset: number, splits: (leaf: ElementNode) => boolean) {
     for (const node of $inlines(leaf)) {
       if (at === offset && $isLineBreakNode(node) && splits(leaf)) {
         const parent = node.getParentOrThrow();
-        $splitNode(parent, node.getIndexWithinParent());
+        // Both halves of a code block keep all of its opening line, part of which `$splitNode` leaves off the second.
+        if ($isCodeNode(parent)) {
+          const second = $copyNode(parent, true);
+          parent.insertAfter(second);
+          second.append(...node.getNextSiblings());
+        } else $splitNode(parent, node.getIndexWithinParent());
         node.remove();
         // A link that began with the break has no words left before it.
         if ($isLinkNode(parent) && parent.isEmpty()) parent.remove();
@@ -1100,38 +1111,53 @@ function $toggleBlock(selection: RangeSelection, format: "quote" | "codeBlock") 
   // A selection that ends at the start of a line doesn't touch that line.
   const to = `${text}\n`.indexOf("\n", Math.max(startAt, endAt - 1));
   const remove = $blocksBetween(from, to).every(isBlock);
-  for (const offset of [to, from - 1]) $splitLineAt(offset, (leaf) => remove || !isBlock(leaf));
+  // A list item goes in whole, as it does when a list changes, so no line of it is left behind with a marker of its own.
+  for (const offset of [to, from - 1]) $splitLineAt(offset, (leaf) => remove || !(isBlock(leaf) || $isListItemNode(leaf)));
 
+  const $made = quoting ? $createQuoteNode : () => $createCodeNode();
+  const touched = $blocksBetween(from, to);
+  const there = touched.filter(isBlock).map((leaf) => leaf.getKey());
+  if (touched.some($isListItemNode)) $rebuildLists($allLines(), ({ block, list }) => (touched.some((leaf) => leaf.is(block)) ? undefined : list), $made, selection);
+
+  const held: PictureNode[] = [];
+  let latest: ElementNode | null = null;
   let whole: ElementNode | null = null;
   for (const leaf of $blocksBetween(from, to)) {
-    const kept = !remove && isBlock(leaf);
-    if (kept && !quoting) {
+    latest = leaf;
+    if (!remove && !quoting && there.includes(leaf.getKey())) {
       // Code that was there keeps its language, so the lines around it go into blocks of their own.
       whole = null;
       continue;
     }
-    const made: ElementNode = kept ? leaf : leaf.replace(remove ? $createParagraphNode() : quoting ? $createQuoteNode() : $createCodeNode(), true);
-    // A list after it may begin with the sub-list of an item that is no longer in the list, which would be sent indented under nothing: it moves out a level.
-    for (let list = made.getNextSibling(); $isListNode(list); ) {
-      const item = list.getFirstChildOrThrow() as ListItemNode;
-      const nested = item.getFirstChild();
-      if (!$isListNode(nested)) break;
-      list.insertBefore(nested);
-      item.remove();
-      list = nested;
-    }
+    const made: ElementNode = remove ? leaf.replace($createParagraphNode(), true) : isBlock(leaf) ? leaf : leaf.replace($made(), true);
     if (remove) continue;
-    if (!quoting) made.getChildren().forEach($toLiteral);
+    if (!quoting) {
+      for (const picture of $inlines(made)) {
+        if (!(picture instanceof PictureNode && /^(?:blob|data):/.test(picture.__src))) continue;
+        const parent = picture.getParentOrThrow();
+        held.push(picture);
+        picture.remove(true);
+        // A link around only the picture has no words left.
+        if ($isLinkNode(parent) && parent.isEmpty()) parent.remove(true);
+      }
+      made.getChildren().forEach($toLiteral);
+    }
     // Quotes one after the other are sent as one, so they are shown as one.
     const before: LexicalNode | null = quoting ? made.getPreviousSibling() : whole;
-    whole = isBlock(before) ? $joinBlocks(before, made) : made;
+    latest = whole = isBlock(before) ? $joinBlocks(before, made) : made;
   }
+  // The address of a picture that is still only in this browser says nothing as text, so the picture stays one, below the code.
+  if (held.length) latest!.insertAfter($createParagraphNode().append(...held));
   const after = whole?.getNextSibling();
   if (quoting && whole && isBlock(after)) $joinBlocks(whole, after);
 
   const [anchor, focus] = backward ? [end, start] : [start, end];
   selection.anchor.set(anchor.getKey(), 0, "text");
   selection.focus.set(focus.getKey(), 0, "text");
+  // Code shows no marks, so what is typed in it next has none.
+  if (!quoting) selection.format = 0;
+  // Lexical puts a copy in the selection's place each time it replaces a block, so it is given this one back.
+  $setSelection(selection);
   anchor.remove();
   focus.remove();
 }
@@ -2051,6 +2077,11 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
         editorRef.current!.update(() => {
           if (selected) $selectText(...selected);
           $toggleBlock($rangeOrEnd(), format);
+          if (selected) {
+            // The range is what was typed since the format was asked for, so the caret goes on from its end.
+            const { anchor, focus } = $rangeOrEnd();
+            anchor.set(focus.key, focus.offset, focus.type);
+          }
           // Its own step to undo, even straight after typing.
         }, { discrete: true, tag: "history-push" });
         return;

@@ -10,7 +10,7 @@ import type { EmojiCatalogue, EmojiItem } from "@/registry/ouro/components/ouro/
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 import { $createLinkNode } from "@lexical/link";
-import { $createLineBreakNode, $createTextNode, $getRoot, $setSelection, type ElementNode, type LexicalEditor } from "lexical";
+import { $createLineBreakNode, $createTextNode, $getRoot, type ElementNode, type LexicalEditor } from "lexical";
 
 const roots: Root[] = [];
 let mounted: HTMLElement[] = [];
@@ -920,16 +920,6 @@ describe("Composer rich mode", () => {
     expect([...editor.querySelectorAll("p")].map((node) => node.textContent)).toContain("last");
   });
 
-  it("leaves rich text alone when no range is selected", async () => {
-    const handle = createRef<ComposerEditor>();
-    const { editor } = await render(rich({ editorRef: handle, defaultValue: "one" }));
-    const lexical = (editor as HTMLElement & { __lexicalEditor: LexicalEditor }).__lexicalEditor;
-    await act(async () => lexical.update(() => $setSelection(null), { discrete: true }));
-    await act(async () => handle.current!.format("quote"));
-    expect(editor.querySelector("blockquote")).toBeNull();
-    expect(editor.textContent).toBe("one");
-  });
-
   it("splits rich line breaks inside a link without losing its address", async () => {
     const handle = createRef<ComposerEditor>();
     const { editor } = await renderFocused(rich({ editorRef: handle }));
@@ -1100,6 +1090,8 @@ describe("Composer rich mode", () => {
 
   type Field = HTMLElement & { value: string; selectionStart: number; selectionEnd: number; setSelectionRange: (start: number, end: number) => void };
 
+  const dot = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
   /** Formats the offsets of a rich draft and gives what is then shown, selected and sent. */
   async function formatted(value: string, [start, end]: [number, number], format: "quote" | "codeBlock") {
     const handle = createRef<ComposerEditor>();
@@ -1117,7 +1109,7 @@ describe("Composer rich mode", () => {
 
   it("sends code that holds a fence of its own as it was written", async () => {
     const code = "````\na\n```\nb\n```\nc\n````";
-    const { sent } = await formatted(`${code}\n\nend`, [13, 13], "quote");
+    const { sent } = await formatted(`${code}\n\nend`, [16, 16], "quote");
     expect(sent.startsWith(`${code}\n\n`)).toBe(true);
   });
 
@@ -1141,6 +1133,10 @@ describe("Composer rich mode", () => {
     ["an item with two lists under each other", "- a\n    - b\n        - c", 0, "> a\n\n- b\n    - c"],
     ["a middle item of the list under another", "- a\n    - b\n    - c\n    - d", 4, "- a\n    - b\n\n> c\n\n- d"],
     ["an item whose sub-list is numbered", "- a\n    1. b", 0, "> a\n\n1. b"],
+    ["a numbered item", "1. one\n2. two\n3. three", 5, "1. one\n\n> two\n\n3. three"],
+    ["the first of numbers that start at five", "5. one\n6. two\n7. three", 0, "> one\n\n6. two\n7. three"],
+    ["a numbered item with numbers under it", "1. a\n    1. inner\n2. three", 0, "> a\n\n1. inner\n2. three"],
+    ["a line between two lists", "- a\n\nb\n\n1. c", 3, "- a\n\n> b\n\n1. c"],
   ] as const)("quotes %s and leaves no line indented under nothing", async (_, value, caret, expected) => {
     const { before, words, sent, selection } = await formatted(value, [caret, caret], "quote");
     expect(sent).toBe(expected);
@@ -1273,16 +1269,54 @@ describe("Composer rich mode", () => {
     expect(editor.querySelector("p")?.textContent).toBe("one");
   });
 
-  it("keeps the rest of a list item's lines in the list when only its last, empty line is quoted", async () => {
+  it.each(["quote", "codeBlock"] as const)("puts a list item of two lines in a %s whole, and leaves no line of it a new item", async (format) => {
+    const { shown, words, selection, before } = await formatted("1. one\n2. two\n  more\n3. three", [9, 9], format);
+    expect(shown).toEqual(["ol:one", `${format === "quote" ? "blockquote" : "code"}:two\nmore`, "ol:three"]);
+    expect(words).toBe(before);
+    expect(selection).toEqual([9, 9]);
+  });
+
+  it("keeps the numbers after an empty numbered item that becomes a quote", async () => {
     const handle = createRef<ComposerEditor>();
-    const { editor } = await renderFocused(rich({ editorRef: handle, defaultValue: "- one\n- two" }));
-    const lexical = (editor as HTMLElement & { __lexicalEditor: LexicalEditor }).__lexicalEditor;
-    await act(async () => lexical.update(() => {
-      (($getRoot().getFirstChildOrThrow() as ElementNode).getFirstChildOrThrow() as ElementNode).append($createLineBreakNode());
-    }, { discrete: true }));
-    await act(async () => (editor as Field).setSelectionRange(4, 4));
+    const { editor } = await renderFocused(rich({ editorRef: handle, defaultValue: "1. one\n2. x\n3. three" }));
+    await act(async () => (editor as Field).setSelectionRange(4, 5));
+    await userEvent.keyboard("{Backspace}");
+    await expect.poll(() => (editor as Field).value).toBe("one\n\nthree");
     await act(async () => handle.current!.format("quote"));
-    expect([...editor.children].map((node) => `${node.tagName}:${node.textContent}`)).toEqual(["UL:one", "BLOCKQUOTE:", "UL:two"]);
+    expect(editor.querySelector("blockquote")).not.toBeNull();
+    expect([...editor.querySelectorAll("li")].map((item) => item.value)).toEqual([1, 3]);
+  });
+
+  it("keeps all of a code block's opening line on both parts when a line is taken out of it", async () => {
+    const { sent } = await formatted('```js title="x"\none\ntwo\nthree\n```', [5, 5], "codeBlock");
+    expect(sent).toBe('```js title="x"\none\n```\n\ntwo\n\n```js title="x"\nthree\n```');
+  });
+
+  it.each([["quote", "> **boldx**", 1], ["codeBlock", "```\nboldx\n```", 0]] as const)("puts words inserted straight after %s in the marks the block shows", async (format, expected, marked) => {
+    const handle = createRef<ComposerEditor>();
+    const onSend = vi.fn();
+    const { editor, send } = await renderFocused(rich({ editorRef: handle, defaultValue: "**bold**", onSend }));
+    await act(async () => (editor as Field).setSelectionRange(4, 4));
+    await act(async () => {
+      handle.current!.format(format);
+      handle.current!.insert("x");
+    });
+    await expect.poll(() => (editor as Field).value).toBe("boldx");
+    expect(editor.querySelectorAll("strong")).toHaveLength(marked);
+    await userEvent.click(send);
+    expect(onSend.mock.calls[0]![0]).toBe(expected);
+  });
+
+  it.each([
+    ["a blob: address", () => URL.createObjectURL(new Blob([Uint8Array.from(atob(dot), (c) => c.charCodeAt(0))], { type: "image/png" }))],
+    ["a data: address", () => `data:image/png;base64,${dot}`],
+  ])("keeps a picture with %s as a picture below the code its line becomes", async (_, addressOf) => {
+    const address = addressOf();
+    const { sent, shown } = await formatted(`one ![a](${address}) two\n[![b](${address})](https://example.com)\nnext`, [0, 7], "codeBlock");
+    expect(sent.startsWith(`\`\`\`\none  two\n`)).toBe(true);
+    expect(sent.split("```")[1]).not.toContain(address);
+    expect(sent.split("```")[2]).toContain(`![a](${address})`);
+    expect(shown[0]).toMatch(/^code:/);
   });
 
   it.each(["quote", "codeBlock"] as const)("formats the first empty rich line as %s", async (format) => {
