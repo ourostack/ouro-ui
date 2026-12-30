@@ -1854,7 +1854,7 @@ function KeySwapsUnderMenu() {
   );
 }
 
-/** Two buttons whose keys both show Save's tooltip: Peek's leaves a layer over Save that no pointer gets past, and Edit's does not. */
+/** Two buttons whose keys both show Save's tooltip: Peek's leaves a layer over Save that no pointer gets past, and Edit's does not. A press while Save shows puts View back, so a key shows Save whatever the pointer's presses left. */
 function KeysShareTip() {
   const [by, setBy] = useState<"peek" | "edit">();
   return (
@@ -1863,8 +1863,8 @@ function KeysShareTip() {
         <SwappedButton swapped={by !== undefined} before="View" />
         {by === "peek" && <div style={{ position: "absolute", inset: 0, background: "color-mix(in oklab, var(--background) 50%, transparent)" }} />}
       </div>
-      <button type="button" onClick={() => setBy("peek")}>Peek</button>
-      <button type="button" onClick={() => setBy("edit")}>Edit</button>
+      <button type="button" onClick={() => setBy(by ? undefined : "peek")}>Peek</button>
+      <button type="button" onClick={() => setBy(by ? undefined : "edit")}>Edit</button>
     </div>
   );
 }
