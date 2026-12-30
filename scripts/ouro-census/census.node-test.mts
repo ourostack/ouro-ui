@@ -2,7 +2,7 @@ import { test } from "node:test";
 import { deepEqual, equal, ok, rejects } from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -105,6 +105,15 @@ test("the child runs with an empty HOME and no credentials", async () => {
   } finally {
     delete process.env.AX_CENSUS_TEST_TOKEN;
   }
+});
+
+test("a home that can't be removed leaves the census its own result", async () => {
+  const { doors, errors } = await runWalkers({ config: join(fixtures, "config-fixture.json"), root: here, childScript: join(fixtures, "child-locked-home.mts") });
+  const home = String(errors[0]);
+  if (existsSync(join(home, "locked"))) chmodSync(join(home, "locked"), 0o755);
+  rmSync(home, { recursive: true, force: true });
+  deepEqual(doors, []);
+  ok(home.includes("ax-census-home-"), home);
 });
 
 test("a child that crashes fails the census and writes no report", async () => {
