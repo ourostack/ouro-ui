@@ -277,7 +277,7 @@ test("the motion sweep exercises or names every control a late hover may show, a
 
 test("the motion sweep bounds its waits for late hover controls, and names the ones past its limit", { timeout: 300_000 }, async () => {
   const more = ["LateBarMore600", "LateBarMore1000", "LateBarMore1400"];
-  const leaves = ["LateBarLeaves200", "LateBarLeaves275", "LateBarLeaves300", "LateBarLeaves350", "LateBarLeaves500"];
+  const leaves = ["LateBarLeaves200", "LateBarLeaves275", "LateBarLeaves300", "LateBarLeaves350", "LateBarLeaves500", "LateBarLeavesPressed"];
   const { run, attempt } = await sweep([...more, ...leaves, "LateBarCrowd", "HoverPaneFull", "NoticeRows4", "NoticeRows8", "PressShowsInCard"]);
   const full = (counts) => counts?.hover === 2 && counts.click >= 1 && counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1;
   const inBars = ({ controls }, end) => Object.entries(controls).filter(([name]) => name.endsWith(end));
@@ -293,11 +293,13 @@ test("the motion sweep bounds its waits for late hover controls, and names the o
     }
     // Mark read leaving for good never stops Reply being hovered for: only Mark read's keys need a fresh render.
     // A bar that comes while its row's keys are tried is brought back by hovering the row, not by the key alone.
+    // In Pressed, the first row's shows at once and the others' may first be seen after their own press.
     // A runner quick enough to leave every row before its bar shows sees none at the longer delays: at 200 ms it sees them all.
     for (const story of leaves) {
       const list = attempt(story, "exercise", motion);
       assert.deepEqual(list.incomplete, [], `${story} ${motion}: ${run.output}`);
-      if (story !== "LateBarLeaves200" && inBars(list, ">button:0").length === 0) continue;
+      assert.ok(!(list.skipped ?? []).some((entry) => entry.includes("may show another control like")), `${story} ${motion}: ${JSON.stringify(list)}`);
+      if (!["LateBarLeaves200", "LateBarLeavesPressed"].includes(story) && inBars(list, ">button:0").length === 0) continue;
       for (const end of [">span:0>button:0", ">span:1>button:0"]) {
         const buttons = inBars(list, end);
         assert.ok(buttons.length === 3 && buttons.every(([, counts]) => full(counts)), `${story} ${end} ${motion}: ${JSON.stringify(list)}`);
@@ -397,7 +399,9 @@ test("the motion sweep exercises or names each row's late hover control once, be
   // Pin slow only where Undo is, and quick or shown by the card's own press elsewhere: no card is left out, or in doubt.
   const slow = ["PressSlowLast1", "PressSlowLast2", "PressSlowNone"];
   cases.push(...slow.map((story) => ({ story, pin: fixed[0].pin })));
-  const { run, attempt } = await sweep(cases.map(({ story }) => story));
+  // A card's own press puts Undo in it for good: in a place of its own, or in Pin's, moving Pin.
+  cases.push({ story: "OwnPressFixed", pin: fixed[0].pin });
+  const { run, attempt } = await sweep([...cases.map(({ story }) => story), "OwnPressFirst"]);
   const full = (counts) => counts?.hover === 2 && counts.click >= 1 && counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1;
   for (const motion of ["normal", "reduced"]) {
     for (const { story, pin } of cases) {
@@ -416,12 +420,29 @@ test("the motion sweep exercises or names each row's late hover control once, be
       assert.ok(!(cards.skipped ?? []).some((entry) => entry.includes("not there within 1.5 s") || (entry.startsWith("a press or a key showed") && pin.test(entry.slice(24).split(",")[0]))), said);
       // Three to find out that no hover shows Undo, and one for each slow Pin not seen before the pointer comes to Add.
       assert.ok((cards.hoverWaits ?? 0) <= (story === "PressSlowLast2" ? 5 : 4), said);
+      if (story === "OwnPressFixed") {
+        assert.ok(pins.length >= 4, said);
+        assert.equal(Object.entries(cards.controls).filter(([name, counts]) => /li:\d>span:1>button:0$/.test(name) && full(counts)).length, 5, said);
+      }
       if (!slow.includes(story)) continue;
       assert.equal(pins.length, 6, said);
       assert.equal(Object.entries(cards.controls).filter(([name, counts]) => /li:\d>span:1>button:0$/.test(name) && full(counts)).length, Number(story.at(-1)) || 0, said);
       assert.ok(!(cards.skipped ?? []).some((entry) => entry.includes("may show another control like")), said);
       if (story === "PressSlowNone") assert.equal(cards.hoverWaits, undefined, said);
     }
+    const moved = attempt("OwnPressFirst", "exercise", motion);
+    const said = `OwnPressFirst ${motion}: ${JSON.stringify(moved)}`;
+    assert.deepEqual(moved.incomplete, [], `${said}\n${run.output}`);
+    const inCard = (card, place) => Object.entries(moved.controls).find(([name]) => name.endsWith(`li:${card}>span:${place}>button:0`))?.[1];
+    for (const card of [0, 1, 2, 3, 4, 5]) assert.ok(full(inCard(card, 0)), `card ${card} of ${said}`);
+    // Pin comes after Undo in all but the first card. A card left out is named with the Undo that holds Pin's place.
+    const pinned = [1, 2, 3, 4, 5].map((card) => {
+      const named = (moved.skipped ?? []).filter((entry) => new RegExp(`li:${card}(>span:\\d>button:0)?: `).test(entry.slice(0, entry.indexOf(": ") + 2)));
+      assert.ok(inCard(card, 1) ? full(inCard(card, 1)) && named.length === 0 : named.length === 1 && named[0].includes(": may show another control like "), `card ${card} of ${said}`);
+      return inCard(card, 1) !== undefined;
+    });
+    assert.ok(pinned.filter(Boolean).length >= 3, said);
+    assert.ok((moved.hoverWaits ?? 0) <= 3, said);
   }
 });
 
