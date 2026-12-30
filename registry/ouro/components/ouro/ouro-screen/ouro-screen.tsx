@@ -60,14 +60,14 @@ export interface OuroScreenProps {
    * The next event waits for the answer. The answer is drawn at once, and the next event is checked against it, until the app publishes another tree.
    * A tree published before counts as the answer only when it is the one published now, and so does a copy of the tree the handler started from once another was published.
    * Build the answer from the app's newest state after waiting: another older tree cannot be told from a new one.
-   * An earlier tree can be published again in a slow transition: a press that only it accepts waits for it, unless another tree or event comes first.
+   * A press that only an earlier tree accepts is refused unless that tree is back by its turn, so publish it at once, not in a slow transition.
    * A press on something `exact` is refused if it changed, or was busy, disabled, covered or gone, while the press waited its turn.
    * An answer with problems, a rejected promise and a published tree with problems leave the last good tree in use, and the events after them still arrive.
    * @claim "Handles each accepted event, in order." registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen > waits for an answer before checking the next event)
    * @claim "Publish and return the newest raw tree, even when unchanged." registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen > checks a second press against the async answer without waiting for React to commit)
    * @claim "The answer is drawn at once, and the next event is checked against it, until the app publishes another tree." registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen > draws the answer until the app publishes another tree, and checks the next press against it)
    * @claim "A tree published before counts as the answer only when it is the one published now, and so does a copy of the tree the handler started from once another was published." registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen > keeps the tree published while the handler ran when the handler returns the one it started from) verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen > goes back to a screen the app published before when the handler publishes and returns it) verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen > keeps the newer published tree when the handler answers with a copy of the one it started from)
-   * @claim "a press that only it accepts waits for it, unless another tree or event comes first." registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen > keeps a press only an earlier tree accepts until the app publishes it in a slow transition: %s) verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen > drops a press that waits for an earlier tree once %s comes first)
+   * @claim "A press that only an earlier tree accepts is refused unless that tree is back by its turn" registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen > drops a press only an earlier tree accepts while the app publishes it in a slow transition: %s) verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen > never sends a refused press later, when the app comes back to the screen it was made on)
    * @claim "A press on something `exact` is refused if it changed, or was busy, disabled, covered or gone, while the press waited its turn." registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen > refuses a queued press when what is exact, %s, and came back before its turn)
    * @claim "An answer with problems, a rejected promise and a published tree with problems leave the last good tree in use, and the events after them still arrive." registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen > sends the presses after an answer with problems and after a rejected one) verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen > still presses the screen it shows while the published tree has problems)
    */
@@ -232,7 +232,7 @@ const isDrawn = (element: Element) => element.getClientRects().length > 0;
 
 const within = (node: Node, offset: number) => Math.min(offset, node.nodeType === Node.TEXT_NODE ? node.nodeValue!.length : node.childNodes.length);
 
-function restorePlace(parts: Parts, { host, scrolls }: Kept): void {
+function restoreScrolls(parts: Parts, { scrolls }: Kept): void {
   for (const [element, { left, top }] of scrolls) {
     const away = () => Math.trunc(element.scrollLeft - left) || Math.trunc(element.scrollTop - top);
     // Only what the move reset: setting an offset stops a smooth scroll.
@@ -242,11 +242,17 @@ function restorePlace(parts: Parts, { host, scrolls }: Kept): void {
     scrolls.delete(element);
     parts.saved.delete(element);
   }
-  if (parts.focus && host.contains(parts.focus) && nothingFocused()) parts.focus.focus({ preventScroll: true });
 }
 
 function restorePlaces(parts: Parts): void {
-  parts.kept.forEach((kept) => restorePlace(parts, kept));
+  parts.kept.forEach((kept) => restoreScrolls(parts, kept));
+  // Nothing happens while its part has yet to take its place in another.
+  if (parts.focus && nothingFocused()) {
+    // Safari scrolls to the caret a frame later, whatever preventScroll says, when it has not laid out what moved.
+    // Stryker disable next-line CallExpression: only Safari does that, and mutants run in Chromium.
+    parts.focus.getBoundingClientRect();
+    parts.focus.focus({ preventScroll: true });
+  }
   // Only what was cut short: the browser itself moves a scroller on when something is added above. Safari does that
   // to a cut one too, as the part that was missing returns.
   for (const [element, around] of parts.around) {
@@ -381,24 +387,24 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
   const waiting = useRef(new Set<Waiting>());
   const told = useRef<string | null>(null);
   const gone = useRef<boolean>(undefined);
-  /** An earlier tree a handler answered with that the app has not published again yet, and the presses only it may accept. */
-  const late = useRef<{ answer: ComposedNode; presses: Waiting[] } | null>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
   const [commit, setCommit] = useState<{ reached: () => void } | null>(null);
   const tell = useCallback((found: TreeProblem[]) => {
     told.current = JSON.stringify(found);
     live.current.onProblems(found);
-    // Stryker disable next-line ArrayDeclaration: any constant list runs this once.
-  }, []);
+  },
+  // Stryker disable next-line ArrayDeclaration: any constant list runs this once.
+  []);
   /** Checks events against `raw` from now on, and refuses a waiting one if what is `exact` is not as the person saw it. */
   const renew = useCallback((raw: ComposedNode) => {
     live.current.raw = raw;
     const { catalog } = live.current.drawing!;
-    for (const item of [...waiting.current, ...(late.current?.presses ?? [])]) {
+    for (const item of waiting.current) {
       item.refused ||= [raw, item.drawn].some((tree) => inExact(catalog, tree, item.message.id)) && !!screenEventProblems(catalog, raw, item.message, item.drawn).length;
     }
-    // Stryker disable next-line ArrayDeclaration: any constant list runs this once.
-  }, []);
+  },
+  // Stryker disable next-line ArrayDeclaration: any constant list runs this once.
+  []);
   const enqueue = useCallback((item: Waiting) => {
     const { message, drawn } = item;
     waiting.current.add(item);
@@ -408,12 +414,7 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
       const { drawing: newest, raw, onEvent: handle } = live.current;
       if (gone.current || item.refused) return;
       try {
-        if (screenEventProblems(newest!.catalog, raw!, message, drawn).length) {
-          late.current?.presses.push(item);
-          return;
-        }
-        // Events keep their order, so what still waits is too late now.
-        late.current = null;
+        if (screenEventProblems(newest!.catalog, raw!, message, drawn).length) return;
         const next = await handle(message);
         if (gone.current) return;
         const found = answerProblems(live.current.drawing!, next);
@@ -421,10 +422,8 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
         const { tree: publishedNow } = live.current;
         // An earlier tree, or the one the handler started from: the app has gone on to another, or is about to publish it again.
         if ((published.current.has(next) || same(next, raw!)) && !same(next, publishedNow!)) {
-          await new Promise<void>((reached) => setCommit({ reached }));
           // It may publish it in a transition of any length, or never. The next press does not wait to find out.
-          late.current = { answer: next, presses: [] };
-          return;
+          return await new Promise<void>((reached) => setCommit({ reached }));
         }
         told.current = null;
         setAnswered({ answer: next, over: publishedNow! });
@@ -433,21 +432,18 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
         void reportFailure(error, live.current.onError);
       }
     });
-    // Stryker disable next-line ArrayDeclaration: both stay the same for good.
-  }, [renew, tell]);
+  },
+  // Stryker disable next-line ArrayDeclaration: both stay the same for good.
+  [renew, tell]);
   useLayoutEffect(() => commit?.reached(), [commit]);
   useLayoutEffect(() => {
     const previous = live.current;
     live.current = { tree, drawing, raw: previous.raw, onEvent, onProblems, onError };
     published.current.add(tree);
     if (tree !== previous.tree && !problems.length) {
-      renew(drawing!.tree);
-      const awaited = late.current;
-      late.current = null;
-      if (awaited && same(awaited.answer, tree)) awaited.presses.forEach(enqueue);
-      return;
+      return renew(drawing!.tree);
     }
-    // Stryker disable next-line ConditionalExpression: what is drawn has been checked; checking it again at each drawing would only take time.
+    // Stryker disable next-line ConditionalExpression,LogicalOperator: what is drawn has been checked; checking it again at each drawing would only take time.
     if (!drawing || drawing === previous.drawing) return;
     // The app published nothing: the answer reached the page, or the catalog or the parts changed.
     const found = answerProblems(drawing, previous.raw!);
@@ -459,8 +455,9 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
   useInsertionEffect(() => {
     gone.current = false;
     return () => { gone.current = true; };
-    // Stryker disable next-line ArrayDeclaration: any constant list runs this once.
-  }, []);
+  },
+  // Stryker disable next-line ArrayDeclaration: any constant list runs this once.
+  []);
   useEffect(() => {
     // By what they say, not by tree: an app that draws again when it is told may build an equal tree each time.
     if (!problems.length) told.current = null;
@@ -509,7 +506,7 @@ type Send = (event: ScreenEventMessage, drawn: Drawing) => void;
 function ScreenDrawing({ drawing, send, parts }: { drawing: Drawing; send: Send; parts: Parts }): ReactNode {
   const screen = useId();
   const live = useSyncExternalStore(neverChanges, () => true, () => false);
-  const pen: Pen = { drawing, send, screen, parts, hydrating: live === false };
+  const pen: Pen = { drawing, send, screen, parts };
   const drawn = appNodes(drawing.tree);
   return <>
     {draw(drawing.tree, pen)}
@@ -520,7 +517,7 @@ function ScreenDrawing({ drawing, send, parts }: { drawing: Drawing; send: Send;
   </>;
 }
 
-interface Pen { drawing: Drawing; send: Send; screen: string; parts: Parts; hydrating: boolean }
+interface Pen { drawing: Drawing; send: Send; screen: string; parts: Parts }
 
 // Stryker disable next-line ArrowFunction: React takes no cleanup as well as one that does nothing.
 const neverChanges = () => () => {};
@@ -626,8 +623,7 @@ function focusRegion(region: HTMLElement): void {
   region.focus({ preventScroll: true });
 }
 
-function Slot({ id, pen: { screen, parts, hydrating }, children }: { id: string; pen: Pen; children: () => ReactNode }): JSX.Element {
-  const [fromServer] = useState(hydrating);
+function Slot({ id, pen: { screen, parts }, children }: { id: string; pen: Pen; children: () => ReactNode }): JSX.Element {
   // The ref, because the slot can come and go without the screen drawing: a parent part may take its children away,
   // or change what it wraps them in. Its cleanup runs while the slot is still in the page.
   const place = useCallback((slot: HTMLDivElement) => {
@@ -645,13 +641,14 @@ function Slot({ id, pen: { screen, parts, hydrating }, children }: { id: string;
       if (leaving) savePlace(parts, leaving);
       keepFocusNear(slot);
     };
-    // Stryker disable next-line ArrayDeclaration: the id is this element's key, and a screen keeps its parts for good.
-  }, [id, parts]);
+  },
+  // Stryker disable next-line ArrayDeclaration: the id is this element's key, and a screen keeps its parts for good.
+  [id, parts]);
   /* istanbul ignore next @preserve -- the server has no document (one that fakes it leaves the parts to the browser); the Next install test reads this HTML */
   // Stryker disable next-line ConditionalExpression,StringLiteral,ArithmeticOperator: tests run in a browser; the Next install test reads the server's HTML.
   if (typeof document === "undefined") return <div data-slot="ouro-screen-slot" data-ouro-screen-slot={screen + id} className="contents"><div data-slot="ouro-screen-part" className="contents">{children()}</div></div>;
   // The server's HTML for the part stays in the slot while React hydrates, until the part takes its place.
-  return <div ref={place} data-slot="ouro-screen-slot" data-ouro-screen-slot={screen + id} className="contents" {...(fromServer && { suppressHydrationWarning: true, dangerouslySetInnerHTML: keptByScreen })} />;
+  return <div ref={place} data-slot="ouro-screen-slot" data-ouro-screen-slot={screen + id} className="contents" suppressHydrationWarning dangerouslySetInnerHTML={keptByScreen} />;
 }
 
 /** Keeps focus by id: a button the tree moves is a new element, and one it removes hands focus to the control now in its place. */
@@ -669,8 +666,9 @@ function ScreenButton({ node: { id, props: p }, label, pen }: { node: ComposedNo
       if (document.activeElement === button) loseButton(parts, id);
       keepFocusNear(button);
     };
-    // Stryker disable next-line ArrayDeclaration: the id is this element's key, and a screen keeps its parts for good.
-  }, [id, parts]);
+  },
+  // Stryker disable next-line ArrayDeclaration: the id is this element's key, and a screen keeps its parts for good.
+  [id, parts]);
   return <Button ref={keepFocus} data-ouro-control="ouro-screen" data-ouro-part="button" data-ouro-screen-node={id} aria-label={label} tone={p.tone as ButtonProps["tone"]} variant={p.variant as ButtonProps["variant"]} size={p.size as ButtonProps["size"]} aria-disabled={off || undefined} data-disabled={off || undefined} className={off ? cn("cursor-not-allowed", main ? "opacity-(--ouro-action-disabled-opacity,0.5)" : "opacity-50") : undefined} loading={p.busy === true} onClick={off ? undefined : (event) => pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing)}>{p.label as string}</Button>;
 }
 
