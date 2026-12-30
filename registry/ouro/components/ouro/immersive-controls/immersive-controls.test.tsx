@@ -1,0 +1,243 @@
+import { useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
+import { createRoot, type Root } from "react-dom/client";
+import { renderToString } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { commands, page, userEvent } from "vitest/browser";
+import { Button } from "@/registry/ouro/components/ouro/button/button";
+import { ImmersiveControls, type ImmersiveControlsProps } from "@/registry/ouro/components/ouro/immersive-controls/immersive-controls";
+import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { expectMotion, parseDuration } from "@/registry/ouro/lib/ouro/testing/motion";
+import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
+
+const roots: Root[] = [];
+let mounted: Element[] = [];
+
+async function render(node: ReactNode) {
+  const host = document.createElement("div");
+  document.body.append(host);
+  mounted.push(host);
+  const root = createRoot(host);
+  roots.push(root);
+  await act(async () => root.render(node));
+  return {
+    host,
+    draw: (next: ReactNode) => act(async () => root.render(next)),
+    /** Draws at once, without `act`, so a test sees the motion from its first frame. */
+    flush: (next: ReactNode) => flushSync(() => root.render(next)),
+    root: host.querySelector<HTMLElement>('[data-ouro="immersive-controls"]')!,
+    content: host.querySelector<HTMLElement>('[data-slot="immersive-controls-content"]')!,
+    bar: (part: "top" | "bottom") => host.querySelector<HTMLElement>(`[data-ouro-part="${part}"]`)!,
+  };
+}
+
+const bars = {
+  topLabel: "Photo",
+  top: (
+    <>
+      <Button variant="glass">Close</Button>
+      <Button variant="glass">Share</Button>
+    </>
+  ),
+  bottomLabel: "Edit photo",
+  bottom: (
+    <>
+      <Button variant="glass">Edit</Button>
+      <Button variant="glass">Favourite</Button>
+    </>
+  ),
+};
+const photo = <div data-testid="photo" style={{ height: 400, background: "var(--muted)" }} />;
+const shown = (presented: boolean) => (
+  <ImmersiveControls presented={presented} {...bars}>
+    {photo}
+  </ImmersiveControls>
+);
+
+let warn: ReturnType<typeof vi.spyOn>;
+beforeEach(async () => {
+  warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  await page.viewport(390, 844);
+});
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+  for (const node of mounted) node.remove();
+  mounted = [];
+  await commands.emulateMedia({ reducedMotion: "no-preference" });
+});
+
+describe("ImmersiveControls", () => {
+  it("is a group of the content, then a named toolbar at the top and one at the foot", async () => {
+    const { root, content, bar } = await render(shown(true));
+    expect(root.getAttribute("role")).toBe("group");
+    expect([...root.children]).toEqual([content, bar("top"), bar("bottom")]);
+    await expect.element(page.getByRole("toolbar", { name: "Photo", exact: true })).toBeVisible();
+    await expect.element(page.getByRole("toolbar", { name: "Edit photo", exact: true })).toBeVisible();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("stands the bars at the screen's top and foot, spread to its sides, 8px and 16px in", async () => {
+    const { bar } = await render(shown(true));
+    const box = (name: string) => page.getByRole("button", { name }).element().getBoundingClientRect();
+    expect(box("Close").left).toBe(16);
+    expect(box("Close").top).toBe(8);
+    expect(box("Share").right).toBe(document.documentElement.clientWidth - 16);
+    expect(box("Edit").bottom).toBe(innerHeight - 8);
+    expect(box("Favourite").right).toBe(document.documentElement.clientWidth - 16);
+    for (const part of ["top", "bottom"] as const) expect(getComputedStyle(bar(part)).position).toBe("fixed");
+  });
+
+  it("never moves, scales or dims the content", async () => {
+    const { content, draw } = await render(shown(true));
+    const picture = content.firstElementChild!;
+    const before = JSON.stringify(picture.getBoundingClientRect());
+    await draw(shown(false));
+    expect(JSON.stringify(picture.getBoundingClientRect())).toBe(before);
+    for (let element: Element | null = picture; element !== null; element = element.parentElement) expect(getComputedStyle(element).opacity).toBe("1");
+  });
+
+  it("lets a press between the controls reach the content", async () => {
+    const { content } = await render(shown(true));
+    expect(document.elementFromPoint(195, 24)).toBe(content.firstElementChild);
+    const close = page.getByRole("button", { name: "Close" }).element();
+    expect(close.contains(document.elementFromPoint(40, 28))).toBe(true);
+  });
+
+  it("takes hidden bars out of the tab order, the accessibility tree and the page's drawing", async () => {
+    const { host, bar } = await render(shown(false));
+    for (const part of ["top", "bottom"] as const) {
+      expect(bar(part).inert).toBe(true);
+      expect(getComputedStyle(bar(part).firstElementChild!).visibility).toBe("hidden");
+    }
+    expect(page.getByRole("button").elements()).toEqual([]);
+    expect(page.getByRole("toolbar").elements()).toEqual([]);
+    const before = document.createElement("button");
+    const after = document.createElement("button");
+    host.before(before);
+    host.after(after);
+    mounted.push(before, after);
+    before.focus();
+    await pressTab();
+    expect(document.activeElement).toBe(after);
+  });
+
+  it("moves focus to the content when the bar that holds it hides, and leaves focus elsewhere alone", async () => {
+    for (const name of ["Share", "Edit"]) {
+      const { content, draw } = await render(shown(true));
+      const control = page.getByRole("button", { name }).last().element() as HTMLElement;
+      control.focus();
+      await draw(shown(false));
+      expect(document.activeElement).toBe(content);
+    }
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    mounted.push(outside);
+    const { draw } = await render(shown(true));
+    outside.focus();
+    await draw(shown(false));
+    expect(document.activeElement).toBe(outside);
+  });
+
+  it("does not take focus when it first renders hidden", async () => {
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    mounted.push(outside);
+    outside.focus();
+    await render(shown(false));
+    expect(document.activeElement).toBe(outside);
+  });
+
+  it("hides and shows from a control in the content, which keeps focus", async () => {
+    function Photo() {
+      const [open, setOpen] = useState(true);
+      return (
+        <ImmersiveControls presented={open} {...bars}>
+          <button type="button" onClick={() => setOpen(!open)} style={{ display: "block", width: "100%", height: 400 }}>
+            {open ? "Hide controls" : "Show controls"}
+          </button>
+        </ImmersiveControls>
+      );
+    }
+    const { bar } = await render(<Photo />);
+    const toggle = page.getByRole("button", { name: "Hide controls" }).element() as HTMLElement;
+    toggle.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(bar("top").inert).toBe(true);
+    expect(document.activeElement).toBe(toggle);
+    await userEvent.keyboard("{Enter}");
+    expect(bar("top").inert).toBe(false);
+  });
+
+  it("renders only the bars it is given, and passes on className and ref", async () => {
+    const ref = vi.fn();
+    const { root, bar } = await render(
+      <ImmersiveControls presented top={<Button variant="glass">Close</Button>} topLabel="Photo" className="h-96" ref={ref}>
+        {photo}
+      </ImmersiveControls>,
+    );
+    expect(bar("top")).not.toBeNull();
+    expect(bar("bottom")).toBeNull();
+    expect(root.classList.contains("h-96")).toBe(true);
+    expect(ref).toHaveBeenCalledWith(root);
+  });
+
+  it("renders on the server in either state", () => {
+    const open = renderToString(shown(true));
+    expect(open).toMatch(/data-open=""/);
+    expect(open).not.toMatch(/inert|data-closed=/);
+    expect(renderToString(shown(false)).match(/inert=""/g)).toHaveLength(2);
+  });
+});
+
+describe("ImmersiveControls motion", () => {
+  it("slides each bar out past its own edge and back; with reduced motion it only fades", async () => {
+    const { bar, flush } = await render(shown(true));
+    const token = (name: string) => parseDuration(getComputedStyle(document.documentElement).getPropertyValue(name));
+    for (const reduced of [false, true]) {
+      await commands.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
+      const duration = token(reduced ? "--ouro-duration-fast" : "--ouro-duration-base");
+      const properties: Record<string, number> = reduced ? { opacity: duration } : { opacity: duration, translate: duration };
+      const both = (state: string) => Promise.all((["top", "bottom"] as const).map((part) => expectMotion(bar(part), { stem: "immersive-controls", state, properties, reduced })));
+      flush(shown(false));
+      await both("data-closed");
+      for (const part of ["top", "bottom"] as const) {
+        expect(getComputedStyle(bar(part)).opacity).toBe("0");
+        await expect.poll(() => getComputedStyle(bar(part).firstElementChild!).visibility).toBe("hidden");
+      }
+      if (reduced) {
+        expect(bar("top").getBoundingClientRect().top).toBe(0);
+        expect(bar("bottom").getBoundingClientRect().bottom).toBe(innerHeight);
+      } else {
+        expect(bar("top").getBoundingClientRect().bottom).toBeLessThanOrEqual(0);
+        expect(bar("bottom").getBoundingClientRect().top).toBeGreaterThanOrEqual(innerHeight);
+      }
+      flush(shown(true));
+      expect(getComputedStyle(bar("top").firstElementChild!).visibility).toBe("visible");
+      await both("data-open");
+      for (const part of ["top", "bottom"] as const) expect(getComputedStyle(bar(part)).opacity).toBe("1");
+    }
+  });
+});
+
+describe("ImmersiveControls development messages", () => {
+  const top = '<ImmersiveControls top={...} topLabel="Photo">';
+  const bottom = '<ImmersiveControls bottom={...} bottomLabel="Edit photo">';
+  it.each([
+    ["topLabel", { topLabel: "" }, "topLabel is required with top; it names the bar for screen readers", top],
+    ["bottomLabel", { bottomLabel: "" }, "bottomLabel is required with bottom; it names the bar for screen readers", bottom],
+    ["open", { open: true }, "open is not a prop", "<ImmersiveControls presented={shown}>"],
+    ["visible", { visible: true }, "visible is not a prop", "<ImmersiveControls presented={shown}>"],
+    ["header", { header: "Photo" }, "header is not a prop", top],
+    ["footer", { footer: "Edit" }, "footer is not a prop", bottom],
+    ["an appearance class", { className: "bg-red-500" }, 'className "bg-red-500" sets appearance', null],
+  ])("names the fix for %s", async (_name, extra, problem, fix) => {
+    const props = { presented: true, ...bars, children: photo, ...extra } as unknown as ImmersiveControlsProps;
+    const { root } = await render(<ImmersiveControls {...props} />);
+    expect(warn).toHaveBeenCalledTimes(1);
+    const message = String(warn.mock.calls[0]![0]);
+    if (fix === null) expect(message).toContain("bg-red-500");
+    else expect(message).toBe(`[ouro-ui] ImmersiveControls: ${problem}. Fix: ${fix}.`);
+    for (const attribute of ["open", "visible", "header", "footer"]) expect(root.hasAttribute(attribute)).toBe(false);
+  });
+});
