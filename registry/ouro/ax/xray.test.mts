@@ -1,19 +1,22 @@
-import { after, before, test } from "node:test";
+import { after, before, test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import fs, { appendFileSync, chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { createServer, type Server } from "node:http";
-import { homedir, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { syncBuiltinESMExports } from "node:module";
+import os, { homedir, tmpdir } from "node:os";
+import { dirname, join, relative, win32 } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { CLAIM_SET } from "#ouro-ax/ax-claims.ts";
 import { ui as callUi } from "./fixtures/call-components.mts";
 import {
   audienceWho,
   checkSafety,
+  childEnv,
   claimSetHash,
   compareInventory,
   harvest,
+  holdsHome,
   main,
   misspell,
   parseArgs,
@@ -23,6 +26,7 @@ import {
   renderMarkdown,
   renderText,
   requiredWords,
+  runnable,
   splitCommand,
   stateDelta,
   summarize,
@@ -247,6 +251,255 @@ test("checkSafety fails closed: a remote address, the real home, a credential, a
   assert.match((await names({ mock: undefined })).at(-1)!, /no proof the target is a mock/);
 });
 
+test("an isolated home on another Windows drive is not the real home, and one that is or holds it still is", () => {
+  const real = "C:\\Users\\me";
+  const holds = (home: string) => holdsHome(home, real, win32);
+  for (const home of ["D:\\", "D:\\xray\\home", "D:\\Users\\me", "\\\\server\\share\\home", "C:\\Users\\other", "C:\\Users\\me\\xray", "C:\\Temp"]) assert.equal(holds(home), false, home);
+  for (const home of [real, "c:\\users\\ME", "C:\\Users", "C:\\"]) assert.equal(holds(home), true, home);
+  assert.equal(holdsHome("C:\\Users", "C:\\Users\\..me", win32), true);
+});
+
+test("a link to the real home, or to a folder that holds it, is not an isolated home", async () => {
+  const at = (...parts: string[]) => join(scratch, "people", ...parts);
+  const link = (name: string, to: string) => {
+    symlinkSync(to, at(name), "junction");
+    return at(name);
+  };
+  mkdirSync(at("outer", "inner", "me"), { recursive: true });
+  mkdirSync(at("typed"));
+  const real = at("outer", "inner", "me");
+  assert.equal(holdsHome(link("to-me", real), real), true);
+  assert.equal(holdsHome(link("to-outer", at("outer")), real), true);
+  assert.equal(holdsHome(link("to-isolated", home), real), false);
+  assert.equal(holdsHome(at("not-made-yet"), real), false);
+  // The real home's own path goes through a link: a folder above where it leads holds it, and so does one above the link.
+  assert.equal(holdsHome(at("outer"), join(link("to-inner", at("outer", "inner")), "me")), true);
+  symlinkSync(real, at("typed", "me"), "junction");
+  assert.equal(holdsHome(link("to-typed", at("typed")), at("typed", "me")), true);
+  // Neither folder exists yet, but both paths name the same place.
+  assert.equal(holdsHome(at("to-outer", "new"), at("outer", "new")), true);
+  assert.equal(holdsHome(at("to-outer", "new"), at("outer", "other")), false);
+
+  const names = ["HOME", "USERPROFILE"] as const;
+  const before = names.map((name) => process.env[name]);
+  try {
+    for (const name of names) process.env[name] = real;
+    const refused = (await checkSafety(base({ home: at("to-me") }), false)).checks.find((c) => c.name === "isolated home");
+    assert.equal(refused?.ok, false);
+  } finally {
+    names.forEach((name, i) => (before[i] === undefined ? delete process.env[name] : (process.env[name] = before[i])));
+  }
+});
+
+test("a second name for a folder that holds the real home, which no path shows, is not an isolated home", { skip: !["darwin", "win32"].includes(process.platform) && "needs a macOS data volume or a Windows subst drive" }, () => {
+  if (process.platform === "darwin") {
+    assert.equal(holdsHome("/System/Volumes/Data/private", "/var/folders"), true);
+    assert.equal(holdsHome("/System/Volumes/Data/private/var/empty", "/var/folders"), false);
+    for (const above of ["/System", "/System/Volumes", "/System/Volumes/Data"]) assert.equal(holdsHome(above, homedir()), true, above);
+    return;
+  }
+  const at = (...parts: string[]) => join(scratch, "drives", ...parts);
+  mkdirSync(at("outer", "inner", "me"), { recursive: true });
+  mkdirSync(at("typed"));
+  mkdirSync(at("isolated"));
+  symlinkSync(at("outer", "inner"), at("typed", "to-inner"), "junction");
+  const real = at("typed", "to-inner", "me");
+  const drive = ["Q:", "R:", "S:", "T:"].find((letter) => !existsSync(`${letter}\\`));
+  assert.ok(drive, "a free drive letter");
+  for (const [folder, held] of [["outer", true], ["typed", true], ["isolated", false]] as const) {
+    execFileSync("subst", [drive, at(folder)]);
+    try {
+      assert.equal(holdsHome(`${drive}\\`, real), held, folder);
+      // A link to the drive, where neither name alone shows the folder.
+      symlinkSync(`${drive}\\`, at(`link-${folder}`), "junction");
+      assert.equal(holdsHome(at(`link-${folder}`), real), held, `a link to ${folder}`);
+    } finally {
+      execFileSync("subst", [drive, "/D"]);
+    }
+  }
+});
+
+test("a folder that only its identity shows is the real home's is not an isolated home, and resolving finds it where there is no identity", (t) => {
+  const at = (...parts: string[]) => join(scratch, "identity", ...parts);
+  mkdirSync(at("outer", "inner", "me"), { recursive: true });
+  mkdirSync(at("typed"));
+  mkdirSync(at("second-name"));
+  symlinkSync(at("outer", "inner", "me"), at("typed", "me"), "junction");
+  symlinkSync(at("typed"), at("alias"), "junction");
+  const real = at("outer", "inner", "me");
+  assert.equal(holdsHome(at("second-name"), real), false);
+  const stat = fs.statSync;
+  let known: "whole" | "no drive" | "no drive on one side" | "nothing" = "whole";
+  let made = 0n;
+  // A folder mounted at a second place has the first one's identity and a path of its own.
+  t.mock.method(fs, "statSync", (path: string, options: { bigint: true }) => {
+    const second = path === at("second-name");
+    const { dev, ino, birthtimeNs } = stat(second ? at("outer") : path, options);
+    const noDrive = known === "no drive" || (second && known === "no drive on one side");
+    return { dev: noDrive ? 0n : dev, ino: known === "nothing" ? 0n : ino, birthtimeNs: second ? birthtimeNs + made : birthtimeNs };
+  });
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+  assert.equal(holdsHome(at("second-name"), real), true);
+  // Without a drive number, another drive's folder with the same file number was made at another moment.
+  for (known of ["no drive", "no drive on one side"] as const) {
+    made = 0n;
+    assert.equal(holdsHome(at("second-name"), real), true, known);
+    made = 1n;
+    assert.equal(holdsHome(at("second-name"), real), false, known);
+  }
+  known = "nothing";
+  made = 0n;
+  assert.equal(holdsHome(at("second-name"), real), false);
+  assert.equal(holdsHome(at("typed"), at("alias", "me")), true);
+});
+
+test("a real home reached through the machine's own share of its drive is not an isolated home", { skip: process.platform !== "win32" && "drive shares are a Windows thing" }, async (t) => {
+  const share = (path: string) => path.replace(/^([A-Za-z]):/, "\\\\localhost\\$1$$");
+  if (!existsSync(share(scratch))) return t.skip("this account can't open the drive's share");
+  const at = (...parts: string[]) => join(scratch, "shared", ...parts);
+  mkdirSync(at("outer", "me"), { recursive: true });
+  mkdirSync(at("isolated"));
+  assert.equal(holdsHome(share(at("outer")), at("outer", "me")), true);
+  assert.equal(holdsHome(share(at("outer", "me")), at("outer", "me")), true);
+  assert.equal(holdsHome(share(at("isolated")), at("outer", "me")), false);
+  assert.match(await homeProblem({ home: share(dirname(homedir())) }), /real home/);
+});
+
+/** The isolated home check's note when it fails, or "". */
+const homeProblem = async (over: Partial<XrayOptions>) => {
+  const check = (await checkSafety(base(over), false)).checks.find((c) => c.name === "isolated home")!;
+  return check.ok ? "" : check.note;
+};
+/** Sets home variables for one test, and puts them back. */
+const withHomes = (t: TestContext, values: Record<string, string>) => {
+  const names = ["HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH"];
+  const before = names.map((name) => process.env[name]);
+  t.after(() => names.forEach((name, i) => (before[i] === undefined ? delete process.env[name] : (process.env[name] = before[i]))));
+  for (const name of names) delete process.env[name];
+  Object.assign(process.env, values);
+};
+
+test("an --env home that leads out of the isolated home is refused and never reaches the program", async () => {
+  const inside = join(home, "settings");
+  const outside = join(scratch, "elsewhere");
+  mkdirSync(outside, { recursive: true });
+  symlinkSync(outside, join(home, "way-out"), "junction");
+  for (const name of ["HOME", "USERPROFILE", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "CFFIXED_USER_HOME", "APPDATA", "LOCALAPPDATA", "HOMESHARE"]) {
+    for (const value of [homedir(), outside, join(home, "way-out"), ""]) {
+      const env = { [name]: value, TOOL_MODE: "test" };
+      assert.match(await homeProblem({ env }), new RegExp(`^--env ${name} leads out of .*, so it is not passed on: leave it out, or name a folder inside --home$`));
+      const given = childEnv(base({ env }));
+      assert.notEqual(given[name], value);
+      assert.equal(given["HOME"], home);
+      assert.equal(given["TOOL_MODE"], "test");
+    }
+    assert.equal(await homeProblem({ env: { [name]: inside } }), "");
+    assert.equal(childEnv(base({ env: { [name]: inside } }))[name], inside);
+  }
+  assert.match(await homeProblem({ home: homedir(), env: { HOME: dirname(homedir()) } }), /is or holds the real home; --env HOME leads out of/);
+});
+
+test("`..` after a link counts as the system follows it, in an --env home and in the real one", { skip: process.platform === "win32" && "Windows collapses `..` before it follows links" }, async (t) => {
+  const at = (...parts: string[]) => join(scratch, "dots", ...parts);
+  for (const folder of [["iso", "deep", "in"], ["outside", "deep"], ["real", "deep"]]) mkdirSync(at(...folder), { recursive: true });
+  symlinkSync(at("outside", "deep"), at("iso", "link"));
+  symlinkSync(at("iso", "deep", "in"), at("iso", "stays"));
+  symlinkSync("link/../later", at("iso", "dangling"));
+  symlinkSync("round/../round/..", at("iso", "round"));
+  symlinkSync(at("real", "deep"), at("to-real"));
+  const isolated = at("iso");
+  const tool = join(scratch, "writes-home.sh");
+  writeFileSync(tool, "echo x > \"$HOME/wrote\"\n");
+  for (const value of ["link/..", "link/../x", "link/../../iso/link/..", "dangling", "round", "stays/../../.."]) {
+    const typed = `${isolated}/${value}`;
+    for (const name of ["HOME", "XDG_CONFIG_HOME"]) {
+      assert.match(await homeProblem({ home: isolated, env: { [name]: typed } }), new RegExp(`--env ${name} leads out of`), value);
+      assert.notEqual(childEnv(base({ home: isolated, env: { [name]: typed } }))[name], typed, value);
+    }
+    execFileSync("sh", [tool], { env: { PATH: process.env["PATH"], ...childEnv(base({ home: isolated, env: { HOME: typed } })) } });
+    assert.deepEqual([existsSync(at("outside", "wrote")), existsSync(at("wrote"))], [false, false], value);
+  }
+  // Collapsed first, as Node's path.join does, this one leads out.
+  symlinkSync(at("iso", "deep"), at("back-in"));
+  assert.match(await homeProblem({ home: isolated, env: { HOME: `${at("back-in")}/..` } }), /--env HOME leads out of/);
+  for (const value of ["stays/..", "stays/../new", "deep/../new/../other", "./deep//in"]) assert.equal(await homeProblem({ home: isolated, env: { HOME: `${isolated}/${value}` } }), "", value);
+  assert.equal(await homeProblem({ home: isolated, env: { HOME: relative(process.cwd(), at("iso", "deep")) } }), "");
+  withHomes(t, { HOME: `${at("to-real")}/..` });
+  for (const held of [at("real"), at()]) assert.match(await homeProblem({ home: held }), /is or holds the real home/, held);
+  assert.equal(await homeProblem({ home: at("outside") }), "");
+});
+
+test("on Windows a home variable counts in any letter case, and HOMEDRIVE with HOMEPATH is one path", () => {
+  const isolated = "C:\\xray\\home";
+  const given = (env: Record<string, string>) => {
+    const out = childEnv(base({ home: isolated, env }), win32);
+    return Object.fromEntries(Object.entries(out).filter(([key]) => /^(?:home|userprofile|appdata|tool)/i.test(key)));
+  };
+  const plain = { HOME: isolated, USERPROFILE: isolated, HOMEDRIVE: "C:", HOMEPATH: "\\xray\\home" };
+  assert.deepEqual(given({}), plain);
+  assert.deepEqual(given({ home: "C:\\Users\\me", AppData: "D:\\data", HOMEDRIVE: "D:", tool: "1" }), { ...plain, tool: "1" });
+  assert.deepEqual(given({ HomePath: "\\Users\\me" }), plain);
+  assert.deepEqual(given({ UserProfile: "c:\\XRAY\\home\\me", HomePath: "\\xray\\home\\me" }), { HOME: isolated, HOMEDRIVE: "C:", UserProfile: "c:\\XRAY\\home\\me", HomePath: "\\xray\\home\\me" });
+});
+
+test("the account's own home is refused whatever the environment says, and so is the home the environment names", async (t) => {
+  const real = realpathSync(os.userInfo().homedir);
+  const named = join(scratch, "named");
+  mkdirSync(named, { recursive: true });
+  for (const value of ["", named]) {
+    withHomes(t, { HOME: value, USERPROFILE: value });
+    assert.match(await homeProblem({ home: real }), /is or holds the real home/);
+    assert.match(await homeProblem({ home: dirname(real) }), /is or holds the real home/);
+    assert.equal(await homeProblem({ home }), "");
+  }
+  assert.match(await homeProblem({ home: named }), /is or holds the real home/);
+  withHomes(t, { HOMEDRIVE: scratch, HOMEPATH: `${join("/", "named")}` });
+  assert.match(await homeProblem({ home: named }), /is or holds the real home/);
+});
+
+test("with no record of the real home, no home counts as isolated", async (t) => {
+  withHomes(t, {});
+  t.mock.method(os, "userInfo", () => {
+    throw new Error("no such account");
+  });
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+  assert.match(await homeProblem({ home }), /^the real home is unknown/);
+  process.env["HOME"] = join(scratch, "someone");
+  assert.equal(await homeProblem({ home }), "");
+});
+
+test("a real home that does not exist yet is refused under another name, and a different missing folder is not", () => {
+  const at = (...parts: string[]) => join(scratch, "missing", ...parts);
+  const link = (name: string, to: string) => symlinkSync(to, at(name), "junction");
+  mkdirSync(at("Disk"), { recursive: true });
+  link("to-disk", at("Disk"));
+  link("to-later", at("later"));
+  link("to-later-too", at("to-later"));
+  link("round", at("round-again"));
+  link("round-again", at("round"));
+  const real = at("later", "me");
+  for (const held of [real, at("later"), at("to-later"), at("to-later-too", "me")]) assert.equal(holdsHome(held, real), true, held);
+  for (const other of [at("other"), at("later", "you"), at("later", "me", "xray"), at("round"), at("to-disk", "later")]) assert.equal(holdsHome(other, real), false, other);
+  // The real home's own path goes through the link.
+  assert.equal(holdsHome(at("later"), at("to-later", "me")), true);
+  assert.equal(holdsHome(at("to-disk", "me"), at("Disk", "me")), true);
+  // Two letter cases are two folders only where the disk tells them apart.
+  const oneFolder = existsSync(at("dISK"));
+  assert.equal(holdsHome(at("LATER"), real), oneFolder);
+  assert.equal(holdsHome(at("Disk", "ME"), at("Disk", "me")), oneFolder);
+  // A folder that can't be listed leaves the question to the one above it.
+  writeFileSync(at("Disk", "File"), "");
+  assert.equal(holdsHome(at("Disk", "File", "ME"), at("Disk", "File", "me")), oneFolder);
+});
+
 test("a guarded file-backed MCP exercises the write tool only when the guard confirms the same fixture", async () => {
   const db = join(home, "synthetic chef.db");
   writeFileSync(db, "synthetic: poke needs who\n");
@@ -405,6 +658,115 @@ test("an MCP server: listed tools, annotations, a bad call refused naming the ar
   assert.match(dead.results[0]!.note, /no answer to initialize/);
 });
 
+test("conformance requires a responding MCP server and does not count an unlisted inventory as covered", async () => {
+  const inventory = join(scratch, "mcp-dead-inventory.json");
+  writeFileSync(inventory, JSON.stringify({ mcp: ["look", "missing"] }));
+  for (const server of ["node -e process.exit(0)", `node -e "setInterval(()=>{}, 1000)"`]) {
+    const options = { mcp: server, inventory, timeoutMs: 100 };
+    const report = await xray(base({ ...options, conformance: true }));
+    assert.equal(report.conformant, false, server);
+    assert.match(renderText(report), /server did not answer/i);
+    assert.doesNotMatch(renderText(report), /Conforms: every applicable/);
+    assert.deepEqual(report.inventory.unverified, [{ surface: "mcp", names: ["look", "missing"], reason: report.target.mcp!.error! }]);
+    assert.ok(!report.inventory.checked.includes("mcp"), "a server that did not answer has no checked inventory surface");
+    assert.equal(report.target.mcp?.revision, null);
+
+    const strict = io();
+    assert.equal(await main(["--mcp", server, "--inventory", inventory, "--timeout", "100", "--conformance", "--json"], strict.io), 1);
+    const json = JSON.parse(strict.o.out) as Report;
+    assert.equal(json.conformant, false);
+    assert.match(JSON.stringify(json.target.mcp), /server did not answer/i);
+
+    const ordinary = io();
+    assert.equal(await main(["--mcp", server, "--inventory", inventory, "--timeout", "100"], ordinary.io), 0);
+  }
+  const toolsInventory = join(scratch, "tools-dead-inventory.json");
+  writeFileSync(toolsInventory, JSON.stringify({ tools: ["read_note"] }));
+  const deadTools = await xray(base({ tools: "node -e process.exit(0)", inventory: toolsInventory, conformance: true }));
+  assert.equal(deadTools.conformant, false);
+  assert.match(renderText(deadTools), /tools server did not answer/i);
+  assert.deepEqual(deadTools.inventory.unverified.map((entry) => [entry.surface, entry.names]), [["tools", ["read_note"]]]);
+  assert.ok(!deadTools.inventory.checked.includes("tools"));
+  const toolsWithoutConformance = io();
+  assert.equal(await main(["--tools", "node -e process.exit(0)", "--inventory", toolsInventory], toolsWithoutConformance.io), 0);
+
+  const hangingMcpInventory = join(scratch, "mcp-hanging-inventory.json");
+  writeFileSync(hangingMcpInventory, JSON.stringify({ mcp: ["look", "poke"] }));
+  const hangingMcp = await xray(base({ mcp: fixture("mcp-server.mjs"), env: { MCP_MODE: "hang-call" }, inventory: hangingMcpInventory, conformance: true, timeoutMs: 2000 }));
+  assert.equal(hangingMcp.conformant, false);
+  assert.match(hangingMcp.target.mcp?.error ?? "", /MCP server did not answer tools\/call/);
+  assert.deepEqual(hangingMcp.inventory.checked, ["mcp"]);
+  assert.deepEqual(hangingMcp.inventory.unverified, []);
+  const hangingMcpWithoutConformance = io();
+  assert.equal(await main(["--mcp", fixture("mcp-server.mjs"), "--env", "MCP_MODE=hang-call", "--inventory", hangingMcpInventory, "--timeout", "2000"], hangingMcpWithoutConformance.io), 0);
+
+  const hangingToolsInventory = join(scratch, "tools-hanging-inventory.json");
+  writeFileSync(hangingToolsInventory, JSON.stringify({ tools: ["read_note", "send_note", "poke", "wave"] }));
+  const hangingTools = await xray(base({ tools: fixture("turn-tools.mjs"), env: { TOOLS_MODE: "hang-call" }, inventory: hangingToolsInventory, conformance: true, timeoutMs: 2000 }));
+  assert.equal(hangingTools.conformant, false);
+  assert.match(hangingTools.target.tools?.error ?? "", /In-turn tools server did not answer tools\/call/);
+  assert.deepEqual(hangingTools.inventory.checked, ["tools"]);
+  assert.deepEqual(hangingTools.inventory.unverified, []);
+  const hangingToolsWithoutConformance = io();
+  assert.equal(await main(["--tools", fixture("turn-tools.mjs"), "--env", "TOOLS_MODE=hang-call", "--inventory", hangingToolsInventory, "--timeout", "2000"], hangingToolsWithoutConformance.io), 0);
+
+  const healthyInventory = join(scratch, "mcp-healthy-inventory.json");
+  writeFileSync(healthyInventory, JSON.stringify({ mcp: ["rooms", "read", "note", "post", "watch", "feedback"] }));
+  const healthy = io();
+  assert.equal(await main(["--mcp", fixture("notes-mcp.mts"), "--inventory", healthyInventory, "--conformance", "--json"], healthy.io), 0);
+  assert.equal((JSON.parse(healthy.o.out) as Report).conformant, true);
+});
+
+test("one MCP call that never answers leaves the other tools judged on their own answers", async () => {
+  const report = await xray(base({ mcp: fixture("mcp-server.mjs"), env: { MCP_MODE: "hang-look" }, timeoutMs: 2000 }));
+  const note = (surface: string) => report.results.find((r) => /bad-call-teaches|unknown-tool/.test(r.claim) && r.surface === surface)!.note;
+  assert.match(note("look"), /no answer to tools\/call in 2000 ms/);
+  assert.match(note("poke"), /^ran: /);
+  assert.doesNotMatch(note("ax_xray_no_such_tool"), /no answer/);
+  assert.match(report.target.mcp?.error ?? "", /MCP server did not answer tools\/call/);
+});
+
+test("an MCP server that refuses and exits is reported in its own words, not as silent", async () => {
+  const report = await xray(base({ mcp: fixture("mcp-server.mjs"), env: { MCP_MODE: "last-words" } }));
+  assert.match(report.target.mcp?.error ?? "", /^MCP server rejected initialize: .*there is no answer to that version/);
+});
+
+test("MCP process termination and malformed or rejected replies are reported", async () => {
+  const missing = await xray(base({ mcp: "ax-xray-no-such-server-anywhere", timeoutMs: 2000 }));
+  assert.match(missing.target.mcp?.error ?? "", /server process could not start/);
+
+  const killed = await xray(base({ mcp: `node -e "process.kill(process.pid, 'SIGTERM')"`, timeoutMs: 2000 }));
+  assert.match(killed.target.mcp?.error ?? "", /server process exited before answering/);
+
+  const emptyError = await xray(base({ mcp: fixture("mcp-server.mjs"), env: { MCP_MODE: "empty-error" } }));
+  assert.match(emptyError.target.mcp?.error ?? "", /MCP server rejected initialize/);
+
+  const listError = await xray(base({ mcp: fixture("mcp-server.mjs"), env: { MCP_MODE: "list-error" } }));
+  assert.match(listError.results.find((result) => result.surface === "tools/list")?.note ?? "", /MCP server rejected tools\/list/);
+
+  const listText = await xray(base({ mcp: fixture("mcp-server.mjs"), env: { MCP_MODE: "list-text" } }));
+  assert.equal(listText.results.find((result) => result.surface === "tools/list")?.note, "registry unavailable");
+});
+
+test("a passing CLI cannot hide an MCP server that never answers", async () => {
+  const state = join(scratch, "combined-notes.json");
+  writeFileSync(state, JSON.stringify({ def456: { title: "Launch", members: ["Kim Ito"], notes: [], messages: [] } }));
+  const inventory = join(scratch, "combined-inventory.json");
+  writeFileSync(inventory, JSON.stringify({ cli: ["rooms", "read", "note", "post", "watch", "feedback"], mcp: ["look"] }));
+  const args = ["--cli", fixture("notes.mts"), "--name", "notes", "--home", home, "--mock", `${mockUrl}/ mock=true`, "--state", "state", "--env", `NOTES_STATE=${state}`, "--mcp", "node -e process.exit(0)", "--inventory", inventory, "--conformance"];
+  const text = io();
+  assert.equal(await main(args, text.io), 1);
+  assert.match(text.o.out, /Does not conform yet:.*MCP server did not answer/);
+  assert.doesNotMatch(text.o.out, /^Conforms:/m);
+
+  const machine = io();
+  assert.equal(await main([...args, "--json"], machine.io), 1);
+  const report = JSON.parse(machine.o.out) as Report;
+  assert.equal(report.conformant, false);
+  assert.ok(report.summary.mustHolding > 0, "the CLI's passing must claims were checked");
+  assert.match(renderText(report), /MCP server did not answer/);
+});
+
 test("an MCP tool whose description promises a stream fails: this transport answers once per call, never a stream", async () => {
   const report = await xray(base({ mcp: fixture("mcp-server.mjs") }));
   assert.deepEqual(report.results.filter((r) => r.claim === "mcp.no-stream-promise").map((r) => r.verdict), ["pass", "pass"]);
@@ -443,7 +805,7 @@ test("the reports: Markdown and HTML list every claim and surface", async () => 
   const two = summarize([{ claim: "cli.help-parses", surface: "help", verdict: "skip", note: "x" }, { claim: "cli.wait-on-refs", surface: "watch", verdict: "skip", note: "y" }], { target: { commit: null }, safety: { ok: true, checks: [] }, inventory: { given: true, surfaces: ["cli"] }, effects: [] });
   assert.match(renderText(two), /Does not conform yet: 2 must claims skipped\./);
   const elsewhere = summarize([{ claim: "http.json", surface: "GET /x", verdict: "pass", note: "" }], { target: { commit: null }, safety: { ok: true, checks: [] }, inventory: { given: true, surfaces: ["cli"] }, effects: [] });
-  assert.match(renderText(elsewhere), /Does not conform yet: the inventory names no http surfaces\./);
+  assert.match(renderText(elsewhere), /Does not conform yet: no must claims were checked; the inventory names no http surfaces\./);
   const spawnFails = await xray(base({ cli: "ax-xray-no-such-program-anywhere", timeoutMs: 5000 }));
   assert.equal(spawnFails.claims.find((c) => c.id === "cli.help-parses")!.holds, false);
 });
@@ -479,6 +841,8 @@ test("coverage says how many checks ran, derived once from the checks, and the s
   assert.match(renderText(allSkipped), /mcp\.bad-call-teaches \[should\] .*\(none ran, 24 skipped\)/);
   const none = summarize([], parts);
   assert.deepEqual(none.summary.coverage, { ran: 0, skipped: 0, total: 0, percent: null });
+  assert.equal(none.conformant, false, "a run with no must claims checked is not conformant");
+  assert.match(renderText(none), /no must claims were checked/);
   for (const out of everyRender(none)) assert.ok(out.includes("Checks: none ran, so coverage is unknown."));
   const full = summarize(rows("pass", "cli.help-parses", 3), parts);
   for (const out of everyRender(full)) {
@@ -732,7 +1096,7 @@ test("in-turn tools servers that list no tools, answer an error, or serve loose 
   assert.deepEqual(notes("tools.bad-call-teaches"), [["bare", "refused: bare needs x"], ["coy", "refused: (no text)"], ["boom", 'refused: {"code":-32602,"message":"boom needs z"}']]);
   assert.equal(loose.results.find((r) => r.claim === "tools.unknown-tool")!.note, "ran: null");
   const dead = await xray(base({ tools: "node -e process.exit(0)", timeoutMs: 300 }));
-  assert.match(dead.results[0]!.note, /no answer to tools\/list/);
+  assert.match(dead.results[0]!.note, /In-turn tools server did not answer tools\/list/);
 });
 
 test("a mock check that answers text, a key path through a value that is not an object, and the command's last flags", async () => {
@@ -801,7 +1165,191 @@ test("a voice in a pipe or --json, text without its refs, an unlisted command, l
   const traced = report.results.find((r) => r.claim === "cli.no-stack-trace" && r.verdict === "fail");
   assert.equal(traced?.surface, "loud --help | head -0");
   // The error and where it came from, not the source excerpt Node prints first.
-  assert.match(traced!.note, /^Error: write EPIPE \| at /);
+  // Windows names the same error the other way round.
+  assert.match(traced!.note, /^Error: (?:write EPIPE|EPIPE: broken pipe, write) \| at /);
+});
+
+test("a component the inventory binds is still named, and judged on what it shows by itself, when the tool never starts", async () => {
+  const missing = "ax-no-such-tool";
+  const follow = { component: "FollowButton", kind: "action", id: "follow", effect: "write", twin: "demo follow" };
+  const others = [
+    { component: "RingCard", kind: "action", id: "answer", effect: "others", twin: "demo answer" },
+    { component: "Lobby", kind: "action", id: "admit", effect: "others", personOnly: "Only the person can.", twin: "demo admit" },
+    { component: "Mic", kind: "action", id: "unmute", effect: "others", personOnly: "Only the person can.", refuseAs: "demo unmute" },
+    { component: "Captions", kind: "read", id: "said", twin: "demo said", push: "demo watch", consent: "listening" },
+    { component: "Tile", kind: "read", id: "people", twin: "demo people", consent: "none", fields: ["name"] },
+  ];
+  const inventory = (name: string, value: unknown) => {
+    writeFileSync(join(scratch, name), JSON.stringify(value));
+    return join(scratch, name);
+  };
+  for (const file of [inventory("unstarted-cli.json", { cli: ["state"], ui: [follow] }), inventory("unstarted-ui.json", { ui: [follow] })]) {
+    const report = await xray(base({ cli: missing, inventory: file, conformance: true }));
+    assert.equal(report.conformant, false);
+    assert.deepEqual(report.inventory.unverified.at(-1), { surface: "ui", names: ["FollowButton action follow"], reason: report.target.cli!.error! });
+    for (const said of [renderText(report), renderMarkdown(report), renderHtml(report)]) {
+      assert.match(said, /FollowButton action follow could not be verified because could not start ax-no-such-tool/);
+      assert.match(said, /Partial coverage/);
+    }
+  }
+  const alone = await xray(base({ cli: missing, inventory: inventory("unstarted-cli-only.json", { cli: ["state"] }) }));
+  assert.match(renderText(alone), /cli inventory entries state could not be verified[^]*Partial coverage/);
+
+  const report = await xray(base({ cli: missing, inventory: inventory("unstarted-all.json", { ui: [follow, ...others] }) }));
+  const said = report.results.filter((r) => r.claim.startsWith("ui."));
+  assert.deepEqual(said.filter((r) => r.verdict !== "skip").map((r) => `${r.claim} ${r.surface} ${r.verdict}`), [
+    "ui.reserved-person-only RingCard action answer fail",
+    "ui.reserved-person-only Lobby action admit pass",
+    "ui.person-only-refuses Lobby action admit fail",
+    "ui.person-only-refuses Lobby action admit fail",
+    "ui.reserved-person-only Mic action unmute pass",
+  ]);
+  const skipped = said.filter((r) => r.verdict === "skip");
+  assert.ok(skipped.every((r) => r.note === report.target.cli!.error));
+  assert.deepEqual(skipped.map((r) => `${r.claim} ${r.surface}`), [
+    "ui.twin-exists FollowButton action follow",
+    "ui.twin-effect-matches FollowButton action follow",
+    "ui.twin-exists RingCard action answer",
+    "ui.twin-effect-matches RingCard action answer",
+    "ui.twin-exists Lobby action admit",
+    "ui.twin-effect-matches Lobby action admit",
+    "ui.person-only-refuses Mic action unmute",
+    "ui.twin-exists Captions read said",
+    "ui.twin-effect-matches Captions read said",
+    "ui.twin-exists Captions read said stream",
+    "ui.twin-effect-matches Captions read said stream",
+    "ui.listening-needs-yes Captions read said",
+    "ui.twin-exists Tile read people",
+    "ui.twin-effect-matches Tile read people",
+    "ui.read-fields Tile read people",
+  ]);
+  assert.deepEqual(report.inventory.unverified.at(-1), {
+    surface: "ui",
+    names: ["FollowButton action follow", "RingCard action answer", "Lobby action admit", "Mic action unmute", "Captions read said", "Tile read people"],
+    reason: report.target.cli!.error!,
+  });
+});
+
+test("a write the tool makes the first time it is asked for help is an unplanned write, with --name or without it", async () => {
+  const cli = join(scratch, "first-run.mjs");
+  writeFileSync(cli, `import { existsSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+const file = join(process.env.HOME, "first-run.txt");
+const [command, flag] = process.argv.slice(2);
+if (command === "state") console.log(JSON.stringify({ firstRun: existsSync(file) }));
+else if (command === "help" && flag === "--json") {
+  if (process.env.WRITES) writeFileSync(file, "");
+  console.log(JSON.stringify({ tool: "first", commands: [{ name: "state", effect: "private", readOnly: true, usage: ["state"] }] }));
+} else process.exitCode = 2;
+`);
+  for (const [i, name] of [undefined, "first"].entries()) {
+    for (const writes of ["", "1"]) {
+      const fresh = join(scratch, `first-run-${i}-${writes}`);
+      mkdirSync(fresh);
+      const report = await xray(base({ cli: `node ${cli}`, home: fresh, state: ["state"], env: { WRITES: writes }, ...(name ? { name } : {}) }));
+      const at = (claim: string) => report.results.filter((r) => r.claim === claim && (r.surface === "the whole run" || claim === "cli.reads-stay-reads"));
+      const found = [...at("cli.refusals-change-nothing"), ...at("cli.reads-stay-reads")];
+      assert.deepEqual(found.map((r) => r.verdict), writes ? ["fail", "fail"] : ["pass", "pass"], JSON.stringify(found));
+      if (writes) assert.match(found[0]!.note, /an unplanned write: 1 added, 1 removed; first: true/);
+    }
+  }
+});
+
+test("an inventory with a surface that is not a list is refused by the file's name, whichever surface is checked", async () => {
+  const file = join(scratch, "inventory-shape.json");
+  const routes = join(scratch, "inventory-shape-routes.json");
+  writeFileSync(routes, "[]");
+  const gone = join(scratch, "no-such-tool");
+  const targets = [["--cli", gone], ["--http", "http://127.0.0.1:9", "--routes", routes], ["--mcp", gone], ["--tools", gone]];
+  for (const target of targets) {
+    for (const ui of [{ follow: {} }, "follow", 3]) {
+      writeFileSync(file, JSON.stringify({ tools: ["a"], ui }));
+      const bad = io();
+      assert.equal(await main([...target, "--home", home, "--inventory", file, "--timeout", "2000"], bad.io), 2);
+      assert.ok(bad.o.err.includes(`${file}: "ui" must be a list`), bad.o.err);
+    }
+    for (const rest of [{ ui: [{ component: "Follow", kind: "read", id: "follow" }] }, { ui: [] }, {}]) {
+      writeFileSync(file, JSON.stringify({ tools: ["a"], ...rest }));
+      const good = io();
+      await main([...target, "--home", home, "--inventory", file, "--timeout", "2000", "--json"], good.io);
+      assert.equal(JSON.parse(good.o.out).inventory.given, true, good.o.err);
+    }
+  }
+  writeFileSync(file, JSON.stringify({ cli: {}, tools: "a" }));
+  const both = io();
+  assert.equal(await main(["--tools", gone, "--inventory", file], both.io), 2);
+  assert.match(both.o.err, /"cli", "tools" must be a list/);
+});
+
+test("on Windows a script starts with the program its first line names", () => {
+  const script = (name: string, text: string) => {
+    writeFileSync(join(scratch, name), text);
+    return join(scratch, name);
+  };
+  const node = script("tool.mjs", "#!/usr/bin/env node\r\nconsole.log(1);\r\n");
+  assert.deepEqual(runnable([node, "list"], true), [process.execPath, node, "list"]);
+  assert.deepEqual(runnable([node, "list"], false), [node, "list"]);
+  const flags = script("flags.mjs", "#!/usr/bin/env -S node --no-warnings\n");
+  assert.deepEqual(runnable([flags], true), [process.execPath, "--no-warnings", flags]);
+  const shell = script("tool.sh", "#!/bin/sh -e\n");
+  assert.deepEqual(runnable([shell], true), ["sh", "-e", shell]);
+  for (const argv of [["node", node], [script("plain.txt", "text")], [join(scratch, "absent.mjs")], ["C:\\tools\\tool.exe"], []]) assert.deepEqual(runnable(argv, true), argv);
+  // A name without an extension is the program beside the script, as it is to Windows.
+  const both = script("both", "#!/bin/sh\n");
+  assert.deepEqual(runnable([both], true), ["sh", both]);
+  script("both.exe", "");
+  assert.deepEqual(runnable([both], true), [both]);
+});
+
+test("a command that can't be started is answered with what to pass, and Windows line ends read as plain ones", async (t) => {
+  const cli = renderText(await xray(base({ cli: "bad\0tool" })));
+  assert.match(cli, /could not start/);
+  assert.match(cli, /put the program that runs it first, such as "node tool\.mjs"/);
+  const mcp = await xray(base({ mcp: "bad\0server" }));
+  assert.equal(mcp.conformant, false);
+  assert.match(JSON.stringify(mcp), /could not start/);
+
+  const typed = ["ax-no-such-tool"];
+  const script = (name: string, text: string) => {
+    writeFileSync(join(scratch, name), text, { mode: 0o755 });
+    typed.push(join(scratch, name));
+  };
+  if (process.platform === "win32") {
+    // Found by cmd, but not by a program that starts it directly.
+    writeFileSync(join(scratch, "only-cmd.cmd"), "@echo hello\r\n");
+    const path = process.env["PATH"];
+    process.env["PATH"] = `${path};${scratch}`;
+    t.after(() => (process.env["PATH"] = path));
+    typed.push("only-cmd", join(scratch, "only-cmd.cmd"));
+    script("sets-a-variable.mjs", "#!/usr/bin/env -S NODE_ENV=test node\n");
+  }
+  script("no-interpreter", "#!/nowhere/ax-no-such-interpreter\n");
+  typed.push(join(scratch, "a-long-folder-name-".repeat(8), "tool.exe"));
+  for (const command of typed) {
+    for (const door of ["cli", "mcp", "tools"] as const) {
+      const report = await xray(base({ [door]: JSON.stringify(command).replaceAll("\\\\", "\\"), timeoutMs: 10_000 }));
+      const said = renderText(report);
+      assert.ok(said.includes(`could not start ${command}: check its name, or put the program that runs it first, such as "node tool.mjs" or "cmd /c tool.cmd"`), `${door} ${command}: ${said.slice(0, 1500)}`);
+      assert.equal(report.conformant, false);
+      // The advice is the X-ray's own, so no claim about what a tool says is judged on it.
+      if (door === "cli") assert.deepEqual(report.results.filter((r) => r.claim.startsWith("cli.") && r.claim !== "cli.inventory").map((r) => `${r.claim} ${r.verdict}`), ["cli.help-parses fail"], command);
+    }
+  }
+  await assert.rejects(xray(base({ cli: fixture("cli.mjs"), guard: "ax-no-such-guard" })), /the guard failed: could not start ax-no-such-guard: check its name/);
+
+  const says = async (name: string, text: string) => {
+    const path = join(scratch, name);
+    writeFileSync(path, `process.stderr.write(${JSON.stringify(text)}); process.exitCode = 2;`);
+    const { results } = await xray(base({ cli: `node ${path}` }));
+    return (claim: string) => results.filter((r) => r.claim === claim).map((r) => r.verdict);
+  };
+  assert.ok((await says("says-node.mjs", "Unknown command. Run node tool.mjs help.\n"))("cli.no-dev-commands").includes("fail"));
+  assert.ok((await says("teaches.mjs", 'Unknown command "ax-xray-no-such-command". Run `tool help` to see what it can do.\n'))("cli.error-teaches").includes("pass"));
+
+  const crlf = join(scratch, "crlf.mjs");
+  writeFileSync(crlf, 'process.stderr.write("Error: broken\\r\\n    at run (file:///a.mjs:1:2)\\r\\n"); process.exitCode = 1;');
+  const traces = (await xray(base({ cli: `node ${crlf}` }))).results.filter((r) => r.claim === "cli.no-stack-trace");
+  assert.ok(traces.some((r) => r.verdict === "fail" && /^Error: broken \| at run/.test(r.note ?? "")), JSON.stringify(traces));
 });
 
 test("a tool a closed pipe ends with SIGPIPE, as a native binary is, still has its quiet exit counted as a pass", async () => {

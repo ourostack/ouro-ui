@@ -66,6 +66,7 @@
 @source not "../../../registry/ouro/components/ouro/navigation-rail";
 @source not "../../../registry/ouro/components/ouro/number-field";
 @source not "../../../registry/ouro/components/ouro/otp-field";
+@source not "../../../registry/ouro/components/ouro/ouro-screen";
 @source not "../../../registry/ouro/components/ouro/page-header";
 @source not "../../../registry/ouro/components/ouro/page-shell";
 @source not "../../../registry/ouro/components/ouro/pagination";
@@ -83,6 +84,7 @@
 @source not "../../../registry/ouro/components/ouro/relative-time";
 @source not "../../../registry/ouro/components/ouro/reorderable";
 @source not "../../../registry/ouro/components/ouro/resizable";
+@source not "../../../registry/ouro/components/ouro/ring";
 @source not "../../../registry/ouro/components/ouro/ring-card";
 @source not "../../../registry/ouro/components/ouro/route-progress";
 @source not "../../../registry/ouro/components/ouro/scroll-area";
@@ -133,6 +135,7 @@
 @source not "../../../registry/ouro/lib/ouro/feedback.ts";
 @source not "../../../registry/ouro/lib/ouro/find-messages.ts";
 @source not "../../../registry/ouro/lib/ouro/find-text.ts";
+@source not "../../../registry/ouro/lib/ouro/focus-before-commit.ts";
 @source not "../../../registry/ouro/lib/ouro/focus-handoff.ts";
 @source not "../../../registry/ouro/lib/ouro/fold-nav-placement.ts";
 @source not "../../../registry/ouro/lib/ouro/fold-posture.ts";
@@ -168,6 +171,7 @@
 @source not "../../../registry/ouro/lib/ouro/stretched-link.ts";
 @source not "../../../registry/ouro/lib/ouro/testing";
 @source not "../../../registry/ouro/lib/ouro/toast.ts";
+@source not "../../../registry/ouro/lib/ouro/turn.ts";
 @source not "../../../registry/ouro/lib/ouro/update-placement.ts";
 @source not "../../../registry/ouro/lib/ouro/use-counts.ts";
 @source not "../../../registry/ouro/lib/ouro/use-drag.ts";

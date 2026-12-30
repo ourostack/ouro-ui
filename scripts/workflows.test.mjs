@@ -1615,6 +1615,26 @@ test("the headroom report keeps quiet for 24 hours on a list the issue already h
 
 const workflow = (file) => workflows.find((entry) => entry.file === file).text;
 
+test("flow-review builds and serves the site it reviews, and no flow opens the live one", () => {
+  const { env, steps } = parse(workflow("flow-review.yml")).jobs.review;
+  const target = steps.find((step) => step.id === "target");
+  const review = steps.find((step) => step.uses?.startsWith("ourostack/flow-review@"));
+
+  assert.equal(env.BUILD, "${{ (inputs.ref || 'main') == 'main' && '.' || 'release' }}");
+  assert.equal(target["working-directory"], "${{ env.BUILD }}");
+  assert.equal(target.if, undefined, "it builds main as well as a release");
+  assert.deepEqual([...target.run.matchAll(/url=(\S+)"/g)].map(([, url]) => url), ["http://127.0.0.1:4321/"]);
+  assert.equal(review.with.target, "${{ steps.target.outputs.url }}");
+
+  const flows = readdirSync(join(root, "flows")).filter((file) => file.endsWith(".flow.json"));
+  assert.ok(flows.length > 0);
+  for (const file of flows) {
+    const text = readFileSync(join(root, "flows", file), "utf8");
+    assert.equal(JSON.parse(text).app.target, "http://127.0.0.1:4321/", file);
+    assert.doesNotMatch(text, /ui\.ouroboros\.bot/, file);
+  }
+});
+
 const probe = workflow("skeleton-frames.yml");
 const probeOn = probe.split(/^on:\n/m)[1].split(/\n(?=\S)/)[0];
 
@@ -4483,6 +4503,7 @@ test("the workflows beside CI cancel only a pull request's superseded run: never
     "release-note.yml": "  group: release-note-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}",
     "stale-pages.yml": "  group: stale-pages-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
     "ax-xray.yml": "  group: ax-xray-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
+    "ax-xray-systems.yml": "  group: ax-xray-systems-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
     "first-run-windows.yml": "  group: first-run-windows-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
     "incumbent.yml": "  group: incumbent-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
     "first-run-sso.yml": "  group: first-run-sso-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
@@ -4499,7 +4520,8 @@ test("the workflows beside CI cancel only a pull request's superseded run: never
     if (events.includes("pull_request")) assert.match(text, /^concurrency:$/m, `${file} runs on pull requests but cancels no superseded run`);
     if (file === "ci.yml" || !/^concurrency:$/m.test(text)) continue;
     const block = text.split(/^concurrency:\n/m)[1].split(/\n(?=\S)/)[0];
-    assert.doesNotMatch(text.split(/^jobs:\n/m)[1], /^\s+concurrency:/m, `${file}: no job has a group of its own`);
+    // Install outputs' publish job has one that keeps every job that waits and cancels none; its own test below checks that.
+    if (file !== "install-outputs.yml") assert.doesNotMatch(text.split(/^jobs:\n/m)[1], /^\s+concurrency:/m, `${file}: no job has a group of its own`);
     if (file === "headroom-report.yml") {
       // The report is rebuilt from main's latest run, so a newer run replaces one still queued or running instead of waiting behind it.
       assert.equal(block, "  group: headroom-report\n  cancel-in-progress: true");
@@ -4552,6 +4574,19 @@ test("every workflow a pull request starts cancels that pull request's supersede
       assert.notEqual(concurrencyFor(text, github(2)).group, one.group, `${file}: two ${event_name} runs share a group`);
     }
   }
+});
+
+test("Install outputs keeps only the newest waiting push, never replaces a run started by hand, and publishes one run at a time", () => {
+  const { text } = workflows.find(({ file }) => file === "install-outputs.yml");
+  const main = (event_name, run_id) => concurrencyFor(text, { event_name, run_id, ref: "refs/heads/main" });
+  assert.deepEqual(main("push", 1), main("push", 2), "a push waits in the last push's place");
+  assert.deepEqual(main("push", 1), main("schedule", 3));
+  assert.equal(main("push", 1).cancel, "false", "a run that has started finishes");
+  assert.notEqual(main("workflow_dispatch", 4).group, main("push", 1).group);
+  assert.notEqual(main("workflow_dispatch", 4).group, main("workflow_dispatch", 5).group);
+  const { concurrency, jobs } = parse(text);
+  assert.equal(concurrency.queue, undefined, "keeping every waiting push built a queue of 40 runs");
+  assert.deepEqual(jobs.publish.concurrency, { group: "install-outputs-publish", "cancel-in-progress": false, queue: "max" });
 });
 
 test("a pull request that changes nothing the browser tests read skips the browser shards, and the checks that read them still pass", () => {
@@ -5837,7 +5872,7 @@ for (const [file, who] of [["core-pin.yml", "Core pin"], ["kit-pin.yml", "Kit pi
   const pin = workflow(file).split("\n  pin:\n")[1];
   const script = stepScript(pin, "Open or update the pull request, and turn auto-merge on");
   assert.match(script, /export GH_TOKEN="\$\{APP_TOKEN:-\$ARM_TOKEN\}"/);
-  assert.match(script, /GH_TOKEN="\$\{ARM_TOKEN:-\$GH_TOKEN\}" bash scripts\/open-pin-pr\.sh /, "the maintainer opens it");
+  assert.match(script, /GH_TOKEN="\$\{ARM_TOKEN:-\$GH_TOKEN\}" FALLBACK_TOKEN="\$APP_TOKEN" bash scripts\/open-pin-pr\.sh /, "the maintainer opens it, and the app only when he can't");
   assert.match(pin, /ARM_TOKEN: \$\{\{ secrets\.DOCS_PIN_TOKEN \}\}/);
   const run = (armToken, openIssue, appToken = "") => {
     const dir = scratchDir("ouro-docs-pin-arm-");
@@ -5935,6 +5970,34 @@ export -f gh`;
     assert.doesNotMatch(alone.calls, /\] pr /, file);
     assert.match(run({ APP_TOKEN: "", GH_TOKEN: "person", LEFT: "9" }).calls, /pr create/, file);
   }
+});
+
+test("Core pin and Kit pin open the pull request as the app when the maintainer's quotas are both spent, and Docs pin and Sync brand art never do (#7414)", () => {
+  const name = "Open or update the pull request, and turn auto-merge on";
+  const gh = `gh() {
+  printf 'gh[%s] %s\\n' "$GH_TOKEN" "$*" >&2
+  case "$GH_TOKEN $*" in
+    "person pr create"*|"person api -X POST"*) echo "gh: ${spentQuota}" >&2; return 1 ;;
+    "app api -X POST"*) [ -z "$REFUSED" ] || { echo "gh: $REFUSED" >&2; return 1; } ;;
+    *" pr view "*"--json number"*) echo 8 ;;
+  esac
+}
+export -f gh`;
+  for (const [file, branch] of [["core-pin.yml", "docs/point-at-core"], ["kit-pin.yml", "docs/point-at-apple"]]) {
+    const script = stepScript(workflow(file), name);
+    const run = (refused) => runStep(`${gh}\n${script}`, { TAG: "v1.17.3", BRANCH: branch, NAME: "Apple", KIT: "apple", GITHUB_REPOSITORY: "ourostack/ouro-ui", GITHUB_STEP_SUMMARY: join(scratchDir("ouro-pin-app-"), "summary"), GH_TOKEN: "app", APP_TOKEN: "app", ARM_TOKEN: "person", REFUSED: refused });
+    const opened = run("");
+    assert.equal(opened.status, 0, `${file}: ${opened.calls}`);
+    assert.match(opened.calls, /^gh\[person\] api -X POST[\s\S]*^gh\[app\] api -X POST[\s\S]*^gh\[app\] pr merge 8 --auto --merge/m, file);
+    assert.equal(opened.output.number, "8", file);
+    const later = run("API rate limit exceeded for installation ID 12345.");
+    assert.equal(later.status, 0, `${file}: ${later.calls}`);
+    assert.match(later.calls, /^gh\[app\] api -X POST[\s\S]*for installation ID/m, file);
+    assert.doesNotMatch(later.calls, /pr merge/, file);
+    assert.equal(later.output.number, undefined, file);
+    assert.notEqual(run("Resource not accessible by integration").status, 0, file);
+  }
+  for (const file of ["docs-pin.yml", "sync-brand.yml"]) assert.doesNotMatch(workflow(file), /FALLBACK_TOKEN/, file);
 });
 
 test("Docs pin takes its push back and passes when neither quota can open its pull request, and fails when the push can't be taken back (#7248)", () => {
@@ -6256,6 +6319,7 @@ test("Docs pin cleans up a current pin only for one unqueued maintainer pull req
   const condition = pin.split("\n      - ").find((block) => block.includes(`name: ${name}\n`)).split("\n")[0];
   assert.match(pin, /if: steps\.pin\.outputs\.result == 'current' \|\| .*\n +id: queued/);
   assert.match(pin, /NUMBER: \$\{\{ steps\.queued\.outputs\.number \}\}\n +HEAD_SHA: \$\{\{ steps\.queued\.outputs\.head \}\}/);
+  let ended;
   const run = (result, env = {}) => {
     const steps = { pin: { outputs: current.output }, queued: { outputs: { number: "", queued: "", ...result.output } } };
     if (result.status !== 0 || !runInNewContext(condition.slice(4), { steps })) return "";
@@ -6266,8 +6330,9 @@ test("Docs pin cleans up a current pin only for one unqueued maintainer pull req
         "pr list "*) echo "$OPEN"; return "$LIST_STATUS" ;;
         *) return 1 ;;
       esac
-    }\ngit() { echo "git $*" >&2; }\nbash() { case "$1" in *pin-has-other-work*) return 1 ;; esac; }`;
-    return runStep(`${gh}\n${cleanup}`, { BRANCH: docsPinBranch, TAG: "v1.3.56", NUMBER: result.output.number, HEAD_SHA: result.output.head, CLOSE_STATUS: "0", OPEN: "0", LIST_STATUS: "0", ...env }).calls;
+    }\nexec 3>&2\ngit() { echo "git $*" >&3; echo "$GIT_MESSAGE" >&2; return "$GIT_STATUS"; }\nbash() { case "$1" in *pin-has-other-work*) return 1 ;; esac; }`;
+    ended = runStep(`${gh}\n${cleanup}`, { BRANCH: docsPinBranch, TAG: "v1.3.56", NUMBER: result.output.number, HEAD_SHA: result.output.head, CLOSE_STATUS: "0", OPEN: "0", LIST_STATUS: "0", GIT_STATUS: "0", GIT_MESSAGE: "", ...env });
+    return ended.calls;
   };
   for (const other of [{ author: { login: "ouro-current" } }, { author: null }, { headRepository: { nameWithOwner: "fork/ouro-ui" } }, { baseRefName: "other" }, { headRefName: oldPinBranch }, { headRefOid: "" }, { headRefOid: "b".repeat(40) }, { isInMergeQueue: true }, { isInMergeQueue: null }]) {
     assert.doesNotMatch(run(pinQueue([{ ...docsPinPr, ...other }])), /pr close|git push/, JSON.stringify(other));
@@ -6281,6 +6346,12 @@ test("Docs pin cleans up a current pin only for one unqueued maintainer pull req
   assert.match(calls, /gh pr close 7 --comment .*v1\.3\.56/);
   assert.ok(calls.includes(`--force-with-lease=refs/heads/${docsPinBranch}:${docsPinPr.headRefOid}`), calls);
   assert.ok(calls.includes(`:refs/heads/${docsPinBranch}`), calls);
+  // A branch that moved after the look is kept, and the job stays green (#7521); any other refusal still fails it.
+  run(owned, { GIT_STATUS: "1", GIT_MESSAGE: ` ! [rejected] (delete) -> ${docsPinBranch} (stale info)` });
+  assert.equal(ended.status, 0, ended.calls);
+  assert.match(ended.stdout, /::notice::Keeping \S+ it moved before it could be deleted/);
+  run(owned, { GIT_STATUS: "1", GIT_MESSAGE: "remote: error: GH006: Protected branch update failed." });
+  assert.notEqual(ended.status, 0, ended.calls);
 });
 
 test("Core pin leaves the pull request alone, rather than fail, when it is in the merge queue (#2344)", () => {
@@ -6299,7 +6370,7 @@ test("Core pin leaves the pull request alone, rather than fail, when it is in th
   assert.equal(pin.split("steps.queued.outputs.queued != 'true'").length - 1, 3, "the push, the pull request and its CI start all wait on the queue check");
 });
 
-test("The pin workflows push through push-pin-branch.sh: a push refused because the branch just entered the merge queue exits green and skips the rest, any other refusal fails", () => {
+test("The pin workflows skip the rest when a push is refused for the merge queue or a stale lease, and fail on other errors", () => {
   const dir = scratchDir("ouro-push-pin-");
   const bin = join(dir, "bin");
   mkdirSync(bin);
@@ -6308,19 +6379,29 @@ test("The pin workflows push through push-pin-branch.sh: a push refused because 
   const run = (env) => {
     const output = join(dir, "output.txt");
     writeFileSync(output, "");
-    const result = spawnSync("bash", [join(root, "scripts/push-pin-branch.sh"), docsPinBranch], { encoding: "utf8", env: sandboxEnv({ GITHUB_OUTPUT: output, ...env }, [bin]) });
-    return { status: result.status, output: readFileSync(output, "utf8") };
+    const result = spawnSync("bash", [join(root, "scripts/push-pin-branch.sh"), docsPinBranch, "a".repeat(40)], { encoding: "utf8", env: sandboxEnv({ GITHUB_OUTPUT: output, ...env }, [bin]) });
+    return { status: result.status, output: readFileSync(output, "utf8"), stdout: result.stdout };
   };
-  assert.deepEqual(run({}), { status: 0, output: "" });
+  assert.deepEqual(run({}), { status: 0, output: "", stdout: "" });
   const queued = run({ GIT_STATUS: "1", GIT_MESSAGE: "remote: error: GH006: Protected branch update failed.\nremote:   are queued for merging cannot be updated. To modify this branch, dequeue the" });
-  assert.deepEqual(queued, { status: 0, output: "queued=true\n" });
-  assert.deepEqual(run({ GIT_STATUS: "1", GIT_MESSAGE: "remote: error: GH006: Protected branch update failed.\nremote: Cannot force-push to this branch" }), { status: 1, output: "" });
+  assert.equal(queued.status, 0);
+  assert.equal(queued.output, "queued=true\n");
+  const moved = run({ GIT_STATUS: "1", GIT_MESSAGE: ` ! [rejected] ${docsPinBranch} -> ${docsPinBranch} (stale info)\nerror: failed to push some refs` });
+  assert.equal(moved.status, 0);
+  assert.equal(moved.output, "moved=true\n");
+  assert.match(moved.stdout, /::notice::\S+ moved before the push; the next run will pin again/);
+  for (const message of ["remote: error: GH006: Protected branch update failed.\nremote: Cannot force-push to this branch", "fatal: stale information from server"]) {
+    const failed = run({ GIT_STATUS: "1", GIT_MESSAGE: message });
+    assert.equal(failed.status, 1);
+    assert.equal(failed.output, "");
+  }
   for (const name of ["docs-pin", "core-pin", "kit-pin"]) {
     const text = workflow(`${name}.yml`);
     assert.match(text, /bash scripts\/push-pin-branch\.sh "\$BRANCH"/, `${name} pushes through the script`);
     const forced = text.match(/git push [^\n]*--force[^\n]*/g) ?? [];
-    assert.deepEqual(forced, name === "docs-pin" ? ['git push -q --force-with-lease="refs/heads/$BRANCH:$SHA" origin "$PREVIOUS:refs/heads/$BRANCH"; then', 'git push -q --force-with-lease="refs/heads/$BRANCH:$HEAD_SHA" origin ":refs/heads/$BRANCH"'] : name === "kit-pin" ? ['git push -q --force-with-lease="refs/heads/$BRANCH:$head" origin ":refs/heads/$BRANCH"'] : [], `${name} permits only the head-checked pushes: taking back one whose pull request never opened, and cleanup`);
+    assert.deepEqual(forced, name === "docs-pin" ? ['git push -q --force-with-lease="refs/heads/$BRANCH:$SHA" origin "$PREVIOUS:refs/heads/$BRANCH"; then', 'git push -q --force-with-lease="refs/heads/$BRANCH:$HEAD_SHA" origin ":refs/heads/$BRANCH" 2>&1); then'] : name === "kit-pin" ? ['git push -q --force-with-lease="refs/heads/$BRANCH:$head" origin ":refs/heads/$BRANCH"'] : [], `${name} permits only the head-checked pushes: taking back one whose pull request never opened, and cleanup`);
     assert.match(text, /steps\.push\.outputs\.queued != 'true'/, `${name} skips its later steps when the push was refused for the queue`);
+    assert.equal((text.match(/steps\.push\.outputs\.moved != 'true'/g) ?? []).length, 2, `${name} skips its pull request and CI steps when the branch moved`);
   }
 });
 
@@ -6340,12 +6421,16 @@ test("Docs pin cannot overwrite a branch that appeared or moved after the owners
   assert.equal(send("").status, 0);
   const first = head();
   git("commit", "-q", "--allow-empty", "-m", "next");
-  assert.notEqual(send("").status, 0);
+  const appeared = send("");
+  assert.equal(appeared.status, 0);
+  assert.match(appeared.stdout, /::notice::\S+ exists, though this run could not read it/);
   assert.equal(head(), first);
   assert.equal(send(first).status, 0);
   const next = head();
   git("commit", "-q", "--allow-empty", "-m", "late");
-  assert.notEqual(send(first).status, 0);
+  const moved = send(first);
+  assert.equal(moved.status, 0);
+  assert.match(moved.stdout, /::notice::\S+ moved before the push/);
   assert.equal(head(), next);
 });
 
@@ -6383,11 +6468,11 @@ test("Docs pin reuses an equal tag but never edits or arms a newer pin with the 
   writeFileSync(join(bin, "git"), `#!/usr/bin/env bash
 case "$1" in
   show) printf '{"ouro":{"latestRelease":"%s"}}\\n' "$PIN" ;;
-  rev-parse) if [ "$2" = FETCH_HEAD ]; then echo "$HEAD_SHA"; else echo "$NEW_SHA"; fi ;;
+  rev-parse) if [ "$2" = FETCH_HEAD ]; then echo "\${FETCHED:-$HEAD_SHA}"; else echo "$NEW_SHA"; fi ;;
   switch|add|commit|fetch) ;;
   *) exit 1 ;;
 esac\n`, { mode: 0o755 });
-  const run = (version, number = "7", rebuild = "1") => runStep(`bash() { echo "bash $*" >&2; case "$1" in *pin-needs-rebuild*) return ${rebuild} ;; *pin-has-other-work*) return 1 ;; esac; }\nnode() { command node "$@"; }\n${push}`, { BRANCH: docsPinBranch, NUMBER: number, TAG: "v1.3.99", HEAD_SHA: docsPinPr.headRefOid, NEW_SHA: "b".repeat(40), PIN: version }, { bins: [bin] });
+  const run = (version, number = "7", rebuild = "1", extra = {}) => runStep(`bash() { echo "bash $*" >&2; case "$1" in *pin-needs-rebuild*) return ${rebuild} ;; *pin-has-other-work*) return 1 ;; esac; }\nnode() { command node "$@"; }\n${push}`, { BRANCH: docsPinBranch, NUMBER: number, TAG: "v1.3.99", HEAD_SHA: docsPinPr.headRefOid, NEW_SHA: "b".repeat(40), PIN: version, ...extra }, { bins: [bin] });
   const newer = run("v1.3.100");
   assert.equal(newer.status, 0, newer.calls);
   assert.doesNotMatch(newer.calls, /push-pin-branch/);
@@ -6399,6 +6484,11 @@ esac\n`, { mode: 0o755 });
   assert.ok(conflicting.calls.includes(`push-pin-branch.sh ${docsPinBranch} ${docsPinPr.headRefOid}`), "a pull request that conflicts with main is rebuilt, though it names this release (#7212)");
   assert.equal(conflicting.output.sha, "b".repeat(40));
   assert.doesNotMatch(run("v1.3.100", "7", "0").calls, /push-pin-branch/, "a newer pin is never pushed over with an older one");
+  const moved = run("v1.3.98", "7", "1", { FETCHED: "c".repeat(40) });
+  assert.equal(moved.status, 0, "a branch that moved since the queue check leaves main green (#7521)");
+  assert.deepEqual(moved.output, { moved: "true" });
+  assert.match(moved.stdout, /::notice::\S+ moved before the push/);
+  assert.doesNotMatch(moved.calls, /push-pin-branch/);
   assert.match(stepBlock(pin, "Commit the docs and push their branch"), /GH_TOKEN: \$\{\{ github\.token \}\}/, "the step can ask GitHub about the pull request");
   const merged = run("v1.3.99", "");
   assert.ok(merged.calls.includes(`push-pin-branch.sh ${docsPinBranch} ${docsPinPr.headRefOid}`), "a merged pin's branch is built on, even when it names this release");
@@ -7346,5 +7436,23 @@ test("no workflow or action has a one-line run whose colon or hash YAML reads as
   assert.deepEqual(brokenRunLines('      - run: gh api x -H "Accept: application/json" > out\n        run: echo ok\n        run: |\n          echo "a: b"\n      - run: echo a #b\n        run: "echo a: b"'), [1, 5]);
   const broken = [...rawWorkflows, ...actions].flatMap(({ file, text }) => brokenRunLines(text).map((line) => `${file}:${line}`));
   assert.deepEqual(broken, [], "Write the command under `run: |` on its own line.");
+});
+
+test("the Chromium floor smoke downloads, verifies and runs the browser version the smoke test and the browser support page name", () => {
+  const version = readFileSync(join(root, "scripts/chromium-floor-smoke.mjs"), "utf8").match(/^const floorVersion = "(\d+(?:\.\d+){3})";$/m)?.[1];
+  assert.ok(version, "scripts/chromium-floor-smoke.mjs names the floor's exact version");
+  const page = readFileSync(join(root, "docs/guides/browser-support.md"), "utf8");
+  assert.ok(page.includes("documented Chromium floor is " + version.split(".")[0] + "."), "the page's floor is the smoke test's");
+  assert.ok(page.includes("Chrome for Testing " + version + " "), "the page names the smoke test's exact version");
+  const step = workflow("chromium-floor-smoke.yml").match(/- name: Install the floor's Chrome for Testing\n[\s\S]*?(?=\n {6}- )/)?.[0] ?? "";
+  const commands = [
+    "curl -fsSL --retry 3 --retry-all-errors --connect-timeout 20 --max-time 90 https://storage.googleapis.com/chrome-for-testing-public/" + version + "/linux64/chrome-linux64.zip -o /tmp/chromium-floor.zip\n",
+    "  /tmp/chromium-floor.zip' | sha256sum -c -\n",
+    'unzipTo(readFileSync("/tmp/chromium-floor.zip"), "/tmp/chromium-floor")',
+    "chmod +x /tmp/chromium-floor/chrome-linux64/chrome /tmp/chromium-floor/chrome-linux64/chrome_crashpad_handler",
+  ].map((command) => step.indexOf(command));
+  assert.ok(commands.every((at, i) => at > (commands[i - 1] ?? -1)), "the step downloads the floor, checks its SHA-256, unzips it in Node (the image has no unzip program) and makes it executable, in that order: " + commands.join(", "));
+  assert.match(step, /echo '[0-9a-f]{64} {2}\//);
+  assert.match(workflow("chromium-floor-smoke.yml"), /run: node --test scripts\/chromium-floor-smoke\.mjs\n {8}if: .*\n {8}env:\n {10}CHROMIUM_FLOOR_EXECUTABLE: \/tmp\/chromium-floor\/chrome-linux64\/chrome$/m);
 });
 

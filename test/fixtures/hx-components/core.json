@@ -1,6 +1,6 @@
 {
   "repository": "ourostack/ouro-ui-core",
-  "coreTag": "v1.17.24",
+  "coreTag": "v1.18.7",
   "note": "Copied from the ouro-ui-core release's dist/hx/components, byte for byte. Never edit them: take a new release and update this file.",
   "files": {
     "test/fixtures/hx-components/avatar.spec.json": {
@@ -25,7 +25,7 @@
     },
     "test/fixtures/hx-components/component.schema.json": {
       "from": "dist/hx/components/component.schema.json",
-      "sha256": "9b35e306b034e70d95fdd38e89a9a1c9b10a5ea0849b261e3448f721d940ae0f"
+      "sha256": "ba0d7fbb6628a0caef9f204e6ee14ff55d68816123331e0444eaf925e9040f82"
     },
     "test/fixtures/hx-components/composer.spec.json": {
       "from": "dist/hx/components/composer.spec.json",
@@ -65,7 +65,7 @@
     },
     "test/fixtures/hx-components/message-list.spec.json": {
       "from": "dist/hx/components/message-list.spec.json",
-      "sha256": "ece9542aaaabc7a2c2b8ae20b43e86875340110931dde21a3b59cdc2495ec444"
+      "sha256": "9168940f76bcd50940f42f25345e5edca0c634a7b4100fea53c0f7f5f694b46a"
     },
     "test/fixtures/hx-components/message.spec.json": {
       "from": "dist/hx/components/message.spec.json",
@@ -101,7 +101,7 @@
     },
     "test/fixtures/hx-components/sheet.spec.json": {
       "from": "dist/hx/components/sheet.spec.json",
-      "sha256": "9b706793ec90564f0c553f74fa77e757d00217b259a0e53f0506df8dd8c89aa7"
+      "sha256": "08fef81a71b8be93dbb352fd7a48cb8ecdce2053a732a2e3009759d701d0b89a"
     },
     "test/fixtures/hx-components/sidebar.spec.json": {
       "from": "dist/hx/components/sidebar.spec.json",
@@ -142,6 +142,10 @@
     "test/fixtures/hx-components/text-field.spec.json": {
       "from": "dist/hx/components/text-field.spec.json",
       "sha256": "a8648e2e7ea8efbd1eb79191b77915ac9f15e84a63623ec49cfc3515c2016caa"
+    },
+    "test/fixtures/hx-components/update-surface.spec.json": {
+      "from": "dist/hx/components/update-surface.spec.json",
+      "sha256": "ed9d88530f140974389c2e2123e2d51e210f2c67d953754223d1437bb817478e"
     }
   }
 }

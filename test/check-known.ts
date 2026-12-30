@@ -28,7 +28,7 @@ export interface KnownFinding {
 }
 
 /** The rules whose findings depend on how the text wraps. A host's fonts break lines differently, so these are judged only on Linux, where CI's baseline comes from. */
-export const textWrapRules: readonly string[] = ["lone-word", "overlap", "narrow-heading", "clipped-text", "wrapped-short-line"];
+export const textWrapRules: readonly string[] = ["early-break", "overlap", "narrow-heading", "clipped-text", "wrapped-short-line"];
 
 /** Whether a rule is judged on this host: every rule is, except the text-wrap rules off Linux, which neither count as a finding nor as a stale entry there. */
 export function judgedOn(rule: string, platform: string): boolean {
@@ -117,20 +117,6 @@ export const knownFindings: KnownFinding[] = [
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
-    story: "ColorSchemeToggle/InContext",
-    rule: "corners-nest",
-    issue: 4077,
-    reason:
-      "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
-  },
-  {
-    story: "ColorSchemeToggle/Segmented",
-    rule: "corners-nest",
-    issue: 4077,
-    reason:
-      "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
-  },
-  {
     story: "Combobox/Highlighted",
     rule: "corners-nest",
     issue: 4077,
@@ -203,27 +189,6 @@ export const knownFindings: KnownFinding[] = [
   },
   {
     story: "ReadReceipt/InAChat",
-    rule: "corners-nest",
-    issue: 4077,
-    reason:
-      "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
-  },
-  {
-    story: "SegmentedControl/InContext",
-    rule: "corners-nest",
-    issue: 4077,
-    reason:
-      "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
-  },
-  {
-    story: "SegmentedControl/Playground",
-    rule: "corners-nest",
-    issue: 4077,
-    reason:
-      "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
-  },
-  {
-    story: "SegmentedControl/States",
     rule: "corners-nest",
     issue: 4077,
     reason:

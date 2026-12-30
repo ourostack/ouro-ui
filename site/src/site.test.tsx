@@ -22,7 +22,7 @@ import { tries } from "./docs/tries";
 import { docsPages, guidePages, platformPages, publishedMarkdown, repositoryLink } from "./docs/pages";
 import { unpinnedAddresses } from "../../scripts/addresses.mjs";
 import { renderToStaticMarkup } from "react-dom/server";
-import { checkLabel, Markdown, parse, prose, sourceHref, sourceLabel } from "./docs/markdown";
+import { checkLabel, inline, Markdown, parse, sourceHref, sourceLabel } from "./docs/markdown";
 import { headTags, homeStructuredData, SITE } from "./head";
 import { componentPrompt, GUIDE_TASKS, PROMPT_SITE, withInstall } from "./docs/agent-prompt";
 import { headerPath } from "./components/docs-header";
@@ -43,6 +43,7 @@ import provenance from "../../scripts/parity-data/provenance.json";
 import versions from "../../scripts/parity-data/versions.json";
 import { SHIP_PAGES } from "./docs/ships";
 import readme from "../../README.md?raw";
+import { description as packageDescription } from "../../package.json";
 import registry from "../../registry.json";
 import { siteGroups } from "../../scripts/catalog-groups.mts";
 
@@ -436,12 +437,18 @@ describe("home page", () => {
     expect([...document.querySelectorAll("[data-site-evidence] a")].map((link) => [link.textContent, link.getAttribute("href")])).toEqual(EVIDENCE.map((item) => [item.text, item.href]));
   });
 
-  it("says in the README's at-a-glance list what Ouro UI is, in the words a search for it uses, without calling it a shadcn registry", () => {
+  it("says in the README, llms.txt and package.json what Ouro UI is, in the words a search for it uses, and the README's line and the package's never call it a shadcn registry", () => {
     const bullet = readme.split("\n").find((line) => line.startsWith("- **What it is:**"))!;
-    for (const term of ["React", "Base UI", "Tailwind CSS", "SwiftUI", "WinUI", "Jetpack Compose", "A2UI", "MCP Apps", "shadcn CLI"]) {
-      expect(bullet).toContain(term);
+    const withoutFootnotes = (text: string) => text.replace(/\[\^[\w-]+\]/g, "");
+    expect(withoutFootnotes(llms)).toContain(withoutFootnotes(bullet.replaceAll("**", "")));
+    for (const text of [bullet, packageDescription]) {
+      for (const term of ["React", "Base UI", "Tailwind CSS", "SwiftUI", "WinUI", "Jetpack Compose", "A2UI", "MCP Apps", "shadcn CLI"]) {
+        expect(text).toContain(term);
+      }
+      expect(text).not.toMatch(/shadcn registry/i);
     }
-    expect(bullet).not.toMatch(/shadcn registry/i);
+    // A release rewrites each line that names its tag, which would conflict with any pull request that edits this one.
+    expect(packageDescription).not.toMatch(/#v\d/);
   });
 
   it("uses the approved rich HX artwork decoratively beside its accessible name", async () => {
@@ -598,6 +605,17 @@ describe("home page", () => {
 });
 
 describe("docs", () => {
+  it("tells an existing app to skip init, not a flag absent from the component install command", async () => {
+    const host = await renderPage("/docs/button/");
+    const install = host.querySelector("#install")!.parentElement!;
+    expect(install.textContent).toContain("If shadcn is already set up in your app, skip the init command:");
+    expect(install.textContent).toContain(INIT);
+    expect(install.textContent).not.toContain("skip -t");
+    const home = await renderPage("/");
+    await expect.poll(() => home.textContent).toContain("If shadcn is already set up in your app, skip this command.");
+    expect(home.textContent).not.toContain("skip -t");
+  });
+
   it("sends a newcomer from the components index to the installing guide's first steps", async () => {
     await renderPage("/docs/");
     await expect.element(page.getByRole("link", { name: "Start a new app", exact: true })).toHaveAttribute("href", "/docs/installing/#start-a-new-app");
@@ -1563,6 +1581,17 @@ describe("head tags", () => {
     }
   });
 
+  it("describe each component's page by what the component is, then how to install it", () => {
+    for (const item of docsItems) {
+      const { description } = routes.find((route) => route.path === `/docs/${item.name}/`)!;
+      expect(description.startsWith(`${item.summary.replaceAll("`", "")} Install ${item.title} with `), item.name).toBe(true);
+    }
+    const described = (name: string) => routes.find((route) => route.path === `/docs/${name}/`)!.description;
+    expect(described("a2ui-surface")).toMatch(/^An A2UI renderer for React/);
+    expect(described("ouro-mcp-app")).toMatch(/^An MCP Apps view for React/);
+    expect(described("composed-ui")).toMatch(/generative UI.*A2UI.*MCP Apps/);
+  });
+
   it("pin each docs route's install command to the newest release", () => {
     for (const route of routes.filter((entry) => entry.description.includes("shadcn@latest add"))) {
       expect(route.description).toContain(`#${latestRelease}.`);
@@ -1683,7 +1712,7 @@ describe("guides and exports without an item", () => {
 describe("docs running text", () => {
   it("draws **bold** as strong text without its asterisks, with code and links inside it, and leaves asterisks in code alone", async () => {
     const container = document.createElement("p");
-    container.innerHTML = renderToStaticMarkup(<>{prose("A **Browser driving (Playwright, `aria`):** 90, [see](x.md), and `**kept**` as written.")}</>);
+    container.innerHTML = renderToStaticMarkup(<>{inline("A **Browser driving (Playwright, `aria`):** 90, [see](x.md), and `**kept**` as written.")}</>);
     const strong = container.querySelector("strong")!;
     expect(strong.textContent).toBe("Browser driving (Playwright, aria):");
     expect(strong.querySelector("code")?.textContent).toBe("aria");
@@ -1695,19 +1724,14 @@ describe("docs running text", () => {
     expect([...page.querySelectorAll("li strong, p strong")].map((strong) => strong.textContent)).toEqual(["Browser driving:", "read it"]);
   });
 
-  it("holds a paragraph's and a lead's last two words on one line, a hyphenated word whole, and leaves code, links and a long last word free", async () => {
-    const tail = (text: string) => {
-      const last = prose(text).at(-1);
-      return typeof last === "object" && last !== null && "props" in last ? (last.props as { className: string; children: string }) : null;
-    };
-    expect(tail("A helper is unused.")).toEqual({ className: "whitespace-nowrap", children: "is unused." });
-    expect(tail("Moving code pairs one-to-one.")).toEqual({ className: "whitespace-nowrap", children: "pairs one-to-one." });
-    expect(["Run `pnpm test`", "See lib/ouro/check/wrap-check.ts", "Read [the guide](form.md)", "Alone"].map((text) => tail(text)?.className === "whitespace-nowrap")).toEqual([false, false, false, false]);
+  it("lets a docs page's text flow: no text-wrap, no held words and no cap narrower than its column", async () => {
     await renderPage("/docs/updating/");
     const paragraph = [...document.querySelectorAll("p")].find((p) => p.textContent!.startsWith("Before deleting anything"))!;
-    expect(paragraph.querySelector(":scope > span.whitespace-nowrap:last-child")?.textContent).toBe("is unused.");
-    await renderPage("/docs/sidebar-layout/");
-    expect(document.querySelector("main p span.whitespace-nowrap:last-child")?.textContent).toBe('content" link.');
+    expect(paragraph.querySelector(".whitespace-nowrap")).toBeNull();
+    expect(paragraph.textContent).not.toContain("\u00a0");
+    expect(getComputedStyle(paragraph).textWrapStyle).toBe("auto");
+    expect(getComputedStyle(document.querySelector("h1")!).textWrapStyle).toBe("auto");
+    expect(getComputedStyle(paragraph).maxWidth).toBe("none");
   });
 });
 
@@ -1760,10 +1784,10 @@ describe("platforms", () => {
     ]);
   });
 
-  it("gives the Apple page its install line, and what is coming with Siri AI", async () => {
+  it("gives the Apple page its install line, and what it has for Siri", async () => {
     await renderPage("/docs/platforms/apple/");
     expect(document.body.innerText).toContain(`.package(url: "https://github.com/ourostack/ouro-ui-apple.git", exact: "${versions.apple.tag.replace(/^v/, "")}")`);
-    for (const name of ["What ships today", "What is coming"]) await expect.element(page.getByRole("heading", { level: 2, name })).toBeVisible();
+    for (const name of ["What ships today", "For Siri"]) await expect.element(page.getByRole("heading", { level: 2, name })).toBeVisible();
     for (const words of ["Tool intents.", "App skills.", "SiriEvaluations.", "The App Intents X-ray."]) expect(document.body.innerText).toContain(words);
   });
 
