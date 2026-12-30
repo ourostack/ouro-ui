@@ -1615,33 +1615,24 @@ test("the headroom report keeps quiet for 24 hours on a list the issue already h
 
 const workflow = (file) => workflows.find((entry) => entry.file === file).text;
 
-test("flow-review serves a build of its checkout rather than opening the live site", () => {
-  const text = workflow("flow-review.yml");
-  const parsed = parse(text);
-  const steps = parsed.jobs.review.steps;
-  const checkout = steps.find((step) => step.uses?.startsWith("actions/checkout@"));
+test("flow-review builds and serves the site it reviews, and no flow opens the live one", () => {
+  const { env, steps } = parse(workflow("flow-review.yml")).jobs.review;
   const target = steps.find((step) => step.id === "target");
   const review = steps.find((step) => step.uses?.startsWith("ourostack/flow-review@"));
 
-  assert.match(text, /REF: \$\{\{ inputs\.ref \|\| 'main' \}\}/);
-  assert.equal(checkout.with?.["sparse-checkout"], undefined);
-  assert.ok(steps.some((step) => step.if === "env.REF == 'main'" && step.uses?.startsWith("pnpm/action-setup@")));
-  assert.ok(
-    steps.some(
-      (step) =>
-        step.if === "env.REF == 'main'" &&
-        step.uses?.startsWith("actions/setup-node@") &&
-        step.with?.["cache-dependency-path"] === "pnpm-lock.yaml",
-    ),
-  );
-  assert.match(target.run, /if \[ "\$REF" = main \]; then cd "\$GITHUB_WORKSPACE"; else cd "\$GITHUB_WORKSPACE\/release"; fi/);
-  assert.match(target.run, /pnpm i --frozen-lockfile/);
-  assert.match(target.run, /pnpm site:build/);
-  assert.match(target.run, /pnpm build-storybook --output-dir _site\/storybook/);
-  assert.match(target.run, /http:\/\/127\.0\.0\.1:4321/);
-  assert.match(review.with.target, /steps\.target\.outputs\.url/);
-  assert.match(review.with["target-version"], /github\.sha/);
-  assert.doesNotMatch(text, /https:\/\/ui\.ouroboros\.bot/);
+  assert.equal(env.BUILD, "${{ (inputs.ref || 'main') == 'main' && '.' || 'release' }}");
+  assert.equal(target["working-directory"], "${{ env.BUILD }}");
+  assert.equal(target.if, undefined, "it builds main as well as a release");
+  assert.deepEqual([...target.run.matchAll(/url=(\S+)"/g)].map(([, url]) => url), ["http://127.0.0.1:4321/"]);
+  assert.equal(review.with.target, "${{ steps.target.outputs.url }}");
+
+  const flows = readdirSync(join(root, "flows")).filter((file) => file.endsWith(".flow.json"));
+  assert.ok(flows.length > 0);
+  for (const file of flows) {
+    const text = readFileSync(join(root, "flows", file), "utf8");
+    assert.equal(JSON.parse(text).app.target, "http://127.0.0.1:4321/", file);
+    assert.doesNotMatch(text, /ui\.ouroboros\.bot/, file);
+  }
 });
 
 const probe = workflow("skeleton-frames.yml");

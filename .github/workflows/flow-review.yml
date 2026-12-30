@@ -1,8 +1,9 @@
 name: flow-review
 # Ouro UI's flows (flows/*.flow.json) through ourostack/flow-review, report-only: every check reports in the run's
 # summary and its flow-review-ouro-ui artifact, and no finding fails the run. Daily, and when the flows or this file
-# change, they build this checkout's site and Storybook and review them on one local origin. Dispatched with a release
-# tag, they review that tag's site and Storybook, built as Pages builds them and served on one origin.
+# change, they review this checkout's site and Storybook. Dispatched with a release tag, they review that tag's. Either is
+# built as Pages builds it and served on this runner, never opened on the live site, which counts such a run as a flood
+# (scripts/live-site-requests.mjs).
 on:
   schedule:
     - cron: "17 14 * * *"
@@ -31,38 +32,29 @@ jobs:
     timeout-minutes: 30
     env:
       REF: ${{ inputs.ref || 'main' }}
+      # The folder whose site is built: this checkout, or the release tag's.
+      BUILD: ${{ (inputs.ref || 'main') == 'main' && '.' || 'release' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # A release tag: its site and Storybook, built as pages.yml builds them.
       - if: env.REF != 'main'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ env.REF }}
           path: release
-      - if: env.REF != 'main'
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          package_json_file: release/package.json
-      - if: env.REF == 'main'
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - if: env.REF != 'main'
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+          package_json_file: ${{ env.BUILD }}/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
-          cache-dependency-path: release/pnpm-lock.yaml
-      - if: env.REF == 'main'
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
+          cache-dependency-path: ${{ env.BUILD }}/pnpm-lock.yaml
       - id: target
+        working-directory: ${{ env.BUILD }}
         run: |
-          if [ "$REF" = main ]; then cd "$GITHUB_WORKSPACE"; else cd "$GITHUB_WORKSPACE/release"; fi
           pnpm i --frozen-lockfile
           pnpm site:build
           mkdir -p _site
