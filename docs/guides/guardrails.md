@@ -5,7 +5,7 @@ The guardrail kits hold an app to Ouro UI. The **census** (`ouro-census`) measur
 Add them from the same place and release tag as your components:
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-census#v1.3.1449 ourostack/ouro-ui/ouro-source-rules#v1.3.1449
+npx shadcn@latest add ourostack/ouro-ui/ouro-census#v1.3.1457 ourostack/ouro-ui/ouro-source-rules#v1.3.1457
 ```
 
 `ouro-census` installs `e2e/ouro-census/` and names `@playwright/test` and `axe-core` as devDependencies. `ouro-source-rules` installs `scripts/ouro-source-rules.mjs` and names `typescript` and `postcss`. Like the test kit, they carry no version, so the CLI installs a package only when your app lacks it.[^kit-versions] The census reads names with axe-core and needs 4.13.0 or later: on an older one it throws before it loads axe into the page, naming the version it found.[^census-axe]
@@ -445,7 +445,7 @@ A new rule can start without failing a build: waive it on all pages, with the re
 Add it, build your app, run it on the built folder (or on URLs), and fix what it reports:
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-check#v1.3.1449
+npx shadcn@latest add ourostack/ouro-ui/ouro-check#v1.3.1457
 node scripts/ouro/check/check.ts dist
 ```
 
@@ -555,7 +555,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Check out, install and build first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1449
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1457
         with:
           targets: dist
           shard: ${{ matrix.shard }}/4
@@ -565,7 +565,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Check out and install first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1449
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1457
         with:
           merge: "true"
 ```
@@ -580,7 +580,7 @@ An app that is served rather than built to a folder is checked inside the job to
 
 ```yaml
       # Start the app on port 8787 first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1449
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1457
         with:
           targets: http://localhost:8787/
           crawl: "true"
@@ -606,7 +606,7 @@ It reads `.css`, `.scss`, `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, 
 A `blurry-image` finding means the screen draws a picture larger than its file. `ouro-images` writes each raster picture in a folder as AVIF and WebP at each of 320, 640, 960, 1280, 1920, 2560, 3840 and 5120 pixels wide that is narrower than the picture, and at its own width, with `images.json` listing the srcset of each.[^images] `images.json` records what each picture's files were made from, its bytes and the options, so a second run writes only what changed, and a new `--quality` writes them all again.[^images-kept] It turns a photo upright as its EXIF orientation says, and leaves out an animated picture, which would lose its frames; serve that one as it is.[^images-upright]
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-images#v1.3.1449
+npx shadcn@latest add ourostack/ouro-ui/ouro-images#v1.3.1457
 node scripts/ouro/images/images.ts pictures --out public/images --base /images/
 ```
 
@@ -681,11 +681,13 @@ node scripts/ouro/check/check.ts repository
 
 A finding of any of them is waived or listed as known in `ouro-check.json` like any other.[^repo-command] A run reads the repository only when it checks the folder's own work under the folder's own settings: a built folder or an address on this machine, not a live address on the web,[^repo-remote] and a config at the root or in `.github`, not a fixture's kept elsewhere.[^repo-own-config]
 
-A waived or known finding of theirs stops failing the check, and a check of pages still lists it at the end of its output under "Still owed by this repository", with the fix.[^repo-owed-output] An app that runs no Ouro check is read too: once a day and when it is dispatched, the Owed workflow runs the same rules on the default branch of a public repository that uses Ouro UI, among those the Ouro Current app can see, and leaves alone one that does not, a fork and an archived one.[^repo-owed-scope] Another repository that uses Ouro UI is listed in the run's summary and gets no issue, and one the file names under `skip` is not read.[^repo-owed-list] A repository that owes something and is named in `.github/owed-issues.json` gets an issue, "Ouro check: what this repository still owes", edited as the list changes and closed when it is empty.[^repo-owed-issue] A repository has that one issue and never a second: one a person closes stays closed until the list changes, and is then reopened, as is one the sweep closed once something is owed again.[^repo-owed-one] The issue is still found after a person renames it or edits its text, and it keeps their title.[^repo-owed-found] The sweep reads issues with the workflow's own token, because the app has no Issues permission and its list comes back with the issues left out.[^repo-owed-reader] When the record names an issue and the lookup does not find it, the sweep writes nothing in that repository and its run fails.[^repo-owed-missing] A run that would open more than three new issues opens none and lists them in its summary, so a wrong scope cannot spread.[^repo-owed-cap] What a repository owes fails no build, and a sweep that does not finish fails its own run before a list is published.[^repo-owed-green] A sweep that finishes with work it could not do (an installation or a repository it could not read, an issue it could not write, an issue held by the limit) publishes its list, then fails its run and names what is left.[^repo-owed-incomplete] When `.github/owed-issues.json` is missing or wrong, the run stops before it asks GitHub anything.[^repo-owed-valid] The published list is also the sweep's record of the issues it wrote, so a run that cannot fetch or read the last one stops before the sweep, and only a 404 counts as none published yet.[^repo-owed-record] A repository the run had to skip is counted in the summary and read first on the next run.[^repo-owed-skipped] A repository that is not public is never read, so nothing of it is in the log, the summary or the published list.[^repo-owed-private]
+A waived or known finding of theirs stops failing the check, and a check of pages still lists it at the end of its output under "Still owed by this repository", with the fix.[^repo-owed-output] An app that runs no Ouro check is read too: once a day and when it is dispatched, the Owed workflow runs the same rules on the default branch of a public repository that uses Ouro UI, among those the Ouro Current app can see, and leaves alone one that does not, a fork and an archived one.[^repo-owed-scope] Another repository that uses Ouro UI is listed in the run's summary and gets no issue, and one the file names under `skip` is not read.[^repo-owed-list] A repository that owes something and is named in `.github/owed-issues.json` gets an issue, "Ouro check: what this repository still owes", edited as the list changes and closed when it is empty.[^repo-owed-issue] A repository has that one issue and never a second: one a person closes stays closed until the list changes, and is then reopened, as is one the sweep closed once something is owed again.[^repo-owed-one] The issue is still found after a person renames it or edits its text, and it keeps their title.[^repo-owed-found] The sweep reads issues with the workflow's own token, because the app has no Issues permission and its list comes back with the issues left out.[^repo-owed-reader] A repository under `own` in that file keeps its own issue instead, found by its `ouro-check-owed` label, title or text (a new one opens only when all three were replaced), and one that was closed stays closed until the list changes: its own workflow calls [`owed-to-do.yml`](https://github.com/ourostack/ouro-ui/blob/main/.github/workflows/owed-to-do.yml) once a day, which reads the published list and writes with that repository's token, and the sweep never writes there.[^repo-owed-own] When the published list is over 50 hours old, has no entry for the repository or could not read it, the issue is left as it is.[^repo-owed-unsure] When the record names an issue and the lookup does not find it, the sweep writes nothing in that repository and its run fails.[^repo-owed-missing] A run that would open more than three new issues opens none and lists them in its summary, so a wrong scope cannot spread.[^repo-owed-cap] What a repository owes fails no build, and a sweep that does not finish fails its own run before a list is published.[^repo-owed-green] A sweep that finishes with work it could not do (an installation or a repository it could not read, an issue it could not write, an issue held by the limit) publishes its list, then fails its run and names what is left.[^repo-owed-incomplete] When `.github/owed-issues.json` is missing or wrong, the run stops before it asks GitHub anything.[^repo-owed-valid] The published list is also the sweep's record of the issues it wrote, so a run that cannot fetch or read the last one stops before the sweep, and only a 404 counts as none published yet.[^repo-owed-record] A repository the run had to skip is counted in the summary and read first on the next run.[^repo-owed-skipped] A repository that is not public is never read, so nothing of it is in the log, the summary or the published list.[^repo-owed-private]
 
 [^check-toast-message]: test:test/check-first-run-in-page.test.ts::findFirstRunIssues: empty-modal > counts a toast's message as content in front and folded behind another toast verify:testExists(test/check-first-run-in-page.test.ts::findFirstRunIssues: empty-modal > counts a toast's message as content in front and folded behind another toast) verify:testExists(test/check-first-run-in-page.test.ts::findFirstRunIssues: empty-modal > reports a blank toast or a hidden message even behind another toast)
 [^repo-owed-output]: test:scripts/check/check-repository.test.mts::Ouro check's repository rules > a check of pages run from a repository's root reports its repository findings in the same report, once, in the first shard, and a waiver holds them verify:testExists(scripts/check/check-repository.test.mts::Ouro check's repository rules > a check of pages run from a repository's root reports its repository findings in the same report, once, in the first shard, and a waiver holds them)
 [^repo-owed-issue]: scripts/current/owed.mjs; .github/workflows/owed-sweep.yml verify:testExists(scripts/current/owed.test.mjs::owed: a repository that owes something gets one issue, opened once, edited when the list changes and closed when nothing is owed) verify:fileLine(.github/workflows/owed-sweep.yml, /node scripts\/current\/owed\.mjs/)
+[^repo-owed-own]: scripts/current/owed-to-do.mjs; .github/workflows/owed-to-do.yml verify:testExists(scripts/current/owed-to-do.test.mjs::owed to-do: a repository keeps one issue from the published list: opened, left alone, edited, closed and opened again) verify:testExists(scripts/current/owed-to-do.test.mjs::owed to-do: an issue is found by its label, its title or its text alone, and one with all three replaced is left alone and a new one opened) verify:testExists(scripts/current/owed-to-do.test.mjs::owed to-do: a closed issue stays closed while the list is the same, whoever closed it and whatever they did to its title and text, and opens again when the list changes) verify:testExists(scripts/current/owed.test.mjs::owed: a repository that keeps its own issue is read and never written to, its issue there is not looked up, and it is missed like a listed one when it is not read)
+[^repo-owed-unsure]: scripts/current/owed-to-do.mjs verify:testExists(scripts/current/owed-to-do.test.mjs::owed to-do: a list that says nothing sure about the repository changes nothing, and the run says why)
 [^repo-owed-scope]: scripts/current/owed.mjs verify:testExists(scripts/current/owed.test.mjs::owed: a repository the app can see that does not use Ouro UI gets no issue and no line, and neither does a fork, an archived one or an empty one)
 [^repo-owed-list]: .github/owed-issues.json; scripts/current/owed.mjs verify:testExists(scripts/current/owed.test.mjs::owed: an issue is kept only in the repositories the list names, the others that use Ouro UI are reported in the summary, and a skipped one is not read) verify:testExists(scripts/current/owed.test.mjs::owed: the workflow's list names the app repositories where an issue is kept and the fixtures it skips, and the command reads it)
 [^repo-owed-one]: scripts/current/owed.mjs verify:testExists(scripts/current/owed.test.mjs::owed: an issue a person closed stays closed while its list is the same, with a box ticked or not, and the report still says what is owed) verify:testExists(scripts/current/owed.test.mjs::owed: an issue a person closed is reopened, the same one with the new text, when its list has changed) verify:testExists(scripts/current/owed.test.mjs::owed: an issue the app closed because nothing was owed is reopened, the same one, when something is owed again) verify:testExists(scripts/current/owed.test.mjs::owed: two runs after a person's close write nothing, where a run each day would otherwise open a copy each day)
@@ -790,7 +792,7 @@ A walk with fewer than three seats, fewer than three candidates for a piece of c
 [Ouro Feel](https://github.com/ourostack/ouro-ui/blob/main/feel/README.md) measures how a scrolling list feels while real input moves it: the reader's row jumping, blank frames, late frames and how long a wheel waits to move it. Its probe is `ouro-feel-probe`, one plain script the page runs first, before its own scripts.[^feel-probe]
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-feel-probe#v1.3.1449
+npx shadcn@latest add ourostack/ouro-ui/ouro-feel-probe#v1.3.1457
 ```
 
 It installs `scripts/ouro/feel/ouro-feel-probe.js`. Put it first in the page's `<head>`, or inject it into your web view before the page loads, then call `window.ouroFeel.watch` from your own cases and `window.ouroFeel.stop` for the counts.

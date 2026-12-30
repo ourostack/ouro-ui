@@ -4,7 +4,7 @@ import { appendFileSync, chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync
 import { execFileSync } from "node:child_process";
 import { createServer, type Server } from "node:http";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, win32 } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { CLAIM_SET } from "#ouro-ax/ax-claims.ts";
 import { ui as callUi } from "./fixtures/call-components.mts";
@@ -14,6 +14,7 @@ import {
   claimSetHash,
   compareInventory,
   harvest,
+  holdsHome,
   main,
   misspell,
   parseArgs,
@@ -245,6 +246,70 @@ test("checkSafety fails closed: a remote address, the real home, a credential, a
   assert.match((await names({ mock: `http://127.0.0.1:1/ mock=true` }))[0]!, /^mock identity: http:\/\/127\.0\.0\.1:1\/: /);
   assert.match((await names({ mock: "not-a-url mock=true" }))[0]!, /not loopback: not-a-url/);
   assert.match((await names({ mock: undefined })).at(-1)!, /no proof the target is a mock/);
+});
+
+test("an isolated home on another Windows drive is not the real home, and one that is or holds it still is", () => {
+  const real = "C:\\Users\\me";
+  const holds = (home: string) => holdsHome(home, real, win32);
+  for (const home of ["D:\\", "D:\\xray\\home", "D:\\Users\\me", "\\\\server\\share\\home", "C:\\Users\\other", "C:\\Users\\me\\xray", "C:\\Temp"]) assert.equal(holds(home), false, home);
+  for (const home of [real, "c:\\users\\ME", "C:\\Users", "C:\\"]) assert.equal(holds(home), true, home);
+  assert.equal(holdsHome("C:\\Users", "C:\\Users\\..me", win32), true);
+});
+
+test("a link to the real home, or to a folder that holds it, is not an isolated home", async () => {
+  const at = (...parts: string[]) => join(scratch, "people", ...parts);
+  const link = (name: string, to: string) => {
+    symlinkSync(to, at(name), "junction");
+    return at(name);
+  };
+  mkdirSync(at("outer", "inner", "me"), { recursive: true });
+  mkdirSync(at("typed"));
+  const real = at("outer", "inner", "me");
+  assert.equal(holdsHome(link("to-me", real), real), true);
+  assert.equal(holdsHome(link("to-outer", at("outer")), real), true);
+  assert.equal(holdsHome(link("to-isolated", home), real), false);
+  assert.equal(holdsHome(at("not-made-yet"), real), false);
+  // The real home's own path goes through a link: a folder above where it leads holds it, and so does one above the link.
+  assert.equal(holdsHome(at("outer"), join(link("to-inner", at("outer", "inner")), "me")), true);
+  symlinkSync(real, at("typed", "me"), "junction");
+  assert.equal(holdsHome(link("to-typed", at("typed")), at("typed", "me")), true);
+  // Neither folder exists yet, but both paths name the same place.
+  assert.equal(holdsHome(at("to-outer", "new"), at("outer", "new")), true);
+  assert.equal(holdsHome(at("to-outer", "new"), at("outer", "other")), false);
+
+  const names = ["HOME", "USERPROFILE"] as const;
+  const before = names.map((name) => process.env[name]);
+  try {
+    for (const name of names) process.env[name] = real;
+    const refused = (await checkSafety(base({ home: at("to-me") }), false)).checks.find((c) => c.name === "isolated home");
+    assert.equal(refused?.ok, false);
+  } finally {
+    names.forEach((name, i) => (before[i] === undefined ? delete process.env[name] : (process.env[name] = before[i])));
+  }
+});
+
+test("a second name for a folder that holds the real home, which no path shows, is not an isolated home", { skip: !["darwin", "win32"].includes(process.platform) && "needs a macOS data volume or a Windows subst drive" }, () => {
+  if (process.platform === "darwin") {
+    assert.equal(holdsHome("/System/Volumes/Data/private", "/var/folders"), true);
+    assert.equal(holdsHome("/System/Volumes/Data/private/var/empty", "/var/folders"), false);
+    return;
+  }
+  const at = (...parts: string[]) => join(scratch, "drives", ...parts);
+  mkdirSync(at("outer", "inner", "me"), { recursive: true });
+  mkdirSync(at("typed"));
+  mkdirSync(at("isolated"));
+  symlinkSync(at("outer", "inner"), at("typed", "to-inner"), "junction");
+  const real = at("typed", "to-inner", "me");
+  const drive = ["Q:", "R:", "S:", "T:"].find((letter) => !existsSync(`${letter}\\`));
+  assert.ok(drive, "a free drive letter");
+  for (const [folder, held] of [["outer", true], ["typed", true], ["isolated", false]] as const) {
+    execFileSync("subst", [drive, at(folder)]);
+    try {
+      assert.equal(holdsHome(`${drive}\\`, real), held, folder);
+    } finally {
+      execFileSync("subst", [drive, "/D"]);
+    }
+  }
 });
 
 test("a guarded file-backed MCP exercises the write tool only when the guard confirms the same fixture", async () => {
