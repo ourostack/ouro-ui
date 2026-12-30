@@ -8,7 +8,7 @@ import { OuroProvider, type OuroLinkComponent } from "@/registry/ouro/lib/ouro/o
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { isTransparent, paintedColor } from "@/registry/ouro/lib/ouro/testing/color";
-import { expectHiddenSpinner } from "@/registry/ouro/lib/ouro/testing/hidden-spinner";
+import { expectHiddenSpinner, expectReducedSpinnerPulse } from "@/registry/ouro/lib/ouro/testing/hidden-spinner";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 
 
@@ -507,8 +507,7 @@ describe("loading", () => {
     const spinning = await render(<Button loading>Save</Button>);
     expect(getComputedStyle(spinner(spinning.host)).animationName).toBe("ouro-spin");
     await commands.emulateMedia({ reducedMotion: "reduce" });
-    // WebKit hasn't always applied the emulated media by the next statement (#3518): poll instead of reading once.
-    await expect.poll(() => getComputedStyle(spinner(spinning.host)).animationName).toBe("none");
+    await expectReducedSpinnerPulse(spinner(spinning.host));
   });
 });
 
