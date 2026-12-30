@@ -33,7 +33,7 @@ export interface OuroScreenPartProps {
    * Wrapper elements with `display: contents` surround it, so a list of parts takes `role="list"` and `role="listitem"`, not `ul` and `li`.
    * Moving a part takes its element out of the page and puts it back, so a frame in it loads again, a video pauses, a modal
    * `<dialog>` closes and half-composed text ends.
-   * A part that reorders its children keeps their scroll offsets too, except one it sets to 0 in a layout effect as it does.
+   * A part that reorders its children keeps their scroll offsets too, except one it sets back to the start in a layout effect as it does.
    * In a page the server drew, what a person typed, chose and focused in a part's fields before it started is kept, by each field's
    * label, name and type, through the part's own handlers; not in fields nothing tells apart when their number differs, and not an
    * attached file, an opened `<details>` or focus on its summary, editable text, selected text or scroll offsets.
@@ -219,7 +219,7 @@ function settleMoves(parts: Parts, records: MutationRecord[]): void {
   restorePlaces(parts);
 }
 
-/** Whether a move took a noted selection out of the page and the app has not selected something since: each end is where the browser leaves it. */
+/** Whether a move took a noted selection out of the page and the app has not selected something since: both ends are where the browser leaves them. */
 function leftBehind([anchor, , focus]: Selected, moved: Kept[]): boolean {
   const inMoved = (node: Node | null) => moved.some(({ host }) => host.contains(node));
   // An end inside what moved falls to an element that was around it.
