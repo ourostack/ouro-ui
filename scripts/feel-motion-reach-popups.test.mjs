@@ -128,7 +128,7 @@ test("the motion sweep visits only the first six a menu every choice adds to gai
     assert.equal(full(page, story.includes("Plain") ? /⇢.*button(:\d+)?$/ : /\[grows:item\](:\d+)?$/, say).length, 8, say);
     // One more at a time makes six in all, so only more at a time goes past them. What a choice made again adds is said.
     if (story.endsWith("ByThree")) assert.ok(page.skipped.some((line) => line.includes("past the first 6 of their kind that choices brought")), say);
-    assert.ok(page.skipped.some((line) => /, chosen again or behind another choice, left its menu with \d+ more of what choices brought there /.test(line)), say);
+    assert.ok(page.skipped.some((line) => /^The menu of \S+, chosen again or from behind another choice, held \d+ more of a kind choices brought there /.test(line)), say);
     assert.ok(page.skipped.some((line) => line.includes("which another choice is on the way to, closed the menu of")), say);
     assert.deepEqual(page.incomplete, [], say);
   }
@@ -188,7 +188,7 @@ test("the motion sweep puts down to a choice made again only what it brought, no
 });
 
 test("the motion sweep visits a new kind of row a choice adds only when made again or behind another, or says which choice left it", { timeout: 400_000 }, async () => {
-  const stories = ["ChoiceAgainAdds", "ChoiceAgainAddsPlain", "ChoiceAgainAddsThenLost", "ChoiceAgainAddsThenLostPlain", "ChoiceBehindAdds", "ChoiceBehindAddsPlain", "ChoiceAgainOrOtherAdds", "ChoiceAgainOrOtherAddsPlain"];
+  const stories = ["ChoiceAgainAdds", "ChoiceAgainAddsPlain", "ChoiceAgainAddsThenLost", "ChoiceAgainAddsThenLostPlain", "ChoiceBehindAdds", "ChoiceBehindAddsPlain", "ChoiceAgainOrOtherAdds", "ChoiceAgainOrOtherAddsPlain", "ChoiceAgainOrArrowAdds", "ChoiceAgainOrArrowAddsPlain"];
   const undone = ["ChoiceAgainAddsUndo", "ChoiceAgainAddsUndoAlone"].flatMap((story) => [story, `${story}Plain`]);
   const { run, attempt } = await sweep([...stories, ...undone, "ManageComesThenFreshPage"], ["--story-timeout", "90"]);
   for (const [story, motion] of [...stories, ...undone, "ManageComesThenFreshPage"].flatMap((story) => ["normal", "reduced"].map((motion) => [story, motion]))) {
@@ -199,9 +199,8 @@ test("the motion sweep visits a new kind of row a choice adds only when made aga
     const said = page.skipped.filter((line) => /^\S+: new in its menu after \S+ was made again or from behind another choice, and not there /.test(line));
     // It came on its own, on an opening a fresh page has not had, so it is visited, or said whichever way it was met.
     if (story === "ManageComesThenFreshPage") {
-      const missed = page.incomplete.filter((line) => /^\S+\[alone:manage\]: not reachable by pointer: absent from the page$/.test(line));
-      assert.deepEqual(page.incomplete, missed, say);
-      assert.ok(said.length + missed.length === 1 || full(page, row, say).length === 1, say);
+      assert.deepEqual(page.incomplete, [], say);
+      assert.ok(said.length === 1 || full(page, row, say).length === 1, say);
       continue;
     }
     if (undone.includes(story)) assert.equal(page.skipped.filter((line) => /, and not there on a fresh page once it was used, so 7 of its keys were not tried$/.test(line)).length, 1, say);
@@ -209,6 +208,39 @@ test("the motion sweep visits a new kind of row a choice adds only when made aga
     else assert.equal(full(page, row, say).length, 1, say);
     assert.deepEqual(page.incomplete, [], say);
   }
+});
+
+test("the motion sweep says so when a choice puts something else under a name another choice made again brought, in either order", { timeout: 300_000 }, async () => {
+  const stories = ["ChoiceAgainThenHelp", "ChoiceHelpThenAgain"];
+  const { run, attempt } = await sweep(stories, ["--story-timeout", "90"]);
+  for (const [story, motion] of stories.flatMap((story) => ["normal", "reduced"].map((motion) => [story, motion]))) {
+    const page = attempt(story, "exercise", motion);
+    const say = `${story} ${motion}: ${JSON.stringify([page.controls, page.incomplete, page.skipped], null, 1)}\n${run.output}`;
+    assert.ok(page.skipped.some((line) => /under names already met, which say something else now \(\S+\[again:undo\]\)/.test(line)), say);
+    assert.deepEqual(page.incomplete, [], say);
+  }
+});
+
+test("the motion sweep says a one-time row's keys, and those of the dialog it opens, were not tried once the row is gone for good", { timeout: 300_000 }, async () => {
+  const stories = ["ChoiceAgainAddsConfirm", "ChoiceAgainAddsConfirmPlain"];
+  const { run, attempt } = await sweep(stories, ["--story-timeout", "90"]);
+  for (const [story, motion] of stories.flatMap((story) => ["normal", "reduced"].map((motion) => [story, motion]))) {
+    const page = attempt(story, "exercise", motion);
+    const say = `${story} ${motion}: ${JSON.stringify([page.controls, page.incomplete, page.skipped], null, 1)}\n${run.output}`;
+    assert.ok(page.skipped.some((line) => /^\S+: new in its menu after \S+ was made again .* of its keys were not tried$/.test(line)), say);
+    assert.ok(page.skipped.some((line) => /^\S+: reached through \S+, which was not there on a fresh page once it was used, so \d+ of its keys were not tried$/.test(line)), say);
+    assert.deepEqual(page.incomplete, [], say);
+  }
+});
+
+test("the motion sweep presses a palette itself clear of the results that came to it, so none is picked and the press is reversed", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["PopupRowsPickAfter400"], ["--story-timeout", "90"]);
+  const page = attempt("PopupRowsPickAfter400", "exercise", "normal");
+  const say = `${JSON.stringify([page.controls, page.incomplete, page.skipped], null, 1)}\n${run.output}`;
+  const panel = Object.entries(page.controls).find(([name]) => name.endsWith("[arrives:panel]"))?.[1];
+  assert.equal(panel?.click, 3, say);
+  assert.equal(panel?.reversal, 1, say);
+  assert.deepEqual(page.incomplete, [], say);
 });
 
 test("the motion sweep visits the rows that come to a popup with a text field on their own, within a second and a half of its opening", { timeout: 300_000 }, async () => {
