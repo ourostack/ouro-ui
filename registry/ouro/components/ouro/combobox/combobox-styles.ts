@@ -23,11 +23,12 @@ export {
 // compiles. The one-line box reuses TextField's classes; these are what Combobox adds.
 
 /**
- * What the chips in one field share: their height, at least an `xs` Avatar's 24px at any `--spacing`, and their corner. A person's or a group's
+ * What the chips in one field share: their height, never less than an `xs` Avatar's at any `--spacing`, and their corner. A person's or a group's
  * `xs` Avatar in any of them sets the corner for the whole field, so its chips stay one set in every theme: it is the avatar's (44%
  * of its size) plus the space above it, which comes to half the chip's height less 6% of the avatar's size.
  *
  * @internal
+ * @claim "never less than an `xs` Avatar's at any `--spacing`" registry/ouro/components/ouro/combobox/combobox.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.test.tsx::Combobox looks > rounds a chip's start to fit its avatar's corner, %s at a %s --spacing, %s)
  * @claim "sets the corner for the whole field" registry/ouro/components/ouro/combobox/combobox.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.test.tsx::Combobox looks > draws one field's chips as one set, with and without an avatar, in a theme with a %s radius)
  * @claim "it is the avatar's (44% of its size)" registry/ouro/components/ouro/combobox/combobox.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.test.tsx::Combobox looks > rounds a chip's start to fit its avatar's corner, %s at a %s --spacing, %s)
  */
