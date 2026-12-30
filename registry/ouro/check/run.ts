@@ -802,6 +802,39 @@ async function readSchedulerTrace(cdp: FreezeCdp, limitMs: number): Promise<stri
   return match ? `${match[1]}(pending=${match[2]},ready=${match[3]})` : null;
 }
 
+/** Under this much CPU in half a second a process is waiting, not looping. */
+const IDLE_CPU_S = 0.05;
+
+/**
+ * The CPU seconds a tab's own renderer used in the half second before `close` closed its context, or null when unknown.
+ * Chromium doesn't say which process draws a tab, so it is the one that goes when the tab does. When another tab's goes
+ * in the same moment, the busier counts, so a doubt reads as a loop.
+ */
+async function cpuUntilClosed(browser: { newBrowserCDPSession?: () => Promise<FreezeCdp> }, close: () => Promise<void>): Promise<number | null> {
+  const cdp = browser.newBrowserCDPSession ? await race<FreezeCdp | null>(browser.newBrowserCDPSession(), 1000, null) : null;
+  if (!cdp) return null;
+  const renderers = async () => {
+    const info = (await race(cdp.send("SystemInfo.getProcessInfo"), 1000, null)) as { processInfo?: ProcessSample[] } | null;
+    return info?.processInfo && new Map(info.processInfo.filter((p) => p.type === "renderer").map((p) => [p.id, p.cpuTime]));
+  };
+  try {
+    const before = await renderers();
+    await new Promise((done) => setTimeout(done, 500));
+    const after = await renderers();
+    await race(close(), 5000, undefined);
+    if (!before || !after) return null;
+    for (let tries = 0; tries < 20; tries++) {
+      const left = await renderers();
+      const gone = left ? [...after].filter(([id]) => before.has(id) && !left.has(id)) : [];
+      if (gone.length) return Math.max(...gone.map(([id, cpu]) => cpu - before.get(id)!));
+      await new Promise((done) => setTimeout(done, 100));
+    }
+    return null;
+  } finally {
+    await race(cdp.detach?.() ?? Promise.resolve(), 1000, undefined);
+  }
+}
+
 /** Reads whether a frozen tab still answers script and animation frames, plus its browser's renderer CPU delta and Chromium compositor scheduler state over `sampleMs`. */
 async function diagnoseFreeze(
   tab: Pick<Page, "evaluate">,
@@ -2218,7 +2251,9 @@ async function check(options: CheckOptions): Promise<CheckResult> {
             const visitTag = `${target.site}\u0000${target.page}\u0000${width}x${height}\u0000${theme}`;
             // When a screenshot stalls with eval=no-frame (Chromium's compositor deadlocked while script still runs,
             // #3785 / #5601), discard the partial visit, close the deadlocked context and run the visit once more in a
-            // fresh context; any live-frame stall (eval=frame), hung script (eval=unanswered) or second freeze fails.
+            // fresh context; any live-frame stall (eval=frame), looping script or second freeze fails.
+            // A visit that runs out of time logs the same diagnosis, and a tab that answered nothing was frozen too when
+            // its own process used no CPU: a script of ours that hangs loops, and uses it (#5691).
             for (let attempt = 1; ; attempt++) {
               const prevCloseUps = closeUps.get(target)!;
               const context = await contextFor(width, height, theme);
@@ -2250,7 +2285,25 @@ async function check(options: CheckOptions): Promise<CheckResult> {
                   stopped = (problem as Error).message.split("\n")[0];
                   return hung;
                 });
+                const slowness = outcome === hung && !(froze && attempt === 1) ? await runnerSlowness() : null;
+                let why = stopped;
+                if (outcome === hung && !stopped && !slowness) {
+                  diagnosing.add(tab);
+                  let diagnosis = await diagnoseFreeze(tab, cdpBrowser);
+                  froze = diagnosis.startsWith("eval=no-frame");
+                  if (diagnosis.startsWith("eval=unanswered")) {
+                    const used = await cpuUntilClosed(cdpBrowser, () => context.close());
+                    froze = used !== null && used < IDLE_CPU_S;
+                    diagnosis += `, its own process used ${used === null ? "an unknown amount" : `${used.toFixed(2)} s`} of CPU in 0.5 s`;
+                  }
+                  why = `no answer in ${pageDeadline / 1000} s`;
+                  log(`  ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: out of time in ${doing} (${diagnosis}), with ${memoryFree()}`);
+                }
                 if (froze && attempt === 1) {
+                  const step = doing;
+                  // A visit out of time is still going: closing its context ends it, so it adds nothing after the rollback.
+                  await Promise.allSettled([context.close()]);
+                  await race(work, 5000, undefined);
                   for (let i = findings.length - 1; i >= 0; i--) {
                     const f = findings[i]!;
                     if (`${f.site}\u0000${f.page}\u0000${f.width}x${f.height}\u0000${f.theme}` === visitTag) {
@@ -2259,10 +2312,9 @@ async function check(options: CheckOptions): Promise<CheckResult> {
                     }
                   }
                   closeUps.set(target, prevCloseUps);
-                  log(`  ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: compositor froze in ${doing} (${stopped}); running it again in a new context`);
+                  log(`  ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: compositor froze in ${step} (${why}); running it again in a new context`);
                   continue;
                 }
-                const slowness = outcome === hung ? await runnerSlowness() : null;
                 if (slowness) {
                   slowedBy = slowness;
                   log(`? ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: unjudged, ${slowness}`);

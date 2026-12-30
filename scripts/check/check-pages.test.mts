@@ -128,6 +128,76 @@ describe("Ouro check", () => {
     }
   });
 
+  // /stuck runs `script` while it is stuck; `recovers` lets it load once the check says it is running it again.
+  const checkStuck = async (name: string, script: string, recovers: boolean) => {
+    const open: import("node:http").ServerResponse[] = [];
+    let stuck = true;
+    const server = createServer((request, response) => {
+      if (request.url === "/never") {
+        open.push(response);
+        return;
+      }
+      response.setHeader("content-type", "text/html");
+      response.end(page(`<h1>Stuck</h1><img src="data:," alt="Gone" width="20" height="20">${stuck ? `<script>${script}</script>` : ""}`));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const lines: string[] = [];
+    try {
+      const result = await check({
+        targets: [`http://127.0.0.1:${(server.address() as import("node:net").AddressInfo).port}/stuck`],
+        out: dir(name),
+        sizes: [[390, 844]],
+        themes: ["light"],
+        axe: false,
+        measured: false,
+        // Long enough for the second visit to finish on a busy machine.
+        pageDeadline: recovers ? 15_000 : 5000,
+        chromium,
+        log: (line) => {
+          lines.push(line);
+          if (recovers && line.includes("running it again in a new context")) stuck = false;
+        },
+      });
+      return { lines, reruns: lines.filter((line) => line.includes("running it again in a new context")).length, notReady: result.findings.filter((f) => f.rule === "not-ready"), others: result.findings.filter((f) => f.rule === "broken-image") };
+    } finally {
+      for (const response of open) response.destroy();
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  };
+  // Blocks the page's main thread without using CPU, as a frozen browser does.
+  const blocked = `const r = new XMLHttpRequest(); r.open("GET", "/never", false); r.send();`;
+
+  test("runs a page out of time once more when its tab answers nothing and its own process uses no CPU", async () => {
+    const { lines, reruns, notReady, others } = await checkStuck("out-of-time-idle", blocked, true);
+    assert.equal(reruns, 1, lines.join("\n"));
+    assert.ok(lines.some((l) => /\/stuck: out of time in .+ \(eval=unanswered.*, its own process used 0\.0\d s of CPU in 0\.5 s\), with \d+ MB of memory free$/.test(l)), lines.join("\n"));
+    assert.deepEqual(notReady, []);
+    assert.equal(others.length, 1, "the second visit was judged");
+  });
+
+  test("fails a page out of time the first time when its own script loops, and logs the CPU it used", async () => {
+    const { lines, reruns, notReady } = await checkStuck("out-of-time-loop", "for (;;);", false);
+    assert.equal(reruns, 0, lines.join("\n"));
+    assert.ok(lines.some((l) => /\/stuck: out of time in .+ \(eval=unanswered.*, its own process used \d\.\d\d s of CPU in 0\.5 s\)/.test(l)), lines.join("\n"));
+    assert.deepEqual(notReady.map((f) => [f.gated, f.timedOut]), [[true, true]]);
+  });
+
+  test("fails a page that is out of time and frozen on its second visit too", async () => {
+    const { lines, reruns, notReady } = await checkStuck("out-of-time-twice", blocked, false);
+    assert.equal(reruns, 1, lines.join("\n"));
+    assert.deepEqual(notReady.map((f) => [f.detail.startsWith("did not finish its checks in 5 s, in "), f.gated, f.timedOut]), [[true, true, true]]);
+  });
+
+  test("runs a page out of time once more when its tab still answers but gets no frame, and drops what the first visit found", async () => {
+    // Frames stop once the checks have begun, so the first visit has found the broken picture by then.
+    const { lines, reruns, notReady, others } = await checkStuck("out-of-time-no-frame", "setTimeout(() => { window.requestAnimationFrame = () => 0; }, 0);", true);
+    assert.equal(reruns, 1, lines.join("\n"));
+    assert.ok(lines.some((l) => l.includes("out of time in") && l.includes("(eval=no-frame")), lines.join("\n"));
+    assert.deepEqual(notReady, []);
+    assert.equal(others.length, 1, "the picture is found once, not once a visit");
+  });
+
   test("an unjudged page still says what it had found before its time ran out", async () => {
     const folder = site("starved-found", { "index.html": page(`<h1>Stuck</h1><img src="/gone.png" alt="Gone" width="20" height="20"><button type="button" aria-expanded="false" onclick="for (;;);">Open</button>`) });
     const lines: string[] = [];
