@@ -37,6 +37,11 @@ const inPopupsOf = (name: string, of: string) => {
   const popup = popupNamed(name);
   return popup !== undefined && (of === popup || of.startsWith(`${popup}>`) || of.startsWith(`${popup}⇢`));
 };
+/** Whether a control is in the popup that holds another, or in one opened from there. */
+const besideInPopup = (name: string, of: string) => {
+  const popup = popupNamed(of);
+  return popup !== undefined && (name.startsWith(`${popup}>`) || name.startsWith(`${popup}⇢`));
+};
 /** What a control is, wherever it is drawn: its name from its last Ouro part on (`[model-picker:option]`), or from its popup on when nothing there is marked. */
 const kindNamed = (name: string) => {
   const inside = shapeOf(name).split("⇢").at(-1)!;
@@ -57,8 +62,8 @@ type Finished = RunResult & { stillMoving?: string[] };
  */
 const CATALOGUE = 12;
 const ALIKE = 3;
-/** How many choices, each brought by the one before it, the sweep follows into the menus they closed. */
-const FOLLOWED = 3;
+/** How many controls of one catalogue the sweep visits because choices brought them: a menu each choice adds to has no end. */
+const BROUGHT = 6;
 /**
  * Tooltip's own timing, read from its source so the sweep keeps in step with it: how long a resting pointer waits before
  * one opens (`open`), how long after one closes a neighbour in its group still opens at once (`group`), and how long one
@@ -612,7 +617,7 @@ for (const engine of engines) {
           const choices = new Map<string, Choice>();
           let made: Choice | undefined;
           // Controls only a key revealed, with the steps that reveal them, left until every other path has had its turn.
-          const keyedLater: { item: Target; with?: Target[]; steps: Step[]; opens?: boolean }[] = [];
+          const keyedLater: { item: Target; with?: Target[]; steps: Step[]; opens?: boolean; maybe?: boolean }[] = [];
           // The popups an Escape left open in this exercise.
           const escapeLeftOpen = new Set<string>();
           // Each control's catalogue (if any), so reset() can still match an Ouro part even when only one of its kind
@@ -674,6 +679,21 @@ for (const engine of engines) {
             const listOpeners = new Set<string>();
             // What a choice brought to its menu, seen once the menu was opened again: visited through that choice.
             const choiceShown = new Set<string>();
+            // How many of each catalogue choices brought, and whether a choice was itself made behind another.
+            const broughtOf = new Map<string, number>();
+            const behindChoice = (choice: Choice) => choice.ancestors.some((step) => choices.has(step.target));
+            /** Takes what a choice brought as its own to visit, up to `BROUGHT` of a catalogue, and returns those taken. */
+            const takeBrought = (items: Target[]) => items.filter((item) => {
+              const count = item.catalogue === undefined ? 0 : (broughtOf.get(item.catalogue) ?? 0);
+              if (count >= BROUGHT) return false;
+              if (item.catalogue !== undefined) broughtOf.set(item.catalogue, count + 1);
+              choiceShown.add(item.target);
+              foundLooks.set(item.target, item.look);
+              return true;
+            });
+            const sizeOf = (catalogue: string | undefined) => [...catalogues.values()].filter((other) => other === catalogue).length;
+            // Every control any look has found, to tell what came on its own from what an earlier look had.
+            const known = new Set<string>();
             // What each control said when a step first listed it, so one whose name passes to another of its popup is told.
             const foundLooks = new Map<string, string>();
             // Each popup's list as the sweep set out to visit it, by the popup's name.
@@ -682,6 +702,7 @@ for (const engine of engines) {
             const look = async () => {
               const found = await call<Target[]>(service, "targets");
               if (!rendered) for (const item of found) if (item.catalogue !== undefined && !item.undrawn) looked.set(item.target, item);
+              for (const item of found) if (!item.undrawn) known.add(item.target);
               return found;
             };
             if (prepared.playError) attempt.incomplete.push(`Storybook play function failed: ${prepared.playError}`);
@@ -1199,8 +1220,8 @@ for (const engine of engines) {
               made = { choice, ancestors };
               choices.set(choice, made);
               // A menu each choice adds another to (Duplicate) would be followed without end, each way longer than the last.
-              if (ancestors.filter((step) => choices.has(step.target)).length >= FOLLOWED) {
-                (attempt.skipped ??= []).push(`A press on ${choice} closed the menu of ${menu}, ${FOLLOWED} choices on from the first, so what the choice brought was not looked for`);
+              if (behindChoice(made)) {
+                (attempt.skipped ??= []).push(`A press on ${choice}, which another choice is on the way to, closed the menu of ${menu}, so what the choice brought was not looked for`);
                 return;
               }
               await drawnOut();
@@ -1228,28 +1249,24 @@ for (const engine of engines) {
                 return;
               }
               const now = await look();
-              const met = new Map<string, Set<string>>();
-              for (const [name, catalogue] of catalogues) met.set(catalogue, (met.get(catalogue) ?? new Set<string>()).add(name));
-              const brought: Target[] = [];
+              const unmet: Target[] = [];
               const renamed: string[] = [];
               const more: string[] = [];
               for (const item of now) {
                 if (item.undrawn || before.has(item.target)) continue;
                 if (seen.has(item.target) || queued.has(item.target) || choiceShown.has(item.target)) {
                   if (foundLooks.has(item.target) && foundLooks.get(item.target) !== item.look) renamed.push(item.target);
-                } else if (!item.command && !item.haspopup && item.catalogue !== undefined && (met.get(item.catalogue)?.size ?? 0) > CATALOGUE) {
+                } else if (!item.command && !item.haspopup && item.catalogue !== undefined && sizeOf(item.catalogue) > CATALOGUE) {
                   // Commands and what opens a popup are each their own; one more of a long catalogue (another month's days) is not.
                   more.push(item.target);
-                } else brought.push(item);
+                } else unmet.push(item);
               }
-              for (const [names, reason] of [[renamed, "under names already met, which say something else now"], [more, "more of a catalogue already met"]] as const) {
+              const brought = takeBrought(unmet);
+              const over = unmet.filter((item) => !brought.includes(item)).map((item) => item.target);
+              for (const [names, reason] of [[renamed, "under names already met, which say something else now"], [more, "more of a catalogue already met"], [over, `past the first ${BROUGHT} of their catalogue that choices brought`]] as const) {
                 if (names.length > 0) (attempt.skipped ??= []).push(`A press on ${choice} left the menu of ${menu} with ${names.length} ${reason} (${names[0]}${names.length > 1 ? ", the first" : ""}), so not visited for it`);
               }
               if (brought.length > 0) {
-                for (const item of brought) {
-                  choiceShown.add(item.target);
-                  foundLooks.set(item.target, item.look);
-                }
                 // Visited as one step, so a cap on alike ones counts them together, as it does what any press reveals.
                 keyedLater.push({ item: brought[0]!, with: brought, steps: [...ancestors, { target: choice }, { target: menu }], opens: false });
               }
@@ -1283,6 +1300,15 @@ for (const engine of engines) {
               // Alike controls met in an earlier step: the kinds this step's controls already have `ALIKE` of in full.
               const doneBefore = new Map(alikeDone);
               const parent = ancestors.at(-1)?.target;
+              // What came to a popup on its own after its opener's last look (a palette's first results): no press or key of
+              // these controls shows it, so it is visited later, through the way that opened the popup.
+              const arrivedBy = (looked: Target[], had: Set<string>, target: Target) => {
+                if (ancestors.length === 0) return;
+                const met = new Set(catalogues.values());
+                const arrived = looked.filter((item) => !had.has(item.target) && !item.undrawn && !item.plain && !seen.has(item.target) && !queued.has(item.target) &&
+                  !choiceShown.has(item.target) && !(item.catalogue !== undefined && met.has(item.catalogue)) && besideInPopup(item.target, target.target));
+                if (arrived.length > 0) keyedLater.push({ item: arrived[0]!, with: arrived, steps: ancestors });
+              };
               for (const [index, target] of targets.entries()) {
                 if (seen.has(target.target)) {
                   // A control another one shows again (a sheet each of four buttons opens from its own side, with one
@@ -1312,8 +1338,9 @@ for (const engine of engines) {
                   menus.add(opener);
                 }
                 // A menu's items are each a command of their own (move up, move to the end), not alike choices: none is capped.
+                // Nor is what a choice brought to a short list for having met the rest of it (a fifth option after four).
                 const alike = exercised[index] && target.catalogue !== undefined && !target.command &&
-                  ((doneBefore.get(target.catalogue) ?? 0) >= ALIKE || (alikeGone.get(target.catalogue) ?? 0) >= ALIKE);
+                  ((!choiceShown.has(target.target) && (doneBefore.get(target.catalogue) ?? 0) >= ALIKE) || (alikeGone.get(target.catalogue) ?? 0) >= ALIKE);
                 if (!exercised[index] || alike) {
                   seen.add(target.target);
                   // A kind whose first `ALIKE` each closed their way: `ALIKE` more are pressed once, spread over the rest.
@@ -1431,7 +1458,9 @@ for (const engine of engines) {
                     const away = await call<{ x: number; y: number }>(service, "hoverAway", target.target, hoverShownBy.get(target.target) ?? restedOn.get(target.target));
                     await page.mouse.move(away.x, away.y);
                     await paint(page);
+                    const had = new Set(known);
                     const shown = await look();
+                    arrivedBy(shown, had, target);
                     for (let i = 0; i < 2; i++) if (await hover(target.target, position, attempt, i + 1, away, ancestors)) count("hover", target.target);
                     const hovered = await look();
                     const expandedBefore = await call<string | null>(service, "expanded", target.target);
@@ -1522,7 +1551,9 @@ for (const engine of engines) {
                       if (briefRevealed.length) await visit(briefRevealed, [...ancestors, { ...opener, selected: flipped }]);
                     }
                   }
+                  const hadBeforeKeys = new Set(known);
                   const lookedBeforeKeys = await look();
+                  arrivedBy(lookedBeforeKeys, hadBeforeKeys, target);
                   const beforeKeys = new Set(lookedBeforeKeys.map((item) => item.target));
                   const shape = (target: string) => target.replace(/:\d+/g, ":#");
                   const shapesBeforeKeys = new Set(lookedBeforeKeys.map((item) => shape(item.target)));
@@ -1533,7 +1564,11 @@ for (const engine of engines) {
                   const moreOfAKind = (item: Target, now: Target[]) => item.catalogue !== undefined && (kindsBeforeKeys.has(item.catalogue) ||
                     (item.kind !== undefined && kindsBeforeKeys.has(item.kind)) || item.menu || item.haspopup ||
                     now.some((other) => other !== item && other.catalogue === item.catalogue));
-                  const keyRevealed = new Map<string, { item: Target; key: string; opens: boolean; before?: boolean; made?: Choice }>();
+                  const keyRevealed = new Map<string, { item: Target; key: string; opens: boolean; before?: boolean }>();
+                  // What a key on the opener of a choice's menu shows there once the choice is made (what it left behind).
+                  const madeShown = new Map<Choice, { key: string; items: Map<string, Target> }>();
+                  // Alike controls a key's look found in this control's own popup, which may have come there on their own.
+                  const maybeArrived = new Map<string, Target>();
                   const focusShown: Target[] = [];
                   // A catalogue a key shows that the page showed none of before the keys is left to its sample like any
                   // other, but nothing queues it: the exercise lists it as incomplete unless one of it is visited.
@@ -1669,14 +1704,25 @@ for (const engine of engines) {
                       if (!list.includes(note)) list.push(note);
                     }
                     const lookedNow = await look();
+                    const inMade = made?.ancestors.some((step) => step.target === target.target) ? made : undefined;
                     for (const item of lookedNow) {
+                      if (inMade && inPopupsOf(item.target, inMade.choice) && !beforeKeys.has(item.target) && !item.undrawn && !item.plain && item.target !== tip?.tip) {
+                        if (seen.has(item.target) || queued.has(item.target) || choiceShown.has(item.target)) continue;
+                        if (item.command || item.haspopup || sizeOf(item.catalogue) <= CATALOGUE) {
+                          const shown = madeShown.get(inMade) ?? { key, items: new Map<string, Target>() };
+                          if (!shown.items.has(item.target)) shown.items.set(item.target, item);
+                          madeShown.set(inMade, shown);
+                          continue;
+                        }
+                      }
                       if (item.catalogue !== undefined && !item.undrawn && !beforeKeys.has(item.target) && !kindsBeforeKeys.has(item.catalogue) && moreOfAKind(item, lookedNow)) {
                         const members = keyCatalogues.get(item.catalogue) ?? new Map<string, Set<string>>();
                         members.set(item.target, (members.get(item.target) ?? new Set<string>()).add(key));
                         keyCatalogues.set(item.catalogue, members);
+                        if (ancestors.length > 0 && !item.plain && !seen.has(item.target) && !queued.has(item.target) && besideInPopup(item.target, target.target)) maybeArrived.set(item.target, item);
                       }
                       if (item.target === tip?.tip && focusShownBy.get(item.target)?.trigger === tip.trigger && !seen.has(item.target) && !queued.has(item.target) && !focusShown.some((other) => other.target === item.target)) focusShown.push(item);
-                      else if (!focusShownBy.has(item.target) && !focusTipsMissed.has(item.target) && !focusTipsLeft.has(item.target) && !beforeKeys.has(item.target) && !item.undrawn && !moreOfAKind(item, lookedNow) && !shapesBeforeKeys.has(shape(item.target)) && (!keyRevealed.has(item.target) || keyRevealed.get(item.target)!.before)) keyRevealed.set(item.target, { item, key, opens: !!(current.menu || current.haspopup), ...(made?.ancestors.some((step) => step.target === target.target) && inPopupsOf(item.target, made.choice) ? { made } : {}) });
+                      else if (!focusShownBy.has(item.target) && !focusTipsMissed.has(item.target) && !focusTipsLeft.has(item.target) && !beforeKeys.has(item.target) && !item.undrawn && !moreOfAKind(item, lookedNow) && !shapesBeforeKeys.has(shape(item.target)) && (!keyRevealed.has(item.target) || keyRevealed.get(item.target)!.before)) keyRevealed.set(item.target, { item, key, opens: !!(current.menu || current.haspopup) });
                     }
                   }
                   if (current.typing) {
@@ -1710,15 +1756,20 @@ for (const engine of engines) {
                   // a press revealed is, instead of being left for the last look to name as never visited.
                   // A tooltip keyboard focus showed on its trigger is visited now, while this control's page is open.
                   if (focusShown.length > 0) await visit(focusShown, ancestors);
+                  for (const [choice, { key, items }] of madeShown) {
+                    const unmet = [...items.values()].filter((item) => !seen.has(item.target) && !queued.has(item.target) && !choiceShown.has(item.target));
+                    const left = behindChoice(choice) ? [] : takeBrought(unmet);
+                    const over = unmet.filter((item) => !left.includes(item));
+                    if (over.length > 0) {
+                      const reason = behindChoice(choice) ? "which another choice is on the way to" : `past the first ${BROUGHT} of their catalogue that choices brought`;
+                      (attempt.skipped ??= []).push(`${key} on ${target.target} after ${choice.choice} showed ${over.length} the sweep had not met (${over[0]!.target}${over.length > 1 ? ", the first" : ""}), ${reason}, so not visited`);
+                    }
+                    if (left.length > 0) keyedLater.push({ item: left[0]!, with: left, steps: [...choice.ancestors, { target: choice.choice }, ...ancestors, { target: target.target, key }], opens: false });
+                  }
+                  if (maybeArrived.size > 0) keyedLater.push({ item: [...maybeArrived.values()][0]!, with: [...maybeArrived.values()], steps: ancestors, maybe: true });
                   for (const entry of keyRevealed.values()) {
                     // One found through a choice keeps that way: this key shows it only while the choice is made.
                     if (choiceShown.has(entry.item.target)) continue;
-                    if (entry.made) {
-                      choiceShown.add(entry.item.target);
-                      foundLooks.set(entry.item.target, entry.item.look);
-                      keyedLater.push({ item: entry.item, steps: [...entry.made.ancestors, { target: entry.made.choice }, ...ancestors, { target: target.target, key: entry.key }], opens: false });
-                      continue;
-                    }
                     const later = { item: entry.item, steps: [...ancestors, { target: target.target, key: entry.key }], opens: entry.opens };
                     // A key on a control that opens a popup can leave that popup over what it showed; a key on one that opens
                     // nothing showing the same control is the way back to it instead.
@@ -1748,8 +1799,14 @@ for (const engine of engines) {
             }
             await visit(first, []);
             for (let index = 0; index < keyedLater.length; index++) {
-              const { item, with: all = [item], steps } = keyedLater[index]!;
-              const left = all.filter((item) => !seen.has(item.target) && !queued.has(item.target));
+              const { item, with: all = [item], steps, maybe } = keyedLater[index]!;
+              let left = all.filter((item) => !seen.has(item.target) && !queued.has(item.target));
+              // Those a key's look found that the way there does not show without the key are the key's, left to its sample.
+              if (maybe && left.length > 0) {
+                await locate(left[0]!.target, steps, false);
+                const there = new Set((await look()).filter((item) => !item.undrawn).map((item) => item.target));
+                left = left.filter((item) => there.has(item.target));
+              }
               if (left.length > 0) await visit(left, steps);
             }
             // A control the sweep never queued showed up after its last look, or between two looks and was gone by its last
