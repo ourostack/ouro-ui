@@ -210,7 +210,7 @@ test("the motion sweep exercises an SVG control, a reopened Base UI menu's items
   assert.equal(attempt("ModalSmooth", "exercise", "normal").result.measures.motionSettleJumps, 0, run.output);
 });
 
-test("the motion sweep visits the bar each item's hover shows, however late it shows", { timeout: 300_000 }, async () => {
+test("the motion sweep visits the bar each item's hover shows, whichever of its looks the bar first shows in", { timeout: 300_000 }, async () => {
   // On any runner some of these delays end in a look after the hovers, some in a key's, some between two items' visits and
   // some after the last item's: each item's bar is visited all the same, through its hover and never a fresh render.
   const stories = ["HoverBar", "HoverBar100", "HoverBar200", "HoverBar300", "HoverBar1200", "HoverBarLate"];
@@ -224,6 +224,53 @@ test("the motion sweep visits the bar each item's hover shows, however late it s
       assert.ok(dones.every(([, counts]) => counts.hover === 2 && counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1), `${story} ${motion}: ${JSON.stringify(bar.controls)}`);
       assert.equal(bar.actions.reset, undefined, `${story} ${motion}: ${JSON.stringify(bar.actions)}`);
     }
+  }
+});
+
+test("the motion sweep exercises or names every control a late hover may show, and hovers only what may show it", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["HoverBarActions", "HoverBarActionsLate", "HoverBarActionsShared", "HoverBarGap", "HoverBarFive", "HoverPane", "Notices", "NoticesFocusable"]);
+  const full = (counts) => counts?.hover === 2 && counts.click >= 1 && counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1;
+  for (const motion of ["normal", "reduced"]) {
+    // A late bar of three alike buttons: each of the nine is exercised, none excused as a row a key scrolled to.
+    for (const story of ["HoverBarActions", "HoverBarActionsLate"]) {
+      const bar = attempt(story, "exercise", motion);
+      assert.deepEqual(bar.incomplete, [], `${story} ${motion}: ${run.output}`);
+      const actions = Object.entries(bar.controls).filter(([name]) => name.includes("[fixture-bar:action]"));
+      assert.ok(actions.length === 9 && actions.every(([, counts]) => full(counts)), `${story} ${motion}: ${JSON.stringify(bar)}`);
+      assert.ok(!(bar.skipped ?? []).some((entry) => /a row a key scrolled to/.test(entry)), `${story} ${motion}: ${JSON.stringify(bar.skipped)}`);
+    }
+    // When the whole list is one component, the first bar's three are its sample, as they are for bars that show in time:
+    // each of the rest says so.
+    const shared = attempt("HoverBarActionsShared", "exercise", motion);
+    assert.deepEqual(shared.incomplete, [], run.output);
+    const inShared = Object.entries(shared.controls).filter(([name, counts]) => name.includes("[fixture-bar:action]") && full(counts)).map(([name]) => name);
+    const sampled = (shared.skipped ?? []).filter((entry) => /\[fixture-bar:action\]:\d: alike to the 3 of its kind/.test(entry)).map((entry) => entry.split(": ")[0]);
+    assert.equal(new Set([...inShared, ...sampled]).size, 9, `${motion}: ${JSON.stringify(shared)}`);
+    // An item with no bar does not end the wait for the next item's, and the button it lacks is named.
+    const gap = attempt("HoverBarGap", "exercise", motion);
+    assert.deepEqual(gap.incomplete, [], run.output);
+    assert.deepEqual(Object.entries(gap.controls).filter(([name]) => name.endsWith(">button:0")).map(([name, counts]) => [/li:\d/.exec(name)[0], full(counts)]).sort(), [["li:0", true], ["li:2", true]], `${motion}: ${JSON.stringify(gap)}`);
+    assert.ok(gap.skipped.some((entry) => /li:1>button:0: not there within 1\.5 s of a hover on /.test(entry)), JSON.stringify(gap.skipped));
+    // Of five late bars, each is exercised or named by its own button's name.
+    const five = attempt("HoverBarFive", "exercise", motion);
+    assert.deepEqual(five.incomplete, [], run.output);
+    for (const item of [0, 1, 2, 3, 4]) {
+      const [, counts] = Object.entries(five.controls).find(([name]) => name.endsWith(`li:${item}>button:0`)) ?? [];
+      assert.ok(full(counts) || five.skipped.some((entry) => entry.includes(`li:${item}>button:0: alike to 3 a hover showed`)), `item ${item} ${motion}: ${JSON.stringify(five)}`);
+    }
+    // What an item's hover shows inside an earlier control is brought back by hovering the item.
+    const pane = attempt("HoverPane", "exercise", motion);
+    assert.deepEqual(pane.incomplete, [], run.output);
+    const [, open] = Object.entries(pane.controls).find(([name]) => name.endsWith(">button:0")) ?? [];
+    assert.ok(full(open), `${motion}: ${JSON.stringify(pane)}`);
+    // Eight notices that leave on their press, in a region the pointer hovered: one wait of 1.5 s for them all, not eight.
+    const [notices, focusable] = ["Notices", "NoticesFocusable"].map((story) => attempt(story, "exercise", motion));
+    for (const { controls, incomplete } of [notices, focusable]) {
+      assert.deepEqual(incomplete, [], run.output);
+      const dismiss = Object.entries(controls).filter(([name]) => />button:0$/.test(name));
+      assert.ok(dismiss.length === 8 && dismiss.every(([, counts]) => full(counts)), `${motion}: ${JSON.stringify(controls)}`);
+    }
+    assert.ok(focusable.ms - notices.ms < 7000, `${motion}: ${notices.ms} ms, and ${focusable.ms} ms in a region that takes focus`);
   }
 });
 

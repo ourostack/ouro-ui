@@ -1410,15 +1410,18 @@ function ClosesItself() {
  * Three items sharing one action bar, drawn in the item the pointer last came into, as a message list's is. Its Done
  * takes the bar away, and the bar comes back only when the pointer comes into an item again, `delay` ms later; the first
  * time, it shows at once, unless `late`. Which of the sweep's looks sees a bar first depends on the delay and the
- * runner's speed, so the stories below spread the delay from a hover's own time to past an item's whole visit.
+ * runner's speed, so the stories below spread the delay from a hover's own time to past an item's whole visit. With
+ * `actions`, the bar holds that many alike buttons of one Ouro part, each bar a component of its own or, when `shared`, all
+ * of them the list's; the item at `barless` has no bar.
  */
-function HoverBar({ delay = 600, late = false }: { delay?: number; late?: boolean }) {
+function HoverBar({ delay = 600, late = false, items = 3, actions, shared = false, barless }: { delay?: number; late?: boolean; items?: number; actions?: number; shared?: boolean; barless?: number }) {
   const [shown, setShown] = useState<number | null>(null);
   const first = useRef(!late);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   const enter = (item: number) => {
     clearTimeout(timer.current);
+    if (item === barless) return;
     if (first.current) {
       first.current = false;
       setShown(item);
@@ -1427,14 +1430,53 @@ function HoverBar({ delay = 600, late = false }: { delay?: number; late?: boolea
     timer.current = setTimeout(() => setShown(item), delay);
   };
   return (
-    <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
-      {[0, 1, 2].map((item) => (
+    <ul data-ouro={shared ? "fixture-bar" : undefined} style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
+      {Array.from({ length: items }, (_, item) => (
         <li key={item} tabIndex={0} onPointerEnter={() => enter(item)} style={{ height: 80, position: "relative" }}>
           Item {item}
-          {shown === item && <button type="button" style={{ position: "absolute", insetInlineEnd: 8, top: 8 }} onClick={() => setShown(null)}>Done</button>}
+          {shown === item && actions && (
+            <div data-ouro={shared ? undefined : "fixture-bar"} style={{ position: "absolute", insetInlineEnd: 8, top: 8 }}>
+              {Array.from({ length: actions }, (_, action) => (
+                <button key={action} type="button" data-ouro-control="fixture-bar" data-ouro-part="action" onClick={() => setShown(null)}>Act {action}</button>
+              ))}
+            </div>
+          )}
+          {shown === item && !actions && <button type="button" style={{ position: "absolute", insetInlineEnd: 8, top: 8 }} onClick={() => setShown(null)}>Done</button>}
         </li>
       ))}
     </ul>
+  );
+}
+
+/** A pane before a list: an item's hover shows Open in the pane, and pressing the item hides it until the pointer comes into an item again. */
+function HoverPane() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div>
+      <div tabIndex={0} style={{ height: 80, width: 320, position: "relative" }}>
+        Details
+        {open && <button type="button" style={{ position: "absolute", insetInlineEnd: 8, top: 8 }}>Open</button>}
+      </div>
+      <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
+        {[0, 1].map((item) => (
+          <li key={item} tabIndex={0} onPointerEnter={() => setOpen(true)} onClick={() => setOpen(false)} style={{ height: 80 }}>Item {item}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Eight notices that each leave on their press, in a region that takes focus or, for comparison, one that does not. */
+function Notices({ focusable = false }: { focusable?: boolean }) {
+  const [left, setLeft] = useState([0, 1, 2, 3, 4, 5, 6, 7]);
+  return (
+    <div tabIndex={focusable ? 0 : undefined} style={{ width: 320, padding: 16 }}>
+      {[0, 1, 2, 3, 4, 5, 6, 7].map((notice) => (
+        <div key={notice} style={{ height: 40 }}>
+          {left.includes(notice) && <button type="button" onClick={() => setLeft((all) => all.filter((other) => other !== notice))}>Dismiss {notice}</button>}
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -3243,6 +3285,14 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/HoverBar300": () => <HoverBar delay={300} />,
   "feel-reach-fixture/HoverBar1200": () => <HoverBar delay={1200} />,
   "feel-reach-fixture/HoverBarLate": () => <HoverBar delay={150} late />,
+  "feel-reach-fixture/HoverBarActions": () => <HoverBar delay={1200} actions={3} />,
+  "feel-reach-fixture/HoverBarActionsLate": () => <HoverBar delay={150} late actions={3} />,
+  "feel-reach-fixture/HoverBarActionsShared": () => <HoverBar delay={1200} actions={3} shared />,
+  "feel-reach-fixture/HoverBarGap": () => <HoverBar delay={1200} barless={1} />,
+  "feel-reach-fixture/HoverBarFive": () => <HoverBar delay={1200} items={5} />,
+  "feel-reach-fixture/HoverPane": () => <HoverPane />,
+  "feel-reach-fixture/Notices": () => <Notices />,
+  "feel-reach-fixture/NoticesFocusable": () => <Notices focusable />,
   "feel-reach-fixture/BarMenu": BarMenu,
   "feel-reach-fixture/ClosingChoices": () => <ClosingChoices />,
   "feel-reach-fixture/ReplayCoveredOpener": () => <ReplayFailure cover />,
