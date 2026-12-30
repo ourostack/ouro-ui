@@ -21,8 +21,8 @@ export function Why(): JSX.Element {
         <h2 id="site-why-title" className="site-h2 mt-4">
           {WHY.title}
         </h2>
-        <p className="site-lede mt-5 mb-0 max-w-(--measure-lede-wide)">{WHY.body}</p>
-        <p className="mt-4 mb-0 max-w-(--measure-lede-wide) text-sm text-muted-foreground">{WHY.credit}</p>
+        <p className="site-lede mt-5 mb-0">{WHY.body}</p>
+        <p className="mt-4 mb-0 text-sm text-muted-foreground">{WHY.credit}</p>
         <ol className="m-0 mt-10 grid list-none gap-x-8 gap-y-6 p-0 sm:grid-cols-2 lg:grid-cols-3" aria-label="Five reasons">
           <li className="grid content-start gap-1.5 border-t border-border/70 pt-4" data-site-why-item="native">
             <h3 className="site-kit-heading">{native.title}</h3>

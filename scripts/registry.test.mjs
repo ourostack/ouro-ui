@@ -443,6 +443,10 @@ test("every registry file ships in exactly one item, except the repository's own
   assert.equal(itemForFile("registry/ouro/e2e/ouro/sheet.spec.ts"), "sheet-tests");
   assert.equal(itemForFile("registry/ouro/lib/ouro/cn.test.ts"), "lib-cn-tests");
   assert.equal(itemForFile("registry/ouro/lib/ouro/cn.ts"), "lib-cn");
+  assert.equal(itemForFile("registry/ouro/lib/ouro/ouro-screen.mts"), null);
+  assert.equal(itemForFile("registry/ouro/lib/ouro/ouro-composed.mts"), null);
+  assert.deepEqual(item("lib-a2ui-core").files.map((file) => file.path), ["registry/ouro/lib/ouro/a2ui-core.ts"]);
+  assert.ok(registry.items.every((entry) => (entry.files ?? []).every((file) => !file.path.endsWith("/ouro-screen.mts") && !file.path.endsWith("/ouro-composed.mts"))));
   assert.equal(itemForFile("registry/ouro/lib/ouro/env.d.ts"), "lib-env");
   assert.equal(itemForFile("registry/ouro/lib/ouro/ouro-provider.test.tsx"), "lib-ouro-provider-tests");
   // The repository's stand-in for the fixtures file an app writes once and no item ships.
