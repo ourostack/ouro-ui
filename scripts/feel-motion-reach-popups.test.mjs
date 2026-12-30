@@ -81,8 +81,9 @@ test("the motion sweep visits a choice that joins a menu it visited once a press
     const page = attempt("ChoiceJoinsList", "exercise", motion);
     const say = `${motion}: ${JSON.stringify([page.controls, page.incomplete, page.skipped], null, 1)}\n${run.output}`;
     const choices = full(page, /\[joins:choice\](:\d+)?$/, say);
-    // C and D in More's menu, and A, B and the one chosen from More in the picker's own list.
-    assert.equal(choices.filter((name) => name.includes("[joins:more]")).length, 2, say);
+    // C and D in More's menu, the one left there alone once the other is chosen (a name of its own), and A, B and the one
+    // chosen from More in the picker's own list.
+    assert.equal(choices.filter((name) => name.includes("[joins:more]")).length, 3, say);
     assert.equal(choices.filter((name) => !name.includes("[joins:more]")).length, 3, say);
     // D takes the place C took, under the same name, and is said rather than visited or lost.
     assert.ok(page.skipped.some((line) => /^A press on \S*\[joins:more\]\S* left the menu of .* under names already met, which say something else now /.test(line)), say);
