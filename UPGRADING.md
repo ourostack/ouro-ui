@@ -8,7 +8,7 @@ v0.1.0 installed each component with its tests, and v0.2.0 moves some shared hel
 
 What an app on v0.1.0 has to know beyond these steps.[^upgrade-test] The release notes list every change.[^upgrade-releases]
 
-- **After v1.3.1468 (corners inside a control):** a control's corner is now the frame of what nests in it, so SegmentedControl's segments follow its track.[^upgrade-control-frame] If your stylesheet still has the old `@utility rounded-ouro-control`, add `--ouro-fr: var(--ouro-control-r)` to it after `--ouro-control-r`; without it the segments take the corner of the box around the control.
+- **After v1.3.1472 (corners inside a control):** a control's corner is now the frame of what nests in it, so SegmentedControl's segments follow its track.[^upgrade-control-frame] If your stylesheet still has the old `@utility rounded-ouro-control`, add `--ouro-fr: var(--ouro-control-r)` to it after `--ouro-control-r`; without it the segments take the corner of the box around the control.
 
 - **Pending release (Composer):** Rich `editorRef.insert` takes `{ format: "markdown" }` to replace selected words with formatted text; its default still inserts text.[^upgrade-composer-shipping] `editorRef.format` applies and removes lists on the selected lines, and `format("link")` opens address entry beside the selected rich words.[^upgrade-composer-shipping] Expandable replies name their writing keys (translate them with `sendLabel` and `newLineLabel`), keep empty phone replies beside their actions and move line-broken drafts to their own writing row.[^upgrade-composer-shipping] If such a reply's `description` says how to send, take that out, or the keys are named twice.[^upgrade-composer-shipping]
 
