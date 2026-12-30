@@ -15,6 +15,14 @@ import { axe, browser, dir, fixtures, page, quiet, run, site, spots, steady, two
 // Part of Ouro check's Node side tests; scripts/check.test.mjs runs every file here under Node's coverage.
 
 describe("Ouro check", () => {
+  test("reports readiness phrases without gating, and passes live-sourced and unrelated uses", async () => {
+    const result = await check({ targets: [fixtures], pages: "for-now-phrases-*.html", out: dir("for-now-phrases"), sizes: [[1440, 900]], themes: ["light"], measured: false, chromium, executablePath: browser, log: quiet });
+    const found = result.findings.filter((f) => f.rule === "for-now");
+    assert.equal(found.filter((f) => f.page === "/for-now-phrases-fail.html").length, 5);
+    assert.deepEqual(found.filter((f) => f.page === "/for-now-phrases-pass.html"), []);
+    assert.ok(found.every((f) => !f.gated));
+  });
+
   test("finds hidden animations in reduced and normal motion without repeating a target", async () => {
     const result = await check({ targets: [fixtures], pages: "hidden-animation-*.html", out: dir("hidden-animation"), sizes: two, themes: ["light"], chromium, log: quiet });
     const hidden = result.findings.filter(({ rule }) => rule === "hidden-animation");

@@ -68,6 +68,17 @@ describe("findForNowIssues", () => {
   });
 
   it.each([
+    "Ships a native OpenClaw plugin, and hasn't been proven in daily use yet",
+    "Connects through Desk's MCP server; no native Codex plugin yet",
+    "Experimental",
+    "Not open yet",
+    "not open for sign-ups yet",
+  ])("finds a readiness claim unless it reads its source: %s", (line) => {
+    expect(lines([line])).toHaveLength(1);
+    expect(found(`<p data-ouro-read>${line}</p>`)).toEqual([]);
+  });
+
+  it.each([
     "Order on its way",
     "Your order is on its way",
     "Find a café on the way.",
@@ -75,6 +86,9 @@ describe("findForNowIssues", () => {
     "No messages yet",
     "No apps yet",
     "Not yet",
+    "Haven't tried it yet? Start here.",
+    "Have you been home yet?",
+    "Experimental design helps us learn.",
     "You're currently signed in as Sam.",
     "Save this version",
     "Read the current version of the policy.",
