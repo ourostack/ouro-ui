@@ -6,7 +6,7 @@ type InitialFocus = boolean | ((...args: never[]) => unknown) | { current: HTMLE
 type FinalFocus = boolean | ((...args: never[]) => unknown) | { current: HTMLElement | null } | undefined;
 
 // What a focus prop points at: a function's answer, a ref's element, or the prop itself.
-const pick = (choice: FinalFocus) => (typeof choice === "function" ? choice() : choice && typeof choice === "object" ? choice.current : choice);
+const pick = (choice: FinalFocus, ...args: never[]) => (typeof choice === "function" ? (choice as (...args: never[]) => unknown)(...args) : choice && typeof choice === "object" ? choice.current : choice);
 
 /**
  * Hands an overlay's focus back the moment it starts to leave. Once a person closes an overlay it is gone to
@@ -25,10 +25,9 @@ export function useExitHandoff(
 ): { ref: RefCallback<HTMLElement>; finalFocus: FinalFocus } {
   const latest = useRef(finalFocus);
   const initial = useRef(initialFocus);
-  // What a finalFocus function answered when the exit started, for the popup's own close to reuse.
-  const answered = useRef<{ value: unknown } | undefined>(undefined);
-  // The popup, and what had focus once the exit had handed it back.
-  const exit = useRef<{ popup: HTMLElement; focused: Element | null } | undefined>(undefined);
+  // What a finalFocus function answered when the exit started, for the popup's own close to reuse, and what had focus
+  // once the exit had handed it back.
+  const answered = useRef<{ value: unknown; focused?: Element | null } | undefined>(undefined);
   // Synced after each commit, not during render, so the observer reads the props the popup last rendered with.
   useLayoutEffect(() => {
     latest.current = finalFocus;
@@ -59,7 +58,7 @@ export function useExitHandoff(
       if (!(element instanceof HTMLElement) || !element.isConnected) return;
       if (popup.contains(document.activeElement)) element.focus({ preventScroll: true });
       popup.inert = true;
-      exit.current = { popup, focused: document.activeElement };
+      answered.current.focused = document.activeElement;
     });
     observer.observe(popup, { attributes: true, attributeFilter: ["data-ending-style"] });
     return () => observer.disconnect();
@@ -68,16 +67,14 @@ export function useExitHandoff(
   []);
   const asked = useCallback((...args: never[]) => {
     const answer = answered.current;
-    const left = exit.current;
     answered.current = undefined;
-    exit.current = undefined;
     // Base UI focuses what this answers whatever has focus by now, so it gets no answer once focus has moved on: to the
-    // search a closing menu opened, or a field pressed while the popup faded.
+    // search a closing menu opened, or a field pressed while the popup faded. Its own focus guards don't count as a move.
     const now = document.activeElement;
-    if (left && now !== left.focused && now !== document.body && !left.popup.closest("[data-base-ui-portal]")?.contains(now)) return undefined;
-    return typeof latest.current !== "function" ? pick(latest.current) : answer ? answer.value : (latest.current as (...args: never[]) => unknown)(...args);
+    if (answer?.focused && now !== answer.focused && now !== document.body && !now?.hasAttribute("data-base-ui-focus-guard")) return undefined;
+    return answer && typeof latest.current === "function" ? answer.value : pick(latest.current, ...args);
   },
   // Stryker disable next-line ArrayDeclaration: equivalent; any constant dependency list keeps the callback the same for the popup's life.
   []);
-  return { ref, finalFocus: typeof finalFocus === "function" || (finalFocus && typeof finalFocus === "object") ? asked : finalFocus };
+  return { ref, finalFocus: finalFocus && finalFocus !== true ? asked : finalFocus };
 }

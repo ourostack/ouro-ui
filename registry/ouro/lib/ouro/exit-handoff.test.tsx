@@ -164,14 +164,13 @@ describe("useExitHandoff", () => {
     expect(finalFocus).toHaveBeenCalledTimes(2);
   });
 
-  it("answers nothing once focus has moved on during the exit, and still answers when it is on the page itself or in the popup's portal", async () => {
+  it("answers nothing once focus has moved on during the exit, and still answers when it is on the page itself or a focus guard", async () => {
     for (const how of ["function", "ref"]) {
       opener();
       const target = opener("target");
       const { popup, given } = await mount(how === "function" ? () => target : { current: target });
-      const portal = popup.parentElement!;
-      portal.setAttribute("data-base-ui-portal", "");
-      const guard = portal.appendChild(document.createElement("button"));
+      const guard = popup.parentElement!.appendChild(document.createElement("button"));
+      guard.setAttribute("data-base-ui-focus-guard", "");
       const asked = given.finalFocus as () => unknown;
       const answerWith = async (move: () => void) => {
         popup.querySelector("button")!.focus();
