@@ -1,0 +1,1 @@
+- `SnapPiP`: while the picture is hidden, its Show button has the same rounded corners as the small frame it fills, so the button no longer shows past them.

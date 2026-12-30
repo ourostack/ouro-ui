@@ -94,7 +94,9 @@ const wrapSegmentClass = "min-h-9 pointer-coarse:min-w-max sm:pointer-fine:min-h
  * @claim "so it is right before any script runs" registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx verify:testExists(registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx::SegmentedControl > keeps the label id and pressed state in server HTML and hydrates without a mismatch)
  */
 const thumbClass =
-  "pointer-events-none absolute -z-1 rounded-ouro-control-md " +
+  "pointer-events-none absolute -z-1 " +
+  // The track's corner less its p-0.5 inset, so the curves run parallel.
+  "rounded-ouro-inner [--ouro-fr:var(--ouro-control-r)] [--ouro-fi:calc(var(--spacing)*0.5)] " +
   "[position-anchor:--ouro-segment] inset-[anchor(inside)] " +
   "bg-background dark:bg-[color-mix(in_oklab,var(--foreground)_16%,var(--muted))] " +
   // Comes after dark:, so under forced colours the fill is Highlight in either theme: the dark fill

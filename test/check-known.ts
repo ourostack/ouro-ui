@@ -117,20 +117,6 @@ export const knownFindings: KnownFinding[] = [
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
-    story: "ColorSchemeToggle/InContext",
-    rule: "corners-nest",
-    issue: 4077,
-    reason:
-      "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
-  },
-  {
-    story: "ColorSchemeToggle/Segmented",
-    rule: "corners-nest",
-    issue: 4077,
-    reason:
-      "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
-  },
-  {
     story: "Combobox/Highlighted",
     rule: "corners-nest",
     issue: 4077,
@@ -203,27 +189,6 @@ export const knownFindings: KnownFinding[] = [
   },
   {
     story: "ReadReceipt/InAChat",
-    rule: "corners-nest",
-    issue: 4077,
-    reason:
-      "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
-  },
-  {
-    story: "SegmentedControl/InContext",
-    rule: "corners-nest",
-    issue: 4077,
-    reason:
-      "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
-  },
-  {
-    story: "SegmentedControl/Playground",
-    rule: "corners-nest",
-    issue: 4077,
-    reason:
-      "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
-  },
-  {
-    story: "SegmentedControl/States",
     rule: "corners-nest",
     issue: 4077,
     reason:

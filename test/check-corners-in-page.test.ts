@@ -1764,7 +1764,7 @@ it("passes a SegmentedControl wrapped onto two rows in a theme of continuous cap
     const track = root.querySelector<HTMLElement>('[role="radiogroup"]')!;
     const thumb = root.querySelector<HTMLElement>("[data-ouro-segment-thumb]")!;
     // The control wraps, then takes its rows' height a moment later, and its corners with it.
-    await expect.poll(() => getComputedStyle(thumb).borderRadius).toBe("20px");
+    await expect.poll(() => getComputedStyle(thumb).borderRadius).toBe("18px");
     expect(thumb.offsetTop).toBeGreaterThan(thumb.offsetHeight);
     expect(findCornerIssues()).toEqual([]);
     track.style.setProperty("corner-shape", "squircle");
@@ -1773,6 +1773,29 @@ it("passes a SegmentedControl wrapped onto two rows in a theme of continuous cap
     await act(() => app.unmount());
   }
 });
+
+it.each([
+  ["the first segment", "Grid", {}],
+  ["the last segment", "Map", {}],
+  ["a glass track", "Grid", { glass: true }],
+] as const)("keeps a SegmentedControl's raised thumb and its shadow inside the track's corners: %s", async (_name, defaultValue, look) => {
+  const root = render('<div style="width:300px"></div>');
+  const app = createRoot(root.firstElementChild!);
+  const items = ["Grid", "List", "Map"].map((label) => ({ value: label, label }));
+  await act(() => app.render(createElement(SegmentedControl, { label: "View", hideLabel: true, fullWidth: true, items, defaultValue, ...look })));
+  try {
+    expect(await findSquirclePaint()).toEqual([]);
+    expect(findCornerIssues()).toEqual([]);
+    const thumb = root.querySelector<HTMLElement>("[data-ouro-segment-thumb]")!;
+    expect(getComputedStyle(thumb).boxShadow).not.toBe("none");
+    if ("glass" in look) return;
+    // A tighter corner than that is found.
+    thumb.style.borderRadius = "2px";
+    expect(findCornerIssues()[0]?.detail).toContain("expected");
+  } finally {
+    await act(() => app.unmount());
+  }
+}, paintTimeout);
 
 it("does not mistake a switch's round thumb inside a capsule for nested frames", () => {
   render('<div style="position:relative;width:36px;height:20px;background:#345;border-radius:9999px"><div style="position:absolute;left:2px;top:2px;width:16px;height:16px;background:white;border-radius:50%"></div></div><div style="position:relative;width:20px;height:36px;background:#345;border-radius:9999px"><div style="position:absolute;left:2px;top:2px;width:16px;height:16px;background:white;border-radius:50%"></div></div>');
