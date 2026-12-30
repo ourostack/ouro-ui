@@ -117,7 +117,7 @@
         "chart/Areas": 164,
         "chat-header/Group": 880,
         "color-field/Controlled": 712,
-        "color-scheme-toggle/InContext": 7644,
+        "color-scheme-toggle/InContext": 7655,
         "composed-surface/Fields": 20,
         "conversation-find/LongConversation": 37132,
         "date-picker/Controlled": 10,
@@ -148,7 +148,7 @@
         "thread-summary/Playground": 11400,
         "time-grid/BackgroundEvents": 13521,
         "toaster/AtTheTop": 6720,
-        "toolbar/AutoHide": 22097,
+        "toolbar/AutoHide": 22105,
         "typing-indicator/Writers": 5200
       }
     }
