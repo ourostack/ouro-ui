@@ -697,6 +697,7 @@ describe("first-run harness: the eyes", () => {
       assert.deepEqual(await snapshot(eyes, 0, { at: () => 3, signedIn: async () => false }), { at: 3, windows: [], signedIn: false });
       const real = await noCommands(() => snapshot(eyes, 0, { at: () => 4, signedIn, shot: join(dir, "real.png") }));
       assert.equal(real.pixels, null);
+      assert.equal(existsSync(join(dir, "real.png")), false, "the test must not photograph the real screen");
     } finally {
       eyes.stop();
     }
