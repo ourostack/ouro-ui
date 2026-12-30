@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-30T13:32:58.386Z",
+  "generatedAt": "2026-12-30T14:01:15.241Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -47,34 +47,31 @@
     },
     {
       "repo": "ourostack/anyhoo",
-      "state": "pr",
+      "state": "scheduled",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1455",
+          "current": "v1.3.1460",
           "latest": "v1.3.1465",
           "behind": true
         },
         {
           "file": "project.yml",
           "follows": "apple",
-          "current": "1.26.0",
+          "current": "1.27.0",
           "latest": "v1.27.0",
-          "behind": true
+          "behind": false
         },
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.18.4",
+          "current": "v1.18.7",
           "latest": "v1.18.7",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1692,
-        "url": "https://github.com/ourostack/anyhoo/pull/1692"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/apple-distribution-kit",
@@ -275,27 +272,24 @@
     },
     {
       "repo": "ourostack/ouro-current-fixture-android",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "app/build.gradle.kts",
           "follows": "android",
-          "current": "0.23.4",
+          "current": "0.23.5",
           "latest": "v0.23.5",
-          "behind": true
+          "behind": false
         },
         {
           "file": "gradle/libs.versions.toml",
           "follows": "android",
-          "current": "0.23.4",
+          "current": "0.23.5",
           "latest": "v0.23.5",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 21,
-        "url": "https://github.com/ourostack/ouro-current-fixture-android/pull/21"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-current-fixture-windows",
@@ -320,7 +314,7 @@
     },
     {
       "repo": "ourostack/ouro-md",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": "Package.resolved",
@@ -344,7 +338,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 503,
+        "url": "https://github.com/ourostack/ouro-md/pull/503"
+      }
     },
     {
       "repo": "ourostack/ouro-ui-android",
@@ -543,7 +540,7 @@
     },
     {
       "repo": "ourostack/theonlywaytocook",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -553,7 +550,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 67,
+        "url": "https://github.com/ourostack/theonlywaytocook/pull/67"
+      }
     },
     {
       "repo": "spoonjoy/spoonjoy-apple",
