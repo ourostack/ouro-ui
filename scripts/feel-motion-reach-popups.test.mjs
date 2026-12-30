@@ -194,7 +194,7 @@ test("the motion sweep takes the Dismiss button beside a popup for a control onl
     assert.equal(glimpsed.error, undefined, run.output);
     assert.deepEqual(glimpsed.incomplete, [], run.output);
     assert.ok(Object.entries(glimpsed.controls).some(([name, actions]) => name.endsWith("[feel:undo]") && actions.click >= 1), JSON.stringify(glimpsed.controls));
-    assert.ok(!Object.keys(glimpsed.controls).some((name) => /\[feel:(popup-dismiss|choice)\]$/.test(name)), JSON.stringify(glimpsed.controls));
+    assert.ok(!Object.keys(glimpsed.controls).some((name) => /\[feel:(popup-dismiss|choice)\](:\d+)?$/.test(name)), JSON.stringify(glimpsed.controls));
     assert.ok(!(glimpsed.skipped ?? []).some((entry) => entry.includes("[feel:popup-dismiss]")), JSON.stringify(glimpsed.skipped));
     // While the popup is open it is found, named from the input that owns the popup, and passed over as visually hidden.
     const opened = attempt("OpenedCombobox", "exercise", motion);
@@ -205,9 +205,9 @@ test("the motion sweep takes the Dismiss button beside a popup for a control onl
     const reopened = attempt("ReopenedAtExit", "exercise", motion);
     assert.equal(reopened.error, undefined, run.output);
     assert.deepEqual(reopened.incomplete, [], run.output);
-    assert.ok(reopened.skipped.some((entry) => entry.includes("[feel:popup-dismiss]: visually hidden")), JSON.stringify(reopened.skipped));
+    assert.ok(reopened.skipped.some((entry) => /\[feel:popup-dismiss\](:\d+)?: visually hidden/.test(entry)), JSON.stringify(reopened.skipped));
     // A page with nothing else to operate was not measured, and the report says the popup was closing.
     const closing = attempt("OnlyClosingPopup", "exercise", motion);
-    assert.match(closing.incomplete.join("\n"), /no control the sweep can operate, though the page has 1: \S*\[feel:popup-dismiss\] \(in a closing popup\)$/);
+    assert.match(closing.incomplete.join("\n"), /no control the sweep can operate, though the page has 1: \S*\[feel:popup-dismiss\](:\d+)? \(in a closing popup\)$/);
   }
 });
