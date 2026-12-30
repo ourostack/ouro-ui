@@ -90,13 +90,16 @@ function portalOwner(element: Element): Element | undefined {
   return node && !node.contains(host) ? ownerOf(node) : undefined;
 }
 
+/** What is on its way out. A popup opened again during its exit keeps the exit's mark for a frame, and says it is open. */
+const LEAVING = "[data-ending-style]:not([data-open])";
+
 /**
  * Whether an element plays its exit (Base UI's `data-ending-style`) beside one that is not leaving, as a panel area holds
  * the panel it switches from beside the one it switches to for a few frames.
  */
 function leavingBeside(element: Element): boolean {
-  const leaving = element.closest("[data-ending-style]");
-  return !!leaving?.parentElement && [...leaving.parentElement.children].some((sibling) => sibling !== leaving && !sibling.hasAttribute("data-ending-style"));
+  const leaving = element.closest(LEAVING);
+  return !!leaving?.parentElement && [...leaving.parentElement.children].some((sibling) => sibling !== leaving && !sibling.matches(LEAVING));
 }
 
 function describe(element: Element): string {
@@ -243,7 +246,7 @@ function place(element: Element): string {
   if (root && control && part) {
     // A copy in a panel playing its exit beside the new one does not count.
     const same = [...root.querySelectorAll(`[data-ouro-control="${CSS.escape(control)}"][data-ouro-part="${CSS.escape(part)}"]`)]
-      .filter((other) => other === element || !other.closest("[data-ending-style]"));
+      .filter((other) => other === element || !other.closest(LEAVING));
     if (same.length === 1) return `${place(root)}>…>${element.tagName.toLowerCase()}[${control}:${part}]`;
   }
   const parts: string[] = [];
@@ -270,7 +273,7 @@ function place(element: Element): string {
     const kind = node.parentElement === document.body ? `{${node.querySelector("[data-ouro-control]")?.getAttribute("data-ouro-control") ?? ""}}` : "";
     // A sibling playing its exit (a panel area's panel leaving beside the one it switched to) takes no place, so the new
     // panel's controls have the names they keep once it has gone.
-    const siblings = node.parentElement ? [...node.parentElement.children].filter((sibling) => counted(sibling) && (sibling === node || !sibling.hasAttribute("data-ending-style"))) : [node];
+    const siblings = node.parentElement ? [...node.parentElement.children].filter((sibling) => counted(sibling) && (sibling === node || !sibling.matches(LEAVING))) : [node];
     const index = kind ? siblings.filter((sibling) => sibling === host || sibling.querySelector("[data-ouro-control]")?.getAttribute("data-ouro-control") === kind.slice(1, -1) || (kind === "{}" && !sibling.querySelector("[data-ouro-control]"))).indexOf(node) : siblings.indexOf(node);
     parts.unshift(`${node.tagName.toLowerCase()}${kind}${ouro ? `[${ouro}${part ? `:${part}` : ""}]` : ""}:${index}`);
   }
@@ -338,9 +341,6 @@ function hiddenByModal(target: string): Element | undefined {
   const style = getComputedStyle(element);
   return rect.width > 0 && rect.height > 0 && style.visibility !== "hidden" && style.display !== "none" ? element : undefined;
 }
-
-/** What is on its way out. A popup opened again during its exit keeps the exit's mark for a frame, and says it is open. */
-const LEAVING = "[data-ending-style]:not([data-open])";
 
 /**
  * Whether a control is the hidden Dismiss button Base UI puts beside a Combobox's popup, and that popup is playing its exit:

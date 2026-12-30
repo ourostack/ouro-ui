@@ -2031,9 +2031,10 @@ function ShutWhileClosing() {
 /**
  * A panel area, as a navigation menu's: pressing the other trigger while a panel shows switches to its panel, and the
  * panel switched from stays beside it, playing its exit (`data-ending-style`), for 400ms. Panel B's link closes the area,
- * as a link that navigates does, so the sweep opens B again, fresh, to press its keys.
+ * as a link that navigates does, so the sweep opens B again, fresh, to press its keys. With `reopened`, the panel switched to
+ * says it is open and carries the exit's mark too for as long as the other leaves, as a panel opened again during its exit does.
  */
-function PanelSwitch() {
+function PanelSwitch({ reopened = false }: { reopened?: boolean }) {
   const [panels, setPanels] = useState<{ id: string; leaving: boolean }[]>([]);
   useEffect(() => {
     if (!panels.some((panel) => panel.leaving)) return;
@@ -2051,7 +2052,7 @@ function PanelSwitch() {
       <button type="button" onClick={() => open("B")}>Open B</button>
       <div>
         {panels.map((panel) => (
-          <div key={panel.id} {...(panel.leaving ? { "data-ending-style": "" } : {})}>
+          <div key={panel.id} data-open={reopened && !panel.leaving ? "" : undefined} data-ending-style={panel.leaving || (reopened && panels.length > 1) ? "" : undefined}>
             <button type="button" onClick={panel.id === "B" ? () => setPanels([]) : undefined}>Go to {panel.id}</button>
           </div>
         ))}
@@ -3361,7 +3362,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/LandsLate": LandsLate,
   "feel-reach-fixture/HoverPanel": HoverPanel,
   "feel-reach-fixture/ShutWhileClosing": ShutWhileClosing,
-  "feel-reach-fixture/PanelSwitch": PanelSwitch,
+  "feel-reach-fixture/PanelSwitch": () => <PanelSwitch />,
+  "feel-reach-fixture/PanelReopened": () => <PanelSwitch reopened />,
   "feel-reach-fixture/OwnedPanels": OwnedPanels,
   "feel-reach-fixture/InPlaceStandIn": InPlace,
   "feel-reach-fixture/InPlaceOwnState": () => <InPlace toggle />,

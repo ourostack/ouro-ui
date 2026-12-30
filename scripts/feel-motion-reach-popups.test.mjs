@@ -187,7 +187,7 @@ test("the motion sweep opens and closes again only what opens a menu, and only h
 });
 
 test("the motion sweep takes the Dismiss button beside a popup for a control only while the popup is open", { timeout: 300_000 }, async () => {
-  const { run, attempt } = await sweep(["GlimpsedPopup", "OpenedCombobox", "ReopenedAtExit", "OnlyClosingPopup"]);
+  const { run, attempt } = await sweep(["GlimpsedPopup", "OpenedCombobox", "ReopenedAtExit", "PanelReopened", "OnlyClosingPopup"]);
   for (const motion of ["normal", "reduced"]) {
     // First seen as its popup leaves, it is no control, and nor is what the popup holds; the Undo beside them, which works, is pressed.
     const glimpsed = attempt("GlimpsedPopup", "exercise", motion);
@@ -209,6 +209,14 @@ test("the motion sweep takes the Dismiss button beside a popup for a control onl
     assert.equal(reopened.skipped.filter((entry) => /\[feel:popup-dismiss\](:\d+)?: visually hidden/.test(entry)).length, 1, JSON.stringify(reopened.skipped));
     assert.ok(Object.entries(reopened.controls).some(([name, actions]) => /\[feel:choice\](:\d+)?$/.test(name) && actions.click >= 1), JSON.stringify(reopened.controls));
     assert.ok(!Object.keys(reopened.controls).some((name) => name.includes("[feel:leaving-choice]")), JSON.stringify(reopened.controls));
+    // A panel opened again during its exit, beside the one it replaces, has a link of its own, told from the leaving panel's
+    // in the same place, so both links are pressed and keyed.
+    const panels = attempt("PanelReopened", "exercise", motion);
+    assert.equal(panels.error, undefined, run.output);
+    assert.deepEqual(panels.incomplete, [], run.output);
+    const links = Object.entries(panels.controls).filter(([name]) => /^div:0>div:0>div:2>div:\d+>button:0(~\d+)?$/.test(name));
+    assert.equal(links.length, 2, JSON.stringify(panels.controls));
+    assert.ok(links.every(([, counts]) => counts.click >= 1 && counts.Tab >= 1 && counts.Enter >= 1 && counts.Space >= 1), JSON.stringify(panels.controls));
     // A page with nothing else to operate was not measured, and the report says the popup was closing.
     const closing = attempt("OnlyClosingPopup", "exercise", motion);
     assert.match(closing.incomplete.join("\n"), /no control the sweep can operate, though the page has 1: \S*\[feel:popup-dismiss\](:\d+)? \(in a closing popup\)$/);
