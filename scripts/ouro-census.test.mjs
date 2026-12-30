@@ -40,9 +40,9 @@ test("the census's tests pass and cover every line and function of the census", 
   assert.match(result.stdout, /^# all files\s+\|\s+100\.00 \|\s+\d+\.\d+ \|\s+100\.00 \|/m, result.stdout.slice(-4000));
 });
 
-test("the census's walkers give the same doors, files and errors where paths are Windows'", () => {
+test("the census gives the same doors, files and errors where paths are Windows'", () => {
   const preload = pathToFileURL(join(root, "scripts/ouro-census/fixtures/windows-paths.mjs")).href;
-  const result = spawnSync(process.execPath, ["--import", preload, "--test", "--test-reporter=tap", "scripts/ouro-census/walkers/*.node-test.mts"], {
+  const result = spawnSync(process.execPath, ["--import", preload, "--test", "--test-reporter=tap", "scripts/ouro-census/walkers/*.node-test.mts", "scripts/ouro-census/census.node-test.mts"], {
     cwd: root,
     encoding: "utf8",
     env: { ...env, OURO_CENSUS_SEP: "\\" },
