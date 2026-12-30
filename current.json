@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-30T23:00:58.831Z",
+  "generatedAt": "2026-12-30T23:33:40.512Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -506,13 +506,20 @@
     },
     {
       "repo": "ourostack/poopalz",
-      "state": "skipped",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1454",
           "latest": "v1.3.1477",
+          "behind": true
+        },
+        {
+          "file": "pages/android/app/build.gradle.kts",
+          "follows": "android",
+          "current": "0.23.7",
+          "latest": "v0.24.1",
           "behind": true
         },
         {
@@ -523,7 +530,10 @@
           "behind": false
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 517,
+        "url": "https://github.com/ourostack/poopalz/pull/517"
+      }
     },
     {
       "repo": "ourostack/shepherd",
