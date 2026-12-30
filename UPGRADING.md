@@ -8,6 +8,8 @@ v0.1.0 installed each component with its tests, and v0.2.0 moves some shared hel
 
 What an app on v0.1.0 has to know beyond these steps.[^upgrade-test] The release notes list every change.[^upgrade-releases]
 
+- **After v1.3.1454 (corners inside a control):** a control's corner is now the frame of what nests in it, so SegmentedControl's segments follow its track.[^upgrade-control-frame] If your stylesheet still has the old `@utility rounded-ouro-control`, add `--ouro-fr: var(--ouro-control-r)` to it after `--ouro-control-r`; without it the segments take the corner of the box around the control.
+
 - **After v1.3.1423 (Ouro check):** An app whose Ouro Feel tests never call `look()` gets a `no-feel-look` finding.[^upgrade-feel-look] Call `feel.expect(feel.look())` on each main screen.
 
 - **After v1.3.1419 (part names):** If your CSS or tests select these parts by `data-slot`, update them.[^upgrade-part-names] ReactionBar: `reaction-count` is now `reaction-bar-count`. TextArea: `field-control` is now `textarea`.
@@ -52,7 +54,7 @@ What an app on v0.1.0 has to know beyond these steps.[^upgrade-test] The release
 
 - **After v1.3.688 (ThreadRail):** A spacing step separates its children, keeping a bordered composer clear of the replies surface.[^upgrade-thread-rail-clearance]
 
-- **After v1.3.661 (nested corners):** `rounded-ouro-inner` now clamps the outer radius less its inset at zero instead of the `sm` step.[^upgrade-nested-corners] If your updated stylesheet still has the old `sm` clamp in `@utility rounded-ouro-inner`, replace its declarations with `--corner-shape: inherit`, `border-radius: max(0px, calc(var(--ouro-fr, var(--radius-ouro-md)) - var(--ouro-fi, 0px)))` and `corner-shape: var(--corner-shape, var(--ouro-corner-shape))`. Ouro Current may keep existing utility lines when it cannot move `ouro-base` to its own file.[^upgrade-current-utility] Ouro check also reports a fixed length mixed into a radius formula; replace it with a spacing token.[^upgrade-radius-math]
+- **After v1.3.661 (nested corners):** `rounded-ouro-inner` now clamps the outer radius less its inset at zero instead of the `sm` step.[^upgrade-nested-corners] If your updated stylesheet still has the old `sm` clamp in `@utility rounded-ouro-inner`, replace its declarations with `--corner-shape: inherit`, `border-radius: max(0px, calc(var(--ouro-fr, --theme(--radius-ouro-md)) - var(--ouro-fi, 0px)))` and `corner-shape: var(--corner-shape, var(--ouro-corner-shape))`. Ouro Current may keep existing utility lines when it cannot move `ouro-base` to its own file.[^upgrade-current-utility] Ouro check also reports a fixed length mixed into a radius formula; replace it with a spacing token.[^upgrade-radius-math]
 
 - **v1.3.546 (part names):** If your CSS or tests select these parts by `data-slot`, update them.[^upgrade-part-names] CapLabel: `cap-label-text` was removed.[^upgrade-part-names]
 
@@ -234,6 +236,7 @@ Then type check and build your app. CI runs steps 1 to 3 on a v0.1.0 app, with t
 [^upgrade-portal-null]: registry/ouro/lib/ouro/portal-container.test.tsx verify:testExists(registry/ouro/lib/ouro/portal-container.test.tsx::usePortalContainer > gives popups Base UI's own place again inside an OuroProvider whose portalContainer is null, as an app's own dialog needs)
 [^upgrade-sidebar-header]: registry/ouro/components/ouro/sidebar/sidebar-layout.test.tsx verify:testExists(registry/ouro/components/ouro/sidebar/sidebar-layout.test.tsx::SidebarLayout > puts the header in the page's banner landmark, and draws no empty landmark without one)
 [^upgrade-audit]: registry/ouro/lib/ouro/testing/axe.test.ts verify:testExists(registry/ouro/lib/ouro/testing/axe.test.ts::audit > fails a violation whatever its impact: content outside every landmark is only moderate)
+[^upgrade-control-frame]: test:registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > nests a frame against the control around it, not the frame the control sits in verify:testExists(registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > nests a frame against the control around it, not the frame the control sits in)
 [^upgrade-feel-look]: registry/ouro/check/repository-check.ts verify:testExists(scripts/check/check-repository.test.mts::Ouro check's repository rules > an app whose Ouro Feel tests never call look() is found with the tests named, and one call in any of them passes)
 [^upgrade-audit-serial]: registry/ouro/lib/ouro/testing/axe.test.ts verify:testExists(registry/ouro/lib/ouro/testing/axe.test.ts::audit > holds the next audit until a preceding screenshot has finished) verify:testExists(registry/ouro/lib/ouro/testing/axe.test.ts::audit > runs the next audit when the preceding audit throws)
 [^upgrade-axe-core]: scripts/registry.test.mjs verify:testExists(scripts/registry.test.mjs::npm dependencies are pinned to the ranges this repository tests)
