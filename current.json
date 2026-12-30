@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-30T20:31:40.354Z",
+  "generatedAt": "2026-12-30T20:47:15.598Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -466,7 +466,7 @@
     },
     {
       "repo": "ourostack/ouroboros-website",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -476,7 +476,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1124,
+        "url": "https://github.com/ourostack/ouroboros-website/pull/1124"
+      }
     },
     {
       "repo": "ourostack/ourostack.github.io",
