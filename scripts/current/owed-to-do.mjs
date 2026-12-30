@@ -71,8 +71,8 @@ export async function keepOwn(gh, once, repo, owed) {
     // After an empty list every finding is a new one, so a box ticked for the last one says nothing about it.
     const text = seen === listMark([]) ? bodyOf(owed) : withTicks(bodyOf(owed), issue.body);
     if (issue.state === "closed") {
-      // With no mark, the text is from before this script or a person replaced it, so what it lists proves nothing: today's
-      // list is the one the close stands for.
+      // With no mark, a person replaced the text, so what it lists proves nothing: today's list is the one the
+      // close stands for.
       if (owed.length && seen !== null && seen !== listMark(owed)) {
         await gh.patch(path, { state: "open", body: text });
         return { state: "reopened", ...where };
