@@ -805,32 +805,13 @@ async function main(args) {
   // Every runtime file the pull request changes, a deletion-only change too: what pruneChangedFiles
   // follows imports to, and what each run records the digest of.
   const changedFiles = changedPaths.filter(runtimeSource);
-  if (kept) writeFileSync(incrementalFile, JSON.stringify(pruneChangedFiles(kept, { changed: changedFiles })));
+  if (kept) writeFileSync(incrementalFile, JSON.stringify(dropUnjudged(pruneChangedFiles(kept, { changed: changedFiles }))));
   const { Stryker } = await import("@stryker-mutator/core");
-  const options = {
-    mutate,
-    testRunner: "vitest-browser",
-    plugins: [join(root, "scripts/mutation/plugins.mjs")],
-    ignorers: ["ouro-classes"],
-    coverageAnalysis: "off",
-    inPlace: true,
-    // Stryker touches only the files it mutates: no `// @ts-nocheck` written into the rest.
-    ignorePatterns: ["**", ...Object.keys(changes).filter(runtimeSource).map((path) => `!${path}`)],
-    disableTypeChecks: false,
-    concurrency: mutationRunners(),
-    reporters: ["clear-text", "progress", "ouro-survivors"],
-    clearTextReporter: { reportTests: false, reportMutants: false, reportScoreTable: true },
-    tempDirName: ".tmp/stryker",
-    // Results kept from the last run (CI restores the shards' results, merged, under a key that
-    // changes with the tests, the harness and what the mutated files import, and the results of a
-    // file whose source changed are dropped above): a mutant whose file and tests have not changed
-    // since is not run again.
-    incremental: true,
-    incrementalFile: ".tmp/stryker-incremental.json",
-    timeoutMS: HANG_MS + GRACE_MS,
-    dryRunTimeoutMinutes: dryRunMinutes(testsByFile),
-    thresholds: { high: 100, low: 100, break: null },
-  };
+  // What the runners tell the ones that replace them (`attempted`, scripts/mutation/plugins.mjs), for one Stryker run.
+  const attemptsFile = join(root, ".tmp/stryker-attempts.txt");
+  process.env["OURO_MUTATION_ATTEMPTS"] = attemptsFile;
+  rmSync(attemptsFile, { force: true });
+  const options = strykerOptions({ mutate, sources: Object.keys(changes).filter(runtimeSource), dryRunTimeoutMinutes: dryRunMinutes(testsByFile) });
   // Never classify a worktree edit or a partial selection from a different commit as a pin.
   const pin = !only && !head && mutate.length === 1 && testsByFile[devSource]?.own.includes(devTest) &&
     spawnSync("git", ["diff", "--quiet", "HEAD"], { cwd: root }).status === 0 &&
@@ -854,6 +835,7 @@ async function main(args) {
       process.env["OURO_MUTATION_TESTS"] = JSON.stringify(testsByFile);
       process.env["OURO_MUTATION_DRYRUN_FILE"] = dryFile;
       rmSync(pinFile, { force: true });
+      rmSync(attemptsFile, { force: true });
     }
     // Even a warm cache must prove the importer baseline afresh after an inconclusive short pass.
     rmSync(dryFile, { force: true });
@@ -863,7 +845,7 @@ async function main(args) {
     // What this run owns, alone: Stryker also writes every kept mutant it did not run, with the
     // status it had, which another shard's fresh result must not meet in the merge. Unjudged ones
     // are left out, so the next run tests them.
-    if (existsSync(incrementalFile)) writeFileSync(incrementalFile, JSON.stringify(recordTests(recordSources(dropUnjudged(scopeReport(JSON.parse(readFileSync(incrementalFile, "utf8")), changes, excluded, excludedNodes, owned)), changedFiles), Object.keys(testsByFile))));
+    if (existsSync(incrementalFile)) writeFileSync(incrementalFile, JSON.stringify(keptReport(JSON.parse(readFileSync(incrementalFile, "utf8")), { changes, excluded, excludedNodes, owned, changedFiles, mutatedFiles: Object.keys(testsByFile) })));
   };
   return await conclude({
     run: () => new Stryker(options).runMutationTest(),
@@ -871,6 +853,42 @@ async function main(args) {
     mine: (mutant) => inScope(mutant, changes, excluded, excludedNodes, owned),
     proven: (results) => !pin || pinKill(results, storedDryRun(), pin),
   });
+}
+
+/**
+ * Stryker's settings for a run over `mutate`, ranges in the runtime files `sources`. Its limit for a
+ * mutant holds the runner's own times too (`GRACE_MS`, scripts/mutation/plugins.mjs), so the runner answers first.
+ */
+export function strykerOptions({ mutate, sources, dryRunTimeoutMinutes }) {
+  return {
+    mutate,
+    testRunner: "vitest-browser",
+    plugins: [join(root, "scripts/mutation/plugins.mjs")],
+    ignorers: ["ouro-classes"],
+    coverageAnalysis: "off",
+    inPlace: true,
+    // Stryker touches only the files it mutates: no `// @ts-nocheck` written into the rest.
+    ignorePatterns: ["**", ...sources.map((path) => `!${path}`)],
+    disableTypeChecks: false,
+    concurrency: mutationRunners(),
+    reporters: ["clear-text", "progress", "ouro-survivors"],
+    clearTextReporter: { reportTests: false, reportMutants: false, reportScoreTable: true },
+    tempDirName: ".tmp/stryker",
+    // Results kept from the last run (CI restores the shards' results, merged, under a key that
+    // changes with the tests, the harness and what the mutated files import, and the results of a
+    // file whose source changed are dropped above): a mutant whose file and tests have not changed
+    // since is not run again.
+    incremental: true,
+    incrementalFile: ".tmp/stryker-incremental.json",
+    timeoutMS: HANG_MS + GRACE_MS,
+    dryRunTimeoutMinutes,
+    thresholds: { high: 100, low: 100, break: null },
+  };
+}
+
+/** What a run keeps of Stryker's report: the mutants it owns and judged, with the digests that say when they still hold. */
+export function keptReport(report, { changes, excluded, excludedNodes, owned, changedFiles, mutatedFiles }) {
+  return recordTests(recordSources(dropUnjudged(scopeReport(report, changes, excluded, excludedNodes, owned)), changedFiles), mutatedFiles);
 }
 
 /**

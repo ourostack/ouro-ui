@@ -106,6 +106,9 @@ const pageCrash = /^The \w+ page crashed while running tests/;
  */
 export const GRACE_MS = 60_000;
 
+/** Why the runner calls a mutant timed out. Stryker's own expiry gives no reason, and is no verdict (`isUnjudged`, scripts/mutation/cache.mjs). */
+const hungReason = "Its tests had their full time with it on, and did not end.";
+
 /**
  * The runner's own times: `margin` is how long before Stryker's limit it gives up, because Stryker
  * calls its own expiry a caught mutant; `cold` is what the first mutant of a runner may take on top,
@@ -368,7 +371,45 @@ export class VitestBrowserRunner {
     return error;
   }
 
+  /**
+   * Whether an earlier attempt at the mutant ended as `outcome` (`hung` or `lost`), from the notes of
+   * this Stryker run (`OURO_MUTATION_ATTEMPTS`). A restarted runner is a new process, so they are a file.
+   */
+  attempted(id, outcome) {
+    const file = process.env["OURO_MUTATION_ATTEMPTS"];
+    return Boolean(file) && existsSync(file) && readFileSync(file, "utf8").split("\n").includes(`${outcome} ${id}`);
+  }
+
+  note(id, outcome) {
+    const file = process.env["OURO_MUTATION_ATTEMPTS"];
+    if (!file) return false;
+    mkdirSync(dirname(file), { recursive: true });
+    appendFileSync(file, `${outcome} ${id}\n`);
+    return true;
+  }
+
+  /**
+   * What to say of a mutant that hung. This runner's Vitest is stuck behind it, and refusing the next
+   * mutant would cost that one an attempt, so the hung mutant's own first attempt pays for the
+   * restart: it throws, and the new runner answers from the note. A mutant that lost an attempt
+   * already has none to spare, so it is answered here.
+   */
+  hung(id) {
+    if (this.attempted(id, "lost") || !this.note(id, "hung")) return { status: MutantRunStatus.Timeout, reason: hungReason };
+    throw new Error(`Mutant ${id} hung its page. Restarting the test runner.`);
+  }
+
   async mutantRun({ activeMutant, timeout }) {
+    if (this.attempted(activeMutant.id, "hung")) return { status: MutantRunStatus.Timeout, reason: hungReason };
+    try {
+      return await this.attempt(activeMutant, timeout);
+    } catch (error) {
+      if (!this.attempted(activeMutant.id, "hung")) this.note(activeMutant.id, "lost");
+      throw error;
+    }
+  }
+
+  async attempt(activeMutant, timeout) {
     // Vitest would queue this mutant behind the unfinished run. Stryker restarts a runner that throws, and runs the mutant there.
     if (this.unfinished) throw new Error("This runner's last test run has not ended.");
     const { grace, margin, cold } = this.limits;
@@ -378,7 +419,8 @@ export class VitestBrowserRunner {
       const first = await this.judge(activeMutant, limit, deadline);
       if (!first.crashed) return first;
       // One crash can be the machine running out of memory; the same mutant crashing its page twice is the mutant.
-      const second = await this.judge(activeMutant, limit, deadline);
+      // Vitest does not say which page crashed, so this time only one page is open, and it is the one with the mutant.
+      const second = await this.judge(activeMutant, limit, deadline, 1);
       if (!second.crashed) return second;
       return { status: MutantRunStatus.Killed, killedBy: [], failureMessage: `The page crashed twice with this mutant. ${second.crashed}`, nrOfTests: second.ran };
     } finally {
@@ -389,10 +431,10 @@ export class VitestBrowserRunner {
 
   /**
    * Runs a mutant's phases once: its pages may have it on for `limit` ms, and the whole run ends by
-   * `deadline`. A page that crashed with the mutant on answers `crashed`, why. Throws when no page
-   * that was given the mutant gave a verdict.
+   * `deadline`, with at most `workers` pages open. A page that crashed with the mutant on answers
+   * `crashed`, why. Throws when no page that was given the mutant gave a verdict.
    */
-  async judge(activeMutant, limit, deadline) {
+  async judge(activeMutant, limit, deadline, workers) {
     const watch = new MutantWatch(limit);
     this.watch = watch;
     globalThis.__ouroMutant = (file) => {
@@ -403,9 +445,9 @@ export class VitestBrowserRunner {
     let ran = 0;
     for (const specifications of this.phases(activeMutant.fileName)) {
       if (specifications.length === 0) continue;
-      const run = await this.run(Math.max(0, deadline - Date.now()), specifications, { changedTests: this.changedTests, watch });
+      const run = await this.run(Math.max(0, deadline - Date.now()), specifications, { changedTests: this.changedTests, watch, workers });
       this.unfinished = Boolean(run.timeout || run.hung);
-      if (run.hung) return { status: MutantRunStatus.Timeout };
+      if (run.hung) return this.hung(activeMutant.id);
       if (run.timeout) throw this.noVerdict(what, [], [], watch.reached.size > 0 ? "Its time ran out before its pages had their full time with it." : "No page asked for it before its time ran out, so no test ran with it.");
       this.warm = true;
       ran += run.tests.length;

@@ -5,11 +5,11 @@ import { dirname, join, matchesGlob } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { scratchDir } from "./scratch.mjs";
-import { changedLines, conclude, dryRunMinutes, runtimeIdentity, inScope, mutationRunners, HANG_UNIT_MUTANTS, HEAVY_TEST_SECONDS, SHARD_TARGET_SECONDS, nodeUnits, shardUnits, spanningMutants, splitRange, unitChanges, unitExclusions, unitMutateRanges, unitNodeExclusions, unitOwnedNodes, countDisables, describeSurvivor, disableProblems, estimateMutants, mutateRanges, mutates, parseShard, pinKill, pinMutationLine, runtimeSource, survivors, testFilesFor, verdict } from "./mutation.mjs";
+import { changedLines, conclude, keptReport, strykerOptions, dryRunMinutes, runtimeIdentity, inScope, mutationRunners, HANG_UNIT_MUTANTS, HEAVY_TEST_SECONDS, SHARD_TARGET_SECONDS, nodeUnits, shardUnits, spanningMutants, splitRange, unitChanges, unitExclusions, unitMutateRanges, unitNodeExclusions, unitOwnedNodes, countDisables, describeSurvivor, disableProblems, estimateMutants, mutateRanges, mutates, parseShard, pinKill, pinMutationLine, runtimeSource, survivors, testFilesFor, verdict } from "./mutation.mjs";
 import { parse } from "@babel/parser";
 import traverse from "@babel/traverse";
 import { DryRunStatus, MutantRunStatus, TestStatus } from "@stryker-mutator/api/test-runner";
-import { ignoreReason, inOtherShard, isConnectionFailure, isClassList, keepDryRun, storedDryRun, SurvivorReporter, testPhases, VitestBrowserRunner } from "./mutation/plugins.mjs";
+import { GRACE_MS, ignoreReason, inOtherShard, isConnectionFailure, isClassList, keepDryRun, storedDryRun, SurvivorReporter, testPhases, VitestBrowserRunner } from "./mutation/plugins.mjs";
 import { claimViteCache } from "./mutation/vite-cache.mjs";
 import { dependencyFiles, dependencyHash, dropUnjudged, dryRunKey, harnessFiles, mergeReports, parseTestSeconds, planShards, pruneChangedFiles, recordSources, recordTests, scopeReport, shardCost, shardCount, strykerTimeout, hangRates, testSeconds, testsOf, timeoutRate, unmeasuredSeconds } from "./mutation/cache.mjs";
 
@@ -290,6 +290,7 @@ test("mutants try edited tests before the rest of their phase, while the dry run
 });
 
 const lost = Object.assign(new Error("[vitest] Browser connection was closed while running tests. Was the page closed unexpectedly?"), { code: "VITEST_BROWSER_CONNECTION_CLOSED" });
+const crash = Object.assign(new Error("The chromium page crashed while running tests. This can happen if the browser ran out of memory."), { code: "VITEST_BROWSER_CONNECTION_CLOSED" });
 const wrapped = (cause) => new Error("Failed to run the test /repo/one.test.tsx.", { cause });
 const neverOpened = new Error('Failed to connect to the browser session "1" [ouro-chromium] within the timeout.');
 const neverReady = new Error('The iframe "/repo/one.test.tsx" did not become ready within 60000ms. The tester likely failed to initialize.');
@@ -325,7 +326,7 @@ function stubbedRunner(answer, { own = [testFile()], limits } = {}) {
     calls: () => calls,
     dryRun: () => runner.dryRun({ timeout: 10_000 }),
     end: (moduleId) => runner.reporter.onTestModuleEnd({ moduleId }),
-    mutantRun: (timeout = 10_000) => runner.mutantRun({ activeMutant: { id: "7", fileName: "/repo/one.tsx" }, timeout }),
+    mutantRun: (timeout = 10_000, id = "7") => runner.mutantRun({ activeMutant: { id, fileName: "/repo/one.tsx" }, timeout }),
   };
 }
 
@@ -431,7 +432,9 @@ test("a mutant no page asked for in time is an error before Stryker's own limit,
     give();
     return new Promise(() => {});
   });
-  assert.equal((await hung.mutantRun(150)).status, MutantRunStatus.Timeout);
+  const { status, reason } = await hung.mutantRun(150);
+  assert.equal(status, MutantRunStatus.Timeout);
+  assert.match(reason, /full time/);
 });
 
 test("only the time a page has the mutant on counts against it, across projects and files", async () => {
@@ -466,7 +469,6 @@ test("a new runner's first mutant has longer, since its pages wait for modules b
 });
 
 test("a mutant whose page crashed runs once more, and only a second crash counts as caught", async () => {
-  const crash = Object.assign(new Error("The chromium page crashed while running tests. This can happen if the browser ran out of memory."), { code: "VITEST_BROWSER_CONNECTION_CLOSED" });
   const outcomes = {
     crash: { unhandledErrors: [wrapped(crash)] },
     pass: {},
@@ -502,8 +504,21 @@ test("a mutant whose page crashed runs once more, and only a second crash counts
   assert.equal(after.calls(), 1);
 });
 
-test("a second run cut short after a crash is no hang: it had less than its full time", async () => {
-  const crash = new Error("The chromium page crashed while running tests.");
+test("the run after a crash opens one page at a time, so the page that crashes then is the one with the mutant", async () => {
+  const opened = [];
+  const file = { project: { name: "ouro-chromium", config: { maxWorkers: 4 } }, moduleId: "/repo/one.test.tsx" };
+  const runner = stubbedRunner((call, [{ project }]) => {
+    opened.push(project.config.maxWorkers);
+    give();
+    return { unhandledErrors: [wrapped(crash)] };
+  }, { own: [file] });
+  assert.equal((await runner.mutantRun()).status, MutantRunStatus.Killed);
+  assert.deepEqual(opened, [4, 1]);
+});
+
+test("a second run cut short after a crash is no hang: it had less than its full time", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
   const runner = stubbedRunner(async (call) => {
     give();
     if (call === 2) return await new Promise(() => {});
@@ -511,8 +526,51 @@ test("a second run cut short after a crash is no hang: it had less than its full
     return { unhandledErrors: [crash] };
   });
   // 400 ms with the mutant on is a hang, and the second run starts with 180 ms left.
-  await assert.rejects(runner.mutantRun(500), /ran out before its pages had their full time/);
+  const cut = assert.rejects(runner.mutantRun(500), /ran out before its pages had their full time/);
+  await settle();
+  t.mock.timers.tick(300);
+  await settle();
   assert.equal(runner.calls(), 2);
+  t.mock.timers.tick(180);
+  await cut;
+});
+
+/** Runs `body` with a notes file of its own, as each Stryker run has. */
+async function withAttempts(body) {
+  const before = process.env["OURO_MUTATION_ATTEMPTS"];
+  process.env["OURO_MUTATION_ATTEMPTS"] = join(scratchDir("attempts-"), "notes/attempts.txt");
+  try {
+    await body();
+  } finally {
+    if (before === undefined) delete process.env["OURO_MUTATION_ATTEMPTS"];
+    else process.env["OURO_MUTATION_ATTEMPTS"] = before;
+  }
+}
+const hangs = () => {
+  give();
+  return new Promise(() => {});
+};
+
+test("a hung mutant pays for its own restart: the new runner answers for it, and the next mutant keeps both its attempts", async () => {
+  await withAttempts(async () => {
+    await assert.rejects(stubbedRunner(hangs).mutantRun(150), /hung its page/);
+    const restarted = stubbedRunner(() => void globalThis.__ouroMutant("/repo/one.test.tsx"));
+    const answer = await restarted.mutantRun();
+    assert.equal(answer.status, MutantRunStatus.Timeout);
+    assert.match(answer.reason, /full time/);
+    assert.equal(restarted.calls(), 0);
+    assert.equal((await restarted.mutantRun(10_000, "17")).status, MutantRunStatus.Survived);
+    assert.equal(restarted.calls(), 1);
+  });
+});
+
+test("a mutant that lost its browser and then hung is caught, with no attempt left to spend on a restart", async () => {
+  await withAttempts(async () => {
+    await assert.rejects(stubbedRunner(() => ({ unhandledErrors: [lost] })).mutantRun(), /without a verdict|never turned on/);
+    const answer = await stubbedRunner(hangs).mutantRun(150);
+    assert.equal(answer.status, MutantRunStatus.Timeout);
+    assert.match(answer.reason, /full time/);
+  });
 });
 
 test("an unmutated run whose browser never opened is asked for again, and a failing test is not", async () => {
@@ -527,15 +585,16 @@ test("the command fails on a mutant with no verdict or a survivor, keeps the res
   const at = { fileName: "a.ts", mutatorName: "BooleanLiteral", replacement: "false", location: { start: { line: 1, column: 0 } } };
   let kept = 0;
   const exit = (statuses, extra) => conclude({ run: async () => statuses.map((status) => ({ ...at, status })), keep: () => (kept += 1), mine: () => true, ...extra });
-  assert.equal(await exit(["Killed", "Timeout"]), 0);
+  assert.equal(await exit(["Killed"], { run: async () => [{ ...at, status: "Killed" }, { ...at, status: "Timeout", statusReason: "hung" }] }), 0);
+  assert.equal(await exit(["Killed", "Timeout"]), 1);
   assert.equal(await exit(["Killed", "RuntimeError"]), 1);
   assert.match(said.mock.calls.at(-1).arguments[0], /were not judged.+Run the job again/);
   assert.equal(await exit(["Killed", "Survived"]), 1);
   assert.equal(await exit(["Killed", "RuntimeError"], { mine: ({ status }) => status === "Killed" }), 0);
   assert.equal(await exit(["Killed"], { proven: () => false }), 1);
-  assert.equal(kept, 5);
-  await assert.rejects(exit([], { run: async () => { throw new Error("the unmutated tests failed"); } }), /unmutated/);
   assert.equal(kept, 6);
+  await assert.rejects(exit([], { run: async () => { throw new Error("the unmutated tests failed"); } }), /unmutated/);
+  assert.equal(kept, 7);
 });
 
 test("a mutant with no verdict fails the run with its reason, and is neither a survivor nor counted as caught", () => {
@@ -543,7 +602,11 @@ test("a mutant with no verdict fails the run with its reason, and is neither a s
   const killed = { ...at, status: "Killed" };
   const unjudged = { ...at, status: "RuntimeError", statusReason: lost.message };
   const survived = { ...at, status: "Survived", location: { start: { line: 3, column: 4 } } };
-  assert.deepEqual(verdict([killed, { ...at, status: "Timeout" }, { ...at, status: "Ignored" }]), { passed: true, message: "Every one of 2 mutants in the changed lines failed a test." });
+  assert.deepEqual(verdict([killed, { ...at, status: "Timeout", statusReason: "hung" }, { ...at, status: "Ignored" }]), { passed: true, message: "Every one of 2 mutants in the changed lines failed a test." });
+  // Stryker's own limit gives no reason, and passes whether or not a page had the mutant.
+  const expired = verdict([killed, { ...at, status: "Timeout" }]);
+  assert.equal(expired.passed, false);
+  assert.match(expired.message, /^1 mutant\(s\) .+ were not judged[^]+Timeout: no reason given/);
   const alone = verdict([killed, unjudged]);
   assert.equal(alone.passed, false);
   assert.match(alone.message, /^1 mutant\(s\) .+ were not judged/);
@@ -555,9 +618,26 @@ test("a mutant with no verdict fails the run with its reason, and is neither a s
 });
 
 test("dropUnjudged leaves a mutant with no verdict out of the kept results, so the next run tests it", () => {
-  const mutants = ["Killed", "Timeout", "Survived", "NoCoverage", "Ignored", "RuntimeError", "Pending"].map((status) => ({ id: status, status }));
+  const mutants = ["Killed", "Timeout", "Survived", "NoCoverage", "Ignored", "RuntimeError", "Pending"].map((status) => ({ id: status, status, ...(status === "Timeout" ? { statusReason: "hung" } : {}) }));
+  mutants.push({ id: "expired", status: "Timeout" });
   const report = { schemaVersion: "1", files: { "a.ts": { source: "a", mutants }, "b.ts": { source: "b", mutants: [{ id: "1", status: "RuntimeError" }] } } };
   assert.deepEqual(dropUnjudged(report), { schemaVersion: "1", files: { "a.ts": { source: "a", mutants: mutants.slice(0, 5) } } });
+});
+
+test("a run keeps only its judged mutants, with what says when they still hold", () => {
+  const location = { start: { line: 1, column: 1 }, end: { line: 1, column: 5 } };
+  const file = "registry/ouro/lib/ouro/a.ts";
+  const mutants = ["Killed", "Timeout", "RuntimeError"].map((status) => ({ id: status, status, mutatorName: "BooleanLiteral", location }));
+  const report = { schemaVersion: "1", files: { [file]: { language: "typescript", source: "true;", mutants } } };
+  const kept = keptReport(report, { changes: { [file]: [[1, 1]] }, excluded: {}, excludedNodes: {}, owned: undefined, changedFiles: [], mutatedFiles: [] });
+  assert.deepEqual(kept.files[file].mutants.map(({ id }) => id), ["Killed"]);
+});
+
+test("Stryker's limit for a mutant leaves the runner its whole grace, so the runner answers first", () => {
+  const options = strykerOptions({ mutate: ["a.ts:1-2"], sources: ["a.ts"], dryRunTimeoutMinutes: 7 });
+  assert.ok(options.timeoutMS > GRACE_MS, "the time a page may have the mutant on comes on top of the grace");
+  assert.deepEqual(options.ignorePatterns, ["**", "!a.ts"]);
+  assert.equal(options.dryRunTimeoutMinutes, 7);
 });
 
 test("runners that start together each claim a Vite cache of their own", async () => {

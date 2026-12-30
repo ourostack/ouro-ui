@@ -353,8 +353,12 @@ export function scopeReport(report, changes, excluded = {}, excludedNodes = {}, 
 /** The outcomes that settle a mutant: a test failed or hung on it, none did, or it was left out. */
 const settled = new Set(["Killed", "Timeout", "Survived", "NoCoverage", "Ignored"]);
 
-/** Whether a mutant's run ended without a verdict, as when its browser was lost. */
-export const isUnjudged = ({ status }) => !settled.has(status);
+/**
+ * Whether a mutant's run ended without a verdict, as when its browser was lost. The runner says why it
+ * calls a mutant timed out; a timeout without a reason is Stryker's own limit, which passes whether or
+ * not a page had the mutant.
+ */
+export const isUnjudged = ({ status, statusReason }) => !settled.has(status) || (status === "Timeout" && !statusReason);
 
 /** The report without its unjudged mutants: Stryker reuses every kept status, and the next run must judge these. */
 export function dropUnjudged(report) {

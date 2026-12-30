@@ -2,6 +2,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { playwright } from "@vitest/browser-playwright";
 import { configDefaults, defineConfig } from "vitest/config";
+import type { BrowserCommand } from "vitest/node";
 import { fileURLToPath } from "node:url";
 import { writeMatrices } from "./scripts/control-matrix.mts";
 import { MotionReporter } from "./scripts/motion-reporter.mts";
@@ -42,7 +43,7 @@ const conformanceTests = "test/conformance/**";
 const mutation = process.env["OURO_MUTATION"] === "1";
 // Each of its runners has a Vite cache of its own (scripts/mutation/vite-cache.mjs).
 const mutationCache = mutation ? process.env["OURO_MUTATION_VITE_CACHE"] : undefined;
-const mutationCommands = { ouroMutant: ({ testPath }: { testPath?: string }) => (globalThis as { __ouroMutant?: (file?: string) => string }).__ouroMutant?.(testPath) ?? null };
+const ouroMutant: BrowserCommand<[]> = ({ testPath }) => (globalThis as { __ouroMutant?: (file?: string) => string }).__ouroMutant?.(testPath) ?? null;
 // CI's browser test shards (`vitest run --shard=<index>/<count>`, scripts/vitest-shards.mts): each
 // measures part of the coverage, so the thresholds apply where CI merges them
 // (scripts/coverage-merge.mjs), and the sliced suites read the shard (test/slice.ts).
@@ -187,7 +188,7 @@ export default defineConfig({
         ...project,
         test: {
           ...project.test,
-          browser: { ...project.test?.browser, commands: { ...project.test?.browser?.commands, ...squircleCommands, ...behaviourCommands, ...(mutation ? mutationCommands : {}) } },
+          browser: { ...project.test?.browser, commands: { ...project.test?.browser?.commands, ...squircleCommands, ...behaviourCommands, ...(mutation ? { ouroMutant } : {}) } },
           // A whole-file quarantine entry's file runs only in the one non-blocking job (OURO_QUARANTINED_ONLY=1).
           ...(quarantinedOnly ? { include: quarantinedList } : {}),
           exclude: [...(project.test?.exclude ?? configDefaults.exclude), themeTests, conformanceTests, ...(quarantinedOnly ? [] : quarantinedList)],
