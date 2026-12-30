@@ -1,0 +1,1 @@
+- New: a controlled `Sheet` [tells its `onOpenChange` why it closed](registry/ouro/components/ouro/sheet/sheet.test.tsx "verify:testExists(registry/ouro/components/ouro/sheet/sheet.test.tsx::opening and closing > is controlled with open and onOpenChange)") as a second argument, as `Dialog` does: `"close-press"`, `"escape-key"`, `"outside-press"` or `"swipe"`.

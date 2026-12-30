@@ -444,8 +444,8 @@ describe("opening and closing", () => {
           <Sheet
             title="Edit recipe"
             open={open}
-            onOpenChange={(next) => {
-              onOpenChange(next);
+            onOpenChange={(next, reason) => {
+              onOpenChange(next, reason);
               setOpen(next);
             }}
           >
@@ -459,7 +459,7 @@ describe("opening and closing", () => {
     await settled();
     await userEvent.keyboard("{Escape}");
     await expect.poll(() => popup()).toBeNull();
-    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false, "escape-key");
   });
 
   it("closes from an outside press on the backdrop area", async () => {
@@ -1254,7 +1254,7 @@ describe("close control", () => {
     for (let i = 0; i < 5 && document.activeElement !== done; i++) await userEvent.keyboard("{Tab}");
     expect(document.activeElement).toBe(done);
     await userEvent.keyboard("{Enter}");
-    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false, "close-press");
   });
 });
 

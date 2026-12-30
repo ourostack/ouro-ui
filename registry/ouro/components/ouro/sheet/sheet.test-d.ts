@@ -1,6 +1,6 @@
 import { createElement, type ComponentProps, type ReactElement } from "react";
 import { expectTypeOf } from "vitest";
-import { Sheet, type SheetProps } from "@/registry/ouro/components/ouro/sheet/sheet";
+import { Sheet, type SheetControlledProps, type SheetOpenChangeReason, type SheetProps } from "@/registry/ouro/components/ouro/sheet/sheet";
 
 // A call site's props, typed as the component takes them. A case below keeps children in the props object because it
 // checks the props a call passes, children among them, and a .ts file has no JSX to put children in; an app's lint
@@ -29,6 +29,8 @@ expectTypeOf<{
 }>().toExtend<SheetProps>();
 expectTypeOf<{ title: "Save"; open: boolean; onOpenChange: SetOpen; keepMounted: false; children: "Body" }>().toExtend<SheetProps>();
 expectTypeOf<ComponentProps<typeof Sheet>>().toEqualTypeOf<SheetProps>();
+// onOpenChange may read why the sheet closed, as Dialog's does.
+expectTypeOf<Parameters<SheetControlledProps["onOpenChange"]>>().toEqualTypeOf<[open: boolean, reason?: SheetOpenChangeReason]>();
 
 // The title is required.
 expectTypeOf<{ trigger: ReactElement; children: "Body" }>().not.toExtend<SheetProps>();

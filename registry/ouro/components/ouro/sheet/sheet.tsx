@@ -155,8 +155,11 @@ export type SheetWithTriggerProps = SheetBaseProps & {
 export type SheetControlledProps = SheetBaseProps & {
   /** Whether the sheet is open. */
   open: boolean;
-  /** Called with `false` when the user dismisses the sheet (swipe, Escape, outside press). */
-  onOpenChange: (open: boolean) => void;
+  /**
+   * Called with `false` when the user dismisses the sheet, and with why as a second argument:
+   * `"close-press"` for the close button, `"escape-key"`, `"outside-press"` or `"swipe"`.
+   */
+  onOpenChange: (open: boolean, reason?: SheetOpenChangeReason) => void;
   /** Not with `open`. Remove `open` and `onOpenChange` to let a trigger open the sheet. */
   trigger?: never;
 };
@@ -239,7 +242,7 @@ export function Sheet(props: SheetProps): JSX.Element {
   } = props as SheetBaseProps & {
     trigger?: ReactElement;
     open?: boolean;
-    onOpenChange?: (open: boolean) => void;
+    onOpenChange?: (open: boolean, reason?: SheetOpenChangeReason) => void;
   };
 
   checkOpenMode("Sheet", "sheet", trigger !== undefined, open, onOpenChange);
@@ -285,7 +288,7 @@ export function Sheet(props: SheetProps): JSX.Element {
       className={className}
       trigger={trigger}
       open={open}
-      onOpenChange={onOpenChange && ((next) => onOpenChange(next))}
+      onOpenChange={onOpenChange}
       footer={footer}
     >
       {children}
@@ -302,7 +305,7 @@ const closeClass =
   "pointer-fine:hover:bg-muted pointer-fine:hover:text-foreground motion-safe:active:scale-(--ouro-press-scale) " +
   "forced-colors:border forced-colors:border-solid disabled:cursor-not-allowed disabled:opacity-50";
 
-/** @internal What changed the sheet's open state, as a frame's `onOpenChange`'s second argument: an Escape press, a press outside, the close button, a swipe or something else. */
+/** What changed the sheet's open state, as `onOpenChange`'s second argument: an Escape press, a press outside, the close button, a swipe or something else. */
 export type SheetOpenChangeReason =
   | "escape-key"
   | "outside-press"

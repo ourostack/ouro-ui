@@ -26,6 +26,10 @@
     "test/fixtures/behaviour/dialog.spec.json": {
       "from": "standard/hx/components/dialog.spec.json",
       "sha256": "8716ae0c8a9404a6fa65885d2301361c6c174410e067ce1fd6fc842d8a17eed5"
+    },
+    "test/fixtures/behaviour/sheet.spec.json": {
+      "from": "standard/hx/components/sheet.spec.json",
+      "sha256": "0a75e806a32b126af50735a7bb85bca76890674c036f3dcfcf323fbf2d7160c1"
     }
   }
 }
