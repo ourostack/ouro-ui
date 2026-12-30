@@ -517,6 +517,29 @@ function isUiEntry(v: unknown): v is UiEntry {
   return isRecord(v) && typeof v["component"] === "string" && (v["kind"] === "read" || v["kind"] === "action") && typeof v["id"] === "string";
 }
 
+/** A `ui` entry as the report names it. */
+const label = (e: UiEntry) => `${e.component} ${e.kind} ${e.id}`;
+
+/** The command lines a `ui` entry binds, its twin and its stream, with the surface the report gives them. */
+const twinsOf = (e: UiEntry) => [e.twin, e.push].filter((t): t is string => typeof t === "string").map((twin) => ({ twin, surface: `${label(e)}${twin === e.push ? " stream" : ""}` }));
+
+/** What a `ui` entry shows about person-only actions by itself, with nothing run. */
+function personOnlyChecks(rec: Recorder, e: UiEntry) {
+  if (e.kind !== "action") return;
+  const theirs = typeof e.personOnly === "string";
+  if (isReservedPersonOnly(e.id)) rec.add("ui.reserved-person-only", label(e), theirs ? "pass" : "fail", theirs ? "person-only" : `"${e.id}" is the person's own, and this entry is not person-only`);
+  if (theirs && typeof e.refuseAs !== "string") rec.add("ui.person-only-refuses", label(e), "fail", "it has no refuseAs words, so nothing shows that the words an agent might try refuse");
+  if (theirs && typeof e.twin === "string") rec.add("ui.person-only-refuses", label(e), "fail", `it is person-only but has a twin, \`${e.twin}\`, so an agent could do it`);
+}
+
+/** A `ui` entry whose tool never started: judged on what the entry shows by itself, and skipped, with the reason, where the tool had to answer. */
+function unstartedUi(rec: Recorder, e: UiEntry, reason: string) {
+  personOnlyChecks(rec, e);
+  for (const { surface } of twinsOf(e)) for (const claim of ["ui.twin-exists", "ui.twin-effect-matches"]) rec.add(claim, surface, "skip", reason);
+  if (typeof e.refuseAs === "string") rec.add("ui.person-only-refuses", label(e), "skip", reason);
+  if (e.kind === "read" && typeof e.twin === "string") rec.add(e.consent === "listening" ? "ui.listening-needs-yes" : "ui.read-fields", label(e), "skip", reason);
+}
+
 /** Drops one inner letter: --limit becomes --limt. */
 function misspell(flag: string): string {
   const body = flag.replace(/^--/, "");
@@ -949,22 +972,6 @@ function toolNameIn(stdout: string): string | null {
 async function checkCli(ctx: Context) {
   const { rec, opts, env } = ctx;
   const base = splitCommand(opts.cli!);
-  const first = await run([...base, "help", "--json"], env, opts.timeoutMs);
-  const name = opts.name ?? toolNameIn(first.stdout) ?? basename(base[base.length - 1]!).replace(/\.[cm]?[jt]s$/, "");
-  // A tool that never started has said nothing, so nothing it says is judged.
-  if (first.problem) {
-    rec.add("cli.help-parses", "help", "fail", first.problem);
-    return { name, calls: 0, commands: 0, error: first.problem };
-  }
-  const calls: (RunResult & { args: string[]; shown: string })[] = [];
-  const call = async (args: string[], input: string | null = null, timeoutMs = opts.timeoutMs, closed = false) => {
-    const r = await run([...base, ...args], env, timeoutMs, input, closed);
-    const c = { args, shown: `${[name, ...args].map(shellWord).join(" ")}${closed ? " | head -0" : ""}`, ...r };
-    calls.push(c);
-    return c;
-  };
-  const brief = (c: RunResult & { shown: string }) =>
-    `\`${clip(c.shown, 120)}\` → ${c.timedOut ? "timed out" : (c.problem ?? `exit ${c.code}`)}${c.stderr.trim() ? `; stderr: ${clip(firstLine(c.stderr), 200)}` : ""}${!c.stderr.trim() && c.stdout.trim() ? `; stdout: ${clip(firstLine(c.stdout), 120)}` : ""}`;
   // A state command that exits nonzero or times out gave no state: the snapshot is null, never a stable empty one.
   type Snap = { state: string[] | null; why: string };
   const snapshot = async (): Promise<Snap> => {
@@ -982,7 +989,7 @@ async function checkCli(ctx: Context) {
     return { state: why ? null : out, why };
   };
 
-  // State first, twice: a state that moves on its own cannot show a read changed it.
+  // State first, twice, before the tool is asked anything else: a state that moves on its own cannot show a read changed it.
   let stateBefore: string[] | null = null;
   let stateNote = "no --state command given";
   if (opts.state.length) {
@@ -996,10 +1003,32 @@ async function checkCli(ctx: Context) {
   // Why a state observation is missing, for a note that carries no raw state or stderr.
   const gap = (...snaps: (Snap | null)[]) => (stateBefore ? `the state could not be read around the call: ${snaps.find((x) => x !== null && x.state === null)!.why}` : stateNote);
 
+  // The first help also gives the tool's name, which the calls are shown with.
+  const helpArgs = ["help", "--json"];
+  const first = await run([...base, ...helpArgs], env, opts.timeoutMs);
+  const name = opts.name ?? toolNameIn(first.stdout) ?? basename(base[base.length - 1]!).replace(/\.[cm]?[jt]s$/, "");
+  const ui = (ctx.inventory?.ui ?? []).filter(isUiEntry);
+  // A tool that never started has said nothing, so nothing it says is judged.
+  if (first.problem) {
+    rec.add("cli.help-parses", "help", "fail", first.problem);
+    if (ctx.inventory?.cli) rec.add("cli.inventory", "inventory", "skip", first.problem);
+    for (const e of ui) unstartedUi(rec, e, first.problem);
+    return { name, calls: 0, commands: 0, error: first.problem };
+  }
+  const calls: (RunResult & { args: string[]; shown: string })[] = [];
+  const record = (args: string[], r: RunResult, closed = false) => {
+    const c = { args, shown: `${[name, ...args].map(shellWord).join(" ")}${closed ? " | head -0" : ""}`, ...r };
+    calls.push(c);
+    return c;
+  };
+  const call = async (args: string[], input: string | null = null, timeoutMs = opts.timeoutMs, closed = false) => record(args, await run([...base, ...args], env, timeoutMs, input, closed), closed);
+  const brief = (c: RunResult & { shown: string }) =>
+    `\`${clip(c.shown, 120)}\` → ${c.timedOut ? "timed out" : (c.problem ?? `exit ${c.code}`)}${c.stderr.trim() ? `; stderr: ${clip(firstLine(c.stderr), 200)}` : ""}${!c.stderr.trim() && c.stdout.trim() ? `; stdout: ${clip(firstLine(c.stdout), 120)}` : ""}`;
+
   // Help as data.
   let help: Record<string, unknown> | null = null;
-  for (const args of [["help", "--json"], ["--help", "--json"]]) {
-    const c = await call(args);
+  for (const args of [helpArgs, ["--help", "--json"]]) {
+    const c = args === helpArgs ? record(args, first) : await call(args);
     const j = parseJson(c.stdout);
     if (c.code === 0 && j.ok && isRecord(j.value) && Array.isArray(j.value["commands"]) && j.value["commands"].every((x) => isRecord(x) && typeof x["name"] === "string")) {
       help = j.value;
@@ -1425,7 +1454,6 @@ async function checkCli(ctx: Context) {
 
   // Components: the twins the inventory's `ui` list binds. Reads and refused words run here; the follow that unlocks
   // what people say runs after the whole run's state check, since it is the one write the X-ray makes on purpose.
-  const ui = (ctx.inventory?.ui ?? []).filter(isUiEntry);
   const wordsOf = (line: string) => {
     const w = splitCommand(line);
     return w[0] === name ? w.slice(1) : w;
@@ -1457,7 +1485,6 @@ async function checkCli(ctx: Context) {
     }
     return { args };
   };
-  const label = (e: UiEntry) => `${e.component} ${e.kind} ${e.id}`;
   const noSample = (key: string) => `no sample for <${key}>; pass --sample ${key}=<value>`;
   const refuses = (c: RunResult) => !c.timedOut && c.code !== 0;
   const privateRead = (c: CliCommand) => c.effect === "private" && c.readOnly !== false;
@@ -1477,15 +1504,9 @@ async function checkCli(ctx: Context) {
   // The follow each listening read answered with, the read's words and fields, for the consented reads.
   const resumes = new Map<UiEntry, { resume: string; twin: string[]; fields: readonly string[] }>();
   for (const e of ui) {
-    if (e.kind === "action" && isReservedPersonOnly(e.id)) {
-      const theirs = typeof e.personOnly === "string";
-      rec.add("ui.reserved-person-only", label(e), theirs ? "pass" : "fail", theirs ? "person-only" : `"${e.id}" is the person's own, and this entry is not person-only`);
-    }
-    if (e.kind === "action" && typeof e.personOnly === "string" && typeof e.refuseAs !== "string") rec.add("ui.person-only-refuses", label(e), "fail", "it has no refuseAs words, so nothing shows that the words an agent might try refuse");
-    if (e.kind === "action" && typeof e.personOnly === "string" && typeof e.twin === "string") rec.add("ui.person-only-refuses", label(e), "fail", `it is person-only but has a twin, \`${e.twin}\`, so an agent could do it`);
-    for (const twin of [e.twin, e.push].filter((t): t is string => typeof t === "string")) {
+    personOnlyChecks(rec, e);
+    for (const { twin, surface } of twinsOf(e)) {
       const cmd = commandOf(wordsOf(twin));
-      const surface = `${label(e)}${twin === e.push ? " stream" : ""}`;
       rec.add("ui.twin-exists", surface, cmd ? "pass" : "fail", cmd ? `\`${twin}\` is \`${name} ${cmd.name}\`` : help ? `\`${twin}\` names no command in help --json` : "no help JSON to find the twin in");
       const matches = cmd !== null && (e.kind === "action" ? cmd.effect === e.effect : privateRead(cmd));
       const wanted = e.kind === "action" ? `the action is ${String(e.effect)}` : "the read wants a private read";
@@ -2544,11 +2565,14 @@ async function xray(opts: XrayOptions): Promise<Report> {
   if (opts.tools) target.tools = await checkTools(ctx);
   const surfaces = (["cli", "http", "mcp", "tools", "ui"] as const).filter((s) => Array.isArray(inventory?.[s]));
   const checked = [...new Set(ctx.rec.results.filter((r) => r.claim.endsWith(".inventory") && r.verdict !== "skip").map((r) => CLAIM.get(r.claim)!.surface))];
-  const unverified = (["cli", "mcp", "tools"] as const).flatMap((surface) => {
+  const unverified: Report["inventory"]["unverified"] = (["cli", "mcp", "tools"] as const).flatMap((surface) => {
     const reason = target[surface]?.error;
     const names = inventory?.[surface];
     return reason && names?.length && !checked.includes(surface) ? [{ surface, names, reason }] : [];
   });
+  // The components are checked through the CLI, so one that never started leaves them unverified too.
+  const components = (inventory?.ui ?? []).filter(isUiEntry).map(label);
+  if (target.cli?.error && components.length) unverified.push({ surface: "ui", names: components, reason: target.cli.error });
   return summarize(ctx.rec.results, { target, safety: ctx.safety, inventory: { given: inventory !== null, surfaces, checked, unverified }, effects: ctx.effects });
 }
 

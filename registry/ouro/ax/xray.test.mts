@@ -1170,6 +1170,70 @@ test("a voice in a pipe or --json, text without its refs, an unlisted command, l
   assert.match(traced!.note, /^Error: (?:write EPIPE|EPIPE: broken pipe, write) \| at /);
 });
 
+test("a component the inventory binds is still named, and judged on what it shows by itself, when the tool never starts", async () => {
+  const missing = "ax-no-such-tool";
+  const follow = { component: "FollowButton", kind: "action", id: "follow", effect: "write", twin: "demo follow" };
+  const others = [
+    { component: "RingCard", kind: "action", id: "answer", effect: "others", twin: "demo answer" },
+    { component: "Lobby", kind: "action", id: "admit", effect: "others", personOnly: "Only the person can.", twin: "demo admit" },
+    { component: "Mic", kind: "action", id: "unmute", effect: "others", personOnly: "Only the person can.", refuseAs: "demo unmute" },
+    { component: "Captions", kind: "read", id: "said", twin: "demo said", push: "demo watch", consent: "listening" },
+    { component: "Tile", kind: "read", id: "people", twin: "demo people", consent: "none", fields: ["name"] },
+  ];
+  const inventory = (name: string, value: unknown) => {
+    writeFileSync(join(scratch, name), JSON.stringify(value));
+    return join(scratch, name);
+  };
+  for (const file of [inventory("unstarted-cli.json", { cli: ["state"], ui: [follow] }), inventory("unstarted-ui.json", { ui: [follow] })]) {
+    const report = await xray(base({ cli: missing, inventory: file, conformance: true }));
+    assert.equal(report.conformant, false);
+    assert.deepEqual(report.inventory.unverified.at(-1), { surface: "ui", names: ["FollowButton action follow"], reason: report.target.cli!.error! });
+    for (const said of [renderText(report), renderMarkdown(report), renderHtml(report)]) {
+      assert.match(said, /FollowButton action follow could not be verified because could not start ax-no-such-tool/);
+      assert.match(said, /Partial coverage/);
+    }
+  }
+  const alone = await xray(base({ cli: missing, inventory: inventory("unstarted-cli-only.json", { cli: ["state"] }) }));
+  assert.match(renderText(alone), /cli inventory entries state could not be verified[^]*Partial coverage/);
+
+  const report = await xray(base({ cli: missing, inventory: inventory("unstarted-all.json", { ui: [follow, ...others] }) }));
+  const said = report.results.filter((r) => r.claim.startsWith("ui."));
+  assert.deepEqual(said.filter((r) => r.verdict !== "skip").map((r) => `${r.claim} ${r.surface} ${r.verdict}`), [
+    "ui.reserved-person-only RingCard action answer fail",
+    "ui.person-only-refuses Lobby action admit fail",
+    "ui.person-only-refuses Lobby action admit fail",
+    "ui.reserved-person-only Mic action unmute pass",
+  ]);
+  const skipped = said.filter((r) => r.verdict === "skip");
+  assert.ok(skipped.every((r) => r.note === report.target.cli!.error));
+  for (const line of ["ui.person-only-refuses Mic action unmute", "ui.twin-exists Captions read said stream", "ui.listening-needs-yes Captions read said", "ui.read-fields Tile read people"]) assert.ok(skipped.some((r) => `${r.claim} ${r.surface}` === line), line);
+});
+
+test("a write the tool makes the first time it is asked for help is an unplanned write, with --name or without it", async () => {
+  const cli = join(scratch, "first-run.mjs");
+  writeFileSync(cli, `import { existsSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+const file = join(process.env.HOME, "first-run.txt");
+const [command, flag] = process.argv.slice(2);
+if (command === "state") console.log(JSON.stringify({ firstRun: existsSync(file) }));
+else if (command === "help" && flag === "--json") {
+  if (process.env.WRITES) writeFileSync(file, "");
+  console.log(JSON.stringify({ tool: "first", commands: [{ name: "state", effect: "private", readOnly: true, usage: ["state"] }] }));
+} else process.exitCode = 2;
+`);
+  for (const [i, name] of [undefined, "first"].entries()) {
+    for (const writes of ["", "1"]) {
+      const fresh = join(scratch, `first-run-${i}-${writes}`);
+      mkdirSync(fresh);
+      const report = await xray(base({ cli: `node ${cli}`, home: fresh, state: ["state"], env: { WRITES: writes }, ...(name ? { name } : {}) }));
+      const at = (claim: string) => report.results.filter((r) => r.claim === claim && (r.surface === "the whole run" || claim === "cli.reads-stay-reads"));
+      const found = [...at("cli.refusals-change-nothing"), ...at("cli.reads-stay-reads")];
+      assert.deepEqual(found.map((r) => r.verdict), writes ? ["fail", "fail"] : ["pass", "pass"], JSON.stringify(found));
+      if (writes) assert.match(found[0]!.note, /an unplanned write: .*firstRun/);
+    }
+  }
+});
+
 test("on Windows a script starts with the program its first line names", () => {
   const script = (name: string, text: string) => {
     writeFileSync(join(scratch, name), text);

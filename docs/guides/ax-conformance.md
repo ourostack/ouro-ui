@@ -51,7 +51,7 @@ A report only proves the surfaces it covered. `--inventory <file>` names the sur
 { "cli": ["look", "send", "watch"], "http": ["GET /api/state", "POST /api/agent-actions"], "mcp": ["look"], "tools": ["read_note"], "ui": [/* bindAx(...) entries */] }
 ```
 
-The X-ray compares the inventory with what it covered, the commands in `help --json`, the routes in the manifest and the tools in each tools/list, and fails `cli.inventory`, `http.inventory`, `mcp.inventory` or `tools.inventory` on a surface missing from either side or listed twice.[^inventory] If a server never answers, its inventory entries are marked unverified, not covered.[^conformance]
+The X-ray compares the inventory with what it covered, the commands in `help --json`, the routes in the manifest and the tools in each tools/list, and fails `cli.inventory`, `http.inventory`, `mcp.inventory` or `tools.inventory` on a surface missing from either side or listed twice.[^inventory] If a server never answers, its inventory entries are marked unverified, not covered.[^conformance] If the CLI never starts, so are its own entries and the `ui` ones, and [a `ui` entry is judged only on what it shows by itself](../../registry/ouro/ax/xray.test.mts "verify:testExists(registry/ouro/ax/xray.test.mts::a component the inventory binds is still named, and judged on what it shows by itself, when the tool never starts)").
 
 ## Conformance
 
