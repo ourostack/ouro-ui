@@ -144,6 +144,38 @@ describe("ConfirmDialog", () => {
     await expect.poll(() => document.activeElement?.textContent).toBe("Recipe deleted");
   });
 
+  it.each([
+    ["at once", undefined],
+    ["when its promise resolves", () => Promise.resolve()],
+  ] as const)("moves focus to a finalFocus target the action first shows %s", async (_, wait) => {
+    function Recipes() {
+      const [deleted, setDeleted] = useState(false);
+      const doneRef = useRef<HTMLParagraphElement>(null);
+      return deleted ? (
+        <main>
+          <p ref={doneRef} tabIndex={-1}>
+            Pancakes deleted
+          </p>
+        </main>
+      ) : (
+        <section>
+          <ConfirmDialog
+            title="Delete recipe?"
+            confirmLabel="Delete"
+            finalFocus={doneRef}
+            onConfirm={wait ? () => wait().then(() => setDeleted(true)) : () => setDeleted(true)}
+            trigger={<Button>Delete recipe</Button>}
+          />
+        </section>
+      );
+    }
+    await render(<Recipes />);
+    await userEvent.click(trigger());
+    await settled();
+    await userEvent.click(button("Delete"));
+    await expect.poll(() => document.activeElement?.textContent).toBe("Pancakes deleted");
+  });
+
   it.each(["Cancel", "Escape"] as const)(
     "returns focus to the trigger after %s even when finalFocus is set, because the trigger still exists",
     async (how) => {

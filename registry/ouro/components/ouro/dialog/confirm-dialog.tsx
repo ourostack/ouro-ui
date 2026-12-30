@@ -52,7 +52,9 @@ export interface ConfirmDialogBaseProps {
    * (Cancel, Escape, or your app setting `open` to false) returns focus to the trigger,
    * even after an earlier confirm. When `onConfirm` removes the trigger,
    * point this at what replaces it (give a heading `tabIndex={-1}`):
-   * `finalFocus={headingRef}`.
+   * `finalFocus={headingRef}`. It can be something the action first shows, such as an
+   * Alert that says the recipe is deleted: focus moves after your new screen renders.
+   * @claim "It can be something the action first shows" registry/ouro/components/ouro/dialog/confirm-dialog.test.tsx verify:testExists(registry/ouro/components/ouro/dialog/confirm-dialog.test.tsx::ConfirmDialog > moves focus to a finalFocus target the action first shows %s)
    */
   finalFocus?: RefObject<HTMLElement | null> | undefined;
 
