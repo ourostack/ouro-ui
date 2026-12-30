@@ -9,7 +9,8 @@ import { forgetRichEditor, preloadRichEditor, richEditorModule } from "@/registr
 import type { EmojiCatalogue, EmojiItem } from "@/registry/ouro/components/ouro/emoji/emoji";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
-import { $createTextNode, $getRoot, $setSelection, type ElementNode, type LexicalEditor } from "lexical";
+import { $createLinkNode } from "@lexical/link";
+import { $createLineBreakNode, $createTextNode, $getRoot, $setSelection, type ElementNode, type LexicalEditor } from "lexical";
 
 const roots: Root[] = [];
 let mounted: HTMLElement[] = [];
@@ -1095,6 +1096,192 @@ describe("Composer rich mode", () => {
     expect(editor.querySelector(format === "quote" ? "blockquote" : "code")?.textContent).toBe("two");
     expect([...editor.querySelectorAll("li")].map((node) => node.textContent)).toEqual(["one", "three"]);
     expect(field.selectionStart).toBe(5);
+  });
+
+  type Field = HTMLElement & { value: string; selectionStart: number; selectionEnd: number; setSelectionRange: (start: number, end: number) => void };
+
+  /** Formats the offsets of a rich draft and gives what is then shown, selected and sent. */
+  async function formatted(value: string, [start, end]: [number, number], format: "quote" | "codeBlock") {
+    const handle = createRef<ComposerEditor>();
+    const onSend = vi.fn();
+    const { editor, send } = await renderFocused(rich({ editorRef: handle, defaultValue: value, onSend }));
+    const field = editor as Field;
+    const words = field.value;
+    await act(async () => field.setSelectionRange(start, end));
+    await act(async () => handle.current!.format(format));
+    const shown = [...editor.children].map((node) => `${node.tagName.toLowerCase()}:${(node as HTMLElement).innerText.trim()}`);
+    const after = { words: field.value, selection: [field.selectionStart, field.selectionEnd] };
+    await userEvent.click(send);
+    return { before: words, shown, ...after, sent: onSend.mock.calls[0]![0] as string };
+  }
+
+  it("sends code that holds a fence of its own as it was written", async () => {
+    const code = "````\na\n```\nb\n```\nc\n````";
+    const { sent } = await formatted(`${code}\n\nend`, [13, 13], "quote");
+    expect(sent.startsWith(`${code}\n\n`)).toBe(true);
+  });
+
+  it.each(["a\n```\nb", "a\n```js\nb\n```\nc\nd", "a\n`````\nb"])("sends the fence lines of %j as code when they become a code block", async (code) => {
+    const handle = createRef<ComposerEditor>();
+    const onSend = vi.fn();
+    const { editor, send } = await renderFocused(rich({ editorRef: handle, defaultValue: "x", onSend }));
+    const lexical = (editor as HTMLElement & { __lexicalEditor: LexicalEditor }).__lexicalEditor;
+    await act(async () => lexical.update(() => {
+      ($getRoot().getFirstChildOrThrow() as ElementNode).clear().append($createTextNode(code)).selectStart();
+    }, { discrete: true }));
+    await act(async () => (editor as Field).setSelectionRange(0, code.length));
+    await act(async () => handle.current!.format("codeBlock"));
+    await userEvent.click(send);
+    const fence = code.includes("`````") ? "``````" : "````";
+    expect(onSend.mock.calls[0]![0]).toBe(`${fence}\n${code}\n${fence}`);
+  });
+
+  it.each([
+    ["an item with a list under it", "- a\n    - b\n- c", 0, "> a\n\n- b\n- c"],
+    ["an item with two lists under each other", "- a\n    - b\n        - c", 0, "> a\n\n- b\n    - c"],
+    ["a middle item of the list under another", "- a\n    - b\n    - c\n    - d", 4, "- a\n    - b\n\n> c\n\n- d"],
+    ["an item whose sub-list is numbered", "- a\n    1. b", 0, "> a\n\n1. b"],
+  ] as const)("quotes %s and leaves no line indented under nothing", async (_, value, caret, expected) => {
+    const { before, words, sent, selection } = await formatted(value, [caret, caret], "quote");
+    expect(sent).toBe(expected);
+    expect(words).toBe(before);
+    expect(selection).toEqual([caret, caret]);
+  });
+
+  it.each([
+    ["before", 0, 5],
+    ["after", 5, 0],
+  ] as const)("joins a newly quoted line to the quote %s it, as it is sent", async (_, quoted, caret) => {
+    const handle = createRef<ComposerEditor>();
+    const onSend = vi.fn();
+    const { editor, send } = await renderFocused(rich({ editorRef: handle, defaultValue: "one\ntwo", onSend }));
+    const field = editor as Field;
+    await act(async () => field.setSelectionRange(quoted, quoted));
+    await act(async () => handle.current!.format("quote"));
+    await act(async () => field.setSelectionRange(caret, caret));
+    await act(async () => handle.current!.format("quote"));
+    expect(editor.querySelectorAll("blockquote")).toHaveLength(1);
+    expect(field.selectionStart).toBe(caret);
+    await userEvent.click(send);
+    expect(onSend.mock.calls[0]![0]).toBe("> one\n> two");
+  });
+
+  it("leaves a code block whole when its last line and the line after become code", async () => {
+    const { sent, shown } = await formatted("```js\none\ntwo\n```\nthree", [5, 10], "codeBlock");
+    expect(shown).toHaveLength(2);
+    expect(sent).toBe("```js\none\ntwo\n```\n\n```\nthree\n```");
+  });
+
+  it("puts lines on both sides of a code block in code blocks of their own", async () => {
+    const { sent } = await formatted("one\n```js\ntwo\n```\nthree", [0, 13], "codeBlock");
+    expect(sent).toBe("```\none\n```\n\n```js\ntwo\n```\n\n```\nthree\n```");
+  });
+
+  it.each([
+    ["ends at the start of the next line", [0, 4], "> one\n\ntwo\nthree"],
+    ["starts at the end of a line", [3, 5], "> one\n> two\n\nthree"],
+    ["is only the break between two lines", [3, 4], "> one\n\ntwo\nthree"],
+    ["reaches the last line", [4, 13], "one\n\n> two\n> three"],
+  ] as const)("quotes only the lines touched by a selection that %s", async (_, range, expected) => {
+    const { sent, selection } = await formatted("one\ntwo\nthree", [...range], "quote");
+    expect(sent).toBe(expected);
+    expect(selection).toEqual(range);
+  });
+
+  it.each(["quote", "codeBlock"] as const)("keeps a selection made backwards running backwards through %s", async (format) => {
+    const handle = createRef<ComposerEditor>();
+    const { editor } = await renderFocused(rich({ editorRef: handle, defaultValue: "one\ntwo" }));
+    const texts = [...editor.querySelectorAll("p")].map((line) => document.createTreeWalker(line, NodeFilter.SHOW_TEXT).nextNode()!);
+    await act(async () => {
+      getSelection()!.setBaseAndExtent(texts[1]!, 2, texts[0]!, 1);
+      document.dispatchEvent(new Event("selectionchange"));
+    });
+    await act(async () => handle.current!.format(format));
+    const selection = getSelection()!;
+    expect([selection.anchorNode!.textContent, selection.anchorOffset]).toEqual(["two", 2]);
+    expect([selection.focusNode!.textContent, selection.focusOffset]).toEqual(["one", 1]);
+  });
+
+  it("quotes every line when the whole box is selected", async () => {
+    const handle = createRef<ComposerEditor>();
+    const onSend = vi.fn();
+    const { editor, send } = await renderFocused(rich({ editorRef: handle, defaultValue: "one\n- two\n- three", onSend }));
+    await act(async () => {
+      getSelection()!.selectAllChildren(editor);
+      document.dispatchEvent(new Event("selectionchange"));
+    });
+    await act(async () => handle.current!.format("quote"));
+    expect(editor.children).toHaveLength(1);
+    await userEvent.click(send);
+    expect(onSend.mock.calls[0]![0]).toBe("> one\n> two\n> three");
+  });
+
+  it.each(["quote", "codeBlock"] as const)("undoes %s straight after typing and keeps the typed words", async (format) => {
+    const handle = createRef<ComposerEditor>();
+    const { editor } = await renderFocused(rich({ editorRef: handle }));
+    await userEvent.keyboard("hi");
+    await expect.poll(() => (editor as Field).value).toBe("hi");
+    await act(async () => handle.current!.format(format));
+    // The block is there as the call returns, for an app that sends in the same turn.
+    expect(editor.querySelector(format === "quote" ? "blockquote" : "code")?.textContent).toBe("hi");
+    await userEvent.keyboard(`{${nativeMod}>}z{/${nativeMod}}`);
+    await expect.poll(() => editor.querySelector("blockquote, code")).toBeNull();
+    expect((editor as Field).value).toBe("hi");
+  });
+
+  it("shows a rich block before the call that asked for it returns", async () => {
+    const handle = createRef<ComposerEditor>();
+    const { editor } = await renderFocused(rich({ editorRef: handle, defaultValue: "one" }));
+    let shown = false;
+    await act(async () => {
+      handle.current!.format("quote");
+      shown = editor.querySelector("blockquote") !== null;
+    });
+    expect(shown).toBe(true);
+  });
+
+  it("formats the lines of a given range rather than the selection's", async () => {
+    const handle = createRef<ComposerEditor>();
+    const { editor } = await renderFocused(rich({ editorRef: handle, defaultValue: "one\ntwo\nthree" }));
+    await act(async () => handle.current!.format("quote", { start: 4, end: 5 }));
+    expect([...editor.querySelectorAll("blockquote")].map((node) => node.textContent)).toEqual(["two"]);
+  });
+
+  it("keeps the marks on words it quotes, and the words selected", async () => {
+    const { sent, selection } = await formatted("a **bold** b\nnext", [3, 8], "quote");
+    expect(sent).toBe("> a **bold** b\n\nnext");
+    expect(selection).toEqual([3, 8]);
+  });
+
+  it("keeps a tab in a code line taken out of its block", async () => {
+    const { words } = await formatted("```\none\n\ttwo\nthree\n```", [6, 6], "codeBlock");
+    expect(words).toBe("one\n\ttwo\nthree");
+  });
+
+  it("leaves no empty link where a link's words began with the line break", async () => {
+    const handle = createRef<ComposerEditor>();
+    const { editor } = await renderFocused(rich({ editorRef: handle, defaultValue: "one" }));
+    const lexical = (editor as HTMLElement & { __lexicalEditor: LexicalEditor }).__lexicalEditor;
+    await act(async () => lexical.update(() => {
+      const link = $createLinkNode("https://example.com");
+      ($getRoot().getFirstChildOrThrow() as ElementNode).append(link.append($createLineBreakNode(), $createTextNode("two")));
+    }, { discrete: true }));
+    await act(async () => (editor as Field).setSelectionRange(5, 5));
+    await act(async () => handle.current!.format("quote"));
+    expect([...editor.querySelectorAll("a")].map((node) => node.textContent)).toEqual(["two"]);
+    expect(editor.querySelector("p")?.textContent).toBe("one");
+  });
+
+  it("keeps the rest of a list item's lines in the list when only its last, empty line is quoted", async () => {
+    const handle = createRef<ComposerEditor>();
+    const { editor } = await renderFocused(rich({ editorRef: handle, defaultValue: "- one\n- two" }));
+    const lexical = (editor as HTMLElement & { __lexicalEditor: LexicalEditor }).__lexicalEditor;
+    await act(async () => lexical.update(() => {
+      (($getRoot().getFirstChildOrThrow() as ElementNode).getFirstChildOrThrow() as ElementNode).append($createLineBreakNode());
+    }, { discrete: true }));
+    await act(async () => (editor as Field).setSelectionRange(4, 4));
+    await act(async () => handle.current!.format("quote"));
+    expect([...editor.children].map((node) => `${node.tagName}:${node.textContent}`)).toEqual(["UL:one", "BLOCKQUOTE:", "UL:two"]);
   });
 
   it.each(["quote", "codeBlock"] as const)("formats the first empty rich line as %s", async (format) => {
