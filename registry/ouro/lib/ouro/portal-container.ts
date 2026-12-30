@@ -26,19 +26,20 @@ function PortalScope({ children }: { children: ReactNode }): JSX.Element {
   return createElement(InsidePortal, { value: true }, children);
 }
 
-/** Where the Enter that is down, or was last, was pressed: the innermost portal around it, or null for the page itself. */
-let enterLayer: Element | null = null;
+/** Where the Enter and the Space that are down, or were last, were pressed: the innermost portal around each, or null for the page. */
+const pressedIn: Record<string, Element | null> = { Enter: null, " ": null };
 
 /**
- * Ends a held Enter where it was pressed. Enter clicks a button as it goes down and again at each repeat, so when a press closes a
- * popup, or opens one, and moves focus with it, the rest of that press would act on what has focus next: open the popup again from
- * the button that opened it, or press a button in the popup that just opened. A repeat in another layer than the press reaches nothing.
+ * Ends a held Enter or Space where it was pressed. Enter clicks a button as it goes down and again at each repeat, and a repeated
+ * Space readies a button to click on release. So when a press closes a popup, or opens one, and moves focus with it, the rest of that
+ * press would act on what has focus next: open the popup again from the button that opened it, or press a button in the popup that
+ * just opened. A repeat in another layer than the press reaches nothing.
  */
-function keepEnterInItsLayer(event: KeyboardEvent) {
-  if (event.key !== "Enter") return;
+function keepPressInItsLayer(event: KeyboardEvent) {
+  if (!Object.hasOwn(pressedIn, event.key)) return;
   const layer = event.target instanceof Element ? event.target.closest("[data-base-ui-portal]") : null;
-  if (!event.repeat) enterLayer = layer;
-  else if (layer !== enterLayer) {
+  if (!event.repeat) pressedIn[event.key] = layer;
+  else if (layer !== pressedIn[event.key]) {
     event.preventDefault();
     event.stopPropagation();
   }
@@ -53,21 +54,21 @@ let pageEnd: HTMLElement | undefined;
  * closes, and WebKit then restyles everything in the app when any rule reads `:where(.x > :not(:last-child))`, as
  * Tailwind's `space-y-*` and `divide-*` do. A layer mounted closed adds it before its first paint; one that
  * mounts as it opens still costs that one restyle. A layer inside another portal, or given a container, adds none.
- * It also keeps a held Enter in the layer it was pressed in, for every layer and whatever button opens it.
+ * It also keeps a held Enter or Space in the layer it was pressed in, for every layer and whatever button opens it.
  * Returns whether the layer is inside another portal.
  *
  * @internal
  * @claim "Keeps an empty" registry/ouro/lib/ouro/portal-container.test.tsx verify:testExists(registry/ouro/lib/ouro/portal-container.test.tsx::usePageEnd > keeps the app from being the last child of body before, while and after a layer is open)
  * @claim "Without it the app's root is" registry/ouro/lib/ouro/portal-container.test.tsx verify:testExists(registry/ouro/lib/ouro/portal-container.test.tsx::usePageEnd > keeps the app from being the last child of body before, while and after a layer is open)
  * @claim "A layer inside another portal, or given a container, adds none" registry/ouro/lib/ouro/portal-container.test.tsx verify:testExists(registry/ouro/lib/ouro/portal-container.test.tsx::usePageEnd > adds nothing for a layer inside another portal, or one that renders into a container)
- * @claim "It also keeps a held Enter" registry/ouro/lib/ouro/portal-container.test.tsx verify:testExists(registry/ouro/lib/ouro/portal-container.test.tsx::a held Enter > reaches nothing in another layer than the one it was pressed in, and a fresh press does)
+ * @claim "It also keeps a held Enter or Space" registry/ouro/lib/ouro/portal-container.test.tsx verify:testExists(registry/ouro/lib/ouro/portal-container.test.tsx::a held Enter or Space > reaches nothing in another layer than the one it was pressed in, and a fresh press does)
  * @claim "WebKit then restyles everything in the" https://github.com/ourostack/ouro-ui/issues/2742 verify:urlOk(https://github.com/ourostack/ouro-ui/issues/2742)
  * @claim "`space-y-*` and `divide-*` do" https://tailwindcss.com/docs/margin#adding-space-between-children verify:urlOk(https://tailwindcss.com/docs/margin#adding-space-between-children)
  */
 function usePageEnd(elsewhere?: unknown): boolean {
   const nested = useContext(InsidePortal);
   // The page keeps one listener however many layers add it, and it stays: the key can outlast the layer it closed.
-  useLayoutEffect(() => document.addEventListener("keydown", keepEnterInItsLayer, true), []);
+  useLayoutEffect(() => document.addEventListener("keydown", keepPressInItsLayer, true), []);
   // After every render: it is one check, and puts back an element something else cleared away.
   useLayoutEffect(() => {
     if (!nested && !elsewhere && !pageEnd?.isConnected) document.body.append((pageEnd = document.createElement("template")));

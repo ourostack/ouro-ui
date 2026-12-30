@@ -21,6 +21,7 @@ import {
   DialogTrigger,
   DialogViewport,
 } from "@/registry/ouro/components/ouro/dialog/dialog-parts";
+import { Menu, MenuItem } from "@/registry/ouro/components/ouro/menu/menu";
 import { Sheet } from "@/registry/ouro/components/ouro/sheet/sheet";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { pressDuringScroll } from "@/registry/ouro/lib/ouro/testing/press";
@@ -2741,5 +2742,38 @@ describe("guardDialogFocusListeners", () => {
     guardDialogFocusListeners(own)();
     expect(own.addEventListener).toBe(add);
     expect(own.removeEventListener).toBe(remove);
+  });
+});
+
+describe("Dialog closed from a menu inside it", () => {
+  function Edit() {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <Button onClick={() => setOpen(true)}>Edit</Button>
+        <Dialog title="Edit recipe" open={open} onOpenChange={setOpen}>
+          <Menu trigger={<Button>More</Button>}>
+            <MenuItem onClick={() => setOpen(false)}>Discard</MenuItem>
+          </Menu>
+        </Dialog>
+      </>
+    );
+  }
+
+  it.each(["Enter", "Space"])("stays closed while the %s that chose the item is held and let go, and opens at a fresh press", async (key) => {
+    await render(<Edit />);
+    trigger().focus();
+    await userEvent.keyboard(`[${key}]`);
+    await settled();
+    await act(async () => (page.getByRole("button", { name: "More" }).element() as HTMLElement).focus());
+    await userEvent.keyboard("[Enter]");
+    await expect.element(page.getByRole("menuitem", { name: "Discard" })).toHaveFocus();
+    // One keyboard lets go of a key it holds before pressing it again; a second one repeats it.
+    await userEvent.setup().keyboard(`[${key}>]`);
+    await expect.poll(() => document.activeElement).toBe(trigger());
+    await userEvent.setup().keyboard(`[${key}>3/]`);
+    await expect.poll(dialogPopup).toBeNull();
+    await userEvent.keyboard(`[${key}]`);
+    await expect.poll(dialogPopup).not.toBeNull();
   });
 });
