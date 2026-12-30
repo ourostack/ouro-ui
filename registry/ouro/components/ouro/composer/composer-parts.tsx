@@ -116,16 +116,18 @@ function escapeMarkText(text: string): string {
 // Stands for a backslash of a link's words, written out as two, until the escapes below are settled. Unicode keeps this code point for a program's own use, so no font or text holds it.
 const WRITTEN_BACKSLASH = "\uFDD0";
 
-// Finds a backslash this library put in front of a `* _ ~` that could not have meant a mark, and takes it back off, so a URL, a handle or a product name comes back the way it was typed.
+// Finds a backslash this library put in front of a mark that could not have meant a mark, and takes it back off, so a URL, a handle or a product name comes back the way it was typed.
 function unescapeSafeMarkText(markdown: string): string {
   return markdown
-    .replaceAll(/\\([*_~])/g, (whole, char: string, index: number) => {
+    .replaceAll(/\\([*_~`])/g, (whole, char: string, index: number) => {
       const until = markdown.slice(0, index);
       if (until.slice(-2).replace(CARET, "").endsWith(WRITTEN_BACKSLASH)) {
         // Without its escape, a mark after a written-out backslash is live, which is safe only while its line has no other to pair with.
         const line = until.slice(until.lastIndexOf("\n") + 1) + markdown.slice(index).split("\n", 1)[0]!;
-        return line.split(char).length > 2 ? whole : char;
+        // An underscore with a letter after it closes nothing, so a line of only those has no pair.
+        return line.split(char).length > 2 && (char !== "_" || /_(?!\w)/.test(line.replace(CARET, ""))) ? whole : char;
       }
+      if (char === "`") return whole;
       if (char === "_") {
         const before = markdown[index - 1];
         const after = markdown[index + 2];
@@ -151,16 +153,27 @@ function $bracketsPair(link: LinkNode): boolean {
   return open === 0;
 }
 
-// A link's words as Markdown reads them. A backslash before punctuation, or at the end where a closing mark or bracket follows, would escape what comes next, so one there has every backslash in the words go out doubled, as a person who wrote the first that way wrote the rest. A bracket without its partner is escaped, and so is a parenthesis straight after a bracket, which would end the words there when a closing one follows in the words or straight after the link. A caret mark is no part of the words, so it changes none of this.
+// A link's words as Markdown reads them. A backslash before punctuation, or at the end where a closing mark or bracket follows, would escape what comes next, so one there has every backslash in the words go out doubled, as a person who wrote the first that way wrote the rest. A bracket without its partner is escaped, and so is a parenthesis straight after a bracket where the reader would take the two for the end of the words. A caret mark is no part of the words, so it changes none of this.
 function $linkWords(node: TextNode): string {
   const text = node.getTextContent();
   const link = node.getParent();
   if (!$isLinkNode(link)) return text;
   let words = /\\(?:[!-/:-@[-`{-~]|$)/.test(text.replace(CARET, "")) ? text.replaceAll("\\", WRITTEN_BACKSLASH) : text;
   if (!$bracketsPair(link)) words = words.replaceAll(/[[\]]/g, "\\$&");
-  // The reader stops at a space or a parenthesis, so a closing one beyond either ends nothing.
-  const after = link.getNextSiblings().map((next) => ($isLinkNode(next) ? "(" : next.getTextContent())).join("");
-  return /\]\(.*\)/s.test(link.getTextContent().replace(CARET, "")) || (/\]\uE000?\(/.test(link.getTextContent()) && /^[^()\s]*\)/.test(after.replace(CARET, ""))) ? words.replaceAll(/(\]\uE000?)\(/g, "$1\\(") : words;
+  return $endsEarly(link) ? words.replaceAll(/(\]\uE000?)\(/g, "$1\\(") : words;
+}
+
+// Whether a bracket and parenthesis in a link's words would read as the end of them. The library's own pattern says, given the rest of the line; a mark or a link after the words is written as one, since only its shape counts.
+function $endsEarly(link: LinkNode): boolean {
+  const words = link.getTextContent().replace(CARET, "").replaceAll("\\", "\\\\");
+  const url = link.getURL().replaceAll(/[()\\]/g, "") + (link.getTitle() ? ' "title"' : "");
+  const after = link.getNextSiblings().map((next) => {
+    const text = next.getTextContent().replace(CARET, "");
+    if ($isLinkNode(next)) return `[${text}](url)`;
+    return $isTextNode(next) && next.getFormat() !== 0 ? `*${text}*` : text;
+  });
+  const line = `${words}](${url})${after.join("").split("\n", 1)[0]!}`;
+  return [...words.matchAll(/\]\(/g)].some(({ index }) => LINK.importRegExp!.exec(`[x${line.slice(index)}`)?.[1] === "x");
 }
 
 // Remembers which literal mark (star or underscore) a run of italic or bold text was typed with, so writing it back out gives the same mark rather than the array's other default.

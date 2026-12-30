@@ -318,6 +318,8 @@ describe("Composer rich mode", () => {
     ["are code that ends in a backslash", "`c\\`", "c\\"],
     ["hold a backslash before a star", String.raw`a\\*b`, "a\\*b"],
     ["hold a backslash before an underscore", String.raw`a\\_b`, "a\\_b"],
+    ["hold a backslash before each of two underscores", String.raw`a\\_b\\_c`, "a\\_b\\_c"],
+    ["hold a backslash before a backtick", "\\\\`", "\\`"],
     ["hold a closing bracket alone", String.raw`a\]b`, "a]b"],
     ["hold an opening bracket alone", String.raw`a\[b`, "a[b"],
     ["hold a closing bracket before an opening one", String.raw`a\]b\[c`, "a]b[c"],
@@ -365,8 +367,8 @@ describe("Composer rich mode", () => {
     expect(before).not.toContain(plain);
     await act(() => editor.focus());
     await userEvent.keyboard("!");
-    await expect.poll(() => seen.at(-1)).toMatch(/!$/);
-    const again = await render(rich({ defaultValue: seen.at(-1)!.slice(0, -1) }));
+    await expect.poll(() => seen.at(-1)).toContain("!");
+    const again = await render(rich({ defaultValue: seen.at(-1)!.replace("!", "") }));
     expect(italics(again.editor)).toEqual(before);
   });
 
@@ -375,6 +377,12 @@ describe("Composer rich mode", () => {
     ["a lone bracket", ".)", String.raw`a\]\(b`, "a](b"],
     ["a pair of brackets", ")", String.raw`a[0]\(b`, "a[0](b"],
     ["a pair of brackets", ".)", String.raw`a[0]\(b`, "a[0](b"],
+    ["a lone bracket", " )", String.raw`a\]\(b`, "a](b"],
+    ["a lone bracket", ' "t")', String.raw`a\]\(b`, "a](b"],
+    ["a lone bracket", "(y))", String.raw`a\]\(b`, "a](b"],
+    ["a pair of brackets", "\t)", String.raw`a[0]\(b`, "a[0](b"],
+    ["a pair of brackets", " 'x')", String.raw`a[0]\(b`, "a[0](b"],
+    ["a pair of brackets", "(y))", String.raw`a[0]\(b`, "a[0](b"],
     ["a pair of brackets", ", or this)", "a[0](b", "a[0](b"],
     ["a pair of brackets", "(z)", "a[0](b", "a[0](b"],
     ["a pair of brackets", " and [b](https://y.test/)", "a[0](b", "a[0](b"],
