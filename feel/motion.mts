@@ -616,7 +616,7 @@ for (const engine of engines) {
           // Whether that choice was made since the sweep last looked at what it left in its menu.
           let madeUnlooked = false;
           // Controls only a key revealed, with the steps that reveal them, left until every other path has had its turn.
-          const keyedLater: { item: Target; with?: Target[]; steps: Step[]; opens?: boolean; after?: string }[] = [];
+          const keyedLater: { item: Target; with?: Target[]; steps: Step[]; opens?: boolean; after?: string; ways?: Step[][] }[] = [];
           // The popups an Escape left open in this exercise.
           const escapeLeftOpen = new Set<string>();
           // Each control's catalogue (if any), so reset() can still match an Ouro part even when only one of its kind
@@ -683,8 +683,9 @@ for (const engine of engines) {
             // What a choice left in its menu that is not visited, each said in `skipped`: no key pressed later is credited with it.
             const choiceLeft = new Set<string>();
             // New rows seen after a choice was made again, which it may have brought or which may have come on their own: each
-            // is tried on the way to its menu without that choice. How many of a kind have been, by kind.
-            const unplaced = new Set<string>();
+            // is tried on the way to its menu without that choice, then behind each other choice whose menu held it next (these
+            // ways, up to `BROUGHT`). How many of a kind have been, by kind.
+            const unplaced = new Map<string, Step[][]>();
             const unplacedOf = new Map<string, number>();
             const behindChoice = (choice: Choice) => choice.ancestors.some((step) => choices.has(step.target));
             const kindBrought = (item: Target) => item.catalogue ?? `${popupNamed(item.target)} ${shapeOf(item.target)}`;
@@ -1292,8 +1293,13 @@ for (const engine of engines) {
                 const renamed: string[] = [];
                 const more: string[] = [];
                 for (const item of now) {
-                  if (item.undrawn || before.has(item.target) || unplaced.has(item.target)) continue;
+                  if (item.undrawn || before.has(item.target)) continue;
                   before.add(item.target);
+                  const ways = unplaced.get(item.target);
+                  if (ways) {
+                    if (ways.length < BROUGHT) ways.push([...way]);
+                    continue;
+                  }
                   if (seen.has(item.target) || queued.has(item.target) || choiceShown.has(item.target)) {
                     if (foundLooks.has(item.target) && foundLooks.get(item.target) !== item.look) renamed.push(item.target);
                   } else if (!item.command && !item.haspopup && item.catalogue !== undefined && sizeOf(item.catalogue) > CATALOGUE) {
@@ -1778,8 +1784,9 @@ for (const engine of engines) {
                           continue;
                         }
                         unplacedOf.set(kind, count + 1);
-                        unplaced.add(item.target);
-                        keyedLater.push({ item, steps: made.ancestors, opens: false, after: made.choice });
+                        const ways: Step[][] = [];
+                        unplaced.set(item.target, ways);
+                        keyedLater.push({ item, steps: made.ancestors, opens: false, after: made.choice, ways });
                       }
                       if (past.length > 0) (attempt.skipped ??= []).push(`The menu of ${made.choice} held ${past.length} new after that choice was made again (${past[0]}${past.length > 1 ? ", the first" : ""}), past the first ${BROUGHT} of their kind met that way, so not visited`);
                       if (again.length > 0) (attempt.skipped ??= []).push(`${made.choice}, chosen again or behind another choice, left its menu with ${again.length} more of what choices brought there (${again[0]!.target}${again.length > 1 ? ", the first" : ""}), so not visited through that choice`);
@@ -1901,15 +1908,39 @@ for (const engine of engines) {
               if (missed.length > 0) attempt.incomplete.push(`no control the sweep can operate, though the page has ${missed.length}: ${missed.slice(0, 5).join("; ")}`);
             }
             await visit(first, []);
+            // What a fresh page held behind each way already tried, so a way is walked once however many rows wait on it.
+            const heldBehind = new Map<string, Set<string>>();
             for (let index = 0; index < keyedLater.length; index++) {
-              const { item, with: all = [item], steps, after } = keyedLater[index]!;
+              const { item, with: all = [item], steps, after, ways = [] } = keyedLater[index]!;
               const left = all.filter((item) => !seen.has(item.target) && !queued.has(item.target));
               if (after !== undefined && left.length > 0) {
                 const at = await locate(item.target, steps, false);
-                if (!at || at.absent || at.look !== item.look) {
-                  (attempt.skipped ??= []).push(`${after}, chosen again or behind another choice, left its menu with ${item.target}, which was not there when the menu was opened without that choice, so not visited`);
+                if (at && !at.absent && at.look === item.look) {
+                  const from = attempt.incomplete.length;
+                  await visit(left, steps);
+                  // One that goes when it is used, and that a fresh page lacks, has no keys to try: that is no fault of it.
+                  const gone = attempt.incomplete.slice(from).filter((line) => line.startsWith(`${item.target}: gone before `));
+                  if (gone.length > 0) {
+                    attempt.incomplete.splice(from, Infinity, ...attempt.incomplete.slice(from).filter((line) => !gone.includes(line)));
+                    (attempt.skipped ??= []).push(`${item.target}: new in its menu after ${after} was made again or from behind another choice, and not there on a fresh page once it was used, so ${gone.length} of its keys were not tried`);
+                  }
                   continue;
                 }
+                let behind: Step[] | undefined;
+                for (const way of ways) {
+                  const key = JSON.stringify(way);
+                  if (!heldBehind.has(key)) {
+                    await reset(item.target, way, false, false);
+                    heldBehind.set(key, new Set((await look()).filter((other) => !other.undrawn).map((other) => `${other.target} ${other.look}`)));
+                  }
+                  if (heldBehind.get(key)!.has(`${item.target} ${item.look}`)) {
+                    behind = way;
+                    break;
+                  }
+                }
+                if (behind) await visit(left, behind);
+                else (attempt.skipped ??= []).push(`${item.target}: new in its menu after ${after} was made again or from behind another choice, and not there when the menu was opened without that, so not visited`);
+                continue;
               }
               if (left.length > 0) await visit(left, steps);
             }
