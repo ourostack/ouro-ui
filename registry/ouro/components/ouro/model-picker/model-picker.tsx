@@ -50,7 +50,7 @@ import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { useDisabledReason } from "@/registry/ouro/lib/ouro/disabled-reason";
 import { floatingPositionMethod } from "@/registry/ouro/lib/ouro/floating";
 import { lastInput } from "@/registry/ouro/lib/ouro/last-input";
-import { holdPageAtPress } from "@/registry/ouro/lib/ouro/page-scroll-hold";
+import { listButtonPress } from "@/registry/ouro/lib/ouro/list-button-press";
 import { PortalScope, usePortalContainer } from "@/registry/ouro/lib/ouro/portal-container";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
@@ -892,7 +892,7 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
       disabled={disabled}
       {...(reason.off ? { "aria-disabled": true, "data-disabled": "" } : {})}
       className={triggerClass}
-      {...holdPageAtPress.listButton}
+      {...listButtonPress}
       onFocus={(event) => returnTo.onFocus(event.relatedTarget)}
     >
       <TouchTarget />

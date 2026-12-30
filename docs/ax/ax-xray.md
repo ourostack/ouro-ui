@@ -11,7 +11,7 @@ node xray.ts --cli "<command>" [--http <url> --routes <manifest.json>] [--mcp "<
 In-turn tools are the tools a harness gives a model inside a turn. `--tools` runs a command that serves them over stdio, one JSON-RPC message a line: `tools/list` answers `{ tools: [{ type: "function", function: { name, description, parameters }, ax: { effect, when, errors: [{ code, means, fix }], confirm? } }], errors? }`, where the top-level `errors` are the cards of the dispatcher's shared codes, and `tools/call` (`{ name, arguments }`) answers the call's typed outcome, `{ state, text, code? }`: `state` is an ax-outcome state, `text` is what the model reads, and `code` is the error card's code when it was not done.
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ax-xray#v1.3.1439
+npx shadcn@latest add ourostack/ouro-ui/ax-xray#v1.3.1449
 ```
 
 It installs `scripts/ouro/ax/xray.kit.mts` and `scripts/ouro/ax/xray.ts`, with `ax-checks`, `ax-claims`, `ax-cli`, `ax-command`, `ax-component`, `ax-dev-commands`, `ax-effects`, `ax-exit-codes`, `ax-outcome`, `ax-precise-copy`, `ax-problem`, `ax-terminal`, `ax-wait`, `ax-work-event`. Its tests are `ax-xray-tests`. Every item runs on Node 22.18 or later as it is copied: the files import each other as `./<file>.ts`, and the shared kit as `#ouro-ax/<file>`. The [Ouro AX guide](../guides/ax.md) shows how they fit together.
@@ -169,9 +169,9 @@ interface Report {
   checker: { version: string };
   claimSet: { version: string; hash: string };
   at: string;
-  target: { commit: string | null; app?: { name: string }; cli?: { name: string; calls: number; commands: number }; http?: { origin: string; routes: number; requests: number }; mcp?: { tools: number; revision: string }; tools?: { tools: number } };
+  target: { commit: string | null; app?: { name: string }; cli?: { name: string; calls: number; commands: number }; http?: { origin: string; routes: number; requests: number }; mcp?: { tools: number; revision: string | null; error?: string }; tools?: { tools: number; error?: string } };
   safety: Safety;
-  inventory: { given: boolean; surfaces: ClaimSurface[] };
+  inventory: { given: boolean; surfaces: ClaimSurface[]; checked: ClaimSurface[]; unverified: { surface: ClaimSurface; names: string[]; reason: string }[] };
   effects: { surface: string; note: string }[];
   conformant: boolean;
   summary: { claims: number; holding: number; must: number; mustHolding: number; mustSkipped: number; checks: { pass: number; fail: number; skip: number }; score: number | null; coverage?: Coverage };
@@ -218,7 +218,7 @@ function stateDelta(before: readonly string[], after: readonly string[]): { same
 The report from the results: per claim, how many surfaces hold it; overall, whether the interface conforms.
 
 ```ts
-function summarize(results: readonly CheckResult[], parts: Pick<Report, "target" | "safety" | "inventory" | "effects">, at?: string): Report
+function summarize(results: readonly CheckResult[], parts: SummaryParts, at?: string): Report
 ```
 
 ### `usageWords`
