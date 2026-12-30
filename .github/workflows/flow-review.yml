@@ -2,8 +2,8 @@ name: flow-review
 # Ouro UI's flows (flows/*.flow.json) through ourostack/flow-review, report-only: every check reports in the run's
 # summary and its flow-review-ouro-ui artifact, and no finding fails the run. Daily, and when the flows or this file
 # change, they review this checkout's site and Storybook. Dispatched with a release tag, they review that tag's. Either is
-# built as Pages builds it and served on this runner, never opened on the live site, which counts such a run as a flood
-# (scripts/live-site-requests.mjs).
+# built and served on this runner, without the newer release details, adoption ledger and Ouro Current list pages.yml
+# adds, and never opened on the live site, which counts such a run as a flood (scripts/live-site-requests.mjs).
 on:
   schedule:
     - cron: "17 14 * * *"
