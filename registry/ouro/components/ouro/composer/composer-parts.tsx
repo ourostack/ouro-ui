@@ -534,11 +534,10 @@ function $joinLines([first, ...rest]: ElementNode[], selection: RangeSelection) 
 }
 // Nothing but spaces, or the zero-width ones the draft is written without, which Markdown reads as a blank line.
 const $isBlank = (block: ElementNode) => block.getChildren().every((node) => $isTextNode(node) && /^[\s\u200b]*$/.test(node.getTextContent()));
-const $allLines = () => ($getRoot().getChildren() as ElementNode[]).flatMap((block) => $draftLines(block));
-// Writes the draft's lists again from its lines, each in a list of the type `typeOf` gives it. An item it gives none leaves
-// its list for a block that `$made` makes, and the items around it keep their numbers.
+// Writes lists again from the draft's lines, each in a list of the type `typeOf` gives it. An item it gives none leaves
+// its list for a block that `$made` makes, and the items around it keep their numbers. A list given as a line stays as it is.
 function $rebuildLists(lines: DraftLine[], typeOf: (line: DraftLine) => ListType | undefined, $made: () => ElementNode, selection: RangeSelection) {
-  const before = $getRoot().getChildren().filter($isListNode);
+  const before = $getRoot().getChildren().filter((block) => $isListNode(block) && !lines.some((line) => line.block.is(block)));
   // The lists being written, outermost first, each with the depth its lines had. One whose parent has left the list moves out
   // with it, since Markdown reads an indented item under no parent as text or code.
   const open: { node: ListNode; depth: number }[] = [];
@@ -585,7 +584,7 @@ function $toggleList(list: ListType) {
   if (inCode.length && touching.every((node) => $isElementNode(node) || inCode.includes(node))) return;
   const split = ($getRoot().getChildren() as ElementNode[]).filter((block) => !$isCodeNode(block)).map((block) => $splitLines(block, selection));
   const nodes = selection.getNodes();
-  const lines = $allLines();
+  const lines = ($getRoot().getChildren() as ElementNode[]).flatMap((block) => $draftLines(block));
   const touched = lines.filter(({ block }) => !$isCodeNode(block) && nodes.some((node) => block.is(node) || block.isParentOf(node)));
   const end = selection.isBackward() ? selection.anchor : selection.focus;
   // A selection that ends before a line's first letter ends on the line above it.
@@ -1071,9 +1070,18 @@ function $toLiteral(node: LexicalNode) {
     words.forEach($toLiteral);
   } else if ($isTextNode(node)) {
     node.setFormat(0);
-  } else if (!$isLineBreakNode(node)) {
+  } else if (!$isLineBreakNode(node) && !(node instanceof PictureNode && /^(?:blob|data):/.test(node.__src))) {
+    // The address of a picture that is still only in this browser says nothing as text: `$movePicturesOut` keeps it a picture.
     node.replace($createTextNode($written(MENTION, node) ?? $written(PICTURE, node) ?? node.getTextContent()));
   }
+}
+
+// Code is sent as its text alone, so a picture in it, pasted there or on a line that became code, moves to a line below.
+function $movePicturesOut(code: CodeNode) {
+  const pictures = $inlines(code).filter((node) => node instanceof PictureNode);
+  if (pictures.length === 0) return;
+  pictures.forEach((picture) => picture.remove(true));
+  code.insertAfter($createParagraphNode().append(...pictures));
 }
 
 function $joinBlocks(block: ElementNode, next: ElementNode): ElementNode {
@@ -1117,37 +1125,27 @@ function $toggleBlock(selection: RangeSelection, format: "quote" | "codeBlock") 
   const $made = quoting ? $createQuoteNode : () => $createCodeNode();
   const touched = $blocksBetween(from, to);
   const there = touched.filter(isBlock).map((leaf) => leaf.getKey());
-  if (touched.some($isListItemNode)) $rebuildLists($allLines(), ({ block, list }) => (touched.some((leaf) => leaf.is(block)) ? undefined : list), $made, selection);
+  const lines = ($getRoot().getChildren() as ElementNode[]).flatMap((block) => (touched.some((leaf) => block.isParentOf(leaf)) ? $draftLines(block) : [{ block, depth: 0, number: 1 }]));
+  $rebuildLists(lines, ({ block, list }) => (touched.some((leaf) => leaf.is(block)) ? undefined : list), $made, selection);
 
-  const held: PictureNode[] = [];
-  let latest: ElementNode | null = null;
   let whole: ElementNode | null = null;
   for (const leaf of $blocksBetween(from, to)) {
-    latest = leaf;
     if (!remove && !quoting && there.includes(leaf.getKey())) {
       // Code that was there keeps its language, so the lines around it go into blocks of their own.
       whole = null;
       continue;
     }
-    const made: ElementNode = remove ? leaf.replace($createParagraphNode(), true) : isBlock(leaf) ? leaf : leaf.replace($made(), true);
-    if (remove) continue;
-    if (!quoting) {
-      for (const picture of $inlines(made)) {
-        if (!(picture instanceof PictureNode && /^(?:blob|data):/.test(picture.__src))) continue;
-        const parent = picture.getParentOrThrow();
-        held.push(picture);
-        picture.remove(true);
-        // A link around only the picture has no words left.
-        if ($isLinkNode(parent) && parent.isEmpty()) parent.remove(true);
-      }
-      made.getChildren().forEach($toLiteral);
+    if (remove) {
+      leaf.replace($createParagraphNode(), true);
+      continue;
     }
+    const inBlock: boolean = isBlock(leaf);
+    const made: ElementNode = inBlock ? leaf : leaf.replace($made(), true);
+    if (!quoting) made.getChildren().forEach($toLiteral);
     // Quotes one after the other are sent as one, so they are shown as one.
     const before: LexicalNode | null = quoting ? made.getPreviousSibling() : whole;
-    latest = whole = isBlock(before) ? $joinBlocks(before, made) : made;
+    whole = isBlock(before) ? $joinBlocks(before, made) : made;
   }
-  // The address of a picture that is still only in this browser says nothing as text, so the picture stays one, below the code.
-  if (held.length) latest!.insertAfter($createParagraphNode().append(...held));
   const after = whole?.getNextSibling();
   if (quoting && whole && isBlock(after)) $joinBlocks(whole, after);
 
@@ -1701,6 +1699,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
     let attaching = false;
     const stops = [
       registerRichText(editor),
+      editor.registerNodeTransform(CodeNode, $movePicturesOut),
       registerHistory(editor, createEmptyHistoryState(), 300),
       registerList(editor),
       registerFastMarkdownShortcuts(editor, reading),

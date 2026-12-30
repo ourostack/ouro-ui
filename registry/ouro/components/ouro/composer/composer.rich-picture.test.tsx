@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
-import { type ReactNode } from "react";
+import { createRef, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
+import { Composer, type ComposerEditor } from "@/registry/ouro/components/ouro/composer/composer";
 import { $getRoot, $nodesOfType, type LexicalEditor } from "lexical";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
@@ -458,5 +458,25 @@ describe("Composer pictures", () => {
     await act(async () => paste([png()], "TEXT"));
     await expect.poll(() => onChange.mock.lastCall?.[0]).toMatch(/^!\[\]\(blob:.+\)$/);
     expect(editor.textContent).not.toContain("TEXT");
+  });
+
+  it.each([
+    ["on a line that becomes code before the app accepts it", "one", true],
+    ["into code that was already there", "```\none\n```", false],
+  ])("sends a picture pasted %s, on a line below the code", async (_, value, formats) => {
+    let answer!: (address: string) => void;
+    const accepted = new Promise<string>((resolve) => (answer = resolve));
+    const handle = createRef<ComposerEditor>();
+    const onChange = vi.fn();
+    const onPictures = vi.fn();
+    const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} defaultValue={value} editorRef={handle} onValueChange={onChange} onPicturesChange={onPictures} acceptPicture={() => accepted} />);
+    const editor = screen.container.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    editor.focus();
+    await act(async () => pasteFile(editor, png()));
+    if (formats) await act(async () => handle.current!.format("codeBlock"));
+    await act(async () => answer("https://example.com/a.png"));
+    await expect.poll(() => onChange.mock.lastCall?.[0]).toBe("```\none\n```\n\n![](https://example.com/a.png#ouro=1x1)");
+    expect(editor.querySelector("code [data-ouro-picture]")).toBeNull();
+    expect(onPictures.mock.lastCall![0]).toHaveLength(1);
   });
 });

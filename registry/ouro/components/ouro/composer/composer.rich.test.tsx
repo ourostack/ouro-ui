@@ -1136,6 +1136,7 @@ describe("Composer rich mode", () => {
     ["a numbered item", "1. one\n2. two\n3. three", 5, "1. one\n\n> two\n\n3. three"],
     ["the first of numbers that start at five", "5. one\n6. two\n7. three", 0, "> one\n\n6. two\n7. three"],
     ["a numbered item with numbers under it", "1. a\n    1. inner\n2. three", 0, "> a\n\n1. inner\n2. three"],
+    ["an item beside lists it isn't in", "- x\n\n1. a\n\n5. b\n\n* c", 0, "> x\n\n1. a\n\n5. b\n\n* c"],
     ["a line between two lists", "- a\n\nb\n\n1. c", 3, "- a\n\n> b\n\n1. c"],
   ] as const)("quotes %s and leaves no line indented under nothing", async (_, value, caret, expected) => {
     const { before, words, sent, selection } = await formatted(value, [caret, caret], "quote");
@@ -1292,16 +1293,17 @@ describe("Composer rich mode", () => {
     expect(sent).toBe('```js title="x"\none\n```\n\ntwo\n\n```js title="x"\nthree\n```');
   });
 
-  it.each([["quote", "> **boldx**", 1], ["codeBlock", "```\nboldx\n```", 0]] as const)("puts words inserted straight after %s in the marks the block shows", async (format, expected, marked) => {
+  it.each([["quote", "> bol**x**", 1], ["codeBlock", "```\nbolx\n```", 0]] as const)("puts words inserted straight after %s in the marks the block shows", async (format, expected, marked) => {
     const handle = createRef<ComposerEditor>();
     const onSend = vi.fn();
-    const { editor, send } = await renderFocused(rich({ editorRef: handle, defaultValue: "**bold**", onSend }));
-    await act(async () => (editor as Field).setSelectionRange(4, 4));
+    const { editor, send } = await renderFocused(rich({ editorRef: handle, defaultValue: "bol", onSend }));
+    await act(async () => (editor as Field).setSelectionRange(3, 3));
+    await act(async () => handle.current!.format("bold"));
     await act(async () => {
       handle.current!.format(format);
       handle.current!.insert("x");
     });
-    await expect.poll(() => (editor as Field).value).toBe("boldx");
+    await expect.poll(() => (editor as Field).value).toBe("bolx");
     expect(editor.querySelectorAll("strong")).toHaveLength(marked);
     await userEvent.click(send);
     expect(onSend.mock.calls[0]![0]).toBe(expected);
@@ -1312,10 +1314,8 @@ describe("Composer rich mode", () => {
     ["a data: address", () => `data:image/png;base64,${dot}`],
   ])("keeps a picture with %s as a picture below the code its line becomes", async (_, addressOf) => {
     const address = addressOf();
-    const { sent, shown } = await formatted(`one ![a](${address}) two\n[![b](${address})](https://example.com)\nnext`, [0, 7], "codeBlock");
-    expect(sent.startsWith(`\`\`\`\none  two\n`)).toBe(true);
-    expect(sent.split("```")[1]).not.toContain(address);
-    expect(sent.split("```")[2]).toContain(`![a](${address})`);
+    const { sent, shown } = await formatted(`one ![a](${address}) two\n[see ![b](${address})](https://example.com)`, [0, 13], "codeBlock");
+    expect(sent).toBe(`\`\`\`\none  two\n[see ](https://example.com)\n\`\`\`\n\n![a](${address})![b](${address})`);
     expect(shown[0]).toMatch(/^code:/);
   });
 
