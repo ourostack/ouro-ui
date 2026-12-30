@@ -3632,6 +3632,66 @@ it("lets a scroller cut the ring on a side it can still scroll to, and reports i
   expect(findFocusRingIssues()[0]!.detail).toMatch(/^right by 3px: div#box clips the ring/);
 });
 
+it("leaves a ring its scroller can still show whole alone in the boxes around the scroller too", () => {
+  const root = render(`<div id="card" style="width:80px;overflow:hidden;border-radius:16px;background:#eee"><div id="list" style="height:60px;overflow:auto;scrollbar-width:none"><div style="height:200px;padding:30px 0 0 10px;box-sizing:border-box"><button id="ring" style="${ringStyle}"></button></div></div></div>`);
+  const card = root.querySelector<HTMLElement>("#card")!, list = root.querySelector<HTMLElement>("#list")!;
+  expect(findFocusRingIssues()).toEqual([]);
+  card.style.clipPath = "inset(0)";
+  expect(findFocusRingIssues()).toEqual([]);
+  card.style.clipPath = "";
+  // With nothing left to scroll, the same cut stays cut.
+  (list.firstElementChild as HTMLElement).style.height = "60px";
+  expect(findFocusRingIssues().map((i) => i.detail.split(";")[0])).toEqual([expect.stringMatching(/^bottom by 4px: div#list clips the ring/)]);
+});
+
+it("reports a ring cut at the edge a sticky box is held to, which scrolling never shows", () => {
+  const root = render(`<div id="box" style="width:80px;height:100px;overflow:auto;scrollbar-width:none;background:#eee"><div style="height:300px"></div><div id="bar" style="position:sticky;bottom:0;padding:10px 10px 0"><button id="ring" style="${ringStyle};display:block"></button></div><div style="height:100px"></div></div>`);
+  expect(findFocusRingIssues()[0]!.detail).toMatch(/^bottom by 4px: div#box clips the ring/);
+  root.querySelector<HTMLElement>("#bar")!.style.position = "relative";
+  root.querySelector<HTMLElement>("#box")!.scrollTo(0, 240);
+  expect(findFocusRingIssues()).toEqual([]);
+});
+
+it.each([
+  ["display:flex;flex-direction:column-reverse", "bottom", "top"],
+  ["display:flex;flex-direction:row-reverse", "right", "left"],
+  ["writing-mode:vertical-rl", "right", "left"],
+])("reads which end a scroller starts from (%s)", (style, start, end) => {
+  const root = render(`<div id="box" style="width:100px;height:100px;overflow:auto;scrollbar-width:none;background:#eee;${style}"><div style="flex:none;position:relative;width:400px;height:400px"><button id="ring" style="${ringStyle};position:absolute"></button></div></div>`);
+  const ring = root.querySelector<HTMLElement>("#ring")!;
+  const across = start === "right";
+  ring.style.setProperty(across ? "top" : "left", "20px");
+  // Flush with the edge the scroll starts from: nothing further to scroll to.
+  ring.style.setProperty(start, "0");
+  if (across) root.querySelector<HTMLElement>("#box")!.scrollTop = 0;
+  expect(findFocusRingIssues()[0]!.detail).toMatch(new RegExp(`^${start} by 4px: div#box clips the ring`));
+  // Flush with the other edge of what shows: scrolling on shows it whole.
+  ring.style.setProperty(start, across ? "40px" : "70px");
+  expect(findFocusRingIssues(), `${end} edge`).toEqual([]);
+});
+
+it("reads the ring Ouro hides until a key moves focus, and puts the page's marks back", () => {
+  const html = document.documentElement;
+  const names = ["data-ouro-modality", "data-ouro-input-seen"];
+  const was = names.map((name) => html.getAttribute(name));
+  try {
+    for (const name of names) html.removeAttribute(name);
+    const root = render(`<div id="box" style="width:max-content;overflow:hidden"><button id="ring" data-ouro="button" class="focus-visible:outline-2 focus-visible:outline-offset-2 outline-ring"></button></div>`);
+    const ring = root.querySelector<HTMLElement>("#ring")!;
+    ring.style.cssText = "display:block;border:0;width:60px;height:30px";
+    expect(findFocusRingIssues()[0]?.detail).toMatch(/^left by 4px, top by 4px, right by 4px, bottom by 4px: div#box clips the ring/);
+    expect(names.map((name) => html.hasAttribute(name))).toEqual([false, false]);
+    // Focus a press put there wears a mark that hides the ring.
+    ring.focus();
+    ring.setAttribute("data-ouro-pressed-focus", "");
+    expect(findFocusRingIssues()).toHaveLength(1);
+    expect(document.activeElement).toBe(ring);
+    expect(ring.hasAttribute("data-ouro-pressed-focus")).toBe(true);
+  } finally {
+    names.forEach((name, i) => (was[i] === null ? html.removeAttribute(name) : html.setAttribute(name, was[i]!)));
+  }
+});
+
 it("does not judge the boxes around a scroller that has the control partly out of view", () => {
   render(`<div style="overflow:hidden;width:80px;height:26px"><div style="overflow:auto;height:26px;scrollbar-width:none"><button style="${ringStyle}"></button></div></div>`);
   expect(findFocusRingIssues()).toEqual([]);

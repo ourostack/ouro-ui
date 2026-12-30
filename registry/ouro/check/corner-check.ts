@@ -485,8 +485,9 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
  * outline's outer curve at the element's radius plus the outline's offset and width, so the ring is concentric with the
  * element by construction; what breaks it is a clip. The ring is reported when the element's own clip-path (a squircle
  * fallback's) cuts it, or when an ancestor that clips (overflow other than visible, or a clip-path) cuts its sides or its
- * rounded corner. A side its scroller can still scroll into view is left alone. Reported as `ring-nest`; waive one with `data-ouro-allow="ring-nest"` and a `data-ouro-allow-why`.
- * Focus returns to where it was, and the controls keep their own outline and transition.
+ * rounded corner. A side a scroller can still bring into view is left alone. Reported as `ring-nest`; waive one with `data-ouro-allow="ring-nest"` and a `data-ouro-allow-why`.
+ * Focus returns to where it was, and the controls keep their own outline and transition. Ouro hides its rings until a
+ * key moves focus, so the page counts as used by keyboard while this runs.
  */
 // Runs in the page: the runner serializes this function into page.evaluate.
 function findFocusRingIssues(): PageIssue[] {
@@ -662,17 +663,38 @@ function findFocusRingIssues(): PageIssue[] {
       done: () => probe.remove(),
     };
   };
+  /** The sides a sticky box is held to, where scrolling its scroller moves it no further in. */
+  const heldSides = (s: CSSStyleDeclaration) => (s.position === "sticky" ? (["left", "right", "top", "bottom"] as const).filter((side) => s[side] !== "auto") : []);
+  /** Whether a box's scroll starts at its right and at its bottom, where its offsets then run from a negative number to 0. */
+  const startsAtEnd = (s: CSSStyleDeclaration) => {
+    const across = s.writingMode.startsWith("horizontal");
+    let inline = (s.direction === "rtl") !== (s.writingMode === "sideways-lr");
+    let block = /-rl$/.test(s.writingMode);
+    if (s.display.endsWith("flex")) {
+      const row = s.flexDirection.startsWith("row");
+      const main = s.flexDirection.endsWith("reverse"), cross = s.flexWrap === "wrap-reverse";
+      if (row ? main : cross) inline = !inline;
+      if (row ? cross : main) block = !block;
+    }
+    return across ? { x: inline, y: block } : { x: block, y: inline };
+  };
   const controls = [...document.querySelectorAll<HTMLElement>(
     'a[href], button, input:not([type="hidden"]), select, textarea, summary, [tabindex]:not([tabindex="-1"]), [contenteditable="true"]',
   )].filter((el) => !(el as HTMLButtonElement).disabled && shown(el) && !optedOut(el)).slice(0, 400);
   const before = document.activeElement as HTMLElement | null;
   const seen = new Set<string>();
+  const root = document.documentElement;
+  const rootMarks = ["data-ouro-modality", "data-ouro-input-seen"].map((name) => [name, root.getAttribute(name)] as const);
+  const pressMarks = ["data-ouro-pressed-focus", "data-ouro-pressed-within"].map((name) => [name, [...document.querySelectorAll(`[${name}]`)]] as const);
+  root.setAttribute("data-ouro-modality", "keyboard");
+  root.setAttribute("data-ouro-input-seen", "");
   for (const el of controls) {
     const quiet = [el.style.getPropertyValue("transition"), el.style.getPropertyPriority("transition")] as const;
     el.style.setProperty("transition", "none", "important");
     try {
       el.focus({ focusVisible: true, preventScroll: true } as FocusOptions);
       if (document.activeElement !== el) continue;
+      for (let n: Element | null = el; n; n = n.parentElement) for (const [name] of pressMarks) n.removeAttribute(name);
       const s = getComputedStyle(el);
       const width = px(s.outlineWidth);
       if (s.outlineStyle === "none" || width <= 0) continue;
@@ -683,6 +705,9 @@ function findFocusRingIssues(): PageIssue[] {
       const whole = parts.reduce<Box>((w, { box }) => ({ left: Math.min(w.left, box.left), top: Math.min(w.top, box.top), right: Math.max(w.right, box.right), bottom: Math.max(w.bottom, box.bottom) }), el.getBoundingClientRect());
       const ringN = exponent(s);
       const problems: string[] = [];
+      // How far the scrollers passed so far can still bring the control in from each side, where a person sees the ring whole.
+      const room = { left: 0, right: 0, top: 0, bottom: 0 };
+      const reveals = (at: string, by: number) => at.split(" ").some((side) => room[side as keyof Box] >= by);
       // Drops the parts the clip hides, and reports the ones it leaves without their whole ring.
       const readClipPath = (host: Element, hs: CSSStyleDeclaration, report: (cuts: Map<string, number>) => string) => {
         const test = clipPathTest(host, hs);
@@ -697,7 +722,7 @@ function findFocusRingIssues(): PageIssue[] {
             let by = 0;
             while (by < grow && !test.visible(x + inX * by, y + inY * by)) by += by ? 0.5 : 0.25;
             // Steps fall between half pixels, since browsers differ on whether a point on the clip's edge is visible.
-            if (by) cuts.set(at, Math.max(cuts.get(at) ?? 0, Math.min(by + 0.25, grow)));
+            if (by && !reveals(at, Math.min(by + 0.25, grow))) cuts.set(at, Math.max(cuts.get(at) ?? 0, Math.min(by + 0.25, grow)));
           }
           if (cuts.size) problems.push(report(cuts));
         }
@@ -710,10 +735,14 @@ function findFocusRingIssues(): PageIssue[] {
       if (s.clipPath !== "none") readClipPath(el, s, (cuts) => `its own clip-path cuts the ${round(grow)}px ring: ${listCuts(cuts)}`);
       // An absolute or fixed control is clipped only by the boxes from its containing block outwards.
       let position = s.position;
+      let held: (keyof Box)[] = [], own = heldSides(s);
       for (let a = el.parentElement; a && a !== document.body && a !== document.documentElement; a = a.parentElement) {
         const as = getComputedStyle(a);
         const contains = position === "fixed" ? containsFixed(as) : position === "absolute" ? as.position !== "static" || containsFixed(as) : true;
         if (contains) position = as.position;
+        const stuck = [...held, ...own];
+        held = contains && /auto|scroll|hidden/.test(`${as.overflowX} ${as.overflowY}`) ? [] : stuck;
+        own = contains ? heldSides(as) : [];
         if (as.display === "contents" || (a as HTMLElement).dataset?.ouroAllow) continue;
         const clipsX = as.overflowX !== "visible", clipsY = as.overflowY !== "visible";
         if (contains && as.display !== "inline" && (clipsX || clipsY)) {
@@ -733,21 +762,18 @@ function findFocusRingIssues(): PageIssue[] {
           // A control scrolled partly out of its scroller is cut by the scroll, not by the ring's size, here and further out.
           if (scrolls && !inside(whole)) break;
           parts = parts.filter(({ box }) => inside(box));
-          // How far the box can still scroll towards each side; a person who scrolls there sees the ring whole.
-          const room = { left: 0, right: 0, top: 0, bottom: 0 };
-          if (/auto|scroll/.test(as.overflowX)) {
-            const most = a.scrollWidth - a.clientWidth, start = as.direction === "rtl" ? -most : 0;
-            room.left = a.scrollLeft - start;
-            room.right = start + most - a.scrollLeft;
-          }
-          if (/auto|scroll/.test(as.overflowY)) {
-            room.top = a.scrollTop;
-            room.bottom = a.scrollHeight - a.clientHeight - a.scrollTop;
-          }
+          const ends = startsAtEnd(as);
+          const add = (low: keyof Box, high: keyof Box, at: number, most: number, atEnd: boolean) => {
+            const passed = atEnd ? most + at : at;
+            if (!stuck.includes(low)) room[low] += Math.max(0, passed);
+            if (!stuck.includes(high)) room[high] += Math.max(0, most - passed);
+          };
+          if (/auto|scroll/.test(as.overflowX)) add("left", "right", a.scrollLeft, a.scrollWidth - a.clientWidth, ends.x);
+          if (/auto|scroll/.test(as.overflowY)) add("top", "bottom", a.scrollTop, a.scrollHeight - a.clientHeight, ends.y);
           for (const part of parts) {
             const ring = ringOf(part, grow);
             const beyond: [keyof Box, number][] = [["left", clip.left - ring.left], ["top", clip.top - ring.top], ["right", ring.right - clip.right], ["bottom", ring.bottom - clip.bottom]];
-            const cuts = beyond.filter(([side, over]) => over > 0.5 && room[side] < over);
+            const cuts = beyond.filter(([side, over]) => over > 0.5 && !reveals(side, over));
             if (cuts.length) {
               problems.push(`${cuts.map(([side, over]) => `${side} by ${round(over)}px`).join(", ")}: ${describe(a)} clips the ring`);
               continue;
@@ -775,7 +801,7 @@ function findFocusRingIssues(): PageIssue[] {
                 const norm = ((Math.abs(px_ - cx) / c.x) ** n + (Math.abs(py_ - cy) / c.y) ** n) ** (1 / n);
                 worst = Math.max(worst, (norm - 1) * Math.min(c.x, c.y));
               }
-              if (worst > 0.75 && room[left ? "left" : "right"] < worst && room[top ? "top" : "bottom"] < worst)
+              if (worst > 0.75 && !reveals(cornerNames[i]!, worst))
                 problems.push(`${cornerNames[i]} corner by ${round(worst)}px: ${describe(a)}'s rounded corner clips the ring; its radius would have to be at least the ring's ${Math.round(Math.max(rx, ry))}px plus the ring's inset`);
             }
           }
@@ -793,6 +819,11 @@ function findFocusRingIssues(): PageIssue[] {
       else el.style.removeProperty("transition");
     }
   }
+  for (const [name, value] of rootMarks) {
+    if (value === null) root.removeAttribute(name);
+    else root.setAttribute(name, value);
+  }
   before?.focus({ preventScroll: true });
+  for (const [name, marked] of pressMarks) for (const n of marked) n.setAttribute(name, "");
   return issues;
 }
