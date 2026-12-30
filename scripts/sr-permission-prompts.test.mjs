@@ -1,18 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { closePermissionPrompts, EVERY_MS, QUIET_CHECKS } from "./sr-permission-prompts.mjs";
+import { closePermissionPrompts, COMMAND_LIMIT_MS, EVERY_MS, MAX_CHECKS, QUIET_CHECKS, report, run } from "./sr-permission-prompts.mjs";
 
 const none = { ok: false, output: "No matching processes were found" };
 
 /** A fake macOS whose prompt process answers each check in turn, then is gone for good. Records every command and wait. */
-function fakeMac({ checks = [], every, reports = (command) => ({ ok: true, output: `a line of ${command}` }) } = {}) {
+function fakeMac({ checks = [], every, services = {}, reports = (command) => ({ ok: true, output: `a line of ${command}` }) } = {}) {
   const events = [];
   const logs = [];
   const answers = [...checks];
   const exec = (command, args) => {
     events.push([command, ...args].join(" "));
     if (!args.includes("killall")) return reports(command, args);
-    if (!args.includes("UserNotificationCenter")) return { ok: true, output: "" };
+    if (!args.includes("UserNotificationCenter")) return services[args.at(-1)] ?? { ok: true, output: "" };
     return every ?? answers.shift() ?? none;
   };
   return { events, logs, options: { exec, sleep: async (ms) => { events.push(ms); }, log: (line) => logs.push(line) } };
@@ -26,7 +26,7 @@ test("sr-permission-prompts ends each prompt that opens after another closes, un
   assert.equal(await closePermissionPrompts(mac.options), "quiet");
   assert.equal(mac.events.filter((event) => event === check).length, 6 + QUIET_CHECKS);
   assert.equal(QUIET_CHECKS, 5);
-  assert.match(mac.logs.at(-1), /ended 2 times and has stayed gone/);
+  assert.match(mac.logs.at(-3), /has stayed gone \(times ended: 2\)/);
 });
 
 test("sr-permission-prompts waits two seconds after every check, so a prompt has time to open", async () => {
@@ -59,17 +59,19 @@ test("sr-permission-prompts never asks System Events, which could open another p
   assert.ok(commands.indexOf("sudo -n killall osascript") < commands.indexOf(check), "the asker ends before its prompt");
 });
 
-test("sr-permission-prompts restarts System Events and tccd only once no prompt is left", async () => {
+test("sr-permission-prompts ends System Events and tccd only once no prompt is left", async () => {
   const mac = fakeMac({ checks: [prompt] });
   await closePermissionPrompts(mac.options);
   assert.deepEqual(mac.events.slice(-3), ["sudo -n killall System Events", "sudo -n killall tccd", EVERY_MS]);
   assert.ok(mac.events.lastIndexOf(check) < mac.events.indexOf("sudo -n killall System Events"));
 });
 
-test("sr-permission-prompts stops, says so and restarts nothing when prompts never end", async () => {
+test("sr-permission-prompts stops after three minutes of checks, says so and leaves the rest alone when prompts never end", async () => {
   const mac = fakeMac({ every: prompt });
   assert.equal(await closePermissionPrompts(mac.options), "prompting");
-  assert.match(mac.logs.at(-1), /keeps coming back/);
+  assert.match(mac.logs.at(-1), /keeps coming back \(times ended: 90\)/);
+  assert.equal(mac.events.filter((event) => event === check).length * EVERY_MS, 180_000);
+  assert.equal(MAX_CHECKS, 90);
   assert.equal(mac.events.some((event) => String(event).endsWith("tccd")), false);
 });
 
@@ -80,4 +82,52 @@ test("sr-permission-prompts says it could not tell, never that no prompt is open
     assert.match(mac.logs.at(-1), /^Could not tell whether a permission prompt is open/);
     assert.equal(mac.events.some((event) => String(event).endsWith("tccd")), false);
   }
+});
+
+test("sr-permission-prompts says of System Events and tccd each whether it was ended, was not running, or could not be told", async () => {
+  const refused = { ok: false, output: "sudo: a password is required" };
+  const silent = { ok: false, output: "" };
+  const cases = [
+    [{ "System Events": none, tccd: prompt }, ["System Events: was not running", "tccd: ended"]],
+    [{ "System Events": prompt, tccd: refused }, ["System Events: ended", "tccd: could not tell: sudo: a password is required"]],
+    [{ "System Events": silent, tccd: none }, ["System Events: could not tell: killall gave no reason", "tccd: was not running"]],
+  ];
+  for (const [services, said] of cases) {
+    const mac = fakeMac({ services });
+    assert.equal(await closePermissionPrompts(mac.options), "quiet");
+    assert.deepEqual(mac.logs.slice(-2), said);
+  }
+});
+
+test("sr-permission-prompts reads who may control System Events, and the last eight minutes of tccd's log about it", () => {
+  const mac = fakeMac();
+  report(mac.options);
+  const [user, system, processes, log] = mac.events;
+  for (const query of [user, system]) assert.match(query, /TCC\.db select client, auth_value, auth_reason from access where service = 'kTCCServiceAppleEvents' and indirect_object_identifier = 'com\.apple\.systemevents'$/);
+  assert.ok(user.includes(`${process.env.HOME}/Library/`) && system.includes("-readonly /Library/"));
+  assert.equal(processes, "ps -axo pid,etime,comm");
+  assert.equal(log, 'log show --last 8m --style compact --predicate process == "tccd" AND (eventMessage CONTAINS "indirect object" OR eventMessage CONTAINS "AccessRequestIndirect: " OR eventMessage CONTAINS "target identity")');
+});
+
+test("sr-permission-prompts prints the newest twenty lines of the log, and every process that asks, answers or prompts", () => {
+  const asking = ["/usr/bin/osascript", "/System/Library/CoreServices/System Events.app/Contents/MacOS/System Events", "/System/Library/CoreServices/UserNotificationCenter.app/Contents/MacOS/UserNotificationCenter", "/System/Library/PrivateFrameworks/TCC.framework/Support/tccd"].map((path) => `  9 00:10 ${path}`);
+  const lines = Array.from({ length: 25 }, (_, index) => `line ${index + 1}`);
+  const mac = fakeMac({ reports: (command) => ({ ok: true, output: (command === "ps" ? ["  1 01:00 /sbin/launchd", ...asking] : lines).join("\n") }) });
+  report(mac.options);
+  assert.deepEqual(mac.logs[2].split("\n").slice(1), asking);
+  assert.deepEqual(mac.logs[3].split("\n").slice(1), lines.slice(5));
+});
+
+test("sr-permission-prompts' report ends nothing and waits for nothing", () => {
+  const mac = fakeMac({ checks: [prompt] });
+  report(mac.options);
+  assert.equal(mac.events.length, 4);
+  assert.equal(mac.events.some((event) => typeof event !== "string" || event.includes("kill")), false);
+});
+
+test("sr-permission-prompts gives up on a command that hangs, after a minute by default", () => {
+  assert.equal(COMMAND_LIMIT_MS, 60_000);
+  const { ok, output } = run(process.execPath, ["-e", "setTimeout(() => {}, 600_000)"], 200);
+  assert.equal(ok, false);
+  assert.match(output, /ETIMEDOUT/);
 });

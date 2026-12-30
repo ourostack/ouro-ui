@@ -129,8 +129,8 @@ jobs:
         if: steps.os.outcome == 'failure'
         run: echo "::warning title=Guidepup setup failed::Guidepup's OS setup failed, as when macOS refuses osascript's keystrokes for Do Not Disturb (ourostack/ouro-ui#2396); setting up once more."
       # A permission prompt can outlive the setup that caused it and fail the next one too, so the retry starts without it.
-      # The step also prints what macOS recorded about the refusal (ourostack/ouro-ui#7594).
-      - name: Clear what the failed setup left, and print why it was refused
+      # Why macOS first refused is not known, so this step and the one after the retry print its records (ourostack/ouro-ui#7594).
+      - name: Clear what the failed setup left, and print macOS's permission records
         if: steps.os.outcome == 'failure' && runner.os == 'macOS'
         continue-on-error: true
         timeout-minutes: 10
@@ -139,6 +139,11 @@ jobs:
         env:
           GUIDEPUP: ${{ steps.guidepup.outputs.bin }}
         run: pnpm exec "$GUIDEPUP" setup --ci
+      - name: Both setups failed; print macOS's permission records (#7594)
+        if: failure() && steps.os.outcome == 'failure' && runner.os == 'macOS'
+        continue-on-error: true
+        timeout-minutes: 5
+        run: node scripts/sr-permission-prompts.mjs --report
       - name: Install the screen reader assets
         env:
           GUIDEPUP: ${{ steps.guidepup.outputs.bin }}
