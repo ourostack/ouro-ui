@@ -64,6 +64,7 @@ describe("findForNowIssues", () => {
       "No native plugin yet<b>?</b> Install one.",
       "His early music was <em>experimental</em>.",
       "An <em>experimental</em>, randomized trial.",
+      "<em>Experimental</em>?",
     ])
       expect(lines([line]), line).toEqual([]);
     expect(found("<h2>Sign-ups <b>Not open yet</b></h2>")).toEqual([`says what isn't ready: "Not open yet"`]);
@@ -72,6 +73,7 @@ describe("findForNowIssues", () => {
 
   it("reads a piece by itself when nothing separates it from the next", () => {
     expect(found("<p><span>Tide</span><span>Coming soon</span></p>")).toEqual(['says what is coming: "Coming soon"']);
+    expect(found("<p><span>Coming soon</span><span>Tide</span></p>")).toEqual(['says what is coming: "Coming soon"']);
     expect(found("<p>New in 1.2 <a>See what changed</a></p>")).toEqual(['says a version number: "in 1.2"']);
   });
 
@@ -107,6 +109,7 @@ describe("findForNowIssues", () => {
       "Codex plugin<br>experimental",
       "<b>Codex plugin</b><br>not open yet",
       "Experimental<br>connects through the server",
+      "Experimental <br>Connects through the server",
       "Not open<br>yet",
       "Support for <br>Windows isn't ready yet",
       "Sync doesn't support <br>Windows yet",
@@ -122,6 +125,8 @@ describe("findForNowIssues", () => {
   it("joins no words across a block that stands between them", () => {
     expect(found("<div>No <div data-ouro-read>need to install a</div> native plugin yet.</div>")).toEqual([]);
     expect(found("<div>Coming <pre>back</pre> soon</div>")).toEqual([]);
+    expect(found("<div>Coming<br><p>soon</p></div>")).toEqual([]);
+    expect(found("<p><br>Coming soon</p>")).toEqual(['says what is coming: "Coming soon"']);
     expect(found("<div>Coming <p>back</p> soon</div>")).toEqual([]);
     expect(found("<p>Sync <code>push</code> isn't ready yet.</p>")).toHaveLength(1);
   });
@@ -148,6 +153,11 @@ describe("findForNowIssues", () => {
     expect(found("<p><strong>Experimental</strong> design helps us learn.</p>")).toEqual([]);
     expect(found("<h2>Drift <span>Experimental</span></h2>")).toEqual(['says a test stage: "Experimental"']);
     expect(found('<p><span style="display:inline-block">Experimental</span> design tools</p>')).toEqual(['says a test stage: "Experimental"']);
+  });
+
+  it("leaves out the title of what isn't drawn, and of code", () => {
+    expect(found('<p title="Coming soon" hidden>Sync</p><code title="Coming soon">sync</code>')).toEqual([]);
+    expect(found('<p title="Coming soon">Sync</p>')).toHaveLength(1);
   });
 
   it.each([

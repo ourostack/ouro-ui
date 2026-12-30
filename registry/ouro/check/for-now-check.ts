@@ -127,7 +127,7 @@ function findForNowIssues(): PageIssue[] {
     const after = words.endsWith("\n") ? "\n" : lines[lines[end] === " " ? end + 1 : end];
     // Plain text that goes on past a name or code, "Experimental <a>React</a> features", not a label with a link after it.
     if (el === at && /experimental\s*$/i.test(words) && after !== undefined && (isWord(after) || after === gap)) {
-      const next = after === gap ? end : (pieces.find((piece) => piece.start >= end)?.end ?? end);
+      const next = after === gap ? end : pieces.find((piece) => piece.start >= end)!.end;
       if (/\w/.test(lines.slice(next).split("\n", 1)[0]!)) return true;
     }
     return (after !== undefined && /[a-z,;?]/.test(after)) || (before !== undefined && !/[:.!?(|·•—–\n]/.test(before) && !/^\W*[A-Z]/.test(words));
