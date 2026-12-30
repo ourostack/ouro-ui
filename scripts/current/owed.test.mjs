@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { URL } from "node:url";
 import { tarball } from "./fake-github.mjs";
-import { MAX_NEW, TITLE, findIssue, incompleteOf, issueBody, keepIssue, lineOf, listMark, main, owedOf, publicView, readPrevious, summaryOf, sweep, usesOuroUi } from "./owed.mjs";
+import { MAX_NEW, TITLE, feelLines, findIssue, incompleteOf, issueBody, keepIssue, lineOf, listMark, main, owedOf, publicView, readPrevious, summaryOf, sweep, usesOuroUi } from "./owed.mjs";
 
 const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs8", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
 
@@ -126,6 +126,27 @@ test("owed: the issue lists each finding under its rule with the fix once, and n
   assert.match(body, /#walked-evidence/);
   assert.equal(issueBody(owedOf(files(bare))), body);
   assert.doesNotMatch(issueBody([{ rule: "no-walk", element: "site (index.html)", detail: "no walk" }]), /No iPhone Duo layout/);
+});
+
+test("owed: an app whose Ouro Feel tests never call look() is told so in the log, the summary and its issue, with the line to add", async () => {
+  const app = { ...walked, "AppUITests/FeelUITests.swift": "import OuroFeel\nfeel.expect(feel.clearOfChrome())" };
+  const { report, lines } = await run(fakeGitHub({ "o/app": { files: app } }));
+  assert.match(lines[0], /^o\/app: 1 Ouro Feel checks that never run; issue opened /);
+  assert.match(summaryOf(publicView(report)), /\| Repository \| No iPhone Duo layout \| Ouro Feel checks that never run \| No walked evidence \| Issue \|\n\|---\|---\|---\|---\|---\|\n\| o\/app \| 0 \| 1 \| 0 \| /);
+  const body = issueBody(owedOf(files(app)));
+  assert.match(body, /### Ouro Feel checks that never run\n\n- \[ \] iPhone app \(project\.yml\): its Ouro Feel tests \(AppUITests\/FeelUITests\.swift\) never call look\(\)/);
+  assert.match(body, /Fix: in the UI tests, call `feel\.expect\(feel\.look\(\)\)` on each main screen/);
+});
+
+test("owed: an app that lacks a check Ouro Feel's list says every app needs is told the line, and a check that needs none is not asked for", () => {
+  const lines = feelLines({ principles: [{ checks: [
+    { name: "nothing opens unasked", calls: ["feel.nothingOpensUnasked(for:ignoring:)"], everyApp: "Straight after `app.launch()`: `feel.expect(feel.nothingOpensUnasked())`" },
+    { name: "words are whole", calls: ["feel.wordsAreWhole()"] },
+  ] }] });
+  const app = { ...walked, "AppUITests/FeelUITests.swift": "import OuroFeel\nfeel.expect(feel.look())" };
+  assert.deepEqual(owedOf(files(app), lines), [{ rule: "no-feel-look", element: "iPhone app (project.yml)", detail: "its Ouro Feel tests never call nothingOpensUnasked(), which look() can't run for it. Straight after `app.launch()`: `feel.expect(feel.nothingOpensUnasked())`" }]);
+  // The list the sweep reads by default is the site's copy of the kit's own.
+  assert.ok(Array.isArray(owedOf(files(app))));
 });
 
 test("owed: the issue names a surface in plain words with all of its files or folders, and its fix says who to go through it as, how many, and what proof to keep", () => {
@@ -384,7 +405,7 @@ test("owed: the summary counts the repositories whose issue was denied, and a qu
   const { report } = await run(fakeGitHub({ "o/tool": { files: bare }, "o/app": { files: bare } }, { issuesStatus: { "o/tool": 403, "o/app": 403 } }));
   const text = summaryOf(publicView(report));
   assert.match(text, /could not write an issue in 2 repositories/);
-  assert.match(text, /\| o\/app \| 1 \| 1 \| denied \|/);
+  assert.match(text, /\| o\/app \| 1 \| 0 \| 1 \| denied \|/);
   assert.equal(lineOf(report.repos.find((repo) => repo.repo === "o/app")), "o/app: 1 no iPhone Duo layout, 1 no walked evidence; issue denied (403)");
   const quiet = summaryOf(publicView((await run(fakeGitHub({ "o/fine": { files: walked } }))).report));
   assert.doesNotMatch(quiet, /\| Repository|could not/);
@@ -503,6 +524,14 @@ test("owed: an issue that cannot be written is recorded for its repository, and 
   assert.deepEqual(report.repos.map((repo) => [repo.repo, repo.issue.state]), [["o/app", "failed"], ["o/other", "opened"]]);
 });
 
+test("owed: a name from a repository's files mentions nobody and links no issue, and its words stay as they were", () => {
+  const text = "&#x40;someone and &commat;someone & co. Invite @octocat or @org/team to o/app#1, #2 and GH-3 `to`@x`ol` https://github.com/o/app/issues/4 <!-- x -->\n- [ ] more";
+  const line = issueBody([{ rule: "no-walk", element: text, detail: text }]).split("\n").filter((row) => row.startsWith("- [ ]"));
+  assert.equal(line.length, 1);
+  assert.doesNotMatch(line[0], /@\w|#\d|GH-\d|:\/\/|<!|&#?\w+;/);
+  assert.equal(line[0].replaceAll("\u200b", ""), `- [ ] ${`${text}: ${text}`.replace("\n", " ").replace("\n", " ")}`);
+});
+
 test("owed: an issue is kept only in the repositories the list names, the others that use Ouro UI are reported in the summary, and a skipped one is not read", async () => {
   const github = fakeGitHub({ "o/app": { files: bare }, "o/tool": { files: bare }, "o/fixture": { files: bare } });
   const { report } = await run(github, { issuesIn: ["o/app"], skip: ["o/fixture"] });
@@ -510,15 +539,25 @@ test("owed: an issue is kept only in the repositories the list names, the others
   assert.deepEqual(report.repos.map((repo) => [repo.repo, repo.issue.state]), [["o/app", "opened"], ["o/tool", "report-only"]]);
   assert.deepEqual(github.asked, ["o/app", "o/tool"]);
   const summary = summaryOf(publicView(report));
-  assert.match(summary, /\| o\/tool \| 1 \| 1 \| report-only \|/);
+  assert.match(summary, /\| o\/tool \| 1 \| 0 \| 1 \| report-only \|/);
   assert.match(summary, /1 of them are reported here only/);
+});
+
+test("owed: a repository that keeps its own issue is read and never written to, its issue there is not looked up, and it is missed like a listed one when it is not read", async () => {
+  const github = fakeGitHub({ "o/app": { files: bare, issues: [{ number: 3, title: TITLE, body: "old" }] } });
+  const { report } = await run(github, { issuesIn: [], own: ["o/app", "o/gone"] });
+  const view = publicView(report);
+  assert.deepEqual([github.writes, github.listedBy], [[], []]);
+  assert.deepEqual(view.repos.map((repo) => [repo.repo, repo.owed.length, repo.issue]), [["o/app", 2, { state: "keeps-its-own" }]]);
+  assert.deepEqual(view.unseen, ["o/gone"]);
+  assert.match(summaryOf(view), /1 of them keep their own issue from this list/);
 });
 
 test("owed: the workflow's list names the app repositories where an issue is kept and the fixtures it skips, and the command reads it", async () => {
   const list = JSON.parse(readFileSync(new URL("../../.github/owed-issues.json", import.meta.url), "utf8"));
-  assert.deepEqual(list.issues, ["ourostack/poopalz", "ourostack/anyhoo", "spoonjoy/spoonjoy-apple", "spoonjoy/spoonjoy-v2"]);
+  assert.deepEqual(list.issues, ["ourostack/drift-remote", "ourostack/housesitter"]);
+  assert.deepEqual(list.own, ["ourostack/poopalz", "ourostack/anyhoo", "spoonjoy/spoonjoy-apple", "spoonjoy/spoonjoy-v2"]);
   assert.deepEqual(list.skip, ["ourostack/ouro-current-fixture-android", "ourostack/ouro-current-fixture-windows"]);
-  assert.deepEqual(list.known, { "ourostack/poopalz": 128, "ourostack/anyhoo": 1272, "spoonjoy/spoonjoy-apple": 566 });
   const dir = scratchDir("owed-list-");
   const config = join(dir, "list.json");
   writeFileSync(config, JSON.stringify({ issues: ["o/app"], skip: ["o/tool"] }));
@@ -544,6 +583,8 @@ test("owed: a list that is missing, is not JSON, has no issues, is no list, or h
     ['{"issues":["o/app"],"skip":"o/tool"}', /`skip` is not a list/],
     ['{"issues":["o/app"],"skip":["o/a/b"]}', /`skip` has "o\/a\/b"/],
     ['{"issues":["o/app"],"skip":["o/app"]}', /o\/app is in both `issues` and `skip`/],
+    ['{"issues":["o/app"],"own":["o/app"]}', /o\/app is in both `issues` and `own`/],
+    ['{"issues":[],"own":["o/app"],"skip":["o/app"]}', /o\/app is in both `own` and `skip`/],
     ['{"issues":["o/app"],"known":[3]}', /`known` is not an object/],
     ['{"issues":["o/app"],"known":{"o/tool":3}}', /`known` names "o\/tool", which is not in `issues`/],
     ['{"issues":["o/app"],"known":{"o/app":"3"}}', /`known` has "3" for o\/app, which is not an issue number/],

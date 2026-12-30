@@ -1,1 +1,2 @@
 - Fixed: In Safari without corner-shape the squircle fallback no longer fades a control's border at its corners, and a vendor-only selector can no longer make WebKit drop the squircle rules.
+- Fixed: In a browser without corner-shape, a joined Message bubble keeps its other rounded corners, and a Lightbox on a phone fills the screen to its square corners.

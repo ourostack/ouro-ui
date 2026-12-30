@@ -237,11 +237,16 @@ export async function checkWords({ code, out = "truth", screens, app, purpose, b
   if (inside(resolve(code), resolve(out))) throw new Error(`${out} is inside ${code}, where the next review would read it: pass --out a folder outside`);
   mkdirSync(join(out, "raw"), { recursive: true });
   const errors: string[] = [];
+  // Once a request has used all its tries, the next ones don't wait, until the model answers again.
+  let gaveUp = false;
   const ask = async <T,>(what: () => string, file: string, prompt: () => string, pictures: string[], reading: boolean, settle: (items: unknown[]) => T | null): Promise<T | null> => {
     let error = "";
     for (let attempt = 1; attempt <= attempts; attempt++) {
+      let answered = false;
       try {
         const answer = await models({ prompt: prompt(), images: pictures, cmd, model, timeoutMs: timeoutS * 1000, ...(reading ? { code: resolve(code) } : {}) });
+        answered = true;
+        gaveUp = false;
         writeFileSync(join(out, "raw", `${file}${attempt > 1 ? `-try-${attempt}` : ""}.txt`), answer);
         const items = parseItems(answer);
         const used = items && settle(items);
@@ -249,7 +254,9 @@ export async function checkWords({ code, out = "truth", screens, app, purpose, b
         error = "no usable answer";
       } catch (e) {
         error = (e as Error).message;
-        if (attempt < attempts) await new Promise((go) => setTimeout(go, waitS * attempt * 1000));
+        if (answered) continue;
+        if (attempt === attempts) gaveUp = true;
+        else if (!gaveUp) await new Promise((go) => setTimeout(go, waitS * attempt * 1000));
       }
     }
     errors.push(`${what()}: ${error} (after ${attempts} tries)`);

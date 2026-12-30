@@ -74,6 +74,13 @@
           ],
           "good" : "Picking an answer never closes the page it is on or moves you to another: it stays until you close it or press something that finishes it.",
           "name" : "a page stays until you close it"
+        },
+        {
+          "calls" : [
+            "feel.notificationOpens(in:payload:landing:leave:)"
+          ],
+          "good" : "Tapping a notification opens the app on what it told you about, whether the app was closed or in the background, and the app stays open.",
+          "name" : "a tapped notification opens what it is about"
         }
       ],
       "id" : "intent",
@@ -109,6 +116,13 @@
           ],
           "good" : "After a turn, the first words on screen are within a line of the first words before it, however you scrolled since the last turn.",
           "name" : "your place survives a turn"
+        },
+        {
+          "calls" : [
+            "feel.typingSurvives(_:in:typing:appHasKeys:)"
+          ],
+          "good" : "Open, shut or turn the device in the middle of a word and the app is still running, with your words, and the caret where it was.",
+          "name" : "what you're typing survives a new shape"
         }
       ],
       "id" : "place",
@@ -229,6 +243,20 @@
           ],
           "good" : "A sheet below the clock leaves the same room on both sides of what is in it, on a shut iPhone Duo too.",
           "name" : "a sheet sits even"
+        },
+        {
+          "calls" : [
+            "feel.opensOnWholeLines(on:)"
+          ],
+          "good" : "A page that all but fits above a button that stays put never opens with its last line sliced through its letters.",
+          "name" : "a page opens on whole lines"
+        },
+        {
+          "calls" : [
+            "feel.saysOnlyWhatItKnows(when:ignoring:answers:)"
+          ],
+          "good" : "Until something from outside has answered, the screen says it is still finding out, or what was last known and when: never a \"no\", a \"none\" or a button that the answer takes back.",
+          "name" : "an app says only what it knows"
         }
       ],
       "id" : "canvas",
@@ -328,6 +356,21 @@
           ],
           "good" : "The clock and battery stand out from what the app paints behind them, at rest and while the page scrolls.",
           "name" : "the clock stays readable"
+        },
+        {
+          "calls" : [
+            "feel.keepsMoving(_:whenPressing:_:)"
+          ],
+          "good" : "Change your mind halfway and what is moving goes on from where it is: it never jumps, or stops and starts again.",
+          "name" : "a movement carries on when interrupted"
+        },
+        {
+          "calls" : [
+            "feel.nothingJumpsAndComesBack(for:ignoring:during:)",
+            "film.nothingJumpsAndComesBack(limit:ignoring:tabs:)"
+          ],
+          "good" : "While a tap is handled, what you didn't touch stays where it is: nothing makes room for a moment and takes it back.",
+          "name" : "nothing jumps and comes back"
         }
       ],
       "id" : "motion",

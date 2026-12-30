@@ -28,7 +28,7 @@ export interface KnownFinding {
 }
 
 /** The rules whose findings depend on how the text wraps. A host's fonts break lines differently, so these are judged only on Linux, where CI's baseline comes from. */
-export const textWrapRules: readonly string[] = ["lone-word", "overlap", "narrow-heading", "clipped-text", "wrapped-short-line"];
+export const textWrapRules: readonly string[] = ["early-break", "overlap", "narrow-heading", "clipped-text", "wrapped-short-line"];
 
 /** Whether a rule is judged on this host: every rule is, except the text-wrap rules off Linux, which neither count as a finding nor as a stale entry there. */
 export function judgedOn(rule: string, platform: string): boolean {
@@ -73,14 +73,6 @@ export function knownProblems(entries: readonly KnownFinding[]): string[] {
 
 
 export const knownFindings: KnownFinding[] = [
-  {
-    story: "EditSheet/DiscardPrompt",
-    rule: "unbidden-ring",
-    issue: 5008,
-    reason:
-      "The discard prompt's focused control draws its focus ring after script moved focus, with no key pressed; it stays until the ring draws only for keyboard focus.",
-    sometimes: true,
-  },
   {
     story: "ThemePicker/InPopover",
     rule: "corners-nest",

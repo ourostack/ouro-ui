@@ -1,8 +1,8 @@
 // The newest released tag has one source: `ouro.latestRelease` in package.json. Everything
 // that names it reads it from there:
 //
-// - gen-docs.mts writes it into the install commands in README.md, site/public/llms.txt and
-//   package.json's description, and into the command lib/ouro/dev.ts prints when an app has
+// - gen-docs.mts writes it into the install commands in README.md and site/public/llms.txt,
+//   and into the command lib/ouro/dev.ts prints when an app has
 //   no ouro-base and its exact-message test, and fills UPGRADING.md's {{latestRelease}} placeholder in
 //   the README copy of the note;
 // - the site imports it (site/src/release.ts);

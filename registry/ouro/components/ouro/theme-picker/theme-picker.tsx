@@ -3,7 +3,6 @@
 import { useEffect, useRef, type FocusEvent, type JSX, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type Ref } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
-import { holdLastWords } from "@/registry/ouro/lib/ouro/hold-last-words";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { syncThemeColor } from "@/registry/ouro/lib/ouro/theme-color";
 import { useThemePreset, type ThemePresetOptions } from "@/registry/ouro/lib/ouro/theme-preset";
@@ -87,7 +86,7 @@ const pageTokens =
 
 // A wordmark's tile: its paper, a page hairline and a squircle corner.
 const tileClass =
-  "relative isolate box-border inline-flex items-center rounded-(--ouro-tp-r) border border-solid whitespace-nowrap " +
+  "relative isolate box-border inline-flex items-center border border-solid whitespace-nowrap " +
   "bg-(--ouro-bg) border-(--ouro-bd) [--ouro-bg:var(--background)] [--ouro-bd:var(--ouro-tp-edge)] " +
   "text-(--foreground)";
 
@@ -111,8 +110,9 @@ const squareClass =
 
 /** A look's wordmark: its name in its heading face and ink, on its paper, ending in a square of its primary. */
 function Wordmark({ preset, size, inset }: { preset: ThemePreset; size: keyof typeof tileSizes; inset?: boolean }): JSX.Element {
-  // Stryker disable next-line ConditionalExpression,LogicalOperator: the inset radius is a class string; its nesting in WebKit is measured by Feel corners, not by a unit test
-  const insetClass = inset && "rounded-ouro-inner [--ouro-fr:var(--ouro-control-r)] [--ouro-fi:calc(var(--ouro-size-1)+0.5px)]";
+  const insetClass = inset
+    ? "rounded-ouro-inner [--ouro-fr:var(--ouro-control-r)] [--ouro-fi:calc(var(--ouro-size-1)+0.5px)]"
+    : "rounded-(--ouro-tp-r)";
   return (
     <span aria-hidden="true" data-slot="theme-picker-wordmark" data-theme={preset.theme ?? preset.name} data-preset={preset.name} className={cn(tileClass, tileSizes[size], insetClass)}>
       <span data-slot="theme-picker-name" className={nameClass}>{preset.label}</span>
@@ -206,7 +206,7 @@ function Looks({
       {describe && chosen ? (
         <p data-slot="theme-picker-description" className="m-0 text-sm text-muted-foreground">
           <strong data-slot="theme-picker-description-name" className="me-1 font-semibold text-foreground">{chosen.label}</strong>
-          {holdLastWords(chosen.mood)}
+          {chosen.mood}
         </p>
       ) : null}
     </div>

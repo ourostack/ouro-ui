@@ -156,6 +156,7 @@ const namedButUnread = {
   },
   installs: {},
   "install-current": {
+    "scripts/current/owed.mjs ../../site/src/apple/feel-checks.json": "Ouro Feel's catalog, which only the daily Owed run (owed-sweep.yml) loads; the install test never runs owed.mjs",
     "scripts/current/pins.mjs plugins/desk": "a folder in ourostack/desk, read over the API, not one of this repository",
   },
   heavy: {},
@@ -279,6 +280,14 @@ test("every file under scripts/, test/ and .github/ is scoped to the tiers it re
   for (const rule of scoped) assert.ok(files.some((path) => rule.pattern.test(path)), `${rule.pattern} matches no file`);
 });
 
+test("the subset watchdog budget runs the same CI tiers as subset coverage", () => {
+  const helper = "scripts/subset-watchdog-budget.mjs";
+  assert.deepEqual(classify(helper), { scope: "all" });
+  for (const target of Object.keys(targets)) {
+    assert.equal(runs(target, [helper]), runs(target, ["scripts/subset-coverage.mjs"]), target);
+  }
+});
+
 test("a change to a CI helper, a Node script test or another workflow starts no browser, install or heavy tier, and a path that reaches them still does", () => {
   for (const path of ["scripts/main-green.mjs", "scripts/fetch-newest-release.sh", "scripts/workflows.test.mjs", ".github/workflows/release.yml", "test/__screenshots__/a/b-linux.png", "scripts/release-candidate.mjs", "scripts/release-proof.mjs"]) {
     assert.equal(runs("browser", [path]), false, path);
@@ -304,10 +313,11 @@ test("Ouro Current reaches the install test and no browser, design or heavy tier
     assert.equal(runs("install-current", [path]), true, path);
     for (const target of ["browser", "screens", "heavy"]) assert.equal(runs(target, [path]), false, `${target} ${path}`);
   }
-  for (const path of ["scripts/run-jobs.mjs", "scripts/retry.sh"]) {
-    assert.equal(runs("install-current", [path]), true, path);
-    for (const target of ["browser", "screens", "installs", "heavy"]) assert.equal(runs(target, [path]), false, `${target} ${path}`);
-  }
+  assert.equal(runs("install-current", ["scripts/run-jobs.mjs"]), true);
+  for (const target of ["browser", "screens", "installs", "heavy"]) assert.equal(runs(target, ["scripts/run-jobs.mjs"]), false, target);
+  // The install test fetches the release tag through it (scripts/namespace.sh, #7533).
+  for (const target of ["installs", "install-current"]) assert.equal(runs(target, ["scripts/retry.sh"]), true, target);
+  for (const target of ["browser", "screens", "heavy"]) assert.equal(runs(target, ["scripts/retry.sh"]), false, target);
 });
 
 test("the platform parity data reaches the site and the heavy tier but no install and no component's tests", () => {

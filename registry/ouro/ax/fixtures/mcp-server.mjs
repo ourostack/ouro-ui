@@ -3,7 +3,8 @@
 // that is missing its required argument instead of refusing it. $MCP_MODE picks a broken variant: "noinit" refuses to
 // initialize, "notools" lists no tools array, "loose" has tools without a description or schema, runs unknown tools,
 // and writes a line that is not JSON-RPC first, "file" reads the refusal from a synthetic fixture,
-// "modern" speaks only MCP 2026-07-28: it answers server/discover and
+// "hang-call" never answers tools/call and "hang-look" never answers a call of look, "last-words" refuses initialize
+// in words that sound like silence and exits at once, "modern" speaks only MCP 2026-07-28: it answers server/discover and
 // requests that carry the version in _meta, and refuses initialize, "stream" lists three tools whose descriptions
 // promise a stream this transport (one reply per call) can never give, and three that only name a stream as a thing
 // (friends' channel_caps lists streaming among a channel's capabilities, friends#286).
@@ -30,7 +31,7 @@ const TOOLS =
         ].map(([name, description]) => ({ name, description, inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } }))
       : [
           { name: "look", description: "Read a room's messages.", inputSchema: { type: "object", properties: { room: { type: "string" } }, required: ["room"] }, annotations: { readOnlyHint: true } },
-          { name: "poke", description: "Poke someone.", inputSchema: { type: "object", properties: { who: { type: "string" } }, required: ["who"] } },
+          { name: "poke", description: "Poke someone.", inputSchema: { type: "object", properties: { who: { type: "string" } }, required: ["who"] }, ...(mode === "hang-call" ? { annotations: { destructiveHint: true } } : {}) },
         ];
 const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...m }) + "\n");
 if (mode === "loose") process.stdout.write('not json\n{"jsonrpc":"2.0","id":"x"}\n{"jsonrpc":"2.0","id":99}\n');
@@ -42,6 +43,15 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
     return;
   }
   if (m.id === undefined) return;
+  if (mode === "hang-call" && m.method === "tools/call") return;
+  if (mode === "hang-look" && m.method === "tools/call" && m.params?.name === "look") return;
+  if (mode === "last-words" && m.method === "initialize") {
+    const refusal = { jsonrpc: "2.0", id: m.id, error: { code: -32602, message: "there is no answer to that version" } };
+    return process.stdout.write(`${JSON.stringify(refusal)}\n`, () => process.exit(0));
+  }
+  if (mode === "empty-error" && m.method === "initialize") return send({ id: m.id, error: {} });
+  if (mode === "list-error" && m.method === "tools/list") return send({ id: m.id, error: { code: -32603, message: "no tools today" } });
+  if (mode === "list-text" && m.method === "tools/list") return send({ id: m.id, result: { content: [{ text: "registry unavailable" }] } });
   if (mode === "modern") {
     const versioned = m.params?._meta?.["io.modelcontextprotocol/protocolVersion"] === "2026-07-28";
     if (m.method === "server/discover" && versioned) return send({ id: m.id, result: { resultType: "complete", supportedVersions: ["2026-07-28"], capabilities: { tools: {} } } });

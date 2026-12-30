@@ -48,6 +48,11 @@
     "summary": "Prose that wraps at a reading measure well under the column it sits in, held by a max-width; the fix is to let text use its column, or declare the measure in ouro-check.json."
   },
   {
+    "rule": "narrow-text",
+    "widened": "the page's own column, held under three fifths of the window with nothing beside it, whatever the column holds",
+    "summary": "Prose that wraps at a reading measure well under the column it sits in, held by a max-width; the fix is to let text use its column, or declare the measure in ouro-check.json."
+  },
+  {
     "rule": "popup-first-frame",
     "summary": "A popup drawn, on a frame after it opens, somewhere other than where it settles, as one measured against the viewport and drawn inside a layer further down the page is; the fix is to place it where it settles from its first frame (position: fixed)."
   },
@@ -252,6 +257,10 @@
     "summary": "An iPhone app with no iPhone Duo layout: nothing in its Swift reads the fold (OuroFoldReader, OuroFoldPosture, a hinge), or no workflow runs it on an iPhone Duo. Found by reading the repository the check runs in."
   },
   {
+    "rule": "no-feel-look",
+    "summary": "An app whose Ouro Feel tests never call look(), so a check of that kind Ouro Feel adds later never runs on it. Found by reading the repository the check runs in."
+  },
+  {
     "rule": "no-walk",
     "summary": "An app, site, email, command-line tool or MCP server that no ouro-check.json records a walk of: three seats, three candidates for each piece of copy with one chosen, and screenshots or an agent's transcript. Found by reading the repository the check runs in."
   },
@@ -278,5 +287,13 @@
   {
     "rule": "closes-on-answer",
     "summary": "A dialog or page that closes or changes after an answer is picked while it has another question to answer; keep it there, and close it from the control that says it finishes."
+  },
+  {
+    "rule": "for-now",
+    "summary": "Words typed into a page that are only true for now, such as a version number or what is coming; say what stays true, or have the page read it from its source with live-facts. It is reported and never fails."
+  },
+  {
+    "rule": "early-break",
+    "summary": "Text whose lines are made to end before they are full: text-wrap: pretty or balance, a no-break space between ordinary words, a phrase held on one line, or a <br> or a typed new line inside a sentence. The fix is to take it out and let the text flow."
   }
 ]

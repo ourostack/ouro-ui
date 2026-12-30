@@ -126,7 +126,7 @@ export function Agents(): JSX.Element {
         <h2 id="agents-title" className="site-h2 mt-4">
           Agents read the types
         </h2>
-        <p className="site-lede mt-5 max-w-(--measure-lede-wide)">
+        <p className="site-lede mt-5">
           An agent that learned on shadcn/ui writes what it knows. Ouro HX answers where the agent already looks: the type check, the source it just
           installed, and the console.{" "}
           {claim("Every message here is real output from the code, checked against the code on every CI run.", {
@@ -333,8 +333,8 @@ export function InstallSteps(): JSX.Element {
           <Step number={0} title="Set up shadcn once">
             <p className={small}>
               {claim("In an app with Tailwind CSS v4", { source: { file: "test/install-fixture/package.json" }, verify: { fileLine: "test/install-fixture/package.json", pattern: '"tailwindcss": "\\^4\\.' } })} and an{" "}
-              <InlineCode>@/*</InlineCode> path alias. <InlineCode>--base base</InlineCode> because Ouro HX is built on Base UI; skip <InlineCode>-t</InlineCode> in an
-              existing app.
+              <InlineCode>@/*</InlineCode> path alias. <InlineCode>--base base</InlineCode> because Ouro HX is built on Base UI. If shadcn is already set up in
+              your app, skip this command.
             </p>
             <Command command="npx shadcn@latest init --base base --preset nova --yes --no-monorepo" />
             <p className={small}>

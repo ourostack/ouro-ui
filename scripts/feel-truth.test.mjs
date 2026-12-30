@@ -289,14 +289,39 @@ test('words against code: the model runs in the code folder and can only read an
   }
 });
 
-test('words against code: a failed model command is tried again after the wait, and the report says why it failed, not only its closing advice', async () => {
+test('words against code: a failed model command is tried again after the wait, and the report says why it failed, not only its closing advice', async (t) => {
   const { dir, code } = app();
-  const cmd = 'printf "API rate limit exceeded for this user.\\n\\nTo sign in, run gh auth login\\n" >&2; exit 1';
-  const started = performance.now();
-  assert.equal(await main([code, '--out', path.join(dir, 'out'), '--tries', '3', '--wait', '0.1', '--cmd', cmd]), 3);
-  assert.ok(performance.now() - started >= 295, 'waits 0.1 s, then 0.2 s');
+  const waits = [];
+  t.mock.method(globalThis, 'setTimeout', (go, ms) => {
+    waits.push(ms);
+    Promise.resolve().then(go);
+  });
+  const down = async () => {
+    throw new Error('the model command exited 1: API rate limit exceeded for this user. To sign in, run gh auth login');
+  };
+  assert.equal(await main([code, '--out', path.join(dir, 'out'), '--tries', '3', '--wait', '20'], down), 3);
+  assert.deepEqual(waits, [20_000, 40_000]);
   assert.match(fs.readFileSync(path.join(dir, 'out/truth-summary.md'), 'utf8'), /API rate limit exceeded for this user\. To sign in/);
   assert.equal(await main([code, '--out', path.join(dir, 'out2'), '--wait', 'soon'], replies()), 2);
+});
+
+test('words against code: once a request has used all its tries, the next ones do not wait until the model answers again', async (t) => {
+  const { dir, code } = app();
+  const waits = [];
+  const answers = replies();
+  t.mock.method(globalThis, 'setTimeout', (go, ms) => {
+    waits.push(ms);
+    Promise.resolve().then(go);
+  });
+  let calls = 0;
+  const models = async (request) => {
+    calls += 1;
+    if (calls > 1) throw new Error('down');
+    return answers(request);
+  };
+  assert.equal(await main([code, '--out', path.join(dir, 'out'), '--tries', '2', '--wait', '20', '--batch', '1', '--workers', '1'], models), 3);
+  assert.ok(calls > 3, 'more than one request failed');
+  assert.deepEqual(waits, [20_000]);
 });
 
 test('words against code: bad input exits 2 with the usage', async () => {

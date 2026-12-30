@@ -32,8 +32,9 @@ test("the build fails when the benchmark stops saying what the home page says ab
   assert.throws(() => deriveBenchmark(page.replace("## All models together", "## Everything")), /no row for/);
 });
 
-test("components per platform come from the registry, the Apple kit and the platform pages' own sentence", () => {
-  const files = { registry: JSON.stringify({ items: [{ type: "registry:ui" }, { type: "registry:lib" }, { type: "registry:ui" }] }), appleKit: JSON.stringify({ components: [1, 2, 3] }), windows: "The kit has twenty-six of core's components as WinUI 3 controls.", android: "The kit has twenty-seven of core's components as composables." };
-  assert.deepEqual(deriveCounts(files), { web: 2, apple: 3, windows: 26, android: 27 });
-  assert.throws(() => deriveCounts({ ...files, android: "Twenty-six components." }), /docs\/platforms\/android\.md/);
+test("components per platform come from the registry and each kit's own release list", () => {
+  const kits = { apple: { components: [1, 2, 3] }, windows: { components: [1, 2] }, android: { components: [1] } };
+  const files = { registry: JSON.stringify({ items: [{ type: "registry:ui" }, { type: "registry:lib" }, { type: "registry:ui" }] }), platforms: JSON.stringify(kits) };
+  assert.deepEqual(deriveCounts(files), { web: 2, apple: 3, windows: 2, android: 1 });
+  assert.throws(() => deriveCounts({ ...files, platforms: JSON.stringify({ ...kits, android: { components: [] } }) }), /no components for android/);
 });

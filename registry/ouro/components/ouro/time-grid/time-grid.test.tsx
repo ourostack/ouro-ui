@@ -1013,6 +1013,20 @@ describe("TimeGrid", () => {
       }
     });
 
+    it.each([["stack", "130px"], ["more", "260px"]])("opens the list of a %s button with Enter and with Space", async (part, width) => {
+      await render({ view: "day", events: crowd(5) }, (grid) => <div style={{ width }}>{grid}</div>);
+      const button = () => document.querySelector<HTMLElement>(`[data-ouro-part="${part}"]`);
+      await expect.poll(button).not.toBeNull();
+      for (const key of ["{Enter}", "{ }"]) {
+        await act(async () => button()!.focus());
+        await userEvent.keyboard(key);
+        await expect.element(page.getByRole("menuitem", { name: /Event 3/ })).toBeVisible();
+        await userEvent.keyboard("{Escape}");
+        await expect.poll(() => page.getByRole("menuitem").elements()).toEqual([]);
+        await expect.poll(() => document.activeElement).toBe(button());
+      }
+    });
+
     it("keeps an arrow key on the +N chip for the grid's own movement, never opening its list", async () => {
       await render({ view: "day", events: crowd(5) }, (grid) => <div style={{ width: "260px" }}>{grid}</div>);
       await expect.poll(shown).toEqual(["Event 0", "Event 1"]);
@@ -1324,10 +1338,10 @@ describe("TimeGrid", () => {
     expect(plain(titled("Architecture retrospective").getAttribute("aria-label"))).toBe("Architecture retrospective, 1:00 – 2:00 PM, Thursday");
   });
 
-  it("balances a title over two lines, so its last line never holds one word alone", async () => {
-    // Days about 150px wide, where the title wraps with its last word alone unless it is balanced.
+  it("lets a multiline event title fill its lines before wrapping", async () => {
     await render({ view: "week", events: [{ id: "interview", title: "Interview: front-end engineer", start: at(12, "13:00"), end: at(12, "14:00") }] }, (grid) => <div style={{ width: "1110px" }}>{grid}</div>);
     const text = titled("Interview: front-end engineer").querySelector<HTMLElement>(":scope > span:not([data-ouro-touch-target])")!.firstElementChild!.firstChild as Text;
+    expect(getComputedStyle(text.parentElement!).textWrap).not.toContain("balance");
     const rows = new Map<number, string>();
     for (let index = 0; index < text.data.length; index++) {
       const range = document.createRange();
@@ -1338,7 +1352,7 @@ describe("TimeGrid", () => {
     }
     const lines = [...rows.values()].map((line) => line.trim()).filter(Boolean);
     expect(lines).toHaveLength(2);
-    expect(lines.at(-1)!.split(/\s+/).length).toBeGreaterThan(1);
+    expect(lines.at(-1)).toContain("engineer");
   });
 
   it("never cuts an event's text with an ellipsis: each line it draws is whole, and a line that doesn't fit isn't drawn", async () => {
@@ -1390,7 +1404,7 @@ describe("TimeGrid", () => {
     }
   });
 
-  it("lets Ouro check's clipped-text and lone-word rules be where an event leaves a line out on purpose", async () => {
+  it("lets Ouro check's clipped-text and early-break rules be where an event leaves a line out on purpose", async () => {
     // Four background events at once in a day's narrow lane are one stack.
     const crowd = ["One", "Two", "Three", "Four"].map((title, index) => ({ id: `crowd-${index}`, title, start: at(12, `09:${String(index * 10).padStart(2, "0")}`), end: at(12, "10:00") }));
     await render({
@@ -1407,7 +1421,7 @@ describe("TimeGrid", () => {
     const allows = (element: Element, rule: string) => (element.getAttribute("data-ouro-allow") ?? "").split(" ").includes(rule) && (element.getAttribute("data-ouro-allow-why") ?? "").trim() !== "";
     expect(events().length).toBe(4);
     for (const event of events()) {
-      expect(allows(event.closest("li")!, "lone-word")).toBe(true);
+      expect(allows(event.closest("li")!, "early-break")).toBe(true);
       // Each of its lines: the title, the time and the description, a one-line event's one line, or a stack's label and time.
       const lines = [...event.querySelectorAll(":scope > span:not([data-ouro-touch-target]) > span")];
       expect(lines.length).toBeGreaterThan(0);

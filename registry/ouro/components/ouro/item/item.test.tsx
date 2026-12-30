@@ -229,25 +229,6 @@ describe("Item", () => {
     }
   });
 
-  it("balances a title that wraps, so it doesn't end on a word alone, except in a message list", async () => {
-    const { item } = await render(<div style={{ width: 200 }}><Item title="Link your server to the community" /></div>);
-    const title = item.querySelector<HTMLElement>('[data-slot="item-title"]')!;
-    expect(getComputedStyle(title).textWrapStyle).toBe("balance");
-    const text = title.firstChild!;
-    const tops = [..."Link your server to the community".matchAll(/\S+/g)].map(({ index, 0: word }) => {
-      const range = document.createRange();
-      range.setStart(text, index);
-      range.setEnd(text, index + word.length);
-      return Math.round(range.getBoundingClientRect().top);
-    });
-    expect(tops.at(-1), "the title wraps").toBeGreaterThan(tops[0]!);
-    expect(tops.at(-2), "the last line holds more than one word").toBe(tops.at(-1));
-    const list = document.createElement("div");
-    list.setAttribute("data-ouro", "message-list");
-    item.parentElement!.append(list);
-    list.append(item.cloneNode(true));
-    expect(getComputedStyle(list.querySelector('[data-slot="item-title"]')!).textWrapStyle).toBe("auto");
-  });
 
   it("shows its actions from the start without revealActions", async () => {
     const { item } = await render(<Item title="Lentil soup" actions={<Button variant="plain" size="sm">Edit</Button>} />);
@@ -766,7 +747,7 @@ describe("Item with onSelect", () => {
     expect(getComputedStyle(other.querySelector("[data-ouro-text]")!).color).not.toBe(getComputedStyle(probe).color);
   });
 
-  it("keeps its padding and corners in a divided or plain group, so the selected colour has room, and a plain row keeps none", async () => {
+  it("keeps its padding and corners in a divided or plain group, so the selected colour has room, and lines a plain row up with it", async () => {
     for (const variant of ["divided", "plain"] as const) {
       const { host } = await render(
         <ItemGroup aria-label="Recipes" variant={variant}>
@@ -777,9 +758,8 @@ describe("Item with onSelect", () => {
       const chosen = getComputedStyle(host.querySelector('[data-row="chosen"]')!);
       expect(chosen.paddingInlineStart, variant).toBe("12px");
       expect(parseFloat(chosen.borderTopLeftRadius), variant).toBeGreaterThan(0);
-      expect(getComputedStyle(host.querySelector('[data-row="plain"]')!).paddingInlineStart, variant).toBe("0px");
+      expect(getComputedStyle(host.querySelector('[data-row="plain"]')!).paddingInlineStart, variant).toBe("12px");
     }
-
   });
 
   it("keeps an outlined row's corners and padding, and rounds its press layer to them", async () => {
@@ -827,9 +807,9 @@ describe("Item with onSelect", () => {
     expect(row("chosen-link").getAttribute("data-choosable")).toBe("");
     expect(row("linked").hasAttribute("data-choosable")).toBe(false);
     expect(row("static").hasAttribute("data-choosable")).toBe(false);
-    // Both kinds of link keep their text clear of the inset focus ring in a divided group.
+    // Every row takes the most room one of them needs, so both kinds of link keep their text clear of the inset focus ring.
     expect(getComputedStyle(row("chosen-link")).paddingInlineStart).toBe("12px");
-    expect(getComputedStyle(row("linked")).paddingInlineStart).toBe("8px");
+    expect(getComputedStyle(row("linked")).paddingInlineStart).toBe("12px");
     // The press look and the raised controls are a pressable row's, not a static one's.
     expect(getComputedStyle(row("pressed")).cursor).toBe("pointer");
     expect(getComputedStyle(row("static")).cursor).toBe("auto");
