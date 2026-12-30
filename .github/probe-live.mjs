@@ -20,7 +20,13 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) {
       await page.keyboard.press("Enter");
       const opened = await until("true");
       await page.waitForTimeout(600);
-      await page.keyboard.press(item === "model-picker" ? "ArrowUp" : "ArrowDown");
+      if (item !== "model-picker") await page.keyboard.press("ArrowDown");
+      else for (let i = 0; i < 8; i++) {
+        await page.keyboard.press("ArrowUp");
+        await page.waitForTimeout(100);
+        // Past the rows that open a submenu, to a model that isn't the chosen one.
+        if (await page.evaluate(() => !/^(Effort|Context|Claude Sonnet 5|Claude Opus 5|Sonnet 5)/.test(document.activeElement?.textContent ?? ""))) break;
+      }
       await page.waitForTimeout(300);
       const on = await page.evaluate(() => (document.activeElement?.textContent ?? "").slice(0, 30));
       await button.evaluate((element) => {
