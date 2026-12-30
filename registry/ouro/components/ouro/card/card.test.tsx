@@ -678,6 +678,15 @@ describe("Card with href", () => {
     expect([...context.getImageData(image.width - x - 1, y, 1, 1).data.slice(0, 3)]).toEqual([255, 0, 0]);
   });
 
+  it("draws a second focus ring only on a linked card with media, over its border when it has one", async () => {
+    const media = <img src={pixel} alt="" />;
+    const layer = async (card: ReactNode) => getComputedStyle((await render(card)).card, "::after");
+    expect((await layer(<Card title="Braising" media={media} />)).content).toBe("none");
+    expect((await layer(<Card href="#guide" title="Braising" />)).content).toBe("none");
+    expect((await layer(<Card variant="plain" href="#guide" title="Braising" media={media} />)).top).toBe("0px");
+    expect((await layer(<Card variant="outline" href="#guide" title="Braising" media={media} />)).top).toBe("-1px");
+  });
+
   it("draws the focus ring above a rising glass band", async () => {
     const { card, host } = await render(
       <Card href="#guide" title="Braising" description="Low heat" media={<AspectRatio ratio={4 / 3}><img src={pixel} alt="" /></AspectRatio>} revealDescription="rise" />,
