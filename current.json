@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-30T03:35:03.162Z",
+  "generatedAt": "2026-12-30T03:47:13.447Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -396,36 +396,33 @@
     },
     {
       "repo": "ourostack/ouro-work-substrate",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.17.26",
+          "current": "v1.18.3",
           "latest": "v1.18.3",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 89d3eef",
-          "label": "the 29 Dec build",
+          "current": "commit b2cc677",
+          "label": "the 30 Dec build",
           "latest": "v1.3.1454",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "core",
-          "current": "commit f7e7ad9",
-          "label": "the 29 Dec build",
+          "current": "commit 206f625",
+          "label": "the 30 Dec build",
           "latest": "v1.18.3",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1226,
-        "url": "https://github.com/ourostack/ouro-work-substrate/pull/1226"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouroboros",
