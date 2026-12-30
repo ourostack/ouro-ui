@@ -758,7 +758,7 @@ function LightboxViewer({
     }
   }
   const header = useRef<HTMLDivElement>(null);
-  // What had focus just before this render reached the page, as in Carousel.
+  // What in this viewer had focus just before this render reached the page, as in Carousel.
   const focused = useRef<Element | null>(null);
   const total = images.length;
   // The app may remove images while the viewer is open.
@@ -780,24 +780,18 @@ function LightboxViewer({
       return followPictureCorner(header.current!, shown);
     }
   }, [fit, shown]);
-  // As on the carousel's own, focus never falls to the page: a header control disabled or
-  // removed under focus hands it along the header, and a zoomed picture to the carousel's scroller. WebKit sends
-  // no focus event for a removed element, so the dialog cannot tell.
+  // Focus never falls to the page. What this viewer had focused may be disabled or removed by a change (a header
+  // button, the zoomed picture, a caption's own link, the scroller of a carousel that starts again): a header
+  // control hands focus along the header, and anything else to the carousel's scroller. WebKit sends no focus event
+  // for a removed element, so the dialog cannot tell.
   useLayoutEffect(() => {
-    const had = focused.current as HTMLButtonElement | null;
+    const had = focused.current;
     focused.current = null;
-    if (document.activeElement !== had && document.activeElement !== document.body) return;
-    if (had?.matches('[data-ouro-control="lightbox"]') && (had.disabled || !had.isConnected)) {
-      const next = had.dataset.ouroPart === "zoom-view" ? "[data-ouro-carousel-viewport]" : "[data-ouro-lightbox-header] button:enabled";
-      header.current!.parentElement!.querySelector<HTMLElement>(next)!.focus();
-    }
+    if (had === null || (document.activeElement !== had && document.activeElement !== document.body)) return;
+    if (had.isConnected && !had.matches(":disabled")) return;
+    const inHeader = had.matches('[data-ouro-control="lightbox"]:not([data-ouro-part="zoom-view"])');
+    header.current!.parentElement!.querySelector<HTMLElement>(inHeader ? "[data-ouro-lightbox-header] button:enabled" : "[data-ouro-carousel-viewport]")!.focus();
   });
-  // Starting the carousel again takes away the scroller that had focus: give it to the new one. After the
-  // effect above, so a header button disabled by the same change hands focus along the header.
-  useLayoutEffect(() => {
-    const viewer = header.current!.parentElement!;
-    if (run > 0 && !viewer.contains(document.activeElement)) viewer.querySelector<HTMLElement>("[data-ouro-carousel-viewport]")!.focus();
-  }, [run]);
   const variant = fit ? "plain" : "outline";
   const position = (
     <span data-slot="lightbox-position" data-ouro-lightbox-position="" data-pending={chosen !== shown ? "" : undefined} className={cn(counterClass, fit && fitCounterClass)}>
@@ -845,11 +839,11 @@ function LightboxViewer({
       />
     </>
   );
-  // Stryker disable next-line StringLiteral: only React Compiler compares it, to reuse the element or not, and no test build runs the compiler.
-  const focusChanges = `${chosen} ${total} ${loop} ${href} ${zoomable} ${scale}`;
+  // Stryker disable next-line ArrayDeclaration: only React Compiler compares it, to reuse the element or not, and no test build runs the compiler.
+  const focusChanges = [chosen, run, images, total, loop, zoomable, scale, fit];
   return (
     <>
-      <FocusBeforeCommit into={focused} changes={focusChanges} />
+      <FocusBeforeCommit into={focused} within={() => header.current!.parentElement!} changes={focusChanges} />
       <div ref={header} data-slot="lightbox-header" data-ouro-lightbox-header="" className={fit ? fitHeaderClass : headerClass}>
         <div data-slot="lightbox-title" className={cn(titleClass, fit && fitQuietTitleClass)}>
           <DialogTitle>{label}</DialogTitle>

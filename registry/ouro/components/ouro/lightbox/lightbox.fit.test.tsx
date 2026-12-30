@@ -1,4 +1,4 @@
-import { useLayoutEffect } from "react";
+import { useLayoutEffect, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
@@ -54,6 +54,15 @@ type View = [total: number, index: number, loop: boolean];
 function InEveryChange({ run }: { run: () => void }) {
   useLayoutEffect(run);
   return null;
+}
+/** A page the test draws again and again, as an app does. */
+function appPage() {
+  const host = document.createElement("div");
+  document.body.append(host);
+  mounted.push(host);
+  const root = createRoot(host);
+  roots.push(root);
+  return (ui: ReactNode) => act(async () => root.render(ui));
 }
 /** An open viewer whose images, index and loop the app sets, and what the app does in each change. */
 async function controlledViewer(run: () => void = () => {}) {
@@ -483,6 +492,82 @@ describe("Lightbox fit", () => {
     expect(headerButton("next")).toBeNull();
     // The first button left, at once: the dialog itself takes focus only where the browser reports the removal.
     expect(document.activeElement).toBe(popup()!.querySelector("[data-ouro-lightbox-header] button:enabled"));
+  });
+
+  it.each<["disables" | "removes", ReactNode]>([
+    ["disables", <button key="delete" disabled>Delete</button>],
+    ["removes", undefined],
+  ])("gives focus to the scroller when the app %s the caption's button that had it, and leaves Close alone", async (_, after) => {
+    const draw = appPage();
+    const show = (caption: ReactNode) => draw(<Lightbox label="Photos" images={[{ ...images[0]!, caption }, images[1]!]} open onOpenChange={() => {}} />);
+    const before = <button key="delete">Delete</button>;
+    const button = () => [...popup()!.querySelectorAll("button")].find((control) => control.textContent === "Delete")!;
+    const restore = dropFocusOnDisable();
+    try {
+      await show(before);
+      await settled();
+      button().focus();
+      expect(document.activeElement).toBe(button());
+      await show(after);
+      expect(document.activeElement).toBe(popup()!.querySelector("[data-ouro-carousel-viewport]"));
+      await show(before);
+      headerButton("close").focus();
+      await show(after);
+      expect(document.activeElement).toBe(headerButton("close"));
+    } finally {
+      restore();
+    }
+  });
+
+  it.each([false, true])("keeps focus in the header when fit changes from %s and draws the focused button again", async (fit) => {
+    const draw = appPage();
+    const show = (value: boolean) => draw(<Lightbox label="Photos" images={images} open onOpenChange={() => {}} fit={value} />);
+    await show(fit);
+    await settled();
+    headerButton("close").focus();
+    await show(!fit);
+    expect(document.activeElement).toBe(popup()!.querySelector("[data-ouro-lightbox-header] button:enabled"));
+  });
+
+  it("leaves focus outside the viewer when the app's index moves it, and gives the new scroller what the old one had", async () => {
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    mounted.push(outside);
+    const target: { to?: HTMLElement } = {};
+    const show = await controlledViewer(() => target.to?.focus());
+    const scroller = () => popup()!.querySelector<HTMLElement>("[data-ouro-carousel-viewport]")!;
+    await show(3, 0, false);
+    await settled();
+    const first = scroller();
+    first.focus();
+    await show(3, 2, false);
+    expect(first.isConnected).toBe(false);
+    expect(document.activeElement).toBe(scroller());
+    target.to = outside;
+    await show(3, 0, false);
+    expect(document.activeElement).toBe(outside);
+    delete target.to;
+    await show(3, 2, false);
+    expect(document.activeElement).toBe(outside);
+  });
+
+  it.each([0, 1])("keeps focus in the viewer that lost it when two are open and viewer %i's Next is disabled", async (losing) => {
+    const draw = appPage();
+    const show = (loop: boolean) =>
+      draw([0, 1].map((viewer) => <Lightbox key={viewer} label={`Photos ${viewer}`} images={images} open index={1} loop={viewer !== losing || loop} onOpenChange={() => {}} fit />));
+    const part = (name: ArrowPart) => document.querySelectorAll<HTMLElement>('[data-ouro="dialog"]')[losing]!.querySelector<HTMLButtonElement>(`[data-ouro-lightbox-header] [data-ouro-part="${name}"]`)!;
+    const restore = dropFocusOnDisable();
+    try {
+      await show(true);
+      await settled();
+      part("next").focus();
+      expect(document.activeElement).toBe(part("next"));
+      await show(false);
+      expect(part("next").disabled).toBe(true);
+      expect(document.activeElement).toBe(part("previous"));
+    } finally {
+      restore();
+    }
   });
 
   it("rounds the picture with the large squircle, not the thumbnail's small one", async () => {

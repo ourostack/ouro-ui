@@ -6,8 +6,10 @@ import { Component, type RefObject } from "react";
 export interface FocusBeforeCommitProps {
   /** Where the focused element is written. */
   into: RefObject<Element | null>;
-  /** The values that can disable or hide what has focus, joined. Passing them keeps React Compiler from reusing an earlier element and skipping the read. */
-  changes: string;
+  /** Gives the element to look in: focus outside it is written as null. Leave it out to read focus anywhere on the page. */
+  within?: () => Element;
+  /** The values that can disable, hide or remove what has focus, joined or in an array. Passing them keeps React Compiler from reusing an earlier element and skipping the read. */
+  changes: unknown;
 }
 
 /**
@@ -25,7 +27,9 @@ export interface FocusBeforeCommitProps {
  */
 export class FocusBeforeCommit extends Component<FocusBeforeCommitProps> {
   override getSnapshotBeforeUpdate(): null {
-    this.props.into.current = document.activeElement;
+    const { into, within } = this.props;
+    const active = document.activeElement;
+    into.current = within && !within().contains(active) ? null : active;
     return null;
   }
   // React asks for this beside getSnapshotBeforeUpdate.
