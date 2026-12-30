@@ -142,7 +142,8 @@ export const routes: Route[] = [
   ...docsItems.map((item) => ({
     path: `/docs/${item.name}/`,
     title: `${item.title} · Ouro HX for web`,
-    description: `${item.title}: install it with npx shadcn@latest add ourostack/ouro-ui/${item.name}#${latestRelease}.`,
+    // What it is comes first, in the words of a search; a result shows only the start.
+    description: `${item.summary.replace(/`/g, "")} Install ${item.title} with npx shadcn@latest add ourostack/ouro-ui/${item.name}#${latestRelease}.`,
   })),
   ...pages.map((page) => ({
     path: `/docs/${page.name}/`,

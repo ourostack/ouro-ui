@@ -87,12 +87,13 @@ export interface A2UISurfaceProps {
 const now = () => new Date().toISOString();
 
 /**
- * Shows the UI an agent composed in A2UI, with Ouro HX: it resolves the messages into core's composed tree, draws it
- * as ComposedSurface does, its fields starting from the surface's data model, and sends a press as A2UI's action
- * message, with what the person entered in a field a button's input is bound to. Every button is one of your app's declared
- * actions: read and write run, a consequential one asks the person to confirm what the agent prepared, and a
- * person-only one takes them to your app's own screen. Messages that fail core's validator show a short alert, and
- * `onProblems` gets the details for the agent.
+ * An A2UI renderer for React: it shows the card an agent sends as A2UI messages, drawn with Ouro HX and pressed with
+ * your app's own actions. It resolves the messages into core's composed tree, draws it as ComposedSurface does, its
+ * fields starting from the surface's data model, and sends a press as A2UI's action message, with what the person
+ * entered in a field a button's input is bound to. Every button is one of your app's declared actions: read and write
+ * run, a consequential one asks the person to confirm what the agent prepared, and a person-only one takes them to
+ * your app's own screen. Messages that fail core's validator show a short alert, and `onProblems` gets the details
+ * for the agent.
  *
  * Use ComposedSurface instead for a tree that didn't come as A2UI, and HX's components directly when your own code,
  * not an agent, decides the layout.
