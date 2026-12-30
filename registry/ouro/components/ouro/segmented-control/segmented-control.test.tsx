@@ -656,6 +656,13 @@ describe("SegmentedControl", () => {
     expect(reads).toBe(0);
   });
 
+  it("adds a form field only when it has a name", async () => {
+    const r = await render(<SegmentedControl label="View" items={items} />);
+    expect(r.root.querySelector("input")).toBeNull();
+    await r.rerender(<SegmentedControl label="View" name="view" items={items} />);
+    expect(r.root.querySelector<HTMLInputElement>('input[name="view"]')!.value).toBe("list");
+  });
+
   describe("when the app takes away the segment the control chose itself", () => {
     const [list, grid, map] = [items[0]!, items[1]!, items[2]!];
     const setup = async (start: SegmentedControlProps["items"], extra: Partial<SegmentedControlProps> = {}) => {
@@ -696,6 +703,28 @@ describe("SegmentedControl", () => {
       await r.show([grid]);
       expect(r.checked()).toEqual([grid.label]);
       expect(r.onValueChange.mock.calls).toEqual([["map"], ["list"], ["grid"]]);
+    });
+
+    it("replaces a choice whose segment the app takes away as it is pressed", async () => {
+      const onValueChange = vi.fn();
+      function Page() {
+        const [shown, setShown] = useState<SegmentedControlProps["items"]>(items);
+        return (
+          <SegmentedControl
+            label="View"
+            items={shown}
+            onValueChange={(next) => {
+              onValueChange(next);
+              if (next === "map") setShown([list, grid]);
+            }}
+          />
+        );
+      }
+      const r = await render(<Page />);
+      await userEvent.click(r.segments[2]!);
+      expect(r.segments).toHaveLength(2);
+      expect(r.root.querySelector('[aria-checked="true"]')?.textContent).toBe("List");
+      expect(onValueChange.mock.calls).toEqual([["map"], ["list"]]);
     });
 
     it("keeps the new choice when the old segment comes back", async () => {
@@ -784,7 +813,8 @@ describe("SegmentedControl", () => {
       await r.show([list, grid]);
       expect(r.checked()).toEqual([list.label]);
       expect(r.submits()).toBe("list");
-      expect(getComputedStyle(r.thumb).opacity).toBe("1");
+      // The thumb fades in.
+      await expect.poll(() => getComputedStyle(r.thumb).opacity).toBe("1");
       expect(r.onValueChange.mock.calls).toEqual([["list"]]);
     });
 

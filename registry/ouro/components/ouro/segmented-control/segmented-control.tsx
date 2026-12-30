@@ -361,6 +361,7 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
   useEffect(() => {
     if (focused.current?.isConnected !== false || document.activeElement !== document.body) return;
     arrowed.current = false;
+    // Stryker disable next-line ArrayDeclaration: the mutant's entry is no segment's value, so nothing checked ever matches it
     asked.current = [];
     thumbRef.current!.parentElement!.querySelector<HTMLElement>('[tabindex="0"]')?.focus();
   });
