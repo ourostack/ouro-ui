@@ -34,6 +34,9 @@ async function render(node: ReactNode) {
     get thumb() {
       return host.querySelector<HTMLElement>("[data-ouro-segment-thumb]")!;
     },
+    get fill() {
+      return host.querySelector<HTMLElement>("[data-ouro-segment-fill]")!;
+    },
   };
 }
 
@@ -1251,7 +1254,7 @@ describe("SegmentedControl", () => {
       expect(parseFloat(getComputedStyle(group).borderTopWidth)).toBeGreaterThan(0);
       expect(getComputedStyle(group).borderTopStyle).toBe("solid");
       expect(getComputedStyle(r.segments[1]!).color).not.toBe(getComputedStyle(r.segments[0]!).color);
-      expect(getComputedStyle(r.thumb).backgroundColor).not.toBe(getComputedStyle(group).backgroundColor);
+      expect(getComputedStyle(r.fill).backgroundColor).not.toBe(getComputedStyle(group).backgroundColor);
     } finally {
       await commands.emulateMedia({ forcedColors: "none" });
     }
@@ -1272,8 +1275,8 @@ describe("SegmentedControl", () => {
       // the same colour as the thumb behind it (both forced to the page's foreground), reading as
       // black on black instead of HighlightText on Highlight.
       expect(getComputedStyle(pressed).color).toBe(highlightText);
-      expect(getComputedStyle(pressed).color).not.toBe(getComputedStyle(r.thumb).backgroundColor);
-      expect(getComputedStyle(r.thumb).backgroundColor).toBe(highlight);
+      expect(getComputedStyle(pressed).color).not.toBe(getComputedStyle(r.fill).backgroundColor);
+      expect(getComputedStyle(r.fill).backgroundColor).toBe(highlight);
     } finally {
       await commands.emulateMedia({ forcedColors: "none" });
     }
@@ -1296,7 +1299,7 @@ describe("SegmentedControl", () => {
       expect(pressed.matches(":hover")).toBe(true);
       await settled(r.root);
       expect(getComputedStyle(pressed).color).toBe(highlightText);
-      expect(getComputedStyle(r.thumb).backgroundColor).toBe(highlight);
+      expect(getComputedStyle(r.fill).backgroundColor).toBe(highlight);
     } finally {
       await userEvent.hover(document.documentElement, { position: { x: -8, y: -8 }, force: true });
       await commands.emulateMedia({ forcedColors: "none" });
@@ -1315,7 +1318,7 @@ describe("SegmentedControl", () => {
       probe.remove();
       await settled(r.root);
       const pressed = r.segments[1]!;
-      const thumbStyle = getComputedStyle(r.thumb);
+      const thumbStyle = getComputedStyle(r.fill);
       expect(thumbStyle.backgroundColor).toBe(highlight);
       // The label's colour must differ from the thumb behind it, or it is unreadable.
       expect(getComputedStyle(pressed).color).not.toBe(thumbStyle.backgroundColor);
@@ -1591,6 +1594,16 @@ describe("SegmentedControl on a phone at twice the text size", () => {
     const [track, segment] = [group.getBoundingClientRect(), r.segments[0]!.getBoundingClientRect()];
     // A track rounder than one row's half height would cut the corner of the thumb inside it.
     expect(parseFloat(getComputedStyle(group).borderTopLeftRadius)).toBeLessThanOrEqual(segment.height / 2 + segment.top - track.top + 0.5);
+  });
+});
+
+describe("SegmentedControl corners", () => {
+  it("rounds the thumb and each segment to the track's corner less the inset", async () => {
+    const { root } = await render(<SegmentedControl label="Units" hideLabel items={["a", "b"].map((value) => ({ value, label: value }))} />);
+    const track = getComputedStyle(root.querySelector('[role="radiogroup"]')!);
+    for (const part of root.querySelectorAll("[data-ouro-segment], [data-ouro-segment-thumb], [data-ouro-segment-fill]")) {
+      expect(parseFloat(getComputedStyle(part).borderTopLeftRadius)).toBeCloseTo(parseFloat(track.borderTopLeftRadius) - parseFloat(track.paddingTop), 1);
+    }
   });
 });
 

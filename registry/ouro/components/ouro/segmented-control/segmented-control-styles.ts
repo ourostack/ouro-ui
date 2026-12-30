@@ -11,6 +11,8 @@ export {
   rootClass,
   segmentClass,
   thumbClass,
+  thumbClipClass,
+  thumbFillClass,
   rowsGroupStyle,
   wrapGroupClass,
   wrapSegmentClass,
@@ -96,13 +98,30 @@ const wrapSegmentClass = "min-h-9 pointer-coarse:min-w-max sm:pointer-fine:min-h
 const thumbClass =
   "pointer-events-none absolute -z-1 rounded-ouro-control-md " +
   "[position-anchor:--ouro-segment] inset-[anchor(inside)] " +
+  "[transition:transform_var(--ouro-duration-base)_var(--ouro-ease-out),opacity_var(--ouro-duration-fast)_ease] " +
+  "motion-reduce:[transition:opacity_var(--ouro-duration-fast)_ease] in-data-ouro-keyboard:[transition:none]";
+
+/**
+ * Inside the thumb, the track's own edge round it: the thumb's box grown by the track's inset, with the track's
+ * corner. It cuts the fill's shadow there, so the shadow never paints past the track's corners. The track can't cut
+ * it itself, because that would cut a segment's focus ring too.
+ *
+ * @internal
+ */
+const thumbClipClass = "absolute -inset-0.5 overflow-hidden rounded-ouro-control";
+
+/**
+ * What the thumb shows: its fill and its shadow, on the thumb's own box.
+ *
+ * @internal
+ */
+const thumbFillClass =
+  "absolute inset-0.5 rounded-ouro-inner [--ouro-fr:var(--ouro-control-r)] [--ouro-fi:calc(var(--spacing)*0.5)] " +
   "bg-background dark:bg-[color-mix(in_oklab,var(--foreground)_16%,var(--muted))] " +
   // Comes after dark:, so under forced colours the fill is Highlight in either theme: the dark fill
   // would otherwise win the cascade and be forced to Canvas, leaving HighlightText unreadable on it.
   "forced-colors:bg-[Highlight] forced-colors:dark:bg-[Highlight] " +
-  "shadow-(--shadow-sm) " +
-  "[transition:transform_var(--ouro-duration-base)_var(--ouro-ease-out),opacity_var(--ouro-duration-fast)_ease] " +
-  "motion-reduce:[transition:opacity_var(--ouro-duration-fast)_ease] in-data-ouro-keyboard:[transition:none]";
+  "shadow-(--shadow-sm)";
 
 /**
  * A segment: muted text, the foreground when pressed. The muted text is mixed 20% toward the
@@ -148,7 +167,7 @@ const glassGroupClass =
   "h-(--ouro-glass-h,calc(var(--spacing)*10)) " +
   "min-h-ouro-8 [--sq-hold:0.90] [corner-shape:superellipse(1.05)] border border-(--ouro-glass-rim) " +
   "bg-(--ouro-glass-segmented-bg,color-mix(in_oklab,var(--ouro-glass)_var(--ouro-glass-tint),transparent)) shadow-(--shadow-sm) backdrop-blur-xl " +
-  "[&_[data-ouro-segment-thumb]]:rounded-full [&_[data-ouro-segment-thumb]]:bg-foreground/10 " +
+  "[&_[data-ouro-segment-thumb]]:rounded-full [&_[data-ouro-segment-thumb]_span]:rounded-full [&_[data-ouro-segment-fill]]:bg-foreground/10 " +
   // Stryker disable next-line StringLiteral: a test cannot emulate reduced transparency (Playwright has no option for it)
   "[@media(prefers-reduced-transparency:reduce)]:bg-(--ouro-glass-solid) [@media(prefers-reduced-transparency:reduce)]:border-(--ouro-glass-edge) " +
   "[@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none " +
