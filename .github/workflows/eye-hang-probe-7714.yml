@@ -1,0 +1,68 @@
+name: Eye hang probe 7714
+on:
+  push:
+    branches: [probe/7714-eye-hang]
+permissions:
+  contents: read
+  actions: read
+  packages: read
+jobs:
+  loop:
+    runs-on: ubuntu-26.04
+    continue-on-error: true
+    timeout-minutes: 45
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [fix, main]
+        n: [1, 2, 3, 4]
+    name: ${{ matrix.side }} ${{ matrix.n }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+      - run: pnpm i --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site-dist-44343797fa248bf38b0123e2bb085368e6d8e08f
+          run-id: 52836932201
+          github-token: ${{ github.token }}
+          path: site/dist
+      - run: cp -a site/public/brand site/dist/brand
+      - name: Load the page over and over
+        shell: bash
+        env:
+          SIDE: ${{ matrix.side }}
+          N: ${{ matrix.n }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          if [ "$SIDE" = main ]; then git show 97f056d0556ca1f10d2e5ae71d2e107ab49795c2:registry/ouro/check/eye-check.ts > registry/ouro/check/eye-check.ts; fi
+          grep -c "drawings" registry/ouro/check/eye-check.ts || true
+          end=$((SECONDS + 1500)); i=0
+          while [ $SECONDS -lt $end ]; do
+            i=$((i + 1))
+            node registry/ouro/check/check.ts site/dist --pages "docs/color-scheme-toggle/**,docs/sidebar/**,docs/breadcrumb/**,docs/chart/**" --sizes 1440x900 --config .github/ouro-check.json --out "$RUNNER_TEMP/o" >> loop.log 2>&1
+            echo "loop $i exit $?" | tee -a loop.log
+          done
+          {
+            echo "### $SIDE $N: $i loops"
+            echo '```'
+            echo "toggle dark loads timed: $(grep -c 'EYE.*color-scheme-toggle/ 1440 dark' loop.log)"
+            echo "eye ms on toggle dark, sorted:" $(grep 'EYE.*color-scheme-toggle/ 1440 dark' loop.log | awk '{print $2}' | sort -n | tr '\n' ' ')
+            grep -E "did not finish|unjudged|froze|stopped in" loop.log | sort | uniq -c | cut -c1-400
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          head -40 loop.log

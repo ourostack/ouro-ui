@@ -2069,7 +2069,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       }
       shown.push(...(await findFirstRun()));
       loadedAt = await page.evaluate("performance.timeOrigin");
-      shown.push(...(await page.evaluate(findEyeIssues, {})));
+      { const t = Date.now(); shown.push(...(await page.evaluate(findEyeIssues, {}))); log(`EYE ${Date.now() - t} ms ${pageOf(target)} ${width} ${theme}`); }
       shown.push(...(await page.evaluate(findFocusRingIssues)));
       // Last, as it scrolls the window to each linked card to hit-test it, and puts the scroll back.
       shown.push(...(await page.evaluate(findDeadZones)));
