@@ -1774,6 +1774,28 @@ it("passes a SegmentedControl wrapped onto two rows in a theme of continuous cap
   }
 });
 
+it.each([
+  ["the first segment", "Grid", {}],
+  ["the last segment", "Map", {}],
+  ["a glass track", "Grid", { glass: true }],
+] as const)("keeps a SegmentedControl's raised thumb and its shadow inside the track's corners: %s", async (_name, defaultValue, look) => {
+  const root = render('<div style="width:300px"></div>');
+  const app = createRoot(root.firstElementChild!);
+  const items = ["Grid", "List", "Map"].map((label) => ({ value: label, label }));
+  await act(() => app.render(createElement(SegmentedControl, { label: "View", hideLabel: true, fullWidth: true, items, defaultValue, ...look })));
+  try {
+    expect(await findSquirclePaint()).toEqual([]);
+    // The shadow is there, and only the thumb's clip keeps it off the track's corners.
+    const fill = root.querySelector<HTMLElement>("[data-ouro-segment-fill]")!;
+    expect(getComputedStyle(fill).boxShadow).not.toBe("none");
+    if ("glass" in look) return;
+    fill.parentElement!.style.overflow = "visible";
+    expect((await findSquirclePaint()).map((issue) => issue.detail)).toEqual([expect.stringContaining("bottom")]);
+  } finally {
+    await act(() => app.unmount());
+  }
+}, paintTimeout);
+
 it("does not mistake a switch's round thumb inside a capsule for nested frames", () => {
   render('<div style="position:relative;width:36px;height:20px;background:#345;border-radius:9999px"><div style="position:absolute;left:2px;top:2px;width:16px;height:16px;background:white;border-radius:50%"></div></div><div style="position:relative;width:20px;height:36px;background:#345;border-radius:9999px"><div style="position:absolute;left:2px;top:2px;width:16px;height:16px;background:white;border-radius:50%"></div></div>');
   expect(findCornerIssues()).toEqual([]);

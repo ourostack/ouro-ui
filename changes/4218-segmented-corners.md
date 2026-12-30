@@ -1,0 +1,1 @@
+- `SegmentedControl`: the raised thumb's shadow no longer shows past the track's rounded corners. The thumb's fill and shadow are now on `[data-ouro-segment-fill]`, inside `[data-ouro-segment-thumb]`, so CSS of your own that sets the thumb's background or shadow moves there.

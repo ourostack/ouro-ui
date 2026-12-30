@@ -20,6 +20,8 @@ import {
   rootClass,
   segmentClass,
   thumbClass,
+  thumbClipClass,
+  thumbFillClass,
   rowsGroupStyle,
   wrapGroupClass,
   wrapSegmentClass,
@@ -520,7 +522,11 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
         className={cn(groupClass, glass && [glassGroupClass, !tight && "rounded-full"], wraps && wrapGroupClass, fullWidth && "w-full")}
         style={tight ? rowsGroupStyle : undefined}
       >
-        <span ref={thumbRef} aria-hidden="true" data-slot="segmented-control-thumb" data-ouro-segment-thumb="" className={thumbClass} style={thumbStyle} />
+        <span ref={thumbRef} aria-hidden="true" data-slot="segmented-control-thumb" data-ouro-segment-thumb="" className={thumbClass} style={thumbStyle}>
+          <span className={thumbClipClass}>
+            <span data-ouro-segment-fill="" className={thumbFillClass} />
+          </span>
+        </span>
         {items.map((item) => (
           <Segment
             key={item.value}
