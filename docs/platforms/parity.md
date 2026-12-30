@@ -12,15 +12,15 @@ An empty component cell is one of three things.[^gaps] "Not built yet" is work t
 
 - **Web:** this repository
 
-- **Apple:** [ourostack/ouro-ui-apple v1.26.0](https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.26.0 "verify:equals(scripts/parity-data/platforms.json#apple.tag)=v1.26.0")
+- **Apple:** [ourostack/ouro-ui-apple v1.27.0](https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.27.0 "verify:equals(scripts/parity-data/platforms.json#apple.tag)=v1.27.0")
 
-- **Android:** [ourostack/ouro-ui-android v0.21.0](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.21.0 "verify:equals(scripts/parity-data/platforms.json#android.tag)=v0.21.0")
+- **Android:** [ourostack/ouro-ui-android v0.23.4](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.23.4 "verify:equals(scripts/parity-data/platforms.json#android.tag)=v0.23.4")
 
 - **Windows:** [ourostack/ouro-ui-windows v0.24.0](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.24.0 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.24.0")
 
 Component names: Web has 154 of 162, Apple has 39 of 162, Android has 31 of 162, Windows has 35 of 162.[^matrix]
 
-Claim mappings: Web 11 of 20, Apple 17 of 20, Android 12 of 20, Windows 12 of 20.[^matrix]
+Claim mappings: Web 12 of 20, Apple 17 of 20, Android 12 of 20, Windows 12 of 20.[^matrix]
 
 Components with no name there: Web 4 not built yet, 4 covered, 0 not needed; Apple 110 not built yet, 9 covered, 4 not needed; Android 116 not built yet, 11 covered, 4 not needed; Windows 118 not built yet, 5 covered, 4 not needed.[^matrix]
 
@@ -196,7 +196,7 @@ Components with no name there: Web 4 not built yet, 4 covered, 0 not needed; App
 | Claim | Tier | Kind | Web | Apple | Android | Windows |
 |---|---|---|---|---|---|---|
 | `target.touch` | must | component | Partly | Mapped | Mapped | Mapped |
-| `keyboard.operable` | must | component | Partly | Partly | Mapped | Mapped |
+| `keyboard.operable` | must | component | Mapped | Partly | Mapped | Mapped |
 | `focus.order` | must | component | Partly | Partly | Mapped | Mapped |
 | `focus.returns` | must | component | Mapped | Partly | Mapped | Mapped |
 | `motion.reduced` | must | component | Partly | Mapped | Mapped | Mapped |
