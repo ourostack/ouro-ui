@@ -57,6 +57,9 @@ export function parseBehaviour(log) {
 /** The CI jobs whose log has a kit's behaviour lines: web's come from the Vitest shards, `browser (1/18)`, and their fallback. */
 export const behaviourJobs = { web: /^browser (fallback )?\(/, apple: /^Build, test, DocC and gallery/, windows: /^windows$/, android: /^build$/ };
 
+export const componentSpecs = ["tabs", "tab-bar", "sidebar", "checkbox", "text-field", "switch", "select", "field", "message", "reaction-bar", "message-list", "composer", "table", "sheet"];
+export const behaviourSpecs = ["button", "switch", "select", "dialog", "sheet"];
+
 /** One row per core case, one column per kit: pass, FAIL, or "-" where that kit's log names no such case. With `commits`, the first row says which commit each column's results are from. */
 export function caseTable(caseNames, results, commits) {
   const names = Object.keys(results);
@@ -184,6 +187,6 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   console.log(["| Kit | Cases identical to core | Latest main CI jobs running them | Commit |", "|---|---|---|---|",
     ...rows.map((r) => `| ${r.kit} | ${r.same}/${r.cases} | ${r.url ? `[${r.result}](${r.url})` : r.result} | ${r.sha || "-"} |`)].join("\n"));
   print(readdirSync(coreDir).filter((f) => f.endsWith(".json")).sort(), kits, (k) => k.job, (k, log) => parseCases(k.kit, log));
-  print(componentCaseNames(coreRoot, ["tabs", "tab-bar", "sidebar", "checkbox", "text-field", "switch", "select", "field", "message", "reaction-bar", "message-list", "composer", "table"]), kits.filter((k) => k.kit in componentJobs), (k) => componentJobs[k.kit], (k, log) => parseComponentCases(k.kit, log));
-  print(behaviourCaseNames(coreRoot, ["button", "switch", "select", "dialog"]), kits, (k) => behaviourJobs[k.kit], (_k, log) => parseBehaviour(log));
+  print(componentCaseNames(coreRoot, componentSpecs), kits.filter((k) => k.kit in componentJobs), (k) => componentJobs[k.kit], (k, log) => parseComponentCases(k.kit, log));
+  print(behaviourCaseNames(coreRoot, behaviourSpecs), kits, (k) => behaviourJobs[k.kit], (_k, log) => parseBehaviour(log));
 }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { appleComponents, claimMatrix, componentMatrix, gather, gatherApple, pinnedDrift, PAGE, Unreadable, readData, renderMatrix, renderPage, kitClaims, windowsComponents, androidComponents } from "./parity-matrix.mjs";
+import { appleComponents, claimMatrix, componentMatrix, gapText, gather, gatherApple, pinnedDrift, PAGE, Unreadable, readData, renderMatrix, renderPage, kitClaims, windowsComponents, androidComponents } from "./parity-matrix.mjs";
 
 const real = (path) => readFileSync(path, "utf8");
 /** GitHub's answer: a file's text as it is, any other value as JSON. */
@@ -9,6 +9,32 @@ const body = (value, status = 200) => new globalThis.Response(typeof value === "
 
 test("the parity page shows what its data renders", () => {
   assert.equal(renderPage(real(PAGE), readData()), real(PAGE));
+});
+
+test("the pinned composed surfaces name their own platform implementations", () => {
+  const { platforms } = readData();
+  for (const [platform, name] of [["apple", "ComposedSurface"], ["android", "OuroComposedSurface"], ["windows", "OuroComposedSurface"]]) {
+    assert.deepEqual(platforms[platform].components.filter((component) => component.web === "composed-surface"), [{ name, web: "composed-surface" }]);
+  }
+});
+
+test("the parity page separates implementation names and claim mappings from case-pass results", () => {
+  const page = real(PAGE);
+  assert.match(page, /source names; the claim rows show platform mappings/);
+  assert.match(page, /The matrix has no per-case test-result feed/);
+  assert.match(page, /### Foundations/);
+  for (const foundation of ["Press feedback", "Spring settling", "Haptics", "Gestures", "Rotation"]) {
+    assert.match(page, new RegExp(`\\| ${foundation} \\| Not tracked \\|`));
+  }
+});
+
+test("the Android and Windows guides direct missing parts to their native kits and core cases", () => {
+  for (const platform of ["android", "windows"]) {
+    const page = real(`docs/platforms/${platform}.md`);
+    assert.match(page, /update the shared spec and cases in core|update its core spec and cases first/);
+    assert.match(page, /not a native fallback/);
+    assert.doesNotMatch(page, /Ouro HX on web, in (?:a WebView|WebView2)/);
+  }
 });
 
 test("the hourly Apple release check reads GitHub again for the parity matrix, and a change to it runs that check", () => {
@@ -97,9 +123,13 @@ test("Apple's view that is a part of a component (OuroCheckboxMark, Checkbox's b
   const files = {
     "Sources/OuroHX/Components/OuroCheckbox.swift": "public struct OuroCheckbox: View {}\npublic struct OuroCheckboxMark: View {}\npublic struct OuroCheckboxPressStyle: ButtonStyle {}",
     "Sources/OuroHX/Components/OuroItem.swift": "public struct OuroItem<Media: View, Actions: View>: View {}\npublic struct OuroItemGroup<Content: View>: View {}",
+    "Sources/OuroA2UI/ComposedSurface.swift": "public struct ComposedSurface: View {}",
+    "Sources/OuroA2UI/A2UISurface.swift": "public struct A2UISurface: View {}",
   };
   assert.deepEqual(appleComponents(files), [
+    { name: "A2UISurface", web: "a2ui-surface" },
     { name: "OuroCheckbox", web: "checkbox" },
+    { name: "ComposedSurface", web: "composed-surface" },
     { name: "OuroItem", web: "item" },
     { name: "OuroItemGroup", web: "item-group" },
   ]);
@@ -166,14 +196,58 @@ test("a claim is covered where core names a platform's check, or where an action
   assert.deepEqual(androidRows.map((row) => [row.id, row.android]), [["a", "checked"]]);
   assert.deepEqual(kitClaims({ "a.spec.json": '{"claims":["target.touch","name.spoken"]}', "b.spec.json": '{"claims":["name.spoken"]}', "c.spec.json": "{}" }), ["name.spoken", "target.touch"]);
   const page = renderMatrix({ web: { names: ["button"] }, platforms: { apple: { repo: "o/apple", tag: "v1.0.0", components: [] }, android: { repo: "o/android", tag: null }, windows: { repo: "o/windows", tag: null } }, componentClaims: { claims: [] }, actionClaims: { claims: [] } });
-  assert.match(page, /^\| \[button\]\(https:\/\/ui\.ouroboros\.bot\/docs\/button\/\) \| `button` \| Not yet \| Not yet \| Not yet \|$/m);
+  assert.match(page, /^\| \[button\]\(https:\/\/ui\.ouroboros\.bot\/docs\/button\/\) \| `button` \| Not built yet \| Not built yet \| Not built yet \|$/m);
   assert.match(page, /Not yet: \[o\/android\]/);
+  const labeled = renderMatrix({
+    web: { names: ["button"] },
+    platforms: {},
+    componentClaims: { claims: [{ id: "x", tier: "must", checks: { web: "button.test.tsx" } }] },
+    actionClaims: { claims: [] },
+  });
+  assert.match(labeled, /### Component implementations \(source names only\)/);
+  assert.match(labeled, /### Claim mappings \(not test results\)/);
+  assert.match(labeled, /\| `x` \| must \| component \| Mapped \| Not yet \| Not yet \| Not yet \|/);
+});
+
+test("a component's empty cell says whether it is not built, covered or not needed, and one a kit builds shows its name", () => {
+  const gaps = [
+    { component: "skip-link", platforms: ["apple", "android"], kind: "doesnt-apply", why: "web pages only" },
+    { component: "stack", platforms: ["apple"], kind: "covered", by: "VStack" },
+    { component: "nav-button", platforms: ["apple", "android"], kind: "covered", part: "tabs", by: "tabs, whose tab it is" },
+    { component: "gone", platforms: ["apple"], kind: "covered", by: "a component no platform has now" },
+  ];
+  const page = renderMatrix({
+    web: { names: ["skip-link", "stack", "nav-button", "tabs"] },
+    platforms: { apple: { components: [{ name: "OuroTabs", web: "tabs" }] }, android: { components: [{ name: "OuroSkipLink", web: "skip-link" }] } },
+    componentClaims: { claims: [] },
+    actionClaims: { claims: [] },
+    gaps,
+  });
+  assert.match(page, /\| `skip-link` \| Doesn't apply: web pages only \| `OuroSkipLink` \| Not built yet \|/);
+  assert.match(page, /\| `stack` \| Covered by VStack \| Not built yet \| Not built yet \|/);
+  assert.match(page, /Apple 0 not built yet, 2 covered, 1 not needed; Android 3 not built yet, 0 covered, 0 not needed/);
+  assert.match(page, /\| `nav-button` \| Covered by tabs, whose tab it is \| Not built yet \| Not built yet \|/);
+});
+
+test("every entry in gaps.json names a platform once per component, and says why", () => {
+  const { gaps } = readData();
+  const seen = new Set();
+  for (const { component, platforms: on, kind, why, by } of gaps) {
+    assert.ok(kind === "covered" ? by && !why : kind === "doesnt-apply" && why && !by, `${component}: covered needs "by", doesnt-apply needs "why"`);
+    for (const id of on) {
+      assert.ok(["web", "apple", "android", "windows"].includes(id), `${component}: ${id} is no platform`);
+      assert.ok(!seen.has(`${component} ${id}`), `${component} has two entries for ${id}`);
+      seen.add(`${component} ${id}`);
+      assert.doesNotMatch(gapText(gaps, component, id), /undefined|\|/);
+    }
+  }
 });
 
 test("gather reads Apple's components at the recorded commit, and Windows's components and claims at its newest release's commit, and notes a kit whose repository does not exist", async () => {
   const fetch = async (url) => {
-    if (url.includes("/git/trees/abc")) return body({ tree: [{ path: "Sources/OuroHX/Components/OuroButton.swift" }, { path: "Sources/OuroHX/Color/OuroColor.swift" }] });
+    if (url.includes("/git/trees/abc")) return body({ tree: [{ path: "Sources/OuroHX/Components/OuroButton.swift" }, { path: "Sources/OuroA2UI/ComposedSurface.swift" }, { path: "Sources/OuroHX/Color/OuroColor.swift" }] });
     if (url.endsWith("/abc/Sources/OuroHX/Components/OuroButton.swift")) return body("public struct OuroButton: View {}");
+    if (url.endsWith("/abc/Sources/OuroA2UI/ComposedSurface.swift")) return body("public struct ComposedSurface: View {}");
     if (url.endsWith("ouro-ui-android")) return body({}, 404);
     if (url.endsWith("ouro-ui-windows")) return body({ name: "ouro-ui-windows" });
     if (url.endsWith("ouro-ui-windows/releases/latest")) return body({ tag_name: "v0.1.0" });
@@ -185,7 +259,7 @@ test("gather reads Apple's components at the recorded commit, and Windows's comp
     return body(null, 500);
   };
   const facts = await gather({ fetch, apple: { tag: "v0.5.1", commit: "abc" } });
-  assert.deepEqual(facts.apple.components, [{ name: "OuroButton", web: "button" }]);
+  assert.deepEqual(facts.apple.components, [{ name: "OuroButton", web: "button" }, { name: "ComposedSurface", web: "composed-surface" }]);
   assert.equal(facts.android.tag, null);
   assert.equal(facts.android.commit, null);
   assert.deepEqual(facts.android.components, []);
