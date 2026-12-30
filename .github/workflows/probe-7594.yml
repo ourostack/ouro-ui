@@ -10,7 +10,7 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        mode: [recovery, recovery2, control, control2]
+        mode: [refused, persist, voiceover]
     runs-on: macos-26
     timeout-minutes: 75
     continue-on-error: true
@@ -24,5 +24,5 @@ jobs:
       - name: Probe
         continue-on-error: true
         run: |
-          mkdir -p "$RUNNER_TEMP/p" && cd "$RUNNER_TEMP/p" && npm init -y >/dev/null && npm i --silent @guidepup/setup@0.29.2
+          mkdir -p "$RUNNER_TEMP/p" && cd "$RUNNER_TEMP/p" && npm init -y >/dev/null && npm i --silent @guidepup/setup@0.29.2 @guidepup/guidepup@0.35.0
           node "$GITHUB_WORKSPACE/scripts/probe/tcc.mjs" "$RUNNER_TEMP/p" "${{ matrix.mode }}" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
