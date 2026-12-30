@@ -605,6 +605,17 @@ describe("home page", () => {
 });
 
 describe("docs", () => {
+  it("tells an existing app to skip init, not a flag absent from the component install command", async () => {
+    const host = await renderPage("/docs/button/");
+    const install = host.querySelector("#install")!.parentElement!;
+    expect(install.textContent).toContain("If shadcn is already set up in your app, skip the init command:");
+    expect(install.textContent).toContain(INIT);
+    expect(install.textContent).not.toContain("skip -t");
+    const home = await renderPage("/");
+    await expect.poll(() => home.textContent).toContain("If shadcn is already set up in your app, skip this command.");
+    expect(home.textContent).not.toContain("skip -t");
+  });
+
   it("sends a newcomer from the components index to the installing guide's first steps", async () => {
     await renderPage("/docs/");
     await expect.element(page.getByRole("link", { name: "Start a new app", exact: true })).toHaveAttribute("href", "/docs/installing/#start-a-new-app");
@@ -1767,10 +1778,10 @@ describe("platforms", () => {
     ]);
   });
 
-  it("gives the Apple page its install line, and what is coming with Siri AI", async () => {
+  it("gives the Apple page its install line, and what it has for Siri", async () => {
     await renderPage("/docs/platforms/apple/");
     expect(document.body.innerText).toContain(`.package(url: "https://github.com/ourostack/ouro-ui-apple.git", exact: "${versions.apple.tag.replace(/^v/, "")}")`);
-    for (const name of ["What ships today", "What is coming"]) await expect.element(page.getByRole("heading", { level: 2, name })).toBeVisible();
+    for (const name of ["What ships today", "For Siri"]) await expect.element(page.getByRole("heading", { level: 2, name })).toBeVisible();
     for (const words of ["Tool intents.", "App skills.", "SiriEvaluations.", "The App Intents X-ray."]) expect(document.body.innerText).toContain(words);
   });
 
