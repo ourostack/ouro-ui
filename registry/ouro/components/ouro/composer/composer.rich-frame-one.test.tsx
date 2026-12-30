@@ -360,8 +360,8 @@ describe("Composer rich mode, its box before the editor binds", () => {
     data.setData("text/plain", "Kept");
     data.setData("text/html", "<b>Kept</b>");
     await act(async () => void box.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true })));
+    await expect.poll(() => bound(box)).toBe(true);
     await expect.poll(() => seen.at(-1)).toBe("**Kept**");
-    expect(bound(box)).toBe(true);
   });
 
   it("takes a plain paste, a pasteText callback, and ⌘⇧V with HTML as plain text at once", async () => {
@@ -544,7 +544,7 @@ describe("Composer rich mode, its box before the editor binds", () => {
     expect(editedSeen.at(-1)).toBe("xyz");
     expect(editedBox.querySelector("strong")).toBeNull();
 
-    // Selecting a range after collapsed Mod+B + typing replays format on that selection rather than the typed range.
+    // Selecting some of the words typed after Mod+B leaves them bold, as it does once the editor has bound.
     forgetRichEditor();
     const rangeSeen: string[] = [];
     const rangeHost = draw({ onValueChange: (value) => void rangeSeen.push(value) });
@@ -554,9 +554,9 @@ describe("Composer rich mode, its box before the editor binds", () => {
     flushSync(() => document.execCommand("insertText", false, "ab"));
     rangeBox.setSelectionRange(1, 2);
     await expect.poll(() => bound(rangeBox)).toBe(true);
-    await expect.poll(() => rangeSeen.at(-1)).toBe("a**b**");
+    await expect.poll(() => rangeSeen.at(-1)).toBe("**ab**");
 
-    // A non-collapsed selection formatted before bind formats that selection; collapsing it before bind leaves it unformatted.
+    // A non-collapsed selection formatted before bind formats that selection, which stays formatted when the caret moves on before bind.
     forgetRichEditor();
     const selSeen: string[] = [];
     const selHandle = createRef<ComposerEditor>();
@@ -577,7 +577,7 @@ describe("Composer rich mode, its box before the editor binds", () => {
     collapsedHandle.current!.format("bold");
     collapsedBox.setSelectionRange(2, 2);
     await expect.poll(() => bound(collapsedBox)).toBe(true);
-    expect(collapsedBox.querySelector("strong")).toBeNull();
+    await expect.poll(() => collapsedBox.querySelector("strong")?.textContent).toBe("ab");
 
     // Unfocused format before bind does not range-format text typed after focusing.
     forgetRichEditor();
@@ -685,7 +685,7 @@ describe("Composer rich mode, its box before the editor binds", () => {
     italicData.setData("text/html", "<em>Y</em>");
     flushSync(() => unfocusedBox.dispatchEvent(new ClipboardEvent("paste", { clipboardData: italicData, bubbles: true, cancelable: true })));
     await expect.poll(() => bound(unfocusedBox)).toBe(true);
-    await expect.poll(() => unfocusedSeen.at(-1)).toBe("ab_Y_");
+    await expect.poll(() => unfocusedSeen.at(-1)).toBe("ab*Y*");
 
     // Keys other than Mod+Shift+V (without Alt) do not arm plain paste before bind, so HTML still replays formatted.
     for (const init of [

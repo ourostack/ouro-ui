@@ -11,8 +11,9 @@ const hosts: HTMLElement[] = [];
 afterEach(async () => {
   vi.restoreAllMocks();
   forgetRichEditor();
-  clearComposerDrafts();
   await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+  // A box that leaves the page keeps its draft, so the drafts are cleared after it has.
+  clearComposerDrafts();
   for (const host of hosts.splice(0)) host.remove();
 });
 
@@ -74,7 +75,10 @@ describe("Composer rich editor across conversations", () => {
     await act(async () => {});
     if (action === "switch") {
       expect(box.textContent).toBe("");
-      expect(changes).not.toHaveBeenCalled();
+      // The paste was reported while its own conversation was still the one shown.
+      expect(changes.mock.calls).toEqual([["**First**"]]);
+      await show("a", "visible");
+      await expect.poll(() => box.textContent).toBe("First");
     } else {
       await expect.poll(() => box.textContent).toBe("First");
       expect(changes).toHaveBeenCalledWith("**First**");

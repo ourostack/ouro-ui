@@ -7,7 +7,7 @@ import { $isListItemNode, $isListNode, ListItemNode, ListNode, registerList } fr
 import { $convertFromMarkdownString, $convertToMarkdownString, registerMarkdownShortcuts, BOLD_STAR, CODE, INLINE_CODE, ITALIC_UNDERSCORE, LINK, ORDERED_LIST, QUOTE, STRIKETHROUGH, UNORDERED_LIST, type ElementTransformer, type TextFormatTransformer, type TextMatchTransformer, type Transformer } from "@lexical/markdown";
 import { $isQuoteNode, QuoteNode, registerRichText } from "@lexical/rich-text";
 import { $findMatchingParent } from "@lexical/utils";
-import { $addUpdateTag, $getNodeByKey, $createLineBreakNode, $createParagraphNode, $createTextNode, $getRoot, $isLineBreakNode, $isTextNode, $getSelection, $getPreviousSelection, $isRangeSelection, $isElementNode, $createRangeSelection, $createRangeSelectionFromDom, $setSelection, $getState, $setState, createState, CLEAR_HISTORY_COMMAND, COMMAND_PRIORITY_HIGH, COMMAND_PRIORITY_LOW, INDENT_CONTENT_COMMAND, OUTDENT_CONTENT_COMMAND, KEY_DOWN_COMMAND, KEY_TAB_COMMAND, createEditor, FOCUS_COMMAND, INPUT_COMMAND, SKIP_DOM_SELECTION_TAG, SKIP_SCROLL_INTO_VIEW_TAG, FORMAT_TEXT_COMMAND, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND, KEY_ESCAPE_COMMAND, PASTE_COMMAND, type EditorState, type ElementNode, type LexicalEditor, type LexicalNode, type TextFormatType, type TextNode, type RangeSelection, type NodeKey, type SerializedLexicalNode, type Spread, CONTROLLED_TEXT_INSERTION_COMMAND, SELECTION_CHANGE_COMMAND, DecoratorNode, $isDecoratorNode, $isParagraphNode, $createTabNode, $nodesOfType } from "lexical";
+import { $addUpdateTag, $getNodeByKey, $createLineBreakNode, $createParagraphNode, $createTextNode, $getRoot, $isLineBreakNode, $isTextNode, $getSelection, $getPreviousSelection, $isRangeSelection, $isElementNode, $createRangeSelection, $createRangeSelectionFromDom, $setSelection, $getState, $setState, createState, CLEAR_HISTORY_COMMAND, HISTORY_PUSH_TAG, COMMAND_PRIORITY_HIGH, COMMAND_PRIORITY_LOW, INDENT_CONTENT_COMMAND, OUTDENT_CONTENT_COMMAND, KEY_DOWN_COMMAND, KEY_TAB_COMMAND, createEditor, FOCUS_COMMAND, INPUT_COMMAND, SKIP_DOM_SELECTION_TAG, SKIP_SCROLL_INTO_VIEW_TAG, FORMAT_TEXT_COMMAND, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND, KEY_ESCAPE_COMMAND, PASTE_COMMAND, type EditorState, type ElementNode, type LexicalEditor, type LexicalNode, type TextFormatType, type TextNode, type RangeSelection, type NodeKey, type SerializedLexicalNode, type Spread, CONTROLLED_TEXT_INSERTION_COMMAND, SELECTION_CHANGE_COMMAND, TEXT_TYPE_TO_FORMAT, DecoratorNode, $isDecoratorNode, $isParagraphNode, $createTabNode, $nodesOfType } from "lexical";
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { JSX, KeyboardEvent, MutableRefObject, Ref, RefObject } from "react";
 import type { ComposerFormat, ComposerPicture } from "@/registry/ouro/components/ouro/composer/composer";
@@ -18,7 +18,7 @@ import type { TextAreaHighlight } from "@/registry/ouro/components/ouro/text-fie
 import { describeHighlights, highlightTone, highlightsKey, moveHighlights, normalizeHighlights } from "@/registry/ouro/components/ouro/text-field/text-area-styles";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { lazyImport } from "@/registry/ouro/lib/ouro/lazy-import";
-import { bindRichControl, drawPicture, pictureMarkdown, readPictureSource, writePictureSource, type PictureSize } from "@/registry/ouro/components/ouro/composer/composer-styles";
+import { CARET, bindRichControl, drawBox, drawPicture, endsInLetter, htmlRuns, normalizeLineBreaks, pictureMarkdown, readPictureSource, safeHref, separateBlocks, startsWithLetter, unescapeSafeMarkText, writePictureSource, type HtmlRun, type PictureSize } from "@/registry/ouro/components/ouro/composer/composer-styles";
 
 export { RichEditor };
 export type { RichEditorHandle, RichEditorProps, RichKeys };
@@ -27,16 +27,25 @@ export type { RichEditorHandle, RichEditorProps, RichKeys };
 
 /** What Composer drives the rich editor with. @internal */
 interface RichEditorHandle {
-  /** Applies a mark to the selection (or the given offset range, keeping the mark active at its end), or takes it away when the selection has it already. */
+  /** Applies a mark to the selection, or takes it away when the selection has it already. With a range, applies it to those words, keeping the mark on for a caret at their end; an empty range is a caret, which takes it only if the person is still there. */
   format: (format: ComposerFormat, range?: { start: number; end: number }) => void;
   /** Puts plain text in place of the selection. */
   insert: (text: string) => void;
   /** Puts the caret at the end of the text and focuses the editor. */
   focus: () => void;
-  /** Opens or toggles a link on the current selection, as Mod+K does. */
-  openLink: () => void;
-  /** Pastes HTML (or plain text fallback) at the current selection through the allowlist. */
-  pasteHtml: (html: string, text: string) => void;
+  /** Opens or toggles a link on the selection, as Mod+K does, unless the person has moved on from the range they asked for it on. */
+  openLink: (range: { start: number; end: number } | undefined) => void;
+  /** Sets the formats the next words typed at the caret take. */
+  arm: (formats: ComposerFormat[]) => void;
+  /** Pastes HTML (or plain text fallback) at the current selection through the allowlist, or in place of the words selected. */
+  pasteHtml: (html: string, text: string, instead?: boolean) => void;
+  /** Where a range of the box's text, as the editor found it, is in the editor's own text. */
+  place: (range: { start: number; end: number }) => { start: number; end: number };
+  /**
+   * Runs an edit on a range of the text, then puts the selection back where it was, moved by what the edit put in before it. Returns where a range of the text is after it: what is left of it, where the edit put other words in place of some, and an end before its start where it put them in place of all.
+   * @claim "what is left of it, where the edit put other words" registry/ouro/components/ouro/composer/composer.rich-prebind.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-prebind.test.tsx::Composer edits made as Markdown before the rich editor binds > puts a later edit only on the words a paste left the person, and on all of it where the paste's words stay)
+   */
+  within: (range: { start: number; end: number }, edit: () => void) => (range: { start: number; end: number }) => { start: number; end: number };
 }
 
 /** The keys and presses the editor sees before Lexical does, which the box Composer draws hands it once it binds. @internal */
@@ -76,6 +85,8 @@ interface RichEditorProps {
   handleRef: Ref<RichEditorHandle>;
   /** The box Composer drew from its first frame: the editor binds to it, taking the words, caret and focus the person left there. */
   rootRef: RefObject<HTMLDivElement | null>;
+  /** The texts Undo steps back through: the box's before and after an edit made as Markdown before the editor bound. */
+  stepsRef: RefObject<string[]>;
   /** The box's frame, which the marks are measured in and the link popover is anchored to. */
   frameRef: RefObject<HTMLDivElement | null>;
   /** Where the editor puts its own key and press handlers, which the box calls first. */
@@ -113,57 +124,53 @@ function escapeMarkText(text: string): string {
   });
 }
 
-// Finds a backslash this library put in front of a `* _ ~` that could not have meant a mark, and takes it back off, so a URL, a handle or a product name comes back the way it was typed.
-function unescapeSafeMarkText(markdown: string): string {
-  return markdown.replaceAll(/\\([*_~])/g, (whole, char: string, index: number) => {
-    if (char === "_") {
-      const before = markdown[index - 1];
-      const after = markdown[index + 2];
-      return before !== undefined && after !== undefined && /\w/.test(before) && /\w/.test(after) ? char : whole;
-    }
-    const escapedBefore = markdown.slice(0, index).endsWith(`\\${char}`);
-    const escapedAfter = markdown.slice(index + 2).startsWith(`\\${char}`);
-    return escapedBefore || escapedAfter ? whole : char;
-  });
-}
-
 // Remembers which literal mark (star or underscore) a run of italic or bold text was typed with, so writing it back out gives the same mark rather than the array's other default.
 const markState = createState("composerMark", { parse: (value: unknown) => (value === "star" || value === "underscore" ? value : null) });
 
-// Private-use markers a text node's content carries, right after import, to say which literal mark it was spelled with. Lexical's own delimiter scan only knows the array's one tag per format (star for bold, underscore for italic), so a star-spelled run of italic or an underscore-spelled run of bold is rewritten to the array's tag with one of these in front before that scan ever runs, and read back off, into state, once it has.
+// Private-use markers a text node's content carries, right after import, to say which literal mark it was spelled with. Lexical's own delimiter scan only knows the array's one tag per format (star for bold, underscore for italic), so a star-spelled run of italic or an underscore-spelled run of bold is rewritten to a tag it knows with one of these in front before that scan ever runs, and read back off, into state, once it has.
 const STAR_ITALIC_MARKER = "\uE000";
 const UNDERSCORE_BOLD_MARKER = "\uE001";
+// Stands in for the star itself. An underscore can't: Markdown reads none inside a word, where it does read a star.
+const STAR_TAG = "\uE002";
 
-// Rewrites a lone `*text*` or `__text__` span to the syntax the array's BOLD_STAR/ITALIC_UNDERSCORE already parse, carrying a marker in the content so the mark it was spelled with is not lost. Left alone: a run already inside `**...**` or `_..._`, one next to its own kind (so `**`/`___` keep meaning what they already do), one starting with whitespace, and anything the library would already read as a fence, a link destination or a line of code, none of which this pass ever sees since it runs before those are stripped out: it is a span of a single `*` or a doubled `_` with nothing of its own kind touching either side.
+// What a star inside of is no mark: an escape, code, the name of a mention or picture, and an address.
+const STARLESS = /\\.|`[^`\n]*`|[@!]\[[^\]\n]*(?=\])|\]\([^()\s]*\)/.source;
+// A lone `*text*`: no star beside either of its own and no space inside them, and not a sum's `5*(3`, where a star after a letter comes before punctuation.
+const STAR_ITALIC = new RegExp(String.raw`${STARLESS}|(?<!\*)\*(?![*\s])(?!(?<=[^\s!-/:-@[-\`{-~]\*)[!-/:-@[-\`{-~])((?:${STARLESS}|[^*\\\n])+?)(?<!\s)\*(?!\*)`, "g");
+
+// Reads the star spans `markPreservingSyntax` rewrote. Only for reading: as someone types, the shortcuts keep their own list.
+const STAR_ITALIC_READER: TextFormatTransformer = { format: ["italic"], tag: STAR_TAG, type: "text-format" };
+
+// Rewrites a lone `*text*` or `__text__` span to a tag the import parses, carrying a marker in the content so the mark it was spelled with is not lost. Left alone: a run already inside `**...**`, one next to its own kind (so `**`/`___` keep meaning what they already do) and one starting with whitespace. A star that turns out to be no mark is put back by `$restoreMarkMemory`, so a draft that already holds the stand-in keeps its stars as text.
 function markPreservingSyntax(markdown: string): string {
-  return markdown
-    .replaceAll(/(?<!\*)\*(?!\*)([^*\s][^*]*?)\*(?!\*)/g, (_whole, content: string) => `_${STAR_ITALIC_MARKER}${content}_`)
-    .replaceAll(/(?<!_)__(?!_)([^_\s][^_]*?)__(?!_)/g, (_whole, content: string) => `**${UNDERSCORE_BOLD_MARKER}${content}**`);
+  const starred = markdown.includes(STAR_TAG) ? markdown : markdown.replaceAll(STAR_ITALIC, (whole, content?: string) => (content === undefined ? whole : STAR_TAG + STAR_ITALIC_MARKER + content + STAR_TAG));
+  return starred.replaceAll(/(?<!_)__(?!_)([^_\s][^_]*?)__(?!_)/g, (_whole, content: string) => `**${UNDERSCORE_BOLD_MARKER}${content}**`);
 }
 
-// Reads the marker `markPreservingSyntax` left at the front of an imported run's content, drops it from the text, and remembers the mark it names, so export spells the run back the way it was typed.
-function $restoreMarkMemory(root: ElementNode) {
+// Reads the marker `markPreservingSyntax` left at the front of an imported run's content, drops it from the text, and remembers the mark it names, so export spells the run back the way it was typed. A stand-in still in the text was no mark, so it is a star again.
+function $restoreMarkMemory(root: ElementNode, starred: boolean) {
   for (const node of root.getChildren()) {
     if ($isTextNode(node)) {
-      const text = node.getTextContent();
+      const written = node.getTextContent();
+      const text = starred ? written.replaceAll(STAR_TAG + STAR_ITALIC_MARKER, "*").replaceAll(STAR_TAG, "*") : written;
       if (text.startsWith(STAR_ITALIC_MARKER)) {
         node.setTextContent(text.slice(STAR_ITALIC_MARKER.length));
         $setState(node, markState, "star");
       } else if (text.startsWith(UNDERSCORE_BOLD_MARKER)) {
         node.setTextContent(text.slice(UNDERSCORE_BOLD_MARKER.length));
         $setState(node, markState, "underscore");
-      }
+      } else if (text !== written) node.setTextContent(text);
     } else if ($isElementNode(node)) {
-      $restoreMarkMemory(node);
+      $restoreMarkMemory(node, starred);
     }
   }
 }
 
 // Reads Markdown into the editor the way every other call site here does, plus the marker pass above and below it, so a star-spelled italic or an underscore-spelled bold survives the round trip.
 function $fromMarkdown(markdown: string, transformersArg: Transformer[], node?: ElementNode, shouldPreserveNewLines?: boolean) {
-  $convertFromMarkdownString(markPreservingSyntax(markdown), transformersArg, node, shouldPreserveNewLines);
+  $convertFromMarkdownString(markPreservingSyntax(markdown), [...transformersArg, STAR_ITALIC_READER], node, shouldPreserveNewLines);
   $joinItemLines(node ?? $getRoot());
-  $restoreMarkMemory(node ?? $getRoot());
+  $restoreMarkMemory(node ?? $getRoot(), !markdown.includes(STAR_TAG));
   $keepLiteralBackslashes(node ?? $getRoot(), markdown);
 }
 
@@ -207,12 +214,25 @@ const keepItemLines = (list: ElementTransformer): ElementTransformer => ({
     ),
 });
 
-// `*text*` reads as italic like `_text_` does, but writes back out with the star it came in with, never the array's underscore default.
+// Whether a run of italic is against a plain letter, where Markdown reads a star and no underscore. One that ends italic an earlier run opened is left to Lexical, which closes it.
+function $inWord(node: TextNode): boolean {
+  const before = node.getPreviousSibling();
+  const after = node.getNextSibling();
+  const plain = (other: LexicalNode | null): string => ($isTextNode(other) && other.getFormat() === 0 ? other.getTextContent() : "");
+  if (endsInLetter(plain(before))) return true;
+  const parent = node.getParent();
+  const opener = before ?? ($isLinkNode(parent) ? parent.getPreviousSibling() : null);
+  return startsWithLetter(plain(after)) && !($isTextNode(opener) && opener.hasFormat("italic"));
+}
+
+// `*text*` reads as italic like `_text_` does, but writes back out with the star it came in with, never the array's underscore default. Italic inside a word takes the star however it was made.
 const ITALIC_STAR_MARK: TextMatchTransformer = {
   dependencies: [],
   export: (node) => {
-    if (!$isTextNode(node) || $getState(node, markState) !== "star" || !node.hasFormat("italic") || node.hasFormat("bold")) return null;
-    return `*${escapeMarkText(node.getTextContent())}*`;
+    if (!$isTextNode(node) || node.getFormat() !== TEXT_TYPE_TO_FORMAT.italic || ($getState(node, markState) !== "star" && !$inWord(node))) return null;
+    // A space just inside a star would make it no mark, so it goes outside; italic on spaces alone is left to Lexical.
+    const [, lead, words, trail] = /^(\s*)(.*?)(\s*)$/s.exec(node.getTextContent())!;
+    return words ? `${lead}*${escapeMarkText(words)}*${trail}` : null;
   },
   regExp: /(?!)/,
   type: "text-match",
@@ -476,152 +496,20 @@ function leaveOrContinueBlock(editor: LexicalEditor): boolean {
   return editor.dispatchCommand(INSERT_PARAGRAPH_COMMAND, undefined);
 }
 
-// A private-use character that stands for a caret while the Markdown is written, so its place in it can be read.
-const CARET = "\uE000";
-
-// Stryker disable next-line StringLiteral: Lexical already writes a blank line where a text line meets a block, so naming a text line "" leaves the output as it was.
-const textKind = "text";
-const lineKind = (line: string) => (/^\s*(?:[-*+]|\d+\.) /.test(line) ? "list" : line.startsWith(">") ? "quote" : textKind);
-
-// Lexical writes the line after a block with no blank line between, which a reader of Markdown takes to be part of the block: a line after a list item belongs to the item. A blank line keeps each block its own.
-function separateBlocks(markdown: string): string {
-  const out: string[] = [];
-  let fenced = false;
-  let before = "";
-  for (const marked of markdown.split("\n")) {
-    // A caret mark on a line is no text of it, so it takes the place of nothing in what kind the line is.
-    const line = marked.replaceAll(CARET, "");
-    const fence = line.startsWith("```");
-    // Stryker disable next-line StringLiteral: a fence line is told apart by `fence`, not by its kind, so the kind's name is never compared.
-    // A line indented under a list item is the item's own next line.
-    const kind = fence ? "fence" : before === "list" && /^\s/.test(line) ? "list" : lineKind(line);
-    // The line that closes a fence is a fence too; one inside it is the code's.
-    if (!fenced && line !== "" && before !== "" && (kind !== before || fence)) out.push("");
-    if (fence) fenced = !fenced;
-    out.push(marked);
-    // Stryker disable next-line StringLiteral: only that it is not empty matters, since a fence line is separated by `fence` whatever it follows.
-    before = fenced ? "" : fence ? "fence" : line === "" ? "" : kind;
+// The editor's nodes for a line of a paste, a link's runs in one link.
+function $nodesOfRuns(runs: HtmlRun[]): LexicalNode[] {
+  const nodes: LexicalNode[] = [];
+  let link: HtmlRun["link"];
+  for (const run of runs) {
+    const node = run.text === "\n" ? $createLineBreakNode() : $createTextNode(run.text);
+    // Stryker disable next-line ConditionalExpression: a line break's run has no formats, so the guard only narrows the type
+    if ($isTextNode(node)) run.formats.forEach((format) => node.toggleFormat(markCommands[format]!));
+    if (!run.link) nodes.push(node);
+    else if (run.link === link) (nodes.at(-1) as LinkNode).append(node);
+    else nodes.push($createLinkNode(run.link.href).append(node));
+    link = run.link;
   }
-  return out.join("\n");
-}
-
-// Only these addresses become links: a pasted `javascript:` address never does.
-const safeHref = (text: string): string | undefined => {
-  try {
-    const url = new URL(text);
-    if (["http:", "https:", "mailto:"].includes(url.protocol)) return url.href;
-  } catch {
-    /* not an address */
-  }
-  return undefined;
-};
-
-const htmlFormats: Record<string, TextFormatType> = { B: "bold", STRONG: "bold", I: "italic", EM: "italic", U: "underline", S: "strikethrough", DEL: "strikethrough", STRIKE: "strikethrough", CODE: "code" };
-const htmlBlocks = new Set(["P", "DIV", "LI", "BLOCKQUOTE", "PRE", "H1", "H2", "H3", "H4", "H5", "H6", "UL", "OL", "TR"]);
-const htmlRichBlocks = new Set(["LI", "UL", "OL", "BLOCKQUOTE", "PRE"]);
-const htmlSkipped = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "IFRAME", "OBJECT", "NOEMBED", "NOFRAMES", "TITLE", "SVG"]);
-const normalizeLineBreaks = (text: string) => text.replace(/\r\n?|\u2028|\u2029/g, "\n");
-
-type HtmlWhiteSpace = "normal" | "pre" | "pre-line";
-
-const whiteSpaceText: Record<HtmlWhiteSpace, (raw: string) => string> = {
-  normal: (raw) => raw.replace(/\s+/g, " "),
-  "pre-line": (raw) => normalizeLineBreaks(raw).replace(/[ \t\f]+/g, " "),
-  pre: normalizeLineBreaks,
-};
-
-function htmlWhiteSpace(element: Element, inherited: HtmlWhiteSpace): HtmlWhiteSpace {
-  const style = element.getAttribute("style");
-  if (!style) return inherited;
-  let mode = inherited;
-  for (const m of style.matchAll(/(?:^|;)\s*white-space\s*:\s*([a-z-]+)/gi)) {
-    const v = m[1]!.toLowerCase();
-    if (v === "pre" || v === "pre-wrap" || v === "break-spaces") mode = "pre";
-    else if (v === "pre-line") mode = "pre-line";
-    else if (v === "normal" || v === "nowrap" || v === "collapse") mode = "normal";
-  }
-  return mode;
-}
-
-function hasRichHtml(root: Element): boolean {
-  for (const child of root.children) {
-    const tag = child.tagName.toUpperCase();
-    if (htmlSkipped.has(tag)) continue;
-    if (tag in htmlFormats || htmlRichBlocks.has(tag)) return true;
-    if (child.matches("a[href]") && safeHref(child.getAttribute("href")!)) return true;
-    if (hasRichHtml(child)) return true;
-  }
-  return false;
-}
-
-// The allowlist for a formatted paste: bold, italic, underline, strikethrough, code, links to http, https and mailto addresses, line breaks and paragraphs. A list item, quote or heading comes in as a line, a list item and a quote with the Markdown that starts them; every other tag, style and attribute is dropped, keeping its text.
-function $nodesFromHtml(html: string, fallbackPlain: string): LexicalNode[][] {
-  const lines: LexicalNode[][] = [];
-  let line: LexicalNode[] = [];
-  let pending = "";
-  const endLine = () => {
-    const first = line[0];
-    if ($isTextNode(first)) first.setTextContent(first.getTextContent().trimStart());
-    const last = line.at(-1);
-    if ($isTextNode(last)) last.setTextContent(last.getTextContent().trimEnd());
-    if (line.some((node) => !$isTextNode(node) || node.getTextContent() !== "")) {
-      // Stryker disable next-line ConditionalExpression: an empty text node put in front of a line with no marker is dropped when the editor normalizes.
-      if (pending) line.unshift($createTextNode(pending));
-      pending = "";
-      lines.push(line);
-    }
-    line = [];
-  };
-  const walk = (node: Node, formats: TextFormatType[], ws: HtmlWhiteSpace): LexicalNode[] => {
-    if (node.nodeType === Node.TEXT_NODE) {
-      const raw = node.textContent!;
-      const text = whiteSpaceText[ws](raw);
-      return text.split("\n").flatMap((part, index) => {
-        const out = $createTextNode(part);
-        formats.forEach((format) => out.toggleFormat(format));
-        return index === 0 ? [out] : [$createLineBreakNode(), out];
-      });
-    }
-    if (node.nodeType !== Node.ELEMENT_NODE) return [];
-    const element = node as Element;
-    const tag = element.tagName.toUpperCase();
-    if (htmlSkipped.has(tag)) return [];
-    if (tag === "BR") return [$createLineBreakNode()];
-    const format = htmlFormats[tag];
-    const next = format && !formats.includes(format) ? [...formats, format] : formats;
-    const nextWs: HtmlWhiteSpace = tag === "PRE" ? "pre" : htmlWhiteSpace(element, ws);
-    const block = htmlBlocks.has(tag);
-    if (block) endLine();
-    if (tag === "LI") {
-      const parent = element.parentElement;
-      // Stryker disable next-line OptionalChaining: a list item parsed from a body has a parent element, so the access never meets null.
-      pending = parent?.tagName === "OL" ? `${[...parent.children].indexOf(element) + 1}. ` : "- ";
-    }
-    if (tag === "BLOCKQUOTE") pending = "> ";
-    const children = [...element.childNodes].flatMap((child) => {
-      const made = walk(child, next, nextWs);
-      if (block) line.push(...made);
-      // Stryker disable next-line ArrayDeclaration: a block's children are never read, so what it returns here is unused.
-      return block ? [] : made;
-    });
-    if (block) {
-      endLine();
-      return [];
-    }
-    // Stryker disable next-line StringLiteral: a missing href read as any other text is no address, so safeHref rejects both alike.
-    const href = tag === "A" ? safeHref(element.getAttribute("href") ?? "") : undefined;
-    if (!href) return children;
-    const link = $createLinkNode(href);
-    link.append(...children);
-    return [link];
-  };
-  const body = new DOMParser().parseFromString(html, "text/html").body;
-  // Unformatted HTML (spans/divs/paragraphs with no allowlisted marks or links) yields to text/plain so exact line breaks and blank lines survive.
-  if (fallbackPlain && !hasRichHtml(body)) return [];
-  // Stryker disable next-line ArrayDeclaration: an unknown format name toggles nothing.
-  body.childNodes.forEach((child) => void line.push(...walk(child, [], "normal")));
-  endLine();
-  return lines;
+  return nodes;
 }
 
 // ⌘K: takes a link off a selection that holds one, makes a selected web address a link to itself, and otherwise gives back
@@ -634,8 +522,8 @@ function $insertHtmlOrText(selection: RangeSelection, html: string, text: string
     $toggleLink(href);
     return;
   }
-  const lines = html ? $nodesFromHtml(html, text) : [];
-  if (lines.length === 0) {
+  const lines = html ? htmlRuns(html, text)?.map($nodesOfRuns) : undefined;
+  if (!lines) {
     $insertWithEmoji(selection, text, catalogue, (run) => selection.insertRawText(run));
     return;
   }
@@ -876,6 +764,12 @@ function $selectText(cleanStart: number, cleanEnd: number) {
   const [focusNode, focusOffset, focusType] = $pointOfText(cleanEnd);
   selection.anchor.set(anchorNode.getKey(), anchorOffset, anchorType);
   selection.focus.set(focusNode.getKey(), focusOffset, focusType);
+  // The formats all of its words have, as Lexical reads a selection of the page's, so a format pressed next is taken off words that have it.
+  const words = selection.isCollapsed() ? [] : selection.getNodes().filter((node): node is TextNode => {
+    const size = node.getTextContentSize();
+    return $isTextNode(node) && !(node.is(anchorNode) && anchorOffset === size) && !(node.is(focusNode) && focusOffset === 0);
+  });
+  if (words.length > 0) selection.format = words.reduce((format, node) => format & node.getFormat(), ~0);
   $setSelection(selection);
 }
 // The selection the person has: the page's when it is inside the editor, else the editor's own.
@@ -931,6 +825,16 @@ function textOffsetOf(editor: LexicalEditor, scratch: LexicalEditor, target: num
     else high = mid - 1;
   }
   return low;
+}
+// Where an offset in the box's text is in the Markdown the editor writes for it, which may put a backslash or a blank line in, take a backslash out, or write a mark another way.
+function markdownOffset(box: string, markdown: string, offset: number): number {
+  let at = 0;
+  for (let i = 0; i < offset; i++) {
+    if (box[i] !== markdown[at] && box[i] === "\\") continue;
+    while (box[i] !== markdown[at] && (markdown[at] === "\\" || markdown[at] === "\n")) at++;
+    at++;
+  }
+  return at;
 }
 // The Markdown, with the selection's ends as offsets into it.
 function readMarkdownControl(editor: LexicalEditor, scratch: LexicalEditor, value: string) {
@@ -1020,7 +924,7 @@ function measureMarks(editor: LexicalEditor, scratch: LexicalEditor, frame: HTML
  *
  * @internal
  */
-function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onValueChange, disabled, readOnly, onKeyDown, enterSends, composedRef, handleRef, rootRef, frameRef, keysRef, plainPasteRef, marksId, onEmptyChange, onDescribedChange, markdownOffsets, catalogue, highlights, onHighlightsChange, pasteText }: RichEditorProps): JSX.Element {
+function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onValueChange, disabled, readOnly, onKeyDown, enterSends, composedRef, handleRef, rootRef, frameRef, stepsRef, keysRef, plainPasteRef, marksId, onEmptyChange, onDescribedChange, markdownOffsets, catalogue, highlights, onHighlightsChange, pasteText }: RichEditorProps): JSX.Element {
   const editorRef = useRef<LexicalEditor | null>(null);
   const shownConversation = useRef(conversation);
   // The Markdown the editor holds, and the callbacks as of the last render, which its listeners read.
@@ -1274,7 +1178,8 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
     };
     // The text offset a Markdown offset stands at.
     const place = (offset: number) => (inMarkdown.current ? textOffsetOf(editor, copy(), offset) : offset);
-    placeRef.current = place;
+    const placeInBox = (offset: number) => textOffsetOf(editor, copy(), markdownOffset(before.text, readMarkdown(), offset));
+    placeRef.current = placeInBox;
     // Puts Markdown in place of the Markdown between two offsets, and the caret after it.
     const putMarkdown = (text: string, start: number, end: number) => {
       const markdown = toMarkdown(editor);
@@ -1508,14 +1413,22 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
         if (!tags.has(hadInput)) rootRef.current!.dispatchEvent(new InputEvent("input", { bubbles: true }));
       }),
     ];
+    const early = stepsRef.current;
+    // Stryker disable next-line ArithmeticOperator: of two equal steps side by side, either one can go.
+    const steps = [...early.splice(0), held.current].filter((text, index, all) => text !== all[index - 1]);
+    const [first, ...later] = steps;
+    // StrictMode takes the editor off and puts it back in this same task, and the steps to undo go with it.
+    queueMicrotask(() => (steps.length = 0));
     editor.update(
       () => {
-        $fromMarkdown(held.current, reading, undefined, true);
+        $fromMarkdown(first!, reading, undefined, true);
       },
       // Stryker disable next-line ObjectLiteral,ArrayDeclaration,StringLiteral,BooleanLiteral: the history keeps nothing for the update that fills an empty editor, so no test can tell its tag, and an update that waits a microtask instead of running at once shows the same content by the time a test or a person looks.
       // A box the person isn't in keeps out of the page's selection, which would move focus into it.
       { tag: focused ? [synced, "history-merge"] : [synced, "history-merge", SKIP_DOM_SELECTION_TAG], discrete: true },
     );
+    // Each edit made before the editor bound is a step of its own to undo.
+    for (const text of later) editor.update(() => $fromMarkdown(text, reading, undefined, true), { tag: [synced, HISTORY_PUSH_TAG, SKIP_DOM_SELECTION_TAG], discrete: true });
     // Attach the DOM root after initial markdown state is built so Lexical's initial update never calls window.getSelection() on a dirty DOM (forcing synchronous layout on mount/reveal).
     // Stryker disable next-line BooleanLiteral: the editor's own listener sees no change while the root attaches to a state it already holds, so this guard is never read
     attaching = true;
@@ -1525,7 +1438,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
       attaching = false;
     }
     if (focused) {
-      const [from, to] = [textOffsetOf(editor, copy(), before.start), textOffsetOf(editor, copy(), before.end)];
+      const [from, to] = [placeInBox(before.start), placeInBox(before.end)];
       // Stryker disable next-line ObjectLiteral,BooleanLiteral: a selection that waits a microtask is in place before the person's next key or a test's next read.
       editor.update(() => $selectText(from, to), { discrete: true });
     }
@@ -1541,9 +1454,18 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
       root.removeEventListener("drop", dropPictures);
       root.removeEventListener("dragover", overPictures);
       made.forEach((src) => URL.revokeObjectURL(src));
-      // Stryker disable next-line CallExpression: the editor is dropped with the box, so the cleared root is never read.
+      // The box outlives the editor under StrictMode, which binds it again, so it gets back the words and the caret Lexical clears from it.
+      const left = document.activeElement === root ? readMarkdownControl(editor, copy(), readMarkdown()) : undefined;
+      const text = readMarkdown();
       editor.setRootElement(null);
       unbindControl();
+      // Stryker disable next-line ConditionalExpression: a box that has left the page has no one to read it, so the guard only spares the work.
+      if (root.isConnected) {
+        early.push(...steps);
+        drawBox(root, text);
+        // A hidden box has no control left to ask.
+        if (left) (root as unknown as Partial<HTMLTextAreaElement>).setSelectionRange?.(left.start, left.end);
+      }
       editorRef.current = null;
       keysRef.current = null;
       placeRef.current = null;
@@ -1659,10 +1581,12 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
   };
   // Stryker disable next-line ArrayDeclaration: a constant dependency runs the effect once, as an empty list does.
   useEffect(() => void loadLinkForm(), []);
-  const pasteHtml = (html: string, text: string) => {
+  const pasteHtml = (html: string, text: string, instead = false) => {
     editorRef.current!.update(
       () => {
         const selection = $getSelection();
+        // Taken out first, or an address would make the words a link instead.
+        if (instead && $isRangeSelection(selection)) selection.removeText();
         $insertHtmlOrText($isRangeSelection(selection) ? selection : $getRoot().selectEnd(), html, text, emoji.current);
       },
       // Stryker disable next-line ObjectLiteral,BooleanLiteral: discrete only flushes the DOM synchronously; a test polling for the pasted Markdown sees the same content either way.
@@ -1692,13 +1616,46 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
     };
   });
 
+  const within: RichEditorHandle["within"] = ({ start: from, end: to }, edit) => {
+    const editor = editorRef.current!;
+    const was = readControl(editor);
+    // The edit runs inside the update, so one made in a box the person has left does not take them back to it.
+    const select = (start: number, end: number, then = () => {}) =>
+      editor.update(
+        () => {
+          $selectText(start, end);
+          then();
+        },
+        // Stryker disable next-line ArrayDeclaration,BooleanLiteral: a tag nothing looks for does nothing, and reading the control next runs an update that waits.
+        { tag: document.activeElement === rootRef.current ? [] : SKIP_DOM_SELECTION_TAG, discrete: true },
+      );
+    select(from, to, edit);
+    const { value: now } = readControl(editor);
+    const by = now.length - was.value.length;
+    const moved = (at: number) => (at >= to ? at + by : Math.min(at, to + by));
+    // The person keeps the selection they had, where a paste would leave a caret.
+    select(moved(was.start), moved(was.end));
+    if (now === was.value) return (range) => range;
+    const inside = (at: number) => at > from && at < to;
+    return ({ start, end }) => ({ start: inside(start) ? to + by : moved(start), end: inside(end) ? from : moved(end) });
+  };
+
   useImperativeHandle(handleRef, () => ({
     format: (format, range) => {
       const command = markCommands[format];
       // Stryker disable next-line ConditionalExpression,LogicalOperator: Lexical drops a format command whose type is missing, and a read-only box takes none.
       if (!command || readOnly) return;
       if (range) {
-        const [from, to] = [placeRef.current!(range.start), placeRef.current!(range.end)];
+        const { start: from, end: to } = range;
+        const at = readControl(editorRef.current!);
+        if (at.start !== to || at.end !== to || document.activeElement !== rootRef.current) {
+          // The person has moved on, so their selection stays theirs.
+          if (to > from) within(range, () => editorRef.current!.dispatchCommand(FORMAT_TEXT_COMMAND, command));
+          return;
+        }
+      }
+      if (range && range.end > range.start) {
+        const { start: from, end: to } = range;
         editorRef.current!.update(
           () => {
             $selectText(from, to);
@@ -1739,8 +1696,26 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
       });
     },
     focus,
-    openLink,
+    openLink: (range) => {
+      const { start, end } = readControl(editorRef.current!);
+      if (range?.start === start && range.end === end) openLink();
+    },
+    arm: (formats) =>
+      editorRef.current!.update(
+        () => {
+          const selection = $getSelection();
+          /* istanbul ignore if @preserve -- the editor has just put the box's caret in place */
+          // Stryker disable next-line ConditionalExpression: the editor has just put the box's caret in place, so the guard only narrows the type
+          if (!$isRangeSelection(selection)) return;
+          selection.format = 0;
+          formats.forEach((format) => selection.toggleFormat(markCommands[format]!));
+        },
+        // Stryker disable next-line ObjectLiteral,BooleanLiteral: a format that waits a microtask is on before the person's next key or a test's next read.
+        { discrete: true },
+      ),
     pasteHtml,
+    place: ({ start, end }) => ({ start: placeRef.current!(start), end: placeRef.current!(end) }),
+    within,
   }));
 
   // The box, its placeholder and its form field are Composer's, drawn before this module arrives; the editor adds the marks
