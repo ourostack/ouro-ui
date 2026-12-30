@@ -6,6 +6,7 @@
 // It asks System Events nothing, because an ask can open another prompt. It always exits 0: the setup gives the verdict.
 // Usage: node scripts/sr-permission-prompts.mjs [--report]   (--report only prints, and ends nothing)
 import { spawnSync } from "node:child_process";
+import { setTimeout } from "node:timers";
 import { pathToFileURL } from "node:url";
 
 export const EVERY_MS = 2_000;

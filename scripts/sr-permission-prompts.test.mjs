@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, URL } from "node:url";
 import { scratchDir } from "./scratch.mjs";
 import { closePermissionPrompts, COMMAND_LIMIT_MS, EVERY_MS, MAX_CHECKS, QUIET_CHECKS, report, run } from "./sr-permission-prompts.mjs";
 
