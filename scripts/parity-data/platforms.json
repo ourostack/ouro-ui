@@ -302,8 +302,8 @@
   },
   "windows": {
     "repo": "ourostack/ouro-ui-windows",
-    "tag": "v0.21.2",
-    "commit": "40c25910e52679daa8bb6d241f6cb71510738a35",
+    "tag": "v0.24.0",
+    "commit": "65eb72f5a57c6aa97486e12ea8c4d9b4ab3ccc40",
     "components": [
       {
         "name": "OuroBadge",
@@ -390,6 +390,10 @@
         "web": "ring"
       },
       {
+        "name": "OuroScreen",
+        "web": "screen"
+      },
+      {
         "name": "OuroSelect",
         "web": "select"
       },
@@ -436,6 +440,10 @@
       {
         "name": "OuroTextField",
         "web": "text-field"
+      },
+      {
+        "name": "OuroUpdateSurface",
+        "web": "update-surface"
       }
     ],
     "claims": [
