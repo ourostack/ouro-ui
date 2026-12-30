@@ -124,7 +124,7 @@ test("a list of processes counts only when ps finished it", { skip: process.plat
 test("a program that can't be started fails the census", async () => {
   const launch = (_file: string, args: string[], env: Record<string, string>) => ({ file: join(fixtures, "no-such-program"), args, env, detached: false, started: null });
   await rejects(runWalkers({ config: join(fixtures, "config-fixture.json"), root: here, launch }), /ax-census: can't start the walkers: .*ENOENT$/);
-  await rejects(runWalkers({ config: join(fixtures, "config-fixture.json"), root: here, launch: (...a) => ({ ...launch(...a), started: "started\n" }) }), /ENOENT\. It needs Windows PowerShell/);
+  await rejects(runWalkers({ config: join(fixtures, "config-fixture.json"), root: here, launch: (file, args, env) => ({ ...launch(file, args, env), started: "started\n" }) }), /ENOENT\. It needs Windows PowerShell/);
 });
 
 test("a stop that can't be confirmed fails the census, however the walkers ended", async () => {
