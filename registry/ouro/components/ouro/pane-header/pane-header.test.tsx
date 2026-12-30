@@ -21,6 +21,19 @@ async function render(node: ReactNode) {
   return { host, header: host.querySelector<HTMLElement>('[data-ouro="pane-header"]')! };
 }
 
+function contrast(foreground: string, background: string) {
+  const luminance = (color: string) => {
+    const [r, g, b] = color.match(/[\d.]+/g)!.slice(0, 3).map(Number);
+    const linear = (value: number) => {
+      const channel = value / 255;
+      return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+    };
+    return 0.2126 * linear(r!) + 0.7152 * linear(g!) + 0.0722 * linear(b!);
+  };
+  const values = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
+  return (values[0]! + 0.05) / (values[1]! + 0.05);
+}
+
 let warn: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   warn = vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -67,6 +80,27 @@ describe("PaneHeader", () => {
   it("keeps a long title inside the row, with the actions still in view", async () => {
     const { header } = await render(<PaneHeader title={<span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{"A very long pane title ".repeat(20)}</span>} actions={<button type="button">New</button>} />);
     expect(header.scrollWidth).toBeLessThanOrEqual(header.clientWidth);
+  });
+});
+
+describe("PaneHeader glass", () => {
+  it("keeps the title readable on its glass pill in light and dark", async () => {
+    const wasDark = document.documentElement.classList.contains("dark");
+    await commands.emulateMedia({ contrast: "more" });
+    try {
+      const { header } = await render(<PaneHeader floating title={<span data-glass-title="">Calendar</span>} />);
+      const pill = header.querySelector<HTMLElement>('[data-slot="pane-header-pill"]')!;
+      const title = header.querySelector<HTMLElement>("[data-glass-title]")!;
+      for (const dark of [false, true]) {
+        document.documentElement.classList.toggle("dark", dark);
+        const pillStyle = getComputedStyle(pill);
+        expect(contrast(getComputedStyle(title).color, pillStyle.backgroundColor), dark ? "dark" : "light").toBeGreaterThanOrEqual(4.5);
+        expect(pillStyle.backdropFilter).toBe("none");
+      }
+    } finally {
+      document.documentElement.classList.toggle("dark", wasDark);
+      await commands.emulateMedia({ contrast: "no-preference" });
+    }
   });
 });
 

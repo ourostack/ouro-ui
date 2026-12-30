@@ -108,6 +108,19 @@ async function openUncontrolled(props: Partial<PopoverProps> = {}) {
   return popup()!;
 }
 
+function contrast(foreground: string, background: string) {
+  const luminance = (color: string) => {
+    const [r, g, b] = color.match(/[\d.]+/g)!.slice(0, 3).map(Number);
+    const linear = (value: number) => {
+      const channel = value / 255;
+      return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+    };
+    return 0.2126 * linear(r!) + 0.7152 * linear(g!) + 0.0722 * linear(b!);
+  };
+  const values = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
+  return (values[0]! + 0.05) / (values[1]! + 0.05);
+}
+
 describe("Popover", () => {
   it("keeps its fixed sizes at a compact --spacing: an 18rem panel", async () => {
     // Layout width does not depend on the entrance, so this test need not wait for it.
@@ -1582,6 +1595,24 @@ describe("Popover glass", () => {
     await userEvent.click(trigger());
     await settled();
   };
+
+  it("keeps its content readable in light and dark", async () => {
+    const wasDark = document.documentElement.classList.contains("dark");
+    await commands.emulateMedia({ contrast: "more" });
+    try {
+      await open({ glass: true });
+      const panel = popoverPopup()!;
+      const content = panel.querySelector<HTMLElement>("p")!;
+      for (const dark of [false, true]) {
+        document.documentElement.classList.toggle("dark", dark);
+        expect(contrast(getComputedStyle(content).color, getComputedStyle(panel).backgroundColor), dark ? "dark" : "light").toBeGreaterThanOrEqual(4.5);
+        expect(getComputedStyle(panel).backdropFilter).toBe("none");
+      }
+    } finally {
+      document.documentElement.classList.toggle("dark", wasDark);
+      await commands.emulateMedia({ contrast: "no-preference" });
+    }
+  });
 
   it("draws a blurred, tinted surface with a shadow and is marked as glass", async () => {
     await open({ glass: true });

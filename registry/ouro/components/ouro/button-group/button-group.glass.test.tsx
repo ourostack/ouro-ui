@@ -33,6 +33,19 @@ async function mount(glass: boolean | "sm" = true) {
   return { group, buttons: [...group.querySelectorAll<HTMLElement>('[data-ouro="button"]')] };
 }
 
+function contrast(foreground: string, background: string) {
+  const luminance = (color: string) => {
+    const [r, g, b] = color.match(/[\d.]+/g)!.slice(0, 3).map(Number);
+    const linear = (value: number) => {
+      const channel = value / 255;
+      return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+    };
+    return 0.2126 * linear(r!) + 0.7152 * linear(g!) + 0.0722 * linear(b!);
+  };
+  const values = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
+  return (values[0]! + 0.05) / (values[1]! + 0.05);
+}
+
 describe("ButtonGroup glass", () => {
   it("is one capsule 40px tall with a rim, and its buttons sit flat inside it", async () => {
     const { group, buttons } = await mount();
@@ -80,6 +93,31 @@ describe("ButtonGroup glass", () => {
       expect(getComputedStyle(group).backdropFilter).toBe("none");
       expect(getComputedStyle(group).backgroundColor).toMatch(/^rgb\(/);
     } finally {
+      await commands.emulateMedia({ contrast: "no-preference" });
+    }
+  });
+
+  it("keeps its glass Button text readable on the group surface in light and dark", async () => {
+    const wasDark = document.documentElement.classList.contains("dark");
+    await commands.emulateMedia({ contrast: "more" });
+    try {
+      const { group } = await mount();
+      await act(async () => root!.render(
+        <ButtonGroup label="History" glass>
+          <Button variant="glass" tone="secondary">Back</Button>
+          <Button variant="glass" tone="secondary">Forward</Button>
+        </ButtonGroup>,
+      ));
+      const buttons = [...group.querySelectorAll<HTMLElement>('[data-ouro="button"]')];
+      for (const dark of [false, true]) {
+        document.documentElement.classList.toggle("dark", dark);
+        const groupStyle = getComputedStyle(group);
+        const buttonStyle = getComputedStyle(buttons[0]!);
+        expect(buttonStyle.backgroundColor).toBe("rgba(0, 0, 0, 0)");
+        expect(contrast(buttonStyle.color, groupStyle.backgroundColor), dark ? "dark" : "light").toBeGreaterThanOrEqual(4.5);
+      }
+    } finally {
+      document.documentElement.classList.toggle("dark", wasDark);
       await commands.emulateMedia({ contrast: "no-preference" });
     }
   });

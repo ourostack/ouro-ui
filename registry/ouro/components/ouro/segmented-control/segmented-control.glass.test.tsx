@@ -36,6 +36,19 @@ async function mount(glass = true) {
   return { group, segments: [...group.querySelectorAll<HTMLElement>('[role="radio"]')] };
 }
 
+function contrast(foreground: string, background: string) {
+  const luminance = (color: string) => {
+    const [r, g, b] = color.match(/[\d.]+/g)!.slice(0, 3).map(Number);
+    const linear = (value: number) => {
+      const channel = value / 255;
+      return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+    };
+    return 0.2126 * linear(r!) + 0.7152 * linear(g!) + 0.0722 * linear(b!);
+  };
+  const values = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
+  return (values[0]! + 0.05) / (values[1]! + 0.05);
+}
+
 describe("SegmentedControl glass", () => {
   it("keeps the label of a segment that has no icon, selected or not", async () => {
     host = document.createElement("div");
@@ -141,6 +154,23 @@ describe("SegmentedControl glass", () => {
       expect(getComputedStyle(group).backdropFilter).toBe("none");
       expect(getComputedStyle(group).backgroundColor).toMatch(/^rgb\(/);
     } finally {
+      await commands.emulateMedia({ contrast: "no-preference" });
+    }
+  });
+
+  it("keeps its selected label readable in light and dark", async () => {
+    const wasDark = document.documentElement.classList.contains("dark");
+    await commands.emulateMedia({ contrast: "more" });
+    try {
+      const { group, segments } = await mount();
+      const label = segments[0]!.querySelector<HTMLElement>('[data-slot="segmented-control-label"]')!;
+      for (const dark of [false, true]) {
+        document.documentElement.classList.toggle("dark", dark);
+        expect(contrast(getComputedStyle(label).color, getComputedStyle(group).backgroundColor), dark ? "dark" : "light").toBeGreaterThanOrEqual(4.5);
+        expect(getComputedStyle(group).backdropFilter).toBe("none");
+      }
+    } finally {
+      document.documentElement.classList.toggle("dark", wasDark);
       await commands.emulateMedia({ contrast: "no-preference" });
     }
   });

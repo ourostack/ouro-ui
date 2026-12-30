@@ -13,8 +13,9 @@ afterEach(async () => {
   host?.remove();
 });
 
-async function mount(node: React.ReactNode) {
+async function mount(node: React.ReactNode, glassSolid?: string) {
   host = document.createElement("div");
+  if (glassSolid) host.style.setProperty("--ouro-glass-solid", glassSolid);
   document.body.append(host);
   root = createRoot(host);
   await act(async () => root!.render(node));
@@ -144,6 +145,27 @@ describe("Button glass", () => {
       }
     },
   );
+
+  it("inherits a parent's glass solid under both accessibility preferences", async () => {
+    const wasDark = document.documentElement.classList.contains("dark");
+    const reduced = document.createElement("style");
+    const css = pageCss();
+    reduced.textContent = css.replace(/@media ?\(prefers-reduced-transparency: ?reduce\)/g, "@media all");
+    expect(reduced.textContent).not.toBe(css);
+    document.head.append(reduced);
+    await commands.emulateMedia({ contrast: "more" });
+    try {
+      const button = await mount(<Button variant="glass">Filters</Button>, "rgb(12, 34, 56)");
+      for (const dark of [false, true]) {
+        document.documentElement.classList.toggle("dark", dark);
+        expect(getComputedStyle(button).backgroundColor, dark ? "dark" : "light").toBe("rgb(12, 34, 56)");
+      }
+    } finally {
+      reduced.remove();
+      document.documentElement.classList.toggle("dark", wasDark);
+      await commands.emulateMedia({ contrast: "no-preference" });
+    }
+  });
 
   it("fills while pressed with --ouro-glass-button-active-bg, and keeps its resting fill where the theme sets none", async () => {
     const button = await mount(<Button variant="glass">Filters</Button>);
