@@ -101,6 +101,13 @@ afterEach(async () => {
 });
 
 describe("NavigationRail", () => {
+  it("lets labels flow without balancing their lines", async () => {
+    const { nav } = await render(<NavigationRail label="Main" items={items} />);
+    for (const label of nav.querySelectorAll<HTMLElement>("[data-ouro-navigation-rail-label]")) {
+      expect(getComputedStyle(label).textWrap).not.toContain("balance");
+    }
+  });
+
   it("is a labelled navigation with a list of links, each named by its label, with the icons hidden", async () => {
     const { nav, items: links } = await render(<NavigationRail label="Main" items={items} currentPath="/chat" />);
     expect(nav.tagName).toBe("NAV");

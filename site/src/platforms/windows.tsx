@@ -13,7 +13,7 @@ const kit = kits.windows;
 
 const TOUR = [
   { page: "forms", title: "Forms", body: "Field, Select and Switch, with their errors said in words." },
-  { page: "lists", title: "Lists", body: "ItemGroup, SwipeActions, Reorderable and\u00a0ConversationList." },
+  { page: "lists", title: "Lists", body: "ItemGroup, SwipeActions, Reorderable and ConversationList." },
   { page: "nav", title: "Navigation", body: "Sidebar, open and folded into a rail." },
   { page: "overlays", title: "Overlays", body: "Dialog and Sheet, with a close you can reach." },
 ] as const;
@@ -82,7 +82,7 @@ export default function WindowsHome(): JSX.Element {
             </h3>
             <p className="apple-door-body">
               Doors are the ways an agent gets in without a screen.{" "}
-              {claim("Here they are Windows App Actions and an MCP server for the On-device Agent Registry, generated from core's one defineAction\u00a0declaration.", { source: { spec: "https://github.com/ourostack/ouro-ui-windows/blob/65dc6dce47d3e7e8f77164f63e617b9ee3e1b773/README.md" }, verify: [{ fileLine: "site/src/platforms/kits.json", pattern: "Windows App Actions and an MCP server for the On-device Agent Registry\\), all generated from ouro-ui-core's one defineAction" }] })}
+              {claim("Here they are Windows App Actions and an MCP server for the On-device Agent Registry, generated from core's one defineAction declaration.", { source: { spec: "https://github.com/ourostack/ouro-ui-windows/blob/65dc6dce47d3e7e8f77164f63e617b9ee3e1b773/README.md" }, verify: [{ fileLine: "site/src/platforms/kits.json", pattern: "Windows App Actions and an MCP server for the On-device Agent Registry\\), all generated from ouro-ui-core's one defineAction" }] })}
             </p>
           </li>
           <li className="apple-door">

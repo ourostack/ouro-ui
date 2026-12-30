@@ -363,17 +363,16 @@ describe("wide-screen type", () => {
 });
 
 describe("text wrapping", () => {
-  it("wraps Ouro body copy pretty and its headings balanced, and leaves the app's own text-wrap class the last word", () => {
+  it("leaves text to flow: no text-wrap on Ouro's copy, headings or row titles, and an app's own still applies", () => {
     const host = document.createElement("div");
     host.setAttribute("data-ouro", "text");
-    host.innerHTML = '<p>copy</p><h2>title</h2><p class="text-nowrap">own</p>';
+    host.innerHTML = '<p>copy</p><h2>title</h2><p data-slot="item-title">row</p><p class="text-nowrap">own</p>';
     const outside = document.createElement("p");
     document.body.append(host, outside);
     try {
       const wrap = (element: Element) => getComputedStyle(element).textWrapStyle;
-      expect(wrap(host.querySelector("p")!)).toBe("pretty");
-      expect(wrap(host.querySelector("h2")!)).toBe("balance");
-      expect(wrap(host.querySelector(".text-nowrap")!)).toBe("auto");
+      for (const selector of ["p", "h2", "[data-slot=item-title]"]) expect(wrap(host.querySelector(selector)!), selector).toBe("auto");
+      expect(getComputedStyle(host.querySelector(".text-nowrap")!).textWrapMode).toBe("nowrap");
       expect(wrap(outside)).toBe("auto");
     } finally {
       host.remove();
