@@ -299,6 +299,9 @@ const captured: { name: string; start: string; steps: Step[]; expected: string; 
   { name: "a letter typed past where bold was turned on", start: "a", steps: [{ select: [0, 0] }, press("b"), { select: [1, 1] }, { type: "a" }], expected: "aa" },
   { name: "an address pasted over a selection", start: "see this now", steps: [{ select: [4, 8] }, paste("<b>x</b>", "https://x.test/")], expected: "see [this](https://x.test/) now" },
   { name: "words pasted at a caret whose plain text is an address", start: "", steps: [paste("<b>x</b>", "https://x.test/")], expected: "**x**" },
+  { name: "italic right before words typed in bold", start: "a ", steps: [{ select: [2, 2] }, press("b"), { type: "b" }, { select: [2, 2] }, press("i"), { type: "x" }], expected: "a _x_**b**" },
+  { name: "a paste between bold words and ones typed on from them", start: "**a**", steps: [{ select: [5, 5] }, press("b"), { type: " c" }, { select: [5, 5] }, paste("<b>z</b>", "z")], expected: "**az c**" },
+  { name: "a space typed after a link pasted before a bold word", start: "hello **world**", steps: [{ select: [6, 6] }, paste('<a href="https://x.test/">docs</a>', "docs"), { type: " " }], expected: "hello [docs](https://x.test/) **world**" },
   { name: "italic over words typed in bold", start: "", steps: [press("b"), { type: "ab" }, { select: [0, 2] }, press("i")], expected: "**_ab_**" },
 ];
 
@@ -745,6 +748,10 @@ describe("Composer edits that wait for the rich editor", () => {
     { name: "for words not typed yet", steps: [{ select: [4, 4] }, press("b")], then: "z", expected: "a [b**z**c](https://x.test/) d" },
     { name: "beside words typed in another format", steps: [{ select: [4, 4] }, press("b"), { type: "z" }, { select: [3, 4] }, press("i")], expected: "a [_b_**z**c](https://x.test/) d" },
     { name: "whose words are typed over, leaving what comes next plain", steps: [{ select: [3, 4] }, press("b"), { type: "z" }], then: "y", expected: "a [zyc](https://x.test/) d" },
+    { name: "as words typed on from bold ones, with the caret after them", start: "hello **world**", steps: [{ select: [15, 15] }, press("b"), { type: "s" }], then: "y", expected: "hello **worldsy**" },
+    { name: "under a later format on its whole line", steps: [{ select: [3, 4] }, press("b"), { select: [0, 25] }, press("i")], expected: "_a_ [**_b_**_c_](https://x.test/) _d_" },
+    { name: "as a pasted link that is then made bold with the words before it", start: "", steps: [paste('C++ guide: <a href="https://x.test/">docs</a>', "C++ guide: docs"), { select: [0, 15] }, press("b")], expected: "**C++ guide:** [**docs**](https://x.test/)" },
+    { name: "whose words are typed over, with a later format elsewhere", steps: [{ select: [3, 4] }, press("b"), { type: "z" }, { select: [0, 1] }, press("b")], expected: "**a** [zc](https://x.test/) d" },
     { name: "as an address pasted over a whole link", steps: [{ select: [2, 23] }, paste("<b>x</b>", "https://y.test/")], expected: "a [bc](https://y.test/) d" },
   ];
   for (const { name, start = link, steps, then, expected } of waits)
@@ -767,6 +774,32 @@ describe("Composer edits that wait for the rich editor", () => {
       expect(shown()).toBe(link);
       expect(document.querySelector("[data-ouro-composer-link]")).toBeNull();
     }
+  });
+
+  it("puts a format asked for at a caret on nothing once the person has moved on, unless words were typed there", async () => {
+    for (const now of [[0, 1], [3, 4], [4, 5], [0, 0]] as [number, number][]) {
+      const { box, shown } = early(link, [{ select: [4, 4] }, press("b"), { select: now }]);
+      await bind(box);
+      expect(shown()).toBe(link);
+    }
+    const { box, shown } = early(link, [{ select: [4, 4] }, press("b"), { type: "z" }, { select: [0, 1] }]);
+    await bind(box);
+    expect(shown()).toBe("a [b**z**c](https://x.test/) d");
+    expect([box.selectionStart, box.selectionEnd]).toEqual([0, 1]);
+  });
+
+  it("keeps a format on at the caret the person came back to, when another waits at a caret they left", async () => {
+    const { box, shown } = early("a [bcd](https://x.test/) e", [{ select: [4, 4] }, press("b"), { select: [5, 5] }, press("i"), { select: [4, 4] }]);
+    await bind(box);
+    await userEvent.keyboard("z");
+    await expect.poll(shown).toBe("a [b**z**cd](https://x.test/) e");
+  });
+
+  it("gives way to a paste over its words", async () => {
+    const { box, shown } = early(link, [{ select: [3, 4] }, press("b"), { select: [2, 23] }, paste("<i>z</i>", "z")]);
+    expect(shown()).toBe("a _z_ d");
+    await bind(box);
+    expect(shown()).toBe("a _z_ d");
   });
 
   it("asks for a link on words that end in a backslash of their own", async () => {
@@ -814,6 +847,8 @@ describe("Composer edits that wait for the rich editor", () => {
     for (const [start, steps, expected] of [
       [link, [{ select: [3, 4] }, press("b")], "a [**b**c](https://x.test/) d"],
       ["", [press("b"), { type: "ab" }], "**ab**"],
+      [link, [{ select: [4, 4] }, press("b"), { type: "z" }], "a [b**z**c](https://x.test/) d"],
+      [link, [{ select: [4, 4] }, press("b")], link],
     ] as [string, Step[], string][]) {
       const { box, shown } = early(start, steps);
       const button = elsewhere();
@@ -944,6 +979,45 @@ describe("Composer undo around the rich editor's arrival", () => {
     } finally {
       document.removeEventListener("keydown", outside);
     }
+  });
+
+  it("takes back an edit that waits before the ones made ahead of it", async () => {
+    const { box, shown } = early(link, [{ select: [0, 1] }, press("b"), { select: [7, 8] }, press("b"), { select: [8, 9] }, press("i")]);
+    const marked = "**a** [bc](https://x.test/) d";
+    expect(shown()).toBe(marked);
+    run(box, [press("z")]);
+    expect(shown()).toBe(marked);
+    await bind(box);
+    await expect.poll(shown).toBe("**a** [**b**c](https://x.test/) d");
+
+    const both = early(link, [{ select: [0, 1] }, press("b"), { select: [7, 8] }, press("b"), press("z")]);
+    expect(both.shown()).toBe(marked);
+    run(both.box, [press("z")]);
+    expect(both.shown()).toBe(link);
+    await bind(both.box);
+    expect(both.shown()).toBe(link);
+  });
+
+  it("takes the key for an edit that waits, but not one whose words have changed since", async () => {
+    const undo = (box: Box) => {
+      const event = new KeyboardEvent("keydown", { key: "z", code: "KeyZ", bubbles: true, cancelable: true, ...mod });
+      flushSync(() => box.dispatchEvent(event));
+      return event.defaultPrevented;
+    };
+    const { box, shown } = early(link, [{ select: [3, 4] }, press("b")]);
+    expect(undo(box)).toBe(true);
+    expect(undo(box)).toBe(false);
+    await bind(box);
+    expect(shown()).toBe(link);
+
+    // The words typed since are the last thing done, and the browser's own to take back.
+    const after = early(link, [{ select: [3, 4] }, press("b"), { select: [0, 0] }, { type: "x" }]);
+    expect(undo(after.box)).toBe(false);
+
+    const over = early(link, [{ select: [3, 4] }, press("b"), { type: "x" }]);
+    flushSync(() => document.execCommand("undo"));
+    expect(over.shown()).toBe(link);
+    expect(undo(over.box)).toBe(false);
   });
 
   it("goes back and forward over an early edit with its lines as they were", async () => {

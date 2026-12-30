@@ -723,8 +723,12 @@ function pasteEdit(value: string, start: number, end: number, html: string, plai
   if (!pasted) return undefined;
   // Stryker disable next-line ArrayDeclaration: the caret is looked for past the runs before it, and there is always one.
   const places: [number, number][] = [];
-  const text = runsMarkdown([...first.before, ...pasted, ...last.after], places);
-  const caret = first.from + (places.find((place, run) => place !== undefined && run >= first.before.length + pasted.length)?.[0] ?? text.length);
+  const written = [...first.before, ...pasted];
+  const text = runsMarkdown([...written, ...last.after], places);
+  // The caret goes where the paste ends, before a mark that opens the words after it, or a space typed there would break
+  // that mark. Where the paste and those words share a mark or change each other's, it goes where those words start.
+  const alone = runsMarkdown(written);
+  const caret = first.from + (text.startsWith(alone) ? alone.length : places.find((place, run) => place !== undefined && run >= written.length)![0]);
   return { from: first.from, to: last.to, text, start: caret, end: caret };
 }
 
@@ -884,13 +888,16 @@ function armedMarkdown(armed: ArmedFormats): { text: string; at: (offset: number
   const cuts = [...new Set([0, ...armed.marks.map((one) => one.at)])];
   const typed = cuts.map((at, index) => ({ text: words.slice(at, cuts[index + 1]), formats: armedFormats(armed, at), raw: true }));
   const line = splitLine(plain, before.length);
-  const text = line ? plain.slice(0, line.from) + runsMarkdown([...line.before, ...typed, ...line.after]) + plain.slice(line.to) : before + runsMarkdown(typed) + after;
+  const places: [number, number][] = [];
+  const text = line ? plain.slice(0, line.from) + runsMarkdown([...line.before, ...typed, ...line.after], places) + plain.slice(line.to) : before + runsMarkdown(typed) + after;
+  // Words that go on from a mark before them start inside it, so earlier than they did in the box.
+  const joined = line && places[line.before.length];
+  const first = joined ? line.from + joined[0] : before.length;
   const at = (offset: number) => {
     const into = offset - before.length;
-    // Stryker disable next-line EqualityOperator: right before the words the loop below passes no letter, and gives the same offset
-    if (into <= 0) return offset;
+    if (into <= 0) return Math.min(offset, first);
     if (into > words.length) return offset + text.length - plain.length - words.length;
-    let place = before.length;
+    let place = first;
     for (const char of words.slice(0, into)) place = text.indexOf(char, place) + char.length;
     return place;
   };

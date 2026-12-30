@@ -133,6 +133,7 @@ describe("Composer's Markdown: a formatted paste", () => {
     ["**a‹›d**", "<b>b</b>", "b", "**ab‹›d**"],
     ["**a ‹›d**", "<span>b</span>", "b", "**a b‹›d**"],
     ["**a ‹›d**", "<span>b</span>", "b\r\nc", "**a b**\n**c‹›d**"],
+    ["a ‹›**d**", "<i>b</i>", "b", "a _b_‹›**d**"],
     ["`a‹›d`", "<span>b*</span>", "b*", "`ab*‹›d`"],
     ["", "<p>a</p><p><b>b</b></p>", "a\nb", "a\n**b**‹›"],
     ["", "<code>a`b</code>", "a`b", undefined],
@@ -273,6 +274,7 @@ describe("Composer's Markdown: formats on for the words typed next", () => {
     ["takes a press at the end for the words after it", armed({ words: "ab", marks: at(0, 2) }), "**ab**", [0, 3, 4]],
     ["joins the marks it is in", armed({ before: "**a", words: "b", after: "c**", on: ["bold"], marks: [{ at: 0, format: "italic" }] }), "**a_b_c**", [0, 1, 2, 3, 5, 7, 8, 9]],
     ["marks them alone by a mark left open", armed({ before: "_a **", words: "b", after: " c" }), "_a ****b** c", [5, 8, 11, 12]],
+    ["goes on from the bold words before them", armed({ before: "one\na **b**", words: "sb", after: " c" }), "one\na **bsb** c", [9, 9, 9, 10, 11, 14, 15]],
     ["keeps the lines around", armed({ before: "one\na ", words: "b", after: " c\ntwo" }), "one\na **b** c\ntwo", [15, 16, 17]],
     ["leaves marks typed in them as they are", armed({ before: "a ", words: "b*c" }), "a **b*c**", [7]],
   ])("as Markdown: %s", (_name, was, text, offsets) => {

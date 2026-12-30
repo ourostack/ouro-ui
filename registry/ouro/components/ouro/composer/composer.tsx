@@ -1021,6 +1021,8 @@ interface TextRange {
  */
 interface PendingEdit {
   text: string;
+  /** The box's text when it was made, which Undo finds there again when this is the last edit left. */
+  made: string;
   range: TextRange | null | undefined;
   /** Made at a caret, so words typed there are its range. */
   caret: boolean;
@@ -1188,9 +1190,13 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
     if (!edit) return false;
     const next = now.value.slice(0, edit.from) + edit.text + now.value.slice(edit.to);
     const text = separateBlocks(next);
+    const [start, end] = [separatedOffset(next, text, edit.start), separatedOffset(next, text, edit.end)];
+    // A format or a link keeps the words it is on, which a paste does not, so an edit that waits on some of them is not lost
+    // to it: this one waits its turn after that one.
+    if (start < end && pendingRef.current.some(({ range, caret }) => range && !movedRange(range, now.value, text, caret, end))) return false;
     stepsRef.current.push(now.value, text);
     drawBox(root, text);
-    select(separatedOffset(next, text, edit.start), separatedOffset(next, text, edit.end));
+    select(start, end);
     root.dispatchEvent(new InputEvent("input", { bubbles: true }));
     return true;
   };
@@ -1198,7 +1204,7 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
   const wait = (run: PendingEdit["run"], { asks = false }: { asks?: boolean } = {}): PendingEdit => {
     const { value: text, start, end } = read();
     const range = document.activeElement === rootRef.current ? { start, end } : undefined;
-    const edit = { text, range, caret: start === end, asks, run };
+    const edit = { text, made: text, range, caret: start === end, asks, run };
     pendingRef.current.push(edit);
     return edit;
   };
@@ -1218,9 +1224,19 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
     armedRef.current = { before: now.value.slice(0, now.start), words: "", after: now.value.slice(now.start), on, marks: [{ at: 0, format }] };
     return true;
   };
+  // The last edit that waits, when nothing has changed the box since it was made.
+  const lastWaiting = () => {
+    const edit = pendingRef.current.findLast(({ range, asks }) => range && !asks);
+    return edit?.made === readBox(rootRef.current!).text ? edit : undefined;
+  };
   // Redrawing the box took the browser's own undo with it, so until the editor binds Undo steps back through the edits here.
   const undo = () => {
     commit();
+    const waiting = lastWaiting();
+    if (waiting) {
+      pendingRef.current.splice(pendingRef.current.indexOf(waiting), 1);
+      return;
+    }
     const root = rootRef.current!;
     const steps = stepsRef.current;
     const now = readBox(root).text;
@@ -1266,12 +1282,8 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
       if (locked || !isMark(kind)) return;
       if (!arm(kind) && !capture(({ value: text, start, end }) => richFormatEdit(text, start, end, kind))) {
         const caret = read().start === read().end;
-        wait((editor, range) => {
-          // Words typed since a press at the caret take the format, which stays on there.
-          if (range && caret && range.end > range.start) editor.format(kind, range);
-          else if (range && !caret) return editor.within(range, () => editor.format(kind));
-          else editor.format(kind);
-        });
+        // Words typed since a press at the caret take the format, which stays on there.
+        wait((editor, range) => (range && !caret ? editor.within(range, () => editor.format(kind)) : editor.format(kind, range)));
       }
       onNeedEditor();
     },
@@ -1368,7 +1380,7 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
             onNeedEditor();
             return;
           }
-          if (mod && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "z" && !locked && stepsRef.current.length > 0) {
+          if (mod && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "z" && !locked && (stepsRef.current.length > 0 || lastWaiting())) {
             event.preventDefault();
             event.stopPropagation();
             undo();

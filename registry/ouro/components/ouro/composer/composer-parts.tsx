@@ -27,7 +27,7 @@ export type { RichEditorHandle, RichEditorProps, RichKeys };
 
 /** What Composer drives the rich editor with. @internal */
 interface RichEditorHandle {
-  /** Applies a mark to the selection (or the given range of the text, keeping the mark active at its end), or takes it away when the selection has it already. */
+  /** Applies a mark to the selection, or takes it away when the selection has it already. With a range, applies it to those words, keeping the mark on for a caret at their end; an empty range is a caret, which takes it only if the person is still there. */
   format: (format: ComposerFormat, range?: { start: number; end: number }) => void;
   /** Puts plain text in place of the selection. */
   insert: (text: string) => void;
@@ -1593,12 +1593,45 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
     };
   });
 
+  const within: RichEditorHandle["within"] = ({ start: from, end: to }, edit) => {
+    const editor = editorRef.current!;
+    const was = readControl(editor);
+    // The edit runs inside the update, so one made in a box the person has left does not take them back to it.
+    const select = (start: number, end: number, then = () => {}) =>
+      editor.update(
+        () => {
+          $selectText(start, end);
+          then();
+        },
+        // Stryker disable next-line ArrayDeclaration,BooleanLiteral: a tag nothing looks for does nothing, and reading the control next runs an update that waits.
+        { tag: document.activeElement === rootRef.current ? [] : SKIP_DOM_SELECTION_TAG, discrete: true },
+      );
+    select(from, to, edit);
+    const { value: now } = readControl(editor);
+    const by = now.length - was.value.length;
+    const moved = (at: number) => (at >= to ? at + by : Math.min(at, to + by));
+    // The person keeps the selection they had, where a paste would leave a caret.
+    select(moved(was.start), moved(was.end));
+    if (now === was.value) return (range) => range;
+    const inside = (at: number) => at > from && at < to;
+    return ({ start, end }) => ({ start: inside(start) ? to + by : moved(start), end: inside(end) ? from : moved(end) });
+  };
+
   useImperativeHandle(handleRef, () => ({
     format: (format, range) => {
       const command = markCommands[format];
       // Stryker disable next-line ConditionalExpression,LogicalOperator: Lexical drops a format command whose type is missing, and a read-only box takes none.
       if (!command || readOnly) return;
       if (range) {
+        const { start: from, end: to } = range;
+        const at = readControl(editorRef.current!);
+        if (at.start !== to || at.end !== to || document.activeElement !== rootRef.current) {
+          // The person has moved on, so their selection stays theirs.
+          if (to > from) within(range, () => editorRef.current!.dispatchCommand(FORMAT_TEXT_COMMAND, command));
+          return;
+        }
+      }
+      if (range && range.end > range.start) {
         const { start: from, end: to } = range;
         editorRef.current!.update(
           () => {
@@ -1659,29 +1692,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
       ),
     pasteHtml,
     place: ({ start, end }) => ({ start: placeRef.current!(start), end: placeRef.current!(end) }),
-    within: ({ start: from, end: to }, edit) => {
-      const editor = editorRef.current!;
-      const was = readControl(editor);
-      // The edit runs inside the update, so one made in a box the person has left does not take them back to it.
-      const select = (start: number, end: number, then = () => {}) =>
-        editor.update(
-          () => {
-            $selectText(start, end);
-            then();
-          },
-          // Stryker disable next-line ArrayDeclaration,BooleanLiteral: a tag nothing looks for does nothing, and reading the control next runs an update that waits.
-          { tag: document.activeElement === rootRef.current ? [] : SKIP_DOM_SELECTION_TAG, discrete: true },
-        );
-      select(from, to, edit);
-      const { value: now } = readControl(editor);
-      const by = now.length - was.value.length;
-      const moved = (at: number) => (at >= to ? at + by : Math.min(at, to + by));
-      // The person keeps the selection they had, where a paste would leave a caret.
-      select(moved(was.start), moved(was.end));
-      if (now === was.value) return (range) => range;
-      const inside = (at: number) => at > from && at < to;
-      return ({ start, end }) => ({ start: inside(start) ? to + by : moved(start), end: inside(end) ? from : moved(end) });
-    },
+    within,
   }));
 
   // The box, its placeholder and its form field are Composer's, drawn before this module arrives; the editor adds the marks
