@@ -76,7 +76,7 @@ describe("findForNowIssues", () => {
   });
 
   it("reads a label a tag splits, and a word that starts a sentence before a tag", () => {
-    for (const line of ["Not <b>open</b> yet", "Not open <b>yet</b>", "Waiting for <b>review</b>", "<b>Sign-ups</b> not open yet"]) expect(lines([line]), line).toHaveLength(1);
+    for (const line of ["Not <b>open</b> yet", "Not open <b>yet</b>", "Waiting for <b>review</b>", "<b>Sign-ups</b> not open yet", "Not open yet <a>Join the waitlist</a>", "Experimental <a>Learn more</a>", "You have <b>2.4.1</b>."]) expect(lines([line]), line).toHaveLength(1);
     expect(lines(["Experimental <a>design</a> helps us learn.", "The pharmacy is <i>still</i> not open yet", "Experimental <a>React</a> features can change.", "Experimental <code>fetch</code> caching is on."])).toEqual([]);
   });
 
@@ -86,9 +86,10 @@ describe("findForNowIssues", () => {
       "Sync for your notes across every device hasn't been released yet.",
       "Your agents<br>The Codex plugin hasn't been proven in daily use yet",
       "The app your team uses hasn't been released yet.",
+      "The plugin that runs your agents hasn't been proven in daily use yet.",
     ])
       expect(lines([line]), line).toHaveLength(1);
-    expect(lines(["Sorry, your invoice hasn't been released yet.", "Pay later if your invoice hasn't been released yet.", "It looks like your refund hasn't been released yet.", "We noticed that your invoice hasn't been released yet."])).toEqual([]);
+    expect(lines(["Sorry, your invoice hasn't been released yet.", "Pay later if your invoice hasn't been released yet.", "The refund to your card hasn't been released yet.", "It looks like your refund hasn't been released yet.", "We noticed that your invoice hasn't been released yet."])).toEqual([]);
   });
 
   it("ends a clause at a line break, unless the next line goes on in lower case", () => {
@@ -107,8 +108,11 @@ describe("findForNowIssues", () => {
       "<b>Codex plugin</b><br>not open yet",
       "Experimental<br>connects through the server",
       "Not open<br>yet",
+      "Support for <br>Windows isn't ready yet",
+      "Sync doesn't support <br>Windows yet",
     ])
       expect(lines([line]), line).toHaveLength(1);
+    expect(lines(["In review<br>By Sam", "Rating rose from <b>4.2</b><br>to 4.8 this year"])).toEqual([]);
   });
 
   it("joins no words across a block that stands between them", () => {
