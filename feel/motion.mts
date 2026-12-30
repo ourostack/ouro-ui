@@ -1589,7 +1589,7 @@ for (const engine of engines) {
             await visit(first, []);
             /**
              * Visits the tooltip of a trigger the sweep met, on a fresh render, with the pointer resting on that trigger. The key
-             * that showed it moved focus there, which that key does not do again once the pointer is on its way to the tooltip.
+             * that showed it moved focus there, and playing that key again does not bring it back for the pointer to reach.
              */
             async function visitTipOf(trigger: string): Promise<void> {
               const way = ways.get(trigger);
