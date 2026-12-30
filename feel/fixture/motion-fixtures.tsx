@@ -1544,22 +1544,26 @@ function NoticeRows({ rows }: { rows: number }) {
 /**
  * Six cards that take focus, then `adds` buttons, each putting Undo in a card of its own when pressed: no hover shows one.
  * The first of them is for card `from`. With `bar`, a card also shows Pin that many ms after the pointer comes in: after Undo, or with
- * `fixed` always in the card's first place, with Undo in its second. `crowd` adds that many alike buttons.
+ * `fixed` always in the card's first place, with Undo in its second. With `slow`, the first card shows Pin at once, those from
+ * `from` on after `bar` ms, and the others after 300 ms or on their own press, whichever is first. `crowd` adds that many alike buttons.
  */
-function PressShowsInCard({ adds = 1, from = 0, bar, fixed = false, crowd = 0 }: { adds?: number; from?: number; bar?: number; fixed?: boolean; crowd?: number }) {
+function PressShowsInCard({ adds = 1, from = 0, bar, fixed = false, slow = false, crowd = 0 }: { adds?: number; from?: number; bar?: number; fixed?: boolean; slow?: boolean; crowd?: number }) {
   const [undo, setUndo] = useState<number[]>([]);
   const [shown, setShown] = useState<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   const enter = (card: number) => {
     clearTimeout(timer.current);
-    if (bar !== undefined) timer.current = setTimeout(() => setShown(card), bar);
+    if (slow && card === 0) setShown(card);
+    else if (bar !== undefined) timer.current = setTimeout(() => setShown(card), slow && card < from ? 300 : bar);
   };
+  const leave = () => slow && clearTimeout(timer.current);
+  const press = (card: number) => slow && card < from && setShown(card);
   return (
     <div>
       <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
         {[0, 1, 2, 3, 4, 5].map((card) => (
-          <li key={card} tabIndex={0} onPointerEnter={() => enter(card)} style={{ height: 48, position: "relative" }}>
+          <li key={card} tabIndex={0} onPointerEnter={() => enter(card)} onPointerLeave={leave} onPointerDown={() => press(card)} style={{ height: 48, position: "relative" }}>
             Card {card}
             {fixed && <><span>{shown === card && <button type="button">Pin</button>}</span><span>{undo.includes(card) && <button type="button">Undo</button>}</span></>}
             {!fixed && undo.includes(card) && (from > 0 ? <span><b><button type="button">Undo</button></b></span> : <button type="button">Undo</button>)}
@@ -3569,6 +3573,9 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/PressFixedLast600": () => <PressShowsInCard from={5} bar={600} fixed />,
   "feel-reach-fixture/PressFixedLast1000": () => <PressShowsInCard from={5} bar={1000} fixed />,
   "feel-reach-fixture/PressFixedLast1400": () => <PressShowsInCard from={5} bar={1400} fixed />,
+  "feel-reach-fixture/PressSlowLast1": () => <PressShowsInCard from={5} bar={1400} fixed slow />,
+  "feel-reach-fixture/PressSlowLast2": () => <PressShowsInCard adds={2} from={4} bar={1400} fixed slow />,
+  "feel-reach-fixture/PressSlowNone": () => <PressShowsInCard adds={0} from={6} bar={1400} fixed slow />,
   "feel-reach-fixture/PressShowsInCrowd": () => <PressShowsInCard crowd={98} />,
   "feel-reach-fixture/PressAndHoverShow600": () => <PressShowsInCard bar={600} />,
   "feel-reach-fixture/PressAndHoverShow1000": () => <PressShowsInCard bar={1000} />,

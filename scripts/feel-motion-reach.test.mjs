@@ -394,6 +394,9 @@ test("the motion sweep exercises or names each row's late hover control once, be
   const beside = ["PressAndHoverShow", "PressInLastCard"].map((name) => ({ name, pin: /li:(\d)>span:\d>button:0$/ }));
   const fixed = ["PressFixedFirst", "PressFixedLast"].map((name) => ({ name, pin: /li:(\d)>span:0>button:0$/ }));
   const cases = [...beside, ...fixed].flatMap(({ name, pin }) => [600, 1000, 1400].map((delay) => ({ story: `${name}${delay}`, pin })));
+  // Pin slow only where Undo is, and quick or shown by the card's own press elsewhere: no card is left out, or in doubt.
+  const slow = ["PressSlowLast1", "PressSlowLast2", "PressSlowNone"];
+  cases.push(...slow.map((story) => ({ story, pin: fixed[0].pin })));
   const { run, attempt } = await sweep(cases.map(({ story }) => story));
   const full = (counts) => counts?.hover === 2 && counts.click >= 1 && counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1;
   for (const motion of ["normal", "reduced"]) {
@@ -411,8 +414,13 @@ test("the motion sweep exercises or names each row's late hover control once, be
       }
       // Every card's hover shows Pin, so none is said to show none.
       assert.ok(!(cards.skipped ?? []).some((entry) => entry.includes("not there within 1.5 s") || (entry.startsWith("a press or a key showed") && pin.test(entry.slice(24).split(",")[0]))), said);
-      // Three to find out that no hover shows Undo, and one when a slow Pin is first seen as the pointer comes to Add.
-      assert.ok((cards.hoverWaits ?? 0) <= 4, said);
+      // Three to find out that no hover shows Undo, and one for each slow Pin not seen before the pointer comes to Add.
+      assert.ok((cards.hoverWaits ?? 0) <= (story === "PressSlowLast2" ? 5 : 4), said);
+      if (!slow.includes(story)) continue;
+      assert.equal(pins.length, 6, said);
+      assert.equal(Object.entries(cards.controls).filter(([name, counts]) => /li:\d>span:1>button:0$/.test(name) && full(counts)).length, Number(story.at(-1)) || 0, said);
+      assert.ok(!(cards.skipped ?? []).some((entry) => entry.includes("may show another control like")), said);
+      if (story === "PressSlowNone") assert.equal(cards.hoverWaits, undefined, said);
     }
   }
 });
@@ -466,7 +474,7 @@ test("the motion sweep waits for at most three rows that show fewer late hover c
       const [, edit] = [0, 1].map((place) => read(story, motion, 5, place));
       const list = attempt(story, "exercise", motion);
       const said = `${story} ${motion}: ${JSON.stringify(list)}`;
-      assert.ok(!(list.skipped ?? []).some((entry) => entry.includes("showed as many more as it lacked")), said);
+      assert.ok(!(list.skipped ?? []).some((entry) => /showed as many more as it lacked|may show another control like/.test(entry)), said);
       assert.ok(!story.includes("Edit") || !edit.some((state) => waitedOn.test(state)), said);
       assert.ok((list.hoverWaits ?? 0) <= 3, said);
     }
