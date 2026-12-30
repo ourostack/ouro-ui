@@ -272,14 +272,24 @@ function place(element: Element): string {
     }
     // A popup in the body is named by the Ouro component it holds, and counted only among popups of that component, so a
     // toast that comes and goes does not rename a menu beside it.
-    const kind = node.parentElement === document.body ? `{${node.querySelector("[data-ouro-control]")?.getAttribute("data-ouro-control") ?? ""}}` : "";
+    const kind = node.parentElement === document.body ? `{${componentIn(node)}}` : "";
     // A sibling playing its exit (a panel area's panel leaving beside the one it switched to) takes no place, so the new
     // panel's controls have the names they keep once it has gone.
     const siblings = node.parentElement ? [...node.parentElement.children].filter((sibling) => sibling === node || (counted(sibling) && !sibling.matches(LEAVING))) : [node];
-    const index = kind ? siblings.filter((sibling) => sibling === host || sibling.querySelector("[data-ouro-control]")?.getAttribute("data-ouro-control") === kind.slice(1, -1) || (kind === "{}" && !sibling.querySelector("[data-ouro-control]"))).indexOf(node) : siblings.indexOf(node);
+    const index = kind ? siblings.filter((sibling) => sibling === host || componentIn(sibling) === kind.slice(1, -1)).indexOf(node) : siblings.indexOf(node);
     parts.unshift(`${node.tagName.toLowerCase()}${kind}${ouro ? `[${ouro}${part ? `:${part}` : ""}]` : ""}:${index}`);
   }
   return parts.join(">");
+}
+
+/**
+ * The Ouro component a popup in the body holds: its first control's, passing over what is leaving while something else is
+ * not, so what shares a container with a leaving popup has the name it keeps once that popup has gone.
+ */
+function componentIn(popup: Element): string {
+  const first = popup.querySelector("[data-ouro-control]");
+  const held = first && leaves(first) ? [...popup.querySelectorAll("[data-ouro-control]")].find((control) => !leaves(control)) ?? first : first;
+  return held?.getAttribute("data-ouro-control") ?? "";
 }
 
 function controls(): Control[] {
@@ -345,11 +355,16 @@ function hiddenByModal(target: string): Element | undefined {
 }
 
 /**
- * Whether a control is the hidden Dismiss button Base UI puts beside a Combobox's popup, and that popup is playing its exit:
- * the button goes when the popup goes, though only the popup is marked as leaving. Any other control beside a leaving popup
- * still works.
+ * Whether a control is the hidden Dismiss button Base UI puts right after a Combobox's popup, and that popup is playing its
+ * exit: the button goes when the popup goes, though only the popup is marked as leaving. Any other control beside a leaving
+ * popup still works, another popup's Dismiss button included.
  */
-const leavesWithPopup = (control: Element) => control.matches('[data-ouro-part="popup-dismiss"]') && !!control.parentElement?.querySelector(`:scope > [data-side]${LEAVING}`);
+function leavesWithPopup(control: Element): boolean {
+  if (!control.matches('[data-ouro-part="popup-dismiss"]')) return false;
+  let popup = control.previousElementSibling;
+  while (popup && !popup.matches("[data-side]")) popup = popup.previousElementSibling;
+  return !!popup?.matches(LEAVING);
+}
 
 /** Whether a control is in what is on its way out, or leaves with it. */
 const leaves = (control: Element) => !!control.closest(LEAVING) || leavesWithPopup(control);

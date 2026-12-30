@@ -3199,14 +3199,19 @@ function GlimpsedPopup() {
 
 /**
  * A popup opened again during its exit, held at the frame where it says it is open and still has its exit's mark, beside
- * another that is on its way out. Each holds a choice and has its own hidden Dismiss button.
+ * another that is on its way out, in a parent of its own or in the same one, on either side. Each holds a choice and has its
+ * own hidden Dismiss button.
  */
 function ReopenedAtExit() {
+  const reopened = <><div data-side="bottom" data-open="" data-ending-style=""><button type="button" data-ouro-control="feel" data-ouro-part="choice">Vegan</button></div>{popupDismiss}</>;
+  const leaving = <><div data-side="bottom" data-ending-style=""><button type="button" data-ouro-control="feel" data-ouro-part="leaving-choice">Halal</button></div>{popupDismiss}</>;
   return (
     <div style={{ padding: 16 }}>
       <button type="button">Beside</button>
-      <div><div data-side="bottom" data-open="" data-ending-style=""><button type="button" data-ouro-control="feel" data-ouro-part="choice">Vegan</button></div>{popupDismiss}</div>
-      <div><div data-side="bottom" data-ending-style=""><button type="button" data-ouro-control="feel" data-ouro-part="leaving-choice">Halal</button></div>{popupDismiss}</div>
+      <div>{reopened}</div>
+      <div>{leaving}</div>
+      <div>{reopened}{leaving}</div>
+      <div>{leaving}{reopened}</div>
     </div>
   );
 }
@@ -3250,7 +3255,8 @@ function SwappedPopup() {
 /**
  * The same open popups and Next button with and without popups on their way out nearby, held there, so the two pages must
  * give each control one name: a button after a leaving popup, a component holding a popup opened again during its exit and
- * one that is leaving, two popups whose portals share a container, and two popups in the body, the first opened again.
+ * one that is leaving, two popups whose portals share a container, two popups in the body, the first opened again, and a
+ * container in the body where another component's button comes after a leaving popup.
  */
 function LeavingNearby({ leaving }: { leaving: boolean }) {
   const inBody = (key: string, insetInlineStart: number, reopened: boolean) => createPortal(
@@ -3274,6 +3280,13 @@ function LeavingNearby({ leaving }: { leaving: boolean }) {
       </section>
       {inBody("first", 200, leaving)}
       {inBody("second", 400, false)}
+      {createPortal(
+        <div style={{ position: "fixed", top: 300, insetInlineStart: 600 }}>
+          {leaving && <DismissedPopup leaving />}
+          <button type="button" data-ouro-control="feel-undo" data-ouro-part="undo">Undo</button>
+        </div>,
+        document.body, "shared",
+      )}
     </div>
   );
 }
