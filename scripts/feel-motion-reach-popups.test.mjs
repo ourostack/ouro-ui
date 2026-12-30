@@ -254,7 +254,7 @@ test("the motion sweep names what is beside a leaving popup as if the popup had 
       assert.deepEqual(report.incomplete, [], run.output);
       assert.ok(Object.values(report.controls).every((counts) => counts.click >= 1 && counts.Tab >= 1 && counts.Enter >= 1 && counts.Space >= 1), JSON.stringify(report.controls));
     }
-    assert.equal(Object.keys(none.controls).length, 7, JSON.stringify(none.controls));
+    assert.equal(Object.keys(none.controls).length, 8, JSON.stringify(none.controls));
     assert.deepEqual(Object.keys(nearby.controls).sort(), Object.keys(none.controls).sort());
     assert.equal(dismissed(none).length, 4, JSON.stringify(none.skipped));
     assert.deepEqual(dismissed(nearby).sort(), dismissed(none).sort());

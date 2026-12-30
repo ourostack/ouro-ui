@@ -3257,8 +3257,9 @@ function SwappedPopup() {
  * The same open popups and Next button with and without popups on their way out nearby, held there, so the two pages must
  * give each control one name: a button after a leaving popup, a component holding a popup opened again during its exit and
  * one that is leaving, two popups whose portals share a container, two popups in the body, the first opened again, and a
- * container in the body where another component's button, or one of no component, comes after a leaving popup's portal. The
- * last of those is disabled until Next is pressed, so it is first named while no one can use it.
+ * container in the body where another component's button, or one of no component, comes after a leaving popup's portal. Two
+ * hold a button of no component: one disabled and one hidden until found until Next is pressed, so each is first named while
+ * no one can use it.
  */
 function LeavingNearby({ leaving }: { leaving: boolean }) {
   const [ready, setReady] = useState(false);
@@ -3296,6 +3297,13 @@ function LeavingNearby({ leaving }: { leaving: boolean }) {
           <button type="button" disabled={!ready}>Plain</button>
         </div>,
         document.body, "shared-plain",
+      )}
+      {createPortal(
+        <div style={{ position: "fixed", top: 500, insetInlineStart: 600 }}>
+          {leaving && <div data-base-ui-portal=""><DismissedPopup leaving /></div>}
+          <div ref={(panel) => { if (ready) panel?.removeAttribute("hidden"); else panel?.setAttribute("hidden", "until-found"); }}><button type="button">Found</button></div>
+        </div>,
+        document.body, "shared-hidden",
       )}
     </div>
   );
