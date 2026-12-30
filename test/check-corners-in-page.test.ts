@@ -3633,7 +3633,7 @@ it("lets a scroller cut the ring on a side it can still scroll to, and reports i
 });
 
 it("leaves a ring its scroller can still show whole alone in the boxes around the scroller too", () => {
-  const root = render(`<div id="card" style="width:80px;overflow:hidden;border-radius:16px;background:#eee"><div id="list" style="height:60px;overflow:auto;scrollbar-width:none"><div style="height:200px;padding:30px 0 0 10px;box-sizing:border-box"><button id="ring" style="${ringStyle}"></button></div></div></div>`);
+  const root = render(`<div id="card" style="width:80px;overflow:hidden;border-radius:16px;background:#eee"><div id="list" style="height:60px;overflow:auto;scrollbar-width:none"><div style="height:200px;padding:30px 0 0 10px;box-sizing:border-box"><button id="ring" style="${ringStyle};display:block"></button></div></div></div>`);
   const card = root.querySelector<HTMLElement>("#card")!, list = root.querySelector<HTMLElement>("#list")!;
   expect(findFocusRingIssues()).toEqual([]);
   card.style.clipPath = "inset(0)";

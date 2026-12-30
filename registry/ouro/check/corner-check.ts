@@ -663,9 +663,9 @@ function findFocusRingIssues(): PageIssue[] {
       done: () => probe.remove(),
     };
   };
-  /** The sides a sticky box is held to, where scrolling its scroller moves it no further in. */
+  /** The sides a sticky box is held to while its scroller scrolls. */
   const heldSides = (s: CSSStyleDeclaration) => (s.position === "sticky" ? (["left", "right", "top", "bottom"] as const).filter((side) => s[side] !== "auto") : []);
-  /** Whether a box's scroll starts at its right and at its bottom, where its offsets then run from a negative number to 0. */
+  /** Whether a box's scroll starts at its right and at its bottom, where its scroll offsets are negative. */
   const startsAtEnd = (s: CSSStyleDeclaration) => {
     const across = s.writingMode.startsWith("horizontal");
     let inline = (s.direction === "rtl") !== (s.writingMode === "sideways-lr");
