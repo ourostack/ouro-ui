@@ -205,8 +205,9 @@ export function findPins(path, text) {
     // Ouro UI for Apple, Windows and Android: what each vendors from core, file by file, with its hash (#7224).
     const data = JSON.parse(text);
     if (typeof data.coreTag === "string" && data.files && typeof data.files === "object") {
-      const tags = [data.coreTag, ...provenanceEntries(data).map((entry) => entry.tag)].filter((tag) => !COMMIT.test(tag));
-      pins.push({ kind: "core-provenance", file: path, follows: "core", current: data.coreTag, tags: [...new Set(tags)] });
+      const entries = provenanceEntries(data);
+      const tags = (items) => [...new Set([data.coreTag, ...items.map((entry) => entry.tag)].filter((tag) => !COMMIT.test(tag)))];
+      pins.push({ kind: "core-provenance", file: path, follows: "core", current: data.coreTag, tags: tags(entries.filter((entry) => !hostCases(entry, data))), allTags: tags(entries) });
     }
   } else if (base === "upstream-sources.lock.json") {
     for (const source of JSON.parse(text).sources ?? []) {
@@ -258,8 +259,8 @@ export const isAppleCommit = (pin) => ["swiftpm", "swiftpm-resolved", "xcodegen"
 /**
  * Whether a pin is behind the release it follows. A vendored commit is behind unless it is the release's commit, and a
  * Desk lock says itself (`behind`), since a pin moved by hand can be past the release Ouro Current moves it to. A
- * core-provenance.json is behind while any tag in it is. A commit pin of Ouro UI for Apple says itself too: it is behind
- * once the release has that commit, since an older release would take the change it was pinned for back out.
+ * core-provenance.json is behind while any tag other than a separately pinned host case is. A commit pin of Ouro UI for
+ * Apple says itself too: it is behind once the release has that commit.
  */
 export const isBehind = (pin, release) => (pin.kind === "desk-lock" || isAppleCommit(pin) ? Boolean(pin.behind) : pin.kind === "core-provenance" ? pin.tags.some((tag) => bare(tag) !== bare(release.tag)) : pin.kind === "vendor-lock" ? pin.commit !== release.sha : bare(pin.current) !== bare(release.tag));
 
@@ -1578,6 +1579,12 @@ function provenanceEntries(data) {
   return entries;
 }
 
+function hostCases(entry, data) {
+  if (posix.basename(entry.path) !== "app-host.cases.json") return false;
+  return entry.section === "assets" || entry.section === "tree" ||
+    (typeof data.files[entry.path] === "object" && Boolean(data.files[entry.path].coreTag));
+}
+
 const inDist = (from) => from.startsWith("dist/");
 
 /**
@@ -1618,10 +1625,9 @@ function changedBeyondVersion(before, after, oldTag, newTag) {
 }
 
 /**
- * core-provenance.json, in Ouro UI for Apple's, Windows' and Android's shapes: every file it records moves to the
- * release together, since each kit's check compares them all with core. The files under dist/ come from the release's
- * dist asset, and the others from core's source tree at the tag. One edited here, or that the release no longer has,
- * holds the whole record back and is named.
+ * core-provenance.json, in Ouro UI for Apple's, Windows' and Android's shapes. Files move together except changed host
+ * cases that have their own tag. Files under dist/ come from the release asset, and others from the source tree.
+ * One edited here, or that the release no longer has, holds the whole record back and is named.
  */
 async function updateCoreProvenance(pin, text, release, ctx) {
   const data = JSON.parse(text);
@@ -1672,10 +1678,15 @@ async function updateCoreProvenance(pin, text, release, ctx) {
   const files = {};
   const changed = [];
   const stamped = [];
+  const deferred = [];
   const hashes = new Map();
   for (const entry of [...next, ...added]) {
     const bytes = inDist(entry.source) ? got.get(inDistAsset(entry.source)) : tree.get(entry.source);
     if (!bytes || (inDist(entry.source) && sha256(bytes) !== shipped[entry.source])) throw new Error(`${pin.file}: ${entry.source} in ${asset} is not the file its dist-manifest.json lists`);
+    if (entry.before && hostCases(entry, data) && !entry.before.equals(bytes)) {
+      deferred.push(entry);
+      continue;
+    }
     hashes.set(entry.path, sha256(bytes));
     if (entry.before?.equals(bytes)) continue;
     files[entry.path] = bytes;
@@ -1689,7 +1700,7 @@ async function updateCoreProvenance(pin, text, release, ctx) {
     const out = {};
     for (const [path, value] of Object.entries(old)) {
       // Its commit is written on it, since the section it may take it from moves to the release.
-      const stays = waiting.find((entry) => entry.section === name && entry.path === path);
+      const stays = [...waiting, ...deferred].find((entry) => entry.section === name && entry.path === path);
       if (stays) out[path] = typeof value === "string" ? value : { ...value, coreTag: stays.tag };
       else if (hashes.has(path)) {
         if (typeof value === "string") out[path] = hashes.get(path);
@@ -1720,6 +1731,7 @@ async function updateCoreProvenance(pin, text, release, ctx) {
   if (added.length) notes.push(`${some(added.map((entry) => entry.path), "is", "are")} new in the release, in a folder this repository keeps whole.`);
   if (dropped.length) notes.push(`${some(dropped.map((entry) => entry.path), "goes", "go")}, since the release no longer has ${dropped.length === 1 ? "it" : "them"}.`);
   if (waiting.length) notes.push(`${some(waiting.map((entry) => entry.path), "stays", "stay")} at the core commit ${waiting.length === 1 ? "it is" : "they are"} pinned to, which the release does not have yet.`);
+  for (const entry of deferred) notes.push(`Leaves \`${entry.path}\` at \`${entry.tag}\`: core \`${release.tag}\` has newer app host cases. Update the host to pass them, then vendor the cases and update their provenance together.`);
   return { files, notes };
 }
 

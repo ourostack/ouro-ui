@@ -875,7 +875,7 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
       }
     }
     for (const pin of pins.filter((item) => item.follows === "core")) {
-      const newerProvenance = pin.kind === "core-provenance" && (await Promise.all(pin.tags.map((tag) =>
+      const newerProvenance = pin.kind === "core-provenance" && (await Promise.all(pin.allTags.map((tag) =>
         pinAtOrAhead({ current: targetReleases.core.tag }, { kind: "core-pin", current: tag }, coreHistory, sources, "core"),
       ))).some((atOrAhead) => !atOrAhead);
       if ((!coreEligible && coreWindowed && targetReleases.core.tag === releases.core.tag) || newerProvenance || await pinAtOrAhead(pin, targetReleases.core, coreHistory, sources, "core", coreWindowed ? 1 : 0)) windowedAhead.add(pin);

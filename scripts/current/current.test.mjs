@@ -1677,6 +1677,87 @@ test("a kit's core-provenance.json and its files stay, and are named, when one w
   assert.match(gone.notes[0], /the release no longer ships `vendor\/b\.mts`/);
 });
 
+test("host cases with their own provenance stay with the host while the other core files move", async () => {
+  const cases = "Tests/Host/app-host.cases.json";
+  const other = "Resources/engine.mts";
+  const record = {
+    coreTag: "v0.13.0",
+    files: {},
+    assets: {
+      [cases]: { coreTag: "v0.13.0", asset: "app-host.cases.json", sha256: sha256("old cases") },
+      [other]: { coreTag: "v0.13.0", asset: "engine.mts", sha256: sha256("old engine") },
+    },
+  };
+  const files = { [cases]: "old cases", [other]: "old engine" };
+  const core = kitCore({ "hx/app-host.cases.json": "new cases", "hx/engine.mts": "new engine" }, {});
+  const update = await moveKit(record, files, core);
+  assert.equal(update.files[cases], undefined);
+  assert.deepEqual(update.record.assets[cases], record.assets[cases]);
+  assert.equal(update.files[other].toString(), "new engine");
+  assert.equal(update.record.assets[other].coreTag, RELEASES.core.tag);
+  assert.match(update.notes.join(" "), /Leaves `Tests\/Host\/app-host\.cases\.json` at `v0\.13\.0`.*`v0\.15\.0`.*Update the host/);
+  assert.equal(isBehind(findPins("core-provenance.json", json(update.record))[0], RELEASES.core), false);
+
+  const again = await moveKit(update.record, { ...files, [other]: "new engine" }, core);
+  assert.equal(again.files[cases], undefined);
+  assert.deepEqual(again.record.assets[cases], record.assets[cases]);
+  assert.match(again.notes.join(" "), /newer app host cases/);
+
+  const laterRelease = { ...RELEASES.core, tag: "v0.16.0" };
+  const laterCore = kitCore({ "hx/app-host.cases.json": "later cases", "hx/engine.mts": "later engine" }, {});
+  const [laterPin] = findPins("core-provenance.json", json(update.record));
+  const later = await UPDATERS[laterPin.kind](laterPin, json(update.record), laterRelease, { ...laterCore, ...kitFiles({ ...files, [other]: "new engine" }) });
+  assert.equal(later.files[cases], undefined);
+  assert.equal(later.files[other].toString(), "later engine");
+  assert.deepEqual(JSON.parse(later.files["core-provenance.json"]).assets[cases], record.assets[cases]);
+  assert.match(later.notes.join(" "), /`v0\.16\.0`.*Update the host/);
+
+  const same = await moveKit(record, files, kitCore({ "hx/app-host.cases.json": "old cases", "hx/engine.mts": "new engine" }, {}));
+  assert.equal(same.record.assets[cases].coreTag, RELEASES.core.tag);
+  assert.equal(same.files[cases], undefined);
+  assert.ok(!same.notes.some((note) => note.includes("newer app host cases")));
+
+  const edited = await moveKit(record, { ...files, [cases]: "edited" }, core);
+  assert.equal(edited.held, true);
+  assert.deepEqual(edited.files, {});
+});
+
+test("host cases in a single-tag provenance record retain the kit's existing update behavior", async () => {
+  const path = "vendor/core/app-host.cases.json";
+  const record = { coreTag: "v0.13.0", files: { [path]: pinned("dist/hx/app-host.cases.json", "old cases") } };
+  const update = await moveKit(record, { [path]: "old cases" }, kitCore({ "hx/app-host.cases.json": "new cases" }, {}));
+  assert.equal(update.files[path].toString(), "new cases");
+  assert.equal(update.record.files[path].sha256, sha256("new cases"));
+});
+
+test("host cases with an explicit file tag can stay behind in a files section", async () => {
+  const path = "vendor/core/app-host.cases.json";
+  const record = { coreTag: "v0.13.0", files: { [path]: pinned("dist/hx/app-host.cases.json", "old cases", { coreTag: "v0.13.0" }) } };
+  const update = await moveKit(record, { [path]: "old cases" }, kitCore({ "hx/app-host.cases.json": "new cases" }, {}));
+  assert.equal(update.files[path], undefined);
+  assert.deepEqual(update.record.files[path], record.files[path]);
+});
+
+test("Current's pull request names deferred host cases and still updates the other core files", async () => {
+  const cases = "Tests/Host/app-host.cases.json";
+  const engine = "Resources/engine.mts";
+  const record = {
+    coreTag: "v0.13.0",
+    files: {},
+    assets: {
+      [cases]: { coreTag: "v0.13.0", asset: "app-host.cases.json", sha256: sha256("old cases") },
+      [engine]: { coreTag: "v0.13.0", asset: "engine.mts", sha256: sha256("old engine") },
+    },
+  };
+  const repo = fakeRepo({ "core-provenance.json": json(record), [cases]: "old cases", [engine]: "old engine" }, { name: "ourostack/ouro-ui-apple" });
+  const result = await keepRepo(repo.gh, "ourostack/ouro-ui-apple", RELEASES, kitCore({ "hx/app-host.cases.json": "new cases", "hx/engine.mts": "new engine" }, {}));
+  assert.equal(result.state, "pr");
+  assert.equal(repo.fileAt(BRANCH, cases), "old cases");
+  assert.equal(repo.fileAt(BRANCH, engine), "new engine");
+  assert.deepEqual(JSON.parse(repo.fileAt(BRANCH, "core-provenance.json")).assets[cases], record.assets[cases]);
+  assert.match(repo.pulls[0].body, /Leaves `Tests\/Host\/app-host\.cases\.json` at `v0\.13\.0`.*Update the host/);
+});
+
 test("a file a kit pins at a core commit moves to a release only once the release has that commit", async () => {
   const from = "standard/hx/same-tree.cases.json";
   const record = { coreTag: "v0.13.0", files: {}, tree: { coreTag: "v0.13.0", files: { "Specs/same-tree.cases.json": pinned(from, "unreleased", { coreTag: COMMIT }) } } };
@@ -2057,6 +2138,13 @@ test("a core provenance record with a file ahead of the window waits rather than
   const result = await keepRepo(repo.gh, "o/r", RELEASES, sources, { now: () => new Date(boundary.getTime() + 60 * 60_000) });
   assert.equal(result.state, "scheduled");
   assert.equal(repo.pulls.length, 0);
+
+  const cases = "Resources/app-host.cases.json";
+  const hostRecord = { coreTag: "v0.13.1", files: {}, assets: { [cases]: { coreTag: "v0.15.0", asset: "app-host.cases.json", sha256: sha256("new cases") } } };
+  const hostRepo = fakeRepo({ "core-provenance.json": json(hostRecord), [cases]: "new cases" });
+  const hostResult = await keepRepo(hostRepo.gh, "o/r", RELEASES, sources, { now: () => new Date(boundary.getTime() + 60 * 60_000) });
+  assert.equal(hostResult.state, "scheduled");
+  assert.equal(hostRepo.pulls.length, 0);
 });
 
 test("web pins coalesce stable releases at staggered windows, preserve an early update, and bypass a failed check", async () => {
