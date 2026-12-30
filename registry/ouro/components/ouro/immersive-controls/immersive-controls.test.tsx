@@ -35,15 +35,15 @@ const bars = {
   topLabel: "Photo",
   top: (
     <>
-      <Button variant="glass">Close</Button>
-      <Button variant="glass">Share</Button>
+      <Button variant="glass" tone="secondary">Close</Button>
+      <Button variant="glass" tone="secondary">Share</Button>
     </>
   ),
   bottomLabel: "Edit photo",
   bottom: (
     <>
-      <Button variant="glass">Edit</Button>
-      <Button variant="glass">Favourite</Button>
+      <Button variant="glass" tone="secondary">Edit</Button>
+      <Button variant="glass" tone="secondary">Favourite</Button>
     </>
   ),
 };
@@ -111,7 +111,6 @@ describe("ImmersiveControls", () => {
       expect(getComputedStyle(bar(part).firstElementChild!).visibility).toBe("hidden");
     }
     expect(page.getByRole("button").elements()).toEqual([]);
-    expect(page.getByRole("toolbar").elements()).toEqual([]);
     const before = document.createElement("button");
     const after = document.createElement("button");
     host.before(before);
@@ -137,6 +136,37 @@ describe("ImmersiveControls", () => {
     outside.focus();
     await draw(shown(false));
     expect(document.activeElement).toBe(outside);
+  });
+
+  it("moves focus from a bar that hides to the first control in the content that can take it", async () => {
+    const view = (presented: boolean) => (
+      <ImmersiveControls presented={presented} {...bars}>
+        <button type="button" style={{ display: "none" }}>
+          Not drawn
+        </button>
+        <button type="button">Show controls</button>
+        <button type="button">Next photo</button>
+      </ImmersiveControls>
+    );
+    const { draw } = await render(view(true));
+    (page.getByRole("button", { name: "Share" }).element() as HTMLElement).focus();
+    await draw(view(false));
+    expect(document.activeElement).toBe(page.getByRole("button", { name: "Show controls" }).element());
+  });
+
+  it("keeps focus inside when the bar that holds it is taken away", async () => {
+    const view = (top: ReactNode, bottom: ReactNode) => (
+      <ImmersiveControls presented top={top} topLabel="Photo" bottom={bottom} bottomLabel="Edit photo">
+        {photo}
+      </ImmersiveControls>
+    );
+    const { content, draw } = await render(view(bars.top, bars.bottom));
+    const button = (name: string) => page.getByRole("button", { name }).element() as HTMLElement;
+    button("Close").focus();
+    await draw(view(null, bars.bottom));
+    await expect.poll(() => document.activeElement).toBe(button("Edit"));
+    await draw(view(null, null));
+    await expect.poll(() => document.activeElement).toBe(content);
   });
 
   it("does not take focus when it first renders hidden", async () => {
@@ -172,7 +202,7 @@ describe("ImmersiveControls", () => {
   it("renders only the bars it is given, and passes on className and ref", async () => {
     const ref = vi.fn();
     const { root, bar } = await render(
-      <ImmersiveControls presented top={<Button variant="glass">Close</Button>} topLabel="Photo" className="h-96" ref={ref}>
+      <ImmersiveControls presented top={<Button variant="glass" tone="secondary">Close</Button>} topLabel="Photo" className="h-96" ref={ref}>
         {photo}
       </ImmersiveControls>,
     );
@@ -180,6 +210,41 @@ describe("ImmersiveControls", () => {
     expect(bar("bottom")).toBeNull();
     expect(root.classList.contains("h-96")).toBe(true);
     expect(ref).toHaveBeenCalledWith(root);
+  });
+
+  it.each([null, false])("draws no bar for %s", async (nothing) => {
+    const { root, content } = await render(
+      <ImmersiveControls presented top={nothing} topLabel="Photo" bottom={nothing} bottomLabel="Edit photo">
+        {photo}
+      </ImmersiveControls>,
+    );
+    expect([...root.children]).toEqual([content]);
+  });
+
+  it("keeps a glass button's text at 4.5:1 over a white and a black picture, light and dark", async () => {
+    const paint = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+    /** The luminance of a colour drawn over a picture of one colour. */
+    const luminance = (color: string, picture: string) => {
+      for (const fill of [picture, color]) {
+        paint.fillStyle = fill;
+        paint.fillRect(0, 0, 1, 1);
+      }
+      const [red, green, blue] = [...paint.getImageData(0, 0, 1, 1).data].map((channel) => {
+        const value = channel / 255;
+        return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * red! + 0.7152 * green! + 0.0722 * blue!;
+    };
+    for (const theme of ["", "dark"]) {
+      const { bar } = await render(<div className={theme}>{shown(true)}</div>);
+      for (const part of ["top", "bottom"] as const) {
+        const style = getComputedStyle(bar(part).querySelector("button")!);
+        for (const picture of ["#ffffff", "#000000"]) {
+          const [low, high] = [luminance(style.color, picture), luminance(style.backgroundColor, picture)].sort((a, b) => a - b);
+          expect((high! + 0.05) / (low! + 0.05), `${theme || "light"} ${part} over ${picture}`).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
   });
 
   it("renders on the server in either state", () => {

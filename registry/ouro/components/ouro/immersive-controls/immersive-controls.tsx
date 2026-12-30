@@ -3,6 +3,8 @@
 import { useLayoutEffect, useRef, type JSX, type ReactNode, type Ref } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
+import { reachable, tabbable, useFocusHandoff } from "@/registry/ouro/lib/ouro/focus-handoff";
+import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { barClass, barEdges, controlsClass } from "@/registry/ouro/components/ouro/immersive-controls/immersive-controls-styles";
 
@@ -50,17 +52,25 @@ export type ImmersiveControlsBottomProps =
 /** Props for {@link ImmersiveControls}. Each bar comes with its label. */
 export type ImmersiveControlsProps = ImmersiveControlsBaseProps & ImmersiveControlsTopProps & ImmersiveControlsBottomProps;
 
+/** Where focus goes when the bar that holds it leaves the page: to the other bar or a control in the content, else to the content itself. */
+function besideBar(bar: HTMLDivElement) {
+  const root = bar.parentElement!;
+  return { within: root, fallback: root.firstElementChild as HTMLElement };
+}
+
 /**
  * Controls over content that fills the screen, such as a photo, a book's page, a video or a map:
  * a bar at the top and a bar at the foot, laid over the content, which never moves, scales or
  * dims for them. Your app shows and hides them with `presented`, usually on a tap in the middle
  * of the content.
  *
- * Give each bar controls that carry their own surface, such as `<Button variant="glass">`, so
- * they read over any picture. The content between them still takes presses. Each bar is a
- * toolbar with the name you give it, and each control in it is its own Tab stop, after the
+ * Give the bars controls that carry their own surface, such as
+ * `<Button variant="glass" tone="secondary">`: in a bar, glass is tinted with most of the card
+ * colour, so its text reads over a light or a dark picture. The content between them still takes
+ * presses. Each bar is a toolbar with the name you give it, and each control in it is its own Tab stop, after the
  * content. Hidden bars are out of the Tab order, hidden from screen readers and not drawn. When
- * the bar that holds focus hides, focus moves to the content.
+ * the bar that holds focus hides, focus moves to the first control in the content, or to the
+ * content itself when it has none.
  *
  * A tap is not enough for everyone: give the content a button or a key that shows the bars
  * again, as the example does, so a person with a keyboard or a screen reader can bring them back.
@@ -78,9 +88,9 @@ export type ImmersiveControlsProps = ImmersiveControlsBaseProps & ImmersiveContr
  * <ImmersiveControls
  *   presented={shown}
  *   topLabel="Photo"
- *   top={<><Button variant="glass" onClick={close}>Close</Button><Button variant="glass" onClick={share}>Share</Button></>}
+ *   top={<><Button variant="glass" tone="secondary" onClick={close}>Close</Button><Button variant="glass" tone="secondary" onClick={share}>Share</Button></>}
  *   bottomLabel="Edit photo"
- *   bottom={<Button variant="glass" onClick={edit}>Edit</Button>}
+ *   bottom={<Button variant="glass" tone="secondary" onClick={edit}>Edit</Button>}
  * >
  *   <button type="button" aria-label={shown ? "Hide controls" : "Show controls"} onClick={() => setShown(!shown)}>
  *     <img src={photo} alt="" />
@@ -127,11 +137,18 @@ export function ImmersiveControls(props: ImmersiveControlsProps): JSX.Element {
   const contentRef = useRef<HTMLDivElement>(null);
   const topRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
-  // A bar that hides is inert, so the browser drops focus from it to the page's start. Move it to the content first.
+  const handoff = useFocusHandoff<HTMLDivElement>(besideBar);
+  const topBarRef = useMergedRef(topRef, handoff);
+  const bottomBarRef = useMergedRef(bottomRef, handoff);
+  // A bar that hides is inert, so the browser drops focus from it to the page's start. Move it first, to the
+  // content's own control (the one that brings the bars back, usually) or else to the content.
   useLayoutEffect(() => {
     if (presented) return;
     const active = document.activeElement;
-    if (topRef.current?.contains(active) || bottomRef.current?.contains(active)) contentRef.current!.focus({ preventScroll: true });
+    if (!topRef.current?.contains(active) && !bottomRef.current?.contains(active)) return;
+    const content = contentRef.current!;
+    const control = [...content.querySelectorAll<HTMLElement>(tabbable)].find(reachable);
+    (control ?? content).focus({ preventScroll: true });
   }, [presented]);
 
   const state = { "data-open": presented ? "" : undefined, "data-closed": presented ? undefined : "", inert: !presented };
@@ -140,13 +157,13 @@ export function ImmersiveControls(props: ImmersiveControlsProps): JSX.Element {
       <div ref={contentRef} tabIndex={-1} data-slot="immersive-controls-content" className="size-full outline-none">
         {children}
       </div>
-      {top !== undefined && (
-        <div ref={topRef} role="toolbar" aria-label={topLabel} data-slot="immersive-controls-top" data-ouro-part="top" {...state} className={cn(barClass, barEdges.top)}>
+      {Boolean(top) && (
+        <div ref={topBarRef} role="toolbar" aria-label={topLabel} data-slot="immersive-controls-top" data-ouro-part="top" {...state} className={cn(barClass, barEdges.top)}>
           <div data-slot="immersive-controls-top-row" className={controlsClass}>{top}</div>
         </div>
       )}
-      {bottom !== undefined && (
-        <div ref={bottomRef} role="toolbar" aria-label={bottomLabel} data-slot="immersive-controls-bottom" data-ouro-part="bottom" {...state} className={cn(barClass, barEdges.bottom)}>
+      {Boolean(bottom) && (
+        <div ref={bottomBarRef} role="toolbar" aria-label={bottomLabel} data-slot="immersive-controls-bottom" data-ouro-part="bottom" {...state} className={cn(barClass, barEdges.bottom)}>
           <div data-slot="immersive-controls-bottom-row" className={controlsClass}>{bottom}</div>
         </div>
       )}
