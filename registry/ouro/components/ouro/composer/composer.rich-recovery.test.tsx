@@ -632,6 +632,7 @@ it("rich list formatting bullets only the caret's line of a pasted paragraph wit
   await select(editor, ["two", 1], ["two", 1]);
   await act(async () => handle.current!.format("bullets"));
   await expect.poll(() => outline(editor)).toEqual(["one", "- two", "three"]);
+  expect([...editor.children].map((block) => block.localName)).toEqual(["p", "ul", "p"]);
   expect(selected()).toEqual(["two", 1, "two", 1]);
 });
 
