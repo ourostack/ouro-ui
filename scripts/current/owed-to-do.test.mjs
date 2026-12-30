@@ -147,7 +147,7 @@ test("owed to-do: an issue is found by its label, its title or its text alone, a
 
 test("owed to-do: an issue GitHub opened without saying so fails the run, and the next run finds it", async () => {
   const issues = [];
-  const answer = (body, status = 200) => new Response(JSON.stringify(body), { status });
+  const answer = (body, status = 200) => new globalThis.Response(JSON.stringify(body), { status });
   const fetch = async (url, { method, body }) => {
     if (url.includes("owed.json")) return answer(listOf([walk]));
     if (method === "GET") return answer(issues.filter((issue) => url.includes(encodeURIComponent(issue.by))));
