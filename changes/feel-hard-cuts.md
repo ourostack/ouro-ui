@@ -1,0 +1,1 @@
+- Ouro Feel's motion watch now reports a picture that hard cuts to another in one frame, as `motionHardCuts`: an image, a canvas, an SVG drawing or a background image that swaps with nothing between the two. A fade passes, and so do words, a selection, another tab or page, a photo that arrives over a blank place, and reduced motion. It reports, and gates nothing by itself.
