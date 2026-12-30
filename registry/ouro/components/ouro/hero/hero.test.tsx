@@ -181,6 +181,17 @@ describe("Hero", () => {
     expect(below.top).toBeGreaterThanOrEqual(phoneHero.header.firstElementChild!.getBoundingClientRect().bottom);
   });
 
+  it("shows the whole focus ring of a control at the edge of its media, and clips again after", async () => {
+    const { part } = await render(<Hero title="Demo" media={<button type="button">Play</button>} />);
+    const media = part("media")!;
+    const button = media.querySelector("button")!;
+    expect(getComputedStyle(media).overflowX).toBe("clip");
+    button.focus({ focusVisible: true } as FocusOptions);
+    await expect.poll(() => getComputedStyle(media).overflowX).toBe("visible");
+    button.blur();
+    await expect.poll(() => getComputedStyle(media).overflowX).toBe("clip");
+  });
+
   it("keeps a split hero without media in a single column", async () => {
     const { header } = await render(<Hero title="Split" layout="split" media={false} />);
     expect(header.className).not.toContain("grid-cols-");

@@ -345,6 +345,27 @@ test("cssToItem converts rules and rejects what shadcn's format can't carry", ()
   assert.throws(() => cssToItem("@import 'x.css';"), /@import/);
 });
 
+test("rounded-ouro-inner with no frame around it takes the md step an app sets, as rounded-ouro-md does", async () => {
+  const { applyItem } = await import("./current/stylesheet.mjs");
+  const { compile } = await import("tailwindcss");
+  const utility = "@utility rounded-ouro-inner";
+  const step = "calc(var(--radius) * var(--ouro-radius-scale, 1) * 0.8)";
+  for (const [theme, value] of [
+    ["@theme inline", step],
+    ["@theme inline", "0.5rem"],
+    ["@theme inline", "var(--app-corner)"],
+    ["@theme", "0.5rem"],
+  ]) {
+    const css = applyItem(`${theme} { --radius-ouro-md: ${value}; }\n@tailwind utilities;\n`, { css: { [utility]: item("ouro-base").css[utility] } });
+    assert.deepEqual(css.skipped, []);
+    const output = (await compile(css.text)).build(["rounded-ouro-inner", "rounded-ouro-md"]);
+    const corner = (name) => output.match(new RegExp(`\\.${name} \\{[^}]*border-radius: ([^;]+);`))?.[1];
+    const md = corner("rounded-ouro-md");
+    assert.equal(md, theme === "@theme" ? "var(--radius-ouro-md)" : value);
+    assert.equal(corner("rounded-ouro-inner"), `max(0px, calc(var(--ouro-fr, ${md}) - var(--ouro-fi, 0px)))`);
+  }
+});
+
 test("installed code utilities keep the radius and reveal the copy control on hover, focus and touch", async () => {
   const { applyItem } = await import("./current/stylesheet.mjs");
   const { compile } = await import("tailwindcss");
@@ -443,6 +464,10 @@ test("every registry file ships in exactly one item, except the repository's own
   assert.equal(itemForFile("registry/ouro/e2e/ouro/sheet.spec.ts"), "sheet-tests");
   assert.equal(itemForFile("registry/ouro/lib/ouro/cn.test.ts"), "lib-cn-tests");
   assert.equal(itemForFile("registry/ouro/lib/ouro/cn.ts"), "lib-cn");
+  assert.equal(itemForFile("registry/ouro/lib/ouro/ouro-screen.mts"), null);
+  assert.equal(itemForFile("registry/ouro/lib/ouro/ouro-composed.mts"), null);
+  assert.deepEqual(item("lib-a2ui-core").files.map((file) => file.path), ["registry/ouro/lib/ouro/a2ui-core.ts"]);
+  assert.ok(registry.items.every((entry) => (entry.files ?? []).every((file) => !file.path.endsWith("/ouro-screen.mts") && !file.path.endsWith("/ouro-composed.mts"))));
   assert.equal(itemForFile("registry/ouro/lib/ouro/env.d.ts"), "lib-env");
   assert.equal(itemForFile("registry/ouro/lib/ouro/ouro-provider.test.tsx"), "lib-ouro-provider-tests");
   // The repository's stand-in for the fixtures file an app writes once and no item ships.

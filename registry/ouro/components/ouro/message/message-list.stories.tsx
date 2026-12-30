@@ -302,8 +302,8 @@ export const ReadingWidth: Story = {
   args: { label: "Conversation with Ouro", children: null },
   parameters: { screenshot: { name: "message-list-reading-width" } },
   render: () => (
-    <div style={{ background: "var(--background)", color: "var(--foreground)", border: "1px solid var(--border)", borderRadius: "calc(var(--radius) + 4px)" }}>
-      <MessageList label="Conversation with Ouro" style={{ height: 420 }} maxWidth={600}>
+    <div style={{ background: "var(--background)", color: "var(--foreground)", border: "1px solid var(--border)", borderRadius: "calc(var(--radius) + 4px)", overflow: "hidden" }}>
+      <MessageList label="Conversation with Ouro" style={{ height: 420, borderRadius: "calc(var(--radius) + 3px)" }} maxWidth={600}>
         {start.slice(0, 6).map((item) => (
           <Message key={item.id} role={item.role} name={item.role === "user" ? "Ana Lind" : "Ouro"}>
             {item.text}

@@ -1615,6 +1615,26 @@ test("the headroom report keeps quiet for 24 hours on a list the issue already h
 
 const workflow = (file) => workflows.find((entry) => entry.file === file).text;
 
+test("flow-review builds and serves the site it reviews, and no flow opens the live one", () => {
+  const { env, steps } = parse(workflow("flow-review.yml")).jobs.review;
+  const target = steps.find((step) => step.id === "target");
+  const review = steps.find((step) => step.uses?.startsWith("ourostack/flow-review@"));
+
+  assert.equal(env.BUILD, "${{ (inputs.ref || 'main') == 'main' && '.' || 'release' }}");
+  assert.equal(target["working-directory"], "${{ env.BUILD }}");
+  assert.equal(target.if, undefined, "it builds main as well as a release");
+  assert.deepEqual([...target.run.matchAll(/url=(\S+)"/g)].map(([, url]) => url), ["http://127.0.0.1:4321/"]);
+  assert.equal(review.with.target, "${{ steps.target.outputs.url }}");
+
+  const flows = readdirSync(join(root, "flows")).filter((file) => file.endsWith(".flow.json"));
+  assert.ok(flows.length > 0);
+  for (const file of flows) {
+    const text = readFileSync(join(root, "flows", file), "utf8");
+    assert.equal(JSON.parse(text).app.target, "http://127.0.0.1:4321/", file);
+    assert.doesNotMatch(text, /ui\.ouroboros\.bot/, file);
+  }
+});
+
 const probe = workflow("skeleton-frames.yml");
 const probeOn = probe.split(/^on:\n/m)[1].split(/\n(?=\S)/)[0];
 
@@ -4471,6 +4491,7 @@ test("the workflows beside CI cancel only a pull request's superseded run: never
     "release-note.yml": "  group: release-note-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}",
     "stale-pages.yml": "  group: stale-pages-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
     "ax-xray.yml": "  group: ax-xray-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
+    "ax-xray-systems.yml": "  group: ax-xray-systems-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
     "first-run-windows.yml": "  group: first-run-windows-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
     "incumbent.yml": "  group: incumbent-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
     "first-run-sso.yml": "  group: first-run-sso-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
