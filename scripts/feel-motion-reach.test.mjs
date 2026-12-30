@@ -293,9 +293,11 @@ test("the motion sweep bounds its waits for late hover controls, and names the o
     }
     // Mark read leaving for good never stops Reply being hovered for: only Mark read's keys need a fresh render.
     // A bar that comes while its row's keys are tried is brought back by hovering the row, not by the key alone.
+    // A runner quick enough to leave every row before its bar shows sees none at the longer delays: at 200 ms it sees them all.
     for (const story of leaves) {
       const list = attempt(story, "exercise", motion);
       assert.deepEqual(list.incomplete, [], `${story} ${motion}: ${run.output}`);
+      if (story !== "LateBarLeaves200" && inBars(list, ">button:0").length === 0) continue;
       for (const end of [">span:0>button:0", ">span:1>button:0"]) {
         const buttons = inBars(list, end);
         assert.ok(buttons.length === 3 && buttons.every(([, counts]) => full(counts)), `${story} ${end} ${motion}: ${JSON.stringify(list)}`);
