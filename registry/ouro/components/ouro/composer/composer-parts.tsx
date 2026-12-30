@@ -113,15 +113,15 @@ function escapeMarkText(text: string): string {
   });
 }
 
-// A private-use character that stands for a backslash of a link's words, written out as two, until the escapes below are settled.
-const WRITTEN_BACKSLASH = "\uE002";
+// Stands for a backslash of a link's words, written out as two, until the escapes below are settled. Unicode keeps this code point for a program's own use, so no font or text holds it.
+const WRITTEN_BACKSLASH = "\uFDD0";
 
 // Finds a backslash this library put in front of a `* _ ~` that could not have meant a mark, and takes it back off, so a URL, a handle or a product name comes back the way it was typed.
 function unescapeSafeMarkText(markdown: string): string {
   return markdown
     .replaceAll(/\\([*_~])/g, (whole, char: string, index: number) => {
       const until = markdown.slice(0, index);
-      if (until.replace(CARET, "").endsWith(WRITTEN_BACKSLASH)) {
+      if (until.slice(-2).replace(CARET, "").endsWith(WRITTEN_BACKSLASH)) {
         // Without its escape, a mark after a written-out backslash is live, which is safe only while its line has no other to pair with.
         const line = until.slice(until.lastIndexOf("\n") + 1) + markdown.slice(index).split("\n", 1)[0]!;
         return line.split(char).length > 2 ? whole : char;
@@ -151,14 +151,15 @@ function $bracketsPair(link: LinkNode): boolean {
   return open === 0;
 }
 
-// A link's words as Markdown reads them. A backslash before punctuation, or at the end where a closing mark or bracket follows, would escape what comes next, so one there has every backslash in the words go out doubled, as a person who wrote the first that way wrote the rest. A bracket without its partner is escaped, and so is a parenthesis that would make a bracket before it end the words. A caret mark is no part of the words, so it changes none of this.
+// A link's words as Markdown reads them. A backslash before punctuation, or at the end where a closing mark or bracket follows, would escape what comes next, so one there has every backslash in the words go out doubled, as a person who wrote the first that way wrote the rest. A bracket without its partner is escaped, and so is a parenthesis that would make a bracket before it end the words, which takes a closing one in the words or straight after the link. A caret mark is no part of the words, so it changes none of this.
 function $linkWords(node: TextNode): string {
   const text = node.getTextContent();
   const link = node.getParent();
   if (!$isLinkNode(link)) return text;
   let words = /\\(?:[!-/:-@[-`{-~]|$)/.test(text.replace(CARET, "")) ? text.replaceAll("\\", WRITTEN_BACKSLASH) : text;
   if (!$bracketsPair(link)) words = words.replaceAll(/[[\]]/g, "\\$&");
-  return /\]\(.*\)/s.test(link.getTextContent().replace(CARET, "")) ? words.replaceAll(/(\]\uE000?)\(/g, "$1\\(") : words;
+  const following = link.getNextSibling()?.getTextContent().replace(CARET, "")[0] ?? "";
+  return /\]\(.*\)/s.test(link.getTextContent().replace(CARET, "") + following) ? words.replaceAll(/(\]\uE000?)\(/g, "$1\\(") : words;
 }
 
 // Remembers which literal mark (star or underscore) a run of italic or bold text was typed with, so writing it back out gives the same mark rather than the array's other default.
@@ -168,10 +169,10 @@ const markState = createState("composerMark", { parse: (value: unknown) => (valu
 const STAR_ITALIC_MARKER = "\uE000";
 const UNDERSCORE_BOLD_MARKER = "\uE001";
 
-// Rewrites a lone `*text*` or `__text__` span to the syntax the array's BOLD_STAR/ITALIC_UNDERSCORE already parse, carrying a marker in the content so the mark it was spelled with is not lost. Left alone: a run already inside `**...**` or `_..._`, one next to its own kind (so `**`/`___` keep meaning what they already do), one starting with whitespace, an escaped star, and anything the library would already read as a fence, a link destination or a line of code, none of which this pass ever sees since it runs before those are stripped out: it is a span of a single `*` or a doubled `_` with nothing of its own kind touching either side.
+// Rewrites a lone `*text*` or `__text__` span to the syntax the array's BOLD_STAR/ITALIC_UNDERSCORE already parse, carrying a marker in the content so the mark it was spelled with is not lost. Left alone: a run already inside `**...**` or `_..._`, one next to its own kind (so `**`/`___` keep meaning what they already do), one starting with whitespace, a star escaped after a written-out backslash (`\\\*`, as `$linkWords` has it), and anything the library would already read as a fence, a link destination or a line of code, none of which this pass ever sees since it runs before those are stripped out: it is a span of a single `*` or a doubled `_` with nothing of its own kind touching either side.
 function markPreservingSyntax(markdown: string): string {
   return markdown
-    .replaceAll(/(?<!(?<!\\)(?:\\\\)*\\)(?<!\*)\*(?![*\s])((?:\\[^]|[^*\\])+?)\*(?!\*)/g, (_whole, content: string) => `_${STAR_ITALIC_MARKER}${content}_`)
+    .replaceAll(/(?<!\*|\\{3})\*(?!\*)((?:\\{3}\*|[^*\s])(?:\\{3}\*|[^*])*?)(?<!\\{3})\*(?!\*)/g, (_whole, content: string) => `_${STAR_ITALIC_MARKER}${content}_`)
     .replaceAll(/(?<!_)__(?!_)([^_\s][^_]*?)__(?!_)/g, (_whole, content: string) => `**${UNDERSCORE_BOLD_MARKER}${content}**`);
 }
 

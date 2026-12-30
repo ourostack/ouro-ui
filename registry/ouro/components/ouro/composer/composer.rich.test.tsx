@@ -324,6 +324,7 @@ describe("Composer rich mode", () => {
     ["hold a closing bracket and backslash that would end them early", String.raw`a\\\]\(b) c`, "a\\](b) c"],
     ["hold brackets and a parenthesis that end nothing", "a[0](b", "a[0](b"],
     ["hold escaped backslashes before a pair of stars", String.raw`\\\*not italic\\\*`, "\\*not italic\\*"],
+    ["hold an icon font's character and end in a backslash", "a\uE002b\\\\", "a\uE002b\\"],
     ["hold a pair of brackets beside one in code", "[a] `]` b", "[a] ] b"],
   ])("keeps a link whose words %s as it was written, and a link when the draft is opened again: %s", async (_label, words, shown) => {
     const draft = `[${words}](https://x.test/)`;
@@ -353,17 +354,48 @@ describe("Composer rich mode", () => {
   });
 
   it.each([
-    ["a closing backslash", String.raw`c\\`],
-    ["two backslashes", String.raw`C:\\dir\\`],
-    ["a bold closing backslash", String.raw`**c\\**`],
-    ["a bracket alone", String.raw`a\]b`],
-    ["brackets that would end them early", String.raw`f]\(x)`],
-  ])("puts text at any caret in a link's words with %s and keeps the link: %s", async (_label, words) => {
-    const view = await render(rich({ defaultValue: `[${words}](https://x.test/)` }));
-    const shown = view.editor.querySelector("a")!.textContent!;
-    for (let at = 1; at <= shown.length; at += 1) {
-      const { editor } = await render(rich({ defaultValue: `[${words}](https://x.test/)` }));
-      const box = editor as HTMLElement & Pick<HTMLTextAreaElement, "selectionStart" | "setRangeText">;
+    ["an escaped pair of stars", String.raw`\*note* and *b*`, "note"],
+    ["an escaped pair of stars in a link", String.raw`[\*a* b](https://x.test/)`, "a"],
+  ])("keeps %s from turning italic when the draft is edited and opened again: %s", async (_label, draft, plain) => {
+    const seen: string[] = [];
+    const { editor } = await render(rich({ defaultValue: draft, onValueChange: (value) => void seen.push(value) }));
+    const italics = (root: HTMLElement) => [...root.querySelectorAll("em")].map((em) => em.textContent);
+    const before = italics(editor);
+    expect(before).not.toContain(plain);
+    await act(() => editor.focus());
+    await userEvent.keyboard("!");
+    await expect.poll(() => seen.at(-1)).toMatch(/!$/);
+    const again = await render(rich({ defaultValue: seen.at(-1)!.slice(0, -1) }));
+    expect(italics(again.editor)).toEqual(before);
+  });
+
+  it("keeps a link whose brackets would end it early at a parenthesis straight after it", async () => {
+    const draft = String.raw`(see [a\]\(b](https://x.test/))`;
+    const seen: string[] = [];
+    const { editor } = await render(rich({ defaultValue: draft, onValueChange: (value) => void seen.push(value) }));
+    await act(() => editor.focus());
+    await userEvent.keyboard("!");
+    await expect.poll(() => seen.at(-1)).toBe(`${draft}!`);
+    const link = (await render(rich({ defaultValue: seen.at(-1)! }))).editor.querySelector("a");
+    expect([link?.textContent, link?.getAttribute("href")]).toEqual(["a](b", "https://x.test/"]);
+  });
+
+  it.each([
+    ["a closing backslash", String.raw`c\\`, "c\\"],
+    ["two backslashes", String.raw`C:\\d\\`, "C:\\d\\"],
+    ["a bold closing backslash", String.raw`**c\\**`, "c\\"],
+    ["a bracket alone", String.raw`a\]b`, "a]b"],
+    ["brackets that would end them early", String.raw`f\]\(x)`, "f](x)"],
+  ])("puts text at any caret in a link's words with %s, by its place in the Markdown, and keeps the link: %s", async (_label, words, shown) => {
+    const bold = words.startsWith("**") ? 1 : 0;
+    const linkIn = (root: HTMLElement) => {
+      const link = root.querySelector("a");
+      return [link?.textContent, link?.getAttribute("href"), link?.querySelectorAll("strong").length];
+    };
+    for (let at = 0; at <= shown.length; at += 1) {
+      const { editor } = await render(rich({ defaultValue: `[${words}](https://x.test/)`, offsets: "markdown" }));
+      const box = editor as HTMLElement & Pick<HTMLTextAreaElement, "value" | "selectionStart" | "setRangeText">;
+      expect(linkIn(editor)).toEqual([shown, "https://x.test/", bold]);
       await act(() => editor.focus());
       const text = document.createTreeWalker(editor.querySelector("a")!, NodeFilter.SHOW_TEXT).nextNode()!;
       await act(async () => {
@@ -371,9 +403,9 @@ describe("Composer rich mode", () => {
         document.dispatchEvent(new Event("selectionchange"));
       });
       await act(async () => box.setRangeText("X", box.selectionStart, box.selectionStart));
-      const link = editor.querySelector("a");
-      expect(link?.textContent).toBe(`${shown.slice(0, at)}X${shown.slice(at)}`);
-      expect(link?.getAttribute("href")).toBe("https://x.test/");
+      const expected = [`${shown.slice(0, at)}X${shown.slice(at)}`, "https://x.test/", bold];
+      expect(linkIn(editor)).toEqual(expected);
+      expect(linkIn((await render(rich({ defaultValue: box.value }))).editor)).toEqual(expected);
     }
   });
 
