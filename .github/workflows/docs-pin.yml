@@ -9,8 +9,8 @@ name: Docs pin
 # pull request is still open. The pin job runs when a literal names another tag than ouro.latestRelease (main went red on
 # one, #2344), and when the pull request is open, so it is regenerated on the main it merges into and its CI reruns, with
 # auto-merge waiting for it. It also runs when no pull request is open and a newer release is out than main names, so a pin that
-# failed to open is tried again on the next push. A refresh uses the tag in the pull request's package.json, since main's still names the release
-# the pull request replaces. A pin that changes nothing can close only the maintainer's unqueued pull request.
+# failed to open is tried again on the next push. A refresh uses the newest release, or the tag in the pull request's package.json when
+# GitHub can't say which is newest, since main's still names the release the pull request replaces. A pin that changes nothing can close only the maintainer's unqueued pull request.
 # Before it changes or closes anything, it holds a pin it cannot verify as the maintainer's: a bot's, a queued one, one from
 # another repository, more than one, or a branch with no pull request that holds a commit main lacks, and stops when it cannot read who owns the branch
 # or its pull requests (#6855).
@@ -83,20 +83,23 @@ jobs:
           REFRESH: ${{ steps.refresh.outputs.refresh }}
           PR_TAG: ${{ steps.refresh.outputs.tag }}
         run: |
-          # On a refresh the release is the pull request's, which is the newer one; otherwise it is main's ouro.latestRelease.
+          # On a refresh the docs name the pull request's release; otherwise they name main's ouro.latestRelease.
           if [ "$REFRESH" = true ]; then
             tag="$PR_TAG"
+            held="its pull request"
           else
             tag=$(node scripts/latest-release.mjs)
-            # Release starts a pin once. If that run failed before its pull request opened, main still names the old release and
-            # nothing else would start another, so a newer published release is pinned from here.
-            if ! newest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name); then
-              echo "::warning::Could not read the newest release, so only the docs' own tags are checked."
-            elif [[ "$newest" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$newest" != "$tag" && "$(printf '%s\n' "$tag" "$newest" | sort -V | tail -n 1)" = "$newest" ]]; then
-              echo "::notice::main names $tag, and $newest is out with no pin pull request open."
-              printf 'tag=%s\nstale=true\n' "$newest" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
+            held="main"
+          fi
+          # Release starts a pin once. When that run failed, or found the pull request in the merge queue and left it, the docs
+          # still name an older release and nothing else would start another: the pin job ignores any release but the newest, so
+          # a pull request the queue then dropped stayed as it was (#7637). A newer published release is pinned from here.
+          if ! newest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name); then
+            echo "::warning::Could not read the newest release, so only the docs' own tags are checked."
+          elif [[ "$newest" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$newest" != "$tag" && "$(printf '%s\n' "$tag" "$newest" | sort -V | tail -n 1)" = "$newest" ]]; then
+            echo "::notice::The docs pin on $held names $tag, and $newest is out."
+            printf 'tag=%s\nstale=true\n' "$newest" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           if node scripts/latest-release.mjs check; then
@@ -250,8 +253,8 @@ jobs:
             # REST and GraphQL have separate primary quotas. Only an exhausted user quota
             # gets a second identity read, with the same token, never the workflow's.
             # With both spent, no pull request can be opened either, so nothing is pushed, and the stale job tries again on
-            # the next push to main (#7215). With one open, that job keeps to its release: a push only refreshes that same
-            # release, so it waits too, but a dispatch may bring a newer one, so it fails, as any run does on any other error.
+            # the next push to main (#7215). With one open, each push to main asks for the newest release again, so a push waits
+            # too, but a dispatch, which nothing repeats, fails, as any run does on any other error.
             waits=""
             if [ -z "$EXISTING" ] || [ "$EVENT" = push ]; then waits=1; fi
             # Without the app, the later steps spend the maintainer's GraphQL quota too, so a spent one is left to the next push (#7248).

@@ -6015,7 +6015,22 @@ node() { if [ "$2" = check ]; then return 0; else echo v1.3.9; fi; }`;
   assert.deepEqual(run({ NEWEST: "v1.3.9" }), { tag: "v1.3.9", stale: "false" });
   assert.deepEqual(run({ NEWEST: "v1.3.8" }), { tag: "v1.3.9", stale: "false" }, "never an older release");
   assert.deepEqual(run({ NEWEST: "" }), { tag: "v1.3.9", stale: "false" }, "an unread release changes nothing");
-  assert.deepEqual(run({ NEWEST: "v1.3.11", REFRESH: "true", PR_TAG: "v1.3.10" }), { tag: "v1.3.10", stale: "false" }, "an open pull request keeps its own tag");
+});
+
+test("Docs pin's stale job moves an open pull request to a newer release, which the release's own run left when the merge queue held it (#7637)", () => {
+  const stale = workflow("docs-pin.yml").split("\n  stale:\n")[1].split(/\n(?= {2}[\w-]+:\n)/)[0];
+  const script = stepScript(stale, "Compare the docs' tags with the release to point them at");
+  const stubs = `gh() { [ "$*" = "api repos/o/r/releases/latest --jq .tag_name" ] && [ -n "$NEWEST" ] && echo "$NEWEST"; }
+node() { if [ "$2" = check ]; then return 0; else echo v1.3.8; fi; }`;
+  const run = (newest) => {
+    const result = runStep(`${stubs}\nexport -f gh\n${script}`, { GITHUB_REPOSITORY: "o/r", REFRESH: "true", PR_TAG: "v1.3.9", NEWEST: newest });
+    assert.equal(result.status, 0, result.stdout);
+    return { tag: result.output.tag, stale: result.output.stale };
+  };
+  assert.deepEqual(run("v1.3.10"), { tag: "v1.3.10", stale: "true" });
+  assert.deepEqual(run("v1.3.9"), { tag: "v1.3.9", stale: "false" }, "it already names the newest");
+  assert.deepEqual(run("v1.3.8"), { tag: "v1.3.9", stale: "false" }, "never an older release");
+  assert.deepEqual(run(""), { tag: "v1.3.9", stale: "false" }, "an unread release leaves it on its own");
 });
 
 test("Docs pin and Core pin try again to turn auto-merge on after a server error, and pass once GitHub shows it on or merged", () => {
@@ -7158,7 +7173,7 @@ test("Kit pin rebuilds a pin whose only other commit is the merge keeper's own m
   const push = (subjects) => pushPin(rebuiltPins[1], { mergeable: ["CONFLICTING"], subjects });
   assert.equal(push([own, merge()]).pushed, `docs/point-at-apple ${pinHeads.old}`);
   for (const [why, subjects] of [
-    ["a person's merge, which can hold a conflict they resolved", [own, merge({ author: { login: "arimendelow" } })]],
+    ["a person's merge that git can't compare, which can hold a conflict they resolved", [own, merge({ author: { login: "arimendelow" } })]],
     ["a commit in the keeper's name that isn't a merge", [own, merge({ parents: [{}] })]],
     ["a merge in the keeper's name that GitHub didn't make", [own, merge({ committer: { login: "arimendelow" } })]],
     ["a merge in the keeper's name that GitHub didn't sign", [own, merge({ commit: { message: "Merge branch 'main' into docs/point-at-apple", verification: { verified: false } } })]],
@@ -7168,6 +7183,66 @@ test("Kit pin rebuilds a pin whose only other commit is the merge keeper's own m
     assert.equal(result.pushed, undefined, why);
     assert.equal(result.output.kept, "true", why);
   }
+});
+
+test("a pin's merge of main counts as other work only when it holds more than git's own merge of its parents (#7637)", () => {
+  const dir = scratchDir("ouro-pin-merge-work-");
+  const origin = join(dir, "origin");
+  mkdirSync(origin);
+  const env = sandboxEnv({ GIT_CONFIG_GLOBAL: "/dev/null", GIT_AUTHOR_NAME: "arimendelow", GIT_AUTHOR_EMAIL: "a@example.com", GIT_COMMITTER_NAME: "arimendelow", GIT_COMMITTER_EMAIL: "a@example.com" });
+  const git = (cwd, ...args) => execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  const commit = (message, files) => {
+    for (const [name, text] of Object.entries(files)) writeFileSync(join(origin, name), text);
+    git(origin, "add", "-A");
+    git(origin, "commit", "-q", "-m", message);
+    return git(origin, "rev-parse", "HEAD");
+  };
+  const lines = (first, last) => `${[first, ...Array.from({ length: 20 }, (_, i) => `line ${i}`), last].join("\n")}\n`;
+  git(origin, "init", "-q", "-b", "main");
+  git(origin, "config", "uploadpack.allowFilter", "true");
+  commit("Start", { "package.json": lines("tag 1", "end"), "page.md": "one\n" });
+  git(origin, "switch", "-q", "-c", "pin");
+  const own = commit("Point docs at v2", { "package.json": lines("tag 2", "end") });
+  git(origin, "switch", "-q", "main");
+  const clean = commit("Move main", { "package.json": lines("tag 1", "a new end"), "page.md": "two\n" });
+  const conflicting = commit("Move main's first line", { "package.json": lines("tag 1, reworded", "a new end") });
+  const merge = (branch, main, change) => {
+    git(origin, "switch", "-q", "-c", branch, own);
+    try {
+      git(origin, "merge", "-q", "--no-ff", "--no-commit", main);
+    } catch (error) {
+      assert.equal(error.status, 1, error.stderr);
+    }
+    if (change) for (const [name, text] of Object.entries(change)) writeFileSync(join(origin, name), text);
+    git(origin, "add", "-A");
+    git(origin, "commit", "-q", "-m", `Merge branch 'main' into ${branch}`);
+    return git(origin, "rev-parse", "HEAD");
+  };
+  const heads = {
+    automatic: merge("automatic", clean),
+    changed: merge("changed", clean, { "page.md": "two, and a fix\n" }),
+    settled: merge("settled", conflicting, { "package.json": lines("tag 2, reworded", "a new end") }),
+  };
+  git(origin, "switch", "-q", "main");
+  const bin = join(dir, "bin");
+  mkdirSync(bin);
+  writeFileSync(join(bin, "gh"), `#!/usr/bin/env bash\njq -r "\${@: -1}" <<< "$COMPARE"\n`, { mode: 0o755 });
+  const otherWork = (head, { shallow = true, more = [], ahead = 2 + more.length } = {}) => {
+    const clone = join(scratchDir("ouro-pin-merge-clone-"), "clone");
+    git(dir, "clone", "-q", ...(shallow ? ["--depth=1"] : []), "--branch", "main", `file://${origin}`, clone);
+    git(clone, "fetch", "-q", "--depth=1", "origin", head);
+    const [first, second] = git(origin, "rev-parse", `${head}^1`, `${head}^2`).split("\n");
+    const compare = { ahead_by: ahead, commits: [{ sha: own, commit: { message: "Point docs at v2" }, parents: [{}] }, { sha: head, commit: { message: "Merge branch 'main' into pin" }, parents: [{ sha: first }, { sha: second }] }, ...more] };
+    const result = spawnSync("bash", [join(root, "scripts/pin-has-other-work.sh"), "pin", "Point docs at ", head], { cwd: clone, encoding: "utf8", env: { ...env, PATH: `${bin}:${env.PATH}`, GITHUB_REPOSITORY: "o/r", COMPARE: JSON.stringify(compare) } });
+    assert.equal(git(clone, "rev-parse", "FETCH_HEAD"), head, "the step that asks still reads its own FETCH_HEAD");
+    return { 0: true, 1: false }[result.status];
+  };
+  assert.equal(otherWork(heads.automatic), false, "a merge that is exactly git's holds nobody's work");
+  assert.equal(otherWork(heads.automatic, { shallow: false }), false, "and the same in a checkout with its history");
+  assert.equal(otherWork(heads.changed), true, "a change made in the merge");
+  assert.equal(otherWork(heads.settled), true, "a conflict somebody settled");
+  assert.equal(otherWork(heads.automatic, { more: [{ sha: own, commit: { message: "Fix the page" }, parents: [{}] }] }), true, "a fix beside the merge");
+  assert.equal(otherWork(heads.automatic, { ahead: 3 }), true, "a commit GitHub did not list");
 });
 
 test("Kit pin and Docs pin do not clean up a current pin with other work or unreadable commits (#7350)", () => {
