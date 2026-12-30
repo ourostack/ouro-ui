@@ -3585,6 +3585,27 @@ it.each([
   expect(findFocusRingIssues()).toEqual([]);
 });
 
+it.each([
+  ["at one corner only", `<button id="ring" style="${ringStyle};corner-shape:round;clip-path:polygon(6px -4px,64px -4px,64px 34px,-4px 34px,-4px 6px)"></button>`, /^its own clip-path cuts the 4px ring: top left corner by 2px: /],
+  ["round a square control", `<button id="ring" style="${ringStyle};border-radius:0;clip-path:inset(-2px)"></button>`, /^its own clip-path cuts the 4px ring: top by 2px, right by 2px, bottom by 2px, left by 2px: /],
+  ["round an SVG control", `<svg id="ring" tabindex="0" style="${ringStyle};display:block;clip-path:inset(-2px)"></svg>`, /^its own clip-path cuts the 4px ring: top by 2px, right by 2px, bottom by 2px, left by 2px: /],
+])("reports a ring that the control's own clip-path cuts %s", (_, html, detail) => {
+  render(html);
+  expect(findFocusRingIssues().map((issue) => issue.detail)).toEqual([expect.stringMatching(detail)]);
+});
+
+it("leaves a clip-path alone when the browser can't say what it cuts, and takes its stand-in away", () => {
+  render(`<button id="ring" style="${ringStyle};clip-path:inset(0)"></button>`);
+  const asked = vi.spyOn(document, "elementFromPoint").mockReturnValue(null);
+  try {
+    expect(findFocusRingIssues()).toEqual([]);
+    expect(asked).toHaveBeenCalled();
+    expect(document.querySelectorAll("[popover]")).toHaveLength(0);
+  } finally {
+    asked.mockRestore();
+  }
+});
+
 it("reads a clip-path inside an open modal dialog and on a container wider than the window", () => {
   const root = render(`<div id="wide" style="display:grid;box-sizing:border-box;padding:1px;width:3000px;clip-path:inset(0);background:#eee"><button id="far" style="${ringStyle};width:2998px"></button></div>
     <dialog><div id="box" style="padding:1px;clip-path:inset(0)"><button id="ring" style="${ringStyle}"></button></div></dialog>`);

@@ -592,10 +592,11 @@ function findFocusRingIssues(): PageIssue[] {
       for (let k = 0; k <= steps; k++) add(from + ((to - from) * k) / steps);
     };
     const [tl, tr, br, bl] = part.own as [Radius, Radius, Radius, Radius];
-    along(ring.left + Math.max(tl.x, 1), ring.right - Math.max(tr.x, 1), (x) => points.push({ x, y: ring.top + 0.5, inX: 0, inY: 1, at: "top" }));
-    along(ring.top + Math.max(tr.y, 1), ring.bottom - Math.max(br.y, 1), (y) => points.push({ x: ring.right - 0.5, y, inX: -1, inY: 0, at: "right" }));
-    along(ring.left + Math.max(bl.x, 1), ring.right - Math.max(br.x, 1), (x) => points.push({ x, y: ring.bottom - 0.5, inX: 0, inY: -1, at: "bottom" }));
-    along(ring.top + Math.max(tl.y, 1), ring.bottom - Math.max(bl.y, 1), (y) => points.push({ x: ring.left + 0.5, y, inX: 1, inY: 0, at: "left" }));
+    // Nearer a corner than the control's own edge, a line straight in can miss the control; the corner's points cover it.
+    along(ring.left + Math.max(tl.x, grow), ring.right - Math.max(tr.x, grow), (x) => points.push({ x, y: ring.top + 0.5, inX: 0, inY: 1, at: "top" }));
+    along(ring.top + Math.max(tr.y, grow), ring.bottom - Math.max(br.y, grow), (y) => points.push({ x: ring.right - 0.5, y, inX: -1, inY: 0, at: "right" }));
+    along(ring.left + Math.max(bl.x, grow), ring.right - Math.max(br.x, grow), (x) => points.push({ x, y: ring.bottom - 0.5, inX: 0, inY: -1, at: "bottom" }));
+    along(ring.top + Math.max(tl.y, grow), ring.bottom - Math.max(bl.y, grow), (y) => points.push({ x: ring.left + 0.5, y, inX: 1, inY: 0, at: "left" }));
     part.own.forEach((o, i) => {
       const sx = i === 0 || i === 3 ? 1 : -1, sy = i < 2 ? 1 : -1;
       const x0 = sx > 0 ? ring.left : ring.right, y0 = sy > 0 ? ring.top : ring.bottom;
