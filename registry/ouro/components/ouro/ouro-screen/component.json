@@ -1,0 +1,9 @@
+{
+  "order": 2700,
+  "components": ["ouro-screen"],
+  "controls": {
+    "ouro-screen": [
+      { "part": "button", "role": "button", "portal": false }
+    ]
+  }
+}

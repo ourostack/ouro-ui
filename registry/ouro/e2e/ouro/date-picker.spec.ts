@@ -1,5 +1,5 @@
 import { expect, test } from "../ouro-fixtures";
-import { openStory } from "./story";
+import { closesWithHeldKey, openStory } from "./story";
 
 test.describe("with a mouse", () => {
   test.use({ viewport: { width: 1280, height: 800 } });
@@ -16,6 +16,20 @@ test.describe("with a mouse", () => {
     await expect(page.getByRole("textbox", { name: "Delivery date" })).toHaveValue("03/20/2026");
     await expect(button).toBeFocused();
   });
+
+  for (const key of ["Enter", "Space"] as const) {
+    test(`stays closed when the ${key} that picked a day is held down, and opens at a fresh press`, async ({ page }) => {
+      await openStory(page, "forms-datepicker--playground");
+      const button = page.getByRole("button", { name: "Choose date", includeHidden: true });
+      await button.focus();
+      await page.keyboard.press(key);
+      await expect(page.getByRole("button", { name: "Thursday, March 12, 2026" })).toBeFocused();
+      await page.keyboard.press("ArrowRight");
+      await expect(page.getByRole("button", { name: "Friday, March 13, 2026" })).toBeFocused();
+      await closesWithHeldKey(page, key, page.getByRole("dialog", { name: "Delivery date" }), button);
+      await expect(page.getByRole("textbox", { name: "Delivery date", includeHidden: true })).toHaveValue("03/13/2026");
+    });
+  }
 
   test("takes a typed date and submits it as an ISO date", async ({ page }) => {
     await openStory(page, "forms-datepicker--controlled");

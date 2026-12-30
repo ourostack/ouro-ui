@@ -37,7 +37,7 @@ const overlays: Record<string, { cases: Case[]; render: (c: Case) => ReactNode }
         hideTitle={c.props.hideTitle === true}
         description={c.props.description as string | undefined}
         closeLabel={c.props.closeLabel as string | undefined}
-        footer={c.slots ? <button data-slot="footer">{c.slots.footer}</button> : undefined}
+        footer={c.slots?.footer ? <button data-slot="footer">{c.slots.footer}</button> : undefined}
         trigger={trigger}
       >
         {c.slots ? <button data-slot="content">{c.slots.content}</button> : null}
@@ -51,7 +51,7 @@ const overlays: Record<string, { cases: Case[]; render: (c: Case) => ReactNode }
         title={String(c.props.title)}
         side={c.props.side as "bottom"}
         modal={c.props.modal as boolean | undefined}
-        footer={c.slots ? <button data-slot="footer">{c.slots.footer}</button> : undefined}
+        footer={c.slots?.footer ? <button data-slot="footer">{c.slots.footer}</button> : undefined}
         trigger={trigger}
       >
         {c.slots ? <button data-slot="content">{c.slots.content}</button> : null}

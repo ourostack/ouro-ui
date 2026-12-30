@@ -3,7 +3,6 @@
 import { useId, useState, type ChangeEvent, type JSX, type ReactNode, type Ref } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
-import { holdLastWords } from "@/registry/ouro/lib/ouro/hold-last-words";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { errorMessages, type ReadonlyErrorMessages } from "@/registry/ouro/lib/ouro/use-field";
 
@@ -194,7 +193,7 @@ export function ChoiceCard(props: ChoiceCardProps): JSX.Element {
       </legend>
       {description != null ? (
         <div id={`${id}-description`} data-slot="choice-card-description" className="text-sm leading-5 text-muted-foreground">
-          {holdLastWords(description)}
+          {description}
         </div>
       ) : null}
       <div data-slot="choice-card-grid" className={cn("grid gap-3", columnClasses[columns])}>

@@ -10,6 +10,7 @@ import core from "./fixtures/a2ui/core.json";
 const raw: Record<string, string> = {
   ...import.meta.glob("/registry/ouro/lib/ouro/a2ui-core.ts", { query: "?raw", import: "default", eager: true }),
   ...import.meta.glob("/test/fixtures/a2ui/**/*.json", { query: "?raw", import: "default", eager: true }),
+  ...import.meta.glob("/registry/ouro/lib/ouro/ouro-{screen,composed}.mts", { query: "?raw", import: "default", eager: true }),
 };
 
 async function sha256(text: string): Promise<string> {
