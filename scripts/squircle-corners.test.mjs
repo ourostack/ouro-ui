@@ -234,7 +234,7 @@ test("squircle corners: a vendor pseudo-element selector gets a rule of its own,
   assert.match(layer, /\.a\{corner-shape:squircle\}\.b::-moz-color-swatch\{corner-shape:squircle\}/);
   assert.match(layer, /\.a\{--sq-d-tl:[^}]*\}\.b::-moz-color-swatch\{--sq-d-tl:/);
   assert.match(dedupe(out), /\.a\{--sq-d-tl:[^}]*\}\.b::-moz-color-swatch\{--sq-d-tl:/);
-  assert.match(await run(".a,.b::-moz-color-swatch{border-radius:8px}"), /@supports[^{]*\{\.a\{--sq-r:8px[^}]*\}\s*\.b::-moz-color-swatch\{--sq-r:8px/);
+  assert.match(await run(".a,.b::-moz-color-swatch{border-radius:8px}"), /@supports[^{]*\{\s*\.a\{--sq-r:8px[^}]*\}\s*\.b::-moz-color-swatch\{--sq-r:8px/);
 });
 
 test("squircle corners: a WebKit-only pseudo-element or pseudo-class also gets a rule of its own", async () => {
