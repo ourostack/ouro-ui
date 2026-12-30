@@ -222,6 +222,57 @@ describe("findEyeIssues: uneven-rows", () => {
     expect(found!.detail).toMatch(/^\d+px from the row above it, where this list's rows are \d+px apart \(and 1 more\): give every row the same padding/);
   });
 
+  const inEach = (html: string, layer: string) => html.replaceAll(/<li([^>]*)>([^<]*)/g, `<li$1>${layer}<span>$2</span>`);
+  const picture = `<div aria-hidden="true" inert style="flex:none;width:60px;height:64px;background:#ddd"></div>`;
+  const layer = (fill: string) => `<span aria-hidden="true" inert style="position:absolute;inset:0;z-index:-1;background:${fill}"></span>`;
+
+  it("counts a picture drawn in HTML, hidden from screen readers and presses, as part of its row", () => {
+    const even = inEach(rows("display:flex;align-items:center;gap:8px;padding:1px 0;line-height:24px"), picture);
+    const list = render(even);
+    expect(of("uneven-rows")).toEqual([]);
+    list.querySelectorAll("li")[2]!.style.paddingTop = "68px";
+    expect(of("uneven-rows").map(({ element }) => element)).toEqual([expect.stringContaining("Olive oil")]);
+  });
+
+  it("counts a drawn picture with a badge on it, or words read only aloud over it", () => {
+    for (const extra of [
+      `<b style="position:absolute;left:50px;top:4px;width:18px;height:18px;font-size:12px;line-height:18px">3</b>`,
+      `<span style="position:absolute;width:1px;height:1px;overflow:hidden;white-space:nowrap">Unread</span>`,
+    ]) {
+      const host = render(inEach(rows("position:relative;display:flex;align-items:center;gap:8px;padding:8px 0;line-height:20px", ["Lemon", "Salt", "Oil", "Parsley", "Water"]), picture).replace(/(<li[^>]*>)(?=<div[^>]*><\/div><span>Oil)/, `$1${extra}`));
+      expect(host.textContent).toMatch(/Salt(3|Unread)Oil/);
+      expect(of("uneven-rows"), extra).toEqual([]);
+      host.querySelectorAll("li")[2]!.style.marginTop = "60px";
+      expect(of("uneven-rows").map(({ element }) => element), extra).toEqual([expect.stringContaining("Oil")]);
+      host.remove();
+    }
+  });
+
+  it("reads rows the same with a hidden layer that draws nothing, or a tint behind the words", () => {
+    render(inEach(rows("position:relative;min-height:64px;display:flex;align-items:center"), layer("none")));
+    expect(of("uneven-rows").map(({ element }) => element)).toEqual([expect.stringContaining("Olive oil")]);
+    for (const fill of ["none", "#def"]) {
+      added.at(-1)!.remove();
+      render(rows("position:relative;padding:12px 0", ["Lemon", "Salt", "Oil", "Parsley", "Water"]).replace(">Oil", `>${layer(fill)}Oil`));
+      expect(of("uneven-rows")).toEqual([]);
+    }
+  });
+
+  it("reads rows the same with a fill of any width behind part of their words", () => {
+    const fills = (html: string) => {
+      const widths = [40, 30, 0, 20, 10];
+      return html.replaceAll(/<li([^>]*)>([^<]*)/g, (_, style, word) => {
+        const width = widths.shift();
+        return `<li${style}><span aria-hidden="true" inert style="position:absolute;inset:0 auto 0 0;width:${width}%;z-index:-1;background:#def"></span><span style="flex:1">${word}</span><span>${width}%</span>`;
+      });
+    };
+    render(fills(rows("position:relative;display:flex;padding:12px 0", ["Lemon", "Salt", "Oil", "Parsley", "Water"])));
+    expect(of("uneven-rows")).toEqual([]);
+    added.at(-1)!.remove();
+    render(fills(rows("position:relative;min-height:64px;display:flex;align-items:center")));
+    expect(of("uneven-rows").map(({ element }) => element)).toEqual([expect.stringContaining("Olive oil")]);
+  });
+
   it("finds one row set apart from an even list", () => {
     render(rows("padding:8px 0", ["Lemon", "Salt", "Oil", "Parsley", "Water"]).replace(">Water", ` id="far"><span style="display:block;height:60px"></span>Water`));
     expect(of("uneven-rows").map(({ detail }) => detail.includes("more)"))).toEqual([false]);
