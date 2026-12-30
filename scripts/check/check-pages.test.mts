@@ -114,10 +114,12 @@ describe("Ouro check", () => {
     try {
       const result = await check({ targets: [`${origin}/hang`, `${origin}/fine`], out: dir("hung"), sizes: [[390, 844]], themes: ["light"], pageDeadline: 5000, chromium, log: (line) => lines.push(line) });
       const hung = result.findings.filter((f) => f.page === "/hang");
-      assert.deepEqual(hung.map((f) => [f.rule, f.detail, f.timedOut]), [["not-ready", "did not finish its checks in 5 s, in opening the page", true]]);
+      assert.equal(hung.length, 1);
+      assert.match(hung[0]!.detail, /^did not finish its checks in 5 s, in opening the page .*eval=frame/);
+      assert.equal(hung[0]!.timedOut, true);
       assert.ok(lines.some((l) => l.startsWith("→") && l.includes("/hang")), lines.join("\n"));
       const failed = lines.findIndex((l) => l.startsWith("✗") && l.endsWith("/hang: 1"));
-      assert.equal(lines[failed + 1], "  ✗ not-ready · the page · did not finish its checks in 5 s, in opening the page", lines.join("\n"));
+      assert.match(lines[failed + 1]!, /not-ready · the page · did not finish its checks in 5 s, in opening the page .*eval=frame/, lines.join("\n"));
       assert.ok(lines.some((l) => l.startsWith("→") && l.includes("/fine")), "the next page started");
       assert.ok(lines.some((l) => l.startsWith("✓") && l.includes("/fine")), lines.join("\n"));
       assert.deepEqual(result.findings.filter((f) => f.page === "/hang").length, 1);
@@ -127,6 +129,73 @@ describe("Ouro check", () => {
       await new Promise((resolve) => server.close(resolve));
     }
   });
+
+  for (const scenario of [
+    { name: "missing frames", state: "no-frame", cpu: 0.5, freezes: 1, visits: 2 },
+    { name: "an idle unanswered renderer", state: "unanswered", cpu: 0, freezes: 1, visits: 2 },
+    { name: "a looping script", state: "unanswered", cpu: 0.5, freezes: 1, visits: 1 },
+    { name: "a second freeze", state: "no-frame", cpu: 0, freezes: 2, visits: 2 },
+    { name: "unavailable CPU samples", state: "unanswered", cpu: null, freezes: 1, visits: 1 },
+  ]) {
+    test(`a page deadline diagnoses ${scenario.name}`, async () => {
+      const folder = site(`deadline-${scenario.name.replaceAll(" ", "-")}`, { "index.html": page("<h1>Page</h1>") });
+      let visits = 0;
+      const lines: string[] = [];
+      const freezingChromium = Object.create(chromium, {
+        launch: {
+          value: async (opts: Parameters<typeof chromium.launch>[0]) => {
+            const launched = await launchBrowser(chromium, opts);
+            launched.newBrowserCDPSession = (async () => {
+              let sample = 0;
+              return {
+                send: async (method: string) => {
+                  if (method === "SystemInfo.getProcessInfo") {
+                    if (scenario.cpu === null) return {};
+                    return { processInfo: [{ type: "renderer", id: 1, cpuTime: sample++ ? scenario.cpu : 0 }, { type: "GPU", id: 2, cpuTime: 0 }] };
+                  }
+                  throw new Error("tracing unavailable");
+                },
+                detach: async () => {},
+              };
+            }) as unknown as typeof launched.newBrowserCDPSession;
+            const newContext = launched.newContext.bind(launched);
+            launched.newContext = (async (...args: Parameters<typeof launched.newContext>) => {
+              const context = await newContext(...args);
+              const newPage = context.newPage.bind(context);
+              context.newPage = (async () => {
+                const tab = await newPage();
+                let visit = 0;
+                const evaluate = tab.evaluate.bind(tab) as (fn: unknown, arg?: unknown) => Promise<unknown>;
+                tab.evaluate = ((fn: unknown, arg?: unknown) => {
+                  if (typeof fn === "function" && fn.name === "findEyeIssues") {
+                    visit = ++visits;
+                    if (visit <= scenario.freezes) return new Promise(() => {});
+                  }
+                  if (visit > 0 && visit <= scenario.freezes && typeof fn === "string" && fn.includes("no-frame")) {
+                    return scenario.state === "unanswered" ? new Promise(() => {}) : Promise.resolve(scenario.state);
+                  }
+                  return evaluate(fn, arg);
+                }) as typeof tab.evaluate;
+                return tab;
+              }) as typeof context.newPage;
+              return context;
+            }) as typeof launched.newContext;
+            return launched;
+          },
+        },
+      }) as typeof chromium;
+      const result = await check({ targets: [folder], out: dir(`deadline-${scenario.name.replaceAll(" ", "-")}-out`), sizes: [[390, 844]], themes: ["light"], pageDeadline: 3000, measured: false, config: { skipPaint: { "/": "test" } }, chromium: freezingChromium, log: (line) => lines.push(line) });
+      assert.equal(visits, scenario.visits);
+      assert.ok(lines.some((line) => line.includes(`eval=${scenario.state}`) && (scenario.cpu === null || line.includes(`renderer:${scenario.cpu.toFixed(2)}s`))), lines.join("\n"));
+      const notReady = result.findings.filter((f) => f.rule === "not-ready");
+      assert.equal(notReady.length, scenario.visits <= scenario.freezes ? 1 : 0);
+      if (notReady.length) {
+        assert.equal(notReady[0]!.gated, true);
+        assert.equal(notReady[0]!.timedOut, true);
+        assert.match(notReady[0]!.detail, /findEyeIssues.*eval=/);
+      }
+    });
+  }
 
   test("an unjudged page still says what it had found before its time ran out", async () => {
     const folder = site("starved-found", { "index.html": page(`<h1>Stuck</h1><img src="/gone.png" alt="Gone" width="20" height="20"><button type="button" aria-expanded="false" onclick="for (;;);">Open</button>`) });
