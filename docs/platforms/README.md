@@ -20,7 +20,7 @@ The kits are written in their platforms' own toolkits, and there is no Flutter, 
 
 - **Apple:** [v1.26.0](https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.26.0)[^apple-release] meets core v1.17.18. The release's `core-provenance.json` names the tag and each file's SHA-256, and CI checks the hashes.[^apple-core]
 
-- **Android:** [v0.20.0](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.20.0)[^android-release] meets core v1.17.26. The release's `core-provenance.json` names the tag and each file's SHA-256, and CI checks the hashes.[^android-core]
+- **Android:** [v0.21.0](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.21.0)[^android-release] meets core v1.18.1. The release's `core-provenance.json` names the tag and each file's SHA-256, and CI checks the hashes.[^android-core]
 
 - **Windows:** [v0.21.2](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.21.2)[^windows-release] meets core v1.17.27. The release's `core-provenance.json` names the tag and each file's SHA-256, and CI checks the hashes.[^windows-core]
 
@@ -57,8 +57,8 @@ Start with the [guide for platform builders](contributing.md): the contract a pl
 
 [^windows-core]: https://github.com/ourostack/ouro-ui-windows/blob/40c25910e52679daa8bb6d241f6cb71510738a35/core-provenance.json; https://github.com/ourostack/ouro-ui-windows/blob/40c25910e52679daa8bb6d241f6cb71510738a35/.github/workflows/ci.yml#L37-L48 verify:urlOk(https://github.com/ourostack/ouro-ui-windows/blob/40c25910e52679daa8bb6d241f6cb71510738a35/core-provenance.json) verify:urlOk(https://github.com/ourostack/ouro-ui-windows/blob/40c25910e52679daa8bb6d241f6cb71510738a35/.github/workflows/ci.yml#L37-L48) verify:equals(scripts/parity-data/versions.json#windows.coreTag)=v1.17.27
 
-[^android-release]: https://github.com/ourostack/ouro-ui-android/releases/tag/v0.20.0 verify:urlOk(https://github.com/ourostack/ouro-ui-android/releases/tag/v0.20.0) verify:equals(scripts/parity-data/versions.json#android.tag)=v0.20.0
+[^android-release]: https://github.com/ourostack/ouro-ui-android/releases/tag/v0.21.0 verify:urlOk(https://github.com/ourostack/ouro-ui-android/releases/tag/v0.21.0) verify:equals(scripts/parity-data/versions.json#android.tag)=v0.21.0
 
-[^android-core]: https://github.com/ourostack/ouro-ui-android/blob/c6835be6c6a016d64f36877a0a5c144f3baee43f/core-provenance.json; https://github.com/ourostack/ouro-ui-android/blob/c6835be6c6a016d64f36877a0a5c144f3baee43f/.github/workflows/ci.yml#L37-L48 verify:urlOk(https://github.com/ourostack/ouro-ui-android/blob/c6835be6c6a016d64f36877a0a5c144f3baee43f/core-provenance.json) verify:urlOk(https://github.com/ourostack/ouro-ui-android/blob/c6835be6c6a016d64f36877a0a5c144f3baee43f/.github/workflows/ci.yml#L37-L48) verify:equals(scripts/parity-data/versions.json#android.coreTag)=v1.17.26
+[^android-core]: https://github.com/ourostack/ouro-ui-android/blob/2fedd8fed6787809a31e7c553bcdf2fa92c789ba/core-provenance.json; https://github.com/ourostack/ouro-ui-android/blob/2fedd8fed6787809a31e7c553bcdf2fa92c789ba/.github/workflows/ci.yml#L37-L48 verify:urlOk(https://github.com/ourostack/ouro-ui-android/blob/2fedd8fed6787809a31e7c553bcdf2fa92c789ba/core-provenance.json) verify:urlOk(https://github.com/ourostack/ouro-ui-android/blob/2fedd8fed6787809a31e7c553bcdf2fa92c789ba/.github/workflows/ci.yml#L37-L48) verify:equals(scripts/parity-data/versions.json#android.coreTag)=v1.18.1
 
 [^core-latest]: https://github.com/ourostack/ouro-ui-core/releases/tag/v1.17.27 verify:urlOk(https://github.com/ourostack/ouro-ui-core/releases/tag/v1.17.27) verify:equals(scripts/parity-data/provenance.json#coreTag)=v1.17.27
