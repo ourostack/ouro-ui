@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-29T23:59:25.183Z",
+  "generatedAt": "2026-12-30T00:09:46.520Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -449,7 +449,7 @@
           "file": "engine/crates/ouro-daemon/desk.lock.json",
           "follows": "desk",
           "current": "v3.2.1603",
-          "latest": "v3.2.1610",
+          "latest": "v3.2.1623",
           "behind": true
         },
         {
