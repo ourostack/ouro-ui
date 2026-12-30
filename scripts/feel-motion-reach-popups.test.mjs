@@ -211,12 +211,16 @@ test("the motion sweep visits a new kind of row a choice adds only when made aga
 });
 
 test("the motion sweep says so when a choice puts something else under a name another choice made again brought, in either order", { timeout: 300_000 }, async () => {
-  const stories = ["ChoiceAgainThenHelp", "ChoiceHelpThenAgain"];
+  // Undo then Help from another choice, from another choice first, from a key, or from the one choice made once and then again.
+  const stories = ["ChoiceAgainThenHelp", "ChoiceAgainThenHelpPlain", "ChoiceHelpThenAgain", "ChoiceHelpThenAgainPlain", "ChoiceAgainArrowHelps", "ChoiceHelpsThenUndoes"];
   const { run, attempt } = await sweep(stories, ["--story-timeout", "90"]);
   for (const [story, motion] of stories.flatMap((story) => ["normal", "reduced"].map((motion) => [story, motion]))) {
     const page = attempt(story, "exercise", motion);
     const say = `${story} ${motion}: ${JSON.stringify([page.controls, page.incomplete, page.skipped], null, 1)}\n${run.output}`;
-    assert.ok(page.skipped.some((line) => /under names already met, which say something else now \(\S+\[again:undo\]\)/.test(line)), say);
+    // One of the two is visited in full under the name, and the other is said, by that name.
+    const [name, ...others] = full(page, story.endsWith("Plain") ? /⇢(\S*>)?a(:\d+)?$/ : /\[again:undo\]$/, say);
+    assert.ok(name !== undefined && others.length === 0, say);
+    assert.ok(page.skipped.some((line) => line.includes(name) && /under names already met, which say something else now|when it said something else/.test(line)), say);
     assert.deepEqual(page.incomplete, [], say);
   }
 });
@@ -233,14 +237,37 @@ test("the motion sweep says a one-time row's keys, and those of the dialog it op
   }
 });
 
-test("the motion sweep presses a palette itself clear of the results that came to it, so none is picked and the press is reversed", { timeout: 300_000 }, async () => {
-  const { run, attempt } = await sweep(["PopupRowsPickAfter400"], ["--story-timeout", "90"]);
-  const page = attempt("PopupRowsPickAfter400", "exercise", "normal");
+test("the motion sweep keeps a one-time row's untried keys as incomplete when its menu stays shut on a fresh page", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["ChoiceAgainAddsUndoSticks"], ["--story-timeout", "90"]);
+  const page = attempt("ChoiceAgainAddsUndoSticks", "exercise", "normal");
   const say = `${JSON.stringify([page.controls, page.incomplete, page.skipped], null, 1)}\n${run.output}`;
-  const panel = Object.entries(page.controls).find(([name]) => name.endsWith("[arrives:panel]"))?.[1];
-  assert.equal(panel?.click, 3, say);
-  assert.equal(panel?.reversal, 1, say);
-  assert.deepEqual(page.incomplete, [], say);
+  assert.ok(page.incomplete.some((line) => /\[again:undo\]: gone before Tab/.test(line)), say);
+  assert.ok(!page.skipped.some((line) => /\[again:undo\]: .*of its keys were not tried$/.test(line)), say);
+});
+
+test("the motion sweep visits a row that came on its own on a fresh page when a later choice put another under its name", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["ManageComesThenHelp"], ["--story-timeout", "90"]);
+  for (const motion of ["normal", "reduced"]) {
+    const page = attempt("ManageComesThenHelp", "exercise", motion);
+    const say = `${motion}: ${JSON.stringify([page.controls, page.incomplete, page.skipped], null, 1)}\n${run.output}`;
+    assert.equal(full(page, /\[alone:manage\]$/, say).length, 1, say);
+    assert.deepEqual(page.incomplete, [], say);
+  }
+});
+
+test("the motion sweep presses a palette itself clear of the results that came to it, so none is picked and the press is reversed", { timeout: 300_000 }, async () => {
+  // In the second, choosing a result leaves the palette open, and a Done button below the results closes it.
+  const stories = ["PopupRowsPickAfter400", "PopupRowsPickDone"];
+  const { run, attempt } = await sweep(stories, ["--story-timeout", "90"]);
+  for (const [story, motion] of stories.flatMap((story) => ["normal", "reduced"].map((motion) => [story, motion]))) {
+    const page = attempt(story, "exercise", motion);
+    const say = `${story} ${motion}: ${JSON.stringify([page.controls, page.incomplete, page.skipped], null, 1)}\n${run.output}`;
+    const panel = Object.entries(page.controls).find(([name]) => /\[arrives:trigger\]⇢[^[]*$/.test(name))?.[1];
+    assert.equal(panel?.click, 3, say);
+    assert.equal(panel?.reversal, 1, say);
+    assert.equal(full(page, /\[arrives:row\](:\d+)?$/, say).length, 3, say);
+    assert.deepEqual(page.incomplete, [], say);
+  }
 });
 
 test("the motion sweep visits the rows that come to a popup with a text field on their own, within a second and a half of its opening", { timeout: 300_000 }, async () => {

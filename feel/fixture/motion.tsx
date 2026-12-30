@@ -556,6 +556,7 @@ function reachablePoint(element: Control): { x: number; y: number } | undefined 
   const boxes = !label ? [element] : hidden || own.width < 4 || own.height < 4 ? [label, element] : [element, label];
   let beside: { x: number; y: number } | undefined;
   let onInner: { x: number; y: number } | undefined;
+  let picks = false;
   for (const box of boxes) {
     const rect = box.getBoundingClientRect();
     for (const [fx, fy] of [[0.5, 0.5], [0.25, 0.5], [0.75, 0.5], [0.5, 0.25], [0.5, 0.75], [0.15, 0.15], [0.85, 0.85]] as const) {
@@ -567,7 +568,10 @@ function reachablePoint(element: Control): { x: number; y: number } | undefined 
       if (reaches(element, hit)) {
         // A point on a control inside this one that opens a popup (a thumbnail in a scroller) opens it, and one on a dialog's
         // option (a palette's result) picks it and closes the dialog; a point clear of those is taken first.
-        if (!within(element, hit) && !onOption(element, hit)) return { x, y };
+        // Once one has been on an option, one on another control the dialog holds (Done) is no better, but a text field is.
+        const option = onOption(element, hit);
+        picks ||= option;
+        if (!within(element, hit) && !option && !(picks && onOther(element, hit))) return { x, y };
         onInner ??= { x, y };
         continue;
       }
@@ -576,7 +580,24 @@ function reachablePoint(element: Control): { x: number; y: number } | undefined 
       if (box === element && !hidden && !beside && hit.contains(element) && !clippedBy(element, x, y)) beside = { x, y };
     }
   }
+  // Options that fill a dialog leave only its field and its padding clear, which the points above can all miss.
+  if (picks) {
+    const steps = [...Array.from({ length: 19 }, (_, index) => (index + 1) / 20), 0, 1];
+    const at = (start: number, size: number, step: number) => start + Math.min(Math.max(size * step, 2), size - 2);
+    for (const fy of steps) for (const fx of steps) {
+      const x = at(own.x, own.width, fx), y = at(own.y, own.height, fy);
+      if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
+      const hit = document.elementFromPoint(x, y);
+      if (hit && element.contains(hit) && !onOption(element, hit) && !onOther(element, hit)) return { x, y };
+    }
+  }
   return onInner ?? beside;
+}
+
+/** Whether `hit` is on a control `element` holds that a press would act on: any but a text field, which only takes focus. */
+function onOther(element: Element, hit: Element): boolean {
+  const inner = hit.closest(selector);
+  return !!inner && inner !== element && element.contains(inner) && operable(inner) && !inner.matches("textarea, [contenteditable=true], [role=textbox], [role=searchbox], input:not([type=button], [type=submit], [type=reset], [type=image], [type=checkbox], [type=radio], [type=range], [type=color], [type=file])");
 }
 
 /** Whether `element`, a scroller, has `hit` on a control it holds that opens a popup (a thumbnail's viewer), which pressing there would open over it. */
