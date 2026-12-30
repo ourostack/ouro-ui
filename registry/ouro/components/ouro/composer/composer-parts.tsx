@@ -1776,8 +1776,10 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
           const selection = $getSelection();
           if (!$isRangeSelection(selection)) return;
           const pictures = new Map($nodesOfType(PictureNode).map((picture) => {
-            const after = $createPoint(picture.getParentOrThrow().getKey(), picture.getIndexWithinParent() + 1, "element");
-            return [picture.getKey(), { anchor: !selection.anchor.isBefore(after), focus: !selection.focus.isBefore(after) }] as const;
+            const parent = picture.getParentOrThrow();
+            const index = picture.getIndexWithinParent();
+            const after = $createPoint(parent.getKey(), index + 1, "element");
+            return [picture.getKey(), { at: $textOffset(parent, index, "element"), anchor: !selection.anchor.isBefore(after), focus: !selection.focus.isBefore(after) }] as const;
           }));
           const anchor = $textOffset(selection.anchor.getNode(), selection.anchor.offset, selection.anchor.type);
           const focus = $textOffset(selection.focus.getNode(), selection.focus.offset, selection.focus.type);
@@ -1842,6 +1844,19 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
             }
           }
           $selectText(cleanAnchor, cleanFocus);
+          const restored = $getSelection();
+          if ($isRangeSelection(restored)) {
+            const done = { anchor: false, focus: false };
+            for (const [key, sides] of pictures) {
+              const picture = $getNodeByKey(key);
+              if (!(picture instanceof PictureNode) || !picture.isAttached()) continue;
+              for (const side of ["anchor", "focus"] as const) {
+                if (sides.at !== (side === "anchor" ? anchor : focus) || (done[side] && !sides[side])) continue;
+                restored[side].set(picture.getParentOrThrow().getKey(), picture.getIndexWithinParent() + (sides[side] ? 1 : 0), "element");
+                done[side] = true;
+              }
+            }
+          }
         }, { discrete: true, tag: "history-push" });
         return;
       }

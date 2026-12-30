@@ -920,7 +920,9 @@ describe("Composer rich mode", () => {
     expect(getSelection()!.toString()).toBe("it");
   });
 
-  it.each(["before", "after"] as const)("keeps the rich caret %s a picture when its line becomes code", async (side) => {
+  it.each([
+    ["quote", "before"], ["quote", "after"], ["codeBlock", "before"], ["codeBlock", "after"],
+  ] as const)("keeps the rich caret %s %s a picture", async (format, side) => {
     const handle = createRef<ComposerEditor>();
     const value = "![cat](https://example.com/cat.png)";
     const { editor } = await renderFocused(rich({ editorRef: handle, defaultValue: value }));
@@ -931,12 +933,19 @@ describe("Composer rich mode", () => {
       getSelection()!.setPosition(parent, index + (side === "after" ? 1 : 0));
       document.dispatchEvent(new Event("selectionchange"));
     });
-    await act(async () => handle.current!.format("codeBlock"));
-    const field = editor as HTMLElement & { selectionStart: number };
-    expect(field.selectionStart).toBe(side === "before" ? 0 : value.length);
+    await act(async () => handle.current!.format(format));
+    if (format === "codeBlock") {
+      const field = editor as HTMLElement & { selectionStart: number };
+      expect(field.selectionStart).toBe(side === "before" ? 0 : value.length);
+    } else {
+      const newPicture = editor.querySelector("[data-ouro-picture]")!;
+      const selection = getSelection()!;
+      expect(selection.anchorNode).toBe(newPicture.parentNode);
+      expect(selection.anchorOffset).toBe([...newPicture.parentNode!.childNodes].indexOf(newPicture) + (side === "after" ? 1 : 0));
+    }
   });
 
-  it("keeps a rich selection around a picture when its line becomes code", async () => {
+  it.each(["quote", "codeBlock"] as const)("keeps a rich selection around a picture when its line becomes %s", async (format) => {
     const handle = createRef<ComposerEditor>();
     const value = "![cat](https://example.com/cat.png)";
     const { editor } = await renderFocused(rich({ editorRef: handle, defaultValue: value }));
@@ -947,8 +956,16 @@ describe("Composer rich mode", () => {
       getSelection()!.setBaseAndExtent(parent, index, parent, index + 1);
       document.dispatchEvent(new Event("selectionchange"));
     });
-    await act(async () => handle.current!.format("codeBlock"));
-    expect(getSelection()!.toString()).toBe(value);
+    await act(async () => handle.current!.format(format));
+    if (format === "codeBlock") {
+      expect(getSelection()!.toString()).toBe(value);
+    } else {
+      const newPicture = editor.querySelector("[data-ouro-picture]")!;
+      const newParent = newPicture.parentNode!;
+      const newIndex = [...newParent.childNodes].indexOf(newPicture);
+      expect([getSelection()!.anchorNode, getSelection()!.anchorOffset, getSelection()!.focusNode, getSelection()!.focusOffset])
+        .toEqual([newParent, newIndex, newParent, newIndex + 1]);
+    }
   });
 
   it("keeps an existing code block's language when formatting a mixed selection as code", async () => {
