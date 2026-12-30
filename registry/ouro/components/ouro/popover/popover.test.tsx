@@ -19,6 +19,7 @@ import {
 } from "@/registry/ouro/components/ouro/popover/popover-parts";
 import { Sheet } from "@/registry/ouro/components/ouro/sheet/sheet";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { contrastRatio } from "@/registry/ouro/lib/ouro/testing/color";
 import { pressDuringScroll } from "@/registry/ouro/lib/ouro/testing/press";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 import { expectFirstFramesInPlace, placeFarBelow, recordPopupFrames } from "@/registry/ouro/lib/ouro/testing/popup-frames";
@@ -106,19 +107,6 @@ async function openUncontrolled(props: Partial<PopoverProps> = {}) {
   await userEvent.click(trigger());
   await settled();
   return popup()!;
-}
-
-function contrast(foreground: string, background: string) {
-  const luminance = (color: string) => {
-    const [r, g, b] = color.match(/[\d.]+/g)!.slice(0, 3).map(Number);
-    const linear = (value: number) => {
-      const channel = value / 255;
-      return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-    };
-    return 0.2126 * linear(r!) + 0.7152 * linear(g!) + 0.0722 * linear(b!);
-  };
-  const values = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
-  return (values[0]! + 0.05) / (values[1]! + 0.05);
 }
 
 describe("Popover", () => {
@@ -1605,7 +1593,7 @@ describe("Popover glass", () => {
       const content = panel.querySelector<HTMLElement>("p")!;
       for (const dark of [false, true]) {
         document.documentElement.classList.toggle("dark", dark);
-        expect(contrast(getComputedStyle(content).color, getComputedStyle(panel).backgroundColor), dark ? "dark" : "light").toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(getComputedStyle(content).color, getComputedStyle(panel).backgroundColor), dark ? "dark" : "light").toBeGreaterThanOrEqual(4.5);
         expect(getComputedStyle(panel).backdropFilter).toBe("none");
       }
     } finally {

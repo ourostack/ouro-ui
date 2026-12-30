@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { commands } from "vitest/browser";
 import { SegmentedControl } from "@/registry/ouro/components/ouro/segmented-control/segmented-control";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { contrastRatio } from "@/registry/ouro/lib/ouro/testing/color";
 
 let root: Root | undefined;
 let host: HTMLElement | undefined;
@@ -34,19 +35,6 @@ async function mount(glass = true) {
   );
   const group = host.querySelector<HTMLElement>('[role="radiogroup"]')!;
   return { group, segments: [...group.querySelectorAll<HTMLElement>('[role="radio"]')] };
-}
-
-function contrast(foreground: string, background: string) {
-  const luminance = (color: string) => {
-    const [r, g, b] = color.match(/[\d.]+/g)!.slice(0, 3).map(Number);
-    const linear = (value: number) => {
-      const channel = value / 255;
-      return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-    };
-    return 0.2126 * linear(r!) + 0.7152 * linear(g!) + 0.0722 * linear(b!);
-  };
-  const values = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
-  return (values[0]! + 0.05) / (values[1]! + 0.05);
 }
 
 describe("SegmentedControl glass", () => {
@@ -166,7 +154,7 @@ describe("SegmentedControl glass", () => {
       const label = segments[0]!.querySelector<HTMLElement>('[data-slot="segmented-control-label"]')!;
       for (const dark of [false, true]) {
         document.documentElement.classList.toggle("dark", dark);
-        expect(contrast(getComputedStyle(label).color, getComputedStyle(group).backgroundColor), dark ? "dark" : "light").toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(getComputedStyle(label).color, getComputedStyle(group).backgroundColor), dark ? "dark" : "light").toBeGreaterThanOrEqual(4.5);
         expect(getComputedStyle(group).backdropFilter).toBe("none");
       }
     } finally {

@@ -5,6 +5,7 @@ import { commands } from "vitest/browser";
 import { Toolbar } from "@/registry/ouro/components/ouro/toolbar/toolbar";
 import { PaneHeader } from "@/registry/ouro/components/ouro/pane-header/pane-header";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { contrastRatio } from "@/registry/ouro/lib/ouro/testing/color";
 import { pageCss } from "@/registry/ouro/lib/ouro/testing/page-css";
 
 const roots: Root[] = [];
@@ -19,19 +20,6 @@ async function render(node: ReactNode) {
   roots.push(root);
   await act(async () => root.render(node));
   return { host, header: host.querySelector<HTMLElement>('[data-ouro="pane-header"]')! };
-}
-
-function contrast(foreground: string, background: string) {
-  const luminance = (color: string) => {
-    const [r, g, b] = color.match(/[\d.]+/g)!.slice(0, 3).map(Number);
-    const linear = (value: number) => {
-      const channel = value / 255;
-      return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-    };
-    return 0.2126 * linear(r!) + 0.7152 * linear(g!) + 0.0722 * linear(b!);
-  };
-  const values = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
-  return (values[0]! + 0.05) / (values[1]! + 0.05);
 }
 
 let warn: ReturnType<typeof vi.spyOn>;
@@ -94,7 +82,7 @@ describe("PaneHeader glass", () => {
       for (const dark of [false, true]) {
         document.documentElement.classList.toggle("dark", dark);
         const pillStyle = getComputedStyle(pill);
-        expect(contrast(getComputedStyle(title).color, pillStyle.backgroundColor), dark ? "dark" : "light").toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(getComputedStyle(title).color, pillStyle.backgroundColor), dark ? "dark" : "light").toBeGreaterThanOrEqual(4.5);
         expect(pillStyle.backdropFilter).toBe("none");
       }
     } finally {
