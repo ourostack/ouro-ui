@@ -1,0 +1,45 @@
+# Probe only, never merged: the baseline from two full sweeps beside one from main's, ending green with the verdict in artifacts.
+name: Probe motion sweep baseline
+on:
+  push:
+    branches: ["probe/sweep-base-6848*"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  baseline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          mkdir -p out runs
+          export NODE_OPTIONS=--max-old-space-size=12000
+          cp feel/motion-actions.json out/old.json
+          for run in 52794226182 52802720216; do gh run download $run --pattern 'probe-full-*' --dir runs/$run; done
+          for run in 52631983425 52775349908; do gh run download $run --pattern 'feel-motion-*-[0-9]' --dir runs/$run; done
+          for run in runs/*; do echo "$run $(find $run -name motion-report.json | wc -l)"; done | tee out/counts.log
+          node scripts/motion-actions.mjs update runs/52631983425 runs/52775349908 --reason "main's own sweeps" > out/main.log 2>&1; echo "main exit $?" >> out/main.log
+          cp feel/motion-actions.json out/main.json
+          cp out/old.json feel/motion-actions.json
+          node scripts/motion-actions.mjs update runs/52794226182 runs/52802720216 --reason "REASON-TO-WRITE" > out/new.log 2>&1; echo "new exit $?" >> out/new.log
+          cp feel/motion-actions.json out/new.json
+          node scripts/motion-actions.mjs compare out/old.json > out/compare.log 2>&1; echo "compare exit $?" >> out/compare.log
+          for f in $(find runs/52794226182 runs/52802720216 -name motion-report.json); do echo "$f"; node scripts/motion-actions.mjs check $f; done > out/check.log 2>&1
+          node scripts/probe-ab.mjs
+          tail -n 3 out/main.log out/new.log out/compare.log
+          exit 0
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: baseline
+          path: out
