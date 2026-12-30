@@ -40,6 +40,10 @@ jobs:
           git checkout $F
           sed -i.bak 's/posix\.join(opts\.module/join(opts.module/; s/import { posix, resolve }/import { join, resolve }/' $A; git diff --stat
           node --test --test-reporter=tap --test-name-pattern="paths are Windows" scripts/ouro-census.test.mjs > without-join.txt 2>&1; echo "join fault back: exit $?" | tee -a "$GITHUB_STEP_SUMMARY"
+          git checkout $A
+          C=scripts/ouro-census/census.mts
+          sed -i.bak 's/repoPath("", w.module)/normalize(w.module)/; s/import { dirname, join, resolve }/import { dirname, join, normalize, resolve }/' $C; git diff --stat
+          node --test --test-reporter=tap --test-name-pattern="paths are Windows" scripts/ouro-census.test.mjs > without-normalize.txt 2>&1; echo "normalize fault back: exit $?" | tee -a "$GITHUB_STEP_SUMMARY"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
