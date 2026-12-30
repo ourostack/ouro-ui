@@ -1731,23 +1731,40 @@ describe("Composer expanded motion", () => {
       if (expected === null || actual === null) expect(actual).toBe(expected);
       else expect(Math.abs(actual - expected)).toBeLessThanOrEqual(within);
     };
-    /** Every painted frame from `change` until the move it starts has ended. */
-    const watch = async (root: HTMLElement, change: () => void) => {
+    /**
+     * What is drawn at each share of the move `change` starts, read as soon as it begins and before a frame can pass, so a
+     * slow machine misses none of it. The move then plays from its start.
+     */
+    const begin = async (root: HTMLElement, change: () => void, shares = [0]) => {
       const seen: Array<ReturnType<typeof parts>> = [];
+      const begun = new MutationObserver(() => {
+        begun.disconnect();
+        const animations = [...frameOf(root).getAnimations({ subtree: true }), ...ringOf(root).getAnimations()];
+        const hold = (share: number) => {
+          for (const animation of animations) {
+            animation.pause();
+            animation.currentTime = token("--ouro-duration-slow") * share;
+          }
+        };
+        for (const share of shares) {
+          hold(share);
+          seen.push(parts(root));
+        }
+        hold(0);
+        for (const animation of animations) animation.play();
+      });
+      begun.observe(frameOf(root), { attributeFilter: ["data-ouro-moving"] });
+      await act(async () => change());
+      return seen;
+    };
+    /** The move `change` starts: its start, points along it, then every painted frame until it has ended. */
+    const watch = async (root: HTMLElement, change: () => void) => {
+      const seen = await begin(root, change, [0, 1 / 8, 1 / 4, 1 / 2, 3 / 4]);
       let watching = true;
       const loop = () => {
         seen.push(parts(root));
         if (watching) requestAnimationFrame(loop);
       };
-      await act(async () => change());
-      // Where the move starts from, however long this machine took to get here.
-      const animations = [...frameOf(root).getAnimations({ subtree: true }), ...ringOf(root).getAnimations()];
-      for (const animation of animations) {
-        animation.pause();
-        animation.currentTime = 0;
-      }
-      seen.push(parts(root));
-      for (const animation of animations) animation.play();
       requestAnimationFrame(loop);
       await expect.poll(() => seen.length > 2 && !seen.at(-1)!.moving).toBe(true);
       watching = false;
@@ -1811,8 +1828,7 @@ describe("Composer expanded motion", () => {
           animation.currentTime = token("--ouro-duration-slow") * share;
         }
         const held = parts(root);
-        await act(async () => press());
-        const turned = parts(root);
+        const turned = (await begin(root, press))[0]!;
         expect(turned.moving).toBe(true);
         near(turned.edge, held.edge);
         near(turned.text, held.text);
@@ -1865,21 +1881,12 @@ describe("Composer expanded motion", () => {
       const { root, frame } = await equalHeights();
       for (const expands of [true, false]) {
         await act(async () => press());
-        const animations = () => [...frame.getAnimations({ subtree: true }), ...ringOf(root).getAnimations()];
-        for (const animation of animations()) {
+        for (const animation of [...frame.getAnimations({ subtree: true }), ...ringOf(root).getAnimations()]) {
           animation.pause();
           animation.currentTime = token("--ouro-duration-slow") / 8;
         }
         const held = parts(root);
-        await act(async () => press());
-        // Where the way back starts from, however long this machine took to get here.
-        const back = animations();
-        for (const animation of back) {
-          animation.pause();
-          animation.currentTime = 0;
-        }
-        const turned = parts(root);
-        for (const animation of back) animation.play();
+        const turned = (await begin(root, press))[0]!;
         expect(turned.moving).toBe(true);
         near(turned.text, held.text);
         near(turned.toolbar, held.toolbar);
