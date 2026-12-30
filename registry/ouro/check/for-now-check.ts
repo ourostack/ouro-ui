@@ -5,10 +5,10 @@ import type { PageIssue } from "./size-check.ts";
 // Runs in the page (page.evaluate), so nothing in it may close over anything outside its function.
 //
 //   for-now  words that are only true for now, typed into the page: a version number, what is coming, what isn't ready
-//            yet, a beta. They go wrong by themselves, on a day nobody is looking. A line whose end is tied to its source
-//            (settleHtml, until or since in lib/ouro/live-facts.ts) carries data-ouro-read and passes, because it goes by
-//            itself. A version beside its date ("1.2, 3 December 2026") is history and passes, as does what the other
-//            text rules leave out: code, editable text and anything not drawn.
+//            yet, a beta or an "Experimental" label. They go wrong by themselves, on a day nobody is looking. A line
+//            whose end is tied to its source (settleHtml, until or since in lib/ouro/live-facts.ts) carries data-ouro-
+//            read and passes, because it goes by itself. A version beside its date ("1.2, 3 December 2026") is history
+//            and passes, as does what the other text rules leave out: code, editable text and anything not drawn.
 //
 // It reads a list of words, so it reports and never fails a check: a stale line in other words is the fresh reader's to
 // find (feel/critic), and a quote can use these words and stay true. An element opts out with data-ouro-allow="for-now"
@@ -40,7 +40,7 @@ function findForNowIssues(): PageIssue[] {
     ["what is on its way", new RegExp(`\\bon (?:its|the|their) way to ${places}\\b|\\b${things}\\b[^.!?]{0,30}\\bon (?:its|the|their) way\\b${elsewhere}|(?<!\\b(?:order|parcel|package|delivery|driver|courier|bus|train|taxi|car|ride|food|help)s? )\\b(?:is|are) on (?:its|the|their) way\\b${elsewhere}`, "i")],
     ["what comes later", new RegExp(`\\b(?:the |our |a )?(?:next|later|future|upcoming) (?:version|release|update)\\b|\\blater this (?:week|month|year|spring|summer|autumn|fall|winter)\\b|\\b${places} is next\\b|\\b(?:support|sync|app)\\b[^.!?]{0,30}\\b(?:is|are) planned\\b|\\bwe(?:['’]re planning| are planning| plan) to\\b`, "i")],
     ["how it is for now", /\bfor now\b|\bfor the time being\b|\bat the moment\b|\bat present\b|\bas of (?:this writing|today)\b|\bcurrently (?:(?:\w+ )?only|not|un(?:available|supported|released)|in (?:beta|review|testing|development)|being|supports?|working on|testing)\b/i],
-    ["what isn't ready", new RegExp(`\\bnot yet (?:available|supported|released|out)\\b|\\b${not} (?:available|supported|released|out)(?: \\w+){0,3} yet\\b|\\bnot yet (?:on|in) ${places}\\b|\\b${not} (?:on|in) ${places} yet\\b|\\b${not} open(?: for(?: [\\w-]+){1,5})? yet\\b|\\b${things}\\b[^.!?]{0,30}\\b${not} (?:ready|finished|done) yet\\b|\\b(?:is not|are not|isn['’]t|aren['’]t) yet\\b|\\b(?:don['’]t|doesn['’]t|do not|does not) (?:yet )?support\\b[^.!?]{0,30}\\byet\\b|\\b${never} (?:shipped|released|launched|built)\\b|\\b${never} been (?:proven|tested|verified|validated)\\b[^.!?]{0,60}\\byet\\b|\\bno (?:\\w+ )?(?:app|version|release|update|support|build|date) yet\\b|\\bno (?:[\\w-]+ ){0,3}plugins? yet\\b|\\bstill (?:being built|in development|working on)\\b|\\bunder construction\\b`, "i")],
+    ["what isn't ready", new RegExp(`\\bnot yet (?:available|supported|released|out)\\b|\\b${not} (?:available|supported|released|out)(?: \\w+){0,3} yet\\b|\\bnot yet (?:on|in) ${places}\\b|\\b${not} (?:on|in) ${places} yet\\b|\\b${not} open(?: for(?: [\\w-]+){1,5})? yet\\b|\\b${things}\\b[^.!?]{0,30}\\b${not} (?:ready|finished|done) yet\\b|\\b(?:is not|are not|isn['’]t|aren['’]t) yet\\b|\\b(?:don['’]t|doesn['’]t|do not|does not) (?:yet )?support\\b[^.!?]{0,30}\\byet\\b|\\b${never} (?:shipped|released|launched|built)\\b|\\b${never} been (?:proven|tested|shipped|released|launched|built)\\b[^.!?]{0,60}\\byet\\b|\\bno (?:\\w+ )?(?:app|version|release|update|support|build|date) yet\\b|\\bno (?:[\\w-]+ ){0,3}plugin yet\\b|\\bstill (?:being built|in development|working on)\\b|\\bunder construction\\b`, "i")],
     ["what waits for a review", new RegExp(`\\b(?:waiting for|pending) (?:app review|(?:apple|google)\\b|(?:review|approval) (?:by|from|with) )|\\bin review (?:by|with) \\w+|\\b(?:apps?|version(?: \\d+(?:\\.\\d+)*)?|update)\\b[^.!?]{0,20}\\b(?:waiting for|in|pending) (?:review|approval)\\b|^waiting for review\\W*$`, "i")],
     ["a test stage", /\b(?:in|the|our|an?|public|open|closed|private) (?:beta|alpha|early access)\b|\bearly access\b|^\W*(?:beta|alpha|experimental)\s*(?:\W*$|[—–:·])/i],
     ["which version is out", /\b(?:today['’]s|the latest|the newest) (?:version|release)\b|\b(?:the current|this) (?:version|release) (?:is|has|adds|brings|needs|requires|works|only)\b/i],

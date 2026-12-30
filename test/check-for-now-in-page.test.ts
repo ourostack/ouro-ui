@@ -73,6 +73,7 @@ describe("findForNowIssues", () => {
     "Experimental",
     "Not open yet",
     "not open for sign-ups yet",
+    "Sync hasn't been released yet.",
   ])("finds a readiness claim unless it reads its source: %s", (line) => {
     expect(lines([line])).toHaveLength(1);
     expect(found(`<p data-ouro-read>${line}</p>`)).toEqual([]);
@@ -87,6 +88,8 @@ describe("findForNowIssues", () => {
     "No apps yet",
     "Not yet",
     "Haven't tried it yet? Start here.",
+    "No plugins yet",
+    "Your email address hasn't been verified yet.",
     "Have you been home yet?",
     "Experimental design helps us learn.",
     "You're currently signed in as Sam.",

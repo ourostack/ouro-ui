@@ -1,0 +1,1 @@
+- Ouro check's `for-now` rule also reports "no native plugin yet", "hasn't been proven in daily use yet", "not open for sign-ups yet" and a bare "Experimental" label. It still leaves the exit code alone.
