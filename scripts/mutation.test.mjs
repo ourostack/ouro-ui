@@ -30,6 +30,21 @@ test("only a synchronized install-command pin and its exact test qualify for the
   assert.equal(pinMutationLine([pkg, change(source.path, `devWarn("${command}", other);`), testFile]), undefined);
 });
 
+test("a docs pin of this repository's own files takes the short mutation pass, with or without a release in package.json's description (#7637)", () => {
+  const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+  const { latestRelease } = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).ouro;
+  const pin = ["package.json", "registry/ouro/lib/ouro/dev.ts", "registry/ouro/lib/ouro/dev.test.ts"].map((path) => {
+    const before = readFileSync(join(root, path), "utf8");
+    return { path, before, after: before.replaceAll(latestRelease, "v99.0.0") };
+  });
+  const line = pinMutationLine(pin);
+  assert.match(pin[1].after.split("\n")[line - 1] ?? "", /ouro-base#v99\.0\.0",$/);
+  const [pkg, ...rest] = pin;
+  const describe = (text, description) => JSON.stringify({ ...JSON.parse(text), description });
+  assert.equal(pinMutationLine([{ ...pkg, before: describe(pkg.before, `Install #${latestRelease}`), after: describe(pkg.after, "Install #v99.0.0") }, ...rest]), line);
+  assert.equal(pinMutationLine([{ ...pkg, after: describe(pkg.after, "Something else") }, ...rest]), undefined);
+});
+
 test("a pin needs its single string mutant killed by a passing baseline test, not missing or partial evidence", () => {
   const fileName = "registry/ouro/lib/ouro/dev.ts";
   const baseline = [{ id: "command", status: TestStatus.Success, fileName: "registry/ouro/lib/ouro/dev.test.ts" }];

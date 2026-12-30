@@ -648,7 +648,8 @@ export function pinMutationLine(files) {
   const previous = before.ouro?.latestRelease;
   const next = after.ouro?.latestRelease;
   if (![previous, next].every((tag) => /^v\d+\.\d+\.\d+$/.test(tag))) return;
-  if (!before.description?.includes(`#${previous}`) || before.description.replace(`#${previous}`, `#${next}`) !== after.description) return;
+  // The description may name the release, or name none, as since #7528: then a pin leaves it alone.
+  if (before.description?.replace(`#${previous}`, `#${next}`) !== after.description) return;
   const command = "npx shadcn@latest add ourostack/ouro-ui/ouro-base#";
   const from = command + previous;
   const to = command + next;
