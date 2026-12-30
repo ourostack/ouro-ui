@@ -66,16 +66,25 @@ function machine(answer: (cmd: string, args: string[]) => Partial<Result> = () =
   return { sys, calls, lines: () => calls.map((c) => [c.cmd, ...c.args].join(" ")) };
 }
 
-/** Runs `fn` with an empty PATH, so the real machine finds no command (curl, sudo, swiftc, screencapture) and changes nothing. */
-function noCommands<T>(fn: () => T): T {
+/** Runs `fn` to its end with an empty PATH, so the real machine finds no command (curl, sudo, swiftc, screencapture) and changes nothing. */
+async function noCommands<T>(fn: () => T | Promise<T>): Promise<T> {
   const path = process.env.PATH;
   process.env.PATH = folder("empty-path");
   try {
-    return fn();
+    return await fn();
   } finally {
     process.env.PATH = path;
   }
 }
+
+test("with an empty PATH no command is found, one asked for after a wait included", async () => {
+  assert.equal(system.run("ls", []).status, 0);
+  const late = await noCommands(async () => {
+    await pause(1);
+    return system.run("ls", []).status;
+  });
+  assert.equal(late, null);
+});
 
 type Spec = [depth: number, role: string, words?: string, extra?: Partial<AxNode>];
 function snap(rows: Spec[], o: Partial<Snapshot> = {}): Snapshot {
@@ -570,7 +579,7 @@ const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 describe("first-run harness: the eyes", () => {
   const bin = fakeEyes();
 
-  test("building the eyes runs swiftc on the tree reader and returns the binary, or says why it did not build", () => {
+  test("building the eyes runs swiftc on the tree reader and returns the binary, or says why it did not build", async () => {
     const out = join(folder("build"), "bin", "eyes");
     const built = machine();
     assert.equal(buildEyes(out, built.sys), out);
@@ -580,7 +589,7 @@ describe("first-run harness: the eyes", () => {
     assert.match(built.calls[0]!.args[1]!, /registry\/ouro\/check\/first-run-ax-tree\.swift$/);
     assert.throws(() => buildEyes(out, machine(() => ({ status: 1, stdout: "noise", stderr: "error: no such module" })).sys), /did not build: error: no such module$/);
     assert.throws(() => buildEyes(out, machine(() => ({ status: 1, stdout: "only stdout" })).sys), /did not build: only stdout$/);
-    assert.throws(() => noCommands(() => buildEyes(out)), /did not build: $/);
+    await assert.rejects(noCommands(() => buildEyes(out)), /did not build: $/);
   });
 
   test("the eyes answer each request in turn over the line protocol", async () => {
@@ -733,12 +742,12 @@ describe("first-run harness: the network", () => {
     });
   };
 
-  test("a url is reachable when curl gets any answer in 6 s", () => {
+  test("a url is reachable when curl gets any answer in 6 s", async () => {
     const up = machine();
     assert.equal(reachable("https://example.com", up.sys), true);
     assert.deepEqual(up.lines(), ["curl -sS -o /dev/null -m 6 https://example.com"]);
     assert.equal(reachable("https://example.com", machine(() => ({ status: 6 })).sys), false);
-    assert.equal(noCommands(() => reachable("https://example.com")), false);
+    assert.equal(await noCommands(() => reachable("https://example.com")), false);
   });
 
   test("offline loads the system ruleset when the anchor alone doesn't hold, proves the hold, and lifts with pf's token", () => {
@@ -760,7 +769,7 @@ describe("first-run harness: the network", () => {
     assert.deepEqual(m.lines().slice(-2), [`sudo -n pfctl -a ${ANCHOR} -F all`, "sudo -n pfctl -X 123"]);
   });
 
-  test("a hold pf refuses, or one the probe still gets through, proves nothing and says so", () => {
+  test("a hold pf refuses, or one the probe still gets through, proves nothing and says so", async () => {
     const refused = net([true, true], { put: { status: 1, stderr: "pfctl: Permission denied\n" } });
     const block = offline("https://login.example.com", refused.sys);
     assert.equal(block.ok, false);
@@ -770,7 +779,7 @@ describe("first-run harness: the network", () => {
 
     const leaky = net([false, true], { enable: { stdout: "Token : 77" } });
     assert.match(offline("https://x.example", leaky.sys).evidence, /^offline isn't held: pf took the rules, yet https:\/\/x\.example still answered/);
-    assert.equal(noCommands(() => offline("https://x.example")).ok, false);
+    assert.equal((await noCommands(() => offline("https://x.example"))).ok, false);
   });
 
   test("unreachable refuses the network's ranges and its hosts' addresses, v4 and v6, once each", () => {
@@ -794,7 +803,7 @@ describe("first-run harness: the network", () => {
     assert.equal(block.evidence, "the sign-in unreachable (2 address ranges refused; slow.example.com not resolved in 3 s): https://login.example.com can't be reached");
   });
 
-  test("unreachable can hang instead of refusing, and holds only the address families it has", () => {
+  test("unreachable can hang instead of refusing, and holds only the address families it has", async () => {
     const input = (o: { hosts: string[]; ranges: string[] }, mode: "refuse" | "hang") => {
       const m = net([false, false]);
       unreachable({ ...o, probe: "https://p.example" }, "the token renewal", mode, m.sys);
@@ -803,7 +812,7 @@ describe("first-run harness: the network", () => {
     assert.equal(input({ hosts: [], ranges: ["10.0.0.0/8"] }, "hang"), "block drop out quick inet proto { tcp udp } to { 10.0.0.0/8 }\n");
     assert.equal(input({ hosts: [], ranges: ["fd00::/8"] }, "refuse"), "block return out quick inet6 proto { tcp udp } to { fd00::/8 }\n");
     assert.equal(input({ hosts: ["nowhere.example.com"], ranges: [] }, "hang"), "\n");
-    assert.equal(noCommands(() => unreachable({ hosts: [], ranges: [], probe: "https://p.example" })).ok, false);
+    assert.equal((await noCommands(() => unreachable({ hosts: [], ranges: [], probe: "https://p.example" }))).ok, false);
   });
 });
 
@@ -854,7 +863,7 @@ describe("first-run harness: the machine", () => {
     assert.equal(loginItemsOn(app("/x"), undefined, machine(() => ({ status: 1, stderr: "sudo: a password is required" })).sys), null);
   });
 
-  test("a clean machine has no leftovers, and a used one lists each thing it still holds", () => {
+  test("a clean machine has no leftovers, and a used one lists each thing it still holds", async () => {
     const home = folder("home");
     assert.deepEqual(leftovers(app(home), { home, btm: "" }), []);
     mkdirSync(app(home).bundle, { recursive: true });
@@ -867,10 +876,10 @@ describe("first-run harness: the machine", () => {
       "a login item turned on: Example, com.example.app",
     ]);
     assert.match(leftovers(app(home), { home, sys: machine(() => ({ status: 1 })).sys }).at(-1)!, /^sudo -n sfltool dumpbtm answered with an error/);
-    assert.equal(noCommands(() => leftovers(app(home, { id: "bot.ouro.first-run-unit-absent" }))).length, 2);
+    assert.equal((await noCommands(() => leftovers(app(home, { id: "bot.ouro.first-run-unit-absent" })))).length, 2);
   });
 
-  test("a reset quits the app and takes off its bundle, its data, its keychain items and its defaults", () => {
+  test("a reset quits the app and takes off its bundle, its data, its keychain items and its defaults", async () => {
     const home = folder("home");
     const forgot: string[] = [];
     const used = app(home, { forgetKeychain: () => forgot.push("forgot"), extraPaths: [join(home, "extra")] });
@@ -886,7 +895,7 @@ describe("first-run harness: the machine", () => {
     assert.deepEqual(leftovers(used, { home, btm: "" }), []);
     reset(app(home), { home, sys: m.sys });
     assert.equal(m.calls.length, 4);
-    noCommands(() => reset(app(home, { id: "bot.ouro.first-run-unit-absent" })));
+    await noCommands(() => reset(app(home, { id: "bot.ouro.first-run-unit-absent" })));
   });
 });
 
