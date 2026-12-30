@@ -1159,8 +1159,9 @@ describe("OuroScreen keeps an app part by its id", () => {
     const { host, root } = await mount(<OuroScreen {...partProps(noteIn("left", "Stack", nested))} />);
     const inputs = { outer: find(host, '[aria-label="outer"]'), inner: find(host, '[aria-label="inner"]') };
     await act(async () => { find(host, '[data-count="outer"]').click(); find(host, '[data-count="inner"]').click(); });
-    find(host, '[data-scroller="outer"]').scrollTo({ top: 70, behavior: "instant" });
+    // In this order: the browser scrolls a field into view as it takes focus.
     inputs.inner.focus();
+    find(host, '[data-scroller="outer"]').scrollTo({ top: 70, behavior: "instant" });
     for (const tree of [noteIn("right", "Stack", nested), noteIn("right", "Stack", swapped), noteIn("left", "Stack", nested)]) {
       await act(async () => root.render(<OuroScreen {...partProps(tree)} />));
       expect(find(host, '[aria-label="outer"]')).toBe(inputs.outer);
