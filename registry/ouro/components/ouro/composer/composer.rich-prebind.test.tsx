@@ -274,6 +274,7 @@ const paste = (html: string, text = "x"): Step => ({ html, text });
 const captured: { name: string; start: string; steps: Step[]; expected: string; bound?: string }[] = [
   { name: "bold for the words typed next", start: "a c", steps: [{ select: [2, 2] }, press("b"), { type: "b" }], expected: "a **b**c" },
   { name: "bold off again for the words after", start: "", steps: [press("b"), { type: "ab" }, press("b"), { type: "c" }], expected: "**ab**c" },
+  { name: "bold taken off words just typed in it", start: "", steps: [press("b"), { type: "ab" }, { select: [0, 2] }, press("b")], expected: "ab" },
   { name: "bold on and off with nothing typed between", start: "", steps: [press("b"), press("b"), { type: "c" }], expected: "c" },
   { name: "italic added to bold part way", start: "", steps: [press("b"), { type: "ab" }, press("i"), { type: "cd" }], expected: "**ab_cd_**" },
   { name: "a space typed last stays outside the marks", start: "", steps: [press("b"), { type: "ab " }], expected: "**ab** " },
@@ -755,12 +756,33 @@ describe("Composer edits that wait for the rich editor", () => {
     });
 
   it("drops a link asked for where the person no longer is, leaving the link they moved to", async () => {
-    for (const now of [[3, 4], [0, 4], [4, 4]] as [number, number][]) {
-      const { box, shown } = early(link, [{ select: [0, 0] }, press("k"), { select: now }]);
+    for (const [asked, now] of [
+      [[0, 0], [3, 4]],
+      [[0, 0], [0, 4]],
+      [[0, 0], [4, 4]],
+      [[4, 4], [3, 4]],
+    ] as [number, number][][]) {
+      const { box, shown } = early(link, [{ select: asked! }, press("k"), { select: now! }]);
       await bind(box);
       expect(shown()).toBe(link);
       expect(document.querySelector("[data-ouro-composer-link]")).toBeNull();
     }
+  });
+
+  it("asks for a link on words that end in a backslash of their own", async () => {
+    const { box } = early("c\\d", [{ select: [0, 2] }, press("k")]);
+    await bind(box);
+    await expect.poll(linkForm).not.toBeNull();
+    expect([box.selectionStart, box.selectionEnd]).toEqual([0, 2]);
+  });
+
+  it("opens no link for a key sent to a box the person isn't in", async () => {
+    const { box, shown } = early(link, []);
+    elsewhere();
+    run(box, [press("k")]);
+    await bind(box);
+    expect(shown()).toBe(link);
+    expect(linkForm()).toBeNull();
   });
 
   it("keeps the words of a format selected", async () => {
@@ -972,6 +994,8 @@ it("shows the next conversation's marks as formats in a box the editor has bound
   const box = boxOf(host);
   await bind(box);
   show("c");
+  // At once, with no frame of the marks as text.
+  expect(box.textContent).not.toBe("**x**");
   await settle();
   expect(strongs(box)).toEqual(["x"]);
   expect(box.textContent).toBe("x");
