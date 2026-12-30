@@ -52,9 +52,11 @@ if (mode === "persist") {
   log("System Events never stays up: ask", ask(20_000).text);
   await twice("System Events never stays up", stop);
 }
-if (mode === "voiceover") {
-  for (const round of [1, 2, 3]) {
-    await piled(3); log(`round ${round}: first setup`, setup()); log(`round ${round}: recovery`, await closePermissionPrompts()); log(`round ${round}: second setup`, setup());
+if (mode === "voiceover" || mode === "restart") {
+  log("install", run("npx", ["guidepup", "install"], 300_000).out.slice(-300));
+  for (let round = 1; round <= (mode === "restart" ? 8 : 4); round += 1) {
+    await piled(mode === "restart" ? round % 4 : 3); log(`round ${round}: first setup`, setup()); log(`round ${round}: recovery`, await closePermissionPrompts()); log(`round ${round}: second setup`, setup());
+    if (mode === "restart") continue;
     log(`round ${round}: VoiceOver`, run("node", ["-e", `(async()=>{const {voiceOver}=require("@guidepup/guidepup");await voiceOver.start();await voiceOver.next();console.log("spoke:",await voiceOver.lastSpokenPhrase());await voiceOver.stop();})().catch(e=>{console.log(String(e),String(e.cause));process.exit(1)})`], 120_000).out);
   }
 }
