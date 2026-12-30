@@ -37,7 +37,7 @@ export function paintedColor(color: string): [number, number, number, number] {
 }
 
 /**
- * The WCAG contrast ratio of two computed colors, in any form `paintedColor` reads. Both must be opaque, since a
+ * The WCAG contrast ratio between computed colors, in any form `paintedColor` reads. Both must be opaque, since a
  * translucent color's contrast depends on what is behind it.
  * @example
  * expect(contrastRatio(style.color, style.backgroundColor)).toBeGreaterThanOrEqual(4.5);
