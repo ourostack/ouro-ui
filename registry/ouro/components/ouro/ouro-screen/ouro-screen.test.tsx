@@ -1607,6 +1607,51 @@ describe("OuroScreen keeps an app part by its id", () => {
     expect(failed).not.toHaveBeenCalled();
   });
 
+  it("does not scroll to the field a person typed in and scrolled away from as React hydrates", async () => {
+    const Form = () => <div data-list style={{ height: 80, overflow: "auto" }}><input data-test-harness aria-label="Name" defaultValue="" /><div style={{ height: 900 }} /></div>;
+    const screen = <div data-around style={{ height: 100, overflow: "auto" }}><OuroScreen {...partProps(noteIn("left"))} components={{ ...partComponents, "App.Note": Form }} /><div style={{ height: 900 }} /></div>;
+    const host = serverHtml(screen, <Form />);
+    const typed = find<HTMLInputElement>(host, "input");
+    typed.value = "Ada";
+    typed.focus({ preventScroll: true });
+    typed.setSelectionRange(1, 2);
+    find(host, "[data-around]").scrollTop = 400;
+    let root!: Root;
+    await act(async () => { root = hydrateRoot(host, screen); });
+    roots.push(root);
+    for (let count = 0; count < 4; count++) await frame();
+    const name = find<HTMLInputElement>(host, "input");
+    expect(name).not.toBe(typed);
+    expect(document.activeElement).toBe(name);
+    expect([name.value, name.selectionStart, name.selectionEnd]).toEqual(["Ada", 1, 2]);
+    expect(find(host, "[data-around]").scrollTop).toBe(400);
+  });
+
+  it.each(["in the browser", "from the server's HTML"] as const)("sets no HTML as a string, which a page that enforces Trusted Types refuses, when it starts %s", async (where) => {
+    const draw = (side: "left" | "right", more: boolean) => <OuroScreen {...partProps(node("page", "Stack", {}, [noteIn(side), ...(more ? [part("more", "App.Panel")] : [])]))} />;
+    const failed = vi.fn();
+    const host = where === "in the browser" ? document.createElement("div") : serverHtml(draw("left", false), <p>From the server</p>);
+    document.body.append(host);
+    hosts.push(host);
+    const html = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML")!;
+    Object.defineProperty(Element.prototype, "innerHTML", { ...html, set() { throw new TypeError("This document requires 'TrustedHTML' assignment."); } });
+    try {
+      let root!: Root;
+      await act(async () => {
+        if (where === "in the browser") (root = createRoot(host)).render(draw("left", false));
+        else root = hydrateRoot(host, draw("left", false), { onRecoverableError: failed });
+      });
+      roots.push(root);
+      const input = find(host, "input");
+      await act(async () => root.render(draw("right", true)));
+      expect(find(host, "input")).toBe(input);
+      expect(host.querySelector('[data-panel="more"]')).not.toBeNull();
+      expect(failed).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(Element.prototype, "innerHTML", html);
+    }
+  });
+
   it("leaves a part's controls alone when the browser draws others than the server did", async () => {
     const Form = () => <input data-test-harness type="search" aria-label="Find" defaultValue="" />;
     const screen = <OuroScreen {...partProps(noteIn("left"))} components={{ ...partComponents, "App.Note": Form }} />;

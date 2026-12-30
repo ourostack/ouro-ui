@@ -244,15 +244,18 @@ function restoreScrolls(parts: Parts, { scrolls }: Kept): void {
   }
 }
 
+/** Puts focus back in a field that has just been put in the page, and scrolls nothing. */
+function focusAgain(field: HTMLElement): void {
+  // Safari scrolls to the caret a frame later, whatever preventScroll says, when it has not laid out what moved.
+  // Stryker disable next-line CallExpression: only Safari does that, and mutants run in Chromium.
+  field.getBoundingClientRect();
+  field.focus({ preventScroll: true });
+}
+
 function restorePlaces(parts: Parts): void {
   parts.kept.forEach((kept) => restoreScrolls(parts, kept));
   // Nothing happens while its part has yet to take its place in another.
-  if (parts.focus && nothingFocused()) {
-    // Safari scrolls to the caret a frame later, whatever preventScroll says, when it has not laid out what moved.
-    // Stryker disable next-line CallExpression: only Safari does that, and mutants run in Chromium.
-    parts.focus.getBoundingClientRect();
-    parts.focus.focus({ preventScroll: true });
-  }
+  if (parts.focus && nothingFocused()) focusAgain(parts.focus);
   // Only what was cut short: the browser itself moves a scroller on when something is added above. Safari does that
   // to a cut one too, as the part that was missing returns.
   for (const [element, around] of parts.around) {
@@ -303,7 +306,7 @@ function carryOver(before: Control[], to: Element, focused: Element | null): voi
       now.dispatchEvent(new Event("input", { bubbles: true }));
     }
     if (old === focused && nothingFocused()) {
-      now.focus({ preventScroll: true });
+      focusAgain(now);
       if (typeof old.selectionStart === "number") now.setSelectionRange(old.selectionStart, old.selectionEnd);
     }
   }
@@ -505,7 +508,7 @@ type Send = (event: ScreenEventMessage, drawn: Drawing) => void;
 // keep the state too, but React would then tell handlers around the screen of one click once for every part around it.
 function ScreenDrawing({ drawing, send, parts }: { drawing: Drawing; send: Send; parts: Parts }): ReactNode {
   const screen = useId();
-  const live = useSyncExternalStore(neverChanges, () => true, () => false);
+  const live = useLive();
   const pen: Pen = { drawing, send, screen, parts };
   const drawn = appNodes(drawing.tree);
   return <>
@@ -521,6 +524,14 @@ interface Pen { drawing: Drawing; send: Send; screen: string; parts: Parts }
 
 // Stryker disable next-line ArrowFunction: React takes no cleanup as well as one that does nothing.
 const neverChanges = () => () => {};
+
+/** False on the server and while React hydrates its HTML, also in a boundary that hydrates later. */
+const useLive = () => useSyncExternalStore(
+  neverChanges,
+  () => true,
+  // Stryker disable next-line ArrowFunction: undefined counts as false too.
+  () => false,
+);
 
 /** The tree's `App.` nodes, a parent before the ones inside it. */
 const appNodes = (node: ComposedNode): ComposedNode[] => [...(node.component.startsWith("App.") ? [node] : []), ...node.children.flatMap(appNodes)];
@@ -624,6 +635,9 @@ function focusRegion(region: HTMLElement): void {
 }
 
 function Slot({ id, pen: { screen, parts }, children }: { id: string; pen: Pen; children: () => ReactNode }): JSX.Element {
+  // Only for the server's HTML: a page that enforces Trusted Types refuses any HTML set as a string, even none.
+  const live = useLive();
+  const [fromServer] = useState(!live);
   // The ref, because the slot can come and go without the screen drawing: a parent part may take its children away,
   // or change what it wraps them in. Its cleanup runs while the slot is still in the page.
   const place = useCallback((slot: HTMLDivElement) => {
@@ -648,7 +662,7 @@ function Slot({ id, pen: { screen, parts }, children }: { id: string; pen: Pen; 
   // Stryker disable next-line ConditionalExpression,StringLiteral,ArithmeticOperator: tests run in a browser; the Next install test reads the server's HTML.
   if (typeof document === "undefined") return <div data-slot="ouro-screen-slot" data-ouro-screen-slot={screen + id} className="contents"><div data-slot="ouro-screen-part" className="contents">{children()}</div></div>;
   // The server's HTML for the part stays in the slot while React hydrates, until the part takes its place.
-  return <div ref={place} data-slot="ouro-screen-slot" data-ouro-screen-slot={screen + id} className="contents" suppressHydrationWarning dangerouslySetInnerHTML={keptByScreen} />;
+  return <div ref={place} data-slot="ouro-screen-slot" data-ouro-screen-slot={screen + id} className="contents" {...(fromServer && { suppressHydrationWarning: true, dangerouslySetInnerHTML: keptByScreen })} />;
 }
 
 /** Keeps focus by id: a button the tree moves is a new element, and one it removes hands focus to the control now in its place. */
