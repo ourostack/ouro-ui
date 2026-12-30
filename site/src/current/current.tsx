@@ -84,7 +84,7 @@ export function CurrentPage({ initial = SNAPSHOT, live = true }: { initial?: Cur
         <Container>
           <p className="site-eyebrow">Ouro Current</p>
           <h1 id="current-title" className="site-h1">
-            Ouro UI releases, delivered as one pull request that merges on{"\u00a0"}green.
+            Ouro UI releases, delivered as one pull request that merges on green.
           </h1>
           <div className="site-lede current-lede">
             <p>

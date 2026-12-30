@@ -52,6 +52,7 @@
 @source not "../../../registry/ouro/components/ouro/navigation-rail";
 @source not "../../../registry/ouro/components/ouro/number-field";
 @source not "../../../registry/ouro/components/ouro/otp-field";
+@source not "../../../registry/ouro/components/ouro/ouro-screen";
 @source not "../../../registry/ouro/components/ouro/page-header";
 @source not "../../../registry/ouro/components/ouro/page-shell";
 @source not "../../../registry/ouro/components/ouro/pagination";
@@ -105,6 +106,7 @@
 @source not "../../../registry/ouro/lib/ouro/color-scheme.ts";
 @source not "../../../registry/ouro/lib/ouro/env.d.ts";
 @source not "../../../registry/ouro/lib/ouro/feedback.ts";
+@source not "../../../registry/ouro/lib/ouro/focus-before-commit.ts";
 @source not "../../../registry/ouro/lib/ouro/fold-nav-placement.ts";
 @source not "../../../registry/ouro/lib/ouro/fold-posture.ts";
 @source not "../../../registry/ouro/lib/ouro/fragment-focus-script.ts";
@@ -115,7 +117,6 @@
 @source not "../../../registry/ouro/lib/ouro/ouro-build-source-info.ts";
 @source not "../../../registry/ouro/lib/ouro/ouro-build-source-node.d.ts";
 @source not "../../../registry/ouro/lib/ouro/ouro-build-source.ts";
-@source not "../../../registry/ouro/lib/ouro/parse-markdown.ts";
 @source not "../../../registry/ouro/lib/ouro/people-cache.ts";
 @source not "../../../registry/ouro/lib/ouro/porthole-view.ts";
 @source not "../../../registry/ouro/lib/ouro/press-origin.ts";

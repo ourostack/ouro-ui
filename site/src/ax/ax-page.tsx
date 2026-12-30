@@ -265,7 +265,7 @@ export default function AxPage(): JSX.Element {
               </li>
             ))}
           </ul>
-          <p className="m-0 max-w-(--measure-lede-wide) text-muted-foreground" data-ax-drive-screens="">
+          <p className="m-0 text-muted-foreground" data-ax-drive-screens="">
             No door yet? Drive the screen instead.{" "}
             <a className="site-quiet-link font-semibold text-foreground" href={href("/apple/reins/")}>
               Ouro Reins

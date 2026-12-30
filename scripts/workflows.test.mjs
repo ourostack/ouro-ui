@@ -5839,7 +5839,7 @@ for (const [file, who] of [["core-pin.yml", "Core pin"], ["kit-pin.yml", "Kit pi
   const pin = workflow(file).split("\n  pin:\n")[1];
   const script = stepScript(pin, "Open or update the pull request, and turn auto-merge on");
   assert.match(script, /export GH_TOKEN="\$\{APP_TOKEN:-\$ARM_TOKEN\}"/);
-  assert.match(script, /GH_TOKEN="\$\{ARM_TOKEN:-\$GH_TOKEN\}" bash scripts\/open-pin-pr\.sh /, "the maintainer opens it");
+  assert.match(script, /GH_TOKEN="\$\{ARM_TOKEN:-\$GH_TOKEN\}" FALLBACK_TOKEN="\$APP_TOKEN" bash scripts\/open-pin-pr\.sh /, "the maintainer opens it, and the app only when he can't");
   assert.match(pin, /ARM_TOKEN: \$\{\{ secrets\.DOCS_PIN_TOKEN \}\}/);
   const run = (armToken, openIssue, appToken = "") => {
     const dir = scratchDir("ouro-docs-pin-arm-");
@@ -5937,6 +5937,34 @@ export -f gh`;
     assert.doesNotMatch(alone.calls, /\] pr /, file);
     assert.match(run({ APP_TOKEN: "", GH_TOKEN: "person", LEFT: "9" }).calls, /pr create/, file);
   }
+});
+
+test("Core pin and Kit pin open the pull request as the app when the maintainer's quotas are both spent, and Docs pin and Sync brand art never do (#7414)", () => {
+  const name = "Open or update the pull request, and turn auto-merge on";
+  const gh = `gh() {
+  printf 'gh[%s] %s\\n' "$GH_TOKEN" "$*" >&2
+  case "$GH_TOKEN $*" in
+    "person pr create"*|"person api -X POST"*) echo "gh: ${spentQuota}" >&2; return 1 ;;
+    "app api -X POST"*) [ -z "$REFUSED" ] || { echo "gh: $REFUSED" >&2; return 1; } ;;
+    *" pr view "*"--json number"*) echo 8 ;;
+  esac
+}
+export -f gh`;
+  for (const [file, branch] of [["core-pin.yml", "docs/point-at-core"], ["kit-pin.yml", "docs/point-at-apple"]]) {
+    const script = stepScript(workflow(file), name);
+    const run = (refused) => runStep(`${gh}\n${script}`, { TAG: "v1.17.3", BRANCH: branch, NAME: "Apple", KIT: "apple", GITHUB_REPOSITORY: "ourostack/ouro-ui", GITHUB_STEP_SUMMARY: join(scratchDir("ouro-pin-app-"), "summary"), GH_TOKEN: "app", APP_TOKEN: "app", ARM_TOKEN: "person", REFUSED: refused });
+    const opened = run("");
+    assert.equal(opened.status, 0, `${file}: ${opened.calls}`);
+    assert.match(opened.calls, /^gh\[person\] api -X POST[\s\S]*^gh\[app\] api -X POST[\s\S]*^gh\[app\] pr merge 8 --auto --merge/m, file);
+    assert.equal(opened.output.number, "8", file);
+    const later = run("API rate limit exceeded for installation ID 12345.");
+    assert.equal(later.status, 0, `${file}: ${later.calls}`);
+    assert.match(later.calls, /^gh\[app\] api -X POST[\s\S]*for installation ID/m, file);
+    assert.doesNotMatch(later.calls, /pr merge/, file);
+    assert.equal(later.output.number, undefined, file);
+    assert.notEqual(run("Resource not accessible by integration").status, 0, file);
+  }
+  for (const file of ["docs-pin.yml", "sync-brand.yml"]) assert.doesNotMatch(workflow(file), /FALLBACK_TOKEN/, file);
 });
 
 test("Docs pin takes its push back and passes when neither quota can open its pull request, and fails when the push can't be taken back (#7248)", () => {
@@ -7375,5 +7403,23 @@ test("no workflow or action has a one-line run whose colon or hash YAML reads as
   assert.deepEqual(brokenRunLines('      - run: gh api x -H "Accept: application/json" > out\n        run: echo ok\n        run: |\n          echo "a: b"\n      - run: echo a #b\n        run: "echo a: b"'), [1, 5]);
   const broken = [...rawWorkflows, ...actions].flatMap(({ file, text }) => brokenRunLines(text).map((line) => `${file}:${line}`));
   assert.deepEqual(broken, [], "Write the command under `run: |` on its own line.");
+});
+
+test("the Chromium floor smoke downloads, verifies and runs the browser version the smoke test and the browser support page name", () => {
+  const version = readFileSync(join(root, "scripts/chromium-floor-smoke.mjs"), "utf8").match(/^const floorVersion = "(\d+(?:\.\d+){3})";$/m)?.[1];
+  assert.ok(version, "scripts/chromium-floor-smoke.mjs names the floor's exact version");
+  const page = readFileSync(join(root, "docs/guides/browser-support.md"), "utf8");
+  assert.ok(page.includes("documented Chromium floor is " + version.split(".")[0] + "."), "the page's floor is the smoke test's");
+  assert.ok(page.includes("Chrome for Testing " + version + " "), "the page names the smoke test's exact version");
+  const step = workflow("chromium-floor-smoke.yml").match(/- name: Install the floor's Chrome for Testing\n[\s\S]*?(?=\n {6}- )/)?.[0] ?? "";
+  const commands = [
+    "curl -fsSL --retry 3 --retry-all-errors --connect-timeout 20 --max-time 90 https://storage.googleapis.com/chrome-for-testing-public/" + version + "/linux64/chrome-linux64.zip -o /tmp/chromium-floor.zip\n",
+    "  /tmp/chromium-floor.zip' | sha256sum -c -\n",
+    'unzipTo(readFileSync("/tmp/chromium-floor.zip"), "/tmp/chromium-floor")',
+    "chmod +x /tmp/chromium-floor/chrome-linux64/chrome /tmp/chromium-floor/chrome-linux64/chrome_crashpad_handler",
+  ].map((command) => step.indexOf(command));
+  assert.ok(commands.every((at, i) => at > (commands[i - 1] ?? -1)), "the step downloads the floor, checks its SHA-256, unzips it in Node (the image has no unzip program) and makes it executable, in that order: " + commands.join(", "));
+  assert.match(step, /echo '[0-9a-f]{64} {2}\//);
+  assert.match(workflow("chromium-floor-smoke.yml"), /run: node --test scripts\/chromium-floor-smoke\.mjs\n {8}if: .*\n {8}env:\n {10}CHROMIUM_FLOOR_EXECUTABLE: \/tmp\/chromium-floor\/chrome-linux64\/chrome$/m);
 });
 
