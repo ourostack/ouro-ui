@@ -452,6 +452,22 @@ describe("a picture that hard cuts to another fails", () => {
       await window.after(130);
     }
   }));
+  test("a drawing that a key steps through others by an attribute on the element around it", () => cuts(() => {
+    const card = document.createElement("div");
+    window.place.before(card);
+    card.append(window.place);
+    card.dataset.step = "a";
+    window.place.innerHTML = `<style>#place path { display: none } ${["a", "b", "c"].map((which) => `[data-step=${which}] .${which} { display: inline }`).join(" ")}</style>
+      <svg viewBox="0 0 160 160"><path class="a" d="M0 0H160V160H0z" fill="#1d4ed8"/><path class="b" d="M0 0H160V160H0z" fill="#b91c1c"/><path class="c" d="M0 0H160V160H0z" fill="#facc15"/></svg>`;
+    addEventListener("keydown", () => { card.dataset.step = window.turns.shift(); });
+  }, async () => {
+    window.turns = ["b", "c", "a", "b", "c"];
+    while (window.turns.length > 0) {
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, code: "ArrowRight" }));
+      document.body.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, code: "ArrowRight" }));
+      await window.after(130);
+    }
+  }));
   for (const [input, start, step] of [
     ["a drag", `new PointerEvent("pointerdown", { bubbles: true, pointerId: 1 })`, `new PointerEvent("pointermove", { bubbles: true, pointerId: 1, clientX: window.moved = (window.moved ?? 0) + 20 })`],
     ["a wheel", `new Event("wheel-begins")`, `new WheelEvent("wheel", { bubbles: true, deltaY: 40 })`],
@@ -745,6 +761,35 @@ describe("a picture that changes over time, or at once as it should, passes", ()
       clearInterval(dragging);
       slider.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1 }));
     }, 1500);`],
+    ...[33, 67, 100].flatMap((every) => [
+      [`plays while a held key marks the element around it, every ${every}ms`, `const card = document.createElement("div");
+    window.place.before(card);
+    const list = Object.assign(document.createElement("ul"), { tabIndex: 0 });
+    card.append(window.place, list);
+    list.addEventListener("keydown", () => { card.dataset.input = "keyboard"; });
+    const holding = setInterval(() => list.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, code: "ArrowDown", repeat: true })), ${every});
+    setTimeout(() => {
+      clearInterval(holding);
+      list.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, code: "ArrowDown" }));
+    }, 1500);`],
+      [`plays while a volume slider sets its value on their card, every ${every}ms`, `const card = document.createElement("div");
+    window.place.before(card);
+    const slider = Object.assign(document.createElement("input"), { type: "range" });
+    card.append(window.place, slider);
+    slider.addEventListener("input", () => { card.style.setProperty("--volume", slider.value); });
+    const dragging = setInterval(() => {
+      slider.value = Number(slider.value) + 1;
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+    }, ${every});
+    setTimeout(() => clearInterval(dragging), 1500);`],
+      [`plays while the page draws it again for a mouse over it, every ${every}ms`, `const { paint } = window;
+    let shown = "a";
+    window.paint = (canvas, which) => paint(canvas, shown = which);
+    const canvas = document.querySelector("canvas");
+    canvas.addEventListener("pointermove", () => paint(canvas, shown));
+    const hovering = setInterval(() => canvas.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 1 })), ${every});
+    setTimeout(() => clearInterval(hovering), 1500);`],
+    ]),
   ]) for (const [ms, turns] of [[67, 10], [125, 12]]) test(`a canvas that ${how}, a picture each ${ms}ms`, () => play(act, ms, turns));
   test("the whole page changing colour", () => passes(() => { window.place.innerHTML = window.svg("a"); }, () => {
     document.body.style.background = "#111";

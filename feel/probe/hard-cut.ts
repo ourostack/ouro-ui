@@ -355,9 +355,21 @@ export function createHardCuts({ visible, found, unsure }: {
   const down = new Map<string, { began: number; x: number; y: number; around: Element[]; drags: boolean }>();
   /** When a person dragged or turned a wheel, and on what: a picture they spin coasts on after they let go. */
   const drags: { at: number; around: Element[] }[] = [];
-  /** What the page changed while it handled something a person did, and when: only the page's own answer tells their doing from what happens meanwhile. */
-  const answers: { at: number; element: Element }[] = [];
+  /**
+   * What the page changed and when, and whether it did so while it handled something a person did: only that tells their doing
+   * from what happens meanwhile. `added` is an element that came with all that is in it.
+   */
+  const changes: { at: number; element: Element; answer: boolean; added: boolean }[] = [];
+  const latest = new WeakMap<Element, { at: number; answer: boolean; added: boolean }>();
   let answering = false;
+  const changed = (element: Element, added = false) => {
+    const [at, past] = [performance.now(), latest.get(element)];
+    // One drawing takes many strokes.
+    if (past && past.answer === answering && past.added === added && at - past.at < 4) return;
+    const change = { at, element, answer: answering, added };
+    latest.set(element, change);
+    changes.push(change);
+  };
   let turn = 0;
   let linked = -Infinity;
   let released: { began: number; at: number } | undefined;
@@ -985,7 +997,7 @@ export function createHardCuts({ visible, found, unsure }: {
   /**
    * Whether a person stepped through the pictures: with a drag or a wheel at them, which coasts on when they let go, or because
    * the page drew nearly each one while it handled something they did, wherever they did it. What they do while a drawing plays
-   * by itself draws none of its pictures, however often they do it.
+   * by itself draws none of its pictures, however often they do it and whatever else the page changes in reply.
    */
   const stepped = (candidate: CutCandidate) => {
     const { steps } = candidate;
@@ -1001,9 +1013,20 @@ export function createHardCuts({ visible, found, unsure }: {
     }
     if (drawnBy >= steps.length / 2) return true;
     // A frame can carry an earlier time than what led to it.
-    const answered = steps.filter(({ look: { element: picture, around }, at }, index) => answers.some(({ at: then, element }) =>
-      then > (index > 0 ? steps[index - 1]!.at : at - 2 * CUT_HELD_MS) && then < at + 34 &&
-      (picture.contains(element) || (around.includes(element) && !element.matches("html, body, main, [role=main]")))));
+    const answered = steps.filter(({ look: { kind, element: picture, around }, at }, index) => {
+      const from = index > 0 ? steps[index - 1]!.at : at - 2 * CUT_HELD_MS;
+      let answer = false;
+      for (const change of changes) {
+        if (change.at <= from || change.at >= at + 34) continue;
+        const own = picture.contains(change.element);
+        if (!own && (!around.includes(change.element) || change.element.matches("html, body, main, [role=main]"))) continue;
+        // Drawn by the page itself too, it plays, and what the page did in reply was something else.
+        if (!change.answer && (own || change.added)) return false;
+        // A class around a drawing can show another in it, but never changes what a canvas holds.
+        if (change.answer && (own || change.added || kind !== "canvas")) answer = true;
+      }
+      return answer;
+    });
     return answered.length >= 0.75 * steps.length;
   };
   /** Whether a change came so soon after the one before it that the two are one movement. What a person steps through moves only when it changes in nearly every frame. */
@@ -1155,7 +1178,10 @@ export function createHardCuts({ visible, found, unsure }: {
     });
     playing = playing.filter(({ at }) => now - at < CUT_SETTLE_MS);
     while (chosen.length > 0 && now - chosen[0]!.at > 2 * CUT_SETTLE_MS) chosen.shift();
-    for (const past of [drags, answers]) while (past.length > 0 && now - past[0]!.at > CUT_PRESS_MS + 4 * CUT_SETTLE_MS) past.shift();
+    for (const past of [drags, changes]) {
+      const kept = past.findIndex(({ at }) => now - at <= CUT_PRESS_MS + 4 * CUT_SETTLE_MS);
+      if (kept !== 0) past.splice(0, kept < 0 ? past.length : kept);
+    }
   };
 
   // A change of the page shows in the next frame; what it starts, and a style that follows a press, in the one after.
@@ -1165,7 +1191,12 @@ export function createHardCuts({ visible, found, unsure }: {
     const now = performance.now();
     for (const { type, target, attributeName, addedNodes } of records) {
       if (attributeName === "class" || attributeName === "style") suspects.add(target as Element);
-      if (answering) for (const node of [...addedNodes, ...(type !== "childList" || (target as Element).closest?.("svg") ? [target] : [])]) if (node instanceof Element) answers.push({ at: now, element: node });
+      const drawing = target instanceof Element ? target.closest("svg") : null;
+      if (drawing) changed(drawing);
+      else {
+        if (type !== "childList" && target instanceof Element) changed(target);
+        for (const node of addedNodes) if (node instanceof Element) changed(node, true);
+      }
       for (const node of addedNodes) if (node instanceof Element) for (const element of [node, ...[...node.querySelectorAll("*")].slice(0, 200)]) suspects.add(element);
       if (type !== "attributes" || !(target instanceof Element)) continue;
       if (target instanceof HTMLCanvasElement) drawn.add(target);
@@ -1266,8 +1297,7 @@ export function createHardCuts({ visible, found, unsure }: {
     const wrapped = function (this: CanvasRenderingContext2D, ...args: unknown[]) {
       if (this.canvas instanceof HTMLCanvasElement) {
         drawn.add(this.canvas);
-        const at = performance.now();
-        if (answering && !(answers.at(-1)?.element === this.canvas && at - answers.at(-1)!.at < 4)) answers.push({ at, element: this.canvas });
+        changed(this.canvas);
       }
       return (original as (...rest: unknown[]) => unknown).apply(this, args);
     };
