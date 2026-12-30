@@ -356,8 +356,10 @@ describe("OuroScreen", () => {
     }
     const { host } = await mount(<App />);
     const control = host.querySelector("button")!;
+    expect(control.hasAttribute("data-disabled")).toBe(false);
     await act(async () => { control.click(); control.click(); });
     await expect.poll(() => control.getAttribute("aria-disabled")).toBe("true");
+    expect(control.getAttribute("data-disabled")).toBe("true");
     await act(async () => control.click());
     expect(events).toHaveBeenCalledOnce();
   });
