@@ -4,5 +4,3 @@ packages:
   - "."
 
 minimumReleaseAge: 10080
-minimumReleaseAgeExclude:
-  - minimatch@11.0.25 # https://github.com/isaacs/minimatch/security/advisories/GHSA-p9q2-3w37-w9wr
