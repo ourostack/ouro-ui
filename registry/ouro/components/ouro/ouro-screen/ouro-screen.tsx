@@ -364,9 +364,9 @@ function answerProblems({ catalog, parts }: Pick<Drawing, "catalog" | "parts">, 
  */
 export function OuroScreen({ catalog, tree, components = noParts, onEvent, onProblems, onError, className }: OuroScreenProps): JSX.Element {
   // Stryker disable next-line StringLiteral: the empty one is for production only; the check never runs there.
-  useAppearanceClassNameCheck("OuroScreen", className, process.env.NODE_ENV !== "production" ? "<OuroScreen className=\"max-w-md\" />" : "");
+  useAppearanceClassNameCheck("OuroScreen", className, process.env.NODE_ENV !== "production" ? "<OuroScreen className=\"max-w-md\" />" : /* istanbul ignore next @preserve -- production only */ "");
   // Stryker disable next-line StringLiteral: the name goes before this component's own messages, and it has none.
-  useDevWarnings("OuroScreen", process.env.NODE_ENV !== "production" ? () => [] : undefined);
+  useDevWarnings("OuroScreen", process.env.NODE_ENV !== "production" ? () => [] : /* istanbul ignore next @preserve -- production only */ undefined);
   // The app's answer to an event is the newest tree, so it is drawn until the app publishes another. What a person sees
   // is then always what their next event is checked against.
   const [answered, setAnswered] = useState<{ answer: ComposedNode; over: ComposedNode } | null>(null);
@@ -732,8 +732,11 @@ function draw(node: ComposedNode, pen: Pen): ReactNode {
       return <Alert key={key} aria-label={label} tone={tones[String(p.tone ?? "info")]} title={p.title as string} description={p.text as string | undefined} />;
     case "Screen.Button":
       return <ScreenButton key={key} node={node} label={label} pen={pen} />;
-    default:
+    default: {
+      /* istanbul ignore next @preserve -- only the server calls it; the Next install test reads the server's HTML */
       // Stryker disable next-line ArrowFunction: only the server calls it; the Next install test reads the server's HTML.
-      return <Slot key={key} id={node.id} pen={pen}>{() => drawPart(node, pen)}</Slot>;
+      const serverPart = () => drawPart(node, pen);
+      return <Slot key={key} id={node.id} pen={pen}>{serverPart}</Slot>;
+    }
   }
 }
