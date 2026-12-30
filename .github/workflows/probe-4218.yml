@@ -10,7 +10,7 @@ jobs:
   site-build:
     # Build site/dist once for every shard instead of running pnpm site:build in each of the 80 shards.
     # Runs on ubuntu-latest (no browser needed) and omits site/dist/brand (restored from site/public/brand in each shard).
-        runs-on: ubuntu-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
       artifact: ${{ steps.tree.outputs.name }}
