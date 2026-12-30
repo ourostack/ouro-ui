@@ -6,6 +6,10 @@
     "commit": "7f85e188b1555ffd5a668b601ce5c9d9f7d80148",
     "components": [
       {
+        "name": "A2UISurface",
+        "web": "a2ui-surface"
+      },
+      {
         "name": "OuroAvatar",
         "web": "avatar"
       },
@@ -28,6 +32,10 @@
       {
         "name": "OuroCheckbox",
         "web": "checkbox"
+      },
+      {
+        "name": "ComposedSurface",
+        "web": "composed-surface"
       },
       {
         "name": "OuroComposer",
@@ -157,8 +165,8 @@
   },
   "android": {
     "repo": "ourostack/ouro-ui-android",
-    "tag": "v0.21.0",
-    "commit": "2fedd8fed6787809a31e7c553bcdf2fa92c789ba",
+    "tag": "v0.23.5",
+    "commit": "a83789dbbb1cb4ff89857d568145575af606a865",
     "components": [
       {
         "name": "OuroBadge",
