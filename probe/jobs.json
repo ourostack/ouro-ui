@@ -1,4 +1,4 @@
 [
- {"target": "pool/b", "arm": "ship,quiet3", "runs": 5},
- {"target": "plant-app/a", "arm": "ship,quiet3", "runs": 5}
+ {"target": "plant-app/a", "arm": "ship,quiet3", "runs": 5},
+ {"target": "both", "arm": "ship,quiet3", "runs": 5}
 ]
