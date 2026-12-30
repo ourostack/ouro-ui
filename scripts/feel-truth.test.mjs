@@ -218,7 +218,7 @@ test('words against code: the expected defects reach only the scoring call, and 
   const calls = [];
   const answer = replies();
   const models = async (call) => {
-    calls.push(call);
+    calls.push({ ...call, sawReport: fs.existsSync(path.join(dir, 'out', 'truth-report.json')) });
     return answer(call);
   };
   const report = await checkWords({ code, screens, out: path.join(dir, 'out'), app: 'Lantern', expect: [{ id: 'note', text: 'SECRET EXPECTATION' }], models });
@@ -227,13 +227,9 @@ test('words against code: the expected defects reach only the scoring call, and 
   assert.equal(calls.length, 5);
   assert.deepEqual(list.images.map((f) => path.basename(f)), ['2.png', '10.png']);
   assert.deepEqual([trace.images, second.images, cause.images, match.images], [[], [], [], []]);
-  for (const c of [list, trace, second]) {
-    assert.doesNotMatch(c.prompt, /SECRET EXPECTATION/);
-    assert.equal(c.code, code);
-  }
-  assert.doesNotMatch(cause.prompt, /SECRET EXPECTATION/);
+  for (const c of [list, trace, second, cause]) assert.doesNotMatch(c.prompt, /SECRET EXPECTATION/);
   assert.match(match.prompt, /SECRET EXPECTATION/);
-  assert.equal(match.code, undefined);
+  assert.equal(match.sawReport, true);
 });
 
 test('words against code: a long list of reports is scored a part at a time, and each match points at its own report', async () => {
@@ -327,4 +323,41 @@ test('words against code: once a request has used all its tries, the next ones d
 test('words against code: bad input exits 2 with the usage', async () => {
   const { dir, code } = app();
   for (const argv of [[], [code, code], [code, '--every', '1'], [code, '--out'], [code, '--workers', '0'], [path.join(dir, 'none')], [code, '--screens', code], [code, '--out', path.join(code, 'truth')], [code, '--expect', path.join(code, 'src/send.ts')]]) assert.equal(await main(argv, replies()), 2, argv.join(' '));
+});
+
+test('words against code: every call, the cause and scoring ones too, runs in the code folder', async () => {
+  const { dir, code } = app();
+  const expect = path.join(dir, 'expect.json');
+  fs.writeFileSync(expect, JSON.stringify([{ id: 'note', text: 'It says the note arrived.' }]));
+  const calls = [];
+  const answers = replies();
+  assert.equal(await main([code, '--out', path.join(dir, 'out'), '--expect', expect], (call) => (calls.push(call), answers(call))), 1);
+  assert.ok(calls.some((c) => c.prompt.includes('share a cause')) && calls.some((c) => c.prompt.includes('Expected defects')));
+  assert.deepEqual([...new Set(calls.map((c) => c.code))], [code]);
+});
+
+test('words against code: a report folder or expected defects inside the code are refused through a link too, before the model is asked', async () => {
+  const { dir, code } = app();
+  const link = path.join(dir, 'link');
+  fs.symlinkSync(code, link);
+  fs.writeFileSync(path.join(code, 'expect.json'), '[]');
+  let asked = 0;
+  const answers = replies();
+  const models = (call) => (asked++, answers(call));
+  assert.equal(await main([code, '--out', path.join(link, 'new', 'truth')], models), 2);
+  assert.equal(await main([link, '--out', path.join(code, 'truth')], models), 2);
+  assert.equal(await main([code, '--out', path.join(dir, 'out'), '--expect', path.join(link, 'expect.json')], models), 2);
+  assert.equal(asked, 0);
+});
+
+test('words against code: expected defects that are not a list of ids and texts are refused before the model is asked', async () => {
+  const { dir, code } = app();
+  const expect = path.join(dir, 'expect.json');
+  let asked = 0;
+  const answers = replies();
+  for (const wrong of [{ expect: [] }, [{ id: 'note' }], [null]]) {
+    fs.writeFileSync(expect, JSON.stringify(wrong));
+    assert.equal(await main([code, '--out', path.join(dir, 'out'), '--expect', expect], (call) => (asked++, answers(call))), 2);
+  }
+  assert.equal(asked, 0);
 });

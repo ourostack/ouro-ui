@@ -3,7 +3,7 @@
 // happening or will happen, follows each one to where it is made true, and has a fresh call try to prove each report
 // wrong. What people meet in ordinary use comes first, one entry for each cause. It reports and never gates a merge.
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Expectation, type Finding, matchesAll, matchPrompt, type Model, parseItems, recall, runModel } from "./critic.mts";
 
@@ -54,6 +54,13 @@ const IMAGE = /\.(jpe?g|png|webp)$/i;
 const said = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0;
 const squash = (s: string) => s.replace(/\s+/g, " ").trim();
 const fileOf = (at: string) => at.replace(/:[\d-]+$/, "");
+/** The path with its links followed, as far as it exists: on a Mac, /tmp is a link to /private/tmp. */
+const real = (path: string): string => {
+  const at = resolve(path);
+  if (existsSync(at)) return realpathSync.native(at);
+  return dirname(at) === at ? at : join(real(dirname(at)), basename(at));
+};
+
 const inside = (folder: string, path: string) => {
   const from = relative(folder, path);
   return from !== ".." && !from.startsWith(`..${sep}`) && !isAbsolute(from);
@@ -233,18 +240,19 @@ export async function checkWords({ code, out = "truth", screens, app, purpose, b
         .map((f) => resolve(screens, f))
     : [];
   if (screens && !images.length) throw new Error(`${screens} has no pictures`);
+  if (expect && !(Array.isArray(expect) && expect.every((e: Partial<Expectation> | null) => said(e?.id) && said(e?.text)))) throw new Error("the expected defects must be a list, each with an id and a text");
   // What is in the folder can be read by the model, so an earlier report or the expected defects there would be read as well.
-  if (inside(resolve(code), resolve(out))) throw new Error(`${out} is inside ${code}, where the next review would read it: pass --out a folder outside`);
+  if (inside(real(code), real(out))) throw new Error(`${out} is inside ${code}, where the next review would read it: pass --out a folder outside`);
   mkdirSync(join(out, "raw"), { recursive: true });
   const errors: string[] = [];
   // Once a request has used all its tries, the next ones don't wait, until the model answers again.
   let gaveUp = false;
-  const ask = async <T,>(what: () => string, file: string, prompt: () => string, pictures: string[], reading: boolean, settle: (items: unknown[]) => T | null): Promise<T | null> => {
+  const ask = async <T,>(what: () => string, file: string, prompt: () => string, pictures: string[], settle: (items: unknown[]) => T | null): Promise<T | null> => {
     let error = "";
     for (let attempt = 1; attempt <= attempts; attempt++) {
       let answered = false;
       try {
-        const answer = await models({ prompt: prompt(), images: pictures, cmd, model, timeoutMs: timeoutS * 1000, ...(reading ? { code: resolve(code) } : {}) });
+        const answer = await models({ prompt: prompt(), images: pictures, cmd, model, timeoutMs: timeoutS * 1000, code: resolve(code) });
         answered = true;
         gaveUp = false;
         writeFileSync(join(out, "raw", `${file}${attempt > 1 ? `-try-${attempt}` : ""}.txt`), answer);
@@ -266,7 +274,7 @@ export async function checkWords({ code, out = "truth", screens, app, purpose, b
   // With no line listed nothing was checked, and that must not read as clean.
   let unplaced: Partial<Line>[] = [];
   const lines =
-    (await ask(() => "listing the lines", "lines", () => listPrompt({ ...context, pictures: images.length }), images, true, (items) => {
+    (await ask(() => "listing the lines", "lines", () => listPrompt({ ...context, pictures: images.length }), images, (items) => {
       const r = toLines(items, code);
       if (!r.lines.length) throw new Error(items.length ? `none of the ${items.length} lines it listed is in the file it named` : "it found no line that says something happened or will happen");
       unplaced = r.unplaced;
@@ -274,7 +282,7 @@ export async function checkWords({ code, out = "truth", screens, app, purpose, b
     })) ?? [];
   const gone: { quote: string; why: string }[] = [];
   if (unplaced.length)
-    await ask(() => `finding ${unplaced.map((l) => JSON.stringify(l.quote ?? "")).join(", ")} in the code`, "place", () => placePrompt(unplaced, context), [], true, (items) => {
+    await ask(() => `finding ${unplaced.map((l) => JSON.stringify(l.quote ?? "")).join(", ")} in the code`, "place", () => placePrompt(unplaced, context), [], (items) => {
       const answers = byNumber<Line | { gone: string }>(items, "item", unplaced.length, (it) => (said(it["gone"]) ? { gone: it["gone"] } : (toLines([it], code).lines[0] ?? null)));
       answers.forEach((a, i) => {
         if (a && "gone" in a) gone.push({ quote: unplaced[i]?.quote ?? "", why: a.gone });
@@ -303,7 +311,7 @@ export async function checkWords({ code, out = "truth", screens, app, purpose, b
   const traced = await inBatches(lines, async (batch, n) => {
     const found: Untrue[] = [];
     let left = batch;
-    await ask(() => `following ${left.map((l) => l.at).join(", ")}`, `trace-${n}`, () => tracePrompt(left, context), [], true, (items) => {
+    await ask(() => `following ${left.map((l) => l.at).join(", ")}`, `trace-${n}`, () => tracePrompt(left, context), [], (items) => {
       const r = toVerdicts(items, left, code);
       for (const u of r.untrue) {
         const known = found.find((f) => f.at === u.at && f.quote === u.quote);
@@ -325,7 +333,7 @@ export async function checkWords({ code, out = "truth", screens, app, purpose, b
     reported.flatMap((line) => line.cases.map((found) => ({ line, found }))),
     async (batch, n) => {
       let left = batch;
-      await ask(() => `the second look at ${left.map((b) => b.line.at).join(", ")}`, `second-${n}`, () => secondLookPrompt(left, context), [], true, (items) => {
+      await ask(() => `the second look at ${left.map((b) => b.line.at).join(", ")}`, `second-${n}`, () => secondLookPrompt(left, context), [], (items) => {
         const answers = toStands(items, left.length);
         left.forEach(({ line, found }, i) => {
           const a = answers[i];
@@ -351,7 +359,7 @@ export async function checkWords({ code, out = "truth", screens, app, purpose, b
         groups,
         async (batch, n) => {
           const shown = batch.flatMap((g) => g.cases.slice(0, 1).map(({ line, found }) => ({ line, found: { ...found, because: g.cause } })));
-          const joined = await ask(() => "joining the cases that share a cause", `causes-${round}-${n}`, () => causePrompt(shown, context), [], false, (items) => toCauses(items, batch.length));
+          const joined = await ask(() => "joining the cases that share a cause", `causes-${round}-${n}`, () => causePrompt(shown, context), [], (items) => toCauses(items, batch.length));
           return joined ? joined.map(({ cause, cases }) => ({ cause, cases: cases.flatMap((k) => batch[k - 1]?.cases ?? []) })) : batch;
         },
         CAUSES_AT_ONCE,
@@ -380,7 +388,7 @@ export async function checkWords({ code, out = "truth", screens, app, purpose, b
     const parts = await inBatches(
       asFindings.map((finding, i) => ({ finding, i })),
       (batch, n) =>
-        ask(() => "matching expectations", `match-${n}`, () => matchPrompt(batch.map((b) => b.finding), expected), [], false, (items) =>
+        ask(() => "matching expectations", `match-${n}`, () => matchPrompt(batch.map((b) => b.finding), expected), [], (items) =>
           matchesAll(items, expected, batch.length) ? recall(batch.map((b) => b.finding), expected, items).results.map((r) => ({ ...r, findings: r.findings.map((k) => (batch[k - 1]?.i ?? 0) + 1) })) : null,
         ),
       40,
@@ -393,22 +401,25 @@ export async function checkWords({ code, out = "truth", screens, app, purpose, b
     });
     return recall(asFindings, expected, joined);
   };
-  const scored = expect && lines.length ? await score(expect) : null;
-  const report = {
-    schema: "ouro-feel-truth/0",
-    lines,
-    gone,
-    rejected,
-    incomplete: errors.length > 0,
-    errors,
-    causes,
-    untrue,
-    setAside,
-    ...(scored ? { recall: scored } : {}),
+  const save = (scored: Awaited<ReturnType<typeof score>>) => {
+    const report = {
+      schema: "ouro-feel-truth/0",
+      lines,
+      gone,
+      rejected,
+      incomplete: errors.length > 0,
+      errors,
+      causes,
+      untrue,
+      setAside,
+      ...(scored ? { recall: scored } : {}),
+    };
+    writeFileSync(join(out, "truth-report.json"), `${JSON.stringify(report, null, 2)}\n`);
+    writeFileSync(join(out, "truth-summary.md"), summary(report));
+    return report;
   };
-  writeFileSync(join(out, "truth-report.json"), `${JSON.stringify(report, null, 2)}\n`);
-  writeFileSync(join(out, "truth-summary.md"), summary(report));
-  return report;
+  const report = save(null);
+  return expect && lines.length ? save(await score(expect)) : report;
 }
 
 function summary(report: { lines: Line[]; gone: { quote: string; why: string }[]; rejected: number; incomplete: boolean; errors: string[]; causes: Cause[]; untrue: Untrue[]; setAside: SetAside[]; recall?: ReturnType<typeof recall> }): string {
@@ -465,7 +476,7 @@ export async function main(argv: string[], models: Model = runModel): Promise<nu
   if (flags["wait"] !== undefined && !/^\d+(\.\d+)?$/.test(flags["wait"])) return bad("--wait must be a number of seconds.");
   const { screens, app, purpose, model, cmd } = flags;
   const out = flags["out"] ?? "truth";
-  if (flags["expect"] && existsSync(code) && inside(resolve(code), resolve(flags["expect"]))) return bad(`${flags["expect"]} is inside ${code}, where the review would read it. Move it out.`);
+  if (flags["expect"] && existsSync(code) && inside(real(code), real(flags["expect"]))) return bad(`${flags["expect"]} is inside ${code}, where the review would read it. Move it out.`);
   try {
     const report = await checkWords({
       code,
