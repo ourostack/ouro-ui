@@ -1,7 +1,7 @@
 import { createRef, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { Composer, type ComposerEditor } from "@/registry/ouro/components/ouro/composer/composer";
 import { forgetRichEditor } from "@/registry/ouro/components/ouro/composer/composer-styles";
@@ -750,13 +750,24 @@ it("keeps the link field at words that show above an on-screen keyboard", async 
   const lines = linkWords(host);
   const middle = (at: number) => (lines[at]!.top + lines[at]!.bottom) / 2;
   const viewport = window.visualViewport!;
+  // The field also measures when the box is first observed and on any scroll of the page. Neither may stand in for the viewport's own events.
+  await new Promise<void>((resolve) => {
+    const settled = new ResizeObserver(() => {
+      settled.disconnect();
+      resolve();
+    });
+    settled.observe(host);
+  });
+  const block = (event: Event) => event.stopImmediatePropagation();
+  window.addEventListener("scroll", block, true);
+  onTestFinished(() => window.removeEventListener("scroll", block, true));
   vi.spyOn(viewport, "offsetTop", "get").mockReturnValue(middle(2));
   vi.spyOn(viewport, "height", "get").mockReturnValue(middle(5) - middle(2));
-  viewport.dispatchEvent(new Event("resize"));
-  await expect.poll(() => linkWords(host).length).toBe(4);
+  await act(async () => viewport.dispatchEvent(new Event("resize")));
+  expect(linkWords(host).length).toBe(4);
   expect(Math.abs(linkAnchor(host).top - middle(2))).toBeLessThanOrEqual(1);
   // Panning a zoomed page moves what shows without resizing it.
   vi.spyOn(viewport, "offsetTop", "get").mockReturnValue(middle(8));
-  viewport.dispatchEvent(new Event("scroll"));
-  await expect.poll(() => Math.abs(linkAnchor(host).top - middle(8))).toBeLessThanOrEqual(1);
+  await act(async () => viewport.dispatchEvent(new Event("scroll")));
+  expect(Math.abs(linkAnchor(host).top - middle(8))).toBeLessThanOrEqual(1);
 });
