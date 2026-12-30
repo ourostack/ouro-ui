@@ -216,6 +216,7 @@ test("the monitor publishes Apple failures from either job with the failing job'
       jobs: (_kit, run) => run === runs[0] ? [
         { name: mac, conclusion: failing === "mac" ? "failure" : "success", log: `behaviour sheet/escape-closes-it: ${failing === "mac" ? "FAIL" : "pass"}` },
         { name: phone, conclusion: "skipped" },
+        ...[1, 2, 3].map((shard) => ({ name: `Gallery UI shard ${shard} of 4 on iPhone`, conclusion: "success", log: "" })),
       ] : [{ name: phone, conclusion: failing === "phone" ? "failure" : "success", log: `behaviour sheet/drag-scrollable-body-closes-it: ${failing === "phone" ? "FAIL" : "pass"}` }],
       log: (_kit, job) => job.log,
     };
@@ -235,7 +236,7 @@ test("the monitor displays an unread or unfinished iPhone job as unread, not pas
   for (const conclusion of ["success", "in_progress"]) {
     const source = {
       runs: () => [{ headSha: "bbbbbbbb", url: "run/2", conclusion: "failure" }],
-      jobs: () => [{ name: "Build, test, DocC and gallery", conclusion: "success" }, { name: "Gallery UI shard 3 of 9 on iPhone", conclusion }],
+      jobs: () => [{ name: "Build, test, DocC and gallery", conclusion: "success" }, { name: "Gallery UI shard 1 of 1 on iPhone", conclusion }],
       log: (_kit, job) => job.name.startsWith("Gallery") ? null : "behaviour sheet/drag-scrollable-body-closes-it: pass",
     };
     const { tables } = collectResults(groups, { apple: source }, { apple: [] }, false);

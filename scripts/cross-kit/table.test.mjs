@@ -59,6 +59,9 @@ test("a kit's behaviour lines become results keyed spec/case, and core's specs n
 const web = kits.find((k) => k.kit === "web");
 const windows = kits.find((k) => k.kit === "windows");
 const apple = kits.find((k) => k.kit === "apple");
+const otherPhoneShards = (total, except) => Array.from({ length: total }, (_, i) => i + 1)
+  .filter((shard) => shard !== except)
+  .map((shard) => [`Gallery UI shard ${shard} of ${total} on iPhone`, "success", ""]);
 
 /** A GitHub that answers from `main` and `queue` runs, each with its jobs, and each job with its log; a log that is an Error cannot be read. */
 function github({ main, queue = [] }) {
@@ -163,6 +166,7 @@ test("Apple behaviour reads the Mac and iPhone jobs at any shard number, and inc
     const { from } = github({ main: [{ id: 2, sha: "bbbbbbbb", conclusion: "success", jobs: [
       ["Build, test, DocC and gallery", "success", "behaviour sheet/escape-closes-it: pass"],
       [`Gallery UI shard ${shard} of 17 on iPhone (free macos-26, Xcode 26)`, "success", "behaviour sheet/drag-scrollable-body-closes-it: pass"],
+      ...otherPhoneShards(17, shard),
     ] }] });
     const result = appleBehaviour(from, apple);
     assert.equal(result.read, true);
@@ -176,7 +180,7 @@ test("Apple behaviour keeps the last non-skipped iPhone shard with the newest Ma
   const phone = "Gallery UI shard 4 of 4 on iPhone (free macos-26, Xcode 26)";
   const mac = "Build, test, DocC and gallery";
   const { from } = github({ main: [
-    { id: 2, sha: "bbbbbbbb", conclusion: "success", jobs: [[mac, "success", "behaviour sheet/escape-closes-it: pass"], [phone, "skipped", ""]] },
+    { id: 2, sha: "bbbbbbbb", conclusion: "success", jobs: [[mac, "success", "behaviour sheet/escape-closes-it: pass"], [phone, "skipped", ""], ...otherPhoneShards(4, 4)] },
     { id: 1, sha: "aaaaaaaa", conclusion: "failure", jobs: [[mac, "success", "behaviour sheet/escape-closes-it: FAIL"], [phone, "failure", "behaviour sheet/drag-scrollable-body-closes-it: FAIL"]] },
   ] });
   const result = appleBehaviour(from, apple);
@@ -192,11 +196,37 @@ test("an unread or unfinished Apple iPhone job renders unread, retaining explici
     const { from } = github({ main: [{ id: 2, sha: "bbbbbbbb", conclusion: "failure", jobs: [
       ["Build, test, DocC and gallery", "failure", "behaviour sheet/escape-closes-it: FAIL"],
       [phone, conclusion, log],
+      ...otherPhoneShards(8, 2),
     ] }] });
     const result = appleBehaviour(from, apple);
     assert.equal(result.read, false);
     assert.match(caseTable(["sheet/drag-scrollable-body-closes-it", "sheet/escape-closes-it"], { apple: result.results }, {}, { apple: !result.read }), /\| sheet\/drag-scrollable-body-closes-it \| unread \|[\s\S]*\| sheet\/escape-closes-it \| FAIL \|/);
   }
+});
+
+test("Apple retains an omitted shard and reads a requeued shard's failure", () => {
+  const mac = "Build, test, DocC and gallery";
+  const phone = "Gallery UI shard 4 of 4 on iPhone";
+  const { from } = github({ main: [
+    { id: 2, sha: "bbbbbbbb", conclusion: "success", jobs: [[mac, "success", pass], ...otherPhoneShards(4, 4)] },
+    { id: 1, sha: "aaaaaaaa", conclusion: "failure", jobs: [[phone, "success", ""], [`${phone}, requeued on a fresh runner`, "failure", "behaviour sheet/drag-scrollable-body-closes-it: FAIL"]] },
+  ] });
+  const result = appleBehaviour(from, apple);
+  assert.equal(result.read, true);
+  assert.equal(result.results.get("sheet/drag-scrollable-body-closes-it"), false);
+  assert.equal(result.provenance["sheet/drag-scrollable-body-closes-it"].url, "run/1");
+});
+
+test("an in-progress Apple run does not replace an unstarted iPhone shard with an older pass", () => {
+  const phone = "Gallery UI shard 1 of 2 on iPhone";
+  const { from } = github({ main: [
+    { id: 2, sha: "bbbbbbbb", conclusion: null, jobs: [["Build, test, DocC and gallery", "success", pass], [phone, "success", ""]] },
+    { id: 1, sha: "aaaaaaaa", conclusion: "success", jobs: [["Gallery UI shard 2 of 2 on iPhone", "success", "behaviour sheet/drag-scrollable-body-closes-it: pass"]] },
+  ] });
+  const result = appleBehaviour(from, apple);
+  assert.equal(result.read, false);
+  assert.match(result.reason, /unfinished/);
+  assert.equal(result.results.has("sheet/drag-scrollable-body-closes-it"), false);
 });
 
 test("web's results are looked for in the jobs of ci.yml that run them", () => {

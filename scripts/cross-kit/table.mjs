@@ -136,16 +136,28 @@ export function appleBehaviour(from, kit) {
     }
     const phone = all.filter((job) => /^Gallery UI shard \d+ of \d+ on iPhone\b/.test(job.name));
     const key = (job) => job.name.match(/^Gallery UI shard (\d+ of \d+) on iPhone\b/)?.[1];
-    if (!phoneKeys && phone.length) phoneKeys = new Set(phone.map(key));
+    if (!phoneKeys && phone.length) {
+      const total = Number(key(phone[0]).split(" of ")[1]);
+      if (total < 1 || total > 256) {
+        reasons.push(`Invalid iPhone shard count: ${run.url}`);
+        break;
+      }
+      phoneKeys = new Set(Array.from({ length: total }, (_, i) => `${i + 1} of ${total}`));
+    }
     const candidates = [
       ...all.filter((job) => /^Build, test, DocC and gallery/.test(job.name)).map((job) => ["mac", job]),
       ...phone.filter((job) => phoneKeys.has(key(job))).map((job) => [key(job), job]),
     ];
+    const groups = new Map();
     for (const [id, job] of candidates) {
-      if (selected.has(id) || job.conclusion === "skipped") continue;
-      selected.set(id, { run, job });
+      if (job.conclusion === "skipped") continue;
+      if (!groups.has(id)) groups.set(id, []);
+      groups.get(id).push(job);
     }
-    if (!run.conclusion && (!selected.has("mac") || !phoneKeys)) {
+    for (const [id, jobs] of groups) {
+      if (!selected.has(id)) selected.set(id, { run, jobs });
+    }
+    if (!run.conclusion && (!selected.has("mac") || !phoneKeys || [...phoneKeys].some((id) => !selected.has(id)))) {
       reasons.push(`Jobs unfinished: ${run.url}`);
       break;
     }
@@ -156,22 +168,24 @@ export function appleBehaviour(from, kit) {
   const results = new Map();
   const provenance = {};
   const shas = new Set();
-  for (const { run, job } of selected.values()) {
+  for (const { run, jobs } of selected.values()) {
     const origin = { sha: run.headSha.slice(0, 7), commit: run.headSha, url: run.url };
     shas.add(origin.sha);
-    if (!["success", "failure", "timed_out"].includes(job.conclusion)) {
-      reasons.push(`Job ${job.name} did not finish: ${run.url}`);
-      continue;
-    }
-    if (job.conclusion === "timed_out") reasons.push(`Job ${job.name} timed out: ${run.url}`);
-    const log = from.log(kit, job);
-    if (log === null) {
-      reasons.push(`Log unread for ${job.name}: ${run.url}`);
-      continue;
-    }
-    for (const [name, passed] of parseBehaviour(log)) {
-      if (!passed || !results.has(name)) provenance[name] = origin;
-      results.set(name, (results.get(name) ?? true) && passed);
+    for (const job of jobs) {
+      if (!["success", "failure", "timed_out"].includes(job.conclusion)) {
+        reasons.push(`Job ${job.name} did not finish: ${run.url}`);
+        continue;
+      }
+      if (job.conclusion === "timed_out") reasons.push(`Job ${job.name} timed out: ${run.url}`);
+      const log = from.log(kit, job);
+      if (log === null) {
+        reasons.push(`Log unread for ${job.name}: ${run.url}`);
+        continue;
+      }
+      for (const [name, passed] of parseBehaviour(log)) {
+        if (!passed || !results.has(name)) provenance[name] = origin;
+        results.set(name, (results.get(name) ?? true) && passed);
+      }
     }
   }
   const read = reasons.length === 0;
