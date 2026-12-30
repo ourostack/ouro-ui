@@ -295,6 +295,10 @@ describe("Composer shipping plain links", () => {
     ["part of some bold words", "**a ‹b** c›"],
     ["the caret in an address", "https://a.‹›test/ now"],
     ["words with an address in them", "see https://a.test/ now"],
+    ["the caret in a code block's title", '```js title="a.js"‹›\nlet a;\n```\nSee this'],
+    ["a word in a code block's title", "```js ‹title›\nlet a;\n```"],
+    ["the caret in the title of a quote's code", "> a\n> ```js x‹›"],
+    ["a word in a cell its table has no column for", "| a |\n| - |\n| b | ‹c› |"],
   ])("sends %s as it read before, with a link in it", async (_, marked) => {
     const before = marked.replace(/[‹›]/g, "");
     const start = marked.includes("‹") ? marked.indexOf("‹") : 0;
@@ -355,6 +359,7 @@ describe("Composer shipping plain links", () => {
   it.each([
     ["the caret in a template string", "```js\nconst url = `/users/${‹›id}`;"],
     ["the caret in a mention", "```\n@[No‹›or](noor)"],
+    ["the caret after its language", "Use this:\n```sh ‹›"],
     ["the caret in a picture", "```\n![c‹›at](https://a.test/c.png)"],
     ["a selection that ends in a line break", "```\n‹one\n›two"],
     ["a selection with spaces at its ends", "```\none‹ two ›three"],
@@ -407,9 +412,10 @@ describe("Composer shipping plain links", () => {
     const view = await render(<><Composer label="Reply" editorRef={handle} defaultValue="[a](https://a.test) b" onSend={() => {}} /><div style={{ height: "4000px" }} /><button type="button">Elsewhere</button></>);
     const editor = view.editor as HTMLTextAreaElement;
     editor.setSelectionRange(2, 2);
-    view.host.querySelector<HTMLButtonElement>(":scope > button")!.focus();
+    view.host.querySelector<HTMLButtonElement>(":scope > button")!.focus({ preventScroll: true });
+    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
+    await expect.poll(() => editor.getBoundingClientRect().bottom).toBeLessThan(0);
     const scrolled = window.scrollY;
-    expect(editor.getBoundingClientRect().bottom).toBeLessThan(0);
     await act(async () => handle.current!.format("link"));
     expect(document.activeElement).toBe(editor);
     expect(window.scrollY).toBe(scrolled);

@@ -411,7 +411,7 @@ it("keeps the link field at the box while its words are scrolled out of it", asy
 it("keeps the link field at its words when the page's body ends above them", async () => {
   const { editor, host, handle } = await renderFolded();
   const page = document.createElement("style");
-  page.textContent = "body { height: 0 !important; overflow-y: scroll !important; }";
+  page.textContent = "body { height: 0 !important; min-height: 0 !important; overflow-y: scroll !important; }";
   host.append(page);
   await act(async () => editor.setSelectionRange(0, 7));
   editor.scrollTop = 0;
@@ -513,7 +513,8 @@ it.each<[string, string, "bullets" | "numbers", Place, Place, string[]]>([
   ["starts at one after bullets and a blank line", "- one\n- two\n\nthree", "numbers", ["three", 1], ["three", 1], ["- one", "- two", "", "1. three"]],
   ["leaves another quote whole", "> one\n> two\n\nthree", "bullets", ["three", 1], ["three", 1], ["onetwo", "", "- three"]],
   ["leaves a selected code block as it is", "```\ncode\n```\n\ntwo", "bullets", ["code", 1], ["two", 2], ["code", "", "- two"]],
-  ["leaves every line of a selected code block as it is", "```\ncode\nmore\n```\n\ntwo", "bullets", ["code", 1], ["two", 2], ["codemore", "", "- two"]],
+  ["leaves every line of a selected code block as it is", "```\ncode\nmore\n```\n\ntwo", "bullets", ["code\nmore", 1], ["two", 2], ["code\nmore", "", "- two"]],
+  ["leaves a code block selected from its second line as it is", "```\ncode\nmore\n```\n\ntwo", "bullets", ["code\nmore", 6], ["two", 2], ["code\nmore", "", "- two"]],
   ["bullets a paragraph and an item together", "one\n- two", "bullets", ["one", 1], ["two", 2], ["- one", "- two"]],
   ["bullets a paragraph and an item selected backwards", "one\n- two", "bullets", ["two", 2], ["one", 1], ["- one", "- two"]],
   ["numbers a paragraph and an item together", "one\n- two", "numbers", ["one", 1], ["two", 2], ["1. one", "2. two"]],

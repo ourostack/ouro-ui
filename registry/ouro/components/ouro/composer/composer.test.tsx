@@ -1739,7 +1739,13 @@ describe("Composer expanded motion", () => {
         seen.push(parts(root));
         if (watching) requestAnimationFrame(loop);
       };
+      // The first sample is taken as the move starts: a busy machine can play its first frames before act() returns.
+      const start = () => {
+        if (frameOf(root).hasAttribute("data-ouro-moving")) seen.push(parts(root));
+      };
+      root.addEventListener("ouro-composer-move", start, { once: true });
       await act(async () => change());
+      root.removeEventListener("ouro-composer-move", start);
       seen.push(parts(root));
       requestAnimationFrame(loop);
       await expect.poll(() => seen.length > 2 && !seen.at(-1)!.moving).toBe(true);

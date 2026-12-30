@@ -145,6 +145,7 @@ const triedWords = "\uE000";
  * drafts that differ only by that link compare equal. `linked` says whether the link works, and `marked` whether its words
  * start with the stand-in ones. With `bare`, every link counts as its words, since a web address stops being a link of its
  * own inside another.
+ * @claim "every link counts as its words" test:registry/ouro/components/ouro/composer/composer.shipping.test.tsx::Composer shipping plain links > sends %s as it read before, with a link in it verify:testExists(registry/ouro/components/ouro/composer/composer.shipping.test.tsx::Composer shipping plain links > sends %s as it read before, with a link in it)
  * @claim "two drafts that differ only by that link compare equal" test:registry/ouro/components/ouro/composer/composer.shipping.test.tsx::Composer shipping plain links > sends %s as it read before, with a link in it verify:testExists(registry/ouro/components/ouro/composer/composer.shipping.test.tsx::Composer shipping plain links > sends %s as it read before, with a link in it)
  */
 function sentAs(value: string, bare = false): { message: string; linked: boolean; marked: boolean } {
@@ -203,8 +204,9 @@ function linkEdit(value: string, start: number, end: number): ComposerEdit {
   const selected = value.slice(start, end);
   const words = selected.replaceAll(codeOrBracket, (part) => (part.length > 1 ? part : `\\${part}`));
   const link = (address: string) => ({ from: start, to: end, text: `[${words}](${address})` });
-  // A link that doesn't work leaves its address in the message, so that differs too.
-  if (sentAs(applied(value, link(triedAddress)), true).message !== sentAs(value, true).message) {
+  const tried = sentAs(applied(value, link(triedAddress)), true);
+  // A message leaves out the words after a code block's language and a table row's extra cells, so there it reads the same with a link that isn't sent.
+  if (!tried.linked || tried.message !== sentAs(value, true).message) {
     // In a code block that never closes, no link works anywhere, so nothing changes.
     return emptyLinkEdit(value, end) ?? unchanged;
   }
