@@ -153,7 +153,7 @@ function $bracketsPair(link: LinkNode): boolean {
   return open === 0;
 }
 
-// A link's words as Markdown reads them. A backslash before punctuation, or at the end where a closing mark or bracket follows, would escape what comes next, so one there has every backslash in the words go out doubled, as a person who wrote the first that way wrote the rest. A bracket without its partner is escaped, and so is a parenthesis straight after a bracket where the reader would take the two for the end of the words. A caret mark is no part of the words, so it changes none of this.
+// A link's words as Markdown reads them. A backslash before punctuation, or at the end where a closing mark or bracket follows, would escape what comes next, so one there has every backslash in the words go out doubled, which reads as the same words. A bracket without its partner is escaped, and so is a parenthesis straight after a bracket where the reader would take the two for the end of the words. A caret mark is no part of the words, so it changes none of this.
 function $linkWords(node: TextNode): string {
   const text = node.getTextContent();
   const link = node.getParent();
@@ -163,14 +163,14 @@ function $linkWords(node: TextNode): string {
   return $endsEarly(link) ? words.replaceAll(/(\]\uE000?)\(/g, "$1\\(") : words;
 }
 
-// Whether a bracket and parenthesis in a link's words would read as the end of them. The library's own pattern says, given the rest of the line; a mark or a link after the words is written as one, since only its shape counts.
+// Whether a bracket and parenthesis in a link's words would read as the end of them. The library's own pattern says, given the rest of the line; a mark after the words goes around the text without its outer spaces, as the library writes it.
 function $endsEarly(link: LinkNode): boolean {
   const words = link.getTextContent().replace(CARET, "").replaceAll("\\", "\\\\");
   const url = link.getURL().replaceAll(/[()\\]/g, "") + (link.getTitle() ? ' "title"' : "");
   const after = link.getNextSiblings().map((next) => {
     const text = next.getTextContent().replace(CARET, "");
     if ($isLinkNode(next)) return `[${text}](url)`;
-    return $isTextNode(next) && next.getFormat() !== 0 ? `*${text}*` : text;
+    return $isTextNode(next) && next.getFormat() !== 0 ? text.replace(/\S(?:.*\S)?/s, "*$&*") : text;
   });
   const line = `${words}](${url})${after.join("").split("\n", 1)[0]!}`;
   return [...words.matchAll(/\]\(/g)].some(({ index }) => LINK.importRegExp!.exec(`[x${line.slice(index)}`)?.[1] === "x");

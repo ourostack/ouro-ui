@@ -341,6 +341,16 @@ describe("Composer rich mode", () => {
     expect(again.editor.querySelector("a")?.textContent).toBe(shown);
   });
 
+  it("doubles every backslash in a link's words when the last one has to be, and keeps the words", async () => {
+    const seen: string[] = [];
+    const { editor } = await render(rich({ defaultValue: String.raw`[C:\dir\\](https://x.test/)`, onValueChange: (value) => void seen.push(value) }));
+    await act(() => editor.focus());
+    await userEvent.keyboard("!");
+    await expect.poll(() => seen.at(-1)).toBe(String.raw`[C:\\dir\\](https://x.test/)!`);
+    const link = (await render(rich({ defaultValue: seen.at(-1)! }))).editor.querySelector("a");
+    expect([link?.textContent, link?.getAttribute("href")]).toEqual(["C:\\dir\\", "https://x.test/"]);
+  });
+
   it.each([
     ["stars", "\\*not italic\\*"],
     ["double stars", "\\*\\*not bold\\*\\*"],
