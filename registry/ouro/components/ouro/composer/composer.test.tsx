@@ -1733,9 +1733,9 @@ describe("Composer expanded motion", () => {
     };
     /**
      * What is drawn at each share of the move `change` starts, read as soon as it begins and before a frame can pass, so a
-     * slow machine misses none of it. The move then plays from its start.
+     * slow machine misses none of it. The move then plays from its start, or stays held at the last share with `stay`.
      */
-    const begin = async (root: HTMLElement, change: () => void, shares = [0]) => {
+    const begin = async (root: HTMLElement, change: () => void, shares = [0], stay = false) => {
       const seen: Array<ReturnType<typeof parts>> = [];
       const begun = new MutationObserver(() => {
         begun.disconnect();
@@ -1750,6 +1750,7 @@ describe("Composer expanded motion", () => {
           hold(share);
           seen.push(parts(root));
         }
+        if (stay) return;
         hold(0);
         for (const animation of animations) animation.play();
       });
@@ -1819,16 +1820,11 @@ describe("Composer expanded motion", () => {
     ])("goes on from where it is drawn when the move is turned round %s, both ways", async (_, share) => {
       const { root } = await render(<Composer label="Reply" defaultExpanded={false} defaultValue="Hello" toolbar={<span>Tools</span>} onSend={() => {}} />);
       for (const expands of [true, false]) {
-        await act(async () => press());
         const frame = frameOf(root);
         // Held part of the way, so the turn is made from a place the test knows.
-        const animations = frame.getAnimations({ subtree: true });
-        for (const animation of [...animations, ...ringOf(root).getAnimations()]) {
-          animation.pause();
-          animation.currentTime = token("--ouro-duration-slow") * share;
-        }
-        const held = parts(root);
+        const held = (await begin(root, press, [share], true))[0]!;
         const turned = (await begin(root, press))[0]!;
+        expect(held.moving).toBe(true);
         expect(turned.moving).toBe(true);
         near(turned.edge, held.edge);
         near(turned.text, held.text);
@@ -1880,13 +1876,9 @@ describe("Composer expanded motion", () => {
     it("goes on from where the text is drawn when a move in a box that keeps its height is turned round", async () => {
       const { root, frame } = await equalHeights();
       for (const expands of [true, false]) {
-        await act(async () => press());
-        for (const animation of [...frame.getAnimations({ subtree: true }), ...ringOf(root).getAnimations()]) {
-          animation.pause();
-          animation.currentTime = token("--ouro-duration-slow") / 8;
-        }
-        const held = parts(root);
+        const held = (await begin(root, press, [1 / 8], true))[0]!;
         const turned = (await begin(root, press))[0]!;
+        expect(held.moving).toBe(true);
         expect(turned.moving).toBe(true);
         near(turned.text, held.text);
         near(turned.toolbar, held.toolbar);
