@@ -419,9 +419,11 @@ test("the motion sweep exercises or names each row's late hover control once, be
 
 test("the motion sweep waits for at most three rows that show fewer late hover controls than the fullest row", { timeout: 300_000 }, async () => {
   // The first row shows Reply and Edit at once. The others show Reply alone, at once or only when the pointer rests there
-  // (Rested), or Reply at once and Edit when the pointer rests there (Edit), so what each look sees is the same on any runner.
+  // (Rested), or Reply at once and Edit when the pointer rests there (Edit), so what each look sees hardly turns on
+  // the runner's speed. In Held, a press leaves Reply coming, so a row's Reply may first be seen after that row's own press.
   const edits = [600, 1000, 1400].map((delay) => `UnevenBarsEdit${delay}`);
-  const { run, attempt } = await sweep(["UnevenBars8", "UnevenBars16", "UnevenBarsRested8", "UnevenBarsRested16", ...edits]);
+  const held = [300, 500].flatMap((reply) => [`UnevenBarsHeld${reply}`, `UnevenBarsHeld${reply}Edit1000`]);
+  const { run, attempt } = await sweep(["UnevenBars8", "UnevenBars16", "UnevenBarsRested8", "UnevenBarsRested16", ...edits, ...held]);
   const full = (counts) => counts?.hover === 2 && counts.click >= 1 && counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1;
   // Each row's button at a place: exercised in full (true), or what `skipped` says of it, which is said once.
   const read = (story, motion, rows, place) => {
@@ -458,6 +460,15 @@ test("the motion sweep waits for at most three rows that show fewer late hover c
       assert.ok(reply.every((state) => state === true), said);
       assert.ok(edit.filter((state) => state === true).length >= 3 && edit.every((state) => state === true || !waitedOn.test(state) && !fewer.test(state)), said);
       assert.ok((attempt(story, "exercise", motion).hoverWaits ?? 0) <= 3, said);
+    }
+    // Nor does one first seen after its row's own press, and it is never counted as the one the row lacks.
+    for (const story of held) {
+      const [, edit] = [0, 1].map((place) => read(story, motion, 5, place));
+      const list = attempt(story, "exercise", motion);
+      const said = `${story} ${motion}: ${JSON.stringify(list)}`;
+      assert.ok(!(list.skipped ?? []).some((entry) => entry.includes("showed as many more as it lacked")), said);
+      assert.ok(!story.includes("Edit") || !edit.some((state) => waitedOn.test(state)), said);
+      assert.ok((list.hoverWaits ?? 0) <= 3, said);
     }
   }
 });

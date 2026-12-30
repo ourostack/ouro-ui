@@ -613,6 +613,9 @@ for (const engine of engines) {
           const hoverMayShow = new Map<string, string>();
           // The ones of those first seen after a press or a key, which may have shown them itself (an Undo a press adds to a card).
           const pressMayShow = new Set<string>();
+          // The controls first seen after a press or a key in the very control that holds them, which its hover may have shown
+          // late: told apart only once a hover is known to show their kind.
+          const ownPressMayShow = new Set<string>();
           // How many controls of one kind (`shapeOf`) hovers on one kind of control have failed to bring back since one last
           // did: a guess is not tried after `ALIKE`. One the story's first look found is counted apart, since no hover had to
           // show it: buttons that each leave for good never stop a late one being hovered for. So notices that each close on
@@ -1303,10 +1306,13 @@ for (const engine of engines) {
               if (parent !== undefined) {
                 for (const { target } of targets) {
                   const holder = hoveredHolder(target);
-                  if (holder !== undefined && holder !== parent && !parent.startsWith(`${holder}>`) && !hoverShownBy.has(target)) {
-                    hoverMayShow.set(target, holder);
-                    pressMayShow.add(target);
+                  if (holder === undefined || hoverShownBy.has(target)) continue;
+                  if (holder === parent || parent.startsWith(`${holder}>`)) {
+                    ownPressMayShow.add(target);
+                    continue;
                   }
+                  hoverMayShow.set(target, holder);
+                  pressMayShow.add(target);
                 }
               }
               for (const [index, target] of targets.entries()) {
@@ -1823,11 +1829,11 @@ for (const engine of engines) {
               };
               /** The controls of a kind in `holder` a press or a key may have shown. */
               const maybes = ({ shape, sure }: Kind, holder: string) =>
-                [...pressMayShow].filter((name) => name.startsWith(`${holder}>`) && shapeOf(name) === shape && !sure.get(holder)?.has(name));
+                [...pressMayShow, ...ownPressMayShow].filter((name) => name.startsWith(`${holder}>`) && shapeOf(name) === shape && !sure.get(holder)?.has(name));
               /** How many controls of a kind `holder` has yet to show, next to the alike control that showed the most. */
               const lacks = (kind: Kind, holder: string) => {
                 const own = kind.sure.get(holder);
-                const others = kind.places.filter((place) => met(holder + place) && !own?.has(holder + place) && !pressMayShow.has(holder + place));
+                const others = kind.places.filter((place) => met(holder + place) && !own?.has(holder + place) && !maybes(kind, holder).includes(holder + place));
                 return kind.places.length - atOnce(kind, holder).length - others.length;
               };
               const had = (kind: Kind) => [...kind.sure.keys()].filter((holder) => lacks(kind, holder) <= 0).length;
@@ -1891,7 +1897,9 @@ for (const engine of engines) {
                       : setIn(none, kindOf(kind)).size >= ALIKE ? `${ALIKE} controls alike to ${holder} showed fewer than another did when hovered again, or could not be, so it was not hovered again to wait for one`
                       : doubted.length > 0 ? `${ALIKE} controls alike to ${holder}, each with one a press or a key may have shown, were hovered again, so it was not hovered again to wait for its own`
                       : `alike to ${ALIKE} a hover showed, each visited, so ${holder} was not hovered again to wait for it`;
-                    const open = kind.places.map((place) => holder + place).filter((name) => !met(name) && !kind.sure.get(holder)?.has(name)).slice(0, lacking);
+                    // One of those met at a place no alike control has may be the very one missing from its usual place.
+                    const strayed = doubted.filter((name) => !kind.places.includes(name.slice(holder.length))).length;
+                    const open = kind.places.map((place) => holder + place).filter((name) => !met(name) && !kind.sure.get(holder)?.has(name)).slice(0, Math.max(0, lacking - strayed));
                     for (const name of open) if (!present.has(name) && !leftOut.has(name)) left(name, reason);
                     // Its place is taken by the one a press or a key may have shown, so the control that holds both is named.
                     if (open.length < lacking && doubted.length > 0) (attempt.skipped ??= []).push(`${holder}: may show another control like ${doubted.join(", ")}, which a press or a key may have shown: ${reason}`);
@@ -1952,14 +1960,19 @@ for (const engine of engines) {
                 const before = new Set((await look()).map((item) => item.target));
                 const cameIn = (items: Target[], { shape }: Kind) =>
                   items.filter((item) => !item.undrawn && !item.plain && item.target.startsWith(`${holder}>`) && shapeOf(item.target) === shape && (!before.has(item.target) || !met(item.target)));
-                // One this control's hover is known to show, back under its name or moved beside another, never stands in for the
-                // one it lacks: the wait ends for as many others, or for all it showed at once and as many more.
-                const isOwn = (item: Target, own: Set<string> | undefined, items: Target[]) => own !== undefined && (own.has(item.target) ||
-                  [...own].some((name) => looks.get(name) === item.look && !items.some((other) => other.target === name && other.look === item.look)));
+                // One already met here, back under its name or moved beside another, never stands in for the one it lacks, unless
+                // whether a hover shows it is what is asked: the wait ends for as many others, or for all it showed at once and
+                // as many more.
+                const metIn = new Map(wanted.map(({ kind }) => {
+                  const open = maybes(kind, holder);
+                  return [kind, [...(kind.sure.get(holder) ?? []), ...[...looks.keys()].filter((name) => name.startsWith(`${holder}>`) && shapeOf(name) === kind.shape && !open.includes(name))]];
+                }));
+                const isOwn = (item: Target, own: string[], items: Target[]) => (own.includes(item.target) ||
+                  own.some((name) => looks.get(name) === item.look && !items.some((other) => other.target === name && other.look === item.look)));
                 const held = new Map(wanted.map(({ kind }) => [kind, atOnce(kind, holder).length]));
                 const enough = (items: Target[], kind: Kind, count: number) => {
                   const came = cameIn(items, kind);
-                  return came.length >= held.get(kind)! + count || came.filter((item) => !isOwn(item, kind.sure.get(holder), items)).length >= count;
+                  return came.length >= held.get(kind)! + count || came.filter((item) => !isOwn(item, metIn.get(kind)!, items)).length >= count;
                 };
                 await page.mouse.move(at.x, at.y);
                 const inTime = await until((items) => wanted.every(({ kind, count }) => enough(items, kind, count)));

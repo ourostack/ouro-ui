@@ -1492,9 +1492,9 @@ function LateBar({ delay, leaves = false, crowd = 0, barless }: { delay: number;
  * Rows whose bar shows as the pointer comes in, until another row's does: Reply and Edit in the first row, Reply in the
  * others. With `reply`, the others' Reply shows only once the pointer has rested there that many ms with no press, so the
  * sweep, which presses each row it visits, first sees it when it comes back to wait. With `edit`, the others have Edit too,
- * shown in that way.
+ * shown in that way. `held` lets a press leave the timers running, so a runner may first see a Reply after its row's own press.
  */
-function UnevenBars({ rows, reply = 0, edit }: { rows: number; reply?: number; edit?: number }) {
+function UnevenBars({ rows, reply = 0, edit, held = false }: { rows: number; reply?: number; edit?: number; held?: boolean }) {
   const [shown, setShown] = useState<{ row: number; edit: boolean } | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const stop = () => {
@@ -1512,7 +1512,7 @@ function UnevenBars({ rows, reply = 0, edit }: { rows: number; reply?: number; e
   return (
     <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
       {Array.from({ length: rows }, (_, row) => (
-        <li key={row} tabIndex={0} onPointerEnter={() => enter(row)} onPointerLeave={stop} onPointerDown={stop} style={{ height: 32, position: "relative" }}>
+        <li key={row} tabIndex={0} onPointerEnter={() => enter(row)} onPointerLeave={stop} onPointerDown={held ? undefined : stop} style={{ height: 32, position: "relative" }}>
           Message {row}
           {shown?.row === row && (
             <div style={{ position: "absolute", insetInlineEnd: 8, top: 4 }}>
@@ -3547,6 +3547,10 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/UnevenBars16": () => <UnevenBars rows={16} />,
   "feel-reach-fixture/UnevenBarsRested8": () => <UnevenBars rows={8} reply={1000} />,
   "feel-reach-fixture/UnevenBarsRested16": () => <UnevenBars rows={16} reply={1000} />,
+  "feel-reach-fixture/UnevenBarsHeld300": () => <UnevenBars rows={5} reply={300} held />,
+  "feel-reach-fixture/UnevenBarsHeld300Edit1000": () => <UnevenBars rows={5} reply={300} edit={1000} held />,
+  "feel-reach-fixture/UnevenBarsHeld500": () => <UnevenBars rows={5} reply={500} held />,
+  "feel-reach-fixture/UnevenBarsHeld500Edit1000": () => <UnevenBars rows={5} reply={500} edit={1000} held />,
   "feel-reach-fixture/UnevenBarsEdit600": () => <UnevenBars rows={5} edit={600} />,
   "feel-reach-fixture/UnevenBarsEdit1000": () => <UnevenBars rows={5} edit={1000} />,
   "feel-reach-fixture/UnevenBarsEdit1400": () => <UnevenBars rows={5} edit={1400} />,
