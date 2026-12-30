@@ -454,7 +454,7 @@ function CallDemo(): JSX.Element {
   return (
     <div className="grid w-full grid-cols-1 gap-3" data-site-call-demo="">
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
-        <div className="min-w-0 overflow-x-auto">
+        <div className="-m-1 min-w-0 overflow-x-auto p-1">
           <SegmentedControl
             label="State"
             fullWidth
@@ -469,7 +469,7 @@ function CallDemo(): JSX.Element {
             ]}
           />
         </div>
-        <div className="min-w-0 overflow-x-auto">
+        <div className="-m-1 min-w-0 overflow-x-auto p-1">
           <SegmentedControl
             label="Others in the call"
             value={String(others)}
