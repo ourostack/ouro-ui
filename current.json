@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-30T07:37:09.953Z",
+  "generatedAt": "2026-12-30T08:02:24.403Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -227,28 +227,25 @@
     },
     {
       "repo": "ourostack/hackamore",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.17.27",
+          "current": "v1.18.6",
           "latest": "v1.18.6",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit c63a900",
-          "label": "the 29 Dec build",
+          "current": "commit a97e5fd",
+          "label": "the 30 Dec build",
           "latest": "v1.3.1457",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1189,
-        "url": "https://github.com/ourostack/hackamore/pull/1189"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/housesitter",
@@ -348,14 +345,14 @@
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.17.19",
+          "current": "v1.18.3",
           "latest": "v1.18.6",
           "behind": true
         }
       ],
       "pr": {
-        "number": 447,
-        "url": "https://github.com/ourostack/ouro-md/pull/447"
+        "number": 488,
+        "url": "https://github.com/ourostack/ouro-md/pull/488"
       }
     },
     {
