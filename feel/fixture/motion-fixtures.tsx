@@ -1548,9 +1548,9 @@ function NoticeRows({ rows }: { rows: number }) {
  * `fixed` always in the card's first place, with Undo in its second. With `slow`, the first card shows Pin at once, those from
  * `from` on after `bar` ms, and the others after 300 ms or on their own press, whichever is first. With `own`, every card but the
  * first gets Undo for good on its own press, and Pin only once the pointer rests there `bar` ms after that. With `soon`, a card that has
- * Undo shows Pin as soon as the pointer comes in, so the hover that goes to Undo shows Pin. `crowd` adds that many alike buttons.
+ * Undo shows Pin as soon as the pointer comes in, so the hover that goes to Undo shows Pin. Card `pinned` says Unpin instead. `crowd` adds that many alike buttons.
  */
-function PressShowsInCard({ adds = 1, from = 0, bar, fixed = false, slow = false, own = false, soon = false, crowd = 0 }: { adds?: number; from?: number; bar?: number; fixed?: boolean; slow?: boolean; own?: boolean; soon?: boolean; crowd?: number }) {
+function PressShowsInCard({ adds = 1, from = 0, bar, fixed = false, slow = false, own = false, soon = false, pinned, crowd = 0 }: { adds?: number; from?: number; bar?: number; fixed?: boolean; slow?: boolean; own?: boolean; soon?: boolean; pinned?: number; crowd?: number }) {
   const [undo, setUndo] = useState<number[]>([]);
   const [shown, setShown] = useState<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -1573,9 +1573,9 @@ function PressShowsInCard({ adds = 1, from = 0, bar, fixed = false, slow = false
         {[0, 1, 2, 3, 4, 5].map((card) => (
           <li key={card} tabIndex={0} onPointerEnter={() => enter(card)} onPointerLeave={leave} onPointerDown={() => press(card)} style={{ height: 48, position: "relative" }}>
             Card {card}
-            {fixed && <><span>{shown === card && <button type="button">Pin</button>}</span><span>{undo.includes(card) && <button type="button">Undo</button>}</span></>}
+            {fixed && <><span>{shown === card && <button type="button">{card === pinned ? "Unpin" : "Pin"}</button>}</span><span>{undo.includes(card) && <button type="button">Undo</button>}</span></>}
             {!fixed && undo.includes(card) && (own ? <span><button type="button">Undo</button></span> : from > 0 ? <span><b><button type="button">Undo</button></b></span> : <button type="button">Undo</button>)}
-            {!fixed && shown === card && <span style={{ position: "absolute", insetInlineEnd: 8, top: 8 }}><button type="button">Pin</button></span>}
+            {!fixed && shown === card && <span style={{ position: "absolute", insetInlineEnd: 8, top: 8 }}><button type="button">{card === pinned ? "Unpin" : "Pin"}</button></span>}
           </li>
         ))}
       </ul>
@@ -3586,6 +3586,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/PressSlowLast1": () => <PressShowsInCard from={5} bar={1400} fixed slow />,
   "feel-reach-fixture/PressSlowLast2": () => <PressShowsInCard adds={2} from={4} bar={1400} fixed slow />,
   "feel-reach-fixture/PressSlowNone": () => <PressShowsInCard adds={0} from={6} bar={1400} fixed slow />,
+  "feel-reach-fixture/PressSlowUnpin0": () => <PressShowsInCard adds={0} from={6} bar={1400} fixed slow pinned={0} />,
+  "feel-reach-fixture/PressSlowUnpin1": () => <PressShowsInCard adds={0} from={6} bar={1400} fixed slow pinned={1} />,
   "feel-reach-fixture/OwnPressFixed": () => <PressShowsInCard adds={0} bar={1000} fixed own />,
   "feel-reach-fixture/OwnPressFirst": () => <PressShowsInCard adds={0} bar={1000} own />,
   "feel-reach-fixture/PressShowsInCrowd": () => <PressShowsInCard crowd={98} />,

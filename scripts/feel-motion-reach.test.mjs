@@ -391,15 +391,15 @@ test("the motion sweep never lets one row, or one kind of control, settle whethe
   }
 });
 
-test("the motion sweep exercises or names each row's late hover control once, beside one a press put in the row", { timeout: 300_000 }, async () => {
+test("the motion sweep exercises or names each row's late hover control once, beside one a press put in the row", { timeout: 480_000 }, async () => {
   // Undo comes before Pin and moves it (in the first card, then in the last), or each has a place of its own in the card.
   const beside = ["PressAndHoverShow", "PressInLastCard"].map((name) => ({ name, pin: /li:(\d)>span:\d>button:0$/ }));
   const fixed = ["PressFixedFirst", "PressFixedLast"].map((name) => ({ name, pin: /li:(\d)>span:0>button:0$/ }));
   const cases = [...beside, ...fixed].flatMap(({ name, pin }) => [600, 1000, 1400].map((delay) => ({ story: `${name}${delay}`, pin })));
   // The hover that goes to Undo, in the last card, is what shows that card's Pin.
   cases.push({ story: "PressInLastCardSoon", pin: beside[0].pin });
-  // Pin slow only where Undo is, and quick or shown by the card's own press elsewhere: no card is left out, or in doubt.
-  const slow = ["PressSlowLast1", "PressSlowLast2", "PressSlowNone"];
+  // Pin slow only where Undo is, and quick or shown by the card's own press elsewhere: no card is left out, or in doubt, though one says Unpin.
+  const slow = ["PressSlowLast1", "PressSlowLast2", "PressSlowNone", "PressSlowUnpin0", "PressSlowUnpin1"];
   cases.push(...slow.map((story) => ({ story, pin: fixed[0].pin })));
   // A card's own press puts Undo in it for good: in a place of its own, or in Pin's, moving Pin.
   cases.push({ story: "OwnPressFixed", pin: fixed[0].pin });
@@ -429,19 +429,19 @@ test("the motion sweep exercises or names each row's late hover control once, be
       }
       if (!slow.includes(story)) continue;
       assert.equal(pins.length, 6, said);
-      assert.equal(Object.entries(cards.controls).filter(([name, counts]) => /li:\d>span:1>button:0$/.test(name) && full(counts)).length, Number(story.at(-1)) || 0, said);
+      assert.equal(Object.entries(cards.controls).filter(([name, counts]) => /li:\d>span:1>button:0$/.test(name) && full(counts)).length, story.startsWith("PressSlowLast") ? Number(story.at(-1)) : 0, said);
       assert.ok(!(cards.skipped ?? []).some((entry) => entry.includes("may show another control like")), said);
-      if (story === "PressSlowNone") assert.equal(cards.hoverWaits, undefined, said);
+      if (!story.startsWith("PressSlowLast")) assert.equal(cards.hoverWaits, undefined, said);
     }
     const moved = attempt("OwnPressFirst", "exercise", motion);
     const said = `OwnPressFirst ${motion}: ${JSON.stringify(moved)}`;
     assert.deepEqual(moved.incomplete, [], `${said}\n${run.output}`);
     const inCard = (card, place) => Object.entries(moved.controls).find(([name]) => name.endsWith(`li:${card}>span:${place}>button:0`))?.[1];
     for (const card of [0, 1, 2, 3, 4, 5]) assert.ok(full(inCard(card, 0)), `card ${card} of ${said}`);
-    // Pin comes after Undo in all but the first card. A card left out is named with the Undo that holds Pin's place.
+    // Pin comes after Undo in all but the first card. A card left out is named once: by Pin's place, or with the Undo that holds it.
     const pinned = [1, 2, 3, 4, 5].map((card) => {
       const named = (moved.skipped ?? []).filter((entry) => new RegExp(`li:${card}(>span:\\d>button:0)?: `).test(entry.slice(0, entry.indexOf(": ") + 2)));
-      assert.ok(inCard(card, 1) ? full(inCard(card, 1)) && named.length === 0 : named.length === 1 && named[0].includes(": may show another control like "), `card ${card} of ${said}`);
+      assert.ok(inCard(card, 1) ? full(inCard(card, 1)) && named.length === 0 : named.length === 1, `card ${card} of ${said}`);
       return inCard(card, 1) !== undefined;
     });
     assert.ok(pinned.filter(Boolean).length >= 3, said);

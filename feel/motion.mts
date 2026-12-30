@@ -1756,7 +1756,7 @@ for (const engine of engines) {
              * and says a guess once, naming only what was seen. Returns the last look and the names left out.
              */
             async function visitLate(): Promise<{ last: Target[]; left: Set<string> }> {
-              type Kind = { family: string; shape: string; shown: string; like: string; sure: Map<string, Set<string>>; places: string[]; said: (string | undefined)[] };
+              type Kind = { family: string; shape: string; shown: string; like: string; sure: Map<string, Set<string>>; places: string[]; said: Map<string, number> };
               const full = "control discovery limit reached";
               const tried = new Set<string>();
               const leftOut = new Set<string>();
@@ -1801,12 +1801,12 @@ for (const engine of engines) {
                 await visit(items, [...hoveredAt.get(holder)!, { target: holder }]);
                 for (const item of items) if (!seen.has(item.target)) left(item.target, `${full}, so not visited`);
               };
-              /** The kinds of control hovers showed, or may have, in each family of alike controls, with the places a full row's take and what each says. */
+              /** The kinds of control hovers showed, or may have, in each family of alike controls, with the places a full row's take, and how many saying each thing one row's hover showed at once. */
               const kindsShown = (): Kind[] => {
                 const all = new Map<string, Kind>();
                 for (const [name, holder] of [...hoverShownBy, ...hoverMayShow]) {
                   if (!name.startsWith(`${holder}>`)) continue;
-                  const kind: Kind = { family: shapeOf(holder), shape: shapeOf(name), shown: name, like: holder, sure: new Map(), places: [], said: [] };
+                  const kind: Kind = { family: shapeOf(holder), shape: shapeOf(name), shown: name, like: holder, sure: new Map(), places: [], said: new Map() };
                   const known = all.get(kindOf(kind)) ?? kind;
                   all.set(kindOf(kind), known);
                   if (hoverShownBy.get(name) === holder || !pressMayShow.has(name)) setIn(known.sure, holder).add(name);
@@ -1816,7 +1816,10 @@ for (const engine of engines) {
                   const alike = (row: string[]) => rows.filter(({ places }) => places.join() === row.join()).length;
                   const fullest = rows.sort((a, b) => b.places.length - a.places.length || alike(b.places) - alike(a.places))[0];
                   kind.places = fullest?.places ?? [];
-                  kind.said = kind.places.map((place) => looks.get(fullest!.holder + place));
+                  for (const row of rows) {
+                    const says = row.places.map((place) => looks.get(row.holder + place)).filter((look) => look !== undefined);
+                    for (const look of says) kind.said.set(look, Math.max(kind.said.get(look) ?? 0, says.filter((other) => other === look).length));
+                  }
                 }
                 return [...all.values()];
               };
@@ -1834,26 +1837,25 @@ for (const engine of engines) {
               /** The controls of a kind in `holder` a press or a key may have shown. */
               const maybes = (kind: Kind, holder: string) => [...new Set([...pressMayShow, ...insideMayShow])]
                 .filter((name) => name.startsWith(`${holder}>`) && shapeOf(name) === kind.shape && !kind.sure.get(holder)?.has(name) && !saidSame(kind, name));
-              /** Whether one first seen after its row's own press, or a hover on another control in the row, says the same as one the fullest row's hover showed. */
-              const saidSame = ({ said }: Kind, name: string) => insideMayShow.has(name) && !pressMayShow.has(name) && looks.has(name) && said.includes(looks.get(name));
+              /** Whether one first seen after its row's own press, or a hover on another control in the row, says the same as one an alike control's hover showed. */
+              const saidSame = ({ said }: Kind, name: string) => insideMayShow.has(name) && !pressMayShow.has(name) && said.has(looks.get(name) ?? "");
               /** How many controls of a kind `holder` has yet to show, next to the alike control that showed the most. */
               const lacks = (kind: Kind, holder: string) => {
                 const own = kind.sure.get(holder);
                 const others = kind.places.filter((place) => met(holder + place) && !own?.has(holder + place) && !insideMayShow.has(holder + place) && !pressMayShow.has(holder + place));
                 const held = atOnce(kind, holder);
                 // One that says the same is met wherever it is, and each once: one that moved is not two.
-                const unsaid = [...kind.said];
-                for (const place of held) {
-                  const at = unsaid.indexOf(looks.get(holder + place));
-                  if (at >= 0) unsaid.splice(at, 1);
-                }
+                const unsaid = new Map(kind.said);
+                const take = (name: string): boolean => {
+                  const count = unsaid.get(looks.get(name) ?? "") ?? 0;
+                  if (count > 0) unsaid.set(looks.get(name)!, count - 1);
+                  return count > 0;
+                };
+                for (const place of held) take(holder + place);
                 let same = 0;
                 for (const name of insideMayShow) {
                   if (!name.startsWith(`${holder}>`) || shapeOf(name) !== kind.shape || own?.has(name) || !saidSame(kind, name)) continue;
-                  const at = unsaid.indexOf(looks.get(name));
-                  if (at < 0) continue;
-                  unsaid.splice(at, 1);
-                  same++;
+                  if (take(name)) same++;
                 }
                 return kind.places.length - held.length - others.length - same;
               };
