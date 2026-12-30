@@ -25,8 +25,8 @@ describe("known findings name an issue and a reason", () => {
   });
 
   it("judges the text-wrap rules on Linux only, and every other rule on every host", () => {
-    expect(judgedOn("lone-word", "linux")).toBe(true);
-    expect(judgedOn("lone-word", "darwin")).toBe(false);
+    expect(judgedOn("early-break", "linux")).toBe(true);
+    expect(judgedOn("early-break", "darwin")).toBe(false);
     expect(judgedOn("disabled-no-reason", "darwin")).toBe(true);
   });
 

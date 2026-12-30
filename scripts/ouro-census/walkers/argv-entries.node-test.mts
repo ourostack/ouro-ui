@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import { deepEqual, equal, ok } from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { walkArgvEntries } from "./argv-entries.mts";
+import { repoPath } from "./source-files.mts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtures = join(here, "fixtures", "entries");
@@ -18,6 +19,12 @@ function walk(claims = [CLAIM]) {
 function lineOf(file: string, text: string): number {
   return readFileSync(join(fixtures, file), "utf8").split("\n").findIndex((l) => l.includes(text)) + 1;
 }
+
+test("a path from the repository's root has forward slashes, whichever separator the system uses", () => {
+  // scripts/ouro-census.test.mjs runs this file again with Windows' separator, and names it here to prove it took.
+  equal(sep, process.env.OURO_CENSUS_SEP ?? sep);
+  equal(repoPath(here, join(here, "fixtures", "entries")), "fixtures/entries");
+});
 
 test("every module that reads process.argv and runs on load is a door, named as an agent runs it", async () => {
   const { doors, errors } = await walk();

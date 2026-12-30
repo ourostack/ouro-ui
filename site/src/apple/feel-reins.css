@@ -515,7 +515,6 @@
     font-size: 1.375rem;
     font-weight: 600;
     line-height: 1.2;
-    text-wrap: balance;
   }
   .reins-hero-race .reins-race {
     gap: calc(var(--spacing) * 4);

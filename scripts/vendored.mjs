@@ -6,4 +6,4 @@
 // through them.
 
 /** Repository paths of the registry files vendored from core. */
-export const vendored = ["registry/ouro/lib/ouro/a2ui-core.ts"];
+export const vendored = ["registry/ouro/lib/ouro/a2ui-core.ts", "registry/ouro/lib/ouro/ouro-screen.mts", "registry/ouro/lib/ouro/ouro-composed.mts"];
