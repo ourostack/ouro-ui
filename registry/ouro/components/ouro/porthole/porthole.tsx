@@ -118,7 +118,7 @@ function Light({ view }: { view: PortholeView }): JSX.Element {
       );
     }
     return (
-      <svg data-slot="porthole-progress" ref={visibleAnimation} data-ouro-spinner="" aria-hidden="true" viewBox="0 0 16 16" data-porthole-part="progress" className="size-ouro-4 shrink-0 text-[color-mix(in_oklab,var(--primary)_85%,var(--foreground))] motion-safe:animate-[ouro-spin_1s_linear_infinite] forced-colors:text-[CanvasText]">
+      <svg data-slot="porthole-progress" ref={visibleAnimation} data-ouro-spinner="" aria-hidden="true" viewBox="0 0 16 16" data-porthole-part="progress" className="size-ouro-4 shrink-0 text-[color-mix(in_oklab,var(--primary)_85%,var(--foreground))] motion-safe:animate-[ouro-spin_1s_linear_infinite] motion-reduce:animate-[ouro-pulse_1.6s_ease-in-out_infinite] forced-colors:text-[CanvasText]">
         <path d="M14 8a6 6 0 1 1-4.15-5.7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
       </svg>
     );

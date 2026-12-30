@@ -333,8 +333,8 @@ export function InstallSteps(): JSX.Element {
           <Step number={0} title="Set up shadcn once">
             <p className={small}>
               {claim("In an app with Tailwind CSS v4", { source: { file: "test/install-fixture/package.json" }, verify: { fileLine: "test/install-fixture/package.json", pattern: '"tailwindcss": "\\^4\\.' } })} and an{" "}
-              <InlineCode>@/*</InlineCode> path alias. <InlineCode>--base base</InlineCode> because Ouro HX is built on Base UI; skip <InlineCode>-t</InlineCode> in an
-              existing app.
+              <InlineCode>@/*</InlineCode> path alias. <InlineCode>--base base</InlineCode> because Ouro HX is built on Base UI. If shadcn is already set up in
+              your app, skip this command.
             </p>
             <Command command="npx shadcn@latest init --base base --preset nova --yes --no-monorepo" />
             <p className={small}>

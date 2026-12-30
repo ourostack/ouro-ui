@@ -43,6 +43,7 @@ import provenance from "../../scripts/parity-data/provenance.json";
 import versions from "../../scripts/parity-data/versions.json";
 import { SHIP_PAGES } from "./docs/ships";
 import readme from "../../README.md?raw";
+import { description as packageDescription } from "../../package.json";
 import registry from "../../registry.json";
 import { siteGroups } from "../../scripts/catalog-groups.mts";
 
@@ -436,12 +437,18 @@ describe("home page", () => {
     expect([...document.querySelectorAll("[data-site-evidence] a")].map((link) => [link.textContent, link.getAttribute("href")])).toEqual(EVIDENCE.map((item) => [item.text, item.href]));
   });
 
-  it("says in the README's at-a-glance list what Ouro UI is, in the words a search for it uses, without calling it a shadcn registry", () => {
+  it("says in the README, llms.txt and package.json what Ouro UI is, in the words a search for it uses, and the README's line and the package's never call it a shadcn registry", () => {
     const bullet = readme.split("\n").find((line) => line.startsWith("- **What it is:**"))!;
-    for (const term of ["React", "Base UI", "Tailwind CSS", "SwiftUI", "WinUI", "Jetpack Compose", "A2UI", "MCP Apps", "shadcn CLI"]) {
-      expect(bullet).toContain(term);
+    const withoutFootnotes = (text: string) => text.replace(/\[\^[\w-]+\]/g, "");
+    expect(withoutFootnotes(llms)).toContain(withoutFootnotes(bullet.replaceAll("**", "")));
+    for (const text of [bullet, packageDescription]) {
+      for (const term of ["React", "Base UI", "Tailwind CSS", "SwiftUI", "WinUI", "Jetpack Compose", "A2UI", "MCP Apps", "shadcn CLI"]) {
+        expect(text).toContain(term);
+      }
+      expect(text).not.toMatch(/shadcn registry/i);
     }
-    expect(bullet).not.toMatch(/shadcn registry/i);
+    // A release rewrites each line that names its tag, which would conflict with any pull request that edits this one.
+    expect(packageDescription).not.toMatch(/#v\d/);
   });
 
   it("uses the approved rich HX artwork decoratively beside its accessible name", async () => {
@@ -598,6 +605,17 @@ describe("home page", () => {
 });
 
 describe("docs", () => {
+  it("tells an existing app to skip init, not a flag absent from the component install command", async () => {
+    const host = await renderPage("/docs/button/");
+    const install = host.querySelector("#install")!.parentElement!;
+    expect(install.textContent).toContain("If shadcn is already set up in your app, skip the init command:");
+    expect(install.textContent).toContain(INIT);
+    expect(install.textContent).not.toContain("skip -t");
+    const home = await renderPage("/");
+    await expect.poll(() => home.textContent).toContain("If shadcn is already set up in your app, skip this command.");
+    expect(home.textContent).not.toContain("skip -t");
+  });
+
   it("sends a newcomer from the components index to the installing guide's first steps", async () => {
     await renderPage("/docs/");
     await expect.element(page.getByRole("link", { name: "Start a new app", exact: true })).toHaveAttribute("href", "/docs/installing/#start-a-new-app");
@@ -1755,10 +1773,10 @@ describe("platforms", () => {
     ]);
   });
 
-  it("gives the Apple page its install line, and what is coming with Siri AI", async () => {
+  it("gives the Apple page its install line, and what it has for Siri", async () => {
     await renderPage("/docs/platforms/apple/");
     expect(document.body.innerText).toContain(`.package(url: "https://github.com/ourostack/ouro-ui-apple.git", exact: "${versions.apple.tag.replace(/^v/, "")}")`);
-    for (const name of ["What ships today", "What is coming"]) await expect.element(page.getByRole("heading", { level: 2, name })).toBeVisible();
+    for (const name of ["What ships today", "For Siri"]) await expect.element(page.getByRole("heading", { level: 2, name })).toBeVisible();
     for (const words of ["Tool intents.", "App skills.", "SiriEvaluations.", "The App Intents X-ray."]) expect(document.body.innerText).toContain(words);
   });
 

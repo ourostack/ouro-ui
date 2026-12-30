@@ -4,9 +4,8 @@ export type { HeroArt, WrapOptions };
 import type { PageIssue } from "./size-check.ts";
 
 // Runs in the page (page.evaluate), so nothing in it may close over anything outside its function. Text that wraps by
-// accident rather than on purpose, read from the lines the browser drew, after Butterick's Practical Typography (no
-// line length) and Refactoring UI (Wathan and Schoger) on headings: text fills the width it has, a line ends where the
-// next word doesn't fit, and nothing on the page ends it sooner.
+// accident rather than on purpose, read from the lines the browser drew: text fills the width it has, a line ends where
+// the next word doesn't fit, and nothing on the page ends it sooner (#7319).
 //
 //   early-break     text whose lines are made to end before they are full, one finding for each cause on the page:
 //                   `text-wrap: pretty` or `balance` on text that wraps, a no-break space between two ordinary words, a

@@ -451,6 +451,17 @@ npm pkg set "imports.#ouro-ax/*=./src/lib/ouro/ax/*"
 
 Without that line the check still finds the kit from `components.json`; the other tools need it.[^check-resolve]
 
+It says why in the log too. Under each page's count at a size is one line for each finding, with its rule, its element and what's wrong:[^check-lines]
+
+```text
+✗ 390×844   light dist /: 1
+  ✗ overlap · p "This paragraph sits under a label that is placed o" × p.tag "A label on top" · 126×19px at scroll 0
+
+1 finding(s), 1 gated, 0 fixed since --before. Report: ouro-check/report.json and ouro-check/summary.md
+```
+
+A line marked `✗` is gated and fails the run; one marked `·`, ending "(waived, known or only reported)", does not. The gated come first. A size lists ten findings, then counts the rest by rule and says how many of them are gated; `report.json` holds them all.[^check-lines] Line breaks in a page's own text become spaces, and a long element or description keeps its start and end around an "…".[^check-lines]
+
 It writes `ouro-check/report.json`, `summary.md`, a contact sheet of every size a page was checked at in `sheets/`, and a captioned close-up of each finding in `findings/`, at most 40 a page.[^check-many] Its exit code is the one every Ouro tool gives, from the Ouro AX kit's table, so it can gate CI:[^check-exit]
 
 | Exit | Meaning |
@@ -933,6 +944,7 @@ It needs `sudo -n`, as a GitHub-hosted Mac has, and one difference stays: WebKit
 [^check-video]: registry/ouro/check/size-check.ts verify:fileLine(registry/ouro/check/size-check.ts, /^  for \(const video of document.querySelectorAll\("video"\)\) \{$/)
 [^check-rules]: test:scripts/check/check.test.mts::Ouro check > finds each rule on its fail page and nothing on any pass page, with a report, a contact sheet and close-ups verify:testExists(scripts/check/check.test.mts::Ouro check > finds each rule on its fail page and nothing on any pass page, with a report, a contact sheet and close-ups)
 [^check-many]: test:scripts/check/check-pages.test.mts::Ouro check > takes at most 40 close-ups a page, the first of each finding, in a run and in a merge verify:testExists(scripts/check/check-pages.test.mts::Ouro check > takes at most 40 close-ups a page, the first of each finding, in a run and in a merge)
+[^check-lines]: test:scripts/check/check-command.test.mts::Ouro check's command > prints a line for each finding under its size, on one line each, ten to a size and then how many more verify:testExists(scripts/check/check-command.test.mts::Ouro check's command > prints a line for each finding under its size, on one line each, ten to a size and then how many more) verify:fileLine(registry/ouro/check/run.ts, /^const LINES = 10;$/)
 [^check-exit]: test:scripts/check/check-command.test.mts::Ouro check's command > exits as every Ouro tool does: the Ouro AX kit's 0 ok, 1 error and 2 usage, then 3 for findings; test:scripts/check/check-command.test.mts::Ouro check's command > exits 3 on gated findings, writes the step summary, and exits 0 when the config waives them; test:scripts/check/check-command.test.mts::Ouro check's command > exits 2 when Playwright, axe-core, the config, the earlier report, a shard's report or the pages are missing, and 1 when it cannot run verify:testExists(scripts/check/check-command.test.mts::Ouro check's command > exits as every Ouro tool does: the Ouro AX kit's 0 ok, 1 error and 2 usage, then 3 for findings) verify:testExists(scripts/check/check-command.test.mts::Ouro check's command > exits 3 on gated findings, writes the step summary, and exits 0 when the config waives them) verify:testExists(scripts/check/check-command.test.mts::Ouro check's command > exits 2 when Playwright, axe-core, the config, the earlier report, a shard's report or the pages are missing, and 1 when it cannot run)
 [^check-shard]: test:scripts/check/check.test.mts::Ouro check > a sharded run, merged, finds what one run does, with every shot, and a config gates the merge again verify:testExists(scripts/check/check.test.mts::Ouro check > a sharded run, merged, finds what one run does, with every shot, and a config gates the merge again)
 [^check-before]: test:scripts/check/check.test.mts::Ouro check > gives a finding gone since --before a captioned before and after, and none to one still there at another size verify:testExists(scripts/check/check.test.mts::Ouro check > gives a finding gone since --before a captioned before and after, and none to one still there at another size)

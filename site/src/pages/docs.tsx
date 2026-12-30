@@ -132,7 +132,7 @@ export function DocsComponent({ item }: { item: DocsItem }): JSX.Element {
         <Text size="sm" tone="muted" className="mt-2">
           Or by hand.{" "}
           {claim("Once per app, with Tailwind CSS v4", { source: { file: "test/install-fixture/package.json" }, verify: { fileLine: "test/install-fixture/package.json", pattern: '"tailwindcss": "\\^4\\.' } })} and an <InlineCode>@/*</InlineCode> path alias (Ouro HX is built on Base UI, so{" "}
-          <InlineCode>--base base</InlineCode>; skip <InlineCode>-t</InlineCode> in an existing app):
+          <InlineCode>--base base</InlineCode>). If shadcn is already set up in your app, skip the init command:
         </Text>
         <Command command="npx shadcn@latest init --base base --preset nova --yes --no-monorepo" />
         <Command command={`npx shadcn@latest add ourostack/ouro-ui/ouro-base#${latestRelease}`} />
