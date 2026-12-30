@@ -28,7 +28,7 @@ $start.FileName = $env:OURO_CENSUS_NODE
 $start.Arguments = $env:OURO_CENSUS_ARGS
 $start.UseShellExecute = $false
 # What the child needs no more, and what PowerShell added.
-foreach ($name in "OURO_CENSUS_NODE", "OURO_CENSUS_ARGS", "PSModulePath", "PSExecutionPolicyPreference", "PATHEXT") { $start.EnvironmentVariables.Remove($name) }
+foreach ($name in "OURO_CENSUS_JOB", "OURO_CENSUS_NODE", "OURO_CENSUS_ARGS", "PSModulePath", "PSExecutionPolicyPreference", "PATHEXT") { $start.EnvironmentVariables.Remove($name) }
 [Console]::Error.Write("ax-census: starting the walkers`n")
 $walkers = [Diagnostics.Process]::Start($start)
 $walkers.WaitForExit()

@@ -2,13 +2,13 @@ import { test } from "node:test";
 import { deepEqual, equal, ok, rejects } from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { copyFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { runWalkers } from "./census.mts";
-import { launchWalkers, quoteWindowsArg, stopWalkers } from "./processes.mts";
+import { launchWalkers, listPs, quoteWindowsArg, stopWalkers } from "./processes.mts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtures = join(here, "fixtures");
@@ -47,7 +47,7 @@ async function leftovers(name: "hangs.json" | "finishes.json"): Promise<{ error:
   }
 }
 
-test("a hung walker is stopped with everything it started, whatever group, parent or environment that has", async () => {
+test("a hung walker is stopped with what it started: in its group or its own, with its parent gone, or with no environment", async () => {
   const { error, pids } = await leftovers("hangs.json");
   ok(error?.message.includes("didn't finish within 8 seconds"), String(error));
   deepEqual(Object.keys(pids), ["child", "group", "ownGroup", "orphan", "ownEnvironment"]);
@@ -57,7 +57,7 @@ test("a hung walker is stopped with everything it started, whatever group, paren
 test("nothing a walker started outlives a census that finished", async () => {
   const { error, pids } = await leftovers("finishes.json");
   equal(error, null);
-  deepEqual(Object.keys(pids), ["child", "group", "ownGroup", "orphan"]);
+  deepEqual(Object.keys(pids), ["child", "group", "ownGroup", "orphan", "ownEnvironment"]);
   deepEqual(await survivors(pids), []);
 });
 
@@ -78,6 +78,47 @@ test("the walkers' time starts when the launcher starts them, and its line stays
   });
 });
 
+test("a launcher that ends without starting the walkers fails the census, and the failure says what it needs", async () => {
+  const launch = (file: string, _args: string[], env: Record<string, string>) => ({ file, args: ["-e", 'console.error("language mode"); process.exit(1)'], env, detached: true, started: "started\n" });
+  await rejects(runWalkers({ config: join(fixtures, "config-fixture.json"), root: here, launch }), /couldn't start the walkers \(exit 1\)\. It needs Windows PowerShell[^]*language mode/);
+});
+
+test("a stop that can't be confirmed says so, and stops the child all the same", async () => {
+  const hung = async () => {
+    const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore", detached: true });
+    await once(child, "spawn");
+    return { child, exit: once(child, "exit") };
+  };
+  const unlisted = await hung();
+  ok(stopWalkers(unlisted.child, "/home-of-this-run", "darwin", () => null)?.includes("can't list this machine's processes"));
+  const stuck = await hung();
+  const pid = stuck.child.pid!;
+  equal(stopWalkers(stuck.child, "/home-of-this-run", "darwin", () => [{ pid, parent: 1, text: "HOME=/home-of-this-run" }], 0), `ax-census: these processes a walker started are still running: ${pid}`);
+  if (process.platform !== "win32") {
+    deepEqual(await unlisted.exit, [null, "SIGKILL"]);
+    deepEqual(await stuck.exit, [null, "SIGKILL"]);
+  } else {
+    unlisted.child.kill("SIGKILL");
+    stuck.child.kill("SIGKILL");
+  }
+});
+
+test("a list of processes counts only when ps finished it", { skip: process.platform === "win32" && "Windows has no ps" }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "ax-census-test-"));
+  try {
+    const ps = (script: string) => {
+      const file = join(dir, "ps");
+      writeFileSync(file, `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+      return listPs(5000, file);
+    };
+    deepEqual(ps("echo ' 12     1 node HOME=/h'"), [{ pid: 12, parent: 1, text: " node HOME=/h" }]);
+    equal(ps("echo ' 12     1 node HOME=/h'; exit 1"), null);
+    equal(listPs(5000, join(dir, "no-such-ps")), null);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("a program that can't be started fails the census", async () => {
   const launch = (_file: string, args: string[], env: Record<string, string>) => ({ file: join(fixtures, "no-such-program"), args, env, detached: false, started: null });
   await rejects(runWalkers({ config: join(fixtures, "config-fixture.json"), root: here, launch }), /ax-census: can't start the walkers: .*ENOENT/);
@@ -86,9 +127,9 @@ test("a program that can't be started fails the census", async () => {
 test("on Windows the walkers run through job.ps1, with their arguments quoted for Windows, and end with it", async () => {
   const launch = launchWalkers("C:\\Program Files\\node.exe", ["--import", "a b.mjs", '[{"specs":["x"]}]'], { HOME: "h" }, "win32");
   ok(launch.file.endsWith("powershell.exe"), launch.file);
-  equal(launch.args.at(-1), join(here, "job.ps1"));
+  ok(!launch.args.includes("-File"), "a machine that runs only signed script files would refuse it");
   ok(readFileSync(join(here, "job.ps1"), "utf8").includes(`Write("${launch.started!.trimEnd()}\`n")`), "job.ps1 writes the line the census waits for");
-  deepEqual(launch.env, { HOME: "h", OURO_CENSUS_NODE: "C:\\Program Files\\node.exe", OURO_CENSUS_ARGS: '--import "a b.mjs" "[{\\"specs\\":[\\"x\\"]}]"' });
+  deepEqual(launch.env, { HOME: "h", OURO_CENSUS_JOB: join(here, "job.ps1"), OURO_CENSUS_NODE: "C:\\Program Files\\node.exe", OURO_CENSUS_ARGS: '--import "a b.mjs" "[{\\"specs\\":[\\"x\\"]}]"' });
   const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
   const exit = once(child, "exit");
   stopWalkers(child, "unused", "win32");

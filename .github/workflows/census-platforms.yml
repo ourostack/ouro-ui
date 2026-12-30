@@ -1,12 +1,12 @@
-name: Census on Windows
-# The Ouro AX census's process tests on a fresh GitHub-hosted Windows runner (ourostack/ouro-ui#7718). Windows has no process
-# groups, so scripts/ouro-census/job.ps1 stops a hung walker there, and only a Windows machine can run it. The ci check runs
+name: Census on Windows and macOS
+# The Ouro AX census's process tests on fresh GitHub-hosted Windows and macOS runners (ourostack/ouro-ui#7718). Each system
+# stops a hung walker in its own way (scripts/ouro-census/processes.mts), so each needs its own machine. The ci check runs
 # the same tests on Linux (scripts/ouro-census.test.mjs).
 on:
   pull_request:
     paths:
       - scripts/ouro-census/**
-      - .github/workflows/census-windows.yml
+      - .github/workflows/census-platforms.yml
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,11 +16,15 @@ defaults:
 # A push to a pull request cancels that pull request's run in progress; a dispatched run is never cancelled. It runs on no
 # push to main, where it isn't a required check: the pull request's run gated the change.
 concurrency:
-  group: census-windows-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  group: census-platforms-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  windows:
-    runs-on: windows-latest
+  census:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -31,7 +35,12 @@ jobs:
           node-version: 24
       # TypeScript is all the census needs, at the version package.json pins.
       - run: npm i --no-save --no-package-lock --ignore-scripts --prefix "$RUNNER_TEMP/ts" "typescript@$(node -p 'require("./package.json").devDependencies.typescript')" && mkdir node_modules && cp -r "$RUNNER_TEMP/ts/node_modules/typescript" node_modules/
-      - name: A hung walker, and everything it started, is stopped
+      # A managed machine can refuse to run a script file that isn't signed. The census must still start there.
+      - name: Allow only signed scripts
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: reg add HKLM\SOFTWARE\Policies\Microsoft\Windows\PowerShell /v EnableScripts /t REG_DWORD /d 1 /f && reg add HKLM\SOFTWARE\Policies\Microsoft\Windows\PowerShell /v ExecutionPolicy /t REG_SZ /d AllSigned /f
+      - name: A hung walker, and what it started, is stopped
         run: node --test scripts/ouro-census/processes.node-test.mts
       - name: The census's tests end by themselves
         timeout-minutes: 10
