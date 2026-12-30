@@ -359,25 +359,29 @@ export function Field(props: FieldProps): JSX.Element {
         {errorPart}
       </>
     );
-  // data-ouro-field marks a field's root, whichever component owns it, so what lays out around it can leave its parts alone.
-  const root = {
-    "data-slot": owner.data,
-    "data-ouro": owner.data,
-    "data-ouro-field": "",
-    ref: rootRef,
-    disabled,
-    className: cn(layout === "inline" ? inlineRootClass : rootClass, className),
-    children: content,
-  };
+  const rootClassName = cn(layout === "inline" ? inlineRootClass : rootClass, className);
 
   return (
     <FieldContext.Provider value={value}>
       {item ? (
-        <BaseField.Item {...root} />
+        <BaseField.Item data-slot={owner.data} ref={rootRef} disabled={disabled} data-ouro={owner.data} className={rootClassName}>
+          {content}
+        </BaseField.Item>
       ) : (
         // `invalid` stays Ouro's: Base UI would count it as a failed check and block the
         // form's next submit. Its own checks (`required`, `type`) still mark and block.
-        <BaseField.Root {...root} name={name} {...(invalid ? { "data-invalid": "" } : {})} onChange={clearFormError} />
+        <BaseField.Root
+          data-slot={owner.data}
+          ref={rootRef}
+          name={name}
+          disabled={disabled}
+          {...(invalid ? { "data-invalid": "" } : {})}
+          data-ouro={owner.data}
+          className={rootClassName}
+          onChange={clearFormError}
+        >
+          {content}
+        </BaseField.Root>
       )}
     </FieldContext.Provider>
   );

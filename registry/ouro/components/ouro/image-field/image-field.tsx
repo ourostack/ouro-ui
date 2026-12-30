@@ -323,13 +323,12 @@ export function ImageField(props: ImageFieldProps): JSX.Element {
     <div
       data-slot="image-field"
       data-ouro="image-field"
-      data-ouro-field=""
       role="group"
       aria-labelledby={`${id}-label`}
       aria-describedby={[description != null ? `${id}-description` : "", ...problems].filter(Boolean).join(" ") || undefined}
       data-disabled={disabled ? "" : undefined}
       data-invalid={invalid ? "" : undefined}
-      className={cn("grid min-w-0 justify-items-start gap-3", className)}
+      className={cn("group/field grid min-w-0 justify-items-start gap-3", className)}
       onDragEnter={dragOver}
       onDragOver={dragOver}
       onDragLeave={dragLeave}

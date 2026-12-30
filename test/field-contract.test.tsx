@@ -166,7 +166,7 @@ describe("constraints still block under display-only errors", () => {
   });
 });
 
-// A floating Toolbar leaves what is in a field its own size, and it knows a field by this attribute on its root. scripts/error-fields.test.mjs
+// A floating Toolbar leaves what is in a field its own size, and it knows a field by the `group/field` class on its root. scripts/error-fields.test.mjs
 // fails when a component that takes an `error` has no entry here.
 const choices = [{ value: "a", label: "A" }];
 const fields: Record<string, ReactNode> = {
@@ -190,9 +190,9 @@ const fields: Record<string, ReactNode> = {
   TextField: <TextField label="X" name="x" />,
 };
 
-describe("the mark on a field's root", () => {
+describe("the group/field class on a field's root", () => {
   it.each(Object.entries(fields))("is on %s", async (_name, node) => {
     const host = await render(node);
-    expect(host.querySelector("[data-ouro]")!.hasAttribute("data-ouro-field")).toBe(true);
+    expect(host.querySelector("[data-ouro]")!.classList.contains("group/field")).toBe(true);
   });
 });

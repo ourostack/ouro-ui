@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { treeFiles } from "./tree.mjs";
 
-// A floating Toolbar knows a field by the mark on its root, and test/field-contract.test.tsx checks the mark on each entry of its
+// A floating Toolbar knows a field by the `group/field` class on its root, and test/field-contract.test.tsx checks it on each entry of its
 // `fields`. This finds the components and parts that take an `error`, from their types, so a new one can't be left out there.
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");

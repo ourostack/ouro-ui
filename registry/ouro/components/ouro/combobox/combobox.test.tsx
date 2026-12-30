@@ -1619,7 +1619,9 @@ describe("Combobox looks", () => {
     const [outer, inner] = [parseFloat(getComputedStyle(chip).borderTopLeftRadius), at.width * 0.24];
     // The middle of the avatar's round corner, measured from the middle of the chip's: past the chip's radius, it is outside.
     // This reads both corners as circles. The squircle drawn has more room, so a tenth of a pixel past the circle is still inside it.
-    const reach = Math.hypot(outer - (at.left - box.left) - inner, outer - (at.top - box.top) - inner) + inner;
+    // On an axis where the avatar's middle is further in than the chip's, the chip's edge is straight there, and that axis adds nothing.
+    const past = (from: number) => Math.max(0, outer - from - inner);
+    const reach = Math.hypot(past(at.left - box.left), past(at.top - box.top)) + inner;
     expect(reach).toBeLessThanOrEqual(outer + 0.25);
   });
 

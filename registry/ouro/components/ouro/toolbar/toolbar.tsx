@@ -1232,9 +1232,9 @@ function moreButton(moreLabel: string, size: ToolbarSize, disabled: boolean | un
 // The one height of a floating bar's controls, at Toggle's steps, which keep 44px on a tablet where Button's would drop: with one
 // height, the space round the first and last is even whatever they are. At the least it is 24px and a glass group's rim.
 const floatingHeights = {
-  sm: "[--ouro-toolbar-h:max(calc(var(--spacing)*9),calc(var(--ouro-size-6)+2px))] sm:pointer-fine:[--ouro-toolbar-h:max(calc(var(--spacing)*8),calc(var(--ouro-size-6)+2px))]",
-  md: "[--ouro-toolbar-h:max(calc(var(--spacing)*11),calc(var(--ouro-size-6)+2px))] sm:pointer-fine:[--ouro-toolbar-h:max(calc(var(--spacing)*9),calc(var(--ouro-size-6)+2px))]",
-  lg: "[--ouro-toolbar-h:max(calc(var(--spacing)*12),calc(var(--ouro-size-6)+2px))] sm:pointer-fine:[--ouro-toolbar-h:max(calc(var(--spacing)*11),calc(var(--ouro-size-6)+2px))]",
+  sm: "[--ouro-toolbar-n:9] sm:pointer-fine:[--ouro-toolbar-n:8]",
+  md: "[--ouro-toolbar-n:11] sm:pointer-fine:[--ouro-toolbar-n:9]",
+  lg: "[--ouro-toolbar-n:12] sm:pointer-fine:[--ouro-toolbar-n:11]",
 } as const;
 
 // Glass over content: translucent card with a blur, a hairline, a soft shadow and the corners of the
@@ -1244,10 +1244,11 @@ const floatingHeights = {
 // ring so the box keeps its size. It takes presses inside a wrapper that passes them
 // through. Forced colours drop rings, so the bar keeps an edge as a border there.
 const floatingClass =
+  "[--ouro-toolbar-h:max(calc(var(--spacing)*var(--ouro-toolbar-n)),calc(var(--ouro-size-6)+2px))] " +
   "rounded-[calc(min(var(--ouro-control-radius,var(--radius))*var(--ouro-radius-scale,1),var(--ouro-toolbar-h)/2)+var(--spacing))] " +
-  "[&_:is([data-ouro-control=toolbar],[data-ouro-toolbar-end]_:is(button,a):not([data-ouro-toolbar-end]_[data-ouro-field]_*))]:[--ouro-button-h:calc(var(--ouro-toolbar-h)-var(--ouro-group-rim,0px))] " +
-  "[&_:is([data-ouro-control=toolbar],[data-ouro-toolbar-end]_:is(button,a):not([data-ouro-toolbar-end]_[data-ouro-field]_*))]:[--ouro-toggle-h:calc(var(--ouro-toolbar-h)-var(--ouro-group-rim,0px))] " +
-  "[&_[data-ouro-toolbar-end]_[data-ouro=button-group]:not([data-ouro-toolbar-end]_[data-ouro-field]_*)]:[--ouro-glass-h:var(--ouro-toolbar-h)] " +
+  "[&_:is(button,a):not([data-ouro=toolbar]_[class*='group/field']_*)]:[--ouro-button-h:calc(var(--ouro-toolbar-h)-var(--ouro-group-rim,0px))] " +
+  "[&_:is(button,a):not([data-ouro=toolbar]_[class*='group/field']_*)]:[--ouro-toggle-h:calc(var(--ouro-toolbar-h)-var(--ouro-group-rim,0px))] " +
+  "[&_[data-ouro=button-group]:not([data-ouro=toolbar]_[class*='group/field']_*)]:[--ouro-glass-h:var(--ouro-toolbar-h)] " +
   "[--corner-shape:var(--ouro-control-corner-shape,var(--ouro-corner-shape))] [corner-shape:var(--corner-shape)] " +
   "bg-card/75 [--ouro-scroller-surface:transparent] p-1 text-card-foreground shadow-(--shadow-lg) ring-1 ring-border/60 backdrop-blur-xl " +
   "[@media(prefers-reduced-transparency:reduce)]:bg-card [@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none " +
