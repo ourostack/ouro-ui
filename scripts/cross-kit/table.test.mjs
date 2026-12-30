@@ -213,7 +213,7 @@ test("Apple behaviour keeps the last non-skipped iPhone shard with the newest Ma
 
 test("an unread or unfinished Apple iPhone job renders unread, retaining explicit failures", () => {
   const phone = "Gallery UI shard 2 of 8 on iPhone (free macos-26, Xcode 26)";
-  for (const [conclusion, log] of [["success", new Error("HTTP 403")], ["in_progress", ""], ["timed_out", "behaviour sheet/drag-scrollable-body-closes-it: pass"]]) {
+  for (const [conclusion, log] of [["success", new Error("HTTP 403")], ["cancelled", ""], ["in_progress", ""], ["timed_out", "behaviour sheet/drag-scrollable-body-closes-it: pass"]]) {
     const { from } = github({ main: [{ id: 2, sha: "bbbbbbbb", conclusion: "failure", jobs: [
       ["Build, test, DocC and gallery", "failure", "behaviour sheet/escape-closes-it: FAIL"],
       [phone, conclusion, log],
@@ -238,16 +238,24 @@ test("Apple retains an omitted shard and reads a requeued shard's failure", () =
   assert.equal(result.provenance["sheet/drag-scrollable-body-closes-it"].url, "run/1");
 });
 
-test("an in-progress Apple run does not replace an unstarted iPhone shard with an older pass", () => {
-  const phone = "Gallery UI shard 1 of 2 on iPhone";
+for (const [description, conclusion, jobs] of [
+  ["waiting", "", []],
+  ["in-progress", "", [["Build, test, DocC and gallery", "success", "behaviour sheet/escape-closes-it: FAIL"]]],
+  ["cancelled without jobs", "cancelled", []],
+]) test(`the Apple table passes over a ${description} run and shows the last finished results`, () => {
   const { from } = github({ main: [
-    { id: 2, sha: "bbbbbbbb", conclusion: null, jobs: [["Build, test, DocC and gallery", "success", pass], [phone, "success", ""]] },
-    { id: 1, sha: "aaaaaaaa", conclusion: "success", jobs: [["Gallery UI shard 2 of 2 on iPhone", "success", "behaviour sheet/drag-scrollable-body-closes-it: pass"]] },
+    { id: 2, sha: "bbbbbbbb", conclusion, jobs },
+    { id: 1, sha: "aaaaaaaa", conclusion: "success", jobs: [
+      ["Build, test, DocC and gallery", "success", "behaviour sheet/escape-closes-it: pass"],
+      ["Gallery UI shard 1 of 1 on iPhone", "success", "behaviour sheet/drag-scrollable-body-closes-it: pass"],
+    ] },
   ] });
   const result = appleBehaviour(from, apple);
-  assert.equal(result.read, false);
-  assert.match(result.reason, /unfinished/);
-  assert.equal(result.results.has("sheet/drag-scrollable-body-closes-it"), false);
+  assert.equal(result.read, true);
+  assert.equal(result.sha, "aaaaaaa");
+  assert.equal(result.commit, "aaaaaaaa");
+  assert.equal(caseTable(["sheet/escape-closes-it", "sheet/drag-scrollable-body-closes-it"], { apple: result.results }, { apple: result.sha }, { apple: !result.read }),
+    "| Case | apple |\n|---|---|\n| Commit | aaaaaaa |\n| sheet/escape-closes-it | pass |\n| sheet/drag-scrollable-body-closes-it | pass |");
 });
 
 test("web's results are looked for in the jobs of ci.yml that run them", () => {

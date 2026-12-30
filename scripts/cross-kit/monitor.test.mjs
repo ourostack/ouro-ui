@@ -5,7 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { URL } from "node:url";
 import { scratchDir } from "../scratch.mjs";
-import { behaviourJobs, behaviourSpecs, componentSpecs, kits, parseBehaviour } from "./table.mjs";
+import { behaviourJobs, behaviourSpecs, componentSpecs, kits, parseBehaviour, source } from "./table.mjs";
 import { collectResults, decide, gridGroups, monitorIssues, publish, readCurrent, readHistory, reconcile, render, reportFailure, writeIssue } from "./monitor.mjs";
 
 const pass = "behaviour button/press: pass\nbehaviour switch/toggle: pass";
@@ -235,7 +235,7 @@ test("the monitor displays an unread or unfinished iPhone job as unread, not pas
   const kit = kits.find((entry) => entry.kit === "apple");
   const names = ["sheet/drag-scrollable-body-closes-it"];
   const groups = [{ kind: "Behaviour", names, shown: [kit], pattern: () => behaviourJobs.apple, parse: (_kit, log) => parseBehaviour(log) }];
-  for (const conclusion of ["success", "in_progress"]) {
+  for (const conclusion of ["success", "cancelled", "in_progress", "timed_out"]) {
     const source = {
       runs: () => [{ headSha: "bbbbbbbb", url: "run/2", conclusion: "failure" }],
       jobs: () => [{ name: "Build, test, DocC and gallery", conclusion: "success" }, { name: "Gallery UI shard 1 of 1 on iPhone", conclusion }],
@@ -245,6 +245,34 @@ test("the monitor displays an unread or unfinished iPhone job as unread, not pas
     assert.match(render(tables), /\| sheet\/drag-scrollable-body-closes-it \| unread \|/);
     assert.deepEqual(decide(tables, { Behaviour: { apple: names } }).faults, []);
   }
+});
+
+for (const [description, conclusion, jobs] of [
+  ["waiting", "", []],
+  ["in-progress", "", [{ name: "Build, test, DocC and gallery", conclusion: "success", log: "behaviour sheet/escape-closes-it: FAIL" }]],
+  ["cancelled without jobs", "cancelled", []],
+]) test(`the Apple monitor passes over a ${description} run and shows the last finished results`, () => {
+  const kit = kits.find((entry) => entry.kit === "apple");
+  const names = ["sheet/escape-closes-it", "sheet/drag-scrollable-body-closes-it"];
+  const runs = [
+    { databaseId: 2, headSha: "bbbbbbbb", conclusion, url: "run/2", jobs },
+    { databaseId: 1, headSha: "aaaaaaaa", conclusion: "success", url: "run/1", jobs: [
+      { name: "Build, test, DocC and gallery", conclusion: "success", log: "behaviour sheet/escape-closes-it: pass" },
+      { name: "Gallery UI shard 1 of 1 on iPhone", conclusion: "success", log: "behaviour sheet/drag-scrollable-body-closes-it: pass" },
+    ] },
+  ];
+  const from = source((_run, verb, ...args) => verb === "list" ? runs : {
+    jobs: runs.find((run) => String(run.databaseId) === args[0]).jobs.map((job, i) => ({ ...job, databaseId: `${args[0]}/${i}` })),
+  }, (_repo, id) => {
+    const [run, index] = id.split("/");
+    return runs.find((entry) => String(entry.databaseId) === run).jobs[Number(index)].log;
+  });
+  const groups = [{ kind: "Behaviour", names, shown: [kit], pattern: () => behaviourJobs.apple, parse: (_kit, log) => parseBehaviour(log) }];
+  const { tables } = collectResults(groups, { apple: from }, { apple: [] }, false);
+  assert.equal(tables[0].columns.apple.commit, "aaaaaaaa");
+  assert.equal(tables[0].columns.apple.url, "run/1");
+  assert.match(render(tables), /\| Commit \| aaaaaaa \|[\s\S]*\| sheet\/drag-scrollable-body-closes-it \| pass \|[\s\S]*\| sheet\/escape-closes-it \| pass \|/);
+  assert.deepEqual(decide(tables, {}).faults, []);
 });
 
 test("an unread first run retries history before deciding whether a case disappeared", () => {

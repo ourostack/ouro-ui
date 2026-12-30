@@ -119,7 +119,6 @@ export function source(gh, readLog, say = console.error) {
   const list = (repo, ...filter) => once(`${repo} ${filter}`, `${repo}'s CI runs (${filter.join(" ")})`, () => gh("run", "list", "-R", repo, "-w", "CI", ...filter, "--json", "databaseId,conclusion,headSha,url"), []);
   return {
     runs: (k) => testedRuns(list(k.repo, "-b", "main", "-L", "50"), k.queue ? list(k.repo, "-e", "merge_group", "-s", "success", "-L", "100") : []),
-    runsAll: (k) => list(k.repo, "-b", "main", "-L", "50"),
     jobs: (k, run) => once(`${k.repo} ${run.databaseId}`, `the jobs of ${run.url}`, () => gh("run", "view", String(run.databaseId), "-R", k.repo, "--json", "jobs").jobs, null),
     log: (k, job) => once(`${k.repo} job ${job.databaseId}`, `the log of ${k.repo}'s job ${job.name}`, () => readLog(k.repo, job.databaseId), null),
   };
@@ -130,7 +129,7 @@ export function appleBehaviour(from, kit) {
   const selected = new Map();
   let phoneKeys;
   const reasons = [];
-  for (const run of (from.runsAll ?? from.runs)(kit)) {
+  for (const run of from.runs(kit)) {
     const all = from.jobs(kit, run);
     if (!all) {
       reasons.push(`Jobs unread: ${run.url}`);
@@ -158,10 +157,6 @@ export function appleBehaviour(from, kit) {
     }
     for (const [id, jobs] of groups) {
       if (!selected.has(id)) selected.set(id, { run, jobs });
-    }
-    if (!run.conclusion && (!selected.has("mac") || !phoneKeys || [...phoneKeys].some((id) => !selected.has(id)))) {
-      reasons.push(`Jobs unfinished: ${run.url}`);
-      break;
     }
     if (selected.has("mac") && phoneKeys && [...phoneKeys].every((id) => selected.has(id))) break;
   }
