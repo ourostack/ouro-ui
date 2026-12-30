@@ -102,7 +102,7 @@
         "text-area/AutoGrow": 16,
         "theme-picker/Controlled": 403,
         "thread-summary/Playground": 2960,
-        "time-grid/BackgroundEvents": 5369,
+        "time-grid/BackgroundEvents": 5429,
         "timer-tray/InContext": 18,
         "toaster/AtTheTop": 2859,
         "toolbar/AutoHide": 9586,
@@ -153,7 +153,7 @@
         "text-field/Adornments": 10,
         "theme-picker/Controlled": 2350,
         "thread-summary/Playground": 11400,
-        "time-grid/BackgroundEvents": 13421,
+        "time-grid/BackgroundEvents": 13488,
         "toaster/AtTheTop": 8072,
         "toolbar/AutoHide": 27533,
         "typing-indicator/Writers": 5200
