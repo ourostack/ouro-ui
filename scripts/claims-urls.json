@@ -211,10 +211,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.17.27": {
-    "status": 200,
-    "checked": "2026-12-29"
-  },
   "https://github.com/WebKit/WebKit/blob/33376d8886bfa102fc0164d9081cace28aea10d9/Source/WebCore/loader/FrameLoader.cpp": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1075,10 +1071,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-core/blob/9cc688afe19f1bcfb140fb6346d498b553d13b96/parity.json": {
-    "status": 200,
-    "checked": "2026-12-29"
-  },
   "https://github.com/ourostack/ouro-ui/pull/354": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1154,6 +1146,10 @@
   "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.10": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-core/blob/6f9a319700b14a116d35a339bb45b7855c8c496a/parity.json": {
+    "status": 200,
+    "checked": "2026-12-30"
   },
   "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.111": {
     "status": 200,
@@ -1394,6 +1390,10 @@
   "https://ui.shadcn.com/docs/components/toggle": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.18.2": {
+    "status": 200,
+    "checked": "2026-12-30"
   },
   "https://ui.shadcn.com/docs/components/toggle-group": {
     "status": 200,
