@@ -1200,6 +1200,7 @@ test("a component the inventory binds is still named, and judged on what it show
   const said = report.results.filter((r) => r.claim.startsWith("ui."));
   assert.deepEqual(said.filter((r) => r.verdict !== "skip").map((r) => `${r.claim} ${r.surface} ${r.verdict}`), [
     "ui.reserved-person-only RingCard action answer fail",
+    "ui.reserved-person-only Lobby action admit pass",
     "ui.person-only-refuses Lobby action admit fail",
     "ui.person-only-refuses Lobby action admit fail",
     "ui.reserved-person-only Mic action unmute pass",
@@ -1229,7 +1230,7 @@ else if (command === "help" && flag === "--json") {
       const at = (claim: string) => report.results.filter((r) => r.claim === claim && (r.surface === "the whole run" || claim === "cli.reads-stay-reads"));
       const found = [...at("cli.refusals-change-nothing"), ...at("cli.reads-stay-reads")];
       assert.deepEqual(found.map((r) => r.verdict), writes ? ["fail", "fail"] : ["pass", "pass"], JSON.stringify(found));
-      if (writes) assert.match(found[0]!.note, /an unplanned write: .*firstRun/);
+      if (writes) assert.match(found[0]!.note, /an unplanned write: 1 added, 1 removed; first: true/);
     }
   }
 });
