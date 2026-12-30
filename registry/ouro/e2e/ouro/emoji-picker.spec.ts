@@ -1,5 +1,5 @@
 import { expect, test } from "../ouro-fixtures";
-import { filmTops, openStory } from "./story";
+import { closesWithHeldKey, filmTops, openStory } from "./story";
 
 test("searches, moves through the grid with the keyboard and reacts with the emoji chosen", async ({ page }) => {
   await openStory(page, "chat-emojipicker--reactions");
@@ -18,6 +18,32 @@ test("searches, moves through the grid with the keyboard and reacts with the emo
   await expect(picker).toBeHidden();
   await expect(page.getByText("Reacted with 🚀 rocket")).toBeVisible();
   await expect(trigger).toBeFocused();
+});
+
+for (const key of ["Enter", "Space"] as const) {
+  test(`stays closed when the ${key} that chose an emoji is held down, and opens at a fresh press`, async ({ page }) => {
+    await openStory(page, "chat-emojipicker--reactions");
+    const trigger = page.getByRole("button", { name: "Add a reaction", includeHidden: true });
+    await trigger.focus();
+    await page.keyboard.press(key);
+    const picker = page.getByRole("dialog", { name: "Add a reaction" });
+    await picker.getByRole("searchbox", { name: "Search emoji" }).fill("rocket");
+    await expect(picker.getByRole("grid", { name: "1 emoji" })).toBeVisible();
+    await page.keyboard.press("ArrowDown");
+    await expect(picker.getByRole("button", { name: "rocket" })).toBeFocused();
+    await closesWithHeldKey(page, key, picker, trigger);
+    await expect(page.getByText("Reacted with 🚀 rocket")).toBeAttached();
+  });
+}
+
+test("an app's own button leaves it closed when the Enter that chose an emoji is held down, and opens it at a fresh press", async ({ page }) => {
+  await openStory(page, "chat-emojipicker--insert-into-text");
+  const opener = page.getByRole("button", { name: "Insert emoji", includeHidden: true });
+  await opener.focus();
+  await page.keyboard.press("Enter");
+  const picker = page.getByRole("dialog", { name: "Insert emoji" });
+  await picker.getByRole("button", { name: "party popper" }).first().focus();
+  await closesWithHeldKey(page, "Enter", picker, opener);
 });
 
 test("jumps to a category and chooses a skin tone that the emoji then show", async ({ page }) => {

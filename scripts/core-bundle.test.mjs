@@ -58,3 +58,9 @@ test("the vendored a2ui-core.ts has no relative import, so an app needs no allow
     [],
   );
 });
+
+test("the released screen module may import the released name of the bundled composed module", () => {
+  const screen = { path: "dist/composed/ouro-screen.mts", source: 'export const SCREEN_VERSION = 0;\nimport { VERSION } from "./ouro-composed.mts";\nexport const version = VERSION;\n' };
+  assert.match(bundleCore([tree, screen], "// Banner."), /export const version = VERSION/);
+  assert.throws(() => bundleCore([screen], ""), /imports \.\/ouro-composed\.mts, which is not bundled/);
+});

@@ -266,23 +266,39 @@ describe("Composer height", () => {
   });
 
   it("stops a line's easing when the box expands, so the move goes to the expanded box's own height", async () => {
-    const { host, frame, textarea } = await render(<Composer label="Reply" defaultExpanded={false} defaultValue="One" onSend={() => {}} />);
+    const { host, frame, textarea } = await render(<Composer label="Reply" defaultExpanded={false} defaultValue={"One\nTwo"} onSend={() => {}} />);
     const moves: ComposerMove[] = [];
     host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
+    let measured = false;
+    const observer = new ResizeObserver(() => { measured = true; });
+    observer.observe(textarea);
+    try {
+      await expect.poll(() => measured).toBe(true);
+    } finally {
+      observer.disconnect();
+    }
     textarea.focus();
-    textarea.setSelectionRange(3, 3);
-    // The expand is pressed the moment the line starts easing in.
-    const easing = new Promise<void>((resolve) => {
-      const watch = new MutationObserver(() => {
-        if (!frame.hasAttribute("data-growing")) return;
-        watch.disconnect();
-        host.querySelector<HTMLElement>('[data-ouro-part="expand"]')!.click();
-        resolve();
-      });
-      watch.observe(frame, { attributes: true, attributeFilter: ["data-growing"] });
+    textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+    const width = textarea.getBoundingClientRect().width;
+    // The first newline changes the text's width, so start multiline and hold the next line's easing.
+    let easing: CSSTransition | undefined;
+    const watch = new MutationObserver(() => {
+      if (frame.getAttribute("data-growing") !== "grow") return;
+      easing = frame.getAnimations().find((animation): animation is CSSTransition => animation instanceof CSSTransition && animation.transitionProperty === "height");
+      easing?.pause();
     });
-    await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
-    await act(async () => easing);
+    watch.observe(frame, { attributes: true, attributeFilter: ["data-growing"] });
+    try {
+      await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
+      await expect.poll(() => easing?.playState).toBe("paused");
+    } finally {
+      watch.disconnect();
+    }
+    expect(textarea.value).toBe("One\nTwo\n");
+    expect(textarea.getBoundingClientRect().width).toBe(width);
+    expect(frame.getAttribute("data-growing")).toBe("grow");
+    await act(() => host.querySelector<HTMLElement>('[data-ouro-part="expand"]')!.click());
+    expect(frame.hasAttribute("data-growing")).toBe(false);
     expect(moves).toHaveLength(1);
     await moves[0]!.playing;
     expect(frame.getBoundingClientRect().height).toBeCloseTo(moves[0]!.to, 0);

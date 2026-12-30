@@ -49,7 +49,7 @@ test(`Ouro Feel inspects the final scene without exposing its contents and keeps
     assert.equal(results.run.details.filter((entry) => entry.measure === "stuckSeparatorHover").length, 1);
     assert.ok(results.run.measures.frames >= 1);
     assert.ok(results.run.details.every((detail) => detail.selector && typeof detail.value === "number" && detail.rect));
-    assert.doesNotMatch(JSON.stringify(results), /private|1284|data-hover|id=/);
+    assert.doesNotMatch(JSON.stringify(results), /private|\b1284\b|data-hover|id=/);
   } finally {
     await browser.close();
   }
@@ -122,7 +122,8 @@ for (const fixture of [
       assert.equal(result.measures[fixture.measure], fixture.expected ?? 1);
       assert.equal(result.unmeasured[fixture.measure], undefined);
       assert.equal(result.details.filter((entry) => entry.measure === fixture.measure).length, fixture.details ?? 1);
-      assert.doesNotMatch(JSON.stringify(result), /secret|1284/);
+      // A whole number: the report's random document id can hold these digits.
+      assert.doesNotMatch(JSON.stringify(result), /secret|\b1284\b/);
     } finally {
       await browser.close();
     }

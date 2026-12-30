@@ -1,0 +1,1 @@
+- Changed: the JSX examples in the errors of a menu's and a dialog's parts are read only in development, so [a production bundle leaves them out](https://github.com/ourostack/ouro-ui/blob/main/scripts/dev-strip.test.mjs "verify:testExists(scripts/dev-strip.test.mjs::a Vite production bundle of the components (Button with a bad className) has no dev message text)").
