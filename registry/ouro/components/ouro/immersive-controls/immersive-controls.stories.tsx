@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
-import { ImmersiveControls } from "@/registry/ouro/components/ouro/immersive-controls/immersive-controls";
+import { ImmersiveControls, type ImmersiveControlsBaseProps } from "@/registry/ouro/components/ouro/immersive-controls/immersive-controls";
 
 // Layout here uses inline styles and the theme's CSS variables (shadcn's names).
 
@@ -15,7 +15,10 @@ const landscape = (
   </svg>
 );
 
-const meta = {
+/** The stories show both bars, so their props are one plain shape rather than the component's pairs. */
+type BothBars = ImmersiveControlsBaseProps & { top: ReactNode; topLabel: string; bottom: ReactNode; bottomLabel: string };
+
+const meta: Meta<BothBars> = {
   title: "Layout/ImmersiveControls",
   component: ImmersiveControls,
   parameters: { layout: "fullscreen" },
@@ -47,10 +50,10 @@ const meta = {
     ),
   ],
   render: (args) => <ImmersiveControls {...args} className="h-full" />,
-} satisfies Meta<typeof ImmersiveControls>;
+};
 export default meta;
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<BothBars>;
 
 /** Try every prop. */
 export const Playground: Story = {};

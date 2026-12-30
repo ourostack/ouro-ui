@@ -7,14 +7,14 @@ import { tabbable } from "@/registry/ouro/lib/ouro/focus-handoff";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { barClass, barEdges, controlsClass } from "@/registry/ouro/components/ouro/immersive-controls/immersive-controls-styles";
 
-/** What every ImmersiveControls takes, whichever bars it has. */
+/** The props that do not depend on which bars there are. */
 export interface ImmersiveControlsBaseProps {
   /**
    * Whether the bars show. Your app turns it on and off, usually on a tap in the middle of the content.
    * Keep it on while a menu or popover opened from a bar is open, so focus has its button to go back to.
    */
   presented: boolean;
-  /** The content that fills the screen: a photo, a book's page, a video or a map. It never moves for the bars. */
+  /** The content that fills the screen: a photo, a book's page, a video or a map. */
   children: ReactNode;
   /** Layout only: the size of the area the content fills (`h-dvh`). Appearance classes warn in development. */
   className?: string | undefined;
@@ -51,7 +51,7 @@ export type ImmersiveControlsBottomProps =
     }
   | { bottom?: undefined; bottomLabel?: undefined };
 
-/** Props for {@link ImmersiveControls}. Each bar comes with its label. */
+/** Props for {@link ImmersiveControls}. A bar comes with its label. */
 export type ImmersiveControlsProps = ImmersiveControlsBaseProps & ImmersiveControlsTopProps & ImmersiveControlsBottomProps;
 
 /** What a keyboard can reach in the content, a player's own controls and an embedded page included. */
@@ -81,9 +81,10 @@ const barRef = (bar: HTMLDivElement) => () => {
 
 /**
  * Controls over content that fills the screen, such as a photo, a book's page, a video or a map:
- * a bar at the top and a bar at the foot, laid over the content, which never moves, scales or
- * dims for them. Your app shows and hides them with `presented`, usually on a tap in the middle
- * of the content.
+ * a bar at the top and a bar at the foot, which your app shows and hides.
+ *
+ * The bars lie over the content, which never moves, scales or dims for them. Your app shows and
+ * hides them with `presented`, usually on a tap in the middle of the content.
  *
  * Give the bars controls that carry their own surface. `<Button variant="glass" tone="secondary">`
  * suits most: in a bar, glass is tinted with most of the card colour, so the text of that tone
@@ -94,7 +95,7 @@ const barRef = (bar: HTMLDivElement) => () => {
  * the bar that holds focus hides or is taken away, focus moves to the first control in the content, or to the
  * content itself when it has none.
  *
- * A tap is not enough for everyone: give the content a button or a key that shows the bars
+ * Some people cannot tap: give the content a button or a key that shows the bars
  * again, as the example does, so a person with a keyboard or a screen reader can bring them back.
  *
  * The bars stand inside the phone's safe area and slide in from their own edges; with reduced
@@ -104,6 +105,12 @@ const barRef = (bar: HTMLDivElement) => () => {
  * is always there, and `TabBar` for an app's top-level pages.
  *
  * @group Layout
+ * @claim "The bars lie over the content, which never moves, scales or dims for them" registry/ouro/components/ouro/immersive-controls/immersive-controls.test.tsx verify:testExists(registry/ouro/components/ouro/immersive-controls/immersive-controls.test.tsx::ImmersiveControls > never moves, scales or dims the content)
+ * @claim "the text of that tone reads over a light or a dark picture" registry/ouro/components/ouro/immersive-controls/immersive-controls.test.tsx verify:testExists(registry/ouro/components/ouro/immersive-controls/immersive-controls.test.tsx::ImmersiveControls > keeps a glass button's text at 4.5:1 over a white and a black picture, light and dark, with more contrast too)
+ * @claim "The content between them still takes presses" registry/ouro/components/ouro/immersive-controls/immersive-controls.test.tsx verify:testExists(registry/ouro/components/ouro/immersive-controls/immersive-controls.test.tsx::ImmersiveControls > lets a press between the controls reach the content)
+ * @claim "Each bar is a toolbar with the name you give it" registry/ouro/components/ouro/immersive-controls/immersive-controls.test.tsx verify:testExists(registry/ouro/components/ouro/immersive-controls/immersive-controls.test.tsx::ImmersiveControls > is a group of the content, then a named toolbar at the top and one at the foot) verify:testExists(registry/ouro/components/ouro/immersive-controls/immersive-controls.test.tsx::ImmersiveControls > brings each control in on its own Tab stop, after the content)
+ * @claim "Hidden bars are out of the Tab order" registry/ouro/components/ouro/immersive-controls/immersive-controls.test.tsx verify:testExists(registry/ouro/components/ouro/immersive-controls/immersive-controls.test.tsx::ImmersiveControls > takes hidden bars out of the tab order, the accessibility tree and the page's drawing)
+ * @claim "focus moves to the first control in the content" registry/ouro/components/ouro/immersive-controls/immersive-controls.test.tsx verify:testExists(registry/ouro/components/ouro/immersive-controls/immersive-controls.test.tsx::ImmersiveControls > moves focus to the first control in the content that takes it when the bar that holds it %s) verify:testExists(registry/ouro/components/ouro/immersive-controls/immersive-controls.test.tsx::ImmersiveControls > moves focus to the content when the bar that holds it hides, and leaves focus elsewhere alone)
  * @see https://ui.ouroboros.bot/docs/immersive-controls
  *
  * @example

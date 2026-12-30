@@ -77,13 +77,13 @@ describe("ImmersiveControls", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it("stands the bars at the screen's top and foot, spread to its sides, 8px and 16px in", async () => {
+  it("stands the bars at the screen's top and foot, spread to its sides, 16px in", async () => {
     const { bar } = await render(shown(true));
     const box = (name: string) => page.getByRole("button", { name }).element().getBoundingClientRect();
     expect(box("Close").left).toBe(16);
-    expect(box("Close").top).toBe(8);
+    expect(box("Close").top).toBe(16);
     expect(box("Share").right).toBe(document.documentElement.clientWidth - 16);
-    expect(box("Edit").bottom).toBe(innerHeight - 8);
+    expect(box("Edit").bottom).toBe(innerHeight - 16);
     expect(box("Favourite").right).toBe(document.documentElement.clientWidth - 16);
     for (const part of ["top", "bottom"] as const) expect(getComputedStyle(bar(part)).position).toBe("fixed");
   });
@@ -99,9 +99,25 @@ describe("ImmersiveControls", () => {
 
   it("lets a press between the controls reach the content", async () => {
     const { content } = await render(shown(true));
-    expect(document.elementFromPoint(195, 24)).toBe(content.firstElementChild);
+    expect(document.elementFromPoint(195, 32)).toBe(content.firstElementChild);
     const close = page.getByRole("button", { name: "Close" }).element();
-    expect(close.contains(document.elementFromPoint(40, 28))).toBe(true);
+    expect(close.contains(document.elementFromPoint(40, 36))).toBe(true);
+  });
+
+  it("brings each control in on its own Tab stop, after the content", async () => {
+    const { host } = await render(
+      <ImmersiveControls presented {...bars}>
+        <button type="button">Hide controls</button>
+      </ImmersiveControls>,
+    );
+    const before = document.createElement("button");
+    host.before(before);
+    mounted.push(before);
+    before.focus();
+    for (const name of ["Hide controls", "Close", "Share", "Edit", "Favourite"]) {
+      await pressTab();
+      expect(document.activeElement?.textContent).toBe(name);
+    }
   });
 
   it("takes hidden bars out of the tab order, the accessibility tree and the page's drawing", async () => {
