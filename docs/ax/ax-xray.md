@@ -45,6 +45,14 @@ Whether the X-ray may call what other people see, failing closed: the target is 
 function checkSafety(opts: XrayOptions, guardPassed: boolean, guardPath?: string | undefined): Promise<Safety>
 ```
 
+### `childEnv`
+
+The environment a checked program gets: the passed-on basics, the isolated home, and the --env values. An --env home that leads out of the isolated home is left out, and `checkSafety` says so. A test passes `win32` as `paths`.
+
+```ts
+function childEnv(opts: XrayOptions, paths?: PlatformPath): Record<string, string>
+```
+
 ### `claimSetHash`
 
 The SHA-256 of the claim set's canonical JSON: a report pins the exact standard it checked.
@@ -79,7 +87,7 @@ function harvest(value: unknown, samples: Record<string, string>, key?: string |
 
 ### `holdsHome`
 
-Whether `home` is or holds the real home, by its path or by the folder it leads to. A test passes `win32` as `paths`.
+Whether `home` is or holds the real home, by its path or by the folder it leads to, whether or not either exists. A test passes `win32` as `paths`.
 
 ```ts
 function holdsHome(home: string, real: string, paths?: PlatformPath): boolean
@@ -177,7 +185,7 @@ interface Report {
   checker: { version: string };
   claimSet: { version: string; hash: string };
   at: string;
-  target: { commit: string | null; app?: { name: string }; cli?: { name: string; calls: number; commands: number }; http?: { origin: string; routes: number; requests: number }; mcp?: { tools: number; revision: string | null; error?: string }; tools?: { tools: number; error?: string } };
+  target: { commit: string | null; app?: { name: string }; cli?: { name: string; calls: number; commands: number; error?: string }; http?: { origin: string; routes: number; requests: number }; mcp?: { tools: number; revision: string | null; error?: string }; tools?: { tools: number; error?: string } };
   safety: Safety;
   inventory: { given: boolean; surfaces: ClaimSurface[]; checked: ClaimSurface[]; unverified: { surface: ClaimSurface; names: string[]; reason: string }[] };
   effects: { surface: string; note: string }[];
@@ -194,6 +202,14 @@ Removes `[...]` groups (nested) from a usage line and splits it into words.
 
 ```ts
 function requiredWords(usage: string): string[]
+```
+
+### `runnable`
+
+How to start `argv`: Windows can't start a script by its `#!` line, so there the program that line names goes first.
+
+```ts
+function runnable(argv: readonly string[], windows?: boolean): string[]
 ```
 
 ### `Safety`
