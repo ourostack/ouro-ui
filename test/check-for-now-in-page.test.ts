@@ -110,6 +110,10 @@ describe("findForNowIssues", () => {
       "Not open<br>yet",
       "Support for <br>Windows isn't ready yet",
       "Sync doesn't support <br>Windows yet",
+      "iPhone app <br>In review",
+      "<b>Android app</b> <br>Not ready yet",
+      "Android app <br>On its way",
+      "Waiting for App <br>Review",
     ])
       expect(lines([line]), line).toHaveLength(1);
     expect(lines(["In review<br>By Sam", "Rating rose from <b>4.2</b><br>to 4.8 this year"])).toEqual([]);

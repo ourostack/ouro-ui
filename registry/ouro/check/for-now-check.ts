@@ -86,6 +86,7 @@ function findForNowIssues(): PageIssue[] {
     block.text += /[^ \n]$/.test(block.text) ? text : text.trimStart();
     if (el && block.text.length > start) block.pieces.push({ el, start, end: block.text.length });
   };
+  const goesOn = /^\s*(?:[a-z]|(?:Not|In|On|Is|Isn|Are|Aren|Has|Hasn|Review)\b)/;
   const unfinished = /\b(?:an?|the|for|to|on|in|with|of|and|or|by|from|is|are|support)\s*$/i;
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
   let last: Element | undefined;
@@ -103,11 +104,11 @@ function findForNowIssues(): PageIssue[] {
     // Another block came between this block's words, so they aren't read together.
     else if (last !== at) add(block, gap);
     last = at;
-    // A <br> ends a clause, unless the next line goes on in lower case ("Sync isn't<br>ready yet") or this one can't end
-    // here ("Support for<br>Windows").
+    // A <br> ends a clause, unless the next line goes on ("Sync isn't<br>ready yet", "iPhone app<br>In review") or this one
+    // can't end here ("Support for<br>Windows").
     if (broken && node.textContent!.trim()) {
       if (broken === at && block.text) {
-        block.text = (block.text.endsWith(" ") ? block.text.slice(0, -1) : block.text) + (/^\s*[a-z]/.test(node.textContent!) || unfinished.test(block.text.slice(-12)) ? " " : "\n");
+        block.text = (block.text.endsWith(" ") ? block.text.slice(0, -1) : block.text) + (goesOn.test(node.textContent!) || unfinished.test(block.text.slice(-12)) ? " " : "\n");
         block.breaks.push(block.text.length - 1);
       }
       broken = undefined;
