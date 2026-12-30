@@ -326,13 +326,13 @@ function wordProblems(cmd: CliCommand): { words: number; problems: string[] } {
   return { words, problems: [...problems] };
 }
 
-/**
- * What changed between two state snapshots, field by field: arrays compare by their members.
- *
- * @claim "What changed between two state snapshots" registry/ouro/ax/xray.test.mts verify:testExists(registry/ouro/ax/xray.test.mts::a refusal may leave only a record that says it was refused)
- */
 type StateEntry = { path: string; value: string; refusal: boolean };
 
+/**
+ * Compares state snapshots by field; arrays compare by their members.
+ *
+ * @claim "Compares state snapshots by field" registry/ouro/ax/xray.test.mts verify:testExists(registry/ouro/ax/xray.test.mts::state delta reports values swapped between fields as an unplanned write)
+ */
 function stateDelta(before: readonly string[], after: readonly string[]): { same: boolean; added: StateEntry[]; removed: StateEntry[] } {
   const leaves = (snap: readonly string[]) => {
     const out: { key: string; entry: StateEntry }[] = [];
