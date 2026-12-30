@@ -77,6 +77,14 @@ Collects sample refs from a JSON answer: the first `ref` (else `id`) of each arr
 function harvest(value: unknown, samples: Record<string, string>, key?: string | null): Record<string, string>
 ```
 
+### `holdsHome`
+
+Whether `home` is or holds the real home, by its path or by the folder it leads to. A test passes `win32` as `paths`.
+
+```ts
+function holdsHome(home: string, real: string, paths?: PlatformPath): boolean
+```
+
 ### `Inventory`
 
 The surfaces an adopter generates from its own registration: CLI command names, HTTP `METHOD /path` routes, MCP tool names, in-turn tool names (`tools`), and its components' bound reads and actions (`ui`, the entries `bindAx` returns), whose twins it checks.
