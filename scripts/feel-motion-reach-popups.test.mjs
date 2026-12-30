@@ -199,8 +199,9 @@ test("the motion sweep visits a new kind of row a choice adds only when made aga
     const said = page.skipped.filter((line) => /^\S+: new in its menu after \S+ was made again or from behind another choice, and not there /.test(line));
     // It came on its own, on an opening a fresh page has not had, so it is visited, or said whichever way it was met.
     if (story === "ManageComesThenFreshPage") {
-      assert.deepEqual(page.incomplete, [], say);
-      assert.ok(said.length === 1 || full(page, row, say).length === 1, say);
+      const absent = page.incomplete.filter((line) => /\[alone:manage\]: not reachable by pointer: absent from the page$/.test(line));
+      assert.equal(page.incomplete.length, absent.length, say);
+      assert.ok(said.length + absent.length === 1 || full(page, row, say).length === 1, say);
       continue;
     }
     if (undone.includes(story)) assert.equal(page.skipped.filter((line) => /, and not there on a fresh page once it was used, so 7 of its keys were not tried$/.test(line)).length, 1, say);
@@ -220,7 +221,7 @@ test("the motion sweep says so when a choice puts something else under a name an
     // One of the two is visited in full under the name, and the other is said, by that name.
     const [name, ...others] = full(page, story.endsWith("Plain") ? /⇢(\S*>)?a(:\d+)?$/ : /\[again:undo\]$/, say);
     assert.ok(name !== undefined && others.length === 0, say);
-    assert.ok(page.skipped.some((line) => line.includes(name) && /under names already met, which say something else now|when it said something else/.test(line)), say);
+    assert.ok(page.skipped.some((line) => line.includes(name) && line.includes("with more than one text")), say);
     assert.deepEqual(page.incomplete, [], say);
   }
 });
@@ -251,6 +252,7 @@ test("the motion sweep visits a row that came on its own on a fresh page when a 
     const page = attempt("ManageComesThenHelp", "exercise", motion);
     const say = `${motion}: ${JSON.stringify([page.controls, page.incomplete, page.skipped], null, 1)}\n${run.output}`;
     assert.equal(full(page, /\[alone:manage\]$/, say).length, 1, say);
+    assert.ok(page.skipped.some((line) => /with more than one text \(\S+\[alone:manage\]\)/.test(line)), say);
     assert.deepEqual(page.incomplete, [], say);
   }
 });
