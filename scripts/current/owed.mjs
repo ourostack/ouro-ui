@@ -103,8 +103,6 @@ export const withTicks = (body, old) => {
 const markOf = (list) => createHash("sha256").update(list).digest("hex").slice(0, 16);
 /** The mark of what a repository owes: the finding lines the sweep writes for it. */
 export const listMark = (owed) => markOf(listOf(issueBody(owed)));
-/** Whether a text shows a list of findings, and another one than `owed`. */
-export const showsOther = (text, owed) => listOf(text) !== "" && listOf(plain(text)) !== listOf(plain(issueBody(owed)));
 
 /**
  * The app's one issue in a repository, open or closed, if any. It is the app's own issue whose number the last run

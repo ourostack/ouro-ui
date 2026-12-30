@@ -106,14 +106,14 @@ test("owed to-do: an issue a person closed opens again when its list empties and
   }
 });
 
-test("owed to-do: a closed issue from before the mark opens again when the list it shows is another one, and only then", async () => {
-  const older = (owed) => issueBody(owed).replaceAll("\u200b", "").replaceAll("\n", "\r\n");
-  const odd = { ...duo, element: "`@app/project.yml`" };
-  for (const [text, owed, state] of [[older([walk]), [duo], "open"], [older([odd]), [odd], "closed"], [older([odd]).replace("- [ ]", "- [x]"), [odd], "closed"], ["done, see the wiki", [duo], "closed"]]) {
-    const github = fake(listOf(owed), [{ number: 1, title: TITLE, body: text, state: "closed", by: APP }]);
+test("owed to-do: a close stands while the list is the same, when the text lost its mark and lists something else", async () => {
+  const texts = ["- [x] Walked it, see the wiki", issueBody([walk, duo]).replace("no walk is recorded", "walked"), issueBody([walk, duo]).replace(/^- \[ \] .*\n/m, ""), "done, see the wiki"];
+  for (const body of texts) {
+    const github = fake(listOf([walk, duo]), [{ number: 1, title: TITLE, body, state: "closed", by: APP }]);
     await github.run();
-    assert.deepEqual([github.issues.length, github.issues[0].state], [1, state], text);
-    if (state === "open") assert.equal(github.issues[0].body, bodyOf(owed));
+    assert.deepEqual([github.issues.length, github.issues[0].state], [1, "closed"], body);
+    await github.run([duo]);
+    assert.deepEqual([github.issues.length, github.issues[0].state], [1, "open"], body);
   }
 });
 
@@ -127,6 +127,11 @@ test("owed to-do: a box a person ticked stays ticked while its finding is owed, 
     assert.equal(github.issues[0].state, "closed");
     await github.run([walk]);
     assert.deepEqual([github.issues[0].state, github.issues[0].body], ["open", bodyOf([walk])]);
+    github.issues[0].body = ticked(github.issues[0].body);
+    await github.run([]);
+    github.issues[0].state = "open";
+    await github.run([walk]);
+    assert.equal(github.issues[0].body, bodyOf([walk]), "a person reopened it");
   }
 });
 

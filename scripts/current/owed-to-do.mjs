@@ -5,10 +5,10 @@ import { appendFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createGitHub, retryable } from "./github.mjs";
-import { APP, MARK, TITLE, denied, issueBody, listMark, showsOther, unticked, withTicks } from "./owed.mjs";
+import { APP, MARK, TITLE, denied, issueBody, listMark, unticked, withTicks } from "./owed.mjs";
 
 const HOME = "ourostack/ouro-ui";
-/** How old the published list may be before nothing is decided from it: a list is still used after two missed daily sweeps, and after no more. */
+/** How old the published list may be before nothing is decided from it: two days, and two hours for a sweep that ran late. */
 export const MAX_AGE_MS = 50 * 60 * 60 * 1000;
 /** On the issue so it is found again whatever a person does to its title and text. GitHub makes it on first use. */
 export const LABEL = "ouro-check-owed";
@@ -68,14 +68,13 @@ export async function keepOwn(gh, once, repo, owed) {
     where = { url: issue.html_url };
     if (!issue.labels?.some((label) => label.name === LABEL)) await gh.post(`${path}/labels`, { labels: [LABEL] });
     const seen = seenIn(issue.body);
+    // After an empty list every finding is a new one, so a box ticked for the last one says nothing about it.
+    const text = seen === listMark([]) ? bodyOf(owed) : withTicks(bodyOf(owed), issue.body);
     if (issue.state === "closed") {
-      // An issue from before the mark is judged by the list it still shows. When it shows none, today's list is the one
-      // the close stands for.
-      const changed = seen === null ? showsOther(issue.body, owed) : seen !== listMark(owed);
-      if (owed.length && changed) {
-        // After an empty list every finding is a new one, so a box ticked for the last one says nothing about it.
-        const body = bodyOf(owed);
-        await gh.patch(path, { state: "open", body: seen === listMark([]) ? body : withTicks(body, issue.body) });
+      // With no mark, the text is from before this script or a person replaced it, so what it lists proves nothing: today's
+      // list is the one the close stands for.
+      if (owed.length && seen !== null && seen !== listMark(owed)) {
+        await gh.patch(path, { state: "open", body: text });
         return { state: "reopened", ...where };
       }
       if (seen !== listMark(owed)) await gh.patch(path, { body: withSeen(issue.body, owed) });
@@ -83,7 +82,7 @@ export async function keepOwn(gh, once, repo, owed) {
     }
     if (owed.length) {
       if (unticked(issue.body) === bodyOf(owed).trim()) return { state: "unchanged", ...where };
-      await gh.patch(path, { body: withTicks(bodyOf(owed), issue.body) });
+      await gh.patch(path, { body: text });
       return { state: "updated", ...where };
     }
     // Closed first: if the comment then fails, the next run has nothing left to do and adds no second comment.

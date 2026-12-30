@@ -3,7 +3,7 @@ name: Owed to-do
 # publishes each day (owed-sweep.yml). It writes with the calling repository's own token, so the caller's job grants
 # `issues: write` and nobody grants the Ouro Current app anything. The issue is opened when something is owed, edited in
 # place when the list changes and closed when it is empty. An issue a person closed stays closed until the list changes.
-# A list that is missing the repository, could not read it or is more than two days old changes nothing.
+# A list that is missing the repository, could not read it or is over 50 hours old changes nothing.
 # The caller runs it daily, after the sweep (09:23 UTC). One run at a time in a repository, so two cannot both open one.
 on:
   workflow_call:
