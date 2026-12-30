@@ -1,5 +1,6 @@
 import type { ComposerFormat } from "@/registry/ouro/components/ouro/composer/composer";
 import { lazyImport } from "@/registry/ouro/lib/ouro/lazy-import";
+import { parseMarkdown, type MarkdownBlock, type MarkdownInline } from "@/registry/ouro/lib/ouro/parse-markdown";
 
 export { bindRichControl, clearComposerDrafts, drawPicture, forgetRichEditor, loadRich, pictureMarkdown, preloadRichEditor, readPictureSource, writePictureSource, richEditorModule, composerDrafts, composerShortcuts, formatEdit, isApple, markFormats, pressed, richShortcuts };
 export type { RichControl, ComposerEdit, PictureSize, RichModule };
@@ -111,14 +112,150 @@ interface ComposerEdit {
 /**
  * The change a format makes to `value` with `start` to `end` selected: a mark around the
  * selection, or taken away when it is there already; list or quote markers on the selected lines,
- * or taken away; or a code block around them.
+ * or taken away; a code block around them; or a link.
  *
  * @internal
  */
 function formatEdit(value: string, start: number, end: number, format: ComposerFormat): ComposerEdit {
+  if (format === "link") return linkEdit(value, start, end);
   if (format === "codeBlock") return codeBlockEdit(value, start, end);
   if (format === "bullets" || format === "numbers" || format === "quote") return linesEdit(value, start, end, format);
   return markEdit(value, start, end, marks[format]);
+}
+
+// Link's grammar, as Ouro's Markdown reads it: `[words](address "title")`, where the words may hold code and brackets in pairs.
+const code = "(?<!`)`+(?!`)[^`\\n]+`+(?!`)";
+const plainWords = String.raw`${code}|\\[^]|(?!${code})[^\\[\]]`;
+const linkWords = String.raw`(?:${plainWords}|\[(?:${plainWords}|\[(?:${plainWords})*\])*\])*`;
+const linkAddress = String.raw`<[^<>\n]*>|[^\s()]*(?:\([^\s()]*\)[^\s()]*)*`;
+const linkEnd = String.raw`(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)`;
+// A mention, `@[Name](id)`, and a picture, `![words](address)`, look like links, and a link can't hold one.
+const token = String.raw`!\[${linkWords}\]\(\s*(?:${linkAddress})${linkEnd}|@\[[^\]\n]+\]\((?!https?:|mailto:)[^()\s]+\)`;
+const linkParts = new RegExp(String.raw`${code}|\\[^]|(?<token>${token})|\[(?<words>${linkWords})\]\(\s*(?<address>${linkAddress})${linkEnd}`, "g");
+const codeOrBracket = new RegExp(String.raw`${code}|\\[^]|[\\[\]]`, "g");
+const codeOrEscape = new RegExp(String.raw`${code}|\\(?:([[\]]|\\$)|[^])`, "g");
+const fenceLine = /\n[ \t>]*(?:`{3,}|~{3,})[ \t]*/g;
+
+// A link to try in a draft, and the words that stand for ones not written yet.
+const triedAddress = "https://ouro.invalid/";
+const triedWords = "\uE000";
+
+/**
+ * What the draft is sent as, as Ouro's Markdown reads it, leaving out the tried link but not the words it holds, so two
+ * drafts that differ only by that link compare equal. `linked` says whether the link works, and `marked` whether its words
+ * start with the stand-in ones. With `bare`, every link counts as its words, since a web address stops being a link of its
+ * own inside another.
+ * @claim "every link counts as its words" test:registry/ouro/components/ouro/composer/composer.shipping.test.tsx::Composer shipping plain links > sends %s as it read before, with a link in it verify:testExists(registry/ouro/components/ouro/composer/composer.shipping.test.tsx::Composer shipping plain links > sends %s as it read before, with a link in it)
+ * @claim "two drafts that differ only by that link compare equal" test:registry/ouro/components/ouro/composer/composer.shipping.test.tsx::Composer shipping plain links > sends %s as it read before, with a link in it verify:testExists(registry/ouro/components/ouro/composer/composer.shipping.test.tsx::Composer shipping plain links > sends %s as it read before, with a link in it)
+ */
+function sentAs(value: string, bare = false): { message: string; linked: boolean; marked: boolean } {
+  let linked = false;
+  let marked = false;
+  const flat = (part: MarkdownBlock | MarkdownInline | unknown[] | string | undefined): unknown[] => {
+    if (typeof part !== "object" || Array.isArray(part)) return [part];
+    if (part.type === "text") return [...part.text].filter((char) => char !== triedWords);
+    if (part.type === "link") {
+      const tried = part.href === triedAddress;
+      linked ||= tried;
+      const first = part.children[0]!;
+      marked ||= tried && first.type === "text" && first.text.startsWith(triedWords);
+      if (tried || bare) return part.children.flatMap(flat);
+    }
+    return part.type === "paragraph" && part.children.flatMap(flat).length === 0 ? [] : [part];
+  };
+  const message = JSON.stringify(parseMarkdown(value), (_, part: unknown) => (Array.isArray(part) ? part.flatMap(flat) : part));
+  return { message, linked, marked };
+}
+
+const applied = (value: string, { from, to, text }: Pick<ComposerEdit, "from" | "to" | "text">) => value.slice(0, from) + text + value.slice(to);
+
+/**
+ * Links the selection and selects what is still to write: the address, or the words when the selection is the address or
+ * nothing. In a link already there it selects the address, and with the address selected it leaves only the words. A
+ * selection that can't be a link's words, with a mention, a picture or several blocks in it, stays as it is and the link
+ * goes after it, in the first place where it works and the rest of the message is sent as before.
+ */
+function linkEdit(value: string, start: number, end: number): ComposerEdit {
+  const unchanged = { from: end, to: end, text: "", start, end };
+  linkParts.lastIndex = 0;
+  for (let match = linkParts.exec(value); match; match = linkParts.exec(value)) {
+    const [whole] = match;
+    const { words, address } = match.groups as { words?: string; address: string };
+    const from = match.index;
+    const to = from + whole.length;
+    if (from >= end || to <= start) continue;
+    if (words === undefined) {
+      start = Math.min(start, from);
+      end = Math.max(end, to);
+      continue;
+    }
+    const at = from + whole.indexOf(address, words.length + 3);
+    // Code can look like a link, as `handlers[0](event)` does, and so can a bracket in one block with an address in another. A link may still start inside.
+    if (!sentAs(applied(value, { from, to: at + address.length, text: `[${triedWords}${value.slice(from + 1, at)}${triedAddress}` })).marked) {
+      linkParts.lastIndex = from + 1;
+      continue;
+    }
+    if (start !== at || end !== at + address.length) return { from: at, to: at + address.length, text: address, start: at, end: at + address.length };
+    return unlinkEdit(value, from, to, words);
+  }
+  const written = value.slice(start, end);
+  start += written.length - written.trimStart().length;
+  end = start + written.trim().length;
+  const selected = value.slice(start, end);
+  const words = selected.replaceAll(codeOrBracket, (part) => (part.length > 1 ? part : `\\${part}`));
+  const link = (address: string) => ({ from: start, to: end, text: `[${words}](${address})` });
+  const tried = sentAs(applied(value, link(triedAddress)), true);
+  // A message leaves out the words after a code block's language and a table row's extra cells, so there it reads the same with a link that isn't sent.
+  if (!tried.linked || tried.message !== sentAs(value, true).message) {
+    // In a code block that never closes, no link works anywhere, so nothing changes.
+    return emptyLinkEdit(value, end) ?? unchanged;
+  }
+  // A bracket in an address would end the link early.
+  if (/^(?:https?:\/\/|mailto:)\S+$/i.test(selected)) return { ...link(selected.replaceAll("(", "%28").replaceAll(")", "%29")), start: start + 1, end: start + 1 + words.length };
+  const at = start + words.length + 3;
+  return { ...link("https://"), start: at, end: at + "https://".length };
+}
+
+/**
+ * Puts a link with no words yet at `at`, or in the first place after it where the link works and the rest of the message
+ * is sent as before: the end of the line, then a paragraph of its own after the line, a code block or the whole draft.
+ * `undefined` when there is none.
+ * @claim "Puts a link with no words yet at `at`" test:registry/ouro/components/ouro/composer/composer.shipping.test.tsx::Composer shipping plain links > sends %s as it read before, with a link in it verify:testExists(registry/ouro/components/ouro/composer/composer.shipping.test.tsx::Composer shipping plain links > sends %s as it read before, with a link in it)
+ * @claim "`undefined` when there is none" test:registry/ouro/components/ouro/composer/composer.shipping.test.tsx::Composer shipping plain links > changes nothing in a code block that never closes, where no link works verify:testExists(registry/ouro/components/ouro/composer/composer.shipping.test.tsx::Composer shipping plain links > changes nothing in a code block that never closes, where no link works)
+ */
+function emptyLinkEdit(value: string, at: number): ComposerEdit | undefined {
+  const before = sentAs(value).message;
+  const lineEnd = at + value.slice(at).search(/\n|$/);
+  // Stryker disable next-line MethodExpression: only a draft with more fences after the caret than that, and no place for a link before them, tells; the cap spares reading a long draft again for each.
+  const fences = [...value.slice(at).matchAll(fenceLine)].slice(0, 20).map((fence) => at + fence.index + fence[0].length);
+  const apart = [lineEnd, ...fences, value.trimEnd().length].map((from) => ({ from, open: "\n\n", close: from < value.length ? "\n" : "" }));
+  const places = [{ from: at, open: "", close: "" }, { from: lineEnd, open: "", close: "" }, ...apart];
+  const place = places.find(({ from, open, close }) => {
+    const tried = sentAs(applied(value, { from, to: from, text: `${open}[${triedWords}](${triedAddress})${close}` }));
+    return tried.linked && tried.message === before;
+  });
+  if (place === undefined) return undefined;
+  const { from, open, close } = place;
+  const caret = from + open.length + 1;
+  return { from, to: from, text: `${open}[](https://)${close}`, start: caret, end: caret };
+}
+
+/**
+ * Takes the link from `from` to `to` off its words, with the empty lines Link put around it when it had none.
+ * @claim "with the empty lines Link put around it when it had none" test:registry/ouro/components/ouro/composer/composer.shipping.test.tsx::Composer shipping plain links > gives back %s on the third press at most verify:testExists(registry/ouro/components/ouro/composer/composer.shipping.test.tsx::Composer shipping plain links > gives back %s on the third press at most)
+ */
+function unlinkEdit(value: string, from: number, to: number, words: string): ComposerEdit {
+  if (value.startsWith("\n\n[]", from - 2)) {
+    const whole = { from: from - 2, to: Math.min(to + 1, value.length), text: "" };
+    const without = applied(value, whole);
+    const again = emptyLinkEdit(without, whole.from) ?? whole;
+    if (applied(without, again) === value.slice(0, from) + "[](https://)" + value.slice(to)) return { ...whole, start: whole.from, end: whole.from };
+  }
+  const plain = words.replaceAll(codeOrEscape, (part: string, bracket?: string) => bracket ?? part);
+  // An escape stays where the words would read differently without it.
+  const same = sentAs(applied(value, { from, to, text: plain })).message === sentAs(applied(value, { from, to, text: words })).message;
+  const text = same ? plain : words;
+  return { from, to, text, start: from, end: from + text.length };
 }
 
 /** Wraps the selection in `mark`, or unwraps it; spaces at its ends stay outside the marks, or they would not read as formatting. */

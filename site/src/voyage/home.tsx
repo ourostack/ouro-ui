@@ -28,7 +28,7 @@ function Showcase({ id, title, body, art, wide = false, children }: { id: string
         <h3 id={`${id}-title`} className="site-h3">
           {title}
         </h3>
-        <p className="m-0 max-w-[46ch] text-muted-foreground" id={`${id}-body`}>
+        <p className="m-0 text-muted-foreground" id={`${id}-body`}>
           {body}
         </p>
         <div className="flex flex-wrap items-center gap-3">{children}</div>
@@ -85,8 +85,8 @@ export function TwoShips(): JSX.Element {
         <h2 id="ships-title" className="site-h2 mt-4">
           {TWO_SHIPS.title}
         </h2>
-        <p className="site-lede mt-5 mb-0 max-w-(--measure-lede)">{TWO_SHIPS.intro}</p>
-        <p className="mt-4 mb-0 max-w-(--measure-lede) text-muted-foreground" data-site-adoption-line="">
+        <p className="site-lede mt-5 mb-0">{TWO_SHIPS.intro}</p>
+        <p className="mt-4 mb-0 text-muted-foreground" data-site-adoption-line="">
           {TWO_SHIPS.adoption}{" "}
           <Link href={href("/adoption/")} tone="secondary" inline>
             {TWO_SHIPS.adoptionLink}
