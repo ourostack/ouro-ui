@@ -174,7 +174,8 @@ const underPointer = (element: Element): boolean => {
   return !!at && element.contains(at);
 };
 
-export function createMotionProbe(options: MotionOptions) {
+/** `quietly` runs a read of the page as the probe's own, which the app's counts of layout reads leave out. */
+export function createMotionProbe(options: MotionOptions, quietly: <T>(read: () => T) => T = (read) => read()) {
   const details: MotionDetail[] = [];
   const seen = new WeakSet<Animation>();
   const findings = new WeakMap<Element, Map<string, { action: number; index: number }>>();
@@ -1018,7 +1019,7 @@ export function createMotionProbe(options: MotionOptions) {
     sampleSettles(now);
     scan();
     sampleCustom();
-    hardCuts?.frame(now);
+    quietly(() => hardCuts?.frame(now));
     frame = requestAnimationFrame(tick);
   };
   const keydown = (event: KeyboardEvent) => {
@@ -1184,10 +1185,10 @@ export function createMotionProbe(options: MotionOptions) {
     judging: () => hardCuts?.judging() ?? false,
     /** The page is about to be drawn afresh by the test, so a picture that changes then is no change the app made. */
     forget() {
-      hardCuts?.forget();
+      quietly(() => hardCuts?.forget());
     },
     stop() {
-      hardCuts?.stop();
+      quietly(() => hardCuts?.stop());
       scan();
       sampleCustom();
       for (const watch of [...customWatches.values()]) {

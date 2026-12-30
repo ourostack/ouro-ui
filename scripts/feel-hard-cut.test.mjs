@@ -37,6 +37,12 @@ const helpers = () => {
     image.src = window.url(which);
     return image;
   };
+  window.frames = async (count) => { for (let i = 0; i < count; i++) await new Promise((done) => requestAnimationFrame(done)); };
+  window.loaded = async (which) => {
+    const image = window.image(which);
+    await image.decode();
+    return image;
+  };
   window.after = (ms) => new Promise((done) => setTimeout(done, ms));
 };
 
@@ -51,12 +57,13 @@ after(async () => { await Promise.all(Object.values(browsers).map((browser) => b
  * One watch in each engine: `set` puts the first picture up, `change` runs once it has stood still, and the count is read once
  * the page has come to rest.
  */
-async function watch(set, change, { reducedMotion = "no-preference", tries = 3 } = {}) {
+async function watch(set, change, { reducedMotion = "no-preference", tries = 3, routes } = {}) {
   const results = {};
   // A busy machine can leave a gap between frames, which the measure says it could not judge: that watch is taken again.
   for (const engine of ["chromium", "webkit"]) for (let tried = 0; tried < tries; tried++) {
     const page = await browsers[engine].newPage({ viewport: { width: 480, height: 480 }, reducedMotion });
     try {
+      if (routes) await routes(page);
       await page.setContent(fixture);
       await page.addScriptTag({ content: feelProbeScript(process.cwd()) });
       await page.evaluate(helpers);
@@ -69,7 +76,7 @@ async function watch(set, change, { reducedMotion = "no-preference", tries = 3 }
       await still();
       await page.evaluate(change);
       await still();
-      await page.evaluate(() => ouroFeel.rest(6, 5000));
+      assert.equal(await page.evaluate(() => ouroFeel.rest(6, 8000)), true, `${engine}: the page came to rest`);
       results[engine] = await page.evaluate(() => ouroFeel.stopMotion(true));
       if (!/without a frame/.test(results[engine].unmeasured?.motionHardCuts ?? "")) break;
     } finally { await page.close(); }
@@ -77,12 +84,12 @@ async function watch(set, change, { reducedMotion = "no-preference", tries = 3 }
   return results;
 }
 
-const cuts = async (...args) => {
-  const results = await watch(...args);
+const cuts = async (set, change, { size = 160, ...options } = {}) => {
+  const results = await watch(set, change, options);
   for (const [engine, result] of Object.entries(results)) {
     assert.equal(result.unmeasured?.motionHardCuts, undefined, engine);
     assert.equal(result.measures.motionHardCuts, 1, `${engine}: ${JSON.stringify(result)}`);
-    assert.match(result.motionDetails.find((d) => d.measure === "motionHardCuts").detail, /^a picture of 160 by 160px changed to another in one frame/, engine);
+    assert.match(result.motionDetails.find((d) => d.measure === "motionHardCuts").detail, new RegExp(`^a picture of ${size} by ${size}px changed to another in one frame`), engine);
   }
 };
 const passes = async (...args) => {
@@ -134,6 +141,112 @@ describe("a picture that hard cuts to another fails", () => {
     document.querySelector("h1").textContent = "Places";
     document.querySelector("img").src = window.url("b");
   }));
+  const drawing = (part) => `<svg viewBox="0 0 160 160"><rect id="sky" width="160" height="160" fill="#1d4ed8"/><circle id="sun" cx="80" cy="80" r="50" fill="#facc15"/>${part}</svg>`;
+  const scenery = () => {
+    document.getElementById("sky").setAttribute("fill", "#b91c1c");
+    document.getElementById("sun").setAttribute("fill", "#86efac");
+  };
+  test("a drawing whose scenery changes while a dot in it blinks for ever", () => cuts(`window.place.innerHTML = \`<style>@keyframes blink { 50% { opacity: 0 } } .dot { animation: blink 400ms steps(1) infinite }</style>${drawing('<circle class="dot" cx="20" cy="20" r="8" fill="#fff"/>')}\``, scenery));
+  test("a drawing whose scenery changes while SVG's own animation runs in it", () => cuts(`window.place.innerHTML = \`${drawing('<circle cx="20" cy="20" r="8" fill="#fff"><animate attributeName="opacity" values="1;0;1" dur="0.4s" repeatCount="indefinite"/></circle>')}\``, scenery));
+  test("a drawing whose scenery changes as a ring in it turns", () => cuts(`window.place.innerHTML = \`${drawing('<circle id="ring" cx="80" cy="80" r="70" fill="none" stroke="#fff" stroke-width="4" stroke-dasharray="60 40" style="transform-origin: 80px 80px"/>')}\``, `(${scenery})(); document.getElementById("ring").animate([{ transform: "rotate(0deg)" }, { transform: "rotate(180deg)" }], 300)`));
+  test("a drawing that shows another group when its class changes", () => cuts(() => {
+    window.place.innerHTML = `<style>svg:not(.two) .second, svg.two .first { display: none }</style><svg viewBox="0 0 160 160"><g class="first"><rect width="160" height="160" fill="#1d4ed8"/><circle cx="80" cy="80" r="60" fill="#facc15"/></g><g class="second"><rect width="160" height="160" fill="#b91c1c"/><circle cx="80" cy="80" r="60" fill="#86efac"/></g></svg>`;
+  }, () => { document.querySelector("svg").classList.add("two"); }));
+  for (const [name, control] of [
+    ["a select", `<select><option>a</option><option>b</option></select>`],
+    ["a radio", `<label><input type="radio" name="which"> Second</label>`],
+    ["a slider", `<input type="range" min="0" max="1" value="0">`],
+  ]) test(`a picture that shows what ${name} beside it chose`, () => cuts(`window.place.append(window.image("a")); document.getElementById("words").innerHTML = ${JSON.stringify(control)}`, () => {
+    const control = document.querySelector("select, input");
+    if (control.type === "radio") control.click();
+    else {
+      control.value = control.type === "range" ? "1" : "b";
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    document.querySelector("img").src = window.url("b");
+  }));
+  test("a picture stepped through quickly", () => cuts(() => { window.place.append(window.image("a")); }, async () => {
+    for (const which of ["b", "c", "a", "b"]) {
+      document.querySelector("img").src = window.url(which);
+      await window.after(120);
+    }
+  }));
+  test("a picture that fills the window", () => cuts(() => {
+    const image = window.image("a");
+    image.style.cssText = "position: fixed; inset: 0; width: 480px; height: 480px";
+    window.place.append(image);
+  }, () => { document.querySelector("img").src = window.url("b"); }, { size: 480 }));
+  test("a picture that takes no pointer", () => cuts(() => {
+    const image = window.image("a");
+    image.style.pointerEvents = "none";
+    window.place.style.background = "#fff";
+    window.place.append(image);
+  }, () => { document.querySelector("img").src = window.url("b"); }));
+  test("a gallery whose caption changes while its page's link stays the current one", () => cuts(() => {
+    window.place.append(window.image("a"));
+    document.body.insertAdjacentHTML("afterbegin", `<nav><a href="#x" aria-current="page">Trips</a> <a href="#y">Stays</a></nav>`);
+  }, () => {
+    document.getElementById("words").textContent = "The second photo";
+    document.querySelector("img").src = window.url("b");
+  }));
+  test("a light drawing on clear ground", () => cuts(() => {
+    document.body.style.background = "#111";
+    window.place.innerHTML = `<svg viewBox="0 0 160 160"><circle cx="80" cy="80" r="70" fill="#fff"/></svg>`;
+  }, () => { window.place.innerHTML = `<svg viewBox="0 0 160 160"><path d="M0 0H50V160H0zM110 0H160V160H110z" fill="#fff"/></svg>`; }));
+  test("a plain cover with a small title", () => cuts(() => {
+    window.place.innerHTML = `<svg viewBox="0 0 160 160"><rect width="160" height="160" fill="#b91c1c"/><rect x="50" y="70" width="60" height="16" fill="#fff"/></svg>`;
+  }, () => { window.place.innerHTML = `<svg viewBox="0 0 160 160"><rect width="160" height="160" fill="#15803d"/><rect x="50" y="70" width="60" height="16" fill="#fff"/></svg>`; }));
+  test("a picture that is always a little clear", () => cuts(() => {
+    window.place.append(window.image("a"));
+    document.querySelector("img").style.opacity = "0.6";
+  }, () => { document.querySelector("img").src = window.url("b"); }));
+  test("a picture under a layer of grain", () => cuts(() => {
+    const grain = document.createElement("canvas");
+    grain.width = grain.height = 160;
+    const context = grain.getContext("2d");
+    context.fillStyle = "rgb(0 0 0 / 10%)";
+    context.fillRect(0, 0, 160, 160);
+    window.place.className = "stack";
+    window.place.append(window.image("a"), grain);
+  }, () => { document.querySelector("img").src = window.url("b"); }));
+  test("a picture whose button darkens as it is pressed", () => cuts(() => {
+    window.place.innerHTML = `<button style="padding: 0; border: 0; transition: filter 150ms"></button>`;
+    window.place.firstChild.append(window.image("a"));
+  }, () => {
+    window.place.firstChild.style.filter = "brightness(0.9)";
+    document.querySelector("img").src = window.url("b");
+  }));
+});
+
+test("a change that could not be judged does not hide a later cut in the same place", async () => {
+  const results = await watch(() => { window.place.append(window.image("a")); }, async () => {
+    window.place.replaceChildren(await window.loaded("b"));
+    for (const start = performance.now(); performance.now() - start < 300;);
+    await window.after(1200);
+    document.querySelector("img").src = window.url("c");
+  }, { tries: 1 });
+  for (const [engine, result] of Object.entries(results)) assert.equal(result.motionDetails.filter((d) => d.measure === "motionHardCuts").length, 1, `${engine}: ${JSON.stringify(result)}`);
+});
+
+test("a change between pictures from another origin is not judged, since their pixels cannot be read", async () => {
+  const pixel = (fill) => `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160"><rect width="160" height="160" fill="${fill}"/><circle cx="80" cy="80" r="50" fill="#fff"/></svg>`;
+  const results = await watch(async () => {
+    const image = document.createElement("img");
+    image.src = "https://pictures.example/red.svg";
+    window.place.append(image);
+  }, async () => {
+    const next = new Image();
+    next.src = "https://pictures.example/blue.svg";
+    await next.decode();
+    window.place.replaceChildren(next);
+  }, {
+    tries: 3,
+    routes: (page) => page.route("https://pictures.example/*", (route) => route.fulfill({ contentType: "image/svg+xml", body: pixel(route.request().url().includes("red") ? "#b91c1c" : "#1d4ed8") })),
+  });
+  for (const [engine, result] of Object.entries(results)) {
+    assert.equal(result.motionDetails.some((d) => d.measure === "motionHardCuts"), false, `${engine}: ${JSON.stringify(result)}`);
+    assert.match(result.unmeasured.motionHardCuts ?? "", /crossorigin/, `${engine}: ${JSON.stringify(result)}`);
+  }
 });
 
 test("a change across a gap with no frames is not judged, since a fade could have played in it", async () => {
@@ -197,7 +310,8 @@ describe("a picture that changes over time, or at once as it should, passes", ()
   test("another page", () => passes(() => { window.place.append(window.image("a")); }, async () => {
     const next = window.image("b");
     await next.decode();
-    document.querySelector("main").innerHTML = `<div id="place"></div><footer style="margin-top: 200px">A footer<p>The end</p></footer>`;
+    const { top } = window.place.getBoundingClientRect();
+    document.querySelector("main").innerHTML = `<div id="place" style="position: absolute; top: ${top}px"></div><p style="position: absolute; top: 400px">The end</p>`;
     document.getElementById("place").append(next);
   }));
   test("an icon too small to be a picture", () => passes(() => {
@@ -205,7 +319,7 @@ describe("a picture that changes over time, or at once as it should, passes", ()
     document.querySelector("#place img").style.cssText = "width: 48px; height: 48px";
   }, () => { document.querySelector("img").src = window.url("b"); }));
   test("a border around a picture", () => passes(() => { window.place.innerHTML = window.svg("a"); }, () => {
-    document.querySelector("svg").insertAdjacentHTML("beforeend", `<rect x="1" y="1" width="158" height="158" fill="none" stroke="#fff" stroke-width="3"/>`);
+    document.querySelector("svg").insertAdjacentHTML("beforeend", `<rect x="4" y="4" width="152" height="152" fill="none" stroke="#fff" stroke-width="8"/>`);
   }));
   test("the same picture at another size", () => passes(() => { window.place.append(window.image("a")); }, () => { document.querySelector("img").src = window.url("a", 320); }));
   test("a scroll that puts the next row's picture in the place", () => passes(() => {
@@ -213,12 +327,70 @@ describe("a picture that changes over time, or at once as it should, passes", ()
     window.place.append(window.image("a"), window.image("b"));
   }, () => { window.place.scrollTop = 160; }));
   test("a canvas that plays", () => passes(() => { window.place.append(window.paint(document.createElement("canvas"), "a")); }, async () => {
-    for (let turn = 0; turn < 6; turn++) {
+    for (let turn = 0; turn < 12; turn++) {
       window.paint(document.querySelector("canvas"), turn % 2 ? "a" : "b");
-      await window.after(130);
+      await window.frames(8);
     }
   }));
-  test("the whole page changing colour", () => passes(() => { window.place.append(window.image("a")); }, () => { document.body.style.background = "#111"; }));
+  test("the whole page changing colour", () => passes(() => { window.place.innerHTML = window.svg("a"); }, () => {
+    document.body.style.background = "#111";
+    window.place.innerHTML = window.svg("b");
+  }));
+  test("an app whose own ground changes colour, with its drawing", () => passes(() => {
+    window.place.innerHTML = window.svg("a");
+    document.querySelector("main").style.cssText = "background: #fff; min-height: 100vh";
+  }, () => {
+    document.querySelector("main").style.background = "#111";
+    window.place.innerHTML = window.svg("b");
+  }));
+  test("another page inside an app's own frame", () => passes(() => {
+    window.place.append(window.image("a"));
+    document.body.insertAdjacentHTML("afterbegin", `<nav><a href="#x" aria-current="page">Trips</a> <a href="#y">Stays</a></nav>`);
+  }, async () => {
+    const next = await window.loaded("b");
+    const [trips, stays] = document.querySelectorAll("nav a");
+    trips.removeAttribute("aria-current");
+    stays.setAttribute("aria-current", "page");
+    document.querySelector("h1").textContent = "Stays";
+    for (const [index, line] of document.querySelectorAll("p").entries()) line.textContent = `Another place to stay, ${index}`;
+    window.place.replaceChildren(next);
+  }));
+  test("a drawing whose own part blinks", () => passes(() => {
+    window.place.innerHTML = `<style>@keyframes blink { 50% { opacity: 0 } } .dot { animation: blink 400ms steps(1) infinite }</style><svg viewBox="0 0 160 160"><rect width="160" height="160" fill="#1d4ed8"/><circle class="dot" cx="80" cy="80" r="60" fill="#facc15"/></svg>`;
+  }, () => window.after(900)));
+  test("a drawing whose scenery fades", () => passes(() => {
+    window.place.innerHTML = `<svg viewBox="0 0 160 160"><rect width="160" height="160" fill="#1d4ed8" style="transition: fill 200ms"/><circle cx="80" cy="80" r="40" fill="#facc15"/></svg>`;
+  }, () => { document.querySelector("rect").style.fill = "#b91c1c"; }));
+  test("a canvas that changes slowly", () => passes(() => { window.place.append(window.paint(document.createElement("canvas"), "a")); }, async () => {
+    const [canvas, first, next] = [document.querySelector("canvas"), window.paint(document.createElement("canvas"), "a"), window.paint(document.createElement("canvas"), "b")];
+    const context = canvas.getContext("2d");
+    for (let step = 1; step <= 40; step++) {
+      context.globalAlpha = 1;
+      context.drawImage(first, 0, 0);
+      context.globalAlpha = step / 40;
+      context.drawImage(next, 0, 0);
+      await window.frames(1);
+    }
+  }));
+  test("drawings that change places in a list", () => passes(() => { window.place.innerHTML = window.svg("a") + window.svg("b"); }, () => { window.place.innerHTML = window.svg("b") + window.svg("a"); }));
+  test("a picture on a card that is picked", () => passes(() => {
+    window.place.innerHTML = `<label><input type="radio" style="position: absolute">${window.svg("a")}</label>`;
+  }, () => {
+    document.querySelector("input").click();
+    document.querySelector("#place svg").outerHTML = window.svg("b");
+  }));
+  test("a picture behind something solid that takes no pointer", () => passes(() => {
+    window.place.append(window.image("a"));
+    document.body.insertAdjacentHTML("beforeend", `<div style="position: fixed; inset: 0; background: #fff; pointer-events: none"></div>`);
+  }, () => { document.querySelector("img").src = window.url("b"); }));
+  test("a picture shown for as long as a long press lasts", () => passes(() => { window.place.append(window.image("a")); }, async () => {
+    const image = document.querySelector("img");
+    image.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1 }));
+    image.src = window.url("b");
+    await window.after(1000);
+    image.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1 }));
+    image.src = window.url("a");
+  }));
   test("a picture that goes back when a press lets go", () => passes(() => { window.place.append(window.image("a")); }, async () => {
     document.querySelector("img").src = window.url("b");
     await window.after(250);

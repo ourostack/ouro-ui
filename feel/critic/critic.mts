@@ -14,6 +14,8 @@ export interface DefectClass {
   ask: string;
   /** The deterministic check that guards the class, or null while nothing does. */
   detector: string | null;
+  /** The part of the class the check guards, when it doesn't guard all of it: only a finding the model marks as that part has the detector. */
+  detects?: string;
 }
 
 export interface Frame {
@@ -50,6 +52,7 @@ interface Item {
   fix?: unknown;
   confidence?: unknown;
   suggestedClass?: unknown;
+  detected?: unknown;
 }
 
 export interface Expectation {
@@ -224,7 +227,7 @@ export function whereInRun(batch: Frame[], frames: Frame[]): string {
 }
 
 export function promptFor(batch: Frame[], { note, where, craft = principles(), reference, place }: { note?: string | undefined; where?: string | undefined; craft?: string; reference?: Reference | undefined; place?: string | undefined } = {}): string {
-  const classes = CLASSES.classes.map((c) => `- ${c.id}: ${c.title}. ${c.ask}`).join("\n");
+  const classes = CLASSES.classes.map((c) => `- ${c.id}: ${c.title}. ${c.ask}${c.detects ? ` When ${c.detects}, add "detected": true to the item.` : ""}`).join("\n");
   const quiet = CLASSES.notDefects?.length ? `\nThese are not defects; do not report them:\n${CLASSES.notDefects.map((n) => `- ${n}`).join("\n")}\n` : "";
   const rules = reference?.rules ? `\nThe team's decided rules:\n${reference.rules.trim()}\n` : "";
   const refs = reference?.images.length
@@ -399,7 +402,7 @@ export function toFindings(items: unknown[], batch: Frame[], { flow = "recording
       frames,
       ...(it.fix ? { fix: String(it.fix) } : {}),
       ...(typeof it.confidence === "number" ? { confidence: it.confidence } : {}),
-      ...(known?.detector ? { detector: known.detector } : {}),
+      ...(known?.detector && (!known.detects || it.detected === true) ? { detector: known.detector } : {}),
     });
   }
   return { findings, rejected };

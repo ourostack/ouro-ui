@@ -959,7 +959,7 @@ function install(): OuroFeel {
     version: 1,
     watchMotion(options) {
       motionWatch?.stop();
-      motionWatch = createMotionProbe(options);
+      motionWatch = createMotionProbe(options, quietly);
       motionCase = options.case;
     },
     cutMotion() {
