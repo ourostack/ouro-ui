@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-30T05:38:33.448Z",
+  "generatedAt": "2026-12-30T05:56:38.361Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -354,37 +354,31 @@
     },
     {
       "repo": "ourostack/ouro-ui-android",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "core-provenance.json",
           "follows": "core",
-          "current": "v1.18.4",
+          "current": "v1.18.5",
           "latest": "v1.18.5",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 222,
-        "url": "https://github.com/ourostack/ouro-ui-android/pull/222"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-ui-apple",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "core-provenance.json",
           "follows": "core",
-          "current": "v1.18.4",
+          "current": "v1.18.5",
           "latest": "v1.18.5",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 845,
-        "url": "https://github.com/ourostack/ouro-ui-apple/pull/845"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-ui-windows",
