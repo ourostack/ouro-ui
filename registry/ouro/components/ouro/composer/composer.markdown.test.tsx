@@ -225,6 +225,17 @@ describe("Composer's Markdown: a range that waits, as the text moves", () => {
   ])("%s", (_name, range, before, now, caret, at, expected) => {
     expect(movedRange(range, before, now, caret, at)).toEqual(expected);
   });
+
+  it.each<[string, string, number, { start: number; end: number } | undefined]>([
+    ["grows with words typed among a format's own", "a oxne b", 4, { start: 2, end: 6 }],
+    ["shrinks with a letter taken from among them", "a oe b", 3, { start: 2, end: 4 }],
+    ["ends where its first letter is typed over", "a xne b", 3, undefined],
+    ["ends where its last letter is typed over", "a onx b", 5, undefined],
+    ["moves with a word typed right before it", "a xone b", 3, { start: 3, end: 6 }],
+    ["leaves out a word typed right after it", "a onex b", 6, { start: 2, end: 5 }],
+  ])("a format's range %s", (_name, now, at, expected) => {
+    expect(movedRange({ start: 2, end: 5 }, "a one b", now, false, at, true)).toEqual(expected);
+  });
 });
 
 describe("Composer's Markdown: formats on for the words typed next", () => {

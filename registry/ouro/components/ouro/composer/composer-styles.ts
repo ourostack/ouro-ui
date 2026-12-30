@@ -1,7 +1,7 @@
 import type { ComposerFormat } from "@/registry/ouro/components/ouro/composer/composer";
 import { lazyImport } from "@/registry/ouro/lib/ouro/lazy-import";
 
-export { CARET, armedAfter, armedFormats, armedMarkdown, formatsAt, htmlRuns, isMark, linkEdit, movedRange, normalizeLineBreaks, pasteEdit, richFormatEdit, safeHref, separateBlocks, separatedOffset, unescapeSafeMarkText, bindRichControl, clearComposerDrafts, drawBox, drawPicture, forgetRichEditor, loadRich, pictureMarkdown, preloadRichEditor, readPictureSource, writePictureSource, richEditorModule, composerDrafts, composerShortcuts, formatEdit, isApple, markFormats, pressed, richShortcuts };
+export { CARET, armedAfter, armedFormats, armedMarkdown, endsInLetter, formatsAt, htmlRuns, isMark, linkEdit, movedRange, normalizeLineBreaks, pasteEdit, richFormatEdit, safeHref, separateBlocks, separatedOffset, startsWithLetter, unescapeSafeMarkText, bindRichControl, clearComposerDrafts, drawBox, drawPicture, forgetRichEditor, loadRich, pictureMarkdown, preloadRichEditor, readPictureSource, writePictureSource, richEditorModule, composerDrafts, composerShortcuts, formatEdit, isApple, markFormats, pressed, richShortcuts };
 export type { ArmedFormats, HtmlRun, RichControl, ComposerEdit, PictureSize, RichModule };
 
 // The text edits and keys Composer's formatting uses, apart from the component so its file
@@ -542,6 +542,10 @@ const escapeMarks = (text: string) =>
     ? text.replace(/(?<!\w)_|_(?!\w)|(?<!\s)\*|\*(?!\s)|~(?=~)|(?<=~)~|[`\\]/g, "\\$&")
     : text;
 
+// Whether text starts or ends in what Markdown takes for part of a word, an accented letter too: neither a space nor punctuation.
+const startsWithLetter = (text: string) => /^[^\s!-/:-@[-`{-~]/.test(text);
+const endsInLetter = (text: string) => /[^\s!-/:-@[-`{-~]$/.test(text);
+
 /**
  * Writes runs as Markdown. A mark opens and closes against a word, never a space or a line break, which would leave it
  * unread. `places` takes where the runs' words start and end in what is written.
@@ -567,7 +571,7 @@ function runsMarkdown(runs: readonly HtmlRun[], places: [start: number, end: num
       const opening = wanted.filter((format) => !open.some((one) => one.format === format));
       for (const format of [...opening.filter((one) => one !== "code"), ...opening.filter((one) => one === "code")]) {
         // `_` inside a word is no mark, and `*` is; a next word with a mark of its own is not against this one.
-        const inWord = format === "italic" && formats.length === 1 && (/\w$/.test(out) || (next?.formats.length === 0 && /^\w/.test(next.text)));
+        const inWord = format === "italic" && formats.length === 1 && (endsInLetter(out) || (next?.formats.length === 0 && startsWithLetter(next.text)));
         const mark = inWord ? "*" : marks[format];
         out += mark;
         open.push({ format, mark });
@@ -806,11 +810,12 @@ function linkEdit(value: string, start: number, end: number, address = value.sli
 
 /**
  * Where a range of `before` is in `now`, after one change that did not touch it; `undefined` after one that did. Words
- * typed at a caret become its range. `at` is the caret the change left, which tells it from the same words beside it.
+ * typed at a caret become its range, and one that `grows` takes in a change among its words. `at` is the caret the change
+ * left, which tells it from the same words beside it.
  *
  * @internal
  */
-function movedRange({ start, end }: { start: number; end: number }, before: string, now: string, caret: boolean, at?: number): { start: number; end: number } | undefined {
+function movedRange({ start, end }: { start: number; end: number }, before: string, now: string, caret: boolean, at?: number, grows = false): { start: number; end: number } | undefined {
   const by = now.length - before.length;
   const most = Math.min(before.length, now.length);
   const typed = at !== undefined && before.endsWith(now.slice(at));
@@ -820,7 +825,7 @@ function movedRange({ start, end }: { start: number; end: number }, before: stri
   while (from < most - tail && before[from] === now[from]) from++;
   while (!typed && tail < most - from && before.at(-1 - tail) === now.at(-1 - tail)) tail++;
   const to = before.length - tail;
-  if (caret && start <= from && to <= end) return { start, end: end + by };
+  if ((caret && start <= from && to <= end) || (grows && start < from && to < end)) return { start, end: end + by };
   if (start >= to) return { start: start + by, end: end + by };
   return end <= from ? { start, end } : undefined;
 }

@@ -7,7 +7,7 @@ import { $isListItemNode, $isListNode, ListItemNode, ListNode, registerList } fr
 import { $convertFromMarkdownString, $convertToMarkdownString, registerMarkdownShortcuts, BOLD_STAR, CODE, INLINE_CODE, ITALIC_UNDERSCORE, LINK, ORDERED_LIST, QUOTE, STRIKETHROUGH, UNORDERED_LIST, type ElementTransformer, type TextFormatTransformer, type TextMatchTransformer, type Transformer } from "@lexical/markdown";
 import { $isQuoteNode, QuoteNode, registerRichText } from "@lexical/rich-text";
 import { $findMatchingParent } from "@lexical/utils";
-import { $addUpdateTag, $getNodeByKey, $createLineBreakNode, $createParagraphNode, $createTextNode, $getRoot, $isLineBreakNode, $isTextNode, $getSelection, $getPreviousSelection, $isRangeSelection, $isElementNode, $createRangeSelection, $createRangeSelectionFromDom, $setSelection, $getState, $setState, createState, CLEAR_HISTORY_COMMAND, HISTORY_PUSH_TAG, COMMAND_PRIORITY_HIGH, COMMAND_PRIORITY_LOW, INDENT_CONTENT_COMMAND, OUTDENT_CONTENT_COMMAND, KEY_DOWN_COMMAND, KEY_TAB_COMMAND, createEditor, FOCUS_COMMAND, INPUT_COMMAND, SKIP_DOM_SELECTION_TAG, SKIP_SCROLL_INTO_VIEW_TAG, FORMAT_TEXT_COMMAND, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND, KEY_ESCAPE_COMMAND, PASTE_COMMAND, type EditorState, type ElementNode, type LexicalEditor, type LexicalNode, type TextFormatType, type TextNode, type RangeSelection, type NodeKey, type SerializedLexicalNode, type Spread, CONTROLLED_TEXT_INSERTION_COMMAND, SELECTION_CHANGE_COMMAND, DecoratorNode, $isDecoratorNode, $isParagraphNode, $createTabNode, $nodesOfType } from "lexical";
+import { $addUpdateTag, $getNodeByKey, $createLineBreakNode, $createParagraphNode, $createTextNode, $getRoot, $isLineBreakNode, $isTextNode, $getSelection, $getPreviousSelection, $isRangeSelection, $isElementNode, $createRangeSelection, $createRangeSelectionFromDom, $setSelection, $getState, $setState, createState, CLEAR_HISTORY_COMMAND, HISTORY_PUSH_TAG, COMMAND_PRIORITY_HIGH, COMMAND_PRIORITY_LOW, INDENT_CONTENT_COMMAND, OUTDENT_CONTENT_COMMAND, KEY_DOWN_COMMAND, KEY_TAB_COMMAND, createEditor, FOCUS_COMMAND, INPUT_COMMAND, SKIP_DOM_SELECTION_TAG, SKIP_SCROLL_INTO_VIEW_TAG, FORMAT_TEXT_COMMAND, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND, KEY_ESCAPE_COMMAND, PASTE_COMMAND, type EditorState, type ElementNode, type LexicalEditor, type LexicalNode, type TextFormatType, type TextNode, type RangeSelection, type NodeKey, type SerializedLexicalNode, type Spread, CONTROLLED_TEXT_INSERTION_COMMAND, SELECTION_CHANGE_COMMAND, TEXT_TYPE_TO_FORMAT, DecoratorNode, $isDecoratorNode, $isParagraphNode, $createTabNode, $nodesOfType } from "lexical";
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { JSX, KeyboardEvent, MutableRefObject, Ref, RefObject } from "react";
 import type { ComposerFormat, ComposerPicture } from "@/registry/ouro/components/ouro/composer/composer";
@@ -18,7 +18,7 @@ import type { TextAreaHighlight } from "@/registry/ouro/components/ouro/text-fie
 import { describeHighlights, highlightTone, highlightsKey, moveHighlights, normalizeHighlights } from "@/registry/ouro/components/ouro/text-field/text-area-styles";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { lazyImport } from "@/registry/ouro/lib/ouro/lazy-import";
-import { CARET, bindRichControl, drawBox, drawPicture, htmlRuns, normalizeLineBreaks, pictureMarkdown, readPictureSource, safeHref, separateBlocks, unescapeSafeMarkText, writePictureSource, type HtmlRun, type PictureSize } from "@/registry/ouro/components/ouro/composer/composer-styles";
+import { CARET, bindRichControl, drawBox, drawPicture, endsInLetter, htmlRuns, normalizeLineBreaks, pictureMarkdown, readPictureSource, safeHref, separateBlocks, startsWithLetter, unescapeSafeMarkText, writePictureSource, type HtmlRun, type PictureSize } from "@/registry/ouro/components/ouro/composer/composer-styles";
 
 export { RichEditor };
 export type { RichEditorHandle, RichEditorProps, RichKeys };
@@ -127,40 +127,50 @@ function escapeMarkText(text: string): string {
 // Remembers which literal mark (star or underscore) a run of italic or bold text was typed with, so writing it back out gives the same mark rather than the array's other default.
 const markState = createState("composerMark", { parse: (value: unknown) => (value === "star" || value === "underscore" ? value : null) });
 
-// Private-use markers a text node's content carries, right after import, to say which literal mark it was spelled with. Lexical's own delimiter scan only knows the array's one tag per format (star for bold, underscore for italic), so a star-spelled run of italic or an underscore-spelled run of bold is rewritten to the array's tag with one of these in front before that scan ever runs, and read back off, into state, once it has.
+// Private-use markers a text node's content carries, right after import, to say which literal mark it was spelled with. Lexical's own delimiter scan only knows the array's one tag per format (star for bold, underscore for italic), so a star-spelled run of italic or an underscore-spelled run of bold is rewritten to a tag it knows with one of these in front before that scan ever runs, and read back off, into state, once it has.
 const STAR_ITALIC_MARKER = "\uE000";
 const UNDERSCORE_BOLD_MARKER = "\uE001";
+// Stands in for the star itself. An underscore can't: Markdown reads none inside a word, where it does read a star.
+const STAR_TAG = "\uE002";
 
-// Rewrites a lone `*text*` or `__text__` span to the syntax the array's BOLD_STAR/ITALIC_UNDERSCORE already parse, carrying a marker in the content so the mark it was spelled with is not lost. Left alone: a run already inside `**...**` or `_..._`, one next to its own kind (so `**`/`___` keep meaning what they already do), one starting with whitespace, and anything the library would already read as a fence, a link destination or a line of code, none of which this pass ever sees since it runs before those are stripped out: it is a span of a single `*` or a doubled `_` with nothing of its own kind touching either side.
+// What a star inside of is no mark: an escape, code, the name of a mention or picture, and an address.
+const STARLESS = /\\.|`[^`\n]*`|[@!]\[[^\]\n]*(?=\])|\]\([^()\s]*\)/.source;
+// A lone `*text*`: no star beside either of its own and no space inside them, and not a sum's `5*(3`, where a star after a letter comes before punctuation.
+const STAR_ITALIC = new RegExp(String.raw`${STARLESS}|(?<!\*)\*(?![*\s])(?!(?<=[^\s!-/:-@[-\`{-~]\*)[!-/:-@[-\`{-~])((?:${STARLESS}|[^*\\\n])+?)(?<!\s)\*(?!\*)`, "g");
+
+// Reads the star spans `markPreservingSyntax` rewrote. Only for reading: as someone types, the shortcuts keep their own list.
+const STAR_ITALIC_READER: TextFormatTransformer = { format: ["italic"], tag: STAR_TAG, type: "text-format" };
+
+// Rewrites a lone `*text*` or `__text__` span to a tag the import parses, carrying a marker in the content so the mark it was spelled with is not lost. Left alone: a run already inside `**...**`, one next to its own kind (so `**`/`___` keep meaning what they already do) and one starting with whitespace. A star that turns out to be no mark is put back by `$restoreMarkMemory`, so a draft that already holds the stand-in keeps its stars as text.
 function markPreservingSyntax(markdown: string): string {
-  return markdown
-    .replaceAll(/(?<!\*)\*(?!\*)([^*\s][^*]*?)\*(?!\*)/g, (_whole, content: string) => `_${STAR_ITALIC_MARKER}${content}_`)
-    .replaceAll(/(?<!_)__(?!_)([^_\s][^_]*?)__(?!_)/g, (_whole, content: string) => `**${UNDERSCORE_BOLD_MARKER}${content}**`);
+  const starred = markdown.includes(STAR_TAG) ? markdown : markdown.replaceAll(STAR_ITALIC, (whole, content?: string) => (content === undefined ? whole : STAR_TAG + STAR_ITALIC_MARKER + content + STAR_TAG));
+  return starred.replaceAll(/(?<!_)__(?!_)([^_\s][^_]*?)__(?!_)/g, (_whole, content: string) => `**${UNDERSCORE_BOLD_MARKER}${content}**`);
 }
 
-// Reads the marker `markPreservingSyntax` left at the front of an imported run's content, drops it from the text, and remembers the mark it names, so export spells the run back the way it was typed.
-function $restoreMarkMemory(root: ElementNode) {
+// Reads the marker `markPreservingSyntax` left at the front of an imported run's content, drops it from the text, and remembers the mark it names, so export spells the run back the way it was typed. A stand-in still in the text was no mark, so it is a star again.
+function $restoreMarkMemory(root: ElementNode, starred: boolean) {
   for (const node of root.getChildren()) {
     if ($isTextNode(node)) {
-      const text = node.getTextContent();
+      const written = node.getTextContent();
+      const text = starred ? written.replaceAll(STAR_TAG + STAR_ITALIC_MARKER, "*").replaceAll(STAR_TAG, "*") : written;
       if (text.startsWith(STAR_ITALIC_MARKER)) {
         node.setTextContent(text.slice(STAR_ITALIC_MARKER.length));
         $setState(node, markState, "star");
       } else if (text.startsWith(UNDERSCORE_BOLD_MARKER)) {
         node.setTextContent(text.slice(UNDERSCORE_BOLD_MARKER.length));
         $setState(node, markState, "underscore");
-      }
+      } else if (text !== written) node.setTextContent(text);
     } else if ($isElementNode(node)) {
-      $restoreMarkMemory(node);
+      $restoreMarkMemory(node, starred);
     }
   }
 }
 
 // Reads Markdown into the editor the way every other call site here does, plus the marker pass above and below it, so a star-spelled italic or an underscore-spelled bold survives the round trip.
 function $fromMarkdown(markdown: string, transformersArg: Transformer[], node?: ElementNode, shouldPreserveNewLines?: boolean) {
-  $convertFromMarkdownString(markPreservingSyntax(markdown), transformersArg, node, shouldPreserveNewLines);
+  $convertFromMarkdownString(markPreservingSyntax(markdown), [...transformersArg, STAR_ITALIC_READER], node, shouldPreserveNewLines);
   $joinItemLines(node ?? $getRoot());
-  $restoreMarkMemory(node ?? $getRoot());
+  $restoreMarkMemory(node ?? $getRoot(), !markdown.includes(STAR_TAG));
   $keepLiteralBackslashes(node ?? $getRoot(), markdown);
 }
 
@@ -204,12 +214,25 @@ const keepItemLines = (list: ElementTransformer): ElementTransformer => ({
     ),
 });
 
-// `*text*` reads as italic like `_text_` does, but writes back out with the star it came in with, never the array's underscore default.
+// Whether a run of italic is against a plain letter, where Markdown reads a star and no underscore. One that ends italic an earlier run opened is left to Lexical, which closes it.
+function $inWord(node: TextNode): boolean {
+  const before = node.getPreviousSibling();
+  const after = node.getNextSibling();
+  const plain = (other: LexicalNode | null): string => ($isTextNode(other) && other.getFormat() === 0 ? other.getTextContent() : "");
+  if (endsInLetter(plain(before))) return true;
+  const parent = node.getParent();
+  const opener = before ?? ($isLinkNode(parent) ? parent.getPreviousSibling() : null);
+  return startsWithLetter(plain(after)) && !($isTextNode(opener) && opener.hasFormat("italic"));
+}
+
+// `*text*` reads as italic like `_text_` does, but writes back out with the star it came in with, never the array's underscore default. Italic inside a word takes the star however it was made.
 const ITALIC_STAR_MARK: TextMatchTransformer = {
   dependencies: [],
   export: (node) => {
-    if (!$isTextNode(node) || $getState(node, markState) !== "star" || !node.hasFormat("italic") || node.hasFormat("bold")) return null;
-    return `*${escapeMarkText(node.getTextContent())}*`;
+    if (!$isTextNode(node) || node.getFormat() !== TEXT_TYPE_TO_FORMAT.italic || ($getState(node, markState) !== "star" && !$inWord(node))) return null;
+    // A space just inside a star would make it no mark, so it goes outside; italic on spaces alone is left to Lexical.
+    const [, lead, words, trail] = /^(\s*)(.*?)(\s*)$/s.exec(node.getTextContent())!;
+    return words ? `${lead}*${escapeMarkText(words)}*${trail}` : null;
   },
   regExp: /(?!)/,
   type: "text-match",

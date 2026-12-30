@@ -1028,6 +1028,8 @@ interface PendingEdit {
   caret: boolean;
   /** Asks the person something, so it runs after the edits. */
   asks: boolean;
+  /** A format, which words typed among its own take too. */
+  grows: boolean;
   /** Makes the edit, and returns where a range of the text is after it when it may have moved. */
   run: (editor: RichEditorHandle, range: TextRange | undefined) => ((range: TextRange) => TextRange) | void;
 }
@@ -1092,7 +1094,7 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
   const follow = (caret?: number) => {
     const now = readBox(rootRef.current!).text;
     for (const edit of pendingRef.current) {
-      edit.range &&= movedRange(edit.range, edit.text, now, edit.caret, caret) ?? null;
+      edit.range &&= movedRange(edit.range, edit.text, now, edit.caret, caret, edit.grows) ?? null;
       edit.text = now;
     }
   };
@@ -1155,6 +1157,11 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
     const caret = read().end;
     setEmpty(words === "");
     follow(document.activeElement === rootRef.current ? caret : undefined);
+    const last = stepsRef.current.at(-1);
+    const from = caret - words.length + (last?.length ?? 0);
+    // A letter typed on from italic that an edit here just wrote would undo its mark, so it is written with its line. An
+    // underscore the person typed is theirs.
+    if (!armedRef.current && last === held.current && last?.[from - 1] === "_") armAt(last, from, []);
     armedRef.current &&= armedAfter(armedRef.current, words, caret);
     const text = armedRef.current ? armedMarkdown(armedRef.current).text : words;
     if (text === held.current) return;
@@ -1180,6 +1187,12 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
     follow();
     if (document.activeElement === rootRef.current) select(at(start), at(end));
   };
+  /** Has the words typed next at an offset of the box's text written with the formats on there, changed by these; false where only the editor can tell them. */
+  const armAt = (text: string, at: number, marks: ArmedFormats["marks"]): boolean => {
+    const on = formatsAt(text, at);
+    if (on) armedRef.current = { before: text.slice(0, at), words: "", after: text.slice(at), on, marks };
+    return on !== undefined;
+  };
   /** Makes an edit in the box as Markdown now, unless only the editor can make it. */
   const capture = (make: (now: ReturnType<typeof read>) => ComposerEdit | undefined): boolean => {
     const root = rootRef.current!;
@@ -1201,10 +1214,10 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
     return true;
   };
   /** Leaves an edit for the editor to make, on the range it was made on. */
-  const wait = (run: PendingEdit["run"], { asks = false }: { asks?: boolean } = {}): PendingEdit => {
+  const wait = (run: PendingEdit["run"], { asks = false, grows = false }: { asks?: boolean; grows?: boolean } = {}): PendingEdit => {
     const { value: text, start, end } = read();
     const range = document.activeElement === rootRef.current ? { start, end } : undefined;
-    const edit = { text, made: text, range, caret: start === end, asks, run };
+    const edit = { text, made: text, range, caret: start === end, asks, grows, run };
     pendingRef.current.push(edit);
     return edit;
   };
@@ -1219,10 +1232,7 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
     }
     commit();
     const now = read();
-    const on = formatsAt(now.value, now.start);
-    if (!on) return false;
-    armedRef.current = { before: now.value.slice(0, now.start), words: "", after: now.value.slice(now.start), on, marks: [{ at: 0, format }] };
-    return true;
+    return armAt(now.value, now.start, [{ at: 0, format }]);
   };
   // The last edit that waits, when nothing has changed the box since it was made.
   const lastWaiting = () => {
@@ -1244,6 +1254,8 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
     const last = steps.at(-1);
     if (last === undefined) return;
     drawBox(root, last);
+    // The caret goes to the end, which is not where the text changed.
+    follow();
     select(last.length, last.length);
     root.dispatchEvent(new InputEvent("input", { bubbles: true }));
   };
@@ -1283,7 +1295,7 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
       if (!arm(kind) && !capture(({ value: text, start, end }) => richFormatEdit(text, start, end, kind))) {
         const caret = read().start === read().end;
         // Words typed since a press at the caret take the format, which stays on there.
-        wait((editor, range) => (range && !caret ? editor.within(range, () => editor.format(kind)) : editor.format(kind, range)));
+        wait((editor, range) => (range && !caret ? editor.within(range, () => editor.format(kind)) : editor.format(kind, range)), { grows: true });
       }
       onNeedEditor();
     },

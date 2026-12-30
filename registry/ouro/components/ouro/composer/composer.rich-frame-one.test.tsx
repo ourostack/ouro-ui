@@ -685,7 +685,7 @@ describe("Composer rich mode, its box before the editor binds", () => {
     italicData.setData("text/html", "<em>Y</em>");
     flushSync(() => unfocusedBox.dispatchEvent(new ClipboardEvent("paste", { clipboardData: italicData, bubbles: true, cancelable: true })));
     await expect.poll(() => bound(unfocusedBox)).toBe(true);
-    await expect.poll(() => unfocusedSeen.at(-1)).toBe("ab_Y_");
+    await expect.poll(() => unfocusedSeen.at(-1)).toBe("ab*Y*");
 
     // Keys other than Mod+Shift+V (without Alt) do not arm plain paste before bind, so HTML still replays formatted.
     for (const init of [

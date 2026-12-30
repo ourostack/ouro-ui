@@ -281,7 +281,8 @@ const captured: { name: string; start: string; steps: Step[]; expected: string; 
   { name: "words typed before and after the bold ones", start: "", steps: [press("b"), { type: "mid" }, { select: [0, 0] }, press("i"), { type: "z" }], expected: "_z_**mid**" },
   { name: "bold taken off a bold selection", start: "a **b** c", steps: [{ select: [4, 5] }, press("b")], expected: "a b c" },
   { name: "italic added to a bold selection", start: "a **b** c", steps: [{ select: [4, 5] }, press("i")], expected: "a **_b_** c" },
-  { name: "italic inside a word", start: "abc", steps: [{ select: [1, 2] }, press("i")], expected: "a*b*c", bound: "a_b_c" },
+  { name: "italic inside a word", start: "abc", steps: [{ select: [1, 2] }, press("i")], expected: "a*b*c" },
+  { name: "italic inside a word with an accent", start: "éaé", steps: [{ select: [1, 2] }, press("i")], expected: "é*a*é" },
   { name: "bold taken off inside a bold word", start: "a **bcd** e", steps: [{ select: [5, 6] }, press("b")], expected: "a **b**c**d** e" },
   { name: "bold over words that are partly bold", start: "a **b** c", steps: [{ select: [0, 9] }, press("b")], expected: "**a b c**" },
   { name: "a paste inside bold words", start: "**ad**", steps: [{ select: [3, 3] }, paste("<i>b</i>")], expected: "**a**_b_**d**" },
@@ -302,6 +303,8 @@ const captured: { name: string; start: string; steps: Step[]; expected: string; 
   { name: "italic right before words typed in bold", start: "a ", steps: [{ select: [2, 2] }, press("b"), { type: "b" }, { select: [2, 2] }, press("i"), { type: "x" }], expected: "a _x_**b**" },
   { name: "a paste between bold words and ones typed on from them", start: "**a**", steps: [{ select: [5, 5] }, press("b"), { type: " c" }, { select: [5, 5] }, paste("<b>z</b>", "z")], expected: "**az c**" },
   { name: "a space typed after a link pasted before a bold word", start: "hello **world**", steps: [{ select: [6, 6] }, paste('<a href="https://x.test/">docs</a>', "docs"), { type: " " }], expected: "hello [docs](https://x.test/) **world**" },
+  { name: "a letter typed after italic pasted before a bold word", start: "hello **world**", steps: [{ select: [6, 6] }, paste("<i>x</i>"), { type: "y" }], expected: "hello *x*y**world**" },
+  { name: "a letter typed after pasted italic", start: "", steps: [paste("<i>x</i>"), { type: "y" }], expected: "*x*y" },
   { name: "italic over words typed in bold", start: "", steps: [press("b"), { type: "ab" }, { select: [0, 2] }, press("i")], expected: "**_ab_**" },
 ];
 
@@ -751,6 +754,10 @@ describe("Composer edits that wait for the rich editor", () => {
     { name: "as words typed on from bold ones, with the caret after them", start: "hello **world**", steps: [{ select: [15, 15] }, press("b"), { type: "s" }], then: "y", expected: "hello **worldsy**" },
     { name: "under a later format on its whole line", steps: [{ select: [3, 4] }, press("b"), { select: [0, 25] }, press("i")], expected: "_a_ [**_b_**_c_](https://x.test/) _d_" },
     { name: "as a pasted link that is then made bold with the words before it", start: "", steps: [paste('C++ guide: <a href="https://x.test/">docs</a>', "C++ guide: docs"), { select: [0, 15] }, press("b")], expected: "**C++ guide:** [**docs**](https://x.test/)" },
+    { name: "with a letter typed among its words", steps: [{ select: [3, 4] }, press("b"), { select: [0, 25] }, press("i"), { select: [1, 1] }, { type: "x" }], expected: "_ax_ [**_b_**_c_](https://x.test/) _d_" },
+    { name: "as a paste with a letter typed among its words, which stay as they are", start: "", steps: [paste('C++ guide: <a href="https://x.test/">docs</a>', "C++ guide: docs"), { select: [5, 5] }, { type: "x" }], expected: "C++ gxuide: docs" },
+    { name: "beside pasted bold words that are typed on from later", start: "", steps: [paste("<b>x</b>")], then: "y", expected: "**x**y" },
+    { name: "less a part it is taken off again", start: "see this [docs](https://x.test/) now", steps: [{ select: [0, 12] }, press("b"), { select: [4, 8] }, press("b")], expected: "**see** this [**do**cs](https://x.test/) now" },
     { name: "whose words are typed over, with a later format elsewhere", steps: [{ select: [3, 4] }, press("b"), { type: "z" }, { select: [0, 1] }, press("b")], expected: "**a** [zc](https://x.test/) d" },
     { name: "as an address pasted over a whole link", steps: [{ select: [2, 23] }, paste("<b>x</b>", "https://y.test/")], expected: "a [bc](https://y.test/) d" },
   ];
@@ -793,6 +800,24 @@ describe("Composer edits that wait for the rich editor", () => {
     await bind(box);
     await userEvent.keyboard("z");
     await expect.poll(shown).toBe("a [b**z**cd](https://x.test/) e");
+  });
+
+  it("puts a format on all its words when some of them take another one first", async () => {
+    const { box, shown } = early("a b [cd](https://x.test/) e", [{ select: [5, 6] }, press("b"), { select: [0, 27] }, press("i"), { select: [2, 3] }, press("b")]);
+    await bind(box);
+    await expect.poll(shown).toBe("_a **b** [**_c_**_d_](https://x.test/) _e_");
+  });
+
+  it("keeps italic it wrote when a letter is typed on from it, and leaves underscores a person typed", () => {
+    for (const [start, steps, expected] of [
+      ["hello", [{ select: [0, 5] }, press("i"), { select: [7, 7] }, { type: "s" }], "*hello*s"],
+      ["", [paste("<i>x</i>"), { type: "y" }, press("z"), { type: "z" }], "*x*z"],
+      ["", [{ type: "_x_" }, { type: "y" }], "_x_y"],
+      ["", [paste("<b>x</b>"), { type: "y" }], "**x**y"],
+    ] satisfies [string, Step[], string][]) {
+      const { shown } = early(start, steps);
+      expect(shown()).toBe(expected);
+    }
   });
 
   it("gives way to a paste over its words", async () => {
@@ -849,6 +874,7 @@ describe("Composer edits that wait for the rich editor", () => {
       ["", [press("b"), { type: "ab" }], "**ab**"],
       [link, [{ select: [4, 4] }, press("b"), { type: "z" }], "a [b**z**c](https://x.test/) d"],
       [link, [{ select: [4, 4] }, press("b")], link],
+      ["a [bc](https://x.test/)", [{ select: [4, 5] }, press("b")], "a [b**c**](https://x.test/)"],
     ] as [string, Step[], string][]) {
       const { box, shown } = early(start, steps);
       const button = elsewhere();
@@ -996,6 +1022,15 @@ describe("Composer undo around the rich editor's arrival", () => {
     expect(both.shown()).toBe(link);
     await bind(both.box);
     expect(both.shown()).toBe(link);
+  });
+
+  it("leaves an edit waiting as it takes back a later one elsewhere", async () => {
+    const { box, shown } = early(link, [{ select: [3, 4] }, press("b"), { select: [0, 1] }, press("b")]);
+    expect(shown()).toBe("**a** [bc](https://x.test/) d");
+    run(box, [press("z")]);
+    expect(shown()).toBe(link);
+    await bind(box);
+    await expect.poll(shown).toBe("a [**b**c](https://x.test/) d");
   });
 
   it("takes the key for an edit that waits, but not one whose words have changed since", async () => {

@@ -288,6 +288,20 @@ describe("Composer rich mode", () => {
     ["a link with underscores in its path", "see https://x.com/a_b_c", "see https://x.com/a_b_c!"],
     ["a star-spelled italic run", "Hi *there*", "Hi *there*!"],
     ["an underscore-spelled bold run", "__bold__", "__bold__!"],
+    ["star-spelled italic inside a word", "a*b*c", "a*b*c!"],
+    ["star-spelled italic at the start of a word, before a bold one", "hello *x*y**world**, bye", "hello *x*y**world**, bye!"],
+    ["star-spelled italic after an accented letter", "é*b* c", "é*b* c!"],
+    ["star-spelled italic that is also struck through", "*~~a~~* b", "_~~a~~_ b!"],
+    ["stars in a sum, with a space inside them", "2*3 *4", "2*3 *4!"],
+    ["stars in a sum, around brackets", "5*(3+2)* 4", "5*(3+2)* 4!"],
+    ["a star-spelled italic run after a star that opens nothing", "2*3 *so* it", "2*3 *so* it!"],
+    ["stars on two lines, which do not pair", "a*b\nc*d", "a*b\nc*d!"],
+    ["stars in inline code", "a `*b*` c", "a `*b*` c!"],
+    ["star-spelled italic around code with a star in it", "*a `b*c` d* e", "*a* _`b*c` d_ e!"],
+    ["stars in a link's address", "a [b](https://x.test/*c*) d", "a [b](https://x.test/*c*) d!"],
+    ["stars in a mention's name", "@[*b*](id) d", "@[*b*](id) d!"],
+    ["stars in a code block", "```\n*x*\n```\n\nd", "```\n*x*\n```\n\nd!"],
+    ["the stand-in for a star, which leaves the draft's stars as text", "a \uE002 *b* c", "a \uE002 *b* c!"],
     ["a mention with an underscore in its name", "@quiet_fox hi", "@quiet_fox hi!"],
     ["a lone star with no partner, as in a sum", "2*3=6", "2*3=6!"],
     ["a star-spelled italic run that is also bold, which writes back out with the default underscore instead", "**say *mixed* thing**", "**say _mixed_ thing**!"],
@@ -303,6 +317,30 @@ describe("Composer rich mode", () => {
     // Focus already puts the caret at the end, outside any mark; a following End hands the caret to the browser, which may leave it at the end of the italic run's text node, where a typed character joins the run.
     await act(() => editor.focus());
     await userEvent.keyboard("!");
+    await expect.poll(() => seen.at(-1)).toBe(expected);
+  });
+
+  it.each([
+    ["inside a word", "a*b*c", "b"],
+    ["inside a word with accents", "é*b*é", "b"],
+    ["written with underscores", "a _b_ c", "b"],
+    ["after an escaped star", "\\*a *b* c", "b"],
+    ["never in a sum", "5*(3+2)* 4", undefined],
+  ])("draws italic %s: %s", async (_label, markdown, italic) => {
+    const { editor } = await render(rich({ defaultValue: markdown }));
+    expect(editor.querySelector("em")?.textContent).toBe(italic);
+  });
+
+  it.each([
+    ["part of a word", "abc", "{Shift>}{ArrowRight}{/Shift}", "*a*bc"],
+    ["part of a word and the space before the next", "ab c", "{ArrowRight}{Shift>}{ArrowRight}{ArrowRight}{/Shift}", "a*b* c"],
+    ["the end of a word", "ab", "{ArrowRight}{Shift>}{ArrowRight}{/Shift}", "a*b*"],
+    ["a word before a bold one", "ab **c**", "{Shift>}{ArrowRight}{ArrowRight}{/Shift}", "_ab_ **c**"],
+  ])("writes italic put on %s so that Markdown reads it", async (_label, markdown, keys, expected) => {
+    const seen: string[] = [];
+    const { editor } = await render(rich({ defaultValue: markdown, onValueChange: (value) => void seen.push(value) }));
+    await act(() => editor.focus());
+    await userEvent.keyboard(`{Home}${keys}{${nativeMod}>}i{/${nativeMod}}`);
     await expect.poll(() => seen.at(-1)).toBe(expected);
   });
 
