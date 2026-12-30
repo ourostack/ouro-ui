@@ -746,22 +746,25 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
     releases = { ...releases, desk: await sources.deskRelease(instant) };
     for (const pin of pins) if (pin.kind === "desk-lock") pin.behind = await sources.deskLacks(pin.commit, releases.desk.sha);
   }
+  const releaseHolds = async (follows, commit) => {
+    try {
+      return await sources.releaseHolds(follows, releases[follows].tag, commit);
+    } catch (error) {
+      if (error.status !== 404) throw error;
+      return false; // GitHub has no such commit, so no release has it either
+    }
+  };
   // A release without a commit an app pins would take that commit's change back out. One such commit holds every pin of
   // Ouro UI for Apple here, since the pins of one app must agree and several can share a file.
   const unreleased = [];
   for (const commit of new Set(pins.filter(isAppleCommit).map((pin) => pin.commit))) {
-    try {
-      if (await sources.releaseHolds("apple", releases.apple.tag, commit)) continue;
-    } catch (error) {
-      if (error.status !== 404) throw error; // GitHub has no such commit, so no release has it either
-    }
-    unreleased.push(commit);
+    if (!(await releaseHolds("apple", commit))) unreleased.push(commit);
   }
   for (const pin of pins) if (isAppleCommit(pin)) pin.behind = !unreleased.includes(pin.commit);
   // Host cases at a commit the release lacks are ahead of it, so they wait for no app host.
   for (const pin of pins) {
     for (const held of laggingHostCases(pin, releases[pin.follows]).filter(({ commit }) => commit)) {
-      if (await sources.releaseHolds("core", releases.core.tag, held.commit)) held.tag = (await sources.buildName?.("core", held.commit)) ?? "an earlier build";
+      if (await releaseHolds("core", held.commit)) held.tag = (await sources.buildName?.("core", held.commit)) ?? "an earlier build";
       else pin.hostCases = pin.hostCases.filter((entry) => entry !== held);
     }
   }

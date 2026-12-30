@@ -1789,16 +1789,21 @@ test("host cases pinned at a core commit are named by their build only once the 
   const record = (coreTag) => ({ coreTag, files: {}, assets: { [cases]: { coreTag: COMMIT, asset: "app-host.cases.json", sha256: sha256("old cases") } } });
   const run = async (holds) => {
     const repo = fakeRepo({ "core-provenance.json": json(record("v0.15.0")), [cases]: "old cases" }, { name: "ourostack/ouro-ui-apple" });
-    const result = await keepRepo(repo.gh, "ourostack/ouro-ui-apple", RELEASES, { ...kitCore({ "hx/app-host.cases.json": "new cases" }, {}, holds), buildName: async () => "the 4 Dec build" });
+    const result = await keepRepo(repo.gh, "ourostack/ouro-ui-apple", RELEASES, { ...kitCore({ "hx/app-host.cases.json": "new cases" }, {}), releaseHolds: holds, buildName: async () => "the 4 Dec build" });
     assert.equal(result.state, "current");
     return result;
   };
-  const held = await run(true);
+  const held = await run(async () => true);
   assert.match(held.reason, /app-host\.cases\.json` is still at the 4 Dec build while the rest is at `v0\.15\.0`/);
   assert.deepEqual(held.pins[0].hostCases, [{ file: cases, tag: "the 4 Dec build" }]);
-  const ahead = await run(false);
-  assert.equal(ahead.reason, undefined);
-  assert.equal("hostCases" in ahead.pins[0], false);
+  const gone = async () => {
+    throw Object.assign(new Error("Not Found"), { status: 404 });
+  };
+  for (const lacks of [async () => false, gone]) {
+    const ahead = await run(lacks);
+    assert.equal(ahead.reason, undefined);
+    assert.equal("hostCases" in ahead.pins[0], false);
+  }
 
   const same = await moveKit(record("v0.13.0"), { [cases]: "old cases" }, kitCore({ "hx/app-host.cases.json": "old cases" }, {}));
   assert.equal(same.record.assets[cases].coreTag, RELEASES.core.tag);
