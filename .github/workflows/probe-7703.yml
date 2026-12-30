@@ -1,0 +1,44 @@
+name: Probe 7703
+on:
+  push:
+    branches: [probe/7703-census-windows]
+permissions:
+  contents: read
+jobs:
+  census:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Walkers
+        continue-on-error: true
+        run: node --test --test-reporter=tap "scripts/ouro-census/walkers/*.node-test.mts" > walkers.txt 2>&1; echo "walkers exit $?" >> "$GITHUB_STEP_SUMMARY"; grep -E "^not ok|^    not ok|^# (pass|fail)" walkers.txt | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Whole census and its wrapper
+        continue-on-error: true
+        run: node --test --test-reporter=tap scripts/ouro-census.test.mjs > all.txt 2>&1; echo "wrapper exit $?" >> "$GITHUB_STEP_SUMMARY"; grep -E "not ok|^# (pass|fail)" all.txt | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: The new test without the fix
+        continue-on-error: true
+        run: |
+          sed -i.bak 's/\.split(sep)\.join("\/")//' scripts/ouro-census/walkers/source-files.mts
+          node --test --test-reporter=tap --test-name-pattern="paths are Windows" scripts/ouro-census.test.mjs > without.txt 2>&1; echo "without the fix exit $?" | tee -a "$GITHUB_STEP_SUMMARY"
+          grep -E "not ok" without.txt | sort | uniq -c | head -40
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: census-${{ matrix.os }}
+          path: "*.txt"
