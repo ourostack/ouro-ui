@@ -883,12 +883,12 @@ type CodeInsertion = { at: number; length: number; includeAt: boolean; sides?: {
 function $codeLiteral(node: LexicalNode, position: { value: number }, insertions: CodeInsertion[], pictures: Map<NodeKey, { anchor: boolean; focus: boolean }>): string {
   const at = position.value;
   if (node instanceof PictureNode) {
-    const text = PICTURE.export!(node, () => "", (_, value) => value)!;
+    const text = PICTURE.export!(node, /* istanbul ignore next @preserve -- PICTURE reads only the node */ () => "", /* istanbul ignore next @preserve -- PICTURE reads only the node */ (_, value) => value)!;
     insertions.push({ at, length: text.length, includeAt: false, sides: pictures.get(node.getKey()) });
     return text;
   }
   if (node instanceof MentionNode) {
-    const text = MENTION.export!(node, () => "", (_, value) => value)!;
+    const text = MENTION.export!(node, /* istanbul ignore next @preserve -- MENTION reads only the node */ () => "", /* istanbul ignore next @preserve -- MENTION reads only the node */ (_, value) => value)!;
     const size = node.getTextContentSize();
     insertions.push({ at: at + 1, length: 1, includeAt: true }, { at: at + size, length: text.length - size - 1, includeAt: false });
     position.value += size;
@@ -897,10 +897,8 @@ function $codeLiteral(node: LexicalNode, position: { value: number }, insertions
   if ($isElementNode(node)) {
     const contents = node.getChildren().map((child) => $codeLiteral(child, position, insertions, pictures)).join("");
     if ($isLinkNode(node)) {
-      const text = LINK.export!(node, () => contents, (_, value) => value) ?? contents;
-      if (text !== contents) {
-        insertions.push({ at, length: 1, includeAt: true }, { at: position.value, length: text.length - contents.length - 1, includeAt: false });
-      }
+      const text = LINK.export!(node, () => contents, /* istanbul ignore next @preserve -- LINK exports its children without calling exportFormat */ (_, value) => value)!;
+      insertions.push({ at, length: 1, includeAt: true }, { at: position.value, length: text.length - contents.length - 1, includeAt: false });
       return text;
     }
     return contents;
@@ -929,7 +927,7 @@ function $splitLineBreak(offset: number) {
           if ($isLineBreakNode(child)) {
             $splitNode(element, index + 1);
             child.remove();
-          } else if ($isTextNode(child) && child.getTextContent()[within] === "\n") {
+          } else /* istanbul ignore else @preserve -- a boundary inside a non-element child is a line break or a text node's newline */ if ($isTextNode(child) && child.getTextContent()[within] === "\n") {
             if (within === 0) {
               child.spliceText(0, 1, "");
               $splitNode(element, index);
@@ -944,6 +942,7 @@ function $splitLineBreak(offset: number) {
           }
           return true;
         }
+        /* istanbul ignore next @preserve -- within lies inside this element's text, so one child always contains the line break */
         return false;
       };
       find(leaf);
@@ -1845,7 +1844,10 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
           }
           $selectText(cleanAnchor, cleanFocus);
           const restored = $getSelection();
+          /* istanbul ignore else @preserve -- $selectText just installed a range selection */
+          // Stryker disable next-line ConditionalExpression: $selectText just installed a range selection, so this condition is always true.
           if ($isRangeSelection(restored)) {
+            // Stryker disable next-line ObjectLiteral: absent flags and false flags are both falsy until the first restoration sets them to true.
             const done = { anchor: false, focus: false };
             for (const [key, sides] of pictures) {
               const picture = $getNodeByKey(key);

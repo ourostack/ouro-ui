@@ -9,7 +9,7 @@ import { forgetRichEditor, preloadRichEditor, richEditorModule } from "@/registr
 import type { EmojiCatalogue, EmojiItem } from "@/registry/ouro/components/ouro/emoji/emoji";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
-import { $getRoot, type ElementNode } from "lexical";
+import { $createTextNode, $getRoot, $setSelection, type ElementNode, type LexicalEditor } from "lexical";
 
 const roots: Root[] = [];
 let mounted: HTMLElement[] = [];
@@ -889,6 +889,75 @@ describe("Composer rich mode", () => {
     expect(editor.textContent).toContain("last");
   });
 
+  it.each([
+    ["quote", "> one\n> two\n> three", "blockquote"],
+    ["codeBlock", "```\none\ntwo\nthree\n```", "code"],
+  ] as const)("splits a later rich %s block at the selected line", async (format, value, tag) => {
+    const handle = createRef<ComposerEditor>();
+    const onSend = vi.fn();
+    const { editor, send } = await renderFocused(rich({ editorRef: handle, defaultValue: `before\n\n${value}\n\nafter`, onSend }));
+    const field = editor as HTMLElement & { selectionStart: number; setSelectionRange: (start: number, end: number) => void };
+    await act(async () => field.setSelectionRange(12, 12));
+    await act(async () => handle.current!.format(format));
+    expect([...editor.querySelectorAll(tag)].map((node) => node.textContent)).toEqual(["one", "three"]);
+    expect([...editor.querySelectorAll("p")].map((node) => node.textContent)).toEqual(["before", "", "two", "", "after"]);
+    expect(field.selectionStart).toBe(12);
+    await userEvent.click(send);
+    expect(onSend.mock.calls[0]![0]).toBe(format === "quote"
+      ? "before\n\n> one\n\ntwo\n\n> three\n\nafter"
+      : "before\n\n```\none\n```\n\ntwo\n\n```\nthree\n```\n\nafter");
+  });
+
+  it("joins an existing rich quote with the newly quoted selected line", async () => {
+    const handle = createRef<ComposerEditor>();
+    const { editor } = await renderFocused(rich({ editorRef: handle, defaultValue: "> one\n\ntwo\n\nlast" }));
+    const field = editor as HTMLElement & { setSelectionRange: (start: number, end: number) => void };
+    await act(async () => field.setSelectionRange(0, 7));
+    await act(async () => handle.current!.format("quote"));
+    expect(editor.querySelectorAll("blockquote")).toHaveLength(1);
+    expect(editor.querySelector("blockquote")?.textContent).toBe("onetwo");
+    expect([...editor.querySelectorAll("p")].map((node) => node.textContent)).toContain("last");
+  });
+
+  it("leaves rich text alone when no range is selected", async () => {
+    const handle = createRef<ComposerEditor>();
+    const { editor } = await render(rich({ editorRef: handle, defaultValue: "one" }));
+    const lexical = (editor as HTMLElement & { __lexicalEditor: LexicalEditor }).__lexicalEditor;
+    await act(async () => lexical.update(() => $setSelection(null), { discrete: true }));
+    await act(async () => handle.current!.format("quote"));
+    expect(editor.querySelector("blockquote")).toBeNull();
+    expect(editor.textContent).toBe("one");
+  });
+
+  it("splits rich line breaks inside a link without losing its address", async () => {
+    const handle = createRef<ComposerEditor>();
+    const { editor } = await renderFocused(rich({ editorRef: handle }));
+    const data = new DataTransfer();
+    data.setData("text/html", '<p><a href="https://example.com">one<br>two<br>three</a></p>');
+    await act(async () => void editor.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: data })));
+    const field = editor as HTMLElement & { setSelectionRange: (start: number, end: number) => void };
+    await act(async () => field.setSelectionRange(5, 5));
+    await act(async () => handle.current!.format("quote"));
+    expect(editor.querySelector("blockquote")?.textContent).toBe("two");
+    expect([...editor.querySelectorAll("a")].map((node) => node.getAttribute("href"))).toEqual(Array(3).fill("https://example.com/"));
+  });
+
+  it("keeps a trailing blank rich code line when the preceding line is unformatted", async () => {
+    const handle = createRef<ComposerEditor>();
+    const { editor } = await renderFocused(rich({ editorRef: handle, defaultValue: "```\none\n\n```" }));
+    const field = editor as HTMLElement & { value: string; setSelectionRange: (start: number, end: number) => void };
+    const lexical = (editor as HTMLElement & { __lexicalEditor: LexicalEditor }).__lexicalEditor;
+    await act(async () => lexical.update(() => {
+      ($getRoot().getFirstChildOrThrow() as ElementNode).clear().append($createTextNode("one\n"));
+    }, { discrete: true }));
+    expect(field.value).toBe("one\n");
+    await act(async () => field.setSelectionRange(1, 1));
+    await act(async () => handle.current!.format("codeBlock"));
+    expect(field.value).toBe("one\n");
+    expect(editor.querySelector("p")?.textContent).toBe("one");
+    expect(editor.querySelector("code")?.textContent).toBe("");
+  });
+
   it("writes rich code blocks as literal text rather than displaying inline marks", async () => {
     const handle = createRef<ComposerEditor>();
     const onSend = vi.fn();
@@ -966,6 +1035,40 @@ describe("Composer rich mode", () => {
       expect([getSelection()!.anchorNode, getSelection()!.anchorOffset, getSelection()!.focusNode, getSelection()!.focusOffset])
         .toEqual([newParent, newIndex, newParent, newIndex + 1]);
     }
+  });
+
+  it.each([0, 1, 2])("keeps the rich caret at picture boundary %s among adjacent pictures", async (boundary) => {
+    const handle = createRef<ComposerEditor>();
+    const { editor } = await renderFocused(rich({ editorRef: handle, defaultValue: "![a](https://example.com/a.png)![b](https://example.com/b.png)" }));
+    const pictures = [...editor.querySelectorAll("[data-ouro-picture]")];
+    const parent = pictures[0]!.parentNode!;
+    const index = [...parent.childNodes].indexOf(pictures[0]!);
+    await act(async () => {
+      getSelection()!.setPosition(parent, index + boundary);
+      document.dispatchEvent(new Event("selectionchange"));
+    });
+    await act(async () => handle.current!.format("quote"));
+    const first = editor.querySelector("[data-ouro-picture]")!;
+    expect(getSelection()!.anchorNode).toBe(first.parentNode);
+    expect(getSelection()!.anchorOffset).toBe([...first.parentNode!.childNodes].indexOf(first) + boundary);
+  });
+
+  it("keeps selected words separate from a neighbouring picture when quoting", async () => {
+    const handle = createRef<ComposerEditor>();
+    const { editor } = await renderFocused(rich({ editorRef: handle, defaultValue: "hi ![cat](https://example.com/cat.png) end" }));
+    const field = editor as HTMLElement & { setSelectionRange: (start: number, end: number) => void };
+    await act(async () => field.setSelectionRange(1, 2));
+    await act(async () => handle.current!.format("quote"));
+    expect(getSelection()!.toString()).toBe("i");
+  });
+
+  it("keeps a caret at the start of linked words when the line becomes code", async () => {
+    const handle = createRef<ComposerEditor>();
+    const { editor } = await renderFocused(rich({ editorRef: handle, defaultValue: "[site](https://example.com)" }));
+    const field = editor as HTMLElement & { selectionStart: number; setSelectionRange: (start: number, end: number) => void };
+    await act(async () => field.setSelectionRange(0, 0));
+    await act(async () => handle.current!.format("codeBlock"));
+    expect(field.selectionStart).toBe(1);
   });
 
   it("keeps an existing code block's language when formatting a mixed selection as code", async () => {
