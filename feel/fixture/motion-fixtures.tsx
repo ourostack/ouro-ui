@@ -288,13 +288,15 @@ function ChoiceJoinsList() {
  * A picker whose More menu holds what is not chosen, while the picker's own list stays A and B: a choice from More only
  * leaves the rest behind in More, one of two under a name of its own, or two of three under names already met. With `after`,
  * More holds those once C is chosen: two in place of C alone, both under names of their own, or a third beside C and D.
+ * Once a choice from More is made, More ignores its first `ignores` presses.
  */
-function ChoiceLeavesRest({ names, after }: { names: string[]; after?: string[] }) {
+function ChoiceLeavesRest({ names, after, ignores = 0 }: { names: string[]; after?: string[]; ignores?: number }) {
+  const ignoring = useRef(0);
   const [open, setOpen] = useState(false);
   const [more, setMore] = useState(false);
   const [chosen, setChosen] = useState("A");
   const part = (name: string) => ({ "data-ouro-control": "rest", "data-ouro-part": name });
-  const choice = (name: string) => <button key={name} type="button" role="menuitem" {...part("choice")} onClick={() => { setChosen(name); setMore(false); setOpen(false); }}>{name}</button>;
+  const choice = (name: string) => <button key={name} type="button" role="menuitem" {...part("choice")} onClick={() => { if (name !== "A" && name !== "B") ignoring.current = ignores; setChosen(name); setMore(false); setOpen(false); }}>{name}</button>;
   return (
     <div data-ouro="rest" style={{ display: "grid", gap: 8, justifyItems: "start", paddingBottom: 200 }}>
       <button type="button" {...part("trigger")} aria-haspopup="menu" aria-expanded={open} aria-controls="rest-menu" onClick={() => { setMore(false); setOpen((was) => !was); }}>Picker</button>
@@ -302,7 +304,7 @@ function ChoiceLeavesRest({ names, after }: { names: string[]; after?: string[] 
         <div data-ouro="rest-menu" id="rest-menu" role="menu" tabIndex={-1} style={{ display: "grid", gap: 4, padding: 12 }}>
           {["A", "B"].map(choice)}
           <div style={{ display: "flex", gap: 4 }}>
-            <button type="button" role="menuitem" {...part("more")} aria-haspopup="menu" aria-expanded={more} aria-controls="rest-more" onClick={() => setMore((was) => !was)}>More</button>
+            <button type="button" role="menuitem" {...part("more")} aria-haspopup="menu" aria-expanded={more} aria-controls="rest-more" onClick={() => { if (ignoring.current > 0) ignoring.current--; else setMore((was) => !was); }}>More</button>
             {more ? <div data-ouro="rest-menu" id="rest-more" role="menu" tabIndex={-1} style={{ display: "flex", gap: 4, padding: 12 }}>{(after ? (chosen === "C" ? after : names) : names.filter((name) => name !== chosen)).map(choice)}</div> : null}
           </div>
         </div>
@@ -339,16 +341,20 @@ function ChoiceJoinsOptions({ names = ["Small", "Large"], twice = false }: { nam
   );
 }
 
-/** A menu every choice adds `by` more items to, as Duplicate does: followed without end, it would never be done. */
-function ChoiceGrowsMenu({ by = 1 }: { by?: number }) {
+/**
+ * A menu every choice adds `by` more items to, as Duplicate does: followed without end, it would never be done. With
+ * `plain`, nothing in it says which part it is, as in an app's own menu.
+ */
+function ChoiceGrowsMenu({ by = 1, plain = false }: { by?: number; plain?: boolean }) {
   const [open, setOpen] = useState(false);
   const [count, setCount] = useState(2);
-  const part = (name: string) => ({ "data-ouro-control": "grows", "data-ouro-part": name });
+  const part = (name: string) => (plain ? {} : { "data-ouro-control": "grows", "data-ouro-part": name });
+  const root = (name: string) => (plain ? {} : { "data-ouro": name });
   return (
-    <div data-ouro="grows" style={{ display: "grid", gap: 8, justifyItems: "start", paddingBottom: 200 }}>
+    <div {...root("grows")} style={{ display: "grid", gap: 8, justifyItems: "start", paddingBottom: 200 }}>
       <button type="button" {...part("trigger")} aria-haspopup="menu" aria-expanded={open} aria-controls="grows-menu" onClick={() => setOpen((was) => !was)}>Duplicate</button>
       {open ? (
-        <div data-ouro="grows-menu" id="grows-menu" role="menu" tabIndex={-1} style={{ display: "grid", gridTemplateColumns: "repeat(6, auto)", gap: 4, padding: 12 }}>
+        <div {...root("grows-menu")} id="grows-menu" role="menu" tabIndex={-1} style={{ display: "grid", gridTemplateColumns: "repeat(6, auto)", gap: 4, padding: 12 }}>
           {Array.from({ length: count }, (_, index) => (
             <button key={index} type="button" role="menuitem" {...part("item")} onClick={() => { setCount((was) => was + by); setOpen(false); }}>{`Copy ${index + 1}`}</button>
           ))}
@@ -358,15 +364,20 @@ function ChoiceGrowsMenu({ by = 1 }: { by?: number }) {
   );
 }
 
-/** A palette whose three rows come on their own `after` milliseconds from its opening, as a search's first results do. */
-function PopupRowsLate({ after }: { after: number }) {
+/**
+ * A palette whose three rows come on their own `after` milliseconds from its opening, as a search's first results do, or
+ * with it at 0. With `opens`, each row opens a dialog of its own with a Close button.
+ */
+function PopupRowsLate({ after, opens = false }: { after: number; opens?: boolean }) {
   const [open, setOpen] = useState(false);
+  const [shown, setShown] = useState<string>();
   const [found, setFound] = useState(false);
   useEffect(() => {
     if (!open) return;
     const timer = setTimeout(() => setFound(true), after);
-    return () => { clearTimeout(timer); setFound(false); };
+    return () => { clearTimeout(timer); setFound(false); setShown(undefined); };
   }, [open, after]);
+  const opener = (name: string) => (opens ? { "aria-haspopup": "dialog" as const, "aria-expanded": shown === name, "aria-controls": `arrives-${name}`, onClick: () => setShown((was) => (was === name ? undefined : name)) } : {});
   const part = (name: string) => ({ "data-ouro-control": "arrives", "data-ouro-part": name });
   return (
     <div data-ouro="arrives" style={{ display: "grid", gap: 8, justifyItems: "start", paddingBottom: 200 }}>
@@ -375,8 +386,13 @@ function PopupRowsLate({ after }: { after: number }) {
         <div data-ouro="arrives-palette" id="arrives-palette" role="dialog" aria-label="Search" style={{ display: "grid", gap: 8, padding: 12 }}>
           <input aria-label="Query" {...part("input")} />
           <div style={{ display: "flex", gap: 8 }}>
-            {found ? ["One", "Two", "Three"].map((name) => <button key={name} type="button" {...part("row")}>{name}</button>) : null}
+            {found || after === 0 ? ["One", "Two", "Three"].map((name) => <button key={name} type="button" {...part("row")} {...opener(name)}>{name}</button>) : null}
           </div>
+        </div>
+      ) : null}
+      {open && shown ? (
+        <div data-ouro="arrives-detail" id={`arrives-${shown}`} role="dialog" aria-label={shown} style={{ padding: 12 }}>
+          <button type="button" {...part("close")} onClick={() => setShown(undefined)}>Close</button>
         </div>
       ) : null}
     </div>
@@ -3423,10 +3439,17 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ChoiceLeavesTwo": () => <ChoiceLeavesRest names={["C", "D", "E"]} />,
   "feel-reach-fixture/ChoiceLeavesTwoForOne": () => <ChoiceLeavesRest names={["C"]} after={["D", "E"]} />,
   "feel-reach-fixture/ChoiceLeavesOneMore": () => <ChoiceLeavesRest names={["C", "D"]} after={["C", "D", "E"]} />,
+  "feel-reach-fixture/ChoiceLeavesOneStiff": () => <ChoiceLeavesRest names={["C", "D"]} ignores={1} />,
+  "feel-reach-fixture/ChoiceLeavesOneStuck": () => <ChoiceLeavesRest names={["C", "D"]} ignores={Infinity} />,
   "feel-reach-fixture/ChoiceJoinsOptions": () => <ChoiceJoinsOptions />,
   "feel-reach-fixture/ChoiceJoinsFourOptions": () => <ChoiceJoinsOptions names={["Small", "Medium", "Large", "Huge"]} twice />,
   "feel-reach-fixture/ChoiceGrowsMenu": () => <ChoiceGrowsMenu />,
   "feel-reach-fixture/ChoiceGrowsMenuByThree": () => <ChoiceGrowsMenu by={3} />,
+  "feel-reach-fixture/ChoiceGrowsPlainMenu": () => <ChoiceGrowsMenu plain />,
+  "feel-reach-fixture/ChoiceGrowsPlainMenuByThree": () => <ChoiceGrowsMenu by={3} plain />,
+  "feel-reach-fixture/PopupRowsOpenAfter0": () => <PopupRowsLate after={0} opens />,
+  "feel-reach-fixture/PopupRowsOpenAfter100": () => <PopupRowsLate after={100} opens />,
+  "feel-reach-fixture/PopupRowsOpenAfter700": () => <PopupRowsLate after={700} opens />,
   "feel-reach-fixture/PopupRowsAfter100": () => <PopupRowsLate after={100} />,
   "feel-reach-fixture/PopupRowsAfter400": () => <PopupRowsLate after={400} />,
   "feel-reach-fixture/PopupRowsAfter700": () => <PopupRowsLate after={700} />,
