@@ -52,7 +52,7 @@ const PANELS: Record<Platform, { label: string; body: ReactNode; links: Array<{ 
           {claim("SwiftUI components, and App Intents Siri can call, from the same declaration.", {
             source: { spec: "https://github.com/ourostack/ouro-ui-apple/blob/84512c1d678dce337513fcdd975ed76a583c888d/README.md" },
             verify: [
-              { fileLine: "docs/platforms/parity.md", pattern: "Components: .*Apple has \\d+ of \\d+" },
+              { fileLine: "docs/platforms/parity.md", pattern: "Component names: .*Apple has \\d+ of \\d+" },
               { fileLine: "site/src/platforms/kits.json", pattern: "an App Intent, a SwiftUI button and a Reins action" },
             ],
           })}{" "}

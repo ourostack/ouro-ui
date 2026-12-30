@@ -14,15 +14,15 @@ An empty component cell is one of three things.[^gaps] "Not built yet" is work t
 
 - **Apple:** [ourostack/ouro-ui-apple v1.26.0](https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.26.0 "verify:equals(scripts/parity-data/platforms.json#apple.tag)=v1.26.0")
 
-- **Android:** [ourostack/ouro-ui-android v0.16.6](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.16.6 "verify:equals(scripts/parity-data/platforms.json#android.tag)=v0.16.6")
+- **Android:** [ourostack/ouro-ui-android v0.20.0](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.20.0 "verify:equals(scripts/parity-data/platforms.json#android.tag)=v0.20.0")
 
 - **Windows:** [ourostack/ouro-ui-windows v0.21.2](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.21.2 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.21.2")
 
-Component names: Web has 154 of 161, Apple has 39 of 161, Android has 29 of 161, Windows has 33 of 161.[^matrix]
+Component names: Web has 154 of 162, Apple has 39 of 162, Android has 31 of 162, Windows has 33 of 162.[^matrix]
 
 Claim mappings: Web 11 of 20, Apple 17 of 20, Android 12 of 20, Windows 12 of 20.[^matrix]
 
-Components with no name there: Web 3 not built yet, 4 covered, 0 not needed; Apple 109 not built yet, 9 covered, 4 not needed; Android 117 not built yet, 11 covered, 4 not needed; Windows 119 not built yet, 5 covered, 4 not needed.[^matrix]
+Components with no name there: Web 4 not built yet, 4 covered, 0 not needed; Apple 110 not built yet, 9 covered, 4 not needed; Android 116 not built yet, 11 covered, 4 not needed; Windows 120 not built yet, 5 covered, 4 not needed.[^matrix]
 
 ### Component implementations (source names only)
 
@@ -184,9 +184,10 @@ Components with no name there: Web 3 not built yet, 4 covered, 0 not needed; App
 | [fluid-surface](https://ui.ouroboros.bot/docs/fluid-surface/) | `fluid-surface` | Not built yet | Not built yet | Not built yet |
 | immersive-controls | Not built yet | `OuroImmersiveControls` | Not built yet | Not built yet |
 | pushed-page | Not built yet | `OuroPushedPage` | Not built yet | Not built yet |
+| ring | Not built yet | Not built yet | `OuroRing` | `OuroRing` |
+| screen | Not built yet | Not built yet | `OuroScreen` | Not built yet |
 | list-button | Covered by tab-bar, whose item it is | Not built yet | Covered by tab-bar, whose item it is | `OuroListButton` |
 | nav-button | Covered by tabs, whose tab it is | Covered by tabs, whose tab it is | Covered by tabs, whose tab it is | `OuroNavButton` |
-| ring | Not built yet | Not built yet | Not built yet | `OuroRing` |
 | select-box | Covered by select, whose box it is | Covered by select, whose box it is | Covered by select, whose box it is | `OuroSelectBox` |
 | sidebar-button | Covered by sidebar, whose row it is | Covered by sidebar, whose row it is | Covered by sidebar, whose row it is | `OuroSidebarButton` |
 

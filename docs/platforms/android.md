@@ -6,7 +6,7 @@ Nobody here owns an Android phone or tablet. The kit is checked on emulators in 
 
 ## What ships today
 
-Release [v0.16.6](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.16.6) meets core v1.17.18: its tokens, component specs and action generator are core's, byte for byte, and its CI checks the hashes in `core-provenance.json`.[^core]
+Release [v0.20.0](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.20.0) meets core v1.17.26: its tokens, component specs and action generator are core's, byte for byte, and its CI checks the hashes in `core-provenance.json`.[^core]
 
 The kit has twenty-eight of core's components as composables, where web has every component in the catalog ([the parity matrix](parity.md) counts their names): `OuroButton`, `OuroBadge`, `OuroCard`, `OuroItem`, `OuroCheckbox`, `OuroSwitch`, `OuroSelect`, `OuroField`, `OuroTextField`, `OuroSeparator`, `OuroDescriptionList`, `OuroTabs`, `OuroTabBar`, `OuroSidebar`, `OuroItemGroup`, `OuroSwipeActions`, `OuroReorderable`, `OuroConversationList`, `OuroTable`, `OuroMessage`, `OuroReactionBar`, `OuroMessageList`, `OuroComposer`, `OuroPageHeader`, `OuroDialog`, `OuroSheet`, `OuroConfirmDialog` and `OuroUpdateSurface`, inside `OuroTheme`, which carries core's six themes in light and dark, increased contrast and reduced motion.[^readme]
 
@@ -26,7 +26,7 @@ dependencyResolutionManagement {
     }
 }
 // build.gradle.kts
-dependencies { implementation("bot.ouro.ui:ouro-hx:0.16.6") }
+dependencies { implementation("bot.ouro.ui:ouro-hx:0.20.0") }
 ```
 
 Your app needs compileSdk 37 or later, even for the components alone,[^compile-sdk] and AppFunctions need AGP 9.1 or later too.[^maven]
@@ -52,7 +52,7 @@ The `build` job runs core's component claims in Robolectric, reading the semanti
 
 A new platform starts from [the guide for platform builders](contributing.md) instead.
 
-[^core]: https://github.com/ourostack/ouro-ui-android/releases/tag/v0.16.6; https://github.com/ourostack/ouro-ui-android/blob/1b0f4b31a141d6a8ea52c146cc8295cd1c9ad382/core-provenance.json; https://github.com/ourostack/ouro-ui-android/blob/1b0f4b31a141d6a8ea52c146cc8295cd1c9ad382/.github/workflows/ci.yml#L37-L48 verify:urlOk(https://github.com/ourostack/ouro-ui-android/releases/tag/v0.16.6) verify:urlOk(https://github.com/ourostack/ouro-ui-android/blob/1b0f4b31a141d6a8ea52c146cc8295cd1c9ad382/core-provenance.json) verify:urlOk(https://github.com/ourostack/ouro-ui-android/blob/1b0f4b31a141d6a8ea52c146cc8295cd1c9ad382/.github/workflows/ci.yml#L37-L48) verify:equals(scripts/parity-data/versions.json#android.coreTag)=v1.17.18
+[^core]: https://github.com/ourostack/ouro-ui-android/releases/tag/v0.20.0; https://github.com/ourostack/ouro-ui-android/blob/c6835be6c6a016d64f36877a0a5c144f3baee43f/core-provenance.json; https://github.com/ourostack/ouro-ui-android/blob/c6835be6c6a016d64f36877a0a5c144f3baee43f/.github/workflows/ci.yml#L37-L48 verify:urlOk(https://github.com/ourostack/ouro-ui-android/releases/tag/v0.20.0) verify:urlOk(https://github.com/ourostack/ouro-ui-android/blob/c6835be6c6a016d64f36877a0a5c144f3baee43f/core-provenance.json) verify:urlOk(https://github.com/ourostack/ouro-ui-android/blob/c6835be6c6a016d64f36877a0a5c144f3baee43f/.github/workflows/ci.yml#L37-L48) verify:equals(scripts/parity-data/versions.json#android.coreTag)=v1.17.26
 [^devices]: https://github.com/ourostack/ouro-ui-android/issues/3 verify:urlOk(https://github.com/ourostack/ouro-ui-android/issues/3)
 [^matrix]: scripts/parity-matrix.test.mjs verify:testExists(scripts/parity-matrix.test.mjs::the parity page separates implementation names and claim mappings from case-pass results)
 [^readme]: https://github.com/ourostack/ouro-ui-android/blob/1f8c02a30aff9b421a63e1c2337d889320ee08ab/README.md; https://github.com/ourostack/ouro-ui-android/blob/1f8c02a30aff9b421a63e1c2337d889320ee08ab/ouro-hx/src/test/kotlin/bot/ouro/ui/hx/ClaimsTest.kt; https://github.com/ourostack/ouro-ui-android/blob/1f8c02a30aff9b421a63e1c2337d889320ee08ab/ouro-hx/src/main/kotlin/bot/ouro/ui/hx/OuroPageHeader.kt; https://github.com/ourostack/ouro-ui-android/blob/1f8c02a30aff9b421a63e1c2337d889320ee08ab/ouro-hx/src/main/kotlin/bot/ouro/ui/hx/OuroUpdateSurface.kt verify:urlOk(https://github.com/ourostack/ouro-ui-android/blob/1f8c02a30aff9b421a63e1c2337d889320ee08ab/README.md) verify:urlOk(https://github.com/ourostack/ouro-ui-android/blob/1f8c02a30aff9b421a63e1c2337d889320ee08ab/ouro-hx/src/test/kotlin/bot/ouro/ui/hx/ClaimsTest.kt) verify:urlOk(https://github.com/ourostack/ouro-ui-android/blob/1f8c02a30aff9b421a63e1c2337d889320ee08ab/ouro-hx/src/main/kotlin/bot/ouro/ui/hx/OuroPageHeader.kt) verify:urlOk(https://github.com/ourostack/ouro-ui-android/blob/1f8c02a30aff9b421a63e1c2337d889320ee08ab/ouro-hx/src/main/kotlin/bot/ouro/ui/hx/OuroUpdateSurface.kt)
