@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 // Stories that break the conformance matrix on purpose, one defect each, so each check proves it
 // can fail (test/conformance/*.test.tsx, "proves it can fail"). They are not Ouro components and
@@ -19,13 +19,14 @@ function SelfRemoving() {
 /** Focus: a button that removes itself when pressed, and hands focus nowhere. */
 export const SelfRemovingButton: Story = { render: () => <SelfRemoving /> };
 
-/** A menu that every choice closes, handing focus back to its button except after `drops`; `brings` joins it and `takes` leaves it once "First" is chosen, with `once` it opens a single time, with `slow` its choices load each time it opens again, with `late` it takes 400 ms to open again, and with `covers` a choice lays a sheet over its button. */
-function ChoiceMenu({ label = "Choose", choices, brings = [], takes, drops, once = false, slow = false, late = false, covers = false }: { label?: string; choices: string[]; brings?: string[]; takes?: string; drops?: string; once?: boolean; slow?: boolean; late?: boolean; covers?: boolean }) {
+/** A menu that every choice closes, handing focus back to its button except after `drops`; `brings` joins it and `takes` leaves it once "First" is chosen, with `once` it opens a single time, with `slow` its choices load each time it opens again, with `late` it takes 400 ms to open again, with `covers` a choice lays a sheet over its button, and `ends` calls `onEnd`, for the button to be turned off with `ended`. */
+function ChoiceMenu({ label = "Choose", choices, brings = [], takes, drops, once = false, slow = false, late = false, covers = false, ends, ended = false, onEnd }: { label?: string; choices: string[]; brings?: string[]; takes?: string; drops?: string; once?: boolean; slow?: boolean; late?: boolean; covers?: boolean; ends?: string; ended?: boolean; onEnd?: () => void }) {
   const [open, setOpen] = useState(false);
   const [shown, setShown] = useState(choices);
   const [loaded, setLoaded] = useState(true);
   const [covered, setCovered] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
+  const next = useRef<HTMLButtonElement>(null);
   const opened = useRef(false);
   useEffect(() => {
     if (!slow || !open) return;
@@ -55,12 +56,17 @@ function ChoiceMenu({ label = "Choose", choices, brings = [], takes, drops, once
     if (covers) setCovered(true);
     if (choice === drops) setOpen(false);
     else close();
+    if (choice === ends) {
+      onEnd?.();
+      next.current?.focus();
+    }
   };
   return (
     <div>
-      <button type="button" ref={opener} aria-haspopup="menu" aria-expanded={open} onClick={press}>
+      <button type="button" ref={opener} aria-haspopup="menu" aria-expanded={open} disabled={ended} onClick={press}>
         {label}
       </button>
+      {ends ? <button type="button" ref={next}>Continue</button> : null}
       {open ? (
         <div role="menu" aria-label="Choices" data-open="" onKeyDown={escape}>
           {(loaded ? shown : []).map((choice, index) => (
@@ -101,6 +107,12 @@ export const SlowListDropsFocus: Story = { render: () => <ChoiceMenu choices={["
 
 /** Focus: a menu whose first choice lays a sheet over its button, so it can't be opened again. */
 export const CoveredAfterChoice: Story = { render: () => <ChoiceMenu choices={["First", "Second"]} covers /> };
+
+/** Focus: such a menu whose story says why it isn't offered again. What it left was never used, so it fails all the same. */
+export const CoveredAfterChoiceForAReason: Story = {
+  parameters: { conformance: { notOfferedAgain: { "unmarked/? Choose": "asked once" } } },
+  render: () => <ChoiceMenu choices={["First", "Second"]} covers />,
+};
 
 /** Focus: a menu that takes a moment to open again, and whose second choice alone hands focus nowhere. */
 export const LateMenuDropsFocus: Story = { render: () => <ChoiceMenu choices={["First", "Second"]} drops="Second" late /> };
@@ -212,6 +224,63 @@ export const NotOfferedAgainOnceConfirmed: Story = {
 export const NotOfferedAgainTurnedOff: Story = {
   parameters: { conformance: { notOfferedAgain: { "unmarked/? Choose": "asked once" } } },
   render: () => <ConfirmedOnce off />,
+};
+
+/** A menu whose second choice turns its button off for good, in a dialog with `inDialog`. */
+function FinalSecond({ inDialog = false }: { inDialog?: boolean }) {
+  const [ended, setEnded] = useState(false);
+  const menu = <ChoiceMenu choices={["First", "Second", "Third"]} ends="Second" ended={ended} onEnd={() => setEnded(true)} />;
+  return inDialog ? <DialogMenu>{menu}</DialogMenu> : menu;
+}
+
+/** Focus: a menu that offers the rest again after its first choice, and whose second turns its button off for good, which its story says. */
+export const NotOfferedAgainAfterTheSecond: Story = {
+  parameters: { conformance: { notOfferedAgain: { "unmarked/? Choose": "the second choice is final" } } },
+  render: () => <FinalSecond />,
+};
+
+/** Focus: the same menu in a dialog that stays open, so the walk opens the dialog again to look for what was left. */
+export const NotOfferedAgainAfterTheSecondInDialog: Story = {
+  parameters: { conformance: { notOfferedAgain: { "unmarked/? Choose": "the second choice is final" } } },
+  render: () => <FinalSecond inDialog />,
+};
+
+/** A dialog with a checkbox and no button. Escape closes it, except with `stays`. */
+function CheckboxDialog({ stays = false }: { stays?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  const escape = (event: KeyboardEvent) => {
+    if (event.key !== "Escape" || stays) return;
+    opener.current?.focus();
+    setOpen(false);
+  };
+  return (
+    <div onKeyDown={escape}>
+      <button type="button" ref={opener} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>Open</button>
+      {open ? (
+        <div role="dialog" aria-label="Settings" data-open="">
+          <label><input type="checkbox" autoFocus /> Remember this</label>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Focus: a menu that offers everything again, though its story says it does not, before a dialog that Escape doesn't close, where the run ends. */
+export const NotOfferedAgainBehindDialog: Story = {
+  parameters: { conformance: { notOfferedAgain: { "unmarked/? Choose": "asked once" } } },
+  render: () => (
+    <>
+      <ChoiceMenu choices={["First", "Second"]} />
+      <CheckboxDialog stays />
+    </>
+  ),
+};
+
+/** Focus: a dialog with nothing in it that closes it, though its story says it isn't offered again after a choice. */
+export const NotOfferedAgainNeverChosen: Story = {
+  parameters: { conformance: { notOfferedAgain: { "unmarked/? Open": "asked once" } } },
+  render: () => <CheckboxDialog />,
 };
 
 /** A dialog with a menu in it, both closed by each choice. The first choice brings another, which alone hands focus nowhere. */
@@ -398,7 +467,7 @@ function HerbField() {
 /** Focus: a text field whose choice fills it and closes its list, and whose second choice alone hands focus nowhere. */
 export const FieldChoiceDropsFocus: Story = { render: () => <HerbField /> };
 
-function DialogMenu() {
+function DialogMenu({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   const escape = (event: KeyboardEvent) => {
@@ -413,7 +482,7 @@ function DialogMenu() {
       </button>
       {open ? (
         <div role="dialog" aria-label="Settings" data-open="" onKeyDown={escape}>
-          <ChoiceMenu choices={["First", "Second"]} drops="Second" />
+          {children}
         </div>
       ) : null}
     </div>
@@ -421,7 +490,7 @@ function DialogMenu() {
 }
 
 /** Focus: a menu inside a dialog, whose second choice alone hands focus nowhere. */
-export const DialogMenuDropsFocus: Story = { render: () => <DialogMenu /> };
+export const DialogMenuDropsFocus: Story = { render: () => <DialogMenu><ChoiceMenu choices={["First", "Second"]} drops="Second" /></DialogMenu> };
 
 function Submenu() {
   const [level, setLevel] = useState(0);
