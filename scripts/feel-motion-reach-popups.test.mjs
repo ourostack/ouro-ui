@@ -217,6 +217,12 @@ test("the motion sweep takes the Dismiss button beside a popup for a control onl
     const links = Object.entries(panels.controls).filter(([name]) => /^div:0>div:0>div:2>div:\d+>button:0(~\d+)?$/.test(name));
     assert.equal(links.length, 2, JSON.stringify(panels.controls));
     assert.ok(links.every(([, counts]) => counts.click >= 1 && counts.Tab >= 1 && counts.Enter >= 1 && counts.Space >= 1), JSON.stringify(panels.controls));
+    // The reopened panel counts as open beside the leaving one: a control after both is second, as it is once the other
+    // has gone, and the part that panel holds is a second of its kind. So a fresh page, where the panel opens alone with no
+    // mark, answers to the same names, and their keys are pressed there.
+    const closes = Object.entries(panels.controls).filter(([name]) => name.includes("[feel:close]"));
+    assert.deepEqual(closes.map(([name]) => name).sort(), ["div:0>div:0>div:2>button[feel:close]:1", "div:0>div:0>div:2>div:0>button[feel:close]:1"], JSON.stringify(panels.controls));
+    assert.ok(closes.every(([, counts]) => counts.click >= 1 && counts.Tab >= 1 && counts.Enter >= 1 && counts.Space >= 1), JSON.stringify(panels.controls));
     // A page with nothing else to operate was not measured, and the report says the popup was closing.
     const closing = attempt("OnlyClosingPopup", "exercise", motion);
     assert.match(closing.incomplete.join("\n"), /no control the sweep can operate, though the page has 1: \S*\[feel:popup-dismiss\](:\d+)? \(in a closing popup\)$/);

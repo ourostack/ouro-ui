@@ -2031,31 +2031,37 @@ function ShutWhileClosing() {
 /**
  * A panel area, as a navigation menu's: pressing the other trigger while a panel shows switches to its panel, and the
  * panel switched from stays beside it, playing its exit (`data-ending-style`), for 400ms. Panel B's link closes the area,
- * as a link that navigates does, so the sweep opens B again, fresh, to press its keys. With `reopened`, the panel switched to
- * says it is open and carries the exit's mark too for as long as the other leaves, as a panel opened again during its exit does.
+ * as a link that navigates does, so the sweep opens B again, fresh, to press its keys. With `reopened`, a panel says it is
+ * open, and the one switched to carries the exit's mark too, as a panel opened again during its exit does for a frame. Here
+ * it keeps the mark for 400ms, so the sweep's look meets it, then loses it while the other is still leaving, for 400ms
+ * more. B then holds a Close part, and the area another after its panels, whose name depends on both panels beside it.
  */
 function PanelSwitch({ reopened = false }: { reopened?: boolean }) {
-  const [panels, setPanels] = useState<{ id: string; leaving: boolean }[]>([]);
+  const [panels, setPanels] = useState<{ id: string; leaving: boolean; marked?: boolean }[]>([]);
   useEffect(() => {
     if (!panels.some((panel) => panel.leaving)) return;
-    const timer = setTimeout(() => setPanels((now) => now.filter((panel) => !panel.leaving)), 400);
+    const marked = panels.some((panel) => panel.marked);
+    const timer = setTimeout(() => setPanels((now) => marked ? now.map((panel) => ({ ...panel, marked: false })) : now.filter((panel) => !panel.leaving)), 400);
     return () => clearTimeout(timer);
   }, [panels]);
   const open = (id: string) => setPanels((now) => {
     const current = now.find((panel) => !panel.leaving);
     if (current?.id === id) return now;
-    return current ? [{ id: current.id, leaving: true }, { id, leaving: false }] : [{ id, leaving: false }];
+    return current ? [{ id: current.id, leaving: true }, { id, leaving: false, marked: reopened }] : [{ id, leaving: false }];
   });
+  const closes = reopened && panels.some((panel) => panel.id === "B" && !panel.leaving);
   return (
     <div>
       <button type="button" onClick={() => open("A")}>Open A</button>
       <button type="button" onClick={() => open("B")}>Open B</button>
-      <div>
+      <div data-ouro={reopened ? "feel" : undefined}>
         {panels.map((panel) => (
-          <div key={panel.id} data-open={reopened && !panel.leaving ? "" : undefined} data-ending-style={panel.leaving || (reopened && panels.length > 1) ? "" : undefined}>
+          <div key={panel.id} data-open={reopened && !panel.leaving ? "" : undefined} data-ending-style={panel.leaving || panel.marked ? "" : undefined}>
             <button type="button" onClick={panel.id === "B" ? () => setPanels([]) : undefined}>Go to {panel.id}</button>
+            {closes && panel.id === "B" && <button type="button" data-ouro-control="feel" data-ouro-part="close">Close B</button>}
           </div>
         ))}
+        {closes && <button type="button" data-ouro-control="feel" data-ouro-part="close">Close the area</button>}
       </div>
     </div>
   );
