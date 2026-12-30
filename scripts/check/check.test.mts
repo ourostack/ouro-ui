@@ -18,9 +18,15 @@ describe("Ouro check", () => {
   test("reports readiness phrases without gating, and passes live-sourced and unrelated uses", async () => {
     const result = await check({ targets: [fixtures], pages: "for-now-phrases-*.html", out: dir("for-now-phrases"), sizes: [[1440, 900]], themes: ["light"], measured: false, chromium, executablePath: browser, log: quiet });
     const found = result.findings.filter((f) => f.rule === "for-now");
-    assert.equal(found.filter((f) => f.page === "/for-now-phrases-fail.html").length, 5);
-    assert.deepEqual(found.filter((f) => f.page === "/for-now-phrases-pass.html"), []);
-    assert.ok(found.every((f) => !f.gated));
+    assert.deepEqual(found.map((f) => [f.page, f.detail, f.gated]).sort(), [
+      ["/for-now-phrases-fail.html", 'says a test stage: "Experimental"', false],
+      ["/for-now-phrases-fail.html", `says what isn't ready: "Not open yet"`, false],
+      ["/for-now-phrases-fail.html", `says what isn't ready: "hasn't been proven in daily use yet"`, false],
+      ["/for-now-phrases-fail.html", `says what isn't ready: "no native Codex plugin yet"`, false],
+      ["/for-now-phrases-fail.html", `says what isn't ready: "not open for sign-ups yet"`, false],
+    ]);
+    const { code, err } = await run([fixtures, "--pages", "for-now-phrases-*.html", "--sizes", "1440x900", "--themes", "light", "--out", dir("for-now-phrases-exit")]);
+    assert.equal(code, 0, err);
   });
 
   test("finds hidden animations in reduced and normal motion without repeating a target", async () => {

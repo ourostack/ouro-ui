@@ -47,6 +47,22 @@ describe("findForNowIssues", () => {
     expect(found("<h2>Drift <span>Beta</span></h2>")).toEqual(['says a test stage: "Beta"']);
   });
 
+  it("finds a claim a tag splits beside another match, and joins no words across what it leaves out", () => {
+    expect(found("<p><span>There is no native plugin yet.</span> Sync isn't <b>available</b> yet.</p>")).toEqual([
+      `says what isn't ready: "no native plugin yet"`,
+      `says what isn't ready: "isn't available yet"`,
+    ]);
+    expect(found("<p>Your microphone hasn't been <b>tested</b> yet. Sync isn't <b>available</b> yet.</p>")).toEqual([`says what isn't ready: "isn't available yet"`]);
+    expect(found("<p>No <span data-ouro-read>need to install a </span>native plugin yet.</p>")).toEqual([]);
+    expect(found('<p>Coming <span data-ouro-allow="for-now" data-ouro-allow-why="A quote">back, and </span>soon</p>')).toEqual([]);
+  });
+
+  it("finds an Experimental label, not the word styled inside a sentence", () => {
+    expect(found("<p><strong>Experimental</strong> design helps us learn.</p>")).toEqual([]);
+    expect(found("<h2>Drift <span>Experimental</span></h2>")).toEqual(['says a test stage: "Experimental"']);
+    expect(found('<p><span style="display:inline-block">Experimental</span> design tools</p>')).toEqual(['says a test stage: "Experimental"']);
+  });
+
   it.each([
     "Currently iPhone only.",
     "Waiting for review",
@@ -74,6 +90,10 @@ describe("findForNowIssues", () => {
     "Not open yet",
     "not open for sign-ups yet",
     "Sync hasn't been released yet.",
+    "Sign-ups aren't open yet.",
+    "Works with your calendar and hasn't been proven in daily use yet.",
+    "No native plug-in yet",
+    "The app hasn't been tested on iOS 18.2 yet.",
   ])("finds a readiness claim unless it reads its source: %s", (line) => {
     expect(lines([line])).toHaveLength(1);
     expect(found(`<p data-ouro-read>${line}</p>`)).toEqual([]);
@@ -89,7 +109,12 @@ describe("findForNowIssues", () => {
     "Not yet",
     "Haven't tried it yet? Start here.",
     "No plugins yet",
+    "No payment plugin yet? Install one to start taking payments.",
     "Your email address hasn't been verified yet.",
+    "Your microphone hasn't been tested yet.",
+    "Your new app hasn't been built yet.",
+    "Your latest invoice hasn't been released yet.",
+    "The pharmacy is not open yet. Check today's hours.",
     "Have you been home yet?",
     "Experimental design helps us learn.",
     "You're currently signed in as Sam.",
