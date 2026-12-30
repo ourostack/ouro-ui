@@ -96,7 +96,9 @@ describe("useExitHandoff", () => {
 
   it("hands focus to the opener when finalFocus is true, and leaves focus that is already outside where it is", async () => {
     const back = opener();
-    const { popup } = await mount(true);
+    const { popup, given } = await mount(true);
+    // Base UI checks where focus is before it obeys a plain true, and doesn't for a function.
+    expect(given.finalFocus).toBe(true);
     popup.querySelector("button")!.focus();
     await leave(popup);
     expect(document.activeElement).toBe(back);
