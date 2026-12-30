@@ -676,14 +676,18 @@ for (const engine of engines) {
             const listOpeners = new Set<string>();
             // What a choice brought to its menu, seen once the menu was opened again: visited through that choice.
             const choiceShown = new Set<string>();
-            // How many of each catalogue choices brought, and whether a choice was itself made behind another.
+            // How many of each kind choices brought, and whether a choice was itself made behind another.
             const broughtOf = new Map<string, number>();
             const behindChoice = (choice: Choice) => choice.ancestors.some((step) => choices.has(step.target));
-            /** Takes what a choice brought as its own to visit, up to `BROUGHT` of a catalogue, and returns those taken. */
+            /**
+             * Takes what a choice brought as its own to visit, up to `BROUGHT` of a kind, and returns those taken. A control in
+             * no catalogue (one no Ouro part marks) is of a kind with those of its shape.
+             */
             const takeBrought = (items: Target[]) => items.filter((item) => {
-              const count = item.catalogue === undefined ? 0 : (broughtOf.get(item.catalogue) ?? 0);
+              const kind = item.catalogue ?? shapeOf(item.target);
+              const count = broughtOf.get(kind) ?? 0;
               if (count >= BROUGHT) return false;
-              if (item.catalogue !== undefined) broughtOf.set(item.catalogue, count + 1);
+              broughtOf.set(kind, count + 1);
               choiceShown.add(item.target);
               foundLooks.set(item.target, item.look);
               return true;
@@ -1109,12 +1113,25 @@ for (const engine of engines) {
               // Each control on the way is pressed as the exercise pressed it when it found what it revealed: three times.
               let shut: string | undefined;
               let beforeLast: Target[] = [];
+              // A row that came to its popup on its own is waited for on the way too, as its target is below. One that never
+              // comes ends the way, and what it would have shown is not waited for again.
+              let lost = false;
+              const onTheWay = async (index: number, focus: boolean): Promise<Located | undefined> => {
+                const step = ancestors[index]!.target;
+                const at = await call<Located | undefined>(service, "locate", step, focus);
+                if (!at?.absent || index === 0 || !step.includes("⇢")) return at;
+                await call(service, "appears", step);
+                if (index === ancestors.length - 1) beforeLast = await look();
+                const later = await call<Located | undefined>(service, "locate", step, focus);
+                lost = !later || later.absent !== undefined;
+                return later;
+              };
               for (const [index, step] of ancestors.entries()) {
                 const last = index === ancestors.length - 1;
                 if (last) beforeLast = await look();
                 if (step.type) {
                   // A control typing revealed (a field's clear button, a composer's send) is reached by typing the same text.
-                  const typed = await call<Located | undefined>(service, "locate", step.target, true);
+                  const typed = await onTheWay(index, true);
                   if (!typed || typed.absent) break;
                   // The text goes where it went when the control was found, or the replay types somewhere else and proves nothing.
                   const into = typed.focused ? step.target : typed.focusedOn;
@@ -1131,14 +1148,14 @@ for (const engine of engines) {
                 }
                 if (step.key) {
                   // A control a key revealed is reached by the same key on its opener, as a person's keyboard reaches it.
-                  const keyed = await call<Located | undefined>(service, "locate", step.target, true);
+                  const keyed = await onTheWay(index, true);
                   if (!keyed || keyed.absent) break;
                   await page.keyboard.press(step.key);
                   await paint(page);
                   await drawnOut();
                   continue;
                 }
-                const opener = await call<Located | undefined>(service, "locate", step.target, false);
+                const opener = await onTheWay(index, false);
                 if (!opener?.reachable) break;
                 const { after } = await press(step.target, opener, undefined);
                 // What the press draws a frame at a time (the rows of a list it scrolled) is all there before the next look.
@@ -1161,7 +1178,7 @@ for (const engine of engines) {
               let found = await locateOwn(target, focus, rest, opened);
               // A popup the way just opened (a sheet from another side) may mount a moment after its press: a control whose keys
               // are tried, or one in a popup, waits for it, up to a second and a half, rather than reading gone before it is tried.
-              if (found?.absent && opened && (focus || target.includes("⇢"))) {
+              if (found?.absent && opened && !lost && (focus || target.includes("⇢"))) {
                 await call(service, "appears", target);
                 found = await locateOwn(target, focus, rest, opened);
               }
@@ -1263,7 +1280,7 @@ for (const engine of engines) {
                 }
                 const brought = takeBrought(unmet);
                 const over = unmet.filter((item) => !brought.includes(item)).map((item) => item.target);
-                for (const [names, reason] of [[renamed, "under names already met, which say something else now"], [more, "more of a catalogue already met"], [over, `past the first ${BROUGHT} of their catalogue that choices brought`]] as const) {
+                for (const [names, reason] of [[renamed, "under names already met, which say something else now"], [more, "more of a catalogue already met"], [over, `past the first ${BROUGHT} of their kind that choices brought`]] as const) {
                   if (names.length > 0) (attempt.skipped ??= []).push(`A press on ${choice} left the menu of ${popup} with ${names.length} ${reason} (${names[0]}${names.length > 1 ? ", the first" : ""}), so not visited for it`);
                 }
                 // Visited as one step, so a cap on alike ones counts them together, as it does what any press reveals.
@@ -1273,10 +1290,30 @@ for (const engine of engines) {
               // Then each menu inside it that was on the way, from the outermost, as far as the choice left them.
               const inner = ancestors.slice(ancestors.findIndex((step) => step.target === menu) + 1);
               let walked = 0;
-              for (const step of inner) {
-                if (step.key || step.type || !listOpeners.has(step.target) || await call<string | null>(service, "expanded", step.target) !== "false") break;
-                if (!(await pressOpener(step.target))?.reachable) break;
-                if (!await isOpen(step.target)) break;
+              for (const [index, step] of inner.entries()) {
+                const expanded = await call<string | null>(service, "expanded", step.target);
+                if (step.key || step.type || !listOpeners.has(step.target)) {
+                  // A menu a key opened, or one behind a control that opens none, is not gone back to, so it is said if the
+                  // choice left what is on the way to it.
+                  const shut = inner.slice(index).find((other) => listOpeners.has(other.target));
+                  const left = shut && await call<Located | undefined>(service, "locate", step.target, false);
+                  if (left && !left.absent) (attempt.skipped ??= []).push(`A press on ${choice} closed the menu of ${shut.target}, which a press on its opener alone did not open before it, so what the choice left there was not looked for`);
+                  break;
+                }
+                // The choice took this menu's opener away, and what was inside with it.
+                if (expanded === null) break;
+                if (expanded === "false") {
+                  const at = await pressOpener(step.target);
+                  if (!at?.reachable) {
+                    (attempt.skipped ??= []).push(`A press on ${choice} closed the menu of ${step.target}, which no pointer reached after it (${why(at)}), so what the choice brought was not looked for`);
+                    break;
+                  }
+                  if (!await isOpen(step.target)) await pressOpener(step.target);
+                  if (!await isOpen(step.target)) {
+                    attempt.incomplete.push(`A press on ${choice} closed the menu of ${step.target}, which two presses after it did not open, so what the choice brought was not visited`);
+                    break;
+                  }
+                }
                 way.push({ target: step.target });
                 walked++;
                 await lookIn(step.target);
@@ -1766,7 +1803,7 @@ for (const engine of engines) {
                     const left = behindChoice(choice) ? [] : takeBrought(unmet);
                     const over = unmet.filter((item) => !left.includes(item));
                     if (over.length > 0) {
-                      const reason = behindChoice(choice) ? "which another choice is on the way to" : `past the first ${BROUGHT} of their catalogue that choices brought`;
+                      const reason = behindChoice(choice) ? "which another choice is on the way to" : `past the first ${BROUGHT} of their kind that choices brought`;
                       (attempt.skipped ??= []).push(`${key} on ${target.target} after ${choice.choice} showed ${over.length} the sweep had not met (${over[0]!.target}${over.length > 1 ? ", the first" : ""}), ${reason}, so not visited`);
                     }
                     if (left.length > 0) keyedLater.push({ item: left[0]!, with: left, steps: [...choice.ancestors, { target: choice.choice }, ...ancestors, { target: target.target, key }], opens: false });
