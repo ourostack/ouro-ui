@@ -1326,7 +1326,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
       // Stryker disable next-line StringLiteral: the namespace only labels the editor.
       namespace: "ouro-composer",
       nodes: NODES,
-      // Lexical writes underline and strikethrough as classes only; combined bold and italic also needs the italic class.
+      // Lexical writes underline and strikethrough as classes only, and text that is bold and italic as a `<strong>` alone, so italic needs its class too.
       // A list keeps its bullets and numbers, which Tailwind's reset takes away from every ul and ol.
       // A link takes the accent and a soft underline, as Link does, not the browser's bare blue.
       theme: { text: { italic: "italic", underline: "underline", strikethrough: "line-through", underlineStrikethrough: "underline line-through" }, list: { ul: "list-disc ps-5", ol: "list-decimal ps-5" }, link: "text-primary underline decoration-current/40 decoration-1 underline-offset-4" },
