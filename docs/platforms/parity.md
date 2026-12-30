@@ -16,9 +16,9 @@ Every Ouro HX component and every core claim, on web, Apple, Android and Windows
 
 Components: Web has 154 of 162, Apple has 37 of 162, Android has 31 of 162, Windows has 35 of 162.[^matrix]
 
-Claims covered: Web 11 of 20, Apple 17 of 20, Android 12 of 20, Windows 12 of 20.[^matrix]
+Claims covered: Web 12 of 20, Apple 17 of 20, Android 12 of 20, Windows 12 of 20.[^matrix]
 
-Gap cells: 419.[^matrix]
+Gap cells: 418.[^matrix]
 
 ### Components
 
@@ -192,7 +192,7 @@ Gap cells: 419.[^matrix]
 | Claim | Tier | Kind | Web | Apple | Android | Windows |
 |---|---|---|---|---|---|---|
 | `target.touch` | must | component | Partly | Covered | Covered | Covered |
-| `keyboard.operable` | must | component | Partly | Partly | Covered | Covered |
+| `keyboard.operable` | must | component | Covered | Partly | Covered | Covered |
 | `focus.order` | must | component | Partly | Partly | Covered | Covered |
 | `focus.returns` | must | component | Covered | Partly | Covered | Covered |
 | `motion.reduced` | must | component | Partly | Covered | Covered | Covered |
