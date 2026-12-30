@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-30T05:04:19.760Z",
+  "generatedAt": "2026-12-30T05:23:43.130Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -24,8 +24,8 @@
     },
     "android": {
       "name": "Ouro UI for Android",
-      "tag": "v0.23.1",
-      "url": "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.23.1"
+      "tag": "v0.23.2",
+      "url": "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.23.2"
     }
   },
   "installations": 3,
@@ -47,7 +47,7 @@
     },
     {
       "repo": "ourostack/anyhoo",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -71,7 +71,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1684,
+        "url": "https://github.com/ourostack/anyhoo/pull/1684"
+      }
     },
     {
       "repo": "ourostack/apple-distribution-kit",
@@ -176,29 +179,26 @@
     },
     {
       "repo": "ourostack/flow-review",
-      "state": "pr",
+      "state": "scheduled",
       "pins": [
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit aad1aa7",
-          "label": "the 29 Dec build",
+          "current": "commit b2cc677",
+          "label": "the 30 Dec build",
           "latest": "v1.3.1455",
           "behind": true
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "core",
-          "current": "commit 9cc688a",
-          "label": "the 29 Dec build",
+          "current": "commit 57f19ce",
+          "label": "the 30 Dec build",
           "latest": "v1.18.4",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1156,
-        "url": "https://github.com/ourostack/flow-review/pull/1156"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/friends",
@@ -283,21 +283,21 @@
         {
           "file": "app/build.gradle.kts",
           "follows": "android",
-          "current": "0.20.1",
-          "latest": "v0.23.1",
+          "current": "0.23.1",
+          "latest": "v0.23.2",
           "behind": true
         },
         {
           "file": "gradle/libs.versions.toml",
           "follows": "android",
-          "current": "0.20.1",
-          "latest": "v0.23.1",
+          "current": "0.23.1",
+          "latest": "v0.23.2",
           "behind": true
         }
       ],
       "pr": {
-        "number": 18,
-        "url": "https://github.com/ourostack/ouro-current-fixture-android/pull/18"
+        "number": 19,
+        "url": "https://github.com/ourostack/ouro-current-fixture-android/pull/19"
       }
     },
     {
