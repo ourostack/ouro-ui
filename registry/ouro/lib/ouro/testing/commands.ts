@@ -1494,8 +1494,8 @@ export interface PointerPressOptions {
    * @claim "presses and releases in one command" registry/ouro/lib/ouro/testing/commands.test.ts verify:testExists(registry/ouro/lib/ouro/testing/commands.test.ts::pointerPress click presses and releases in one command, leaving the page's scroll alone)
    */
   action: "down" | "up" | "click";
-  /** The button to press and release; the primary one unless `right`, which opens a context menu. */
-  button?: "left" | "right";
+  /** The button to press and release; the primary one unless `right`, which opens a context menu, or `middle`. */
+  button?: "left" | "right" | "middle";
 }
 
 /**
@@ -1537,8 +1537,9 @@ export const parkPointer: BrowserCommand<[]> = async (ctx) => {
  * (testing/pointer-setup.ts), and so does `ouro-touch` (testing/touch-setup.ts). It would end a press or drag a test is
  * holding, so a test that only wants the mouse out of the way calls `parkPointer`.
  * When nothing was left, the page gets no press, release, click or drag event; a hover ends, as with `parkPointer`.
- * It cannot stop a command that a timed-out test left waiting, which may still press later.
- * @claim "Ends whatever an earlier test left the mouse doing: a button still down, or a native drag." registry/ouro/lib/ouro/testing/commands.test.ts verify:testExists(registry/ouro/lib/ouro/testing/commands.test.ts::resetPointer releases a button left down on a draggable, and no drag opens after it) verify:testExists(registry/ouro/lib/ouro/testing/commands.test.ts::resetPointer releases the right button too, alone or with the left) verify:testExists(registry/ouro/lib/ouro/testing/commands.test.ts::resetPointer ends a drag the mouse still holds, with no drop, so the next presses arrive)
+ * It cannot stop a command that a timed-out test left waiting or running. That command may still move the mouse, press,
+ * release a button or open a drag after it, in the next test.
+ * @claim "Ends whatever an earlier test left the mouse doing: a button still down, or a native drag." registry/ouro/lib/ouro/testing/commands.test.ts verify:testExists(registry/ouro/lib/ouro/testing/commands.test.ts::resetPointer releases a button left down on a draggable, and no drag opens after it) verify:testExists(registry/ouro/lib/ouro/testing/commands.test.ts::resetPointer releases the right and middle buttons too, alone or with another) verify:testExists(registry/ouro/lib/ouro/testing/commands.test.ts::resetPointer ends a drag the mouse still holds, with no drop, so the next presses arrive)
  * @claim "While a drag is open, Chromium drops the moves and clicks Playwright sends" registry/ouro/lib/ouro/testing/commands.test.ts verify:testExists(registry/ouro/lib/ouro/testing/commands.test.ts::resetPointer ends a native drag Playwright does not know of, so the next presses arrive)
  * @claim "The mouse projects call this before each test" registry/ouro/lib/ouro/testing/pointer-setup.ts verify:fileLine(registry/ouro/lib/ouro/testing/pointer-setup.ts, /commands\.resetPointer/) verify:testExists(registry/ouro/lib/ouro/testing/commands.test.ts::the next test's presses arrive after a drag was left open)
  * @claim "and so does `ouro-touch`" registry/ouro/lib/ouro/testing/touch-setup.ts verify:fileLine(registry/ouro/lib/ouro/testing/touch-setup.ts, /commands\.resetPointer/)
@@ -1549,7 +1550,7 @@ export const resetPointer: BrowserCommand<[]> = async (ctx) => {
   // Playwright and the browser each track the drag. The cancel ends the browser's, so the release that clears Playwright's
   // drops nothing. The second pass ends a drag that opened, or a button a WebKit drag kept down, during the first.
   const cancel = () => session?.send("Input.dispatchDragEvent", { type: "dragCancel", x: -1, y: -1, data: { items: [], dragOperationsMask: 65535 } });
-  // Playwright's move never returns when a drag it did not expect starts under it, so it gets a second and the clean-up goes on.
+  // Playwright's move may never return when a drag it did not expect starts while it runs, so it gets a second and the clean-up goes on.
   const park = () => {
     let timer: ReturnType<typeof setTimeout>;
     const late = new Promise<void>((resolve) => (timer = setTimeout(resolve, 1000)));

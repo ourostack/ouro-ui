@@ -197,6 +197,10 @@ function dragPage() {
   };
 }
 
+async function frames(count: number) {
+  for (let frame = 0; frame < count; frame++) await new Promise((resolve) => requestAnimationFrame(resolve));
+}
+
 /** Sends mouse input Playwright does not know of (Chromium only). Chromium may not answer a move once a drag has started, so nothing waits for it. */
 function rawMouse(type: "mouseMoved" | "mousePressed", [x, y]: [number, number], buttons: number) {
   cdp().send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons, clickCount: 1 }).catch(() => {});
@@ -215,7 +219,7 @@ test("resetPointer ends a native drag Playwright does not know of, so the next p
         rawMouse("mousePressed", at(20), 1);
         for (const x of [30, 40, 60, 80]) rawMouse("mouseMoved", at(x), 1);
         await expect.poll(() => events).toContain("dragstart");
-        await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+        await frames(2);
         events.length = 0;
         await commands.pointerPress({ selector: "[data-press-here]", action: "click" });
         return events;
@@ -253,12 +257,12 @@ test("resetPointer releases a button left down on a draggable, and no drag opens
   }
 });
 
-test("resetPointer releases the right button too, alone or with the left", async () => {
+test("resetPointer releases the right and middle buttons too, alone or with another", async () => {
   const { expectPresses, done } = dragPage();
   const noMenu = (event: Event) => event.preventDefault();
   window.addEventListener("contextmenu", noMenu);
   try {
-    for (const buttons of [["right"], ["left", "right"], ["right", "left"]] as const) {
+    for (const buttons of [["right"], ["middle"], ["left", "right"], ["right", "left"], ["left", "middle"], ["middle", "left"], ["middle", "right"]] as const) {
       for (const button of buttons) await commands.pointerPress({ selector: "[data-press-here]", action: "down", button });
       await commands.resetPointer();
       await expectPresses();
@@ -300,6 +304,44 @@ test("resetPointer ends a drag that a move still running opens", async (context)
   }
 });
 
+test("resetPointer ends a drag the page has only just heard start, before it takes hold", async (context) => {
+  context.skip(server.browser !== "chromium", "CDP is Chromium only");
+  const { events, at, expectPresses, done } = dragPage();
+  try {
+    for (let round = 0; round < 8; round++) {
+      events.length = 0;
+      rawMouse("mouseMoved", at(20), 0);
+      rawMouse("mousePressed", at(20), 1);
+      for (const x of [30, 40, 60, 80]) rawMouse("mouseMoved", at(x), 1);
+      await vi.waitFor(() => expect(events).toContain("dragstart"), { interval: 1 });
+      await commands.resetPointer();
+      // Long enough for a drag that was still on its way to take hold.
+      await frames(20);
+      expect(events).not.toContain("drop");
+      await expectPresses();
+    }
+  } finally {
+    await done();
+  }
+});
+
+test("resetPointer goes on when a move Playwright sends never returns", async (context) => {
+  context.skip(server.browser !== "chromium", "Only Chromium's moves get stuck");
+  const { at, expectPresses, done } = dragPage();
+  try {
+    for (let round = 0; round < 6; round++) {
+      await commands.pointerPress({ selector: "[data-drag-here]", action: "down" });
+      // Moves that overlap open a drag one of them did not expect, and that one gets stuck: it may be this one, so nothing waits for it.
+      void commands.drag({ from: at(20), to: at(80), steps: 1, durationMs: 0, hold: true }).catch(() => {});
+      await commands.resetPointer();
+      await commands.resetPointer();
+      await expectPresses();
+    }
+  } finally {
+    await done();
+  }
+}, 30_000);
+
 test("resetPointer ends a drag whose frame has gone, so presses arrive in the frame after it", async () => {
   const { at, expectPresses, done } = dragPage();
   const old = document.createElement("iframe");
@@ -329,7 +371,7 @@ test("resetPointer sends the page no press, click or drag when nothing was left"
     await userEvent.hover(document.querySelector("[data-press-here]")!);
     await expect.poll(() => events).toContain("pointermove");
     await commands.resetPointer();
-    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    await frames(2);
     expect(events.filter((type) => type !== "pointermove")).toEqual([]);
   } finally {
     await done();
