@@ -613,9 +613,9 @@ for (const engine of engines) {
           const hoverMayShow = new Map<string, string>();
           // The ones of those first seen after a press or a key, which may have shown them itself (an Undo a press adds to a card).
           const pressMayShow = new Set<string>();
-          // The controls first seen after a press or a key in the very control that holds them, which its hover may have shown
-          // late. One that says the same as one an alike control's hover showed is taken as that hover's; any other is in doubt.
-          const ownPressMayShow = new Set<string>();
+          // The controls first seen after a press or a key in the very control that holds them, or a hover on another control
+          // in it, which the hover on the one that holds them may have shown late: the pointer on a card's Undo is in the card too. One that says the same as one an alike control's hover showed is taken as that hover's; any other is in doubt.
+          const insideMayShow = new Set<string>();
           // How many controls of one kind (`shapeOf`) hovers on one kind of control have failed to bring back since one last
           // did: a guess is not tried after `ALIKE`. One the story's first look found is counted apart, since no hover had to
           // show it: buttons that each leave for good never stop a late one being hovered for. So notices that each close on
@@ -1309,7 +1309,7 @@ for (const engine of engines) {
                   const holder = hoveredHolder(target);
                   if (holder === undefined || hoverShownBy.has(target)) continue;
                   if (holder === parent || parent.startsWith(`${holder}>`)) {
-                    ownPressMayShow.add(target);
+                    insideMayShow.add(target);
                     continue;
                   }
                   hoverMayShow.set(target, holder);
@@ -1511,6 +1511,7 @@ for (const engine of engines) {
                       const late = other !== undefined && shapeOf(other) === shapeOf(target.target);
                       hoverShownBy.set(item.target, late ? other : target.target);
                       if (other !== undefined) hoverMayShow.set(item.target, late ? target.target : other);
+                      else if (holder !== undefined && holder !== target.target) insideMayShow.add(item.target);
                     }
                     // What the hovers showed counts as revealed even when a press took it away (a panel a navigation menu
                     // opens under the pointer, which the press then closes), and is reached again through this control; a
@@ -1831,14 +1832,14 @@ for (const engine of engines) {
                 return most.map((name) => name.slice(holder.length)).sort();
               };
               /** The controls of a kind in `holder` a press or a key may have shown. */
-              const maybes = (kind: Kind, holder: string) => [...new Set([...pressMayShow, ...ownPressMayShow])]
+              const maybes = (kind: Kind, holder: string) => [...new Set([...pressMayShow, ...insideMayShow])]
                 .filter((name) => name.startsWith(`${holder}>`) && shapeOf(name) === kind.shape && !kind.sure.get(holder)?.has(name) && !saidSame(kind, name));
-              /** Whether one first seen after its row's own press says the same as one the fullest row's hover showed. */
-              const saidSame = ({ said }: Kind, name: string) => ownPressMayShow.has(name) && !pressMayShow.has(name) && looks.has(name) && said.includes(looks.get(name));
+              /** Whether one first seen after its row's own press, or a hover on another control in the row, says the same as one the fullest row's hover showed. */
+              const saidSame = ({ said }: Kind, name: string) => insideMayShow.has(name) && !pressMayShow.has(name) && looks.has(name) && said.includes(looks.get(name));
               /** How many controls of a kind `holder` has yet to show, next to the alike control that showed the most. */
               const lacks = (kind: Kind, holder: string) => {
                 const own = kind.sure.get(holder);
-                const others = kind.places.filter((place) => met(holder + place) && !own?.has(holder + place) && !ownPressMayShow.has(holder + place) && !pressMayShow.has(holder + place));
+                const others = kind.places.filter((place) => met(holder + place) && !own?.has(holder + place) && !insideMayShow.has(holder + place) && !pressMayShow.has(holder + place));
                 const held = atOnce(kind, holder);
                 // One that says the same is met wherever it is, and each once: one that moved is not two.
                 const unsaid = [...kind.said];
@@ -1847,7 +1848,7 @@ for (const engine of engines) {
                   if (at >= 0) unsaid.splice(at, 1);
                 }
                 let same = 0;
-                for (const name of ownPressMayShow) {
+                for (const name of insideMayShow) {
                   if (!name.startsWith(`${holder}>`) || shapeOf(name) !== kind.shape || own?.has(name) || !saidSame(kind, name)) continue;
                   const at = unsaid.indexOf(looks.get(name));
                   if (at < 0) continue;
@@ -1873,7 +1874,7 @@ for (const engine of engines) {
                   return undefined;
                 };
                 const plainly = find(known.filter((kind) => had(kind) < ALIKE && setIn(none, kindOf(kind)).size < ALIKE), (kind, holder) => lacks(kind, holder) > 0 && maybes(kind, holder).length === 0);
-                // One whose only doubt is a control first seen after its own press comes last: that may be the one it lacks, in
+                // One whose only doubt is a control first seen after its own press, or a hover inside it, comes last: that may be the one it lacks, in
                 // words of its own (Delete Milk).
                 const open = known.filter((kind) => setIn(unsure, kind.family).size < ALIKE && setIn(none, kindOf(kind)).size < ALIKE);
                 const doubted = plainly ?? find(open, (kind, holder) => lacks(kind, holder) > 0 && maybes(kind, holder).some((name) => pressMayShow.has(name)))

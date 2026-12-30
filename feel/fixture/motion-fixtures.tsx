@@ -1547,16 +1547,17 @@ function NoticeRows({ rows }: { rows: number }) {
  * The first of them is for card `from`. With `bar`, a card also shows Pin that many ms after the pointer comes in: after Undo, or with
  * `fixed` always in the card's first place, with Undo in its second. With `slow`, the first card shows Pin at once, those from
  * `from` on after `bar` ms, and the others after 300 ms or on their own press, whichever is first. With `own`, every card but the
- * first gets Undo for good on its own press, and Pin only once the pointer rests there `bar` ms after that. `crowd` adds that many alike buttons.
+ * first gets Undo for good on its own press, and Pin only once the pointer rests there `bar` ms after that. With `soon`, a card that has
+ * Undo shows Pin as soon as the pointer comes in, so the hover that goes to Undo shows Pin. `crowd` adds that many alike buttons.
  */
-function PressShowsInCard({ adds = 1, from = 0, bar, fixed = false, slow = false, own = false, crowd = 0 }: { adds?: number; from?: number; bar?: number; fixed?: boolean; slow?: boolean; own?: boolean; crowd?: number }) {
+function PressShowsInCard({ adds = 1, from = 0, bar, fixed = false, slow = false, own = false, soon = false, crowd = 0 }: { adds?: number; from?: number; bar?: number; fixed?: boolean; slow?: boolean; own?: boolean; soon?: boolean; crowd?: number }) {
   const [undo, setUndo] = useState<number[]>([]);
   const [shown, setShown] = useState<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   const enter = (card: number) => {
     clearTimeout(timer.current);
-    if ((slow || own) && card === 0) setShown(card);
+    if (((slow || own) && card === 0) || (soon && undo.includes(card))) setShown(card);
     else if (bar !== undefined) timer.current = setTimeout(() => setShown(card), slow && card < from ? 300 : bar);
   };
   const leave = () => (slow || own) && clearTimeout(timer.current);
@@ -3575,6 +3576,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/PressInLastCard600": () => <PressShowsInCard from={5} bar={600} />,
   "feel-reach-fixture/PressInLastCard1000": () => <PressShowsInCard from={5} bar={1000} />,
   "feel-reach-fixture/PressInLastCard1400": () => <PressShowsInCard from={5} bar={1400} />,
+  "feel-reach-fixture/PressInLastCardSoon": () => <PressShowsInCard from={5} bar={1000} soon />,
   "feel-reach-fixture/PressFixedFirst600": () => <PressShowsInCard bar={600} fixed />,
   "feel-reach-fixture/PressFixedFirst1000": () => <PressShowsInCard bar={1000} fixed />,
   "feel-reach-fixture/PressFixedFirst1400": () => <PressShowsInCard bar={1400} fixed />,

@@ -396,6 +396,8 @@ test("the motion sweep exercises or names each row's late hover control once, be
   const beside = ["PressAndHoverShow", "PressInLastCard"].map((name) => ({ name, pin: /li:(\d)>span:\d>button:0$/ }));
   const fixed = ["PressFixedFirst", "PressFixedLast"].map((name) => ({ name, pin: /li:(\d)>span:0>button:0$/ }));
   const cases = [...beside, ...fixed].flatMap(({ name, pin }) => [600, 1000, 1400].map((delay) => ({ story: `${name}${delay}`, pin })));
+  // The hover that goes to Undo, in the last card, is what shows that card's Pin.
+  cases.push({ story: "PressInLastCardSoon", pin: beside[0].pin });
   // Pin slow only where Undo is, and quick or shown by the card's own press elsewhere: no card is left out, or in doubt.
   const slow = ["PressSlowLast1", "PressSlowLast2", "PressSlowNone"];
   cases.push(...slow.map((story) => ({ story, pin: fixed[0].pin })));
@@ -420,6 +422,7 @@ test("the motion sweep exercises or names each row's late hover control once, be
       assert.ok(!(cards.skipped ?? []).some((entry) => entry.includes("not there within 1.5 s") || (entry.startsWith("a press or a key showed") && pin.test(entry.slice(24).split(",")[0]))), said);
       // Three to find out that no hover shows Undo, and one for each slow Pin not seen before the pointer comes to Add.
       assert.ok((cards.hoverWaits ?? 0) <= (story === "PressSlowLast2" ? 5 : 4), said);
+      if (story === "PressInLastCardSoon") assert.ok(pins.some(([name]) => name.endsWith("li:5>span:1>button:0")), said);
       if (story === "OwnPressFixed") {
         assert.ok(pins.length >= 4, said);
         assert.equal(Object.entries(cards.controls).filter(([name, counts]) => /li:\d>span:1>button:0$/.test(name) && full(counts)).length, 5, said);
