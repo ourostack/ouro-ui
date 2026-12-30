@@ -1892,8 +1892,8 @@ describe("Composer expanded motion", () => {
       const { root } = await render(<Composer label="Reply" defaultExpanded={false} sending toolbar={<span>Tools</span>} onSend={() => {}} />);
       const frame = frameOf(root);
       for (const expands of [true, false]) {
-        await act(async () => press());
-        expect(frame.hasAttribute("data-ouro-moving")).toBe(true);
+        const [first] = await begin(root, press);
+        expect(first!.moving).toBe(true);
         await expect.poll(() => frame.hasAttribute("data-ouro-moving")).toBe(false);
         expect(root.querySelector("[data-ouro-composer-toolbar]") !== null).toBe(expands);
       }
@@ -1914,7 +1914,8 @@ describe("Composer expanded motion", () => {
       const over = { zIndex: "1", backgroundColor };
       const textRow = root.querySelector<HTMLElement>('[data-ouro-part="text-row"]')!;
       for (const expands of [true, false]) {
-        await act(async () => press());
+        // Held at its start, so the move is still under way when its look is read.
+        await begin(root, press, [0], true);
         expect(look("context")).toMatchObject(over);
         if (expands) {
           expect(look("actions")).toEqual({ ...over, borderRadius });
@@ -1927,6 +1928,7 @@ describe("Composer expanded motion", () => {
           expect(look("actions")).toEqual(atRest[0]);
           expect(getComputedStyle(textRow).clipPath).toBe("none");
         }
+        for (const animation of [...frame.getAnimations({ subtree: true }), ...ringOf(root).getAnimations()]) animation.play();
         await expect.poll(() => frame.hasAttribute("data-ouro-moving")).toBe(false);
         expect(names.map(look)).toEqual(atRest);
         expect(getComputedStyle(textRow).clipPath).toBe("none");
