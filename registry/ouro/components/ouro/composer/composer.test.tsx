@@ -1731,16 +1731,41 @@ describe("Composer expanded motion", () => {
       if (expected === null || actual === null) expect(actual).toBe(expected);
       else expect(Math.abs(actual - expected)).toBeLessThanOrEqual(within);
     };
-    /** Every painted frame from `change` until the move it starts has ended. */
-    const watch = async (root: HTMLElement, change: () => void) => {
+    /**
+     * What is drawn at each share of the move `change` starts, read as soon as it begins and before a frame can pass, so a
+     * slow machine misses none of it. The move then plays from its start, or stays held at the last share with `stay`.
+     */
+    const begin = async (root: HTMLElement, change: () => void, shares = [0], stay = false) => {
       const seen: Array<ReturnType<typeof parts>> = [];
+      const begun = new MutationObserver(() => {
+        begun.disconnect();
+        const animations = [...frameOf(root).getAnimations({ subtree: true }), ...ringOf(root).getAnimations()];
+        const hold = (share: number) => {
+          for (const animation of animations) {
+            animation.pause();
+            animation.currentTime = token("--ouro-duration-slow") * share;
+          }
+        };
+        for (const share of shares) {
+          hold(share);
+          seen.push(parts(root));
+        }
+        if (stay) return;
+        hold(0);
+        for (const animation of animations) animation.play();
+      });
+      begun.observe(frameOf(root), { attributeFilter: ["data-ouro-moving"] });
+      await act(async () => change());
+      return seen;
+    };
+    /** The move `change` starts: its start, points along it, then every painted frame until it has ended. */
+    const watch = async (root: HTMLElement, change: () => void) => {
+      const seen = await begin(root, change, [0, 1 / 8, 1 / 4, 1 / 2, 3 / 4]);
       let watching = true;
       const loop = () => {
         seen.push(parts(root));
         if (watching) requestAnimationFrame(loop);
       };
-      await act(async () => change());
-      seen.push(parts(root));
       requestAnimationFrame(loop);
       await expect.poll(() => seen.length > 2 && !seen.at(-1)!.moving).toBe(true);
       watching = false;
@@ -1795,17 +1820,11 @@ describe("Composer expanded motion", () => {
     ])("goes on from where it is drawn when the move is turned round %s, both ways", async (_, share) => {
       const { root } = await render(<Composer label="Reply" defaultExpanded={false} defaultValue="Hello" toolbar={<span>Tools</span>} onSend={() => {}} />);
       for (const expands of [true, false]) {
-        await act(async () => press());
         const frame = frameOf(root);
         // Held part of the way, so the turn is made from a place the test knows.
-        const animations = frame.getAnimations({ subtree: true });
-        for (const animation of [...animations, ...ringOf(root).getAnimations()]) {
-          animation.pause();
-          animation.currentTime = token("--ouro-duration-slow") * share;
-        }
-        const held = parts(root);
-        await act(async () => press());
-        const turned = parts(root);
+        const held = (await begin(root, press, [share], true))[0]!;
+        const turned = (await begin(root, press))[0]!;
+        expect(held.moving).toBe(true);
         expect(turned.moving).toBe(true);
         near(turned.edge, held.edge);
         near(turned.text, held.text);
@@ -1857,22 +1876,9 @@ describe("Composer expanded motion", () => {
     it("goes on from where the text is drawn when a move in a box that keeps its height is turned round", async () => {
       const { root, frame } = await equalHeights();
       for (const expands of [true, false]) {
-        await act(async () => press());
-        const animations = () => [...frame.getAnimations({ subtree: true }), ...ringOf(root).getAnimations()];
-        for (const animation of animations()) {
-          animation.pause();
-          animation.currentTime = token("--ouro-duration-slow") / 8;
-        }
-        const held = parts(root);
-        await act(async () => press());
-        // Where the way back starts from, however long this machine took to get here.
-        const back = animations();
-        for (const animation of back) {
-          animation.pause();
-          animation.currentTime = 0;
-        }
-        const turned = parts(root);
-        for (const animation of back) animation.play();
+        const held = (await begin(root, press, [1 / 8], true))[0]!;
+        const turned = (await begin(root, press))[0]!;
+        expect(held.moving).toBe(true);
         expect(turned.moving).toBe(true);
         near(turned.text, held.text);
         near(turned.toolbar, held.toolbar);
@@ -1886,8 +1892,8 @@ describe("Composer expanded motion", () => {
       const { root } = await render(<Composer label="Reply" defaultExpanded={false} sending toolbar={<span>Tools</span>} onSend={() => {}} />);
       const frame = frameOf(root);
       for (const expands of [true, false]) {
-        await act(async () => press());
-        expect(frame.hasAttribute("data-ouro-moving")).toBe(true);
+        const [first] = await begin(root, press);
+        expect(first!.moving).toBe(true);
         await expect.poll(() => frame.hasAttribute("data-ouro-moving")).toBe(false);
         expect(root.querySelector("[data-ouro-composer-toolbar]") !== null).toBe(expands);
       }
@@ -1908,7 +1914,8 @@ describe("Composer expanded motion", () => {
       const over = { zIndex: "1", backgroundColor };
       const textRow = root.querySelector<HTMLElement>('[data-ouro-part="text-row"]')!;
       for (const expands of [true, false]) {
-        await act(async () => press());
+        // Held at its start, so the move is still under way when its look is read.
+        await begin(root, press, [0], true);
         expect(look("context")).toMatchObject(over);
         if (expands) {
           expect(look("actions")).toEqual({ ...over, borderRadius });
@@ -1921,6 +1928,7 @@ describe("Composer expanded motion", () => {
           expect(look("actions")).toEqual(atRest[0]);
           expect(getComputedStyle(textRow).clipPath).toBe("none");
         }
+        for (const animation of [...frame.getAnimations({ subtree: true }), ...ringOf(root).getAnimations()]) animation.play();
         await expect.poll(() => frame.hasAttribute("data-ouro-moving")).toBe(false);
         expect(names.map(look)).toEqual(atRest);
         expect(getComputedStyle(textRow).clipPath).toBe("none");
