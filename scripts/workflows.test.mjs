@@ -4236,9 +4236,9 @@ test("the screen-reader lane tries Guidepup's OS setup once more when it fails, 
   assert.equal(lane.split('run: pnpm exec "$GUIDEPUP" setup --ci').length - 1, 2, "one try and one retry, no more");
 });
 
-test("on macOS the screen-reader lane closes the permission prompts a failed setup left before it sets up again, and never fails on it (#7594)", () => {
+test("on macOS the screen-reader lane clears what a failed setup left before it sets up again, and never fails on it (#7594)", () => {
   const lane = srJobs().lane;
-  const step = lane.match(/^ {6}- name: Close the permission prompts the failed setup left\n {8}if: steps\.os\.outcome == 'failure' && runner\.os == 'macOS'\n {8}continue-on-error: true\n {8}timeout-minutes: \d+\n {8}run: node scripts\/sr-permission-prompts\.mjs$/m);
+  const step = lane.match(/^ {6}- name: Clear what the failed setup left, and print why it was refused\n {8}if: steps\.os\.outcome == 'failure' && runner\.os == 'macOS'\n {8}continue-on-error: true\n {8}timeout-minutes: 10\n {8}run: node scripts\/sr-permission-prompts\.mjs$/m);
   assert.ok(step);
   const setups = [...lane.matchAll(/run: pnpm exec "\$GUIDEPUP" setup --ci$/gm)].map((match) => match.index);
   assert.ok(setups[0] < step.index && step.index < setups[1], "between the two setups");

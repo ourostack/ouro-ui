@@ -128,8 +128,9 @@ jobs:
       - name: Guidepup's OS setup failed; trying it once more (#2396)
         if: steps.os.outcome == 'failure'
         run: echo "::warning title=Guidepup setup failed::Guidepup's OS setup failed, as when macOS refuses osascript's keystrokes for Do Not Disturb (ourostack/ouro-ui#2396); setting up once more."
-      # A permission prompt nobody answers outlives the setup that caused it and refuses the next one too (ourostack/ouro-ui#7594).
-      - name: Close the permission prompts the failed setup left
+      # A permission prompt can outlive the setup that caused it and fail the next one too, so the retry starts without it.
+      # The step also prints what macOS recorded about the refusal (ourostack/ouro-ui#7594).
+      - name: Clear what the failed setup left, and print why it was refused
         if: steps.os.outcome == 'failure' && runner.os == 'macOS'
         continue-on-error: true
         timeout-minutes: 10
