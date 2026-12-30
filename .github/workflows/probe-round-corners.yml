@@ -1,0 +1,61 @@
+name: Probe round corners
+on:
+  push:
+    branches: [probe/round-corners-7639]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  browsers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    continue-on-error: true
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - name: After
+        run: node --test scripts/squircle-corners.test.mjs 2>&1 | grep -vE '^\s+(at|duration_ms|type)' | tail -200 || true
+      - name: Before
+        run: |
+          cp registry/ouro/lib/ouro/squircle-corners.ts /tmp/after.ts
+          git show eae7f51a83745290a7bcc9489aa7a1c000a5bc6b:registry/ouro/lib/ouro/squircle-corners.ts > registry/ouro/lib/ouro/squircle-corners.ts
+          node --test --test-name-pattern="a round class after" scripts/squircle-corners.test.mjs 2>&1 | head -60 || true
+          cp /tmp/after.ts registry/ouro/lib/ouro/squircle-corners.ts
+      - name: Live site
+        run: node scripts/probe/live.mjs || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: live
+          path: out/
+          if-no-files-found: ignore
+          retention-days: 14
+  refs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash scripts/probe/refs.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
