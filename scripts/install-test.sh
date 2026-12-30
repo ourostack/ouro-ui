@@ -260,6 +260,10 @@ if [ "$variant" = next ]; then
     const list = names.map((name, index) => `  { name: "${name}", Section: Section${index} },`);
     fs.writeFileSync("src/app/sections/index.ts", `${imports.join("\n")}\n\nexport const sections = [\n${list.join("\n")}\n];\n`);
   '
+  # The Composed UI guide's first A2UI card, pasted as a page and imported from a server page.
+  mkdir -p src/app/a2ui-card src/app/a2ui-card-imported
+  sed 's|@/registry/ouro/|@/|' "$root/test/fixtures/a2ui/first-card.tsx" > src/app/a2ui-card/page.tsx
+  printf '%s\n' 'import FirstCard from "../a2ui-card/page";' '' 'export default function Page() {' '  return <FirstCard />;' '}' > src/app/a2ui-card-imported/page.tsx
   echo "::endgroup::"
 
   echo "::group::Type check, next build, and the install check"
@@ -272,6 +276,9 @@ if [ "$variant" = next ]; then
     while IFS= read -r pattern; do
       grep -q -- "$pattern" "$html" || { echo "the prerendered page has no \"$pattern\" ($section)"; exit 1; }
     done <<<"$patterns"
+  done
+  for card in a2ui-card a2ui-card-imported; do
+    grep -q 'Lemon orzo' ".next/server/app/$card.html" || { echo "the prerendered /$card page does not draw the Composed UI guide's A2UI card"; exit 1; }
   done
   node "$root/scripts/install-check.mjs" "$app" next runtime
   echo "::endgroup::"

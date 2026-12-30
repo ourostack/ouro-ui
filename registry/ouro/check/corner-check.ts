@@ -485,8 +485,9 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
  * outline's outer curve at the element's radius plus the outline's offset and width, so the ring is concentric with the
  * element by construction; what breaks it is a clip. The ring is reported when the element's own clip-path (a squircle
  * fallback's) cuts it, or when an ancestor that clips (overflow other than visible, or a clip-path) cuts its sides or its
- * rounded corner. Reported as `ring-nest`; waive one with `data-ouro-allow="ring-nest"` and a `data-ouro-allow-why`.
- * Focus returns to where it was, and the controls keep their own outline and transition.
+ * rounded corner. A side a scroller can still bring into view is left alone. Reported as `ring-nest`; waive one with `data-ouro-allow="ring-nest"` and a `data-ouro-allow-why`.
+ * Focus returns to where it was, and the controls keep their own outline and transition. Ouro hides its rings until a
+ * key moves focus, so the page counts as used by keyboard while this runs.
  */
 // Runs in the page: the runner serializes this function into page.evaluate.
 function findFocusRingIssues(): PageIssue[] {
@@ -531,75 +532,285 @@ function findFocusRingIssues(): PageIssue[] {
     return raw.map((r) => ({ x: r.x * f, y: r.y * f }));
   };
   const exponent = (s: CSSStyleDeclaration) => (/squircle|superellipse\(2\)/.test(s.getPropertyValue("corner-shape")) ? 4 : 2);
-  const clips = (s: CSSStyleDeclaration) => s.overflowX !== "visible" || s.overflowY !== "visible" || s.clipPath !== "none";
+  type Box = { left: number; top: number; right: number; bottom: number };
+  type Radius = { x: number; y: number };
+  type Part = { box: Box; own: Radius[] };
+  type Point = { x: number; y: number; inX: number; inY: number; at: string };
+  const cornerNames = ["top left", "top right", "bottom right", "bottom left"];
+  const round = (n: number) => Math.round(n * 10) / 10;
+  const webkit = navigator.vendor.startsWith("Apple");
+  const containsFixed = (s: CSSStyleDeclaration) =>
+    [s.transform, s.translate, s.scale, s.rotate, s.perspective, s.filter, s.getPropertyValue("backdrop-filter")].some((v) => v && v !== "none") ||
+    /paint|layout|strict|content/.test(s.contain) || /transform|translate|scale|rotate|perspective|filter/.test(s.willChange);
+  /** The boxes the element's outline goes round, with their corner radii: a link's lines and its taller children. */
+  const ringParts = (el: Element, s: CSSStyleDeclaration, grow: number, reach: number): Part[] => {
+    const drawn = (r: DOMRect) => r.width > 0 && r.height > 0;
+    const rects = [...el.getClientRects()];
+    const auto = s.outlineStyle === "auto";
+    let lines: Box[] = rects.filter(drawn);
+    const children: Box[] = [];
+    const blocks: DOMRect[] = [];
+    if (s.display === "inline") {
+      const visit = (parent: Element) => {
+        for (const child of parent.children) {
+          const cs = getComputedStyle(child);
+          if (cs.display === "none" || cs.float !== "none" || cs.position === "absolute" || cs.position === "fixed") continue;
+          const replaced = child.matches("img, svg, video, canvas, iframe, object, embed, input, button, select, textarea");
+          if (cs.display === "contents" || (cs.display === "inline" && !replaced)) visit(child);
+          else if (cs.display.startsWith("inline")) children.push(...[...child.getClientRects()].filter(drawn));
+          else blocks.push(...child.getClientRects());
+        }
+      };
+      visit(el);
+      // A block inside a link is one of the link's boxes, but Chromium draws only an auto outline round it.
+      if (!webkit && !auto) lines = lines.filter((l) => !blocks.some((r) => Math.abs(l.left - r.left) < 0.5 && Math.abs(l.top - r.top) < 0.5 && Math.abs(l.right - r.right) < 0.5 && Math.abs(l.bottom - r.bottom) < 0.5));
+    }
+    const parts = [...lines, ...children].map((box) => ({ box, own: radii(s, box.right - box.left, box.bottom - box.top).map((v) => ({ x: v.x > 0 ? v.x + grow : 0, y: v.y > 0 ? v.y + grow : 0 })) }));
+    const square = { x: 0, y: 0 };
+    // Chromium squares every corner of a link that starts with an empty line.
+    if (!webkit && !auto && rects.length > 1 && !rects[0]!.width) for (const part of parts) part.own = part.own.map(() => square);
+    // WebKit draws lines whose outlines meet as one shape, rounding only the first line's start and the last line's end.
+    if (webkit && !children.length && !blocks.length) {
+      const starts = s.direction === "rtl" ? [1, 2] : [0, 3];
+      const meets = (a: Part | undefined, b: Part | undefined) => Boolean(a && b) &&
+        a!.box.left - reach <= b!.box.right + reach && b!.box.left - reach <= a!.box.right + reach && a!.box.top - reach <= b!.box.bottom + reach && b!.box.top - reach <= a!.box.bottom + reach;
+      const joins = parts.map((part, i) => ({ before: meets(parts[i - 1], part), after: meets(part, parts[i + 1]) }));
+      parts.forEach((part, i) => {
+        const { before, after } = joins[i]!;
+        if (before || after) part.own = part.own.map((v, corner) => ((starts.includes(corner) ? !before : !after) ? v : square));
+      });
+    }
+    return parts;
+  };
+  const ringOf = ({ box }: Part, grow: number): Box => ({ left: box.left - grow, top: box.top - grow, right: box.right + grow, bottom: box.bottom + grow });
+  /** Points just inside the ring's outer edge, with the direction that leads in to the control. */
+  const ringPoints = (part: Part, grow: number, n: number): Point[] => {
+    const ring = ringOf(part, grow);
+    const points: Point[] = [];
+    const along = (from: number, to: number, add: (v: number) => void) => {
+      const steps = Math.max(1, Math.ceil((to - from) / 8));
+      for (let k = 0; k <= steps; k++) add(from + ((to - from) * k) / steps);
+    };
+    const [tl, tr, br, bl] = part.own as [Radius, Radius, Radius, Radius];
+    // Nearer a corner than the control's own edge, a line straight in can miss the control; the corner's points cover it.
+    along(ring.left + Math.max(tl.x, grow), ring.right - Math.max(tr.x, grow), (x) => points.push({ x, y: ring.top + 0.5, inX: 0, inY: 1, at: "top" }));
+    along(ring.top + Math.max(tr.y, grow), ring.bottom - Math.max(br.y, grow), (y) => points.push({ x: ring.right - 0.5, y, inX: -1, inY: 0, at: "right" }));
+    along(ring.left + Math.max(bl.x, grow), ring.right - Math.max(br.x, grow), (x) => points.push({ x, y: ring.bottom - 0.5, inX: 0, inY: -1, at: "bottom" }));
+    along(ring.top + Math.max(tl.y, grow), ring.bottom - Math.max(bl.y, grow), (y) => points.push({ x: ring.left + 0.5, y, inX: 1, inY: 0, at: "left" }));
+    part.own.forEach((o, i) => {
+      const sx = i === 0 || i === 3 ? 1 : -1, sy = i < 2 ? 1 : -1;
+      const x0 = sx > 0 ? ring.left : ring.right, y0 = sy > 0 ? ring.top : ring.bottom;
+      for (let k = 1; k <= 7; k++) {
+        const t = (k / 8) * (Math.PI / 2);
+        const inX = sx * Math.cos(t), inY = sy * Math.sin(t);
+        const square = o.x < 1 || o.y < 1;
+        points.push({
+          x: x0 + (square ? 0 : sx * o.x * (1 - Math.cos(t) ** (2 / n))) + inX * 0.75,
+          y: y0 + (square ? 0 : sy * o.y * (1 - Math.sin(t) ** (2 / n))) + inY * 0.75,
+          inX, inY, at: cornerNames[i]!,
+        });
+        if (square) break;
+      }
+    });
+    return points;
+  };
+  /**
+   * Asks the browser which points an element's clip-path leaves visible, by laying a stand-in with the same box and
+   * clip-path over the page for a moment. Undefined when it can't be asked.
+   */
+  const clipPathTest = (host: Element, s: CSSStyleDeclaration) => {
+    const r = host.getBoundingClientRect();
+    const width = (host as HTMLElement).offsetWidth || r.width, height = (host as HTMLElement).offsetHeight || r.height;
+    const probe = document.createElement("div");
+    if (typeof probe.showPopover !== "function" || !r.width || !r.height) return undefined;
+    const set = (el: HTMLElement, styles: Record<string, string>) => {
+      for (const [name, value] of Object.entries({ all: "initial", ...styles })) el.style.setProperty(name, value, "important");
+    };
+    const copied = Object.fromEntries([
+      ...["top", "right", "bottom", "left"].flatMap((side) => [`border-${side}-width`, `padding-${side}`]),
+      ...["top-left", "top-right", "bottom-right", "bottom-left"].map((corner) => `border-${corner}-radius`), "corner-shape",
+    ].map((name) => [name, s.getPropertyValue(name)]).filter(([, value]) => value));
+    set(probe, { display: "block", position: "fixed", margin: "0", "box-sizing": "border-box", width: `${width}px`, height: `${height}px`, "border-style": "solid", "border-color": "transparent", ...copied, overflow: "visible", "pointer-events": "auto" });
+    probe.popover = "manual";
+    const target = document.createElement("div");
+    set(target, { display: "block", position: "absolute", inset: "-2000px", "pointer-events": "auto" });
+    probe.append(target);
+    ([...document.querySelectorAll("dialog:modal")].at(-1) ?? document.body).append(probe);
+    probe.showPopover();
+    const place = (x: number, y: number) => {
+      probe.style.setProperty("left", `${x}px`, "important");
+      probe.style.setProperty("top", `${y}px`, "important");
+    };
+    let left = 0, top = 0;
+    place(left, top);
+    const hit = (x: number, y: number) => {
+      const hitX = left + x, hitY = top + y;
+      if (hitX < 1 || hitY < 1 || hitX > innerWidth - 1 || hitY > innerHeight - 1) {
+        left = innerWidth / 2 - x;
+        top = innerHeight / 2 - y;
+        place(left, top);
+      }
+      const found = document.elementFromPoint(left + x, top + y);
+      return found === target || found === probe;
+    };
+    const works = hit(width / 2, height / 2);
+    probe.style.setProperty("clip-path", s.clipPath, "important");
+    if (!works) {
+      probe.remove();
+      return undefined;
+    }
+    return {
+      visible: (x: number, y: number) => hit(((x - r.left) * width) / r.width, ((y - r.top) * height) / r.height),
+      done: () => probe.remove(),
+    };
+  };
+  /** The sides a sticky box is held to while its scroller scrolls. */
+  const heldSides = (s: CSSStyleDeclaration) => (s.position === "sticky" ? (["left", "right", "top", "bottom"] as const).filter((side) => s[side] !== "auto") : []);
+  /** Whether a box's scroll starts at its right and at its bottom, where its scroll offsets are negative. */
+  const startsAtEnd = (s: CSSStyleDeclaration) => {
+    const across = s.writingMode.startsWith("horizontal");
+    let inline = (s.direction === "rtl") !== (s.writingMode === "sideways-lr");
+    let block = /-rl$/.test(s.writingMode);
+    if (s.display.endsWith("flex")) {
+      const row = s.flexDirection.startsWith("row");
+      const main = s.flexDirection.endsWith("reverse"), cross = s.flexWrap === "wrap-reverse";
+      if (row ? main : cross) inline = !inline;
+      if (row ? cross : main) block = !block;
+    }
+    return across ? { x: inline, y: block } : { x: block, y: inline };
+  };
   const controls = [...document.querySelectorAll<HTMLElement>(
     'a[href], button, input:not([type="hidden"]), select, textarea, summary, [tabindex]:not([tabindex="-1"]), [contenteditable="true"]',
   )].filter((el) => !(el as HTMLButtonElement).disabled && shown(el) && !optedOut(el)).slice(0, 400);
   const before = document.activeElement as HTMLElement | null;
   const seen = new Set<string>();
+  const root = document.documentElement;
+  const rootMarks = ["data-ouro-modality", "data-ouro-input-seen"].map((name) => [name, root.getAttribute(name)] as const);
+  const pressMarks = ["data-ouro-pressed-focus", "data-ouro-pressed-within"].map((name) => [name, [...document.querySelectorAll(`[${name}]`)]] as const);
+  root.setAttribute("data-ouro-modality", "keyboard");
+  root.setAttribute("data-ouro-input-seen", "");
   for (const el of controls) {
     const quiet = [el.style.getPropertyValue("transition"), el.style.getPropertyPriority("transition")] as const;
     el.style.setProperty("transition", "none", "important");
     try {
       el.focus({ focusVisible: true, preventScroll: true } as FocusOptions);
       if (document.activeElement !== el) continue;
+      for (let n: Element | null = el; n; n = n.parentElement) for (const [name] of pressMarks) n.removeAttribute(name);
       const s = getComputedStyle(el);
       const width = px(s.outlineWidth);
       if (s.outlineStyle === "none" || width <= 0) continue;
       const grow = width + px(s.outlineOffset);
       if (grow <= 0) continue;
-      const whole = el.getBoundingClientRect();
       // A wrapped link's outline is drawn round each line; its bounding box also covers the empty space beside them.
-      const lines = [...el.getClientRects()].filter((line) => line.width > 0 && line.height > 0);
+      let parts = ringParts(el, s, grow, px(s.outlineOffset) + width / 2);
+      const whole = parts.reduce<Box>((w, { box }) => ({ left: Math.min(w.left, box.left), top: Math.min(w.top, box.top), right: Math.max(w.right, box.right), bottom: Math.max(w.bottom, box.bottom) }), el.getBoundingClientRect());
       const ringN = exponent(s);
       const problems: string[] = [];
-      if (s.clipPath !== "none") problems.push(`its own clip-path cuts the ${Math.round(grow * 10) / 10}px ring off at the element's edge`);
+      // How far the scrollers passed so far can still bring the control in from each side, where a person sees the ring whole.
+      const room = { left: 0, right: 0, top: 0, bottom: 0 };
+      const reveals = (at: string, by: number) => at.split(" ").some((side) => room[side as keyof Box] >= by);
+      // Drops the parts the clip hides, and reports the ones it leaves without their whole ring.
+      const readClipPath = (host: Element, hs: CSSStyleDeclaration, report: (cuts: Map<string, number>) => string) => {
+        const test = clipPathTest(host, hs);
+        if (!test) return;
+        parts = parts.filter(({ box }) => {
+          const midX = (box.left + box.right) / 2, midY = (box.top + box.bottom) / 2;
+          // A control's own clip can shape it, such as a slanted button; it hides the control only when its middle is gone.
+          // inset(50%) leaves a single point there, so this reads 1px around it.
+          if (host === el) return [-1, 1].every((by) => test.visible(midX + by, midY + by) && test.visible(midX + by, midY - by));
+          return test.visible(midX, box.top + 1) && test.visible(midX, box.bottom - 1) && test.visible(box.left + 1, midY) && test.visible(box.right - 1, midY);
+        });
+        for (const part of parts) {
+          const cuts = new Map<string, number>();
+          for (const { x, y, inX, inY, at } of ringPoints(part, grow, ringN)) {
+            let by = 0;
+            while (by < grow && !test.visible(x + inX * by, y + inY * by)) by += by ? 0.5 : 0.25;
+            // Steps fall between half pixels, since browsers differ on whether a point on the clip's edge is visible.
+            if (by && !reveals(at, Math.min(by + 0.25, grow))) cuts.set(at, Math.max(cuts.get(at) ?? 0, Math.min(by + 0.25, grow)));
+          }
+          if (cuts.size) problems.push(report(cuts));
+        }
+        test.done();
+      };
+      const listCuts = (cuts: Map<string, number>) => {
+        const sides = [...cuts].filter(([at]) => !cornerNames.includes(at));
+        return (sides.length ? sides : [...cuts]).map(([at, by]) => `${at}${sides.length ? "" : " corner"} by ${round(by)}px`).join(", ");
+      };
+      if (s.clipPath !== "none") readClipPath(el, s, (cuts) => `its own clip-path cuts the ${round(grow)}px ring: ${listCuts(cuts)}`);
+      // An absolute or fixed control is clipped only by the boxes from its containing block outwards.
+      let position = s.position;
+      let held: (keyof Box)[] = [], own = heldSides(s);
       for (let a = el.parentElement; a && a !== document.body && a !== document.documentElement; a = a.parentElement) {
         const as = getComputedStyle(a);
-        if (!clips(as) || (a as HTMLElement).dataset?.ouroAllow) continue;
-        const r = a.getBoundingClientRect();
-        const bw = { t: px(as.borderTopWidth), r: px(as.borderRightWidth), b: px(as.borderBottomWidth), l: px(as.borderLeftWidth) };
-        // overflow clips at the padding box; a clip-path is taken at the border box, where a squircle fallback draws its curve.
-        const byPath = as.clipPath !== "none" && as.overflowX === "visible" && as.overflowY === "visible";
-        const clip = byPath ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : { left: r.left + bw.l, top: r.top + bw.t, right: r.right - bw.r, bottom: r.bottom - bw.b };
-        const inside = whole.left >= clip.left - 0.5 && whole.top >= clip.top - 0.5 && whole.right <= clip.right + 0.5 && whole.bottom <= clip.bottom + 0.5;
-        // A control scrolled partly out of its scroller is cut by the scroll, not by the ring's size.
-        if (!inside) continue;
-        for (const box of lines) {
-          const ring = { left: box.left - grow, top: box.top - grow, right: box.right + grow, bottom: box.bottom + grow };
-          const own = radii(s, box.width, box.height).map((v) => ({ x: v.x > 0 ? v.x + grow : 0, y: v.y > 0 ? v.y + grow : 0 }));
-          const cuts = [
-            ["left", clip.left - ring.left], ["top", clip.top - ring.top], ["right", ring.right - clip.right], ["bottom", ring.bottom - clip.bottom],
-          ].filter(([, by]) => (by as number) > 0.5);
-          if (cuts.length) {
-            problems.push(`${cuts.map(([side, by]) => `${side} by ${Math.round((by as number) * 10) / 10}px`).join(", ")}: ${describe(a)} clips the ring`);
-            continue;
-          }
-          const ar = radii(as, r.width, r.height).map((v, i) => ({ x: Math.max(0, v.x - (i === 0 || i === 3 ? bw.l : bw.r) * (byPath ? 0 : 1)), y: Math.max(0, v.y - (i < 2 ? bw.t : bw.b) * (byPath ? 0 : 1)) }));
-          const n = exponent(as);
-          const names = ["top left", "top right", "bottom right", "bottom left"];
-          for (let i = 0; i < 4; i++) {
-            const c = ar[i]!, o = own[i]!;
-            if (c.x < 1 || c.y < 1) continue;
-            const left = i === 0 || i === 3, top = i < 2;
-            const cx = left ? clip.left + c.x : clip.right - c.x, cy = top ? clip.top + c.y : clip.bottom - c.y;
-            const rx = o.x, ry = o.y;
-            const ox = left ? ring.left + rx : ring.right - rx, oy = top ? ring.top + ry : ring.bottom - ry;
-            let worst = 0;
-            // Points along the ring's outer corner, tested against the clip's rounded corner.
-            for (let k = 0; k <= 8; k++) {
-              const t = (k / 8) * (Math.PI / 2);
-              const ux = Math.cos(t) ** (2 / ringN), uy = Math.sin(t) ** (2 / ringN);
-              const px_ = left ? ox - rx * ux : ox + rx * ux, py_ = top ? oy - ry * uy : oy + ry * uy;
-              const inZone = left ? px_ < cx : px_ > cx;
-              const inZoneY = top ? py_ < cy : py_ > cy;
-              if (!inZone || !inZoneY) continue;
-              const norm = ((Math.abs(px_ - cx) / c.x) ** n + (Math.abs(py_ - cy) / c.y) ** n) ** (1 / n);
-              worst = Math.max(worst, (norm - 1) * Math.min(c.x, c.y));
+        const contains = position === "fixed" ? containsFixed(as) : position === "absolute" ? as.position !== "static" || containsFixed(as) : true;
+        if (contains) position = as.position;
+        const stuck = [...held, ...own];
+        held = contains && /auto|scroll|hidden/.test(`${as.overflowX} ${as.overflowY}`) ? [] : stuck;
+        own = contains ? heldSides(as) : [];
+        if (as.display === "contents" || (a as HTMLElement).dataset?.ouroAllow) continue;
+        const clipsX = as.overflowX !== "visible", clipsY = as.overflowY !== "visible";
+        if (contains && as.display !== "inline" && (clipsX || clipsY)) {
+          const r = a.getBoundingClientRect();
+          const bw = { t: px(as.borderTopWidth), r: px(as.borderRightWidth), b: px(as.borderBottomWidth), l: px(as.borderLeftWidth) };
+          const scrolls = (clipsX && as.overflowX !== "clip") || (clipsY && as.overflowY !== "clip");
+          // Only overflow: clip takes a margin; it's measured from the padding box unless it names another.
+          const margin = scrolls ? "" : as.getPropertyValue("overflow-clip-margin");
+          const by = parseFloat(/-?[\d.]+px/.exec(margin)?.[0] ?? "0");
+          const edge = (border: number, padding: string) => (margin.includes("border-box") ? 0 : border + (margin.includes("content-box") ? px(padding) : 0)) - by;
+          const out = { l: edge(bw.l, as.paddingLeft), t: edge(bw.t, as.paddingTop), r: edge(bw.r, as.paddingRight), b: edge(bw.b, as.paddingBottom) };
+          const clip = {
+            left: clipsX ? r.left + out.l : -Infinity, right: clipsX ? r.right - out.r : Infinity,
+            top: clipsY ? r.top + out.t : -Infinity, bottom: clipsY ? r.bottom - out.b : Infinity,
+          };
+          const inside = (box: Box) => box.left >= clip.left - 0.5 && box.top >= clip.top - 0.5 && box.right <= clip.right + 0.5 && box.bottom <= clip.bottom + 0.5;
+          // A control scrolled partly out of its scroller is cut by the scroll, not by the ring's size, here and further out.
+          if (scrolls && !inside(whole)) break;
+          parts = parts.filter(({ box }) => inside(box));
+          const ends = startsAtEnd(as);
+          const add = (low: keyof Box, high: keyof Box, at: number, most: number, atEnd: boolean) => {
+            const passed = atEnd ? most + at : at;
+            if (!stuck.includes(low)) room[low] += Math.max(0, passed);
+            if (!stuck.includes(high)) room[high] += Math.max(0, most - passed);
+          };
+          if (/auto|scroll/.test(as.overflowX)) add("left", "right", a.scrollLeft, a.scrollWidth - a.clientWidth, ends.x);
+          if (/auto|scroll/.test(as.overflowY)) add("top", "bottom", a.scrollTop, a.scrollHeight - a.clientHeight, ends.y);
+          for (const part of parts) {
+            const ring = ringOf(part, grow);
+            const beyond: [keyof Box, number][] = [["left", clip.left - ring.left], ["top", clip.top - ring.top], ["right", ring.right - clip.right], ["bottom", ring.bottom - clip.bottom]];
+            const cuts = beyond.filter(([side, over]) => over > 0.5 && !reveals(side, over));
+            if (cuts.length) {
+              problems.push(`${cuts.map(([side, over]) => `${side} by ${round(over)}px`).join(", ")}: ${describe(a)} clips the ring`);
+              continue;
             }
-            if (worst > 0.75) problems.push(`${names[i]} corner by ${Math.round(worst * 10) / 10}px: ${describe(a)}'s rounded corner clips the ring; its radius would have to be at least the ring's ${Math.round(Math.max(rx, ry))}px plus the ring's inset`);
+            // With one axis open there is no corner to round.
+            if (!clipsX || !clipsY) continue;
+            const ar = radii(as, r.width, r.height).map((v, i) => ({ x: v.x && Math.max(0, v.x - (i === 0 || i === 3 ? out.l : out.r)), y: v.y && Math.max(0, v.y - (i < 2 ? out.t : out.b)) }));
+            const n = exponent(as);
+            for (let i = 0; i < 4; i++) {
+              const c = ar[i]!, o = part.own[i]!;
+              if (c.x < 1 || c.y < 1) continue;
+              const left = i === 0 || i === 3, top = i < 2;
+              const cx = left ? clip.left + c.x : clip.right - c.x, cy = top ? clip.top + c.y : clip.bottom - c.y;
+              const rx = o.x, ry = o.y;
+              const ox = left ? ring.left + rx : ring.right - rx, oy = top ? ring.top + ry : ring.bottom - ry;
+              let worst = 0;
+              // Points along the ring's outer corner, tested against the clip's rounded corner.
+              for (let k = 0; k <= 8; k++) {
+                const t = (k / 8) * (Math.PI / 2);
+                const ux = Math.cos(t) ** (2 / ringN), uy = Math.sin(t) ** (2 / ringN);
+                const px_ = left ? ox - rx * ux : ox + rx * ux, py_ = top ? oy - ry * uy : oy + ry * uy;
+                const inZone = left ? px_ < cx : px_ > cx;
+                const inZoneY = top ? py_ < cy : py_ > cy;
+                if (!inZone || !inZoneY) continue;
+                const norm = ((Math.abs(px_ - cx) / c.x) ** n + (Math.abs(py_ - cy) / c.y) ** n) ** (1 / n);
+                worst = Math.max(worst, (norm - 1) * Math.min(c.x, c.y));
+              }
+              if (worst > 0.75 && !reveals(cornerNames[i]!, worst))
+                problems.push(`${cornerNames[i]} corner by ${round(worst)}px: ${describe(a)}'s rounded corner clips the ring; its radius would have to be at least the ring's ${Math.round(Math.max(rx, ry))}px plus the ring's inset`);
+            }
           }
         }
+        if (as.clipPath !== "none") readClipPath(a, as, (cuts) => `${listCuts(cuts)}: ${describe(a)}'s clip-path cuts the ring`);
       }
       const uniqueProblems = [...new Set(problems)];
       if (uniqueProblems.length && !seen.has(describe(el) + uniqueProblems.join())) {
@@ -612,6 +823,11 @@ function findFocusRingIssues(): PageIssue[] {
       else el.style.removeProperty("transition");
     }
   }
+  for (const [name, value] of rootMarks) {
+    if (value === null) root.removeAttribute(name);
+    else root.setAttribute(name, value);
+  }
   before?.focus({ preventScroll: true });
+  for (const [name, marked] of pressMarks) for (const n of marked) n.setAttribute(name, "");
   return issues;
 }
