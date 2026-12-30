@@ -13,7 +13,6 @@ import {
   type DeviceChange,
   type DeviceState,
   type Job,
-
   type Message,
   type Reply,
 } from "@/registry/ouro/lib/ouro/app-host-core";
@@ -48,6 +47,8 @@ const TICK_MS = 1_000;
 const LONGEST_TICK_MS = 1_500;
 const GOOD_START_MS = 60_000;
 const TAKEOVER_MS = 2_000;
+// Another tab says when it leaves something in the inbox, unless it is closed before it can.
+const SCAN_EVERY_MS = 30_000;
 const SHORTEST_WAIT_MS = 50;
 // A timer stops while a computer sleeps, so a far time is looked at again on the way.
 const LONGEST_WAIT_MS = 60_000;
@@ -97,15 +98,21 @@ export class BrowserAppHost {
   private chain: Promise<void> = Promise.resolve();
   private letGo: (() => Promise<void>) | null = null;
   private waiting: LockWait | null = null;
+  /** Requests for the lock that aren't settled. One can be granted while it is being called off. */
+  private readonly asking = new Set<Promise<void>>();
   private lastLock: Effect | null = null;
   private busyTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly deleting = new Set<string>();
   private scanAsked = false;
+  private scanTimer: ReturnType<typeof setInterval> | undefined;
+  private knownDevice: DeviceState | null = null;
   private brain: RunningBrain | null = null;
   /** Up to when the running brain's time has been counted, while it owes a reply. */
   private countedTo: number | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private timerDue = 0;
   private onStopped: (() => void) | null = null;
+  private closing: Promise<void> | null = null;
   private disposal: Promise<void> | null = null;
 
   constructor(private readonly options: {
@@ -117,6 +124,8 @@ export class BrowserAppHost {
     device: () => DeviceState;
     /** Draws, focuses and says. It runs at once, so it must not wait. */
     present: (effect: AppHostScreenEffect) => void;
+    /** Is given what the app's own code threw. A `report` leaves that out, because it can hold somebody's data. */
+    onError?: ((error: unknown) => void) | undefined;
     parts?: Record<string, unknown> | undefined;
     actions?: Record<string, JobHandler> | undefined;
     appJobs?: Record<string, JobHandler> | undefined;
@@ -145,8 +154,9 @@ export class BrowserAppHost {
     this.phase = "opening";
     const opening = this.chain.then(async () => {
       const common = { type: "open", platform: "web", inBack, start: this.freshStart(link) } as const;
-      this.letGo = await holdStoreLock(this.options.name);
-      const store = this.letGo && await this.readState();
+      const letGo = await holdStoreLock(this.options.name);
+      if (letGo) this.hold(letGo);
+      const store = letGo && await this.readState();
       if (this.isDisposed()) return;
       this.phase = "open";
       const early = this.inputs.splice(0);
@@ -189,15 +199,22 @@ export class BrowserAppHost {
   }
 
   /** Lets the brain do its last saves, then disposes. */
-  async close(): Promise<void> {
+  close(): Promise<void> {
+    this.closing ??= this.closeOnce();
+    return this.closing;
+  }
+
+  private async closeOnce(): Promise<void> {
     if (this.phase === "opening") await this.chain;
     if (this.phase === "open") {
+      let timer: ReturnType<typeof setTimeout> | undefined;
       await new Promise<void>((resolve) => {
         this.onStopped = resolve;
-        this.life("closing");
         // Another tab has the store, and may keep it.
-        setTimeout(() => { if (this.model.lock !== "held") resolve(); }, BUSY_AFTER_MS);
+        timer = setTimeout(() => { if (this.model.lock !== "held") resolve(); }, BUSY_AFTER_MS);
+        this.life("closing");
       });
+      clearTimeout(timer);
     }
     await this.dispose();
   }
@@ -217,6 +234,7 @@ export class BrowserAppHost {
     if (this.timer !== null) clearTimeout(this.timer);
     this.waiting?.controller.abort();
     this.jobs.cancelAllButSaves();
+    await Promise.all(this.asking);
     await this.chain;
     await this.unlock();
     await this.store.close();
@@ -229,9 +247,15 @@ export class BrowserAppHost {
   }
 
   private freshStart(link: string | null = null): StartMessage {
+    try {
+      this.knownDevice = this.options.device();
+    } catch (error) {
+      // What it said last will do for a brain that starts over.
+      if (!this.knownDevice) throw error;
+    }
     return {
       v: APP_HOST_VERSION, now: Date.now(), type: "start", capabilities: this.jobs.capabilities(), link,
-      seed: crypto.getRandomValues(new Uint8Array(32)), device: this.options.device(),
+      seed: crypto.getRandomValues(new Uint8Array(32)), device: this.knownDevice,
     };
   }
 
@@ -254,8 +278,9 @@ export class BrowserAppHost {
   private step(input: Input): void {
     const { host, effects } = stepAppHostModel(this.model, input, appHostProtocol);
     this.model = host;
-    if (input.type === "reply") this.countedTo = null;
     for (const effect of effects) this.perform(effect);
+    // A reply the host's rules refused leaves the message unanswered, so its time runs on.
+    if (host.active === null) this.countedTo = null;
     if (host.phase === "stopped" || host.phase === "fallback") this.onStopped?.();
   }
 
@@ -289,8 +314,17 @@ export class BrowserAppHost {
     }
   }
 
-  private report(reason: string): void {
+  private report(reason: string, error?: unknown): void {
+    if (error !== undefined) this.tellError(error);
     this.options.present({ type: "report", reason });
+  }
+
+  private tellError(error: unknown): void {
+    try {
+      this.options.onError?.(error);
+    } catch (thrown) {
+      reportError(thrown);
+    }
   }
 
   private enqueue(work: () => void | Promise<void>): void {
@@ -301,11 +335,15 @@ export class BrowserAppHost {
   private fail(error: unknown): void {
     if (this.isDisposed()) return;
     void this.dispose();
-    try {
-      this.report(`The host failed: ${String(error)}`);
-      this.options.present({ type: "fallback", reason: "brain-stopped" });
-    } catch (presenting) {
-      reportError(presenting);
+    this.tellError(error);
+    const last: AppHostScreenEffect[] = [{ type: "report", reason: "The host failed" }, { type: "fallback", reason: "brain-stopped" }];
+    if (this.model.backTold === "brain") last.unshift({ type: "back-goes-to", to: "platform" });
+    for (const effect of last) {
+      try {
+        this.options.present(effect);
+      } catch (presenting) {
+        reportError(presenting);
+      }
     }
   }
 
@@ -318,20 +356,26 @@ export class BrowserAppHost {
     const waiting: LockWait = { effect, controller: new AbortController() };
     this.waiting = waiting;
     this.busyTimer ??= setTimeout(() => this.apply({ type: "lock-busy", now: Date.now() }), BUSY_AFTER_MS);
-    holdStoreLock(this.options.name, waiting.controller.signal).then(
+    const asked: Promise<void> = holdStoreLock(this.options.name, waiting.controller.signal).then(
       (letGo) => this.enqueue(() => this.take(waiting, letGo!)),
       (error: unknown) => { if (!waiting.controller.signal.aborted) this.fail(error); },
-    );
+    ).finally(() => this.asking.delete(asked));
+    this.asking.add(asked);
   }
 
   private async take(waiting: LockWait, letGo: () => Promise<void>): Promise<void> {
     if (this.waiting === waiting) this.waiting = null;
     if (this.isDisposed() || waiting.effect !== this.lastLock) return letGo();
-    this.letGo = letGo;
+    this.hold(letGo);
     this.stopBusyTimer();
     const store = await this.readState();
     // Let go of since: that is next in the chain.
     if (waiting.effect === this.lastLock) this.apply({ type: "lock-acquired", now: Date.now(), store, start: this.freshStart() });
+  }
+
+  private hold(letGo: () => Promise<void>): void {
+    this.letGo = letGo;
+    this.scanTimer = setInterval(() => this.askScan(), SCAN_EVERY_MS);
   }
 
   private async release(): Promise<void> {
@@ -343,6 +387,7 @@ export class BrowserAppHost {
 
   private async unlock(): Promise<void> {
     if (!this.letGo) return;
+    clearInterval(this.scanTimer);
     await this.store.idle();
     const { letGo } = this;
     this.letGo = null;
@@ -366,14 +411,15 @@ export class BrowserAppHost {
       try {
         if (action === "append") {
           await this.store.append(entry);
-          if (!this.isDisposed()) this.channel.postMessage("inbox");
+          // A tab that is closing says so too: another has to do its errand.
+          this.channel.postMessage("inbox");
         } else if (action === "count") {
           await this.store.countTries(entry.id, entry.tries ?? 0);
         } else {
           await this.store.deleteEntry(entry.id);
         }
       } catch (error) {
-        if (!this.isDisposed()) this.report(`The inbox could not ${action} an entry: ${String(error)}`);
+        if (!this.isDisposed()) this.report(`The inbox could not ${action} an entry`, error);
       } finally {
         if (action === "delete") this.deleting.delete(entry.id);
       }
@@ -387,7 +433,13 @@ export class BrowserAppHost {
     this.enqueue(async () => {
       this.scanAsked = false;
       if (!this.letGo || this.isDisposed()) return;
-      const { inbox } = await this.readState();
+      let inbox: InboxEntry[];
+      try {
+        ({ inbox } = await this.readState());
+      } catch (error) {
+        this.report("The inbox could not be read", error);
+        return;
+      }
       // One that was finished with while this read went on would be done twice.
       for (const entry of inbox) {
         if (!this.deleting.has(entry.id) && !this.model.inbox.some(({ id }) => id === entry.id)) {
@@ -409,7 +461,7 @@ export class BrowserAppHost {
 
   private brainFailed(generation: number, error: unknown): void {
     if (this.isDisposed()) return;
-    this.report(`The brain failed: ${error instanceof Error ? error.message : String(error)}`);
+    this.report("The brain failed", error);
     this.apply({ type: "brain-fault", generation, now: Date.now(), start: this.freshStart() });
   }
 
@@ -438,9 +490,9 @@ export class BrowserAppHost {
     };
     made.onerror = (event) => {
       event.preventDefault();
-      broke(event.message || "its Worker stopped");
+      broke(new Error(event.message || "The brain's Worker stopped"));
     };
-    made.onmessageerror = () => broke("its reply could not be read");
+    made.onmessageerror = () => broke(new Error("The brain's reply could not be read"));
     this.brain = {
       generation,
       // The bytes are copied: the host keeps a message to give a brain that starts over.
@@ -459,22 +511,30 @@ export class BrowserAppHost {
   }
 
   private setTimer(): void {
-    if (this.timer !== null) clearTimeout(this.timer);
-    this.timer = null;
     if (this.isDisposed()) return;
     const { activeMilliseconds, wakeAt, startedAt, takeoverAskedAt } = this.model;
     const until = (from: number | bigint | null, wait: number) => from === null ? [] : [Number(from) + wait - Date.now()];
     const waits = [
-      ...(this.countedTo === null ? [] : [Math.min(TICK_MS, SILENCE_MS - activeMilliseconds)]),
+      ...(this.countedTo === null ? [] : [this.countedTo + Math.min(TICK_MS, SILENCE_MS - activeMilliseconds) - performance.now()]),
       ...until(wakeAt, 0),
       ...until(startedAt, GOOD_START_MS),
       // A clock that was set back would make this longer.
       ...until(takeoverAskedAt, TAKEOVER_MS).map((wait) => Math.min(wait, TAKEOVER_MS)),
     ].map((wait) => wait > 0 ? Math.max(wait, SHORTEST_WAIT_MS) : wait > -TICK_MS ? SHORTEST_WAIT_MS : TICK_MS);
-    if (waits.length) this.timer = setTimeout(() => this.tick(), Math.min(...waits, LONGEST_WAIT_MS));
+    if (!waits.length) return;
+    const wait = Math.min(...waits, LONGEST_WAIT_MS);
+    const due = performance.now() + wait;
+    // Set again at every step, a timer would never fire while somebody keeps the host busy.
+    if (this.timer !== null) {
+      if (this.timerDue <= due) return;
+      clearTimeout(this.timer);
+    }
+    this.timerDue = due;
+    this.timer = setTimeout(() => this.tick(), wait);
   }
 
   private tick(): void {
+    this.timer = null;
     let ran = 0;
     if (this.countedTo !== null) {
       const now = performance.now();

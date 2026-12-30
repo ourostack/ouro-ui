@@ -40,7 +40,7 @@ const locksOf = async (name: string) => {
 };
 
 /** Holds the page's clock. Storage and locks go on by themselves. */
-const holdClock = () => { vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date", "performance"] }); };
+const holdClock = () => { vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date", "performance"] }); };
 
 async function inboxOf(name: string) {
   const store = new BrowserStore(name);
@@ -146,6 +146,16 @@ describe("a host in one tab", () => {
     await store.close();
   });
 
+  it("closes once for everybody who asks, and leaves no timer", async () => {
+    holdClock();
+    const tab = newTab();
+    await tab.host.open();
+    await expect.poll(tab.types).toEqual(["draw"]);
+    await Promise.all([tab.host.close(), tab.host.close()]);
+    expect(tab.toldTypes()).toEqual(["start", "closing"]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("closes while it is opening, and before it was opened", async () => {
     const opening = newTab();
     const opened = opening.host.open();
@@ -191,23 +201,55 @@ describe("a host in one tab", () => {
     await expect.poll(() => locksOf(tab.name)).toEqual({ held: 0, pending: 0 });
   });
 
+  it("gives back to the browser when it falls back, even if the brain had it", async () => {
+    const seen: AppHostScreenEffect[] = [];
+    const tab = newTab({
+      says: (message) => message.type === "start" ? { canBack: true } : { say: "Added" },
+      present: (effect) => { seen.push(effect); if (effect.type === "say") throw new Error("no voice"); },
+    });
+    await tab.host.open();
+    await expect.poll(() => seen.at(-1)).toEqual({ type: "back-goes-to", to: "brain" });
+    tab.host.device({ change: "network", value: "offline" });
+    await expect.poll(() => seen.slice(-3)).toEqual([
+      { type: "back-goes-to", to: "platform" }, { type: "report", reason: "The host failed" }, { type: "fallback", reason: "brain-stopped" },
+    ]);
+  });
+
   it("tells the page's own error handler when it can't even be told of a failure", async () => {
     const reported = vi.spyOn(globalThis, "reportError").mockImplementation(() => {});
-    const tab = newTab({ present: () => { throw new Error("no screen"); } });
+    const failure = new Error("no screen");
+    const tab = newTab({ present: () => { throw failure; }, onError: () => { throw "no handler"; } });
     await tab.host.open();
-    await expect.poll(() => reported.mock.calls.length).toBe(1);
+    await expect.poll(() => reported.mock.calls).toEqual([["no handler"], [failure], [failure]]);
+  });
+
+  it("falls back when the browser refuses it the lock", async () => {
+    const errors: unknown[] = [];
+    const tab = newTab({ onError: (error) => { errors.push(error); } });
+    await tab.host.open();
+    await expect.poll(tab.types).toEqual(["draw"]);
+    tab.host.life("background");
+    await expect.poll(() => locksOf(tab.name)).toEqual({ held: 0, pending: 0 });
+    const refusal = new DOMException("no", "SecurityError");
+    vi.spyOn(navigator.locks, "request").mockRejectedValueOnce(refusal);
+    tab.host.life("foreground");
+    await expect.poll(() => tab.seen.at(-1)).toEqual({ type: "fallback", reason: "brain-stopped" });
+    expect(errors).toEqual([refusal]);
   });
 });
 
 describe("a brain that fails", () => {
   it("starts over with a new seed when it throws, and falls back the second time", async () => {
-    const tab = newTab({ says: () => { throw new Error("oh no"); } });
+    const failure = new Error("password123");
+    const errors: unknown[] = [];
+    const tab = newTab({ says: () => { throw failure; }, onError: (error) => { errors.push(error); } });
     await tab.host.open();
     await expect.poll(() => tab.seen.at(-1)).toMatchObject({ type: "fallback" });
+    expect(errors).toEqual([failure, failure]);
     const seeds = tab.told.map((message) => (message as Extract<Message, { type: "start" }>).seed.join());
     expect(seeds.length).toBe(2);
     expect(new Set(seeds).size).toBe(2);
-    expect(tab.reports()).toEqual(["The brain failed: oh no", "The brain failed: oh no"]);
+    expect(tab.reports()).toEqual(["The brain failed", "The brain failed"]);
     await expect.poll(() => locksOf(tab.name)).toEqual({ held: 0, pending: 0 });
     await tab.host.close();
   });
@@ -223,6 +265,20 @@ describe("a brain that fails", () => {
     vi.advanceTimersByTime(200);
     await expect.poll(tab.toldTypes).toEqual(["start", "start"]);
     await expect.poll(tab.types).toEqual(["draw"]);
+  });
+
+  it("is stopped after ten seconds of silence when the page can no longer describe the device", async () => {
+    holdClock();
+    let asked = 0;
+    const tab = newTab({
+      says: (_message, told) => told.length === 1 ? new Promise(() => {}) : {},
+      device: () => { if (asked++) throw new Error("no device"); return device(); },
+    });
+    await tab.host.open();
+    await expect.poll(tab.toldTypes).toEqual(["start"]);
+    vi.advanceTimersByTime(10_100);
+    await expect.poll(tab.types).toEqual(["draw"]);
+    expect(tab.told.at(-1)).toMatchObject({ type: "start", device: device() });
   });
 
   it("is not blamed for time the browser held the page up", async () => {
@@ -241,7 +297,7 @@ describe("a brain that fails", () => {
     let made = 0;
     const tab = newTab({ brain: () => { if (made++ === 0) throw "blocked"; return () => ({ v: 2, tree: screen("Add") }); } });
     await tab.host.open();
-    await expect.poll(() => tab.seen.slice()).toEqual([{ type: "report", reason: "The brain failed: blocked" }, { type: "draw", tree: screen("Add") }]);
+    await expect.poll(() => tab.seen.slice()).toEqual([{ type: "report", reason: "The brain failed" }, { type: "draw", tree: screen("Add") }]);
   });
 });
 
@@ -269,20 +325,59 @@ describe("a brain in a Worker", () => {
     expect(ended).toHaveBeenCalledTimes(1);
   });
 
-  it("starts over after an error, and after a reply that can't be read", async () => {
-    let made = 0;
-    const sources = [`onmessage = () => { throw new Error("oh no"); };`, `onmessage = () => ${drawn("Add")};`];
-    const tab = newTab({ brain: () => workerOf(sources[made++]!)() });
-    await tab.host.open();
-    await expect.poll(tab.types).toEqual(["report", "draw"]);
-    expect(tab.reports()[0]).toContain("oh no");
+  /** A tab whose first Worker does what `source` says, and whose next one draws. */
+  function tabAfter(source: string) {
+    const workers: Worker[] = [];
+    const errors: unknown[] = [];
+    const tab = newTab({
+      brain: () => {
+        const worker = workerOf(workers.length ? `onmessage = () => ${drawn("Add")};` : source)();
+        workers.push(worker);
+        return worker;
+      },
+      onError: (error) => { errors.push(error); },
+    });
+    return { ...tab, workers, messages: () => errors.map((error) => (error as Error).message) };
+  }
 
-    made = 0;
-    sources[0] = `onmessage = () => postMessage({ json: "{", bytes: [] });`;
-    const other = newTab({ brain: () => workerOf(sources[made++]!)() });
-    await other.host.open();
-    await expect.poll(() => other.types().at(-1)).toBe("draw");
-    expect(made).toBe(2);
+  it("starts over after an error, and tells only the app's own code what it was", async () => {
+    const tab = tabAfter(`onmessage = () => { throw new Error("password123"); };`);
+    await tab.host.open();
+    await expect.poll(() => tab.seen.slice()).toEqual([{ type: "report", reason: "The brain failed" }, { type: "draw", tree: screen("Add") }]);
+    expect(tab.messages()).toEqual([expect.stringContaining("password123")]);
+  });
+
+  it.each([
+    ["stops without saying why", () => new ErrorEvent("error"), "The brain's Worker stopped"],
+    ["sends what can't be received", () => new MessageEvent("messageerror"), "The brain's reply could not be read"],
+  ])("starts over after one that %s", async (_what, event, message) => {
+    const tab = tabAfter("");
+    await tab.host.open();
+    await expect.poll(() => tab.workers.length).toBe(1);
+    tab.workers[0]!.dispatchEvent(event());
+    await expect.poll(tab.types).toEqual(["report", "draw"]);
+    expect(tab.messages()).toEqual([message]);
+  });
+
+  it("starts over ten seconds after a reply that can't be read, however busy the page is", async () => {
+    holdClock();
+    const tab = tabAfter(`onmessage = () => postMessage({ json: "{", bytes: [] });`);
+    await tab.host.open();
+    await expect.poll(() => tab.workers.length).toBe(1);
+    let replied = false;
+    tab.workers[0]!.addEventListener("message", () => { replied = true; });
+    await expect.poll(() => replied).toBe(true);
+    const keepBusy = (tenths: number) => {
+      for (let tenth = 0; tenth < tenths; tenth++) {
+        vi.advanceTimersByTime(100);
+        tab.host.device({ change: "network", value: tenth % 2 ? "online" : "offline" });
+      }
+    };
+    keepBusy(95);
+    expect(tab.workers.length).toBe(1);
+    keepBusy(10);
+    await expect.poll(() => tab.types().at(-1)).toBe("draw");
+    expect(tab.workers.length).toBe(2);
   });
 });
 
@@ -325,6 +420,22 @@ describe("two tabs of one app", () => {
     expect(values(tab.told)).toEqual(wanted);
   });
 
+  it("finds an errand nobody told it of, and looks again after it could not", async () => {
+    holdClock();
+    const tab = newTab({ says: doesErrands });
+    await tab.host.open();
+    await expect.poll(tab.types).toEqual(["draw"]);
+    const other = new BrowserStore(tab.name);
+    cleanups.push(() => other.close());
+    await other.append({ id: "quiet", value: 1 });
+    vi.spyOn(BrowserStore.prototype, "readState").mockRejectedValueOnce(new Error("busy"));
+    vi.advanceTimersByTime(30_000);
+    await expect.poll(tab.reports).toEqual(["The inbox could not be read"]);
+    expect(values(tab.told)).toEqual([]);
+    vi.advanceTimersByTime(30_000);
+    await expect.poll(() => values(tab.told)).toEqual([1]);
+  });
+
   it("goes to the tab where somebody tapped, ahead of one that waited longer", async () => {
     const first = newTab();
     await first.host.open();
@@ -360,6 +471,22 @@ describe("two tabs of one app", () => {
     vi.advanceTimersByTime(150);
     await expect.poll(() => second.types().at(-1)).toBe("draw");
     expect(first.types()).toContain("offer-takeover");
+  });
+
+  it("is taken after two seconds from a tab that is still sealing a key", async () => {
+    holdClock();
+    const sealing = vi.spyOn(crypto.subtle, "encrypt").mockReturnValue(new Promise(() => {}));
+    const first = newTab({
+      says: (message) => message.type === "start" ? { jobs: [{ id: "key", kind: "key-write", finish: true, input: { key: "a", bytes: new Uint8Array([1]) } }] } : {},
+    });
+    await first.host.open();
+    await expect.poll(() => sealing.mock.calls.length).toBe(1);
+    const second = newTab({ name: first.name });
+    await second.host.open();
+    second.host.carryOn();
+    await expect.poll(first.toldTypes).toEqual(["start", "background"]);
+    vi.advanceTimersByTime(2_050);
+    await expect.poll(() => second.types().at(-1)).toBe("draw");
   });
 
   it("says the app is open elsewhere a second after it comes back and can't have the store", async () => {
@@ -414,7 +541,7 @@ describe("two tabs of one app", () => {
     vi.spyOn(BrowserStore.prototype, "append").mockRejectedValueOnce(new Error("full"));
     const second = newTab({ name: first.name });
     await second.host.open({ link: "/b" });
-    await expect.poll(second.reports).toEqual(["The inbox could not append an entry: Error: full"]);
+    await expect.poll(second.reports).toEqual(["The inbox could not append an entry"]);
     const real = BrowserStore.prototype.readState;
     vi.spyOn(BrowserStore.prototype, "readState").mockImplementationOnce(async function (this: BrowserStore, version) {
       return { ...await real.call(this, version), unreadable: 2 };

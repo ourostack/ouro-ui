@@ -50,6 +50,17 @@ function stopIfCancelled(signal: AbortSignal): void {
   if (signal.aborted) throw failed("cancelled");
 }
 
+/** Waits for work that can't be stopped, but no longer than the job that wants it. */
+function untilCancelled<T>(work: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (!signal) return work;
+  return new Promise((resolve, reject) => {
+    const stop = () => reject(failed("cancelled"));
+    if (signal.aborted) stop();
+    signal.addEventListener("abort", stop, { once: true });
+    work.then(resolve, reject).finally(() => signal.removeEventListener("abort", stop));
+  });
+}
+
 /** The error a brain is told. An error nobody named is `refused`, which claims the least about somebody's data. */
 function reasonFor(kind: string, error: unknown): JobError {
   const name = error instanceof DOMException ? error.name : "";
@@ -203,7 +214,7 @@ export class BrowserStore {
     return work;
   }
 
-  /** Resolves once nothing is under way, so another tab can have the store. */
+  /** Resolves once nothing is under way, so another tab can have the store. A cancelled save can't begin to write. */
   async idle(): Promise<void> {
     while (this.pending.size) await Promise.all(this.pending);
   }
@@ -236,17 +247,18 @@ export class BrowserStore {
 
   private async transaction<T>(mode: IDBTransactionMode, signal: AbortSignal | undefined, work: (data: IDBObjectStore) => Promise<T>): Promise<T> {
     const begin = (db: IDBDatabase) => db.transaction("data", mode, mode === "readwrite" ? { durability: "strict" } : {});
-    const db = await this.connect();
+    const opened = this.connect();
+    const db = await untilCancelled(opened, signal);
     let tx: IDBTransaction;
     try {
       tx = begin(db);
     } catch {
       // The connection had closed. Nothing has begun, so it's safe to begin on a new one.
       db.close();
-      this.opened = null;
-      tx = begin(await this.connect());
+      // Other work may have opened the new one already.
+      if (this.opened === opened) this.opened = null;
+      tx = begin(await untilCancelled(this.connect(), signal));
     }
-    if (signal?.aborted) tx.abort();
     return settled(tx, signal, work);
   }
 
@@ -300,7 +312,7 @@ export class BrowserStore {
     const record = await this.read(`key:${key}`, signal) as KeyRecord;
     const master = await this.transaction("readonly", signal, (data) => resultOf(data.get("master") as IDBRequest<CryptoKey>));
     try {
-      return new Uint8Array(await crypto.subtle.decrypt(sealFor(key, record.iv), master, record.bytes));
+      return new Uint8Array(await untilCancelled(crypto.subtle.decrypt(sealFor(key, record.iv), master, record.bytes), signal));
     } catch {
       stopIfCancelled(signal);
       throw failed("damaged");
@@ -309,10 +321,10 @@ export class BrowserStore {
 
   private async writeKey(key: string, plain: Uint8Array, signal: AbortSignal): Promise<null> {
     const master = await this.transaction("readonly", signal, (data) => resultOf(data.get("master") as IDBRequest<CryptoKey | undefined>))
-      ?? await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+      ?? await untilCancelled(crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]), signal);
     const iv = crypto.getRandomValues(new Uint8Array(12));
     // encrypt's types take no shared memory, so this is a copy.
-    const record: KeyRecord = { iv, bytes: await crypto.subtle.encrypt(sealFor(key, iv), master, new Uint8Array(plain)) };
+    const record: KeyRecord = { iv, bytes: await untilCancelled(crypto.subtle.encrypt(sealFor(key, iv), master, new Uint8Array(plain)), signal) };
     return this.save(signal, (data) => {
       data.put(master, "master");
       data.put(record, `key:${key}`);

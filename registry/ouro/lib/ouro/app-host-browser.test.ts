@@ -152,6 +152,48 @@ describe("browser store", () => {
     await expect(store.perform(read("a"), live)).rejects.toMatchObject({ reason: "missing" });
   });
 
+  it("opens one new connection when two reads find the old one closed", async () => {
+    const { store } = newStore();
+    await store.perform(write("a", 1), live);
+    const opened = vi.spyOn(indexedDB, "open");
+    const closed = () => { throw new DOMException("closing", "InvalidStateError"); };
+    vi.spyOn(IDBDatabase.prototype, "transaction").mockImplementationOnce(closed).mockImplementationOnce(closed);
+    expect(await Promise.all([store.perform(read("a"), live), store.perform(read("a"), live)])).toEqual([bytes(1), bytes(1)]);
+    expect(opened).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not wait for a cancelled key to be sealed, and never writes it", async () => {
+    const { name, store, revision } = newStore();
+    let sealed: (value: ArrayBuffer) => void = () => {};
+    const sealing = vi.spyOn(crypto.subtle, "encrypt").mockReturnValueOnce(new Promise((resolve) => { sealed = resolve; }));
+    const controller = new AbortController();
+    const saving = store.perform({ id: "k", kind: "key-write", input: { key: "a", bytes: bytes(7) } }, controller.signal);
+    const refused = expect(saving).rejects.toMatchObject({ reason: "cancelled" });
+    await expect.poll(() => sealing.mock.calls.length).toBe(1);
+    controller.abort();
+    await refused;
+    await store.idle();
+    sealed(new ArrayBuffer(8));
+    await store.perform(write("a", 1), live);
+    expect(await revision()).toBe(1);
+    expect(await raw(name, (data) => data.getKey("key:a"))).toBeUndefined();
+  });
+
+  it("begins nothing for a job cancelled before its turn, or while the database opens", async () => {
+    const { store, revision } = newStore();
+    const begun = vi.spyOn(IDBDatabase.prototype, "transaction");
+    await expect(store.perform(write("a", 1), AbortSignal.abort())).rejects.toMatchObject({ reason: "cancelled" });
+    const controller = new AbortController();
+    const real = indexedDB.open.bind(indexedDB);
+    vi.spyOn(indexedDB, "open").mockImplementationOnce((...args) => {
+      controller.abort();
+      return real(...args);
+    });
+    await expect(store.perform(write("a", 1), controller.signal)).rejects.toMatchObject({ reason: "cancelled" });
+    expect(begun).not.toHaveBeenCalled();
+    expect(await revision()).toBe(0);
+  });
+
   it("tries again to open after it could not", async () => {
     const { store } = newStore();
     vi.spyOn(indexedDB, "open").mockImplementationOnce(() => { throw new DOMException("no", "UnknownError"); });
