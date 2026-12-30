@@ -1784,7 +1784,7 @@ function KeyReactsOntoTip() {
 
 /**
  * Reactions with tooltips, each taken away by its press, which moves focus onto the next, as a message's do: a key's press
- * shows the next one's tooltip, under a name that counts the reactions left at that moment.
+ * shows the next one's tooltip, and the next one keeps the name it had with the first still there.
  */
 function KeyRemovesOntoTip() {
   const [left, setLeft] = useState(["Like", "Love", "Laugh"]);
@@ -1803,6 +1803,76 @@ function KeyRemovesOntoTip() {
       ))}
     </div>
   );
+}
+
+/** A button a press puts another in the place of, which takes focus: one name for two controls, each with its own tooltip. */
+function SwappedButton({ swapped, onSwap, before = "Edit", after = "Save", says = "Save your changes" }: { swapped: boolean; onSwap?: () => void; before?: string; after?: string; says?: string }) {
+  const second = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (swapped) second.current?.focus();
+  }, [swapped]);
+  return swapped
+    ? <Tooltip key="after" content={says}><button type="button" ref={second}>{after}</button></Tooltip>
+    : <Tooltip key="before" content={`${before} the title`}><button type="button" onClick={onSwap}>{before}</button></Tooltip>;
+}
+
+/** Edit, whose press puts Save in its place: Save's tooltip shows under the name Edit's had, and is another tooltip. */
+function KeySwapsOntoTip() {
+  const [editing, setEditing] = useState(false);
+  return <div style={{ padding: 48 }}><SwappedButton swapped={editing} onSwap={() => setEditing(true)} /></div>;
+}
+
+/** A key on one button turns the sound off and moves focus to the sound's own button, whose tooltip then says "Unmute", not "Mute". */
+function KeyTurnsTip() {
+  const [muted, setMuted] = useState(false);
+  const sound = useRef<HTMLButtonElement>(null);
+  return (
+    <div style={{ display: "flex", gap: 48, padding: 48 }}>
+      <button type="button" onClick={() => { setMuted(true); sound.current?.focus(); }}>Quiet</button>
+      <Tooltip content={muted ? "Unmute" : "Mute"}><button type="button" ref={sound}>Sound</button></Tooltip>
+    </div>
+  );
+}
+
+/** Edit and Save beside a button with a tooltip of its own, whose menu is open at first and lies over them. */
+function KeySwapsUnderMenu() {
+  const [editing, setEditing] = useState(false);
+  return (
+    <div style={{ display: "flex", gap: 8, padding: 48 }}>
+      <BaseUiMenu.Root defaultOpen modal={false}>
+        <BaseUiMenu.Trigger render={<Tooltip content="More actions"><button type="button">More</button></Tooltip>} />
+        <BaseUiMenu.Portal>
+          <BaseUiMenu.Positioner side="right" sideOffset={4}>
+            <BaseUiMenu.Popup className="feel-menu-popup">
+              <BaseUiMenu.Item closeOnClick={false}>Rename</BaseUiMenu.Item>
+            </BaseUiMenu.Popup>
+          </BaseUiMenu.Positioner>
+        </BaseUiMenu.Portal>
+      </BaseUiMenu.Root>
+      <SwappedButton swapped={editing} onSwap={() => setEditing(true)} />
+    </div>
+  );
+}
+
+/** Two buttons whose keys both show Save's tooltip: Peek's leaves a layer over Save that no pointer gets past, and Edit's does not. */
+function KeysShareTip() {
+  const [by, setBy] = useState<"peek" | "edit">();
+  return (
+    <div style={{ display: "flex", gap: 48, padding: 48 }}>
+      <div style={{ position: "relative" }}>
+        <SwappedButton swapped={by !== undefined} before="View" />
+        {by === "peek" && <div style={{ position: "absolute", inset: 0, background: "color-mix(in oklab, var(--background) 50%, transparent)" }} />}
+      </div>
+      <button type="button" onClick={() => setBy("peek")}>Peek</button>
+      <button type="button" onClick={() => setBy("edit")}>Edit</button>
+    </div>
+  );
+}
+
+/** Edit and Save, with a tooltip on Save that never says the same twice, so nothing can show the one a key showed again. */
+function KeyTipNeverAgain() {
+  const [says, setSays] = useState<string>();
+  return <div style={{ padding: 48 }}><SwappedButton swapped={says !== undefined} says={says} onSwap={() => setSays(`Draft ${crypto.getRandomValues(new Uint32Array(1))[0]}`)} /></div>;
 }
 
 /**
@@ -3374,6 +3444,11 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/KeyOpensOntoTip": KeyOpensOntoTip,
   "feel-reach-fixture/KeyReactsOntoTip": KeyReactsOntoTip,
   "feel-reach-fixture/KeyRemovesOntoTip": KeyRemovesOntoTip,
+  "feel-reach-fixture/KeySwapsOntoTip": KeySwapsOntoTip,
+  "feel-reach-fixture/KeyTurnsTip": KeyTurnsTip,
+  "feel-reach-fixture/KeySwapsUnderMenu": KeySwapsUnderMenu,
+  "feel-reach-fixture/KeysShareTip": KeysShareTip,
+  "feel-reach-fixture/KeyTipNeverAgain": KeyTipNeverAgain,
   "feel-reach-fixture/TooltipOnMenuTrigger": TooltipOnMenuTrigger,
   "feel-reach-fixture/TipTakesPlace": TipTakesPlace,
   "feel-reach-fixture/CappedTipTakesPlace": CappedTipTakesPlace,
