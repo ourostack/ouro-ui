@@ -57,6 +57,8 @@ type Finished = RunResult & { stillMoving?: string[] };
  */
 const CATALOGUE = 12;
 const ALIKE = 3;
+/** How many choices, each brought by the one before it, the sweep follows into the menus they closed. */
+const FOLLOWED = 3;
 /**
  * Tooltip's own timing, read from its source so the sweep keeps in step with it: how long a resting pointer waits before
  * one opens (`open`), how long after one closes a neighbour in its group still opens at once (`group`), and how long one
@@ -689,6 +691,8 @@ for (const engine of engines) {
             const drawnOut = async () => {
               if (prepared.drew) await call(service, "still");
             };
+            // What a field's text asks for may come later (a search's results): a page that says it is busy is given two seconds.
+            const answered = () => page.waitForFunction(() => !document.querySelector("[aria-busy='true']"), undefined, { timeout: 2000 }).then(() => paint(page), () => undefined);
             /**
              * Where to hover to show again a control a hover showed: the row its own name says it is in, when it names a
              * long list's row, since one bar that follows the pointer is that row's only while that row is hovered; what
@@ -1104,6 +1108,7 @@ for (const engine of engines) {
                   }
                   await page.keyboard.type(step.type);
                   await paint(page);
+                  await answered();
                   await drawnOut();
                   continue;
                 }
@@ -1193,6 +1198,11 @@ for (const engine of engines) {
               const menu = opener;
               made = { choice, ancestors };
               choices.set(choice, made);
+              // A menu each choice adds another to (Duplicate) would be followed without end, each way longer than the last.
+              if (ancestors.filter((step) => choices.has(step.target)).length >= FOLLOWED) {
+                (attempt.skipped ??= []).push(`A press on ${choice} closed the menu of ${menu}, ${FOLLOWED} choices on from the first, so what the choice brought was not looked for`);
+                return;
+              }
               await drawnOut();
               const before = new Set((await look()).filter((item) => !item.undrawn).map((item) => item.target));
               const pressOpener = async (): Promise<Located | undefined> => {
@@ -1217,16 +1227,18 @@ for (const engine of engines) {
                 attempt.incomplete.push(`A press on ${choice} closed the menu of ${menu}, which two presses after it did not open, so what the choice brought was not visited`);
                 return;
               }
-              const met = new Set(catalogues.values());
+              const now = await look();
+              const met = new Map<string, Set<string>>();
+              for (const [name, catalogue] of catalogues) met.set(catalogue, (met.get(catalogue) ?? new Set<string>()).add(name));
               const brought: Target[] = [];
               const renamed: string[] = [];
               const more: string[] = [];
-              for (const item of await look()) {
+              for (const item of now) {
                 if (item.undrawn || before.has(item.target)) continue;
                 if (seen.has(item.target) || queued.has(item.target) || choiceShown.has(item.target)) {
                   if (foundLooks.has(item.target) && foundLooks.get(item.target) !== item.look) renamed.push(item.target);
-                } else if (!item.command && !item.haspopup && item.catalogue !== undefined && met.has(item.catalogue)) {
-                  // Commands and what opens a popup are each their own; anything else of a catalogue the sweep met is alike to it.
+                } else if (!item.command && !item.haspopup && item.catalogue !== undefined && (met.get(item.catalogue)?.size ?? 0) > CATALOGUE) {
+                  // Commands and what opens a popup are each their own; one more of a long catalogue (another month's days) is not.
                   more.push(item.target);
                 } else brought.push(item);
               }
@@ -1664,7 +1676,7 @@ for (const engine of engines) {
                         keyCatalogues.set(item.catalogue, members);
                       }
                       if (item.target === tip?.tip && focusShownBy.get(item.target)?.trigger === tip.trigger && !seen.has(item.target) && !queued.has(item.target) && !focusShown.some((other) => other.target === item.target)) focusShown.push(item);
-                      else if (!focusShownBy.has(item.target) && !focusTipsMissed.has(item.target) && !focusTipsLeft.has(item.target) && !beforeKeys.has(item.target) && !item.undrawn && !moreOfAKind(item, lookedNow) && !shapesBeforeKeys.has(shape(item.target)) && (!keyRevealed.has(item.target) || keyRevealed.get(item.target)!.before)) keyRevealed.set(item.target, { item, key, opens: !!(current.menu || current.haspopup), ...(made?.ancestors.some((step) => step.target === target.target) ? { made } : {}) });
+                      else if (!focusShownBy.has(item.target) && !focusTipsMissed.has(item.target) && !focusTipsLeft.has(item.target) && !beforeKeys.has(item.target) && !item.undrawn && !moreOfAKind(item, lookedNow) && !shapesBeforeKeys.has(shape(item.target)) && (!keyRevealed.has(item.target) || keyRevealed.get(item.target)!.before)) keyRevealed.set(item.target, { item, key, opens: !!(current.menu || current.haspopup), ...(made?.ancestors.some((step) => step.target === target.target) && inPopupsOf(item.target, made.choice) ? { made } : {}) });
                     }
                   }
                   if (current.typing) {
@@ -1674,6 +1686,7 @@ for (const engine of engines) {
                       count("typing", target.target);
                       typedInto = located.focused ? target.target : located.focusedOn;
                       await paint(page);
+                      await answered();
                       // A control the text revealed is visited through typing on this field, as one a key revealed is.
                       // A control is new to this field's text unless the sweep already visited its kind (a row of a list).
                       const metTyped = new Set(catalogues.values());
