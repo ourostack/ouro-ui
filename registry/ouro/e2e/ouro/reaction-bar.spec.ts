@@ -1,5 +1,5 @@
 import { expect, test } from "../ouro-fixtures";
-import { openStory } from "./story";
+import { closesWithHeldKey, openStory } from "./story";
 
 test("a reaction toggles the person's own, and a quick reaction joins the counts", async ({ page }) => {
   await openStory(page, "chat-reactionbar--in-message");
@@ -21,6 +21,16 @@ test("Add reaction opens the app's picker, and the chosen reaction joins the cou
   await page.getByRole("dialog", { name: "Add a reaction" }).getByRole("button", { name: "Party" }).click();
   await expect(bar.getByRole("button", { name: "Party, 1" })).toHaveAttribute("aria-pressed", "true");
   await expect(more).toHaveAttribute("aria-expanded", "false");
+});
+
+test("the app's picker stays closed when the Enter that chose a reaction is held down, and opens at a fresh press", async ({ page }) => {
+  await openStory(page, "chat-reactionbar--with-picker");
+  const more = page.getByRole("button", { name: "Add reaction", includeHidden: true });
+  await more.focus();
+  await page.keyboard.press("Enter");
+  const picker = page.getByRole("dialog", { name: "Add a reaction" });
+  await picker.getByRole("button", { name: "Party" }).focus();
+  await closesWithHeldKey(page, "Enter", picker, more);
 });
 
 test("with a catalogue, reactions show its images by id, and the picker's choice joins the counts", async ({ page }) => {
