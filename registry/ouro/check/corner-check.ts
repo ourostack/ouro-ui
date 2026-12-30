@@ -40,7 +40,8 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
   if (windowBounds && (windowBounds.x > 1 || windowBounds.y > 1 || windowBounds.x + windowBounds.width < innerWidth - 1 || windowBounds.y + windowBounds.height < innerHeight - 1)) {
     throw new Error("native window bounds must contain the viewport; use windowInsets for a sweep of sizes");
   }
-  type Corner = { name: string; key: string; x: number; y: number; squircle: boolean; round?: boolean; continuous?: string; capsule?: boolean; cutout?: boolean; inverse?: boolean; cutoutMismatch?: boolean; clippingCorners?: Corner[] };
+  type CornerBox = { x: number; y: number; width: number; height: number; square: boolean };
+  type Corner = { name: string; key: string; x: number; y: number; box: CornerBox; squircle: boolean; round?: boolean; continuous?: string; capsule?: boolean; cutout?: boolean; inverse?: boolean; cutoutMismatch?: boolean; clippingCorners?: Corner[] };
   type Surface = { el: Element | null; rect: DOMRect; corners: Corner[] };
   const names = [
     { name: "top left", key: "tl", property: "TopLeft", shape: "top-left" },
@@ -193,16 +194,43 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
     }
     return corners[index]!;
   };
+  // Where a corner is painted, and the size that limits its radius. A wrapped element's bounding rectangle spans empty space
+  // beside its lines, so its top corners are its first line's (or column's) and its bottom corners its last one's.
+  // box-decoration-break: slice rounds the pieces as one box, the lines joined end to end and the columns top to bottom, which
+  // leaves a line's end square where it breaks.
+  const cornerBox = (rect: DOMRect, lines: DOMRect[], s: CSSStyleDeclaration, index: number): CornerBox => {
+    const left = index === 0 || index === 3;
+    const top = index < 2;
+    const line = lines.length > 1 ? lines[top ? 0 : lines.length - 1]! : rect;
+    const inline = s.display === "inline";
+    const joined = (side: "width" | "height") => lines.reduce((sum, piece) => sum + piece[side], 0);
+    const slice = lines.length > 1 && s.getPropertyValue("-webkit-box-decoration-break") === "slice";
+    return {
+      x: left ? line.left : line.right,
+      y: top ? line.top : line.bottom,
+      width: slice && inline ? joined("width") : line.width,
+      height: slice && !inline ? joined("height") : line.height,
+      square: slice && inline && (left === top) === (s.direction === "rtl"),
+    };
+  };
   const surface = (el: Element): Surface => {
     const rect = el.getBoundingClientRect();
+    const lines = [...el.getClientRects()].filter(({ width, height }) => width > 0 && height > 0);
     const s = getComputedStyle(el);
-    const html = el as HTMLElement;
-    const sx = html.offsetWidth ? rect.width / html.offsetWidth : 1;
-    const sy = html.offsetHeight ? rect.height / html.offsetHeight : 1;
+    // Browsers disagree on the offset size of a block split across columns, so its scale is read from the nearest ancestor in one piece.
+    let whole = el;
+    if (lines.length > 1 && s.display !== "inline") {
+      while (whole.getClientRects().length !== 1 && whole.parentElement) whole = whole.parentElement;
+    }
+    const html = whole as HTMLElement;
+    const scaled = whole.getBoundingClientRect();
+    const sx = html.offsetWidth ? scaled.width / html.offsetWidth : 1;
+    const sy = html.offsetHeight ? scaled.height / html.offsetHeight : 1;
     const length = (value: string, dimension: number, scale: number) => value.endsWith("%") ? (parseFloat(value) / 100) * dimension : (parseFloat(value) || 0) * scale;
     const shadowOnly = s.boxShadow !== "none" && !paintedFill(el, s) && !paintedOutline(s) &&
       !(["Top", "Right", "Bottom", "Left"] as const).some((side) => paintedSide(s, side)) && !el.matches("img, video, canvas");
-    const corners = names.map(({ name, key, property, shape }) => {
+    const corners = names.map(({ name, key, property, shape }, index) => {
+      const box = cornerBox(rect, lines, s, index);
       const token = `--sq-${key}`;
       let fallback = s.getPropertyValue(token).trim();
       const parent = el.parentElement;
@@ -225,23 +253,29 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
         }
       }
       const parts = (parseFloat(fallback) > 0 ? fallback : s[`border${property}Radius`]).trim().split(/\s+/);
-      const x = length(parts[0]!, rect.width, sx);
-      const y = length(parts[1] ?? parts[0]!, rect.height, sy);
+      const x = length(parts[0]!, box.width, sx);
+      const y = length(parts[1] ?? parts[0]!, box.height, sy);
       const native = s.getPropertyValue(`corner-${shape}-shape`).trim();
       const border = s[`border${property}Radius`].trim().split(/\s+/);
       // The fallback's rounded shadow envelope can anchor a descendant's clipping curve.
       const shadowEnvelope = shadowOnly &&
-        Math.abs(length(border[0]!, rect.width, sx) - x * 0.55) < 0.1 &&
-        Math.abs(length(border[1] ?? border[0]!, rect.height, sy) - y * 0.55) < 0.1;
+        Math.abs(length(border[0]!, box.width, sx) - x * 0.55) < 0.1 &&
+        Math.abs(length(border[1] ?? border[0]!, box.height, sy) - y * 0.55) < 0.1;
       const squircle = native === "squircle" || native === "superellipse(2)" || (parseFloat(fallback) > 0 && (s.clipPath !== "none" || shadowEnvelope));
       // A curve between a circle's and a squircle's, such as Apple's continuous capsule, superellipse(1.05).
       const curve = Number(/^superellipse\((.+)\)$/.exec(native)?.[1]);
-      return { name, key, x, y, squircle, round: !native || native === "round" || native === "superellipse(1)", continuous: curve > 1 && curve < 2 ? native : "" };
+      return { name, key, x, y, box, squircle, round: !native || native === "round" || native === "superellipse(1)", continuous: curve > 1 && curve < 2 ? native : "" };
     });
     const [tl, tr, br, bl] = corners;
-    const factor = Math.min(1, rect.width / Math.max(1, tl!.x + tr!.x), rect.width / Math.max(1, bl!.x + br!.x), rect.height / Math.max(1, tl!.y + bl!.y), rect.height / Math.max(1, tr!.y + br!.y));
-    const end = Math.min(rect.width, rect.height) / 2 - 0.5;
-    return { el, rect, corners: corners.map((corner) => ({ ...corner, x: corner.x * factor, y: corner.y * factor, capsule: Math.min(corner.x, corner.y) * factor >= end })) };
+    return {
+      el,
+      rect,
+      corners: corners.map((corner) => {
+        const { width, height, square } = corner.box;
+        const factor = square ? 0 : Math.min(1, width / Math.max(1, tl!.x + tr!.x), width / Math.max(1, bl!.x + br!.x), height / Math.max(1, tl!.y + bl!.y), height / Math.max(1, tr!.y + br!.y));
+        return { ...corner, x: corner.x * factor, y: corner.y * factor, capsule: Math.min(corner.x, corner.y) * factor >= Math.min(width, height) / 2 - 0.5 };
+      }),
+    };
   };
   const surfaces = [document.documentElement, document.body, ...document.body.querySelectorAll("*")]
     .filter((el) => !el.closest("svg, script, style, template") && visible(el) && painted(el))
@@ -301,27 +335,32 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
   const nativeBounds = windowBounds ?? (windowInsets
     ? { x: -windowInsets.left, y: -windowInsets.top, width: innerWidth + windowInsets.left + windowInsets.right, height: innerHeight + windowInsets.top + windowInsets.bottom }
     : { x: 0, y: 0, width: innerWidth, height: innerHeight });
+  const windowRect = new DOMRect(nativeBounds.x, nativeBounds.y, nativeBounds.width, nativeBounds.height);
   const windowSurface: Surface | null = windowRadius === undefined ? null : {
     el: null,
-    rect: new DOMRect(nativeBounds.x, nativeBounds.y, nativeBounds.width, nativeBounds.height),
-    corners: names.map(({ name, key }) => ({ name, key, x: windowRadius, y: windowRadius, squircle: true })),
+    rect: windowRect,
+    corners: names.map(({ name, key }, index) => ({
+      name, key, x: windowRadius, y: windowRadius, squircle: true, box: cornerBox(windowRect, [], getComputedStyle(document.documentElement), index),
+    })),
   };
   const cutoutOwners = surfaces.filter((surface) => surface.corners.some((corner) => corner.cutout));
+  // How far in from the outer's corner the inner's is, along each axis.
+  const insets = (inner: Surface, outer: Surface, index: number) => {
+    const i = inner.corners[index]!.box;
+    const o = outer.corners[index]!.box;
+    return { dx: index === 0 || index === 3 ? i.x - o.x : o.x - i.x, dy: index < 2 ? i.y - o.y : o.y - i.y };
+  };
   const clippedCorner = (inner: Surface, outer: Surface, index: number) => {
     if (outer.el && !outer.el.contains(inner.el!)) return false;
-    const i = inner.rect;
-    const o = outer.rect;
-    const horizontal = index === 0 || index === 3 ? i.left - o.left : o.right - i.right;
-    const vertical = index < 2 ? i.top - o.top : o.bottom - i.bottom;
-    if (Math.abs(horizontal) > 1 || Math.abs(vertical) > 1) return false;
+    const flush = (owner: Surface) => {
+      const { dx, dy } = insets(inner, owner, index);
+      return Math.abs(dx) <= 1 && Math.abs(dy) <= 1;
+    };
+    if (!flush(outer)) return false;
     if (outer.el) {
       const outside = getComputedStyle(outer.el);
-      const covered = cutoutOwners.some((owner) => {
-        if (!owner.corners[index]!.cutout || !owner.el?.contains(inner.el!) || owner === inner) return false;
-        const horizontal = index === 0 || index === 3 ? i.left - owner.rect.left : owner.rect.right - i.right;
-        const vertical = index < 2 ? i.top - owner.rect.top : owner.rect.bottom - i.bottom;
-        return Math.abs(horizontal) <= 1 && Math.abs(vertical) <= 1;
-      });
+      const covered = cutoutOwners.some((owner) =>
+        owner.corners[index]!.cutout && owner.el?.contains(inner.el!) && owner !== inner && flush(owner));
       if (!covered && !(/hidden|clip/.test(outside.overflowX) && /hidden|clip/.test(outside.overflowY)) && outside.clipPath === "none") return false;
     }
     const own = getComputedStyle(inner.el!);
@@ -392,13 +431,9 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
     for (const index of inner.corners.keys()) {
       const corner = effectiveCorner(inner, index);
       for (const outer of outers) {
-        const o = outer.rect;
         const oc = outer.corners[index]!;
-        if (oc.inverse || Math.min(oc.x, oc.y) < 6 || oc.x >= o.width / 2 - 0.5 || oc.y >= o.height / 2 - 0.5) continue;
-        const left = index === 0 || index === 3;
-        const top = index < 2;
-        const dx = left ? i.left - o.left : o.right - i.right;
-        const dy = top ? i.top - o.top : o.bottom - i.bottom;
+        if (oc.inverse || Math.min(oc.x, oc.y) < 6 || oc.x >= oc.box.width / 2 - 0.5 || oc.y >= oc.box.height / 2 - 0.5) continue;
+        const { dx, dy } = insets(inner, outer, index);
         if (dx < -1 || dy < -1 || dx >= oc.x / 2 || dy >= oc.y / 2) continue;
         // A small box well inside the curve is content, not a nested corner.
         const exponent = oc.squircle ? 4 : 2;
@@ -513,9 +548,9 @@ function findFocusRingIssues(): PageIssue[] {
       if (s.outlineStyle === "none" || width <= 0) continue;
       const grow = width + px(s.outlineOffset);
       if (grow <= 0) continue;
-      const box = el.getBoundingClientRect();
-      const ring = { left: box.left - grow, top: box.top - grow, right: box.right + grow, bottom: box.bottom + grow };
-      const own = radii(s, box.width, box.height).map((r) => ({ x: r.x > 0 ? r.x + grow : 0, y: r.y > 0 ? r.y + grow : 0 }));
+      const whole = el.getBoundingClientRect();
+      // A wrapped link's outline is drawn round each line; its bounding box also covers the empty space beside them.
+      const lines = [...el.getClientRects()].filter((line) => line.width > 0 && line.height > 0);
       const ringN = exponent(s);
       const problems: string[] = [];
       if (s.clipPath !== "none") problems.push(`its own clip-path cuts the ${Math.round(grow * 10) / 10}px ring off at the element's edge`);
@@ -527,44 +562,49 @@ function findFocusRingIssues(): PageIssue[] {
         // overflow clips at the padding box; a clip-path is taken at the border box, where a squircle fallback draws its curve.
         const byPath = as.clipPath !== "none" && as.overflowX === "visible" && as.overflowY === "visible";
         const clip = byPath ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : { left: r.left + bw.l, top: r.top + bw.t, right: r.right - bw.r, bottom: r.bottom - bw.b };
-        const inside = box.left >= clip.left - 0.5 && box.top >= clip.top - 0.5 && box.right <= clip.right + 0.5 && box.bottom <= clip.bottom + 0.5;
+        const inside = whole.left >= clip.left - 0.5 && whole.top >= clip.top - 0.5 && whole.right <= clip.right + 0.5 && whole.bottom <= clip.bottom + 0.5;
         // A control scrolled partly out of its scroller is cut by the scroll, not by the ring's size.
         if (!inside) continue;
-        const cuts = [
-          ["left", clip.left - ring.left], ["top", clip.top - ring.top], ["right", ring.right - clip.right], ["bottom", ring.bottom - clip.bottom],
-        ].filter(([, by]) => (by as number) > 0.5);
-        if (cuts.length) {
-          problems.push(`${cuts.map(([side, by]) => `${side} by ${Math.round((by as number) * 10) / 10}px`).join(", ")}: ${describe(a)} clips the ring`);
-          continue;
-        }
-        const ar = radii(as, r.width, r.height).map((v, i) => ({ x: Math.max(0, v.x - (i === 0 || i === 3 ? bw.l : bw.r) * (byPath ? 0 : 1)), y: Math.max(0, v.y - (i < 2 ? bw.t : bw.b) * (byPath ? 0 : 1)) }));
-        const n = exponent(as);
-        const names = ["top left", "top right", "bottom right", "bottom left"];
-        for (let i = 0; i < 4; i++) {
-          const c = ar[i]!, o = own[i]!;
-          if (c.x < 1 || c.y < 1) continue;
-          const left = i === 0 || i === 3, top = i < 2;
-          const cx = left ? clip.left + c.x : clip.right - c.x, cy = top ? clip.top + c.y : clip.bottom - c.y;
-          const rx = o.x, ry = o.y;
-          const ox = left ? ring.left + rx : ring.right - rx, oy = top ? ring.top + ry : ring.bottom - ry;
-          let worst = 0;
-          // Points along the ring's outer corner, tested against the clip's rounded corner.
-          for (let k = 0; k <= 8; k++) {
-            const t = (k / 8) * (Math.PI / 2);
-            const ux = Math.cos(t) ** (2 / ringN), uy = Math.sin(t) ** (2 / ringN);
-            const px_ = left ? ox - rx * ux : ox + rx * ux, py_ = top ? oy - ry * uy : oy + ry * uy;
-            const inZone = left ? px_ < cx : px_ > cx;
-            const inZoneY = top ? py_ < cy : py_ > cy;
-            if (!inZone || !inZoneY) continue;
-            const norm = ((Math.abs(px_ - cx) / c.x) ** n + (Math.abs(py_ - cy) / c.y) ** n) ** (1 / n);
-            worst = Math.max(worst, (norm - 1) * Math.min(c.x, c.y));
+        for (const box of lines) {
+          const ring = { left: box.left - grow, top: box.top - grow, right: box.right + grow, bottom: box.bottom + grow };
+          const own = radii(s, box.width, box.height).map((v) => ({ x: v.x > 0 ? v.x + grow : 0, y: v.y > 0 ? v.y + grow : 0 }));
+          const cuts = [
+            ["left", clip.left - ring.left], ["top", clip.top - ring.top], ["right", ring.right - clip.right], ["bottom", ring.bottom - clip.bottom],
+          ].filter(([, by]) => (by as number) > 0.5);
+          if (cuts.length) {
+            problems.push(`${cuts.map(([side, by]) => `${side} by ${Math.round((by as number) * 10) / 10}px`).join(", ")}: ${describe(a)} clips the ring`);
+            continue;
           }
-          if (worst > 0.75) problems.push(`${names[i]} corner by ${Math.round(worst * 10) / 10}px: ${describe(a)}'s rounded corner clips the ring; its radius would have to be at least the ring's ${Math.round(Math.max(rx, ry))}px plus the ring's inset`);
+          const ar = radii(as, r.width, r.height).map((v, i) => ({ x: Math.max(0, v.x - (i === 0 || i === 3 ? bw.l : bw.r) * (byPath ? 0 : 1)), y: Math.max(0, v.y - (i < 2 ? bw.t : bw.b) * (byPath ? 0 : 1)) }));
+          const n = exponent(as);
+          const names = ["top left", "top right", "bottom right", "bottom left"];
+          for (let i = 0; i < 4; i++) {
+            const c = ar[i]!, o = own[i]!;
+            if (c.x < 1 || c.y < 1) continue;
+            const left = i === 0 || i === 3, top = i < 2;
+            const cx = left ? clip.left + c.x : clip.right - c.x, cy = top ? clip.top + c.y : clip.bottom - c.y;
+            const rx = o.x, ry = o.y;
+            const ox = left ? ring.left + rx : ring.right - rx, oy = top ? ring.top + ry : ring.bottom - ry;
+            let worst = 0;
+            // Points along the ring's outer corner, tested against the clip's rounded corner.
+            for (let k = 0; k <= 8; k++) {
+              const t = (k / 8) * (Math.PI / 2);
+              const ux = Math.cos(t) ** (2 / ringN), uy = Math.sin(t) ** (2 / ringN);
+              const px_ = left ? ox - rx * ux : ox + rx * ux, py_ = top ? oy - ry * uy : oy + ry * uy;
+              const inZone = left ? px_ < cx : px_ > cx;
+              const inZoneY = top ? py_ < cy : py_ > cy;
+              if (!inZone || !inZoneY) continue;
+              const norm = ((Math.abs(px_ - cx) / c.x) ** n + (Math.abs(py_ - cy) / c.y) ** n) ** (1 / n);
+              worst = Math.max(worst, (norm - 1) * Math.min(c.x, c.y));
+            }
+            if (worst > 0.75) problems.push(`${names[i]} corner by ${Math.round(worst * 10) / 10}px: ${describe(a)}'s rounded corner clips the ring; its radius would have to be at least the ring's ${Math.round(Math.max(rx, ry))}px plus the ring's inset`);
+          }
         }
       }
-      if (problems.length && !seen.has(describe(el) + problems.join())) {
-        seen.add(describe(el) + problems.join());
-        issues.push({ ref: ref(el), rule: "ring-nest", element: `${describe(el)} focus ring`, detail: `${problems.join("; ")}: round the container no tighter than the ring's outer curve, or inset the control so the ring fits inside` });
+      const uniqueProblems = [...new Set(problems)];
+      if (uniqueProblems.length && !seen.has(describe(el) + uniqueProblems.join())) {
+        seen.add(describe(el) + uniqueProblems.join());
+        issues.push({ ref: ref(el), rule: "ring-nest", element: `${describe(el)} focus ring`, detail: `${uniqueProblems.join("; ")}: round the container no tighter than the ring's outer curve, or inset the control so the ring fits inside` });
       }
     } finally {
       el.blur();

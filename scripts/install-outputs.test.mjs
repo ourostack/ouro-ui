@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { URL } from "node:url";
 import { build, checksums, gather, installAndList, listPath, proofPath, publish, unlisted } from "./install-outputs.mjs";
 import { scratchDir } from "./scratch.mjs";
 
@@ -94,21 +95,20 @@ test("an install that fails is tried again in a fresh checkout, so what it left 
 });
 
 test("a build writes one commit's list, skips a commit it can't list, and fails only for main's newest", (t) => {
-  const { root, git, commit } = repository();
+  const { root, commit } = repository();
   const old = commit("old");
   const tip = commit("tip");
-  git("update-ref", "refs/remotes/origin/main", tip);
   const log = t.mock.method(console, "log", () => {});
   const before = process.exitCode;
   const out = join(root, "out");
   try {
-    build(root, out, tip, () => "tip's\n");
+    build(root, out, tip, tip, () => "tip's\n");
     assert.equal(readFileSync(join(out, `${tip}.sha256`), "utf8"), "tip's\n");
-    build(root, out, old, () => { throw new Error("generated/link can't be listed: it isn't a regular file."); });
+    build(root, out, old, tip, () => { throw new Error("generated/link can't be listed: it isn't a regular file."); });
     assert.match(log.mock.calls[0].arguments[0], new RegExp(`${old} has no list.*generated/link can't be listed`));
     assert.deepEqual(readdirSync(out), [`${tip}.sha256`]);
     assert.equal(process.exitCode, before);
-    build(root, out, tip, () => null);
+    build(root, out, tip, tip, () => null);
     assert.equal(process.exitCode, 1);
   } finally {
     process.exitCode = before;
@@ -192,4 +192,34 @@ test("publishing adds one commit on top of the branch, starts the branch when th
   assert.throws(() => run([]), /does not cover/);
   prove({ name: `${"cd".repeat(20)}.sha256`, digest: { sha256: hash("list\n") } });
   assert.throws(() => run([]), /does not cover/);
+});
+
+test("each job's checkout has a 2-minute limit and one more try from a clean folder, so a hung fetch can't cost a commit its list (#1765)", () => {
+  const text = readFileSync(new URL("../.github/workflows/install-outputs.yml", import.meta.url), "utf8");
+  const jobs = text.slice(text.indexOf("\njobs:\n")).split(/\n(?= {2}[\w-]+:\n)/).slice(1);
+  assert.equal(jobs.length, 3);
+  for (const job of jobs) {
+    const steps = job.slice(job.indexOf("\n    steps:\n")).split(/\n(?= {6}- )/).slice(1).map((step) => step.replace(/\n {6}#.*/g, ""));
+    const [first, clear, again, ...rest] = steps;
+    assert.match(first, /^ {6}- id: checkout\n {8}timeout-minutes: 2\n {8}continue-on-error: true\n {8}uses: actions\/checkout@.*\n {8}with:/);
+    assert.match(clear, /^ {6}- [&*]checkout-stalled(\n|$)/);
+    assert.match(again, /^ {6}- if: steps\.checkout\.outcome == 'failure'\n {8}timeout-minutes: 2\n {8}uses: actions\/checkout@.*\n {8}with:/);
+    // Both tries fetch the same thing, and a second failure stops the job.
+    const uses = (step) => step.match(/uses: .*/)[0] + step.slice(step.indexOf("\n        with:"));
+    assert.equal(uses(again), uses(first));
+    assert.doesNotMatch(rest.join("\n"), /actions\/checkout@/);
+  }
+  assert.match(text, /- &checkout-stalled\n.*\n {8}if: steps\.checkout\.outcome == 'failure'\n {8}run: \|\n.*\n {10}rm -rf "\$GITHUB_WORKSPACE\/\.git"\n/);
+});
+
+test("a run that waited its turn plans from main's tip, not from the commit that started it, and says when that tip fails (#7356)", () => {
+  const text = readFileSync(new URL("../.github/workflows/install-outputs.yml", import.meta.url), "utf8");
+  const plan = text.slice(text.indexOf("\n  plan:\n"), text.indexOf("\n  install:\n"));
+  // Given a branch, or nothing, actions/checkout moves origin/main to the run's own commit. Given a commit, it leaves it alone.
+  const checkouts = plan.split("uses: actions/checkout@").slice(1);
+  assert.equal(checkouts.length, 2);
+  for (const checkout of checkouts) assert.match(checkout.split(/\n {6}- /)[0], /\n {10}ref: \$\{\{ github\.sha \}\}\n/);
+  assert.match(plan, /\n {6}newest: \$\{\{ steps\.plan\.outputs\.newest \}\}\n/);
+  assert.match(plan, /echo "newest=\$\(git rev-parse refs\/remotes\/origin\/main\)"/);
+  assert.match(text, /NEWEST: \$\{\{ needs\.plan\.outputs\.newest \}\}\n {8}run: .* build "\$RUNNER_TEMP\/lists" "\$COMMIT" "\$NEWEST"\n/);
 });
