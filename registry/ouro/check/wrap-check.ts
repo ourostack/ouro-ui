@@ -172,12 +172,12 @@ function findWrapIssues({ displayPx = 36, tallLines = 5, bigPx = 28, narrowShare
   const early = new Map<string, { first: Element; count: number; example: string; fix: string }>();
   const pairs = (items: string[]) => items.slice(1).map((item, index) => [items[index]!, item] as const);
   const list = (words: string) => new Set(words.split(" "));
-  // Words that nothing ends on, and words that a label can ("The account you sign in with").
-  const joined = list("a an the and or nor than your our my their its into onto between until without during");
-  const leaning = list("of to with for from by at in on about over under as is are was were");
-  // Words that carry a sentence on.
-  const onward = list("and but or nor which that who where when while because so if then than as they it we you he she is are was were has have had");
-  const small = new Set([...joined, ...leaning, ...onward, ..."i his these those this there here not no all be been can will may do does".split(" ")]);
+  // Words that nothing ends on; a label can end on others ("The account you sign in with").
+  const joined = list("a an the and or nor than your our my their its");
+  // Words that carry a sentence on from the line above, and words that do unless that line asks a question ("How it gets to you", "by post").
+  const onward = list("and but or nor that because so if then than as they it we you he she is are was were has have had");
+  const placing = list("of to with for from by at in on into onto after before until without during between through over under about across near which who where when while");
+  const small = new Set([...joined, ...onward, ...placing, ..."i his these those this there here not no all be been can will may do does".split(" ")]);
   // The small words inside a name or a citation: van Gogh, de Gaulle, et al.
   const particles = new Set("van von der den de del della di da do dos das du la le el al et bin ibn ter".split(" "));
   // A word that takes a letter as its number: Appendix a.
@@ -198,18 +198,21 @@ function findWrapIssues({ displayPx = 36, tallLines = 5, bigPx = 28, narrowShare
     const named = (word: string) => /\p{Lu}/u.test(word) || particles.has(word);
     return !(named(a) && named(b)) && !(names.has(a) && !small.has(b));
   };
-  // A break inside a running sentence. The words before it have no full stop, colon or the like at their end, and what follows
-  // shows that they run on: a word nothing ends on before it, a word or a dash that carries on after it, or a full stop at the
-  // end of what follows. A label over its value and the lines of a list have none of these, so they pass. A capital, a number
-  // or code may start an address or a value, so there the full stop counts only after a word that leans on the next.
+  // A break inside a running sentence, known by the words on each side: one that nothing ends on before it, or one that carries
+  // on after it. A label over its value, the lines of a list and a signature have neither. Their last words, a capital and a
+  // full stop don't tell them from a sentence, so a break with nothing else to go by passes: a miss costs less than a false alarm.
   const midSentence = (before: string, after: string, least: number) => {
     const [head, tail] = [before.trim(), after.trim().replace(/^["'“”‘’«»([]+\s*/, "")];
-    const stop = /[.!?…。！？]["'“”‘’«»)\]]*$/;
-    if (head.length < least || stop.test(head) || /[:：]$/.test(head) || !/^([\p{L}\d#]|\p{Sc}\s?\d|[—–]\s*\p{Ll})/u.test(tail)) return false;
-    const last = /[\p{L}\p{M}]+$/u.exec(head)?.[0] ?? "";
-    if (joined.has(last) || (last === "about" && /^\P{L}?\d/u.test(tail))) return true;
-    if (!/^[\p{Ll}—–]/u.test(tail)) return leaning.has(last) && stop.test(tail);
-    return stop.test(tail) || onward.has(/^\p{Ll}+/u.exec(tail)?.[0] ?? "") || /[—–]$/.test(head) !== /^[—–]/.test(tail);
+    if (head.length < least || /[.!?…:。！？：]["'“”‘’«»)\]]*$/.test(head)) return false;
+    const first = (text: string) => /^([—–]|[\p{L}\p{M}]+)/u.exec(text)?.[0].toLowerCase() ?? "";
+    // Lines that open alike are a list's.
+    if (first(head) && first(head) === first(tail)) return false;
+    if (joined.has(/[\p{L}\p{M}]+$/u.exec(head)?.[0] ?? "")) return /^([\p{L}\d#]|\p{Sc}\s?\d)/u.test(tail);
+    if (/[—–]$/.test(head)) return /^\p{Ll}/u.test(tail);
+    // After a dash, words such as "the" and "with" may open a signature.
+    if (/^[—–]/.test(tail)) return /^[—–]\s*(?!(the|a|an|your|our|my|yours|all|everyone|love|with|from)\b)\p{Ll}/u.test(tail);
+    const next = /^\p{Ll}+/u.exec(tail)?.[0] ?? "";
+    return onward.has(next) || (placing.has(next) && !/^(what|where|when|who|whose|which|how|why)\b/i.test(head));
   };
   for (const [box, nodes] of boxes) {
     const found: [name: string, example: string, fix: string][] = [];
