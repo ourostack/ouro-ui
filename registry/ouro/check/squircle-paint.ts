@@ -530,7 +530,8 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
             noEffects && roundedEffects[cornerIndex] && difference(a.data, noEffects.data, index) >= 2 && difference(noEffects.data, c.data, index) < 2) continue;
           if (own && noNativePaint && roundedEffects[cornerIndex] &&
             difference(a.data, own.data, index) >= 2 && difference(noNativePaint.data, own.data, index) < 2) continue;
-          if (outsideCorner && difference(a.data, c.data, index) < 2) continue;
+          // The same pixel with the element hidden is not the element's paint, whatever the captures without its neighbours show.
+          if (difference(a.data, c.data, index) < 2) continue;
           if (!fragmented && outsideCorner && difference(a.data, b.data, index) < 2) continue;
           if (own && noStrokes && difference(a.data, noStrokes.data, index) >= 2 && difference(noStrokes.data, own.data, index) < 2 &&
             strokePads.some((pad) => {
@@ -1249,7 +1250,8 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
             const captureFrame = async () => {
               let previous = await captureCurrent();
               if (!composited) return previous;
-              for (let frame = 0; frame < 4; frame++) {
+              const giveUp = performance.now() + 3000;
+              while (performance.now() < giveUp) {
                 await nextFrame(2);
                 const current = await captureCurrent();
                 const stable = current === previous || await sameCorners(previous, current);
@@ -1897,8 +1899,9 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
               const restored = await captureFrame();
               if (restored !== actual) {
                 let restoredDifference = await compare(withoutBadges, badgeRects, withoutStrokes, null, withoutEffects, roundedEffects, withoutNativePaint, restored);
-                if (restoredDifference && !hidden) {
-                  if (!masked) await captureMasked();
+                // The page behind can settle between the first captures and this one, so compare it with fresh ones.
+                if (restoredDifference) {
+                  await captureMasked();
                   await captureHidden();
                   restoreLayers();
                   await nextFrame(2);
@@ -1947,7 +1950,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       done[position] = 1;
       if (found && el.isConnected) {
         const corner = ["top left", "top right", "bottom right", "bottom left"][found.corner]!;
-        issues.push({ ref: ref(el), rule: "squircle-paint", element: describe(el), detail: `paint shows outside the ${corner} squircle corner at (${found.x}, ${found.y})${(found as { probe?: string }).probe ?? ""}` });
+        issues.push({ ref: ref(el), rule: "squircle-paint", element: describe(el), detail: `paint shows outside the ${corner} squircle corner at (${found.x}, ${found.y})${(found as { probe?: string }).probe ?? ""} HTML ${el.outerHTML.slice(0, 700)} BOXES ${[el, ...el.querySelectorAll("*")].slice(0, 8).map((node) => { const box = node.getBoundingClientRect(); return `${node.tagName} ${box.left} ${box.top} ${box.width} ${box.height}`; }).join(" | ")}` });
       }
     }
     threw = false;

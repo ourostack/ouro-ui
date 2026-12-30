@@ -11,8 +11,6 @@ export {
   rootClass,
   segmentClass,
   thumbClass,
-  thumbClipClass,
-  thumbFillClass,
   rowsGroupStyle,
   wrapGroupClass,
   wrapSegmentClass,
@@ -62,7 +60,7 @@ const labelClass = "m-0 block text-sm leading-5 font-medium text-foreground sele
 const groupClass =
   "relative isolate m-0 box-border inline-grid max-w-full grid-flow-col auto-cols-[minmax(max-content,1fr)] p-0.5 [anchor-scope:--ouro-segment] " +
   "min-h-(--ouro-segmented-h) [--ouro-segmented-h:calc(var(--spacing)*11)] sm:pointer-fine:[--ouro-segmented-h:calc(var(--spacing)*9)] " +
-  "rounded-ouro-control [--ouro-fi:calc(var(--spacing)*0.5)] bg-muted forced-colors:border forced-colors:border-solid";
+  "rounded-ouro-control bg-muted forced-colors:border forced-colors:border-solid";
 
 /**
  * The track while its segments may take more rows (see the component's `wraps`). One row stretches to the
@@ -86,7 +84,7 @@ const rowsGroupStyle = { "--ouro-control-h": "calc(var(--ouro-segmented-h) - var
 const wrapSegmentClass = "min-h-9 pointer-coarse:min-w-max sm:pointer-fine:min-h-7";
 
 /**
- * The raised thumb behind the pressed segment. Its corner, like the segment's, is the track's less the inset. Server HTML places it by CSS anchor positioning
+ * The raised thumb behind the pressed segment. Server HTML places it by CSS anchor positioning
  * (the pressed segment is the anchor, Baseline since January 2026), so it is right before any
  * script runs. When the choice changes it slides as a transform from the old segment's layout box
  * to the new one's, on the ease-out token, and only transform and opacity animate; with reduced motion, or on an arrow key, it moves at once.
@@ -96,32 +94,17 @@ const wrapSegmentClass = "min-h-9 pointer-coarse:min-w-max sm:pointer-fine:min-h
  * @claim "so it is right before any script runs" registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx verify:testExists(registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx::SegmentedControl > keeps the label id and pressed state in server HTML and hydrates without a mismatch)
  */
 const thumbClass =
-  "pointer-events-none absolute -z-1 rounded-ouro-inner " +
+  "pointer-events-none absolute -z-1 " +
+  // The track's corner less its p-0.5 inset, so the curves run parallel.
+  "rounded-ouro-inner [--ouro-fr:var(--ouro-control-r)] [--ouro-fi:calc(var(--spacing)*0.5)] " +
   "[position-anchor:--ouro-segment] inset-[anchor(inside)] " +
-  "[transition:transform_var(--ouro-duration-base)_var(--ouro-ease-out),opacity_var(--ouro-duration-fast)_ease] " +
-  "motion-reduce:[transition:opacity_var(--ouro-duration-fast)_ease] in-data-ouro-keyboard:[transition:none]";
-
-/**
- * Inside the thumb, the track's own edge round it: the thumb's box grown by the track's inset, with the track's
- * corner. It cuts the fill's shadow there, so the shadow never paints past the track's corners. The track can't cut
- * it itself, because that would cut a segment's focus ring too.
- *
- * @internal
- */
-const thumbClipClass = "absolute -inset-0.5 overflow-hidden rounded-ouro-control";
-
-/**
- * What the thumb shows: its fill and its shadow, on the thumb's own box.
- *
- * @internal
- */
-const thumbFillClass =
-  "absolute inset-0.5 rounded-ouro-inner " +
   "bg-background dark:bg-[color-mix(in_oklab,var(--foreground)_16%,var(--muted))] " +
   // Comes after dark:, so under forced colours the fill is Highlight in either theme: the dark fill
   // would otherwise win the cascade and be forced to Canvas, leaving HighlightText unreadable on it.
   "forced-colors:bg-[Highlight] forced-colors:dark:bg-[Highlight] " +
-  "shadow-(--shadow-sm)";
+  "shadow-(--shadow-sm) " +
+  "[transition:transform_var(--ouro-duration-base)_var(--ouro-ease-out),opacity_var(--ouro-duration-fast)_ease] " +
+  "motion-reduce:[transition:opacity_var(--ouro-duration-fast)_ease] in-data-ouro-keyboard:[transition:none]";
 
 /**
  * A segment: muted text, the foreground when pressed. The muted text is mixed 20% toward the
@@ -141,7 +124,7 @@ const segmentClass =
   "press relative m-0 box-border flex cursor-pointer items-center justify-center px-3 pointer-coarse:min-w-ouro-11 " +
   // Where the track wraps: a new row when the label doesn't fit on this one, and a row's segments share it. A grid ignores these.
   "grow basis-0 pointer-coarse:basis-ouro-11 " +
-  "rounded-ouro-inner border-0 bg-transparent text-base font-medium whitespace-nowrap text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] sm:pointer-fine:text-sm " +
+  "rounded-ouro-control-md border-0 bg-transparent text-base font-medium whitespace-nowrap text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] sm:pointer-fine:text-sm " +
   "select-none touch-manipulation [-webkit-tap-highlight-color:transparent] " +
   "not-data-disabled:not-data-pressed:pointer-fine:hover:text-foreground data-pressed:text-foreground " +
   "forced-colors:data-pressed:forced-color-adjust-none forced-colors:data-pressed:text-[HighlightText] " +
@@ -167,7 +150,7 @@ const glassGroupClass =
   "h-(--ouro-glass-h,calc(var(--spacing)*10)) " +
   "min-h-ouro-8 [--sq-hold:0.90] [corner-shape:superellipse(1.05)] border border-(--ouro-glass-rim) " +
   "bg-(--ouro-glass-segmented-bg,color-mix(in_oklab,var(--ouro-glass)_var(--ouro-glass-tint),transparent)) shadow-(--shadow-sm) backdrop-blur-xl " +
-  "[&_[data-ouro-segment-thumb]]:rounded-full [&_[data-ouro-segment-thumb]_span]:rounded-full [&_[data-ouro-segment-fill]]:bg-foreground/10 " +
+  "[&_[data-ouro-segment-thumb]]:rounded-full [&_[data-ouro-segment-thumb]]:bg-foreground/10 " +
   // Stryker disable next-line StringLiteral: a test cannot emulate reduced transparency (Playwright has no option for it)
   "[@media(prefers-reduced-transparency:reduce)]:bg-(--ouro-glass-solid) [@media(prefers-reduced-transparency:reduce)]:border-(--ouro-glass-edge) " +
   "[@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none " +

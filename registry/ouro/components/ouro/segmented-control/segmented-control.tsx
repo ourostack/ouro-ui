@@ -20,8 +20,6 @@ import {
   rootClass,
   segmentClass,
   thumbClass,
-  thumbClipClass,
-  thumbFillClass,
   rowsGroupStyle,
   wrapGroupClass,
   wrapSegmentClass,
@@ -216,6 +214,16 @@ const noSubscription = () => () => {};
 const inBrowser = () => undefined;
 const onServer = () => "en-US";
 
+/** The first value that appears twice, or undefined. */
+function duplicateValue(items: readonly SegmentedControlItem[]): string | undefined {
+  const seen = new Set<string>();
+  for (const item of items) {
+    if (seen.has(item.value)) return item.value;
+    seen.add(item.value);
+  }
+  return undefined;
+}
+
 /**
  * An iOS-style segmented control: a row of equal segments (more rows when the labels need them)
  * with a raised thumb that slides to the checked one, for switching how one view shows its content in place, such as list
@@ -274,8 +282,7 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
     className,
     process.env.NODE_ENV !== "production" ? ownLook("SegmentedControl") : /* istanbul ignore next @preserve -- production only */ "",
   );
-  // The first value that appears twice.
-  const duplicate = items.find(({ value }, at) => items.findIndex((item) => item.value === value) < at)?.value;
+  const duplicate = duplicateValue(items);
   if (duplicate !== undefined) {
     devThrow(
       "SegmentedControl",
@@ -522,11 +529,7 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
         className={cn(groupClass, glass && [glassGroupClass, !tight && "rounded-full"], wraps && wrapGroupClass, fullWidth && "w-full")}
         style={tight ? rowsGroupStyle : undefined}
       >
-        <span ref={thumbRef} aria-hidden="true" data-slot="segmented-control-thumb" data-ouro-segment-thumb="" className={thumbClass} style={thumbStyle}>
-          <span className={thumbClipClass}>
-            <span data-ouro-segment-fill="" className={thumbFillClass} />
-          </span>
-        </span>
+        <span ref={thumbRef} aria-hidden="true" data-slot="segmented-control-thumb" data-ouro-segment-thumb="" className={thumbClass} style={thumbStyle} />
         {items.map((item) => (
           <Segment
             key={item.value}
