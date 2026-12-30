@@ -1594,8 +1594,12 @@ for (const engine of engines) {
               const parent = parentRoute(item.target, routes);
               const route = parent === undefined ? undefined : routes.get(parent);
               if (parent !== undefined && route !== undefined) {
-                hoverShownBy.set(item.target, parent);
-                await visit([item], [...route, { target: parent }]);
+                const source = await locate(parent, route, false);
+                if (source?.reachable) {
+                  await page.mouse.move(source.x, source.y);
+                  await call(service, "appears", item.target);
+                  await visit([item], [...route, { target: parent }]);
+                }
               }
               last = await look();
             }
