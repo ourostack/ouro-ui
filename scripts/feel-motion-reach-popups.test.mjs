@@ -188,14 +188,18 @@ test("the motion sweep puts down to a choice made again only what it brought, no
 });
 
 test("the motion sweep visits a new kind of row a choice adds only when made again or behind another, or says which choice left it", { timeout: 400_000 }, async () => {
-  const stories = ["ChoiceAgainAdds", "ChoiceAgainAddsPlain", "ChoiceAgainAddsThenLost", "ChoiceAgainAddsThenLostPlain", "ChoiceBehindAdds", "ChoiceBehindAddsPlain"];
-  const { run, attempt } = await sweep(stories, ["--story-timeout", "90"]);
-  for (const [story, motion] of stories.flatMap((story) => ["normal", "reduced"].map((motion) => [story, motion]))) {
+  const stories = ["ChoiceAgainAdds", "ChoiceAgainAddsPlain", "ChoiceAgainAddsThenLost", "ChoiceAgainAddsThenLostPlain", "ChoiceBehindAdds", "ChoiceBehindAddsPlain", "ChoiceAgainOrOtherAdds", "ChoiceAgainOrOtherAddsPlain"];
+  const undone = ["ChoiceAgainAddsUndo", "ChoiceAgainAddsUndoAlone"].flatMap((story) => [story, `${story}Plain`]);
+  const { run, attempt } = await sweep([...stories, ...undone, "ManageComesThenFreshPage"], ["--story-timeout", "90"]);
+  for (const [story, motion] of [...stories, ...undone, "ManageComesThenFreshPage"].flatMap((story) => ["normal", "reduced"].map((motion) => [story, motion]))) {
     const page = attempt(story, "exercise", motion);
     const say = `${story} ${motion}: ${JSON.stringify([page.controls, page.incomplete, page.skipped], null, 1)}\n${run.output}`;
-    const row = story.endsWith("Plain") ? /⇢(\S*>)?a(:\d+)?$/ : /\[again:(undo|speed)\]$/;
-    const said = page.skipped.filter((line) => /, chosen again or behind another choice, left its menu with \S+, which was not there when the menu was opened without that choice, so not visited$/.test(line));
-    if (story.includes("ThenLost")) assert.equal(said.length, 1, say);
+    assert.ok(!page.skipped.some((line) => line.includes("chosen again")), say);
+    const row = story.endsWith("Plain") ? /⇢(\S*>)?a(:\d+)?$/ : /\[(again:(undo|speed)|alone:manage)\]$/;
+    const said = page.skipped.filter((line) => /^\S+: new in its menu after \S+ was made again or from behind another choice, and not there /.test(line));
+    if (story.includes("ThenLost") || undone.includes(story)) assert.equal(said.length, 1, say);
+    // It came on its own, so it is visited or said.
+    else if (story === "ManageComesThenFreshPage") assert.ok(said.length === 1 || full(page, row, say).length === 1, say);
     else assert.equal(full(page, row, say).length, 1, say);
     assert.deepEqual(page.incomplete, [], say);
   }
