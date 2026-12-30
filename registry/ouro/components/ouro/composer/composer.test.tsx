@@ -1705,10 +1705,18 @@ describe("Composer expanded motion", () => {
       const find = (selector: string) => root.querySelector<HTMLElement>(selector);
       const edge = frame.getBoundingClientRect().top + clipTop(frame);
       const from = (selector: string) => (find(selector) ? find(selector)!.getBoundingClientRect().top - edge : null);
+      const animation = frame.getAnimations().find((item) => (item as CSSAnimation).animationName === "ouro-composer-reveal" || (item as CSSAnimation).animationName === "ouro-composer-conceal");
+      const timing = animation?.effect?.getComputedTiming().progress ?? null;
+      // CSS puts the easing on the keyframe, so computed timing alone is linear.
+      const easing = (animation?.effect as KeyframeEffect | null | undefined)?.getKeyframes()[0]?.easing;
+      const effect = timing !== null && easing ? new KeyframeEffect(null, [], { duration: 1, easing, fill: "both" }) : null;
+      if (effect) new Animation(effect).currentTime = timing;
       return {
         moving: frame.hasAttribute("data-ouro-moving"),
+        progress: effect?.getComputedTiming().progress ?? null,
         edge,
         cleared: clipTop(frame),
+        gap: parseFloat(frame.style.getPropertyValue("--ouro-composer-gap")) || 0,
         context: from("[data-ouro-composer-context]"),
         toolbar: from("[data-ouro-composer-toolbar]"),
         quote: from("[data-ouro-composer-quote]"),
@@ -1763,20 +1771,25 @@ describe("Composer expanded motion", () => {
         expect(moving.length).toBeGreaterThan(3);
         const first = moving[0]!;
         near(first.edge, before.edge);
-        near(first.text, before.text);
-        near(first.quote, before.quote);
         near(first.context, before.context);
         near(first.foot, before.foot);
-        near(first.drawn, before.drawn);
-        near(first.faded, expands ? 0 : 1, 0.05);
-        // A collapse's toolbar starts where it stood; an expand's starts out of sight, right above the text.
         const height = root.querySelector("[data-ouro-composer-toolbar]")?.getBoundingClientRect().height;
-        if (!expands) near(first.toolbar, before.toolbar);
         const change = after.text - before.text;
-        const span = Math.max(...moving.map((frame) => frame.cleared));
+        const span = first.gap;
         expect(Math.abs(change)).toBeGreaterThan(20);
         expect(span).toBeGreaterThan(20);
+        expect(first.progress).not.toBeNull();
+        const firstProgress = first.progress!;
+        near(first.drawn, before.drawn + (after.drawn - before.drawn) * firstProgress);
+        if (firstProgress === 0) near(first.faded, expands ? 0 : 1, 0.05);
+        if (before.quote !== null && after.quote !== null) near(first.quote, before.quote + (after.quote - before.quote) * firstProgress);
+        else near(first.quote, before.quote);
+        // A collapse's toolbar starts where it stood; an expand's starts out of sight, right above the text.
+        if (!expands && firstProgress === 0) near(first.toolbar, before.toolbar);
         for (const frame of moving) {
+          expect(frame.progress).not.toBeNull();
+          const expected = before.text + change * frame.progress!;
+          expect(Math.abs(frame.text - expected), `progress ${frame.progress}, expected text ${expected}, actual text ${frame.text}`).toBeLessThanOrEqual(1);
           const done = expands ? 1 - frame.cleared / span : frame.cleared / span;
           near(frame.text, before.text + change * done, 1.5);
           near(frame.context, before.context);
