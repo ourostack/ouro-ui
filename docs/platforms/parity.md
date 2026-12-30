@@ -10,15 +10,15 @@ Every Ouro HX component and every core claim, on web, Apple, Android and Windows
 
 - **Apple:** [ourostack/ouro-ui-apple v1.26.0](https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.26.0 "verify:equals(scripts/parity-data/platforms.json#apple.tag)=v1.26.0")
 
-- **Android:** [ourostack/ouro-ui-android v0.20.0](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.20.0 "verify:equals(scripts/parity-data/platforms.json#android.tag)=v0.20.0")
+- **Android:** [ourostack/ouro-ui-android v0.21.0](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.21.0 "verify:equals(scripts/parity-data/platforms.json#android.tag)=v0.21.0")
 
-- **Windows:** [ourostack/ouro-ui-windows v0.21.2](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.21.2 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.21.2")
+- **Windows:** [ourostack/ouro-ui-windows v0.24.0](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.24.0 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.24.0")
 
-Components: Web has 154 of 162, Apple has 37 of 162, Android has 31 of 162, Windows has 33 of 162.[^matrix]
+Components: Web has 154 of 162, Apple has 37 of 162, Android has 31 of 162, Windows has 35 of 162.[^matrix]
 
 Claims covered: Web 11 of 20, Apple 17 of 20, Android 12 of 20, Windows 12 of 20.[^matrix]
 
-Gap cells: 421.[^matrix]
+Gap cells: 419.[^matrix]
 
 ### Components
 
@@ -176,12 +176,12 @@ Gap cells: 421.[^matrix]
 | [context-meter](https://ui.ouroboros.bot/docs/context-meter/) | `context-meter` | Not yet | Not yet | Not yet |
 | [model-picker](https://ui.ouroboros.bot/docs/model-picker/) | `model-picker` | Not yet | Not yet | Not yet |
 | [tree-row](https://ui.ouroboros.bot/docs/tree-row/) | `tree-row` | Not yet | Not yet | Not yet |
-| [update-surface](https://ui.ouroboros.bot/docs/update-surface/) | `update-surface` | Not yet | `OuroUpdateSurface` | Not yet |
+| [update-surface](https://ui.ouroboros.bot/docs/update-surface/) | `update-surface` | Not yet | `OuroUpdateSurface` | `OuroUpdateSurface` |
 | [fluid-surface](https://ui.ouroboros.bot/docs/fluid-surface/) | `fluid-surface` | Not yet | Not yet | Not yet |
 | immersive-controls | Not yet | `OuroImmersiveControls` | Not yet | Not yet |
 | pushed-page | Not yet | `OuroPushedPage` | Not yet | Not yet |
 | ring | Not yet | Not yet | `OuroRing` | `OuroRing` |
-| screen | Not yet | Not yet | `OuroScreen` | Not yet |
+| screen | Not yet | Not yet | `OuroScreen` | `OuroScreen` |
 | list-button | Not yet | Not yet | Not yet | `OuroListButton` |
 | nav-button | Not yet | Not yet | Not yet | `OuroNavButton` |
 | select-box | Not yet | Not yet | Not yet | `OuroSelectBox` |
