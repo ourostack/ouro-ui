@@ -1764,7 +1764,7 @@ it("passes a SegmentedControl wrapped onto two rows in a theme of continuous cap
     const track = root.querySelector<HTMLElement>('[role="radiogroup"]')!;
     const thumb = root.querySelector<HTMLElement>("[data-ouro-segment-thumb]")!;
     // The control wraps, then takes its rows' height a moment later, and its corners with it.
-    await expect.poll(() => getComputedStyle(thumb).borderRadius).toBe("20px");
+    await expect.poll(() => getComputedStyle(thumb).borderRadius).toBe("18px");
     expect(thumb.offsetTop).toBeGreaterThan(thumb.offsetHeight);
     expect(findCornerIssues()).toEqual([]);
     track.style.setProperty("corner-shape", "squircle");
@@ -1785,12 +1785,13 @@ it.each([
   await act(() => app.render(createElement(SegmentedControl, { label: "View", hideLabel: true, fullWidth: true, items, defaultValue, ...look })));
   try {
     expect(await findSquirclePaint()).toEqual([]);
-    // The shadow is there, and only the thumb's clip keeps it off the track's corners.
-    const fill = root.querySelector<HTMLElement>("[data-ouro-segment-fill]")!;
-    expect(getComputedStyle(fill).boxShadow).not.toBe("none");
+    expect(findCornerIssues()).toEqual([]);
+    const thumb = root.querySelector<HTMLElement>("[data-ouro-segment-thumb]")!;
+    expect(getComputedStyle(thumb).boxShadow).not.toBe("none");
     if ("glass" in look) return;
-    fill.parentElement!.style.overflow = "visible";
-    expect((await findSquirclePaint()).map((issue) => issue.detail)).toEqual([expect.stringContaining("bottom")]);
+    // A tighter corner than that is found.
+    thumb.style.borderRadius = "2px";
+    expect(findCornerIssues()[0]?.detail).toContain("expected");
   } finally {
     await act(() => app.unmount());
   }

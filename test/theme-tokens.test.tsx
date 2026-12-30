@@ -163,7 +163,7 @@ describe("standard shadow and font tokens", () => {
     { id: "Popover/Playground", token: "--shadow-lg", find: (host, id) => open(id, host) },
     { id: "Dialog/Playground", token: "--shadow-xl", find: (host, id) => open(id, host) },
     { id: "Slider/Playground", token: "--shadow-sm", find: async (host) => host.querySelector("[data-ouro-slider-thumb]") },
-    { id: "SegmentedControl/Playground", token: "--shadow-sm", find: async (host) => host.querySelector("[data-ouro-segment-fill]") },
+    { id: "SegmentedControl/Playground", token: "--shadow-sm", find: async (host) => host.querySelector("[data-ouro-segment-thumb]") },
     { id: "Switch/Playground", token: "--shadow-sm", find: async (host) => host.querySelector("[data-ouro-switch-thumb]") },
     ...(["bottom", "top", "left", "right"] as const).map((side) => ({
       id: "Sheet/Sides",
