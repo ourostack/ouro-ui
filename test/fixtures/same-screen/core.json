@@ -1,6 +1,6 @@
 {
   "repository": "ourostack/ouro-ui-core",
-  "coreTag": "v1.17.27",
+  "coreTag": "v1.18.3",
   "note": "Copied from ouro-ui-core's release at coreTag, byte for byte: its dist/hx/ files, as dist-manifest.json lists them. Never edit them: take a new release and update this file.",
   "files": {
     "test/fixtures/same-screen/ouro-same-screen.mts": {
@@ -13,11 +13,11 @@
     },
     "test/fixtures/same-screen/list.journey.json": {
       "from": "dist/hx/journeys/list.journey.json",
-      "sha256": "0e11813e0f84c836ac5d22b76143e11f1186d2bb9db84a9150f27a3c5b2f23d6"
+      "sha256": "07cbd16b2b1575f33d82e5dfbd212f26ddd810b2bbd3bdae9ad0e34ce09d568e"
     },
     "test/fixtures/same-screen/list.web.json": {
       "from": "dist/hx/journeys/list.web.json",
-      "sha256": "f989379e901a6cc2431373d41b52e0ab920010806a55e22df243a40ca08bf764"
+      "sha256": "632bf0d9bfe6863029913b8030996c78ba7d710fdafa91d5fe63143ce517642a"
     }
   }
 }
