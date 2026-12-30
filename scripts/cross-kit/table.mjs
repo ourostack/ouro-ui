@@ -55,14 +55,15 @@ export function parseBehaviour(log) {
 }
 
 /** The CI jobs whose log has a kit's behaviour lines: web's come from the Vitest shards, `browser (1/18)`, and their fallback. */
-export const behaviourJobs = { web: /^browser (fallback )?\(/, apple: /^Build, test, DocC and gallery/, windows: /^windows$/, android: /^build$/ };
+export const behaviourJobs = { web: /^browser (fallback )?\(/, apple: /^(?:Build, test, DocC and gallery|Gallery UI shard \d+ of \d+ on iPhone\b)/, windows: /^windows$/, android: /^build$/ };
+export const behaviourSpecs = ["button", "switch", "select", "dialog", "sheet"];
 
 /** One row per core case, one column per kit: pass, FAIL, or "-" where that kit's log names no such case. With `commits`, the first row says which commit each column's results are from. */
-export function caseTable(caseNames, results, commits) {
+export function caseTable(caseNames, results, commits, unread = {}) {
   const names = Object.keys(results);
   return ["| Case | " + names.join(" | ") + " |", "|---|" + names.map(() => "---|").join(""),
     ...(commits ? ["| Commit | " + names.map((k) => commits[k] || "-").join(" | ") + " |"] : []),
-    ...caseNames.map((c) => `| ${c} | ` + names.map((k) => (results[k].has(c) ? (results[k].get(c) ? "pass" : "FAIL") : "-")).join(" | ") + " |")].join("\n");
+    ...caseNames.map((c) => `| ${c} | ` + names.map((k) => results[k].get(c) === false ? "FAIL" : unread[k] ? "unread" : results[k].has(c) ? "pass" : "-").join(" | ") + " |")].join("\n");
 }
 
 export function behaviourCaseNames(coreRoot, specs) {
@@ -116,8 +117,68 @@ export function source(gh, readLog, say = console.error) {
   const list = (repo, ...filter) => once(`${repo} ${filter}`, `${repo}'s CI runs (${filter.join(" ")})`, () => gh("run", "list", "-R", repo, "-w", "CI", ...filter, "--json", "databaseId,conclusion,headSha,url"), []);
   return {
     runs: (k) => testedRuns(list(k.repo, "-b", "main", "-L", "50"), k.queue ? list(k.repo, "-e", "merge_group", "-s", "success", "-L", "100") : []),
+    runsAll: (k) => list(k.repo, "-b", "main", "-L", "50"),
     jobs: (k, run) => once(`${k.repo} ${run.databaseId}`, `the jobs of ${run.url}`, () => gh("run", "view", String(run.databaseId), "-R", k.repo, "--json", "jobs").jobs, null),
     log: (k, job) => once(`${k.repo} job ${job.databaseId}`, `the log of ${k.repo}'s job ${job.name}`, () => readLog(k.repo, job.databaseId), null),
+  };
+}
+
+/** Apple runs behaviour cases on the Mac and on iPhone shards, which can be skipped independently. */
+export function appleBehaviour(from, kit) {
+  const selected = new Map();
+  let phoneKeys;
+  const reasons = [];
+  for (const run of (from.runsAll ?? from.runs)(kit)) {
+    const all = from.jobs(kit, run);
+    if (!all) {
+      reasons.push(`Jobs unread: ${run.url}`);
+      break;
+    }
+    const phone = all.filter((job) => /^Gallery UI shard \d+ of \d+ on iPhone\b/.test(job.name));
+    const key = (job) => job.name.match(/^Gallery UI shard (\d+ of \d+) on iPhone\b/)?.[1];
+    if (!phoneKeys && phone.length) phoneKeys = new Set(phone.map(key));
+    const candidates = [
+      ...all.filter((job) => /^Build, test, DocC and gallery/.test(job.name)).map((job) => ["mac", job]),
+      ...phone.filter((job) => phoneKeys.has(key(job))).map((job) => [key(job), job]),
+    ];
+    for (const [id, job] of candidates) {
+      if (selected.has(id) || job.conclusion === "skipped") continue;
+      selected.set(id, { run, job });
+    }
+    if (!run.conclusion && (!selected.has("mac") || !phoneKeys)) {
+      reasons.push(`Jobs unfinished: ${run.url}`);
+      break;
+    }
+    if (selected.has("mac") && phoneKeys && [...phoneKeys].every((id) => selected.has(id))) break;
+  }
+  if (!selected.has("mac")) reasons.push("No completed Mac job found");
+  if (!phoneKeys || [...phoneKeys].some((id) => !selected.has(id))) reasons.push("No completed iPhone job found");
+  const results = new Map();
+  const provenance = {};
+  const shas = new Set();
+  for (const { run, job } of selected.values()) {
+    const origin = { sha: run.headSha.slice(0, 7), commit: run.headSha, url: run.url };
+    shas.add(origin.sha);
+    if (!["success", "failure", "timed_out"].includes(job.conclusion)) {
+      reasons.push(`Job ${job.name} did not finish: ${run.url}`);
+      continue;
+    }
+    if (job.conclusion === "timed_out") reasons.push(`Job ${job.name} timed out: ${run.url}`);
+    const log = from.log(kit, job);
+    if (log === null) {
+      reasons.push(`Log unread for ${job.name}: ${run.url}`);
+      continue;
+    }
+    for (const [name, passed] of parseBehaviour(log)) {
+      if (!passed || !results.has(name)) provenance[name] = origin;
+      results.set(name, (results.get(name) ?? true) && passed);
+    }
+  }
+  const read = reasons.length === 0;
+  const first = selected.values().next().value?.run;
+  return {
+    read, results: read ? results : new Map([...results].filter(([, passed]) => !passed)),
+    sha: [...shas].join(" / "), commit: first?.headSha, url: first?.url, provenance, reason: reasons.join("; "),
   };
 }
 
@@ -176,14 +237,14 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [coreRoot, ...roots] = process.argv.slice(2);
   const coreDir = join(coreRoot, "standard/hx/a2ui/conformance/cases");
   const from = source((...args) => JSON.parse(execFileSync("gh", args, { encoding: "utf8" })), jobLog);
-  const print = (caseNames, shown, pattern, parse) => {
-    const found = shown.map((k) => [k.kit, latestResults(from, k, pattern(k), (log) => parse(k, log))]);
-    console.log("\n" + caseTable(caseNames, Object.fromEntries(found.map(([kit, { results }]) => [kit, results])), Object.fromEntries(found.map(([kit, { sha }]) => [kit, sha]))));
+  const print = (caseNames, shown, pattern, parse, behaviour = false) => {
+    const found = shown.map((k) => [k.kit, behaviour && k.kit === "apple" ? appleBehaviour(from, k) : latestResults(from, k, pattern(k), (log) => parse(k, log))]);
+    console.log("\n" + caseTable(caseNames, Object.fromEntries(found.map(([kit, { results }]) => [kit, results])), Object.fromEntries(found.map(([kit, { sha }]) => [kit, sha])), Object.fromEntries(found.map(([kit, result]) => [kit, result.read === false]))));
   };
   const rows = kits.map((k, i) => ({ kit: k.kit, ...sameCases(coreDir, join(roots[i], k.dir)), ...latestMain(from, k) }));
   console.log(["| Kit | Cases identical to core | Latest main CI jobs running them | Commit |", "|---|---|---|---|",
     ...rows.map((r) => `| ${r.kit} | ${r.same}/${r.cases} | ${r.url ? `[${r.result}](${r.url})` : r.result} | ${r.sha || "-"} |`)].join("\n"));
   print(readdirSync(coreDir).filter((f) => f.endsWith(".json")).sort(), kits, (k) => k.job, (k, log) => parseCases(k.kit, log));
   print(componentCaseNames(coreRoot, ["tabs", "tab-bar", "sidebar", "checkbox", "text-field", "switch", "select", "field", "message", "reaction-bar", "message-list", "composer", "table"]), kits.filter((k) => k.kit in componentJobs), (k) => componentJobs[k.kit], (k, log) => parseComponentCases(k.kit, log));
-  print(behaviourCaseNames(coreRoot, ["button", "switch", "select", "dialog"]), kits, (k) => behaviourJobs[k.kit], (_k, log) => parseBehaviour(log));
+  print(behaviourCaseNames(coreRoot, behaviourSpecs), kits, (k) => behaviourJobs[k.kit], (_k, log) => parseBehaviour(log), true);
 }

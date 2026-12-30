@@ -4,7 +4,7 @@ import { appendFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
-  behaviourCaseNames, behaviourJobs, componentCaseNames, jobLog, kits,
+  appleBehaviour, behaviourCaseNames, behaviourJobs, behaviourSpecs, componentCaseNames, jobLog, kits,
   latestMain, parseBehaviour, parseCases, parseComponentCases, sameCases, source,
 } from "./table.mjs";
 
@@ -140,7 +140,7 @@ export function readHistory(from, kit, pattern, parse, names) {
 
 export function collectResults(groups, sources, warnings, bootstrap) {
   const tables = groups.map(({ kind, names, shown, pattern, parse }) => ({
-    kind, names, columns: Object.fromEntries(shown.map((kit) => [kit.kit, readCurrent(sources[kit.kit], kit, pattern(kit), (log) => parse(kit, log))])),
+    kind, names, columns: Object.fromEntries(shown.map((kit) => [kit.kit, kit.kit === "apple" && kind === "Behaviour" ? appleBehaviour(sources[kit.kit], kit) : readCurrent(sources[kit.kit], kit, pattern(kit), (log) => parse(kit, log))])),
   }));
   const currentWarnings = globalThis.structuredClone(warnings);
   for (const table of tables) {
@@ -168,7 +168,7 @@ function collect(coreRoot, roots, bootstrap) {
   const groups = [
     { kind: "Cards", names: readdirSync(coreDir).filter((file) => file.endsWith(".json")).sort(), shown: kits, pattern: (kit) => kit.job, parse: (kit, log) => parseCases(kit.kit, log) },
     { kind: "Components", names: componentCaseNames(coreRoot, ["tabs", "tab-bar", "sidebar", "checkbox", "text-field", "switch", "select", "field", "message", "reaction-bar", "message-list", "composer", "table"]), shown: kits.filter((kit) => kit.kit in componentJobs), pattern: (kit) => componentJobs[kit.kit], parse: (kit, log) => parseComponentCases(kit.kit, log) },
-    { kind: "Behaviour", names: behaviourCaseNames(coreRoot, ["button", "switch", "select", "dialog"]), shown: kits, pattern: (kit) => behaviourJobs[kit.kit], parse: (_kit, log) => parseBehaviour(log) },
+    { kind: "Behaviour", names: behaviourCaseNames(coreRoot, behaviourSpecs), shown: kits, pattern: (kit) => behaviourJobs[kit.kit], parse: (_kit, log) => parseBehaviour(log) },
   ];
   const rows = kits.map((kit, i) => ({ kit: kit.kit, ...sameCases(coreDir, join(roots[i], kit.dir)), ...latestMain(sources[kit.kit], kit) }));
   const result = collectResults(groups, sources, warnings, bootstrap);
@@ -199,7 +199,8 @@ export function publish(allIssues, collectGrid, save, summaryFile) {
     const marker = faultMarker(fault.key);
     const kit = kits.find((entry) => entry.kit === fault.kit);
     const column = tables.find((table) => table.kind === fault.kind).columns[fault.kit];
-    const issueBody = `${marker}\n${fault.kit} ([${kit.repo}](https://github.com/${kit.repo})) ${fault.kind} case \`${fault.name}\`: **${fault.result}**.\n\nRun: ${column.url}\nCommit: \`${column.commit}\`\n\nSee the [latest cross-kit grid](https://github.com/${repo}/issues/${saved.number}).`;
+    const origin = column.provenance?.[fault.name] ?? column;
+    const issueBody = `${marker}\n${fault.kit} ([${kit.repo}](https://github.com/${kit.repo})) ${fault.kind} case \`${fault.name}\`: **${fault.result}**.\n\nRun: ${origin.url}\nCommit: \`${origin.commit}\`\n\nSee the [latest cross-kit grid](https://github.com/${repo}/issues/${saved.number}).`;
     save(number, `Cross-kit: ${fault.kit} ${fault.kind} ${fault.name}`, issueBody, reopen ? "open" : undefined);
   }
 }

@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { scratchDir } from "../scratch.mjs";
-import { behaviourJobs, caseTable, jobLog, kits, latestMain, latestResults, parseBehaviour, sameCases, source } from "./table.mjs";
+import { appleBehaviour, behaviourJobs, behaviourSpecs, caseTable, jobLog, kits, latestMain, latestResults, parseBehaviour, sameCases, source } from "./table.mjs";
 
 test("sameCases counts the case files a kit holds byte for byte, and names the ones that differ", () => {
   const dir = scratchDir("cross-kit");
@@ -58,6 +58,7 @@ test("a kit's behaviour lines become results keyed spec/case, and core's specs n
 
 const web = kits.find((k) => k.kit === "web");
 const windows = kits.find((k) => k.kit === "windows");
+const apple = kits.find((k) => k.kit === "apple");
 
 /** A GitHub that answers from `main` and `queue` runs, each with its jobs, and each job with its log; a log that is an Error cannot be read. */
 function github({ main, queue = [] }) {
@@ -155,6 +156,47 @@ test("a kit that prints no such case is read for five finished runs, not for its
 
 test("each column says which commit its results are from", () => {
   assert.equal(caseTable(["a"], { web: new Map([["a", true]]), apple: new Map() }, { web: "bbbbbbb", apple: "" }), "| Case | web | apple |\n|---|---|---|\n| Commit | bbbbbbb | - |\n| a | pass | - |");
+});
+
+test("Apple behaviour reads the Mac and iPhone jobs at any shard number, and includes Sheet cases", () => {
+  for (const shard of [1, 4, 17]) {
+    const { from } = github({ main: [{ id: 2, sha: "bbbbbbbb", conclusion: "success", jobs: [
+      ["Build, test, DocC and gallery", "success", "behaviour sheet/escape-closes-it: pass"],
+      [`Gallery UI shard ${shard} of 17 on iPhone (free macos-26, Xcode 26)`, "success", "behaviour sheet/drag-scrollable-body-closes-it: pass"],
+    ] }] });
+    const result = appleBehaviour(from, apple);
+    assert.equal(result.read, true);
+    assert.deepEqual(Object.fromEntries(result.results), { "sheet/escape-closes-it": true, "sheet/drag-scrollable-body-closes-it": true });
+    assert.match(caseTable(["sheet/drag-scrollable-body-closes-it"], { apple: result.results }), /\| sheet\/drag-scrollable-body-closes-it \| pass \|/);
+  }
+  assert.ok(behaviourSpecs.includes("sheet"));
+});
+
+test("Apple behaviour keeps the last non-skipped iPhone shard with the newest Mac result", () => {
+  const phone = "Gallery UI shard 4 of 4 on iPhone (free macos-26, Xcode 26)";
+  const mac = "Build, test, DocC and gallery";
+  const { from } = github({ main: [
+    { id: 2, sha: "bbbbbbbb", conclusion: "success", jobs: [[mac, "success", "behaviour sheet/escape-closes-it: pass"], [phone, "skipped", ""]] },
+    { id: 1, sha: "aaaaaaaa", conclusion: "failure", jobs: [[mac, "success", "behaviour sheet/escape-closes-it: FAIL"], [phone, "failure", "behaviour sheet/drag-scrollable-body-closes-it: FAIL"]] },
+  ] });
+  const result = appleBehaviour(from, apple);
+  assert.equal(result.read, true);
+  assert.deepEqual(Object.fromEntries(result.results), { "sheet/escape-closes-it": true, "sheet/drag-scrollable-body-closes-it": false });
+  assert.equal(result.sha, "bbbbbbb / aaaaaaa");
+  assert.equal(result.provenance["sheet/drag-scrollable-body-closes-it"].url, "run/1");
+});
+
+test("an unread or unfinished Apple iPhone job renders unread, retaining explicit failures", () => {
+  const phone = "Gallery UI shard 2 of 8 on iPhone (free macos-26, Xcode 26)";
+  for (const [conclusion, log] of [["success", new Error("HTTP 403")], ["in_progress", ""], ["timed_out", "behaviour sheet/drag-scrollable-body-closes-it: pass"]]) {
+    const { from } = github({ main: [{ id: 2, sha: "bbbbbbbb", conclusion: "failure", jobs: [
+      ["Build, test, DocC and gallery", "failure", "behaviour sheet/escape-closes-it: FAIL"],
+      [phone, conclusion, log],
+    ] }] });
+    const result = appleBehaviour(from, apple);
+    assert.equal(result.read, false);
+    assert.match(caseTable(["sheet/drag-scrollable-body-closes-it", "sheet/escape-closes-it"], { apple: result.results }, {}, { apple: !result.read }), /\| sheet\/drag-scrollable-body-closes-it \| unread \|[\s\S]*\| sheet\/escape-closes-it \| FAIL \|/);
+  }
 });
 
 test("web's results are looked for in the jobs of ci.yml that run them", () => {

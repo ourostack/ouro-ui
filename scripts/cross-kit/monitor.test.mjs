@@ -3,7 +3,7 @@ import { Buffer } from "node:buffer";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { URL } from "node:url";
-import { parseBehaviour } from "./table.mjs";
+import { behaviourJobs, kits, parseBehaviour } from "./table.mjs";
 import { collectResults, decide, monitorIssues, publish, readCurrent, readHistory, reconcile, render, reportFailure, writeIssue } from "./monitor.mjs";
 
 const pass = "behaviour button/press: pass\nbehaviour switch/toggle: pass";
@@ -201,6 +201,47 @@ test("a fault from a partially unread run names its kit repository, run and comm
   assert.ok(saved[1].body.includes(run.url));
   assert.ok(saved[1].body.includes(run.headSha));
   assert.match(saved[1].title, /apple/);
+});
+
+test("the monitor publishes Apple failures from either job with the failing job's run", () => {
+  const kit = kits.find((entry) => entry.kit === "apple");
+  const phone = "Gallery UI shard 4 of 4 on iPhone (free macos-26, Xcode 26)";
+  const mac = "Build, test, DocC and gallery";
+  const names = ["sheet/escape-closes-it", "sheet/drag-scrollable-body-closes-it"];
+  const groups = [{ kind: "Behaviour", names, shown: [kit], pattern: () => behaviourJobs.apple, parse: (_kit, log) => parseBehaviour(log) }];
+  for (const failing of ["mac", "phone"]) {
+    const runs = [{ headSha: "bbbbbbbb", url: "run/2", conclusion: "success" }, { headSha: "aaaaaaaa", url: "run/1", conclusion: "failure" }];
+    const source = {
+      runs: () => runs,
+      jobs: (_kit, run) => run === runs[0] ? [
+        { name: mac, conclusion: failing === "mac" ? "failure" : "success", log: `behaviour sheet/escape-closes-it: ${failing === "mac" ? "FAIL" : "pass"}` },
+        { name: phone, conclusion: "skipped" },
+      ] : [{ name: phone, conclusion: failing === "phone" ? "failure" : "success", log: `behaviour sheet/drag-scrollable-body-closes-it: ${failing === "phone" ? "FAIL" : "pass"}` }],
+      log: (_kit, job) => job.log,
+    };
+    const { tables } = collectResults(groups, { apple: source }, { apple: [] }, false);
+    const saved = [];
+    publish([], () => ({ summary: "", tables, history: {} }), (_number, title, body) => { saved.push({ title, body }); return { number: saved.length }; });
+    assert.equal(saved.length, 2);
+    assert.match(render(tables), failing === "mac" ? /\| sheet\/escape-closes-it \| FAIL \|/ : /\| sheet\/drag-scrollable-body-closes-it \| FAIL \|/);
+    assert.match(saved[1].body, failing === "mac" ? /Run: run\/2\nCommit: `bbbbbbbb`/ : /Run: run\/1\nCommit: `aaaaaaaa`/);
+  }
+});
+
+test("the monitor displays an unread or unfinished iPhone job as unread, not pass or missing", () => {
+  const kit = kits.find((entry) => entry.kit === "apple");
+  const names = ["sheet/drag-scrollable-body-closes-it"];
+  const groups = [{ kind: "Behaviour", names, shown: [kit], pattern: () => behaviourJobs.apple, parse: (_kit, log) => parseBehaviour(log) }];
+  for (const conclusion of ["success", "in_progress"]) {
+    const source = {
+      runs: () => [{ headSha: "bbbbbbbb", url: "run/2", conclusion: "failure" }],
+      jobs: () => [{ name: "Build, test, DocC and gallery", conclusion: "success" }, { name: "Gallery UI shard 3 of 9 on iPhone", conclusion }],
+      log: (_kit, job) => job.name.startsWith("Gallery") ? null : "behaviour sheet/drag-scrollable-body-closes-it: pass",
+    };
+    const { tables } = collectResults(groups, { apple: source }, { apple: [] }, false);
+    assert.match(render(tables), /\| sheet\/drag-scrollable-body-closes-it \| unread \|/);
+    assert.deepEqual(decide(tables, { Behaviour: { apple: names } }).faults, []);
+  }
 });
 
 test("an unread first run retries history before deciding whether a case disappeared", () => {
