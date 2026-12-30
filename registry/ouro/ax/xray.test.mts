@@ -433,6 +433,48 @@ test("`..` after a link counts as the system follows it, in an --env home and in
   assert.equal(await homeProblem({ home: at("outside") }), "");
 });
 
+test("a stub or a mock file is refused when a link and then two dots lead out of the home, whether the system follows the link or a program collapses it", { skip: process.platform === "win32" && "Windows collapses `..` before it follows links" }, async () => {
+  const outside = realpathSync(mkdtempSync(join(tmpdir(), "ax-dots-")));
+  const isolated = join(realpathSync(scratch), "stub-dots");
+  try {
+    for (const folder of [join(isolated, "deep"), join(isolated, "sub"), join(outside, "sub")]) mkdirSync(folder, { recursive: true });
+    symlinkSync(join(outside, "sub"), join(isolated, "link"));
+    symlinkSync(join(isolated, "sub"), join(outside, "back-in"));
+    symlinkSync(join(isolated, "sub"), join(isolated, "deep", "stays"));
+    for (const folder of [isolated, join(isolated, "deep"), outside]) {
+      writeFileSync(join(folder, "tool"), "#!/bin/sh\n");
+      chmodSync(join(folder, "tool"), 0o755);
+      writeFileSync(join(folder, "test.db"), "synthetic");
+    }
+    for (const folder of [isolated, outside]) {
+      writeFileSync(join(folder, `only-${folder === outside ? "outside" : "home"}`), "#!/bin/sh\n");
+      chmodSync(join(folder, `only-${folder === outside ? "outside" : "home"}`), 0o755);
+    }
+    const stubCheck = async (value: string) => (await checkSafety(base({ mock: undefined, home: isolated, env: { TOOL: value } }), true)).checks.find((c) => c.name === "stub");
+    const refused = (name: string) => ({ name: "stub", ok: false, note: `${join(outside, name)} is outside the X-ray's home and the repository` });
+    // The system follows the link out of the home; collapsed, the path stays inside.
+    assert.deepEqual(await stubCheck(`${isolated}/link/../tool`), refused("tool"));
+    assert.deepEqual(await stubCheck(`${isolated}/link/../only-outside`), refused("only-outside"));
+    assert.deepEqual(await stubCheck(`${isolated}/link/../only-home`), refused("only-home"));
+    // The other way round: the system stays inside, and collapsed it leads out.
+    assert.deepEqual(await stubCheck(`${outside}/back-in/../tool`), refused("tool"));
+    assert.deepEqual(await stubCheck(join(outside, "tool")), refused("tool"));
+    assert.deepEqual(await stubCheck(`${isolated}/deep/stays/../tool`), { name: "stub", ok: true, note: "1 stub(s) inside the home or the repository" });
+
+    const mockFile = async (value: string, guardPath: string) => (await checkSafety(base({ mcp: fixture("mcp-server.mjs"), guard: "node -e 0", mock: undefined, mockFile: "DB", home: isolated, env: { DB: value } }), true, guardPath)).ok;
+    const db = join(isolated, "test.db");
+    assert.equal(await mockFile(db, db), true);
+    assert.equal(await mockFile(`${isolated}/sub/../test.db`, db), true);
+    for (const value of [`${isolated}/link/../test.db`, `${outside}/back-in/../test.db`]) {
+      for (const guardPath of [db, join(outside, "test.db")]) assert.equal(await mockFile(value, guardPath), false, `${value} ${guardPath}`);
+    }
+    // Both files are inside the home, but the guard confirmed only one of them.
+    assert.equal(await mockFile(`${isolated}/deep/stays/../test.db`, join(isolated, "deep", "test.db")), false);
+  } finally {
+    rmSync(outside, { recursive: true, force: true });
+  }
+});
+
 test("on Windows a home variable counts in any letter case, and HOMEDRIVE with HOMEPATH is one path", () => {
   const isolated = "C:\\xray\\home";
   const given = (env: Record<string, string>) => {
@@ -537,6 +579,7 @@ test("file-backed MCP proof refuses ambiguous targets, unsafe homes and files ou
   const opts = base({ mcp: fixture("mcp-server.mjs"), guard: "node -e 0", mock: undefined, mockFile: "DB", env: { DB: db } });
   const check = (over: Partial<XrayOptions>) => checkSafety({ ...opts, ...over }, true, realpathSync(db));
   assert.equal((await check({})).ok, true);
+  assert.equal((await check({ env: { DB: pathToFileURL(db).href } })).ok, true);
   assert.equal((await check({ mcp: "./test-server" })).ok, true);
   assert.equal((await checkSafety(opts, true)).ok, false);
   for (const over of [
@@ -545,6 +588,7 @@ test("file-backed MCP proof refuses ambiguous targets, unsafe homes and files ou
     { mcp: "node server.mjs --db other.db" }, { mcp: "server --db=other.db" }, { mcp: "node --version" }, { mcp: 'node ""' },
     { home: join(scratch, "absent") }, { mockFile: "not a name" }, { env: {} }, { env: { DB: db, HOME: home } },
     { env: { DB: db, USERPROFILE: home } }, { env: { DB: db, GH_TOKEN: "fixture" } }, { env: { DB: db, API: "https://example.com" } },
+    { env: { DB: `${pathToFileURL(home).href}/../test.db` } }, { env: { DB: `${pathToFileURL(home).href}/%2E./test.db` } },
   ]) assert.equal((await check(over)).ok, false, JSON.stringify(over));
   assert.equal((await checkSafety(opts, false, db)).ok, false);
   const outside = mkdtempSync(join(tmpdir(), "ax-file-"));

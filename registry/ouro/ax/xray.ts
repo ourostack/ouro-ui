@@ -687,7 +687,7 @@ function contains(folder: string, path: string, paths: PlatformPath = nodePath):
 
 function insideRoots(real: string, roots: readonly string[]): boolean {
   return roots.some((root) => {
-    const base = realOrNull(root);
+    const base = systemPathOrNull(root);
     return base !== null && contains(base, real);
   });
 }
@@ -845,6 +845,8 @@ function mockFileProblem(opts: XrayOptions, name: string, guardPath?: string): s
   let path = value;
   if (value.startsWith("file:")) {
     if (!/^file:\/(?:\/{2})?[^/]/.test(value) || /[?#\\]/.test(value)) return invalid;
+    // Node collapses `..` in a file URL, and some servers, SQLite's own URLs among them, hand it to the system.
+    if (/\/(?:\.|%2e){2}(?:\/|$)/i.test(value)) return invalid;
     try {
       path = fileURLToPath(value);
     } catch {
@@ -853,9 +855,12 @@ function mockFileProblem(opts: XrayOptions, name: string, guardPath?: string): s
   }
   if (!isAbsolute(path) || /^[/\\]{2}/.test(path)) return invalid;
   const real = realOrNull(path);
-  if (!real || !insideRoots(real, [home, process.cwd()])) return invalid;
-  const file = statSync(real);
-  if (!file.isFile() || file.nlink !== 1) return invalid;
+  if (!real) return invalid;
+  const file = resolvedPath(real, nodePath);
+  // The server may follow `link/..` or collapse it, so both must lead to the file the guard confirms.
+  if (readings(path).some((read) => resolvedPath(read, nodePath) !== file) || !insideRoots(file, [home, process.cwd()])) return invalid;
+  const found = statSync(real);
+  if (!found.isFile() || found.nlink !== 1) return invalid;
   if (guardPath !== undefined && guardPath !== real) return "have --guard verify the synthetic database and print only its real absolute path";
   return null;
 }
@@ -874,9 +879,9 @@ async function checkSafety(opts: XrayOptions, guardPassed: boolean, guardPath?: 
   const far = urls.filter((u) => !isLoopback(u));
   // A stub is an --env value naming an executable file: a program the CLI is pointed at instead of the real service.
   // A data path is not a stub. Only --mock-file opts into a separate file check.
-  const stubs = Object.values(opts.env).filter((v) => isAbsolute(v) && isExecutableFileSync(v));
+  const stubs = Object.values(opts.env).filter((v) => isAbsolute(v) && readings(v).some(isExecutableFileSync));
   const roots = [opts.home, process.cwd()].flatMap((r) => (r ? [resolve(r)] : []));
-  const stubProblems = stubs.map((s) => realpathSync(s)).filter((real) => !insideRoots(real, roots)).map((real) => `${real} is outside the X-ray's home and the repository`);
+  const stubProblems = [...new Set(stubs.flatMap((s) => readings(s)).map((path) => resolvedPath(path, nodePath)))].filter((real) => !insideRoots(real, roots)).map((real) => `${real} is outside the X-ray's home and the repository`);
   if (stubs.length) checks.push({ name: "stub", ok: stubProblems.length === 0, note: stubProblems.length ? stubProblems.join("; ") : `${stubs.length} stub(s) inside the home or the repository` });
   if (opts.mockFile !== undefined) {
     const problem = mockFileProblem(opts, opts.mockFile, guardPath ?? "");
