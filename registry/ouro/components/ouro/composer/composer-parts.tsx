@@ -6,9 +6,8 @@ import { $createLinkNode, $isLinkNode, $toggleLink, LinkNode } from "@lexical/li
 import { $isListItemNode, $isListNode, ListItemNode, ListNode, registerList } from "@lexical/list";
 import { $convertFromMarkdownString, $convertToMarkdownString, registerMarkdownShortcuts, BOLD_STAR, CODE, INLINE_CODE, ITALIC_UNDERSCORE, LINK, ORDERED_LIST, QUOTE, STRIKETHROUGH, UNORDERED_LIST, type ElementTransformer, type TextFormatTransformer, type TextMatchTransformer, type Transformer } from "@lexical/markdown";
 import { $createQuoteNode, $isQuoteNode, QuoteNode, registerRichText } from "@lexical/rich-text";
-import { $setBlocksType } from "@lexical/selection";
 import { $findMatchingParent, $splitNode } from "@lexical/utils";
-import { $addUpdateTag, $getNodeByKey, $createLineBreakNode, $createParagraphNode, $createTextNode, $getRoot, $isLineBreakNode, $isTextNode, $getSelection, $getPreviousSelection, $isRangeSelection, $isElementNode, $createRangeSelection, $createRangeSelectionFromDom, $setSelection, $getState, $setState, createState, CLEAR_HISTORY_COMMAND, COMMAND_PRIORITY_HIGH, COMMAND_PRIORITY_LOW, INDENT_CONTENT_COMMAND, OUTDENT_CONTENT_COMMAND, KEY_DOWN_COMMAND, KEY_TAB_COMMAND, createEditor, FOCUS_COMMAND, INPUT_COMMAND, SKIP_DOM_SELECTION_TAG, SKIP_SCROLL_INTO_VIEW_TAG, FORMAT_TEXT_COMMAND, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND, KEY_ESCAPE_COMMAND, PASTE_COMMAND, type EditorState, type ElementNode, type LexicalEditor, type LexicalNode, type TextFormatType, type TextNode, type RangeSelection, type NodeKey, type SerializedLexicalNode, type Spread, CONTROLLED_TEXT_INSERTION_COMMAND, SELECTION_CHANGE_COMMAND, DecoratorNode, $isDecoratorNode, $isParagraphNode, $createTabNode, $nodesOfType } from "lexical";
+import { $addUpdateTag, $getNodeByKey, $createLineBreakNode, $createParagraphNode, $createTextNode, $getRoot, $isLineBreakNode, $isTextNode, $getSelection, $getPreviousSelection, $isRangeSelection, $isElementNode, $createPoint, $createRangeSelection, $createRangeSelectionFromDom, $setSelection, $getState, $setState, createState, CLEAR_HISTORY_COMMAND, COMMAND_PRIORITY_HIGH, COMMAND_PRIORITY_LOW, INDENT_CONTENT_COMMAND, OUTDENT_CONTENT_COMMAND, KEY_DOWN_COMMAND, KEY_TAB_COMMAND, createEditor, FOCUS_COMMAND, INPUT_COMMAND, SKIP_DOM_SELECTION_TAG, SKIP_SCROLL_INTO_VIEW_TAG, FORMAT_TEXT_COMMAND, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND, KEY_ESCAPE_COMMAND, PASTE_COMMAND, type EditorState, type ElementNode, type LexicalEditor, type LexicalNode, type TextFormatType, type TextNode, type RangeSelection, type NodeKey, type SerializedLexicalNode, type Spread, CONTROLLED_TEXT_INSERTION_COMMAND, SELECTION_CHANGE_COMMAND, DecoratorNode, $isDecoratorNode, $isParagraphNode, $createTabNode, $nodesOfType } from "lexical";
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { JSX, KeyboardEvent, MutableRefObject, Ref, RefObject } from "react";
 import type { ComposerFormat, ComposerPicture } from "@/registry/ouro/components/ouro/composer/composer";
@@ -28,7 +27,7 @@ export type { RichEditorHandle, RichEditorProps, RichKeys };
 
 /** What Composer drives the rich editor with. @internal */
 interface RichEditorHandle {
-  /** Applies a mark to the selection (or the given offset range, keeping the mark active at its end), or takes it away when the selection has it already. */
+  /** Applies a format to the selection or the given offset range, or takes it away when the selection has it already. */
   format: (format: ComposerFormat, range?: { start: number; end: number }) => void;
   /** Puts plain text in place of the selection. */
   insert: (text: string) => void;
@@ -878,6 +877,37 @@ function $selectText(cleanStart: number, cleanEnd: number) {
   selection.anchor.set(anchorNode.getKey(), anchorOffset, anchorType);
   selection.focus.set(focusNode.getKey(), focusOffset, focusType);
   $setSelection(selection);
+}
+
+type CodeInsertion = { at: number; length: number; includeAt: boolean; sides?: { anchor: boolean; focus: boolean } | undefined };
+function $codeLiteral(node: LexicalNode, position: { value: number }, insertions: CodeInsertion[], pictures: Map<NodeKey, { anchor: boolean; focus: boolean }>): string {
+  const at = position.value;
+  if (node instanceof PictureNode) {
+    const text = PICTURE.export!(node, () => "", (_, value) => value)!;
+    insertions.push({ at, length: text.length, includeAt: false, sides: pictures.get(node.getKey()) });
+    return text;
+  }
+  if (node instanceof MentionNode) {
+    const text = MENTION.export!(node, () => "", (_, value) => value)!;
+    const size = node.getTextContentSize();
+    insertions.push({ at: at + 1, length: 1, includeAt: true }, { at: at + size, length: text.length - size - 1, includeAt: false });
+    position.value += size;
+    return text;
+  }
+  if ($isElementNode(node)) {
+    const contents = node.getChildren().map((child) => $codeLiteral(child, position, insertions, pictures)).join("");
+    if ($isLinkNode(node)) {
+      const text = LINK.export!(node, () => contents, (_, value) => value) ?? contents;
+      if (text !== contents) {
+        insertions.push({ at, length: 1, includeAt: true }, { at: position.value, length: text.length - contents.length - 1, includeAt: false });
+      }
+      return text;
+    }
+    return contents;
+  }
+  const text = node.getTextContent();
+  position.value += withoutMarks(text).length;
+  return text;
 }
 
 // A quote or code block can hold several lines in one node. Split it at the boundary, keeping both sides' formatting.
@@ -1745,22 +1775,24 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
           if (selectedRange) $selectText(...selectedRange);
           const selection = $getSelection();
           if (!$isRangeSelection(selection)) return;
+          const pictures = new Map($nodesOfType(PictureNode).map((picture) => {
+            const after = $createPoint(picture.getParentOrThrow().getKey(), picture.getIndexWithinParent() + 1, "element");
+            return [picture.getKey(), { anchor: !selection.anchor.isBefore(after), focus: !selection.focus.isBefore(after) }] as const;
+          }));
           const anchor = $textOffset(selection.anchor.getNode(), selection.anchor.offset, selection.anchor.type);
           const focus = $textOffset(selection.focus.getNode(), selection.focus.offset, selection.focus.type);
           const start = Math.min(anchor, focus);
           const end = Math.max(anchor, focus);
           const text = $leaves($getRoot()).map((leaf) => leaf.getTextContent()).join("\n");
-          const cleanAnchor = withoutMarks(text.slice(0, anchor)).length;
-          const cleanFocus = withoutMarks(text.slice(0, focus)).length;
+          let cleanAnchor = withoutMarks(text.slice(0, anchor)).length;
+          let cleanFocus = withoutMarks(text.slice(0, focus)).length;
           const from = start === 0 ? 0 : text.lastIndexOf("\n", start - 1) + 1;
           const next = text.indexOf("\n", end > start ? end - 1 : end);
           const to = next < 0 ? text.length : next;
           if (to < text.length) $splitLineBreak(to);
           if (from > 0) $splitLineBreak(from - 1);
           $selectText(cleanAnchor, cleanFocus);
-          const selected = $getSelection();
-          if (!$isRangeSelection(selected)) return;
-          const isBlock = format === "quote" ? $isQuoteNode : $isCodeNode;
+          const isBlock = (node: LexicalNode): boolean => format === "quote" ? $isQuoteNode(node) : $isCodeNode(node);
           let at = 0;
           const blocks = $leaves($getRoot()).filter((node) => {
             const begin = at;
@@ -1768,15 +1800,45 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
             return begin >= from && begin <= to;
           });
           const remove = blocks.length > 0 && blocks.every(isBlock);
-          $setBlocksType<ElementNode>(selected, remove ? $createParagraphNode : format === "quote" ? $createQuoteNode : $createCodeNode);
-          if (!remove && format === "codeBlock") {
-            let position = 0;
+          const chosen = new Set<NodeKey>();
+          const created = new Set<NodeKey>();
+          for (const block of blocks) {
+            if (!remove && isBlock(block)) {
+              chosen.add(block.getKey());
+              continue;
+            }
+            const replacement = remove ? $createParagraphNode() : format === "quote" ? $createQuoteNode() : $createCodeNode();
+            block.replace(replacement, true);
+            chosen.add(replacement.getKey());
+            created.add(replacement.getKey());
+          }
+          if (!remove) {
+            if (format === "codeBlock") {
+              const insertions: CodeInsertion[] = [];
+              const position = { value: 0 };
+              for (const block of $leaves($getRoot())) {
+                if (created.has(block.getKey()) && $isCodeNode(block)) {
+                  const literal = $codeLiteral(block, position, insertions, pictures);
+                  block.clear().append($createTextNode(literal));
+                } else {
+                  position.value += withoutMarks(block.getTextContent()).length;
+                }
+                position.value++;
+              }
+              const adjusted = (point: number, side: "anchor" | "focus") => point + insertions.reduce((sum, insertion) => sum + (insertion.at < point || (insertion.at === point && (insertion.sides?.[side] ?? insertion.includeAt)) ? insertion.length : 0), 0);
+              cleanAnchor = adjusted(cleanAnchor, "anchor");
+              cleanFocus = adjusted(cleanFocus, "focus");
+            }
+            const groups: ElementNode[] = [];
             for (const block of $leaves($getRoot())) {
-              const begin = position;
-              position += block.getTextContentSize() + 1;
-              if (begin < from || begin > to || !$isCodeNode(block)) continue;
-              const text = block.getTextContent();
-              block.clear().append($createTextNode(text));
+              if (!chosen.has(block.getKey()) || !isBlock(block)) continue;
+              const previous = groups.at(-1);
+              if (previous?.getNextSibling()?.is(block) && (format === "quote" || (created.has(previous.getKey()) && created.has(block.getKey())))) {
+                previous.append($createLineBreakNode(), ...block.getChildren());
+                block.remove();
+              } else {
+                groups.push(block);
+              }
             }
           }
           $selectText(cleanAnchor, cleanFocus);

@@ -807,7 +807,7 @@ describe("Composer rich mode", () => {
 
   it.each([
     ["quote", "blockquote", "one\n\n> two\n> three\n\nfour"],
-    ["codeBlock", "code", "one\n\n```\ntwo\n```\n\n```\nthree\n```\n\nfour"],
+    ["codeBlock", "code", "one\n\n```\ntwo\nthree\n```\n\nfour"],
   ] as const)("toggles %s on the selected rich lines, keeps the selection and sends the displayed blocks", async (format, tag, expected) => {
     const handle = createRef<ComposerEditor>();
     const onSend = vi.fn();
@@ -815,7 +815,7 @@ describe("Composer rich mode", () => {
     const field = editor as HTMLElement & { selectionStart: number; selectionEnd: number; setSelectionRange: (start: number, end: number) => void };
     await act(async () => field.setSelectionRange(5, 11));
     await act(async () => handle.current!.format(format));
-    expect(editor.querySelectorAll(tag).length).toBeGreaterThan(0);
+    expect(editor.querySelectorAll(tag)).toHaveLength(1);
     expect(editor.querySelector(tag)?.textContent).toContain("two");
     expect([...editor.querySelectorAll(tag)].map((node) => node.textContent).join(" ")).not.toContain("one");
     expect([...editor.querySelectorAll(tag)].map((node) => node.textContent).join(" ")).not.toContain("four");
@@ -864,6 +864,17 @@ describe("Composer rich mode", () => {
     expect(field.selectionStart).toBe(5);
   });
 
+  it.each(["quote", "codeBlock"] as const)("keeps blank code lines around a line formatted as %s", async (format) => {
+    const handle = createRef<ComposerEditor>();
+    const { editor } = await renderFocused(rich({ editorRef: handle, defaultValue: "```\n\none\n\nthree\n```" }));
+    const field = editor as HTMLElement & { value: string; selectionStart: number; setSelectionRange: (start: number, end: number) => void };
+    const before = field.value;
+    await act(async () => field.setSelectionRange(2, 2));
+    await act(async () => handle.current!.format(format));
+    expect(field.value).toBe(before);
+    expect(field.selectionStart).toBe(2);
+  });
+
   it.each(["quote", "codeBlock"] as const)("formats a mixed rich selection as %s and then removes it", async (format) => {
     const handle = createRef<ComposerEditor>();
     const { editor } = await renderFocused(rich({ editorRef: handle, defaultValue: "> one\n\n two\n\nlast" }));
@@ -886,6 +897,71 @@ describe("Composer rich mode", () => {
     expect(editor.querySelector("code strong")).toBeNull();
     await userEvent.click(send);
     expect(onSend.mock.calls[0]![0]).toBe("```\nbold\n```");
+  });
+
+  it("keeps link, mention and picture addresses when a rich line becomes code", async () => {
+    const handle = createRef<ComposerEditor>();
+    const onSend = vi.fn();
+    const value = "[site](https://example.com) @[Ada](ada) ![cat](https://example.com/cat.png)";
+    const { editor, send } = await renderFocused(rich({ editorRef: handle, defaultValue: value, onSend }));
+    await act(async () => handle.current!.format("codeBlock"));
+    expect(editor.querySelector("code")?.textContent).toBe(value);
+    await userEvent.click(send);
+    expect(onSend.mock.calls[0]![0]).toBe(`\`\`\`\n${value}\n\`\`\``);
+  });
+
+  it("keeps selected link text selected when a rich line becomes code", async () => {
+    const handle = createRef<ComposerEditor>();
+    const { editor } = await renderFocused(rich({ editorRef: handle, defaultValue: "[site](https://example.com)" }));
+    const field = editor as HTMLElement & { setSelectionRange: (start: number, end: number) => void };
+    await act(async () => field.setSelectionRange(1, 3));
+    expect(getSelection()!.toString()).toBe("it");
+    await act(async () => handle.current!.format("codeBlock"));
+    expect(getSelection()!.toString()).toBe("it");
+  });
+
+  it.each(["before", "after"] as const)("keeps the rich caret %s a picture when its line becomes code", async (side) => {
+    const handle = createRef<ComposerEditor>();
+    const value = "![cat](https://example.com/cat.png)";
+    const { editor } = await renderFocused(rich({ editorRef: handle, defaultValue: value }));
+    const picture = editor.querySelector("[data-ouro-picture]")!;
+    const parent = picture.parentNode!;
+    const index = [...parent.childNodes].indexOf(picture);
+    await act(async () => {
+      getSelection()!.setPosition(parent, index + (side === "after" ? 1 : 0));
+      document.dispatchEvent(new Event("selectionchange"));
+    });
+    await act(async () => handle.current!.format("codeBlock"));
+    const field = editor as HTMLElement & { selectionStart: number };
+    expect(field.selectionStart).toBe(side === "before" ? 0 : value.length);
+  });
+
+  it("keeps a rich selection around a picture when its line becomes code", async () => {
+    const handle = createRef<ComposerEditor>();
+    const value = "![cat](https://example.com/cat.png)";
+    const { editor } = await renderFocused(rich({ editorRef: handle, defaultValue: value }));
+    const picture = editor.querySelector("[data-ouro-picture]")!;
+    const parent = picture.parentNode!;
+    const index = [...parent.childNodes].indexOf(picture);
+    await act(async () => {
+      getSelection()!.setBaseAndExtent(parent, index, parent, index + 1);
+      document.dispatchEvent(new Event("selectionchange"));
+    });
+    await act(async () => handle.current!.format("codeBlock"));
+    expect(getSelection()!.toString()).toBe(value);
+  });
+
+  it("keeps an existing code block's language when formatting a mixed selection as code", async () => {
+    const handle = createRef<ComposerEditor>();
+    const onSend = vi.fn();
+    const value = "```js\none\n```\n\ntwo";
+    const { editor, send } = await renderFocused(rich({ editorRef: handle, defaultValue: value, onSend }));
+    const field = editor as HTMLElement & { setSelectionRange: (start: number, end: number) => void };
+    await act(async () => field.setSelectionRange(0, 7));
+    await act(async () => handle.current!.format("codeBlock"));
+    await userEvent.click(send);
+    expect(onSend.mock.calls[0]![0]).toContain("```js\none\n```");
+    expect(onSend.mock.calls[0]![0]).toContain("```\n\ntwo\n```");
   });
 
   it.each(["quote", "codeBlock"] as const)("formats one rich list line as %s without changing its neighbours", async (format) => {
