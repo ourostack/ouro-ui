@@ -1736,6 +1736,13 @@ test("host cases with an explicit file tag can stay behind in a files section", 
   const update = await moveKit(record, { [path]: "old cases" }, kitCore({ "hx/app-host.cases.json": "new cases" }, {}));
   assert.equal(update.files[path], undefined);
   assert.deepEqual(update.record.files[path], record.files[path]);
+
+  // Unchanged cases move with their own tag, so a later change can still stay behind.
+  const same = await moveKit(record, { [path]: "old cases" }, kitCore({ "hx/app-host.cases.json": "old cases" }, {}));
+  assert.equal(same.record.files[path].coreTag, RELEASES.core.tag);
+  const later = await moveKit(same.record, { [path]: "old cases" }, kitCore({ "hx/app-host.cases.json": "new cases" }, {}));
+  assert.equal(later.files[path], undefined);
+  assert.deepEqual(later.record.files[path], same.record.files[path]);
 });
 
 test("Current's pull request names deferred host cases and still updates the other core files", async () => {
@@ -1756,6 +1763,25 @@ test("Current's pull request names deferred host cases and still updates the oth
   assert.equal(repo.fileAt(BRANCH, engine), "new engine");
   assert.deepEqual(JSON.parse(repo.fileAt(BRANCH, "core-provenance.json")).assets[cases], record.assets[cases]);
   assert.match(repo.pulls[0].body, /Leaves `Tests\/Host\/app-host\.cases\.json` at `v0\.13\.0`.*Update the host/);
+});
+
+test("once the update merges, a run still says which host cases are behind, and opens no pull request for them", async () => {
+  const cases = "Tests/Host/app-host.cases.json";
+  const record = (tag) => ({ coreTag: "v0.15.0", files: {}, assets: { [cases]: { coreTag: tag, asset: "app-host.cases.json", sha256: sha256("old cases") } } });
+  const run = async (tag) => {
+    const repo = fakeRepo({ "core-provenance.json": json(record(tag)), [cases]: "old cases" }, { name: "ourostack/ouro-ui-apple" });
+    const result = await keepRepo(repo.gh, "ourostack/ouro-ui-apple", RELEASES, kitCore({ "hx/app-host.cases.json": "new cases" }, {}));
+    assert.equal(result.state, "current");
+    assert.equal(repo.pulls.length, 0);
+    return { result, pin: publicView({ generatedAt: "", releases: {}, installations: 1, repos: [result] }).repos[0].pins[0] };
+  };
+  const lagging = await run("v0.13.0");
+  assert.match(lagging.result.reason, /`Tests\/Host\/app-host\.cases\.json` is still at `v0\.13\.0` while the rest is at `v0\.15\.0`/);
+  assert.deepEqual(lagging.pin.hostCases, [{ file: cases, tag: "v0.13.0" }]);
+  assert.equal(lagging.pin.behind, false);
+  const level = await run("v0.15.0");
+  assert.equal(level.result.reason, undefined);
+  assert.equal("hostCases" in level.pin, false);
 });
 
 test("a file a kit pins at a core commit moves to a release only once the release has that commit", async () => {

@@ -207,7 +207,7 @@ export function findPins(path, text) {
     if (typeof data.coreTag === "string" && data.files && typeof data.files === "object") {
       const entries = provenanceEntries(data);
       const tags = (items) => [...new Set([data.coreTag, ...items.map((entry) => entry.tag)].filter((tag) => !COMMIT.test(tag)))];
-      pins.push({ kind: "core-provenance", file: path, follows: "core", current: data.coreTag, tags: tags(entries.filter((entry) => !hostCases(entry, data))), allTags: tags(entries) });
+      pins.push({ kind: "core-provenance", file: path, follows: "core", current: data.coreTag, tags: tags(entries.filter((entry) => !hostCases(entry, data))), allTags: tags(entries), hostCases: entries.filter((entry) => hostCases(entry, data) && !COMMIT.test(entry.tag)).map(({ path: file, tag }) => ({ file, tag })) });
     }
   } else if (base === "upstream-sources.lock.json") {
     for (const source of JSON.parse(text).sources ?? []) {
@@ -260,9 +260,16 @@ export const isAppleCommit = (pin) => ["swiftpm", "swiftpm-resolved", "xcodegen"
  * Whether a pin is behind the release it follows. A vendored commit is behind unless it is the release's commit, and a
  * Desk lock says itself (`behind`), since a pin moved by hand can be past the release Ouro Current moves it to. A
  * core-provenance.json is behind while any tag other than a separately pinned host case is. A commit pin of Ouro UI for
- * Apple says itself too: it is behind once the release has that commit.
+ * Apple says itself too: it is behind once the release has that commit, since an older release would take the change it was
+ * pinned for back out.
  */
 export const isBehind = (pin, release) => (pin.kind === "desk-lock" || isAppleCommit(pin) ? Boolean(pin.behind) : pin.kind === "core-provenance" ? pin.tags.some((tag) => bare(tag) !== bare(release.tag)) : pin.kind === "vendor-lock" ? pin.commit !== release.sha : bare(pin.current) !== bare(release.tag));
+
+/**
+ * The host cases a record that is otherwise on the release still holds at an older tag. They don't make the pin behind,
+ * since a new pull request could not move them, so the run and the public page name them instead.
+ */
+export const laggingHostCases = (pin, release) => (pin.hostCases && !isBehind(pin, release) ? pin.hostCases.filter(({ tag }) => bare(tag) !== bare(release.tag)) : []);
 
 // ---- Updaters: each takes the pin, the file's text, the release, and `ctx` (tarballs, assets, the consumer's files) ----
 
@@ -1706,7 +1713,9 @@ async function updateCoreProvenance(pin, text, release, ctx) {
         if (typeof value === "string") out[path] = hashes.get(path);
         else {
           const { coreTag, ...rest } = value;
-          out[path] = { ...(name === "assets" ? { coreTag: like(coreTag, release.tag) } : {}), ...rest, sha256: hashes.get(path) };
+          // Host cases keep a tag of their own, or the next change to them could not stay behind.
+          const own = name === "assets" || hostCases({ section: name, path }, data) && coreTag;
+          out[path] = { ...(own ? { coreTag: like(coreTag, release.tag) } : {}), ...rest, sha256: hashes.get(path) };
         }
       }
       for (const entry of added) {
