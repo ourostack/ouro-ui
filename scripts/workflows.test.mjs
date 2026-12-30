@@ -1615,6 +1615,35 @@ test("the headroom report keeps quiet for 24 hours on a list the issue already h
 
 const workflow = (file) => workflows.find((entry) => entry.file === file).text;
 
+test("flow-review serves a build of its checkout rather than opening the live site", () => {
+  const text = workflow("flow-review.yml");
+  const parsed = parse(text);
+  const steps = parsed.jobs.review.steps;
+  const checkout = steps.find((step) => step.uses?.startsWith("actions/checkout@"));
+  const target = steps.find((step) => step.id === "target");
+  const review = steps.find((step) => step.uses?.startsWith("ourostack/flow-review@"));
+
+  assert.match(text, /REF: \$\{\{ inputs\.ref \|\| 'main' \}\}/);
+  assert.equal(checkout.with?.["sparse-checkout"], undefined);
+  assert.ok(steps.some((step) => step.if === "env.REF == 'main'" && step.uses?.startsWith("pnpm/action-setup@")));
+  assert.ok(
+    steps.some(
+      (step) =>
+        step.if === "env.REF == 'main'" &&
+        step.uses?.startsWith("actions/setup-node@") &&
+        step.with?.["cache-dependency-path"] === "pnpm-lock.yaml",
+    ),
+  );
+  assert.match(target.run, /if \[ "\$REF" = main \]; then cd "\$GITHUB_WORKSPACE"; else cd "\$GITHUB_WORKSPACE\/release"; fi/);
+  assert.match(target.run, /pnpm i --frozen-lockfile/);
+  assert.match(target.run, /pnpm site:build/);
+  assert.match(target.run, /pnpm build-storybook --output-dir _site\/storybook/);
+  assert.match(target.run, /http:\/\/127\.0\.0\.1:4321/);
+  assert.match(review.with.target, /steps\.target\.outputs\.url/);
+  assert.match(review.with["target-version"], /github\.sha/);
+  assert.doesNotMatch(text, /https:\/\/ui\.ouroboros\.bot/);
+});
+
 const probe = workflow("skeleton-frames.yml");
 const probeOn = probe.split(/^on:\n/m)[1].split(/\n(?=\S)/)[0];
 
