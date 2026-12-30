@@ -714,6 +714,9 @@ function findFocusRingIssues(): PageIssue[] {
         if (!test) return;
         parts = parts.filter(({ box }) => {
           const midX = (box.left + box.right) / 2, midY = (box.top + box.bottom) / 2;
+          // A control's own clip can shape it, such as a slanted button; it hides the control only when its middle is gone.
+          // inset(50%) leaves a single point there, so this reads 1px around it.
+          if (host === el) return [-1, 1].every((by) => test.visible(midX + by, midY + by) && test.visible(midX + by, midY - by));
           return test.visible(midX, box.top + 1) && test.visible(midX, box.bottom - 1) && test.visible(box.left + 1, midY) && test.visible(box.right - 1, midY);
         });
         for (const part of parts) {

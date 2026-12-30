@@ -3575,6 +3575,16 @@ it("measures how much of the ring the element's own clip-path cuts, and passes o
   expect(findFocusRingIssues()).toEqual([]);
 });
 
+it.each([
+  ["inset(2px)", /top by 4px, right by 4px, bottom by 4px, left by 4px/],
+  ["polygon(10% 0, 100% 0, 90% 100%, 0 100%)", /^its own clip-path cuts the 4px ring: /],
+])("reports the ring when the element's own clip-path %s cuts into the element, and passes one that hides it", (clipPath, detail) => {
+  const root = render(`<button id="ring" style="${ringStyle};clip-path:${clipPath}"></button>`);
+  expect(findFocusRingIssues().map((issue) => issue.detail)).toEqual([expect.stringMatching(detail)]);
+  root.querySelector<HTMLElement>("#ring")!.style.clipPath = "inset(50%)";
+  expect(findFocusRingIssues()).toEqual([]);
+});
+
 it("reads a clip-path inside an open modal dialog and on a container wider than the window", () => {
   const root = render(`<div id="wide" style="display:grid;box-sizing:border-box;padding:1px;width:3000px;clip-path:inset(0);background:#eee"><button id="far" style="${ringStyle};width:2998px"></button></div>
     <dialog><div id="box" style="padding:1px;clip-path:inset(0)"><button id="ring" style="${ringStyle}"></button></div></dialog>`);
