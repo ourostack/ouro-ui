@@ -121,7 +121,7 @@ function unescapeSafeMarkText(markdown: string): string {
   return markdown
     .replaceAll(/\\([*_~`])/g, (whole, char: string, index: number) => {
       const until = markdown.slice(0, index);
-      if (until.slice(-2).replace(CARET, "").endsWith(WRITTEN_BACKSLASH)) {
+      if (until.endsWith(WRITTEN_BACKSLASH)) {
         // Without its escape, a mark after a written-out backslash is live, which is safe only while its line has no other to pair with.
         const line = until.slice(until.lastIndexOf("\n") + 1) + markdown.slice(index).split("\n", 1)[0]!;
         // An underscore with a letter after it closes nothing, so a line of only those has no pair.
@@ -286,10 +286,10 @@ const BOLD_UNDERSCORE_MARK: TextMatchTransformer = {
   type: "text-match",
 };
 
-// Writes the words of a link through `$linkWords`; code in one keeps its backslashes as they are.
+// Writes text through `$linkWords`, which changes only a link's words; code in one keeps its backslashes as they are.
 const LINK_WORDS: TextMatchTransformer = {
   dependencies: [],
-  export: (node, _exportChildren, exportFormat) => ($isTextNode(node) && $isLinkNode(node.getParent()) && !node.hasFormat("code") ? exportFormat(node, $linkWords(node)) : null),
+  export: (node, _exportChildren, exportFormat) => ($isTextNode(node) && !node.hasFormat("code") ? exportFormat(node, $linkWords(node)) : null),
   regExp: /(?!)/,
   type: "text-match",
 };

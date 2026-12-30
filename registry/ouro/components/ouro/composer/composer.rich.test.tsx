@@ -408,6 +408,50 @@ describe("Composer rich mode", () => {
   });
 
   it.each([
+    ["italic on the link's own line uses the star its words escape", String.raw`*p* [\\\*a](https://x.test/)`],
+    ["italic on another line leaves a star in the words alone", String.raw`*p*${"\n\n"}[\\*a](https://x.test/)`],
+    ["italic after the link uses the underscore its words escape", String.raw`p${"\n\n"}[\\\_a](https://x.test/) _q_ x`],
+    ["a quoted link comes before the parenthesis", String.raw`[a\](b](https://x.test/) ["t"](https://y.test/))`],
+    ["a quoted bold word comes before the parenthesis", String.raw`[a\](b](https://x.test/) **"t"**)`],
+    ["a quoted star-spelled italic word comes before the parenthesis", String.raw`[a\](b](https://x.test/) *"t"*)`],
+    ["the parenthesis is bold", String.raw`[a\](b](https://x.test/) **)** x`],
+    ["bold text that ends in a quote comes before the parenthesis", String.raw`[a\](b](https://x.test/)**a "t"**)`],
+    ["the words hold a backslash before an angle bracket", String.raw`[a\]\(\\<b](https://x.test/))`],
+    ["the link has a title", String.raw`[a\](b](https://x.test/ "t") )`],
+    ["the address holds a parenthesis", String.raw`[a\]\(b](https://x.test/\())`],
+    ["the address holds a space", "[a[0](b](<https://x.test/a b>)"],
+    ["the parenthesis is a link of its own", String.raw`[a\]\(b](https://x.test/)[)](https://y.test/)`],
+    ["the second of two brackets would end the words", String.raw`[a\]\(b c\]\(d](https://x.test/) )`],
+  ])("returns a draft with a link as it was written, and its links when opened again, when %s: %s", async (_label, draft) => {
+    const links = (root: HTMLElement) => [...root.querySelectorAll("a")].map((link) => [link.textContent, link.getAttribute("href")]);
+    const seen: string[] = [];
+    const { editor } = await render(rich({ defaultValue: draft, onValueChange: (value) => void seen.push(value) }));
+    const before = links(editor);
+    expect(before.length).toBeGreaterThan(0);
+    await act(() => editor.focus());
+    await userEvent.keyboard("!");
+    await expect.poll(() => seen.at(-1)).toBe(`${draft}!`);
+    expect(links((await render(rich({ defaultValue: seen.at(-1)! }))).editor)).toEqual(before);
+  });
+
+  it.each([
+    ["before the parenthesis after a link", String.raw`[a\]\(b](https://x.test/))`, ")", 0, String.raw`[a\]\(b](https://x.test/)`],
+    ["after an escaped underscore in a link's words", String.raw`[a\\\_ b\\\_c](https://x.test/)`, "a\\_ b\\_c", 3, String.raw`[a\\\_`],
+  ])("counts a caret %s by its place in the Markdown: %s", async (_label, draft, text, at, ahead) => {
+    const { editor } = await render(rich({ defaultValue: draft, offsets: "markdown" }));
+    const box = editor as HTMLElement & Pick<HTMLTextAreaElement, "value" | "selectionStart">;
+    await act(() => editor.focus());
+    const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+    let node = walker.nextNode();
+    while (node && node.textContent !== text) node = walker.nextNode();
+    await act(async () => {
+      getSelection()!.collapse(node, at);
+      document.dispatchEvent(new Event("selectionchange"));
+    });
+    expect([box.value, box.selectionStart]).toEqual([draft, ahead.length]);
+  });
+
+  it.each([
     ["bold text ends in", "", "{Control>}b{/Control}x {Control>}b{/Control})", "**x** )"],
     ["star-spelled italic text starts with", "*x )*", "{ArrowLeft}{ArrowLeft}{Backspace}", "* )*"],
   ])("keeps a link whose words hold a bracket and a parenthesis when the %s a space after it: %s", async (_label, after, keys, written) => {
