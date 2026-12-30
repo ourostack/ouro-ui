@@ -51,7 +51,7 @@ async function sheet(page: Page, paper: Page, device: "phone" | "laptop"): Promi
   const columns = Math.min(COLUMNS[device], Math.ceil(height / COLUMN));
   const cut = height > columns * COLUMN;
   await paper.setContent(
-    `<style>body{margin:0;background:#888;display:inline-flex;gap:12px;padding:12px;font:20px sans-serif}div{width:${width}px;height:${Math.min(COLUMN, height)}px;background:url(data:image/png;base64,${png}) 0 0/${width}px no-repeat}</style>${Array.from({ length: columns }, (_, i) => `<div style="background-position-y:${-i * COLUMN}px"></div>`).join("")}${cut ? "<p>The page goes on below this.</p>" : ""}`,
+    `<style>body{margin:0;background:#888;display:flex;width:max-content;gap:12px;padding:12px;font:20px sans-serif}div{flex:none;width:${width}px;height:${Math.min(COLUMN, height)}px;background:url(data:image/png;base64,${png}) 0 0/${width}px no-repeat}</style>${Array.from({ length: columns }, (_, i) => `<div style="background-position-y:${-i * COLUMN}px"></div>`).join("")}${cut ? "<p>The page goes on below this.</p>" : ""}`,
   );
   return { png: await paper.locator("body").screenshot(), raw: png, cut };
 }

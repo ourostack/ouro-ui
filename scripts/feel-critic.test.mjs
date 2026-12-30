@@ -6,6 +6,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { fileURLToPath, URL } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import sharp from 'sharp';
 import { collectFrames, batchFrames, parseItems, toFindings, recall, settle, mergeGroups, critique, principles, promptFor, sitePrompt, splitReference, groupByPlace, whereInRun, CLASSES as RUBRIC, main } from '../feel/critic/critic.mts';
 import { lookAtSite } from '../feel/critic/site.mts';
 import { scratchDir } from './scratch.mjs';
@@ -910,6 +911,31 @@ test("the look at a website follows its own links, on a phone and a laptop, and 
     const two = await lookAtSite([`${at}/three`, `${at.replace('127.0.0.1', 'localhost')}/three`], path.join(scratchDir('critic-look-two-'), 'frames'));
     assert.deepEqual(two.pictures.map((p) => p.id), ['p1-phone', 'p1-laptop', 'p2-phone', 'p2-laptop'], 'two addresses that belong together are looked at in one go');
     await assert.rejects(lookAtSite(['http://127.0.0.1:1/'], path.join(scratchDir('critic-look-none-'), 'frames')), /could not open/);
+  } finally {
+    server.close();
+  }
+});
+
+test("a long page's picture keeps its right edge, on a phone and a laptop", async () => {
+  const body = '<!doctype html><meta name="viewport" content="width=device-width"><title>T</title><style>body{margin:0;height:20000px;border-right:4px solid #f00;box-sizing:border-box}</style>Long';
+  const server = http.createServer((_, res) => res.writeHead(200, { 'content-type': 'text/html' }).end(body));
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  try {
+    const { pictures } = await lookAtSite([`http://127.0.0.1:${server.address().port}/`], path.join(scratchDir('critic-look-edge-'), 'frames'));
+    assert.deepEqual(pictures.map((p) => p.cut), [true, true]);
+    for (const { device, file } of pictures) {
+      const { data, info } = await sharp(file).raw().toBuffer({ resolveWithObject: true });
+      const row = 100 * info.width * info.channels;
+      let edges = 0;
+      let red = false;
+      for (let x = 0; x < info.width; x++) {
+        const [r, g, b] = data.subarray(row + x * info.channels);
+        const now = r > 200 && g < 60 && b < 60;
+        if (now && !red) edges++;
+        red = now;
+      }
+      assert.equal(edges, { phone: 5, laptop: 2 }[device], `each strip of the ${device} picture shows the page's right edge`);
+    }
   } finally {
     server.close();
   }
