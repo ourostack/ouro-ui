@@ -573,7 +573,10 @@ function insideRoots(real: string, roots: readonly string[]): boolean {
 const folderId = (path: string): string | null => {
   try {
     const { dev, ino } = statSync(path, { bigint: true });
-    return dev === 0n ? null : `${dev}:${ino}`;
+    // Early Node 24 releases on Windows give a drive's number as zero, so folders on different drives would look the same.
+    /* node:coverage ignore next */
+    if (dev === 0n) return null;
+    return `${dev}:${ino}`;
   } catch {
     return null;
   }
