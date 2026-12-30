@@ -111,6 +111,25 @@ export const ThreeNotOfferedAgainForAReason: Story = {
   render: () => <>{["Size", "Colour", "Shape"].map((label) => <ChoiceMenu key={label} label={label} choices={["First", "Second"]} once />)}</>,
 };
 
+/** Focus: four such menus. The run uses three buttons of one part, so it never presses the last and can't say its reason is untrue. */
+export const NotOfferedAgainPastTheLimit: Story = {
+  parameters: { conformance: { notOfferedAgain: { "unmarked/? Fit": "asked once" } } },
+  render: () => <>{["Size", "Colour", "Shape", "Fit"].map((label) => <ChoiceMenu key={label} label={label} choices={["First", "Second"]} once={label === "Fit"} />)}</>,
+};
+
+/** Focus: such a menu after three choices on the page, so the run opens it and chooses nothing in it. */
+export const NotOfferedAgainNothingChosen: Story = {
+  parameters: { conformance: { notOfferedAgain: { "unmarked/? Choose": "asked once" } } },
+  render: () => (
+    <>
+      <div role="menu" aria-label="Always shown">
+        {["Cut", "Copy", "Paste"].map((label) => <button key={label} type="button" role="menuitem">{label}</button>)}
+      </div>
+      <ChoiceMenu choices={["First", "Second"]} once />
+    </>
+  ),
+};
+
 /** A dialog with a menu in it, both closed by each choice. The first choice brings another, which alone hands focus nowhere. */
 function DialogOfChoices() {
   const [shown, setShown] = useState("");
