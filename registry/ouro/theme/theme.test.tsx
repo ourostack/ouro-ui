@@ -199,6 +199,29 @@ describe("nested corners and floating surfaces", () => {
     expect(radius(host.querySelector(".rounded-ouro-inner")!)).toBeCloseTo(16);
   });
 
+  it("nests a frame by the inset an app gives its control, from any layer or a style", () => {
+    const sheet = document.createElement("style");
+    sheet.textContent = `
+      @layer base { .inset-base { --ouro-fi: 8px; } }
+      @layer components { .inset-components { --ouro-fi: 8px; } }
+      .inset-unlayered { --ouro-fi: 8px; }`;
+    document.head.append(sheet);
+    try {
+      const control = (className: string, style = "") => `
+        <div class="rounded-ouro-control ${className}" style="--ouro-control-radius:14px;--ouro-radius-scale:1;width:100px;height:60px;${style}">
+          <div class="rounded-ouro-inner" style="width:60px;height:40px"></div>
+        </div>`;
+      const host = mount(
+        control("inset-base") + control("inset-components") + control("inset-unlayered") + control("", "--ouro-fi:8px"),
+      );
+      const corners = [...host.querySelectorAll(".rounded-ouro-inner")].map(radius);
+      expect(corners).toHaveLength(4);
+      for (const corner of corners) expect(corner).toBeCloseTo(6);
+    } finally {
+      sheet.remove();
+    }
+  });
+
   it("nests a frame against its scoped theme's radius", () => {
     const host = mount(`
       <div style="--radius:32px;--ouro-radius-scale:1">

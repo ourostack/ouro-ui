@@ -60,7 +60,7 @@ const labelClass = "m-0 block text-sm leading-5 font-medium text-foreground sele
 const groupClass =
   "relative isolate m-0 box-border inline-grid max-w-full grid-flow-col auto-cols-[minmax(max-content,1fr)] p-0.5 [anchor-scope:--ouro-segment] " +
   "min-h-(--ouro-segmented-h) [--ouro-segmented-h:calc(var(--spacing)*11)] sm:pointer-fine:[--ouro-segmented-h:calc(var(--spacing)*9)] " +
-  "rounded-ouro-control bg-muted forced-colors:border forced-colors:border-solid";
+  "rounded-ouro-control [--ouro-fi:calc(var(--spacing)*0.5)] bg-muted forced-colors:border forced-colors:border-solid";
 
 /**
  * The track while its segments may take more rows (see the component's `wraps`). One row stretches to the
@@ -84,7 +84,7 @@ const rowsGroupStyle = { "--ouro-control-h": "calc(var(--ouro-segmented-h) - var
 const wrapSegmentClass = "min-h-9 pointer-coarse:min-w-max sm:pointer-fine:min-h-7";
 
 /**
- * The raised thumb behind the pressed segment. Its corner, like the segment's, is the track's less the inset (`rounded-ouro-control`'s own, the track's `p-0.5`). Server HTML places it by CSS anchor positioning
+ * The raised thumb behind the pressed segment. Its corner, like the segment's, is the track's less the inset. Server HTML places it by CSS anchor positioning
  * (the pressed segment is the anchor, Baseline since January 2026), so it is right before any
  * script runs. When the choice changes it slides as a transform from the old segment's layout box
  * to the new one's, on the ease-out token, and only transform and opacity animate; with reduced motion, or on an arrow key, it moves at once.

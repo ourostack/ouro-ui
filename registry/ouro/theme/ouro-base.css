@@ -495,13 +495,11 @@
    rounds to match (a stepper inside a field); --ouro-sq-r is the same radius under its older name.
    Both stop at half the control's height (from the height variable the control sets), so a capsule's
    ends are squircles that meet: corner-shape draws the same at that radius, and where it is missing squircleCorners() draws it. */
-/* A control is the frame of what nests in it (rounded-ouro-inner), whatever frame it sits in itself. Its inset is a
-   segmented track's, until the control sets its own --ouro-fi. */
+/* A control is the frame of what nests in it (rounded-ouro-inner), whatever frame it sits in itself. */
 @utility rounded-ouro-control {
   --ouro-sq-r: min(calc(var(--ouro-control-radius, var(--radius)) * var(--ouro-radius-scale, 1)), calc(var(--ouro-control-h, var(--ouro-button-h, var(--ouro-toggle-h, var(--ouro-segmented-h, 19998px)))) / 2));
   --ouro-control-r: calc(var(--ouro-sq-r));
   --ouro-fr: var(--ouro-control-r);
-  --ouro-fi: calc(var(--spacing) * 0.5);
   --corner-shape: var(--ouro-control-corner-shape, var(--ouro-corner-shape));
   border-radius: var(--ouro-control-r);
   corner-shape: var(--ouro-control-corner-shape, var(--ouro-corner-shape));
@@ -515,11 +513,11 @@
   corner-shape: var(--ouro-control-corner-shape, var(--ouro-corner-shape));
 }
 
-/* A frame's inner corner: its outer radius less the inset, clamped to zero. With no frame set it is the md step, written
-   out so that it follows a --radius set on part of the page, as rounded-ouro-md does. */
+/* A frame's inner corner: its outer radius less the inset, clamped to zero. With no frame set it is the md step. --theme()
+   writes the step's own value here, as rounded-ouro-md does, so both follow an app's step and a --radius set on part of the page. */
 @utility rounded-ouro-inner {
   --corner-shape: inherit;
-  border-radius: max(0px, calc(var(--ouro-fr, calc(var(--radius) * var(--ouro-radius-scale, 1) * 0.8)) - var(--ouro-fi, 0px)));
+  border-radius: max(0px, calc(var(--ouro-fr, --theme(--radius-ouro-md)) - var(--ouro-fi, 0px)));
   corner-shape: var(--corner-shape, var(--ouro-corner-shape));
 }
 
