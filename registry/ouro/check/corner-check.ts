@@ -444,8 +444,11 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
       if (node === ofPage && node !== root) continue;
       const style = getComputedStyle(node === root ? ofPage : node);
       const scrolls = node === root ? /visible|auto|scroll/ : /auto|scroll/;
-      const scroller = node === root ? document.scrollingElement! : node;
-      const { scrollLeft: left, scrollTop: top } = scroller;
+      // The window, not `document.scrollingElement`, which is null on a page with no doctype whose <body> scrolls by itself.
+      const scroller = node === root ? window : node;
+      const box = node;
+      const at = () => (scroller === window ? [scrollX, scrollY] : [box.scrollLeft, box.scrollTop]) as [number, number];
+      const [left, top] = at();
       const by = { x: scrolls.test(style.overflowX) ? innerWidth : 0, y: scrolls.test(style.overflowY) ? innerHeight : 0 };
       try {
         for (const [dx, dy] of [[0, by.y], [by.x, 0]] as const) {
@@ -454,7 +457,8 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
             const [nowX, nowY] = place();
             if (!holds(nowX - x, nowY - y)) return true;
             // A panel that held still while there was room this way is stuck: the other way is where it came from.
-            const roomy = scroller.scrollTop !== top || scroller.scrollLeft !== left;
+            const [atX, atY] = at();
+            const roomy = atY !== top || atX !== left;
             if (roomy && Math.abs(nowX - x) <= 1 && Math.abs(nowY - y) <= 1) break;
           }
           scroller.scrollTo({ left, top, behavior: "instant" });

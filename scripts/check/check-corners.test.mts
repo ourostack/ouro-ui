@@ -389,6 +389,27 @@ test("corners-nest puts back every scroller it moves to see whether a panel stay
   }
 });
 
+test("corners-nest judges a fixed toolbar on a page with no doctype whose <body> scrolls by itself, where the document has no scrolling element", async () => {
+  const browser = await launchBrowser(chromium, { headless: true });
+  try {
+    const tab = await browser.newPage({ viewport: { width: 390, height: 600 } });
+    for (const [overflow, place, at, found] of [["auto", "position: sticky; top: 8px", 300, 1], ["auto", "position: relative; top: 8px", 0, 0], ["hidden", "position: relative; top: 8px", 0, 1]] as const) {
+      await tab.setContent(`<style>html, body { height: 100%; margin: 0; overflow: ${overflow} }
+        .long { height: 3000px }
+        .panel { ${place}; margin: 0 8px; height: 400px; border-radius: 24px; background: #dce5ef; }
+        .toolbar { position: fixed; inset: 12px 12px auto; height: 60px; background: #557799; }</style>
+        <div class="long"><div class="panel"></div></div><div class="toolbar">Projects</div>`);
+      await tab.evaluate((top) => document.body.scrollTo({ top, behavior: "instant" }), at);
+      const places = () => tab.evaluate(() => [document.scrollingElement === null, scrollY, document.body.scrollTop]);
+      assert.deepEqual(await places(), [true, 0, at]);
+      assert.equal((await tab.evaluate(findCornerIssues)).length, found, `${overflow}, ${place}`);
+      assert.deepEqual(await places(), [true, 0, at]);
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 test("corners-nest leaves out what is shown for a while over a panel, and judges a bar that stays by the panel, whatever is around it", async () => {
   const css = await styles(`
     .panel { position: absolute; inset: 8px; border-radius: 24px; background: #dce5ef; }

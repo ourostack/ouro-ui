@@ -4044,6 +4044,16 @@ describe("a bar fixed over a rounded panel", () => {
     expect(scrollY).toBe(396);
   });
 
+  it.each([
+    ["down the page", "position:sticky;top:8px;left:8px", '<div style="height:52px"></div>', "height:3000px", 0, 300],
+    ["across the page", "position:sticky;top:8px;left:8px;margin-left:52px", "", "width:3000px;height:500px", 300, 0],
+  ] as const)("is compared with a panel stuck %s, though scrolling back would carry the panel to where it started", (_, place, above, style, left, top) => {
+    show(`${above}<div id="panel" style="${panel};${place};height:400px"></div>${bar()}`, style);
+    scrollTo({ left, top, behavior: "instant" });
+    expect(judged()).toBe(true);
+    expect([scrollX, scrollY]).toEqual([left, top]);
+  });
+
   it("follows whether a person can scroll the page, on <html> or on <body>", () => {
     show(`<div id="panel" style="${placed};height:3000px"></div>${bar()}`);
     document.body.style.overflow = "hidden";
