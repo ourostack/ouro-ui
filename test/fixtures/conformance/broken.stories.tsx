@@ -19,8 +19,8 @@ function SelfRemoving() {
 /** Focus: a button that removes itself when pressed, and hands focus nowhere. */
 export const SelfRemovingButton: Story = { render: () => <SelfRemoving /> };
 
-/** A menu that every choice closes, handing focus back to its button except after `drops`; `brings` joins it once "First" is chosen, with `once` it opens a single time, with `slow` its choices load each time it opens again, and with `covers` a choice lays a sheet over its button. */
-function ChoiceMenu({ choices, brings = [], drops, once = false, slow = false, covers = false }: { choices: string[]; brings?: string[]; drops?: string; once?: boolean; slow?: boolean; covers?: boolean }) {
+/** A menu that every choice closes, handing focus back to its button except after `drops`; `brings` joins it once "First" is chosen, with `once` it opens a single time, with `slow` its choices load each time it opens again, with `late` it takes 400 ms to open again, and with `covers` a choice lays a sheet over its button. */
+function ChoiceMenu({ label = "Choose", choices, brings = [], drops, once = false, slow = false, late = false, covers = false }: { label?: string; choices: string[]; brings?: string[]; drops?: string; once?: boolean; slow?: boolean; late?: boolean; covers?: boolean }) {
   const [open, setOpen] = useState(false);
   const [shown, setShown] = useState(choices);
   const [loaded, setLoaded] = useState(true);
@@ -37,8 +37,9 @@ function ChoiceMenu({ choices, brings = [], drops, once = false, slow = false, c
   }, [slow, open]);
   const press = () => {
     if (once && opened.current) return;
+    if (late && opened.current) setTimeout(() => setOpen(true), 400);
+    else setOpen(true);
     opened.current = true;
-    setOpen(true);
   };
   const close = () => {
     opener.current?.focus();
@@ -58,7 +59,7 @@ function ChoiceMenu({ choices, brings = [], drops, once = false, slow = false, c
   return (
     <div>
       <button type="button" ref={opener} aria-haspopup="menu" aria-expanded={open} onClick={press}>
-        Choose
+        {label}
       </button>
       {open ? (
         <div role="menu" aria-label="Choices" data-open="" onKeyDown={escape}>
@@ -101,15 +102,77 @@ export const SlowListDropsFocus: Story = { render: () => <ChoiceMenu choices={["
 /** Focus: a menu whose first choice lays a sheet over its button, so it can't be opened again. */
 export const CoveredAfterChoice: Story = { render: () => <ChoiceMenu choices={["First", "Second"]} covers /> };
 
-/** A menu whose choices each close it and open a dialog. */
-function MenuOfDialogs() {
+/** Focus: a menu that takes a moment to open again, and whose second choice alone hands focus nowhere. */
+export const LateMenuDropsFocus: Story = { render: () => <ChoiceMenu choices={["First", "Second"]} drops="Second" late /> };
+
+/** Focus: three menus that each open once and say why. Together they have more choices than the run uses of one part. */
+export const ThreeNotOfferedAgainForAReason: Story = {
+  parameters: { conformance: { notOfferedAgain: { "unmarked/? Size": "asked once", "unmarked/? Colour": "asked once", "unmarked/? Shape": "asked once" } } },
+  render: () => <>{["Size", "Colour", "Shape"].map((label) => <ChoiceMenu key={label} label={label} choices={["First", "Second"]} once />)}</>,
+};
+
+/** A dialog with a menu in it, both closed by each choice. The first choice brings another, which alone hands focus nowhere. */
+function DialogOfChoices() {
   const [shown, setShown] = useState("");
+  const [choices, setChoices] = useState(["First"]);
   const opener = useRef<HTMLButtonElement>(null);
+  const choose = useRef<HTMLButtonElement>(null);
   const first = useRef<HTMLButtonElement>(null);
-  useEffect(() => first.current?.focus(), [shown]);
+  useEffect(() => (shown === "menu" ? first : choose).current?.focus(), [shown]);
   const close = () => {
     opener.current?.focus();
     setShown("");
+  };
+  const pick = (choice: string) => {
+    setChoices(["First", "Brought"]);
+    if (choice === "Brought") setShown("");
+    else close();
+  };
+  return (
+    <div onKeyDown={(event) => event.key === "Escape" && (shown === "menu" ? setShown("dialog") : close())}>
+      <button type="button" ref={opener} aria-haspopup="dialog" aria-expanded={shown !== ""} onClick={() => setShown("dialog")}>Edit</button>
+      {shown ? (
+        <div role="dialog" aria-label="Edit" data-open="">
+          <button type="button" ref={choose} aria-haspopup="menu" aria-expanded={shown === "menu"} onClick={() => setShown("menu")}>Choose</button>
+          {shown === "menu" ? (
+            <div role="menu" aria-label="Choices" data-open="">
+              {choices.map((choice, index) => <button key={choice} type="button" role="menuitem" ref={index === 0 ? first : undefined} onClick={() => pick(choice)}>{choice}</button>)}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Focus: a choice that closes its menu and the dialog around it, leaves nothing unused, and brings a choice that drops focus. */
+export const ChoiceBringsFocusDropInDialog: Story = { render: () => <DialogOfChoices /> };
+
+/** A menu whose choices each close it and open a dialog. With `slow` its choices load each time it opens again; with `covers`, Cancel lays a sheet over its button; with `spent`, it no longer lists Delete once that was cancelled. */
+function MenuOfDialogs({ slow = false, covers = false, spent = false }: { slow?: boolean; covers?: boolean; spent?: boolean }) {
+  const [shown, setShown] = useState("");
+  const [loaded, setLoaded] = useState(true);
+  const [covered, setCovered] = useState(false);
+  const [listed, setListed] = useState(true);
+  const opener = useRef<HTMLButtonElement>(null);
+  const first = useRef<HTMLButtonElement>(null);
+  useEffect(() => first.current?.focus(), [shown, loaded]);
+  useEffect(() => {
+    if (!slow || shown !== "menu") return;
+    const answer = setTimeout(() => setLoaded(true), 600);
+    return () => {
+      clearTimeout(answer);
+      setLoaded(false);
+    };
+  }, [slow, shown]);
+  const close = () => {
+    opener.current?.focus();
+    setShown("");
+  };
+  const cancel = () => {
+    if (covers) setCovered(true);
+    if (spent && shown === "delete") setListed(false);
+    close();
   };
   return (
     <div onKeyDown={(event) => event.key === "Escape" && close()}>
@@ -118,22 +181,32 @@ function MenuOfDialogs() {
       </button>
       {shown === "menu" ? (
         <div role="menu" aria-label="Actions" data-open="">
-          <button type="button" role="menuitem" ref={first} onClick={() => setShown("rename")}>Rename</button>
-          <button type="button" role="menuitem" onClick={() => setShown("delete")}>Delete</button>
+          {loaded ? <button type="button" role="menuitem" ref={first} onClick={() => setShown("rename")}>Rename</button> : null}
+          {loaded && listed ? <button type="button" role="menuitem" onClick={() => setShown("delete")}>Delete</button> : null}
         </div>
       ) : null}
       {shown === "rename" || shown === "delete" ? (
         <div role="dialog" aria-label={shown} data-open="" key={shown}>
-          <button type="button" ref={first} onClick={close} data-ouro-control="broken" data-ouro-part={`cancel-${shown}`}>Cancel</button>
+          <button type="button" ref={first} onClick={cancel} data-ouro-control="broken" data-ouro-part={`cancel-${shown}`}>Cancel</button>
           <button type="button" onClick={() => (shown === "delete" ? setShown("") : close())}>Confirm {shown}</button>
         </div>
       ) : null}
+      {covered ? <div style={{ position: "fixed", inset: 0 }} /> : null}
     </div>
   );
 }
 
 /** Focus: a menu whose two choices each open a dialog, where only the second one's confirmation hands focus nowhere. */
 export const RepeatedPressDropsFocus: Story = { render: () => <MenuOfDialogs /> };
+
+/** Focus: the same, in a menu whose choices load each time it opens again. */
+export const SlowWayBackDropsFocus: Story = { render: () => <MenuOfDialogs slow /> };
+
+/** Focus: a dialog that lays a sheet over the menu's button as it is cancelled, so its other button can't be reached again. */
+export const WayBackCovered: Story = { render: () => <MenuOfDialogs covers /> };
+
+/** Focus: a menu that no longer lists the choice that leads to a dialog's other button. */
+export const WayBackGone: Story = { render: () => <MenuOfDialogs spent /> };
 
 /** A dialog in a wrapper that is open too, whose list goes, or comes, when a button in it is pressed. */
 function ListDialog({ joins = false }: { joins?: boolean }) {

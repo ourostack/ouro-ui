@@ -500,10 +500,15 @@ describe("actions prove they can fail", () => {
     SelfRemovingButton: "focus fell to <body>",
     SecondChoiceDropsFocus: 'after using "Second" (unmarked/?/menuitem): focus fell to <body>',
     ChoiceBringsFocusDrop: 'after using "Brought" (unmarked/?/menuitem): focus fell to <body>',
+    ChoiceBringsFocusDropInDialog: 'after using "Brought" (unmarked/?/menuitem): focus fell to <body>',
+    LateMenuDropsFocus: 'after using "Second" (unmarked/?/menuitem): focus fell to <body>',
     FieldChoiceDropsFocus: 'after using "Sage" (unmarked/?/option): focus fell to <body>',
     DialogMenuDropsFocus: 'after using "Second" (unmarked/?/menuitem): focus fell to <body>',
     PastSubmenuDropsFocus: 'after using "Remove me" (unmarked/?/button): focus fell to <body>',
     RepeatedPressDropsFocus: 'after using "Confirm delete" (unmarked/?/button): focus fell to <body>',
+    SlowWayBackDropsFocus: 'after using "Confirm delete" (unmarked/?/button): focus fell to <body>',
+    WayBackCovered: 'using "Actions" again was not possible: the browser could not press it, as when something covers it, so "unmarked/?/menuitem Rename" was not reached',
+    WayBackGone: 'using "Actions" again did not lead back to "unmarked/?/menuitem Delete"',
     ListLeavesDialogDropsFocus: 'after using "Remove me" (unmarked/?/button): focus fell to <body>',
     ListJoinsDialogDropsFocus: 'after using "Remove me" (unmarked/?/button): focus fell to <body>',
     SlowListDropsFocus: 'after using "Second" (unmarked/?/menuitem): focus fell to <body>',
@@ -518,7 +523,7 @@ describe("actions prove they can fail", () => {
     expect((await actionProblems(entry)).join("\n")).toContain(entry.expected);
   });
 
-  it.each(brokenFor({ NotOfferedAgainForAReason: "" }))("and pass $id, which says why a choice is not offered again", async (entry) => {
+  it.each(brokenFor({ NotOfferedAgainForAReason: "", ThreeNotOfferedAgainForAReason: "" }))("and pass $id, which says why a choice is not offered again", async (entry) => {
     expect((await actionProblems(entry)).join("\n")).toBe("");
   });
 });
