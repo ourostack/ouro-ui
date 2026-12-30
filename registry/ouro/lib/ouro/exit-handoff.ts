@@ -25,9 +25,9 @@ export function useExitHandoff(
 ): { ref: RefCallback<HTMLElement>; finalFocus: FinalFocus } {
   const latest = useRef(finalFocus);
   const initial = useRef(initialFocus);
-  // What a finalFocus function answered when the exit started, for the popup's own close to reuse, and what had focus
-  // once the exit had handed it back.
-  const answered = useRef<{ value: unknown; focused?: Element | null } | undefined>(undefined);
+  // What a finalFocus function answered when the exit started, for the popup's own close to reuse, and the popup and
+  // what had focus once the exit had handed it back.
+  const answered = useRef<{ value: unknown; popup?: HTMLElement; focused?: Element | null } | undefined>(undefined);
   // Synced after each commit, not during render, so the observer reads the props the popup last rendered with.
   useLayoutEffect(() => {
     latest.current = finalFocus;
@@ -58,7 +58,7 @@ export function useExitHandoff(
       if (!(element instanceof HTMLElement) || !element.isConnected) return;
       if (popup.contains(document.activeElement)) element.focus({ preventScroll: true });
       popup.inert = true;
-      answered.current.focused = document.activeElement;
+      answered.current = { value: target, popup, focused: document.activeElement };
     });
     observer.observe(popup, { attributes: true, attributeFilter: ["data-ending-style"] });
     return () => observer.disconnect();
@@ -69,9 +69,10 @@ export function useExitHandoff(
     const answer = answered.current;
     answered.current = undefined;
     // Base UI focuses what this answers whatever has focus by now, so it gets no answer once focus has moved on: to the
-    // search a closing menu opened, or a field pressed while the popup faded. Its own focus guards don't count as a move.
+    // search a closing menu opened, or a field pressed while the popup faded. A place in the popup's portal, such as a focus guard
+    // or a dialog nested in it, goes with the popup, so it doesn't count as a move.
     const now = document.activeElement;
-    if (answer?.focused && now !== answer.focused && now !== document.body && !now?.hasAttribute("data-base-ui-focus-guard")) return undefined;
+    if (answer?.popup && now !== answer.focused && now !== document.body && !answer.popup.closest("[data-base-ui-portal]")?.contains(now)) return undefined;
     return answer && typeof latest.current === "function" ? answer.value : pick(latest.current, ...args);
   },
   // Stryker disable next-line ArrayDeclaration: equivalent; any constant dependency list keeps the callback the same for the popup's life.

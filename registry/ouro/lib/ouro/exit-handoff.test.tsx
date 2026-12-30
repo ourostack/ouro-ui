@@ -164,13 +164,13 @@ describe("useExitHandoff", () => {
     expect(finalFocus).toHaveBeenCalledTimes(2);
   });
 
-  it("answers nothing once focus has moved on during the exit, and still answers when it is on the page itself or a focus guard", async () => {
+  it("answers nothing once focus has moved on during the exit, and still answers when it is on the page itself or in the popup's portal", async () => {
     for (const how of ["function", "ref"]) {
       opener();
       const target = opener("target");
       const { popup, given } = await mount(how === "function" ? () => target : { current: target });
-      const guard = popup.parentElement!.appendChild(document.createElement("button"));
-      guard.setAttribute("data-base-ui-focus-guard", "");
+      popup.parentElement!.setAttribute("data-base-ui-portal", "");
+      const nested = popup.parentElement!.appendChild(document.createElement("button"));
       const asked = given.finalFocus as () => unknown;
       const answerWith = async (move: () => void) => {
         popup.querySelector("button")!.focus();
@@ -183,7 +183,7 @@ describe("useExitHandoff", () => {
       };
       expect(await answerWith(() => {}), how).toBe(target);
       expect(await answerWith(() => target.blur()), how).toBe(target);
-      expect(await answerWith(() => guard.focus()), how).toBe(target);
+      expect(await answerWith(() => nested.focus()), how).toBe(target);
       expect(await answerWith(() => opener("next field").focus()), how).toBe(undefined);
       // The next close is a new one: it answers again.
       expect(await answerWith(() => {}), how).toBe(target);
