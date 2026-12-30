@@ -10,6 +10,8 @@ import { Item } from "@/registry/ouro/components/ouro/item/item";
 import { Link } from "@/registry/ouro/components/ouro/link/link";
 import { ScrollArea } from "@/registry/ouro/components/ouro/scroll-area/scroll-area";
 import { Text } from "@/registry/ouro/components/ouro/text/text";
+import { Row } from "@/registry/ouro/components/ouro/stack/row";
+import { Stack } from "@/registry/ouro/components/ouro/stack/stack";
 import { OuroProvider, type OuroLinkComponent } from "@/registry/ouro/lib/ouro/ouro-provider";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { measureTextContrast } from "@/registry/ouro/lib/ouro/testing/axe";
@@ -401,6 +403,13 @@ describe("Card", () => {
       <Card>
         <Button data-first-button="">Save</Button>
         <Button data-second-button="">More</Button>
+        <Row data-full-row="" className="w-full" justify="between">
+          <span>Label</span>
+          <span>Actions</span>
+        </Row>
+        <Stack data-own-stack>
+          <span>Nested layout</span>
+        </Stack>
         <div data-ouro="card" className="w-auto">Nested card</div>
         <img className="w-auto" src={pixel} alt="" width={24} height={12} />
         <div data-ouro="alert" className="w-auto">Alert</div>
@@ -418,6 +427,8 @@ describe("Card", () => {
     expect(first.width).toBeLessThan(contentWidth);
     expect(first.left).toBeCloseTo(content.getBoundingClientRect().left + Number.parseFloat(contentStyle.paddingLeft));
     expect(second.top).toBeGreaterThanOrEqual(first.bottom);
+    expect(content.querySelector<HTMLElement>("[data-full-row]")!.getBoundingClientRect().width).toBeCloseTo(contentWidth);
+    expect(content.querySelector<HTMLElement>("[data-own-stack]")!.getBoundingClientRect().width).toBeLessThan(contentWidth);
     for (const child of content.querySelectorAll<HTMLElement>(
       '[data-ouro="card"], img, [data-ouro="alert"], [data-ouro="field"], [data-ouro="text-field"], [data-ouro="separator"]',
     )) {

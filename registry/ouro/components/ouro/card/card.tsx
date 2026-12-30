@@ -480,7 +480,18 @@ export function Card(props: CardProps): JSX.Element {
       </div>
     ),
     !rise && titleBlock(),
-    children && <div data-slot="card-content" className={cn("min-w-0", pad)}>{children}</div>,
+    children && (
+      <div
+        data-slot="card-content"
+        className={cn(
+          "flex min-w-0 flex-col items-start",
+          "[&>[data-ouro=card]]:w-full [&>img]:w-full [&>[data-ouro=alert]]:w-full [&>[data-ouro=field]]:w-full [&>[data-ouro$=-field]]:w-full [&>[data-ouro=separator]]:w-full",
+          pad,
+        )}
+      >
+        {children}
+      </div>
+    ),
     footer && <div data-slot="card-footer" className={cn("flex flex-wrap items-center gap-2", pad)}>{footer}</div>,
   );
 }
