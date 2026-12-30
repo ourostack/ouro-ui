@@ -149,13 +149,13 @@ const unread = (day, why) => ({ day, findings: [{ rule: "requests-unread", day, 
  */
 export async function countRequests(site, days, ask, sites = []) {
   if (!site.zone) return [{ findings: [], uncounted: true, line: "its requests are not counted, because .github/live-sites.json names no Cloudflare zone for it" }];
-  if (!ask) return [unread(days[0], `the run has no ${TOKEN}`)];
-  const counted = [];
   const since = days.filter((day) => !site.since || day >= site.since);
+  if (!since.length) return [{ findings: [], line: `its requests are counted from ${site.since}` }];
+  if (!ask) return [unread(since[0], `the run has no ${TOKEN}`)];
+  const counted = [];
   try {
     const [zone] = (await ask(`/zones?name=${site.zone}`)).result;
     if (!zone) throw new Error(`the token can't read the zone ${site.zone}`);
-    if (!since.length) return [{ findings: [], line: `its requests are counted from ${site.since}` }];
     for (const day of since) {
       try {
         const { total, floods, busiest, missed } = await readDay(zone.id, site, pathsOf(site, sites), day, ask);
@@ -171,7 +171,7 @@ export async function countRequests(site, days, ask, sites = []) {
       }
     }
   } catch (error) {
-    return [unread(days[0], error.message)];
+    return [unread(since[0], error.message)];
   }
   return counted;
 }

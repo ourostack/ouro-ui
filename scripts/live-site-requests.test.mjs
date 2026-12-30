@@ -91,8 +91,10 @@ test("a day before a site's since is not read, and one without a request from th
     assert.match(report(SITE, [], RUN, gh, await count(since, [5, 5, 5, 0, 0, 0, 0])), line);
     assert.deepEqual(calls, [], "its closed issue stays closed");
   }
-  const blind = await countRequests({ ...SITE, since: "2026-12-31" }, days, async () => ({ result: [] }));
-  assert.match(blind[0].line, /can't read the zone/, "a zone the token can't read is told before the first day");
+  for (const ask of [undefined, async () => ({ result: [] })]) {
+    assert.deepEqual((await countRequests({ ...SITE, since: "2026-12-31" }, days, ask))[0].findings, [], "nothing to read yet, so nothing unread");
+    assert.equal((await countRequests({ ...SITE, since: "2026-12-30" }, days, ask))[0].findings.length, 1);
+  }
 });
 
 test("a day no run could read is read by a later one, and an older flood is told once", async () => {
