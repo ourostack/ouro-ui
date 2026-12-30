@@ -91,30 +91,28 @@ describe("Composer frame focus ring", () => {
     expect(pageCss()).not.toMatch(/:has\([^{]*(?:textarea|\[data-ouro-composer-editor\]):focus-visible/);
   });
 
-  it("outlines a server-rendered text box on focus before it hydrates, then hands the one ring to the frame", async () => {
+  it.each(["plain", "rich"] as const)("outlines a server-rendered %s text box on focus before it hydrates, then hands the one ring to the frame", async (format) => {
     const root = document.documentElement;
     const seen = root.hasAttribute("data-ouro-input-seen");
     try {
       root.setAttribute("data-ouro-input-seen", "");
-      for (const format of ["plain", "rich"] as const) {
-        const composer = <Composer label="Message" format={format} onSend={() => {}} />;
-        const host = document.createElement("div");
-        host.innerHTML = renderToString(composer);
-        document.body.append(host);
-        hosts.push(host);
-        const frame = host.querySelector<HTMLElement>("[data-ouro-composer-frame]")!;
-        const served = host.querySelector("textarea")!;
-        expect(getComputedStyle(served).outlineStyle, `${format} at rest`).toBe("none");
-        served.focus();
-        expect(getComputedStyle(served).outlineStyle, `${format} before hydration`).toBe("solid");
-        expect(getComputedStyle(served).outlineWidth, `${format} before hydration`).toBe("2px");
-        expect(getComputedStyle(frame).outlineStyle, `${format} frame before hydration`).toBe("none");
-        await act(async () => void roots.push(hydrateRoot(host, composer)));
-        const box = host.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]")!;
-        await expect.poll(() => document.activeElement === box, { message: `${format} keeps focus` }).toBe(true);
-        expect(getComputedStyle(frame).outlineStyle, `${format} frame once hydrated`).toBe("solid");
-        expect(getComputedStyle(box).outlineWidth, `${format} once hydrated`).toBe("0px");
-      }
+      const composer = <Composer label="Message" format={format} onSend={() => {}} />;
+      const host = document.createElement("div");
+      host.innerHTML = renderToString(composer);
+      document.body.append(host);
+      hosts.push(host);
+      const frame = host.querySelector<HTMLElement>("[data-ouro-composer-frame]")!;
+      const served = host.querySelector("textarea")!;
+      expect(getComputedStyle(served).outlineStyle, "at rest").toBe("none");
+      served.focus();
+      expect(getComputedStyle(served).outlineStyle, "before hydration").toBe("solid");
+      expect(getComputedStyle(served).outlineWidth, "before hydration").toBe("2px");
+      expect(getComputedStyle(frame).outlineStyle, "the frame before hydration").toBe("none");
+      await act(async () => void roots.push(hydrateRoot(host, composer)));
+      const box = host.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]")!;
+      await expect.poll(() => document.activeElement === box, { message: "keeps focus" }).toBe(true);
+      expect(getComputedStyle(frame).outlineStyle, "the frame once hydrated").toBe("solid");
+      expect(getComputedStyle(box).outlineWidth, "once hydrated").toBe("0px");
     } finally {
       if (!seen) root.removeAttribute("data-ouro-input-seen");
     }
