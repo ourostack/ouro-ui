@@ -445,9 +445,11 @@ function LateRowsChoice({ after = 0, inner = false, adds }: { after?: number; in
 
 /**
  * A menu whose choices close it and change nothing, and that gains a row no choice brings: Manage, another part than the
- * choices, `manage` milliseconds from each opening; or, with none of it marked, Three, which ArrowDown on One adds.
+ * choices, `manage` milliseconds from each opening, or, with `opening`, from that opening of the menu on, whatever was chosen; or, with none
+ * of it marked, Three, which ArrowDown on One adds.
  */
-function MenuGainsAlone({ manage }: { manage?: number }) {
+function MenuGainsAlone({ manage, opening }: { manage?: number; opening?: number }) {
+  const [openings, setOpenings] = useState(0);
   const [open, setOpen] = useState(false);
   const [late, setLate] = useState(false);
   const [three, setThree] = useState(false);
@@ -456,17 +458,52 @@ function MenuGainsAlone({ manage }: { manage?: number }) {
     const timer = setTimeout(() => setLate(true), manage);
     return () => { clearTimeout(timer); setLate(false); };
   }, [open, manage]);
-  const part = (name: string) => (manage === undefined ? {} : { "data-ouro-control": "alone", "data-ouro-part": name });
-  const root = (name: string) => (manage === undefined ? {} : { "data-ouro": name });
+  const marked = manage !== undefined || opening !== undefined;
+  const part = (name: string) => (marked ? { "data-ouro-control": "alone", "data-ouro-part": name } : {});
+  const root = (name: string) => (marked ? { "data-ouro": name } : {});
   return (
     <div {...root("alone")} style={{ display: "grid", gap: 8, justifyItems: "start", paddingBottom: 200 }}>
-      <button type="button" {...part("trigger")} aria-haspopup="menu" aria-expanded={open} aria-controls="alone-menu" onClick={() => setOpen((was) => !was)}>Account</button>
+      <button type="button" {...part("trigger")} aria-haspopup="menu" aria-expanded={open} aria-controls="alone-menu" onClick={() => { if (!open) setOpenings((was) => was + 1); setOpen(!open); }}>Account</button>
       {open ? (
         <div {...root("alone-menu")} id="alone-menu" role="menu" tabIndex={-1} style={{ display: "grid", gap: 4, padding: 12 }}>
           {["One", "Two", ...(three ? ["Three"] : [])].map((name) => (
-            <button key={name} type="button" role="menuitem" {...part("choice")} onClick={() => setOpen(false)} onKeyDown={(event) => { if (manage === undefined && name === "One" && event.key === "ArrowDown") setThree(true); }}>{name}</button>
+            <button key={name} type="button" role="menuitem" {...part("choice")} onClick={() => setOpen(false)} onKeyDown={(event) => { if (!marked && name === "One" && event.key === "ArrowDown") setThree(true); }}>{name}</button>
           ))}
-          {late ? <button type="button" role="menuitem" {...part("manage")}>Manage</button> : null}
+          {late || (opening !== undefined && openings >= opening) ? <button type="button" role="menuitem" {...part("manage")}>Manage</button> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * A menu whose choices close it, and that gains a row of another kind only from a choice made again, or from one behind
+ * another. Choosing One a second time adds Undo, which with `clears` a choice of Two takes away. With `behind`, One adds
+ * Three, and Three adds Speed, which opens a panel. With `plain`, nothing says which part it is.
+ */
+function ChoiceAgainAdds({ behind = false, clears = false, plain = false }: { behind?: boolean; clears?: boolean; plain?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [ones, setOnes] = useState(0);
+  const [three, setThree] = useState(false);
+  const [speed, setSpeed] = useState(false);
+  const part = (name: string) => (plain ? {} : { "data-ouro-control": "again", "data-ouro-part": name });
+  const root = (name: string) => (plain ? {} : { "data-ouro": name });
+  const choose = (name: string) => {
+    if (name === "One") setOnes((was) => was + 1);
+    if (name === "Two" && clears) setOnes(0);
+    if (name === "Three") setThree(true);
+    setSpeed(false);
+    setOpen(false);
+  };
+  return (
+    <div {...root("again")} style={{ display: "grid", gap: 8, justifyItems: "start", paddingBottom: 200 }}>
+      <button type="button" {...part("trigger")} aria-haspopup="menu" aria-expanded={open} aria-controls="again-menu" onClick={() => setOpen((was) => !was)}>Model</button>
+      {open ? (
+        <div {...root("again-menu")} id="again-menu" role="menu" tabIndex={-1} style={{ display: "grid", gap: 4, padding: 12 }}>
+          {["One", "Two", ...(behind && ones > 0 ? ["Three"] : [])].map((name) => <button key={name} type="button" role="menuitem" {...part("choice")} onClick={() => choose(name)}>{name}</button>)}
+          {!behind && ones > 1 ? <a href="#undo" role="menuitem" {...part("undo")} onClick={(event) => event.preventDefault()}>Undo</a> : null}
+          {behind && three ? <a href="#speed" role="menuitem" {...part("speed")} aria-haspopup="dialog" aria-expanded={speed} aria-controls="again-speed" onClick={(event) => { event.preventDefault(); setSpeed((was) => !was); }}>Speed</a> : null}
+          {speed ? <div {...root("again-speed")} id="again-speed" role="dialog" aria-label="Speed" style={{ padding: 12 }}><button type="button" {...part("fast")}>Fast</button></div> : null}
         </div>
       ) : null}
     </div>
@@ -3552,9 +3589,18 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/LateAddedInnerAfter0": () => <LateRowsChoice adds={0} inner />,
   "feel-reach-fixture/LateAddedInnerAfter700": () => <LateRowsChoice adds={700} inner />,
   "feel-reach-fixture/ManageComesAfter300": () => <MenuGainsAlone manage={300} />,
-  "feel-reach-fixture/ManageComesAfter700": () => <MenuGainsAlone manage={700} />,
   "feel-reach-fixture/ManageComesAfter1000": () => <MenuGainsAlone manage={1000} />,
-  "feel-reach-fixture/ManageComesAfter1300": () => <MenuGainsAlone manage={1300} />,
+  "feel-reach-fixture/ManageComesOnOpening4": () => <MenuGainsAlone opening={4} />,
+  "feel-reach-fixture/ManageComesOnOpening5": () => <MenuGainsAlone opening={5} />,
+  "feel-reach-fixture/ManageComesOnOpening6": () => <MenuGainsAlone opening={6} />,
+  "feel-reach-fixture/ManageComesOnOpening7": () => <MenuGainsAlone opening={7} />,
+  "feel-reach-fixture/ManageComesOnOpening8": () => <MenuGainsAlone opening={8} />,
+  "feel-reach-fixture/ChoiceAgainAdds": () => <ChoiceAgainAdds />,
+  "feel-reach-fixture/ChoiceAgainAddsPlain": () => <ChoiceAgainAdds plain />,
+  "feel-reach-fixture/ChoiceAgainAddsThenLost": () => <ChoiceAgainAdds clears />,
+  "feel-reach-fixture/ChoiceAgainAddsThenLostPlain": () => <ChoiceAgainAdds clears plain />,
+  "feel-reach-fixture/ChoiceBehindAdds": () => <ChoiceAgainAdds behind />,
+  "feel-reach-fixture/ChoiceBehindAddsPlain": () => <ChoiceAgainAdds behind plain />,
   "feel-reach-fixture/ArrowAddsRow": () => <MenuGainsAlone />,
   "feel-reach-fixture/PopupRowsOpenAfter0": () => <PopupRowsLate after={0} opens />,
   "feel-reach-fixture/PopupRowsOpenAfter100": () => <PopupRowsLate after={100} opens />,
