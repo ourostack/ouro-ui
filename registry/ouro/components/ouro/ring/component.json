@@ -1,0 +1,29 @@
+{
+  "order": 2870,
+  "components": ["ring"],
+  "controls": {
+    "ring": [
+      {"part": "control", "role": "slider", "portal": false}
+    ]
+  },
+  "motion": {
+    "ring": {
+      "states": {
+        "data-disabled": {
+          "kind": "none",
+          "tests": ["registry/ouro/components/ouro/ring/ring.test.tsx::Ring motion > stays still while disabled, with any motion setting"]
+        },
+        "data-dragging": {
+          "kind": "none",
+          "tests": ["registry/ouro/components/ouro/ring/ring.test.tsx::Ring motion > follows the finger with no transition of its own, with any motion setting"]
+        }
+      },
+      "gestures": [
+        {
+          "name": "turn",
+          "tests": ["registry/ouro/components/ouro/ring/ring.test.tsx::Ring motion > coasts after a flick and settles on a stop, while the app keeps the value"]
+        }
+      ]
+    }
+  }
+}
