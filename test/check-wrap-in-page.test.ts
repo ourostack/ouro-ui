@@ -106,6 +106,7 @@ describe("findWrapIssues: early-break", () => {
       ["The kitchen is in the big house at the end", "of the lane"],
       ["Plan the week and shop once for all of this week", "to cook with what you have"],
       ["The bread is up on the wooden shelf at the back", "in the kitchen"],
+      ["The kitchen is open to all of the cooks and", "the guests who come to eat"],
       ["2 large aubergines, sliced as thin as you can,", "then salted and left to drain."],
     ];
     const outside: [before: string, after: string][] = [
@@ -140,10 +141,21 @@ describe("findWrapIssues: early-break", () => {
       ["The whole recipe for this good soup is yours for", "$8 a head."],
       ["Before you send the page off, check it with", "<code>pnpm check</code>."],
       ["Cover the bowl and leave the dough to rest until", "Monday"],
+      ["The whole recipe for this good soup takes about", "20 minutes"],
+      ["The whole recipe for this good soup takes between", "20 and 30 minutes"],
+      ["You can keep the soup on the stove for as long as", "you like."],
+      ["When the bread comes out of the oven, leave it", "on the rack to cool."],
+      ["When you plan the week, shop once this Sunday", "for all of it."],
       ["The lines of this paragraph read on and on", "broken here."],
       ["The lines of this paragraph read on and on", "— the ones broken here"],
     ];
-    for (const [cases, count] of [[inside, 1], [outside, 0], [unsure, 0]] as const) {
+    // Reported, though each is a label over its value: the words are those of a sentence that carries on, so these take the opt-out.
+    const reported: [before: string, after: string][] = [
+      ["Fresh bread from the bakery in our own village", "with salted butter"],
+      ["Your next delivery from the kitchen's own shop", "on Tuesday"],
+      ["Your name, as all of the other cooks will see it", "you can change it later"],
+    ];
+    for (const [cases, count] of [[inside, 1], [outside, 0], [unsure, 0], [reported, 1]] as const) {
       for (const [before, after] of cases) {
         render(`<p ${at()}>${before}<br>${after}</p>`);
         expect(found().length, `${before}<br>${after}`).toBe(count);

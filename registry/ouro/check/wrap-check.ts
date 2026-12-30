@@ -205,9 +205,9 @@ function findWrapIssues({ displayPx = 36, tallLines = 5, bigPx = 28, narrowShare
     const [head, tail] = [before.trim(), after.trim().replace(/^["'“”‘’«»([]+\s*/, "")];
     if (head.length < least || /[.!?…:。！？：]["'“”‘’«»)\]]*$/.test(head)) return false;
     const first = (text: string) => /^([—–]|[\p{L}\p{M}]+)/u.exec(text)?.[0].toLowerCase() ?? "";
+    if (joined.has(/[\p{L}\p{M}]+$/u.exec(head)?.[0] ?? "")) return /^([\p{L}\d#]|\p{Sc}\s?\d)/u.test(tail);
     // Lines that open alike are a list's.
     if (first(head) && first(head) === first(tail)) return false;
-    if (joined.has(/[\p{L}\p{M}]+$/u.exec(head)?.[0] ?? "")) return /^([\p{L}\d#]|\p{Sc}\s?\d)/u.test(tail);
     if (/[—–]$/.test(head)) return /^\p{Ll}/u.test(tail);
     // After a dash, words such as "the" and "with" may open a signature.
     if (/^[—–]/.test(tail)) return /^[—–]\s*(?!(the|a|an|your|our|my|yours|all|everyone|love|with|from)\b)\p{Ll}/u.test(tail);
