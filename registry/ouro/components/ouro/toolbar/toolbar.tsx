@@ -1229,8 +1229,7 @@ function moreButton(moreLabel: string, size: ToolbarSize, disabled: boolean | un
   );
 }
 
-// The one height of a floating bar's controls, at Toggle's steps, which keep 44px on a tablet where Button's would drop: with one
-// height, the space round the first and last is even whatever they are. At the least it is 24px and a glass group's rim.
+// The one height of a floating bar's controls, in steps of --spacing: Toggle's, which keep 44px on a tablet where Button's would drop.
 const floatingHeights = {
   sm: "[--ouro-toolbar-n:9] sm:pointer-fine:[--ouro-toolbar-n:8]",
   md: "[--ouro-toolbar-n:11] sm:pointer-fine:[--ouro-toolbar-n:9]",
@@ -1238,18 +1237,19 @@ const floatingHeights = {
 } as const;
 
 // Glass over content: translucent card with a blur, a hairline, a soft shadow and the corners of the
-// controls in it (the theme's, up to half their height) plus its padding, so the space round them is even at every size and in
-// every theme. The controls and the buttons in `end`, wrapped or not, take the bar's one height, except a field's own (its clear or calendar button, or one the app puts in it), which fit the field. A glass ButtonGroup there is that tall itself, rim included;
+// controls in it (the theme's, up to half their height) plus its padding. With one height for the controls and the buttons in
+// `end`, wrapped or not, the space round them is even at every size and in every theme. That height is at least 24px and a glass
+// ButtonGroup's rim. A field's own buttons (its clear or calendar button, or one the app puts in it) fit the field instead, and
+// the rules weigh no more than one class, so a glass group still makes its buttons fit inside its rim. The bar is
 // solid where the system asks for less transparency, and with a defined edge for more contrast, a
 // ring so the box keeps its size. It takes presses inside a wrapper that passes them
 // through. Forced colours drop rings, so the bar keeps an edge as a border there.
 const floatingClass =
-  "[--ouro-toolbar-h:max(calc(var(--spacing)*var(--ouro-toolbar-n)),calc(var(--ouro-size-6)+2px))] " +
-  "rounded-[calc(min(var(--ouro-control-radius,var(--radius))*var(--ouro-radius-scale,1),var(--ouro-toolbar-h)/2)+var(--spacing))] " +
-  "[&_:is(button,a):not([data-ouro=toolbar]_[class*='group/field']_*)]:[--ouro-button-h:calc(var(--ouro-toolbar-h)-var(--ouro-group-rim,0px))] " +
-  "[&_:is(button,a):not([data-ouro=toolbar]_[class*='group/field']_*)]:[--ouro-toggle-h:calc(var(--ouro-toolbar-h)-var(--ouro-group-rim,0px))] " +
-  "[&_[data-ouro=button-group]:not([data-ouro=toolbar]_[class*='group/field']_*)]:[--ouro-glass-h:var(--ouro-toolbar-h)] " +
-  "[--corner-shape:var(--ouro-control-corner-shape,var(--ouro-corner-shape))] [corner-shape:var(--corner-shape)] " +
+  "rounded-ouro-control [--ouro-control-r:calc(var(--ouro-sq-r)+var(--spacing))]! " +
+  "[--ouro-control-h:max(calc(var(--spacing)*var(--ouro-toolbar-n)),calc(var(--ouro-size-6)+2px))] " +
+  "[&_:where(button,a):not(:where([data-ouro=toolbar]_[class*='group/field']_*))]:[--ouro-button-h:var(--ouro-control-h)] " +
+  "[&_:where(button,a):not(:where([data-ouro=toolbar]_[class*='group/field']_*))]:[--ouro-toggle-h:var(--ouro-control-h)] " +
+  "[&_:where([data-ouro=button-group]):not(:where([data-ouro=toolbar]_[class*='group/field']_*))]:[--ouro-glass-h:var(--ouro-control-h)] " +
   "bg-card/75 [--ouro-scroller-surface:transparent] p-1 text-card-foreground shadow-(--shadow-lg) ring-1 ring-border/60 backdrop-blur-xl " +
   "[@media(prefers-reduced-transparency:reduce)]:bg-card [@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none " +
   "pointer-events-auto contrast-more:bg-card contrast-more:ring-current contrast-more:[outline:1px_solid_currentColor] contrast-more:outline-offset-1 contrast-more:backdrop-blur-none " +
