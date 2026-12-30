@@ -1,0 +1,35 @@
+name: Owed to-do
+# Keeps the calling repository's one issue of what it owes Ouro check's repository rules, from the list the Owed sweep
+# publishes each day (owed-sweep.yml). It writes with the calling repository's own token, so the caller's job grants
+# `issues: write` and nobody grants the Ouro Current app anything. The issue is opened when something is owed, edited in
+# place when the list changes and closed when it is empty. An issue a person closed stays closed until the list changes.
+# A list that is missing the repository, could not read it or is over 50 hours old changes nothing.
+# The caller runs it daily, after the sweep (09:23 UTC). One run at a time in a repository, so two cannot both open one.
+on:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  owed:
+    name: Keep the to-do
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: owed-to-do-shared-${{ github.repository }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: ourostack/ouro-ui
+          ref: main
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Keep this repository's to-do
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/current/owed-to-do.mjs
