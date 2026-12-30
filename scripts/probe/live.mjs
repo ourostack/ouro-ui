@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { chromium, webkit } from "playwright";
-import { launchBrowser } from "../browser.mjs";
+import { launchBrowser } from "../chromium-launch.mjs";
 mkdirSync("out", { recursive: true });
 const site = "https://ui.ouroboros.bot";
 const scan = () => {
