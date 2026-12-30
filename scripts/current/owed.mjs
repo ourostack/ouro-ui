@@ -16,7 +16,7 @@ import { REPOS, findPins, isCandidate } from "./pins.mjs";
 import { readTarball } from "./tar.mjs";
 
 export const TITLE = "Ouro check: what this repository still owes";
-const MARK = "<!-- ouro-check-owed -->";
+export const MARK = "<!-- ouro-check-owed -->";
 const GUIDE = "https://ui.ouroboros.bot/docs/guardrails/";
 /** The most new issues one run opens. A run that would open more opens none and lists them, so a wrong scope cannot spread. */
 export const MAX_NEW = 3;
@@ -76,28 +76,34 @@ export function owedOf(files, lines = FEEL_LINES) {
   return repositoryIssues(repo, false, undefined, lines).map(({ rule, element, detail }) => ({ rule, element: rule === "no-walk" ? names.get(element) : element, detail }));
 }
 
+// Names in a repository's own files are written into an issue, where GitHub would tell the people they mention and link
+// the issues they number. A character nobody sees after each sign stops that, inside code and outside it.
+const quiet = (text) => text.replace(/\s+/g, " ").replace(/@(?=[\w-])|#(?=\d)|\bGH-(?=\d)|:(?=\/\/)|<(?=!)|&(?=#?\w+;)/gi, "$&\u200b");
+
 /** The issue's text: one line a finding, the fix once a rule. It names no commit, so it changes only when the list does. */
 export function issueBody(owed) {
   const lines = [MARK, "Ouro check read this repository's default branch and found what it still owes. Nothing here fails a build. This issue is updated in place, and closes when the list is empty. If you close it yourself, it stays closed until the list changes.", ""];
   for (const rule of Object.keys(LABELS)) {
     const mine = owed.filter((item) => item.rule === rule);
     if (!mine.length) continue;
-    lines.push(`### ${LABELS[rule]}`, "", ...mine.map((item) => `- [ ] ${item.element}: ${item.detail}`), "", `Fix: ${FIXES[rule]}`, "");
+    lines.push(`### ${LABELS[rule]}`, "", ...mine.map((item) => `- [ ] ${quiet(`${item.element}: ${item.detail}`)}`), "", `Fix: ${FIXES[rule]}`, "");
   }
   lines.push(`To see the same list here, run Ouro check's \`repository\` command at this repository's root. A finding filed under \`known\` in \`ouro-check.json\` stops failing a check, and stays on this list until it is fixed. Why these rules: ${GUIDE}#the-repository-itself`);
   return `${lines.join("\n")}\n`;
 }
 
-const denied = (error) => [403, 404, 410].includes(error.status);
+export const denied = (error) => [403, 404, 410].includes(error.status);
 
-const APP = "ouro-current[bot]";
+export const APP = "ouro-current[bot]";
 // A person ticking a box changes the issue's text and not what is owed, so text is compared with its boxes empty.
-const unticked = (text) => (text ?? "").replace(/\r\n/g, "\n").trim().replace(/^- \[[xX]\]/gm, "- [ ]");
+export const unticked = (text) => (text ?? "").replace(/\r\n/g, "\n").trim().replace(/^- \[[xX]\]/gm, "- [ ]");
+// A line as a person reads it: without what `quiet` adds, which older issues lack, and without a browser's line ending.
+const plain = (text) => (text ?? "").replace(/[\u200b\r]/g, "");
 const listOf = (text) => unticked(text).split("\n").filter((line) => line.startsWith("- [ ] ")).join("\n");
 // New text with the boxes a person ticked in the old text still ticked, where the line is still owed.
-const withTicks = (body, old) => {
-  const ticked = new Set((old ?? "").split("\n").filter((line) => /^- \[[xX]\] /.test(line)).map((line) => line.slice(6)));
-  return body.replace(/^- \[ \] (.*)$/gm, (line, text) => (ticked.has(text) ? `- [x] ${text}` : line));
+export const withTicks = (body, old) => {
+  const ticked = new Set(plain(old).split("\n").filter((line) => /^- \[[xX]\] /.test(line)).map((line) => line.slice(6)));
+  return body.replace(/^- \[ \] (.*)$/gm, (line, text) => (ticked.has(plain(text)) ? `- [x] ${text}` : line));
 };
 
 // A short mark of a list of findings, so the published record of what the sweep last wrote stays small.
@@ -231,9 +237,9 @@ const within = (ms, work) => {
  * exactly false, so a repository with no visibility value is left out like a private one, before any request about
  * it. First each is read, the ones the last run skipped before the rest; then the issues are written, unless more
  * than {@link MAX_NEW} would be new or reopened, in which case none is. An issue is written only in a repository
- * `issuesIn` names, so with no list nothing is written anywhere. `log` gets one line a repository that uses Ouro UI.
+ * `issuesIn` names, so with no list nothing is written anywhere. One `own` names keeps its own from the published list. `log` gets one line a repository that uses Ouro UI.
  */
-export async function sweep({ appId, privateKey, makeGitHub = createGitHub, only = null, dryRun = false, now = () => new Date(), log = console.log, previous = null, limitMs = REPO_LIMIT_MS, issuesIn = [], skip = [], known = {}, readToken = null } = {}) {
+export async function sweep({ appId, privateKey, makeGitHub = createGitHub, only = null, dryRun = false, now = () => new Date(), log = console.log, previous = null, limitMs = REPO_LIMIT_MS, issuesIn = [], own = [], skip = [], known = {}, readToken = null } = {}) {
   // Issues are read with the workflow's own token, not the app's: the app has no Issues permission, and GitHub then
   // answers its list with the issues left out and no error. The app's token is used only to read code and to write.
   if (issuesIn.length && !readToken) throw new Error("give readToken (the workflow's own token, with issues: read): the app's token cannot list issues, so no issue is written without it");
@@ -293,7 +299,7 @@ export async function sweep({ appId, privateKey, makeGitHub = createGitHub, only
   for (const { gh, swept } of read) {
     const { found, ...rest } = swept;
     try {
-      rest.issue = mayWrite(rest.repo) ? await keepIssue(gh, rest.repo, rest.owed, { found, hold, dryRun, wrote: kept[rest.repo]?.list }) : { state: "report-only" };
+      rest.issue = mayWrite(rest.repo) ? await keepIssue(gh, rest.repo, rest.owed, { found, hold, dryRun, wrote: kept[rest.repo]?.list }) : { state: own.includes(rest.repo) ? "keeps-its-own" : "report-only" };
     } catch (error) {
       rest.issue = { state: "failed", status: error.status ?? null, action: error.action ?? "read", ...error.where };
     }
@@ -303,7 +309,7 @@ export async function sweep({ appId, privateKey, makeGitHub = createGitHub, only
     repos.push(rest);
     log(lineOf(rest));
   }
-  return { schema: 3, generatedAt: now().toISOString(), installations: installations.length, installationsUnread: unread, notUsingOuroUi: left, held: hold ? fresh : 0, unseen: only ? [] : issuesIn.filter((repo) => !seen.has(repo)), kept, repos };
+  return { schema: 3, generatedAt: now().toISOString(), installations: installations.length, installationsUnread: unread, notUsingOuroUi: left, held: hold ? fresh : 0, unseen: only ? [] : [...issuesIn, ...own].filter((repo) => !seen.has(repo)), kept, repos };
 }
 
 /** One log line for a repository. */
@@ -361,6 +367,8 @@ export function summaryOf(view) {
   if (owing.length) lines.push(`| Repository | ${Object.values(LABELS).join(" | ")} | Issue |`, `|---|${Object.keys(LABELS).map(() => "---|").join("")}---|`, ...owing.map((repo) => `| ${repo.repo} | ${Object.keys(LABELS).map((rule) => repo.owed.filter((item) => item.rule === rule).length).join(" | ")} | ${repo.issue.url ?? repo.issue.state} |`), "");
   const reported = view.repos.filter((repo) => repo.owed.length && repo.issue.state === "report-only").length;
   if (reported) lines.push(`${reported} of them are reported here only: an issue is kept just in the repositories \`.github/owed-issues.json\` lists.`, "");
+  const theirs = view.repos.filter((repo) => repo.owed.length && repo.issue.state === "keeps-its-own").length;
+  if (theirs) lines.push(`${theirs} of them keep their own issue from this list, with \`owed-to-do.yml\`.`, "");
   const shut = view.repos.filter((repo) => repo.issue.state === "closed-by-person").length;
   if (shut) lines.push(`${shut} of them have an issue a person closed. It stays closed until that repository's list changes.`, "");
   const deniedCount = view.repos.filter((repo) => repo.issue.state === "denied").length;
@@ -375,8 +383,8 @@ export function summaryOf(view) {
 }
 
 /**
- * The list of where an issue may be kept, from its file: `issues` and `skip`, each a list of `owner/name`. Anything
- * else (no file, text that is not JSON, no `issues`, an entry of another shape, a name in both) throws, saying what is
+ * The list of where an issue may be kept, from its file: `issues`, `own` and `skip`, each a list of `owner/name`. Anything
+ * else (no file, text that is not JSON, no `issues`, an entry of another shape, a name in two of them) throws, saying what is
  * wrong, so a broken list writes nothing.
  */
 export function readList(path) {
@@ -388,21 +396,23 @@ export function readList(path) {
     throw bad(error.code === "ENOENT" ? "the file is missing" : "it is not JSON");
   }
   if (!list || typeof list !== "object" || Array.isArray(list)) throw bad("it is not an object");
-  const { issues, skip = [], known = {} } = list;
-  for (const [key, names] of Object.entries({ issues, skip })) {
+  const { issues, own = [], skip = [], known = {} } = list;
+  for (const [key, names] of Object.entries({ issues, own, skip })) {
     if (!Array.isArray(names)) throw bad(`\`${key}\` is not a list`);
     const odd = names.find((name) => typeof name !== "string" || !/^[\w.-]+\/[\w.-]+$/.test(name));
     if (odd !== undefined) throw bad(`\`${key}\` has ${JSON.stringify(odd)}, which is not owner/name`);
   }
-  const both = issues.find((name) => skip.includes(name));
-  if (both) throw bad(`${both} is in both \`issues\` and \`skip\``);
+  for (const [one, names, other, others] of [["issues", issues, "skip", skip], ["issues", issues, "own", own], ["own", own, "skip", skip]]) {
+    const both = names.find((name) => others.includes(name));
+    if (both) throw bad(`${both} is in both \`${one}\` and \`${other}\``);
+  }
   // `known`: the number of an issue the sweep opened before it kept a record, so the first run with a record looks for it.
   if (!known || typeof known !== "object" || Array.isArray(known)) throw bad("`known` is not an object");
   for (const [repo, number] of Object.entries(known)) {
     if (!issues.includes(repo)) throw bad(`\`known\` names ${JSON.stringify(repo)}, which is not in \`issues\``);
     if (!Number.isInteger(number) || number < 1) throw bad(`\`known\` has ${JSON.stringify(number)} for ${repo}, which is not an issue number`);
   }
-  return { issuesIn: issues, skip, known };
+  return { issuesIn: issues, own, skip, known };
 }
 
 /**
