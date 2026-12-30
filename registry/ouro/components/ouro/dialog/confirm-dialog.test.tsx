@@ -223,6 +223,36 @@ describe("ConfirmDialog", () => {
       expect(document.activeElement?.id).not.toBe("done");
     });
 
+    it("leaves focus alone when Cancel removes the dialog while its action runs", async () => {
+      function Page() {
+        const [asking, setAsking] = useState(true);
+        const headingRef = useRef<HTMLHeadingElement>(null);
+        return (
+          <main>
+            <h1 id="done" ref={headingRef} tabIndex={-1}>
+              Recipes
+            </h1>
+            {asking ? (
+              <ConfirmDialog
+                title="Delete recipe?"
+                confirmLabel="Delete"
+                finalFocus={headingRef}
+                open
+                onOpenChange={setAsking}
+                onConfirm={() => new Promise<void>(() => {})}
+              />
+            ) : null}
+          </main>
+        );
+      }
+      await render(<Page />);
+      await settled();
+      await userEvent.click(button("Delete"));
+      await userEvent.click(button("Cancel"));
+      await expect.poll(() => popup()).toBeNull();
+      expect(document.activeElement?.id).not.toBe("done");
+    });
+
     it("leaves focus alone when the app closed the dialog itself before its action finished", async () => {
       const pending = deferred();
       function Page({ left = false }: { left?: boolean }) {

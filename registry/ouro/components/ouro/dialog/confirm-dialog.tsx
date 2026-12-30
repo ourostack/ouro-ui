@@ -205,17 +205,15 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
 
   // An action can replace the screen this dialog is on. React removes the dialog before it fills
   // the new screen's refs, so the popup asks for `finalFocus` too early; ask again once they are filled.
-  const acting = useRef(false);
-  const showing = useRef(false);
-  const target = useRef(finalFocus);
-  useEffect(() => {
-    target.current = finalFocus;
-  });
+  // Set only from a confirm until the dialog closes or the action fails: after that the screen is the person's.
+  const replaced = useRef<typeof finalFocus>(undefined);
   useEffect(
     () => () => {
+      const target = replaced.current;
       // A microtask, so it runs after the one in which the removed popup returns focus.
-      if (acting.current) queueMicrotask(() => returnFocusTo(target.current?.current ?? null)?.focus());
+      if (target) queueMicrotask(() => returnFocusTo(target.current)?.focus());
     },
+    // Stryker disable next-line ArrayDeclaration: a list whose one value never changes also runs the cleanup only on removal.
     [],
   );
 
@@ -225,15 +223,14 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
   // never calls setOpen, so without this a close the app makes after reopening a
   // confirmed dialog would still send focus to `finalFocus`.
   useEffect(() => {
-    showing.current = shown;
-    acting.current = false;
+    replaced.current = undefined;
     if (shown) confirmed.current = false;
   }, [shown]);
 
   const setOpen = (next: boolean, afterConfirm = false) => {
     confirmed.current = afterConfirm;
-    // An app can close the dialog itself while the action runs; the screen is then the person's again.
-    acting.current = afterConfirm && showing.current;
+    // Cancel can remove the dialog in the same render, before the effect above clears this.
+    if (!afterConfirm) replaced.current = undefined;
     attempt.current++;
     setPending(false);
     if (controlled) onOpenChange!(next);
@@ -241,7 +238,7 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
   };
 
   const confirm = () => {
-    acting.current = true;
+    replaced.current = finalFocus;
     let result: void | Promise<void>;
     try {
       result = onConfirm();
@@ -264,7 +261,7 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
         // confirm) must not clear a newer confirm's busy state; it is still reported.
         const stale = attempt.current !== current;
         if (!stale) {
-          acting.current = false;
+          replaced.current = undefined;
           setPending(false);
         }
         /* istanbul ignore else @preserve -- the else path exists only in production bundles; scripts/dev-strip.test.mjs covers it */
