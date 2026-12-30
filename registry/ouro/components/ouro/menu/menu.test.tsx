@@ -990,6 +990,27 @@ describe("Menu items", () => {
     expect(around(parent!).map((guard) => guard.getAttribute("role"))).toEqual(["button", "button"]);
   });
 
+  it("hides the focus guards around a menubar menu's items from VoiceOver's cursor, and Tab still stops on them", async () => {
+    await render(
+      <MenuBar aria-label="Recipe editor">
+        <Menu label="File">
+          <MenuItem>New recipe</MenuItem>
+        </Menu>
+      </MenuBar>,
+    );
+    document.querySelector<HTMLElement>('[role="menubar"] [role="menuitem"]')!.focus();
+    await userEvent.keyboard("{Enter}");
+    await settled();
+    await expect.poll(() => menus().length).toBe(1);
+    const around = [...menus()[0]!.parentElement!.children].filter((element) => element.hasAttribute("data-base-ui-focus-guard"));
+    expect(around).toHaveLength(2);
+    guardsAsOnApple();
+    await expect.poll(() => around.map((guard) => [guard.getAttribute("role"), guard.getAttribute("aria-hidden"), guard.getAttribute("tabindex")])).toEqual([
+      [null, "true", "0"],
+      [null, "true", "0"],
+    ]);
+  });
+
   it("keeps a menubar's open menu out of the bar for screen readers, and a submenu in its menu", async () => {
     await render(
       <MenuBar aria-label="Recipe editor">
