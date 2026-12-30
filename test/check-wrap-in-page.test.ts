@@ -98,8 +98,15 @@ describe("findWrapIssues: early-break", () => {
       ["The lines of this paragraph (which read on)", "were broken here"],
       ["The lines of this paragraph read on and on", "(and were broken here)"],
       ["The lines of this paragraph are called “long”", "“and broken” here"],
-      ["The lines of this paragraph are written with", "Ouro UI and broken"],
-      ["The lines of this paragraph have been read for", "8 weeks and broken"],
+      ["The lines of this paragraph are written with", "Ouro UI, and broken."],
+      ["The lines of this paragraph have been read for", "8 weeks, and broken."],
+      ["The whole recipe for this good soup is yours for", "$8 a head."],
+      ["Before you send the page off, check it with", "<code>pnpm check</code>."],
+      ["The recipe for this good soup takes about", "20 minutes"],
+      ["The recipe for this good soup takes between", "20 and 30 minutes"],
+      ["Cover the bowl and leave the dough to rest until", "Monday"],
+      ["You can cook the whole of this recipe without", "Ouro UI"],
+      ["2 large aubergines, sliced as thin as you can,", "then salted and left to drain."],
     ];
     const outside: [before: string, after: string][] = [
       ["The lines of this paragraph come to an end.", "and the next starts here"],
@@ -108,6 +115,14 @@ describe("findWrapIssues: early-break", () => {
       ["The third house along the lane, Little Barton,", "Oxfordshire"],
       ["The kitchen is open from noon on weekdays", "Closed on Mondays"],
       ["The kitchen has been open for a long time", "12 Mill Lane"],
+      ["The name of the account that you sign in with", "Your email address"],
+      ["Before you can sign in with a new account, sign in", "Check your email"],
+      ["What the sauce in this recipe is made of", "Tomatoes, basil and oil"],
+      ["Where all of your orders are sent from", "12 Mill Lane, Oxford"],
+      ["You are signed in to the kitchen just now with", "Google"],
+      ["2 large ripe aubergines, cut into slices (salted)", "olive oil"],
+      ["400 g of ripe tomatoes, peeled and then chopped,", "olive oil"],
+      ["400 g of ripe tomatoes, peeled and then chopped", "olive oil"],
     ];
     for (const [cases, count] of [[inside, 1], [outside, 0]] as const) {
       for (const [before, after] of cases) {

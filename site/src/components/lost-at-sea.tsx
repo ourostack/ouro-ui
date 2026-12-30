@@ -105,7 +105,7 @@ export function LostAtSea(): JSX.Element {
   const titled = (name: string) => docsItems.find((item) => item.name === name)!.title;
   const found = search(query);
   return (
-    <div className="mx-auto grid max-w-[36rem] justify-items-center gap-5 py-6 text-center sm:py-12">
+    <div className="grid justify-items-center gap-5 py-6 text-center sm:py-12">
       <Compass />
       <p className="m-0 text-sm font-medium text-primary">
         {claim("404 · Off the chart", {

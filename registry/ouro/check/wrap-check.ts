@@ -171,9 +171,13 @@ function findWrapIssues({ displayPx = 36, tallLines = 5, bigPx = 28, narrowShare
   }
   const early = new Map<string, { first: Element; count: number; example: string; fix: string }>();
   const pairs = (items: string[]) => items.slice(1).map((item, index) => [items[index]!, item] as const);
-  // Words that lean on the next one, so no line of its own ends in one.
-  const leaning = new Set("a an the of to with for from by at in on into onto and or but nor as than that which your our my their his its is are was were".split(" "));
-  const small = new Set([...leaning, ..."i it he she we they you this these those then there here if so not no all be been has have had can will may do does".split(" ")]);
+  const list = (words: string) => new Set(words.split(" "));
+  // Words that nothing ends on, and words that a label can ("The account you sign in with").
+  const joined = list("a an the and or nor than your our my their its into onto between until without during");
+  const leaning = list("of to with for from by at in on about over under as is are was were");
+  // Words that carry a sentence on.
+  const onward = list("and but or nor which that who where when while because so if then than as they it we you he she is are was were has have had");
+  const small = new Set([...joined, ...leaning, ...onward, ..."i his these those this there here not no all be been can will may do does".split(" ")]);
   // The small words inside a name or a citation: van Gogh, de Gaulle, et al.
   const particles = new Set("van von der den de del della di da do dos das du la le el al et bin ibn ter".split(" "));
   // A word that takes a letter as its number: Appendix a.
@@ -194,14 +198,18 @@ function findWrapIssues({ displayPx = 36, tallLines = 5, bigPx = 28, narrowShare
     const named = (word: string) => /\p{Lu}/u.test(word) || particles.has(word);
     return !(named(a) && named(b)) && !(names.has(a) && !small.has(b));
   };
-  // A break inside a running sentence: some words with no full stop, colon or the like at their end, and then a small letter.
-  // Before a capital or a number, only a word that leans on the next shows it ("with", "for"): after any other, a comma's
-  // too, the next line may be an address's or a list's.
+  // A break inside a running sentence. The words before it have no full stop, colon or the like at their end, and what follows
+  // shows that they run on: a word nothing ends on before it, a word or a dash that carries on after it, or a full stop at the
+  // end of what follows. A label over its value and the lines of a list have none of these, so they pass. A capital, a number
+  // or code may start an address or a value, so there the full stop counts only after a word that leans on the next.
   const midSentence = (before: string, after: string, least: number) => {
     const [head, tail] = [before.trim(), after.trim().replace(/^["'“”‘’«»([]+\s*/, "")];
-    if (head.length < least || /[.!?…:。！？]["'“”‘’«»)\]]*$/.test(head)) return false;
-    if (/^\p{Ll}/u.test(tail) || (/^[—–]\s*\p{Ll}/u.test(tail) && !/^[—–]/.test(head))) return true;
-    return /^[\p{Lu}\d]/u.test(tail) && leaning.has(/[\p{L}\p{M}]+$/u.exec(head)?.[0].toLowerCase() ?? "");
+    const stop = /[.!?…。！？]["'“”‘’«»)\]]*$/;
+    if (head.length < least || stop.test(head) || /[:：]$/.test(head) || !/^([\p{L}\d#]|\p{Sc}\s?\d|[—–]\s*\p{Ll})/u.test(tail)) return false;
+    const last = /[\p{L}\p{M}]+$/u.exec(head)?.[0] ?? "";
+    if (joined.has(last) || (last === "about" && /^\P{L}?\d/u.test(tail))) return true;
+    if (!/^[\p{Ll}—–]/u.test(tail)) return leaning.has(last) && stop.test(tail);
+    return stop.test(tail) || onward.has(/^\p{Ll}+/u.exec(tail)?.[0] ?? "") || /[—–]$/.test(head) !== /^[—–]/.test(tail);
   };
   for (const [box, nodes] of boxes) {
     const found: [name: string, example: string, fix: string][] = [];

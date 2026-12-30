@@ -1080,7 +1080,6 @@
   /* The X-ray's lanes, as a numbered list. */
   .apple-lanes-list {
     display: grid;
-    max-width: 46rem;
   }
   .apple-lane-row {
     display: grid;
@@ -1105,11 +1104,9 @@
   .apple-steps {
     display: grid;
     gap: calc(var(--spacing) * 4);
-    max-width: 52rem;
   }
   .apple-products {
     display: grid;
-    max-width: 52rem;
   }
   .apple-product {
     display: grid;
