@@ -15,6 +15,7 @@ import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
 import { DescriptionList } from "@/registry/ouro/components/ouro/description-list/description-list";
 import { Field } from "@/registry/ouro/components/ouro/field/field";
 import { FieldControl } from "@/registry/ouro/components/ouro/field/field-parts";
+import { ImmersiveControls } from "@/registry/ouro/components/ouro/immersive-controls/immersive-controls";
 import { Item } from "@/registry/ouro/components/ouro/item/item";
 import { ItemGroup } from "@/registry/ouro/components/ouro/item/item-group";
 import { PageHeader } from "@/registry/ouro/components/ouro/page-header/page-header";
@@ -42,6 +43,7 @@ import cardSpec from "./fixtures/hx-components/card.spec.json";
 import composerSpec from "./fixtures/hx-components/composer.spec.json";
 import descriptionListSpec from "./fixtures/hx-components/description-list.spec.json";
 import fieldSpec from "./fixtures/hx-components/field.spec.json";
+import immersiveControlsSpec from "./fixtures/hx-components/immersive-controls.spec.json";
 import itemSpec from "./fixtures/hx-components/item.spec.json";
 import itemGroupSpec from "./fixtures/hx-components/item-group.spec.json";
 import pageHeaderSpec from "./fixtures/hx-components/page-header.spec.json";
@@ -248,6 +250,14 @@ const renderers: Record<string, (c: Case) => ReactNode> = {
   skeleton: (c) => <Skeleton shape={c.props.shape as "text"} lines={c.props.lines as number} />,
   spinner: (c) => <Spinner label={String(c.props.label)} size={c.props.size as "sm"} />,
   "sync-status": (c) => <SyncStatus status={c.props.status as "offline"} onRetry={() => {}} />,
+  "immersive-controls": (c) => {
+    const controls = (names: string) => split(names).map((name) => <Button key={name} variant="glass">{name}</Button>);
+    return (
+      <ImmersiveControls presented={c.props.presented === true} top={controls(c.slots!.top!)} topLabel="Photo" bottom={controls(c.slots!.bottom!)} bottomLabel="Edit photo">
+        <div data-slot="content" style={{ height: 300 }} />
+      </ImmersiveControls>
+    );
+  },
   "tab-bar": (c) => {
     const item = (label: string) => ({ label, href: `#${label.toLowerCase()}`, icon: <span aria-hidden="true">•</span>, current: label === c.props.current || undefined });
     return <TabBar label={String(c.props.label)} items={split(c.slots!.items!).map(item)} accessory={c.slots!.accessory ? item(c.slots!.accessory) : undefined} />;
@@ -379,11 +389,12 @@ const specs: Record<string, Spec> = { button: buttonSpec as Spec, sidebar: sideb
   "spinner": spinnerSpec as Spec,
   "sync-status": syncStatusSpec as Spec,
   "tab-bar": tabBarSpec as Spec,
+  "immersive-controls": immersiveControlsSpec as Spec,
   "update-surface": updateSurfaceSpec as Spec,
 };
 
 /** The components whose cases this file renders. Add a component here with its renderer, never skip one. */
-const covered = ["button", "sidebar", "tabs", "checkbox", "switch", "text-field", "message", "message-list", "conversation-list", "reorderable", "swipe-actions", "table", "avatar", "badge", "card", "composer", "description-list", "field", "item", "item-group", "page-header", "progress", "reaction-bar", "segmented-control", "select", "separator", "skeleton", "spinner", "sync-status", "tab-bar", "update-surface"];
+const covered = ["button", "sidebar", "tabs", "checkbox", "switch", "text-field", "message", "message-list", "conversation-list", "reorderable", "swipe-actions", "table", "avatar", "badge", "card", "composer", "description-list", "field", "immersive-controls", "item", "item-group", "page-header", "progress", "reaction-bar", "segmented-control", "select", "separator", "skeleton", "spinner", "sync-status", "tab-bar", "update-surface"];
 
 const roots: Root[] = [];
 afterEach(async () => {

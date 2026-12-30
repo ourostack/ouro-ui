@@ -1343,6 +1343,7 @@
     "registry/ouro/e2e/ouro/hover-card.spec.ts": 10962,
     "registry/ouro/e2e/ouro/image-cropper.spec.ts": 5921,
     "registry/ouro/e2e/ouro/image-field.spec.ts": 9058,
+    "registry/ouro/e2e/ouro/immersive-controls.spec.ts": 6568,
     "registry/ouro/e2e/ouro/inspector.spec.ts": 5783,
     "registry/ouro/e2e/ouro/install-prompt.spec.ts": 7386,
     "registry/ouro/e2e/ouro/item-group.spec.ts": 7910,
