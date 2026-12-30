@@ -320,6 +320,10 @@ describe("Composer rich mode", () => {
     ["hold an opening bracket alone", String.raw`a\[b`, "a[b"],
     ["hold a closing bracket before an opening one", String.raw`a\]b\[c`, "a]b[c"],
     ["hold a pair of brackets", "a [b] c", "a [b] c"],
+    ["hold brackets that would end them early", String.raw`see [x]\(y) z`, "see [x](y) z"],
+    ["hold a closing bracket and backslash that would end them early", String.raw`a\\\]\(b) c`, "a\\](b) c"],
+    ["hold brackets and a parenthesis that end nothing", "a[0](b", "a[0](b"],
+    ["hold escaped backslashes before a pair of stars", String.raw`\\\*not italic\\\*`, "\\*not italic\\*"],
     ["hold a pair of brackets beside one in code", "[a] `]` b", "[a] ] b"],
   ])("keeps a link whose words %s as it was written, and a link when the draft is opened again: %s", async (_label, words, shown) => {
     const draft = `[${words}](https://x.test/)`;
@@ -331,6 +335,46 @@ describe("Composer rich mode", () => {
     await expect.poll(() => seen.at(-1)).toBe(`${draft}!`);
     const again = await render(rich({ defaultValue: seen.at(-1)! }));
     expect(again.editor.querySelector("a")?.textContent).toBe(shown);
+  });
+
+  it.each([
+    ["stars", "\\*not italic\\*"],
+    ["double stars", "\\*\\*not bold\\*\\*"],
+    ["paths with stars", "C:\\*.txt D:\\*.txt"],
+    ["underscores", "\\_not italic\\_"],
+  ])("adds no backslash to plain text with a backslash before its %s: %s", async (_label, text) => {
+    const seen: string[] = [];
+    const { editor } = await render(rich({ onValueChange: (value) => void seen.push(value) }));
+    await act(() => editor.focus());
+    const pasted = new DataTransfer();
+    pasted.setData("text/plain", text);
+    await act(async () => void editor.dispatchEvent(new ClipboardEvent("paste", { clipboardData: pasted, bubbles: true, cancelable: true })));
+    await expect.poll(() => seen.at(-1)).toBe(text);
+  });
+
+  it.each([
+    ["a closing backslash", String.raw`c\\`],
+    ["two backslashes", String.raw`C:\\dir\\`],
+    ["a bold closing backslash", String.raw`**c\\**`],
+    ["a bracket alone", String.raw`a\]b`],
+    ["brackets that would end them early", String.raw`f]\(x)`],
+  ])("puts text at any caret in a link's words with %s and keeps the link: %s", async (_label, words) => {
+    const view = await render(rich({ defaultValue: `[${words}](https://x.test/)` }));
+    const shown = view.editor.querySelector("a")!.textContent!;
+    for (let at = 1; at <= shown.length; at += 1) {
+      const { editor } = await render(rich({ defaultValue: `[${words}](https://x.test/)` }));
+      const box = editor as HTMLElement & Pick<HTMLTextAreaElement, "selectionStart" | "setRangeText">;
+      await act(() => editor.focus());
+      const text = document.createTreeWalker(editor.querySelector("a")!, NodeFilter.SHOW_TEXT).nextNode()!;
+      await act(async () => {
+        getSelection()!.collapse(text, at);
+        document.dispatchEvent(new Event("selectionchange"));
+      });
+      await act(async () => box.setRangeText("X", box.selectionStart, box.selectionStart));
+      const link = editor.querySelector("a");
+      expect(link?.textContent).toBe(`${shown.slice(0, at)}X${shown.slice(at)}`);
+      expect(link?.getAttribute("href")).toBe("https://x.test/");
+    }
   });
 
   it("keeps a leading underscore in plain text escaped, with nothing before it to flank", async () => {
