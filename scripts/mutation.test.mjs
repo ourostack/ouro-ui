@@ -1,3 +1,4 @@
+/* global performance, setImmediate, setTimeout */
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";

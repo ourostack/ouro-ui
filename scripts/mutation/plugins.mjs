@@ -2,7 +2,7 @@ import { commonTokens, declareClassPlugin, declareValuePlugin, PluginKind } from
 import { DryRunStatus, MutantRunStatus, TestStatus } from "@stryker-mutator/api/test-runner";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join, relative as pathRelative, resolve } from "node:path";
-import { clearTimeout, setTimeout } from "node:timers";
+import timers from "node:timers";
 import { createVitest } from "vitest/node";
 import { fileURLToPath } from "node:url";
 import { writeAtomic } from "../write-atomic.mjs";
@@ -144,7 +144,7 @@ class MutantWatch {
   give(file) {
     if (!this.held) {
       this.since = Date.now();
-      this.timer = setTimeout(this.expire, Math.max(0, this.limit - this.#spent));
+      this.timer = timers.setTimeout(this.expire, Math.max(0, this.limit - this.#spent));
     }
     this.reached.add(file);
     this.#holding.add(file);
@@ -157,7 +157,7 @@ class MutantWatch {
   /** Stops the clock, without forgetting which pages have the mutant. */
   stop() {
     if (this.timer === undefined) return;
-    clearTimeout(this.timer);
+    timers.clearTimeout(this.timer);
     this.timer = undefined;
     this.#spent += Date.now() - this.since;
   }
@@ -294,7 +294,7 @@ export class VitestBrowserRunner {
   async run(timeout, specifications, { workers, changedTests, watch } = {}) {
     let timer;
     const timedOut = new Promise((resolve) => {
-      timer = setTimeout(() => resolve("timeout"), timeout);
+      timer = timers.setTimeout(() => resolve("timeout"), timeout);
     });
     try {
       // Vitest sorts each batch longest first. Give the regression tests their own batch so
@@ -337,7 +337,7 @@ export class VitestBrowserRunner {
       }
       return { tests, errors, files };
     } finally {
-      clearTimeout(timer);
+      timers.clearTimeout(timer);
     }
   }
 
