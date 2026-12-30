@@ -616,7 +616,7 @@ for (const engine of engines) {
           // Whether that choice was made since the sweep last looked at what it left in its menu.
           let madeUnlooked = false;
           // Controls only a key revealed, with the steps that reveal them, left until every other path has had its turn.
-          const keyedLater: { item: Target; with?: Target[]; steps: Step[]; opens?: boolean }[] = [];
+          const keyedLater: { item: Target; with?: Target[]; steps: Step[]; opens?: boolean; after?: string }[] = [];
           // The popups an Escape left open in this exercise.
           const escapeLeftOpen = new Set<string>();
           // Each control's catalogue (if any), so reset() can still match an Ouro part even when only one of its kind
@@ -682,6 +682,10 @@ for (const engine of engines) {
             const broughtOf = new Map<string, number>();
             // What a choice left in its menu that is not visited, each said in `skipped`: no key pressed later is credited with it.
             const choiceLeft = new Set<string>();
+            // New rows seen after a choice was made again, which it may have brought or which may have come on their own: each
+            // is tried on the way to its menu without that choice. How many of a kind have been, by kind.
+            const unplaced = new Set<string>();
+            const unplacedOf = new Map<string, number>();
             const behindChoice = (choice: Choice) => choice.ancestors.some((step) => choices.has(step.target));
             const kindBrought = (item: Target) => item.catalogue ?? `${popupNamed(item.target)} ${shapeOf(item.target)}`;
             /**
@@ -1288,7 +1292,7 @@ for (const engine of engines) {
                 const renamed: string[] = [];
                 const more: string[] = [];
                 for (const item of now) {
-                  if (item.undrawn || before.has(item.target)) continue;
+                  if (item.undrawn || before.has(item.target) || unplaced.has(item.target)) continue;
                   before.add(item.target);
                   if (seen.has(item.target) || queued.has(item.target) || choiceShown.has(item.target)) {
                     if (foundLooks.has(item.target) && foundLooks.get(item.target) !== item.look) renamed.push(item.target);
@@ -1756,12 +1760,28 @@ for (const engine of engines) {
                     }
                     // A choice made since its menu was last looked at (by Enter, or on the way here) may bring more of what
                     // choices brought there before. That is not this key's: it is said rather than followed, or a menu each
-                    // choice adds to would never end. Anything else new there is left to the key, as it is with no choice made.
+                    // choice adds to would never end. Anything else new there may be the choice's or have come on its own, so it
+                    // is tried later on the way to its menu without the choice, and said if it is not there.
                     if (made && madeUnlooked && inPopupsOf(target.target, made.choice)) {
                       madeUnlooked = false;
-                      const again = (await look()).filter((item) => !item.undrawn && !item.plain && inPopupsOf(item.target, made!.choice) && broughtOf.has(kindBrought(item)) &&
+                      const fresh = (await look()).filter((item) => !item.undrawn && !item.plain && inPopupsOf(item.target, made!.choice) &&
                         !beforeKeys.has(item.target) && !keySaw.has(item.target) && !seen.has(item.target) && !queued.has(item.target) && !choiceShown.has(item.target) && !choiceLeft.has(item.target));
-                      for (const item of again) choiceLeft.add(item.target);
+                      const again = fresh.filter((item) => broughtOf.has(kindBrought(item)));
+                      const past: string[] = [];
+                      for (const item of fresh) {
+                        choiceLeft.add(item.target);
+                        if (again.includes(item)) continue;
+                        const kind = kindBrought(item);
+                        const count = unplacedOf.get(kind) ?? 0;
+                        if (count >= BROUGHT) {
+                          past.push(item.target);
+                          continue;
+                        }
+                        unplacedOf.set(kind, count + 1);
+                        unplaced.add(item.target);
+                        keyedLater.push({ item, steps: made.ancestors, opens: false, after: made.choice });
+                      }
+                      if (past.length > 0) (attempt.skipped ??= []).push(`The menu of ${made.choice} held ${past.length} new after that choice was made again (${past[0]}${past.length > 1 ? ", the first" : ""}), past the first ${BROUGHT} of their kind met that way, so not visited`);
                       if (again.length > 0) (attempt.skipped ??= []).push(`${made.choice}, chosen again or behind another choice, left its menu with ${again.length} more of what choices brought there (${again[0]!.target}${again.length > 1 ? ", the first" : ""}), so not visited through that choice`);
                     }
                     await page.keyboard.press(key);
@@ -1882,8 +1902,15 @@ for (const engine of engines) {
             }
             await visit(first, []);
             for (let index = 0; index < keyedLater.length; index++) {
-              const { item, with: all = [item], steps } = keyedLater[index]!;
+              const { item, with: all = [item], steps, after } = keyedLater[index]!;
               const left = all.filter((item) => !seen.has(item.target) && !queued.has(item.target));
+              if (after !== undefined && left.length > 0) {
+                const at = await locate(item.target, steps, false);
+                if (!at || at.absent || at.look !== item.look) {
+                  (attempt.skipped ??= []).push(`${after}, chosen again or behind another choice, left its menu with ${item.target}, which was not there when the menu was opened without that choice, so not visited`);
+                  continue;
+                }
+              }
               if (left.length > 0) await visit(left, steps);
             }
             // A control the sweep never queued showed up after its last look, or between two looks and was gone by its last
