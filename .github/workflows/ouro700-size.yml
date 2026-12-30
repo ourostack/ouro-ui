@@ -1,0 +1,44 @@
+name: Size probe
+'on':
+  push:
+    branches: [probe/ouro700-corners-size]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  size:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    continue-on-error: true
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe
+      credentials:
+        username: "${{ github.actor }}"
+        password: "${{ github.token }}"
+      options: "--user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro"
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+        fetch-depth: 0
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+      with:
+        node-version: 24
+        cache: ''
+    - run: pnpm i --frozen-lockfile || pnpm i --frozen-lockfile
+    - run: |
+        node scripts/pattern-size.mjs --out .out/head > .out-head.txt 2>&1 || true
+        git config --global --add safe.directory "$PWD"
+        git checkout -q "$(git merge-base HEAD origin/main)" -- registry
+        node scripts/pattern-size.mjs --out .out/main > .out-main.txt 2>&1 || true
+        cut -c1-200 .out-head.txt .out-main.txt
+        mkdir up && mv .out-head.txt up/head.txt && mv .out-main.txt up/main.txt
+        for v in head main; do for p in settings-page list-detail-page dashboard-page; do mkdir -p up/$v/$p; cp -r .out/$v/$p/dist up/$v/$p/; done; done
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      if: always()
+      with:
+        name: size
+        path: up
