@@ -12,6 +12,7 @@ export { anchorClass, centerClass, controlClass, dialClass, pointerClass, stopCl
  * it, so the ring gives one that its labels fit in. It still narrows to fit a grid column.
  *
  * @claim "which keeps its labels apart" registry/ouro/components/ouro/ring/ring.test.tsx verify:testExists(registry/ouro/components/ouro/ring/ring.test.tsx::Ring layout > keeps its labels clear of each other, the middle and the edge at $width px with a $root root)
+ * @claim "A container has no width of its own to give a parent that fits its content" registry/ouro/components/ouro/ring/ring.test.tsx verify:testExists(registry/ouro/components/ouro/ring/ring.test.tsx::Ring layout > keeps its words whole in a parent that fits its content, and narrows to a grid column)
  * @internal
  */
 const controlClass =

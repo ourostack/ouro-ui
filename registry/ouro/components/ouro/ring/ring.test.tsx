@@ -505,7 +505,7 @@ describe("Ring layout", () => {
   });
 
   it("keeps its words whole in a parent that fits its content, and narrows to a grid column", async () => {
-    const { host, slider } = await render(ring());
+    const { host, slider } = await render(ring({ defaultValue: "medium" }));
     host.style.width = "max-content";
     const label = slider.querySelector("[data-slot=ring-stop][data-selected]")!;
     const range = document.createRange();
