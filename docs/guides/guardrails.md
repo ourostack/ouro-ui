@@ -5,7 +5,7 @@ The guardrail kits hold an app to Ouro UI. The **census** (`ouro-census`) measur
 Add them from the same place and release tag as your components:
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-census#v1.3.1461 ourostack/ouro-ui/ouro-source-rules#v1.3.1461
+npx shadcn@latest add ourostack/ouro-ui/ouro-census#v1.3.1468 ourostack/ouro-ui/ouro-source-rules#v1.3.1468
 ```
 
 `ouro-census` installs `e2e/ouro-census/` and names `@playwright/test` and `axe-core` as devDependencies. `ouro-source-rules` installs `scripts/ouro-source-rules.mjs` and names `typescript` and `postcss`. Like the test kit, they carry no version, so the CLI installs a package only when your app lacks it.[^kit-versions] The census reads names with axe-core and needs 4.13.0 or later: on an older one it throws before it loads axe into the page, naming the version it found.[^census-axe]
@@ -440,7 +440,7 @@ A new rule can start without failing a build: waive it on all pages, with the re
 Add it, build your app, run it on the built folder (or on URLs), and fix what it reports:
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-check#v1.3.1461
+npx shadcn@latest add ourostack/ouro-ui/ouro-check#v1.3.1468
 node scripts/ouro/check/check.ts dist
 ```
 
@@ -559,7 +559,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Check out, install and build first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1461
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1468
         with:
           targets: dist
           shard: ${{ matrix.shard }}/4
@@ -569,7 +569,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Check out and install first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1461
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1468
         with:
           merge: "true"
 ```
@@ -584,7 +584,7 @@ An app that is served rather than built to a folder is checked inside the job to
 
 ```yaml
       # Start the app on port 8787 first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1461
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1468
         with:
           targets: http://localhost:8787/
           crawl: "true"
@@ -593,7 +593,7 @@ An app that is served rather than built to a folder is checked inside the job to
 
 What only a deployed site can show, such as its HTTPS answers or a file that never deployed, Ouro UI looks for once a day: it opens the home page and a wrong address of each site in [`live-sites.json`](https://github.com/ourostack/ouro-ui/blob/main/.github/live-sites.json), and keeps one issue per site, which closes when the site is clean.[^live-sites] Add a site by adding its address there.
 
-The same run counts the last seven days' requests to each site whose entry names its Cloudflare `zone`.[^live-site-days] Sites that share a host are counted apart, each by its own path.[^live-site-paths] A tool that sent a site more than 10,000 in a day is on that site's issue, once for each day, with its user agent, its count and its busiest minutes.[^live-site-floods] A day that can't be read is on the issue too, and a later run tries it again; a site with no `zone` says in the run and on its issue that its requests are not counted.[^live-site-unread] To see a day without changing an issue, run `node scripts/live-sites.mjs requests <YYYY-MM-DD>` with `CLOUDFLARE_ANALYTICS_TOKEN` set to a token that can only read the zone's analytics.
+The same run counts the last seven days' requests to each site whose entry names its Cloudflare `zone`, from the entry's `since` day on.[^live-site-days][^live-site-since] For a new site, make `since` the day after you add it. Sites that share a host are counted apart, each by its own path.[^live-site-paths] A tool that sent a site more than 10,000 in a day is on that site's issue, once for each day, with its user agent, its count and its busiest minutes.[^live-site-floods] A day that can't be read is on the issue too, and a later run tries it again; a site with no `zone` says in the run and on its issue that its requests are not counted.[^live-site-unread] To see a day without changing an issue, run `node scripts/live-sites.mjs requests <YYYY-MM-DD>` with `CLOUDFLARE_ANALYTICS_TOKEN` set to a token that can only read the zones and their analytics.
 
 ### Pictures end on a hard edge
 
@@ -610,7 +610,7 @@ It reads `.css`, `.scss`, `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, 
 A `blurry-image` finding means the screen draws a picture larger than its file. `ouro-images` writes each raster picture in a folder as AVIF and WebP at each of 320, 640, 960, 1280, 1920, 2560, 3840 and 5120 pixels wide that is narrower than the picture, and at its own width, with `images.json` listing the srcset of each.[^images] `images.json` records what each picture's files were made from, its bytes and the options, so a second run writes only what changed, and a new `--quality` writes them all again.[^images-kept] It turns a photo upright as its EXIF orientation says, and leaves out an animated picture, which would lose its frames; serve that one as it is.[^images-upright]
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-images#v1.3.1461
+npx shadcn@latest add ourostack/ouro-ui/ouro-images#v1.3.1468
 node scripts/ouro/images/images.ts pictures --out public/images --base /images/
 ```
 
@@ -796,7 +796,7 @@ A walk with fewer than three seats, fewer than three candidates for a piece of c
 [Ouro Feel](https://github.com/ourostack/ouro-ui/blob/main/feel/README.md) measures how a scrolling list feels while real input moves it: the reader's row jumping, blank frames, late frames and how long a wheel waits to move it. Its probe is `ouro-feel-probe`, one plain script the page runs first, before its own scripts.[^feel-probe]
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-feel-probe#v1.3.1461
+npx shadcn@latest add ourostack/ouro-ui/ouro-feel-probe#v1.3.1468
 ```
 
 It installs `scripts/ouro/feel/ouro-feel-probe.js`. Put it first in the page's `<head>`, or inject it into your web view before the page loads, then call `window.ouroFeel.watch` from your own cases and `window.ouroFeel.stop` for the counts.
@@ -1166,6 +1166,7 @@ It needs `sudo -n`, as a GitHub-hosted Mac has, and one difference stays: WebKit
 [^check-anywhere]: test:scripts/site-start.test.mjs::check.sh fetches the release the site's record names, once, and runs it on what it is given verify:testExists(scripts/site-start.test.mjs::check.sh fetches the release the site's record names, once, and runs it on what it is given) verify:testExists(scripts/workflows.test.mjs::the check action runs the caller's own copy of Ouro check, and without one the release check.sh fetches)
 [^live-sites]: .github/workflows/live-sites.yml; scripts/live-sites.mjs verify:testExists(scripts/live-sites.test.mjs::a site's issue opens on the first finding, comments on what is new, and closes when the site is clean) verify:testExists(scripts/workflows.test.mjs::Live sites looks at the listed sites daily and never crawls one) verify:testExists(scripts/live-sites.test.mjs::a look at a live site opens its home page and a wrong address, and nothing else)
 [^live-site-days]: scripts/live-site-requests.mjs verify:fileLine(scripts/live-site-requests.mjs, /DAYS = 7;/)
+[^live-site-since]: scripts/live-site-requests.mjs verify:testExists(scripts/live-site-requests.test.mjs::a day before a site's since is not read, and one without a request from then on is a finding, however long the gap) verify:testExists(scripts/live-sites.test.mjs::every live site is listed once, over https, with the repository its fixes go to)
 [^live-site-paths]: scripts/live-site-requests.mjs verify:testExists(scripts/live-site-requests.test.mjs::sites that share a host are each counted without the other's requests, in every question asked, and a site that is its whole host is asked for whole)
 [^live-site-floods]: scripts/live-site-requests.mjs verify:testExists(scripts/live-site-requests.test.mjs::an automated browser's flood is one sender whatever devices it plays, with its agents, count and busiest minutes) verify:fileLine(scripts/live-site-requests.mjs, /LIMIT = 10_000;/)
 [^live-site-unread]: scripts/live-site-requests.mjs verify:testExists(scripts/live-site-requests.test.mjs::a site whose requests can't be read says so on its issue and never passes as clean) verify:testExists(scripts/live-site-requests.test.mjs::a site with no zone in the list says its requests are not counted, in the run, on an open issue and when it closes) verify:testExists(scripts/live-site-requests.test.mjs::a day no run could read is read by a later one, and an older flood is told once)

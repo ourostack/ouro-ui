@@ -1591,6 +1591,17 @@ describe("head tags", () => {
     }
   });
 
+  it("describe each component's page by what the component is, then how to install it", () => {
+    for (const item of docsItems) {
+      const { description } = routes.find((route) => route.path === `/docs/${item.name}/`)!;
+      expect(description.startsWith(`${item.summary.replaceAll("`", "")} Install ${item.title} with `), item.name).toBe(true);
+    }
+    const described = (name: string) => routes.find((route) => route.path === `/docs/${name}/`)!.description;
+    expect(described("a2ui-surface")).toMatch(/^An A2UI renderer for React/);
+    expect(described("ouro-mcp-app")).toMatch(/^An MCP Apps view for React/);
+    expect(described("composed-ui")).toMatch(/generative UI.*A2UI.*MCP Apps/);
+  });
+
   it("pin each docs route's install command to the newest release", () => {
     for (const route of routes.filter((entry) => entry.description.includes("shadcn@latest add"))) {
       expect(route.description).toContain(`#${latestRelease}.`);

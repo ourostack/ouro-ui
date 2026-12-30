@@ -1,0 +1,1 @@
+- `SegmentedControl`: the raised thumb's corner is now the track's corner less the inset between them, so the curves run parallel and the thumb and its shadow stay inside the track's corner.
