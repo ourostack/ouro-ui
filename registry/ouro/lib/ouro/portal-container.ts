@@ -26,7 +26,7 @@ function PortalScope({ children }: { children: ReactNode }): JSX.Element {
   return createElement(InsidePortal, { value: true }, children);
 }
 
-/** Where the Enter and the Space that are down, or were last, were pressed: the innermost portal around each, or null for the page. */
+/** Where the Enter and the Space that are down, or were last, were pressed: the innermost portal around it, or null for the page. */
 const pressedIn: Record<string, Element | null> = { Enter: null, " ": null };
 
 /**
@@ -35,6 +35,8 @@ const pressedIn: Record<string, Element | null> = { Enter: null, " ": null };
  * any Space release. So when a press closes a popup, or opens one, and moves focus with it, the rest of that press would act on what
  * has focus next: open the popup again from the button that opened it, or press a button in the popup that just opened. In another
  * layer than the press began in, a repeat reaches nothing and a release clicks nothing.
+ *
+ * @claim "Enter clicks a button as it" registry/ouro/components/ouro/menu/menu.test.tsx verify:testExists(registry/ouro/components/ouro/menu/menu.test.tsx::Dialog closed from a menu inside it > stays closed while the %s that chose the item is held and let go, and opens at a fresh press) verify:testExists(registry/ouro/components/ouro/menu/menu.test.tsx::Dialog closed from a menu inside it > stays closed when the %s that chose the item is let go on an opener that isn't a button, held or tapped)
  */
 function keepPressInItsLayer(event: KeyboardEvent) {
   if (!Object.hasOwn(pressedIn, event.key)) return;
