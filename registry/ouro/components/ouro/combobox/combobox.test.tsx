@@ -1584,6 +1584,16 @@ describe("Combobox looks", () => {
     expect(face.bottom).toBeLessThanOrEqual(chip.bottom + 0.05);
   });
 
+  it.each([["with a mouse", 1280], ["on a phone", 390]] as const)("keeps a chip without an avatar at least 24px tall at a compact --spacing, %s", async (_, width) => {
+    await page.viewport(width, 800);
+    const { host } = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />);
+    const chip = host.querySelector("[data-ouro-combobox-chip]")!;
+    const usual = chip.getBoundingClientRect().height;
+    host.style.setProperty("--spacing", "0.15rem");
+    expect(chip.getBoundingClientRect().height).toBe(24);
+    expect(usual).toBeGreaterThanOrEqual(24);
+  });
+
   it.each(["0.125rem", "0.625rem", "1rem"])("draws one field's chips as one set, with and without an avatar, in a theme with a %s radius", async (radius) => {
     await page.viewport(1280, 800);
     const root = document.documentElement;

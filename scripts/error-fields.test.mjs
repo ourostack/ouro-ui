@@ -130,7 +130,7 @@ test("a component or part that takes an error is found however it is written and
     Object.fromEntries(Object.entries(madeUpDefaults).map(([name, [, found]]) => [name, found])));
 });
 
-test("every component that takes an error has the mark on its root checked as a field's, or says why it is no field", () => {
+test("every component that takes an error has its root checked as a field's, or says why it is no field", () => {
   const contract = "test/field-contract.test.tsx";
   let fields;
   ts.createSourceFile(contract, readFileSync(join(root, contract), "utf8"), ts.ScriptTarget.Latest).forEachChild((statement) => {

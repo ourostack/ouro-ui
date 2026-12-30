@@ -2,6 +2,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it } from "vitest";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Combobox } from "@/registry/ouro/components/ouro/combobox/combobox";
+import { SegmentedControl } from "@/registry/ouro/components/ouro/segmented-control/segmented-control";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
 import { Toolbar, type ToolbarEntry } from "@/registry/ouro/components/ouro/toolbar/toolbar";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
@@ -35,22 +36,25 @@ it.each(["sm", "md", "lg"] as const)("Toolbar keeps the space even round a float
   for (const button of buttons) expect(radius(toolbar), button.textContent!).toBeCloseTo(radius(button) + space, 1);
 });
 
-it.each([[390, 844, "md"], [390, 844, "lg"], [820, 1180, "md"], [820, 1180, "lg"]] as const)("Toolbar leaves the buttons of a field in a floating bar's end slot the size they have without the bar, on a touch screen %s wide and %s tall, at %s", async (width, height, size) => {
+it.each([[390, 844, "sm"], [390, 844, "md"], [390, 844, "lg"], [820, 1180, "sm"], [820, 1180, "md"], [820, 1180, "lg"]] as const)("Toolbar leaves a segmented control, and the buttons of a field, in a floating bar's end slot the size and corner they have without the bar, on a touch screen %s wide and %s tall, at %s", async (width, height, size) => {
   await rotate(width, height);
   for (const [name, field] of [
     ["combobox", <Combobox key="combobox" label="Fruit" hideLabel name="fruit" items={["Apple", "Pear"]} defaultValue="Apple" />],
     ["text field", <TextField key="text field" label="Find" hideLabel name="find" type="search" clearable defaultValue="Ari" />],
+    ["segmented control", <SegmentedControl key="segmented control" label="View" hideLabel name="view" items={[{ value: "day", label: "Day" }, { value: "week", label: "Week" }]} defaultValue="day" />],
   ] as const) {
     const held = <div data-field="" style={{ width: 200 }}>{field}</div>;
-    const sizes: number[][][] = [];
+    const sizes: Array<Array<Array<number | string>>> = [];
     for (const tree of [held, <Toolbar label="Find" className="w-fit" floating size={size} items={[{ label: "Go" }]} end={held} />]) {
       host = document.createElement("div");
+      // Capsules: each corner is half its own control's height.
+      host.style.setProperty("--ouro-control-radius", "9999px");
       document.body.append(host);
       root = createRoot(host);
       await act(async () => root!.render(tree));
       sizes.push([...host.querySelectorAll("[data-field] button")].map((button) => {
         const box = button.getBoundingClientRect();
-        return [Math.round(box.width * 10) / 10, Math.round(box.height * 10) / 10];
+        return [Math.round(box.width * 10) / 10, Math.round(box.height * 10) / 10, getComputedStyle(button).borderTopLeftRadius];
       }));
       await act(async () => root!.unmount());
       root = undefined;

@@ -14,6 +14,7 @@ import { FieldControl } from "@/registry/ouro/components/ouro/field/field-parts"
 import { FileField } from "@/registry/ouro/components/ouro/file-field/file-field";
 import { ImageField } from "@/registry/ouro/components/ouro/image-field/image-field";
 import { Popover } from "@/registry/ouro/components/ouro/popover/popover";
+import { SegmentedControl } from "@/registry/ouro/components/ouro/segmented-control/segmented-control";
 import { Select } from "@/registry/ouro/components/ouro/select/select";
 import { ShareButton } from "@/registry/ouro/components/ouro/share-button/share-button";
 import { Switch } from "@/registry/ouro/components/ouro/switch/switch";
@@ -255,7 +256,7 @@ describe("Toolbar floating", () => {
     }
   });
 
-  it.each(["sm", "md", "lg"] as const)("leaves the buttons of a field in the end slot the size they have without the bar, at %s", async (size) => {
+  it.each((["sm", "md", "lg"] as const).flatMap((size) => ([{}, { "--ouro-control-radius": "9999px" }] as const).map((theme) => [size, theme] as const)))("leaves a segmented control, and the buttons of a field, in the end slot the size and corner they have without the bar, at %s in %o", async (size, theme) => {
     for (const [name, field] of [
       ["clear", <TextField key="clear" label="Find" hideLabel name="find" type="search" clearable defaultValue="Ari" />],
       ["show password", <TextField key="show password" label="Password" hideLabel name="password" type="password" />],
@@ -269,10 +270,12 @@ describe("Toolbar floating", () => {
       ["combobox", <Combobox key="combobox" label="Fruit" hideLabel name="fruit" items={["Apple", "Pear"]} defaultValue="Apple" />],
       ["select", <Select key="select" label="Plan" name="plan" options={[{ value: "a", label: "A" }]} description={<Button size="sm">Manage</Button>} />],
       ["choice card", <ChoiceCard key="choice card" legend="Plan" name="plan" items={[{ value: "a", label: "A" }]} description={<><Button size="sm">Compare</Button><ButtonGroup label="Plan" glass><Button variant="plain">A</Button><Button variant="plain">B</Button></ButtonGroup></>} />],
-      ["switch", <Switch key="switch" label="Alerts" name="alerts" description={<Button size="sm">Manage</Button>} />],
+      ["switch", <Switch key="switch" label="Alerts" name="alerts" description={<><Button size="sm">Manage</Button><Button size="lg">Learn more</Button></>} />],
+      // A segment's corner is its track's less the space between them.
+      ["segmented control", <SegmentedControl key="segmented control" label="View" hideLabel name="view" items={[{ value: "day", label: "Day" }, { value: "week", label: "Week" }]} defaultValue="day" />],
     ] as const) {
       const sizes = async (tree: ReactNode) => {
-        const { host } = await render(tree);
+        const { host } = await render(<div style={theme as CSSProperties}>{tree}</div>);
         const input = host.querySelector<HTMLInputElement>('[data-field] input[type="file"][name="notes"]');
         if (input) {
           const data = new DataTransfer();
@@ -284,7 +287,7 @@ describe("Toolbar floating", () => {
         }
         return [...host.querySelectorAll('[data-field] button, [data-field] [data-ouro="button-group"]')].map((button) => {
           const { width, height } = button.getBoundingClientRect();
-          return [Math.round(width * 10) / 10, Math.round(height * 10) / 10];
+          return [Math.round(width * 10) / 10, Math.round(height * 10) / 10, getComputedStyle(button).borderTopLeftRadius];
         });
       };
       const alone = await sizes(<div data-field="" style={{ width: 240 }}>{field}</div>);
@@ -293,10 +296,23 @@ describe("Toolbar floating", () => {
     }
   });
 
-  it("gives a button beside a field in the end slot the bar's height", async () => {
-    const { toolbar } = await render(<Toolbar label="Find" className="w-fit" floating size="lg" items={[{ label: "Share" }]} end={<div style={{ display: "flex" }}><TextField label="Find" hideLabel name="find" /><Button size="sm">Next</Button></div>} />);
+  it.each(["", "group/field-group", "group/fieldset"])("gives a button beside a field in the end slot the bar's height, in a wrapper with the class '%s'", async (wrapper) => {
+    const { toolbar } = await render(<Toolbar label="Find" className="w-fit" floating size="lg" items={[{ label: "Share" }]} end={<div className={wrapper} style={{ display: "flex" }}><TextField label="Find" hideLabel name="find" /><Button size="sm">Next</Button></div>} />);
     const [item, next] = [...toolbar.querySelectorAll("button")].map((button) => button.getBoundingClientRect().height);
     expect(next).toBe(item);
+  });
+
+  it("rounds a part that follows its frame to the bar's corner less its padding, whatever the bar sits in", async () => {
+    for (const frame of [{}, { "--ouro-fr": "40px", "--ouro-fi": "12px" }]) {
+      const { toolbar } = await render(
+        <div style={frame as CSSProperties}>
+          <Toolbar label="Call controls" className="w-fit" floating items={[{ label: "Share" }]} end={<div data-part="" className="rounded-ouro-inner" />} />
+        </div>,
+      );
+      const bar = getComputedStyle(toolbar);
+      const part = getComputedStyle(toolbar.querySelector("[data-part]")!);
+      expect(parseFloat(part.borderTopLeftRadius)).toBeCloseTo(parseFloat(bar.borderTopLeftRadius) - parseFloat(bar.paddingTop), 1);
+    }
   });
 
   it("is a plain row without floating", async () => {

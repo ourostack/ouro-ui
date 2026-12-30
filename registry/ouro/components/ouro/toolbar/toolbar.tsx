@@ -1245,11 +1245,11 @@ const floatingHeights = {
 // ring so the box keeps its size. It takes presses inside a wrapper that passes them
 // through. Forced colours drop rings, so the bar keeps an edge as a border there.
 const floatingClass =
-  "rounded-ouro-control [--ouro-control-r:calc(var(--ouro-sq-r)+var(--spacing))]! " +
-  "[--ouro-control-h:max(calc(var(--spacing)*var(--ouro-toolbar-n)),calc(var(--ouro-size-6)+2px))] " +
-  "[&_:where(button,a):not(:where([data-ouro=toolbar]_[class*='group/field']_*))]:[--ouro-button-h:var(--ouro-control-h)] " +
-  "[&_:where(button,a):not(:where([data-ouro=toolbar]_[class*='group/field']_*))]:[--ouro-toggle-h:var(--ouro-control-h)] " +
-  "[&_:where([data-ouro=button-group]):not(:where([data-ouro=toolbar]_[class*='group/field']_*))]:[--ouro-glass-h:var(--ouro-control-h)] " +
+  "rounded-ouro-control [--ouro-control-r:calc(min(var(--ouro-control-radius,var(--radius))*var(--ouro-radius-scale,1),var(--ouro-toolbar-h)/2)+var(--spacing))]! [--ouro-fi:var(--spacing)] " +
+  "[--ouro-toolbar-h:max(calc(var(--spacing)*var(--ouro-toolbar-n)),calc(var(--ouro-size-6)+2px))] " +
+  "[&_:where(button,a):not(:where([data-ouro=toolbar]_[class~='group/field']_*))]:[--ouro-button-h:var(--ouro-toolbar-h)] " +
+  "[&_:where(button,a):not(:where([data-ouro=toolbar]_[class~='group/field']_*))]:[--ouro-toggle-h:var(--ouro-toolbar-h)] " +
+  "[&_:where([data-ouro=button-group]):not(:where([data-ouro=toolbar]_[class~='group/field']_*))]:[--ouro-glass-h:var(--ouro-toolbar-h)] " +
   "bg-card/75 [--ouro-scroller-surface:transparent] p-1 text-card-foreground shadow-(--shadow-lg) ring-1 ring-border/60 backdrop-blur-xl " +
   "[@media(prefers-reduced-transparency:reduce)]:bg-card [@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none " +
   "pointer-events-auto contrast-more:bg-card contrast-more:ring-current contrast-more:[outline:1px_solid_currentColor] contrast-more:outline-offset-1 contrast-more:backdrop-blur-none " +
