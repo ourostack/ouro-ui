@@ -444,7 +444,7 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
       if (node === ofPage && node !== root) continue;
       const style = getComputedStyle(node === root ? ofPage : node);
       const scrolls = node === root ? /visible|auto|scroll/ : /auto|scroll/;
-      const scroller = node === root ? document.scrollingElement ?? root : node;
+      const scroller = node === root ? document.scrollingElement! : node;
       const { scrollLeft: left, scrollTop: top } = scroller;
       const by = { x: scrolls.test(style.overflowX) ? innerWidth : 0, y: scrolls.test(style.overflowY) ? innerHeight : 0 };
       try {
