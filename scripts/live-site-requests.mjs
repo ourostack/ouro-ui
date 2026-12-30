@@ -95,7 +95,7 @@ async function readDay(zone, site, paths, day, ask) {
 
   const { total, senders } = await query(SENDERS);
   // The daily look opens every site, so a day without a request is a day that wasn't read.
-  if (!total.length) throw new Error("Cloudflare has no requests for it that day");
+  if (!total.length) throw Object.assign(new Error("Cloudflare has no requests for it that day"), { empty: true });
   const tools = new Map();
   let people = 0;
   for (const { count, dimensions } of senders) {
@@ -143,8 +143,9 @@ const unread = (day, why) => ({ day, findings: [{ rule: "requests-unread", day, 
 
 /**
  * What each of a site's days comes to, in the order given (the newest first): a line for the run's summary, and what
- * belongs on its issue. A day that can't be read is a finding. ask(path, body) returns Cloudflare's answer,
- * and sites is the whole list, so two sites that share a host are counted apart.
+ * belongs on its issue. A day that can't be read is a finding. Days without a request before the first one that has any are
+ * left out: the site wasn't there yet, or the run that had such a day as its newest has told it. ask(path, body) returns
+ * Cloudflare's answer, and sites is the whole list, so two sites that share a host are counted apart.
  */
 export async function countRequests(site, days, ask, sites = []) {
   if (!site.zone) return [{ findings: [], uncounted: true, line: "its requests are not counted, because .github/live-sites.json names no Cloudflare zone for it" }];
@@ -160,9 +161,9 @@ export async function countRequests(site, days, ask, sites = []) {
         if (floods.length) most = floods.map((flood) => `\`${flood.name}\` sent ${number(flood.count)}`).join(", ");
         else if (busiest) most = `${missed ? "no tool" : "nothing"} flooded it; the busiest tool, \`${busiest.name}\`, sent ${number(busiest.count)}`;
         const findings = missed ? [...floods, { rule: "requests-unread", day, why: missed }] : floods;
-        counted.push({ day, findings, line: `${number(total)} requests on ${day}: ${most}${missed ? `; ${missed}` : ""}` });
+        counted.push({ day, total, findings, line: `${number(total)} requests on ${day}: ${most}${missed ? `; ${missed}` : ""}` });
       } catch (error) {
-        counted.push(unread(day, error.message));
+        counted.push({ ...unread(day, error.message), empty: error.empty });
         // The newest day fails when Cloudflare can't be read at all. The next run asks for the older ones again.
         if (day === days[0]) break;
       }
@@ -170,7 +171,8 @@ export async function countRequests(site, days, ask, sites = []) {
   } catch (error) {
     return [unread(days[0], error.message)];
   }
-  return counted;
+  const first = Math.max(0, counted.findLastIndex(({ total }) => total));
+  return counted.filter(({ empty }, i) => !empty || i <= first);
 }
 
 /** The days before today, the newest first. */
