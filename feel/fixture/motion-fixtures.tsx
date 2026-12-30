@@ -401,9 +401,10 @@ function PopupRowsLate({ after, opens = false }: { after: number; opens?: boolea
 
 /**
  * A picker with a text field whose rows come `after` milliseconds from each opening, or with it at 0. A choice adds Four to
- * its rows. With `inner`, a last row, More, opens a menu of what is not chosen, and a choice there closes both.
+ * its rows. With `inner`, a last row, More, opens a menu of what is not chosen, and a choice there closes both. With
+ * `adds`, only what a choice adds is late, by that many milliseconds from each opening: Four, or Seven in More.
  */
-function LateRowsChoice({ after, inner = false }: { after: number; inner?: boolean }) {
+function LateRowsChoice({ after = 0, inner = false, adds }: { after?: number; inner?: boolean; adds?: number }) {
   const [open, setOpen] = useState(false);
   const [more, setMore] = useState(false);
   const [found, setFound] = useState(false);
@@ -413,6 +414,14 @@ function LateRowsChoice({ after, inner = false }: { after: number; inner?: boole
     const timer = setTimeout(() => setFound(true), after);
     return () => { clearTimeout(timer); setFound(false); setMore(false); };
   }, [open, after]);
+  const [added, setAdded] = useState(false);
+  useEffect(() => {
+    if (!open || !adds) return;
+    const timer = setTimeout(() => setAdded(true), adds);
+    return () => { clearTimeout(timer); setAdded(false); };
+  }, [open, adds]);
+  const joined = added || !adds;
+  const inMore = adds === undefined ? ["Five", "Six"].filter((name) => name !== chosen) : ["Five", "Six", ...(joined && chosen && !["One", "Two"].includes(chosen) ? ["Seven"] : [])];
   const part = (name: string) => ({ "data-ouro-control": "laterows", "data-ouro-part": name });
   const choice = (name: string) => <button key={name} type="button" role="menuitem" {...part("choice")} onClick={() => { setChosen(name); setOpen(false); }}>{name}</button>;
   return (
@@ -423,11 +432,41 @@ function LateRowsChoice({ after, inner = false }: { after: number; inner?: boole
           <input aria-label="Filter" {...part("input")} />
           {found || after === 0 ? (
             <div style={{ display: "flex", gap: 8 }}>
-              {(inner ? ["One", "Two"] : ["One", "Two", "Three", ...(chosen ? ["Four"] : [])]).map(choice)}
+              {(inner ? ["One", "Two"] : ["One", "Two", "Three", ...(chosen && joined ? ["Four"] : [])]).map(choice)}
               {inner ? <button type="button" role="menuitem" {...part("more")} aria-haspopup="menu" aria-expanded={more} aria-controls="laterows-more" onClick={() => setMore((was) => !was)}>More</button> : null}
-              {inner && more ? <div data-ouro="laterows-menu" id="laterows-more" role="menu" tabIndex={-1} style={{ display: "flex", gap: 4, padding: 12 }}>{["Five", "Six"].filter((name) => name !== chosen).map(choice)}</div> : null}
+              {inner && more ? <div data-ouro="laterows-menu" id="laterows-more" role="menu" tabIndex={-1} style={{ display: "flex", gap: 4, padding: 12 }}>{inMore.map(choice)}</div> : null}
             </div>
           ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * A menu whose choices close it and change nothing, and that gains a row no choice brings: Manage, another part than the
+ * choices, `manage` milliseconds from each opening; or, with none of it marked, Three, which ArrowDown on One adds.
+ */
+function MenuGainsAlone({ manage }: { manage?: number }) {
+  const [open, setOpen] = useState(false);
+  const [late, setLate] = useState(false);
+  const [three, setThree] = useState(false);
+  useEffect(() => {
+    if (!open || manage === undefined) return;
+    const timer = setTimeout(() => setLate(true), manage);
+    return () => { clearTimeout(timer); setLate(false); };
+  }, [open, manage]);
+  const part = (name: string) => (manage === undefined ? {} : { "data-ouro-control": "alone", "data-ouro-part": name });
+  const root = (name: string) => (manage === undefined ? {} : { "data-ouro": name });
+  return (
+    <div {...root("alone")} style={{ display: "grid", gap: 8, justifyItems: "start", paddingBottom: 200 }}>
+      <button type="button" {...part("trigger")} aria-haspopup="menu" aria-expanded={open} aria-controls="alone-menu" onClick={() => setOpen((was) => !was)}>Account</button>
+      {open ? (
+        <div {...root("alone-menu")} id="alone-menu" role="menu" tabIndex={-1} style={{ display: "grid", gap: 4, padding: 12 }}>
+          {["One", "Two", ...(three ? ["Three"] : [])].map((name) => (
+            <button key={name} type="button" role="menuitem" {...part("choice")} onClick={() => setOpen(false)} onKeyDown={(event) => { if (manage === undefined && name === "One" && event.key === "ArrowDown") setThree(true); }}>{name}</button>
+          ))}
+          {late ? <button type="button" role="menuitem" {...part("manage")}>Manage</button> : null}
         </div>
       ) : null}
     </div>
@@ -3508,6 +3547,15 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/LateRowsChoiceAfter700": () => <LateRowsChoice after={700} />,
   "feel-reach-fixture/LateRowsInnerAfter0": () => <LateRowsChoice after={0} inner />,
   "feel-reach-fixture/LateRowsInnerAfter700": () => <LateRowsChoice after={700} inner />,
+  "feel-reach-fixture/LateAddedAfter0": () => <LateRowsChoice adds={0} />,
+  "feel-reach-fixture/LateAddedAfter700": () => <LateRowsChoice adds={700} />,
+  "feel-reach-fixture/LateAddedInnerAfter0": () => <LateRowsChoice adds={0} inner />,
+  "feel-reach-fixture/LateAddedInnerAfter700": () => <LateRowsChoice adds={700} inner />,
+  "feel-reach-fixture/ManageComesAfter300": () => <MenuGainsAlone manage={300} />,
+  "feel-reach-fixture/ManageComesAfter700": () => <MenuGainsAlone manage={700} />,
+  "feel-reach-fixture/ManageComesAfter1000": () => <MenuGainsAlone manage={1000} />,
+  "feel-reach-fixture/ManageComesAfter1300": () => <MenuGainsAlone manage={1300} />,
+  "feel-reach-fixture/ArrowAddsRow": () => <MenuGainsAlone />,
   "feel-reach-fixture/PopupRowsOpenAfter0": () => <PopupRowsLate after={0} opens />,
   "feel-reach-fixture/PopupRowsOpenAfter100": () => <PopupRowsLate after={100} opens />,
   "feel-reach-fixture/PopupRowsOpenAfter700": () => <PopupRowsLate after={700} opens />,
