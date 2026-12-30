@@ -25,7 +25,7 @@ import { controlRef } from "@/registry/ouro/lib/ouro/control-ref";
 import { FieldOwnerContext, useField, useFormErrors, type ReadonlyErrorMessages } from "@/registry/ouro/lib/ouro/use-field";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { useMediaQuery } from "@/registry/ouro/lib/ouro/use-media-query";
-import { holdPageAtPress } from "@/registry/ouro/lib/ouro/page-scroll-hold";
+import { listButtonPress } from "@/registry/ouro/lib/ouro/list-button-press";
 import { floatingPositionMethod } from "@/registry/ouro/lib/ouro/floating";
 import { PortalScope, usePortalContainer } from "@/registry/ouro/lib/ouro/portal-container";
 import { scrollThumbsRef } from "@/registry/ouro/lib/ouro/scroll-thumb";
@@ -261,7 +261,7 @@ function SelectControl({
       render={<div />}
       data-slot="select-trigger"
       nativeButton={false}
-      {...holdPageAtPress.listButton}
+      {...listButtonPress}
       ref={ref}
       data-ouro-control="select"
       data-ouro-part="trigger"

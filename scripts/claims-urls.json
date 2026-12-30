@@ -155,6 +155,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-core/blob/206f625a0f295488c39d33d7ca50b4bfe405588c/parity.json": {
+    "status": 200,
+    "checked": "2026-12-30"
+  },
   "https://docs.github.com/en/repositories/creating-and-managing-repositories/renaming-a-repository": {
     "status": 200,
     "checked": "2026-12-14"
@@ -975,6 +979,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.18.3": {
+    "status": 200,
+    "checked": "2026-12-30"
+  },
   "https://github.com/ourostack/ouro-ui/blob/51df0c45569fa44d95c41ecea6122fb3ffd43b48/scripts/registry.mts#L437": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1134,10 +1142,6 @@
   "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.10": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-core/blob/6f9a319700b14a116d35a339bb45b7855c8c496a/parity.json": {
-    "status": 200,
-    "checked": "2026-12-30"
   },
   "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.111": {
     "status": 200,
@@ -1378,10 +1382,6 @@
   "https://ui.shadcn.com/docs/components/toggle": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.18.2": {
-    "status": 200,
-    "checked": "2026-12-30"
   },
   "https://ui.shadcn.com/docs/components/toggle-group": {
     "status": 200,
