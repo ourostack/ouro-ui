@@ -228,3 +228,31 @@ test("the motion sweep takes the Dismiss button beside a popup for a control onl
     assert.match(closing.incomplete.join("\n"), /no control the sweep can operate, though the page has 1: \S*\[feel:popup-dismiss\](:\d+)? \(in a closing popup\)$/);
   }
 });
+
+test("the motion sweep names what is beside a leaving popup as if the popup had gone, and gives a leaving Dismiss button's name to no other", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["SwappedPopup", "LeavingNearby", "NoneLeaving"]);
+  const dismissed = (report) => (report.skipped ?? []).filter((entry) => /\[feel:popup-dismiss\](:\d+)?(~\d+)?: visually hidden/.test(entry));
+  for (const motion of ["normal", "reduced"]) {
+    // The popup that takes another's place holds a choice and a Dismiss button of its own, though the first one's are still
+    // in the page as they are found.
+    const swapped = attempt("SwappedPopup", "exercise", motion);
+    assert.equal(swapped.error, undefined, run.output);
+    assert.deepEqual(swapped.incomplete, [], run.output);
+    assert.equal(new Set(dismissed(swapped)).size, 2, JSON.stringify(swapped.skipped));
+    const choices = Object.entries(swapped.controls).filter(([name]) => name.includes("[feel:choice]"));
+    assert.equal(choices.length, 2, JSON.stringify(swapped.controls));
+    assert.ok(choices.every(([, counts]) => counts.click >= 1 && counts.Tab >= 1 && counts.Enter >= 1 && counts.Space >= 1), JSON.stringify(swapped.controls));
+    // Every control has the name it has on the page where nothing is leaving, and is pressed and keyed under it.
+    const nearby = attempt("LeavingNearby", "exercise", motion);
+    const none = attempt("NoneLeaving", "exercise", motion);
+    for (const report of [nearby, none]) {
+      assert.equal(report.error, undefined, run.output);
+      assert.deepEqual(report.incomplete, [], run.output);
+      assert.ok(Object.values(report.controls).every((counts) => counts.click >= 1 && counts.Tab >= 1 && counts.Enter >= 1 && counts.Space >= 1), JSON.stringify(report.controls));
+    }
+    assert.equal(Object.keys(none.controls).length, 5, JSON.stringify(none.controls));
+    assert.deepEqual(Object.keys(nearby.controls).sort(), Object.keys(none.controls).sort());
+    assert.equal(dismissed(none).length, 4, JSON.stringify(none.skipped));
+    assert.deepEqual(dismissed(nearby).sort(), dismissed(none).sort());
+  }
+});

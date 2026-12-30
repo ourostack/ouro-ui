@@ -63,10 +63,12 @@ function bodyHolders(): Set<Element> {
  * Whether an element counts toward its siblings' places in a control's name. Base UI puts focus guards beside a trigger
  * while its popup is open, and the body holds elements that come and go apart from what a person sees (a live region made
  * once, a closed popup kept mounted); counting them would rename a control, so the body's children count only while they
- * hold a control a person can operate.
+ * hold a control a person can operate. A popup's portal inside another element counts the same way, open, leaving or kept
+ * in the page while closed. A leaving popup's own Dismiss button goes with it, so it takes no place either.
  */
 function counted(element: Element): boolean {
-  if (element.hasAttribute("data-base-ui-focus-guard")) return false;
+  if (element.hasAttribute("data-base-ui-focus-guard") || leavesWithPopup(element)) return false;
+  if (element.hasAttribute("data-base-ui-portal") && element.parentElement !== document.body) return [...element.querySelectorAll(selector)].some(operable);
   return element.parentElement !== document.body || bodyHolders().has(element);
 }
 
@@ -116,10 +118,10 @@ function describe(element: Element): string {
   for (let copy = 2; ; copy++) {
     // A name is free again once its holder is gone, or is no control a person can operate (a closing popup's choice). One
     // shown disabled keeps its name, since it answers to that name once it is enabled. A control in a panel leaving beside
-    // the one that replaces it keeps its name while it is in the page, so the new panel's control in the same place is
-    // told from it.
+    // the one that replaces it, or a leaving popup's Dismiss button, keeps its name while it is in the page, so the new
+    // panel's or popup's control in the same place is told from it.
     const holder = holdersOf.get(name)?.deref();
-    if (!holder || holder === element || (!operable(holder) && !shownDisabled(holder) && !(holder.isConnected && leavingBeside(holder)))) break;
+    if (!holder || holder === element || (!operable(holder) && !shownDisabled(holder) && !(holder.isConnected && (leavingBeside(holder) || leavesWithPopup(holder))))) break;
     name = `${place(element)}~${copy}`;
   }
   named.set(element, activeOwner ? { name, owner: new WeakRef(activeOwner) } : { name });
@@ -244,9 +246,9 @@ function place(element: Element): string {
   const part = element.getAttribute("data-ouro-part");
   const root = control && part ? element.parentElement?.closest("[data-ouro]") : undefined;
   if (root && control && part) {
-    // A copy in a panel playing its exit beside the new one does not count.
+    // A copy that is leaving, or goes with a popup that is, does not count.
     const same = [...root.querySelectorAll(`[data-ouro-control="${CSS.escape(control)}"][data-ouro-part="${CSS.escape(part)}"]`)]
-      .filter((other) => other === element || !other.closest(LEAVING));
+      .filter((other) => other === element || !leaves(other));
     if (same.length === 1) return `${place(root)}>…>${element.tagName.toLowerCase()}[${control}:${part}]`;
   }
   const parts: string[] = [];
@@ -273,7 +275,7 @@ function place(element: Element): string {
     const kind = node.parentElement === document.body ? `{${node.querySelector("[data-ouro-control]")?.getAttribute("data-ouro-control") ?? ""}}` : "";
     // A sibling playing its exit (a panel area's panel leaving beside the one it switched to) takes no place, so the new
     // panel's controls have the names they keep once it has gone.
-    const siblings = node.parentElement ? [...node.parentElement.children].filter((sibling) => counted(sibling) && (sibling === node || !sibling.matches(LEAVING))) : [node];
+    const siblings = node.parentElement ? [...node.parentElement.children].filter((sibling) => sibling === node || (counted(sibling) && !sibling.matches(LEAVING))) : [node];
     const index = kind ? siblings.filter((sibling) => sibling === host || sibling.querySelector("[data-ouro-control]")?.getAttribute("data-ouro-control") === kind.slice(1, -1) || (kind === "{}" && !sibling.querySelector("[data-ouro-control]"))).indexOf(node) : siblings.indexOf(node);
     parts.unshift(`${node.tagName.toLowerCase()}${kind}${ouro ? `[${ouro}${part ? `:${part}` : ""}]` : ""}:${index}`);
   }

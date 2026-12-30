@@ -3211,6 +3211,73 @@ function ReopenedAtExit() {
   );
 }
 
+/** A popup with a choice, its own hidden Dismiss button beside it, and the marks it carries. */
+function DismissedPopup({ open = false, leaving = false }: { open?: boolean; leaving?: boolean }) {
+  return (
+    <div>
+      <div data-side="bottom" data-open={open ? "" : undefined} data-ending-style={leaving ? "" : undefined}>
+        <button type="button" data-ouro-control="feel" data-ouro-part="choice">Vegan</button>
+      </div>
+      {popupDismiss}
+    </div>
+  );
+}
+
+/**
+ * A popup in the body that Swap replaces with another of the same shape, which no trigger owns. The first stays for a second
+ * on its way out, so the sweep meets both Dismiss buttons in the page at once.
+ */
+function SwappedPopup() {
+  const [swap, setSwap] = useState<"first" | "both" | "second">("first");
+  useEffect(() => {
+    if (swap !== "both") return;
+    const timer = setTimeout(() => setSwap("second"), 1000);
+    return () => clearTimeout(timer);
+  }, [swap]);
+  const popup = (key: string, insetInlineStart: number, leaving: boolean) => createPortal(
+    <div data-ouro={`feel-${key}`} style={{ position: "fixed", top: 200, insetInlineStart }}><DismissedPopup open={!leaving} leaving={leaving} /></div>,
+    document.body, key,
+  );
+  return (
+    <div style={{ padding: 16 }}>
+      <button type="button" onClick={() => setSwap((now) => now === "first" ? "both" : now)}>Swap</button>
+      {swap !== "second" && popup("first", 200, swap === "both")}
+      {swap !== "first" && popup("second", 400, false)}
+    </div>
+  );
+}
+
+/**
+ * The same open popups and Next button with and without popups on their way out nearby, held there, so the two pages must
+ * give each control one name: a button after a leaving popup, a component holding a popup opened again during its exit and
+ * one that is leaving, two popups whose portals share a container, and two popups in the body, the first opened again.
+ */
+function LeavingNearby({ leaving }: { leaving: boolean }) {
+  const inBody = (key: string, insetInlineStart: number, reopened: boolean) => createPortal(
+    <div data-ouro={`feel-${key}`} style={{ position: "fixed", top: 300, insetInlineStart }}><DismissedPopup open leaving={reopened} /></div>,
+    document.body, key,
+  );
+  return (
+    <div style={{ padding: 16 }}>
+      <section>
+        {leaving && <div data-side="bottom" data-ending-style=""><button type="button" data-ouro-control="feel" data-ouro-part="choice">Halal</button></div>}
+        {leaving && popupDismiss}
+        <button type="button">Next</button>
+      </section>
+      <div data-ouro="feel-nearby">
+        <DismissedPopup open leaving={leaving} />
+        {leaving && <DismissedPopup leaving />}
+      </div>
+      <section>
+        {leaving && <div data-base-ui-portal=""><DismissedPopup leaving /></div>}
+        <div data-base-ui-portal=""><DismissedPopup open /></div>
+      </section>
+      {inBody("first", 200, leaving)}
+      {inBody("second", 400, false)}
+    </div>
+  );
+}
+
 /** A page whose only control is the Dismiss button of a popup on its way out. */
 function OnlyClosingPopup() {
   return <div><div data-side="bottom" data-ending-style="">Vegan</div>{popupDismiss}</div>;
@@ -3450,6 +3517,9 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/YankedClippedRow": YankedClippedRow,
   "feel-reach-fixture/GlimpsedPopup": GlimpsedPopup,
   "feel-reach-fixture/ReopenedAtExit": ReopenedAtExit,
+  "feel-reach-fixture/SwappedPopup": SwappedPopup,
+  "feel-reach-fixture/LeavingNearby": () => <LeavingNearby leaving />,
+  "feel-reach-fixture/NoneLeaving": () => <LeavingNearby leaving={false} />,
   "feel-reach-fixture/OnlyClosingPopup": OnlyClosingPopup,
   "feel-reach-fixture/OpenedCombobox": () => <div style={{ padding: 16, width: 320 }}><Combobox label="Tags" multiple items={["Vegan", "Quick lunch"]} defaultValue={["Vegan"]} /></div>,
 };
