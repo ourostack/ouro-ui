@@ -2,7 +2,8 @@
  * The docs' shared stylesheet: Tailwind's build without the components only a component's own
  * page renders (shell-sources.generated.css, written from the docs' import graph by
  * site/scripts/page-css.mts). Every docs page links it once, so the browser keeps it across pages.
- * A component's page adds the classes its demo needs in a <style> in its head (site/scripts/docs-css.mts).
+ * A component's page adds the classes its demo needs in a <style> in its head (site/scripts/docs-css.mts),
+ * except those that draw a border, an outline or a corner: the build adds every demo's here (site/scripts/docs-shell.mts).
  */
 @import "../styles.css";
 @import "./shell-sources.generated.css";

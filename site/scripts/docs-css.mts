@@ -4,58 +4,17 @@
 // variables, base rules, property defaults). site/scripts/prerender.mts writes each page's delta into
 // its <head>; the built pages keep to what their demo renders, and the shell is linked once and cached.
 //
-// The build is Tailwind's own compiler and scanner, the ones @tailwindcss/vite uses. They are not a
-// dependency of the repository, so they load from @tailwindcss/vite's own dependencies and the
-// manifest stays as it is.
+// Classes that draw a border, an outline or a corner are the exception: the shell holds every demo's
+// (docs-shell.mts), so the delta has none.
 //
 //   import { docsDelta } from "./docs-css.mts"   the minified delta for a demo file, or "" when the shell suffices
-import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname, join, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join, relative } from "node:path";
 import postcss, { type AtRule, type Root } from "postcss";
 import { build } from "vite";
 import { siteCssPipeline } from "../vite.config.ts";
 import { dropColorMixFallbacks } from "./color-mix-fallbacks.mts";
+import { compileWith, docsPage, entry, pageDemo, repo, scan, shellCandidates, styles, stylesWith, tailwind } from "./docs-shell.mts";
 import { reachable, unreached } from "./page-css.mts";
-
-const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const site = join(repo, "site/src");
-const styles = join(site, "styles.css");
-const entry = join(site, "entry-client.tsx");
-const docsPage = join(site, "pages/docs.tsx");
-
-interface Source {
-  base: string;
-  pattern: string;
-  negated: boolean;
-}
-interface Compiled {
-  sources: Source[];
-  build(candidates: string[]): string;
-}
-interface Tailwind {
-  compile(css: string, options: { base: string; from: string; onDependency(path: string): void }): Promise<Compiled>;
-  optimize(css: string, options: { minify: boolean }): { code: Buffer | string };
-}
-interface Oxide {
-  Scanner: new (options: { sources: Source[] }) => { scan(): string[] };
-}
-
-const fromVite = createRequire(realpathSync(join(repo, "node_modules/@tailwindcss/vite/package.json")));
-const fromTailwind = createRequire(fromVite.resolve("@tailwindcss/node"));
-const tailwind = fromTailwind("@tailwindcss/node") as Tailwind;
-const { Scanner } = fromTailwind("@tailwindcss/oxide") as Oxide;
-
-/** styles.css compiled with `@source not` for each excluded path, as shell.css and each page's build compile it. */
-async function compileWith(excluded: string[]): Promise<Compiled> {
-  return tailwind.compile(stylesWith(excluded), { base: site, from: styles, onDependency() {} });
-}
-
-function stylesWith(excluded: string[]): string {
-  const extra = excluded.map((path) => `@source not "${relative(site, path).replaceAll("\\", "/")}";`).join("\n");
-  return `${readFileSync(styles, "utf8")}\n${extra}\n`;
-}
 
 /** Blocks whose lines are descriptors, not declarations of a rule: their text is not deduplicated. */
 const DESCRIPTORS = /^@(property|font-face|page)\b/;
@@ -142,8 +101,7 @@ let shell: Promise<{ candidates: Set<string>; declarations: KnownRules }> | unde
 /** What shell.css builds: its candidates, and the declarations of its whole build, which a page's delta leaves out. */
 function shellBuild(): Promise<{ candidates: Set<string>; declarations: KnownRules }> {
   return (shell ??= (async () => {
-    const excluded = unreached(reachable([entry, docsPage], docsPage));
-    const candidates = new Scanner({ sources: (await compileWith(excluded)).sources }).scan();
+    const { excluded, candidates } = await shellCandidates();
     const built = (await compileWith(excluded)).build(candidates);
     return { candidates: new Set(candidates), declarations: declarationsByRule(built) };
   })());
@@ -177,13 +135,12 @@ export async function fullDocsReferenceCss(): Promise<string> {
  */
 export async function docsDelta(demo: string | undefined): Promise<string> {
   if (!demo) return "";
-  const pageDemo = demo.replace(/\.demo\.tsx$/, ".page-demo.tsx");
-  if (existsSync(pageDemo)) demo = pageDemo;
+  demo = pageDemo(demo);
   const { candidates, declarations } = await shellBuild();
   const excluded = unreached(reachable([entry, docsPage, demo], docsPage));
   const compiled = await compileWith(excluded);
   // Scanning does not build; the compile is used once, because a compile accumulates the candidates it builds.
-  const added = new Scanner({ sources: compiled.sources }).scan().filter((candidate) => !candidates.has(candidate));
+  const added = scan(compiled).filter((candidate) => !candidates.has(candidate));
   if (added.length === 0) return "";
   // Tailwind's licence banner is the shell's too.
   const css = dropDeclarations(compiled.build(added).replace(/\/\*![\s\S]*?\*\//g, ""), declarations);

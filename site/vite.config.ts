@@ -6,6 +6,7 @@ import { defineConfig, type Plugin, type Rolldown } from "vite";
 import { squircleCorners, squircleCornersDedupe } from "../registry/ouro/lib/ouro/squircle-corners.ts";
 import { colorMixFallbacks } from "./scripts/color-mix-fallbacks.mts";
 import { claimEvidencePlugin } from "./scripts/claim-evidence.mts";
+import { docsShellEdges } from "./scripts/docs-shell.mts";
 import { proofPlugin } from "./scripts/proof.mts";
 import { pageKind } from "./src/paths.ts";
 
@@ -134,7 +135,7 @@ export default defineConfig(({ isSsrBuild }) => {
     root: fileURLToPath(new URL(".", import.meta.url)),
     base: "/",
     // claimEvidencePlugin: a page ships its claims' words, not their sources and checks (scripts/claim-evidence.mts).
-    plugins: [devVoyageStyles(), claimEvidencePlugin(), react(), tailwind, colorMix, chunkEvidence(repo), proofPlugin(), dedupe],
+    plugins: [devVoyageStyles(), claimEvidencePlugin(), react(), docsShellEdges(), tailwind, colorMix, chunkEvidence(repo), proofPlugin(), dedupe],
     css,
     // `@/` is the repo root, as in the registry source, so the site imports components the
     // way an app's components.json alias does.

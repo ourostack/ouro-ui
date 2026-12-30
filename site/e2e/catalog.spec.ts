@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 import { expect, test } from "@playwright/test";
@@ -698,6 +698,15 @@ test("each docs page links its own stylesheet and inlines only its demo's classe
     });
     expect(reversed, `${name}: a page utility the build sorts before a shell utility it shares a property with`).toEqual([]);
   }
+  // The corner fallback redraws an element's corners, border and ring from the rules in the shell alone (site/scripts/docs-shell.mts).
+  const edged = readdirSync(resolve("site/dist/docs"), { withFileTypes: true }).filter((page) => page.isDirectory()).flatMap(({ name }) => {
+    const html = built(`docs/${name}/index.html`);
+    if (!/(^|\/)docs-shell-/.test(sheetsOf(html)[0] ?? "")) return [];
+    return [...inlineOf(html).matchAll(/([^{}]*)\{([^{}]*)\}/g)]
+      .filter(([, selector, body]) => !/^\s*(?:@|:root)/.test(selector!) && /(?:^|;)(?:border(?!-(?:spacing|collapse|image))|outline)[\w-]*:/.test(body!) && !body!.includes("clip-path:"))
+      .map(([, selector]) => `${name}: ${selector}`);
+  });
+  expect(edged, "a page's inline CSS draws no border, outline or corner").toEqual([]);
   // Judged the same way as the pages' JavaScript closures: a pull request fails for CSS it grew past budget, and also,
   // whatever its base, when its CSS is over its ceiling (scripts/size-gate.mjs); main's own breach is still
   // size-ceilings.yml's to report too, with an issue, after CI on main.
