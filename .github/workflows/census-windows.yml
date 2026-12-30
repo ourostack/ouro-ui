@@ -1,0 +1,38 @@
+name: Census on Windows
+# The Ouro AX census's process tests on a fresh GitHub-hosted Windows runner (ourostack/ouro-ui#7718). Windows has no process
+# groups, so scripts/ouro-census/job.ps1 stops a hung walker there, and only a Windows machine can run it. The ci check runs
+# the same tests on Linux (scripts/ouro-census.test.mjs).
+on:
+  pull_request:
+    paths:
+      - scripts/ouro-census/**
+      - .github/workflows/census-windows.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+# A push to a pull request cancels that pull request's run in progress; a dispatched run is never cancelled. It runs on no
+# push to main, where it isn't a required check: the pull request's run gated the change.
+concurrency:
+  group: census-windows-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      # TypeScript is all the census needs, at the version package.json pins.
+      - run: npm i --no-save --no-package-lock --ignore-scripts --prefix "$RUNNER_TEMP/ts" "typescript@$(node -p 'require("./package.json").devDependencies.typescript')" && mkdir node_modules && cp -r "$RUNNER_TEMP/ts/node_modules/typescript" node_modules/
+      - name: A hung walker, and everything it started, is stopped
+        run: node --test scripts/ouro-census/processes.node-test.mts
+      - name: The census's tests end by themselves
+        timeout-minutes: 10
+        run: node --test scripts/ouro-census/census.node-test.mts

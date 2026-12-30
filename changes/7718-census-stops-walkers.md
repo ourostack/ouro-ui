@@ -1,0 +1,1 @@
+- Fixed: the Ouro AX census stops a walker that hangs, and everything it started, on Windows too, so the run ends with its reason instead of never ending ([test](scripts/ouro-census/processes.node-test.mts "verify:fileLine(scripts/ouro-census/processes.node-test.mts, /a hung walker is stopped with everything it started, whatever group, parent or environment that has/)")).

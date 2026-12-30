@@ -170,8 +170,8 @@ test("a child whose grandchild holds its pipes still fails at the timeout", asyn
     const started = Date.now();
     const code = await run({ argv: args("config-fixture.json", baselineFile(dir, [])), io, root: here, childScript: join(fixtures, "child-grandchild.mts"), timeoutMs: 500 });
     equal(code, 1);
-    // The time to start the launcher on Windows comes on top.
-    ok(Date.now() - started < (process.platform === "win32" ? 30_000 : 5000), `took ${Date.now() - started} ms`);
+    // The time to start PowerShell on Windows comes on top.
+    ok(Date.now() - started < (process.platform === "win32" ? 15_000 : 5000), `took ${Date.now() - started} ms`);
     ok(err.join("\n").includes("ax-census: the walkers didn't finish within 0.5 seconds"), err.join("\n"));
   } finally {
     rmSync(dir, { recursive: true, force: true });
