@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-30T13:05:32.840Z",
+  "generatedAt": "2026-12-30T13:32:58.386Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -518,7 +518,7 @@
     },
     {
       "repo": "ourostack/shepherd",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -536,7 +536,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1473,
+        "url": "https://github.com/ourostack/shepherd/pull/1473"
+      }
     },
     {
       "repo": "ourostack/theonlywaytocook",
