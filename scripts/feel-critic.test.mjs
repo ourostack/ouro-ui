@@ -337,6 +337,26 @@ test('an unreadable matching answer is asked for again, and never scored as a mi
   assert.match(never.errors[0].error, /^matching expectations: .* \(after 2 tries\)$/);
 });
 
+test('a failed model command is tried again after a pause, and its whole error is reported', async () => {
+  const dir = scratchDir('critic-command-error');
+  const frames = path.join(dir, 'frames');
+  fs.mkdirSync(frames);
+  fs.writeFileSync(path.join(frames, '1.png'), '');
+  const cmd = `echo "Error: rate limited" >&2; echo "  Run 'gh auth login'" >&2; exit 1`;
+  const { report } = await critique({ inputs: [frames], out: path.join(dir, 'failed'), cmd, attempts: 1 });
+  assert.match(report.errors[0].error, /exited 1: Error: rate limited Run 'gh auth login' \(after 1 tries\)$/);
+
+  const asked = [];
+  const models = async () => {
+    asked.push(performance.now());
+    if (asked.length < 3) throw new Error('signed out');
+    return '[]';
+  };
+  await critique({ inputs: [frames], out: path.join(dir, 'paused'), models, attempts: 3, pauseMs: 40 });
+  assert.ok(asked[1] - asked[0] >= 39, 'waits before the second try');
+  assert.ok(asked[2] - asked[1] >= 79, 'and twice as long before the third');
+});
+
 test('the reader retries a bad answer and the CLI reports its observations', async () => {
   const dir = scratchDir('critic-reader-cli');
   const frames = path.join(dir, 'frames');
@@ -595,7 +615,7 @@ test('a batch the model fails once is tried again instead of dropped', { skip: !
     const id = images[0].match(/([^/]+)\.jpg$/)[1];
     return `[{"class":"missing-separator","title":"No divider","frames":["${id}"],"observation":"x","confidence":0.8}]`;
   };
-  const { report, findings } = await critique({ inputs: [video], out: path.join(dir, 'out'), everyMs: 1000, concurrency: 1, attempts: 2, models });
+  const { report, findings } = await critique({ inputs: [video], out: path.join(dir, 'out'), everyMs: 1000, concurrency: 1, attempts: 2, pauseMs: 0, models });
   assert.equal(report.incomplete, false);
   assert.equal(findings.length, 1);
   assert.ok(calls >= 2);

@@ -5,6 +5,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, relative, resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import type { lookAtSite, SiteLook } from "./site.mts";
 
@@ -361,7 +362,7 @@ export const runModel: Model = ({ prompt, images, cmd, model, timeoutMs = 240000
     child.on("close", (code) => {
       clearTimeout(timer);
       if (code === 0) done(out);
-      else fail(new Error(`the model command exited ${code}: ${err.trim().split("\n").pop()}`));
+      else fail(new Error(`the model command exited ${code}: ${err.trim().replace(/\s+/g, " ").slice(0, 600)}`));
     });
     if (cmd) {
       child.stdin?.on("error", () => {});
@@ -466,6 +467,8 @@ export interface CritiqueOptions {
   timeoutS?: number;
   /** Tries per batch; a timeout or an unreadable answer is tried again, never dropped on the first miss. */
   attempts?: number;
+  /** Milliseconds before a failed model command is tried again, twice as long each time. */
+  pauseMs?: number;
   flow?: string | undefined;
   models?: Model;
   /** Runs the fresh reader and nothing else: no design review, and no guide or reference is read. */
@@ -553,7 +556,7 @@ export function dedupePrompt(findings: Finding[]): string {
 }
 
 /** Reviews inputs end to end and writes the critic's files to `out`. */
-export async function critique({ inputs, out = "critic", everyMs, scene, batchSize = 8, minConfidence, cmd, model, note, app, purpose, readerContext, reference, expect, concurrency = 6, timeoutS = 240, attempts = 3, flow, only, models = runModel, look = openSite }: CritiqueOptions) {
+export async function critique({ inputs, out = "critic", everyMs, scene, batchSize = 8, minConfidence, cmd, model, note, app, purpose, readerContext, reference, expect, concurrency = 6, timeoutS = 240, attempts = 3, pauseMs = 15000, flow, only, models = runModel, look = openSite }: CritiqueOptions) {
   mkdirSync(out, { recursive: true });
   const clear = () => { for (const file of ["critic-findings.jsonl", "critic-report.json", "critic-summary.md", "reader-report.json", "reader-summary.md"]) rmSync(join(out, file), { force: true }); };
   // Before it reads anything, so a reader-only run that can't finish leaves no older clean result to be taken for its own.
@@ -567,6 +570,8 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
   const craft = only ? "" : principles();
   const split = splitReference(reference);
   const placeNames = [...split.places.keys()];
+  // A command that failed, at sign-in for one, often fails again at once. An answer that can't be read needs no wait.
+  const pause = (attempt: number) => (attempt < attempts ? sleep(pauseMs * 2 ** (attempt - 1)) : undefined);
   const call = async (prompt: string, images: string[], file: string) => {
     let last = "the model did not answer with a JSON array";
     for (let attempt = 1; attempt <= attempts; attempt++) {
@@ -578,6 +583,7 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
         if (items) return { items };
       } catch (e) {
         last = (e as Error).message;
+        await pause(attempt);
       }
     }
     return { error: `${last} (after ${attempts} tries)` };
@@ -678,6 +684,7 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
         }
       } catch (e) {
         error = (e as Error).message;
+        await pause(attempt);
       }
     }
     if (part.length < 2) {
@@ -709,6 +716,7 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
         error = "the model did not match every expectation with a findings list";
       } catch (e) {
         error = (e as Error).message;
+        await pause(attempt);
       }
     }
     errors.push({ batch: null, frames: [], error: `matching ${whose}expectations: ${error} (after ${attempts} tries)` });
