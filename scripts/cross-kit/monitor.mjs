@@ -155,20 +155,27 @@ export function collectResults(groups, sources, warnings, bootstrap) {
   return { tables, history, warnings: currentWarnings };
 }
 
+const cardCases = (coreRoot) => join(coreRoot, "standard/hx/a2ui/conformance/cases");
+
+/** What the scheduled grid lists for a checkout of core: each kind's cases, the kits that show it and how to read their logs. */
+export function gridGroups(coreRoot) {
+  const coreDir = cardCases(coreRoot);
+  const componentJobs = { windows: /^windows$/, android: /^build$/ };
+  return [
+    { kind: "Cards", names: readdirSync(coreDir).filter((file) => file.endsWith(".json")).sort(), shown: kits, pattern: (kit) => kit.job, parse: (kit, log) => parseCases(kit.kit, log) },
+    { kind: "Components", names: componentCaseNames(coreRoot, componentSpecs), shown: kits.filter((kit) => kit.kit in componentJobs), pattern: (kit) => componentJobs[kit.kit], parse: (kit, log) => parseComponentCases(kit.kit, log) },
+    { kind: "Behaviour", names: behaviourCaseNames(coreRoot, behaviourSpecs), shown: kits, pattern: (kit) => behaviourJobs[kit.kit], parse: (_kit, log) => parseBehaviour(log) },
+  ];
+}
+
 function collect(coreRoot, roots, bootstrap) {
   const warnings = {};
   const sources = Object.fromEntries(kits.map((kit) => {
     const messages = warnings[kit.kit] = [];
     return [kit.kit, source((...args) => JSON.parse(gh(...args)), jobLog, (message) => messages.push(message))];
   }));
-  const coreDir = join(coreRoot, "standard/hx/a2ui/conformance/cases");
-  const componentJobs = { windows: /^windows$/, android: /^build$/ };
-  const groups = [
-    { kind: "Cards", names: readdirSync(coreDir).filter((file) => file.endsWith(".json")).sort(), shown: kits, pattern: (kit) => kit.job, parse: (kit, log) => parseCases(kit.kit, log) },
-    { kind: "Components", names: componentCaseNames(coreRoot, componentSpecs), shown: kits.filter((kit) => kit.kit in componentJobs), pattern: (kit) => componentJobs[kit.kit], parse: (kit, log) => parseComponentCases(kit.kit, log) },
-    { kind: "Behaviour", names: behaviourCaseNames(coreRoot, behaviourSpecs), shown: kits, pattern: (kit) => behaviourJobs[kit.kit], parse: (_kit, log) => parseBehaviour(log) },
-  ];
-  const rows = kits.map((kit, i) => ({ kit: kit.kit, ...sameCases(coreDir, join(roots[i], kit.dir)), ...latestMain(sources[kit.kit], kit) }));
+  const groups = gridGroups(coreRoot);
+  const rows = kits.map((kit, i) => ({ kit: kit.kit, ...sameCases(cardCases(coreRoot), join(roots[i], kit.dir)), ...latestMain(sources[kit.kit], kit) }));
   const result = collectResults(groups, sources, warnings, bootstrap);
   const summary = ["| Kit | Cases identical to core | Latest main CI jobs running them | Commit |", "|---|---|---|---|",
     ...rows.map((row) => `| ${row.kit} | ${row.same}/${row.cases} | ${result.warnings[row.kit].length ? "unread" : row.url ? `[${row.result}](${row.url})` : row.result} | ${row.sha || "-"} |`)].join("\n");
