@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import test from "node:test";
 import { URL } from "node:url";
-import { parseBehaviour } from "./table.mjs";
-import { collectResults, decide, monitorIssues, publish, readCurrent, readHistory, reconcile, render, reportFailure, writeIssue } from "./monitor.mjs";
+import { scratchDir } from "../scratch.mjs";
+import { behaviourSpecs, componentSpecs, kits, parseBehaviour } from "./table.mjs";
+import { collectResults, decide, gridGroups, monitorIssues, publish, readCurrent, readHistory, reconcile, render, reportFailure, writeIssue } from "./monitor.mjs";
 
 const pass = "behaviour button/press: pass\nbehaviour switch/toggle: pass";
 const failure = "behaviour button/press: FAIL: focus differs\nbehaviour switch/toggle: pass";
@@ -258,4 +260,29 @@ test("only workflow-created issues can supply the grid history and fault markers
   const person = { number: 2, user: { login: "someone" } };
   const pull = { number: 3, user: { login: "github-actions[bot]" }, pull_request: {} };
   assert.deepEqual(monitorIssues([[bot, person], [pull]]), [bot]);
+});
+
+test("the scheduled grid lists a case of every spec the table lists, Sheet's included, and opens an issue for one that fails", () => {
+  const core = scratchDir("cross-kit-monitor");
+  const cards = join(core, "standard/hx/a2ui/conformance/cases");
+  const specs = join(core, "standard/hx/components");
+  for (const dir of [cards, specs]) mkdirSync(dir, { recursive: true });
+  for (const spec of new Set([...componentSpecs, ...behaviourSpecs])) {
+    writeFileSync(join(specs, `${spec}.spec.json`), JSON.stringify({ cases: [{ id: "drawn" }], behaviour: [{ id: "used" }] }));
+  }
+  const logs = { android: "| sheet/drawn | pass |\nbehaviour sheet/used: FAIL: did not close" };
+  const sources = Object.fromEntries(kits.map(({ kit }) => [kit, {
+    runs: () => [{ headSha: "abc123456789", url: "run/1" }],
+    jobs: () => [{ name: { web: "browser (1/18)", apple: "Build, test, DocC and gallery", windows: "windows", android: "build" }[kit], conclusion: "success" }],
+    log: () => logs[kit] ?? "",
+  }]));
+  const saved = [];
+  publish([], (bootstrap) => ({ summary: "", ...collectResults(gridGroups(core), sources, Object.fromEntries(kits.map(({ kit }) => [kit, []])), bootstrap) }), (number, title, body) => {
+    saved.push({ title, body });
+    return { number: 1 };
+  });
+  for (const spec of componentSpecs) assert.match(saved[0].body, new RegExp(`^\\| ${spec}/drawn \\|`, "m"));
+  for (const spec of behaviourSpecs) assert.match(saved[0].body, new RegExp(`^\\| ${spec}/used \\|`, "m"));
+  assert.match(saved[0].body, /^\| sheet\/used \| - \| - \| - \| FAIL \|$/m);
+  assert.deepEqual(saved.slice(1).map(({ title }) => title), ["Cross-kit: android Behaviour sheet/used"]);
 });

@@ -124,7 +124,8 @@ test("--gate fails the motion sweep only on findings for the measures it names, 
     assert.equal(unknown.status, 1, unknown.output);
     assert.match(unknown.output, /- motionSettleJump is not a motion measure\./);
     // A component none of whose stories is proven fails it: here a story that stalls until the sweep abandons it.
-    const stalled = await sweep(["--story", "feel-timeout-fixture/StalledFrame", "--story", "feel-fixture/Static", "--story-timeout", "8", "--gate", "motionSettleJumps"]);
+    // The healthy story beside it needs up to 6 of these seconds on a busy runner (#7648).
+    const stalled = await sweep(["--story", "feel-timeout-fixture/StalledFrame", "--story", "feel-fixture/Static", "--story-timeout", "20", "--gate", "motionSettleJumps"]);
     assert.equal(stalled.status, 1, stalled.output);
     assert.deepEqual(read().unproven.map(({ component, stories, unproven }) => [component, stories, unproven]), [["feel-timeout-fixture", 1, 1]]);
     assert.match(stalled.output, /- chromium feel-timeout-fixture: none of its 1 stories is proven/);
