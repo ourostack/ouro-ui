@@ -343,9 +343,9 @@ test('a failed model command is tried again after a pause, and its whole error i
   const frames = path.join(dir, 'frames');
   fs.mkdirSync(frames);
   fs.writeFileSync(path.join(frames, '1.png'), '');
-  const cmd = `echo "Error: rate limited" >&2; echo "  Run 'gh auth login'" >&2; exit 1`;
+  const cmd = `echo "Error: rate limited for ghs_abc123" >&2; echo "  Run 'gh auth login'" >&2; exit 1`;
   const { report } = await critique({ inputs: [frames], out: path.join(dir, 'failed'), cmd, attempts: 1 });
-  assert.match(report.errors[0].error, /exited 1: Error: rate limited Run 'gh auth login' \(after 1 tries\)$/);
+  assert.match(report.errors[0].error, /exited 1: Error: rate limited for ghs_… Run 'gh auth login' \(after 1 tries\)$/);
 
   const asked = [];
   const models = async () => {
@@ -356,6 +356,15 @@ test('a failed model command is tried again after a pause, and its whole error i
   await critique({ inputs: [frames], out: path.join(dir, 'paused'), models, attempts: 3, pauseMs: 40 });
   assert.ok(asked[1] - asked[0] >= 39, 'waits before the second try');
   assert.ok(asked[2] - asked[1] >= 79, 'and twice as long before the third');
+
+  const failed = [];
+  await critique({ inputs: [frames], out: path.join(dir, 'down'), models: async () => {
+    failed.push(performance.now());
+    throw new Error('signed out');
+  }, attempts: 2, pauseMs: 1000 });
+  assert.equal(failed.length, 4, 'the critic asks twice, then the reader does');
+  assert.ok(failed[1] - failed[0] >= 999);
+  assert.ok(failed[3] - failed[2] < 1000, 'no wait once a request has used all its tries');
 });
 
 test('the reader retries a bad answer and the CLI reports its observations', async () => {
@@ -577,7 +586,7 @@ process.stdout.write('[{"class":"missing-separator","title":"No divider at ' + i
   const lines = fs.readFileSync(path.join(out, 'critic-findings.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   assert.ok(lines.every((l) => l.check === 'critic' && l.pass === false && fs.existsSync(path.join(out, l.evidence))));
   assert.ok(fs.readFileSync(path.join(out, 'critic-summary.md'), 'utf8').includes('Recall'));
-  const bad = await critique({ inputs: [video], out: path.join(dir, 'bad'), everyMs: 1000, cmd: 'exit 1', concurrency: 1 });
+  const bad = await critique({ inputs: [video], out: path.join(dir, 'bad'), everyMs: 1000, cmd: 'exit 1', concurrency: 1, pauseMs: 0 });
   assert.equal(bad.report.incomplete, true);
   assert.match(fs.readFileSync(path.join(dir, 'bad/critic-summary.md'), 'utf8'), /not a clean review/);
 });
@@ -587,7 +596,7 @@ test('the CLI exits 2 with no input and 3 for an unanswered review', { skip: !ha
   const dir = scratchDir('critic-cli-');
   const video = path.join(dir, 'v.mp4');
   spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=160x100:rate=5:duration=2', '-pix_fmt', 'yuv420p', video]);
-  assert.equal(await main([video, '--out', path.join(dir, 'o'), '--cmd', 'exit 1']), 3);
+  assert.equal(await main([video, '--out', path.join(dir, 'o'), '--cmd', 'exit 1', '--tries', '1']), 3);
 });
 
 test('a batch size that cannot advance, or a flag with no value, is bad input', async () => {
