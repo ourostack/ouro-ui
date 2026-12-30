@@ -514,10 +514,14 @@ describe("a picture that changes over time, or at once as it should, passes", ()
     }
   })()`));
   const ring = `<svg viewBox="0 0 160 160" fill="none" stroke-width="5"><circle cx="80" cy="80" r="60" stroke="#f4f4f5"/><circle class="arc" cx="80" cy="80" r="60" stroke="#18181b" opacity="OPACITY"/></svg>`;
-  for (const [title, from, to] of [["a timer's arc that comes at once over its ring", 0, 1], ["a timer's arc that goes at once from its ring", 1, 0]]) test(title, () => passes(`window.place.innerHTML = ${JSON.stringify(ring.replace("OPACITY", from))}`, `document.querySelector(".arc").setAttribute("opacity", "${to}")`));
-  for (const [title, page, band] of [["the pale band behind a chart's bar", "#fff", "#f5f5f5"], ["the band behind a chart's bar on a dark page", "#0a0a0a", "#404040"]]) test(title, () => passes(`document.body.style.background = "${page}";
-    window.place.innerHTML = '<svg viewBox="0 0 160 160"><rect class="band" x="0" width="40" height="160" fill="${band}"/>' + [10, 50, 90, 130].map((x, at) => '<rect x="' + x + '" y="' + (20 + 25 * at) + '" width="20" height="' + (140 - 25 * at) + '" fill="#2563eb"/>').join("") + '</svg>'`,
-  () => { document.querySelector(".band").setAttribute("x", "80"); }));
+  const arc = (from, to) => passes(`window.place.innerHTML = ${JSON.stringify(ring.replace("OPACITY", from))}`, `document.querySelector(".arc").setAttribute("opacity", "${to}")`);
+  test("a timer's arc that comes at once over its ring", () => arc(0, 1));
+  test("a timer's arc that goes at once from its ring", () => arc(1, 0));
+  const band = (page, colour) => passes(`document.body.style.background = "${page}";
+    window.place.innerHTML = '<svg viewBox="0 0 160 160"><rect class="band" x="0" width="40" height="160" fill="${colour}"/>' + [10, 50, 90, 130].map((x, at) => '<rect x="' + x + '" y="' + (20 + 25 * at) + '" width="20" height="' + (140 - 25 * at) + '" fill="#2563eb"/>').join("") + '</svg>'`,
+  () => { document.querySelector(".band").setAttribute("x", "80"); });
+  test("the pale band behind a chart's bar", () => band("#fff", "#f5f5f5"));
+  test("the band behind a chart's bar on a dark page", () => band("#0a0a0a", "#404040"));
   test("a grey figure drawn from a symbol, then the photo", () => passes(`window.loaded("b").then((photo) => { window.photo = photo; window.place.innerHTML = ${JSON.stringify('<svg viewBox="0 0 160 160"><symbol id="who" viewBox="0 0 160 160"><circle cx="80" cy="50" r="30"/><path d="M20 150a60 60 0 0 1 120 0z"/></symbol><use href="#who" width="160" height="160" fill="#d4d4d8"/></svg>')}; })`, () => { window.place.replaceChildren(window.photo); }));
   test("a preview painted small, then its photo", () => passes(async () => {
     const photo = await window.loaded("b");
