@@ -91,6 +91,51 @@ test("the motion sweep visits a choice that joins a menu it visited once a press
   }
 });
 
+test("the motion sweep visits what a choice leaves behind in its menu, though nothing joins the menu around it", { timeout: 300_000 }, async () => {
+  const stories = ["ChoiceLeavesOne", "ChoiceLeavesTwo"];
+  const { run, attempt } = await sweep(stories);
+  for (const [story, motion] of stories.flatMap((story) => ["normal", "reduced"].map((motion) => [story, motion]))) {
+    const page = attempt(story, "exercise", motion);
+    const say = `${story} ${motion}: ${JSON.stringify([page.controls, page.incomplete, page.skipped], null, 1)}\n${run.output}`;
+    const choices = full(page, /\[rest:choice\](:\d+)?$/, say);
+    // C and D, then the one left alone under a name of its own; or C, D and E, whose names the two left take.
+    assert.equal(choices.filter((name) => name.includes("[rest:more]")).length, 3, say);
+    assert.equal(choices.filter((name) => !name.includes("[rest:more]")).length, 2, say);
+    assert.deepEqual(page.incomplete, [], say);
+  }
+});
+
+test("the motion sweep visits an option a choice adds to a short list, though it is alike to those it visited", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["ChoiceJoinsOptions"]);
+  for (const motion of ["normal", "reduced"]) {
+    const page = attempt("ChoiceJoinsOptions", "exercise", motion);
+    const say = `${motion}: ${JSON.stringify([page.controls, page.incomplete, page.skipped], null, 1)}\n${run.output}`;
+    assert.equal(full(page, /\[options:option\](:\d+)?$/, say).length, 3, say);
+    assert.deepEqual(page.incomplete, [], say);
+  }
+});
+
+test("the motion sweep follows a menu every choice adds to for three choices, and says where it stopped", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["ChoiceGrowsMenu"]);
+  for (const motion of ["normal", "reduced"]) {
+    const page = attempt("ChoiceGrowsMenu", "exercise", motion);
+    const say = `${motion}: ${JSON.stringify([page.controls, page.incomplete, page.skipped], null, 1)}\n${run.output}`;
+    // The two it starts with, and three more, each brought by the one before it.
+    assert.equal(full(page, /\[grows:item\](:\d+)?$/, say).length, 5, say);
+    assert.equal(page.skipped.filter((line) => line.includes("3 choices on from the first, so what the choice brought was not looked for")).length, 1, say);
+  }
+});
+
+test("the motion sweep waits for what a field's text brings while the page says it is busy", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["TypedRowsLate"]);
+  for (const motion of ["normal", "reduced"]) {
+    const page = attempt("TypedRowsLate", "exercise", motion);
+    const say = `${motion}: ${JSON.stringify([page.controls, page.incomplete, page.skipped], null, 1)}\n${run.output}`;
+    assert.equal(full(page, /\[late:row\](:\d+)?$/, say).length, 3, say);
+    assert.deepEqual(page.incomplete, [], say);
+  }
+});
+
 test("the motion sweep reaches every choice of a list each choice leaves, though visiting one opens the list anew", { timeout: 300_000 }, async () => {
   const { run, attempt } = await sweep(["ChoiceLeavesList"]);
   for (const motion of ["normal", "reduced"]) {
