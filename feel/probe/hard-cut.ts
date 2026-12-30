@@ -24,9 +24,11 @@ interface CutLook {
   /** The weight it has kept, and since when, to tell a part that is always translucent from one that fades. */
   level: number;
   levelSince: number;
-  /** When it came, how many frames in a row it went on changing a little from then, and when it last changed. */
+  /** When it came and what it drew then, how many times it went on changing a little from then, the most dots one of those changes took, and when it last changed. */
   came: number;
+  arrived: CutPrint;
   drift: number;
+  driftDots: number;
   stirred: number;
   /** The elements around it, kept for when it has left the page. */
   around: Element[];
@@ -42,13 +44,15 @@ interface CutCandidate {
   seen: number;
   from: number;
   gap: number;
-  /** The looks the place has shown since the cut, in turn, and when each came. */
-  steps: { look: CutLook; at: number }[];
+  /** The looks the place has shown since the cut, in turn, when each came, and how many frames after the cut. */
+  steps: { look: CutLook; at: number; frame: number }[];
   /** What stood before the cut, such as a layer of grain over the picture. */
   standing: Map<CutLook, number>;
   places: CutPlace[];
   excused: boolean;
   frames: number;
+  /** Whether a press outlasted the wait, so it is not judged, only watched until the press ends. */
+  long?: boolean;
 }
 
 /** The smallest side of a picture the measure judges; an icon or an avatar in a row is smaller. */
@@ -63,6 +67,8 @@ const CUT_SETTLE_MS = 600;
 const CUT_GAP_MS = 75;
 /** The shortest animation that softens a change. */
 const CUT_FADE_MS = 50;
+/** How big a drawing's later changes are next to its first, at least, when it slides or turns. */
+const CUT_SLIDES = 0.3;
 const CUT_GRID = 32;
 /** Two boxes share a place when they overlap by this much of the larger. */
 const CUT_SAME_PLACE = 0.6;
@@ -100,6 +106,13 @@ const cutApart = (a: readonly number[], b: readonly number[]) => Math.max(Math.a
 /** The grounds a drawing is compared on when what is behind it isn't one colour. */
 const CUT_GROUNDS = [255, 0];
 const cutDotsApart = (a: Uint8ClampedArray, b: Uint8ClampedArray, dot: number, grounds: number[] = CUT_GROUNDS) => Math.max(...grounds.map((ground) => cutApart(cutDot(a, dot, ground), cutDot(b, dot, ground))));
+
+/** How many dots two prints draw differently, however little. */
+const cutChanged = (a: CutPrint, b: CutPrint, skip?: (dot: number) => boolean) => {
+  let changed = 0;
+  if (a && b) for (let dot = 0; dot < CUT_GRID * CUT_GRID; dot++) if (cutDotsApart(a, b, dot) > 8 && !skip?.(dot)) changed++;
+  return changed;
+};
 
 /**
  * Whether two prints differ over a part big enough to be another picture, in a picture drawn at `box`. What changes only
@@ -293,8 +306,8 @@ export function createHardCuts({ visible, found, unsure }: {
   const suspects = new Set<Element>();
   /** Presses and keys that are down, and when each went down. */
   const down = new Map<string, number>();
-  /** When a person last did anything that can step a picture on: a press, a drag, a wheel, a held key, a slider. */
-  const acts: number[] = [];
+  /** When a person last did anything that can step a picture on, a press, a drag, a wheel, a held key or a slider, and whether it can coast on when they let go. */
+  const acts: { at: number; coasts: boolean }[] = [];
   let linked = -Infinity;
   let released: { began: number; at: number } | undefined;
   const chosen: { element: Element; at: number }[] = [];
@@ -486,7 +499,9 @@ export function createHardCuts({ visible, found, unsure }: {
       const style = getComputedStyle(shape);
       const box = shape.getBoundingClientRect();
       // What its own animation draws is no change of the shape.
-      wrote.set(shape, moverOf(shape, svg, now)?.paints ? attributes : `${attributes}/${style.fill}/${style.stroke}/${style.visibility}/${box.width === 0 && box.height === 0}`);
+      let set = 1;
+      for (let node: Element | null = shape; node && node !== svg; node = node.parentElement) if (!movers.has(node)) set *= Number(getComputedStyle(node).opacity);
+      wrote.set(shape, moverOf(shape, svg, now)?.paints ? attributes : `${attributes}/${style.fill}/${style.stroke}/${style.visibility}/${near(set)}/${box.width === 0 && box.height === 0}`);
       if (box.width === 0 && box.height === 0) return [];
       let clear = style.visibility === "visible" ? 1 : 0;
       for (let node: Element | null = shape; node && node !== svg; node = node.parentElement) clear *= Number(getComputedStyle(node).opacity);
@@ -530,7 +545,7 @@ export function createHardCuts({ visible, found, unsure }: {
       for (let dot = 0; dot < CUT_GRID * CUT_GRID; dot++) {
         const colour = (cover.stroke[dot] ? stroke : undefined)?.(dot) ?? (cover.fill[dot] ? fill : undefined)?.(dot);
         if (!colour) continue;
-        top[dot] = shape;
+        if (colour[3]! >= 13) top[dot] = shape;
         const over = colour[3]! / 255;
         const under = print[dot * 4 + 3]! / 255 * (1 - over);
         const alpha = over + under;
@@ -586,13 +601,20 @@ export function createHardCuts({ visible, found, unsure }: {
     const [red, green, blue, alpha] = colourOf(ground.slice(0, ground.indexOf(")") + 1) || "transparent");
     return 255 - (255 - (red! + green! + blue!) / 3) * alpha! / 255;
   };
-  /** What a drawing stands on: the first solid colour behind it, or white and black where that is a picture or can't be told. */
+  /** What a drawing stands on: the first solid colour behind its middle, or white and black where that is a picture or can't be told. */
   const groundsOf = (element: Element): number[] => {
     if (!element.isConnected) return CUT_GROUNDS;
-    for (let node: Element | null = element; node; node = node.parentElement) {
+    const { left, top, right, bottom } = element.getBoundingClientRect();
+    const behind = document.elementsFromPoint((left + right) / 2, (top + bottom) / 2).filter((node) => !element.contains(node) && !node.contains(element) && cutInFront(node, element) < 0);
+    // Where a part beside its parents stands behind it, that part is nearer than the parents they share.
+    const around = cutAround(element);
+    const nearer = (node: Element) => around.findIndex((parent) => parent.contains(node)) - 0.5;
+    const order = [...around.map((node, index) => ({ node, index })), ...behind.map((node) => ({ node, index: nearer(node) }))].sort((one, other) => one.index - other.index);
+    for (const { node } of order) {
+      if (node !== element && pictureKind(node)) return CUT_GROUNDS;
       const { backgroundColor, backgroundImage } = getComputedStyle(node);
       if (backgroundImage !== "none") return CUT_GROUNDS;
-      if (colourOf(backgroundColor)[3]! >= 230) return [lightness(backgroundColor)];
+      if (colourOf(backgroundColor)[3]! >= 230 && (around.includes(node) || opacityOf(node) >= 0.9)) return [lightness(backgroundColor)];
     }
     return /dark/.test(getComputedStyle(document.documentElement).colorScheme) ? CUT_GROUNDS : [255];
   };
@@ -651,16 +673,18 @@ export function createHardCuts({ visible, found, unsure }: {
     const rested = !resting && costly.delete(element);
     /** Keeps the look with its new print. Each frame is compared with the one before it, so a slow change never adds up to a cut. */
     const keep = (look: CutLook, print: Uint8ClampedArray, skip?: (dot: number) => boolean) => {
-      let changed = 0;
-      for (let dot = 0; dot < CUT_GRID * CUT_GRID; dot++) if (cutDotsApart(look.print!, print, dot) > 8 && !skip?.(dot)) changed++;
+      const changed = cutChanged(look.print, print, skip);
       look.print = print;
       if (changed < 4) return look;
-      if (now - look.came <= 2 * CUT_HELD_MS) look.drift++;
+      if (now - look.came <= 2 * CUT_HELD_MS) {
+        look.drift++;
+        look.driftDots = Math.max(look.driftDots, changed);
+      }
       look.stirred = now;
       return look;
     };
     const fresh = (kind: CutLook["kind"], source: string, print: CutPrint): CutLook =>
-      ({ element, kind, source, print, since: now, box, whole, weight: 0, level: old?.level ?? -1, levelSince: old?.levelSince ?? now, came: now, drift: 0, stirred: -Infinity, around: [] });
+      ({ element, kind, source, print, since: now, box, whole, weight: 0, level: old?.level ?? -1, levelSince: old?.levelSince ?? now, came: now, arrived: print, drift: 0, driftDots: 0, stirred: -Infinity, around: [] });
     const kind = pictureKind(element);
     if (kind === "image") {
       const image = element as HTMLImageElement;
@@ -832,19 +856,37 @@ export function createHardCuts({ visible, found, unsure }: {
         cutArea(element.getBoundingClientRect()) <= 4 * cutArea(after.box));
   };
 
-  /** Whether a place plays, as a canvas or a flip-book does, and no person stepped through its pictures. */
-  const plays = ({ steps }: CutCandidate) => {
-    if (steps.length <= 3) return false;
-    if (steps.slice(1).filter(({ at }, index) => at - steps[index]!.at < CUT_HELD_MS).length > steps.length / 2) return true;
-    return steps.some(({ look: { kind } }) => kind === "canvas" || kind === "svg") &&
-      steps.filter(({ at: came }) => acts.some((at) => at <= came + CUT_HELD_MS && at >= came - 3 * CUT_HELD_MS)).length < steps.length / 2;
+  /** Whether a person stepped through the pictures: an act for at least every other one, or a drag or a wheel they coast on from. One press starts a drawing that plays. */
+  const stepped = ({ steps }: CutCandidate) => {
+    const [first, last] = [steps[0]!.at, steps.at(-1)!.at];
+    return acts.some(({ at, coasts }) => coasts && at >= first - 2 * CUT_HELD_MS && at <= first + CUT_HELD_MS) ||
+      acts.filter(({ at }) => at >= first - 3 * CUT_HELD_MS && at <= last + CUT_HELD_MS).length >= steps.length / 2;
   };
-  /** Whether a drawing went on changing from frame to frame after its first change, as one that slides or turns by script does. */
-  const slides = ({ before, at, steps }: CutCandidate) => {
+  /** Whether a change came so soon after the one before it that the two are one movement. What a person steps through moves only when it changes in nearly every frame. */
+  const follows = (candidate: CutCandidate, index: number, ms: number) => {
+    const [step, previous] = [candidate.steps[index]!, candidate.steps[index - 1]!];
+    return stepped(candidate) ? step.frame - previous.frame <= 2 : step.at - previous.at <= ms;
+  };
+  /** Whether a place plays, as a canvas or a flip-book does, and no person stepped through its pictures. */
+  const plays = (candidate: CutCandidate) => {
+    const { steps } = candidate;
+    if (steps.length <= 3) return false;
+    if (steps.filter((_, index) => index > 0 && follows(candidate, index, CUT_HELD_MS)).length > steps.length / 2) return true;
+    return steps.some(({ look: { kind } }) => kind === "canvas" || kind === "svg") && !stepped(candidate);
+  };
+  /**
+   * Whether a drawing went on changing from frame to frame after its first change, as one that slides or turns by script does.
+   * Its later changes are of the first one's size and lead away from it: a scene that cut in and then bobs is a cut.
+   */
+  const slides = (candidate: CutCandidate) => {
+    const { before, at, steps } = candidate;
     const { look: first } = steps[0]!;
     if ((first.kind !== "canvas" && first.kind !== "svg") || at - before.stirred <= CUT_HELD_MS) return false;
-    const quick = steps.filter((step, index) => index === 0 || step.at - steps[index - 1]!.at <= CUT_GAP_MS);
-    return quick.length === steps.length && steps.length + steps.reduce((sum, { look: { drift } }) => sum + drift, 0) >= 3;
+    if (steps.some((_, index) => index > 0 && !follows(candidate, index, CUT_GAP_MS))) return false;
+    if (steps.length + steps.reduce((sum, { look: { drift } }) => sum + drift, 0) < 3) return false;
+    const least = CUT_SLIDES * cutChanged(before.print, first.arrived);
+    const later = Math.max(...steps.map(({ look }, index) => Math.max(look.driftDots, index > 0 ? cutChanged(steps[index - 1]!.look.print, look.arrived) : 0)));
+    return later >= least && cutChanged(first.arrived, steps.at(-1)!.look.print) >= least;
   };
   /** The pictures other than the first that stood for a moment, in turn. */
   const stoodIn = ({ before, steps }: CutCandidate, now: number) => steps.filter(({ look: each, at }, index) => (steps[index + 1]?.at ?? now) - at >= CUT_HELD_MS && !samePicture(before, each)).map(({ look: each }) => each);
@@ -908,7 +950,7 @@ export function createHardCuts({ visible, found, unsure }: {
       const moved = (one: CutLook, then: Iterable<CutLook>, later: Iterable<CutLook>) =>
         [...then].some((each) => !cutSamePlace(each.box, one.box) && samePicture(one, each) && ![...later].some((other) => cutSamePlace(other.box, each.box) && samePicture(other, each)));
       const scroll = scrolled && now - scrolled.at < 2 * CUT_HELD_MS && (scrolled.target === document || after.around.includes(scrolled.target as Element));
-      candidates.push({ before, at: now, seen: performance.now(), from: left.at, gap: left.gap, steps: [{ look: after, at: now }], standing: left.standing, places: left.places, frames: 0,
+      candidates.push({ before, at: now, seen: performance.now(), from: left.at, gap: left.gap, steps: [{ look: after, at: now, frame: 0 }], standing: left.standing, places: left.places, frames: 0,
         excused: !!scroll || moved(after, left.standing.keys(), full.keys()) || moved(before, full.keys(), left.standing.keys()) || covered(after) || softened(before, after) });
       return false;
     });
@@ -921,7 +963,7 @@ export function createHardCuts({ visible, found, unsure }: {
       if (full.has(current)) return true;
       const next = [...full.keys()].find((each) => (each === before || !candidate.standing.has(each)) && (cutSamePlace(each.box, before.box) || cutSamePlace(each.box, steps[0]!.look.box)));
       if (next) {
-        steps.push({ look: next, at: now });
+        steps.push({ look: next, at: now, frame: candidate.frames });
         if (now - candidate.at <= CUT_HELD_MS) candidate.gap = Math.max(candidate.gap, gap);
         return true;
       }
@@ -942,10 +984,13 @@ export function createHardCuts({ visible, found, unsure }: {
           return false;
         }
         if (now - at < CUT_PRESS_MS) return true;
-        unsure(`a picture changed during a press that lasted over ${CUT_PRESS_MS / 1000} seconds, so whether it goes back when the press ends could not be judged`);
-        return false;
+        if (!candidate.long) unsure(`a picture changed during a press that lasted over ${CUT_PRESS_MS / 1000} seconds, so whether it goes back when the press ends could not be judged`);
+        // It is watched until the press ends, so the picture that comes back then is no cut either.
+        candidate.long = true;
+        return true;
       }
       if (released && released.began <= seen && now - released.at < 2 * CUT_HELD_MS) return true;
+      if (candidate.long) return false;
       if (now - at < CUT_SETTLE_MS) return true;
       if (now - steps.at(-1)!.at < CUT_HELD_MS && now - at < 2 * CUT_SETTLE_MS) return true;
       const stood = steps.findLast((step, index) => (steps[index + 1]?.at ?? now) - step.at >= CUT_HELD_MS);
@@ -954,7 +999,7 @@ export function createHardCuts({ visible, found, unsure }: {
     });
     playing = playing.filter(({ at }) => now - at < CUT_SETTLE_MS);
     while (chosen.length > 0 && now - chosen[0]!.at > 2 * CUT_SETTLE_MS) chosen.shift();
-    while (acts.length > 0 && now - acts[0]! > 4 * CUT_SETTLE_MS) acts.shift();
+    while (acts.length > 0 && now - acts[0]!.at > 4 * CUT_SETTLE_MS) acts.shift();
   };
 
   // A change of the page shows in the next frame; what it starts, and a style that follows a press, in the one after.
@@ -983,14 +1028,21 @@ export function createHardCuts({ visible, found, unsure }: {
     }
     stir();
   };
+  /** Whether an event is a person writing, which steps no picture on. */
+  const writes = ({ target }: Event) => target instanceof HTMLTextAreaElement || (target instanceof HTMLElement && target.isContentEditable) ||
+    (target instanceof HTMLInputElement && /^(text|search|email|url|tel|password)$/.test(target.type));
   const press = (event: Event) => {
     const now = performance.now();
     const name = event instanceof KeyboardEvent ? `key ${event.code}` : event instanceof PointerEvent ? `pointer ${event.pointerId}` : "";
+    if (event.type === "keydown" && writes(event)) {
+      stir();
+      return;
+    }
     if (event.type === "pointerdown" || event.type === "keydown") {
       if (!down.has(name)) {
         down.set(name, now);
       }
-      acts.push(now);
+      acts.push({ at: now, coasts: false });
     } else {
       const ended = event.type === "blur" ? [...down.keys()] : [name];
       for (const each of ended) {
@@ -1002,7 +1054,7 @@ export function createHardCuts({ visible, found, unsure }: {
     stir();
   };
   const act = (event: Event) => {
-    if (event.type !== "pointermove" || down.size > 0) acts.push(performance.now());
+    if (event.type === "input" ? !writes(event) : event.type === "wheel" || [...down.keys()].some((name) => name.startsWith("pointer"))) acts.push({ at: performance.now(), coasts: event.type !== "input" });
   };
   const follow = (event: Event) => {
     if (event.type === "popstate" || (event.target instanceof Element && event.target.closest("a[href]"))) linked = performance.now();
@@ -1100,7 +1152,7 @@ export function createHardCuts({ visible, found, unsure }: {
       last = now;
     },
     /** Whether a change is still being judged, so the page is not at rest yet. */
-    judging: () => leaving.length > 0 || candidates.length > 0,
+    judging: () => leaving.length > 0 || candidates.some(({ long }) => !long),
     /** Starts afresh: the page is about to be drawn again, or moved, by the test and not by the app. */
     forget() {
       abandon("a picture changed just before the test drew the page afresh: wait for the page to come to rest first");
