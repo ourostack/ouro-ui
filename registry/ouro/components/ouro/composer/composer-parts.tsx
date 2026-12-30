@@ -33,8 +33,8 @@ interface RichEditorHandle {
   insert: (text: string) => void;
   /** Puts the caret at the end of the text and focuses the editor. */
   focus: () => void;
-  /** Opens or toggles a link on the current selection, as Mod+K does. */
-  openLink: () => void;
+  /** Opens or toggles a link on the selection, as Mod+K does, unless the person has moved on from the range they asked for it on. */
+  openLink: (range: { start: number; end: number } | undefined) => void;
   /** Sets the formats the next words typed at the caret take. */
   arm: (formats: ComposerFormat[]) => void;
   /** Pastes HTML (or plain text fallback) at the current selection through the allowlist, or in place of the words selected. */
@@ -479,6 +479,7 @@ function $nodesOfRuns(runs: HtmlRun[]): LexicalNode[] {
   let link: HtmlRun["link"];
   for (const run of runs) {
     const node = run.text === "\n" ? $createLineBreakNode() : $createTextNode(run.text);
+    // Stryker disable next-line ConditionalExpression: a line break's run has no formats, so the guard only narrows the type
     if ($isTextNode(node)) run.formats.forEach((format) => node.toggleFormat(markCommands[format]!));
     if (!run.link) nodes.push(node);
     else if (run.link === link) (nodes.at(-1) as LinkNode).append(node);
@@ -743,7 +744,7 @@ function $selectText(cleanStart: number, cleanEnd: number) {
   // The formats all of its words have, as Lexical reads a selection of the page's, so a format pressed next is taken off words that have it.
   const words = selection.isCollapsed() ? [] : selection.getNodes().filter((node): node is TextNode => {
     const size = node.getTextContentSize();
-    return $isTextNode(node) && size > 0 && !(node.is(anchorNode) && anchorOffset === size) && !(node.is(focusNode) && focusOffset === 0);
+    return $isTextNode(node) && !(node.is(anchorNode) && anchorOffset === size) && !(node.is(focusNode) && focusOffset === 0);
   });
   if (words.length > 0) selection.format = words.reduce((format, node) => format & node.getFormat(), ~0);
   $setSelection(selection);
@@ -1390,6 +1391,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
       }),
     ];
     const early = stepsRef.current;
+    // Stryker disable next-line ArithmeticOperator: of two equal steps side by side, either one can go.
     const steps = [...early.splice(0), held.current].filter((text, index, all) => text !== all[index - 1]);
     const [first, ...later] = steps;
     // StrictMode takes the editor off and puts it back in this same task, and the steps to undo go with it.
@@ -1434,6 +1436,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
       const text = readMarkdown();
       editor.setRootElement(null);
       unbindControl();
+      // Stryker disable next-line ConditionalExpression: a box that has left the page has no one to read it, so the guard only spares the work.
       if (root.isConnected) {
         early.push(...steps);
         drawBox(root, text);
@@ -1637,17 +1640,21 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
       });
     },
     focus,
-    openLink,
+    openLink: (range) => {
+      const { start, end } = readControl(editorRef.current!);
+      if (range?.start === start && range.end === end) openLink();
+    },
     arm: (formats) =>
       editorRef.current!.update(
         () => {
           const selection = $getSelection();
           /* istanbul ignore if @preserve -- the editor has just put the box's caret in place */
+          // Stryker disable next-line ConditionalExpression: the editor has just put the box's caret in place, so the guard only narrows the type
           if (!$isRangeSelection(selection)) return;
           selection.format = 0;
-          selection.dirty = true;
           formats.forEach((format) => selection.toggleFormat(markCommands[format]!));
         },
+        // Stryker disable next-line ObjectLiteral,BooleanLiteral: a format that waits a microtask is on before the person's next key or a test's next read.
         { discrete: true },
       ),
     pasteHtml,
@@ -1655,17 +1662,22 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
     within: ({ start: from, end: to }, edit) => {
       const editor = editorRef.current!;
       const was = readControl(editor);
-      const select = (start: number, end: number) =>
-        editor.update(() => $selectText(start, end), { tag: document.activeElement === rootRef.current ? [] : SKIP_DOM_SELECTION_TAG, discrete: true });
-      select(from, to);
-      edit();
-      // An edit that waits its turn is in the text before it is measured.
-      editor.update(() => {}, { discrete: true });
-      const { value: now, start, end } = readControl(editor);
+      // The edit runs inside the update, so one made in a box the person has left does not take them back to it.
+      const select = (start: number, end: number, then = () => {}) =>
+        editor.update(
+          () => {
+            $selectText(start, end);
+            then();
+          },
+          // Stryker disable next-line ArrayDeclaration,BooleanLiteral: a tag nothing looks for does nothing, and reading the control next runs an update that waits.
+          { tag: document.activeElement === rootRef.current ? [] : SKIP_DOM_SELECTION_TAG, discrete: true },
+        );
+      select(from, to, edit);
+      const { value: now } = readControl(editor);
       const by = now.length - was.value.length;
       const moved = (at: number) => (at >= to ? at + by : Math.min(at, to + by));
-      // A format keeps its words selected. A paste leaves a caret, even when the person had selected all of it.
-      if (was.start !== from || was.end !== to || start !== from || end !== moved(to)) select(moved(was.start), moved(was.end));
+      // The person keeps the selection they had, where a paste would leave a caret.
+      select(moved(was.start), moved(was.end));
       if (now === was.value) return (range) => range;
       const inside = (at: number) => at > from && at < to;
       return ({ start, end }) => ({ start: inside(start) ? to + by : moved(start), end: inside(end) ? from : moved(end) });

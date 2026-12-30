@@ -1072,6 +1072,7 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
   const frameRef = useRef<HTMLDivElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<RichEditorHandle | null>(null);
+  const locked = disabled || readOnly;
   // The editor's own key and press handlers, there once it has bound to the box.
   const keysRef = useRef<RichKeys | null>(null);
   // A format, link or rich paste made before the editor binds goes into the box as Markdown at once, so its own
@@ -1181,7 +1182,7 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
   const capture = (make: (now: ReturnType<typeof read>) => ComposerEdit | undefined): boolean => {
     const root = rootRef.current!;
     commit();
-    if (document.activeElement !== root || root.getAttribute("contenteditable") !== "true") return false;
+    if (document.activeElement !== root) return false;
     const now = read();
     const edit = make(now);
     if (!edit) return false;
@@ -1197,7 +1198,7 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
   const wait = (run: PendingEdit["run"], { asks = false }: { asks?: boolean } = {}): PendingEdit => {
     const { value: text, start, end } = read();
     const range = document.activeElement === rootRef.current ? { start, end } : undefined;
-    const edit = { text, range, caret: range !== undefined && start === end, asks, run };
+    const edit = { text, range, caret: start === end, asks, run };
     pendingRef.current.push(edit);
     return edit;
   };
@@ -1232,12 +1233,12 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
   };
   // Before the editor's own mount effect reads the box, so the editor starts from the marked words.
   useLayoutEffect(() => {
-    if (!Editor) return;
     const armed = armedRef.current;
+    if (!armed) return;
     const { start, end } = read();
-    const typing = armed && document.activeElement === rootRef.current && start === end && start === armed.before.length + armed.words.length;
+    const typing = document.activeElement === rootRef.current && start === end && start === armed.before.length + armed.words.length;
     commit();
-    if (typing) wait((editor) => editor.arm(armedFormats(armed)), { asks: true });
+    if (typing) wait((editor) => editor.arm(armedFormats(armed)));
   }, [Editor]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     // Stryker disable next-line ConditionalExpression: on initial mount before Editor arrives, pendingRef is always empty so splicing it is a no-op.
@@ -1250,19 +1251,19 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
       .filter(({ range }) => range !== null)
       .map(({ range, caret, asks, run }) => ({ range: range ? editor.place(range) : undefined, caret, asks, run }))
       .sort((a, b) => Number(a.asks) - Number(b.asks));
-    edits.forEach(({ range, caret, run }, index) => {
+    edits.forEach(({ range, caret, run }) => {
       // An edit before this one took its words.
       if (range && !caret && range.start >= range.end) return;
       const moved = run(editor, range);
       if (!moved) return;
-      for (const later of edits.slice(index + 1)) later.range &&= moved(later.range);
+      for (const edit of edits) edit.range &&= moved(edit.range);
     });
   }, [Editor]);
   useImperativeHandle(handleRef, () => ({
     format: (kind) => {
       if (keysRef.current) return editorRef.current!.format(kind);
       // The rich editor has no list, quote or code block to put on.
-      if (readOnly || !isMark(kind)) return;
+      if (locked || !isMark(kind)) return;
       if (!arm(kind) && !capture(({ value: text, start, end }) => richFormatEdit(text, start, end, kind))) {
         const caret = read().start === read().end;
         wait((editor, range) => {
@@ -1359,15 +1360,15 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
           if (keysRef.current) return keysRef.current.keyDown(event);
           const mod = event.metaKey || event.ctrlKey;
           if (mod && event.shiftKey && !event.altKey && event.key.toLowerCase() === "v") plainPasteRef.current = true;
-          if (mod && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "k" && !readOnly) {
+          if (mod && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "k" && !locked) {
             event.preventDefault();
             event.stopPropagation();
             // A selected web address becomes a link to itself; anything else opens the popover, which is the editor's.
-            if (!capture(({ value: text, start, end }) => linkEdit(text, start, end))) wait((editor) => editor.openLink(), { asks: true });
+            if (!capture(({ value: text, start, end }) => linkEdit(text, start, end))) wait((editor, range) => editor.openLink(range), { asks: true });
             onNeedEditor();
             return;
           }
-          if (mod && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "z" && !readOnly && stepsRef.current.length > 0) {
+          if (mod && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "z" && !locked && stepsRef.current.length > 0) {
             event.preventDefault();
             event.stopPropagation();
             undo();

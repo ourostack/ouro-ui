@@ -267,7 +267,7 @@ describe("Composer's Markdown: formats on for the words typed next", () => {
     ["marks them alone by a mark left open", armed({ before: "_a **", words: "b", after: " c" }), "_a ****b** c", [5, 8, 11, 12]],
     ["keeps the lines around", armed({ before: "one\na ", words: "b", after: " c\ntwo" }), "one\na **b** c\ntwo", [15, 16, 17]],
     ["leaves marks typed in them as they are", armed({ before: "a ", words: "b*c" }), "a **b*c**", [7]],
-  ])("%s", (_name, was, text, offsets) => {
+  ])("as Markdown: %s", (_name, was, text, offsets) => {
     const written = armedMarkdown(was);
     expect(written.text).toBe(text);
     const length = was.before.length + was.words.length + was.after.length;

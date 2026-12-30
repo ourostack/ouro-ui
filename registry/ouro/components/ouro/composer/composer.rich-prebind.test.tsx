@@ -1,4 +1,4 @@
-import { StrictMode, createRef, useLayoutEffect, useState } from "react";
+import { Activity, StrictMode, createRef, useLayoutEffect, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -297,6 +297,8 @@ const captured: { name: string; start: string; steps: Step[]; expected: string; 
   { name: "a letter typed among words with two formats", start: "", steps: [press("b"), { type: "ab" }, press("i"), { type: "cd" }, { select: [1, 1] }, { type: "z" }], expected: "**azb_cd_**" },
   { name: "a letter typed past where bold was turned on", start: "a", steps: [{ select: [0, 0] }, press("b"), { select: [1, 1] }, { type: "a" }], expected: "aa" },
   { name: "an address pasted over a selection", start: "see this now", steps: [{ select: [4, 8] }, paste("<b>x</b>", "https://x.test/")], expected: "see [this](https://x.test/) now" },
+  { name: "words pasted at a caret whose plain text is an address", start: "", steps: [paste("<b>x</b>", "https://x.test/")], expected: "**x**" },
+  { name: "italic over words typed in bold", start: "", steps: [press("b"), { type: "ab" }, { select: [0, 2] }, press("i")], expected: "**_ab_**" },
 ];
 
 describe("Composer edits made as Markdown before the rich editor binds", () => {
@@ -653,10 +655,11 @@ describe("Composer edits made as Markdown before the rich editor binds", () => {
   });
 
   it("keeps a whole paste selected, as the person had it, when the editor puts its formats on", async () => {
-    // The second paste's own words are shorter than the text that stood in for it.
+    // The second paste's own words are shorter than the text that stood in for it, and the third's are longer.
     for (const [pasted, text] of [
       [paste("<code>a`b</code>", "a`b"), "a`b"],
       [paste("<code>a`b</code>", "XX`and more"), "a`b"],
+      [paste("<code>a`b and more</code>", "a`b"), "a`b and more"],
     ] as [Step, string][]) {
       forgetRichEditor();
       clearComposerDrafts();
@@ -685,4 +688,298 @@ describe("Composer edits made as Markdown before the rich editor binds", () => {
     await expect.poll(() => box.textContent).toBe("one a`bz two");
     expect(shown()).toContain(" two");
   });
+});
+
+const link = "a [bc](https://x.test/) d";
+const undoKeys = isApple() ? "{Meta>}z{/Meta}" : "{Control>}z{/Control}";
+const redoKeys = isApple() ? "{Meta>}{Shift>}z{/Shift}{/Meta}" : "{Control>}{Shift>}z{/Shift}{/Control}";
+const strongs = (box: Element) => [...box.querySelectorAll("strong")].map((element) => element.textContent);
+
+/** Has the editor bind to a box that no key has asked it for, without moving the person's focus. */
+async function bind(box: HTMLElement) {
+  expect(bound(box)).toBe(false);
+  flushSync(() => box.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
+  await expect.poll(() => bound(box)).toBe(true);
+  await settle();
+}
+
+/** A box on this draft, focused, with these edits made before the editor binds. */
+function early(start: string, steps: Step[], mode: Mode = "uncontrolled") {
+  forgetRichEditor();
+  clearComposerDrafts();
+  const harness = setup(mode, "reused", start);
+  const box = boxOf(harness.host);
+  box.focus();
+  run(box, steps);
+  return { ...harness, box };
+}
+
+/** Draws a page of the test's own, and draws it again. */
+function page(node: ReactNode) {
+  const host = document.body.appendChild(document.createElement("div"));
+  hosts.push(host);
+  const root = createRoot(host);
+  roots.push(root);
+  const show = (next: ReactNode) => flushSync(() => root.render(next));
+  show(node);
+  return { host, box: boxOf(host), show, shown: () => host.querySelector<HTMLInputElement>('input[name="message"]')!.value };
+}
+
+/** A button on the page, focused, as when the person has gone elsewhere. */
+function elsewhere() {
+  const button = document.body.appendChild(document.createElement("button"));
+  hosts.push(button);
+  button.focus();
+  return button;
+}
+
+describe("Composer edits that wait for the rich editor", () => {
+  const waits: { name: string; start?: string; steps: Step[]; then?: string; expected: string }[] = [
+    { name: "past an escaped character", start: "a\\_b [cd](https://x.test/) e", steps: [{ select: [6, 7] }, press("b")], expected: "a_b [**c**d](https://x.test/) e" },
+    { name: "past a list the editor puts a blank line before", start: "one\n- a [bc](https://x.test/) d", steps: [{ select: [9, 10] }, press("b")], expected: "one\n\n- a [**b**c](https://x.test/) d" },
+    { name: "past a line break it leaves as it is", start: "one\ntwo [bc](https://x.test/) d", steps: [{ select: [9, 10] }, press("b")], expected: "one\ntwo [**b**c](https://x.test/) d" },
+    { name: "with the selection gone elsewhere", steps: [{ select: [3, 4] }, press("b"), { select: [4, 5] }, press("i"), { select: [0, 0] }], expected: "a [**b**_c_](https://x.test/) d" },
+    { name: "with words typed in bold before them", steps: [{ select: [3, 4] }, press("b"), { select: [0, 0] }, press("b"), { type: "z" }], expected: "**z**a [**b**c](https://x.test/) d" },
+    { name: "for words typed at the caret, which go on in it", steps: [{ select: [4, 4] }, press("b"), { type: "z" }], then: "y", expected: "a [b**zy**c](https://x.test/) d" },
+    { name: "for words not typed yet", steps: [{ select: [4, 4] }, press("b")], then: "z", expected: "a [b**z**c](https://x.test/) d" },
+    { name: "beside words typed in another format", steps: [{ select: [4, 4] }, press("b"), { type: "z" }, { select: [3, 4] }, press("i")], expected: "a [_b_**z**c](https://x.test/) d" },
+    { name: "whose words are typed over, leaving what comes next plain", steps: [{ select: [3, 4] }, press("b"), { type: "z" }], then: "y", expected: "a [zyc](https://x.test/) d" },
+    { name: "as an address pasted over a whole link", steps: [{ select: [2, 23] }, paste("<b>x</b>", "https://y.test/")], expected: "a [bc](https://y.test/) d" },
+  ];
+  for (const { name, start = link, steps, then, expected } of waits)
+    it(`puts one ${name}`, async () => {
+      const { box, shown } = early(start, steps);
+      await bind(box);
+      if (then) await userEvent.keyboard(then);
+      await expect.poll(shown).toBe(expected);
+    });
+
+  it("drops a link asked for where the person no longer is, leaving the link they moved to", async () => {
+    for (const now of [[3, 4], [0, 4], [4, 4]] as [number, number][]) {
+      const { box, shown } = early(link, [{ select: [0, 0] }, press("k"), { select: now }]);
+      await bind(box);
+      expect(shown()).toBe(link);
+      expect(document.querySelector("[data-ouro-composer-link]")).toBeNull();
+    }
+  });
+
+  it("keeps the words of a format selected", async () => {
+    const { box } = early(link, [{ select: [3, 4] }, press("b")]);
+    await bind(box);
+    expect(strongs(box)).toEqual(["b"]);
+    expect([box.selectionStart, box.selectionEnd]).toEqual([2, 3]);
+  });
+
+  it("keeps one on its words when the app puts more text before them", async () => {
+    const { box, store, valueOfB } = early(link, [{ select: [3, 4] }, press("b")], "controlled");
+    flushSync(() => store.set((all) => ({ ...all, b: `z${all.b}` })));
+    await bind(box);
+    await expect.poll(valueOfB).toBe("za [**b**c](https://x.test/) d");
+  });
+
+  it("keeps one on its words when something else changes the text of a box the person has left", async () => {
+    const { box, shown } = early(link, [{ select: [3, 4] }, press("b")]);
+    elsewhere();
+    const words = document.createTreeWalker(box, NodeFilter.SHOW_TEXT).nextNode() as Text;
+    words.insertData(0, "z");
+    flushSync(() => box.dispatchEvent(new InputEvent("input", { bubbles: true })));
+    expect(shown()).toBe(`z${link}`);
+    await bind(box);
+    await expect.poll(shown).toBe("za [**b**c](https://x.test/) d");
+  });
+
+  it("leaves the person where they went, for an edit on a selection and for a format at the caret", async () => {
+    for (const [start, steps, expected] of [
+      [link, [{ select: [3, 4] }, press("b")], "a [**b**c](https://x.test/) d"],
+      ["", [press("b"), { type: "ab" }], "**ab**"],
+    ] as [string, Step[], string][]) {
+      const { box, shown } = early(start, steps);
+      const button = elsewhere();
+      await bind(box);
+      await expect.poll(shown).toBe(expected);
+      expect(document.activeElement).toBe(button);
+      expect(box.contains(getSelection()!.anchorNode) && !getSelection()!.isCollapsed).toBe(false);
+    }
+  });
+
+  it("puts in code whose plain text is an address as code, and no link", async () => {
+    const { box } = early("", [paste("<code>a`b</code>", "https://x.test/")]);
+    await bind(box);
+    expect(box.querySelector("code")?.textContent).toBe("a`b");
+    expect(box.querySelector("a")).toBeNull();
+    expect(box.textContent).toBe("a`b");
+  });
+
+  it("puts in at once the words of a paste that came with no plain text", () => {
+    for (const [start, at, html, expected] of [
+      ["", 0, "<p><b>a</b>c</p><p><code>b`c</code></p>", "ac\nb`c"],
+      [link, 4, "<p>KEEP</p>", "a [bKEEPc](https://x.test/) d"],
+    ] as const) {
+      const { shown } = early(start, [{ select: [at, at] }, paste(html, "")]);
+      expect(shown()).toBe(expected);
+    }
+  });
+
+  it("keeps one through its page being hidden and shown again before the editor binds", async () => {
+    const node = <Composer label="Message" format="rich" name="message" onSend={() => {}} conversation="b" defaultValue={link} />;
+    const { box, show, shown } = page(<Activity mode="visible">{node}</Activity>);
+    box.focus();
+    run(box, [{ select: [3, 4] }, press("b")]);
+    show(<Activity mode="hidden">{node}</Activity>);
+    show(<Activity mode="visible">{node}</Activity>);
+    await bind(box);
+    await expect.poll(shown).toBe("a [**b**c](https://x.test/) d");
+  });
+
+  it("puts none in a box that is disabled or read-only by the time it is asked for", async () => {
+    for (const locked of [{ disabled: true }, { readOnly: true }]) {
+      forgetRichEditor();
+      clearComposerDrafts();
+      const editor = createRef<ComposerEditor>();
+      const start = "https://x.test/ one";
+      const node = (more: object) => <Composer label="Message" format="rich" name="message" onSend={() => {}} defaultValue={start} editorRef={editor} {...more} />;
+      const { box, show } = page(node({}));
+      box.focus();
+      run(box, [{ select: [16, 19] }, press("b")]);
+      expect(box.value).toBe("https://x.test/ **one**");
+      run(box, [{ select: [0, 15] }]);
+      show(node(locked));
+      run(box, [press("k"), press("z")]);
+      flushSync(() => editor.current!.format("bold"));
+      expect(box.value).toBe("https://x.test/ **one**");
+      await bind(box);
+      expect(linkForm()).toBeNull();
+      expect(box.querySelector("a")).toBeNull();
+      expect(strongs(box)).toEqual(["one"]);
+    }
+  });
+
+  it("changes nothing for a format an app asks for while the person is elsewhere", async () => {
+    const editor = createRef<ComposerEditor>();
+    const { box, shown } = page(<Composer label="Message" format="rich" name="message" onSend={() => {}} defaultValue="one two" editorRef={editor} />);
+    flushSync(() => editor.current!.format("bold"));
+    await bind(box);
+    expect(shown()).toBe("one two");
+    expect(strongs(box)).toEqual([]);
+  });
+});
+
+describe("Composer formats turned on at the caret before the rich editor binds", () => {
+  it("are gone from words the person took back", async () => {
+    const { box, shown } = early("one two", [{ select: [0, 3] }, press("b"), { select: [11, 11] }, press("b"), { type: "x" }, press("z"), { type: "y" }]);
+    expect(shown()).toBe("**one** twoy");
+    await bind(box);
+    expect(shown()).toBe("**one** twoy");
+  });
+
+  it("stay off once the caret or the selection has moved from the words", async () => {
+    const moved = early("one", [{ select: [3, 3] }, press("b"), { type: "x" }, { select: [0, 0] }]);
+    await bind(moved.box);
+    await userEvent.keyboard("z");
+    await expect.poll(moved.shown).toBe("zone**x**");
+
+    const selected = early("abc", [{ select: [1, 1] }, press("b"), { type: "x" }, { select: [2, 3] }]);
+    await bind(selected.box);
+    run(selected.box, [press("b")]);
+    await expect.poll(selected.shown).toBe("a**xb**c");
+  });
+
+  it("give way to words the app puts in", async () => {
+    const { box, store } = early("", [press("b"), { type: "ab" }], "controlled");
+    flushSync(() => store.set((all) => ({ ...all, b: "cd" })));
+    expect(box.textContent).toBe("cd");
+    await bind(box);
+    expect(box.textContent).toBe("cd");
+  });
+});
+
+describe("Composer undo around the rich editor's arrival", () => {
+  it("takes the key only when there is an early edit to take back", () => {
+    const keys: string[] = [];
+    const outside = (event: KeyboardEvent) => void keys.push(`page ${event.key}`);
+    const node = <Composer label="Message" format="rich" name="message" onSend={() => {}} defaultValue="one" onKeyDown={(event) => void keys.push(`app ${event.key}`)} />;
+    const { box, shown } = page(node);
+    const undo = () => {
+      keys.length = 0;
+      const event = new KeyboardEvent("keydown", { key: "z", code: "KeyZ", bubbles: true, cancelable: true, ...mod });
+      flushSync(() => box.dispatchEvent(event));
+      return event.defaultPrevented;
+    };
+    document.addEventListener("keydown", outside);
+    try {
+      box.focus();
+      expect(undo()).toBe(false);
+      expect(keys).toEqual(["app z", "page z"]);
+      // Bold turned on with nothing typed, then a link asked for, leaves nothing to take back.
+      run(box, [{ select: [3, 3] }, press("b"), press("k")]);
+      expect(undo()).toBe(false);
+      expect(keys).toEqual(["app z", "page z"]);
+      run(box, [{ select: [0, 3] }, press("b")]);
+      expect(shown()).toBe("**one**");
+      expect(undo()).toBe(true);
+      expect(keys).toEqual([]);
+      expect(shown()).toBe("one");
+    } finally {
+      document.removeEventListener("keydown", outside);
+    }
+  });
+
+  it("goes back and forward over an early edit with its lines as they were", async () => {
+    const { box, shown } = early("one\ntwo\n\nthree", [{ select: [0, 3] }, press("b")]);
+    await bind(box);
+    for (const [keys, expected] of [
+      [undoKeys, "one\ntwo\n\nthree"],
+      [redoKeys, "**one**\ntwo\n\nthree"],
+    ] as const) {
+      await userEvent.keyboard(keys);
+      await expect.poll(shown).toBe(expected);
+      expect(box.value).toBe("one\ntwo\n\nthree");
+    }
+  });
+
+  it("has nothing to take back once the page has been hidden and shown", async () => {
+    const node = <Composer label="Message" format="rich" name="message" onSend={() => {}} conversation="b" defaultValue="one two" />;
+    const { box, show, shown } = page(<Activity mode="visible">{node}</Activity>);
+    box.focus();
+    run(box, [{ select: [0, 3] }, press("b")]);
+    await bind(box);
+    show(<Activity mode="hidden">{node}</Activity>);
+    show(<Activity mode="visible">{node}</Activity>);
+    await settle();
+    box.focus();
+    await userEvent.keyboard(undoKeys);
+    await settle();
+    expect(shown()).toBe("**one** two");
+    expect(strongs(box)).toEqual(["one"]);
+  });
+});
+
+it("leaves a box the person isn't in out of focus as the editor binds under StrictMode", async () => {
+  const { box } = page(
+    <StrictMode>
+      <Composer label="Message" format="rich" name="message" onSend={() => {}} defaultValue="one two" />
+    </StrictMode>,
+  );
+  const button = elsewhere();
+  await bind(box);
+  expect(document.activeElement).toBe(button);
+  expect(box.textContent).toBe("one two");
+});
+
+it("shows the next conversation's marks as formats in a box the editor has bound to", async () => {
+  const { host, show } = setup("uncontrolled", "reused", "one");
+  composerDrafts.set("c", "**x**");
+  const box = boxOf(host);
+  await bind(box);
+  show("c");
+  await settle();
+  expect(strongs(box)).toEqual(["x"]);
+  expect(box.textContent).toBe("x");
+});
+
+it("takes bold off a bold line whose selection runs to the start of the next one", async () => {
+  const { box, shown } = early("**one**\ntwo", []);
+  await bind(box);
+  run(box, [{ select: [0, 4] }, press("b")]);
+  await expect.poll(shown).toBe("one\ntwo");
 });
