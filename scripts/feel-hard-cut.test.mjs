@@ -1,4 +1,4 @@
-/* global document, ouroFeel, performance, requestAnimationFrame, setTimeout, window */
+/* global document, Event, history, Image, KeyboardEvent, ouroFeel, performance, PointerEvent, WheelEvent, requestAnimationFrame, setTimeout, window */
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { chromium, webkit } from "playwright";
@@ -57,7 +57,7 @@ after(async () => { await Promise.all(Object.values(browsers).map((browser) => b
  * One watch in each engine: `set` puts the first picture up, `change` runs once it has stood still, and the count is read once
  * the page has come to rest.
  */
-async function watch(set, change, { reducedMotion = "no-preference", tries = 3, routes } = {}) {
+async function watch(set, change, { reducedMotion = "no-preference", tries = 3, again = (reason) => /without a frame/.test(reason), routes } = {}) {
   const results = {};
   // A busy machine can leave a gap between frames, which the measure says it could not judge: that watch is taken again.
   for (const engine of ["chromium", "webkit"]) for (let tried = 0; tried < tries; tried++) {
@@ -78,7 +78,7 @@ async function watch(set, change, { reducedMotion = "no-preference", tries = 3, 
       await still();
       assert.equal(await page.evaluate(() => ouroFeel.rest(6, 8000)), true, `${engine}: the page came to rest`);
       results[engine] = await page.evaluate(() => ouroFeel.stopMotion(true));
-      if (!/without a frame/.test(results[engine].unmeasured?.motionHardCuts ?? "")) break;
+      if (!again(results[engine].unmeasured?.motionHardCuts ?? "", results[engine])) break;
     } finally { await page.close(); }
   }
   return results;
@@ -209,6 +209,60 @@ describe("a picture that hard cuts to another fails", () => {
     window.place.className = "stack";
     window.place.append(window.image("a"), grain);
   }, () => { document.querySelector("img").src = window.url("b"); }));
+  for (const opacity of [0.15, 0.29]) test(`a picture under a layer at ${opacity}`, () => cuts(`window.place.className = "stack"; window.place.append(window.image("a"), window.image("c")); window.place.lastChild.style.opacity = "${opacity}"`, () => { document.querySelector("img").src = window.url("b"); }));
+  test("a picture on a page whose ground never stops changing colour", () => cuts(() => {
+    document.head.insertAdjacentHTML("beforeend", "<style>@keyframes glow { from { background-color: #fff } to { background-color: #fde68a } } body { animation: glow 2s linear infinite alternate }</style>");
+    window.place.append(window.image("a"));
+  }, () => { document.querySelector("img").src = window.url("b"); }));
+  test("a photo that changes along with the page's tint", () => cuts(() => {
+    document.querySelector("main").style.cssText = "background: #dbeafe; min-height: 100vh";
+    window.place.append(window.image("a"));
+  }, () => {
+    document.querySelector("main").style.background = "#fee2e2";
+    document.querySelector("img").src = window.url("b");
+  }));
+  const sky = `<svg viewBox="0 0 160 160"><style>.night stop { stop-color: #7f1d1d }</style><defs><linearGradient id="sky"><stop stop-color="#1d4ed8"/><stop offset="1" stop-color="#93c5fd"/></linearGradient></defs><rect width="160" height="160" fill="url(#sky)"/></svg>`;
+  test("a drawing whose gradient is given other colours", () => cuts(`window.place.innerHTML = ${JSON.stringify(sky)}`, () => {
+    for (const stop of document.querySelectorAll("stop")) stop.setAttribute("stop-color", "#b91c1c");
+  }));
+  test("a drawing whose gradient takes other colours from a class", () => cuts(`window.place.innerHTML = ${JSON.stringify(sky)}`, () => { document.querySelector("svg").classList.add("night"); }));
+  test("a drawing whose symbol is drawn again", () => cuts(() => {
+    window.place.innerHTML = `<svg viewBox="0 0 160 160"><symbol id="pet" viewBox="0 0 160 160"><rect width="160" height="160" fill="#1d4ed8"/></symbol><use href="#pet" width="160" height="160"/></svg>`;
+  }, () => { document.querySelector("symbol").innerHTML = `<rect width="160" height="160" fill="#b91c1c"/><circle cx="80" cy="80" r="60" fill="#facc15"/>`; }));
+  test("a character that becomes another while it bobs", () => cuts(() => {
+    window.place.innerHTML = `<style>@keyframes bob { 50% { transform: translateY(3px) } } .bob { animation: bob 800ms linear infinite } svg:not(.dog) .second, svg.dog .first { display: none }</style><svg viewBox="0 0 160 160"><g class="bob"><g class="first"><rect width="160" height="160" fill="#1d4ed8"/></g><g class="second"><rect width="160" height="160" fill="#b91c1c"/><circle cx="80" cy="80" r="60" fill="#86efac"/></g></g></svg>`;
+  }, () => { document.querySelector("svg").classList.add("dog"); }));
+  test("a drawing in thin black lines", () => cuts(() => {
+    window.place.innerHTML = `<svg viewBox="0 0 160 160" fill="none" stroke="#000" stroke-width="6"><rect width="160" height="160" fill="#fff" stroke="none"/><circle cx="80" cy="80" r="60"/></svg>`;
+  }, () => { document.querySelector("circle").outerHTML = `<path d="M10 10L150 150M150 10L10 150"/>`; }));
+  test("a picker that notes its item in the address", () => cuts(() => { window.place.append(window.image("a")); }, () => {
+    history.replaceState(null, "", "#dog");
+    document.querySelector("h1").textContent = "A dog";
+    for (const line of document.querySelectorAll("p")) line.textContent = "Barks";
+    document.querySelector("img").src = window.url("b");
+  }));
+  test("a round trip through other pictures", () => cuts(() => { window.place.append(window.image("a")); }, async () => {
+    for (const which of ["b", "c", "a"]) {
+      document.querySelector("img").src = window.url(which);
+      await window.after(170);
+    }
+  }));
+  for (const [kind, put, show] of [
+    ["canvas", `window.place.append(window.paint(document.createElement("canvas"), "a"))`, `window.paint(document.querySelector("canvas"), which)`],
+    ["drawing", `window.place.innerHTML = window.svg("a")`, `window.place.innerHTML = window.svg(which)`],
+  ]) for (const [input, start, step, end] of [
+    ["a drag", `new PointerEvent("pointerdown", { bubbles: true, pointerId: 1 })`, `new PointerEvent("pointermove", { bubbles: true, pointerId: 1 })`, `new PointerEvent("pointerup", { bubbles: true, pointerId: 1 })`],
+    ["a wheel", `new Event("wheel-begins")`, `new WheelEvent("wheel", { bubbles: true, deltaY: 40 })`, `new Event("wheel-ends")`],
+    ["a held key", `new KeyboardEvent("keydown", { bubbles: true, code: "ArrowRight" })`, `new KeyboardEvent("keydown", { bubbles: true, code: "ArrowRight", repeat: true })`, `new KeyboardEvent("keyup", { bubbles: true, code: "ArrowRight" })`],
+  ]) for (const ms of [130, 400]) test(`a ${kind} that ${input} steps through others, ${ms}ms apart`, () => cuts(put, `(async () => {
+    window.place.dispatchEvent(${start});
+    for (const which of ["b", "c", "a", "b", "c"]) {
+      window.place.dispatchEvent(${step});
+      ${show};
+      await window.after(${ms});
+    }
+    window.place.dispatchEvent(${end});
+  })()`));
   test("a picture whose button darkens as it is pressed", () => cuts(() => {
     window.place.innerHTML = `<button style="padding: 0; border: 0; transition: filter 150ms"></button>`;
     window.place.firstChild.append(window.image("a"));
@@ -224,8 +278,33 @@ test("a change that could not be judged does not hide a later cut in the same pl
     for (const start = performance.now(); performance.now() - start < 300;);
     await window.after(1200);
     document.querySelector("img").src = window.url("c");
-  }, { tries: 1 });
+  }, { again: (reason, result) => /in which a short fade/.test(reason) && result.measures.motionHardCuts === 0 });
   for (const [engine, result] of Object.entries(results)) assert.equal(result.motionDetails.filter((d) => d.measure === "motionHardCuts").length, 1, `${engine}: ${JSON.stringify(result)}`);
+});
+
+test("a change during a press of over four seconds is not judged, since the picture might go back", async () => {
+  const results = await watch(() => { window.place.append(window.image("a")); }, async () => {
+    window.place.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1 }));
+    document.querySelector("img").src = window.url("b");
+    await window.after(5000);
+    window.place.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1 }));
+  });
+  for (const [engine, result] of Object.entries(results)) {
+    assert.equal(result.measures.motionHardCuts, 0, `${engine}: ${JSON.stringify(result)}`);
+    assert.match(result.unmeasured.motionHardCuts ?? "", /lasted over 4 seconds/, engine);
+  }
+});
+
+test("a grey stand-in that gives way to a photo from another origin is no cut", async () => {
+  const results = await watch(() => {
+    window.place.innerHTML = `<svg viewBox="0 0 160 160"><rect width="160" height="160" fill="#e5e7eb"/><circle cx="80" cy="70" r="40" fill="#9ca3af"/></svg>`;
+  }, async () => {
+    const photo = new Image(160, 160);
+    photo.src = "https://pictures.example/red.svg";
+    await photo.decode();
+    window.place.replaceChildren(photo);
+  }, { routes: (page) => page.route("https://pictures.example/*", (route) => route.fulfill({ contentType: "image/svg+xml", body: `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160"><rect width="160" height="160" fill="#b91c1c"/></svg>` })) });
+  for (const [engine, result] of Object.entries(results)) assert.deepEqual([result.measures.motionHardCuts, result.unmeasured.motionHardCuts], [0, undefined], `${engine}: ${JSON.stringify(result)}`);
 });
 
 test("a change between pictures from another origin is not judged, since their pixels cannot be read", async () => {
@@ -327,9 +406,9 @@ describe("a picture that changes over time, or at once as it should, passes", ()
     window.place.append(window.image("a"), window.image("b"));
   }, () => { window.place.scrollTop = 160; }));
   test("a canvas that plays", () => passes(() => { window.place.append(window.paint(document.createElement("canvas"), "a")); }, async () => {
-    for (let turn = 0; turn < 12; turn++) {
+    for (let turn = 0; turn < 24; turn++) {
       window.paint(document.querySelector("canvas"), turn % 2 ? "a" : "b");
-      await window.frames(8);
+      await window.frames(4);
     }
   }));
   test("the whole page changing colour", () => passes(() => { window.place.innerHTML = window.svg("a"); }, () => {
@@ -391,10 +470,78 @@ describe("a picture that changes over time, or at once as it should, passes", ()
     image.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1 }));
     image.src = window.url("a");
   }));
-  test("a picture that goes back when a press lets go", () => passes(() => { window.place.append(window.image("a")); }, async () => {
+  test("a picture that goes back at once", () => passes(() => { window.place.append(window.image("a")); }, async () => {
     document.querySelector("img").src = window.url("b");
     await window.after(250);
     document.querySelector("img").src = window.url("a");
+  }));
+  test("a canvas drawn as a long press begins, and back when it ends", () => passes(() => {
+    const canvas = window.paint(document.createElement("canvas"), "a");
+    canvas.addEventListener("pointerdown", () => window.paint(canvas, "b"));
+    canvas.addEventListener("pointerup", () => window.paint(canvas, "a"));
+    window.place.append(canvas);
+  }, async () => {
+    const canvas = document.querySelector("canvas");
+    canvas.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1 }));
+    await window.after(1000);
+    canvas.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1 }));
+  }));
+  for (const [name, frames] of [["three frames", 3], ["a quarter of a second", 15]]) test(`a square a script slides over a canvas in ${name}`, () => passes(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 240;
+    window.place.style.cssText = "width: 240px; height: 240px";
+    window.place.append(canvas);
+    window.slide = (x) => {
+      const context = canvas.getContext("2d");
+      context.fillStyle = "#fff";
+      context.fillRect(0, 0, 240, 240);
+      for (let part = 0; part < 25; part++) {
+        context.fillStyle = part % 2 ? "#b91c1c" : "#1d4ed8";
+        context.fillRect(20 + x + (part % 5) * 20, 70 + Math.floor(part / 5) * 20, 20, 20);
+      }
+    };
+    window.slide(0);
+  }, `(async () => {
+    for (let step = 1; step <= ${frames}; step++) {
+      window.slide(60 * (1 - (1 - step / ${frames}) ** (${frames} > 3 ? 3 : 1)));
+      await window.frames(1);
+    }
+  })()`));
+  test("a preview painted small, then its photo", () => passes(async () => {
+    const photo = await window.loaded("b");
+    const [small, canvas] = [document.createElement("canvas"), document.createElement("canvas")];
+    small.width = small.height = 12;
+    small.getContext("2d").drawImage(photo, 0, 0, 12, 12);
+    canvas.width = canvas.height = 160;
+    canvas.getContext("2d").drawImage(small, 0, 0, 160, 160);
+    window.place.append(canvas);
+    window.photo = photo;
+  }, () => { window.place.replaceChildren(window.photo); }));
+  test("another spelling of a drawing's own colours", () => passes(() => {
+    window.place.innerHTML = `<svg viewBox="0 0 160 160"><defs><linearGradient id="one"><stop stop-color="#fff"/><stop offset="1" stop-color="#1d4ed8"/></linearGradient></defs><rect width="160" height="160" fill="url(#one)"/></svg>`;
+  }, () => {
+    window.place.innerHTML = `<svg viewBox="0 0 160 160"><defs><linearGradient id="two"><stop offset="0" stop-color="white"/><stop offset="100%" stop-color="#1d4fd8"/></linearGradient></defs><rect width="160" height="160" fill="url(#two)"/></svg>`;
+  }));
+  test("a wide border around a big picture", () => passes(() => {
+    window.place.style.cssText = "width: 800px; height: 800px";
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 800;
+    canvas.getContext("2d").drawImage(window.paint(document.createElement("canvas"), "a"), 0, 0, 800, 800);
+    window.place.append(canvas);
+  }, () => {
+    const context = document.querySelector("canvas").getContext("2d");
+    context.strokeStyle = "#fff";
+    context.lineWidth = 8;
+    context.strokeRect(4, 4, 792, 792);
+  }));
+  test("another page beside links that stay, when a link was followed", () => passes(() => {
+    window.place.append(window.image("a"));
+    document.body.insertAdjacentHTML("afterbegin", `<div>${Array.from({ length: 8 }, (_, index) => `<a href="#/${index}">Link ${index}</a> `).join("")}</div>`);
+  }, async () => {
+    const next = await window.loaded("b");
+    document.querySelector("a:last-child").click();
+    document.querySelector("h1").textContent = "Stays";
+    window.place.replaceChildren(next);
   }));
   test("reduced motion, which leaves the measure out", async () => {
     const results = await watch(() => { window.place.append(window.image("a")); }, () => { document.querySelector("img").src = window.url("b"); }, { reducedMotion: "reduce" });
