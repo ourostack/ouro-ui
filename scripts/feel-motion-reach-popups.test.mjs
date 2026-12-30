@@ -118,14 +118,15 @@ test("the motion sweep visits an option a choice adds to a short list, though it
 });
 
 test("the motion sweep visits only the first six a menu every choice adds to gains, and says what it left", { timeout: 300_000 }, async () => {
-  const stories = ["ChoiceGrowsMenu", "ChoiceGrowsMenuByThree"];
-  const { run, attempt } = await sweep(stories);
+  // The items of the last two say no part they are. Each story is done within the gate's own 90 seconds.
+  const stories = ["ChoiceGrowsMenu", "ChoiceGrowsMenuByThree", "ChoiceGrowsPlainMenu", "ChoiceGrowsPlainMenuByThree"];
+  const { run, attempt } = await sweep(stories, ["--story-timeout", "90"]);
   for (const [story, motion] of stories.flatMap((story) => ["normal", "reduced"].map((motion) => [story, motion]))) {
     const page = attempt(story, "exercise", motion);
     const say = `${story} ${motion}, ${page.ms} ms: ${JSON.stringify([page.controls, page.incomplete, page.skipped], null, 1)}\n${run.output}`;
     // The two it starts with, and six that choices brought.
-    assert.equal(full(page, /\[grows:item\](:\d+)?$/, say).length, 8, say);
-    assert.ok(page.skipped.some((line) => line.includes("past the first 6 of their catalogue that choices brought")), say);
+    assert.equal(full(page, story.includes("Plain") ? /⇢.*button(:\d+)?$/ : /\[grows:item\](:\d+)?$/, say).length, 8, say);
+    assert.ok(page.skipped.some((line) => line.includes("past the first 6 of their kind that choices brought")), say);
     assert.ok(page.skipped.some((line) => line.includes("which another choice is on the way to, closed the menu of")), say);
     assert.deepEqual(page.incomplete, [], say);
   }
@@ -133,12 +134,38 @@ test("the motion sweep visits only the first six a menu every choice adds to gai
 
 test("the motion sweep visits the rows that come to a popup with a text field on their own, within a second and a half of its opening", { timeout: 300_000 }, async () => {
   const stories = [100, 400, 700, 900, 1200].map((after) => `PopupRowsAfter${after}`);
-  const { run, attempt } = await sweep(stories);
+  const { run, attempt } = await sweep(stories, ["--story-timeout", "90"]);
   for (const [story, motion] of stories.flatMap((story) => ["normal", "reduced"].map((motion) => [story, motion]))) {
     const page = attempt(story, "exercise", motion);
     const say = `${story} ${motion}: ${JSON.stringify([page.controls, page.incomplete, page.skipped], null, 1)}\n${run.output}`;
     assert.equal(full(page, /\[arrives:row\](:\d+)?$/, say).length, 3, say);
     assert.deepEqual(page.incomplete, [], say);
+  }
+});
+
+test("the motion sweep exercises what a row that came late opens as fully as what a row there from the start opens", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep([0, 100, 700].map((after) => `PopupRowsOpenAfter${after}`), ["--story-timeout", "90"]);
+  for (const motion of ["normal", "reduced"]) {
+    const atOnce = attempt("PopupRowsOpenAfter0", "exercise", motion);
+    for (const after of [0, 100, 700]) {
+      const page = attempt(`PopupRowsOpenAfter${after}`, "exercise", motion);
+      const say = `${after} ms ${motion}: ${JSON.stringify([page.controls, page.incomplete, page.skipped], null, 1)}\n${run.output}`;
+      assert.equal(full(page, /\[arrives:close\](:\d+)?$/, say).length, 3, say);
+      assert.deepEqual(page.controls, atOnce.controls, say);
+      assert.deepEqual(page.incomplete, [], say);
+    }
+  }
+});
+
+test("the motion sweep looks in a menu inside another that ignores a press after a choice, and says so when it stays shut", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["ChoiceLeavesOneStiff", "ChoiceLeavesOneStuck"], ["--story-timeout", "90"]);
+  for (const motion of ["normal", "reduced"]) {
+    const stiff = attempt("ChoiceLeavesOneStiff", "exercise", motion);
+    const say = `${motion}: ${JSON.stringify([stiff.controls, stiff.incomplete, stiff.skipped], null, 1)}\n${run.output}`;
+    assert.equal(full(stiff, /\[rest:more\].*\[rest:choice\](:\d+)?$/, say).length, 3, say);
+    assert.deepEqual(stiff.incomplete, [], say);
+    const stuck = attempt("ChoiceLeavesOneStuck", "exercise", motion);
+    assert.ok(stuck.incomplete.some((entry) => /^A press on \S*\[rest:choice\]\S* closed the menu of \S*\[rest:more\], which two presses after it did not open, /.test(entry)), `${motion}: ${JSON.stringify(stuck.incomplete)}\n${run.output}`);
   }
 });
 
