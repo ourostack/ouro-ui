@@ -165,8 +165,8 @@
   },
   "android": {
     "repo": "ourostack/ouro-ui-android",
-    "tag": "v0.20.0",
-    "commit": "c6835be6c6a016d64f36877a0a5c144f3baee43f",
+    "tag": "v0.21.0",
+    "commit": "2fedd8fed6787809a31e7c553bcdf2fa92c789ba",
     "components": [
       {
         "name": "OuroBadge",
@@ -310,8 +310,8 @@
   },
   "windows": {
     "repo": "ourostack/ouro-ui-windows",
-    "tag": "v0.21.2",
-    "commit": "40c25910e52679daa8bb6d241f6cb71510738a35",
+    "tag": "v0.24.0",
+    "commit": "65eb72f5a57c6aa97486e12ea8c4d9b4ab3ccc40",
     "components": [
       {
         "name": "OuroBadge",
@@ -398,6 +398,10 @@
         "web": "ring"
       },
       {
+        "name": "OuroScreen",
+        "web": "screen"
+      },
+      {
         "name": "OuroSelect",
         "web": "select"
       },
@@ -444,6 +448,10 @@
       {
         "name": "OuroTextField",
         "web": "text-field"
+      },
+      {
+        "name": "OuroUpdateSurface",
+        "web": "update-surface"
       }
     ],
     "claims": [
