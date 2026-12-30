@@ -1,0 +1,62 @@
+# Probe only, never merged: #7645's held keys. Ends green; verdicts are annotations.
+name: Probe held menu
+on:
+  push:
+    branches: ["probe/held-menu-r49499"]
+permissions:
+  contents: read
+  packages: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  table:
+    name: table ${{ matrix.code }} ${{ matrix.engine }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix: { engine: [chromium, webkit], code: [fixed, unfixed] }
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - continue-on-error: true
+        env: { ENGINE: "${{ matrix.engine }}", CODE: "${{ matrix.code }}" }
+        run: |
+          set +e
+          mkdir -p .tmp/probe
+          if [ "$CODE" = unfixed ]; then sed -i 's/else if (layer !== pressedIn\[event.key\])/else if (layer === undefined)/' registry/ouro/lib/ouro/portal-container.ts; git diff --stat; fi
+          cp .github/probe-held-pickers.spec.ts.txt registry/ouro/e2e/ouro/zz-held-pickers.spec.ts
+          cp .github/probe-held.stories.tsx.txt stories/reference/zz-probe-held.stories.tsx
+          pnpm exec playwright test --project "$ENGINE" --retries 0 registry/ouro/e2e/ouro/zz-held-pickers.spec.ts > .tmp/probe/table.log 2>&1
+          code=$?
+          grep '^ROW' .tmp/probe/table.log | sort -u > .tmp/probe/rows.log
+          cut -c1-1800 .tmp/probe/rows.log > .tmp/probe/short.log
+          echo "::notice title=table $CODE $ENGINE exit $code::$(sed 's/%/%25/g' .tmp/probe/short.log | awk 'NR>1{printf "%s","%0A"} {printf "%s",$0}')"
+          cat .tmp/probe/rows.log
+          rm registry/ouro/e2e/ouro/zz-held-pickers.spec.ts stories/reference/zz-probe-held.stories.tsx
+          pnpm exec vitest run --project "ouro-$ENGINE" registry/ouro/components/ouro/dialog/dialog.test.tsx registry/ouro/lib/ouro/portal-container.test.tsx -t "closed from a menu|a held Enter or Space" --reporter verbose > .tmp/probe/unit.log 2>&1
+          code=$?
+          sed 's/\x1b\[[0-9;]*m//g' .tmp/probe/unit.log | grep -E '✓|×|Tests |Error:' | cut -c1-260 | head -30 > .tmp/probe/unit-short.log
+          echo "::notice title=unit $CODE $ENGINE exit $code::$(sed 's/%/%25/g' .tmp/probe/unit-short.log | awk 'NR>1{printf "%s","%0A"} {printf "%s",$0}')"
+          exit 0
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "table-${{ matrix.code }}-${{ matrix.engine }}", path: .tmp/probe, include-hidden-files: true }
