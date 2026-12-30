@@ -11,8 +11,8 @@ import type { PageIssue } from "./size-check.ts";
 //                   `text-wrap: pretty` or `balance` on text that wraps, a no-break space between two ordinary words, a
 //                   phrase of ordinary words held on one line inside running text (white-space: nowrap, or an
 //                   inline-block with no look of its own), and a <br> or a typed new line in the middle of a sentence. A
-//                   no-break space that joins a real pair passes: a number and its unit, an initial, a name, an
-//                   abbreviation, a sign or a mark. So do code, controls and the page's navigation, whose words are labels
+//                   no-break space that joins a real pair passes: a number and its unit, an initial, a name (van
+//                   Gogh, Ouro check), an abbreviation, a letter that numbers (Appendix a), a sign or a mark. So do code, controls and the page's navigation, whose words are labels
 //   tall-heading    an h1 drawn at `displayPx` or larger that runs `tallLines` lines or more
 //   one-word-line   text drawn at `bigPx` or larger, in three lines or more, with a line before its last that holds one
 //                   word alone when the next line's first word would have fit beside it: a break by choice. Words too
@@ -171,28 +171,49 @@ function findWrapIssues({ displayPx = 36, tallLines = 5, bigPx = 28, narrowShare
   }
   const early = new Map<string, { first: Element; count: number; example: string; fix: string }>();
   const pairs = (items: string[]) => items.slice(1).map((item, index) => [items[index]!, item] as const);
+  // Words that lean on the next one, so no line of its own ends in one.
+  const leaning = new Set("a an the of to with for from by at in on into onto and or but nor as than that which your our my their his its is are was were".split(" "));
+  const small = new Set([...leaning, ..."i it he she we they you this these those then there here if so not no all be been has have had can will may do does".split(" ")]);
+  // The small words inside a name or a citation: van Gogh, de Gaulle, et al.
+  const particles = new Set("van von der den de del della di da do dos das du la le el al et bin ibn ter".split(" "));
+  // A word that takes a letter as its number: Appendix a.
+  const lettered = /^(appendix|annex|exhibit|figure|fig|table|section|part|step|option|chapter|type|plan|group|item|note|class|grade|level|clause|question|answer)$/i;
+  // A box's words as they run on through its links and emphasis. Words in code, or under an opt-out with its reason, read as
+  // signs, which join as they like.
+  const wordsOf = (nodes: Text[]) => nodes.map((node) => (node.parentElement!.closest("code, kbd, samp") || optedOut(node.parentElement!, "early-break") ? node.data.replace(/\S/g, "#") : node.data)).join("");
+  // The page's names: words it writes with a capital in the middle of a sentence, so "Ouro check" is a name and "Then it" isn't.
+  const names = new Set(["Ouro"]);
+  for (const nodes of boxes.values()) for (const [, name] of wordsOf(nodes).matchAll(/[\p{Ll}\d,;]\s+(\p{Lu}[\p{L}\p{M}]+)/gu)) if (!small.has(name!.toLowerCase())) names.add(name!);
   // Two words nothing ties together: both are words in a script with capitals, neither is a number, an initial or an
   // abbreviation, and they aren't a name. English's "a" is a word; elsewhere one letter is a preposition typesetters hold.
   const ordinary = (before: string, after: string) => {
     const [a, b] = [before, after].map((word) => word.replace(/^[^\p{L}\d]+|[^\p{L}\d]+$/gu, "")) as [string, string];
     const letter = (word: string) => /^\p{L}$/u.test(word) && !(/^a$/i.test(word) && /^(en\b|$)/i.test(document.documentElement.lang));
     if (![a, b].every((word) => /[\p{Lu}\p{Ll}]/u.test(word) && !/\d/.test(word) && !letter(word))) return false;
-    return !(/\.$/.test(before) && a.length < 5) && !(/\p{Lu}/u.test(a) && /\p{Lu}/u.test(b));
+    if ((/\.$/.test(before) && a.length < 5) || (/^a$/i.test(b) && lettered.test(a))) return false;
+    const named = (word: string) => /\p{Lu}/u.test(word) || particles.has(word);
+    return !(named(a) && named(b)) && !(names.has(a) && !small.has(b));
   };
-  // A line that stops mid-sentence: some words, no mark at the end, and a small letter next.
-  const midSentence = (before: string, after: string, least: number) => before.trim().length >= least && /[\p{L}\d]$/u.test(before.trim()) && /^\p{Ll}/u.test(after.trim());
+  // A break inside a running sentence: some words with no full stop, colon or the like at their end, and then a small letter.
+  // Before a capital or a number, only a word that leans on the next shows it ("with", "for"): after any other, a comma's
+  // too, the next line may be an address's or a list's.
+  const midSentence = (before: string, after: string, least: number) => {
+    const [head, tail] = [before.trim(), after.trim().replace(/^["'“”‘’«»([]+\s*/, "")];
+    if (head.length < least || /[.!?…:。！？]["'“”‘’«»)\]]*$/.test(head)) return false;
+    if (/^\p{Ll}/u.test(tail) || (/^[—–]\s*\p{Ll}/u.test(tail) && !/^[—–]/.test(head))) return true;
+    return /^[\p{Lu}\d]/u.test(tail) && leaning.has(/[\p{L}\p{M}]+$/u.exec(head)?.[0].toLowerCase() ?? "");
+  };
   for (const [box, nodes] of boxes) {
     const found: [name: string, example: string, fix: string][] = [];
     const style = getComputedStyle(box);
     const wrap = (style as CSSStyleDeclaration & { textWrapStyle?: string }).textWrapStyle;
     if (wrap === "pretty" || wrap === "balance") found.push([`text-wrap: ${wrap}`, "", "take it off, so each line fills before the next starts"]);
-    // The box's words as they run on through its links and emphasis; words in code read as signs, which join as they like.
-    const run = nodes.map((node) => (node.parentElement!.closest("code, kbd, samp") ? node.data.replace(/\S/g, "#") : node.data)).join("");
+    const run = wordsOf(nodes);
     const held = run.split(/[^\S\u00a0\u202f]+/).flatMap((words) => pairs(words.split(/[\u00a0\u202f]+/))).find(([before, after]) => ordinary(before, after));
     if (held) found.push(["a no-break space between ordinary words", held.join(" "), "type a plain space, and keep &nbsp; for a real pair such as 8 px"]);
     const phrase = [...box.querySelectorAll("*")].find((el) => {
       const words = el.textContent!.trim();
-      if (words.length >= run.trim().length || el.closest(`a, code, kbd, samp, time, abbr, ${labels}`) || !nodes.some((node) => el.contains(node))) return false;
+      if (words.length >= run.trim().length || el.closest(`a, code, kbd, samp, time, abbr, ${labels}`) || !nodes.some((node) => el.contains(node)) || optedOut(el, "early-break")) return false;
       const own = getComputedStyle(el);
       const holds = bare(own) && (own.display === "inline-block" || (own.display === "inline" && own.whiteSpace === "nowrap" && style.whiteSpace !== "nowrap"));
       return holds && pairs(words.split(/\s+/)).some(([before, after]) => ordinary(before, after));
@@ -201,14 +222,9 @@ function findWrapIssues({ displayPx = 36, tallLines = 5, bigPx = 28, narrowShare
     // A heading's own <br> is hard-break's.
     const breaks = box.matches("h1, h2, h3, h4, h5, h6") ? [] : [...box.querySelectorAll("br")];
     // The words between one break and the next, or an end of the box.
-    const between = (from: Element | undefined, to: Element | undefined) => {
-      const range = document.createRange();
-      range.selectNodeContents(box);
-      if (from) range.setStartAfter(from);
-      if (to) range.setEndBefore(to);
-      return range.toString();
-    };
-    if (breaks.some((br, index) => midSentence(between(breaks[index - 1], br), between(br, breaks[index + 1]), 20))) found.push(["a <br> in the middle of a sentence", "", "take it out"]);
+    const between = (from: Element | undefined, to: Element | undefined) =>
+      wordsOf(nodes.filter((node) => (!from || from.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) && (!to || to.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_PRECEDING)));
+    if (breaks.some((br, index) => !optedOut(br, "early-break") && midSentence(between(breaks[index - 1], br), between(br, breaks[index + 1]), 20))) found.push(["a <br> in the middle of a sentence", "", "take it out"]);
     const typed = /^(pre-line|pre-wrap|break-spaces)$/.test(style.whiteSpace) ? run.split("\n") : [];
     if (pairs(typed).some(([before, after]) => midSentence(before, after, 40))) found.push(["a new line typed in the middle of a sentence", "", "join the lines, and let the text wrap"]);
     // Only text that wraps here has a line to end early.

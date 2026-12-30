@@ -142,7 +142,6 @@
   }
   .site-try-lede {
     margin: 0 0 0.5rem;
-    max-width: 34rem;
     font-size: 1.125rem;
     line-height: 1.6;
     color: var(--muted-foreground);

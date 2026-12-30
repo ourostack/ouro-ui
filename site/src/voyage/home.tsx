@@ -28,7 +28,7 @@ function Showcase({ id, title, body, art, wide = false, children }: { id: string
         <h3 id={`${id}-title`} className="site-h3">
           {title}
         </h3>
-        <p className="m-0 max-w-[46ch] text-muted-foreground" id={`${id}-body`}>
+        <p className="m-0 text-muted-foreground" id={`${id}-body`}>
           {body}
         </p>
         <div className="flex flex-wrap items-center gap-3">{children}</div>

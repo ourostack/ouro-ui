@@ -354,7 +354,6 @@
     display: grid;
     gap: calc(var(--spacing) * 3);
     min-width: 0;
-    max-width: 34rem;
   }
   .apple-showcase-copy > p {
     margin: 0;

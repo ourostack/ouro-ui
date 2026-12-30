@@ -230,7 +230,7 @@ export function Repaint(): JSX.Element {
           <h2 id="repaint-title" className="site-h2">
             Repaint the whole ship
           </h2>
-          <p className="site-lede mt-5 max-w-[36ch]">The parts read a handful of shared colours, so one change repaints the ship: this page, and your app.</p>
+          <p className="site-lede mt-5">The parts read a handful of shared colours, so one change repaints the ship: this page, and your app.</p>
           <div role="group" aria-label="Presets" className="site-specimens mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 [&>*]:min-w-0">
             {presetList.map((item) => (
               <Button
@@ -265,7 +265,7 @@ export function Repaint(): JSX.Element {
               Copy tokens only
             </Button>
           </div>
-          <p className="mt-4 mb-0 max-w-[44ch] text-sm text-muted-foreground">
+          <p className="mt-4 mb-0 text-sm text-muted-foreground">
             {current.label}: {current.mood.toLowerCase()}. Copy theme brings :root, .dark and @theme inline, plus the fonts.
           </p>
         </div>

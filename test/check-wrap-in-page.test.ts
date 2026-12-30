@@ -68,6 +68,71 @@ describe("findWrapIssues: early-break", () => {
     for (const ordinary of ["a&nbsp;link", "the&nbsp;words", "Then&nbsp;it", "read&nbsp;<a href='#'>the guide</a>", "one&nbsp;two&nbsp;3"]) expect(pair(ordinary), ordinary).toBe(1);
   });
 
+  it("tells a real pair from ordinary words the same way however they are held", () => {
+    const holds = {
+      "a no-break space": (a: string, b: string) => `${a}&nbsp;${b}`,
+      nowrap: (a: string, b: string) => `<span style="white-space:nowrap">${a} ${b}</span>`,
+      "inline-block": (a: string, b: string) => `<span style="display:inline-block">${a} ${b}</span>`,
+    };
+    const real = ["et al.", "Smith et", "van Gogh", "Ludwig van", "de Gaulle", "von Neumann", "Appendix a", "Ouro check", "Baltic herring", "8 px", "page 4", "J. Smith", "vitamin C", "New York", "iPhone Pro"];
+    const ordinary = ["last words", "a link", "the end.", "Then it", "Ouro is", "have a", "the van"];
+    for (const [how, hold] of Object.entries(holds)) {
+      for (const [pairs, count] of [[real, 0], [ordinary, 1]] as const) {
+        for (const pair of pairs) {
+          const [a, b] = pair.split(" ") as [string, string];
+          render(`<p ${at()}>${words} ${hold(a, b)} and more</p>`);
+          expect(found().length, `${pair}, held by ${how}`).toBe(count);
+          host.remove();
+        }
+      }
+    }
+  });
+
+  it("finds a break anywhere inside a running sentence, a <br> or a typed new line, and none once the sentence is joined up", () => {
+    const inside: [before: string, after: string][] = [
+      ["The lines of this paragraph read on and on", "and broken here"],
+      ["The lines of this paragraph read on and on,", "and broken here"],
+      ["The lines of this paragraph read on and on;", "they were broken here"],
+      ["The lines of this paragraph read on and on —", "broken here"],
+      ["The lines of this paragraph read on and on", "— broken here"],
+      ["The lines of this paragraph (which read on)", "were broken here"],
+      ["The lines of this paragraph read on and on", "(and were broken here)"],
+      ["The lines of this paragraph are called “long”", "“and broken” here"],
+      ["The lines of this paragraph are written with", "Ouro UI and broken"],
+      ["The lines of this paragraph have been read for", "8 weeks and broken"],
+    ];
+    const outside: [before: string, after: string][] = [
+      ["The lines of this paragraph come to an end.", "and the next starts here"],
+      ["The lines of this paragraph “come to an end.”", "and the next starts here"],
+      ["These are the things you need from the shop:", "salt and oil"],
+      ["The third house along the lane, Little Barton,", "Oxfordshire"],
+      ["The kitchen is open from noon on weekdays", "Closed on Mondays"],
+      ["The kitchen has been open for a long time", "12 Mill Lane"],
+    ];
+    for (const [cases, count] of [[inside, 1], [outside, 0]] as const) {
+      for (const [before, after] of cases) {
+        render(`<p ${at()}>${before}<br>${after}</p>`);
+        expect(found().length, `${before}<br>${after}`).toBe(count);
+        host.innerHTML = `<p ${at("white-space:pre-line")}>${before}\n${after}</p>`;
+        expect(found().length, `${before} [new line] ${after}`).toBe(count);
+        host.innerHTML = `<p ${at("white-space:pre-line")}>${before} ${after}</p>`;
+        expect(found(), `${before} ${after}`).toEqual([]);
+        host.remove();
+      }
+    }
+  });
+
+  it("reads an opt-out with its reason on the held words or the <br> itself", () => {
+    const why = 'data-ouro-allow="early-break" data-ouro-allow-why="the poet set it so"';
+    render(`
+      <p ${at()}>${words} <span ${why} style="white-space:nowrap">last words</span> and more</p>
+      <p ${at()}>${words} <span ${why}>last&nbsp;words</span> and more</p>
+      <p ${at()}>${words}<br ${why}>and more</p>`);
+    expect(found()).toEqual([]);
+    host.innerHTML = host.innerHTML.replaceAll(/ data-ouro-allow-why="[^"]*"/g, "");
+    expect(found()).toHaveLength(3);
+  });
+
   it("holds one letter to the next word in a language whose typesetters do", () => {
     document.documentElement.lang = "cs";
     try {
