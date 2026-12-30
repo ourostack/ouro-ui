@@ -1,4 +1,5 @@
-import { useLayoutEffect, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
@@ -63,8 +64,13 @@ function holdFrames(): () => void {
   };
 }
 
-/** Resolves in the next frame, after every callback already waiting for it. */
-const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+/** Resolves once the dialog has given the viewer focus and the viewer's own turn to take it is over, two frames after it opens. */
+const openingOver = () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+/** A caption that moves the app's index in the frame after it is drawn, before the dialog's own callback in that frame. */
+function MovingCaption({ move }: { move: () => void }) {
+  useEffect(() => void requestAnimationFrame(() => flushSync(move)), [move]);
+  return "On the dock";
+}
 
 const popup = () => document.querySelector<HTMLElement>('[data-ouro="dialog"]');
 const headerButton = (part: string) => popup()!.querySelector<HTMLButtonElement>(`[data-ouro-lightbox-header] [data-ouro-part="${part}"]`)!;
@@ -558,6 +564,7 @@ describe("Lightbox fit", () => {
     const scroller = () => popup()!.querySelector<HTMLElement>("[data-ouro-carousel-viewport]")!;
     await show(3, 0, false);
     await settled();
+    await openingOver();
     const first = scroller();
     first.focus();
     await show(3, 2, false);
@@ -600,7 +607,7 @@ describe("Lightbox fit", () => {
         release();
       }
       await settled();
-      await nextFrame();
+      await openingOver();
       expect(document.activeElement).toBe(then === "loses focus to another control" ? other : scroller());
       if (then !== "loses focus to another control") return;
       // The viewer's turn to take focus is over, so even its opener and the page keep it.
@@ -612,6 +619,32 @@ describe("Lightbox fit", () => {
       expect(document.activeElement).toBe(document.body);
     },
   );
+
+  it("gives focus to the scroller drawn when the app's index moves earlier in the frame that gives the viewer focus", async () => {
+    const opener = document.createElement("button");
+    document.body.append(opener);
+    mounted.push(opener);
+    function App() {
+      const [index, setIndex] = useState(0);
+      const move = useCallback(() => setIndex(1), []);
+      return <Lightbox label="Photos" images={[{ ...images[0]!, caption: <MovingCaption move={move} /> }, images[1]!]} open index={index} onOpenChange={() => {}} fit />;
+    }
+    const scroller = () => popup()!.querySelector<HTMLElement>("[data-ouro-carousel-viewport]")!;
+    const draw = appPage();
+    opener.focus();
+    const release = holdFrames();
+    let first: HTMLElement;
+    try {
+      await draw(<App />);
+      first = scroller();
+      expect(document.activeElement).toBe(opener);
+    } finally {
+      release();
+    }
+    await openingOver();
+    expect(first.isConnected).toBe(false);
+    expect(document.activeElement).toBe(scroller());
+  });
 
   it("leaves focus on the button that opened two viewers when the index of the one that never had focus changes", async () => {
     const opener = document.createElement("button");
@@ -625,6 +658,7 @@ describe("Lightbox fit", () => {
     await show(0);
     await settled();
     await expect.poll(() => document.activeElement === scrollers()[1]).toBe(true);
+    await openingOver();
     const before = scrollers()[0]!;
     opener.focus();
     await show(1);

@@ -760,7 +760,7 @@ function LightboxViewer({
   const header = useRef<HTMLDivElement>(null);
   // What in this viewer had focus just before this render reached the page, as in Carousel.
   const focused = useRef<Element | null>(null);
-  // What had focus as the viewer opened, until the frame in which the dialog gives the viewer focus.
+  // What had focus as the viewer opened, until the frame after the dialog gives the viewer focus.
   const opener = useRef<Element | null>(null);
   const total = images.length;
   // The app may remove images while the viewer is open.
@@ -801,9 +801,12 @@ function LightboxViewer({
     const active = document.activeElement;
     if (run === 0) {
       opener.current = active;
-      requestAnimationFrame(() => {
-        opener.current = null;
-      });
+      // This frame runs before the dialog's, and the app may move the index between the two, so the turn ends a frame later.
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          opener.current = null;
+        }),
+      );
     } else if (opener.current !== null && (active === opener.current || active === document.body)) {
       header.current!.parentElement!.querySelector<HTMLElement>("[data-ouro-carousel-viewport]")!.focus();
     }
