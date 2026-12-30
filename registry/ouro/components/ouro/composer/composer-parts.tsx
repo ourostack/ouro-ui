@@ -927,17 +927,20 @@ function $splitLineBreak(offset: number) {
           if ($isLineBreakNode(child)) {
             $splitNode(element, index + 1);
             child.remove();
-          } else /* istanbul ignore else @preserve -- a boundary inside a non-element child is a line break or a text node's newline */ if ($isTextNode(child) && child.getTextContent()[within] === "\n") {
-            if (within === 0) {
-              child.spliceText(0, 1, "");
-              $splitNode(element, index);
-            } else if (within === length - 1) {
-              child.spliceText(within, 1, "");
-              $splitNode(element, index + 1);
-            } else {
-              const [, newline, after] = child.splitText(within, within + 1);
-              newline!.remove();
-              $splitNode(element, after!.getIndexWithinParent());
+          } else {
+            /* istanbul ignore else @preserve -- a boundary inside a non-element child is a line break or a text node's newline */
+            if ($isTextNode(child) && child.getTextContent()[within] === "\n") {
+              if (within === 0) {
+                child.spliceText(0, 1, "");
+                $splitNode(element, index);
+              } else if (within === length - 1) {
+                child.spliceText(within, 1, "");
+                $splitNode(element, index + 1);
+              } else {
+                const [, newline, after] = child.splitText(within, within + 1);
+                newline!.remove();
+                $splitNode(element, after!.getIndexWithinParent());
+              }
             }
           }
           return true;
