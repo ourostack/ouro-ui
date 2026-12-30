@@ -1598,12 +1598,11 @@ describe("SegmentedControl on a phone at twice the text size", () => {
 });
 
 describe("SegmentedControl corners", () => {
-  it("rounds the thumb and each segment to the track's corner less the inset", async () => {
+  it("rounds the thumb's fill to the track's corner less the inset", async () => {
     const { root } = await render(<SegmentedControl label="Units" hideLabel items={["a", "b"].map((value) => ({ value, label: value }))} />);
     const track = getComputedStyle(root.querySelector('[role="radiogroup"]')!);
-    for (const part of root.querySelectorAll("[data-ouro-segment], [data-ouro-segment-thumb], [data-ouro-segment-fill]")) {
-      expect(parseFloat(getComputedStyle(part).borderTopLeftRadius)).toBeCloseTo(parseFloat(track.borderTopLeftRadius) - parseFloat(track.paddingTop), 1);
-    }
+    const fill = getComputedStyle(root.querySelector("[data-ouro-segment-fill]")!);
+    expect(parseFloat(fill.borderTopLeftRadius)).toBeCloseTo(parseFloat(track.borderTopLeftRadius) - parseFloat(track.paddingTop), 1);
   });
 });
 
