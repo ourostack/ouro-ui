@@ -193,7 +193,9 @@ for (const [name, css] of Object.entries(themes)) {
           await act(async () => root.render(<>{tones.map((tone) => (
             <Button key={tone} variant="glass" tone={tone} data-probe={tone}>{tone}</Button>
           ))}</>));
-          for (const [tone, value] of ratios(host)) {
+          const measured = ratios(host);
+          expect(measured).toHaveLength(tones.length);
+          for (const [tone, value] of measured) {
             expect.soft(value, tone).toBeGreaterThanOrEqual(4.5);
           }
         } finally {
