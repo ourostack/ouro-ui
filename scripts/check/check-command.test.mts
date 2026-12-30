@@ -9,7 +9,7 @@ import { describe, test } from "node:test";
 import { caption, check, dprAt, EXIT, group, handoff, inSweepOrder, LABELS, needsAPerson, parseArgs, RULES, SIZES, summary, type Finding } from "../../registry/ouro/check/run.ts";
 import { BASE_EXIT_CODES } from "../../registry/ouro/ax/exit-codes.ts";
 import { serve } from "../../registry/ouro/check/serve.ts";
-import { browser, dir, fixtures, playwrightModule, require, root, run, scratch, site, two } from "./kit.mts";
+import { browser, dir, fixtures, page, playwrightModule, require, root, run, scratch, site, two } from "./kit.mts";
 
 // Part of Ouro check's Node side tests; scripts/check.test.mjs runs every file here under Node's coverage.
 
@@ -151,7 +151,7 @@ describe("Ouro check's command", () => {
     const failing = await run([folder, ...fast], { cwd, env: { GITHUB_STEP_SUMMARY: stepSummary, BROWSER_EXECUTABLE: browser } });
     assert.equal(failing.code, 3, failing.err);
     assert.match(failing.out, /✗ 390×844 {3}light command \/overlap\.html: \d+/);
-    assert.match(failing.out, /\n\d+ finding\(s\), \d+ gated, 0 fixed since --before\. Report: ouro-check\/report\.json$/, "with findings gated, the bar waits");
+    assert.match(failing.out, /\n\d+ finding\(s\), \d+ gated, 0 fixed since --before\. Report: ouro-check\/report\.json and ouro-check\/summary\.md$/, "with findings gated, the bar waits");
     assert.match(readFileSync(stepSummary, "utf8"), /^### Ouro check: 2 pages at 1 size, light/);
     const unwaived = await run(["merge", "ouro-check", "--out", "unwaived"], { cwd });
     assert.equal(unwaived.code, 3, unwaived.err);
@@ -176,10 +176,58 @@ describe("Ouro check's command", () => {
     assert.match(regated.err, /reading .*none\.json stopped the check: /);
   });
 
+  test("prints a line for each finding under its size, on one line each, ten to a size and then how many more", async () => {
+    const cwd = dir("lines");
+    const pictures = Array.from({ length: 12 }, (_, n) => `<img src="/missing-${n}.png" alt="Picture ${n}" width="20" height="20">`).join(" ");
+    const loud = `<h1>Loud</h1><img src="/gone.png" alt="Gone" width="20" height="20"><script>console.error("first\\tline\\rsecond " + "a".repeat(100) + " the end")</script>`;
+    const pages = site("lines", { "clean.html": page("<h1>Fine</h1>"), "loud.html": page(loud), "many.html": page(`<h1>Many</h1><p>${pictures}</p>`) });
+    writeFileSync(join(cwd, "ouro-check.json"), JSON.stringify({ waive: { "loud.html": { "broken-image": "a fixture" } } }));
+    const result = await run([pages, ...fast, "--no-axe"], { cwd });
+    assert.equal(result.code, 3, result.err);
+    const { findings } = JSON.parse(readFileSync(join(cwd, "ouro-check/report.json"), "utf8")) as { findings: Finding[] };
+    // The lines under a page's header, up to the next line that is not indented.
+    const under = (name: string) => {
+      const lines = result.out.split("\n");
+      const at = lines.findIndex((l) => /^[✓✗] /.test(l) && l.includes(` lines /${name}`));
+      const end = lines.findIndex((l, i) => i > at && !l.startsWith("  "));
+      return { header: lines[at]!, listed: lines.slice(at + 1, end) };
+    };
+    const count = (name: string) => findings.filter((f) => f.page === `/${name}`).length;
+
+    assert.deepEqual(under("clean.html").listed, [], "a clean page says nothing more");
+
+    const loudly = under("loud.html");
+    assert.equal(loudly.listed.length, count("loud.html"), result.out);
+    const said = loudly.listed.find((l) => l.includes("console-error"))!;
+    assert.match(said, /^ {2}✗ console-error · console\.error: first line second a+…a+ the end · at /, "a long element keeps its start and end, with its tab and return as spaces");
+    assert.equal([...said.split(" · ")[1]!].length, 80, said);
+    const quiet = loudly.listed.filter((l) => l.includes("broken-image"));
+    assert.ok(quiet.length && quiet.every((l) => /^ {2}· broken-image · .+ · .+ \(waived, known or only reported\)$/.test(l)), result.out);
+    assert.ok(loudly.listed.indexOf(said) < loudly.listed.indexOf(quiet[0]!), "the gated come first");
+
+    const many = under("many.html");
+    assert.ok(many.header.endsWith(`: ${count("many.html")}`), many.header);
+    assert.equal(many.listed.length, 11, result.out);
+    assert.ok(many.listed.slice(0, 10).every((l) => /^ {2}✗ [a-z-]+ · .+ · .+$/.test(l)), result.out);
+    assert.match(many.listed[10]!, new RegExp(`^ {2}… ${count("many.html") - 10} more, ${count("many.html") - 10} gated \\([a-z-]+ \\d+.*\\), in report\\.json$`));
+
+    // A merge of shards visits nothing, so it lists what the shares found. A page that ran out of time records that last.
+    const report = JSON.parse(readFileSync(join(cwd, "ouro-check/report.json"), "utf8")) as { findings: Finding[] };
+    report.findings.push({ ...report.findings.find((f) => f.page === "/many.html")!, rule: "not-ready", element: "the page", detail: "did not finish its checks" });
+    writeFileSync(join(cwd, "ouro-check/report.json"), JSON.stringify(report));
+    const merged = await run(["merge", "ouro-check", "--out", "merged"], { cwd });
+    assert.equal(merged.code, 3, merged.err);
+    assert.match(merged.out, /^✗ 390×844 {3}light lines \/loud\.html: \d+\n {2}✗ console-error · /m);
+    assert.match(merged.out, /\/many\.html: \d+\n {2}✗ not-ready · the page · did not finish its checks\n/, "past the limit, it is still listed");
+    assert.match(merged.out, /\n {2}… \d+ more, \d+ gated /);
+    assert.match(merged.out, /Report: merged\/report\.json and merged\/summary\.md/);
+  });
+
   test("lists what it only reports after the count, with the fix once, and passes", async () => {
     const folder = site("command-reported", { "index.html": readFileSync(join(fixtures, "for-now-fail.html"), "utf8") });
     const result = await run([folder, ...fast, "--no-axe", "--out", dir("command-reported-out")]);
     assert.equal(result.code, 0, result.out);
+    assert.match(result.out, /^ {2}· for-now · .+ \(waived, known or only reported\)$/m);
     assert.match(result.out, /\nWorth a look \(reported, so it does not fail\):\n· true only for now on [^\n]*: say what stays true/);
     assert.equal(result.out.match(/^· true only for now on /gm)?.length, 3, result.out);
     assert.equal(result.out.match(/say what stays true/g)?.length, 1, "the fix is said once");
