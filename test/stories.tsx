@@ -625,7 +625,7 @@ export async function pressOpener(opener: Opener): Promise<HTMLElement> {
   // sometimes opens nothing): the events it sent, how the opener, focus and the page stood, and what is drawn as a popup.
   const log: string[] = [];
   const started = performance.now();
-  const kinds = ["pointermove", "pointerdown", "mousedown", "pointerup", "mouseup", "click", "focusin", "focusout", "keydown"];
+  const kinds = ["pointermove", "pointerdown", "mousedown", "pointerup", "mouseup", "click", "pointercancel", "dragstart", "dragend", "focusin", "focusout", "keydown"];
   const note = (event: Event) => {
     const target = event.target instanceof Element ? event.target : null;
     log.push(`${(performance.now() - started).toFixed(0)}ms ${event.type} ${target?.tagName ?? "?"}${target?.getAttribute("aria-label") ? `[${target.getAttribute("aria-label")}]` : ""}${target?.isConnected === false ? " (detached)" : ""}`);
