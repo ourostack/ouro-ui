@@ -31,12 +31,15 @@ jobs:
       - name: Whole census and its wrapper
         continue-on-error: true
         run: node --test --test-reporter=tap scripts/ouro-census.test.mjs > all.txt 2>&1; echo "wrapper exit $?" >> "$GITHUB_STEP_SUMMARY"; grep -E "not ok|^# (pass|fail)" all.txt | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: The new test without the fix
+      - name: The new test with each half of the fault back
         continue-on-error: true
         run: |
-          sed -i.bak 's/\.split(sep)\.join("\/")//' scripts/ouro-census/walkers/source-files.mts
-          node --test --test-reporter=tap --test-name-pattern="paths are Windows" scripts/ouro-census.test.mjs > without.txt 2>&1; echo "without the fix exit $?" | tee -a "$GITHUB_STEP_SUMMARY"
-          grep -E "not ok" without.txt | sort | uniq -c | head -40
+          F=scripts/ouro-census/walkers/source-files.mts; A=scripts/ouro-census/walkers/argv-entries.mts
+          sed -i.bak 's/\.split(sep)\.join("\/")//' $F
+          node --test --test-reporter=tap --test-name-pattern="paths are Windows" scripts/ouro-census.test.mjs > without-relative.txt 2>&1; echo "relative fault back: exit $?" | tee -a "$GITHUB_STEP_SUMMARY"
+          git checkout $F
+          sed -i.bak 's/posix\.join(opts\.module/join(opts.module/; s/import { posix, resolve }/import { join, resolve }/' $A; git diff --stat
+          node --test --test-reporter=tap --test-name-pattern="paths are Windows" scripts/ouro-census.test.mjs > without-join.txt 2>&1; echo "join fault back: exit $?" | tee -a "$GITHUB_STEP_SUMMARY"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
