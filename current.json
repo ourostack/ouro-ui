@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-30T15:39:21.270Z",
+  "generatedAt": "2026-12-30T16:01:39.321Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -24,8 +24,8 @@
     },
     "android": {
       "name": "Ouro UI for Android",
-      "tag": "v0.23.5",
-      "url": "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.23.5"
+      "tag": "v0.23.6",
+      "url": "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.23.6"
     }
   },
   "installations": 3,
@@ -176,7 +176,7 @@
     },
     {
       "repo": "ourostack/flow-review",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": "upstream-sources.lock.json",
@@ -195,7 +195,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1158,
+        "url": "https://github.com/ourostack/flow-review/pull/1158"
+      }
     },
     {
       "repo": "ourostack/friends",
@@ -272,24 +275,27 @@
     },
     {
       "repo": "ourostack/ouro-current-fixture-android",
-      "state": "current",
+      "state": "pr",
       "pins": [
         {
           "file": "app/build.gradle.kts",
           "follows": "android",
           "current": "0.23.5",
-          "latest": "v0.23.5",
-          "behind": false
+          "latest": "v0.23.6",
+          "behind": true
         },
         {
           "file": "gradle/libs.versions.toml",
           "follows": "android",
           "current": "0.23.5",
-          "latest": "v0.23.5",
-          "behind": false
+          "latest": "v0.23.6",
+          "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 22,
+        "url": "https://github.com/ourostack/ouro-current-fixture-android/pull/22"
+      }
     },
     {
       "repo": "ourostack/ouro-current-fixture-windows",
@@ -390,36 +396,33 @@
     },
     {
       "repo": "ourostack/ouro-work-substrate",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.18.3",
+          "current": "v1.18.7",
           "latest": "v1.18.7",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit b2cc677",
+          "current": "commit d28fc45",
           "label": "the 30 Dec build",
           "latest": "v1.3.1468",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "core",
-          "current": "commit 206f625",
+          "current": "commit 629c696",
           "label": "the 30 Dec build",
           "latest": "v1.18.7",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1231,
-        "url": "https://github.com/ourostack/ouro-work-substrate/pull/1231"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouroboros",
