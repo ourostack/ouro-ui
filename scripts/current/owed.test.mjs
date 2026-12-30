@@ -524,6 +524,14 @@ test("owed: an issue that cannot be written is recorded for its repository, and 
   assert.deepEqual(report.repos.map((repo) => [repo.repo, repo.issue.state]), [["o/app", "failed"], ["o/other", "opened"]]);
 });
 
+test("owed: a name from a repository's files mentions nobody and links no issue, and its words stay as they were", () => {
+  const text = "&#x40;someone and &commat;someone & co. Invite @octocat or @org/team to o/app#1, #2 and GH-3 `to`@x`ol` https://github.com/o/app/issues/4 <!-- x -->\n- [ ] more";
+  const line = issueBody([{ rule: "no-walk", element: text, detail: text }]).split("\n").filter((row) => row.startsWith("- [ ]"));
+  assert.equal(line.length, 1);
+  assert.doesNotMatch(line[0], /@\w|#\d|GH-\d|:\/\/|<!|&#?\w+;/);
+  assert.equal(line[0].replaceAll("\u200b", ""), `- [ ] ${`${text}: ${text}`.replace("\n", " ").replace("\n", " ")}`);
+});
+
 test("owed: an issue is kept only in the repositories the list names, the others that use Ouro UI are reported in the summary, and a skipped one is not read", async () => {
   const github = fakeGitHub({ "o/app": { files: bare }, "o/tool": { files: bare }, "o/fixture": { files: bare } });
   const { report } = await run(github, { issuesIn: ["o/app"], skip: ["o/fixture"] });
@@ -535,11 +543,21 @@ test("owed: an issue is kept only in the repositories the list names, the others
   assert.match(summary, /1 of them are reported here only/);
 });
 
+test("owed: a repository that keeps its own issue is read and never written to, its issue there is not looked up, and it is missed like a listed one when it is not read", async () => {
+  const github = fakeGitHub({ "o/app": { files: bare, issues: [{ number: 3, title: TITLE, body: "old" }] } });
+  const { report } = await run(github, { issuesIn: [], own: ["o/app", "o/gone"] });
+  const view = publicView(report);
+  assert.deepEqual([github.writes, github.listedBy], [[], []]);
+  assert.deepEqual(view.repos.map((repo) => [repo.repo, repo.owed.length, repo.issue]), [["o/app", 2, { state: "keeps-its-own" }]]);
+  assert.deepEqual(view.unseen, ["o/gone"]);
+  assert.match(summaryOf(view), /1 of them keep their own issue from this list/);
+});
+
 test("owed: the workflow's list names the app repositories where an issue is kept and the fixtures it skips, and the command reads it", async () => {
   const list = JSON.parse(readFileSync(new URL("../../.github/owed-issues.json", import.meta.url), "utf8"));
-  assert.deepEqual(list.issues, ["ourostack/poopalz", "ourostack/anyhoo", "ourostack/drift-remote", "ourostack/housesitter", "spoonjoy/spoonjoy-apple", "spoonjoy/spoonjoy-v2"]);
+  assert.deepEqual(list.issues, ["ourostack/drift-remote", "ourostack/housesitter"]);
+  assert.deepEqual(list.own, ["ourostack/poopalz", "ourostack/anyhoo", "spoonjoy/spoonjoy-apple", "spoonjoy/spoonjoy-v2"]);
   assert.deepEqual(list.skip, ["ourostack/ouro-current-fixture-android", "ourostack/ouro-current-fixture-windows"]);
-  assert.deepEqual(list.known, { "ourostack/poopalz": 128, "ourostack/anyhoo": 1272, "spoonjoy/spoonjoy-apple": 566 });
   const dir = scratchDir("owed-list-");
   const config = join(dir, "list.json");
   writeFileSync(config, JSON.stringify({ issues: ["o/app"], skip: ["o/tool"] }));
@@ -565,6 +583,8 @@ test("owed: a list that is missing, is not JSON, has no issues, is no list, or h
     ['{"issues":["o/app"],"skip":"o/tool"}', /`skip` is not a list/],
     ['{"issues":["o/app"],"skip":["o/a/b"]}', /`skip` has "o\/a\/b"/],
     ['{"issues":["o/app"],"skip":["o/app"]}', /o\/app is in both `issues` and `skip`/],
+    ['{"issues":["o/app"],"own":["o/app"]}', /o\/app is in both `issues` and `own`/],
+    ['{"issues":[],"own":["o/app"],"skip":["o/app"]}', /o\/app is in both `own` and `skip`/],
     ['{"issues":["o/app"],"known":[3]}', /`known` is not an object/],
     ['{"issues":["o/app"],"known":{"o/tool":3}}', /`known` names "o\/tool", which is not in `issues`/],
     ['{"issues":["o/app"],"known":{"o/app":"3"}}', /`known` has "3" for o\/app, which is not an issue number/],
