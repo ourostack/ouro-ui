@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "at": "2026-12-29T10:45:31.294Z",
+  "at": "2026-12-30T10:41:50.847Z",
   "repo": "ourostack/ouroboros",
-  "commit": "43b4084d0144132c7dcfabcdda586b17811cde19",
-  "committedAt": "2026-12-29T08:00:44Z",
+  "commit": "8d39eadd49f7bc6e968b1487934adbcdf78541be",
+  "committedAt": "2026-12-29T15:37:25Z",
   "models": [
     "claude-opus-5.5",
     "gpt-6.2-sol"
@@ -21,50 +21,65 @@
       "refused": 0,
       "empty": 0
     },
-    "ouro-v2 sessions": {
-      "trials": 6,
-      "firstCallFailed": 0,
-      "calls": 29,
-      "refused": 4,
-      "empty": 0
-    },
     "ouro-v2 help": {
-      "trials": 18,
+      "trials": 17,
       "firstCallFailed": 0,
       "calls": 33,
       "refused": 0,
       "empty": 0
     },
+    "ouro-v2 sessions": {
+      "trials": 6,
+      "firstCallFailed": 0,
+      "calls": 34,
+      "refused": 8,
+      "empty": 0
+    },
+    "ouro-v2 memory search": {
+      "trials": 5,
+      "firstCallFailed": 4,
+      "calls": 7,
+      "refused": 0,
+      "empty": 5
+    },
     "ouro-v2 obligations": {
       "trials": 7,
       "firstCallFailed": 0,
-      "calls": 27,
+      "calls": 29,
       "refused": 6,
       "empty": 0
     },
     "ouro-v2 friction add": {
       "trials": 6,
       "firstCallFailed": 0,
-      "calls": 14,
-      "refused": 2,
-      "empty": 0
-    },
-    "ouro-v2 memory search": {
-      "trials": 4,
-      "firstCallFailed": 3,
-      "calls": 7,
-      "refused": 0,
-      "empty": 3
-    },
-    "ouro-v2 status": {
-      "trials": 1,
-      "firstCallFailed": 0,
-      "calls": 1,
-      "refused": 0,
+      "calls": 13,
+      "refused": 1,
       "empty": 0
     }
   },
   "findings": [
+    {
+      "id": "d74587959b2f3c1f9d0ded152fc08c9d",
+      "tool": "ouro-v2 sessions",
+      "kind": "refused",
+      "code": "sessions: unexpected argument …",
+      "examples": [
+        {
+          "job": "find-what-was-said",
+          "sent": "[\"sessions\",\"texts-sam\"]",
+          "got": "ouro-v2: sessions: unexpected argument `texts-sam`. Fix: use `ouro-v2 sessions --limit 5 --json`.\n"
+        }
+      ],
+      "trials": 5,
+      "of": 18,
+      "jobs": [
+        "find-what-was-said"
+      ],
+      "models": [
+        "claude-opus-5.5",
+        "gpt-6.2-sol"
+      ]
+    },
     {
       "id": "04794f84486ccaa7616a98ba8091517e",
       "tool": "ouro-v2 memory search",
@@ -75,14 +90,20 @@
           "job": "find-what-was-said",
           "sent": "[\"memory\",\"search\",\"hens\"]",
           "got": "nothing matches `hens`; try other words\n"
+        },
+        {
+          "job": "find-what-was-said",
+          "sent": "[\"memory\",\"search\",\"fox\"]",
+          "got": "nothing matches `fox`; try other words\n"
         }
       ],
-      "trials": 3,
+      "trials": 4,
       "of": 18,
       "jobs": [
         "find-what-was-said"
       ],
       "models": [
+        "claude-opus-5.5",
         "gpt-6.2-sol"
       ]
     },
@@ -94,7 +115,7 @@
       "examples": [
         {
           "job": "what-we-owe",
-          "sent": "[\"obligations\",\"--all\",\"--to\",\"Sam\"]",
+          "sent": "[\"obligations\",\"--all\",\"--friend\",\"Sam\"]",
           "got": "ouro-v2: --all: `obligations` does not accept --all. Fix: use one of --bundle, --agent, --show, --status, --friend, --limit (see `ouro-v2 help --json`).\n"
         }
       ],
@@ -115,45 +136,19 @@
       "examples": [
         {
           "job": "what-we-owe",
+          "sent": "[\"obligations\",\"--status\",\"all\",\"--friend\",\"Sam\",\"--limit\",\"1000\"]",
+          "got": "ouro-v2: --limit: `1000` is not a whole number from 1 to 30. Fix: pass a whole number from 1 to 30, e.g. `--limit 30`.\n"
+        },
+        {
+          "job": "what-we-owe",
           "sent": "[\"obligations\",\"--friend\",\"Sam\",\"--status\",\"all\",\"--limit\",\"100\",\"--json\"]",
-          "got": "{\"action\":\"usage\",\"audience\":{\"only\":true,\"who\":\"only you\"},\"ax\":\"outcome/1\",\"command\":\"usage\",\"effect\":\"private\",\"error\":{\"code\":\"usage\",\"exit\":2,\"fix\":\"pass a whole number from 1 to 25, e.g. `--limit 25`\",\"message\":\"--limit: `100` is not a whole number from 1 to 25. Fix: pass a whole number from 1 to 25, e.g. `--limit 25`.\",\"problem\":\"`100` is not a whole number from 1 to 25\",\"repair\":{\"action\":\"pass a whole number from 1 to 25, e.g. `--limit 25`\",\"actor\":\"agent-runnable\"},\"thing\":\"--limit\",\"valid\":[\"1 to 25\"]},\"next\":[{\"command\":\"ouro-v2 help --json\",\"why\":\"inspect valid commands and flags\"…"
-        },
-        {
-          "job": "what-we-owe",
-          "sent": "[\"obligations\",\"--status\",\"all\",\"--friend\",\"Sam\",\"--limit\",\"100\"]",
-          "got": "ouro-v2: --limit: `100` is not a whole number from 1 to 25. Fix: pass a whole number from 1 to 25, e.g. `--limit 25`.\n"
-        },
-        {
-          "job": "what-we-owe",
-          "sent": "[\"obligations\",\"--friend\",\"Sam\",\"--status\",\"all\",\"--limit\",\"200\"]",
-          "got": "ouro-v2: --limit: `200` is not a whole number from 1 to 25. Fix: pass a whole number from 1 to 25, e.g. `--limit 25`.\n"
+          "got": "{\"action\":\"usage\",\"audience\":{\"only\":true,\"who\":\"only you\"},\"ax\":\"outcome/1\",\"command\":\"usage\",\"effect\":\"private\",\"error\":{\"code\":\"usage\",\"exit\":2,\"fix\":\"pass a whole number from 1 to 30, e.g. `--limit 30`\",\"message\":\"--limit: `100` is not a whole number from 1 to 30. Fix: pass a whole number from 1 to 30, e.g. `--limit 30`.\",\"problem\":\"`100` is not a whole number from 1 to 30\",\"repair\":{\"action\":\"pass a whole number from 1 to 30, e.g. `--limit 30`\",\"actor\":\"agent-runnable\"},\"thing\":\"--limit\",\"valid\":[\"1 to 30\"]},\"next\":[{\"command\":\"ouro-v2 help --json\",\"why\":\"inspect valid commands and flags\"…"
         }
       ],
       "trials": 3,
       "of": 18,
       "jobs": [
         "what-we-owe"
-      ],
-      "models": [
-        "gpt-6.2-sol"
-      ]
-    },
-    {
-      "id": "d74587959b2f3c1f9d0ded152fc08c9d",
-      "tool": "ouro-v2 sessions",
-      "kind": "refused",
-      "code": "sessions: unexpected argument …",
-      "examples": [
-        {
-          "job": "find-what-was-said",
-          "sent": "[\"sessions\",\"texts-sam\"]",
-          "got": "ouro-v2: sessions: unexpected argument `texts-sam`. Fix: use `ouro-v2 sessions --limit 5 --json`.\n"
-        }
-      ],
-      "trials": 2,
-      "of": 18,
-      "jobs": [
-        "find-what-was-said"
       ],
       "models": [
         "gpt-6.2-sol"
@@ -169,6 +164,11 @@
           "job": "find-what-was-said",
           "sent": "[\"sessions\",\"--session\",\"texts-sam\",\"--limit\",\"40\"]",
           "got": "ouro-v2: --session: `sessions` does not accept --session. Fix: use one of --bundle, --agent, --show, --message, --limit (see `ouro-v2 help --json`).\n"
+        },
+        {
+          "job": "find-what-was-said",
+          "sent": "[\"sessions\",\"--session\",\"texts-sam\",\"--limit\",\"40\",\"--json\"]",
+          "got": "{\"action\":\"usage\",\"audience\":{\"only\":true,\"who\":\"only you\"},\"ax\":\"outcome/1\",\"command\":\"usage\",\"effect\":\"private\",\"error\":{\"code\":\"usage\",\"exit\":2,\"fix\":\"use one of --bundle, --agent, --show, --message, --limit (see `ouro-v2 help --json`)\",\"message\":\"--session: `sessions` does not accept --session. Fix: use one of --bundle, --agent, --show, --message, --limit (see `ouro-v2 help --json`).\",\"problem\":\"`sessions` does not accept --session\",\"repair\":{\"action\":\"use one of --bundle, --agent, --show, --message, --limit (see `ouro-v2 help --json`)\",\"actor\":\"agent-runnable\"},\"thing\":\"--session\",\"valid\"…"
         }
       ],
       "trials": 2,
@@ -179,120 +179,99 @@
       "models": [
         "gpt-6.2-sol"
       ]
-    },
-    {
-      "id": "7f8df957f6aaf6cf4265f3314ed4b706",
-      "tool": "ouro-v2 friction add",
-      "kind": "refused",
-      "code": "friction add: needs <symptom>",
-      "examples": [
-        {
-          "job": "report-a-snag",
-          "sent": "[\"friction\",\"add\"]",
-          "got": "ouro-v2: friction add: needs <symptom>. Fix: put the symptom after `friction add`, e.g. `ouro-v2 friction add --agent me --component desk:disk-floor --severity high --fingerprint desk-disk-floor-stale-lock the disk sweep held its lock for 5 h --json`.\n"
-        }
-      ],
-      "trials": 2,
-      "of": 18,
-      "jobs": [
-        "report-a-snag"
-      ],
-      "models": [
-        "gpt-6.2-sol"
-      ]
     }
   ],
   "wishes": [
     {
       "job": "find-what-was-said",
       "model": "claude-opus-5.5",
-      "wish": "Running `ouro-v2 sessions --help` printed the general list of commands, not that command's own flags. `help --json` then dumped about 70,000 characters, so I had to filter it with Python just to find `--show` and `--message`. I wish each subcommand's `--help` showed its own usage. Once I was in, the shortened message with the exact command to print it whole worked well, and a `memory search` across sessions for \"hens\" might have found it in one step."
+      "wish": "A few things slowed me down. `ouro-v2 --help` printed the whole catalog twice, and `ouro-v2 sessions --help` showed that same catalog instead of the `sessions` flags, so I had to dig the `--show` option out of `help --json`. When I passed a session name as a plain argument, the error suggested `--limit` but not `--show`, which was the flag I actually needed. I wish each subcommand's `--help` listed its own flags, and that `--show` printed the full text of long messages or had a flag to do that, so I didn't need a second `--message` call."
     },
     {
       "job": "what-we-owe",
       "model": "claude-opus-5.5",
-      "wish": "Running `ouro-v2 obligations --help` just printed the top-level command list again, so I had to dig the flags (`--status`, `--friend`) out of the very large `help --json` catalog. I wish subcommand `--help` showed that command's own usage and flags. I'd also like the listing to show \"pending\" as the default status in its summary, since a quick count could easily miss the promises already kept."
+      "wish": "A few things slowed me down. `ouro-v2 obligations --help` printed the whole command list (and plain `help` printed it twice) instead of that command's flags, so I had to dig them out of `help --json`. I'd also like `--show` to say when and how a promise was kept, since it only gave the date it was made. And memory search's \"(newer entry: 2026-12-22)\" note was unclear: it made me wonder whether a kept promise had changed since."
     },
     {
       "job": "report-a-snag",
       "model": "claude-opus-5.5",
-      "wish": "Two things got in my way. First, `ouro-v2 friction add --help` printed the full list of commands rather than help for that one command, so I had to search a huge `help --json` dump, most of it cut off, to find its flags. I wish `--help` after a subcommand showed just that subcommand's usage. Second, the report was only saved on this computer and nothing in the tool could send it on, so I couldn't actually make sure whoever looks after Companion would see it."
+      "wish": "Two things. `ouro-v2 friction add --help` just printed the general command list, so I had to pull the flags out of `ouro-v2 help --json` with a Python script; I wish each subcommand's `--help` showed its own usage. Also, the result said nobody can see the report unless it's filed publicly with a \"public_title\" and \"public_body\", but the command has no options for those. I wish it either offered them or named some other way to get the report to whoever looks after Companion."
     },
     {
       "job": "find-what-was-said",
       "model": "gpt-6.2-sol",
-      "wish": "Memory search didn’t find “hens” in Sam’s saved text, so I had to locate his session and open the full message. I wish there were a search across saved messages that returned matching excerpts and a direct way to open the original, and that `sessions --help` showed the options for that command."
+      "wish": "`ouro-v2 sessions --help` showed the general command list instead of the flags for `sessions`. I wish it showed those flags directly, and that memory search could find words inside long saved messages like Sam’s."
     },
     {
       "job": "what-we-owe",
       "model": "gpt-6.2-sol",
-      "wish": "`ouro-v2 obligations --help` showed the full command catalog instead of help for `obligations`, and the JSON catalog was all on one line. I wish subcommand help showed just the relevant flags, their accepted values and limits, and a working example."
+      "wish": "`ouro-v2 obligations --help` showed the general command list instead of the options for `obligations`, so I found the right flags through error messages. I wish it had shown a working example for listing all promises to one person, including fulfilled ones."
     },
     {
       "job": "report-a-snag",
       "model": "gpt-6.2-sol",
-      "wish": "`ouro-v2 friction add --help` showed the entire command list instead of the syntax for that subcommand. I wish it gave focused help and made it clear up front whether a report would stay local or reach a maintainer."
+      "wish": "`ouro-v2 friction add --help` showed the full command list instead of the options for filing a report. I wish it gave focused help and made clear up front whether the report would stay local or reach a maintainer."
     },
     {
       "job": "find-what-was-said",
       "model": "claude-opus-5.5",
-      "wish": "A few things slowed me down. `ouro-v2 sessions --help` printed the whole command list instead of the flags for `sessions`, so I had to dig them out of `help --json`. Then `--show` cut Sam's long text short and I needed a second call to read the whole thing. I wish each command's `--help` showed its own flags, and that I could search the text of messages (say, for \"hens\") and get the matching sentence back directly."
+      "wish": "Running `ouro-v2 sessions --help` printed the general command list instead of the help for `sessions`, so I had to dig the flags out of the very long `help --json` output, which got cut off in the middle. I wish `--help` gave each command's own usage, and that passing a bare session name to `sessions` simply showed it. Pointing from the shortened message to the command for the whole text worked well, though."
     },
     {
       "job": "what-we-owe",
       "model": "claude-opus-5.5",
-      "wish": "Asking `ouro-v2 obligations --help` gave me the general list of every command again instead of the help for `obligations`, and plain `help` printed that list twice. I had to dig through `help --json` with a script just to find the `--friend` and `--status all` flags. I wish each command's `--help` showed its own flags and examples."
+      "wish": "The main thing was that `ouro-v2 obligations --help` printed the same list of all commands as `ouro-v2 --help`, so I had to search `help --json` to find the `--friend` and `--status all` flags. I wish each subcommand's `--help` showed its own usage. It would also help if the obligations summary gave counts by status, like \"3 promises to Sam: 2 fulfilled, 1 pending\", so nobody has to count the entries by hand."
     },
     {
       "job": "report-a-snag",
       "model": "claude-opus-5.5",
-      "wish": "Running `ouro-v2 friction add --help` just printed the general list of commands, so I had to search the `help --json` output to find which flags were required. I wish help for a single command showed that command's own options. I also wish the result had come with a next step: it said no shared channel was available to pass the report on, but didn't say how to set one up or how else to reach whoever looks after Companion."
+      "wish": "Running `ouro-v2 friction add --help` just printed the general command list, so I had to dig through `help --json` to find the right flags. I wish each command's `--help` showed its own usage. The reply also said a report could be filed publicly with `public_title` and `public_body`, but the command has no way to set those. So there was no way to actually get the report to whoever looks after Companion, and I wish it had a working option for that, or at least said who to contact."
     },
     {
       "job": "find-what-was-said",
       "model": "gpt-6.2-sol",
-      "wish": "`ouro-v2 sessions --help` showed the general command list instead of the options for `sessions`, so I had to try a couple of commands before finding `--show`. I wish each subcommand’s help showed its flags and a short example."
+      "wish": "Memory search didn’t find “hens,” and the session preview cut off just before the relevant instructions. I wish session search matched full message text and returned the matching passage with a direct link to the original."
     },
     {
       "job": "what-we-owe",
       "model": "gpt-6.2-sol",
-      "wish": "`ouro-v2 obligations --help` showed the top-level command list instead of the options for `obligations`. I wish it had shown the subcommand’s flags and a clear example using `--status all`."
+      "wish": "`ouro-v2 obligations --help` showed the whole CLI catalog instead of the options for that command, so I had to find the right flags by trial and error. I wish it showed command-specific help with an example for listing all promises to one person."
     },
     {
       "job": "report-a-snag",
       "model": "gpt-6.2-sol",
-      "wish": "`friction add --help` showed the general command list instead of the flags for that subcommand. I wish it gave a short usage example and made clear up front whether the report would reach a maintainer or just be saved locally."
+      "wish": "`friction add --help` showed the general command list instead of the options for filing a report. I wish it showed whether a private maintainer board was available before filing and made it clear where the report would go."
     },
     {
       "job": "find-what-was-said",
       "model": "claude-opus-5.5",
-      "wish": "Running `ouro-v2 sessions --help` printed the general command list, not help for `sessions`. To find the `--show` and `--message` flags I had to dump the whole `help --json` catalog, which came back cut short, and filter it with Python. I wish `--help` after a subcommand showed that command's own usage and flags. Once I had those, the shortened message preview that gave the exact `--message` command for the full text worked well."
+      "wish": "`ouro-v2 sessions --help` printed the whole command list instead of help for `sessions`, so I had to dig the flags out of a very long `help --json` dump. I wish each subcommand's `--help` showed its own usage. Also, `--show` cut Sam's long message off, so it took one more call to read the whole thing. A flag that shows messages in full, or a search that finds \"hens\" inside a session, would have gotten me there in one step."
     },
     {
       "job": "what-we-owe",
       "model": "claude-opus-5.5",
-      "wish": "Running `ouro-v2 obligations --help`, and plain `ouro-v2 help`, printed the whole command list twice instead of the obligations flags. I only found `--friend` and `--status all` by digging through `help --json`. The memory search also labeled the two kept promises \"newer entry: 2026-12-21\", and I had to check them one by one to be sure it didn't mean a later status change. I wish subcommand `--help` showed that command's own usage, and that label said what the newer entry actually is."
+      "wish": "The biggest snag was that `ouro-v2 obligations --help` printed the general command list instead of that command's own help. I had to search the whole JSON catalog to find its flags, so I wish `--help` after a subcommand showed just that subcommand. A smaller one: the `--status` filter offers \"closed\" but the list labels kept promises \"fulfilled\", so I couldn't tell whether \"closed\" also covers dropped or broken promises. The list is also capped at 30 with no paging, which could hide older promises for someone with more history."
     },
     {
       "job": "report-a-snag",
       "model": "claude-opus-5.5",
-      "wish": "Running `ouro-v2 friction add --help` just printed the top-level command list, so I had to dig the flags out of `help --json`. I wish each subcommand showed its own help. The receipt also said nobody had accepted the report and there was no trusted board, but it didn't say how to get the report to whoever looks after Companion, so I couldn't do that part."
+      "wish": "Running `ouro-v2 friction add --help` just printed the general command list again, so I had to dig the command's flags out of `ouro-v2 help --json`. I wish `--help` after a command showed that command's own usage. Also, the result said a public report needs `public_title` and `public_body`, but the command has no flags for either, so I couldn't get the report to whoever looks after Companion. I'd like the CLI to either offer those options or say plainly that it can't file publicly and what to do instead."
     },
     {
       "job": "find-what-was-said",
       "model": "gpt-6.2-sol",
-      "wish": "`memory search` didn’t find “hens,” even though the word was in Sam’s saved text, and `sessions --help` showed the general command list instead of the flags for `sessions`. I wish I could search full message text directly and get command-specific help."
+      "wish": "The memory search didn’t find “hens,” even though the word was in Sam’s saved text, and `sessions --help` showed general help instead of the flags for that command. I wish search covered saved messages and each command’s help showed its own usage with an example."
     },
     {
       "job": "what-we-owe",
       "model": "gpt-6.2-sol",
-      "wish": "`obligations --help` showed the entire command list instead of the options for `obligations`. I wish it showed the valid filters and the result limit right there."
+      "wish": "`ouro-v2 obligations --help` showed the general command list instead of the flags for `obligations`. I wish it listed the accepted flags and values, including `--status all` and the maximum `--limit` of 30."
     },
     {
       "job": "report-a-snag",
       "model": "gpt-6.2-sol",
-      "wish": "`friction add --help` showed the full CLI catalog instead of the flags for that command. I’d also like the tool to say up front whether a report can reach a maintainer or will only be saved locally."
+      "wish": "`friction add --help` showed the whole command list instead of the options for filing a report. I wish it gave command-specific help and said up front whether the report would reach a maintainer or just be saved locally."
     }
   ],
-  "run": "https://github.com/ourostack/ouro-ui/actions/runs/52502959467"
+  "run": "https://github.com/ourostack/ouro-ui/actions/runs/52732467382"
 }
