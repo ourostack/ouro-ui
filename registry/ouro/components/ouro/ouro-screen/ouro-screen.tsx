@@ -1,6 +1,6 @@
 "use client";
 
-import { Component, createRef, startTransition, useCallback, useEffect, useId, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type JSX, type ReactNode } from "react";
+import { Component, createRef, useCallback, useEffect, useId, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type JSX, type ReactNode } from "react";
 import { Alert } from "@/registry/ouro/components/ouro/alert/alert";
 import { AspectRatio } from "@/registry/ouro/components/ouro/aspect-ratio/aspect-ratio";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
@@ -33,6 +33,7 @@ export interface OuroScreenPartProps {
    * Wrapper elements with `display: contents` surround it, so a list of parts takes `role="list"` and `role="listitem"`, not `ul` and `li`.
    * Moving a part takes its element out of the page and puts it back, so a frame in it loads again, a video pauses, a modal
    * `<dialog>` closes and half-composed text ends.
+   * A part that reorders its children keeps their scroll offsets too, except one it sets to 0 in a layout effect as it does.
    * In a page the server drew, what a person typed, chose and focused in a part's fields before it started is kept, by each field's
    * label, name and type, through the part's own handlers; not in fields nothing tells apart when their number differs, and not an
    * attached file, an opened `<details>` or focus on its summary, editable text, selected text or scroll offsets.
@@ -59,14 +60,15 @@ export interface OuroScreenProps {
    * The next event waits for the answer. The answer is drawn at once, and the next event is checked against it, until the app publishes another tree.
    * A tree published before counts as the answer only when it is the one published now, and so does a copy of the tree the handler started from once another was published.
    * Build the answer from the app's newest state after waiting: another older tree cannot be told from a new one.
-   * Publish such a tree without suspending, or a press that waited for the answer may be dropped.
-   * A press on something `exact` is refused if it changed, or was busy or disabled, while the press waited its turn.
+   * An earlier tree can be published again in a slow transition: a press that only it accepts waits for it, unless another tree or event comes first.
+   * A press on something `exact` is refused if it changed, or was busy, disabled, covered or gone, while the press waited its turn.
    * An answer with problems, a rejected promise and a published tree with problems leave the last good tree in use, and the events after them still arrive.
    * @claim "Handles each accepted event, in order." registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen > waits for an answer before checking the next event)
    * @claim "Publish and return the newest raw tree, even when unchanged." registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen > checks a second press against the async answer without waiting for React to commit)
    * @claim "The answer is drawn at once, and the next event is checked against it, until the app publishes another tree." registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen > draws the answer until the app publishes another tree, and checks the next press against it)
    * @claim "A tree published before counts as the answer only when it is the one published now, and so does a copy of the tree the handler started from once another was published." registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen > keeps the tree published while the handler ran when the handler returns the one it started from) verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen > goes back to a screen the app published before when the handler publishes and returns it) verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen > keeps the newer published tree when the handler answers with a copy of the one it started from)
-   * @claim "A press on something `exact` is refused if it changed, or was busy or disabled, while the press waited its turn." registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen > refuses a queued press when what is exact, %s, changed and changed back before its turn)
+   * @claim "a press that only it accepts waits for it, unless another tree or event comes first." registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen > keeps a press only an earlier tree accepts until the app publishes it in a slow transition: %s) verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen > drops a press that waits for an earlier tree once %s comes first)
+   * @claim "A press on something `exact` is refused if it changed, or was busy, disabled, covered or gone, while the press waited its turn." registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen > refuses a queued press when what is exact, %s, and came back before its turn)
    * @claim "An answer with problems, a rejected promise and a published tree with problems leave the last good tree in use, and the events after them still arrive." registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen > sends the presses after an answer with problems and after a rejected one) verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen > still presses the screen it shows while the published tree has problems)
    */
   onEvent: (event: ScreenEventMessage) => ComposedNode | Promise<ComposedNode>;
@@ -124,10 +126,10 @@ interface OwnMoves {
   observer: MutationObserver | null;
 }
 
-/** What one screen keeps by node id. `kept` and `own` last; the others last for one commit: `around` is the scrollers the screen is in, and `saved` the elements read so far. */
+/** What one screen keeps by node id. `kept` and `own` last; the others last for one commit: `around` is the scrollers the screen is in, with whether a missing part cut them short, and `saved` the elements read so far. */
 interface Parts {
   kept: Map<string, Kept>;
-  around: Map<Element, Offset>;
+  around: Map<Element, Offset & { cut?: boolean }>;
   saved: Set<Element>;
   own: OwnMoves;
   focus: { element: HTMLElement; restoreSelection: () => void } | null;
@@ -188,7 +190,7 @@ const readSelection = (): Parts["selection"] => {
   return anchorNode && focusNode && [anchorNode, anchorOffset, focusNode, focusOffset];
 };
 
-/** Notes offsets as they change, in a part and in every part inside it: a scroll event does not bubble, but it can be captured. */
+/** Notes offsets as they change, in a part and in the parts inside it: a scroll event does not bubble, but it can be captured. */
 function noteScrolls({ own }: Parts, host: HTMLElement): void {
   host.addEventListener("scroll", ({ target }) => {
     const { scrollLeft: left, scrollTop: top } = target as Element;
@@ -209,23 +211,32 @@ function watchMoves({ own }: Parts, slot: Element): void {
   if (top.parentElement === document.body) own.observer!.observe(document.body, { childList: true });
 }
 
-/** Puts back the place in each child part that its parent part has moved by itself. */
+/** Puts back the place in the child parts that their parent part has moved by itself. */
 function settleMoves(parts: Parts, records: MutationRecord[]): void {
   const { own, kept } = parts;
   const added = records.flatMap((record) => [...record.addedNodes]);
-  // Its own element comes to a slot by `fill`, which reads the place itself.
-  const moved = [...kept.values()].filter(({ host }) => added.some((element) => element !== host && element.contains(host)));
+  const moved = [...kept.values()].filter(({ host }) => added.some((element) => element.contains(host)));
   if (!moved.length) return;
   for (const { host, scrolls } of moved) {
     for (const element of host.querySelectorAll("*")) {
       const offset = own.offsets.get(element);
-      if (offset && !scrolls.has(element)) scrolls.set(element, offset);
+      // The move left it at the start; anywhere else, an effect of the app's has chosen a place since.
+      if (offset && !element.scrollLeft && !element.scrollTop) scrolls.set(element, offset);
     }
   }
   // In a field React puts the caret back, and setting the page's selection would take it out again.
   const inField = typeof (document.activeElement as HTMLInputElement | null)?.selectionStart === "number";
-  if (!inField && own.selection && moved.some(({ host }) => host.contains(own.selection![0]) || host.contains(own.selection![2]))) parts.selection ??= own.selection;
+  if (!inField && own.selection && leftBehind(own.selection, moved)) parts.selection ??= own.selection;
   restorePlaces(parts);
+}
+
+/** Whether a move took a noted selection out of the page and the app has not selected something since: each end is where the browser leaves it. */
+function leftBehind([anchor, , focus]: NonNullable<Parts["selection"]>, moved: Kept[]): boolean {
+  const inMoved = (node: Node) => moved.some(({ host }) => host.contains(node));
+  // An end inside what moved falls to an element that was around it.
+  const left = (now: Node | null, noted: Node) => !now || (inMoved(noted) ? moved.some(({ host }) => now.contains(host)) : now === noted);
+  const now = document.getSelection()!;
+  return (inMoved(anchor) || inMoved(focus)) && left(now.anchorNode, anchor) && left(now.focusNode, focus);
 }
 
 const isDrawn = (element: Element) => element.getClientRects().length > 0;
@@ -267,19 +278,29 @@ function restorePlace(parts: Parts, { host, scrolls }: Kept): void {
 
 function restorePlaces(parts: Parts): void {
   parts.kept.forEach((kept) => restorePlace(parts, kept));
-  // Only what was cut short: the browser itself moves a scroller on when something is added above.
-  for (const [element, { left, top }] of parts.around) {
-    const cut = () => Math.abs(element.scrollLeft) < Math.abs(left) - 1 || Math.abs(element.scrollTop) < Math.abs(top) - 1;
-    if (cut()) element.scrollTo({ left, top, behavior: "instant" });
-    if (!cut()) parts.around.delete(element);
+  // Only what was cut short: the browser itself moves a scroller on when something is added above. Safari does that
+  // to a cut one too, as the part that was missing returns.
+  for (const [element, around] of parts.around) {
+    const { left, top } = around;
+    const short = () => Math.abs(element.scrollLeft) < Math.abs(left) - 1 || Math.abs(element.scrollTop) < Math.abs(top) - 1;
+    around.cut ||= short();
+    if (around.cut) element.scrollTo({ left, top, behavior: "instant" });
+    if (!short()) parts.around.delete(element);
   }
   forgetAfterCommit(parts);
 }
 
 const controls = "a[href], button, input, select, textarea, [tabindex]";
 
+/** A label's words, without a list's options or anything else a control in it says. */
+function wordsOf(label: Element | undefined): string | null | undefined {
+  const words = label?.cloneNode(true) as Element | undefined;
+  words?.querySelectorAll(controls).forEach((control) => control.remove());
+  return words?.textContent;
+}
+
 /** What tells a control from the others in its part, in the server's HTML and in the browser's, where a name made with `useId` differs. */
-const kindOf = (control: HTMLInputElement) => JSON.stringify([control.tagName, control.type, control.name?.replace(/_r_\w*_/i, ""), control.getAttribute("aria-label"), control.labels?.[0]?.textContent, control.placeholder, /radio|checkbox/.test(control.type) && control.value]);
+const kindOf = (control: HTMLInputElement) => JSON.stringify([control.tagName, control.type, control.name?.replace(/_r_\w*_/i, ""), control.getAttribute("aria-label"), wordsOf(control.labels?.[0]), control.placeholder, /radio|checkbox/.test(control.type) && control.value]);
 
 interface Control { control: HTMLInputElement; kind: string }
 
@@ -381,6 +402,10 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
   const waiting = useRef(new Set<Waiting>());
   const told = useRef("[]");
   const gone = useRef(false);
+  /** An earlier tree a handler answered with that the app has not published again yet, and the presses only it may accept. */
+  const late = useRef<{ answer: ComposedNode; presses: Waiting[] } | null>(null);
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const [commit, setCommit] = useState<{ reached: () => void } | null>(null);
   const tell = useCallback((found: TreeProblem[]) => {
     told.current = JSON.stringify(found);
     live.current.onProblems(found);
@@ -389,16 +414,61 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
   const renew = useCallback((raw: ComposedNode) => {
     live.current.raw = raw;
     const { catalog } = live.current.drawing!;
-    for (const item of waiting.current) {
+    for (const item of [...waiting.current, ...(late.current?.presses ?? [])]) {
       item.refused ||= [raw, item.drawn].some((tree) => inExact(catalog, tree, item.message.id)) && screenEventProblems(catalog, raw, item.message, item.drawn).length > 0;
     }
   }, []);
+  const enqueue = useCallback((item: Waiting) => {
+    const { message, drawn } = item;
+    waiting.current.add(item);
+    queue.current = queue.current.then(async () => {
+      waiting.current.delete(item);
+      const { tree: before, drawing: newest, raw, onEvent: handle } = live.current;
+      if (gone.current || item.refused) return;
+      try {
+        if (screenEventProblems(newest!.catalog, raw!, message, drawn).length) {
+          late.current?.presses.push(item);
+          return;
+        }
+        // Events keep their order, so what still waits is too late now.
+        late.current = null;
+        const next = await handle(message);
+        if (gone.current) return;
+        const found = answerProblems(live.current.drawing!, next);
+        if (found.length) return tell(found);
+        const isPublished = () => same(next, live.current.tree!);
+        const old = published.current.has(next) || live.current.tree !== before && same(next, raw!);
+        // An old tree may be on its way to the page again, or be the one a handler started from.
+        if (old && next !== live.current.drawing!.source && !isPublished()) {
+          await new Promise<void>((reached) => setCommit({ reached }));
+          if (!isPublished()) {
+            // The app may publish it in a transition of any length, or never. The next press does not wait to find out.
+            late.current = { answer: next, presses: [] };
+            return;
+          }
+        }
+        if (gone.current) return;
+        told.current = "[]";
+        setAnswered({ answer: next, over: live.current.tree! });
+        renew(structuredClone(next));
+      } catch (error) {
+        void reportFailure(error, live.current.onError);
+      }
+    });
+  }, [renew, tell]);
+  useLayoutEffect(() => commit?.reached(), [commit]);
   useLayoutEffect(() => {
     const previous = live.current;
     live.current = { tree, drawing, raw: previous.raw, onEvent, onProblems, onError };
     if (!problems.length) published.current.add(tree);
     if (!drawing || drawing === previous.drawing && (tree === previous.tree || problems.length)) return;
-    if (tree !== previous.tree) return renew(drawing.tree);
+    if (tree !== previous.tree) {
+      renew(drawing.tree);
+      const awaited = late.current;
+      late.current = null;
+      if (awaited && same(awaited.answer, tree)) awaited.presses.forEach(enqueue);
+      return;
+    }
     // The app published nothing: the answer reached the page, or the catalog or the parts changed.
     const found = answerProblems(drawing, previous.raw!);
     if (!found.length) return;
@@ -416,40 +486,7 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
     else if (told.current !== JSON.stringify(problems)) tell(problems);
   }, [problems, tree, tell]);
 
-  const [commit, setCommit] = useState<{ reached: () => void } | null>(null);
-  useLayoutEffect(() => commit?.reached(), [commit]);
-
-  const queue = useRef<Promise<void>>(Promise.resolve());
-  const send = (message: ScreenEventMessage, drawn: Drawing) => {
-    const item: Waiting = { message, drawn: drawn.tree, refused: false };
-    waiting.current.add(item);
-    queue.current = queue.current.then(async () => {
-      waiting.current.delete(item);
-      const { tree: before, drawing: newest, raw, onEvent: handle } = live.current;
-      if (gone.current || item.refused) return;
-      try {
-        if (screenEventProblems(newest!.catalog, raw!, message, drawn.tree).length) return;
-        const next = await handle(message);
-        if (gone.current) return;
-        const found = answerProblems(live.current.drawing!, next);
-        if (found.length) return tell(found);
-        const isPublished = () => next === live.current.tree || same(next, live.current.tree!);
-        const old = published.current.has(next) || live.current.tree !== before && same(next, raw!);
-        // An old tree may be on its way to the page again, or be the one a handler started from.
-        if (old && next !== live.current.drawing!.source && !isPublished()) {
-          // A transition, so that React commits it no sooner than one the app has just published the tree in.
-          await new Promise<void>((reached) => startTransition(() => setCommit({ reached })));
-          if (!isPublished()) return;
-        }
-        if (gone.current) return;
-        told.current = "[]";
-        setAnswered({ answer: next, over: live.current.tree! });
-        renew(structuredClone(next));
-      } catch (error) {
-        void reportFailure(error, live.current.onError);
-      }
-    });
-  };
+  const send = (message: ScreenEventMessage, drawn: Drawing) => enqueue({ message, drawn: drawn.tree, refused: false });
   const [parts] = useState<Parts>(() => ({ kept: new Map(), around: new Map(), saved: new Set(), own: { offsets: new WeakMap(), selection: null, observer: null }, focus: null, selection: null, button: null }));
   return <ScreenRoot className={className} tree={drawing?.tree} parts={parts}>{drawing && <ScreenDrawing drawing={drawing} send={send} parts={parts} />}</ScreenRoot>;
 }
@@ -564,6 +601,8 @@ class PlaceParts extends Component<{ screen: string; parts: Parts }> {
     for (const slot of slots.values()) watchMoves(parts, slot);
     // After them all: a part inside another is in the page, and gives it its height, only once both are in place.
     restorePlaces(parts);
+    // These moves were the screen's own.
+    parts.own.observer.takeRecords();
   }
 
   override render(): JSX.Element {
@@ -580,30 +619,30 @@ function KeptPart({ id, parts, children }: { id: string; parts: Parts; children:
 // One object for good: React would empty the slot again if it were given another.
 const keptByScreen = { __html: "" };
 
-const screenOrDialog = '[data-ouro="ouro-screen"], dialog, [role="dialog"], [role="alertdialog"]';
+const screenRoot = '[data-ouro="ouro-screen"]';
 
 /** Keeps focus near where it stood when `element`, or anything around it, is about to go: on a control in the same dialog or screen, or on that itself. */
 function keepFocusNear(element: Element): void {
   if (!element.contains(document.activeElement)) return;
   const regions: HTMLElement[] = [];
-  let top = element;
-  // A part can draw its children in a portal, outside the screen, so this may reach the page's own body instead.
-  while (top.parentElement && top.parentElement !== document.body && !top.matches('[data-ouro="ouro-screen"]')) {
-    top = top.parentElement;
-    if (top.matches(screenOrDialog)) regions.push(top as HTMLElement);
-  }
-  if (top === element) return handOffFocus(element, { within: element.parentElement });
+  for (let region = regionAround(element); region; region = region.matches(screenRoot) ? null : regionAround(region)) regions.push(region);
+  // A part can draw its children in a portal, outside the screen: what stands in the page's body there is the region, then the body.
+  if (!regions.length) regions.push(element.closest<HTMLElement>("body > *")!, document.body);
   // Only the outermost element that goes has a parent left to look in, and it is not known yet which that is.
   let going = element;
-  for (const region of regions.length ? regions : [top]) {
+  for (const region of regions) {
     for (; going !== region; going = going.parentElement!) handOffFocus(going, { within: region });
+    // Before looking further out: focus does not leave a dialog that stays.
+    if (region !== document.body) queueMicrotask(() => focusRegion(region));
   }
-  queueMicrotask(() => {
-    const left = regions.find((region) => region.isConnected && isDrawn(region));
-    if (!left || !nothingFocused()) return;
-    if (!left.hasAttribute("tabindex")) left.tabIndex = -1;
-    left.focus({ preventScroll: true });
-  });
+}
+
+const regionAround = (element: Element) => element.parentElement!.closest<HTMLElement>(`${screenRoot}, dialog, [role="dialog"], [role="alertdialog"]`);
+
+function focusRegion(region: HTMLElement): void {
+  if (!isDrawn(region) || !nothingFocused()) return;
+  if (!region.hasAttribute("tabindex")) region.tabIndex = -1;
+  region.focus({ preventScroll: true });
 }
 
 function Slot({ id, pen: { screen, parts, hydrating }, children }: { id: string; pen: Pen; children: () => ReactNode }): JSX.Element {
@@ -618,6 +657,7 @@ function Slot({ id, pen: { screen, parts, hydrating }, children }: { id: string;
       fill(slot, kept);
       watchMoves(parts, slot);
       restorePlaces(parts);
+      parts.own.observer!.takeRecords();
     }
     return () => {
       const leaving = parts.kept.get(id);
