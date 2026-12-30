@@ -1,0 +1,65 @@
+name: Probe Composer edits before the rich editor binds
+on:
+  push:
+    branches: ['probe/composer-prebind-6807-*']
+permissions:
+  contents: read
+  packages: read
+jobs:
+  prebind:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [ouro-chromium, ouro-webkit]
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - id: install
+        continue-on-error: true
+        run: |
+          git log -3 --format='%H %s' > revision.log
+          pnpm i --frozen-lockfile > install.log 2>&1
+      - id: tests
+        continue-on-error: true
+        run: |
+          (pnpm typecheck; node --test scripts/source-rules.test.mjs) > static.log 2>&1 || true
+          pnpm exec vitest run --project ${{ matrix.project }} registry/ouro/components/ouro/composer/ --reporter=verbose --reporter=json --outputFile.json=results.json > test.log 2>&1
+      - if: always()
+        continue-on-error: true
+        run: |
+          {
+            echo "### ${{ matrix.project }}: install ${{ steps.install.outcome }}, tests ${{ steps.tests.outcome }}"
+            echo '```'
+            cat revision.log
+            node -e 'const r=require("./results.json");for(const f of r.testResults)for(const t of f.assertionResults){if(t.status==="passed")continue;console.log(t.status+" "+t.fullName);for(const m of t.failureMessages||[])console.log("    "+m.split("\n").filter(l=>/Error|expected|\+ |- |Expected|Received/.test(l)).slice(0,8).join("\n    "))}' || tail -80 test.log
+            tail -8 test.log; grep -E 'error TS|^not ok|^✖' static.log | head -40
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: prebind-${{ matrix.project }}
+          path: |
+            *.log
+            results.json
+          retention-days: 3

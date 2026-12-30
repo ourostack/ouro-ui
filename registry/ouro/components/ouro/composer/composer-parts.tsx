@@ -135,8 +135,8 @@ const STAR_TAG = "\uE002";
 
 // What a star inside of is no mark: an escape, code, the name of a mention or picture, and an address.
 const STARLESS = /\\.|`[^`\n]*`|[@!]\[[^\]\n]*(?=\])|\]\([^()\s]*\)/.source;
-// A lone `*text*`: no star beside either of its own and no space inside them, and not a sum's `5*(3`, where a star after a letter comes before punctuation.
-const STAR_ITALIC = new RegExp(String.raw`${STARLESS}|(?<!\*)\*(?![*\s])(?!(?<=[^\s!-/:-@[-\`{-~]\*)[!-/:-@[-\`{-~])((?:${STARLESS}|[^*\\\n])+?)(?<!\s)\*(?!\*)`, "g");
+// A lone `*text*`: no star beside either of its own and no space inside them, and not a sum's `5*(3`, where a star after a letter comes before punctuation. Each place inside reads one way only, so a star nothing closes can't make the search run on.
+const STAR_ITALIC = new RegExp(String.raw`${STARLESS}|(?<!\*)\*(?![*\s])(?!(?<=[^\s!-/:-@[-\`{-~]\*)[!-/:-@[-\`{-~])((?:${STARLESS}|(?!${STARLESS})[^*\\\n])+?)(?<!\s)\*(?!\*)`, "g");
 
 // Reads the star spans `markPreservingSyntax` rewrote. Only for reading: as someone types, the shortcuts keep their own list.
 const STAR_ITALIC_READER: TextFormatTransformer = { format: ["italic"], tag: STAR_TAG, type: "text-format" };
@@ -231,8 +231,9 @@ const ITALIC_STAR_MARK: TextMatchTransformer = {
   export: (node) => {
     if (!$isTextNode(node) || node.getFormat() !== TEXT_TYPE_TO_FORMAT.italic || ($getState(node, markState) !== "star" && !$inWord(node))) return null;
     // A space just inside a star would make it no mark, so it goes outside; italic on spaces alone is left to Lexical.
-    const [, lead, words, trail] = /^(\s*)(.*?)(\s*)$/s.exec(node.getTextContent())!;
-    return words ? `${lead}*${escapeMarkText(words)}*${trail}` : null;
+    const text = node.getTextContent();
+    const words = text.trim();
+    return words ? text.replace(words, () => `*${escapeMarkText(words)}*`) : null;
   },
   regExp: /(?!)/,
   type: "text-match",
