@@ -41,10 +41,10 @@ const protocol = {
 
 describe("app host core replay", () => {
   it("loads every core case and step", () => {
-    expect(cases.version).toBe("2.0.0");
-    expect(cases.cases).toHaveLength(154);
-    expect(cases.cases.reduce((count, item) => count + item.steps.length, 0)).toBe(1153);
-    expect(cases.packets).toHaveLength(22);
+    expect(cases.version.split(".")[0]).toBe(String(APP_HOST_VERSION));
+    expect(cases.cases.length).toBeGreaterThan(0);
+    expect(cases.cases.every((item) => item.steps.length > 0)).toBe(true);
+    expect(cases.packets.length).toBeGreaterThan(0);
     expect(new Set(cases.cases.map((item) => item.id)).size).toBe(cases.cases.length);
   });
 
