@@ -97,6 +97,9 @@ const thumbClass =
   "pointer-events-none absolute -z-1 " +
   // The track's corner less its p-0.5 inset, so the curves run parallel.
   "rounded-ouro-inner [--ouro-fr:var(--ouro-control-r)] [--ouro-fi:calc(var(--spacing)*0.5)] " +
+  // The shadow ends at the track's edge. clip-path rounds by a circle, and 0.55 of a squircle's radius is the circle that holds it.
+  // It also replaces the clip squircleCorners() writes, which would cut the shadow away between the thumb's curve and its box.
+  "[clip-path:inset(calc(var(--spacing)*-0.5)_round_calc(var(--ouro-control-r)*var(--sq-hold,0.55)))] " +
   "[position-anchor:--ouro-segment] inset-[anchor(inside)] " +
   "bg-background dark:bg-[color-mix(in_oklab,var(--foreground)_16%,var(--muted))] " +
   // Comes after dark:, so under forced colours the fill is Highlight in either theme: the dark fill

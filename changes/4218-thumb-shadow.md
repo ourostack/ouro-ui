@@ -1,0 +1,2 @@
+- `SegmentedControl`: the raised thumb's shadow ends at the track's edge, and in a browser without `corner-shape` it follows the thumb's corner.
+- `SnapPiP`: while the picture is hidden, the Show button's focus ring and its corners in a browser without `corner-shape` match the small frame it fills.

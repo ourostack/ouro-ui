@@ -1775,11 +1775,13 @@ it("passes a SegmentedControl wrapped onto two rows in a theme of continuous cap
 });
 
 it.each([
-  ["the first segment", "Grid", {}],
-  ["the last segment", "Map", {}],
-  ["a glass track", "Grid", { glass: true }],
-] as const)("keeps a SegmentedControl's raised thumb and its shadow inside the track's corners: %s", async (_name, defaultValue, look) => {
+  ["the first segment", "Grid", {}, ""],
+  ["the last segment", "Map", {}, ""],
+  ["a glass track", "Grid", { glass: true }, ""],
+  ["a theme with a heavier shadow", "Grid", {}, "0 2px 6px rgb(0 0 0 / 0.8)"],
+] as const)("keeps a SegmentedControl's raised thumb and its shadow inside the track's corners: %s", async (_name, defaultValue, look, shadow) => {
   const root = render('<div style="width:300px"></div>');
+  if (shadow) (root.firstElementChild as HTMLElement).style.setProperty("--shadow-sm", shadow);
   const app = createRoot(root.firstElementChild!);
   const items = ["Grid", "List", "Map"].map((label) => ({ value: label, label }));
   await act(() => app.render(createElement(SegmentedControl, { label: "View", hideLabel: true, fullWidth: true, items, defaultValue, ...look })));
