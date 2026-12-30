@@ -593,10 +593,9 @@ for (const engine of engines) {
           const queued = new Set<string>();
           // Controls only a key revealed, with the steps that reveal them, left until every other path has had its turn.
           const keyedLater: { item: Target; steps: Step[]; opens?: boolean; tipOf?: string }[] = [];
-          // The way to each control a step listed, and the triggers whose own tooltip was hovered, whatever it was called then:
-          // a tooltip a key shows as it moves focus onto another control's trigger is that trigger's, and is looked at there.
+          // The way to each control a step listed: a tooltip a key shows as it moves focus onto another control's trigger is
+          // that trigger's, and is looked at there.
           const ways = new Map<string, Step[]>();
-          const tipVisited = new Set<string>();
           // The popups an Escape left open in this exercise.
           const escapeLeftOpen = new Set<string>();
           // Each control's catalogue (if any), so reset() can still match an Ouro part even when only one of its kind
@@ -1298,8 +1297,6 @@ for (const engine of engines) {
                   claimed.add(target.target);
                   await call(service, "claim", target.target, position.look);
                   const keyable = takesFocus(position) || takesFocus(target);
-                  // Two triggers' tooltips can take the same name in turn, so the page says whose this one is.
-                  const tipNow = target.tooltipContent ? await call<OpenTip>(service, "openTip") : undefined;
                   if (!position.concealed) {
                     // Read before the hovers, so what a hover reveals (a message's action bar) counts as revealed and is visited.
                     // For a control inside a hover-opened panel, stay on its trigger instead of moving to (0, 0) and closing it.
@@ -1307,10 +1304,7 @@ for (const engine of engines) {
                     await page.mouse.move(away.x, away.y);
                     await paint(page);
                     const shown = await look();
-                    for (let i = 0; i < 2; i++) if (await hover(target.target, position, attempt, i + 1, away, ancestors)) {
-                      count("hover", target.target);
-                      if (tipNow?.tip === target.target) tipVisited.add(tipNow.trigger);
-                    }
+                    for (let i = 0; i < 2; i++) if (await hover(target.target, position, attempt, i + 1, away, ancestors)) count("hover", target.target);
                     const hovered = await look();
                     const expandedBefore = await call<string | null>(service, "expanded", target.target);
                     const { presses, landed, reversed, after: state, between, restingTrigger } = await press(target.target, position, attempt, true);
@@ -1594,41 +1588,34 @@ for (const engine of engines) {
             }
             await visit(first, []);
             /**
-             * Visits the tooltip of a trigger the sweep met, with the pointer resting on that trigger, and whether it did. The
-             * key that showed it moved focus there, which only that moment's page does, and the tooltip's own name follows
-             * the controls around it then, so neither leads back to it. On a fresh render, where nothing is gone yet.
+             * Visits the tooltip of a trigger the sweep met, on a fresh render, with the pointer resting on that trigger. The key
+             * that showed it moved focus there, which that key does not do again once the pointer is on its way to the tooltip.
              */
-            async function visitTipOf(trigger: string): Promise<boolean> {
+            async function visitTipOf(trigger: string): Promise<void> {
               const way = ways.get(trigger);
-              if (way === undefined || !(await reset(trigger, way, false, true))?.reachable || !(await restOn(trigger))?.landed) return false;
+              if (way === undefined || !(await reset(trigger, way, false, true))?.reachable || !(await restOn(trigger))?.landed) return;
               const now = await look();
               const open = await call<OpenTip>(service, "openTip");
               const tip = open?.trigger === trigger ? now.find((item) => item.target === open.tip) : undefined;
-              if (!tip || seen.has(tip.target)) return false;
+              if (!tip || seen.has(tip.target)) return;
               count("hover", trigger);
               restedOn.set(tip.target, trigger);
               await visit([tip], [...way, { target: trigger }]);
-              return tipVisited.has(trigger);
             }
             while (keyedLater.length > 0) {
               // The tooltips come after every other control a key showed, since one of those may be a tooltip's trigger.
               const [{ item, steps, tipOf }] = keyedLater.splice(Math.max(0, keyedLater.findIndex((entry) => entry.tipOf === undefined)), 1) as [(typeof keyedLater)[number]];
               if (seen.has(item.target) || queued.has(item.target)) continue;
-              if (tipOf !== undefined && (tipVisited.has(tipOf) || await visitTipOf(tipOf))) {
-                if (!seen.has(item.target)) (attempt.skipped ??= []).push(`${item.target}: the tooltip of ${tipOf}, visited with the pointer resting there, so not visited again where a key moved focus`);
-                continue;
-              }
-              await visit([item], steps);
+              if (tipOf !== undefined) await visitTipOf(tipOf);
+              if (!seen.has(item.target)) await visit([item], steps);
             }
             // A control the sweep never queued showed up after its last look, or between two looks and was gone by its last
             // (an alike one any look before a fresh render found): said, so it is no silent loss.
             const met = new Set(catalogues.values());
             const last = await look();
             const present = new Set(last.map((item) => item.target));
-            const open = await call<OpenTip>(service, "openTip");
             for (const item of [...last, ...[...looked.values()].filter((item) => !present.has(item.target))]) {
               if (item.undrawn || seen.has(item.target) || queued.has(item.target) || focusTipsLeft.has(item.target)) continue;
-              if (open?.tip === item.target && tipVisited.has(open.trigger)) continue;
               if (item.catalogue !== undefined && met.has(item.catalogue)) (attempt.skipped ??= []).push(`${item.target}: alike to the controls of its kind the sweep visited, drawn after their look (a row a key scrolled to), so not visited`);
               else if (!present.has(item.target)) attempt.incomplete.push(`${item.target}: drawn between two of the sweep's looks and gone by its last, so never visited`);
               else attempt.incomplete.push(`${item.target}: appeared after the sweep's last step and was never visited`);
