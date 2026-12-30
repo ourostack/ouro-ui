@@ -206,14 +206,14 @@ function useFoldHostInput(): OuroFoldHostInput | null {
   );
 }
 
-const unzoomed: Partial<Record<"Width" | "Height", { root: number; page: number }>> = {};
+const unzoomed: Partial<Record<string, number>> = {};
 
 /** The page's own side. WebKit shrinks `innerWidth` and `innerHeight` as a person zooms in, so a zoomed page keeps the side it had, until its root element says the page itself changed. */
 function readPageSide(side: "Width" | "Height"): number {
   const root = document.documentElement[`client${side}`];
-  if ((window.visualViewport?.scale ?? 1) === 1) unzoomed[side] = { root, page: window[`inner${side}`] };
-  const last = unzoomed[side];
-  return last?.root === root ? last.page : root;
+  const key = `${side} ${root}`;
+  if ((window.visualViewport?.scale ?? 1) === 1) unzoomed[key] = window[`inner${side}`];
+  return unzoomed[key] ?? root;
 }
 
 /**
