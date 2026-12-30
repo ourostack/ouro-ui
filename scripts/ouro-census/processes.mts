@@ -102,7 +102,7 @@ function send(pid: number, signal: NodeJS.Signals): boolean {
   }
 }
 
-const INTERRUPTS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+const INTERRUPTS = ["SIGINT", "SIGTERM", "SIGHUP", "SIGQUIT"] as const;
 
 /**
  * Stop the child and everything it started, and return what to tell the reader when that can't be confirmed. `home` is
@@ -122,6 +122,7 @@ export async function stopWalkers(child: ChildProcess, home: string, platform: s
   const mark = inHome(home);
   const frozen = new Set<number>();
   const killed = new Set<number>();
+  let members = new Set<number>();
   let group: number | null = null;
   const killGroup = () => {
     if (group !== null) send(-group, "SIGKILL");
@@ -143,7 +144,15 @@ export async function stopWalkers(child: ChildProcess, home: string, platform: s
     if (send(-child.pid!, "SIGSTOP")) group = child.pid!;
     for (;;) {
       const all = await list(Math.max(1, until - Date.now()));
-      if (all === null) return `ax-census: couldn't list this machine's processes within ${stopMs / 1000} seconds, so one a walker started may still be running. A machine this busy can't confirm it: run the census again when it is less busy`;
+      if (all === null) {
+        // A timer can fire just before its time.
+        const late = Date.now() + 50 >= until;
+        const loose = [...frozen].filter((pid) => !killed.has(pid) && !members.has(pid));
+        return `ax-census: couldn't list this machine's processes${late ? ` within ${stopMs / 1000} seconds` : ""}, so one a walker started may still be running. ${
+          late ? "A machine this busy can't confirm it: run the census again when it is less busy" : `The census reads ${platform === "linux" ? "/proc" : "/bin/ps"}, which a sandbox can refuse: run it where that is allowed`
+        }${loose.length === 0 ? "" : `. It found these and let them go, and some may not be the run's: ${loose.join(", ")}`}`;
+      }
+      members = new Set(all.filter((p) => p.group === group).map((p) => p.pid));
       const ours = new Set(all.filter((p) => !killed.has(p.pid) && (p.group === group || mark.test(p.text))).map((p) => p.pid));
       // A set's loop also visits what is added during it, so this reaches every depth.
       for (const parent of ours) for (const p of all) if (p.parent === parent && !killed.has(p.pid)) ours.add(p.pid);

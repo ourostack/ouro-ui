@@ -144,6 +144,20 @@ test("a stop that can't be confirmed fails the census, however the walkers ended
   }
 });
 
+test("a stop that can't list processes says whether time ran out or listing was refused, and names what it let go", async (t) => {
+  const row = (pid: number, group = pid) => ({ pid, parent: 1, group, text: "HOME=/home-of-this-run" });
+  const stop = (platform: string, lists: (ReturnType<typeof row>[] | null)[], stopMs?: number) => stopWalkers({ pid: 100 } as ChildProcess, "/home-of-this-run", platform, async () => lists.shift()!, stopMs);
+  const kill = t.mock.method(process, "kill", () => true);
+  const [late, refused, linux, found] = [await stop("darwin", [null], 0), await stop("darwin", [null]), await stop("linux", [null]), await stop("darwin", [[row(100), row(200)], null])];
+  kill.mock.restore();
+  const start = "ax-census: couldn't list this machine's processes";
+  const open = ", so one a walker started may still be running. ";
+  equal(late, `${start} within 0 seconds${open}A machine this busy can't confirm it: run the census again when it is less busy`);
+  equal(refused, `${start}${open}The census reads /bin/ps, which a sandbox can refuse: run it where that is allowed`);
+  equal(linux, `${start}${open}The census reads /proc, which a sandbox can refuse: run it where that is allowed`);
+  equal(found, `${refused}. It found these and let them go, and some may not be the run's: 200`);
+});
+
 test("a process that has taken a listed one's id is let go, not killed", { skip: process.platform === "win32" && "Windows lists no processes" }, async () => {
   const start = async () => {
     const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore", detached: true });
@@ -185,7 +199,7 @@ test("a signal goes only to an id the run is known to hold: once to kill, and no
 });
 
 test("an interrupted stop ends the walkers, leaves nothing frozen, and ends the census as interrupted", { skip: process.platform === "win32" && "Windows freezes no processes" }, async () => {
-  for (const [signal, list] of [["SIGINT", 1], ["SIGTERM", 1], ["SIGINT", 2], ["SIGTERM", 2]] as const) {
+  for (const [signal, list] of [["SIGINT", 1], ["SIGTERM", 1], ["SIGINT", 2], ["SIGTERM", 2], ["SIGHUP", 2], ["SIGQUIT", 2]] as const) {
     const census = spawn(process.execPath, [join(fixtures, "interrupted-stop.mts"), String(list)], { stdio: ["ignore", "pipe", "inherit"] });
     const exit = once(census, "exit");
     const { walkers, other } = JSON.parse(String((await once(census.stdout, "data"))[0]));
