@@ -389,14 +389,14 @@ describe("usePageEnd", () => {
 
 describe("a held Enter or Space", () => {
   /** Sends one press of `key` to `target`: whether its default action still runs, and whether the page's own handlers hear it. */
-  function press(target: EventTarget, repeat = false, key = "Enter") {
+  function press(target: EventTarget, repeat = false, key = "Enter", type = "keydown") {
     let heard = false;
     const hear = () => {
       heard = true;
     };
-    document.addEventListener("keydown", hear);
-    const acts = target.dispatchEvent(new KeyboardEvent("keydown", { key, repeat, bubbles: true, cancelable: true }));
-    document.removeEventListener("keydown", hear);
+    document.addEventListener(type, hear);
+    const acts = target.dispatchEvent(new KeyboardEvent(type, { key, repeat, bubbles: true, cancelable: true }));
+    document.removeEventListener(type, hear);
     return { acts, heard };
   }
   const reaches = { acts: true, heard: true };
@@ -449,5 +449,16 @@ describe("a held Enter or Space", () => {
     press(inside, false, " ");
     expect([press(page, true), press(page, true, " ")]).toEqual([reaches, nothing]);
     expect([press(inside, true), press(inside, true, " ")]).toEqual([nothing, reaches]);
+  });
+
+  it("clicks nothing when let go in another layer, which still hears it", async () => {
+    await render(<Layer name="Release"><button type="button" id="release">Done</button></Layer>);
+    const page = appButton();
+    const inside = document.querySelector("#release")!;
+    for (const [pressed, other] of [[page, inside], [inside, page]] as const) {
+      press(pressed, false, " ");
+      expect(press(other, false, " ", "keyup")).toEqual({ acts: false, heard: true });
+      expect(press(pressed, false, " ", "keyup")).toEqual(reaches);
+    }
   });
 });

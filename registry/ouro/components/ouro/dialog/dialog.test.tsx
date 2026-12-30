@@ -2776,4 +2776,82 @@ describe("Dialog closed from a menu inside it", () => {
     await userEvent.keyboard(`[${key}]`);
     await expect.poll(dialogPopup).not.toBeNull();
   });
+
+  /** A dialog whose opener is a span: Base UI clicks one at any Space release. */
+  function SpanOpener() {
+    const [open, setOpen] = useState(false);
+    return (
+      <DialogRoot open={open} onOpenChange={setOpen}>
+        <DialogTrigger nativeButton={false} render={<span id="span-opener" tabIndex={0} />}>Edit</DialogTrigger>
+        <DialogPortal>
+          <DialogBackdrop />
+          <DialogViewport>
+            <DialogPopup>
+              <DialogTitle>Edit recipe</DialogTitle>
+              <Menu trigger={<Button>More</Button>}>
+                <MenuItem onClick={() => setOpen(false)}>Discard</MenuItem>
+              </Menu>
+            </DialogPopup>
+          </DialogViewport>
+        </DialogPortal>
+      </DialogRoot>
+    );
+  }
+
+  it.each(["Enter", "Space"])("stays closed when the %s that chose the item is let go on an opener that isn't a button, held or tapped", async (key) => {
+    await render(<SpanOpener />);
+    const opener = document.querySelector<HTMLElement>("#span-opener")!;
+    for (const repeats of [0, 3]) {
+      opener.focus();
+      await userEvent.keyboard(`[${key}]`);
+      await expect.poll(dialogPopup).not.toBeNull();
+      await settled();
+      await act(async () => (page.getByRole("button", { name: "More" }).element() as HTMLElement).focus());
+      await userEvent.keyboard("[Enter]");
+      await expect.element(page.getByRole("menuitem", { name: "Discard" })).toHaveFocus();
+      const keyboard = userEvent.setup();
+      await keyboard.keyboard(`[${key}>]`);
+      await expect.poll(() => document.activeElement).toBe(opener);
+      if (repeats) await userEvent.setup().keyboard(`[${key}>${repeats}/]`);
+      else await keyboard.keyboard(`[/${key}]`);
+      await expect.poll(dialogPopup).toBeNull();
+      expect(opener.getAttribute("aria-expanded")).toBe("false");
+    }
+  });
+
+  it("stays open when the Space that chose a menu item is let go on its close, which isn't a button", async () => {
+    function FromMenu() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <Menu trigger={<Button>More</Button>}>
+            <MenuItem onClick={() => setOpen(true)}>Edit</MenuItem>
+          </Menu>
+          <DialogRoot open={open} onOpenChange={setOpen}>
+            <DialogPortal>
+              <DialogBackdrop />
+              <DialogViewport>
+                <DialogPopup>
+                  <DialogTitle>Edit recipe</DialogTitle>
+                  <DialogClose nativeButton={false} render={<span id="span-close" tabIndex={0} />}>Done</DialogClose>
+                </DialogPopup>
+              </DialogViewport>
+            </DialogPortal>
+          </DialogRoot>
+        </>
+      );
+    }
+    await render(<FromMenu />);
+    trigger().focus();
+    await userEvent.keyboard("[Enter]");
+    await expect.element(page.getByRole("menuitem", { name: "Edit" })).toHaveFocus();
+    const keyboard = userEvent.setup();
+    await keyboard.keyboard("[Space>]");
+    await expect.poll(() => document.activeElement?.id).toBe("span-close");
+    await keyboard.keyboard("[/Space]");
+    await settled();
+    expect(document.activeElement?.id).toBe("span-close");
+    await userEvent.keyboard("[Space]");
+    await expect.poll(dialogPopup).toBeNull();
+  });
 });

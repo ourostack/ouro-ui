@@ -30,18 +30,20 @@ function PortalScope({ children }: { children: ReactNode }): JSX.Element {
 const pressedIn: Record<string, Element | null> = { Enter: null, " ": null };
 
 /**
- * Ends a held Enter or Space where it was pressed. Enter clicks a button as it goes down and again at each repeat, and a repeated
- * Space readies a button to click on release. So when a press closes a popup, or opens one, and moves focus with it, the rest of that
- * press would act on what has focus next: open the popup again from the button that opened it, or press a button in the popup that
- * just opened. A repeat in another layer than the press reaches nothing.
+ * Keeps one press of Enter or Space, from key down to release, where it began. Enter clicks a button as it goes down and again at
+ * each repeat; a repeated Space readies a native button to click on release, and Base UI clicks a button that isn't a native one at
+ * any Space release. So when a press closes a popup, or opens one, and moves focus with it, the rest of that press would act on what
+ * has focus next: open the popup again from the button that opened it, or press a button in the popup that just opened. In another
+ * layer than the press began in, a repeat reaches nothing and a release clicks nothing.
  */
 function keepPressInItsLayer(event: KeyboardEvent) {
   if (!Object.hasOwn(pressedIn, event.key)) return;
   const layer = event.target instanceof Element ? event.target.closest("[data-base-ui-portal]") : null;
-  if (!event.repeat) pressedIn[event.key] = layer;
+  if (event.type === "keydown" && !event.repeat) pressedIn[event.key] = layer;
   else if (layer !== pressedIn[event.key]) {
     event.preventDefault();
-    event.stopPropagation();
+    // A release is still heard, by whatever tracks which keys are down.
+    if (event.type === "keydown") event.stopPropagation();
   }
 }
 
@@ -67,8 +69,11 @@ let pageEnd: HTMLElement | undefined;
  */
 function usePageEnd(elsewhere?: unknown): boolean {
   const nested = useContext(InsidePortal);
-  // The page keeps one listener however many layers add it, and it stays: the key can outlast the layer it closed.
-  useLayoutEffect(() => document.addEventListener("keydown", keepPressInItsLayer, true), []);
+  // The page keeps one listener for each event however many layers add it, and they stay: the key can outlast the layer it closed.
+  useLayoutEffect(() => {
+    document.addEventListener("keydown", keepPressInItsLayer, true);
+    document.addEventListener("keyup", keepPressInItsLayer, true);
+  }, []);
   // After every render: it is one check, and puts back an element something else cleared away.
   useLayoutEffect(() => {
     if (!nested && !elsewhere && !pageEnd?.isConnected) document.body.append((pageEnd = document.createElement("template")));
