@@ -632,6 +632,7 @@ Components:
 `relative-time`,
 `reorderable`,
 `resizable`,
+`ring`,
 `ring-card`,
 `route-progress`,
 `row`,
@@ -818,6 +819,7 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-tones`,
 `lib-tooltip-context`,
 `lib-touch-target`,
+`lib-turn`,
 `lib-update-placement`,
 `lib-use-backdrop-anchor`,
 `lib-use-command-shortcut`,
@@ -921,6 +923,7 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 - **OtpField** — A one-time code entry on the Field contract: one slot per character, with focus that moves as the person types, a whole code pasted at once, and `autoComplete="one-time-code"` so phones offer the code from a text message. [Docs](docs/OtpField.md)
 - **Radio** — One choice in a `RadioGroup`, with its label to its right. [Docs](docs/Radio.md)
 - **RadioGroup** — A group of radios under one legend, on the Field contract, for picking exactly one choice: pass `legend`, and `options` (or `Radio` children). [Docs](docs/RadioGroup.md)
+- **Ring** — A ring for choosing one of a few ordered options. [Docs](docs/Ring.md)
 - **Select** — A labeled list of choices on the Field contract: pass `label`, `options` (or `SelectItem` children) and `error` from your server action or client check. [Docs](docs/Select.md)
 - **Slider** — A labeled slider on the Field contract: pass `label`, and a `defaultValue` (or `value` with `onValueChange`). [Docs](docs/Slider.md)
 - **Switch** — A labeled on/off switch on the Field contract, with the label to its right: pass `label`, and `checked` with `onCheckedChange` (or `defaultChecked`). [Docs](docs/Switch.md)
