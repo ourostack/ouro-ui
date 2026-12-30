@@ -361,7 +361,7 @@ export const runModel: Model = ({ prompt, images, cmd, model, timeoutMs = 240000
     child.on("close", (code) => {
       clearTimeout(timer);
       if (code === 0) done(out);
-      else fail(new Error(`the model command exited ${code}: ${err.trim().split("\n").pop()}`));
+      else fail(new Error(`the model command exited ${code}: ${err.trim().replace(/\s*\n\s*/g, " | ").slice(0, 900)}`));
     });
     if (cmd) {
       child.stdin?.on("error", () => {});
