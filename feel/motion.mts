@@ -604,6 +604,11 @@ for (const engine of engines) {
           // Every control a step has listed to visit, so one hidden until found that no step listed, and a press shows, is
           // revealed by that press.
           const queued = new Set<string>();
+          // The choices whose press closed their menu, and the one last made on the page as it stands: an opener's keys are
+          // tried after what it opens was visited, so what they show may be there only because of a choice made in it.
+          type Choice = { choice: string; ancestors: Step[] };
+          const choices = new Map<string, Choice>();
+          let made: Choice | undefined;
           // Controls only a key revealed, with the steps that reveal them, left until every other path has had its turn.
           const keyedLater: { item: Target; with?: Target[]; steps: Step[]; opens?: boolean }[] = [];
           // The popups an Escape left open in this exercise.
@@ -1068,6 +1073,7 @@ for (const engine of engines) {
               // Out of the way, so the fresh render does not open under the pointer (Chromium hovers what appears under it).
               await page.mouse.move(0, 0);
               rendered = true;
+              made = undefined;
               // A story whose page drew controls of its own accord after its first paint is drawn in full again, as the first
               // look saw it, before any control is named.
               const playError = await call<string | undefined>(service, "reset", story, !!prepared.drew);
@@ -1185,6 +1191,8 @@ for (const engine of engines) {
               }
               if (opener === undefined) return;
               const menu = opener;
+              made = { choice, ancestors };
+              choices.set(choice, made);
               await drawnOut();
               const before = new Set((await look()).filter((item) => !item.undrawn).map((item) => item.target));
               const pressOpener = async (): Promise<Located | undefined> => {
@@ -1513,7 +1521,7 @@ for (const engine of engines) {
                   const moreOfAKind = (item: Target, now: Target[]) => item.catalogue !== undefined && (kindsBeforeKeys.has(item.catalogue) ||
                     (item.kind !== undefined && kindsBeforeKeys.has(item.kind)) || item.menu || item.haspopup ||
                     now.some((other) => other !== item && other.catalogue === item.catalogue));
-                  const keyRevealed = new Map<string, { item: Target; key: string; opens: boolean; before?: boolean }>();
+                  const keyRevealed = new Map<string, { item: Target; key: string; opens: boolean; before?: boolean; made?: Choice }>();
                   const focusShown: Target[] = [];
                   // A catalogue a key shows that the page showed none of before the keys is left to its sample like any
                   // other, but nothing queues it: the exercise lists it as incomplete unless one of it is visited.
@@ -1634,6 +1642,7 @@ for (const engine of engines) {
                     count(key, target.target);
                     await paint(page);
                     await drawnOut();
+                    if ((key === "Enter" || key === "Space") && choices.has(target.target)) made = choices.get(target.target);
                     // A Tab that lands keyboard focus on a tooltip's trigger shows that trigger's tooltip, which may come a
                     // moment later (a page's first tooltip loads its popup first): it is waited for, up to 1.5 s while focus
                     // stays there, and is the trigger's, not this key's.
@@ -1655,7 +1664,7 @@ for (const engine of engines) {
                         keyCatalogues.set(item.catalogue, members);
                       }
                       if (item.target === tip?.tip && focusShownBy.get(item.target)?.trigger === tip.trigger && !seen.has(item.target) && !queued.has(item.target) && !focusShown.some((other) => other.target === item.target)) focusShown.push(item);
-                      else if (!focusShownBy.has(item.target) && !focusTipsMissed.has(item.target) && !focusTipsLeft.has(item.target) && !beforeKeys.has(item.target) && !item.undrawn && !moreOfAKind(item, lookedNow) && !shapesBeforeKeys.has(shape(item.target)) && (!keyRevealed.has(item.target) || keyRevealed.get(item.target)!.before)) keyRevealed.set(item.target, { item, key, opens: !!(current.menu || current.haspopup) });
+                      else if (!focusShownBy.has(item.target) && !focusTipsMissed.has(item.target) && !focusTipsLeft.has(item.target) && !beforeKeys.has(item.target) && !item.undrawn && !moreOfAKind(item, lookedNow) && !shapesBeforeKeys.has(shape(item.target)) && (!keyRevealed.has(item.target) || keyRevealed.get(item.target)!.before)) keyRevealed.set(item.target, { item, key, opens: !!(current.menu || current.haspopup), ...(made?.ancestors.some((step) => step.target === target.target) ? { made } : {}) });
                     }
                   }
                   if (current.typing) {
@@ -1689,15 +1698,12 @@ for (const engine of engines) {
                   // A tooltip keyboard focus showed on its trigger is visited now, while this control's page is open.
                   if (focusShown.length > 0) await visit(focusShown, ancestors);
                   for (const entry of keyRevealed.values()) {
-                    // A menu on the way to the choice that brought this control (a picker's More) may hold something else once
-                    // that choice is made. The way back here opened it, not this key, so it is visited through its own opener.
-                    const other = choiceShown.has(target.target)
-                      ? ancestors.slice(0, -1).findLast((step) => popupNamed(entry.item.target)?.startsWith(`${step.target}⇢`) && step.target !== ancestors.at(-1)!.target && !inPopupsOf(entry.item.target, target.target))
-                      : undefined;
-                    if (other) {
+                    // One found through a choice keeps that way: this key shows it only while the choice is made.
+                    if (choiceShown.has(entry.item.target)) continue;
+                    if (entry.made) {
                       choiceShown.add(entry.item.target);
                       foundLooks.set(entry.item.target, entry.item.look);
-                      keyedLater.push({ item: entry.item, steps: [...ancestors, { target: other.target }], opens: false });
+                      keyedLater.push({ item: entry.item, steps: [...entry.made.ancestors, { target: entry.made.choice }, ...ancestors, { target: target.target, key: entry.key }], opens: false });
                       continue;
                     }
                     const later = { item: entry.item, steps: [...ancestors, { target: target.target, key: entry.key }], opens: entry.opens };
