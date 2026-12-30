@@ -1191,7 +1191,9 @@ for (const engine of engines) {
               }
               const opened = ancestors.length > 0;
               let found = await locateOwn(target, focus, rest, opened);
-              const last = ancestors.at(-1)?.target;
+              // The last control the way pressed, where the pointer still is: a key or text leaves the pointer away.
+              const lastStep = ancestors.at(-1);
+              const last = lastStep?.key || lastStep?.type ? undefined : lastStep?.target;
               const shower = hoverShownBy.get(target);
               if (found?.absent && shower !== last && await hoverBack(target, shower)) found = await locateOwn(target, focus, rest, opened);
               // A popup the way just opened (a sheet from another side) may mount a moment after its press: a control whose keys
@@ -1217,8 +1219,10 @@ for (const engine of engines) {
                   found = await locateOwn(target, focus, rest, opened);
                 }
               }
-              // Only a guess, so last: what its hover shows may be alike to the control looked for above.
-              if (found?.absent && other !== shower && other !== last && await hoverBack(target, other)) found = await locateOwn(target, focus, rest, opened);
+              // Only a guess, so last: what its hover shows may be alike to the control looked for above. A hover's bar that
+              // came while its row's keys were tried was taken for the key's, so the control that holds it is a guess too.
+              const guess = other ?? hoveredHolder(target);
+              if (found?.absent && guess !== shower && guess !== last && await hoverBack(target, guess)) found = await locateOwn(target, focus, rest, opened);
               return found?.absent && shut !== undefined ? { ...found, absent: `${found.absent}; ${shut} stayed shut after a fourth press` } : found;
             }
             /**

@@ -277,7 +277,7 @@ test("the motion sweep exercises or names every control a late hover may show, a
 
 test("the motion sweep bounds its waits for late hover controls, and names the ones past its limit", { timeout: 300_000 }, async () => {
   const more = ["LateBarMore600", "LateBarMore1000", "LateBarMore1400"];
-  const leaves = ["LateBarLeaves200", "LateBarLeaves350"];
+  const leaves = ["LateBarLeaves200", "LateBarLeaves275", "LateBarLeaves350", "LateBarLeaves500"];
   const { run, attempt } = await sweep([...more, ...leaves, "LateBarCrowd", "HoverPaneFull", "NoticeRows4", "NoticeRows8", "PressShowsInCard"]);
   const full = (counts) => counts?.hover === 2 && counts.click >= 1 && counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1;
   const inBars = ({ controls }, end) => Object.entries(controls).filter(([name]) => name.endsWith(end));
@@ -292,6 +292,7 @@ test("the motion sweep bounds its waits for late hover controls, and names the o
       }
     }
     // Mark read leaving for good never stops Reply being hovered for: only Mark read's keys need a fresh render.
+    // A bar that comes while its row's keys are tried is brought back by hovering the row, not by the key alone.
     for (const story of leaves) {
       const list = attempt(story, "exercise", motion);
       assert.deepEqual(list.incomplete, [], `${story} ${motion}: ${run.output}`);
