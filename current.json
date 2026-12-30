@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-30T07:07:29.945Z",
+  "generatedAt": "2026-12-30T07:37:09.953Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -24,8 +24,8 @@
     },
     "android": {
       "name": "Ouro UI for Android",
-      "tag": "v0.23.3",
-      "url": "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.23.3"
+      "tag": "v0.23.4",
+      "url": "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.23.4"
     }
   },
   "installations": 3,
@@ -33,20 +33,17 @@
   "repos": [
     {
       "repo": "arimendelow/mendelow.me",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1445",
+          "current": "v1.3.1457",
           "latest": "v1.3.1457",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 790,
-        "url": "https://github.com/arimendelow/mendelow.me/pull/790"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/anyhoo",
@@ -208,32 +205,29 @@
     },
     {
       "repo": "ourostack/friends",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.17.26",
+          "current": "v1.18.6",
           "latest": "v1.18.6",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 89d3eef",
-          "label": "the 29 Dec build",
+          "current": "commit a97e5fd",
+          "label": "the 30 Dec build",
           "latest": "v1.3.1457",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1117,
-        "url": "https://github.com/ourostack/friends/pull/1117"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/hackamore",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -251,7 +245,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1189,
+        "url": "https://github.com/ourostack/hackamore/pull/1189"
+      }
     },
     {
       "repo": "ourostack/housesitter",
@@ -292,21 +289,21 @@
         {
           "file": "app/build.gradle.kts",
           "follows": "android",
-          "current": "0.23.1",
-          "latest": "v0.23.3",
+          "current": "0.23.3",
+          "latest": "v0.23.4",
           "behind": true
         },
         {
           "file": "gradle/libs.versions.toml",
           "follows": "android",
-          "current": "0.23.1",
-          "latest": "v0.23.3",
+          "current": "0.23.3",
+          "latest": "v0.23.4",
           "behind": true
         }
       ],
       "pr": {
-        "number": 19,
-        "url": "https://github.com/ourostack/ouro-current-fixture-android/pull/19"
+        "number": 20,
+        "url": "https://github.com/ourostack/ouro-current-fixture-android/pull/20"
       }
     },
     {
