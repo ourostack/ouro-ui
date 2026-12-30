@@ -111,14 +111,14 @@ export const ThreeNotOfferedAgainForAReason: Story = {
   render: () => <>{["Size", "Colour", "Shape"].map((label) => <ChoiceMenu key={label} label={label} choices={["First", "Second"]} once />)}</>,
 };
 
-/** Focus: four such menus. The run uses three buttons of one part, so it never presses the last and can't say its reason is untrue. */
+/** Focus: four menus, the last of which opens once and says why. Elsewhere the run uses three buttons of one part, and here it uses them all. */
 export const NotOfferedAgainPastTheLimit: Story = {
   parameters: { conformance: { notOfferedAgain: { "unmarked/? Fit": "asked once" } } },
   render: () => <>{["Size", "Colour", "Shape", "Fit"].map((label) => <ChoiceMenu key={label} label={label} choices={["First", "Second"]} once={label === "Fit"} />)}</>,
 };
 
-/** Focus: such a menu after three choices on the page, so the run opens it and chooses nothing in it. */
-export const NotOfferedAgainNothingChosen: Story = {
+/** Focus: a menu that opens once and says why, after three choices of the same part on the page. */
+export const NotOfferedAgainAfterOthers: Story = {
   parameters: { conformance: { notOfferedAgain: { "unmarked/? Choose": "asked once" } } },
   render: () => (
     <>
@@ -126,6 +126,61 @@ export const NotOfferedAgainNothingChosen: Story = {
         {["Cut", "Copy", "Paste"].map((label) => <button key={label} type="button" role="menuitem">{label}</button>)}
       </div>
       <ChoiceMenu choices={["First", "Second"]} once />
+    </>
+  ),
+};
+
+/** Focus: three menus, the last of which offers everything again once its choices load, though its story says it does not. */
+export const ThirdNotOfferedAgainOutlived: Story = {
+  parameters: { conformance: { notOfferedAgain: { "unmarked/? Shape": "asked once" } } },
+  render: () => <>{["Size", "Colour", "Shape"].map((label) => <ChoiceMenu key={label} label={label} choices={["First", "Second"]} slow={label === "Shape"} />)}</>,
+};
+
+/** Focus: a menu that opens once and says why, after as many buttons as one run uses, so the run can't show whether that is so. */
+export const NotOfferedAgainPastTheRun: Story = {
+  parameters: { conformance: { notOfferedAgain: { "unmarked/? Choose": "asked once" } } },
+  render: () => (
+    <>
+      {Array.from({ length: 60 }, (_, index) => <button key={index} type="button">Button {index + 1}</button>)}
+      <ChoiceMenu choices={["First", "Second"]} once />
+    </>
+  ),
+};
+
+/** A dialog that opens once: its checkbox leaves it open, and OK closes it for good. */
+function ConfirmedOnce() {
+  const [open, setOpen] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    opener.current?.focus();
+    setOpen(false);
+  };
+  const confirm = () => {
+    setConfirmed(true);
+    close();
+  };
+  return (
+    <div onKeyDown={(event) => event.key === "Escape" && close()}>
+      <button type="button" ref={opener} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!confirmed)}>Choose</button>
+      {open ? (
+        <div role="dialog" aria-label="Choose" data-open="">
+          <label><input type="checkbox" autoFocus /> Remember this</label>
+          <button type="button" onClick={confirm}>OK</button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Focus: such a dialog after two buttons, whose last button closes it for good, and which says why. */
+export const NotOfferedAgainOnceConfirmed: Story = {
+  parameters: { conformance: { notOfferedAgain: { "unmarked/? Choose": "asked once" } } },
+  render: () => (
+    <>
+      <button type="button">Back</button>
+      <button type="button">Next</button>
+      <ConfirmedOnce />
     </>
   ),
 };

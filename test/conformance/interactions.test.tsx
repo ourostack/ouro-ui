@@ -188,6 +188,8 @@ interface PopupOpener {
   retried: boolean;
   /** Whether that press could not reach it. */
   covered: boolean;
+  /** Whether that press opened nothing. */
+  shut: boolean;
   /** The openers in or past its popup it was pressed again to reach, each until a choice leaves something in that one's popup again. */
   sought: Set<PopupOpener>;
 }
@@ -283,22 +285,17 @@ async function actionProblems({ Story, parameters }: StoryEntry): Promise<string
   const openers: PopupOpener[] = [];
   const openedBy = new WeakMap<Popup, PopupOpener>();
   const levels = new PopupLevels();
-  const enough = (part: string) => (counts.get(part) ?? 0) >= perPart;
+  // A story that says a popup is not offered again is used in full, so that every choice in it can show whether that is so.
+  const enough = (part: string) => !declared.notOfferedAgain && (counts.get(part) ?? 0) >= perPart;
   const untouched = (scope: ParentNode) => collectControls(scope).filter((control): control is HTMLElement => control instanceof HTMLElement && !used.has(control) && usable(control));
   const unused = (scope: ParentNode) => untouched(scope).filter((control) => !enough(identity(control)));
-  // Declared controls the run left alone, or chose nothing in, because it had used enough of their part or their choices': it can't judge those.
-  const passedOver = new Set<string>();
-  for (let step = 0; step < maxActions; step++) {
+  let step = 0;
+  for (; step < maxActions; step++) {
     levels.update();
     const popup = levels.open.at(-1);
     const scope = popup ? levels.rootOf(popup) : document.body;
     const inside = popup ? openedBy.get(popup) : undefined;
     const pool = unused(scope);
-    for (const part of declared.notOfferedAgain ? untouched(scope) : []) {
-      if (!enough(identity(part))) continue;
-      passedOver.add(exitKey(part, accessibleName(part)));
-      if (inside?.done.size === 0) passedOver.add(inside.exit);
-    }
     // What is new comes first, so opening a popup again never takes an action from a control no action has used.
     const again = pool.length === 0 ? openerToPressAgain(openers, inside, scope) : undefined;
     const wanted = again && wantedPast(again, openers)[0];
@@ -335,6 +332,7 @@ async function actionProblems({ Story, parameters }: StoryEntry): Promise<string
           await new Promise((resolve) => requestAnimationFrame(resolve));
           fresh.push(...levels.update());
         }
+        if (again && wanted === again) again.shut = fresh.length === 0;
         for (const level of before) {
           const opener = openedBy.get(level);
           const left = leaves.get(level)!;
@@ -345,7 +343,7 @@ async function actionProblems({ Story, parameters }: StoryEntry): Promise<string
         }
         for (const next of fresh) {
           const known: PopupOpener | undefined = again ?? openers.find((opener) => opener.control === control);
-          const opener: PopupOpener = known ?? { control, key, exit: exitKey(control, name), parent: inside, done: new Map<string, number>(), left: new Map<string, string>(), closed: false, retried: false, covered: false, sought: new Set<PopupOpener>() };
+          const opener: PopupOpener = known ?? { control, key, exit: exitKey(control, name), parent: inside, done: new Map<string, number>(), left: new Map<string, string>(), closed: false, retried: false, covered: false, shut: false, sought: new Set<PopupOpener>() };
           if (!known) openers.push(opener);
           openedBy.set(next, opener);
           // A popup is often built again each time it opens: what was used in it before counts as used in this one.
@@ -415,9 +413,10 @@ async function actionProblems({ Story, parameters }: StoryEntry): Promise<string
     }
   }
   for (const key of Object.keys(declared.notOfferedAgain ?? {})) {
-    const declaredOnes = openers.filter(({ exit }) => exit === key);
-    if (declaredOnes.some(({ left }) => left.size > 0) || (passedOver.has(key) && declaredOnes.every(({ done }) => done.size === 0))) continue;
-    problems.push(`notOfferedAgain declares "${key}", but using it again offered everything (or no control is it): remove the declaration`);
+    if (openers.some(({ exit, left, shut }) => exit === key && (left.size > 0 || shut))) continue;
+    problems.push(step === maxActions
+      ? `notOfferedAgain declares "${key}", but the run's ${maxActions} actions ended before showing whether that is so: give it a story of its own, with fewer controls`
+      : `notOfferedAgain declares "${key}", but using it again offered everything (or no control is it): remove the declaration`);
   }
   for (const key of Object.keys(declared.focusExit ?? {})) {
     if (!exited.has(key)) problems.push(`focusExit declares "${key}", but using it kept focus in the page (or no control is it): remove the declaration`);
@@ -522,7 +521,9 @@ describe("actions prove they can fail", () => {
     ListJoinsDialogDropsFocus: 'after using "Remove me" (unmarked/?/button): focus fell to <body>',
     SlowListDropsFocus: 'after using "Second" (unmarked/?/menuitem): focus fell to <body>',
     CoveredAfterChoice: 'using "Choose" again was not possible: the browser could not press it',
-    NotOfferedAgainOutlived: 'notOfferedAgain declares "unmarked/? Choose"',
+    NotOfferedAgainOutlived: 'notOfferedAgain declares "unmarked/? Choose", but using it again offered everything',
+    ThirdNotOfferedAgainOutlived: 'notOfferedAgain declares "unmarked/? Shape", but using it again offered everything',
+    NotOfferedAgainPastTheRun: 'notOfferedAgain declares "unmarked/? Choose", but the run\'s 60 actions ended before',
     ChoicesNotOfferedAgain: 'using "Choose" again did not offer what a choice left unused there: unmarked/?/menuitem Second',
     MessageNotDeclared: 'after using "Other" (unmarked/?/button): printed "Something else"',
     DeclaredMessageNotPrinted: 'logs declares "Never printed" for "Quiet"',
@@ -532,7 +533,7 @@ describe("actions prove they can fail", () => {
     expect((await actionProblems(entry)).join("\n")).toContain(entry.expected);
   });
 
-  it.each(brokenFor({ NotOfferedAgainForAReason: "", ThreeNotOfferedAgainForAReason: "", NotOfferedAgainPastTheLimit: "", NotOfferedAgainNothingChosen: "" }))("and pass $id, which says why a choice is not offered again", async (entry) => {
+  it.each(brokenFor({ NotOfferedAgainForAReason: "", ThreeNotOfferedAgainForAReason: "", NotOfferedAgainPastTheLimit: "", NotOfferedAgainAfterOthers: "", NotOfferedAgainOnceConfirmed: "" }))("and pass $id, which says why a choice is not offered again", async (entry) => {
     expect((await actionProblems(entry)).join("\n")).toBe("");
   });
 });
