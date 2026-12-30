@@ -1550,7 +1550,7 @@ export const resetPointer: BrowserCommand<[]> = async (ctx) => {
   // Playwright and the browser each track the drag. The cancel ends the browser's, so the release that clears Playwright's
   // drops nothing. The second pass ends a drag that opened, or a button a WebKit drag kept down, during the first.
   const cancel = () => session?.send("Input.dispatchDragEvent", { type: "dragCancel", x: -1, y: -1, data: { items: [], dragOperationsMask: 65535 } });
-  // Playwright's move may never return when a drag it did not expect starts while it runs, so it gets a second and the clean-up goes on.
+  // Playwright's move may never return when another of its moves runs beside it, so it gets a second and the clean-up goes on.
   const park = () => {
     let timer: ReturnType<typeof setTimeout>;
     const late = new Promise<void>((resolve) => (timer = setTimeout(resolve, 1000)));

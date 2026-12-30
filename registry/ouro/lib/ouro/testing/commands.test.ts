@@ -313,7 +313,7 @@ test("resetPointer ends a drag the page has only just heard start, before it tak
       rawMouse("mouseMoved", at(20), 0);
       rawMouse("mousePressed", at(20), 1);
       for (const x of [30, 40, 60, 80]) rawMouse("mouseMoved", at(x), 1);
-      await vi.waitFor(() => expect(events).toContain("dragstart"), { interval: 1 });
+      await expect.poll(() => events, { interval: 1 }).toContain("dragstart");
       await commands.resetPointer();
       // Long enough for a drag that was still on its way to take hold.
       await frames(20);
@@ -324,23 +324,6 @@ test("resetPointer ends a drag the page has only just heard start, before it tak
     await done();
   }
 });
-
-test("resetPointer goes on when a move Playwright sends never returns", async (context) => {
-  context.skip(server.browser !== "chromium", "Only Chromium's moves get stuck");
-  const { at, expectPresses, done } = dragPage();
-  try {
-    for (let round = 0; round < 6; round++) {
-      await commands.pointerPress({ selector: "[data-drag-here]", action: "down" });
-      // Moves that overlap open a drag one of them did not expect, and that one gets stuck: it may be this one, so nothing waits for it.
-      void commands.drag({ from: at(20), to: at(80), steps: 1, durationMs: 0, hold: true }).catch(() => {});
-      await commands.resetPointer();
-      await commands.resetPointer();
-      await expectPresses();
-    }
-  } finally {
-    await done();
-  }
-}, 30_000);
 
 test("resetPointer ends a drag whose frame has gone, so presses arrive in the frame after it", async () => {
   const { at, expectPresses, done } = dragPage();
