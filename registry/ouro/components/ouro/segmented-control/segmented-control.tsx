@@ -306,7 +306,13 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
   });
   const here = items.some((item) => item.value === own.value);
   if (here && !own.had) setOwn({ ...own, had: true });
-  if (value === undefined && !here && own.had && first !== undefined) setOwn({ value: first, had: true, stood: true });
+  if (value === undefined && !here && own.had && first !== undefined)
+    setOwn({
+      value: first,
+      // Stryker disable next-line BooleanLiteral: a `had` left false here is set just above, in the same render, since the new choice has its segment
+      had: true,
+      stood: true,
+    });
   useDevWarnings(
     "SegmentedControl",
     process.env.NODE_ENV !== "production"
@@ -341,6 +347,7 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
   // The values this control asked for since focus came in and has not seen checked yet, oldest first,
   // so one the app checks late, after a quicker key, still counts as the person's own and does not
   // pull focus back.
+  // Stryker disable next-line ArrayDeclaration: the mutant's entry is no segment's value, so nothing checked ever matches it
   const asked = useRef<(string | undefined)[]>([]);
   // The last choice of the control's own that the app has heard of, or that a press has already replaced.
   const told = useRef(own);
@@ -381,6 +388,7 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
     const checked = group.querySelector<HTMLElement>('[aria-checked="true"]');
     if (!group.contains(active()) || answered !== -1 || !checked) return;
     // What was asked for before this is over: one the app refused must not pass for an answer later.
+    // Stryker disable next-line ArrayDeclaration: the mutant's entry is no segment's value, so nothing checked ever matches it
     asked.current = [];
     checked.focus();
   }, [selected]);
