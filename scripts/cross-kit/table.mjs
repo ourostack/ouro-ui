@@ -127,6 +127,7 @@ export function source(gh, readLog, say = console.error) {
 /** Apple runs behaviour cases on the Mac and on iPhone shards, which can be skipped independently. */
 export function appleBehaviour(from, kit) {
   const selected = new Map();
+  const logs = new Map();
   let phoneKeys;
   const reasons = [];
   for (const run of from.runs(kit)) {
@@ -156,7 +157,14 @@ export function appleBehaviour(from, kit) {
       groups.get(id).push(job);
     }
     for (const [id, jobs] of groups) {
-      if (!selected.has(id)) selected.set(id, { run, jobs });
+      if (selected.has(id)) continue;
+      const tested = jobs.filter((job) => {
+        if (job.conclusion !== "failure") return true;
+        const log = from.log(kit, job);
+        logs.set(job, log);
+        return log === null || parseBehaviour(log).size > 0;
+      });
+      if (tested.length) selected.set(id, { run, jobs: tested });
     }
     if (selected.has("mac") && phoneKeys && [...phoneKeys].every((id) => selected.has(id))) break;
   }
@@ -174,7 +182,7 @@ export function appleBehaviour(from, kit) {
         continue;
       }
       if (job.conclusion === "timed_out") reasons.push(`Job ${job.name} timed out: ${run.url}`);
-      const log = from.log(kit, job);
+      const log = logs.has(job) ? logs.get(job) : from.log(kit, job);
       if (log === null) {
         reasons.push(`Log unread for ${job.name}: ${run.url}`);
         continue;

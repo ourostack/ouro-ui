@@ -247,6 +247,31 @@ test("the monitor displays an unread or unfinished iPhone job as unread, not pas
   }
 });
 
+test("the Apple monitor keeps older passes when the newest Mac job failed before tests", () => {
+  const kit = kits.find((entry) => entry.kit === "apple");
+  const runs = [
+    { databaseId: 2, headSha: "bbbbbbbb", conclusion: "failure", url: "run/2", jobs: [
+      { name: "Build, test, DocC and gallery", conclusion: "failure", log: "Not run: this main run had already failed" },
+    ] },
+    { databaseId: 1, headSha: "aaaaaaaa", conclusion: "success", url: "run/1", jobs: [
+      { name: "Build, test, DocC and gallery", conclusion: "success", log: "behaviour button/press: pass" },
+      { name: "Gallery UI shard 1 of 1 on iPhone", conclusion: "success", log: "" },
+    ] },
+  ];
+  const from = source((_run, verb, ...args) => verb === "list" ? runs : {
+    jobs: runs.find((run) => String(run.databaseId) === args[0]).jobs.map((job, i) => ({ ...job, databaseId: `${args[0]}/${i}` })),
+  }, (_repo, id) => {
+    const [run, index] = id.split("/");
+    return runs.find((entry) => String(entry.databaseId) === run).jobs[Number(index)].log;
+  });
+  const groups = [{ kind: "Behaviour", names: ["button/press"], shown: [kit], pattern: () => behaviourJobs.apple, parse: (_kit, log) => parseBehaviour(log) }];
+  const { tables } = collectResults(groups, { apple: from }, { apple: [] }, false);
+  assert.equal(tables[0].columns.apple.read, true);
+  assert.equal(tables[0].columns.apple.commit, "aaaaaaaa");
+  assert.match(render(tables), /\| Commit \| aaaaaaa \|[\s\S]*\| button\/press \| pass \|/);
+  assert.deepEqual(decide(tables, { Behaviour: { apple: ["button/press"] } }).faults, []);
+});
+
 for (const [description, conclusion, jobs] of [
   ["waiting", "", []],
   ["in-progress", "", [{ name: "Build, test, DocC and gallery", conclusion: "success", log: "behaviour sheet/escape-closes-it: FAIL" }]],

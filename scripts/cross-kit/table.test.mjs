@@ -258,6 +258,84 @@ for (const [description, conclusion, jobs] of [
     "| Case | apple |\n|---|---|\n| Commit | aaaaaaa |\n| sheet/escape-closes-it | pass |\n| sheet/drag-scrollable-body-closes-it | pass |");
 });
 
+test("an Apple Mac job failing before tests keeps older passes and their commit", () => {
+  const { from } = github({ main: [
+    { id: 2, sha: "bbbbbbbb", conclusion: "failure", jobs: [["Build, test, DocC and gallery", "failure", "Not run: this main run had already failed"]] },
+    { id: 1, sha: "aaaaaaaa", conclusion: "success", jobs: [
+      ["Build, test, DocC and gallery", "success", pass],
+      ["Gallery UI shard 1 of 1 on iPhone", "success", "behaviour sheet/drag: pass"],
+    ] },
+  ] });
+  const result = appleBehaviour(from, apple);
+  assert.equal(result.read, true);
+  assert.equal(result.results.get("button/press"), true);
+  assert.equal(result.sha, "aaaaaaa");
+  assert.equal(result.provenance["button/press"].commit, "aaaaaaaa");
+});
+
+test("an Apple iPhone shard failing before tests keeps its older result beside the newest Mac results", () => {
+  const phone = "Gallery UI shard 1 of 1 on iPhone";
+  const { from } = github({ main: [
+    { id: 2, sha: "bbbbbbbb", conclusion: "failure", jobs: [
+      ["Build, test, DocC and gallery", "success", pass],
+      [phone, "failure", "Not run"],
+      [`${phone}, requeued on a fresh runner`, "failure", "Not run"],
+    ] },
+    { id: 1, sha: "aaaaaaaa", conclusion: "success", jobs: [[phone, "success", "behaviour sheet/drag: pass"]] },
+  ] });
+  const result = appleBehaviour(from, apple);
+  assert.equal(result.read, true);
+  assert.equal(result.results.get("button/press"), true);
+  assert.equal(result.results.get("sheet/drag"), true);
+  assert.equal(result.provenance["button/press"].commit, "bbbbbbbb");
+  assert.equal(result.provenance["sheet/drag"].commit, "aaaaaaaa");
+  assert.equal(result.sha, "bbbbbbb / aaaaaaa");
+});
+
+test("an Apple Mac job with an explicit FAIL retains its newest result", () => {
+  const { from } = github({ main: [
+    { id: 2, sha: "bbbbbbbb", conclusion: "failure", jobs: [
+      ["Build, test, DocC and gallery", "failure", fail],
+      ["Gallery UI shard 1 of 1 on iPhone", "success", ""],
+    ] },
+    { id: 1, sha: "aaaaaaaa", conclusion: "success", jobs: [["Build, test, DocC and gallery", "success", pass]] },
+  ] });
+  const result = appleBehaviour(from, apple);
+  assert.equal(result.results.get("button/press"), false);
+  assert.equal(result.sha, "bbbbbbb");
+});
+
+test("Apple stays unread when every job failed before testing", () => {
+  const { from } = github({ main: [2, 1].map((id) => ({
+    id, sha: `${id}aaaaaaa`, conclusion: "failure", jobs: [
+      ["Build, test, DocC and gallery", "failure", "Not run"],
+      ["Gallery UI shard 1 of 1 on iPhone", "failure", "Not run"],
+    ],
+  })) });
+  const result = appleBehaviour(from, apple);
+  assert.equal(result.read, false);
+  assert.equal(result.results.size, 0);
+  assert.equal(result.sha, "");
+});
+
+test("a requeued Apple shard that tested anything still counts beside an empty failed job", () => {
+  for (const [conclusion, log, expected] of [["success", "", undefined], ["failure", "behaviour sheet/drag: FAIL", false], ["success", "behaviour sheet/drag: pass", true]]) {
+    const phone = "Gallery UI shard 1 of 1 on iPhone";
+    const { from } = github({ main: [
+      { id: 2, sha: "bbbbbbbb", conclusion: "failure", jobs: [
+        ["Build, test, DocC and gallery", "success", pass],
+        [phone, "failure", "Not run"],
+        [`${phone}, requeued on a fresh runner`, conclusion, log],
+      ] },
+      { id: 1, sha: "aaaaaaaa", conclusion: "success", jobs: [[phone, "success", "behaviour sheet/drag: FAIL"]] },
+    ] });
+    const result = appleBehaviour(from, apple);
+    assert.equal(result.read, true);
+    assert.equal(result.sha, "bbbbbbb");
+    assert.equal(result.results.get("sheet/drag"), expected);
+  }
+});
+
 test("web's results are looked for in the jobs of ci.yml that run them", () => {
   const ci = readFileSync(join(import.meta.dirname, "../../.github/workflows/ci.yml"), "utf8").split(/^(?= {2}[a-z][a-z-]*:$)/m);
   const names = (command) => ci.filter((job) => command.test(job)).map((job) => job.match(/^ {4}name: (.*)$/m)[1].replace("${{ matrix.shard }}", "1"));
