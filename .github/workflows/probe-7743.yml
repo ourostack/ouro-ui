@@ -52,6 +52,16 @@ jobs:
       - name: Held island
         continue-on-error: true
         run: node scripts/probe-7743.mjs 2>&1 | tee probe-out/$VARIANT-held.log
+      - name: Ouro check at 4K, with chapter two never hydrating
+        continue-on-error: true
+        run: |
+          set +e
+          cp -r site/dist site/dist-held
+          for f in $(find site/dist-held -name 'chapter-two-*.js'); do echo "held $f"; echo 'await new Promise(() => {});' > "$f"; done
+          node registry/ouro/check/check.ts site/dist-held --pages /nautilus/ --sizes 3840x2160 --config .github/ouro-check.json --out held-check > probe-out/$VARIANT-heldcheck.log 2>&1
+          echo "HELD CHECK exit=$?" | tee probe-out/$VARIANT-check.txt
+          grep focus-ring probe-out/$VARIANT-heldcheck.log | head -4 | tee -a probe-out/$VARIANT-check.txt
+          rm -rf site/dist-held
       - name: Ouro check at 4K, five times
         continue-on-error: true
         run: |
@@ -87,8 +97,9 @@ jobs:
       - run: pnpm i --frozen-lockfile
       - continue-on-error: true
         run: |
+          set +e
           {
-            node scripts/changes.mjs check; echo "changes=$?"
+            node scripts/changes.mjs check changes; echo "changes=$?"
             pnpm typecheck 2>&1 | tail -30; echo "typecheck=${PIPESTATUS[0]}"
             node --test scripts/source-rules.test.mjs scripts/comment-utilities.test.mjs 2>&1 | grep -E "^not ok|^# (pass|fail)|✖|ℹ (pass|fail)"
             pnpm claims:lint --pr --title "$(cat probe-title.txt)" --body-file probe-body.md 2>&1 | tail -40; echo "claims=${PIPESTATUS[0]}"
