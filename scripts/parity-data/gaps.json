@@ -25,6 +25,24 @@
     {"component":"list-button","platforms":["web","apple","android"],"kind":"covered","part":"tab-bar","by":"tab-bar, whose item it is"},
     {"component":"nav-button","platforms":["web","apple","android"],"kind":"covered","part":"tabs","by":"tabs, whose tab it is"},
     {"component":"select-box","platforms":["web","apple","android"],"kind":"covered","part":"select","by":"select, whose box it is"},
-    {"component":"sidebar-button","platforms":["web","apple","android"],"kind":"covered","part":"sidebar","by":"sidebar, whose row it is"}
+    {"component":"sidebar-button","platforms":["web","apple","android"],"kind":"covered","part":"sidebar","by":"sidebar, whose row it is"},
+    {"component":"route-progress","platforms":["apple","android","windows"],"kind":"doesnt-apply","why":"it shows that the next web page is loading"},
+    {"component":"navigation-menu","platforms":["apple","android","windows"],"kind":"doesnt-apply","why":"it opens panels of links from a website's header"},
+    {"component":"page-shell","platforms":["apple","android","windows"],"kind":"doesnt-apply","why":"it is a website's page column"},
+    {"component":"family-bar","platforms":["apple","android","windows"],"kind":"doesnt-apply","why":"it is the strip of links above a website's header"},
+    {"component":"family-footer","platforms":["apple","android","windows"],"kind":"doesnt-apply","why":"it is a website's footer"},
+    {"component":"navbar","platforms":["apple"],"kind":"covered","by":"SwiftUI's navigation bar and toolbar"},
+    {"component":"navbar","platforms":["android"],"kind":"covered","by":"Compose's TopAppBar"},
+    {"component":"navbar","platforms":["windows"],"kind":"covered","by":"WinUI's NavigationView with its pane on top"},
+    {"component":"link","platforms":["apple"],"kind":"covered","by":"SwiftUI's Link"},
+    {"component":"link","platforms":["android"],"kind":"covered","by":"Compose's LinkAnnotation"},
+    {"component":"link","platforms":["windows"],"kind":"covered","by":"WinUI's HyperlinkButton"},
+    {"component":"tooltip","platforms":["apple"],"kind":"covered","by":"SwiftUI's help modifier"},
+    {"component":"tooltip","platforms":["android"],"kind":"covered","by":"Compose's TooltipBox"},
+    {"component":"tooltip","platforms":["windows"],"kind":"covered","by":"WinUI's ToolTip"},
+    {"component":"local-date","platforms":["apple"],"kind":"covered","by":"SwiftUI's Text with a date format"},
+    {"component":"relative-time","platforms":["apple"],"kind":"covered","by":"SwiftUI's Text with the relative date style"},
+    {"component":"fieldset","platforms":["apple"],"kind":"covered","by":"SwiftUI's Section"},
+    {"component":"breadcrumb","platforms":["windows"],"kind":"covered","by":"WinUI's BreadcrumbBar"}
   ]
 }
