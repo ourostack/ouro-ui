@@ -1207,7 +1207,28 @@ test("a component the inventory binds is still named, and judged on what it show
   ]);
   const skipped = said.filter((r) => r.verdict === "skip");
   assert.ok(skipped.every((r) => r.note === report.target.cli!.error));
-  for (const line of ["ui.person-only-refuses Mic action unmute", "ui.twin-exists Captions read said stream", "ui.listening-needs-yes Captions read said", "ui.read-fields Tile read people"]) assert.ok(skipped.some((r) => `${r.claim} ${r.surface}` === line), line);
+  assert.deepEqual(skipped.map((r) => `${r.claim} ${r.surface}`), [
+    "ui.twin-exists FollowButton action follow",
+    "ui.twin-effect-matches FollowButton action follow",
+    "ui.twin-exists RingCard action answer",
+    "ui.twin-effect-matches RingCard action answer",
+    "ui.twin-exists Lobby action admit",
+    "ui.twin-effect-matches Lobby action admit",
+    "ui.person-only-refuses Mic action unmute",
+    "ui.twin-exists Captions read said",
+    "ui.twin-effect-matches Captions read said",
+    "ui.twin-exists Captions read said stream",
+    "ui.twin-effect-matches Captions read said stream",
+    "ui.listening-needs-yes Captions read said",
+    "ui.twin-exists Tile read people",
+    "ui.twin-effect-matches Tile read people",
+    "ui.read-fields Tile read people",
+  ]);
+  assert.deepEqual(report.inventory.unverified.at(-1), {
+    surface: "ui",
+    names: ["FollowButton action follow", "RingCard action answer", "Lobby action admit", "Mic action unmute", "Captions read said", "Tile read people"],
+    reason: report.target.cli!.error!,
+  });
 });
 
 test("a write the tool makes the first time it is asked for help is an unplanned write, with --name or without it", async () => {
