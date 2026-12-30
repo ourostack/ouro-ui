@@ -569,7 +569,7 @@ function insideRoots(real: string, roots: readonly string[]): boolean {
   });
 }
 
-/** The folder's identity on disk, or null when it does not exist or Node cannot tell: some versions report device 0 on Windows. */
+/** The folder's identity on disk, or null when that is unknown. */
 const folderId = (path: string): string | null => {
   try {
     const { dev, ino } = statSync(path, { bigint: true });
