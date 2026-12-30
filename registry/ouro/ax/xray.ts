@@ -552,7 +552,11 @@ const realOrNull = (path: string): string | null => {
   }
 };
 
-/** Whether `path` is `folder` or inside it. Between two Windows drives, `relative` returns the second path whole. */
+/**
+ * Whether `path` is `folder` or inside it. For a path on another Windows drive, `relative` returns that path whole.
+ *
+ * @claim "`relative` returns that path whole" registry/ouro/ax/xray.test.mts verify:testExists(registry/ouro/ax/xray.test.mts::an isolated home on another Windows drive is not the real home, and one that is or holds it still is)
+ */
 function contains(folder: string, path: string, paths: PlatformPath = nodePath): boolean {
   const rel = paths.relative(folder, path);
   return rel !== ".." && !rel.startsWith(`..${paths.sep}`) && !paths.isAbsolute(rel);
@@ -565,20 +569,33 @@ function insideRoots(real: string, roots: readonly string[]): boolean {
   });
 }
 
-/** The folder's identity on disk, the same through a link or a second drive letter, or null when it does not exist. */
+/** The folder's identity on disk, or null when that is unknown. */
 const folderId = (path: string): string | null => {
   try {
     const { dev, ino } = statSync(path, { bigint: true });
-    return `${dev}:${ino}`;
+    return dev === 0n ? null : `${dev}:${ino}`;
   } catch {
     return null;
   }
 };
 
-/** Where `path` leads, with every link resolved in the part of it that exists. */
+/** The real path of a folder as the system gives it, which also sees through a Windows drive letter made with `subst`. */
+const systemPathOrNull = (path: string): string | null => {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    return realOrNull(path);
+  }
+};
+
+/**
+ * Where `path` leads: the links are resolved in the part of it that exists, and the rest is kept as typed.
+ *
+ * @claim "the links are resolved in the part of it that exists" registry/ouro/ax/xray.test.mts verify:testExists(registry/ouro/ax/xray.test.mts::a link to the real home, or to a folder that holds it, is not an isolated home)
+ */
 function resolvedPath(path: string, paths: PlatformPath): string {
   for (let folder = path; ; folder = paths.dirname(folder)) {
-    const found = realOrNull(folder);
+    const found = systemPathOrNull(folder);
     if (found !== null) return paths.join(found, paths.relative(folder, path));
     if (paths.dirname(folder) === folder) return path;
   }
@@ -589,8 +606,7 @@ function holdsHome(home: string, real: string, paths: PlatformPath = nodePath): 
   const homeResolved = resolvedPath(home, paths);
   const realResolved = resolvedPath(real, paths);
   if (contains(home, real, paths) || contains(homeResolved, realResolved, paths)) return true;
-  // No path shows a drive letter made with `subst`: only the folder's identity does. Identity alone is not enough
-  // either: in Node 24.0 and 24.1 on Windows, a junction can report another `dev` than the folder it leads to.
+  // Resolving does not show that macOS's data volume holds the same folders as `/`: only the folder's identity does.
   const id = folderId(home);
   for (const start of [real, realResolved]) {
     for (let folder = start; ; folder = paths.dirname(folder)) {
