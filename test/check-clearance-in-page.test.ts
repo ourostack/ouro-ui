@@ -117,6 +117,18 @@ describe("findClearanceIssues: clearance", () => {
     expect(findClearanceIssues()).toEqual([]);
   });
 
+  it("finds a picture across the ring of the element with keyboard focus", () => {
+    render(`<div style="position:relative;width:240px;height:80px"><div id="focused" tabindex="0" style="position:absolute;left:0;top:0;width:120px;height:40px;outline:2px solid #2459d6;outline-offset:2px"></div><canvas id="paint" width="20" height="24" style="position:absolute;left:116px;top:8px"></canvas></div>`);
+    const canvas = document.getElementById("paint") as HTMLCanvasElement;
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = "#e22";
+    context.fillRect(0, 0, 20, 24);
+    document.getElementById("focused")!.focus({ focusVisible: true } as FocusOptions);
+    expect(said()).toEqual([["canvas#paint", "its painted box crosses the focus ring of div#focused"]]);
+    canvas.style.left = "128px";
+    expect(said()).toEqual([]);
+  });
+
   it("passes a bordered box whose border does not cross the focus ring", async () => {
     render(`<div style="position:relative;width:240px;height:80px"><div id="focused" tabindex="0" style="position:absolute;left:0;top:0;width:120px;height:40px;outline:2px solid #2459d6;outline-offset:2px"></div><div style="position:absolute;left:116px;top:8px;width:20px;height:24px;border-left:2px solid #e22;border-right:2px solid #e22"></div></div>`);
     const focused = document.getElementById("focused")!;
