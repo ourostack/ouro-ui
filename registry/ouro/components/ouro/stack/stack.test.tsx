@@ -54,7 +54,7 @@ describe("Stack", () => {
   it("keeps ordinary children at their own width and fills only composed full-width children", async () => {
     const { el } = await render(
       <Stack>
-        <span data-own-width="" style={{ display: "block", height: 10, width: 40 }}>Button</span>
+        <span data-own-width="" style={{ display: "block", height: 10 }}>Button</span>
         <span data-full-width="" className="w-full">Override</span>
         <div data-ouro="card" className="w-auto">Card</div>
         <img className="w-auto" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="" width={24} height={12} />
@@ -67,7 +67,7 @@ describe("Stack", () => {
     const stack = el.getBoundingClientRect();
     const ownWidth = el.querySelector<HTMLElement>("[data-own-width]")!.getBoundingClientRect();
     expect(ownWidth.left).toBe(stack.left);
-    expect(ownWidth.width).toBe(40);
+    expect(ownWidth.width).toBeLessThan(stack.width);
     expect(el.querySelector<HTMLElement>("[data-full-width]")!.getBoundingClientRect().width).toBe(stack.width);
     for (const child of el.querySelectorAll<HTMLElement>(
       '[data-ouro="card"], img, [data-ouro="alert"], [data-ouro="field"], [data-ouro="text-field"], [data-ouro="separator"]',
@@ -86,7 +86,12 @@ describe("Stack", () => {
   });
 
   it("keeps align=stretch as the explicit all-child behavior", async () => {
-    const { el } = await render(<Stack align="stretch">{boxes}</Stack>);
+    const { el } = await render(
+      <Stack align="stretch">
+        <span style={{ display: "block", height: 10 }}>a</span>
+        <span style={{ display: "block", height: 20 }}>b</span>
+      </Stack>,
+    );
     expect(getComputedStyle(el).alignItems).toBe("stretch");
     for (const child of el.children) expect(child.getBoundingClientRect().width).toBe(el.getBoundingClientRect().width);
   });
