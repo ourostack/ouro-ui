@@ -343,10 +343,8 @@ test("the motion sweep bounds its waits for late hover controls, and names the o
 
 test("the motion sweep never lets one row, or one kind of control, settle whether a late hover shows another", { timeout: 300_000 }, async () => {
   const barless = ["LateBarBarless600", "LateBarBarless1000", "LateBarBarless1400"];
-  const mixed = ["PressAndHoverShow600", "PressAndHoverShow1000", "PressAndHoverShow1400"];
   const notices = ["NoticesThenBar300", "NoticesThenBar700", "NoticesThenBar1100", "NoticesThenBar1400"];
-  const lastCard = ["PressInLastCard600", "PressInLastCard1000", "PressInLastCard1400"];
-  const { run, attempt } = await sweep(["ChipsBesideHover", "RowsAddedAbove", "PressShowsKinds", ...barless, ...mixed, ...lastCard, ...notices, "PressShowsInCards", "PressShowsInCrowd"]);
+  const { run, attempt } = await sweep(["ChipsBesideHover", "RowsAddedAbove", "PressShowsKinds", ...barless, ...notices, "PressShowsInCards", "PressShowsInCrowd"]);
   const full = (counts) => counts?.hover === 2 && counts.click >= 1 && counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1;
   const named = ({ incomplete, skipped }) => [...incomplete, ...(skipped ?? [])].map((entry) => entry.split(": ")[0]);
   for (const motion of ["normal", "reduced"]) {
@@ -374,25 +372,6 @@ test("the motion sweep never lets one row, or one kind of control, settle whethe
         assert.ok(done.some(([name, counts]) => name.includes(`li:${item}>`) && full(counts)) || named(list).some((name) => name.includes(`li:${item}>`) && name.endsWith(">button:0")), `${story} item ${item} ${motion}: ${JSON.stringify(list)}`);
       }
     }
-    // Undo, which only a press shows, never settles whether a hover shows Pin.
-    for (const story of mixed) {
-      const cards = attempt(story, "exercise", motion);
-      const pins = Object.entries(cards.controls).filter(([name]) => name.endsWith(">span:0>button:0"));
-      for (const card of pins.length > 0 ? [0, 1, 2, 3, 4, 5] : []) {
-        assert.ok(pins.some(([name, counts]) => name.includes(`li:${card}>`) && full(counts)) || named(cards).some((name) => name.includes(`li:${card}>`) && name.endsWith(">span:0>button:0")), `${story} card ${card} ${motion}: ${JSON.stringify(cards)}`);
-      }
-    }
-    // A card whose Pin follows an Undo a press put before it has its Pin at another place: no card is said to show none.
-    for (const story of lastCard) {
-      const cards = attempt(story, "exercise", motion);
-      const pinned = Object.entries(cards.controls).filter(([name]) => /li:\d>span:\d>button:0$/.test(name));
-      for (const card of pinned.length > 0 ? [0, 1, 2, 3, 4, 5] : []) {
-        assert.ok(pinned.some(([name, counts]) => name.includes(`li:${card}>`) && full(counts)) || named(cards).some((name) => name.includes(`li:${card}>span:`)), `${story} card ${card} ${motion}: ${JSON.stringify(cards)}`);
-      }
-      const none = (cards.skipped ?? []).filter((entry) => /^a press or a key showed \S+li:\d>span:\d>button:0,/.test(entry) || entry.includes("not there within 1.5 s"));
-      assert.deepEqual(none, [], `${story} ${motion}: ${JSON.stringify(cards)}`);
-      assert.ok((cards.hoverWaits ?? 0) <= 3, `${story} ${motion}: ${cards.hoverWaits} waits`);
-    }
     // Three buttons that leave for good never stop Reply being hovered for.
     for (const story of notices) {
       const list = attempt(story, "exercise", motion);
@@ -406,6 +385,32 @@ test("the motion sweep never lets one row, or one kind of control, settle whethe
       assert.equal(undo.length, count, `${story} ${motion}: ${JSON.stringify(cards)}`);
       assert.ok(!named(cards).some((name) => /li:\d>button:0$/.test(name) && !name.startsWith("a press")), `${story} ${motion}: ${JSON.stringify(cards.skipped)}`);
       assert.ok((cards.hoverWaits ?? 0) <= 3, `${story} ${motion}: ${cards.hoverWaits} waits`);
+    }
+  }
+});
+
+test("the motion sweep exercises or names each row's late hover control once, beside one a press put in the row", { timeout: 300_000 }, async () => {
+  // Undo comes before Pin and moves it (in the first card, then in the last), or each has a place of its own in the card.
+  const beside = ["PressAndHoverShow", "PressInLastCard"].map((name) => ({ name, pin: /li:(\d)>span:\d>button:0$/ }));
+  const fixed = ["PressFixedFirst", "PressFixedLast"].map((name) => ({ name, pin: /li:(\d)>span:0>button:0$/ }));
+  const cases = [...beside, ...fixed].flatMap(({ name, pin }) => [600, 1000, 1400].map((delay) => ({ story: `${name}${delay}`, pin })));
+  const { run, attempt } = await sweep(cases.map(({ story }) => story));
+  const full = (counts) => counts?.hover === 2 && counts.click >= 1 && counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1;
+  for (const motion of ["normal", "reduced"]) {
+    for (const { story, pin } of cases) {
+      const cards = attempt(story, "exercise", motion);
+      const said = `${story} ${motion}: ${JSON.stringify(cards)}`;
+      assert.deepEqual(cards.incomplete, [], `${said}\n${run.output}`);
+      const pins = Object.entries(cards.controls).filter(([name]) => pin.test(name));
+      const left = (cards.skipped ?? []).map((entry) => entry.split(": ")[0]).filter((name) => pin.test(name));
+      for (const card of pins.length > 0 ? ["0", "1", "2", "3", "4", "5"] : []) {
+        const exercised = pins.filter(([name]) => pin.exec(name)[1] === card);
+        const named = left.filter((name) => pin.exec(name)[1] === card);
+        assert.ok(exercised.length > 0 ? exercised.every(([, counts]) => full(counts)) && named.length === 0 : named.length === 1, `card ${card} of ${said}`);
+      }
+      // Every card's hover shows Pin, so none is said to show none.
+      assert.ok(!(cards.skipped ?? []).some((entry) => entry.includes("not there within 1.5 s") || (entry.startsWith("a press or a key showed") && pin.test(entry.slice(24).split(",")[0]))), said);
+      assert.ok((cards.hoverWaits ?? 0) <= 3, said);
     }
   }
 });

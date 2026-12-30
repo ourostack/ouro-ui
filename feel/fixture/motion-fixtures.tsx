@@ -1505,9 +1505,10 @@ function NoticeRows({ rows }: { rows: number }) {
 
 /**
  * Six cards that take focus, then `adds` buttons, each putting Undo in a card of its own when pressed: no hover shows one.
- * The first of them is for card `from`. With `bar`, a card also shows Pin that many ms after the pointer comes in. `crowd` adds that many alike buttons.
+ * The first of them is for card `from`. With `bar`, a card also shows Pin that many ms after the pointer comes in: after Undo, or with
+ * `fixed` always in the card's first place, with Undo in its second. `crowd` adds that many alike buttons.
  */
-function PressShowsInCard({ adds = 1, from = 0, bar, crowd = 0 }: { adds?: number; from?: number; bar?: number; crowd?: number }) {
+function PressShowsInCard({ adds = 1, from = 0, bar, fixed = false, crowd = 0 }: { adds?: number; from?: number; bar?: number; fixed?: boolean; crowd?: number }) {
   const [undo, setUndo] = useState<number[]>([]);
   const [shown, setShown] = useState<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -1522,8 +1523,9 @@ function PressShowsInCard({ adds = 1, from = 0, bar, crowd = 0 }: { adds?: numbe
         {[0, 1, 2, 3, 4, 5].map((card) => (
           <li key={card} tabIndex={0} onPointerEnter={() => enter(card)} style={{ height: 48, position: "relative" }}>
             Card {card}
-            {undo.includes(card) && (from > 0 ? <span><b><button type="button">Undo</button></b></span> : <button type="button">Undo</button>)}
-            {shown === card && <span style={{ position: "absolute", insetInlineEnd: 8, top: 8 }}><button type="button">Pin</button></span>}
+            {fixed && <><span>{shown === card && <button type="button">Pin</button>}</span><span>{undo.includes(card) && <button type="button">Undo</button>}</span></>}
+            {!fixed && undo.includes(card) && (from > 0 ? <span><b><button type="button">Undo</button></b></span> : <button type="button">Undo</button>)}
+            {!fixed && shown === card && <span style={{ position: "absolute", insetInlineEnd: 8, top: 8 }}><button type="button">Pin</button></span>}
           </li>
         ))}
       </ul>
@@ -3511,6 +3513,12 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/PressInLastCard600": () => <PressShowsInCard from={5} bar={600} />,
   "feel-reach-fixture/PressInLastCard1000": () => <PressShowsInCard from={5} bar={1000} />,
   "feel-reach-fixture/PressInLastCard1400": () => <PressShowsInCard from={5} bar={1400} />,
+  "feel-reach-fixture/PressFixedFirst600": () => <PressShowsInCard bar={600} fixed />,
+  "feel-reach-fixture/PressFixedFirst1000": () => <PressShowsInCard bar={1000} fixed />,
+  "feel-reach-fixture/PressFixedFirst1400": () => <PressShowsInCard bar={1400} fixed />,
+  "feel-reach-fixture/PressFixedLast600": () => <PressShowsInCard from={5} bar={600} fixed />,
+  "feel-reach-fixture/PressFixedLast1000": () => <PressShowsInCard from={5} bar={1000} fixed />,
+  "feel-reach-fixture/PressFixedLast1400": () => <PressShowsInCard from={5} bar={1400} fixed />,
   "feel-reach-fixture/PressShowsInCrowd": () => <PressShowsInCard crowd={98} />,
   "feel-reach-fixture/PressAndHoverShow600": () => <PressShowsInCard bar={600} />,
   "feel-reach-fixture/PressAndHoverShow1000": () => <PressShowsInCard bar={1000} />,
