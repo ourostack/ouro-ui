@@ -262,6 +262,36 @@ describe("ConfirmDialog", () => {
       await expect.poll(() => document.activeElement?.id).toBe("done");
     });
 
+    it("throws nothing when the new screen does not have the finalFocus target", async () => {
+      function Page() {
+        const [deleted, setDeleted] = useState(false);
+        const doneRef = useRef<HTMLParagraphElement>(null);
+        return deleted ? (
+          <main id="empty">No recipes</main>
+        ) : (
+          <ConfirmDialog
+            title="Delete recipe?"
+            confirmLabel="Delete"
+            finalFocus={doneRef}
+            onConfirm={() => setDeleted(true)}
+            trigger={<Button>Delete recipe</Button>}
+          />
+        );
+      }
+      const thrown = vi.fn();
+      window.addEventListener("error", thrown);
+      try {
+        await render(<Page />);
+        await userEvent.click(trigger());
+        await settled();
+        await userEvent.click(button("Delete"));
+        await expect.poll(() => document.querySelector("#empty")).not.toBeNull();
+        expect(thrown).not.toHaveBeenCalled();
+      } finally {
+        window.removeEventListener("error", thrown);
+      }
+    });
+
     it("leaves focus alone when Cancel removes the dialog while its action runs", async () => {
       function Page() {
         const [asking, setAsking] = useState(true);
