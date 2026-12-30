@@ -7377,3 +7377,21 @@ test("no workflow or action has a one-line run whose colon or hash YAML reads as
   assert.deepEqual(broken, [], "Write the command under `run: |` on its own line.");
 });
 
+test("the Chromium floor smoke downloads, verifies and runs the browser version the smoke test and the browser support page name", () => {
+  const version = readFileSync(join(root, "scripts/chromium-floor-smoke.mjs"), "utf8").match(/^const floorVersion = "(\d+(?:\.\d+){3})";$/m)?.[1];
+  assert.ok(version, "scripts/chromium-floor-smoke.mjs names the floor's exact version");
+  const page = readFileSync(join(root, "docs/guides/browser-support.md"), "utf8");
+  assert.ok(page.includes("documented Chromium floor is " + version.split(".")[0] + "."), "the page's floor is the smoke test's");
+  assert.ok(page.includes("Chrome for Testing " + version + " "), "the page names the smoke test's exact version");
+  const step = workflow("chromium-floor-smoke.yml").match(/- name: Install the floor's Chrome for Testing\n[\s\S]*?(?=\n {6}- )/)?.[0] ?? "";
+  const commands = [
+    "curl -fsSL --retry 3 --retry-all-errors --connect-timeout 20 --max-time 90 https://storage.googleapis.com/chrome-for-testing-public/" + version + "/linux64/chrome-linux64.zip -o /tmp/chromium-floor.zip\n",
+    "  /tmp/chromium-floor.zip' | sha256sum -c -\n",
+    'unzipTo(readFileSync("/tmp/chromium-floor.zip"), "/tmp/chromium-floor")',
+    "chmod +x /tmp/chromium-floor/chrome-linux64/chrome /tmp/chromium-floor/chrome-linux64/chrome_crashpad_handler",
+  ].map((command) => step.indexOf(command));
+  assert.ok(commands.every((at, i) => at > (commands[i - 1] ?? -1)), "the step downloads the floor, checks its SHA-256, unzips it in Node (the image has no unzip program) and makes it executable, in that order: " + commands.join(", "));
+  assert.match(step, /echo '[0-9a-f]{64} {2}\//);
+  assert.match(workflow("chromium-floor-smoke.yml"), /run: node --test scripts\/chromium-floor-smoke\.mjs\n {8}if: .*\n {8}env:\n {10}CHROMIUM_FLOOR_EXECUTABLE: \/tmp\/chromium-floor\/chrome-linux64\/chrome$/m);
+});
+

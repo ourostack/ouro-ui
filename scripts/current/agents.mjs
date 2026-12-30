@@ -28,34 +28,42 @@ export const BAR = [
   "6. Never write a page's own layout: start from [Ouro UI's start](https://ui.ouroboros.bot/docs/installing/#start-a-new-app), whose page brings its column, margins and type, and give it your brand through tokens. Before you open a pull request, run [Ouro check](https://ui.ouroboros.bot/docs/guardrails/#the-screen-check) on every page you touched, at a phone's sizes first, and fix what it finds instead of waiving it.",
 ].join("\n");
 
-const BLOCK = `${START}\n${BAR}\n${END}`;
+/** The owners whose new apps start with ourostack's defaults. Any other owner's repository gets the bar alone. */
+const OURS = new Set(["ourostack", "spoonjoy", "arimendelow"]);
+
+/** In our repositories only: agents read AGENTS.md but not every page it links, so the pointer itself is here (ourostack/.github#1106). */
+export const NEW_APP =
+  "**Asked to create a new app, site or service, separate from this repository's own?** Open [what a new app starts with](https://github.com/ourostack/.github/blob/main/agents/new-app-stack.md) before you answer. In your first reply, name the choices it lists and say which of them, if any, it marks as still open, even if you also have to ask what the app does or where it goes; leave out only the parts you know it won't have. A new app doesn't take this repository's stack by default. Running, changing or splitting up what is already here isn't a new app.";
+
+const blockFor = (owner) => `${START}\n${BAR}${OURS.has(owner?.toLowerCase()) ? `\n\n${NEW_APP}` : ""}\n${END}`;
 
 /**
  * AGENTS.md with the block in step: replaced where its markers are; otherwise added after the paragraph that points at
  * ourostack's "Interfaces follow Ouro UI" rule, which it belongs beside, or at the end. Null when it is already in step.
  */
-export function withBar(text) {
+export function withBar(text, owner) {
+  const block = blockFor(owner);
   const start = text.indexOf(START);
   const end = start === -1 ? -1 : text.indexOf(END, start);
   if (end !== -1) {
-    const next = text.slice(0, start) + BLOCK + text.slice(end + END.length);
+    const next = text.slice(0, start) + block + text.slice(end + END.length);
     return next === text ? null : next;
   }
   const lines = text.split("\n");
   let at = lines.findIndex((line) => line.includes("interfaces-follow-ouro-ui"));
-  if (at === -1) return `${text.replace(/\s*$/, "")}\n\n${BLOCK}\n`;
+  if (at === -1) return `${text.replace(/\s*$/, "")}\n\n${block}\n`;
   while (at + 1 < lines.length && lines[at + 1].trim() !== "") at++;
-  lines.splice(at + 1, 0, "", BLOCK);
+  lines.splice(at + 1, 0, "", block);
   return lines.join("\n");
 }
 
 /** The files and notes that bring AGENTS.md's block and the skill in step, with its byte budget moved by what the block adds. */
-export async function agentsBar(read) {
+export async function agentsBar(read, owner) {
   const text = await read(AGENTS_PATH);
   if (text === null) return { files: {}, notes: [] };
   const files = {};
   const notes = [];
-  const next = withBar(text);
+  const next = withBar(text, owner);
   if (next !== null) {
     files[AGENTS_PATH] = next;
     notes.push("Brings Ouro UI's bar for people and agents into `AGENTS.md`, between `ouro-ui:bar` markers that Ouro Current keeps in step; to leave `AGENTS.md` alone, add it to `ignore` in `.github/ouro-current.json`.");
