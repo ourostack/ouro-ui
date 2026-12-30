@@ -2,6 +2,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import baseCss from "@/registry/ouro/theme/ouro-base.css?raw";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { pageCss } from "@/registry/ouro/lib/ouro/testing/page-css";
 import { Alert } from "@/registry/ouro/components/ouro/alert/alert";
 import { Avatar } from "@/registry/ouro/components/ouro/avatar/avatar";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
@@ -176,7 +177,7 @@ async function render(css: string, surface: "background" | "popover") {
 for (const [name, css] of Object.entries(themes)) {
   for (const scheme of ["light", "dark"] as const) {
     describe(`${name} theme (${scheme})`, () => {
-      it("keeps every glass Button tone readable with more contrast", async () => {
+      it.each(["more contrast", "less transparency"] as const)("keeps every glass Button tone readable with %s", async (preference) => {
         document.documentElement.classList.toggle("dark", scheme === "dark");
         const style = document.createElement("style");
         style.textContent = css;
@@ -188,13 +189,23 @@ for (const [name, css] of Object.entries(themes)) {
         mounted.push(host);
         const root = createRoot(host);
         roots.push(root);
-        await commands.emulateMedia({ contrast: "more" });
+        if (preference === "more contrast") await commands.emulateMedia({ contrast: "more" });
+        else {
+          // Playwright can't emulate this preference, so its rules apply to every page here.
+          const reduced = document.createElement("style");
+          const compiled = pageCss();
+          reduced.textContent = compiled.replace(/@media ?\(prefers-reduced-transparency: ?reduce\)/g, "@media all");
+          expect(reduced.textContent).not.toBe(compiled);
+          document.head.append(reduced);
+          mounted.push(reduced);
+        }
         try {
           await act(async () => root.render(<>{tones.map((tone) => (
             <Button key={tone} variant="glass" tone={tone} data-probe={tone}>{tone}</Button>
           ))}</>));
           const measured = ratios(host);
           expect(measured).toHaveLength(tones.length);
+          for (const button of host.querySelectorAll("[data-probe]")) expect(getComputedStyle(button).backdropFilter).toBe("none");
           for (const [tone, value] of measured) {
             expect.soft(value, tone).toBeGreaterThanOrEqual(4.5);
           }
