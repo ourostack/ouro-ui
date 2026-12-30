@@ -1,0 +1,65 @@
+# Probe only, never merged: the text-flow sweep of the whole site for #7319. Ends green; verdicts are annotations.
+name: Probe text flow
+on:
+  push:
+    branches: ["probe/text-flow-r49499"]
+permissions:
+  contents: read
+  packages: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  site:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: "" }
+      - run: pnpm i --frozen-lockfile
+      - run: pnpm site:build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: site-dist, path: site/dist, retention-days: 2 }
+  sweep:
+    needs: [site]
+    name: sweep ${{ matrix.shard }}/12
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix: { shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] }
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: "" }
+      - run: pnpm i --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: site-dist, path: site/dist }
+      - name: Sweep
+        env: { SHARD: "${{ matrix.shard }}" }
+        run: |
+          set +e
+          mkdir -p .tmp/sweep
+          node registry/ouro/check/check.ts site/dist --sizes 390x844,768x1024,1440x900,1920x1080,3840x2160 --themes light --no-axe --no-measured --config .github/ouro-check.json --shard "$SHARD/12" --out .tmp/sweep/out > .tmp/sweep/log.txt 2>&1
+          code=$?
+          tail -20 .tmp/sweep/log.txt
+          node .github/probe-sweep.mjs "$SHARD" "$code"
+          exit 0
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "sweep-${{ matrix.shard }}", path: .tmp/sweep, include-hidden-files: true }
