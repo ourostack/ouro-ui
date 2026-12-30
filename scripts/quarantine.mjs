@@ -249,14 +249,18 @@ export function expandInstallAliases(workflow) {
 /** A job's block in a workflow's text. */
 const jobBlock = (workflow, id) => expandInstallAliases(workflow).split("\njobs:\n")[1]?.split(/\n(?= {2}[\w-]+:\n)/).find((candidate) => candidate.startsWith(`  ${id}:`));
 
+/** A step that runs one of the repository's own actions, which is not there to run until checkout has. */
+const ownAction = /^Run \.\/\.github\/actions\//;
+
 /**
  * Whether a job failed because the runner could not pull its container image from the registry (a
  * timeout reaching mcr.microsoft.com, say), before any of its steps ran: its first failed step is
- * "Initialize containers" and its log says the last try failed (a try before it only warns). The steps that run whatever happened, such
- * as a browser shard's uploads, fail after it for want of the container and the checkout (#7774).
+ * "Initialize containers" and its log says the last try failed (a try before it only warns). An upload that runs whatever happened then
+ * fails too, for want of a checkout, so later failures of the repository's own actions don't count.
  */
 export function failedPull(job) {
-  return job.conclusion === "failure" && job.failedSteps[0] === "Initialize containers" && /##\[error\]Docker pull failed with exit code/.test(job.log ?? "");
+  const [first, ...later] = job.failedSteps;
+  return job.conclusion === "failure" && first === "Initialize containers" && later.every((step) => ownAction.test(step)) && /##\[error\]Docker pull failed with exit code/.test(job.log ?? "");
 }
 
 /** GitHub Actions runner error line emitted when a hosted runner is evicted or loses server communication (#6131). */

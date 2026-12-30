@@ -1,8 +1,8 @@
 // The conformance matrix's exemptions against the base branch (docs/guides/conformance.md), as
 // claims.config.json's are: a physical-side class `physicalAllowed` lets through
 // (scripts/physical-allowed.json), a control a story says takes focus out of the page
-// (`parameters.conformance.focusExit`) and a story it says cannot render on a server
-// (`clientOnly`). Each one a pull request adds needs its reason, and its pull request names it in
+// (`parameters.conformance.focusExit`) or does not offer its choices again (`notOfferedAgain`),
+// and a story it says cannot render on a server (`clientOnly`). Each one a pull request adds needs its reason, and its pull request names it in
 // the description, so review sees every new exemption and why. CI's Conformance exemptions
 // workflow runs it on every pull request, and again when the description is edited:
 // `BASE_REF=origin/main PR_BODY="…" node scripts/conformance-exemptions.mjs`.
@@ -16,6 +16,9 @@ import { treeFiles } from "./tree.mjs";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const allowedFile = "scripts/physical-allowed.json";
 const storyRoots = ["registry/", "stories/"];
+
+/** The declarations that name controls, each with its reason. */
+const controlLists = ["focusExit", "notOfferedAgain"];
 
 /** One exemption: what identifies it, the words the description must contain, and its reason. */
 const entry = (key, mention, reason) => ({ key, mention, reason: typeof reason === "string" ? reason.trim() : "" });
@@ -35,8 +38,8 @@ const keyOf = (name) => (ts.isIdentifier(name) || ts.isStringLiteral(name) ? nam
 const textOf = (node) => (node && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) ? node.text : undefined);
 
 /**
- * The exemptions a story file declares in its `parameters.conformance`: each `focusExit` control,
- * by the story (`File/Export`, or `File` for the meta) and the control's key, and each
+ * The exemptions a story file declares in its `parameters.conformance`: each `focusExit` and
+ * `notOfferedAgain` control, by the story (`File/Export`, or `File` for the meta) and the control's key, and each
  * `clientOnly`, by the story.
  */
 export function storyEntries(path, text) {
@@ -53,9 +56,9 @@ export function storyEntries(path, text) {
         if (!ts.isPropertyAssignment(property)) continue;
         const name = keyOf(property.name);
         if (name === "clientOnly") found.push(entry(`clientOnly ${story}`, story, textOf(property.initializer)));
-        if (name === "focusExit" && ts.isObjectLiteralExpression(property.initializer)) {
+        if (controlLists.includes(name) && ts.isObjectLiteralExpression(property.initializer)) {
           for (const exit of property.initializer.properties) {
-            if (ts.isPropertyAssignment(exit)) found.push(entry(`focusExit ${story} ${keyOf(exit.name)}`, keyOf(exit.name), textOf(exit.initializer)));
+            if (ts.isPropertyAssignment(exit)) found.push(entry(`${name} ${story} ${keyOf(exit.name)}`, keyOf(exit.name), textOf(exit.initializer)));
           }
         }
       }
@@ -69,8 +72,8 @@ export function storyEntries(path, text) {
 /**
  * Where a story file writes its parameters in a shape `storyEntries` cannot read, so an exemption
  * could pass the ratchet unseen: `parameters` and `conformance` must be object literals written in
- * place, with no spread, shorthand, computed key or variable, and each `focusExit` reason and
- * `clientOnly` a plain string. Each problem is `path:line: what`.
+ * place, with no spread, shorthand, computed key or variable, and each `focusExit`
+ * and `notOfferedAgain` reason and `clientOnly` a plain string. Each problem is `path:line: what`.
  */
 export function storyShapeProblems(path, text) {
   const source = ts.createSourceFile(path, text, ts.ScriptKind.TSX);
@@ -96,8 +99,8 @@ export function storyShapeProblems(path, text) {
       for (const property of plain(node.initializer, "conformance")) {
         const name = literalKey(property);
         if (name === "clientOnly" && textOf(property.initializer) === undefined) report(property, "clientOnly's reason must be a plain string");
-        if (name === "focusExit") {
-          for (const exit of plain(property.initializer, "focusExit")) if (textOf(exit.initializer) === undefined) report(exit, "each focusExit reason must be a plain string");
+        if (controlLists.includes(name)) {
+          for (const exit of plain(property.initializer, name)) if (textOf(exit.initializer) === undefined) report(exit, `each ${name} reason must be a plain string`);
         }
       }
     }
