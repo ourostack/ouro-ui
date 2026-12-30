@@ -1594,6 +1594,16 @@ describe("SegmentedControl on a phone at twice the text size", () => {
   });
 });
 
+describe("SegmentedControl corners", () => {
+  it("rounds the thumb and each segment to the track's corner less the inset", async () => {
+    const { root } = await render(<SegmentedControl label="Units" hideLabel items={["a", "b"].map((value) => ({ value, label: value }))} />);
+    const track = getComputedStyle(root.querySelector('[role="radiogroup"]')!);
+    for (const part of root.querySelectorAll("[data-ouro-segment], [data-ouro-segment-thumb]")) {
+      expect(parseFloat(getComputedStyle(part).borderTopLeftRadius)).toBeCloseTo(parseFloat(track.borderTopLeftRadius) - parseFloat(track.paddingTop), 1);
+    }
+  });
+});
+
 describe("SegmentedControl on one row", () => {
   const [width, height] = [window.innerWidth, window.innerHeight];
   afterEach(() => page.viewport(width, height));
@@ -1838,14 +1848,5 @@ describe("SegmentedControl revealOnHover", () => {
     const plain = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
     await act(async () => void a!.dispatchEvent(plain));
     expect(plain.defaultPrevented).toBe(false);
-  });
-});
-
-describe("SegmentedControl corners", () => {
-  it("rounds the thumb to the track's corner less the inset", async () => {
-    const { root } = await render(<SegmentedControl label="Units" hideLabel items={["a", "b"].map((value) => ({ value, label: value }))} />);
-    const track = getComputedStyle(root.querySelector('[role="radiogroup"]')!);
-    const thumb = getComputedStyle(root.querySelector("[data-ouro-segment-thumb]")!);
-    expect(parseFloat(thumb.borderTopLeftRadius)).toBeCloseTo(parseFloat(track.borderTopLeftRadius) - parseFloat(track.paddingTop), 1);
   });
 });

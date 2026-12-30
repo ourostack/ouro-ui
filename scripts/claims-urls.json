@@ -51,10 +51,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-android/blob/a645172c08f739b5770bbe011f358051c0e48aea/core-provenance.json": {
-    "status": 200,
-    "checked": "2026-12-30"
-  },
   "https://chromium.googlesource.com/chromium/src/+/main/third_party/blink/renderer/platform/widget/input/main_thread_event_queue.cc": {
     "status": 200,
     "checked": "2026-12-14"
@@ -239,10 +235,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-android/blob/a645172c08f739b5770bbe011f358051c0e48aea/.github/workflows/ci.yml#L37-L48": {
-    "status": 200,
-    "checked": "2026-12-30"
-  },
   "https://github.com/mui/base-ui/blob/47b40521eab921c2756bf9bdb0b0f07fbfdb8c8c/packages/react/src/drawer/virtual-keyboard-provider/DrawerVirtualKeyboardProvider.tsx#L41": {
     "status": 200,
     "checked": "2026-12-14"
@@ -286,6 +278,10 @@
   "https://github.com/ourostack/.github/blob/ca95e84046086c2d1af0d83e24401a109c3a7954/tools/ouro-pr/ouro-pr.sh#L24": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-android/blob/a9cdb90e9df5588b47310a25cf9328355938022a/.github/workflows/ci.yml#L37-L48": {
+    "status": 200,
+    "checked": "2026-12-30"
   },
   "https://github.com/ourostack/ouro-ui-android/blob/6e86472264bfabb0c56af8e0dc77055dfb558b75/README.md": {
     "status": 200,
@@ -943,6 +939,10 @@
     "status": 200,
     "checked": "2026-12-28"
   },
+  "https://github.com/ourostack/ouro-ui-android/blob/a9cdb90e9df5588b47310a25cf9328355938022a/core-provenance.json": {
+    "status": 200,
+    "checked": "2026-12-30"
+  },
   "https://github.com/ourostack/ouro-ui/actions/runs/49089516094/job/151005519016": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1102,10 +1102,6 @@
   "https://github.com/ourostack/ouro-ui/releases/tag/v0.1.0": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.23.6": {
-    "status": 200,
-    "checked": "2026-12-30"
   },
   "https://github.com/ourostack/ouro-ui/releases/tag/v0.2.0": {
     "status": 200,
@@ -1298,6 +1294,10 @@
   "https://github.com/vitejs/vite-plugin-react/blob/04cac5020e349f452d76c5a4f6d788ad4b38930a/packages/common/warning.ts#L8-L22": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.24.0": {
+    "status": 200,
+    "checked": "2026-12-30"
   },
   "https://github.com/vitejs/vite/issues/15012": {
     "status": 200,
