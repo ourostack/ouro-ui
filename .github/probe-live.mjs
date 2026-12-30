@@ -28,6 +28,12 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) {
         if (await page.evaluate(() => !/^(Effort|Context|Claude Sonnet 5|Claude Opus 5|Sonnet 5)/.test(document.activeElement?.textContent ?? ""))) break;
       }
       await page.waitForTimeout(300);
+      if (item === "model-picker" && (await page.evaluate(() => (document.activeElement?.textContent ?? "").startsWith("Model")))) {
+        await page.keyboard.press("ArrowRight");
+        await page.waitForTimeout(600);
+        await page.keyboard.press("ArrowDown");
+        await page.waitForTimeout(300);
+      }
       const on = await page.evaluate(() => (document.activeElement?.textContent ?? "").slice(0, 30));
       await button.evaluate((element) => {
         window.opens = 0;
@@ -44,7 +50,7 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) {
       await button.focus();
       if (after !== "true") await page.keyboard.press("Space");
       const fresh = after === "true" ? "n/a" : await until("true");
-      line = `on="${on}" opened=${opened} after=${after} ${after === "false" && opens === 0 ? "STAYED CLOSED" : "REOPENED"} opens=${opens} changed=${before !== text} freshSpaceOpens=${fresh}`;
+      line = `on="${on}" opened=${opened} after=${after} ${after === "false" && opens === 0 ? "STAYED CLOSED" : opens === 0 ? "NOTHING CHOSEN" : "REOPENED"} opens=${opens} changed=${before !== text} freshSpaceOpens=${fresh}`;
     } catch (error) { line = `ERROR ${String(error).split("\n")[0]}`; }
     lines.push(`${name} ${item} ${key} ${how}: ${line}`);
     await page.close();
