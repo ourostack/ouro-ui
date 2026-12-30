@@ -207,6 +207,10 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
   // the new screen's refs, so the popup asks for `finalFocus` too early; ask again once they are filled.
   // Set only from a confirm until the dialog closes or the action fails: after that the screen is the person's.
   const replaced = useRef<typeof finalFocus>(undefined);
+  useEffect(() => {
+    // The app can pass another target while the action runs.
+    if (replaced.current) replaced.current = finalFocus;
+  });
   useEffect(
     () => () => {
       const target = replaced.current;
