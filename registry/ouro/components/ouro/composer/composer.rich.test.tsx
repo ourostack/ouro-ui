@@ -298,6 +298,8 @@ describe("Composer rich mode", () => {
     ["stars on two lines, which do not pair", "a*b\nc*d", "a*b\nc*d!"],
     ["stars in inline code", "a `*b*` c", "a `*b*` c!"],
     ["star-spelled italic around code with a star in it", "*a `b*c` d* e", "*a* _`b*c` d_ e!"],
+    ["a star that code holds the only partner of", "*a `b* c` d", "*a `b* c` d!"],
+    ["a star nothing closes, before a lot of code", `*${"`a` ".repeat(40)}b`, `*${"`a` ".repeat(40)}b!`],
     ["stars in a link's address", "a [b](https://x.test/*c*) d", "a [b](https://x.test/*c*) d!"],
     ["stars in a mention's name", "@[*b*](id) d", "@[*b*](id) d!"],
     ["stars in a code block", "```\n*x*\n```\n\nd", "```\n*x*\n```\n\nd!"],
