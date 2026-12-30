@@ -40,5 +40,18 @@ describe("Composer rich drawing and links", () => {
     editor.focus();
     await userEvent.keyboard("{End}!");
     await expect.poll(() => onValueChange.mock.lastCall?.[0]).toBe(`${draft}!`);
+    const reopened = await renderDraft(onValueChange.mock.lastCall![0]);
+    expect(reopened.editor.querySelector("a")?.textContent).toBe("c\\");
+  });
+
+  it.each([
+    ["ordinary text", "[words](https://x.test/)", "words"],
+    ["two backslashes and a title", String.raw`[c\\\\](https://x.test/ "title")`, "c\\\\"],
+  ])("keeps a link with %s when typing after it", async (_name, draft, label) => {
+    const { editor, onValueChange } = await renderDraft(draft);
+    expect(editor.querySelector("a")?.textContent).toBe(label);
+    editor.focus();
+    await userEvent.keyboard("{End}!");
+    await expect.poll(() => onValueChange.mock.lastCall?.[0]).toBe(`${draft}!`);
   });
 });

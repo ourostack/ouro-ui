@@ -441,7 +441,13 @@ const MENTION: TextMatchTransformer = {
   type: "text-match",
 };
 
-const transformers: Transformer[] = [keepItemLines(UNORDERED_LIST), keepItemLines(ORDERED_LIST), QUOTE, CODE, BOLD_STAR, ITALIC_UNDERSCORE, UNDERLINE, STRIKETHROUGH, INLINE_CODE, MENTION, PICTURE, LINK, ITALIC_STAR_MARK, BOLD_UNDERSCORE_MARK];
+const LINK_WITH_ESCAPED_END: TextMatchTransformer = {
+  ...LINK,
+  export: (node, exportChildren, exportFormat) =>
+    LINK.export!(node, (parent) => exportChildren(parent).replace(/\\+$/, "$&$&"), exportFormat),
+};
+
+const transformers: Transformer[] = [keepItemLines(UNORDERED_LIST), keepItemLines(ORDERED_LIST), QUOTE, CODE, BOLD_STAR, ITALIC_UNDERSCORE, UNDERLINE, STRIKETHROUGH, INLINE_CODE, MENTION, PICTURE, LINK_WITH_ESCAPED_END, ITALIC_STAR_MARK, BOLD_UNDERSCORE_MARK];
 
 const markCommands: Partial<Record<ComposerFormat, TextFormatType>> = { bold: "bold", italic: "italic", underline: "underline", strike: "strikethrough", code: "code" };
 
