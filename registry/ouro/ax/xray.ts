@@ -532,7 +532,7 @@ function personOnlyChecks(rec: Recorder, e: UiEntry) {
   if (theirs && typeof e.twin === "string") rec.add("ui.person-only-refuses", label(e), "fail", `it is person-only but has a twin, \`${e.twin}\`, so an agent could do it`);
 }
 
-/** A `ui` entry whose tool never started: judged on what the entry shows by itself, and skipped, with the reason, where the tool had to answer. */
+/** A `ui` entry whose tool did not start: judged on what the entry shows by itself, and skipped, with the reason, where the tool had to answer. */
 function unstartedUi(rec: Recorder, e: UiEntry, reason: string) {
   personOnlyChecks(rec, e);
   for (const { surface } of twinsOf(e)) for (const claim of ["ui.twin-exists", "ui.twin-effect-matches"]) rec.add(claim, surface, "skip", reason);
@@ -701,7 +701,7 @@ const folderId = (path: string) => {
   }
 };
 
-/** Whether two names lead to one folder, by what the disk knows them by. */
+/** Whether these names lead to the same folder, by what the disk knows them by. */
 const sameFolder = (a: ReturnType<typeof folderId>, b: ReturnType<typeof folderId>): boolean => {
   if (!a?.ino || a.ino !== b?.ino) return false;
   // Early Node 24 releases on Windows give a drive's number as zero. Folders on different drives can share a file number, but not the moment they were made too.
@@ -2534,6 +2534,14 @@ function readAllow(file: string): FailureCopyAllow[] {
   }
 }
 
+/** The inventory; a surface that is not a list is a usage error that names the file. */
+function readInventory(file: string): Inventory | null {
+  const inventory = JSON.parse(readFileSync(file, "utf8")) as Inventory | null;
+  const bad = (["cli", "http", "mcp", "tools", "ui"] as const).filter((s) => !Array.isArray(inventory?.[s] ?? []));
+  if (bad.length) throw refusal("bad-inventory", "--inventory", `${file}: ${bad.map((s) => `"${s}"`).join(", ")} must be a list`, 'write it as a list, as in { "cli": ["add"], "ui": [] }');
+  return inventory;
+}
+
 /** Runs the X-ray: the guard, the safety proof, then the surfaces given; returns the report. */
 async function xray(opts: XrayOptions): Promise<Report> {
   // Refuse a bad fixture before starting even the guard. Check again against its answer before starting the server.
@@ -2555,7 +2563,7 @@ async function xray(opts: XrayOptions): Promise<Report> {
   }
   const safety = await checkSafety(opts, guardPassed, guardPath);
   if (opts.mockFile !== undefined && !safety.ok) throw refusal("unproven-file", "--mock-file", refusedNote(safety), "check --home, --env and --guard before starting the server");
-  const inventory = opts.inventory ? (JSON.parse(readFileSync(opts.inventory, "utf8")) as Inventory) : null;
+  const inventory = opts.inventory ? readInventory(opts.inventory) : null;
   const allow = opts.failureCopyAllow ? readAllow(opts.failureCopyAllow) : [];
   const ctx: Context = { rec: new Recorder(), opts, env, safety, inventory, effects: [], allow };
   const target: Report["target"] = { commit: opts.commit ?? null, ...(opts.app ? { app: { name: opts.app } } : {}) };

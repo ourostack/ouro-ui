@@ -1234,6 +1234,32 @@ else if (command === "help" && flag === "--json") {
   }
 });
 
+test("an inventory with a surface that is not a list is refused by the file's name, whichever surface is checked", async () => {
+  const file = join(scratch, "inventory-shape.json");
+  const routes = join(scratch, "inventory-shape-routes.json");
+  writeFileSync(routes, "[]");
+  const gone = join(scratch, "no-such-tool");
+  const targets = [["--cli", gone], ["--http", "http://127.0.0.1:9", "--routes", routes], ["--mcp", gone], ["--tools", gone]];
+  for (const target of targets) {
+    for (const ui of [{ follow: {} }, "follow", 3]) {
+      writeFileSync(file, JSON.stringify({ tools: ["a"], ui }));
+      const bad = io();
+      assert.equal(await main([...target, "--home", home, "--inventory", file, "--timeout", "2000"], bad.io), 2);
+      assert.ok(bad.o.err.includes(`${file}: "ui" must be a list`), bad.o.err);
+    }
+    for (const rest of [{ ui: [{ component: "Follow", kind: "read", id: "follow" }] }, { ui: [] }, {}]) {
+      writeFileSync(file, JSON.stringify({ tools: ["a"], ...rest }));
+      const good = io();
+      await main([...target, "--home", home, "--inventory", file, "--timeout", "2000", "--json"], good.io);
+      assert.equal(JSON.parse(good.o.out).inventory.given, true, good.o.err);
+    }
+  }
+  writeFileSync(file, JSON.stringify({ cli: {}, tools: "a" }));
+  const both = io();
+  assert.equal(await main(["--tools", gone, "--inventory", file], both.io), 2);
+  assert.match(both.o.err, /"cli", "tools" must be a list/);
+});
+
 test("on Windows a script starts with the program its first line names", () => {
   const script = (name: string, text: string) => {
     writeFileSync(join(scratch, name), text);
