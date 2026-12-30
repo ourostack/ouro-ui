@@ -819,6 +819,9 @@ describe("Composer rich mode", () => {
     expect(editor.querySelector(tag)?.textContent).toContain("two");
     expect([...editor.querySelectorAll(tag)].map((node) => node.textContent).join(" ")).not.toContain("one");
     expect([...editor.querySelectorAll(tag)].map((node) => node.textContent).join(" ")).not.toContain("four");
+    if (format === "codeBlock") {
+      expect([...editor.querySelectorAll(tag)].every((node) => getComputedStyle(node).display === "block")).toBe(true);
+    }
     expect([field.selectionStart, field.selectionEnd]).toEqual([5, 11]);
     await act(async () => handle.current!.format(format));
     expect(editor.querySelector(tag)).toBeNull();
