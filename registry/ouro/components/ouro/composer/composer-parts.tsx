@@ -163,14 +163,15 @@ function $linkWords(node: TextNode): string {
   return $endsEarly(link) ? words.replaceAll(/(\]\uE000?)\(/g, "$1\\(") : words;
 }
 
-// Whether a bracket and parenthesis in a link's words would read as the end of them. The library's own pattern says, given the rest of the line; a mark after the words goes around the text without its outer spaces, as the library writes it.
+// Whether a bracket and parenthesis in a link's words would read as the end of them. The library's own pattern says, given the rest of the line; a mark after the words goes around the text without its outer spaces, as the library writes it, except code and the marks written here, which hold them.
 function $endsEarly(link: LinkNode): boolean {
   const words = link.getTextContent().replace(CARET, "").replaceAll("\\", "\\\\");
   const url = link.getURL().replaceAll(/[()\\]/g, "") + (link.getTitle() ? ' "title"' : "");
   const after = link.getNextSiblings().map((next) => {
     const text = next.getTextContent().replace(CARET, "");
     if ($isLinkNode(next)) return `[${text}](url)`;
-    return $isTextNode(next) && next.getFormat() !== 0 ? text.replace(/\S(?:.*\S)?/s, "*$&*") : text;
+    if (!$isTextNode(next) || next.getFormat() === 0) return text;
+    return next.hasFormat("code") || $ownMark(next) ? `*${text}*` : text.replace(/\S(?:[^]*\S)?/, "*$&*");
   });
   const line = `${words}](${url})${after.join("").split("\n", 1)[0]!}`;
   return [...words.matchAll(/\]\(/g)].some(({ index }) => LINK.importRegExp!.exec(`[x${line.slice(index)}`)?.[1] === "x");
@@ -178,6 +179,13 @@ function $endsEarly(link: LinkNode): boolean {
 
 // Remembers which literal mark (star or underscore) a run of italic or bold text was typed with, so writing it back out gives the same mark rather than the array's other default.
 const markState = createState("composerMark", { parse: (value: unknown) => (value === "star" || value === "underscore" ? value : null) });
+
+// The mark written here rather than by the library: a star around italic, or underscores around bold, when the text was typed with it.
+function $ownMark(node: TextNode): "*" | "__" | null {
+  const mark = $getState(node, markState);
+  if (mark === "star" && node.hasFormat("italic") && !node.hasFormat("bold")) return "*";
+  return mark === "underscore" && node.hasFormat("bold") && !node.hasFormat("italic") ? "__" : null;
+}
 
 // Private-use markers a text node's content carries, right after import, to say which literal mark it was spelled with. Lexical's own delimiter scan only knows the array's one tag per format (star for bold, underscore for italic), so a star-spelled run of italic or an underscore-spelled run of bold is rewritten to the array's tag with one of these in front before that scan ever runs, and read back off, into state, once it has.
 const STAR_ITALIC_MARKER = "\uE000";
@@ -260,7 +268,7 @@ const keepItemLines = (list: ElementTransformer): ElementTransformer => ({
 const ITALIC_STAR_MARK: TextMatchTransformer = {
   dependencies: [],
   export: (node) => {
-    if (!$isTextNode(node) || $getState(node, markState) !== "star" || !node.hasFormat("italic") || node.hasFormat("bold")) return null;
+    if (!$isTextNode(node) || $ownMark(node) !== "*") return null;
     return `*${escapeMarkText($linkWords(node))}*`;
   },
   regExp: /(?!)/,
@@ -271,7 +279,7 @@ const ITALIC_STAR_MARK: TextMatchTransformer = {
 const BOLD_UNDERSCORE_MARK: TextMatchTransformer = {
   dependencies: [],
   export: (node) => {
-    if (!$isTextNode(node) || $getState(node, markState) !== "underscore" || !node.hasFormat("bold") || node.hasFormat("italic")) return null;
+    if (!$isTextNode(node) || $ownMark(node) !== "__") return null;
     return `__${escapeMarkText($linkWords(node))}__`;
   },
   regExp: /(?!)/,

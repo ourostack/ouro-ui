@@ -408,6 +408,20 @@ describe("Composer rich mode", () => {
   });
 
   it.each([
+    ["bold text ends in", "", "{Control>}b{/Control}x {Control>}b{/Control})", "**x** )"],
+    ["star-spelled italic text starts with", "*x )*", "{ArrowLeft}{ArrowLeft}{Backspace}", "* )*"],
+  ])("keeps a link whose words hold a bracket and a parenthesis when the %s a space after it: %s", async (_label, after, keys, written) => {
+    const draft = String.raw`(see [a\]\(b](https://x.test/)`;
+    const seen: string[] = [];
+    const { editor } = await render(rich({ defaultValue: `${draft}${after}`, onValueChange: (value) => void seen.push(value) }));
+    await act(() => editor.focus());
+    await userEvent.keyboard(keys);
+    await expect.poll(() => seen.at(-1)).toBe(`${draft}${written}`);
+    const link = (await render(rich({ defaultValue: seen.at(-1)! }))).editor.querySelector("a");
+    expect([link?.textContent, link?.getAttribute("href")]).toEqual(["a](b", "https://x.test/"]);
+  });
+
+  it.each([
     ["a closing backslash", String.raw`c\\`, "c\\"],
     ["two backslashes", String.raw`C:\\d\\`, "C:\\d\\"],
     ["a bold closing backslash", String.raw`**c\\**`, "c\\"],
