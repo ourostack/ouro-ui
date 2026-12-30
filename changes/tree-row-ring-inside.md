@@ -1,0 +1,1 @@
+- Fixed: TreeRow draws its focus ring inside the row, so the panel around its nested rows no longer cuts it off ([test](test/stories.test.tsx "verify:testExists(test/stories.test.tsx::stories pass Ouro check's rules > $id passes Ouro check's rules, except its known findings)")).

@@ -1,9 +1,12 @@
 import { createElement } from "react";
 import { expectTypeOf } from "vitest";
-import { Composer, type ComposerProps, type ComposerQuote } from "@/registry/ouro/components/ouro/composer/composer";
+import { Composer, type ComposerEditor, type ComposerProps, type ComposerQuote } from "@/registry/ouro/components/ouro/composer/composer";
 
 // Type tests: `pnpm typecheck` compiles this file, and every `@ts-expect-error`
 // fails the check if the line below it stops being an error.
+
+expectTypeOf<ComposerEditor["insert"]>().toEqualTypeOf<(text: string, options?: { format?: "text" | "markdown" }) => void>();
+expectTypeOf<"link">().toExtend<Parameters<ComposerEditor["format"]>[0]>();
 
 // Valid shapes: the least it takes, and every prop.
 expectTypeOf<{ label: "Message"; onSend: (text: string) => void }>().toExtend<ComposerProps>();
