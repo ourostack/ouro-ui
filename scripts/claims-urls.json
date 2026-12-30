@@ -1,4 +1,8 @@
 {
+  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.18.6": {
+    "status": 200,
+    "checked": "2026-12-30"
+  },
   "https://base-ui.com/react/components/accordion": {
     "status": 200,
     "checked": "2026-12-14"
@@ -154,10 +158,6 @@
   "https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-core/blob/206f625a0f295488c39d33d7ca50b4bfe405588c/parity.json": {
-    "status": 200,
-    "checked": "2026-12-30"
   },
   "https://docs.github.com/en/repositories/creating-and-managing-repositories/renaming-a-repository": {
     "status": 200,
@@ -991,10 +991,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.18.3": {
-    "status": 200,
-    "checked": "2026-12-30"
-  },
   "https://github.com/ourostack/ouro-ui/blob/51df0c45569fa44d95c41ecea6122fb3ffd43b48/scripts/registry.mts#L437": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1010,6 +1006,10 @@
   "https://github.com/ourostack/ouro-ui/issues/113": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-core/blob/65e6f058f4e667832940bd04b935e770e568a1f4/parity.json": {
+    "status": 200,
+    "checked": "2026-12-30"
   },
   "https://github.com/ourostack/ouro-ui/issues/118": {
     "status": 200,
