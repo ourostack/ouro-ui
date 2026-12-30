@@ -415,7 +415,7 @@ function stateDelta(before: readonly string[], after: readonly string[]): { same
 function refusalVerdict(delta: { same: boolean; added: StateEntry[]; removed: StateEntry[] }): { ok: boolean; note: string } {
   if (delta.same) return { ok: true, note: "nothing changed" };
   if (!delta.removed.length && delta.added.every((x) => x.refusal)) return { ok: true, note: `${delta.added.length} audit record${delta.added.length === 1 ? "" : "s"} of the refusal, nothing else` };
-  const first = (delta.added.find((x) => !x.refusal) ?? delta.removed[0] ?? delta.added[0])!;
+  const first = (delta.added.find((x) => !x.refusal) ?? delta.removed[0])!;
   return { ok: false, note: `${delta.added.length} added, ${delta.removed.length} removed; first: ${clip(`${first.path ? `${first.path}: ` : ""}${first.value}`, 200)}` };
 }
 

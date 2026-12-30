@@ -186,6 +186,14 @@ test("a field name alone does not make an added value a refusal record", () => {
   }
 });
 
+test("refusal detection examines nested list values and rejects other scalar values", () => {
+  const nested = stateDelta(['{"log":[]}'], ['{"log":[[{"verb":"send.refused"}]]}']);
+  assert.equal(refusalVerdict(nested).ok, true);
+  const number = stateDelta(['{"log":[]}'], ['{"log":[1]}']);
+  assert.equal(refusalVerdict(number).ok, false);
+  assert.match(refusalVerdict(number).note, /log: 1/);
+});
+
 test("state delta distinguishes nested paths and separate snapshots", () => {
   const delta = stateDelta(
     [JSON.stringify({ "a.b": true, a: { b: false } }), "true"],
