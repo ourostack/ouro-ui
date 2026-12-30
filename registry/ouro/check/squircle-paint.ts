@@ -415,11 +415,16 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     }
   };
   let probeUnstable = "";
-  const differences = async (actual: string, masked: string, hidden: string, solo: string | null, withoutBadges: string | null, badges: Badge[], clippedBadgeBackground: ((x: number, y: number) => boolean) | undefined, withoutStrokes: string | null, strokePads: { x: number; y: number }[], clip: PaintClip, rect: DOMRect, width: number, height: number, corners: Corner[], native: boolean, clipped: boolean, clippedContents: boolean, ownBorderImage: boolean, fragmentRects: DOMRect[], fragmented: boolean, attributable: (x: number, y: number) => boolean, restored: string | null, withoutEffects: string | null, withoutNativePaint: string | null, roundedEffects: boolean[], clippedEffects: boolean[], withoutLines: string | null, region: PaintClip = clip) => {
+  // The most a pixel can shift, in levels out of 255, and still be the page behind it settling rather than a surface's paint.
+  const FAINT = 8;
+  const ATTEMPTS = 4;
+  const differences = async (actual: string, masked: string, hidden: string, solo: string | null, withoutBadges: string | null, badges: Badge[], clippedBadgeBackground: ((x: number, y: number) => boolean) | undefined, withoutStrokes: string | null, strokePads: { x: number; y: number }[], clip: PaintClip, rect: DOMRect, width: number, height: number, corners: Corner[], native: boolean, clipped: boolean, clippedContents: boolean, ownBorderImage: boolean, fragmentRects: DOMRect[], fragmented: boolean, attributable: (x: number, y: number) => boolean, restored: string | null, withoutEffects: string | null, withoutNativePaint: string | null, roundedEffects: boolean[], clippedEffects: boolean[], withoutLines: string | null, earlier: string[] = [], region: PaintClip = clip) => {
     const [a, b, c, own, noBadges, noStrokes, stable, noEffects, noNativePaint, noLines] = await together([pixels(actual), pixels(masked), pixels(hidden), solo ? pixels(solo) : null, withoutBadges ? pixels(withoutBadges) : null, withoutStrokes ? pixels(withoutStrokes) : null, restored ? pixels(restored) : null, withoutEffects ? pixels(withoutEffects) : null, withoutNativePaint ? pixels(withoutNativePaint) : null, withoutLines ? pixels(withoutLines) : null]);
     if (a.width !== b.width || a.height !== b.height || a.width !== c.width || a.height !== c.height || (own && (a.width !== own.width || a.height !== own.height)) || (noBadges && (a.width !== noBadges.width || a.height !== noBadges.height)) || (noStrokes && (a.width !== noStrokes.width || a.height !== noStrokes.height)) || (stable && (a.width !== stable.width || a.height !== stable.height)) || (noEffects && (a.width !== noEffects.width || a.height !== noEffects.height)) || (noNativePaint && (a.width !== noNativePaint.width || a.height !== noNativePaint.height)) || (noLines && (a.width !== noLines.width || a.height !== noLines.height))) {
       throw new Error("squircle-paint screenshots changed size during measurement");
     }
+    const before = await together(earlier.map((frame) => pixels(frame)));
+    for (const frame of before) checkSameSize(a, frame);
     checkClip(a, clip);
     if (!fragmented && !own && a === b) return null;
     const guardX = Math.max(1, Math.ceil(a.width / clip.width * 0.75));
@@ -465,6 +470,8 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
         for (let x = startX; x < endX; x++) {
           const index = (y * a.width + x) * 4;
           if (stable && difference(a.data, stable.data, index) >= 2) continue;
+          // A pixel that shimmered by a few levels between two frames nobody altered is the page behind moving.
+          if (before.some((frame) => { const moved = difference(a.data, frame.data, index); return moved >= 2 && moved <= FAINT; })) continue;
           const px = clip.x + (x + 0.5) * clip.width / a.width;
           const py = clip.y + (y + 0.5) * clip.height / a.height;
           // A fragment owns the pixels nearest it, with the partly covered ones on its edge, so a glyph leaning past one line's end is not another line's corner.
@@ -483,7 +490,10 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
           // A pixel that intersects the curve can contain its legitimate antialiasing.
           const insideX = dx - clip.width / a.width / 2 / (corner.x * rect.width / width);
           const insideY = dy - clip.height / a.height / 2 / (corner.y * rect.height / height);
-          const straddlesCurve = insideX <= 0 || insideY <= 0 || insideX ** 4 + insideY ** 4 <= 1;
+          // Chromium fills a box on its snapped edges and clips what is in it on the fractional ones, so take whichever is further out.
+          const clipX = insideX - (left ? Math.max(0, box.left - rect.left) : Math.max(0, rect.right - box.right)) / (corner.x * rect.width / width);
+          const clipY = insideY - (top ? Math.max(0, box.top - rect.top) : Math.max(0, rect.bottom - box.bottom)) / (corner.y * rect.height / height);
+          const straddlesCurve = clipX <= 0 || clipY <= 0 || clipX ** 4 + clipY ** 4 <= 1;
           if (straddlesCurve && (!fragmented || !native)) continue;
           const outsideX = px < box.left || px >= box.right;
           const outsideY = py < box.top || py >= box.bottom;
@@ -560,7 +570,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
           if (delta >= 64 || (x > startX && row[x - startX - 1]) || previous[x - startX]) {
             const at = (image: ImageData | null) => image ? [...image.data.slice(index, index + 4)].join(" ") : "-";
             const probe = ` PROBE px=${px} py=${py} rect=${[rect.left, rect.top, rect.right, rect.bottom, width, height].join(" ")} snapped=${snapped} radius=${corner.x} ${corner.y} clip=${clip.x} ${clip.y} ${clip.width} ${clip.height} image=${a.width}x${a.height} inside=${insideX.toFixed(3)} ${insideY.toFixed(3)} native=${native} delta=${delta} actual=[${at(a)}] masked=[${at(b)}] hidden=[${at(c)}] solo=[${at(own)}] noBadges=[${at(noBadges)}] noStrokes=[${at(noStrokes)}] noEffects=[${at(noEffects)}] noNative=[${at(noNativePaint)}] restored=[${at(stable)}] badges=${JSON.stringify(badges)}`;
-            return { corner: cornerIndex, x: Math.round(px - rect.left), y: Math.round(py - rect.top), probe } as { corner: number; x: number; y: number };
+            return { corner: cornerIndex, x: Math.round(px - rect.left), y: Math.round(py - rect.top), delta, probe } as { corner: number; x: number; y: number; delta: number };
           }
           row[x - startX] = 1;
         }
@@ -1115,10 +1125,10 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
                   const ownPoint = (px: number, py: number) => entry.sourceRects.some((box) =>
                     px >= box.left - 0.5 && px < box.right + 0.5 && py >= box.top - 0.5 && py < box.bottom + 0.5,
                   );
-                  const firstDiff = await differences(batchActual, batchMasked, batchMasked, null, null, [], undefined, null, [], union, entry.rect, entry.prep.initial.width, entry.prep.initial.height, entry.corners, entry.prep.initial.native, entry.prep.clipped, entry.prep.clippedContents, false, [], false, ownPoint, null, null, null, [], [], null, entry.clip);
+                  const firstDiff = await differences(batchActual, batchMasked, batchMasked, null, null, [], undefined, null, [], union, entry.rect, entry.prep.initial.width, entry.prep.initial.height, entry.corners, entry.prep.initial.native, entry.prep.clipped, entry.prep.clippedContents, false, [], false, ownPoint, null, null, null, [], [], null, [], entry.clip);
                   // A distinct restored frame still needs validation even if every first comparison leaked.
                   const secondDiff = batchRestored === batchActual ? firstDiff :
-                    await differences(batchRestored, batchMasked, batchMasked, null, null, [], undefined, null, [], union, entry.rect, entry.prep.initial.width, entry.prep.initial.height, entry.corners, entry.prep.initial.native, entry.prep.clipped, entry.prep.clippedContents, false, [], false, ownPoint, null, null, null, [], [], null, entry.clip);
+                    await differences(batchRestored, batchMasked, batchMasked, null, null, [], undefined, null, [], union, entry.rect, entry.prep.initial.width, entry.prep.initial.height, entry.corners, entry.prep.initial.native, entry.prep.clipped, entry.prep.clippedContents, false, [], false, ownPoint, null, null, null, [], [], null, [], entry.clip);
                   if (!firstDiff && !secondDiff) done[entry.index] = 1;
                   else forceSingle[entry.index] = 1;
                 }
@@ -1362,7 +1372,9 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
             for (const corner of corners) { corner.x *= factor; corner.y *= factor; }
             return { rect, width, height, corners };
           });
-          for (let attempt = 0; attempt < 2; attempt++) {
+          const unaltered: string[] = [];
+          for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+            const earlier = [...unaltered];
             const captureSolo = async (keep: ("before" | "after")[] = []) => {
               checkConnected();
               // Compare with the surface alone to separate its own shadow or outline from another layer's paint.
@@ -1467,6 +1479,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
               }
             };
             const actual = await captureFrame();
+            unaltered.push(actual);
             // A mask can change how a browser composites the restored shadow, so take this reference first.
             let solo = ownEffects ? await captureSolo() : null;
             let masked: string | null = null;
@@ -1510,7 +1523,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
               try {
                 const fragmentRects = fragments.map((fragment) => fragment.rect);
                 for (const fragment of fragments) {
-                  const result = await differences(current, masked ?? solo!, hidden ?? masked ?? solo!, solo, withoutBadges, badges, clippedBadgeBackground, withoutStrokes, ring ? [...strokes, ring] : strokes, clip, fragment.rect, fragment.width, fragment.height, fragment.corners, initial.native, clipped, clippedContents, ownBorderImage, fragmentRects, fragmented, attributable, restored, withoutEffects, withoutNativePaint, roundedEffects, clippedEffects, withoutLines);
+                  const result = await differences(current, masked ?? solo!, hidden ?? masked ?? solo!, solo, withoutBadges, badges, clippedBadgeBackground, withoutStrokes, ring ? [...strokes, ring] : strokes, clip, fragment.rect, fragment.width, fragment.height, fragment.corners, initial.native, clipped, clippedContents, ownBorderImage, fragmentRects, fragmented, attributable, restored, withoutEffects, withoutNativePaint, roundedEffects, clippedEffects, withoutLines, earlier);
                   checkConnected();
                   if (result) return { ...result, x: Math.round(result.x + fragment.rect.left - r.left), y: Math.round(result.y + fragment.rect.top - r.top) };
                 }
@@ -1523,7 +1536,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
             // On a clean surface, `differences` skips every pixel whose delta against `solo` (native shadowed) or
             // `masked` (unfragmented plain) is < 2, so `hidden` (and `masked` for native `solo`) is only needed when a
             // corner pixel actually differs. A retry (`attempt === 1`) always takes every capture eagerly.
-            let differs: { corner: number; x: number; y: number } | null;
+            let differs: { corner: number; x: number; y: number; delta: number } | null;
             if (attempt === 0 && solo && initial.native && !ownBorderImage) {
               differs = await compare(null, [], null);
               if (differs) {
@@ -1892,11 +1905,13 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
             await nextFrame(2);
             if (differs) {
               const restored = await captureFrame();
+              unaltered.push(restored);
               differs = await compare(withoutBadges, badgeRects, withoutStrokes, restored, withoutEffects, roundedEffects, withoutNativePaint);
               changed = !differs;
               if (changed) probeUnstable = JSON.stringify(before);
             } else {
               const restored = await captureFrame();
+              unaltered.push(restored);
               if (restored !== actual) {
                 let restoredDifference = await compare(withoutBadges, badgeRects, withoutStrokes, null, withoutEffects, roundedEffects, withoutNativePaint, restored);
                 // The page behind can settle between the first captures and this one, so compare it with fresh ones.
@@ -1916,10 +1931,12 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
                 probeUnstable = JSON.stringify(restoredDifference);
               }
             }
+            // A faint difference counts once a second round finds it too.
+            if (differs && attempt === 0 && differs.delta <= FAINT) continue;
             if (differs) { found = differs; break; }
             if (!changed) break;
             checkConnected();
-            if (attempt === 1) throw new Error(`squircle-paint could not capture a stable corner on ${describe(el)} PROBE restored ${probeUnstable}`);
+            if (attempt === ATTEMPTS - 1) throw new Error(`squircle-paint could not capture a stable corner on ${describe(el)} PROBE restored ${probeUnstable}`);
           }
           if (found) break;
         }
