@@ -81,7 +81,7 @@ jobs:
                 node .github/probe-verdict.mjs ".tmp/probe/$repeat/motion-report.json" | tee -a "$GITHUB_STEP_SUMMARY"
               done ;;
             fixtures)
-              node feel/motion.mts --engine "$ENGINE" --fixtures --workers 2 --story-timeout 90  --out .tmp/probe/1 > .tmp/probe/1.log 2>&1
+              node feel/motion.mts --engine "$ENGINE" --fixtures --workers 2 --story-timeout 90 --story feel-reach-fixture/ChoiceChangesMenu --story feel-reach-fixture/ChoiceGrowsMenu --story feel-reach-fixture/ChoiceGrowsMenuByThree --story feel-reach-fixture/ChoiceJoinsFourOptions --story feel-reach-fixture/ChoiceJoinsList --story feel-reach-fixture/ChoiceJoinsOptions --story feel-reach-fixture/ChoiceLeavesList --story feel-reach-fixture/ChoiceLeavesOne --story feel-reach-fixture/ChoiceLeavesOneMore --story feel-reach-fixture/ChoiceLeavesTwo --story feel-reach-fixture/ChoiceLeavesTwoForOne --story feel-reach-fixture/ChoiceOpensOtherMenu --story feel-reach-fixture/ChoiceShutsMenu --story feel-reach-fixture/ChoiceTakesTwo --story feel-reach-fixture/PopupRowsAfter100 --story feel-reach-fixture/PopupRowsAfter1200 --story feel-reach-fixture/PopupRowsAfter400 --story feel-reach-fixture/PopupRowsAfter700 --story feel-reach-fixture/PopupRowsAfter900 --out .tmp/probe/1 > .tmp/probe/1.log 2>&1
               note "fixtures $ENGINE exit $?"
               node .github/probe-verdict.mjs .tmp/probe/1/motion-report.json | tee -a "$GITHUB_STEP_SUMMARY" ;;
             tests)
