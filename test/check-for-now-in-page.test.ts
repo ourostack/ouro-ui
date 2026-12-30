@@ -75,6 +75,26 @@ describe("findForNowIssues", () => {
     expect(found("<p>New in 1.2 <a>See what changed</a></p>")).toEqual(['says a version number: "in 1.2"']);
   });
 
+  it("reads a label a tag splits, and a word that starts a sentence before a tag", () => {
+    for (const line of ["Not <b>open</b> yet", "Not open <b>yet</b>", "Waiting for <b>review</b>", "<b>Sign-ups</b> not open yet"]) expect(lines([line]), line).toHaveLength(1);
+    expect(lines(["Experimental <a>design</a> helps us learn.", "The pharmacy is <i>still</i> not open yet"])).toEqual([]);
+  });
+
+  it("leaves out the reader's own thing only where the clause starts with it", () => {
+    for (const line of [
+      "Native plugin for your Codex agents on Windows hasn't been proven yet.",
+      "Sync for your notes across every device hasn't been released yet.",
+      "Your agents<br>The Codex plugin hasn't been proven in daily use yet",
+    ])
+      expect(lines([line]), line).toHaveLength(1);
+    expect(lines(["Sorry, your invoice hasn't been released yet.", "Pay later if your invoice hasn't been released yet."])).toEqual([]);
+  });
+
+  it("ends a clause at a line break, unless the next line goes on in lower case", () => {
+    expect(lines(["Your <b>invoice</b> hasn't been released yet<br>Contact us", "Your invoice<br>hasn't been released yet", "Offline maps<br>Your invoice isn't ready yet"])).toEqual([]);
+    expect(lines(["Desktop sync is coming<br>soon", "New in 1.2<br>See what changed", "Tide<br>Not open yet"])).toHaveLength(3);
+  });
+
   it("joins no words across a block that stands between them", () => {
     expect(found("<div>No <div data-ouro-read>need to install a</div> native plugin yet.</div>")).toEqual([]);
     expect(found("<div>Coming <pre>back</pre> soon</div>")).toEqual([]);
@@ -86,9 +106,9 @@ describe("findForNowIssues", () => {
     const read = (pieces: number) => {
       const replace = String.prototype.replace;
       let characters = 0;
-      String.prototype.replace = function (this: string, pattern: string | RegExp, by: unknown) {
+      String.prototype.replace = function (this: string, ...args: [never, never]) {
         characters += this.length;
-        return replace.call(this, pattern, by as string);
+        return replace.apply(this, args);
       };
       try {
         expect(found(`<p>${"<b>word</b> and ".repeat(pieces)}</p>`)).toEqual([]);

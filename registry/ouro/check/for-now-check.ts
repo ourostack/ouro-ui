@@ -37,18 +37,18 @@ function findForNowIssues(): PageIssue[] {
   // Stands for words the rule leaves out, so the words on either side of them never touch.
   const gap = "\uFFFC";
   // Up to n characters of one sentence; the point in "iOS 18.2" doesn't end it.
-  const within = (n: number) => `(?:[^.!?]|\\.(?=\\d)){0,${n}}`;
-  // The clause is about something of the reader's: "Your invoice for March", not "works with your calendar and".
-  const yours = "(?<!\\byour (?:(?!\\b(?:and|but|which|that|while|because)\\b)[^.!?,;:—–]){0,60})";
+  const within = (n: number) => `(?:[^.!?\\n]|\\.(?=\\d)){0,${n}}`;
+  // The clause starts with something of the reader's: "Your invoice for March", not "Sync for your notes".
+  const yours = `(?<!(?:^|[.!?,;:—–\\n${gap}]|\\b(?:and|but|so|if|when|while|because|since|still|sorry|unfortunately)\\b)\\W*\\byour (?:(?!\\b(?:and|but|which|that|while|because)\\b)[^.!?,;:—–\\n]){0,60})`;
   const signUps = "(?:sign-?ups?|registrations?|testers)";
   const elsewhere = "(?! (?:home|back|out|in|up|down|there|here|from|over|to)\\b)";
   const kinds: [string, RegExp][] = [
     ["what is coming", new RegExp(`\\bcoming (?:soon|later|(?:in|with) (?:an?|the next|the new|version|v?\\d+(?:\\.\\d+)*)|to ${places})\\b|\\b(?:launching|available|arriving|out|here) (?:very )?soon\\b(?! (?:after|as)\\b)|\\blaunching (?:in|on|this|next) \\w+`, "i")],
-    ["what is on its way", new RegExp(`\\bon (?:its|the|their) way to ${places}\\b|\\b${things}\\b[^.!?]{0,30}\\bon (?:its|the|their) way\\b${elsewhere}|(?<!\\b(?:order|parcel|package|delivery|driver|courier|bus|train|taxi|car|ride|food|help)s? )\\b(?:is|are) on (?:its|the|their) way\\b${elsewhere}`, "i")],
-    ["what comes later", new RegExp(`\\b(?:the |our |a )?(?:next|later|future|upcoming) (?:version|release|update)\\b|\\blater this (?:week|month|year|spring|summer|autumn|fall|winter)\\b|\\b${places} is next\\b|\\b(?:support|sync|app)\\b[^.!?]{0,30}\\b(?:is|are) planned\\b|\\bwe(?:['’]re planning| are planning| plan) to\\b`, "i")],
+    ["what is on its way", new RegExp(`\\bon (?:its|the|their) way to ${places}\\b|\\b${things}\\b[^.!?\\n]{0,30}\\bon (?:its|the|their) way\\b${elsewhere}|(?<!\\b(?:order|parcel|package|delivery|driver|courier|bus|train|taxi|car|ride|food|help)s? )\\b(?:is|are) on (?:its|the|their) way\\b${elsewhere}`, "i")],
+    ["what comes later", new RegExp(`\\b(?:the |our |a )?(?:next|later|future|upcoming) (?:version|release|update)\\b|\\blater this (?:week|month|year|spring|summer|autumn|fall|winter)\\b|\\b${places} is next\\b|\\b(?:support|sync|app)\\b[^.!?\\n]{0,30}\\b(?:is|are) planned\\b|\\bwe(?:['’]re planning| are planning| plan) to\\b`, "i")],
     ["how it is for now", /\bfor now\b|\bfor the time being\b|\bat the moment\b|\bat present\b|\bas of (?:this writing|today)\b|\bcurrently (?:(?:\w+ )?only|not|un(?:available|supported|released)|in (?:beta|review|testing|development)|being|supports?|working on|testing)\b/i],
-    ["what isn't ready", new RegExp(`\\bnot yet (?:available|supported|released|out)\\b|\\b${not} (?:available|supported|released|out)(?: \\w+){0,3} yet\\b|\\bnot yet (?:on|in) ${places}\\b|\\b${not} (?:on|in) ${places} yet\\b|\\bnot open (?:for|to) (?:new )?${signUps} yet\\b|\\b${signUps} (?:(?:are|is) not|aren['’]t|isn['’]t) open yet\\b|\\b${things}\\b[^.!?]{0,30}\\b${not} (?:ready|finished|done) yet\\b|\\b(?:is not|are not|isn['’]t|aren['’]t) yet\\b|\\b(?:don['’]t|doesn['’]t|do not|does not) (?:yet )?support\\b[^.!?]{0,30}\\byet\\b|\\b${never} (?:shipped|released|launched|built)\\b|${yours}\\b${never} been (?:proven|released|launched)\\b${within(60)}\\byet\\b|(?<!\\byour (?:\\w+ ){0,3})\\b${things}\\b${within(30)}\\b${never} been (?:tested|built)\\b${within(60)}\\byet\\b|\\bno (?:\\w+ )?(?:app|version|release|update|support|build|date) yet\\b|\\bno (?:native|official) (?:[\\w-]+ ){0,2}plug-?in yet\\b(?!\\?)|\\bstill (?:being built|in development|working on)\\b|\\bunder construction\\b`, "i")],
-    ["what waits for a review", new RegExp(`\\b(?:waiting for|pending) (?:app review|(?:apple|google)\\b|(?:review|approval) (?:by|from|with) )|\\bin review (?:by|with) \\w+|\\b(?:apps?|version(?: \\d+(?:\\.\\d+)*)?|update)\\b[^.!?]{0,20}\\b(?:waiting for|in|pending) (?:review|approval)\\b`, "i")],
+    ["what isn't ready", new RegExp(`\\bnot yet (?:available|supported|released|out)\\b|\\b${not} (?:available|supported|released|out)(?: \\w+){0,3} yet\\b|\\bnot yet (?:on|in) ${places}\\b|\\b${not} (?:on|in) ${places} yet\\b|\\bnot open (?:for|to) (?:new )?${signUps} yet\\b|\\b${signUps} (?:(?:(?:are|is) )?not|aren['’]t|isn['’]t) open yet\\b|\\b${things}\\b[^.!?\\n]{0,30}\\b${not} (?:ready|finished|done) yet\\b|\\b(?:is not|are not|isn['’]t|aren['’]t) yet\\b|\\b(?:don['’]t|doesn['’]t|do not|does not) (?:yet )?support\\b[^.!?\\n]{0,30}\\byet\\b|\\b${never} (?:shipped|released|launched|built)\\b|${yours}\\b${never} been (?:proven|released|launched)\\b${within(60)}\\byet\\b|(?<!\\byour (?:\\w+ ){0,3})\\b${things}\\b${within(30)}\\b${never} been (?:tested|built)\\b${within(60)}\\byet\\b|\\bno (?:\\w+ )?(?:app|version|release|update|support|build|date) yet\\b|\\bno (?:native|official) (?:[\\w-]+ ){0,2}plug-?in yet\\b(?!\\?)|\\bstill (?:being built|in development|working on)\\b|\\bunder construction\\b`, "i")],
+    ["what waits for a review", new RegExp(`\\b(?:waiting for|pending) (?:app review|(?:apple|google)\\b|(?:review|approval) (?:by|from|with) )|\\bin review (?:by|with) \\w+|\\b(?:apps?|version(?: \\d+(?:\\.\\d+)*)?|update)\\b[^.!?\\n]{0,20}\\b(?:waiting for|in|pending) (?:review|approval)\\b`, "i")],
     ["a test stage", /\b(?:in|the|our|an?|public|open|closed|private) (?:beta|alpha|early access)\b|\bearly access\b/i],
     ["which version is out", /\b(?:today['’]s|the latest|the newest) (?:version|release)\b|\b(?:the current|this) (?:version|release) (?:is|has|adds|brings|needs|requires|works|only)\b/i],
     ["a version number", /\bversion \d+(?:\.\d+)*\b|\b(?:version|release|download): ?v?\d+(?:\.\d+)*\b|\bv\d+(?:\.\d+)+\b|(?<![\d.])\d+\.\d+\.\d+(?![\d.])|\b(?:this is|in|since|from|until|update to) \d+\.\d+(?=\W*$|[,:;)]|\. )/i],
@@ -78,13 +78,18 @@ function findForNowIssues(): PageIssue[] {
   const add = (block: Block, raw: string, el?: Element) => {
     const text = raw.replace(/\s+/g, " ");
     const start = block.text.length;
-    block.text += block.text === "" || block.text.endsWith(" ") ? text.trimStart() : text;
+    block.text += /[^ \n]$/.test(block.text) ? text : text.trimStart();
     if (el && block.text.length > start) block.pieces.push({ el, start, end: block.text.length });
   };
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
   let last: Element | undefined;
+  let broken: Element | undefined;
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const el = node.parentElement!;
+    if (node instanceof Element) {
+      if (node.tagName === "BR") broken = blockOf(el);
+      continue;
+    }
     if (!drawn(el)) continue;
     const at = blockOf(el);
     let block = blocks.get(at);
@@ -92,30 +97,48 @@ function findForNowIssues(): PageIssue[] {
     // Another block came between this block's words, so they aren't read together.
     else if (last !== at) add(block, gap);
     last = at;
+    // A <br> ends a clause, unless the next line goes on in lower case: "Sync isn't<br>ready yet".
+    if (broken && node.textContent!.trim()) {
+      if (broken === at && block.text) block.text += /^\s*[a-z]/.test(node.textContent!) ? " " : "\n";
+      broken = undefined;
+    }
     if (el.closest(skip) || optedOut(el)) add(block, gap);
     else add(block, node.textContent!, el);
   }
   const spans = (pattern: RegExp, text: string, from = 0): Match[] =>
-    [...text.matchAll(new RegExp(pattern, "gi"))].map((m) => ({ start: from + m.index, end: from + m.index + m[0].length, said: m[0].trim() }));
+    [...text.matchAll(new RegExp(pattern, "gi"))].map((m) => ({ start: from + m.index, end: from + m.index + m[0].length, said: m[0].trim().replace(/\s+/g, " ") }));
   const isWord = (char: string | undefined) => char !== undefined && /\w/.test(char);
   // "His music was <em>experimental</em>." is a sentence with a word styled, not a label. A badge is a box of its own.
-  const inSentence = ({ el, start, end }: Piece, text: string) => {
+  const inSentence = ({ el, start, end }: Piece, text: string, at: Element) => {
     const words = text.slice(start, end);
-    if (!/experimental|not open yet/i.test(words) || getComputedStyle(el).display !== "inline") return false;
+    if (!/experimental|not open yet/i.test(words) || (el !== at && getComputedStyle(el).display !== "inline")) return false;
     const before = text[text[start - 1] === " " ? start - 2 : start - 1];
     const after = text[text[end] === " " ? end + 1 : end];
-    return (after !== undefined && /[a-z,;?]/.test(after)) || (before !== undefined && !/[:.!?(|·•—–]/.test(before) && !/^\W*[A-Z]/.test(words));
+    return (after !== undefined && /[a-z,;?]/.test(after)) || (before !== undefined && !/[:.!?(|·•—–\n]/.test(before) && !/^\W*[A-Z]/.test(words));
   };
   // What a piece says by itself: a label, or a phrase with no space between it and the next piece ("Tide" beside "Coming soon").
-  const alone = (piece: Piece, text: string, kind: string, pattern: RegExp): Match[] => {
+  const alone = (piece: Piece, text: string, at: Element, kind: string, pattern: RegExp): Match[] => {
     const raw = text.slice(piece.start, piece.end);
     const from = piece.start + raw.length - raw.trimStart().length;
     const words = raw.trim();
     const label = labels[kind];
-    const found = label && label.test(words) && !inSentence(piece, text) ? spans(label, words, from) : [];
+    const found = label && label.test(words) && !inSentence(piece, text, at) ? spans(label, words, from) : [];
     const joined = (at: number) => isWord(text[at - 1]) && isWord(text[at]);
     const [left, right] = [joined(piece.start), joined(piece.end)];
     if (left || right) found.push(...spans(pattern, words, from).filter((m) => (left && m.start === piece.start) || (right && m.end === piece.end)));
+    return found;
+  };
+  // A label that is a whole line, whatever part of it a tag styles: "Not <b>open</b> yet". From its first letter to its last.
+  const wholeLines = (text: string, label: RegExp | undefined): Match[] => {
+    const found: Match[] = [];
+    let from = 0;
+    for (const line of label ? text.split("\n") : []) {
+      for (const m of spans(label!, line.trimEnd(), from)) {
+        const words = text.slice(m.start, m.end);
+        found.push({ ...m, start: m.start + Math.max(0, words.search(/\w/)), end: m.end - words.match(/\W*$/)![0].length });
+      }
+      from += line.length + 1;
+    }
     return found;
   };
   const done = new Set<Element>();
@@ -132,18 +155,21 @@ function findForNowIssues(): PageIssue[] {
     const hits = new Map<Piece, [string, string]>();
     let crossing: [string, string] | undefined;
     for (const [kind, pattern] of kinds) {
-      const own = pieces.map((piece) => alone(piece, text, kind, pattern));
+      const own = pieces.map((piece) => alone(piece, text, at, kind, pattern));
       const said = pieces.map((piece, i) => own[i]![0]);
       let i = 0;
-      for (const match of spans(pattern, text)) {
+      const place = (match: Match, label = false) => {
         while (i < pieces.length - 1 && pieces[i]!.end <= match.start) i += 1;
-        if (match.end <= pieces[i]!.end) said[i] ??= match;
+        if (match.end <= pieces[i]!.end) said[i] ??= label ? undefined : match;
         else {
           let taken = false;
           for (let j = i; j < pieces.length && pieces[j]!.start < match.end; j += 1) taken ||= own[j]!.some((o) => o.start < match.end && match.start < o.end);
           if (!taken) crossing ??= [kind, match.said];
         }
-      }
+      };
+      for (const match of spans(pattern, text)) place(match);
+      i = 0;
+      for (const match of wholeLines(text, labels[kind])) place(match, true);
       pieces.forEach((piece, n) => {
         if (said[n] && !hits.has(piece)) hits.set(piece, [kind, said[n]!.said]);
       });
