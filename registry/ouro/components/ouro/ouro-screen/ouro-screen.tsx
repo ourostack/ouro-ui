@@ -31,7 +31,10 @@ export interface OuroScreenPartProps {
    * suspend in this part's boundaries (the ones around the screen catch it), and it stays mounted while this part
    * leaves `children` out. Pass what it needs in the tree, or listen with `addEventListener`.
    * Wrapper elements with `display: contents` surround it, so a list of parts takes `role="list"` and `role="listitem"`, not `ul` and `li`.
-   * Moving a part takes its element out of the page and puts it back, so a frame in it loads again and a video pauses.
+   * Moving a part takes its element out of the page and puts it back, so a frame in it loads again, a video pauses, a modal
+   * `<dialog>` closes and half-composed text ends. A part that reorders its children from its own state loses their scroll offsets.
+   * In a page the server drew, what a person typed, chose and focused in a part before it started is kept; an attached file, an
+   * opened `<details>`, editable text and scroll offsets are not.
    */
   children: ReactNode;
   /** Send this node's declared event; core checks it before the app hears it, and refuses it once the node has left the tree. */
@@ -52,10 +55,13 @@ export interface OuroScreenProps {
   components?: Readonly<Record<string, ComponentType<OuroScreenPartProps>>> | undefined;
   /**
    * Handles each accepted event, in order. Publish and return the newest raw tree, even when unchanged.
-   * The next event waits for the answer, then is checked against the newest good tree: the answer, or a tree published after it.
+   * The next event waits for the answer. The answer is drawn at once, and the next event is checked against it, until the app publishes another tree.
+   * A tree published before counts as the answer only when it is the one published now.
    * An answer with problems, a rejected promise and a published tree with problems leave the last good tree in use, and the events after them still arrive.
    * @claim "Handles each accepted event, in order." registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen > waits for an answer before checking the next event)
    * @claim "Publish and return the newest raw tree, even when unchanged." registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen > checks a second press against the async answer without waiting for React to commit)
+   * @claim "The answer is drawn at once, and the next event is checked against it, until the app publishes another tree." registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen > draws the answer until the app publishes another tree, and checks the next press against it)
+   * @claim "A tree published before counts as the answer only when it is the one published now." registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen > keeps the tree published while the handler ran when the handler returns the one it started from) verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen > goes back to a screen the app published before when the handler publishes and returns it)
    * @claim "An answer with problems, a rejected promise and a published tree with problems leave the last good tree in use, and the events after them still arrive." registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen > sends the presses after an answer with problems and after a rejected one) verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen > still presses the screen it shows while the published tree has problems)
    */
   onEvent: (event: ScreenEventMessage) => ComposedNode | Promise<ComposedNode>;
@@ -81,15 +87,19 @@ interface Drawing {
   catalog: ScreenCatalog;
 }
 
+interface Offset { left: number; top: number }
+
 /** An app's part: its own element, and the scroll offsets to put back once it has moved. */
 interface Kept {
   host: HTMLElement;
-  scrolls: Map<Element, { left: number; top: number }>;
+  scrolls: Map<Element, Offset>;
 }
 
-/** What one screen keeps by node id. `focus`, `selection` and `button` last for one commit. */
+/** What one screen keeps by node id. All but `kept` last for one commit: `around` is the scrollers the screen is in, and `saved` the elements read so far. */
 interface Parts {
   kept: Map<string, Kept>;
+  around: Map<Element, Offset>;
+  saved: Set<Element>;
   focus: { element: HTMLElement; restoreSelection: () => void } | null;
   selection: [Node, number, Node, number] | null;
   button: string | null;
@@ -100,7 +110,23 @@ const layout = (node: ComposedNode): unknown[] => [node.id, node.component, node
 const nothingFocused = () => !document.activeElement || document.activeElement === document.body;
 
 function forgetAfterCommit(parts: Parts): void {
-  queueMicrotask(() => { parts.focus = parts.selection = parts.button = null; });
+  queueMicrotask(() => {
+    parts.focus = parts.selection = parts.button = null;
+    parts.around.clear();
+    parts.saved.clear();
+    // What an element on the page could not reach by now, it is too short for. A hidden one gets its turn when it shows.
+    for (const { scrolls } of parts.kept.values()) for (const element of scrolls.keys()) if (isDrawn(element)) scrolls.delete(element);
+  });
+}
+
+/** The first read of a commit counts: once React has taken things out, the browser may have cut the offset short. */
+function saveScroll(parts: Parts, into: Map<Element, Offset>, element: Element): void {
+  if (parts.saved.has(element)) return;
+  const { scrollLeft: left, scrollTop: top } = element;
+  if (left !== 0 || top !== 0) {
+    into.set(element, { left, top });
+    parts.saved.add(element);
+  } else if (isDrawn(element)) into.delete(element);
 }
 
 /** Reads where the person is in a part, while it is still in the page. */
@@ -115,9 +141,9 @@ function savePlace(parts: Parts, { host, scrolls }: Kept): void {
   const { anchorNode, anchorOffset, focusNode, focusOffset } = document.getSelection()!;
   // Setting the page's selection would take the caret out of a focused field.
   if (!hasCaret && (host.contains(anchorNode) || host.contains(focusNode))) parts.selection = [anchorNode!, anchorOffset, focusNode!, focusOffset];
-  for (const element of host.querySelectorAll("*")) {
-    if (element.scrollTop !== 0 || element.scrollLeft !== 0) scrolls.set(element, { left: element.scrollLeft, top: element.scrollTop });
-    else if (isDrawn(element)) scrolls.delete(element);
+  for (const element of host.querySelectorAll("*")) saveScroll(parts, scrolls, element);
+  for (let around = host.parentElement; around; around = around.parentElement) {
+    if (!parts.around.has(around)) parts.around.set(around, { left: around.scrollLeft, top: around.scrollTop });
   }
   forgetAfterCommit(parts);
 }
@@ -126,15 +152,25 @@ const isDrawn = (element: Element) => element.getClientRects().length > 0;
 
 const within = (node: Node, offset: number) => Math.min(offset, node.nodeType === Node.TEXT_NODE ? node.nodeValue!.length : node.childNodes.length);
 
+function restoreScrolls(parts: Parts, scrolls: Map<Element, Offset>): void {
+  for (const [element, { left, top }] of scrolls) {
+    const there = () => Math.abs(element.scrollLeft - left) < 1 && Math.abs(element.scrollTop - top) < 1;
+    if (!isDrawn(element)) {
+      if (!element.isConnected) scrolls.delete(element);
+      continue;
+    }
+    // Only what the move reset: setting an offset stops a smooth scroll.
+    if (!there()) element.scrollTo({ left, top, behavior: "instant" });
+    // One that is still too short may be waiting for a part inside it.
+    if (!there()) continue;
+    scrolls.delete(element);
+    parts.saved.delete(element);
+  }
+}
+
 function restorePlace(parts: Parts, { host, scrolls }: Kept): void {
   if (!host.isConnected) return;
-  for (const [element, { left, top }] of scrolls) {
-    // Hidden, so it cannot scroll yet.
-    if (host.contains(element) && !isDrawn(element)) continue;
-    scrolls.delete(element);
-    // Only what the move reset: setting an offset stops a smooth scroll.
-    if (element.scrollLeft !== left || element.scrollTop !== top) element.scrollTo({ left, top, behavior: "instant" });
-  }
+  restoreScrolls(parts, scrolls);
   if (parts.focus && host.contains(parts.focus.element) && nothingFocused()) {
     parts.focus.element.focus({ preventScroll: true });
     parts.focus.restoreSelection();
@@ -149,28 +185,52 @@ function restorePlace(parts: Parts, { host, scrolls }: Kept): void {
   if (place.some((value, index) => value !== now[index])) selection.setBaseAndExtent(...place);
 }
 
+function restorePlaces(parts: Parts): void {
+  parts.kept.forEach((kept) => restorePlace(parts, kept));
+  // Only what was cut short: the browser itself moves a scroller on when something is added above.
+  for (const [element, { left, top }] of parts.around) {
+    const cut = () => Math.abs(element.scrollLeft) < Math.abs(left) - 1 || Math.abs(element.scrollTop) < Math.abs(top) - 1;
+    if (cut()) element.scrollTo({ left, top, behavior: "instant" });
+    if (!cut()) parts.around.delete(element);
+  }
+  forgetAfterCommit(parts);
+}
+
 const controls = "a[href], button, input, select, textarea, [tabindex]";
+
+/** What tells a control from the others in its part, in the server's HTML and in the browser's, where a name made with `useId` differs. */
+const kindOf = (control: HTMLInputElement) => JSON.stringify([control.tagName, control.type, control.name?.replace(/_r_\w*_/i, ""), control.getAttribute("aria-label"), /radio|checkbox/.test(control.type) && control.value]);
 
 /** Puts what a person typed, chose and focused in the server's HTML of a part into the part that takes its place. */
 function carryOver(from: Element, to: Element, focused: Element | null): void {
   const before = [...from.querySelectorAll<HTMLInputElement>(controls)];
   const after = [...to.querySelectorAll<HTMLInputElement>(controls)];
-  if (before.length !== after.length || before.some((old, index) => old.tagName !== after[index]!.tagName || old.type !== after[index]!.type)) return;
-  before.forEach((old, index) => {
-    const now = after[index]!;
+  for (const old of before) {
+    const alike = (list: HTMLInputElement[]) => list.filter((control) => kindOf(control) === kindOf(old));
+    const now = alike(after)[alike(before).indexOf(old)];
+    // With another number of them, there is no telling which is which.
+    if (!now || alike(before).length !== alike(after).length) continue;
     if (old.checked !== old.defaultChecked && old.checked !== now.checked) now.click();
-    const chosen = old instanceof HTMLSelectElement && [...old.options].some((option) => option.selected !== option.defaultSelected);
-    const typed = "defaultValue" in old && old.type !== "file" && old.value !== old.defaultValue;
-    if ((chosen || typed) && old.value !== now.value) {
+    if (old instanceof HTMLSelectElement) carryChoice(old, now as unknown as HTMLSelectElement);
+    else if ("defaultValue" in old && old.type !== "file" && old.value !== old.defaultValue && old.value !== now.value) {
       // The prototype's setter, so React sees a change and calls the part's onChange.
       Object.getOwnPropertyDescriptor(Object.getPrototypeOf(now), "value")!.set!.call(now, old.value);
-      now.dispatchEvent(new Event(chosen ? "change" : "input", { bubbles: true }));
+      now.dispatchEvent(new Event("input", { bubbles: true }));
     }
     if (old === focused && nothingFocused()) {
       now.focus({ preventScroll: true });
       if (typeof old.selectionStart === "number") now.setSelectionRange(old.selectionStart, old.selectionEnd);
     }
-  });
+  }
+}
+
+function carryChoice(old: HTMLSelectElement, now: HTMLSelectElement): void {
+  const chosen = (select: HTMLSelectElement) => JSON.stringify([...select.selectedOptions].map((option) => option.value));
+  if ([...old.options].every((option) => option.selected === option.defaultSelected) || chosen(old) === chosen(now)) return;
+  const values = new Set([...old.selectedOptions].map((option) => option.value));
+  if (![...values].every((value) => [...now.options].some((option) => option.value === value))) return;
+  for (const option of now.options) option.selected = values.has(option.value);
+  now.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
 class ScreenRoot extends Component<{ className?: string | undefined; tree: ComposedNode | undefined; parts: Parts; children: ReactNode }> {
@@ -184,7 +244,7 @@ class ScreenRoot extends Component<{ className?: string | undefined; tree: Compo
   override componentDidUpdate(): void {}
 
   override render(): ReactNode {
-    return <div data-ouro="ouro-screen" data-slot="ouro-screen" className={cn("min-w-0", this.props.className)}>{this.props.children}</div>;
+    return <div data-ouro="ouro-screen" data-slot="ouro-screen" className={cn("min-w-0 outline-none", this.props.className)}>{this.props.children}</div>;
   }
 }
 
@@ -216,37 +276,49 @@ function answerProblems({ catalog, parts }: Pick<Drawing, "catalog" | "parts">, 
 export function OuroScreen({ catalog, tree, components = noParts, onEvent, onProblems, onError, className }: OuroScreenProps): JSX.Element {
   useAppearanceClassNameCheck("OuroScreen", className, process.env.NODE_ENV !== "production" ? "<OuroScreen className=\"max-w-md\" />" : "");
   useDevWarnings("OuroScreen", process.env.NODE_ENV !== "production" ? () => [] : undefined);
+  // The app's answer to an event is the newest tree, so it is drawn until the app publishes another. What a person sees
+  // is then always what their next event is checked against.
+  const [answered, setAnswered] = useState<{ answer: ComposedNode; over: ComposedNode } | null>(null);
+  const answer = answered?.over === tree ? answered.answer : null;
   const problems = useMemo(() => answerProblems({ catalog, parts: components }, tree), [catalog, tree, components]);
+  const answerFits = useMemo(() => answer !== null && !answerProblems({ catalog, parts: components }, answer).length, [catalog, answer, components]);
+  if (answered && !answerFits) setAnswered(null);
+  const source = answerFits ? answer! : tree;
   const [held, setHeld] = useState<Drawing | null>(null);
   let drawing = held;
-  if (!problems.length && (!held || held.source !== tree || held.catalogSource !== catalog || held.parts !== components)) {
-    drawing = { source: tree, catalogSource: catalog, parts: components, tree: structuredClone(tree), catalog: structuredClone(catalog) };
+  if ((answerFits || !problems.length) && (!held || held.source !== source || held.catalogSource !== catalog || held.parts !== components)) {
+    drawing = { source, catalogSource: catalog, parts: components, tree: structuredClone(source), catalog: structuredClone(catalog) };
     setHeld(drawing);
   }
 
-  // `raw` is the newest good tree the app published or answered. It is what an event is checked against.
-  const live = useRef<Live>({ source: null, drawing: null, raw: null, onEvent, onProblems, onError });
+  const live = useRef<Live>({ tree: null, drawing: null, raw: null, onEvent, onProblems, onError });
   const published = useRef(new WeakSet<ComposedNode>());
-  const told = useRef<{ tree: ComposedNode; problems: string } | null>(null);
+  const waiting = useRef(new Set<Waiting>());
+  const told = useRef("[]");
   const gone = useRef(false);
-  const tell = useCallback((tree: ComposedNode, found: TreeProblem[]) => {
-    told.current = { tree, problems: JSON.stringify(found) };
+  const tell = useCallback((found: TreeProblem[]) => {
+    told.current = JSON.stringify(found);
     live.current.onProblems(found);
+  }, []);
+  /** Makes `raw` the newest good tree. What is `exact` must stay as the person saw it in each one until its event's turn. */
+  const renew = useCallback((raw: ComposedNode) => {
+    live.current.raw = raw;
+    const { catalog } = live.current.drawing!;
+    for (const item of waiting.current) {
+      item.refused ||= [raw, item.drawn].some((tree) => inExact(catalog, tree, item.message.id)) && screenEventProblems(catalog, raw, item.message, item.drawn).length > 0;
+    }
   }, []);
   useLayoutEffect(() => {
     const previous = live.current;
-    const next: Live = { source: tree, drawing, raw: previous.raw, onEvent, onProblems, onError };
-    live.current = next;
-    if (problems.length) return;
-    published.current.add(tree);
-    if (tree !== previous.source || drawing!.source !== previous.drawing?.source) {
-      next.raw = drawing!.tree;
-    } else if (drawing !== previous.drawing) {
-      const found = answerProblems(drawing!, previous.raw!);
-      if (!found.length) return;
-      next.raw = drawing!.tree;
-      tell(previous.raw!, found);
-    }
+    live.current = { tree, drawing, raw: previous.raw, onEvent, onProblems, onError };
+    if (!problems.length) published.current.add(tree);
+    if (!drawing || drawing === previous.drawing && (tree === previous.tree || problems.length)) return;
+    if (tree !== previous.tree) return renew(drawing.tree);
+    // The app published nothing: the answer reached the page, or the catalog or the parts changed.
+    const found = answerProblems(drawing, previous.raw!);
+    if (!found.length) return;
+    renew(drawing.tree);
+    tell(found);
   });
   // An insertion effect, because the others also clean up when a Suspense boundary only hides the screen.
   useInsertionEffect(() => {
@@ -254,37 +326,62 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
     return () => { gone.current = true; };
   }, []);
   useEffect(() => {
-    if (!problems.length) told.current = null;
-    else if (told.current?.tree !== tree || told.current.problems !== JSON.stringify(problems)) tell(tree, problems);
+    // By what they say, not by tree: an app that draws again when it is told may build an equal tree each time.
+    if (!problems.length) told.current = "[]";
+    else if (told.current !== JSON.stringify(problems)) tell(problems);
   }, [problems, tree, tell]);
+
+  // Set with the app's own updates, so React commits it together with a tree the app has just published.
+  const [commit, setCommit] = useState<{ reached: () => void } | null>(null);
+  useLayoutEffect(() => commit?.reached(), [commit]);
 
   const queue = useRef<Promise<void>>(Promise.resolve());
   const send = (message: ScreenEventMessage, drawn: Drawing) => {
+    const item: Waiting = { message, drawn: drawn.tree, refused: false };
+    waiting.current.add(item);
     queue.current = queue.current.then(async () => {
+      waiting.current.delete(item);
       const { drawing: newest, raw, onEvent: handle } = live.current;
-      if (gone.current) return;
+      if (gone.current || item.refused) return;
       try {
         if (screenEventProblems(newest!.catalog, raw!, message, drawn.tree).length) return;
-        const answer = await handle(message);
+        const next = await handle(message);
         if (gone.current) return;
-        const found = answerProblems(live.current.drawing!, answer);
-        if (found.length) return tell(answer, found);
-        // A handler that returns the tree it started from, after publishing another, has not answered with the newest one.
-        if (live.current.drawing!.source === newest!.source || !published.current.has(answer)) live.current.raw = structuredClone(answer);
+        const found = answerProblems(live.current.drawing!, next);
+        if (found.length) return tell(found);
+        // A tree published before may be on its way to the page again, or be the one a handler started from.
+        if (next !== live.current.tree && next !== live.current.drawing!.source && published.current.has(next)) {
+          await new Promise<void>((reached) => setCommit({ reached }));
+          if (next !== live.current.tree) return;
+        }
+        if (gone.current) return;
+        told.current = "[]";
+        setAnswered(next === live.current.tree ? null : { answer: next, over: live.current.tree! });
+        renew(structuredClone(next));
       } catch (error) {
         void reportFailure(error, live.current.onError);
       }
     });
   };
-  const [parts] = useState<Parts>(() => ({ kept: new Map(), focus: null, selection: null, button: null }));
+  const [parts] = useState<Parts>(() => ({ kept: new Map(), around: new Map(), saved: new Set(), focus: null, selection: null, button: null }));
   return <ScreenRoot className={className} tree={drawing?.tree} parts={parts}>{drawing && <ScreenDrawing drawing={drawing} send={send} parts={parts} />}</ScreenRoot>;
 }
 
+/** `tree` is the one the app published last, and `raw` the newest good one, published or answered, that events are checked against. */
 interface Live extends Pick<OuroScreenProps, "onEvent" | "onProblems" | "onError"> {
-  source: ComposedNode | null;
+  tree: ComposedNode | null;
   drawing: Drawing | null;
   raw: ComposedNode | null;
 }
+
+/** An event whose turn has not come, with the tree the person acted on. */
+interface Waiting { message: ScreenEventMessage; drawn: ComposedNode; refused: boolean }
+
+const holds = (node: ComposedNode, id: string): boolean => node.id === id || node.children.some((child) => holds(child, id));
+
+/** Whether a node with this id is `exact`, or inside something that is. */
+const inExact = (catalog: ScreenCatalog, node: ComposedNode, id: string): boolean =>
+  holds(node, id) && (node.props.exact === true || catalog.components[node.component]?.exact === true || node.children.some((child) => inExact(catalog, child, id)));
 
 async function reportFailure(error: unknown, onError: OuroScreenProps["onError"]): Promise<void> {
   try {
@@ -323,14 +420,12 @@ const neverChanges = () => () => {};
 /** The tree's `App.` nodes, a parent before the ones inside it. */
 const appNodes = (node: ComposedNode): ComposedNode[] => [...(node.component.startsWith("App.") ? [node] : []), ...node.children.flatMap(appNodes)];
 
-function fill(slot: Element, parts: Parts, kept: Kept): void {
-  if (kept.host.parentNode !== slot) {
-    const server = slot.firstElementChild;
-    const focused = document.activeElement;
-    slot.replaceChildren(kept.host);
-    if (server) queueMicrotask(() => carryOver(server, kept.host, focused));
-  }
-  restorePlace(parts, kept);
+function fill(slot: Element, kept: Kept): void {
+  if (kept.host.parentNode === slot) return;
+  const server = slot.firstElementChild;
+  const focused = document.activeElement;
+  slot.replaceChildren(kept.host);
+  if (server) queueMicrotask(() => carryOver(server, kept.host, focused));
 }
 
 /** First in the list of parts, so it moves them to their slots before their own layout effects run. */
@@ -359,10 +454,10 @@ class PlaceParts extends Component<{ screen: string; parts: Parts }> {
     }
     for (const [id, kept] of parts.kept) {
       const slot = slots.get(screen + id);
-      if (slot) fill(slot, parts, kept);
+      if (slot) fill(slot, kept);
     }
-    // A part inside another is in the page only once the one around it is.
-    parts.kept.forEach((kept) => restorePlace(parts, kept));
+    // After them all: a part inside another is in the page, and gives it its height, only once both are in place.
+    restorePlaces(parts);
   }
 
   override render(): JSX.Element {
@@ -379,8 +474,20 @@ function KeptPart({ id, parts, children }: { id: string; parts: Parts; children:
 // One object for good: React would empty the slot again if it were given another.
 const keptByScreen = { __html: "" };
 
-// A part can draw its children in a portal, outside the screen; focus then stays where they were.
-const screenOf = (element: Element) => ({ within: element.closest('[data-ouro="ouro-screen"]') ?? element.parentElement });
+/** Keeps focus in the screen when `element`, or anything around it, is about to go: on a control near where it stood, or on the screen itself. */
+function keepFocusNear(element: Element): void {
+  if (!element.contains(document.activeElement)) return;
+  const screen = element.closest<HTMLElement>('[data-ouro="ouro-screen"]');
+  // A part can draw its children in a portal, outside the screen; focus then stays where they were.
+  if (!screen) return handOffFocus(element, { within: element.parentElement });
+  // Only the outermost element that goes has a parent left to look in, and it is not known yet which that is.
+  for (let going = element; going !== screen; going = going.parentElement!) handOffFocus(going, { within: screen });
+  queueMicrotask(() => {
+    if (!nothingFocused()) return;
+    screen.tabIndex = -1;
+    screen.focus({ preventScroll: true });
+  });
+}
 
 function Slot({ id, pen: { screen, parts, hydrating }, children }: { id: string; pen: Pen; children: () => ReactNode }): JSX.Element {
   const [fromServer] = useState(hydrating);
@@ -388,11 +495,14 @@ function Slot({ id, pen: { screen, parts, hydrating }, children }: { id: string;
   // or change what it wraps them in. Its cleanup runs while the slot is still in the page.
   const place = useCallback((slot: HTMLDivElement) => {
     const kept = parts.kept.get(id);
-    if (kept) fill(slot, parts, kept);
+    if (kept) {
+      fill(slot, kept);
+      restorePlaces(parts);
+    }
     return () => {
       const leaving = parts.kept.get(id);
       if (leaving) savePlace(parts, leaving);
-      handOffFocus(slot, screenOf(slot));
+      keepFocusNear(slot);
     };
   }, [id, parts]);
   /* istanbul ignore next @preserve -- the server has no document (one that fakes it leaves the parts to the browser); the Next install test reads this HTML */
@@ -404,16 +514,18 @@ function Slot({ id, pen: { screen, parts, hydrating }, children }: { id: string;
 /** Keeps focus by id: a button the tree moves is a new element, and one it removes hands focus to the control now in its place. */
 function ScreenButton({ node: { id, props: p }, label, pen }: { node: ComposedNode; label: string | undefined; pen: Pen }): JSX.Element {
   const { parts } = pen;
+  // Not `disabled`, which would take focus from the person whose press turned the button off.
+  const off = p.disabled === true;
   const keepFocus = useCallback((element: HTMLElement | null) => {
     // React calls a ref that returns a cleanup only with the element.
     const button = element!;
     if (parts.button === id && nothingFocused()) button.focus({ preventScroll: true });
     return () => {
       if (document.activeElement === button) loseButton(parts, id);
-      handOffFocus(button, screenOf(button));
+      keepFocusNear(button);
     };
   }, [id, parts]);
-  return <Button ref={keepFocus} data-ouro-control="ouro-screen" data-ouro-part="button" data-ouro-screen-node={id} aria-label={label} tone={p.tone as ButtonProps["tone"]} variant={p.variant as ButtonProps["variant"]} size={p.size as ButtonProps["size"]} disabled={p.disabled === true} loading={p.busy === true} onClick={(event) => pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing)}>{p.label as string}</Button>;
+  return <Button ref={keepFocus} data-ouro-control="ouro-screen" data-ouro-part="button" data-ouro-screen-node={id} aria-label={label} tone={p.tone as ButtonProps["tone"]} variant={p.variant as ButtonProps["variant"]} size={p.size as ButtonProps["size"]} aria-disabled={off || undefined} data-disabled={off ? "" : undefined} className={off ? "cursor-not-allowed opacity-50" : undefined} loading={p.busy === true} onClick={off ? undefined : (event) => pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing)}>{p.label as string}</Button>;
 }
 
 function loseButton(parts: Parts, id: string): void {

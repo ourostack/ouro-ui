@@ -1,4 +1,4 @@
-import { Suspense, createContext, startTransition, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, createContext, startTransition, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
@@ -350,8 +350,103 @@ describe("OuroScreen", () => {
     const { host } = await mount(<App />);
     const control = host.querySelector("button")!;
     await act(async () => { control.click(); control.click(); });
-    await expect.poll(() => control.disabled).toBe(true);
+    await expect.poll(() => control.getAttribute("aria-disabled")).toBe("true");
+    await act(async () => control.click());
+    expect(events).toHaveBeenCalledOnce();
+  });
+
+  it("draws the answer until the app publishes another tree, and checks the next press against it", async () => {
+    const events = vi.fn<OuroScreenProps["onEvent"]>()
+      .mockReturnValueOnce(button({ label: "Delete 5 photos", exact: true }))
+      .mockReturnValue(button({ label: "Deleted" }));
+    const tree = button({ exact: true });
+    const { host, root } = await mount(<OuroScreen {...props(tree, events)} />);
+    await act(async () => find(host, "button").click());
+    await expect.poll(() => host.textContent).toContain("Delete 5 photos");
+    await act(async () => root.render(<OuroScreen {...props(tree, events)} />));
+    expect(host.textContent).toContain("Delete 5 photos");
+    await act(async () => find(host, "button").click());
+    await expect.poll(() => host.textContent).toContain("Deleted");
+    expect(events).toHaveBeenCalledTimes(2);
+    await act(async () => root.render(<OuroScreen {...props(button({ label: "Published" }), events)} />));
+    expect(host.textContent).toContain("Published");
+    await act(async () => root.render(<OuroScreen {...props(tree, events)} />));
+    expect(host.textContent).toContain("Delete 3 photos");
+  });
+
+  it("goes back to a screen the app published before when the handler publishes and returns it", async () => {
+    const home = button({ label: "Home" });
+    const away = button({ label: "Away" });
+    const events = vi.fn();
+    function App() {
+      const [tree, setTree] = useState(home);
+      return <OuroScreen {...props(tree, (event) => { events(event); const next = tree === home ? away : home; setTree(next); return next; })} />;
+    }
+    const { host } = await mount(<App />);
+    for (const label of ["Away", "Home", "Away"]) {
+      await act(async () => find(host, "button").click());
+      await expect.poll(() => host.textContent).toContain(label);
+    }
+    expect(events).toHaveBeenCalledTimes(3);
+  });
+
+  it.each(["itself", "around it"] as const)("refuses a queued press when what is exact, %s, changed and changed back before its turn", async (where) => {
+    const tree = (text: string) => node("root", "Stack", {}, [
+      node("first", "Screen.Button", { label: "Update" }),
+      where === "itself" ? button({ label: text, exact: true }) : node("group", "App.Exact", {}, [node("text", "Text", { text }), button()]),
+    ]);
+    const exactCatalog = screenCatalog({ "App.Exact": { description: "A question.", exact: true, props: { children: { description: "Content.", type: { kind: "children" } } } } });
+    let finish!: (tree: ComposedNode) => void;
+    const events = vi.fn<OuroScreenProps["onEvent"]>()
+      .mockImplementationOnce(() => new Promise<ComposedNode>((resolve) => { finish = resolve; }))
+      .mockImplementation(() => tree("Three"));
+    const draw = (text: string) => <OuroScreen {...props(tree(text), events)} catalog={exactCatalog} components={{ "App.Exact": ({ children }) => <div>{children}</div> }} />;
+    const { host, root } = await mount(draw("Three"));
+    const press = (id: string) => find(host, `[data-ouro-screen-node="${id}"]`).click();
+    await act(async () => { press("first"); press("delete"); press("first"); });
     await expect.poll(() => events.mock.calls.length).toBe(1);
+    await act(async () => root.render(draw("Five")));
+    await act(async () => root.render(draw("Three")));
+    await act(async () => finish(tree("Three")));
+    await expect.poll(() => events.mock.calls.length).toBe(2);
+    expect(events.mock.calls.map(([event]) => event.id)).toEqual(["first", "first"]);
+    await act(async () => press("delete"));
+    await expect.poll(() => events.mock.calls.length).toBe(3);
+  });
+
+  it("tells an app once that draws a new, equal tree with problems each time it is told", async () => {
+    const report = vi.fn();
+    function App() {
+      const [times, setTimes] = useState(0);
+      return <OuroScreen {...props(button({ unexpected: true }))} onProblems={() => { report(); if (times < 5) setTimes(times + 1); }} />;
+    }
+    await mount(<App />);
+    expect(report).toHaveBeenCalledOnce();
+  });
+
+  it("keeps focus on a button its own press disables, dimmed and silent", async () => {
+    const events = vi.fn(() => button({ disabled: true }));
+    const { host } = await mount(<OuroScreen {...props(button(), events)} />);
+    const control = find(host, "button");
+    control.focus();
+    await act(async () => userEvent.keyboard(" "));
+    await expect.poll(() => control.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(control);
+    expect(getComputedStyle(control).opacity).toBe("0.5");
+    await act(async () => userEvent.keyboard("{Enter}"));
+    expect(events).toHaveBeenCalledOnce();
+  });
+
+  it.each([["the next control", true], ["the screen", false]] as const)("hands focus to %s when a button leaves with everything around it", async (_, next) => {
+    const after = node("after", "Screen.Button", { label: "After" });
+    const tree = (there: boolean) => node("root", "Stack", {}, [
+      ...(there ? [node("card", "Card", {}, [node("row", "Stack", {}, [button()])])] : []),
+      ...(next ? [after] : [node("text", "Text", { text: "Nothing left" })]),
+    ]);
+    const { host, root } = await mount(<OuroScreen {...props(tree(true))} />);
+    find(host, "button").focus();
+    await act(async () => root.render(<OuroScreen {...props(tree(false))} />));
+    expect(document.activeElement).toBe(find(host, next ? '[data-ouro-screen-node="after"]' : '[data-ouro="ouro-screen"]'));
   });
 
   it("checks a queued exact press against the newest raw tree after the previous answer", async () => {
@@ -1004,6 +1099,8 @@ describe("OuroScreen keeps an app part by its id", () => {
     getSelection()!.setBaseAndExtent(text, 5, text, 10);
     await act(async () => root.render(draw("right", "Some")));
     expect(find(host, "[data-words]").textContent).toBe("Some");
+    const { anchorNode, anchorOffset, focusNode, focusOffset } = getSelection()!;
+    expect([anchorNode, anchorOffset, focusNode, focusOffset]).toEqual([text, 4, text, 4]);
   });
 
   it("hands focus to a control nearby when the focused part leaves the tree", async () => {
@@ -1015,7 +1112,7 @@ describe("OuroScreen keeps an app part by its id", () => {
     await act(async () => root.render(draw(["a", "c"])));
     expect(document.activeElement).toBe(find(host, '[data-count="c"]'));
     await act(async () => root.render(draw([])));
-    expect(document.activeElement).toBe(document.body);
+    expect(document.activeElement).toBe(find(host, '[data-ouro="ouro-screen"]'));
   });
 
   it("keeps focus on a button that moves inside a part's portal, without scrolling", async () => {
@@ -1164,5 +1261,55 @@ describe("OuroScreen keeps an app part by its id", () => {
     roots.push(root);
     expect(find<HTMLInputElement>(host, "input").type).toBe("search");
     expect(find<HTMLInputElement>(host, "input").value).toBe("");
+  });
+
+  it("keeps the scroll offset of a parent part whose height comes from the part that moves with it", async () => {
+    const Box = ({ node: { id }, children }: OuroScreenPartProps) => <div data-box={id} style={{ height: 60, width: 60, overflow: "auto" }}>{children}</div>;
+    const Tall = () => <div style={{ height: 500, width: 400 }} />;
+    const box = part("box", "App.Panel", [part("tall", "App.Note")]);
+    const draw = (side: "left" | "right") => <OuroScreen {...partProps(noteIn(side, "Stack", box))} components={{ "App.Panel": Box, "App.Note": Tall }} />;
+    const { host, root } = await mount(draw("left"));
+    find(host, "[data-box]").scrollTo({ top: 150, left: 40, behavior: "instant" });
+    await act(async () => root.render(draw("right")));
+    expect([find(host, "[data-box]").scrollTop, find(host, "[data-box]").scrollLeft]).toEqual([150, 40]);
+  });
+
+  it("keeps the offset of the scroller around the screen when a part moves", async () => {
+    const Tall = () => <div style={{ height: 500, width: 400 }} />;
+    const draw = (side: "left" | "right") => <div data-around style={{ height: 80, width: 80, overflow: "auto" }}><OuroScreen {...partProps(noteIn(side))} components={{ ...partComponents, "App.Note": Tall }} /></div>;
+    const { host, root } = await mount(draw("left"));
+    find(host, "[data-around]").scrollTo({ top: 200, left: 60 });
+    await act(async () => root.render(draw("right")));
+    expect([find(host, "[data-around]").scrollTop, find(host, "[data-around]").scrollLeft]).toEqual([200, 60]);
+  });
+
+  it("matches the server's controls by name and value, not by order alone, and keeps every choice of a list", async () => {
+    const Form = ({ late }: { late: boolean }) => {
+      const name = useId();
+      return <form>
+        {late && <input data-test-harness aria-label="New" />}
+        <input data-test-harness aria-label="City" defaultValue="" />
+        {["a", "b"].map((value) => <input data-test-harness key={value} type="radio" name={name} value={value} aria-label={value} defaultChecked={value === "a"} />)}
+        <select data-test-harness multiple aria-label="Days" defaultValue={["mon"]}>{["mon", "tue", "wed"].map((day) => <option key={day}>{day}</option>)}</select>
+        <select data-test-harness aria-label="Gone" defaultValue="x">{(late ? ["x", "y"] : ["x", "y", "z"]).map((value) => <option key={value}>{value}</option>)}</select>
+        {["1", "2", ...(late ? ["3"] : [])].map((key) => <input data-test-harness key={key} aria-label="Line" defaultValue="" />)}
+      </form>;
+    };
+    const screen = <OuroScreen {...partProps(noteIn("left"))} components={{ ...partComponents, "App.Note": () => <Form late /> }} />;
+    const host = serverHtml(screen, <Form late={false} />);
+    find<HTMLInputElement>(host, '[aria-label="City"]').value = "Oslo";
+    find<HTMLInputElement>(host, '[value="b"]').checked = true;
+    for (const option of find<HTMLSelectElement>(host, '[aria-label="Days"]').options) option.selected = option.value !== "mon";
+    find<HTMLSelectElement>(host, '[aria-label="Gone"]').value = "z";
+    find<HTMLInputElement>(host, '[aria-label="Line"]').value = "Which one?";
+    let root!: Root;
+    await act(async () => { root = hydrateRoot(host, screen); });
+    roots.push(root);
+    await expect.poll(() => find<HTMLInputElement>(host, '[aria-label="City"]').value).toBe("Oslo");
+    expect(find<HTMLInputElement>(host, '[aria-label="New"]').value).toBe("");
+    expect(find<HTMLInputElement>(host, '[value="b"]').checked).toBe(true);
+    expect([...find<HTMLSelectElement>(host, '[aria-label="Days"]').selectedOptions].map((option) => option.value)).toEqual(["tue", "wed"]);
+    expect(find<HTMLSelectElement>(host, '[aria-label="Gone"]').value).toBe("x");
+    expect([...host.querySelectorAll<HTMLInputElement>('[aria-label="Line"]')].map((line) => line.value)).toEqual(["", "", ""]);
   });
 });
