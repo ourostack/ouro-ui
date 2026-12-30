@@ -175,15 +175,19 @@ export async function runWalkers(options: { config: string; root: string; droppe
     let starting = launch.started !== null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let unstopped: string | null = null;
+    let timedOut = false;
     const exit = await new Promise<{ code: number | null; signal: string | null } | "timeout">((done, fail) => {
       const stopAfter = (ms: number) => {
         clearTimeout(timer);
         timer = setTimeout(() => {
-          unstopped = stop(child, home);
-          // A process that got away can't keep the census waiting on its pipes.
-          child.stdout.destroy();
-          child.stderr.destroy();
-          done("timeout");
+          timedOut = true;
+          void stop(child, home).then((left) => {
+            unstopped = left;
+            // A process that got away can't keep the census waiting on its pipes.
+            child.stdout.destroy();
+            child.stderr.destroy();
+            done("timeout");
+          }, fail);
         }, ms);
       };
       child.stdout.on("data", (d: Buffer) => (stdout += d));
@@ -195,11 +199,12 @@ export async function runWalkers(options: { config: string; root: string; droppe
         stopAfter(timeoutMs);
       });
       child.on("error", (error) => fail(new CensusFailure(`ax-census: can't start the walkers: ${error.message}${starting ? `. ${NEEDS}` : ""}`)));
-      child.on("close", (code, signal) => done({ code, signal }));
+      // Being stopped ends the child too, and that is no way it ended by itself.
+      child.on("close", (code, signal) => timedOut || done({ code, signal }));
       stopAfter(starting ? (options.startMs ?? START_MS) : timeoutMs);
     }).finally(() => clearTimeout(timer));
     // Nothing the walkers started outlives them.
-    if (exit !== "timeout") unstopped = stop(child, home);
+    if (exit !== "timeout") unstopped = await stop(child, home);
     const also = unstopped === null ? "" : `\n${unstopped}`;
     if (exit === "timeout" && starting) {
       throw new CensusFailure(`ax-census: ${launch.file} didn't start the walkers within ${(options.startMs ?? START_MS) / 1000} seconds; its stderr ends:\n${tail(stderr)}${also}`);
@@ -229,7 +234,7 @@ export async function runWalkers(options: { config: string; root: string; droppe
     if (!Array.isArray(result?.doors) || !Array.isArray(result.errors)) {
       throw new CensusFailure(`ax-census: the walkers' output has no doors and errors lists${also}`);
     }
-    if (unstopped !== null) throw new CensusFailure(unstopped);
+    if (unstopped !== null) throw new CensusFailure(`ax-census: the walkers finished, but what they started may not have${also}`);
     return result;
   } finally {
     // Windows holds a folder for a moment after the process working in it is stopped, and one it won't let go of must not replace the census's own result.

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { deepEqual, equal, ok, rejects } from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -90,10 +90,10 @@ test("a stop that can't be confirmed says so, and stops the child all the same",
     return { child, exit: once(child, "exit") };
   };
   const unlisted = await hung();
-  ok(stopWalkers(unlisted.child, "/home-of-this-run", "darwin", () => null)?.includes("can't list this machine's processes"));
+  ok((await stopWalkers(unlisted.child, "/home-of-this-run", "darwin", async () => null))?.includes("couldn't list this machine's processes"));
   const stuck = await hung();
   const pid = stuck.child.pid!;
-  equal(stopWalkers(stuck.child, "/home-of-this-run", "darwin", () => [{ pid, parent: 1, group: pid, text: "HOME=/home-of-this-run" }], 0), `ax-census: these processes a walker started are still running: ${pid}`);
+  equal(await stopWalkers(stuck.child, "/home-of-this-run", "darwin", async () => [{ pid, parent: 1, group: pid, text: "HOME=/home-of-this-run" }], 0), `ax-census: these processes a walker started may still be running: ${pid}`);
   if (process.platform !== "win32") {
     deepEqual(await unlisted.exit, [null, "SIGKILL"]);
     deepEqual(await stuck.exit, [null, "SIGKILL"]);
@@ -103,7 +103,7 @@ test("a stop that can't be confirmed says so, and stops the child all the same",
   }
 });
 
-test("a list of processes counts only when ps finished it", { skip: process.platform === "win32" && "Windows has no ps" }, () => {
+test("a list of processes counts only when ps finished it", { skip: process.platform === "win32" && "Windows has no ps" }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "ax-census-test-"));
   try {
     const ps = (script: string) => {
@@ -111,11 +111,11 @@ test("a list of processes counts only when ps finished it", { skip: process.plat
       writeFileSync(file, `#!/bin/sh\n${script}\n`, { mode: 0o755 });
       return listPs(5000, file);
     };
-    deepEqual(ps("echo ' 12     1    12 Ss   node HOME=/h'; echo ' 13     1    13 Z    (node)'"), [{ pid: 12, parent: 1, group: 12, text: "   node HOME=/h" }]);
-    equal(ps("echo ' 12     1    12 Ss   node HOME=/h'; exit 1"), null);
+    deepEqual(await ps("echo ' 12     1    12 Ss   node HOME=/h'; echo ' 13     1    13 Z    (node)'"), [{ pid: 12, parent: 1, group: 12, text: "   node HOME=/h" }]);
+    equal(await ps("echo ' 12     1    12 Ss   node HOME=/h'; exit 1"), null);
     writeFileSync(join(dir, "slow"), "#!/bin/sh\necho ' 12     1    12 Ss   node HOME=/h'\nexec sleep 60\n", { mode: 0o755 });
-    equal(listPs(300, join(dir, "slow")), null);
-    equal(listPs(5000, join(dir, "no-such-ps")), null);
+    equal(await listPs(300, join(dir, "slow")), null);
+    equal(await listPs(5000, join(dir, "no-such-ps")), null);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -130,14 +130,14 @@ test("a program that can't be started fails the census", async () => {
 test("a stop that can't be confirmed fails the census, however the walkers ended", async () => {
   const says = "ax-census: this one got away";
   for (const [script, reason] of [
-    ["console.log(JSON.stringify({ doors: [], errors: [] }))", "ax-census: this one"],
+    ["console.log(JSON.stringify({ doors: [], errors: [] }))", "the walkers finished, but"],
     ["process.exit(3)", "the walkers failed (exit 3)"],
     ["", "the walkers printed 0 lines"],
     ["console.log('no')", "isn't JSON"],
     ["console.log('{}')", "no doors and errors lists"],
   ]) {
     const launch = (file: string, _args: string[], env: Record<string, string>) => ({ file, args: ["-e", script!], env, detached: true, started: null });
-    await rejects(runWalkers({ config: join(fixtures, "config-fixture.json"), root: here, launch, timeoutMs: 60_000, stop: () => says }), (error: Error) => {
+    await rejects(runWalkers({ config: join(fixtures, "config-fixture.json"), root: here, launch, timeoutMs: 60_000, stop: async () => says }), (error: Error) => {
       ok(error.message.includes(reason!) && error.message.endsWith(says), error.message);
       return true;
     });
@@ -154,7 +154,7 @@ test("a process that has taken a listed one's id is let go, not killed", { skip:
   const exit = once(walkers, "exit");
   const row = (pid: number, text: string) => ({ pid, parent: 1, group: pid, text });
   const lists = [[row(walkers.pid!, ""), row(other.pid!, "HOME=/home-of-this-run")], [row(walkers.pid!, ""), row(other.pid!, "")], [row(other.pid!, "")]];
-  equal(stopWalkers(walkers, "/home-of-this-run", "darwin", () => lists.shift()!), null);
+  equal(await stopWalkers(walkers, "/home-of-this-run", "darwin", async () => lists.shift()!), null);
   deepEqual(await exit, [null, "SIGKILL"]);
   equal(other.signalCode, null);
   const ended = once(other, "exit");
@@ -162,17 +162,54 @@ test("a process that has taken a listed one's id is let go, not killed", { skip:
   deepEqual(await ended, [null, "SIGTERM"], "a process still frozen would never act on this");
 });
 
-test("/proc that can't be read in time is no list", () => {
-  equal(listProc(0), null);
+test("a signal goes only to an id the run is known to hold: once to kill, and none to one that was reused or never confirmed", async (t) => {
+  const home = "/tmp/é x/ax-census-home-1";
+  const row = (pid: number, text = "", group = pid) => ({ pid, parent: 1, group, text });
+  const own = row(200, " node HOME=/tmp/M-CM-) x/ax-census-home-1 A=b");
+  const cases: { lists: (ReturnType<typeof row>[] | null)[]; groupGone?: boolean; sent: string[] }[] = [
+    { lists: [[own], [own], [row(200)], []], sent: ["SIGSTOP -100", "SIGSTOP 200", "SIGKILL 200", "SIGKILL -100"] },
+    { lists: [[own], null], sent: ["SIGSTOP -100", "SIGSTOP 200", "SIGKILL -100", "SIGCONT 200"] },
+    { lists: [[row(300, "", 100)]], groupGone: true, sent: [] },
+    { lists: [[row(300, ` less ${home}/log`), row(301, ` zsh HOME=/Users/a PWD=${home}`)]], groupGone: true, sent: [] },
+  ];
+  for (const { lists, groupGone, sent } of cases) {
+    const seen: string[] = [];
+    const kill = t.mock.method(process, "kill", (pid: number, signal: string) => {
+      if (groupGone && pid === -100) throw new Error("ESRCH");
+      return seen.push(`${signal} ${pid}`) > 0;
+    });
+    await stopWalkers({ pid: 100 } as ChildProcess, home, "darwin", async () => lists.shift()!);
+    kill.mock.restore();
+    deepEqual(seen, sent);
+  }
 });
 
-test("the census lists processes with the system's own ps, never one on PATH", { skip: process.platform === "win32" && "Windows has no ps" }, () => {
+test("an interrupted stop ends the walkers, leaves nothing frozen, and ends the census as interrupted", { skip: process.platform === "win32" && "Windows freezes no processes" }, async () => {
+  for (const [signal, list] of [["SIGINT", 1], ["SIGTERM", 1], ["SIGINT", 2], ["SIGTERM", 2]] as const) {
+    const census = spawn(process.execPath, [join(fixtures, "interrupted-stop.mts"), String(list)], { stdio: ["ignore", "pipe", "inherit"] });
+    const exit = once(census, "exit");
+    const { walkers, other } = JSON.parse(String((await once(census.stdout, "data"))[0]));
+    census.kill(signal);
+    deepEqual(await exit, [null, signal]);
+    deepEqual(await survivors({ walkers }), []);
+    ok(alive(other), "only one list called it the run's");
+    // A frozen process would never act on this.
+    process.kill(other, "SIGTERM");
+    deepEqual(await survivors({ other }), []);
+  }
+});
+
+test("/proc that can't be read in time is no list", async () => {
+  equal(await listProc(0), null);
+});
+
+test("the census lists processes with the system's own ps, never one on PATH", { skip: process.platform === "win32" && "Windows has no ps" }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "ax-census-test-"));
   const path = process.env.PATH;
   try {
     writeFileSync(join(dir, "ps"), `#!/bin/sh\ntouch '${dir}/ran'\n`, { mode: 0o755 });
     process.env.PATH = `${dir}:${path}`;
-    listPs(5000);
+    await listPs(5000);
     ok(!existsSync(join(dir, "ran")));
   } finally {
     process.env.PATH = path;
@@ -188,7 +225,7 @@ test("on Windows the walkers run through job.ps1, with their arguments quoted fo
   deepEqual(launch.env, { HOME: "h", OURO_CENSUS_JOB: join(here, "job.ps1"), OURO_CENSUS_NODE: "C:\\Program Files\\node.exe", OURO_CENSUS_ARGS: '--import "a b.mjs" "[{\\"specs\\":[\\"x\\"]}]"' });
   const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
   const exit = once(child, "exit");
-  stopWalkers(child, "unused", "win32");
+  await stopWalkers(child, "unused", "win32");
   deepEqual(await exit, [null, "SIGKILL"]);
 });
 
