@@ -1,7 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { describe, expect, it, onTestFinished } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import guide from "@/docs/guides/composed-ui.md?raw";
 import { applyTreeUpdate, carryRun, compileFluid, loadCatalog, patchFluid, pressFluid, renderFluid, resolveMessages, startRun, writeFluid, type ComposedNode, type FluidPress, type FluidProgram, type Json } from "@/registry/ouro/lib/ouro/a2ui-core";
+import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { vendored } from "../scripts/vendored.mjs";
 import core from "./fixtures/a2ui/core.json";
+import FirstCard from "./fixtures/a2ui/first-card";
+import firstCard from "./fixtures/a2ui/first-card.tsx?raw";
 
 // The A2UI module and its conformance cases are core's (ourostack/ouro-ui-core), vendored by scripts/core-bundle.mts
 // and pinned in fixtures/a2ui/core.json. These tests prove the copies are the pinned bytes, and that web's copy resolves every
@@ -109,5 +116,27 @@ describe("A2UI catalog accessible names", () => {
     const badField = structuredClone(recipe);
     badField.metadata.extensions.bot_ouroboros_hx.actions["share_recipe"]!.input!["with"]!.label = "Recipient 9fceb02";
     expect(() => loadCatalog(badField)).toThrow(/share_recipe's input with's label holds a hex id/);
+  });
+});
+
+// scripts/install-test.sh also builds first-card.tsx in a Next.js app, as a page and from a server page.
+describe("the Composed UI guide's first A2UI card", () => {
+  it("is the code this test runs, with an app's import paths", () => {
+    expect(guide).toContain(`\`\`\`tsx\n${firstCard.replaceAll("@/registry/ouro/", "@/")}\`\`\`\n`);
+  });
+
+  it("draws the card and sends the pressed button's action with its input", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    onTestFinished(async () => {
+      await act(async () => root.unmount());
+      host.remove();
+    });
+    await act(async () => root.render(createElement(FirstCard)));
+    await expect.element(page.getByRole("heading", { level: 2, name: "Lemon orzo" })).toBeVisible();
+    await expect.element(page.getByText("Ready in 25 minutes.")).toBeVisible();
+    await userEvent.click(page.getByRole("button", { name: "Save recipe" }));
+    await expect.element(page.getByText('save_recipe: {"recipe":"rcp_lemon_orzo"}')).toBeVisible();
   });
 });

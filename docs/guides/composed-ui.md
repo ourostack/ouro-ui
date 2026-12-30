@@ -12,9 +12,11 @@ What this page does not claim: Ouro is not an A2UI catalog of its own that other
 
 ### A first A2UI card
 
-[Install A2UISurface](../A2UISurface.md), then put this in a file of your app and render it. It draws a card with one button, and pressing the button shows the action it would send.[^first-card]
+[Install A2UISurface](https://ui.ouroboros.bot/docs/a2ui-surface/), then put this in a file of your app and render it. It draws a card with one button, and pressing the button shows the action it would send.[^first-card]
 
 ```tsx
+"use client";
+
 import { useState } from "react";
 import { A2UISurface } from "@/components/ouro/a2ui-surface/a2ui-surface";
 
@@ -187,4 +189,4 @@ Ouro's kits are written in their platforms' own toolkits: React on the web, Swif
 [^fluid]: test:registry/ouro/components/ouro/fluid-surface/fluid-surface.test.tsx::FluidSurface > peeks at the ingredients and goes back to the same step with the timer still running, focus on the control that opened the peek verify:testExists(registry/ouro/components/ouro/fluid-surface/fluid-surface.test.tsx::FluidSurface > peeks at the ingredients and goes back to the same step with the timer still running, focus on the control that opened the peek)
 [^fluid-actions]: test:registry/ouro/components/ouro/fluid-surface/fluid-surface.test.tsx::FluidSurface > presses an action button with the catalog's label and the prepared input, and a view button never reaches the app verify:testExists(registry/ouro/components/ouro/fluid-surface/fluid-surface.test.tsx::FluidSurface > presses an action button with the catalog's label and the prepared input, and a view button never reaches the app)
 [^fluid-live]: test:registry/ouro/components/ouro/fluid-surface/fluid-surface.test.tsx::FluidSurface > takes a new program at once and keeps the step, the search and the running timer verify:testExists(registry/ouro/components/ouro/fluid-surface/fluid-surface.test.tsx::FluidSurface > takes a new program at once and keeps the step, the search and the running timer)
-[^first-card]: test:test/a2ui-first-card.test.tsx::the Composed UI guide's first A2UI card > draws the card and sends the pressed button's action with its input verify:testExists(test/a2ui-first-card.test.tsx::the Composed UI guide's first A2UI card > draws the card and sends the pressed button's action with its input) verify:testExists(test/a2ui-first-card.test.tsx::the Composed UI guide's first A2UI card > is the code this test runs, with an app's import paths)
+[^first-card]: test:test/a2ui.test.ts::the Composed UI guide's first A2UI card > draws the card and sends the pressed button's action with its input verify:testExists(test/a2ui.test.ts::the Composed UI guide's first A2UI card > draws the card and sends the pressed button's action with its input) verify:testExists(test/a2ui.test.ts::the Composed UI guide's first A2UI card > is the code this test runs, with an app's import paths)

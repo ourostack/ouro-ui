@@ -1,3 +1,5 @@
+"use client";
+
 import { useState } from "react";
 import { A2UISurface } from "@/registry/ouro/components/ouro/a2ui-surface/a2ui-surface";
 
