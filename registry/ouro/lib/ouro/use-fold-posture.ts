@@ -225,15 +225,14 @@ function readPageSide(side: "Width" | "Height"): number {
  * @claim "that event can come before the page reads its new size" evidence/7739-duo-page-size.json verify:equals(evidence/7739-duo-page-size.json#shutLaunch.atWindowResize)=382x644 verify:equals(evidence/7739-duo-page-size.json#shutLaunch.atEnd)=466x678
  * @claim "listens to the visual viewport's `resize` as well" registry/ouro/lib/ouro/use-fold-posture.test.tsx verify:testExists(registry/ouro/lib/ouro/use-fold-posture.test.tsx::useViewportSize > follows a page that grows with a resize on the %s alone, until it unmounts)
  * @claim "Zooming in leaves the size alone" registry/ouro/lib/ouro/use-fold-posture.test.tsx verify:testExists(registry/ouro/lib/ouro/use-fold-posture.test.tsx::useViewportSize > keeps its size while a person zooms in, and follows a page that changes meanwhile)
+ * @claim "Reads 0 by 0 on the server" registry/ouro/lib/ouro/use-fold-posture.test.tsx verify:testExists(registry/ouro/lib/ouro/use-fold-posture.test.tsx::useViewportSize > reads 0 by 0 on the server)
  *
  * @example
  * const posture = useFoldPosture(useViewportSize());
  */
 function useViewportSize(): { width: number; height: number } {
-  // Stryker disable next-line ArrowFunction: React calls the last argument only on a real server render, which no test performs.
-  const width = useSyncExternalStore(subscribeResize, () => readPageSide("Width"), /* istanbul ignore next @preserve -- server only */ () => 0);
-  // Stryker disable next-line ArrowFunction: the same as the width's.
-  const height = useSyncExternalStore(subscribeResize, () => readPageSide("Height"), /* istanbul ignore next @preserve -- server only */ () => 0);
+  const width = useSyncExternalStore(subscribeResize, () => readPageSide("Width"), () => 0);
+  const height = useSyncExternalStore(subscribeResize, () => readPageSide("Height"), () => 0);
   return useMemo(() => ({ width, height }), [width, height]);
 }
 

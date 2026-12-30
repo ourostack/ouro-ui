@@ -1,4 +1,5 @@
 import { createRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   foldInputFromSegments,
@@ -690,6 +691,10 @@ describe("useViewportSize", () => {
     await act(reportResize);
     expect(container.textContent).toBe(`${window.innerWidth}x669`);
     await unmount();
+  });
+
+  it("reads 0 by 0 on the server", () => {
+    expect(renderToString(<SizeProbe />)).toContain(">0x0<");
   });
 });
 
