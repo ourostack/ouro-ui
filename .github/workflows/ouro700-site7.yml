@@ -1,0 +1,89 @@
+---
+name: Corners check
+'on':
+  push:
+    branches:
+    - probe/ouro700-corners-site7
+permissions:
+  contents: read
+  packages: read
+jobs:
+  corners:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    continue-on-error: true
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe
+      credentials:
+        username: "${{ github.actor }}"
+        password: "${{ github.token }}"
+      options: "--user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro"
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+        fetch-depth: 0
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+      with:
+        node-version: 24
+        cache: ''
+    - run: pnpm i --frozen-lockfile || pnpm i --frozen-lockfile
+    - continue-on-error: true
+      run: timeout 25m pnpm exec vitest run test/field-contract.test.tsx test/part-names.test.tsx
+        registry/ouro/components/ouro/field registry/ouro/components/ouro/choice-card
+        registry/ouro/components/ouro/image-field registry/ouro/components/ouro/button-group
+        registry/ouro/components/ouro/combobox registry/ouro/components/ouro/theme-picker
+        registry/ouro/components/ouro/message-list registry/ouro/components/ouro/toolbar
+        registry/ouro/theme registry/ouro/components/ouro/number-field registry/ouro/components/ouro/lightbox
+        registry/ouro/components/ouro/media-tile registry/ouro/components/ouro/snap-pip
+        registry/ouro/components/ouro/avatar registry/ouro/components/ouro/combobox
+        registry/ouro/components/ouro/select registry/ouro/components/ouro/segmented-control
+        registry/ouro/components/ouro/message registry/ouro/components/ouro/theme-picker
+        test/check-corners-in-page.test.ts test/check-known.test.ts --project ouro-chromium
+        --project ouro-webkit --project ouro-touch --reporter=default --reporter=json
+        --outputFile.json=.tmp/units.json
+    - if: always()
+      continue-on-error: true
+      run: node --test --test-reporter=spec scripts/check/check-corners.test.mts scripts/pattern-size.test.mjs
+        scripts/size-gate.test.mjs scripts/source-rules.test.mjs scripts/comment-utilities.test.mjs
+        scripts/registry.test.mjs scripts/control-matrix.test.mjs scripts/error-fields.test.mjs
+        scripts/ci-relevance.test.mjs scripts/upgrade-note.test.mjs scripts/latest-release.test.mjs scripts/gen-docs.test.mjs > .tmp/rules.txt 2>&1
+    - if: always()
+      continue-on-error: true
+      run: |
+        git config --global --add safe.directory "$PWD"
+        sed -i 's/(passes || ((dx > 1 || dy > 1) &&$/(passes || (true \&\&/' registry/ouro/check/corner-check.ts
+        git diff --stat
+        node --test --test-name-pattern="square header fixed on the corner" scripts/check/check-corners.test.mts > .tmp/mutant.txt 2>&1
+        git checkout registry
+    - if: always()
+      continue-on-error: true
+      run: git config --global --add safe.directory "$PWD"; pnpm claims:check > .tmp/claims.txt
+        2>&1; echo "exit $?" >> .tmp/claims.txt
+    - if: always()
+      continue-on-error: true
+      run: pnpm typecheck > .tmp/typecheck.txt 2>&1 && echo "exit 0" >> .tmp/typecheck.txt
+        || echo "exit failed" >> .tmp/typecheck.txt
+    - if: always()
+      continue-on-error: true
+      run: timeout 25m pnpm exec vitest run test/stories.test.tsx --project ouro-chromium
+        --project ouro-webkit -t "(Toolbar|MediaTile|SnapPip|CallSurface|ChatHeader|Select|Combobox|SegmentedControl|MessageList|ReadReceipt|Avatar|Attachment|Lightbox|Card|NavigationRail|TextArea|ThreadLayout|Toaster|ThemePicker|Message|MentionInput|Composer)/"
+        --reporter=default --reporter=json --outputFile.json=.tmp/stories.json
+    - if: always()
+      run: echo "The findings are in the corners artifact" >> "$GITHUB_STEP_SUMMARY"
+    - if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: corners
+        path: |
+          .tmp/units.json
+          .tmp/stories.json
+          .tmp/rules.txt
+          .tmp/typecheck.txt
+          .tmp/claims.txt
+          .tmp/mutant.txt
+        include-hidden-files: true
+        if-no-files-found: warn
