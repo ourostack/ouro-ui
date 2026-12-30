@@ -18,6 +18,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { checkBaseline, checkBooklet, checkSources, checkWalkers, droppedApprovals, type ApprovalProof, type DroppedApprovals, type WalkerSource } from "./baseline.mts";
 import { BOOKLET_FIELDS, BOOKLET_WORDS, bookletTexts, bookletWordsIn, checkCard, checkDeclaredBy } from "./cards.mts";
+import { launchWalkers, stopWalkers } from "./processes.mts";
 import { buildProductReport, renderText } from "./report.mts";
 import type { BookletAllow, CensusReport, Door, GroupCard, ProductWalker, ProductWalkerReport, WalkResult } from "./types.mts";
 import { CENSUS_VERSION, checkerHash } from "./checker.mts";
@@ -30,6 +31,8 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const CHILD = join(HERE, "child.mts");
 const GUARD = join(HERE, "guard.mjs");
 const TIMEOUT_MS = 10_000;
+/** How long a launcher may take to start the walkers (job.ps1, on Windows). */
+const START_MS = 60_000;
 
 const USAGE = "usage: node census.mts --config <file> --baseline <file> --base-baseline <file|none> --base-config <file|absent> [--out <file>] [--inventory <file>] [--commit <sha>] [--ref <ref>] [--repo <owner/name>]";
 
@@ -149,43 +152,53 @@ function inProgressWalker(stderr: string): string | null {
 }
 
 /** Start the isolated child, wait for its one JSON line, and return it. Throws CensusFailure for anything else. */
-export async function runWalkers(options: { config: string; root: string; dropped?: readonly DroppedApprovals[]; timeoutMs?: number; childScript?: string }): Promise<WalkResult & { approvalDrops?: ApprovalProof[] }> {
+export async function runWalkers(options: { config: string; root: string; dropped?: readonly DroppedApprovals[]; timeoutMs?: number; startMs?: number; childScript?: string; launch?: typeof launchWalkers }): Promise<WalkResult & { approvalDrops?: ApprovalProof[] }> {
   await readConfig(options.config);
   const timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
   const home = await mkdtemp(join(tmpdir(), "ax-census-home-"));
   try {
-    const child = spawn(process.execPath, ["--import", pathToFileURL(GUARD).href, options.childScript ?? CHILD, resolve(options.config), JSON.stringify(options.dropped ?? [])], {
+    const args = ["--import", pathToFileURL(GUARD).href, options.childScript ?? CHILD, resolve(options.config), JSON.stringify(options.dropped ?? [])];
+    const launch = (options.launch ?? launchWalkers)(process.execPath, args, { PATH: process.env.PATH ?? "", HOME: home, TMPDIR: home });
+    const child = spawn(launch.file, launch.args, {
       cwd: options.root,
-      env: { PATH: process.env.PATH ?? "", HOME: home, TMPDIR: home },
+      env: launch.env,
       stdio: ["ignore", "pipe", "pipe"],
-      // Its own process group, so a timeout kills anything it started too, and a grandchild holding the pipes can't
-      // keep the census waiting.
-      detached: true,
+      windowsHide: true,
+      detached: launch.detached,
     });
     let stdout = "";
     let stderr = "";
-    child.stdout.on("data", (d: Buffer) => (stdout += d));
-    child.stderr.on("data", (d: Buffer) => (stderr += d));
-    const killGroup = () => {
-      try {
-        process.kill(-child.pid!, "SIGKILL");
-      } catch {
-        // The group is already gone.
-      }
-    };
+    // The walkers' own time starts once they do: a launcher takes some of its own first.
+    let starting = launch.started !== null;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const exit = await new Promise<{ code: number | null; signal: string | null } | "timeout">((done) => {
+    const exit = await new Promise<{ code: number | null; signal: string | null } | "timeout">((done, fail) => {
+      const stopAfter = (ms: number) => {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          stopWalkers(child, home);
+          // A process that got away can't keep the census waiting on its pipes.
+          child.stdout.destroy();
+          child.stderr.destroy();
+          done("timeout");
+        }, ms);
+      };
+      child.stdout.on("data", (d: Buffer) => (stdout += d));
+      child.stderr.on("data", (d: Buffer) => {
+        stderr += d;
+        if (!starting || !stderr.includes(launch.started!)) return;
+        starting = false;
+        stderr = stderr.replace(launch.started!, "");
+        stopAfter(timeoutMs);
+      });
+      child.on("error", (error) => fail(new CensusFailure(`ax-census: can't start the walkers: ${error.message}`)));
       child.on("close", (code, signal) => done({ code, signal }));
-      timer = setTimeout(() => {
-        killGroup();
-        child.stdout.destroy();
-        child.stderr.destroy();
-        done("timeout");
-      }, timeoutMs);
-    });
-    clearTimeout(timer);
+      stopAfter(starting ? (options.startMs ?? START_MS) : timeoutMs);
+    }).finally(() => clearTimeout(timer));
     // Nothing the walkers started outlives them.
-    killGroup();
+    if (exit !== "timeout") stopWalkers(child, home);
+    if (exit === "timeout" && starting) {
+      throw new CensusFailure(`ax-census: ${launch.file} didn't start the walkers within ${(options.startMs ?? START_MS) / 1000} seconds; its stderr ends:\n${tail(stderr)}`);
+    }
     if (exit === "timeout") {
       const walker = inProgressWalker(stderr);
       throw new CensusFailure(

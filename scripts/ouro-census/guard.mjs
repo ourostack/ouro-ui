@@ -1,7 +1,7 @@
 // Preloaded in the census child with --import: every socket, datagram and fetch may reach loopback or a Unix socket
 // only, so importing a product's modules can't touch the network. Anything else throws
 // `ax-census: refused a connection to <host>`. It doesn't reach processes the child starts or worker threads; the
-// parent's process group kill and empty environment bound those.
+// parent's stop (processes.mts) and empty environment bound those.
 import dgram from "node:dgram";
 import net from "node:net";
 import { syncBuiltinESMExports } from "node:module";
