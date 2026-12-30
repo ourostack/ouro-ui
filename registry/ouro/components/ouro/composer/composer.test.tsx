@@ -1740,7 +1740,14 @@ describe("Composer expanded motion", () => {
         if (watching) requestAnimationFrame(loop);
       };
       await act(async () => change());
+      // Where the move starts from, however long this machine took to get here.
+      const animations = [...frameOf(root).getAnimations({ subtree: true }), ...ringOf(root).getAnimations()];
+      for (const animation of animations) {
+        animation.pause();
+        animation.currentTime = 0;
+      }
       seen.push(parts(root));
+      for (const animation of animations) animation.play();
       requestAnimationFrame(loop);
       await expect.poll(() => seen.length > 2 && !seen.at(-1)!.moving).toBe(true);
       watching = false;
