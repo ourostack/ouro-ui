@@ -2,7 +2,7 @@
 
 import "@/registry/ouro/lib/ouro/last-input";
 import { Children, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { ClipboardEvent, FocusEventHandler, FormEventHandler, HTMLAttributes, JSX, KeyboardEvent, MouseEvent, ReactElement, ReactNode, Ref, RefObject, TextareaHTMLAttributes } from "react";
+import type { ClipboardEvent, CSSProperties, FocusEventHandler, FormEventHandler, HTMLAttributes, JSX, KeyboardEvent, MouseEvent, ReactElement, ReactNode, Ref, RefObject, TextareaHTMLAttributes } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import type { RichEditor, RichEditorHandle, RichEditorProps, RichKeys } from "@/registry/ouro/components/ouro/composer/composer-parts";
@@ -1231,7 +1231,8 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
         data-ouro-composer-editor=""
         // Lines are read from the font, so the box grows from `rows` to `maxRows` as the textarea does. The rest is what the
         // editor sets on the box it binds to, there from the first frame so its lines wrap the same before and after.
-        style={{ minHeight: `${rows}lh`, maxHeight: `min(${maxRows}lh, ${windowCap})`, userSelect: "text", whiteSpace: "pre-wrap", wordBreak: "break-word", ...textScroll }}
+        // The line counts go through variables: Chromium 158 reads a bare `6lh` that changes here in the parent's lines until its next full style pass, and an expand measures the box before that.
+        style={{ "--ouro-composer-rows": rows, "--ouro-composer-max-rows": maxRows, minHeight: "calc(var(--ouro-composer-rows) * 1lh)", maxHeight: `min(calc(var(--ouro-composer-max-rows) * 1lh), ${windowCap})`, userSelect: "text", whiteSpace: "pre-wrap", wordBreak: "break-word", ...textScroll } as CSSProperties}
         // Stryker disable next-line ArrowFunction: a press places its own caret after focus, so the editor's flag only spares the end-of-text one.
         onPointerDownCapture={() => (keysRef.current ? keysRef.current.pointerDown() : onNeedEditor())}
         // The capture phase is before the editor's own listener, so a key the composer takes never reaches it. Before the

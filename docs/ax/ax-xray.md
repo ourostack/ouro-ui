@@ -169,9 +169,9 @@ interface Report {
   checker: { version: string };
   claimSet: { version: string; hash: string };
   at: string;
-  target: { commit: string | null; app?: { name: string }; cli?: { name: string; calls: number; commands: number }; http?: { origin: string; routes: number; requests: number }; mcp?: { tools: number; revision: string }; tools?: { tools: number } };
+  target: { commit: string | null; app?: { name: string }; cli?: { name: string; calls: number; commands: number }; http?: { origin: string; routes: number; requests: number }; mcp?: { tools: number; revision: string | null; error?: string }; tools?: { tools: number; error?: string } };
   safety: Safety;
-  inventory: { given: boolean; surfaces: ClaimSurface[] };
+  inventory: { given: boolean; surfaces: ClaimSurface[]; checked: ClaimSurface[]; unverified: { surface: ClaimSurface; names: string[]; reason: string }[] };
   effects: { surface: string; note: string }[];
   conformant: boolean;
   summary: { claims: number; holding: number; must: number; mustHolding: number; mustSkipped: number; checks: { pass: number; fail: number; skip: number }; score: number | null; coverage?: Coverage };
@@ -218,7 +218,7 @@ function stateDelta(before: readonly string[], after: readonly string[]): { same
 The report from the results: per claim, how many surfaces hold it; overall, whether the interface conforms.
 
 ```ts
-function summarize(results: readonly CheckResult[], parts: Pick<Report, "target" | "safety" | "inventory" | "effects">, at?: string): Report
+function summarize(results: readonly CheckResult[], parts: SummaryParts, at?: string): Report
 ```
 
 ### `usageWords`
