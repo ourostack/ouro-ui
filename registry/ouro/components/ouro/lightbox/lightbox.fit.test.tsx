@@ -63,6 +63,9 @@ function holdFrames(): () => void {
   };
 }
 
+/** Resolves in the next frame, after every callback already waiting for it. */
+const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
 const popup = () => document.querySelector<HTMLElement>('[data-ouro="dialog"]');
 const headerButton = (part: string) => popup()!.querySelector<HTMLButtonElement>(`[data-ouro-lightbox-header] [data-ouro-part="${part}"]`)!;
 type ArrowPart = "previous" | "next";
@@ -597,9 +600,37 @@ describe("Lightbox fit", () => {
         release();
       }
       await settled();
+      await nextFrame();
       expect(document.activeElement).toBe(then === "loses focus to another control" ? other : scroller());
+      if (then !== "loses focus to another control") return;
+      // The viewer's turn to take focus is over, so even its opener and the page keep it.
+      opener.focus();
+      await show(3, 1, false);
+      expect(document.activeElement).toBe(opener);
+      opener.blur();
+      await show(3, 0, false);
+      expect(document.activeElement).toBe(document.body);
     },
   );
+
+  it("leaves focus on the button that opened two viewers when the index of the one that never had focus changes", async () => {
+    const opener = document.createElement("button");
+    document.body.append(opener);
+    mounted.push(opener);
+    const draw = appPage();
+    const show = (first: number) =>
+      draw([first, 0].map((index, viewer) => <Lightbox key={viewer} label={`Photos ${viewer}`} images={images} open index={index} onOpenChange={() => {}} fit />));
+    const scrollers = () => [...document.querySelectorAll<HTMLElement>("[data-ouro-carousel-viewport]")];
+    opener.focus();
+    await show(0);
+    await settled();
+    await expect.poll(() => document.activeElement === scrollers()[1]).toBe(true);
+    const before = scrollers()[0]!;
+    opener.focus();
+    await show(1);
+    expect(before.isConnected).toBe(false);
+    expect(document.activeElement).toBe(opener);
+  });
 
   it.each([0, 1])("keeps focus in the viewer that lost it when two are open and viewer %i's Next is disabled", async (losing) => {
     const draw = appPage();

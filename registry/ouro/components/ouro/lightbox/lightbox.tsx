@@ -760,7 +760,7 @@ function LightboxViewer({
   const header = useRef<HTMLDivElement>(null);
   // What in this viewer had focus just before this render reached the page, as in Carousel.
   const focused = useRef<Element | null>(null);
-  // What had focus as the viewer opened, until focus first enters the viewer.
+  // What had focus as the viewer opened, until the frame in which the dialog gives the viewer focus.
   const opener = useRef<Element | null>(null);
   const total = images.length;
   // The app may remove images while the viewer is open.
@@ -795,17 +795,17 @@ function LightboxViewer({
     header.current!.parentElement!.querySelector<HTMLElement>(inHeader ? "[data-ouro-lightbox-header] button:enabled" : "[data-ouro-carousel-viewport]")!.focus();
   });
   // The dialog chooses the scroller as it opens and focuses it a frame later. When the app's index starts the carousel
-  // again in between, that scroller is gone, so the new one takes focus from what opened the viewer.
+  // again in between, that scroller is gone, so the new one takes focus from what opened the viewer. After that frame,
+  // focus outside the viewer is left alone, even on what opened it.
   useLayoutEffect(() => {
-    const viewer = header.current!.parentElement!;
     const active = document.activeElement;
     if (run === 0) {
       opener.current = active;
-      viewer.addEventListener("focusin", () => {
+      requestAnimationFrame(() => {
         opener.current = null;
       });
     } else if (opener.current !== null && (active === opener.current || active === document.body)) {
-      viewer.querySelector<HTMLElement>("[data-ouro-carousel-viewport]")!.focus();
+      header.current!.parentElement!.querySelector<HTMLElement>("[data-ouro-carousel-viewport]")!.focus();
     }
   }, [run]);
   const variant = fit ? "plain" : "outline";
