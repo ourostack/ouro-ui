@@ -1247,6 +1247,7 @@ for (const engine of engines) {
             const ofItsOwn = (revealed: Target[], pressed: string) =>
               revealed.filter((item) => !inPopupsOf(item.target, pressed) || !queued.has(item.target) || seen.has(item.target));
             async function visit(targets: Target[], ancestors: Step[]): Promise<void> {
+              if (story.includes("Joins")) console.log(`VISIT ${engine} ${motion} [${targets.map((t) => `${t.target} (${t.look})`).join(" | ")}] VIA ${ancestors.map((t) => `${t.target}${t.key ? ` key ${t.key}` : ""}`).join(" >> ")}`);
               for (const item of targets) {
                 queued.add(item.target);
                 if (!foundLooks.has(item.target)) foundLooks.set(item.target, item.look);
