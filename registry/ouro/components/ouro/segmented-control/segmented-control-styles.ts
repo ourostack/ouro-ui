@@ -95,7 +95,7 @@ const wrapSegmentClass = "min-h-9 pointer-coarse:min-w-max sm:pointer-fine:min-h
  */
 const thumbClass =
   "pointer-events-none absolute -z-1 " +
-  // The track's corner less its p-0.5 inset, so the two curves run parallel.
+  // The track's corner less its p-0.5 inset, so the curves run parallel.
   "rounded-ouro-inner [--ouro-fr:var(--ouro-control-r)] [--ouro-fi:calc(var(--spacing)*0.5)] " +
   "[position-anchor:--ouro-segment] inset-[anchor(inside)] " +
   "bg-background dark:bg-[color-mix(in_oklab,var(--foreground)_16%,var(--muted))] " +
