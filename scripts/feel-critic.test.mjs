@@ -916,7 +916,7 @@ test("the look at a website follows its own links, on a phone and a laptop, and 
   }
 });
 
-test("a long page's picture keeps its right edge, on a phone and a laptop", async () => {
+test("a long page's picture keeps its right edge and its full height, on a phone and a laptop", async () => {
   const body = '<!doctype html><meta name="viewport" content="width=device-width"><title>T</title><style>body{margin:0;height:20000px;border-right:4px solid #f00;box-sizing:border-box}</style>Long';
   const server = http.createServer((_, res) => res.writeHead(200, { 'content-type': 'text/html' }).end(body));
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
@@ -925,7 +925,9 @@ test("a long page's picture keeps its right edge, on a phone and a laptop", asyn
     assert.deepEqual(pictures.map((p) => p.cut), [true, true]);
     for (const { device, file } of pictures) {
       const { data, info } = await sharp(file).raw().toBuffer({ resolveWithObject: true });
-      const row = 100 * info.width * info.channels;
+      const last = 1624 - 24;
+      assert.equal(info.height, 1624, `the ${device} picture is a whole strip tall, inside its margin`);
+      const row = last * info.width * info.channels;
       let edges = 0;
       let red = false;
       for (let x = 0; x < info.width; x++) {

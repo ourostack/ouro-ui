@@ -1,21 +1,65 @@
 {
-  "about": "How many of the faults written down beforehand each run found, December 27, 2026. One number is one run. Runs whose model never answered are left out. The last two of the runs on both sites, and the runs of the wording that ships on the well-made twins, asked again about pictures already taken, telling the model which were cut off; the runs before them did not say so. The look at a site has changed since the pictures were taken: it now follows a redirect to another host.",
-  "before, today's critic": {
+  "about": "How many of the faults written down beforehand each run found, and how many things it reported. One number is one run. Runs whose model never answered are left out. The wording that ships and the one before it were asked about the same pictures, on December 29 and 30, 2026, unless a line says December 27. The real sites as they were are Poopalz's two as they stood on December 27; as they are now is after they were rebuilt from what the critic found, so nobody wrote faults down for them. Pages too long for one picture used to lose their right edge. That was true of three pages of the real sites as they were, none with a fault written down, and of one page of the well-made plant app, which was asked about again with whole pictures. The well-made plant app and swimming pool had faults of their own, which were mended before these counts.",
+  "real sites as they were, faults found of 6": {
+    "the wording before": [3, 4, 3, 3, 3],
+    "the wording that ships": [2, 3, 2, 2, 3]
+  },
+  "real sites as they were, things reported": {
+    "the wording before": [6, 8, 6, 4, 6],
+    "the wording that ships": [3, 3, 3, 4, 3]
+  },
+  "real sites as they are now, things reported": {
+    "the wording before": [0, 0, 0, 1, 0],
+    "the wording that ships": [0, 0, 0, 0, 0]
+  },
+  "faulty made-up sites, faults found of 3, the wording before": {
+    "invoicing": [2, 2, 3, 1],
+    "plant app": [1, 2, 1, 3],
+    "swimming pool": [2, 2, 2, 2],
+    "pottery": [2, 2, 2, 2],
+    "vaccine clinic": [2, 2, 2, 3]
+  },
+  "faulty made-up sites, faults found of 3, the wording that ships": {
+    "invoicing": [1, 1, 2, 2],
+    "plant app": [2, 2, 0, 2],
+    "swimming pool": [2, 2, 2, 2],
+    "pottery": [2, 2, 2, 2],
+    "vaccine clinic": [2, 2, 2, 2]
+  },
+  "well-made made-up sites, things reported, the wording before": {
+    "invoicing": [1, 1, 0, 1],
+    "plant app": [1, 3, 3, 4, 3],
+    "swimming pool": [2, 2, 4, 2, 1],
+    "pottery": [4, 2, 3, 4],
+    "vaccine clinic": [3, 2, 1, 3]
+  },
+  "well-made made-up sites, things reported, the wording that ships": {
+    "invoicing": [0, 0, 0, 0],
+    "plant app": [0, 1, 1, 2, 3],
+    "swimming pool": [1, 1, 2, 2, 1],
+    "pottery": [1, 2, 1, 1],
+    "vaccine clinic": [1, 0, 2, 0]
+  },
+  "never found by either wording in these runs": [
+    "the page starts from the site and not from why the person came",
+    "the advice to see a doctor comes late"
+  ],
+  "December 27, 2026, the critic before it looked at whole sites": {
     "poopalz.com, of 4": [0, 0, 0, 0, 0],
     "poopalz.org, of 5": [0, 0, 0, 0, 1]
   },
-  "after, the guide's wording as it ships": {
+  "December 27, 2026, the wording before": {
     "poopalz.com, of 4": [2, 2, 2],
     "poopalz.org, of 5": [3, 2, 2, 3],
     "both together, of 6": [4, 5, 2, 3, 4],
     "made-up invoicing site, of 3": [1, 2],
     "made-up plant app, of 3": [3, 3]
   },
-  "missed by the wording that ships": {
+  "December 27, 2026, missed by the wording before": {
     "the page starts from the site and not from why the person came": "found in 1 of 12 runs on the real sites",
     "a phone-width column in an empty laptop window": "found in 3 of 9 runs that looked at poopalz.org"
   },
-  "earlier wordings, same confidence cut": {
+  "still earlier wordings, same confidence cut": {
     "poopalz.com, of 4": [2, 2, 2, 2, 2, 2, 2, 2],
     "poopalz.org, of 5": [2, 2, 3, 2, 1, 1, 1, 2, 1, 3, 2, 1, 2],
     "both together, of 6": [3, 3, 3, 3, 3, 2, 4, 4, 4, 3, 4],
@@ -25,7 +69,7 @@
     "made-up pottery, of 3": [2, 2, 2],
     "made-up vaccine clinic, of 3": [3, 3]
   },
-  "findings on the well-made twins, the wording that ships": {
+  "findings on the well-made twins, the wording before, December 27, 2026": {
     "invoicing": [1, 0],
     "plant app": [3, 5],
     "vaccine clinic": [2, 4]
@@ -34,7 +78,7 @@
     "swimming pool": [5, 6],
     "pottery": [4, 3]
   },
-  "findings on the well-made twins, earlier wordings": {
+  "findings on the well-made twins, still earlier wordings": {
     "invoicing": [0, 0],
     "plant app": [2, 5, 4],
     "swimming pool": [3, 4],
