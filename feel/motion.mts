@@ -614,11 +614,15 @@ for (const engine of engines) {
           // The ones of those first seen after a press or a key, which may have shown them itself (an Undo a press adds to a card).
           const pressMayShow = new Set<string>();
           // How many controls of one kind (`shapeOf`) hovers on one kind of control have failed to bring back since one last
-          // did: a guess is not tried after `ALIKE`, so notices that each close on their press, in one region or each in a row
-          // of its own, cost three waits, not one each, while a bar whose first button leaves for good still has its others
-          // brought back.
+          // did: a guess is not tried after `ALIKE`. One the story's first look found is counted apart, since no hover had to
+          // show it: buttons that each leave for good never stop a late one being hovered for. So notices that each close on
+          // their press, in one region or each in a row of its own, cost three waits, not one each, while a bar whose first
+          // button leaves for good still has its others brought back.
           const notShownIn = new Map<string, number>();
-          const kindIn = (holder: string, name: string) => `${shapeOf(holder)}\n${shapeOf(name)}`;
+          const firstLook = new Set<string>();
+          const kindIn = (holder: string, name: string) => `${firstLook.has(name) ? "first" : "later"}\n${shapeOf(holder)}\n${shapeOf(name)}`;
+          // The controls a hover was seen to show that it did not show again on a fresh render: not waited for there again.
+          const notBackAfresh = new Set<string>();
           const mayShow = (holder: string, name: string) => (notShownIn.get(kindIn(holder, name)) ?? 0) < ALIKE;
           const waited = (holder: string, name: string, shown: boolean) => {
             notShownIn.set(kindIn(holder, name), shown ? 0 : (notShownIn.get(kindIn(holder, name)) ?? 0) + 1);
@@ -1107,15 +1111,17 @@ for (const engine of engines) {
               // The way to a control a hover showed late may be the control visited when it was seen, not the one that shows it
               // (the row before's bar): the pointer comes into the one that does, or that may, and waits there, up to 1.5 s.
               const hoverBack = async (name: string, shower: string | undefined): Promise<boolean> => {
-                if (shower === undefined || !mayShow(shower, name)) return false;
+                const known = hoverShownBy.get(name) === shower;
+                if (shower === undefined || (known ? notBackAfresh.has(name) : !mayShow(shower, name))) return false;
                 await page.mouse.move(0, 0);
-                const at = hoverShownBy.get(name) === shower ? await showerPoint(name) : await call<Located | undefined>(service, "locate", shower, false, false);
+                const at = known ? await showerPoint(name) : await call<Located | undefined>(service, "locate", shower, false, false);
                 if (!at || ("reachable" in at && !at.reachable)) return false;
                 await page.mouse.move(at.x, at.y);
                 await call(service, "appears", name);
                 const back = await call<Located | undefined>(service, "locate", name, false, false);
                 const shown = back !== undefined && !back.absent;
                 waited(shower, name, shown);
+                if (known && !shown) notBackAfresh.add(name);
                 return shown;
               };
               // Out of the way, so the fresh render does not open under the pointer (Chromium hovers what appears under it).
@@ -1194,8 +1200,7 @@ for (const engine of engines) {
                 await call(service, "appears", target);
                 found = await locateOwn(target, focus, rest, opened);
               }
-              const other = hoverMayShow.get(target);
-              if (found?.absent && other !== shower && other !== last && await hoverBack(target, other)) found = await locateOwn(target, focus, rest, opened);
+              const other = hoverMayShow.get(target) ?? shower;
               // A control whose sibling index shifted on the fresh render because an unplayed sibling is absent (a chip
               // added at index 2 in the exercise that lands at index 1 on reset) is uniquely identified by its catalogue or
               // shape among the controls the last ancestor press just added. Never guess across a popup boundary.
@@ -1203,13 +1208,17 @@ for (const engine of engines) {
                 const beforeNames = new Set(beforeLast.map((item) => item.target));
                 const added = (await look()).filter((item) => !beforeNames.has(item.target));
                 const cat = catalogues.get(target);
+                // Nor one outside the control whose hover may show it, when that is there: the row after's bar is another bar.
+                const within = other !== undefined && target.startsWith(`${other}>`) && !(await call<Located | undefined>(service, "locate", other, false, false))?.absent ? `${other}>` : "";
                 // Never one in another row of a long list: that row's control is another control, however alike.
-                const match = added.filter((item) => rowsOf(item.target) === rowsOf(target) && (cat !== undefined ? item.catalogue === cat : shapeOf(item.target) === shapeOf(target)));
+                const match = added.filter((item) => item.target.startsWith(within) && rowsOf(item.target) === rowsOf(target) && (cat !== undefined ? item.catalogue === cat : shapeOf(item.target) === shapeOf(target)));
                 if (match.length === 1) {
                   await call(service, "alias", target, match[0]!.target);
                   found = await locateOwn(target, focus, rest, opened);
                 }
               }
+              // Only a guess, so last: what its hover shows may be alike to the control looked for above.
+              if (found?.absent && other !== shower && other !== last && await hoverBack(target, other)) found = await locateOwn(target, focus, rest, opened);
               return found?.absent && shut !== undefined ? { ...found, absent: `${found.absent}; ${shut} stayed shut after a fourth press` } : found;
             }
             /**
@@ -1681,14 +1690,16 @@ for (const engine of engines) {
              * action bar) shows once the pointer rests there, waited for once, up to 1.5 s. Once `ALIKE` of them had theirs
              * visited, or `ALIKE` showed nothing, or the attempt has met its limit of controls, the rest are not hovered again.
              * `skipped` names each control left out this way, by its own name, and says why. What a press or a key may have
-             * shown instead is only a guess: one alike control is hovered for it, and when that shows none the rest are not
-             * expected to. Returns the last look.
+             * shown instead is only a guess: alike controls are hovered for it until `ALIKE` show none, and `skipped` says so once,
+             * naming only what was seen. Returns the last look.
              */
             async function visitLate(): Promise<Target[]> {
               const tried = new Set<string>();
               const rested = new Map<string, string>();
               const empty = new Map<string, number>();
-              const disproved = new Set<string>();
+              // What a press or a key showed of each kind, with the controls hovered for one like it that showed none.
+              const guesses = new Map<string, { shown: string; like: string; none: string[]; full?: boolean }>();
+              const guessedAt = new Set<string>();
               const full = "control discovery limit reached";
               const left = (name: string, reason: string) => {
                 tried.add(name);
@@ -1711,22 +1722,31 @@ for (const engine of engines) {
                 for (const item of items) if (!seen.has(item.target)) left(item.target, `${full}, so not visited`);
               };
               /** A control alike to one whose hover showed something inside it, to hover for its own, and what that would be. */
-              const owing = (): { holder: string; expected: string; guess?: { shown: string; like: string } } | undefined => {
+              const owing = (): { holder: string; expected: string; guess?: { none: string[] } } | undefined => {
                 for (const [shown, like] of [...hoverShownBy, ...hoverMayShow]) {
                   if (!shown.startsWith(`${like}>`)) continue;
-                  const guess = pressMayShow.has(shown) && hoverShownBy.get(shown) !== like ? { shown, like } : undefined;
-                  if (guess && disproved.has(shapeOf(like))) continue;
+                  const kind = kindIn(like, shown);
+                  const guessed = pressMayShow.has(shown) && hoverShownBy.get(shown) !== like;
+                  if (guessed && !guesses.has(kind)) guesses.set(kind, { shown, like, none: [] });
+                  const guess = guessed ? guesses.get(kind)! : undefined;
+                  if (guess && guess.none.length >= ALIKE) continue;
                   const inside = shown.slice(like.length);
                   const alike = [...hoveredAt.keys()].filter((name) => shapeOf(name) === shapeOf(like));
                   for (const holder of alike) {
                     const expected = holder + inside;
                     if (seen.has(expected) || queued.has(expected) || tried.has(expected)) continue;
-                    if (guess && (rested.has(holder) || (empty.get(shapeOf(like)) ?? 0) >= ALIKE)) continue;
+                    if (guess) {
+                      // One hover answers for whatever it may show, so no control is hovered twice for guesses.
+                      if (rested.has(holder) || guessedAt.has(holder)) continue;
+                      if (seen.size < 100) return { holder, expected, guess };
+                      guess.full = true;
+                      break;
+                    }
                     if (rested.has(holder)) left(expected, rested.get(holder)!);
                     else if (seen.size >= 100) left(expected, `${full}, so ${holder} was not hovered again to wait for it`);
                     else if (alike.filter((name) => seen.has(name + inside)).length >= ALIKE) left(expected, `alike to ${ALIKE} a hover showed, each visited, so ${holder} was not hovered again to wait for it`);
                     else if ((empty.get(shapeOf(like)) ?? 0) >= ALIKE) left(expected, `${ALIKE} controls alike to ${holder} showed none when hovered again, or could not be, so it was not hovered again to wait for one`);
-                    else return { holder, expected, guess };
+                    else return { holder, expected };
                   }
                 }
                 return undefined;
@@ -1742,17 +1762,23 @@ for (const engine of engines) {
                   continue;
                 }
                 const next = owing();
-                if (!next) return now;
+                if (!next) {
+                  for (const { shown, like, none, full: atLimit } of guesses.values()) {
+                    const said = [
+                      ...(none.length > 0 ? [`${none.join(", ")}, alike to that one, showed none within 1.5 s of a hover or could not be hovered`] : []),
+                      ...(atLimit ? [full] : []),
+                    ];
+                    if (said.length > 0) (attempt.skipped ??= []).push(`a press or a key showed ${shown}, or a hover on ${like} did, late: ${said.join("; ")}${atLimit || none.length >= ALIKE ? ", so no other was hovered for one" : ""}`);
+                  }
+                  return now;
+                }
                 await page.mouse.move(0, 0);
                 const { guess } = next;
-                const disprove = (reason: string) => {
-                  disproved.add(shapeOf(guess!.like));
-                  (attempt.skipped ??= []).push(`a press or a key showed ${guess!.shown}, or a hover on ${guess!.like} did, late: ${next.holder}, alike to that one, ${reason}, so no other was hovered for one`);
-                };
+                if (guess) guessedAt.add(next.holder);
                 const none = () => empty.set(shapeOf(next.holder), (empty.get(shapeOf(next.holder)) ?? 0) + 1);
                 const at = await locate(next.holder, hoveredAt.get(next.holder)!, false);
                 if (!at?.reachable && guess) {
-                  disprove(`could not be hovered again (${why(at)})`);
+                  guess.none.push(next.holder);
                   continue;
                 }
                 if (!at?.reachable) {
@@ -1768,7 +1794,7 @@ for (const engine of engines) {
                 const items = found.filter((item) => item.target === next.expected || (unmet.has(item) && hoveredHolder(item.target) === next.holder));
                 if (items.length > 0) await visitIn(next.holder, items);
                 waited(next.holder, next.expected, found.some((item) => item.target === next.expected));
-                if (guess && !seen.has(next.expected)) disprove("showed none within 1.5 s of a hover");
+                if (guess && !seen.has(next.expected)) guess.none.push(next.holder);
                 else if (!seen.has(next.expected)) none();
               }
             }
@@ -1780,6 +1806,7 @@ for (const engine of engines) {
               const missed = await call<string[]>(service, "unoperated");
               if (missed.length > 0) attempt.incomplete.push(`no control the sweep can operate, though the page has ${missed.length}: ${missed.slice(0, 5).join("; ")}`);
             }
+            for (const { target } of first) firstLook.add(target);
             await visit(first, []);
             for (let index = 0; index < keyedLater.length; index++) {
               const { item, steps } = keyedLater[index]!;

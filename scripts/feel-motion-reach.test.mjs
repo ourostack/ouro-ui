@@ -307,8 +307,10 @@ test("the motion sweep bounds its waits for late hover controls, and names the o
     assert.ok(crowd.incomplete.filter((entry) => entry === "control discovery limit reached").length <= 1, JSON.stringify(crowd.incomplete));
     const crowdDone = inBars(crowd, ">span:0>button:0");
     const said = [...crowd.incomplete, ...(crowd.skipped ?? [])].map((entry) => entry.split(": ")[0]);
+    // One that a press may have shown is said once, for the whole list.
+    const guessed = (crowd.skipped ?? []).some((entry) => entry.startsWith("a press or a key showed") && entry.includes("limit reached"));
     for (const item of crowdDone.length > 0 || said.some((name) => />li:\d>.*button:0$/.test(name)) ? [0, 1, 2] : []) {
-      assert.ok(crowdDone.some(([name, counts]) => name.includes(`li:${item}>`) && full(counts)) || said.some((name) => name.includes(`li:${item}>`) && name.endsWith(">button:0")), `item ${item} ${motion}: ${JSON.stringify(crowd)}`);
+      assert.ok(crowdDone.some(([name, counts]) => name.includes(`li:${item}>`) && full(counts)) || said.some((name) => name.includes(`li:${item}>`) && name.endsWith(">button:0")) || guessed, `item ${item} ${motion}: ${JSON.stringify(crowd)}`);
     }
     // Eight buttons a hover shows in another control, each gone for good on its press: hovering that other control as well is
     // given up after three, so the waits stay under two for each button.
@@ -326,13 +328,59 @@ test("the motion sweep bounds its waits for late hover controls, and names the o
       return notices.hoverWaits ?? 0;
     });
     assert.ok(rows[1] <= 3 && rows[0] === rows[1], `${motion}: ${rows} waits`);
-    // What only a press shows in one card costs one wait in another, and no card is said to lack one.
+    // What only a press shows in one card costs at most three waits in others, and no card is said to lack one.
     const cards = attempt("PressShowsInCard", "exercise", motion);
     assert.deepEqual(cards.incomplete, [], run.output);
     const undo = inBars(cards, ">button:0").filter(([name]) => name.includes("li:"));
     assert.ok(undo.length === 1 && full(undo[0][1]), `${motion}: ${JSON.stringify(cards)}`);
-    assert.ok((cards.hoverWaits ?? 0) <= 1, `${motion}: ${cards.hoverWaits} waits`);
+    assert.ok((cards.hoverWaits ?? 0) <= 3, `${motion}: ${cards.hoverWaits} waits`);
     assert.ok(!(cards.skipped ?? []).some((entry) => /li:[1-5]>button:0: /.test(entry)), `${motion}: ${JSON.stringify(cards.skipped)}`);
+  }
+});
+
+test("the motion sweep never lets one row, or one kind of control, settle whether a late hover shows another", { timeout: 300_000 }, async () => {
+  const barless = ["LateBarBarless600", "LateBarBarless1000", "LateBarBarless1400"];
+  const mixed = ["PressAndHoverShow600", "PressAndHoverShow1000", "PressAndHoverShow1400"];
+  const notices = ["NoticesThenBar300", "NoticesThenBar700", "NoticesThenBar1100", "NoticesThenBar1400"];
+  const { run, attempt } = await sweep(["ChipsBesideHover", ...barless, ...mixed, ...notices, "PressShowsInCards", "PressShowsInCrowd"]);
+  const full = (counts) => counts?.hover === 2 && counts.click >= 1 && counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1;
+  const named = ({ incomplete, skipped }) => [...incomplete, ...(skipped ?? [])].map((entry) => entry.split(": ")[0]);
+  for (const motion of ["normal", "reduced"]) {
+    // A chip that lands elsewhere on a fresh render is found there, though a hover on its panel shows a button alike to it.
+    const chips = attempt("ChipsBesideHover", "exercise", motion);
+    assert.deepEqual(chips.incomplete, [], run.output);
+    const panel = Object.entries(chips.controls).filter(([name]) => /^div:0>div:0>div:[01]>button:\d$/.test(name));
+    assert.ok(panel.length === 4 && panel.every(([, counts]) => full(counts)), `${motion}: ${JSON.stringify(chips)}`);
+    // The first row has no bar: the other two are still exercised or named once either is seen.
+    for (const story of barless) {
+      const list = attempt(story, "exercise", motion);
+      const done = Object.entries(list.controls).filter(([name]) => name.endsWith(">span:0>button:0"));
+      for (const item of done.length > 0 ? [1, 2] : []) {
+        assert.ok(done.some(([name, counts]) => name.includes(`li:${item}>`) && full(counts)) || named(list).some((name) => name.includes(`li:${item}>`) && name.endsWith(">button:0")), `${story} item ${item} ${motion}: ${JSON.stringify(list)}`);
+      }
+    }
+    // Undo, which only a press shows, never settles whether a hover shows Pin.
+    for (const story of mixed) {
+      const cards = attempt(story, "exercise", motion);
+      const pins = Object.entries(cards.controls).filter(([name]) => name.endsWith(">span:0>button:0"));
+      for (const card of pins.length > 0 ? [0, 1, 2, 3, 4, 5] : []) {
+        assert.ok(pins.some(([name, counts]) => name.includes(`li:${card}>`) && full(counts)) || named(cards).some((name) => name.includes(`li:${card}>`) && name.endsWith(">span:0>button:0")), `${story} card ${card} ${motion}: ${JSON.stringify(cards)}`);
+      }
+    }
+    // Three buttons that leave for good never stop Reply being hovered for.
+    for (const story of notices) {
+      const list = attempt(story, "exercise", motion);
+      const reply = Object.entries(list.controls).filter(([name]) => name.endsWith("li:3>button:0"));
+      if (reply.length > 0) assert.ok(full(reply[0][1]) && list.incomplete.length === 0, `${story} ${motion}: ${JSON.stringify(list)}`);
+    }
+    // No card is said to lack an Undo, however many cards a press showed one in, nor past the limit of controls.
+    for (const [story, count] of [["PressShowsInCards", 3], ["PressShowsInCrowd", 1]]) {
+      const cards = attempt(story, "exercise", motion);
+      const undo = Object.keys(cards.controls).filter((name) => /li:\d>button:0$/.test(name));
+      assert.equal(undo.length, count, `${story} ${motion}: ${JSON.stringify(cards)}`);
+      assert.ok(!named(cards).some((name) => /li:\d>button:0$/.test(name) && !name.startsWith("a press")), `${story} ${motion}: ${JSON.stringify(cards.skipped)}`);
+      assert.ok((cards.hoverWaits ?? 0) <= 3, `${story} ${motion}: ${cards.hoverWaits} waits`);
+    }
   }
 });
 

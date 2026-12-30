@@ -1451,16 +1451,17 @@ function HoverBar({ delay = 600, late = false, items = 3, actions, shared = fals
 /**
  * Three items whose bar shows `delay` ms after the pointer comes in, unless it comes into another item first. With `leaves`,
  * the bar has Mark read, which leaves for good on its press, and Reply, which hides the bar until the pointer comes in
- * again. Otherwise it has Done, which hides nothing, and the list ends with Load more. `crowd` adds that many alike buttons.
+ * again. Otherwise it has Done, which hides nothing, and the list ends with Load more. `crowd` adds that many alike buttons;
+ * the item at `barless` has no bar.
  */
-function LateBar({ delay, leaves = false, crowd = 0 }: { delay: number; leaves?: boolean; crowd?: number }) {
+function LateBar({ delay, leaves = false, crowd = 0, barless }: { delay: number; leaves?: boolean; crowd?: number; barless?: number }) {
   const [shown, setShown] = useState<number | null>(null);
   const [read, setRead] = useState<number[]>([]);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   const enter = (item: number) => {
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => setShown(item), delay);
+    if (item !== barless) timer.current = setTimeout(() => setShown(item), delay);
   };
   return (
     <div>
@@ -1502,20 +1503,87 @@ function NoticeRows({ rows }: { rows: number }) {
   );
 }
 
-/** Six cards that take focus, then Add, whose press puts Undo in the first card: no hover shows one. */
-function PressShowsInCard() {
-  const [undo, setUndo] = useState(false);
+/**
+ * Six cards that take focus, then `adds` buttons, each putting Undo in a card of its own when pressed: no hover shows one.
+ * With `bar`, a card also shows Pin that many ms after the pointer comes in. `crowd` adds that many alike buttons.
+ */
+function PressShowsInCard({ adds = 1, bar, crowd = 0 }: { adds?: number; bar?: number; crowd?: number }) {
+  const [undo, setUndo] = useState<number[]>([]);
+  const [shown, setShown] = useState<number | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const enter = (card: number) => {
+    clearTimeout(timer.current);
+    if (bar !== undefined) timer.current = setTimeout(() => setShown(card), bar);
+  };
   return (
     <div>
       <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
         {[0, 1, 2, 3, 4, 5].map((card) => (
-          <li key={card} tabIndex={0} style={{ height: 48 }}>
+          <li key={card} tabIndex={0} onPointerEnter={() => enter(card)} style={{ height: 48, position: "relative" }}>
             Card {card}
-            {undo && card === 0 && <button type="button">Undo</button>}
+            {undo.includes(card) && <button type="button">Undo</button>}
+            {shown === card && <span style={{ position: "absolute", insetInlineEnd: 8, top: 8 }}><button type="button">Pin</button></span>}
           </li>
         ))}
       </ul>
-      <button type="button" onClick={() => setUndo(true)}>Add</button>
+      {Array.from({ length: adds }, (_, card) => <button key={card} type="button" onClick={() => setUndo((all) => [...all, card])}>Add {card}</button>)}
+      {crowd > 0 && (
+        <div data-ouro="fixture-crowd" style={{ width: 600 }}>
+          {Array.from({ length: crowd }, (_, index) => <button key={index} type="button" data-ouro-control="fixture-crowd" data-ouro-part="one">{index}</button>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Four rows, then Load more. The first three each have Mark read, which leaves for good on its press. The last shows Reply
+ * `delay` ms after the pointer comes in, and pressing it hides it until the pointer comes in again.
+ */
+function NoticesThenBar({ delay }: { delay: number }) {
+  const [read, setRead] = useState<number[]>([]);
+  const [shown, setShown] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return (
+    <div>
+      <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
+        {[0, 1, 2].map((row) => (
+          <li key={row} tabIndex={0} style={{ height: 48 }}>
+            Notice {row}
+            {!read.includes(row) && <button type="button" onClick={() => setRead((all) => [...all, row])}>Mark read</button>}
+          </li>
+        ))}
+        <li tabIndex={0} onPointerEnter={() => { clearTimeout(timer.current); timer.current = setTimeout(() => setShown(true), delay); }} style={{ height: 48 }}>
+          Message
+          {shown && <button type="button" onClick={() => setShown(false)}>Reply</button>}
+        </li>
+      </ul>
+      <button type="button">Load more</button>
+    </div>
+  );
+}
+
+/**
+ * A panel that shows Pin while the pointer is in it and holds one chip, then Add A and Add B, which each add a chip and leave.
+ * A chip leaves on its press, so on a fresh render the second lands where the first was, and Pin is alike to it.
+ */
+function ChipsBesideHover() {
+  const [over, setOver] = useState(false);
+  const [chips, setChips] = useState(["Chip"]);
+  const [added, setAdded] = useState<string[]>([]);
+  return (
+    <div>
+      <div tabIndex={0} onPointerEnter={() => setOver(true)} onPointerLeave={() => setOver(false)} style={{ height: 120, width: 320 }}>
+        <div style={{ height: 40 }}>{over && <button type="button">Pin</button>}</div>
+        <div style={{ height: 40 }}>
+          {chips.map((chip) => <button key={chip} type="button" onClick={() => chip !== "Chip" && setChips((all) => all.filter((other) => other !== chip))}>{chip}</button>)}
+        </div>
+      </div>
+      {["A", "B"].filter((name) => !added.includes(name)).map((name) => (
+        <button key={name} type="button" onClick={() => { setAdded((all) => [...all, name]); setChips((all) => [...all, name]); }}>Add {name}</button>
+      ))}
     </div>
   );
 }
@@ -3394,6 +3462,19 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/NoticeRows4": () => <NoticeRows rows={4} />,
   "feel-reach-fixture/NoticeRows8": () => <NoticeRows rows={8} />,
   "feel-reach-fixture/PressShowsInCard": () => <PressShowsInCard />,
+  "feel-reach-fixture/PressShowsInCards": () => <PressShowsInCard adds={3} />,
+  "feel-reach-fixture/PressShowsInCrowd": () => <PressShowsInCard crowd={98} />,
+  "feel-reach-fixture/PressAndHoverShow600": () => <PressShowsInCard bar={600} />,
+  "feel-reach-fixture/PressAndHoverShow1000": () => <PressShowsInCard bar={1000} />,
+  "feel-reach-fixture/PressAndHoverShow1400": () => <PressShowsInCard bar={1400} />,
+  "feel-reach-fixture/LateBarBarless600": () => <LateBar delay={600} barless={0} />,
+  "feel-reach-fixture/LateBarBarless1000": () => <LateBar delay={1000} barless={0} />,
+  "feel-reach-fixture/LateBarBarless1400": () => <LateBar delay={1400} barless={0} />,
+  "feel-reach-fixture/NoticesThenBar300": () => <NoticesThenBar delay={300} />,
+  "feel-reach-fixture/NoticesThenBar700": () => <NoticesThenBar delay={700} />,
+  "feel-reach-fixture/NoticesThenBar1100": () => <NoticesThenBar delay={1100} />,
+  "feel-reach-fixture/NoticesThenBar1400": () => <NoticesThenBar delay={1400} />,
+  "feel-reach-fixture/ChipsBesideHover": () => <ChipsBesideHover />,
   "feel-reach-fixture/Notices": () => <Notices />,
   "feel-reach-fixture/NoticesFocusable": () => <Notices focusable />,
   "feel-reach-fixture/BarMenu": BarMenu,
