@@ -636,12 +636,17 @@ for (const engine of engines) {
             tally(holder, name, shown, tries);
             if (!shown) attempt.hoverWaits = (attempt.hoverWaits ?? 0) + 1;
           };
+          /** Takes the other control that may have shown `name` for the one that did, and that one for the other. */
+          const swapShowers = (name: string) => {
+            const [shower, other] = [hoverShownBy.get(name)!, hoverMayShow.get(name)!];
+            hoverShownBy.set(name, other);
+            hoverMayShow.set(name, shower);
+          };
           /** Whether another control may have shown `name`: it is then taken for the one that did. */
           const otherShower = (name: string): boolean => {
             const other = hoverMayShow.get(name);
             if (other === undefined || other === hoverShownBy.get(name) || !mayShow(other, name)) return false;
-            hoverMayShow.delete(name);
-            hoverShownBy.set(name, other);
+            swapShowers(name);
             return true;
           };
           // The controls a hover landed on, each with the way to it: what shows inside one is hovered for there.
@@ -842,7 +847,9 @@ for (const engine of engines) {
               }
               // One a hover showed (a message's action bar, which follows the pointer to another message) is shown again
               // the same way: the pointer leaves and comes back into the control that showed it, as a person's does, and
-              // waits there for it, up to 1.5 s.
+              // waits there for it, up to 1.5 s. When neither control that may have shown it does, it may have left for good on
+              // its press, which says nothing of which one did: the first is tried first again on a fresh render.
+              let other = false;
               while (hoverShownBy.has(target) && !hoverNotShownAgain.has(target)) {
                 // Away first: leaving can redraw the list (the bar going), so where to come back is read after it.
                 await page.mouse.move(0, 0);
@@ -851,10 +858,16 @@ for (const engine of engines) {
                   await page.mouse.move(way.x, way.y);
                   await call(service, "appears", target);
                   found = await locateOwn(target, focus, rest);
-                  waited(hoverShownBy.get(target)!, target, found !== undefined && !found.absent);
+                  const shown = found !== undefined && !found.absent;
+                  waited(hoverShownBy.get(target)!, target, shown);
+                  if (shown && other) hoverMayShow.delete(target);
                   if (reached(found)) return found;
                 }
-                if (otherShower(target)) continue;
+                if (!other && otherShower(target)) {
+                  other = true;
+                  continue;
+                }
+                if (other && hoverMayShow.has(target)) swapShowers(target);
                 if (way) hoverNotShownAgain.add(target);
                 break;
               }
@@ -869,19 +882,27 @@ for (const engine of engines) {
                 if (shower === undefined || hoverNotShownAgain.has(step)) continue;
                 fromAt = await call<Located | undefined>(service, "locate", step, false);
                 if (!fromAt?.reachable) await page.mouse.move(0, 0);
+                let other = false;
                 while (!fromAt?.reachable) {
                   const way = await showerPoint(step);
                   if (!way) {
-                    if (otherShower(step)) continue;
-                    break;
+                    if (other || !otherShower(step)) break;
+                    other = true;
+                    continue;
                   }
                   await page.mouse.move(way.x, way.y);
                   // It may show a moment after the pointer arrives: up to 1.5 s.
                   const shownBy = performance.now() + 1500;
                   while (!(fromAt = await call<Located | undefined>(service, "locate", step, false, true))?.reachable && performance.now() < shownBy) await paint(page);
                   waited(hoverShownBy.get(step)!, step, fromAt !== undefined && !fromAt.absent);
-                  if (!fromAt?.reachable && !otherShower(step)) break;
+                  if (fromAt?.reachable) {
+                    if (other) hoverMayShow.delete(step);
+                    break;
+                  }
+                  if (other || !otherShower(step)) break;
+                  other = true;
                 }
+                if (other && !fromAt?.reachable) swapShowers(step);
                 if (fromAt?.reachable) from = index;
                 break;
               }
@@ -1731,8 +1752,9 @@ for (const engine of engines) {
               const full = "control discovery limit reached";
               const tried = new Set<string>();
               const leftOut = new Set<string>();
-              // The kinds each control's hover here has answered for: every one ("*") when it was waited on for the full time.
-              const answered = new Map<string, Set<string>>();
+              // The kinds each control's hover here has answered for, each with how many the fullest row then showed: every
+              // kind ("*") when it was waited on for the full time.
+              const answered = new Map<string, Map<string, number>>();
               const unhoverable = new Map<string, string>();
               // The controls whose hover showed fewer of a kind than it waited for, by `kindOf`, and those hovered in vain for a guess, by family.
               const none = new Map<string, Set<string>>();
@@ -1747,7 +1769,9 @@ for (const engine of engines) {
               const kindOf = ({ family, shape }: Kind) => `${family}\n${shape}`;
               const familyOf = ({ family }: Kind) => [...hoveredAt.keys()].filter((name) => shapeOf(name) === family);
               const met = (name: string) => seen.has(name) || queued.has(name) || firstLook.has(name);
-              const answers = (holder: string, shape: string) => answered.get(holder)?.has("*") || answered.get(holder)?.has(shape) || false;
+              const restedIn = (holder: string) => answered.get(holder)?.has("*") ?? false;
+              const answers = (holder: string, { shape, places }: Kind) => restedIn(holder) || (answered.get(holder)?.get(shape) ?? -1) >= places.length;
+              const answer = (holder: string, shape: string, asked: number) => answered.set(holder, (answered.get(holder) ?? new Map<string, number>()).set(shape, asked));
               const left = (name: string, reason: string) => {
                 tried.add(name);
                 leftOut.add(name);
@@ -1817,7 +1841,7 @@ for (const engine of engines) {
                 const known = kinds.filter((kind) => kind.places.length > 0);
                 const find = (among: Kind[], owes: (kind: Kind, holder: string) => boolean) => {
                   for (const kind of among) {
-                    const holder = familyOf(kind).find((name) => !answers(name, kind.shape) && owes(kind, name));
+                    const holder = familyOf(kind).find((name) => !answers(name, kind) && owes(kind, name));
                     if (holder !== undefined) return holder;
                   }
                   return undefined;
@@ -1826,7 +1850,7 @@ for (const engine of engines) {
                 const doubted = plainly ?? find(known.filter((kind) => setIn(unsure, kind.family).size < ALIKE && setIn(none, kindOf(kind)).size < ALIKE), (kind, holder) => lacks(kind, holder) > 0 && maybes(kind, holder).length > 0);
                 const holder = doubted ?? find(kinds.filter(guessesLeft), mayLack);
                 if (holder === undefined) return undefined;
-                const wanted = kinds.filter((kind) => kind.family === shapeOf(holder) && !answers(holder, kind.shape))
+                const wanted = kinds.filter((kind) => kind.family === shapeOf(holder) && !answers(holder, kind))
                   .map((kind) => ({ kind, count: kind.places.length > 0 ? lacks(kind, holder) : Number(guessesLeft(kind) && mayLack(kind, holder)) }))
                   .filter(({ count }) => count > 0);
                 return { holder, wanted, doubt: plainly === undefined && doubted !== undefined };
@@ -1848,7 +1872,7 @@ for (const engine of engines) {
                   if (kind.places.length === 0) {
                     const place = kind.shown.slice(kind.like.length);
                     const vain = [...setIn(guessedNone, kind.family)].filter((holder) => mayLack(kind, holder));
-                    const atLimit = seen.size >= 100 && guessesLeft(kind) && familyOf(kind).some((holder) => !answers(holder, kind.shape) && mayLack(kind, holder));
+                    const atLimit = seen.size >= 100 && guessesLeft(kind) && familyOf(kind).some((holder) => !answers(holder, kind) && mayLack(kind, holder));
                     const said = [
                       ...(vain.length > 0 ? [`${vain.join(", ")}, alike to that one, showed none within 1.5 s of a hover or could not be hovered`] : []),
                       ...(atLimit ? [full] : []),
@@ -1861,7 +1885,8 @@ for (const engine of engines) {
                     if (lacking <= 0) continue;
                     const doubted = maybes(kind, holder);
                     const reason = unhoverable.has(holder) ? `${holder}, whose hover may show it, could not be hovered again: ${unhoverable.get(holder)}`
-                      : answers(holder, kind.shape) ? `not there within 1.5 s of a hover on ${holder}, though a control alike to that one showed one`
+                      : restedIn(holder) ? `not there within 1.5 s of a hover on ${holder}, though a control alike to that one showed one`
+                      : answers(holder, kind) ? `${holder} showed as many more as it lacked when hovered again, though never as many at once as a control alike to it, so it was not waited on further`
                       : seen.size >= 100 ? `${full}, so ${holder} was not hovered again to wait for it`
                       : setIn(none, kindOf(kind)).size >= ALIKE ? `${ALIKE} controls alike to ${holder} showed fewer than another did when hovered again, or could not be, so it was not hovered again to wait for one`
                       : doubted.length > 0 ? `${ALIKE} controls alike to ${holder}, each with one a press or a key may have shown, were hovered again, so it was not hovered again to wait for its own`
@@ -1919,7 +1944,7 @@ for (const engine of engines) {
                 };
                 const at = await locate(holder, hoveredAt.get(holder)!, false);
                 if (!at?.reachable) {
-                  setIn(answered, holder).add("*");
+                  answer(holder, "*", 0);
                   unhoverable.set(holder, why(at));
                   vain(wanted.map(({ kind }) => kind));
                   continue;
@@ -1927,15 +1952,23 @@ for (const engine of engines) {
                 const before = new Set((await look()).map((item) => item.target));
                 const cameIn = (items: Target[], { shape }: Kind) =>
                   items.filter((item) => !item.undrawn && !item.plain && item.target.startsWith(`${holder}>`) && shapeOf(item.target) === shape && (!before.has(item.target) || !met(item.target)));
+                // One this control's hover is known to show, back under its name or moved beside another, never stands in for the
+                // one it lacks: the wait ends for as many others, or for all it showed at once and as many more.
+                const isOwn = (item: Target, own: Set<string> | undefined, items: Target[]) => own !== undefined && (own.has(item.target) ||
+                  [...own].some((name) => looks.get(name) === item.look && !items.some((other) => other.target === name && other.look === item.look)));
+                const held = new Map(wanted.map(({ kind }) => [kind, atOnce(kind, holder).length]));
+                const enough = (items: Target[], kind: Kind, count: number) => {
+                  const came = cameIn(items, kind);
+                  return came.length >= held.get(kind)! + count || came.filter((item) => !isOwn(item, kind.sure.get(holder), items)).length >= count;
+                };
                 await page.mouse.move(at.x, at.y);
-                const inTime = await until((items) => wanted.every(({ kind, count }) => cameIn(items, kind).length >= count));
-                for (const { kind } of wanted) setIn(answered, holder).add(inTime ? kind.shape : "*");
+                const inTime = await until((items) => wanted.every(({ kind, count }) => enough(items, kind, count)));
+                for (const { kind } of wanted) answer(holder, inTime ? kind.shape : "*", kind.places.length);
                 const found = await look();
                 const came = new Set(wanted.flatMap(({ kind }) => cameIn(found, kind)));
                 for (const { kind, count } of wanted) {
-                  const showed = cameIn(found, kind).length;
-                  tally(holder, holder + (kind.places[0] ?? kind.shown.slice(kind.like.length)), showed > 0);
-                  if (showed < count) vain([kind]);
+                  tally(holder, holder + (kind.places[0] ?? kind.shown.slice(kind.like.length)), cameIn(found, kind).length > 0);
+                  if (!inTime && !enough(found, kind, count)) vain([kind]);
                 }
                 if (!inTime) attempt.hoverWaits = (attempt.hoverWaits ?? 0) + 1;
                 for (const item of came) hoverShownBy.set(item.target, holder);

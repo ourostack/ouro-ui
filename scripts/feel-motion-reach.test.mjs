@@ -277,7 +277,7 @@ test("the motion sweep exercises or names every control a late hover may show, a
 
 test("the motion sweep bounds its waits for late hover controls, and names the ones past its limit", { timeout: 300_000 }, async () => {
   const more = ["LateBarMore600", "LateBarMore1000", "LateBarMore1400"];
-  const leaves = ["LateBarLeaves200", "LateBarLeaves275", "LateBarLeaves350", "LateBarLeaves500"];
+  const leaves = ["LateBarLeaves200", "LateBarLeaves275", "LateBarLeaves300", "LateBarLeaves350", "LateBarLeaves500"];
   const { run, attempt } = await sweep([...more, ...leaves, "LateBarCrowd", "HoverPaneFull", "NoticeRows4", "NoticeRows8", "PressShowsInCard"]);
   const full = (counts) => counts?.hover === 2 && counts.click >= 1 && counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1;
   const inBars = ({ controls }, end) => Object.entries(controls).filter(([name]) => name.endsWith(end));
@@ -402,7 +402,8 @@ test("the motion sweep exercises or names each row's late hover control once, be
       const said = `${story} ${motion}: ${JSON.stringify(cards)}`;
       assert.deepEqual(cards.incomplete, [], `${said}\n${run.output}`);
       const pins = Object.entries(cards.controls).filter(([name]) => pin.test(name));
-      const left = (cards.skipped ?? []).map((entry) => entry.split(": ")[0]).filter((name) => pin.test(name));
+      // One a press moved after it was exercised is said to have moved, which leaves none out.
+      const left = (cards.skipped ?? []).filter((entry) => !/: moved to .*, the same control, so not visited again$/.test(entry)).map((entry) => entry.split(": ")[0]).filter((name) => pin.test(name));
       for (const card of pins.length > 0 ? ["0", "1", "2", "3", "4", "5"] : []) {
         const exercised = pins.filter(([name]) => pin.exec(name)[1] === card);
         const named = left.filter((name) => pin.exec(name)[1] === card);
@@ -417,24 +418,46 @@ test("the motion sweep exercises or names each row's late hover control once, be
 });
 
 test("the motion sweep waits for at most three rows that show fewer late hover controls than the fullest row", { timeout: 300_000 }, async () => {
-  const sizes = [8, 16];
-  const kinds = ["UnevenBars", "UnevenBarsLate"];
-  const { run, attempt } = await sweep(kinds.flatMap((kind) => sizes.map((size) => `${kind}${size}`)));
+  // The first row shows Reply and Edit at once. The others show Reply alone, at once or only when the pointer rests there
+  // (Rested), or Reply at once and Edit when the pointer rests there (Edit), so what each look sees is the same on any runner.
+  const edits = [600, 1000, 1400].map((delay) => `UnevenBarsEdit${delay}`);
+  const { run, attempt } = await sweep(["UnevenBars8", "UnevenBars16", "UnevenBarsRested8", "UnevenBarsRested16", ...edits]);
   const full = (counts) => counts?.hover === 2 && counts.click >= 1 && counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1;
+  // Each row's button at a place: exercised in full (true), or what `skipped` says of it, which is said once.
+  const read = (story, motion, rows, place) => {
+    const list = attempt(story, "exercise", motion);
+    const said = `${story} ${motion}: ${JSON.stringify(list)}`;
+    assert.deepEqual(list.incomplete, [], `${said}\n${run.output}`);
+    return Array.from({ length: rows }, (_, row) => {
+      const end = `li:${row}>div:0>span:${place}>button:0`;
+      const counts = Object.entries(list.controls).find(([name]) => name.endsWith(end))?.[1];
+      const reasons = (list.skipped ?? []).filter((entry) => entry.split(": ")[0].endsWith(end)).map((entry) => entry.slice(entry.indexOf(": ") + 2));
+      assert.ok(counts ? full(counts) && reasons.length === 0 : reasons.length === 1, `${end} of ${said}`);
+      return counts ? true : reasons[0];
+    });
+  };
+  const waitedOn = /^not there within 1\.5 s of a hover on /;
+  const fewer = /^3 controls alike to .* showed fewer than another did when hovered again/;
   for (const motion of ["normal", "reduced"]) {
-    for (const kind of kinds) {
-      for (const size of sizes) {
-        const list = attempt(`${kind}${size}`, "exercise", motion);
-        const said = `${kind}${size} ${motion}: ${JSON.stringify(list)}`;
-        assert.deepEqual(list.incomplete, [], `${said}\n${run.output}`);
-        const find = (row, place) => Object.entries(list.controls).find(([name]) => name.endsWith(`li:${row}>div:0>span:${place}>button:0`))?.[1];
-        for (let row = 0; row < size; row++) {
-          const named = (list.skipped ?? []).filter((entry) => entry.split(": ")[0].endsWith(`li:${row}>div:0>span:0>button:0`)).length;
-          assert.ok(find(row, 0) ? full(find(row, 0)) && named === 0 : named === 1, `Reply ${row} of ${said}`);
-        }
-        assert.ok(full(find(0, 1)), said);
-        assert.ok((list.hoverWaits ?? 0) <= 3, said);
+    // Three rows are waited on for the Edit they lack, however many rows there are, and only those are said to have been.
+    for (const [kind, replies] of [["UnevenBars", Infinity], ["UnevenBarsRested", 4]]) {
+      for (const rows of [8, 16]) {
+        const story = `${kind}${rows}`;
+        const [reply, edit] = [0, 1].map((place) => read(story, motion, rows, place));
+        const said = `${story} ${motion}: ${JSON.stringify({ reply, edit })}`;
+        assert.ok(reply.every((state, row) => (row < replies ? state === true : fewer.test(state))), said);
+        assert.ok(edit.every((state, row) => (row === 0 ? state === true : (row < 4 ? waitedOn : fewer).test(state))), said);
+        assert.equal(attempt(story, "exercise", motion).hoverWaits, 3, said);
       }
+    }
+    // A Reply that is back at once never ends the wait for the Edit its row lacks, so no Edit is said to be missing from a wait
+    // it would have shown in. A runner slow enough may see one during a key on Reply, and visit that one too.
+    for (const story of edits) {
+      const [reply, edit] = [0, 1].map((place) => read(story, motion, 5, place));
+      const said = `${story} ${motion}: ${JSON.stringify({ reply, edit })}`;
+      assert.ok(reply.every((state) => state === true), said);
+      assert.ok(edit.filter((state) => state === true).length >= 3 && edit.every((state) => state === true || !waitedOn.test(state) && !fewer.test(state)), said);
+      assert.ok((attempt(story, "exercise", motion).hoverWaits ?? 0) <= 3, said);
     }
   }
 });
