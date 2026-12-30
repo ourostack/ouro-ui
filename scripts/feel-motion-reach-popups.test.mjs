@@ -197,9 +197,15 @@ test("the motion sweep visits a new kind of row a choice adds only when made aga
     assert.ok(!page.skipped.some((line) => line.includes("chosen again")), say);
     const row = story.endsWith("Plain") ? /⇢(\S*>)?a(:\d+)?$/ : /\[(again:(undo|speed)|alone:manage)\]$/;
     const said = page.skipped.filter((line) => /^\S+: new in its menu after \S+ was made again or from behind another choice, and not there /.test(line));
-    if (story.includes("ThenLost") || undone.includes(story)) assert.equal(said.length, 1, say);
-    // It came on its own, so it is visited or said.
-    else if (story === "ManageComesThenFreshPage") assert.ok(said.length === 1 || full(page, row, say).length === 1, say);
+    // It came on its own, on an opening a fresh page has not had, so it is visited, or said whichever way it was met.
+    if (story === "ManageComesThenFreshPage") {
+      const missed = page.incomplete.filter((line) => /^\S+\[alone:manage\]: not reachable by pointer: absent from the page$/.test(line));
+      assert.deepEqual(page.incomplete, missed, say);
+      assert.ok(said.length + missed.length === 1 || full(page, row, say).length === 1, say);
+      continue;
+    }
+    if (undone.includes(story)) assert.equal(page.skipped.filter((line) => /, and not there on a fresh page once it was used, so 7 of its keys were not tried$/.test(line)).length, 1, say);
+    else if (story.includes("ThenLost")) assert.equal(said.length, 1, say);
     else assert.equal(full(page, row, say).length, 1, say);
     assert.deepEqual(page.incomplete, [], say);
   }
