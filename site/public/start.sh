@@ -8,7 +8,11 @@
 # release. Needs git and Node.
 set -euo pipefail
 
-to=${1:?usage: start.sh <new folder>}
+if [ -z "${1:-}" ]; then
+  echo "usage: start.sh <new folder>" >&2
+  exit 1
+fi
+to=$1
 [ ! -e "$to" ] || { echo "start.sh: $to already exists; name a new folder." >&2; exit 1; }
 tag=${OURO_TAG:-$(curl -fsS -o /dev/null -w '%{redirect_url}' https://github.com/ourostack/ouro-ui/releases/latest | sed 's|.*/||')}
 

@@ -24,12 +24,16 @@ const listButtonPress = {
     if (event.key !== "Enter" && event.key !== " ") return;
     // Enter clicks at every repeat, and a repeated Space readies a native button to click on release.
     if (event.repeat) event.preventDefault();
-    else if (event.key === " ") spaceDownOn = event.defaultPrevented ? null : event.currentTarget;
+    else if (event.key === " ") spaceDownOn = event.currentTarget;
   },
-  onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
-    if (event.repeat && (event.key === "Enter" || event.key === " ")) return;
+  onKeyDown: (event: KeyboardEvent<HTMLElement> & { preventBaseUIHandler?: () => void }) => {
+    if (event.repeat && (event.key === "Enter" || event.key === " ")) {
+      // In a tab list or a radio group, Base UI clicks at every Space, even a prevented one.
+      event.preventBaseUIHandler?.();
+      return;
+    }
     holdPageAtPress.listButton.onKeyDown(event);
-    // The button's own handler ignored this Space.
+    // The app prevented this Space, so its release opens nothing.
     if (event.key === " " && event.defaultPrevented) spaceDownOn = null;
   },
   onKeyUpCapture: (event: KeyboardEvent<HTMLElement>) => {

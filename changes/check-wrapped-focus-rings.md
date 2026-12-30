@@ -1,0 +1,1 @@
+- Fixed: Ouro check's `ring-nest` rule measures [a wrapped link's focus ring](test/check-corners-in-page.test.ts "verify:testExists(test/check-corners-in-page.test.ts::does not report the empty space beside a wrapped link's focus ring)") round each line, rather than from one box that also covers the empty space beside the lines.

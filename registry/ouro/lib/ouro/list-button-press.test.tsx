@@ -14,7 +14,7 @@ async function buttons({ ignoreSpace = false } = {}) {
   await act(async () =>
     root.render(
       <>
-        <div onKeyDownCapture={(event) => ignoreSpace && event.preventDefault()}>
+        <div onKeyDownCapture={(event) => (ignoreSpace || event.key === "Escape") && event.preventDefault()}>
           <button type="button" {...listButtonPress}>One</button>
         </div>
         <button type="button" {...listButtonPress}>Two</button>
@@ -60,6 +60,8 @@ describe("listButtonPress", () => {
     sends(one, "keydown", " ");
     sends(one, "keydown", "Shift");
     sends(one, "keyup", "Shift");
+    // A key the page prevents, such as its own shortcut, is not the Space either.
+    expect(sends(one, "keydown", "Escape")).toBe(false);
     expect(sends(one, "keyup", " ")).toBe(true);
   });
 
@@ -69,6 +71,12 @@ describe("listButtonPress", () => {
     sends(two, "keydown", " ");
     expect(sends(one, "keyup", " ")).toBe(false);
     sends(one, "keydown", " ", true);
+    expect(sends(one, "keyup", " ")).toBe(false);
+  });
+
+  it("does not take an Enter press for the start of a Space press", async () => {
+    const { one } = await buttons();
+    sends(one, "keydown", "Enter");
     expect(sends(one, "keyup", " ")).toBe(false);
   });
 
@@ -98,5 +106,8 @@ describe("listButtonPress", () => {
     sends(one, "keydown", "Enter");
     sends(one, "keydown", "Enter", true);
     expect(press).toHaveBeenCalledOnce();
+    // An arrow key opens a list at a repeat too.
+    sends(one, "keydown", "ArrowDown", true);
+    expect(press).toHaveBeenCalledTimes(2);
   });
 });
