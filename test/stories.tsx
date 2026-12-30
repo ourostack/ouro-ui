@@ -93,6 +93,13 @@ export interface ConformanceParameters {
    */
   focusExit?: Record<string, string>;
   /**
+   * Controls that open a popup whose choices are not all offered again once one is chosen (a prompt shown once, a
+   * choice that uses up the others), mapped to why. Each is named as in `focusExit`. A choice missing from any other
+   * reopened popup fails, and so does a declared control that offers everything again. A pull request that adds one
+   * names it in its description (scripts/conformance-exemptions.mjs).
+   */
+  notOfferedAgain?: Record<string, string>;
+  /**
    * Controls, by accessible name, mapped to the text one action on them must announce through a
    * live region exactly once.
    */
