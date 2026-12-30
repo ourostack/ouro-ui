@@ -1,0 +1,1 @@
+- Fixed: in browsers without `corner-shape`, a class that makes corners round, added after one that makes them squircles, now draws round corners with its own border and focus ring.

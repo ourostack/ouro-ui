@@ -67,31 +67,32 @@ test("squircle corners: a rounded rule gets a sibling that records its radii and
   assert.match(out, new RegExp(`@container style\\(--sq-bon: 1\\)[^{]*\\{${free("before")}::before\\{--sq-tl:inherit !important;[^}]*z-index:-1;[^}]*clip-path:shape\\(evenodd `));
   assert.match(out, new RegExp(`@container style\\(--sq-on: 1\\)[^{]*\\{${free("after")}::after\\{--sq-tl:inherit !important;[^}]*background:var\\(--sq-oc, currentColor\\);[^}]*clip-path:shape\\(evenodd from .*min\\(var\\(--sq-tl, 0px\\), var\\(--sq-m\\), 50% - 16px\\)`));
   // Only a host a rule with an outline selects hides its own, which the ring's layer redraws; any other outline still draws.
-  assert.match(out, new RegExp(`${free("after")}:where\\(\\.card\\)\\{outline-color:color-mix\\(in srgb, var\\(--sq-oc\\) calc\\(var\\(--sq-oi\\) \\* 100%\\), transparent\\) !important\\}`));
+  assert.match(out, new RegExp(`${free("after")}:where\\(\\.card\\)\\{outline-color:color-mix\\(in srgb, var\\(--sq-oc\\) calc\\(max\\(var\\(--sq-oi\\), var\\(--sq-own\\)\\) \\* 100%\\), transparent\\) !important\\}`));
   // An element with no pseudo-elements draws its own outline and border, and its clip leaves them be.
   assert.match(out, /:is\(\.card\):is\(input, textarea, select, img, video, iframe, canvas, svg, \[class\*="overflow-auto"\][^)]*\[class\*="overflow-y-scroll"\], \[class\*="overflow-hidden"\][^)]*\[class\*="line-clamp-"\]\)\{outline-color:var\(--sq-oc, currentColor\) !important;--sq-clip:shape/);
   // A scroll container's pseudo-elements would scroll with its content, so it is drawn as a replaced element is, and while
   // focused its radius narrows to the circle that best follows a squircle ring, still inside the squircle's clip.
-  assert.match(out, /\[class\*="overflow-y-scroll"\], \[class\*="overflow-hidden"\][^)]*\[class\*="line-clamp-"\]\):focus-visible\{border-radius:calc\(0\.5 \* min\(var\(--sq-tl\), 50%\)\) calc\(0\.5 \* min\(var\(--sq-tr\), 50%\)\) calc\(0\.5 \* min\(var\(--sq-br\), 50%\)\) calc\(0\.5 \* min\(var\(--sq-bl\), 50%\)\) !important\}/);
+  assert.match(out, /\[class\*="overflow-y-scroll"\], \[class\*="overflow-hidden"\][^)]*\[class\*="line-clamp-"\]\):focus-visible\{(?:--sq-d-(?:tl|tr|br|bl):calc\(0\.5 \* min\(var\(--sq-(?:tl|tr|br|bl)\), 50%\)\) !important;?){4}\}/);
 });
 
 test("squircle corners: the layer is named ahead of a sheet's own layer order, so a utility's explicit round shape outranks it", async () => {
   const out = await run("@layer theme, base, components, utilities;@layer base{.card{border-radius:12px}}@layer utilities{.keep{border-radius:12px;corner-shape:round}}");
   const order = out.match(/@layer [^{;]*;/g);
   assert.deepEqual(order, ["@layer squircle-corners;", "@layer theme, base, components, utilities;"]);
-  assert.doesNotMatch(out, /\.keep\{--sq/);
+  assert.match(out, /\.keep\{--sq-tl:-0\.01px;[^}]*border-radius:12px\}/);
 });
 
 test("squircle corners: pills, circles, half a set height and corner-shape: round stay round, and a mixed rule squares only its squircle corners", async () => {
   const out = await run(".a{border-radius:9999px}.b{border-radius:50%}.c{height:2rem;border-radius:1rem}.d{border-radius:8px;corner-shape:round}.e{border-top-left-radius:8px;border-bottom-right-radius:calc(infinity * 1px)}");
-  assert.doesNotMatch(out, /\.[abcd]\{--sq/);
-  assert.match(out, /\.e\{--sq-tl:8px;--sq-br:0px;border-top-left-radius:/);
+  // A round rule only clears the squircle an earlier class set: it writes its own radius again and is no host.
+  for (const [name, radius] of [["a", "9999px"], ["b", "50%"], ["c", "1rem"], ["d", "8px"]]) assert.ok(out.includes(`.${name}{--sq-tl:-0.01px;--sq-tr:-0.01px;--sq-br:-0.01px;--sq-bl:-0.01px;border-radius:${radius}}`), name);
+  assert.doesNotMatch(out, /:is\([^)]*\.[abcd]\b/);
+  assert.match(out, /\.e\{--sq-tl:8px;--sq-br:-0\.01px;border-top-left-radius:/);
 });
 
 test("squircle corners: a rule that squares its corners makes no host, so a button Tailwind's preflight squares and a later class rounds fully keeps its own round corners and outline", async () => {
   const out = await run("button,input{border-radius:0}.none{border-radius:0px 0rem 0% 0}.full{border-radius:calc(infinity * 1px)}");
   assert.doesNotMatch(out, /--sq-clip|clip-path:var|outline-color/);
-  assert.doesNotMatch(out, /\.full\{--sq/);
 });
 
 test("squircle corners: a squared rule still asks a native engine for corner-shape, so an app's input that preflight squares and an inline style rounds draws a squircle", async () => {
@@ -121,7 +122,7 @@ test("squircle corners: keyframes, nested rules, slash radii, longhands and var 
 test("squircle corners: only a host that sets --sq-hold reads it, so every other host keeps the literal factor", async () => {
   const out = await run("@layer utilities{.card{border-radius:12px}.glass{--sq-hold:0.9}}");
   assert.match(out, /\.card\{--sq-r:12px;--sq-tl:var\(--sq-r\);--sq-tr:var\(--sq-r\);--sq-br:var\(--sq-r\);--sq-bl:var\(--sq-r\);border-radius:var\(--sq-d\)\}/);
-  assert.match(out, /\.glass\{border-radius:(calc\(var\(--sq-hold\) \* min\(var\(--sq-(?:tl|tr|br|bl)\), 50%\)\) ?){4};--sq-seam:1px\}/);
+  assert.match(out, /\.glass\{(--sq-d-(?:tl|tr|br|bl):calc\(var\(--sq-hold\) \* min\(var\(--sq-(?:tl|tr|br|bl)\), 50%\)\);){4}--sq-seam:1px\}/);
   assert.equal((out.match(/--sq-hold\)/g) ?? []).length, 4);
 });
 
@@ -486,5 +487,82 @@ test("squircle corners: a calc() radius past half a short box's height clamps on
     assert.ok(strokeBlue > 200, `#stroke painted its contour (${strokeBlue} blue px)`);
   } finally {
     await browser.close();
+  }
+});
+
+test("squircle corners: in the fallback a round class after a squircle class draws the browser's own border, ring and corners, and a squircle class after a round one draws a squircle", async () => {
+  const css = (await run(`
+    div,button{width:80px;height:80px;margin:24px;background:rgb(0, 0, 255)}
+    button{border:0;border-radius:0}
+    .card{border-radius:24px;border:2px solid rgb(255, 0, 0)}
+    .ring:focus-visible{outline:2px solid rgb(0, 160, 0)}
+    .own{border-radius:4px;corner-shape:round}
+    .full{border-radius:calc(infinity * 1px)}
+    .top{border-top-left-radius:50%;border-top-right-radius:50%}
+    .late{border-radius:24px}
+    .overflow-auto{overflow:auto}
+  `)).replaceAll("(corner-shape: squircle)", "(ouro-check-native-shape: squircle)");
+  const transparent = /^(transparent|rgba\(0, 0, 0, 0\)|color\(srgb 0 0 0 \/ 0\))$/;
+  for (const engine of [chromium, webkit]) {
+    const browser = await launchBrowser(engine, { headless: true });
+    try {
+      const page = await browser.newPage({ viewport: { width: 400, height: 1200 } });
+      const box = (id, name) => `<div id="${id}" class="${name}" tabindex="0"></div>`;
+      await page.setContent(`<style>body{margin:0}${css}</style>${box("card", "card ring")}${box("own", "card ring own")}${box("full", "card ring full")}${box("top", "card ring top")}${box("late", "card ring own late")}${box("scroll", "card ring own overflow-auto")}<button id="only" class="full ring">a</button>`);
+      const read = async (id) => {
+        await page.keyboard.press("Shift");
+        await page.locator(`#${id}`).focus();
+        return page.evaluate((id) => {
+          const { document, getComputedStyle } = globalThis;
+          const el = document.getElementById(id);
+          const own = getComputedStyle(el);
+          return { radius: own.borderTopLeftRadius, outline: own.outlineColor, clip: own.clipPath, own: own.getPropertyValue("--sq-own").trim(), before: getComputedStyle(el, "::before").content, after: getComputedStyle(el, "::after").content };
+        }, id);
+      };
+      const say = (id, what) => `${engine.name()}: #${id} ${what}`;
+      const card = await read("card");
+      assert.equal(card.before, '""', say("card", "draws its squircle border"));
+      assert.equal(card.after, '""', say("card", "draws its squircle ring"));
+      assert.match(card.outline, transparent, say("card", "hides its own ring"));
+      for (const id of ["own", "full", "scroll"]) {
+        const got = await read(id);
+        assert.equal(got.own, "1", say(id, "knows all its corners are round"));
+        assert.equal(got.before, "none", say(id, "leaves the border to the browser"));
+        assert.equal(got.after, "none", say(id, "leaves the ring to the browser"));
+        assert.equal(got.outline, "rgb(0, 160, 0)", say(id, "shows its own ring"));
+      }
+      assert.equal((await read("own")).radius, "4px", say("own", "keeps the round radius"));
+      assert.equal((await read("scroll")).radius, "4px", say("scroll", "keeps the round radius while focused"));
+      const top = await read("top");
+      assert.equal(top.own, "0", say("top", "still has squircle corners"));
+      assert.equal(top.before, '""', say("top", "draws the border as a layer"));
+      const late = await read("late");
+      assert.deepEqual([late.before, late.after, late.radius], [card.before, card.after, card.radius], say("late", "is a squircle again"));
+      const only = await read("only");
+      assert.equal(only.clip, "none", say("only", "is no host"));
+      assert.equal(only.outline, "rgb(0, 160, 0)", say("only", "shows its own ring"));
+
+      // What is drawn at a round corner: the same pixels as a box this plugin never touched.
+      await page.setContent(`<style>body{margin:0}${css}#plain{border-radius:4px;border:2px solid rgb(255, 0, 0)}#circle{border-radius:50%;border:2px solid rgb(255, 0, 0)}</style>${box("own", "card own")}${box("plain", "")}${box("full", "card full")}${box("circle", "")}`);
+      const pixels = async (id) => page.evaluate(async (base64) => {
+        const image = new globalThis.Image();
+        image.src = `data:image/png;base64,${base64}`;
+        await image.decode();
+        const canvas = globalThis.document.createElement("canvas");
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(image, 0, 0);
+        return [...ctx.getImageData(0, 0, canvas.width, canvas.height).data];
+      }, (await page.locator(`#${id}`).screenshot()).toString("base64"));
+      for (const [id, reference] of [["own", "plain"], ["full", "circle"]]) {
+        const [got, want] = [await pixels(id), await pixels(reference)];
+        assert.equal(got.length, want.length);
+        // The host's 0.9999 opacity may round a channel by a few steps.
+        assert.equal(got.filter((value, i) => Math.abs(value - want[i]) > 8).length, 0, say(id, `is drawn as #${reference} is`));
+      }
+    } finally {
+      await browser.close();
+    }
   }
 });
