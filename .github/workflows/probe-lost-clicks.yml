@@ -1,0 +1,29 @@
+name: Probe lost clicks
+on:
+  push:
+    branches: ["probe/ouro700-lost-clicks"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        continue-on-error: true
+        with:
+          persist-credentials: false
+      - name: Run
+        continue-on-error: true
+        run: |
+          mkdir -p /tmp/p && cp probe/lost.mjs /tmp/p/ && cd /tmp/p
+          npm init -y >/dev/null && npm i --silent playwright@1.65.0 && npx playwright install --with-deps chromium webkit >/dev/null 2>&1
+          timeout 1500 node lost.mjs | tee lost.txt
+          { echo '```'; cat lost.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        continue-on-error: true
+        with:
+          name: lost-clicks
+          path: /tmp/p/lost.*
