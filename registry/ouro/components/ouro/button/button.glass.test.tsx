@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { commands } from "vitest/browser";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { pageCss } from "@/registry/ouro/lib/ouro/testing/page-css";
 
 let root: Root | undefined;
 let host: HTMLElement | undefined;
@@ -18,6 +19,25 @@ async function mount(node: React.ReactNode) {
   root = createRoot(host);
   await act(async () => root!.render(node));
   return host.querySelector<HTMLElement>('[data-ouro="button"]')!;
+}
+
+function contrast(foreground: string, background: string) {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 1;
+  const context = canvas.getContext("2d", { willReadFrequently: true })!;
+  const luminance = (color: string) => {
+    context.clearRect(0, 0, 1, 1);
+    context.fillStyle = color;
+    context.fillRect(0, 0, 1, 1);
+    const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
+    const linear = (value: number) => {
+      const channel = value / 255;
+      return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+    };
+    return 0.2126 * linear(r!) + 0.7152 * linear(g!) + 0.0722 * linear(b!);
+  };
+  const values = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
+  return (values[0]! + 0.05) / (values[1]! + 0.05);
 }
 
 describe("Button glass", () => {
@@ -91,6 +111,38 @@ describe("Button glass", () => {
       await commands.emulateMedia({ contrast: "no-preference" });
     }
   });
+
+  it.each(["more contrast", "less transparency", "both"] as const)(
+    "keeps every tone readable on its solid surface in light and dark with %s",
+    async (preference) => {
+      const wasDark = document.documentElement.classList.contains("dark");
+      const reduced = document.createElement("style");
+      if (preference !== "more contrast") {
+        const css = pageCss();
+        reduced.textContent = css.replace(/@media ?\(prefers-reduced-transparency: ?reduce\)/g, "@media all");
+        expect(reduced.textContent).not.toBe(css);
+        document.head.append(reduced);
+      }
+      if (preference !== "less transparency") await commands.emulateMedia({ contrast: "more" });
+      try {
+        const tones = ["primary", "secondary", "destructive", "success", "warning"] as const;
+        const button = await mount(<>{tones.map((tone) => <Button key={tone} variant="glass" tone={tone}>{tone}</Button>)}</>);
+        const buttons = button.parentElement!.querySelectorAll<HTMLElement>('[data-ouro="button"]');
+        for (const dark of [false, true]) {
+          document.documentElement.classList.toggle("dark", dark);
+          for (const [index, element] of [...buttons].entries()) {
+            const style = getComputedStyle(element);
+            expect.soft(contrast(style.color, style.backgroundColor), `${dark ? "dark" : "light"} ${tones[index]}`).toBeGreaterThanOrEqual(4.5);
+            expect(style.backdropFilter).toBe("none");
+          }
+        }
+      } finally {
+        reduced.remove();
+        document.documentElement.classList.toggle("dark", wasDark);
+        await commands.emulateMedia({ contrast: "no-preference" });
+      }
+    },
+  );
 
   it("fills while pressed with --ouro-glass-button-active-bg, and keeps its resting fill where the theme sets none", async () => {
     const button = await mount(<Button variant="glass">Filters</Button>);
