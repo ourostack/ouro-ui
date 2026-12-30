@@ -115,6 +115,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-apple/blob/7f85e188b1555ffd5a668b601ce5c9d9f7d80148/core-provenance.json": {
+    "status": 200,
+    "checked": "2026-12-30"
+  },
   "https://developer.mozilla.org/en-US/docs/Web/API/BeforeInstallPromptEvent": {
     "status": 200,
     "checked": "2026-12-14"
@@ -439,10 +443,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.26.0": {
-    "status": 200,
-    "checked": "2026-12-29"
-  },
   "https://github.com/ourostack/ouro-ui-apple/blob/700c973facc51ab0c00354bffb940c6cbae0340f/docs/ouro-feel/README.md#L11-L13": {
     "status": 200,
     "checked": "2026-12-14"
@@ -658,10 +658,6 @@
   "https://github.com/ourostack/ouro-ui-core/blob/8ffe74b1e8a0e60325866403f7316b2c900845be/docs/decisions/2026-11-17-composed-tree-leads.md#L31": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-apple/blob/73dc8740caefe1cf9720b9a90c2c97e2317daa22/core-provenance.json": {
-    "status": 200,
-    "checked": "2026-12-29"
   },
   "https://github.com/ourostack/ouro-ui-core/blob/8ffe74b1e8a0e60325866403f7316b2c900845be/docs/decisions/2026-11-17-native-kits-no-cross-platform.md#L33": {
     "status": 200,
@@ -1554,6 +1550,10 @@
   "https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.27.0": {
+    "status": 200,
+    "checked": "2026-12-30"
   },
   "https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html": {
     "status": 200,
