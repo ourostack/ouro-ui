@@ -3,14 +3,16 @@
 import { useLayoutEffect, useRef, type JSX, type ReactNode, type Ref } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
-import { reachable, tabbable, useFocusHandoff } from "@/registry/ouro/lib/ouro/focus-handoff";
-import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
+import { tabbable } from "@/registry/ouro/lib/ouro/focus-handoff";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { barClass, barEdges, controlsClass } from "@/registry/ouro/components/ouro/immersive-controls/immersive-controls-styles";
 
 /** What every ImmersiveControls takes, whichever bars it has. */
 export interface ImmersiveControlsBaseProps {
-  /** Whether the bars show. Your app turns it on and off, usually on a tap in the middle of the content. */
+  /**
+   * Whether the bars show. Your app turns it on and off, usually on a tap in the middle of the content.
+   * Keep it on while a menu or popover opened from a bar is open, so focus has its button to go back to.
+   */
   presented: boolean;
   /** The content that fills the screen: a photo, a book's page, a video or a map. It never moves for the bars. */
   children: ReactNode;
@@ -52,11 +54,30 @@ export type ImmersiveControlsBottomProps =
 /** Props for {@link ImmersiveControls}. Each bar comes with its label. */
 export type ImmersiveControlsProps = ImmersiveControlsBaseProps & ImmersiveControlsTopProps & ImmersiveControlsBottomProps;
 
-/** Where focus goes when the bar that holds it leaves the page: to the other bar or a control in the content, else to the content itself. */
-function besideBar(bar: HTMLDivElement) {
-  const root = bar.parentElement!;
-  return { within: root, fallback: root.firstElementChild as HTMLElement };
+/** What a keyboard can reach in the content, a player's own controls and an embedded page included. */
+const operable = `${tabbable}, summary, iframe, video[controls], audio[controls], [contenteditable]:not([contenteditable="false"])`;
+
+/**
+ * Moves focus to the content's first control that takes it (the one that brings the bars back, usually), else to
+ * the content itself. A control that is hidden or disabled in a way no selector shows leaves focus where it was,
+ * so each is tried in turn. The content never scrolls for it.
+ */
+function focusContent(content: HTMLElement) {
+  for (const control of content.querySelectorAll<HTMLElement>(operable)) {
+    control.focus({ preventScroll: true });
+    if (document.activeElement === control) return;
+  }
+  content.focus({ preventScroll: true });
 }
+
+/** A bar's ref: when the bar is taken away while it holds focus, focus moves to the content instead of the page's start. */
+const barRef = (bar: HTMLDivElement) => () => {
+  if (!bar.contains(document.activeElement)) return;
+  const content = bar.parentElement!.firstElementChild as HTMLElement;
+  queueMicrotask(() => {
+    if (document.activeElement === document.body) focusContent(content);
+  });
+};
 
 /**
  * Controls over content that fills the screen, such as a photo, a book's page, a video or a map:
@@ -64,12 +85,13 @@ function besideBar(bar: HTMLDivElement) {
  * dims for them. Your app shows and hides them with `presented`, usually on a tap in the middle
  * of the content.
  *
- * Give the bars controls that carry their own surface, such as
- * `<Button variant="glass" tone="secondary">`: in a bar, glass is tinted with most of the card
- * colour, so its text reads over a light or a dark picture. The content between them still takes
+ * Give the bars controls that carry their own surface. `<Button variant="glass" tone="secondary">`
+ * suits most: in a bar, glass is tinted with most of the card colour, so the text of that tone
+ * reads over a light or a dark picture. For another tone, such as a destructive Delete, use the
+ * solid variant, whose surface lets nothing through. The content between them still takes
  * presses. Each bar is a toolbar with the name you give it, and each control in it is its own Tab stop, after the
  * content. Hidden bars are out of the Tab order, hidden from screen readers and not drawn. When
- * the bar that holds focus hides, focus moves to the first control in the content, or to the
+ * the bar that holds focus hides or is taken away, focus moves to the first control in the content, or to the
  * content itself when it has none.
  *
  * A tap is not enough for everyone: give the content a button or a key that shows the bars
@@ -135,20 +157,12 @@ export function ImmersiveControls(props: ImmersiveControlsProps): JSX.Element {
   );
 
   const contentRef = useRef<HTMLDivElement>(null);
-  const topRef = useRef<HTMLDivElement>(null);
-  const bottomRef = useRef<HTMLDivElement>(null);
-  const handoff = useFocusHandoff<HTMLDivElement>(besideBar);
-  const topBarRef = useMergedRef(topRef, handoff);
-  const bottomBarRef = useMergedRef(bottomRef, handoff);
-  // A bar that hides is inert, so the browser drops focus from it to the page's start. Move it first, to the
-  // content's own control (the one that brings the bars back, usually) or else to the content.
+  // A bar that hides is inert, so the browser drops focus from it to the page's start. Move it to the content first.
   useLayoutEffect(() => {
     if (presented) return;
-    const active = document.activeElement;
-    if (!topRef.current?.contains(active) && !bottomRef.current?.contains(active)) return;
     const content = contentRef.current!;
-    const control = [...content.querySelectorAll<HTMLElement>(tabbable)].find(reachable);
-    (control ?? content).focus({ preventScroll: true });
+    const active = document.activeElement;
+    if (content.parentElement!.contains(active) && !content.contains(active)) focusContent(content);
   }, [presented]);
 
   const state = { "data-open": presented ? "" : undefined, "data-closed": presented ? undefined : "", inert: !presented };
@@ -158,12 +172,12 @@ export function ImmersiveControls(props: ImmersiveControlsProps): JSX.Element {
         {children}
       </div>
       {Boolean(top) && (
-        <div ref={topBarRef} role="toolbar" aria-label={topLabel} data-slot="immersive-controls-top" data-ouro-part="top" {...state} className={cn(barClass, barEdges.top)}>
+        <div ref={barRef} role="toolbar" aria-label={topLabel} data-slot="immersive-controls-top" data-ouro-part="top" {...state} className={cn(barClass, barEdges.top)}>
           <div data-slot="immersive-controls-top-row" className={controlsClass}>{top}</div>
         </div>
       )}
       {Boolean(bottom) && (
-        <div ref={bottomBarRef} role="toolbar" aria-label={bottomLabel} data-slot="immersive-controls-bottom" data-ouro-part="bottom" {...state} className={cn(barClass, barEdges.bottom)}>
+        <div ref={barRef} role="toolbar" aria-label={bottomLabel} data-slot="immersive-controls-bottom" data-ouro-part="bottom" {...state} className={cn(barClass, barEdges.bottom)}>
           <div data-slot="immersive-controls-bottom-row" className={controlsClass}>{bottom}</div>
         </div>
       )}

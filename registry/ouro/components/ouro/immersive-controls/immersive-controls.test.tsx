@@ -64,7 +64,7 @@ afterEach(async () => {
   await act(async () => roots.splice(0).forEach((root) => root.unmount()));
   for (const node of mounted) node.remove();
   mounted = [];
-  await commands.emulateMedia({ reducedMotion: "no-preference" });
+  await commands.emulateMedia({ reducedMotion: "no-preference", contrast: "no-preference" });
 });
 
 describe("ImmersiveControls", () => {
@@ -138,35 +138,73 @@ describe("ImmersiveControls", () => {
     expect(document.activeElement).toBe(outside);
   });
 
-  it("moves focus from a bar that hides to the first control in the content that can take it", async () => {
-    const view = (presented: boolean) => (
-      <ImmersiveControls presented={presented} {...bars}>
-        <button type="button" style={{ display: "none" }}>
-          Not drawn
-        </button>
-        <button type="button">Show controls</button>
-        <button type="button">Next photo</button>
-      </ImmersiveControls>
-    );
-    const { draw } = await render(view(true));
+  const controlled = (presented: boolean, top: ReactNode) => (
+    <ImmersiveControls presented={presented} top={top} topLabel="Photo">
+      <button type="button" style={{ display: "none" }}>
+        Not drawn
+      </button>
+      <button type="button" style={{ visibility: "hidden" }}>
+        Not visible
+      </button>
+      <fieldset disabled>
+        <button type="button">Not ready</button>
+      </fieldset>
+      <button type="button">Show controls</button>
+      <button type="button">Next photo</button>
+    </ImmersiveControls>
+  );
+  it.each([
+    ["hides", () => controlled(false, bars.top)],
+    ["is taken away", () => controlled(true, null)],
+    ["hides and is taken away at once", () => controlled(false, null)],
+  ])("moves focus to the first control in the content that takes it when the bar that holds it %s", async (_how, gone) => {
+    const { draw } = await render(controlled(true, bars.top));
     (page.getByRole("button", { name: "Share" }).element() as HTMLElement).focus();
-    await draw(view(false));
-    expect(document.activeElement).toBe(page.getByRole("button", { name: "Show controls" }).element());
+    await draw(gone());
+    await expect.poll(() => document.activeElement).toBe(page.getByRole("button", { name: "Show controls" }).element());
   });
 
-  it("keeps focus inside when the bar that holds it is taken away", async () => {
-    const view = (top: ReactNode, bottom: ReactNode) => (
-      <ImmersiveControls presented top={top} topLabel="Photo" bottom={bottom} bottomLabel="Edit photo">
+  it("moves focus to a disclosure in the content, which a keyboard reaches though it is no button", async () => {
+    const view = (presented: boolean) => (
+      <ImmersiveControls presented={presented} {...bars}>
+        <details>
+          <summary>About this photo</summary>
+        </details>
+      </ImmersiveControls>
+    );
+    const { content, draw } = await render(view(true));
+    (page.getByRole("button", { name: "Share" }).element() as HTMLElement).focus();
+    await draw(view(false));
+    expect(document.activeElement).toBe(content.querySelector("summary"));
+  });
+
+  it("moves focus to the content when a bar that holds it is taken away, and leaves focus elsewhere alone", async () => {
+    const view = (bottom: ReactNode) => (
+      <ImmersiveControls presented {...bars} bottom={bottom}>
         {photo}
       </ImmersiveControls>
     );
-    const { content, draw } = await render(view(bars.top, bars.bottom));
+    const { content, draw } = await render(view(bars.bottom));
     const button = (name: string) => page.getByRole("button", { name }).element() as HTMLElement;
     button("Close").focus();
-    await draw(view(null, bars.bottom));
-    await expect.poll(() => document.activeElement).toBe(button("Edit"));
-    await draw(view(null, null));
+    await draw(view(null));
+    expect(document.activeElement).toBe(button("Close"));
+    await draw(view(bars.bottom));
+    button("Edit").focus();
+    await draw(view(null));
     await expect.poll(() => document.activeElement).toBe(content);
+  });
+
+  it("leaves focus where the app puts it when the app takes a bar away", async () => {
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    mounted.push(outside);
+    const { flush } = await render(controlled(true, bars.top));
+    (page.getByRole("button", { name: "Share" }).element() as HTMLElement).focus();
+    flush(controlled(true, null));
+    outside.focus();
+    await Promise.resolve();
+    expect(document.activeElement).toBe(outside);
   });
 
   it("does not take focus when it first renders hidden", async () => {
@@ -221,7 +259,7 @@ describe("ImmersiveControls", () => {
     expect([...root.children]).toEqual([content]);
   });
 
-  it("keeps a glass button's text at 4.5:1 over a white and a black picture, light and dark", async () => {
+  it("keeps a glass button's text at 4.5:1 over a white and a black picture, light and dark, with more contrast too", async () => {
     const paint = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
     /** The luminance of a colour drawn over a picture of one colour. */
     const luminance = (color: string, picture: string) => {
@@ -235,13 +273,14 @@ describe("ImmersiveControls", () => {
       });
       return 0.2126 * red! + 0.7152 * green! + 0.0722 * blue!;
     };
-    for (const theme of ["", "dark"]) {
+    for (const [theme, contrast] of [["", "no-preference"], ["dark", "no-preference"], ["", "more"], ["dark", "more"]] as const) {
+      await commands.emulateMedia({ contrast });
       const { bar } = await render(<div className={theme}>{shown(true)}</div>);
       for (const part of ["top", "bottom"] as const) {
         const style = getComputedStyle(bar(part).querySelector("button")!);
         for (const picture of ["#ffffff", "#000000"]) {
           const [low, high] = [luminance(style.color, picture), luminance(style.backgroundColor, picture)].sort((a, b) => a - b);
-          expect((high! + 0.05) / (low! + 0.05), `${theme || "light"} ${part} over ${picture}`).toBeGreaterThanOrEqual(4.5);
+          expect((high! + 0.05) / (low! + 0.05), `${theme || "light"}, contrast ${contrast}, ${part} over ${picture}`).toBeGreaterThanOrEqual(4.5);
         }
       }
     }
