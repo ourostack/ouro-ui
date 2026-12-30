@@ -6,7 +6,7 @@ export type { CheckResult, Coverage, Inventory, InventoryCompare, Report, Safety
 
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { accessSync, constants, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { accessSync, constants, existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import nodePath, { basename, isAbsolute, resolve, type PlatformPath } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -170,6 +170,8 @@ function runnable(argv: readonly string[], windows = process.platform === "win32
   const [program = "", ...args] = argv;
   // A bare name is looked up in PATH, not read from this folder, and a built program has no such line.
   if (!windows || !/[\\/]/.test(program) || /\.(?:exe|com)$/i.test(program)) return [...argv];
+  // Without an extension Windows looks for these before the script, so the command keeps starting what it always did.
+  if (!/\../.test(basename(program)) && [".com", ".exe"].some((end) => existsSync(`${program}${end}`))) return [...argv];
   let text: string;
   try {
     text = readFileSync(program, "latin1");
@@ -185,13 +187,17 @@ function runnable(argv: readonly string[], windows = process.platform === "win32
   return [name === "node" ? process.execPath : name, ...flags, program, ...args];
 }
 
-/** Starts argv with exactly `env`, or says why it could not start and what to pass instead. */
+/** Says that what the person typed could not start, and what to pass instead. */
+const notStarted = (argv: readonly string[], e: unknown) =>
+  `could not start ${argv[0]}: check its name, or put the program that runs it first, such as "node tool.mjs" or "cmd /c tool.cmd" (${(e as Error).message})`;
+
+/** Starts argv with exactly `env`, or says why it could not. A program that isn't found is the child's `error` event instead. */
 function start(argv: readonly string[], env: Record<string, string>) {
   const [program, ...args] = runnable(argv);
   try {
     return spawn(program!, args, { env, stdio: ["pipe", "pipe", "pipe"] });
   } catch (e) {
-    return `could not start ${argv[0]}: ${(e as Error).message}. Put the program that runs it first, such as "node tool.mjs" or "cmd /c tool.cmd"`;
+    return notStarted(argv, e);
   }
 }
 
@@ -201,6 +207,7 @@ function run(argv: readonly string[], env: Record<string, string>, timeoutMs: nu
     let stdout = "";
     let stderr = "";
     let timedOut = false;
+    let failed = false;
     const child = start(argv, env);
     if (typeof child === "string") return done({ code: 127, stdout, stderr: child, timedOut });
     // A reader that has already gone, as `tool --help | head -0` leaves the tool.
@@ -211,12 +218,15 @@ function run(argv: readonly string[], env: Record<string, string>, timeoutMs: nu
     }, timeoutMs);
     child.stdout.on("data", (d: Buffer) => (stdout += String(d)));
     child.stderr.on("data", (d: Buffer) => (stderr += String(d)));
-    child.on("error", (e) => (stderr += e.message));
+    child.on("error", (e) => {
+      failed = true;
+      stderr += notStarted(argv, e);
+    });
     child.on("close", (code, signal) => {
       clearTimeout(timer);
       // A native tool writing to a reader that has gone is ended by SIGPIPE, which is its quiet exit.
       const quiet = closed && signal === "SIGPIPE";
-      done({ code: timedOut ? null : quiet ? 0 : code, stdout: stdout.replaceAll("\r\n", "\n"), stderr: stderr.replaceAll("\r\n", "\n"), timedOut });
+      done({ code: timedOut ? null : failed ? 127 : quiet ? 0 : code, stdout: stdout.replaceAll("\r\n", "\n"), stderr: stderr.replaceAll("\r\n", "\n"), timedOut });
     });
     // The program may exit before it reads its input; that is its answer, not the X-ray's error.
     /* node:coverage ignore next */
@@ -600,7 +610,7 @@ function strayHomes(home: string, env: Record<string, string>, paths: PlatformPa
     const isPair = windows && HOME_PAIR.test(named(key));
     if (!isPair && !HOME_NAME.test(named(key))) return [];
     const value = isPair ? pair : typed;
-    return value !== "" && holdsHome(isolated, resolvedPath(paths.resolve(value), paths), paths) ? [] : [key];
+    return value !== "" && readings(value, paths).every((path) => holdsHome(isolated, resolvedPath(path, paths), paths)) ? [] : [key];
   });
 }
 
@@ -614,7 +624,7 @@ function realHomeProblem(home: string): string | null {
   } catch {
     // An account with no record has only the homes its environment names.
   }
-  const real = homes.flatMap((h) => (h ? [resolve(h)] : []));
+  const real = homes.flatMap((h) => (h ? readings(h) : []));
   if (real.length === 0) return "the real home is unknown, so nothing shows that this is another one: set HOME to it";
   return real.some((h) => holdsHome(home, h)) ? `${home} is or holds the real home` : null;
 }
@@ -695,25 +705,37 @@ const linkOrNull = (path: string): string | null => {
  *
  * @claim "A link to something that does not exist yet is followed too" registry/ouro/ax/xray.test.mts verify:testExists(registry/ouro/ax/xray.test.mts::a real home that does not exist yet is refused under another name, and a different missing folder is not)
  */
-function leadsTo(path: string, paths: PlatformPath, links = 0): { folder: string; rest: string } {
+function leadsTo(path: string, paths: PlatformPath, links = { left: 40 }): { folder: string; rest: string } {
   let folder = path;
   let found = systemPathOrNull(folder);
-  // The same limit as Linux, so links that lead to each other end.
-  let link = found === null && links < 40 ? linkOrNull(folder) : null;
+  // Linux follows at most this many too, so links that lead to each other end.
+  let link = found === null && links.left > 0 ? linkOrNull(folder) : null;
   while (found === null && link === null && paths.dirname(folder) !== folder) {
     folder = paths.dirname(folder);
     found = systemPathOrNull(folder);
-    link = found === null && links < 40 ? linkOrNull(folder) : null;
+    link = found === null && links.left > 0 ? linkOrNull(folder) : null;
   }
   const rest = paths.relative(folder, path);
   if (link === null) return { folder: found ?? folder, rest };
-  return leadsTo(paths.join(paths.resolve(resolvedPath(paths.dirname(folder), paths), link), rest), paths, links + 1);
+  links.left -= 1;
+  return leadsTo(paths.join(followed(link, paths, resolvedPath(paths.dirname(folder), paths, links), links), rest), paths, links);
 }
 
-const resolvedPath = (path: string, paths: PlatformPath): string => {
-  const { folder, rest } = leadsTo(path, paths);
+const resolvedPath = (path: string, paths: PlatformPath, links?: { left: number }): string => {
+  const { folder, rest } = leadsTo(path, paths, links);
   return paths.join(folder, rest);
 };
+
+/** `typed` from `base` as the system follows it: `..` is the folder above where a link leads. Windows drops `link\..` before it looks at links. */
+function followed(typed: string, paths: PlatformPath, base = process.cwd(), links?: { left: number }): string {
+  if (paths.sep === "\\") return paths.resolve(base, typed);
+  let at = paths.isAbsolute(typed) ? paths.sep : base;
+  for (const part of typed.split(paths.sep)) at = part === ".." ? paths.dirname(resolvedPath(at, paths, links)) : paths.join(at, part);
+  return at;
+}
+
+/** The folders a program may take `typed` for: where the system follows it, and where it leads once `..` is collapsed, as Node's `path.join` does. */
+const readings = (typed: string, paths: PlatformPath = nodePath): string[] => [paths.resolve(typed), followed(typed, paths)];
 
 const flipCase = (name: string) => name.replace(/[a-z]/gi, (c) => (c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase()));
 
@@ -1877,7 +1899,8 @@ function noReply(message: string): RpcReply {
 
 /** A JSON-RPC client over a command's stdio, one message a line; a request left unanswered past its timeout, or by a server that ended, resolves to an error. */
 function rpcClient(line: string, env: Record<string, string>, timeoutMs: number) {
-  const child = start(splitCommand(line), env);
+  const argv = splitCommand(line);
+  const child = start(argv, env);
   if (typeof child === "string") {
     const nothing = () => undefined;
     return { request: (method: string): Promise<RpcReply> => Promise.resolve(noReply(`server process ${child}; no answer to ${method}`)), notify: nothing, kill: nothing };
@@ -1906,7 +1929,7 @@ function rpcClient(line: string, env: Record<string, string>, timeoutMs: number)
       }
     }
   });
-  child.on("error", (e) => end(`server process could not start: ${e.message}`));
+  child.on("error", (e) => end(`server process ${notStarted(argv, e)}`));
   // `close`, not `exit`: what the server wrote just before it exited is still in the pipe at `exit`.
   child.on("close", (code, signal) => end(`server process exited before answering (code ${code ?? signal})`));
   /* node:coverage disable */
