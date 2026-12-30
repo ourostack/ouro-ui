@@ -1,5 +1,5 @@
 export { repositoryIssues, repositoryOf, repositorySurfaces };
-export type { Repository, RepositoryIssue, RepositorySurface, Walk };
+export type { FeelLine, Repository, RepositoryIssue, RepositorySurface, Walk };
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -9,6 +9,8 @@ import { join } from "node:path";
 //
 //   no-duo-layout  an iPhone app with no iPhone Duo layout: nothing in its Swift reads the fold (OuroFoldReader,
 //                  OuroFoldPosture, a hinge), or no workflow in .github/workflows runs it on an iPhone Duo.
+//   no-feel-look   an app whose Ouro Feel tests never call look(), which runs the checks that need only a look at the
+//                  screen. An app that calls single checks misses one added later, and nothing else says so.
 //   no-walk        a surface people or agents use (an app, a site, an email, a command-line tool, an MCP server) that
 //                  no one has walked: no ouro-check.json records a walk of it, or the walk it records is not one.
 //
@@ -24,7 +26,7 @@ import { join } from "node:path";
 //             recording for an app, a site or an email; a transcript of an agent doing a real job for a command-line
 //             tool or an MCP server. A test is not a walk.
 //
-// Both rules read tracked files only, so a build folder or an installed package is never a surface.
+// The rules read tracked files only, so a build folder or an installed package is never a surface.
 type Surface = "app" | "site" | "email" | "cli" | "mcp";
 
 interface Walk {
@@ -35,8 +37,14 @@ interface Walk {
   walked: string[];
 }
 
+/** An Ouro Feel check for an app to call itself, because `look()` can't run it: the call, and where it goes with the line. */
+interface FeelLine {
+  call: string;
+  line: string;
+}
+
 interface RepositoryIssue {
-  rule: "no-duo-layout" | "no-walk";
+  rule: "no-duo-layout" | "no-feel-look" | "no-walk";
   element: string;
   detail: string;
 }
@@ -61,10 +69,20 @@ const NAMES: Record<Surface, string> = { app: "app", site: "site", email: "email
 const NOT_ITS_OWN = /^(?:node_modules|fixtures?|tests?|__tests__|examples?|templates?|vendor)$/i;
 const isTest = (file: string) => /\.(?:test|spec)\.[a-z]+$/i.test(file) || file.split("/").slice(0, -1).some((part) => /^(?:tests?|__tests__)$/i.test(part) || /[a-z]Tests$/.test(part));
 const isOwn = (file: string) => !isTest(file) && !file.split("/").slice(0, -1).some((part) => NOT_ITS_OWN.test(part));
+const named = (places: string[]) => `${places.slice(0, 3).join(", ")}${places.length > 3 ? ` and ${places.length - 3} more` : ""}`;
 const nameOf = (file: string) => file.split("/").at(-1)!;
 
 const FOLD = /\bOuroFold(?:Reader|Posture)\b|\bhinge/i;
 const DUO_RUN = /iPhone Duo|devicehub|duo-tour/i;
+// The product a UI test drives, which has look(). OuroFeelCore alone is a unit test of a shape.
+const FEEL = /^[ \t]*(?:@\w+[ \t]+)*(?:(?:public|package|internal|fileprivate|private)[ \t]+)?import[ \t]+OuroFeel[ \t]*(?:;|$)/m;
+// Another type's own look() is not Feel's: the call must have look()'s arguments, and in a file that does not import
+// OuroFeel it counts only on a value named feel. Inside an extension of OuroFeel it needs no value.
+const LOOK = /(?<!\b[Ss]elf)\.look\(\s*(?:\)|on:|floating:)/;
+const FEEL_LOOK = /\bfeel\.look\(/;
+const OWN_LOOK = /\bextension[ \t]+OuroFeel\b[\s\S]*?(?<![.\w]|\bfunc )(?:self\.)?look\(\s*(?:\)|on:|floating:)/;
+// Without comments, and with each string left empty, so a // or /* in one hides nothing after it.
+const codeOf = (swift: string) => swift.replace(/"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|\/\*[\s\S]*?\*\/|\/\/.*$/gm, (found) => (found.startsWith('"') ? '""' : ""));
 const CODE = /\.(?:[cm]?[jt]sx?|py|swift|rs|go)$/;
 const PICTURE = /\.(?:png|jpe?g|webp|gif|heic|avif|mp4|mov|webm)$/i;
 const MAIL_PACKAGES = ["resend", "nodemailer", "postmark", "@sendgrid/mail", "mailgun.js", "mailersend", "react-email", "@react-email/components", "@aws-sdk/client-ses"];
@@ -109,7 +127,6 @@ function repositorySurfaces({ files, read }: Repository, pages = false): Reposit
     ],
     mcp: [...depends(["@modelcontextprotocol/sdk"]), ...own.filter((file) => CODE.test(file) && file.replace(CODE, "").split("/").some((part) => /^mcp(?:[-_]server)?$/i.test(part)))],
   };
-  const named = (places: string[]) => `${places.slice(0, 3).join(", ")}${places.length > 3 ? ` and ${places.length - 3} more` : ""}`;
   return SURFACES.filter((surface) => found[surface].length).map((surface) => {
     const places = [...new Set(found[surface])];
     return { surface, element: `${NAMES[surface]} (${named(places)})`, places };
@@ -139,24 +156,53 @@ function lacks(entry: Record<string, unknown>, surface: Surface, tracked: Set<st
 }
 
 /**
- * The repository's findings: an iPhone app with no iPhone Duo layout, and each surface with no walk on record.
+ * The repository's findings: an iPhone app with no iPhone Duo layout, an app whose Ouro Feel tests never call
+ * look(), and each surface with no walk on record.
  * `pages` says this run is checking pages, so the repository has a site whatever its files show; `config` is the
- * run's own config, by its path from the root, read for walks beside every tracked ouro-check.json.
- * @claim "an iPhone app with no iPhone Duo layout, and each surface with no walk on record" scripts/check/check-repository.test.mts verify:testExists(scripts/check/check-repository.test.mts::Ouro check's repository rules > an iPhone app with no fold layout and no iPhone Duo run in CI is found, and the finding says which is missing) verify:testExists(scripts/check/check-repository.test.mts::Ouro check's repository rules > each surface people or agents use is found where the repository shows it: an app, a site, an email, a command-line tool and an MCP server)
+ * run's own config, by its path from the root, read for walks beside every tracked ouro-check.json. `lines` are the
+ * Ouro Feel calls each iPhone app has to write; one its tests lack is found, unless a comment in them says why the app
+ * has no use for it: `// No feel.keepsMoving: nothing here slides.`
+ * @claim "one its tests lack is found, unless a comment in them says why the app has no use for it" scripts/check/check-repository.test.mts verify:testExists(scripts/check/check-repository.test.mts::Ouro check's repository rules > a check every app has to call for itself is found with its line where an iPhone app's Feel tests lack it, and a call or a reason passes)
+ * @claim "an app whose Ouro Feel tests never call" scripts/check/check-repository.test.mts verify:testExists(scripts/check/check-repository.test.mts::Ouro check's repository rules > an app whose Ouro Feel tests never call look() is found with the tests named, and one call in any of them passes)
+ * @claim "an iPhone app with no iPhone Duo layout" scripts/check/check-repository.test.mts verify:testExists(scripts/check/check-repository.test.mts::Ouro check's repository rules > an iPhone app with no fold layout and no iPhone Duo run in CI is found, and the finding says which is missing)
+ * @claim "each surface with no walk on record" scripts/check/check-repository.test.mts verify:testExists(scripts/check/check-repository.test.mts::Ouro check's repository rules > each surface people or agents use is found where the repository shows it: an app, a site, an email, a command-line tool and an MCP server)
  * @claim "read for walks beside every tracked ouro-check.json" scripts/check/check-repository.test.mts verify:testExists(scripts/check/check-repository.test.mts::Ouro check's repository rules > a surface passes with a walk in any tracked ouro-check.json: three seats, three candidates for a piece of copy with one chosen, and a real walk)
  */
-function repositoryIssues(repo: Repository, pages = false, config?: string): RepositoryIssue[] {
+function repositoryIssues(repo: Repository, pages = false, config?: string, lines: FeelLine[] = []): RepositoryIssue[] {
   const { files, read } = repo;
   const issues: RepositoryIssue[] = [];
   const own = files.filter(isOwn).sort();
 
-  const iphone = own.find((file) => (/\.xcodeproj\/project\.pbxproj$/.test(file) || nameOf(file) === "project.yml") && buildsForIphone(file, read(file)));
+  const projects = own.filter((file) => /\.xcodeproj\/project\.pbxproj$/.test(file) || nameOf(file) === "project.yml");
+  const iphone = projects.find((file) => buildsForIphone(file, read(file)));
   if (iphone !== undefined) {
     const missing = [
       ...(own.some((file) => file.endsWith(".swift") && FOLD.test(read(file))) ? [] : ["no fold layout in its Swift (no OuroFoldReader, OuroFoldPosture or hinge)"]),
       ...(files.some((file) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(file) && DUO_RUN.test(read(file))) ? [] : ["no workflow in .github/workflows runs it on an iPhone Duo"]),
     ];
     if (missing.length) issues.push({ rule: "no-duo-layout", element: `iPhone app (${iphone})`, detail: missing.join(", and ") });
+  }
+
+  const swift = files.filter((file) => file.endsWith(".swift")).sort().map((file) => ({ file, text: codeOf(read(file)) }));
+  const feel = swift.filter(({ text }) => FEEL.test(text));
+  if (feel.length && !feel.some(({ text }) => LOOK.test(text)) && !swift.some(({ text }) => FEEL_LOOK.test(text) || OWN_LOOK.test(text))) {
+    const project = iphone ?? own.find((file) => /\.xcodeproj\/project\.pbxproj$/.test(file) || nameOf(file) === "project.yml") ?? feel[0]!.file;
+    issues.push({ rule: "no-feel-look", element: `${iphone === undefined ? "app" : "iPhone app"} (${project})`, detail: `its Ouro Feel tests (${named(feel.map(({ file }) => file))}) never call look(), so a check of that kind Ouro Feel adds never runs on it` });
+  }
+  // A test belongs to the project in the nearest folder above it, so a Mac app's tests don't speak for an iPhone app beside it.
+  const folderOf = (project: string) => project.replace(/(?:[^/]+\.xcodeproj\/)?[^/]+$/, "");
+  const onIphone = ({ file }: { file: string }) => {
+    const above = projects.filter((project) => file.startsWith(folderOf(project)));
+    const nearest = Math.max(...above.map((project) => folderOf(project).length));
+    return !above.length || above.some((project) => folderOf(project).length === nearest && buildsForIphone(project, read(project)));
+  };
+  if (iphone !== undefined && feel.some(onIphone)) {
+    for (const { call, line } of lines) {
+      const called = new RegExp(`(?<!\\bfunc[ \\t]+)\\b${call}\\(`);
+      const unneeded = new RegExp(`//[ \\t]*No feel\\.${call}:[ \\t]*\\S`);
+      if (swift.some(({ text }) => called.test(text)) || feel.some(({ file }) => unneeded.test(read(file)))) continue;
+      issues.push({ rule: "no-feel-look", element: `iPhone app (${iphone})`, detail: `its Ouro Feel tests never call ${call}(), which look() can't run for it. ${line}` });
+    }
   }
 
   const tracked = new Set(files);

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot, hydrateRoot, type Root } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { DashboardPage } from "@/registry/ouro/patterns/dashboard-page/dashboard-page";
@@ -16,6 +17,8 @@ import { settle } from "./stories.tsx";
 
 const roots: Root[] = [];
 let host: HTMLDivElement;
+const originalAddress = window.location.href;
+const originalHistory = window.history.state;
 
 async function render(node: ReactNode) {
   host = document.createElement("div");
@@ -29,6 +32,7 @@ afterEach(async () => {
   await page.viewport(1280, 800);
   await act(async () => roots.splice(0).forEach((root) => root.unmount()));
   host?.remove();
+  window.history.replaceState(originalHistory, "", originalAddress);
   vi.restoreAllMocks();
 });
 
@@ -46,7 +50,8 @@ async function passesAxe() {
 
 const field = (name: string) => page.getByRole("textbox", { name, exact: true });
 /** The page's own save status (an open dialog adds a status region of its own). */
-const status = () => page.elementLocator(host.querySelector('p[role="status"]')!);
+const status = () => page.elementLocator(host.querySelector('form p[role="status"]')!);
+const deleteStatus = () => page.elementLocator([...host.querySelectorAll('p[role="status"]')].find((line) => !line.closest("form"))!);
 
 describe("SettingsPage", () => {
   it("is a whole page: a main landmark, its heading, the theme toggle, the profile form and the danger zone, and passes axe", async () => {
@@ -104,7 +109,11 @@ describe("SettingsPage", () => {
     await expect.poll(() => onDelete.mock.calls.length).toBe(1);
     await expect.element(field("Display name")).toHaveValue("");
     await expect.element(field("Email")).toHaveValue("");
-    await expect.element(status()).toHaveTextContent("Account deleted.");
+    await expect.element(deleteStatus()).toHaveTextContent("Account deleted.");
+    expect(status().element().textContent).toBe("");
+    const deleted = deleteStatus().element();
+    const trigger = host.querySelector('button[data-slot="dialog-trigger"]')!;
+    expect(deleted.parentElement).toBe(trigger.parentElement);
     await userEvent.fill(field("Display name"), "Bo");
     await userEvent.fill(field("Email"), "bo@example.com");
     await userEvent.click(page.getByRole("button", { name: "Save" }));
@@ -200,7 +209,8 @@ describe("SettingsPage", () => {
       await new Promise(requestAnimationFrame);
       await new Promise(requestAnimationFrame);
     });
-    expect(status().element().textContent).toBe("Account deleted.");
+    expect(deleteStatus().element().textContent).toBe("Account deleted.");
+    expect(status().element().textContent).toBe("");
     await expect.element(field("Display name")).toHaveValue("");
   });
 
@@ -270,6 +280,207 @@ describe("DashboardPage", () => {
 });
 
 describe("ListDetailPage", () => {
+  const cakeHeading = () => page.getByRole("heading", { name: "Lemon olive oil cake", level: 2 });
+  const soupHeading = () => page.getByRole("heading", { name: "Lentil soup", level: 2 });
+  const entryIn = () => new URLSearchParams(window.location.search).get("entry");
+  /** Opens the page at an address that names an entry, as a reload or a shared link does. */
+  const nameEntry = (id: string) => window.history.replaceState(null, "", Object.assign(new URL(originalAddress), { search: `?entry=${id}` }));
+  const popped = () => new Promise((done) => window.addEventListener("popstate", done, { once: true }));
+  /** Goes back or forward a step, and waits until the page has drawn what it found there. */
+  async function go(steps: number) {
+    const moved = popped();
+    window.history.go(steps);
+    await moved;
+    await frame();
+  }
+  const listShows = () => shownNow(host.querySelector("ul")!);
+  const rerender = (node: ReactNode) => act(async () => roots.at(-1)!.render(node));
+  async function openCake() {
+    await page.viewport(390, 844);
+    await render(<ListDetailPage />);
+    await userEvent.click(row("Lemon olive oil cake"));
+    await expect.element(cakeHeading()).toHaveFocus();
+  }
+  const twoEntries = [
+    { id: "a", title: "Apple tart", summary: "One hour", body: "Bake it.", updated: "Jun 1" },
+    { id: "b", title: "Bean stew", summary: "Two hours", body: "Simmer it.", updated: "Jun 2" },
+  ];
+
+  it("on a phone browser Back returns to the list and Forward reopens the chosen entry", async () => {
+    await openCake();
+    expect(entryIn()).toBe("cake");
+    window.history.back();
+    await expect.element(row("Lemon olive oil cake")).toHaveFocus();
+    expect(window.location.href).toBe(originalAddress);
+    window.history.forward();
+    await expect.element(cakeHeading()).toHaveFocus();
+    expect(listShows()).toBe(false);
+  });
+
+  it("on a phone the page's Back closes the entry without going back, and the browser's Back doesn't reopen it", async () => {
+    await openCake();
+    const steps = window.history.length;
+    const back = vi.spyOn(window.history, "back");
+    await userEvent.click(page.getByRole("button", { name: "Back to recipes" }));
+    await expect.element(row("Lemon olive oil cake")).toHaveFocus();
+    expect(window.location.href).toBe(originalAddress);
+    expect(back).not.toHaveBeenCalled();
+    expect(window.history.length).toBe(steps);
+    await go(-1);
+    expect(listShows()).toBe(true);
+  });
+
+  it("on a phone is a step from the list however many entries are opened and closed with the page's Back", async () => {
+    await openCake();
+    const steps = window.history.length;
+    for (const name of ["Lentil soup", "Braised short ribs", "Lentil soup"]) {
+      await userEvent.click(page.getByRole("button", { name: "Back to recipes" }));
+      await userEvent.click(row(name));
+      await expect.element(page.getByRole("heading", { level: 2, name })).toHaveFocus();
+    }
+    expect(window.history.length).toBe(steps);
+    await go(-1);
+    expect(listShows()).toBe(true);
+    expect(window.history.state).toEqual(originalHistory);
+  });
+
+  it("on a phone browser Back returns to the list when the address had named an entry that is gone", async () => {
+    await page.viewport(390, 844);
+    nameEntry("gone");
+    await render(<ListDetailPage />);
+    await userEvent.click(row("Lentil soup"));
+    await expect.element(soupHeading()).toHaveFocus();
+    await go(-1);
+    expect(entryIn()).toBe("gone");
+    expect(listShows()).toBe(true);
+  });
+
+  it("on a phone moves focus to the entry when the address changes later than the press, as a router's may, though the press left focus on the page", async () => {
+    await page.viewport(390, 844);
+    await render(<ListDetailPage />);
+    const pushed = vi.spyOn(window.history, "pushState").mockImplementation(() => {});
+    await userEvent.click(row("Lentil soup"));
+    expect(pushed).toHaveBeenCalledOnce();
+    (document.activeElement as HTMLElement).blur();
+    const change = pushed.mock.calls[0]!;
+    pushed.mockRestore();
+    window.history.pushState(...change);
+    await act(async () => void window.dispatchEvent(new PopStateEvent("popstate", { state: change[0] })));
+    await expect.element(soupHeading()).toHaveFocus();
+  });
+
+  it("on a phone the page's Back stays at the address the app has moved to, whatever that step's history state is", async () => {
+    await openCake();
+    window.history.pushState(window.history.state, "", `${window.location.search}&tab=notes#place`);
+    await userEvent.click(page.getByRole("button", { name: "Back to recipes" }));
+    await expect.element(row("Lemon olive oil cake")).toHaveFocus();
+    expect(entryIn()).toBe(null);
+    expect(new URLSearchParams(window.location.search).get("tab")).toBe("notes");
+    expect(window.location.hash).toBe("#place");
+  });
+
+  it("on a phone keeps the entry open, and focus where it is, when a link moves within the page and the browser's Back returns from it", async () => {
+    await openCake();
+    backButton().focus();
+    const moved = popped();
+    window.location.hash = "#place";
+    await moved;
+    await go(-1);
+    expect(entryIn()).toBe("cake");
+    expect(shownNow(section())).toBe(true);
+    expect(document.activeElement).toBe(backButton());
+  });
+
+  it("on a phone keeps an entry pressed right after the page's Back", async () => {
+    await openCake();
+    backButton().click();
+    await Promise.resolve();
+    [...host.querySelectorAll("button")].find((button) => button.textContent?.startsWith("Lentil soup"))!.click();
+    await expect.element(soupHeading()).toHaveFocus();
+    await frame();
+    await expect.element(soupHeading()).toHaveFocus();
+    expect(entryIn()).toBe("soup");
+  });
+
+  it("opens the entry the address names on a phone, and leaves focus where it is", async () => {
+    await page.viewport(390, 844);
+    nameEntry("cake");
+    await render(<ListDetailPage />);
+    await expect.element(cakeHeading()).toBeVisible();
+    expect(host.contains(document.activeElement)).toBe(false);
+  });
+
+  it("on a phone takes over a server's page, which can't see the address and shows the list, with no mismatch, and opens the entry the address names", async () => {
+    await page.viewport(390, 844);
+    nameEntry("cake");
+    host = document.createElement("div");
+    host.innerHTML = renderToString(<ListDetailPage />);
+    document.body.append(host);
+    expect(listShows()).toBe(true);
+    const mismatches: unknown[] = [];
+    await act(async () => void roots.push(hydrateRoot(host, <ListDetailPage />, { onRecoverableError: (error) => mismatches.push(error) })));
+    await expect.element(cakeHeading()).toBeVisible();
+    expect(listShows()).toBe(false);
+    expect(mismatches).toEqual([]);
+  });
+
+  it("on a phone shows the list while the entry the address names is not among the entries, and the entry once it arrives, with focus", async () => {
+    await page.viewport(390, 844);
+    nameEntry("b");
+    await render(<ListDetailPage entries={twoEntries.slice(0, 1)} />);
+    await expect.element(row("Apple tart")).toBeVisible();
+    expect(shownNow(section())).toBe(false);
+    await userEvent.click(page.getByRole("searchbox", { name: "Search recipes" }));
+    await rerender(<ListDetailPage entries={twoEntries} />);
+    // The list it was in is hidden, so focus goes to the entry rather than falling to the page.
+    await expect.element(page.getByRole("heading", { level: 2, name: "Bean stew" })).toHaveFocus();
+  });
+
+  it("on a phone returns to the list when the entry open is deleted, taking along only focus that was in the entry", async () => {
+    await page.viewport(390, 844);
+    nameEntry("b");
+    await render(<ListDetailPage entries={twoEntries} />);
+    const toggle = host.querySelector("button")!;
+    toggle.focus();
+    await rerender(<ListDetailPage entries={twoEntries.slice(0, 1)} />);
+    await frame();
+    await frame();
+    expect(listShows()).toBe(true);
+    expect(document.activeElement).toBe(toggle);
+    await rerender(<ListDetailPage entries={twoEntries} />);
+    backButton().focus();
+    await rerender(<ListDetailPage entries={twoEntries.slice(0, 1)} />);
+    await expect.element(page.getByRole("searchbox", { name: "Search recipes" })).toHaveFocus();
+  });
+
+  it("adds one step for the entries chosen beside the list, so on a phone's width Back returns to the list", async () => {
+    await render(<ListDetailPage />);
+    const steps = window.history.length;
+    await userEvent.click(row("Lemon olive oil cake"));
+    await userEvent.click(row("Lentil soup"));
+    expect(entryIn()).toBe("soup");
+    await page.viewport(390, 844);
+    await expect.element(soupHeading()).toBeVisible();
+    await page.viewport(1280, 800);
+    await page.viewport(390, 844);
+    // From the end of the history a new step adds one; in the middle it can only lower the length.
+    expect(window.history.length).toBeLessThanOrEqual(steps + 1);
+    await go(-1);
+    expect(listShows()).toBe(true);
+    expect(entryIn()).toBe(null);
+  });
+
+  it("leaves focus alone when browser Back passes a phone's entry on a screen wide enough to show both", async () => {
+    await openCake();
+    await page.viewport(1280, 800);
+    const search = page.getByRole("searchbox", { name: "Search recipes" });
+    await userEvent.click(search);
+    await go(-1);
+    expect(entryIn()).toBe(null);
+    await expect.element(search).toHaveFocus();
+    await expect.element(cakeHeading()).toBeVisible();
+  });
+
   const row = (name: string) => page.getByRole("button", { name, exact: true });
   // Found by tag, since a part hidden on a phone is out of the accessibility tree.
   const section = () => host.querySelector("section")!;
