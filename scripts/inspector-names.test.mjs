@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { URL, fileURLToPath } from "node:url";
 import { itemFor } from "../registry/ouro/components/ouro/inspector/inspector-styles.ts";
 import { treeFiles } from "./tree.mjs";
 
