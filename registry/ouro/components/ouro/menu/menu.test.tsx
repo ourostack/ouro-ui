@@ -990,6 +990,59 @@ describe("Menu items", () => {
     expect(around(parent!).map((guard) => guard.getAttribute("role"))).toEqual(["button", "button"]);
   });
 
+  it("hides the focus guards around a menubar menu's items from VoiceOver's cursor, and Tab still stops on them", async () => {
+    await render(
+      <MenuBar aria-label="Recipe editor">
+        <Menu label="File">
+          <MenuItem>New recipe</MenuItem>
+        </Menu>
+      </MenuBar>,
+    );
+    document.querySelector<HTMLElement>('[role="menubar"] [role="menuitem"]')!.focus();
+    await userEvent.keyboard("{Enter}");
+    await settled();
+    await expect.poll(() => menus().length).toBe(1);
+    const around = [...menus()[0]!.parentElement!.children].filter((element) => element.hasAttribute("data-base-ui-focus-guard"));
+    expect(around).toHaveLength(2);
+    guardsAsOnApple();
+    await expect.poll(() => around.map((guard) => [guard.getAttribute("role"), guard.getAttribute("aria-hidden"), guard.getAttribute("tabindex")])).toEqual([
+      [null, "true", "0"],
+      [null, "true", "0"],
+    ]);
+  });
+
+  it("keeps a menubar's open menu out of the bar for screen readers, and a submenu in its menu", async () => {
+    await render(
+      <MenuBar aria-label="Recipe editor">
+        <Menu label="File">
+          <MenuItem>New recipe</MenuItem>
+          <MenuSub label="Share">
+            <MenuItem>Copy link</MenuItem>
+          </MenuSub>
+        </Menu>
+      </MenuBar>,
+    );
+    const file = document.querySelector<HTMLElement>('[role="menubar"] [role="menuitem"]')!;
+    const bar = file.closest('[role="menubar"]')!;
+    // Opened twice, since each opening mounts the popup and the element that owned it again.
+    for (let opening = 0; opening < 2; opening++) {
+      file.focus();
+      await userEvent.keyboard("{Enter}");
+      await settled();
+      await expect.poll(() => menus().length).toBe(1);
+      await expect.poll(() => guardsIn(bar).length).toBe(2);
+      expect(bar.querySelectorAll("[aria-owns], [role=group]")).toHaveLength(0);
+      if (opening === 0) {
+        await userEvent.keyboard("{Escape}");
+        await expect.poll(() => menus().length).toBe(0);
+      }
+    }
+    await userEvent.keyboard("{ArrowDown}{ArrowRight}");
+    await expect.poll(() => menus().length).toBe(2);
+    const owner = menus()[0]!.querySelector("[aria-owns]")!;
+    expect(document.getElementById(owner.getAttribute("aria-owns")!)!.contains(menus()[1]!)).toBe(true);
+  });
+
   it("leaves a dropdown's focus guards as WebKit on Apple platforms makes them, buttons that VoiceOver's cursor lands on", async () => {
     await render(
       <Menu trigger={<Button>Actions</Button>}>

@@ -25,10 +25,14 @@ function client(): API {
   return api;
 }
 
-/** Parses `text` as the file at `path`, and returns its syntax tree; the language comes from the extension unless `kind` is given. */
+/**
+ * Parses `text` as the file at `path`, and returns its syntax tree; the language comes from the extension unless `kind` is given.
+ * The client and the native process each keep a parsed file until its lease is disposed. The tree holds its own copy, so the lease goes at once.
+ */
 export function createSourceFile(path: string, text: string, kind?: ScriptKind): SourceFile {
   const retained = client().createSourceFile(path, text, kind === undefined ? undefined : { scriptKind: kind });
-  return (retained as unknown as { sourceFile: SourceFile }).sourceFile ?? (retained as unknown as SourceFile);
+  retained.dispose();
+  return retained.sourceFile;
 }
 
 /** Strips the types from `text` and returns the JavaScript, as `ts.transpileModule(...).outputText` did. */

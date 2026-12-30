@@ -1864,13 +1864,21 @@ describe("Composer expanded motion", () => {
       const { root, frame } = await equalHeights();
       for (const expands of [true, false]) {
         await act(async () => press());
-        for (const animation of [...frame.getAnimations({ subtree: true }), ...ringOf(root).getAnimations()]) {
+        const animations = () => [...frame.getAnimations({ subtree: true }), ...ringOf(root).getAnimations()];
+        for (const animation of animations()) {
           animation.pause();
           animation.currentTime = token("--ouro-duration-slow") / 8;
         }
         const held = parts(root);
         await act(async () => press());
+        // Where the way back starts from, however long this machine took to get here.
+        const back = animations();
+        for (const animation of back) {
+          animation.pause();
+          animation.currentTime = 0;
+        }
         const turned = parts(root);
+        for (const animation of back) animation.play();
         expect(turned.moving).toBe(true);
         near(turned.text, held.text);
         near(turned.toolbar, held.toolbar);

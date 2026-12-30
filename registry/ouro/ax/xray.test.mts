@@ -405,6 +405,115 @@ test("an MCP server: listed tools, annotations, a bad call refused naming the ar
   assert.match(dead.results[0]!.note, /no answer to initialize/);
 });
 
+test("conformance requires a responding MCP server and does not count an unlisted inventory as covered", async () => {
+  const inventory = join(scratch, "mcp-dead-inventory.json");
+  writeFileSync(inventory, JSON.stringify({ mcp: ["look", "missing"] }));
+  for (const server of ["node -e process.exit(0)", `node -e "setInterval(()=>{}, 1000)"`]) {
+    const options = { mcp: server, inventory, timeoutMs: 100 };
+    const report = await xray(base({ ...options, conformance: true }));
+    assert.equal(report.conformant, false, server);
+    assert.match(renderText(report), /server did not answer/i);
+    assert.doesNotMatch(renderText(report), /Conforms: every applicable/);
+    assert.deepEqual(report.inventory.unverified, [{ surface: "mcp", names: ["look", "missing"], reason: report.target.mcp!.error! }]);
+    assert.ok(!report.inventory.checked.includes("mcp"), "a server that did not answer has no checked inventory surface");
+    assert.equal(report.target.mcp?.revision, null);
+
+    const strict = io();
+    assert.equal(await main(["--mcp", server, "--inventory", inventory, "--timeout", "100", "--conformance", "--json"], strict.io), 1);
+    const json = JSON.parse(strict.o.out) as Report;
+    assert.equal(json.conformant, false);
+    assert.match(JSON.stringify(json.target.mcp), /server did not answer/i);
+
+    const ordinary = io();
+    assert.equal(await main(["--mcp", server, "--inventory", inventory, "--timeout", "100"], ordinary.io), 0);
+  }
+  const toolsInventory = join(scratch, "tools-dead-inventory.json");
+  writeFileSync(toolsInventory, JSON.stringify({ tools: ["read_note"] }));
+  const deadTools = await xray(base({ tools: "node -e process.exit(0)", inventory: toolsInventory, conformance: true }));
+  assert.equal(deadTools.conformant, false);
+  assert.match(renderText(deadTools), /tools server did not answer/i);
+  assert.deepEqual(deadTools.inventory.unverified.map((entry) => [entry.surface, entry.names]), [["tools", ["read_note"]]]);
+  assert.ok(!deadTools.inventory.checked.includes("tools"));
+  const toolsWithoutConformance = io();
+  assert.equal(await main(["--tools", "node -e process.exit(0)", "--inventory", toolsInventory], toolsWithoutConformance.io), 0);
+
+  const hangingMcpInventory = join(scratch, "mcp-hanging-inventory.json");
+  writeFileSync(hangingMcpInventory, JSON.stringify({ mcp: ["look", "poke"] }));
+  const hangingMcp = await xray(base({ mcp: fixture("mcp-server.mjs"), env: { MCP_MODE: "hang-call" }, inventory: hangingMcpInventory, conformance: true, timeoutMs: 2000 }));
+  assert.equal(hangingMcp.conformant, false);
+  assert.match(hangingMcp.target.mcp?.error ?? "", /MCP server did not answer tools\/call/);
+  assert.deepEqual(hangingMcp.inventory.checked, ["mcp"]);
+  assert.deepEqual(hangingMcp.inventory.unverified, []);
+  const hangingMcpWithoutConformance = io();
+  assert.equal(await main(["--mcp", fixture("mcp-server.mjs"), "--env", "MCP_MODE=hang-call", "--inventory", hangingMcpInventory, "--timeout", "2000"], hangingMcpWithoutConformance.io), 0);
+
+  const hangingToolsInventory = join(scratch, "tools-hanging-inventory.json");
+  writeFileSync(hangingToolsInventory, JSON.stringify({ tools: ["read_note", "send_note", "poke", "wave"] }));
+  const hangingTools = await xray(base({ tools: fixture("turn-tools.mjs"), env: { TOOLS_MODE: "hang-call" }, inventory: hangingToolsInventory, conformance: true, timeoutMs: 2000 }));
+  assert.equal(hangingTools.conformant, false);
+  assert.match(hangingTools.target.tools?.error ?? "", /In-turn tools server did not answer tools\/call/);
+  assert.deepEqual(hangingTools.inventory.checked, ["tools"]);
+  assert.deepEqual(hangingTools.inventory.unverified, []);
+  const hangingToolsWithoutConformance = io();
+  assert.equal(await main(["--tools", fixture("turn-tools.mjs"), "--env", "TOOLS_MODE=hang-call", "--inventory", hangingToolsInventory, "--timeout", "2000"], hangingToolsWithoutConformance.io), 0);
+
+  const healthyInventory = join(scratch, "mcp-healthy-inventory.json");
+  writeFileSync(healthyInventory, JSON.stringify({ mcp: ["rooms", "read", "note", "post", "watch", "feedback"] }));
+  const healthy = io();
+  assert.equal(await main(["--mcp", fixture("notes-mcp.mts"), "--inventory", healthyInventory, "--conformance", "--json"], healthy.io), 0);
+  assert.equal((JSON.parse(healthy.o.out) as Report).conformant, true);
+});
+
+test("one MCP call that never answers leaves the other tools judged on their own answers", async () => {
+  const report = await xray(base({ mcp: fixture("mcp-server.mjs"), env: { MCP_MODE: "hang-look" }, timeoutMs: 2000 }));
+  const note = (surface: string) => report.results.find((r) => /bad-call-teaches|unknown-tool/.test(r.claim) && r.surface === surface)!.note;
+  assert.match(note("look"), /no answer to tools\/call in 2000 ms/);
+  assert.match(note("poke"), /^ran: /);
+  assert.doesNotMatch(note("ax_xray_no_such_tool"), /no answer/);
+  assert.match(report.target.mcp?.error ?? "", /MCP server did not answer tools\/call/);
+});
+
+test("an MCP server that refuses and exits is reported in its own words, not as silent", async () => {
+  const report = await xray(base({ mcp: fixture("mcp-server.mjs"), env: { MCP_MODE: "last-words" } }));
+  assert.match(report.target.mcp?.error ?? "", /^MCP server rejected initialize: .*there is no answer to that version/);
+});
+
+test("MCP process termination and malformed or rejected replies are reported", async () => {
+  const missing = await xray(base({ mcp: "ax-xray-no-such-server-anywhere", timeoutMs: 2000 }));
+  assert.match(missing.target.mcp?.error ?? "", /server process could not start/);
+
+  const killed = await xray(base({ mcp: `node -e "process.kill(process.pid, 'SIGTERM')"`, timeoutMs: 2000 }));
+  assert.match(killed.target.mcp?.error ?? "", /server process exited before answering/);
+
+  const emptyError = await xray(base({ mcp: fixture("mcp-server.mjs"), env: { MCP_MODE: "empty-error" } }));
+  assert.match(emptyError.target.mcp?.error ?? "", /MCP server rejected initialize/);
+
+  const listError = await xray(base({ mcp: fixture("mcp-server.mjs"), env: { MCP_MODE: "list-error" } }));
+  assert.match(listError.results.find((result) => result.surface === "tools/list")?.note ?? "", /MCP server rejected tools\/list/);
+
+  const listText = await xray(base({ mcp: fixture("mcp-server.mjs"), env: { MCP_MODE: "list-text" } }));
+  assert.equal(listText.results.find((result) => result.surface === "tools/list")?.note, "registry unavailable");
+});
+
+test("a passing CLI cannot hide an MCP server that never answers", async () => {
+  const state = join(scratch, "combined-notes.json");
+  writeFileSync(state, JSON.stringify({ def456: { title: "Launch", members: ["Kim Ito"], notes: [], messages: [] } }));
+  const inventory = join(scratch, "combined-inventory.json");
+  writeFileSync(inventory, JSON.stringify({ cli: ["rooms", "read", "note", "post", "watch", "feedback"], mcp: ["look"] }));
+  const args = ["--cli", fixture("notes.mts"), "--name", "notes", "--home", home, "--mock", `${mockUrl}/ mock=true`, "--state", "state", "--env", `NOTES_STATE=${state}`, "--mcp", "node -e process.exit(0)", "--inventory", inventory, "--conformance"];
+  const text = io();
+  assert.equal(await main(args, text.io), 1);
+  assert.match(text.o.out, /Does not conform yet:.*MCP server did not answer/);
+  assert.doesNotMatch(text.o.out, /^Conforms:/m);
+
+  const machine = io();
+  assert.equal(await main([...args, "--json"], machine.io), 1);
+  const report = JSON.parse(machine.o.out) as Report;
+  assert.equal(report.conformant, false);
+  assert.ok(report.summary.mustHolding > 0, "the CLI's passing must claims were checked");
+  assert.match(renderText(report), /MCP server did not answer/);
+});
+
 test("an MCP tool whose description promises a stream fails: this transport answers once per call, never a stream", async () => {
   const report = await xray(base({ mcp: fixture("mcp-server.mjs") }));
   assert.deepEqual(report.results.filter((r) => r.claim === "mcp.no-stream-promise").map((r) => r.verdict), ["pass", "pass"]);
@@ -443,7 +552,7 @@ test("the reports: Markdown and HTML list every claim and surface", async () => 
   const two = summarize([{ claim: "cli.help-parses", surface: "help", verdict: "skip", note: "x" }, { claim: "cli.wait-on-refs", surface: "watch", verdict: "skip", note: "y" }], { target: { commit: null }, safety: { ok: true, checks: [] }, inventory: { given: true, surfaces: ["cli"] }, effects: [] });
   assert.match(renderText(two), /Does not conform yet: 2 must claims skipped\./);
   const elsewhere = summarize([{ claim: "http.json", surface: "GET /x", verdict: "pass", note: "" }], { target: { commit: null }, safety: { ok: true, checks: [] }, inventory: { given: true, surfaces: ["cli"] }, effects: [] });
-  assert.match(renderText(elsewhere), /Does not conform yet: the inventory names no http surfaces\./);
+  assert.match(renderText(elsewhere), /Does not conform yet: no must claims were checked; the inventory names no http surfaces\./);
   const spawnFails = await xray(base({ cli: "ax-xray-no-such-program-anywhere", timeoutMs: 5000 }));
   assert.equal(spawnFails.claims.find((c) => c.id === "cli.help-parses")!.holds, false);
 });
@@ -479,6 +588,8 @@ test("coverage says how many checks ran, derived once from the checks, and the s
   assert.match(renderText(allSkipped), /mcp\.bad-call-teaches \[should\] .*\(none ran, 24 skipped\)/);
   const none = summarize([], parts);
   assert.deepEqual(none.summary.coverage, { ran: 0, skipped: 0, total: 0, percent: null });
+  assert.equal(none.conformant, false, "a run with no must claims checked is not conformant");
+  assert.match(renderText(none), /no must claims were checked/);
   for (const out of everyRender(none)) assert.ok(out.includes("Checks: none ran, so coverage is unknown."));
   const full = summarize(rows("pass", "cli.help-parses", 3), parts);
   for (const out of everyRender(full)) {
@@ -732,7 +843,7 @@ test("in-turn tools servers that list no tools, answer an error, or serve loose 
   assert.deepEqual(notes("tools.bad-call-teaches"), [["bare", "refused: bare needs x"], ["coy", "refused: (no text)"], ["boom", 'refused: {"code":-32602,"message":"boom needs z"}']]);
   assert.equal(loose.results.find((r) => r.claim === "tools.unknown-tool")!.note, "ran: null");
   const dead = await xray(base({ tools: "node -e process.exit(0)", timeoutMs: 300 }));
-  assert.match(dead.results[0]!.note, /no answer to tools\/list/);
+  assert.match(dead.results[0]!.note, /In-turn tools server did not answer tools\/list/);
 });
 
 test("a mock check that answers text, a key path through a value that is not an object, and the command's last flags", async () => {
