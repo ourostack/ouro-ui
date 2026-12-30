@@ -38,11 +38,11 @@ function findForNowIssues(): PageIssue[] {
   const gap = "\uFFFC";
   // Up to n characters of one sentence; the point in "iOS 18.2" doesn't end it.
   const within = (n: number) => `(?:[^.!?\\n]|\\.(?=\\d)){0,${n}}`;
-  // The clause starts with something of the reader's: "Your invoice for March", not "Sync for your notes".
-  const yours = `(?<!(?:^|[.!?,;:—–\\n${gap}]|\\b(?:and|but|so|if|when|while|because|since|still|sorry|unfortunately)\\b)\\W*\\byour (?:(?!\\b(?:and|but|which|that|while|because)\\b)[^.!?,;:—–\\n]){0,60})`;
+  // About something of the reader's: "It looks like your invoice", not "Sync for your notes" or "The app your team uses".
+  const yours = `(?<!(?<!\\b(?:for|with|to|on|in|from|of|by|into|across|between|${things}) )\\byour (?:(?!\\b(?:and|but|which|that|while|because)\\b)[^.!?,;:—–\\n]){0,60})`;
   const signUps = "(?:sign-?ups?|registrations?|testers)";
   const elsewhere = "(?! (?:home|back|out|in|up|down|there|here|from|over|to)\\b)";
-  const kinds: [string, RegExp][] = [
+  const phrases: [string, RegExp][] = [
     ["what is coming", new RegExp(`\\bcoming (?:soon|later|(?:in|with) (?:an?|the next|the new|version|v?\\d+(?:\\.\\d+)*)|to ${places})\\b|\\b(?:launching|available|arriving|out|here) (?:very )?soon\\b(?! (?:after|as)\\b)|\\blaunching (?:in|on|this|next) \\w+`, "i")],
     ["what is on its way", new RegExp(`\\bon (?:its|the|their) way to ${places}\\b|\\b${things}\\b[^.!?\\n]{0,30}\\bon (?:its|the|their) way\\b${elsewhere}|(?<!\\b(?:order|parcel|package|delivery|driver|courier|bus|train|taxi|car|ride|food|help)s? )\\b(?:is|are) on (?:its|the|their) way\\b${elsewhere}`, "i")],
     ["what comes later", new RegExp(`\\b(?:the |our |a )?(?:next|later|future|upcoming) (?:version|release|update)\\b|\\blater this (?:week|month|year|spring|summer|autumn|fall|winter)\\b|\\b${places} is next\\b|\\b(?:support|sync|app)\\b[^.!?\\n]{0,30}\\b(?:is|are) planned\\b|\\bwe(?:['’]re planning| are planning| plan) to\\b`, "i")],
@@ -53,6 +53,8 @@ function findForNowIssues(): PageIssue[] {
     ["which version is out", /\b(?:today['’]s|the latest|the newest) (?:version|release)\b|\b(?:the current|this) (?:version|release) (?:is|has|adds|brings|needs|requires|works|only)\b/i],
     ["a version number", /\bversion \d+(?:\.\d+)*\b|\b(?:version|release|download): ?v?\d+(?:\.\d+)*\b|\bv\d+(?:\.\d+)+\b|(?<![\d.])\d+\.\d+\.\d+(?![\d.])|\b(?:this is|in|since|from|until|update to) \d+\.\d+(?=\W*$|[,:;)]|\. )/i],
   ];
+  // A phrase can run over a line break ("Coming<br>Soon"), though the open part of a pattern can't.
+  const kinds = phrases.map(([kind, { source }]): [string, RegExp] => [kind, new RegExp(source.replace(/ /g, "[ \\n]"), "gi")]);
   // Said by a piece of text on its own: a badge beside a name, or a line that is only this.
   const labels: Record<string, RegExp> = {
     "what isn't ready": /^\W*not open yet[^\w?]*$/i,
@@ -70,7 +72,7 @@ function findForNowIssues(): PageIssue[] {
   const drawn = (el: Element) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
   type Match = { start: number; end: number; said: string };
   type Piece = { el: Element; start: number; end: number };
-  type Block = { text: string; pieces: Piece[] };
+  type Block = { text: string; pieces: Piece[]; breaks: number[] };
   // Each block's words, read once with their spaces collapsed, and where each piece of text is in them. A sentence with a
   // word in bold is several pieces, and only the whole sentence says whether "not open yet" is about a pharmacy.
   const blocks = new Map<Element, Block>();
@@ -87,19 +89,22 @@ function findForNowIssues(): PageIssue[] {
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const el = node.parentElement!;
     if (node instanceof Element) {
-      if (node.tagName === "BR") broken = blockOf(el);
+      if (node.tagName === "BR" && drawn(el) && getComputedStyle(node).display !== "none") broken = blockOf(el);
       continue;
     }
     if (!drawn(el)) continue;
     const at = blockOf(el);
     let block = blocks.get(at);
-    if (!block) blocks.set(at, (block = { text: "", pieces: [] }));
+    if (!block) blocks.set(at, (block = { text: "", pieces: [], breaks: [] }));
     // Another block came between this block's words, so they aren't read together.
     else if (last !== at) add(block, gap);
     last = at;
     // A <br> ends a clause, unless the next line goes on in lower case: "Sync isn't<br>ready yet".
     if (broken && node.textContent!.trim()) {
-      if (broken === at && block.text) block.text += /^\s*[a-z]/.test(node.textContent!) ? " " : "\n";
+      if (broken === at && block.text) {
+        block.text = (block.text.endsWith(" ") ? block.text.slice(0, -1) : block.text) + (/^\s*[a-z]/.test(node.textContent!) ? " " : "\n");
+        block.breaks.push(block.text.length - 1);
+      }
       broken = undefined;
     }
     if (el.closest(skip) || optedOut(el)) add(block, gap);
@@ -109,32 +114,34 @@ function findForNowIssues(): PageIssue[] {
     [...text.matchAll(new RegExp(pattern, "gi"))].map((m) => ({ start: from + m.index, end: from + m.index + m[0].length, said: m[0].trim().replace(/\s+/g, " ") }));
   const isWord = (char: string | undefined) => char !== undefined && /\w/.test(char);
   // "His music was <em>experimental</em>." is a sentence with a word styled, not a label. A badge is a box of its own.
-  const inSentence = ({ el, start, end }: Piece, text: string, at: Element) => {
-    const words = text.slice(start, end);
+  const inSentence = ({ el, start, end }: Piece, lines: string, at: Element) => {
+    const words = lines.slice(start, end);
     if (!/experimental|not open yet/i.test(words) || (el !== at && getComputedStyle(el).display !== "inline")) return false;
-    const before = text[text[start - 1] === " " ? start - 2 : start - 1];
-    const after = text[text[end] === " " ? end + 1 : end];
+    const before = lines[lines[start - 1] === " " ? start - 2 : start - 1];
+    const after = words.endsWith("\n") ? "\n" : lines[lines[end] === " " ? end + 1 : end];
+    // Plain text goes on into a name or code: "Experimental <a>React</a> features".
+    if (el === at && after !== undefined && (isWord(after) || after === gap) && /\w\s*$/.test(words)) return true;
     return (after !== undefined && /[a-z,;?]/.test(after)) || (before !== undefined && !/[:.!?(|·•—–\n]/.test(before) && !/^\W*[A-Z]/.test(words));
   };
   // What a piece says by itself: a label, or a phrase with no space between it and the next piece ("Tide" beside "Coming soon").
-  const alone = (piece: Piece, text: string, at: Element, kind: string, pattern: RegExp): Match[] => {
+  const alone = (piece: Piece, text: string, lines: string, at: Element, kind: string, pattern: RegExp): Match[] => {
     const raw = text.slice(piece.start, piece.end);
     const from = piece.start + raw.length - raw.trimStart().length;
     const words = raw.trim();
     const label = labels[kind];
-    const found = label && label.test(words) && !inSentence(piece, text, at) ? spans(label, words, from) : [];
+    const found = label && label.test(words) && !inSentence(piece, lines, at) ? spans(label, words, from) : [];
     const joined = (at: number) => isWord(text[at - 1]) && isWord(text[at]);
     const [left, right] = [joined(piece.start), joined(piece.end)];
     if (left || right) found.push(...spans(pattern, words, from).filter((m) => (left && m.start === piece.start) || (right && m.end === piece.end)));
     return found;
   };
   // A label that is a whole line, whatever part of it a tag styles: "Not <b>open</b> yet". From its first letter to its last.
-  const wholeLines = (text: string, label: RegExp | undefined): Match[] => {
+  const wholeLines = (lines: string, label: RegExp | undefined): Match[] => {
     const found: Match[] = [];
     let from = 0;
-    for (const line of label ? text.split("\n") : []) {
+    for (const line of label ? lines.split("\n") : []) {
       for (const m of spans(label!, line.trimEnd(), from)) {
-        const words = text.slice(m.start, m.end);
+        const words = lines.slice(m.start, m.end);
         found.push({ ...m, start: m.start + Math.max(0, words.search(/\w/)), end: m.end - words.match(/\W*$/)![0].length });
       }
       from += line.length + 1;
@@ -151,11 +158,15 @@ function findForNowIssues(): PageIssue[] {
   };
   // A phrase inside one piece is that piece's element's; one that runs from a piece into another is the block's, told last.
   const split: [Element, [string, string], string][] = [];
-  for (const [at, { text, pieces }] of blocks) {
+  for (const [at, { text, pieces, breaks }] of blocks) {
+    // The same words with every break a line's end: a label on its own line is one in lower case too.
+    const chars = breaks.length ? text.split("") : [];
+    for (const place of breaks) chars[place] = "\n";
+    const lines = breaks.length ? chars.join("") : text;
     const hits = new Map<Piece, [string, string]>();
     let crossing: [string, string] | undefined;
     for (const [kind, pattern] of kinds) {
-      const own = pieces.map((piece) => alone(piece, text, at, kind, pattern));
+      const own = pieces.map((piece) => alone(piece, text, lines, at, kind, pattern));
       const said = pieces.map((piece, i) => own[i]![0]);
       let i = 0;
       const place = (match: Match, label = false) => {
@@ -168,8 +179,10 @@ function findForNowIssues(): PageIssue[] {
         }
       };
       for (const match of spans(pattern, text)) place(match);
-      i = 0;
-      for (const match of wholeLines(text, labels[kind])) place(match, true);
+      for (const by of new Set([text, lines])) {
+        i = 0;
+        for (const match of wholeLines(by, labels[kind])) place(match, true);
+      }
       pieces.forEach((piece, n) => {
         if (said[n] && !hits.has(piece)) hits.set(piece, [kind, said[n]!.said]);
       });

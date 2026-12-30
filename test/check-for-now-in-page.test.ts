@@ -77,22 +77,38 @@ describe("findForNowIssues", () => {
 
   it("reads a label a tag splits, and a word that starts a sentence before a tag", () => {
     for (const line of ["Not <b>open</b> yet", "Not open <b>yet</b>", "Waiting for <b>review</b>", "<b>Sign-ups</b> not open yet"]) expect(lines([line]), line).toHaveLength(1);
-    expect(lines(["Experimental <a>design</a> helps us learn.", "The pharmacy is <i>still</i> not open yet"])).toEqual([]);
+    expect(lines(["Experimental <a>design</a> helps us learn.", "The pharmacy is <i>still</i> not open yet", "Experimental <a>React</a> features can change.", "Experimental <code>fetch</code> caching is on."])).toEqual([]);
   });
 
-  it("leaves out the reader's own thing only where the clause starts with it", () => {
+  it("leaves out the reader's own thing, not a thing of the product's made for them", () => {
     for (const line of [
       "Native plugin for your Codex agents on Windows hasn't been proven yet.",
       "Sync for your notes across every device hasn't been released yet.",
       "Your agents<br>The Codex plugin hasn't been proven in daily use yet",
+      "The app your team uses hasn't been released yet.",
     ])
       expect(lines([line]), line).toHaveLength(1);
-    expect(lines(["Sorry, your invoice hasn't been released yet.", "Pay later if your invoice hasn't been released yet."])).toEqual([]);
+    expect(lines(["Sorry, your invoice hasn't been released yet.", "Pay later if your invoice hasn't been released yet.", "It looks like your refund hasn't been released yet.", "We noticed that your invoice hasn't been released yet."])).toEqual([]);
   });
 
   it("ends a clause at a line break, unless the next line goes on in lower case", () => {
     expect(lines(["Your <b>invoice</b> hasn't been released yet<br>Contact us", "Your invoice<br>hasn't been released yet", "Offline maps<br>Your invoice isn't ready yet"])).toEqual([]);
     expect(lines(["Desktop sync is coming<br>soon", "New in 1.2<br>See what changed", "Tide<br>Not open yet"])).toHaveLength(3);
+  });
+
+  it("reads a phrase over a line break, drawn or not, and a label on a line of its own in any case", () => {
+    for (const line of [
+      "Desktop sync is coming <br>soon",
+      "Sync isn't <br>ready yet",
+      "Coming <br>Soon",
+      "Coming to <br>Android",
+      "Coming to <br hidden>Android",
+      "Codex plugin<br>experimental",
+      "<b>Codex plugin</b><br>not open yet",
+      "Experimental<br>connects through the server",
+      "Not open<br>yet",
+    ])
+      expect(lines([line]), line).toHaveLength(1);
   });
 
   it("joins no words across a block that stands between them", () => {
