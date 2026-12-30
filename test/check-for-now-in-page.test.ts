@@ -57,6 +57,49 @@ describe("findForNowIssues", () => {
     expect(found('<p>Coming <span data-ouro-allow="for-now" data-ouro-allow-why="A quote">back, and </span>soon</p>')).toEqual([]);
   });
 
+  it("reads a phrase with the sentence around it, whatever part of it a tag styles", () => {
+    for (const line of [
+      "Your <b>invoice</b> hasn't been released yet.",
+      "The pharmacy is <b>not open yet</b>. Check hours.",
+      "No native plugin yet<b>?</b> Install one.",
+      "His early music was <em>experimental</em>.",
+      "An <em>experimental</em>, randomized trial.",
+    ])
+      expect(lines([line]), line).toEqual([]);
+    expect(found("<h2>Sign-ups <b>Not open yet</b></h2>")).toEqual([`says what isn't ready: "Not open yet"`]);
+    expect(found("<p>There is <b>no native plugin yet</b>.</p>")).toEqual([`says what isn't ready: "no native plugin yet"`]);
+  });
+
+  it("reads a piece by itself when nothing separates it from the next", () => {
+    expect(found("<p><span>Tide</span><span>Coming soon</span></p>")).toEqual(['says what is coming: "Coming soon"']);
+    expect(found("<p>New in 1.2 <a>See what changed</a></p>")).toEqual(['says a version number: "in 1.2"']);
+  });
+
+  it("joins no words across a block that stands between them", () => {
+    expect(found("<div>No <div data-ouro-read>need to install a</div> native plugin yet.</div>")).toEqual([]);
+    expect(found("<div>Coming <pre>back</pre> soon</div>")).toEqual([]);
+    expect(found("<div>Coming <p>back</p> soon</div>")).toEqual([]);
+    expect(found("<p>Sync <code>push</code> isn't ready yet.</p>")).toHaveLength(1);
+  });
+
+  it("reads a block's text once, however many pieces it is in", () => {
+    const read = (pieces: number) => {
+      const replace = String.prototype.replace;
+      let characters = 0;
+      String.prototype.replace = function (this: string, pattern: string | RegExp, by: unknown) {
+        characters += this.length;
+        return replace.call(this, pattern, by as string);
+      };
+      try {
+        expect(found(`<p>${"<b>word</b> and ".repeat(pieces)}</p>`)).toEqual([]);
+      } finally {
+        String.prototype.replace = replace;
+      }
+      return characters;
+    };
+    expect(read(400) / read(100)).toBeLessThan(5);
+  });
+
   it("finds an Experimental label, not the word styled inside a sentence", () => {
     expect(found("<p><strong>Experimental</strong> design helps us learn.</p>")).toEqual([]);
     expect(found("<h2>Drift <span>Experimental</span></h2>")).toEqual(['says a test stage: "Experimental"']);
@@ -114,6 +157,7 @@ describe("findForNowIssues", () => {
     "Your microphone hasn't been tested yet.",
     "Your new app hasn't been built yet.",
     "Your latest invoice hasn't been released yet.",
+    "Your latest invoice for March hasn't been released yet.",
     "The pharmacy is not open yet. Check today's hours.",
     "Have you been home yet?",
     "Experimental design helps us learn.",
