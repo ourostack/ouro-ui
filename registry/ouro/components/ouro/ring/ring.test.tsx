@@ -504,6 +504,19 @@ describe("Ring layout", () => {
     }
   });
 
+  it("keeps its words whole in a parent that fits its content, and narrows to a grid column", async () => {
+    const { host, slider } = await render(ring());
+    host.style.width = "max-content";
+    const label = slider.querySelector("[data-slot=ring-stop][data-selected]")!;
+    const range = document.createRange();
+    range.selectNodeContents(label);
+    expect(range.toString()).toBe("Medium");
+    expect(new Set([...range.getClientRects()].map((box) => box.top)).size).toBe(1);
+    host.style.display = "grid";
+    host.style.width = "180px";
+    expect(slider.getBoundingClientRect().width).toBe(180);
+  });
+
   it("keeps a ten-letter word on one line, on the ring and in the middle", async () => {
     const { host, slider } = await render(ring({ options: words }));
     host.style.width = "288px";

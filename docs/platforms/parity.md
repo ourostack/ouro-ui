@@ -18,7 +18,7 @@ Components: Web has 155 of 162, Apple has 37 of 162, Android has 31 of 162, Wind
 
 Claims covered: Web 12 of 20, Apple 17 of 20, Android 12 of 20, Windows 12 of 20.[^matrix]
 
-Gap cells: 418.[^matrix]
+Gap cells: 417.[^matrix]
 
 ### Components
 

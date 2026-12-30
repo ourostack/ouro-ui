@@ -8,11 +8,14 @@ export { anchorClass, centerClass, controlClass, dialClass, pointerClass, stopCl
  * narrow. While it turns, its stops move by hundredths of a pixel; at
  * rest they sit on whole pixels, so their words are sharp.
  *
+ * A container has no width of its own to give a parent that fits its content, such as one that centers
+ * it, so the ring gives one that its labels fit in. It still narrows to fit a grid column.
+ *
  * @claim "which keeps its labels apart" registry/ouro/components/ouro/ring/ring.test.tsx verify:testExists(registry/ouro/components/ouro/ring/ring.test.tsx::Ring layout > keeps its labels clear of each other, the middle and the edge at $width px with a $root root)
  * @internal
  */
 const controlClass =
-  "group/ring @container relative box-border aspect-square w-full max-w-[18rem] select-none cursor-grab rounded-full [--corner-shape:round] [corner-shape:round] " +
+  "group/ring @container relative box-border aspect-square w-full min-w-0 max-w-[18rem] [contain-intrinsic-inline-size:min(16rem,60vw)] select-none cursor-grab rounded-full [--corner-shape:round] [corner-shape:round] " +
   "[--ouro-ring-grid:1px] data-dragging:[--ouro-ring-grid:0.01px] data-ouro-settling:[--ouro-ring-grid:0.01px] data-dragging:cursor-grabbing " +
   "outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
 
