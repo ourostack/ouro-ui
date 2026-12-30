@@ -399,6 +399,62 @@ function PopupRowsLate({ after, opens = false }: { after: number; opens?: boolea
   );
 }
 
+/**
+ * A picker with a text field whose rows come `after` milliseconds from each opening, or with it at 0. A choice adds Four to
+ * its rows. With `inner`, a last row, More, opens a menu of what is not chosen, and a choice there closes both.
+ */
+function LateRowsChoice({ after, inner = false }: { after: number; inner?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [more, setMore] = useState(false);
+  const [found, setFound] = useState(false);
+  const [chosen, setChosen] = useState<string>();
+  useEffect(() => {
+    if (!open) return;
+    const timer = setTimeout(() => setFound(true), after);
+    return () => { clearTimeout(timer); setFound(false); setMore(false); };
+  }, [open, after]);
+  const part = (name: string) => ({ "data-ouro-control": "laterows", "data-ouro-part": name });
+  const choice = (name: string) => <button key={name} type="button" role="menuitem" {...part("choice")} onClick={() => { setChosen(name); setOpen(false); }}>{name}</button>;
+  return (
+    <div data-ouro="laterows" style={{ display: "grid", gap: 8, justifyItems: "start", paddingBottom: 200 }}>
+      <button type="button" {...part("trigger")} aria-haspopup="menu" aria-expanded={open} aria-controls="laterows-menu" onClick={() => setOpen((was) => !was)}>Picker</button>
+      {open ? (
+        <div data-ouro="laterows-menu" id="laterows-menu" role="menu" tabIndex={-1} style={{ display: "grid", gap: 8, padding: 12 }}>
+          <input aria-label="Filter" {...part("input")} />
+          {found || after === 0 ? (
+            <div style={{ display: "flex", gap: 8 }}>
+              {(inner ? ["One", "Two"] : ["One", "Two", "Three", ...(chosen ? ["Four"] : [])]).map(choice)}
+              {inner ? <button type="button" role="menuitem" {...part("more")} aria-haspopup="menu" aria-expanded={more} aria-controls="laterows-more" onClick={() => setMore((was) => !was)}>More</button> : null}
+              {inner && more ? <div data-ouro="laterows-menu" id="laterows-more" role="menu" tabIndex={-1} style={{ display: "flex", gap: 4, padding: 12 }}>{["Five", "Six"].filter((name) => name !== chosen).map(choice)}</div> : null}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Two pickers side by side, nothing in them saying which part it is, each with four more items once one of its own is chosen. */
+function ChoiceGrowsTwoPlainMenus() {
+  const picker = (name: string) => <PlainPicker key={name} name={name} />;
+  return <div style={{ display: "flex", gap: 160, paddingBottom: 200 }}>{["Font", "Size"].map(picker)}</div>;
+}
+
+function PlainPicker({ name }: { name: string }) {
+  const [open, setOpen] = useState(false);
+  const [chosen, setChosen] = useState(false);
+  return (
+    <div style={{ display: "grid", gap: 8, justifyItems: "start" }}>
+      <button type="button" aria-haspopup="menu" aria-expanded={open} aria-controls={`plain-${name}`} onClick={() => setOpen((was) => !was)}>{name}</button>
+      {open ? (
+        <div id={`plain-${name}`} role="menu" tabIndex={-1} style={{ display: "grid", gap: 4, padding: 12 }}>
+          {Array.from({ length: chosen ? 6 : 2 }, (_, index) => <button key={index} type="button" role="menuitem" onClick={() => { setChosen(true); setOpen(false); }}>{`${name} ${index + 1}`}</button>)}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /** A search whose three results come 1.2 seconds after its text, on a list marked busy until then. */
 function TypedRowsLate() {
   const [query, setQuery] = useState("");
@@ -3447,6 +3503,11 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ChoiceGrowsMenuByThree": () => <ChoiceGrowsMenu by={3} />,
   "feel-reach-fixture/ChoiceGrowsPlainMenu": () => <ChoiceGrowsMenu plain />,
   "feel-reach-fixture/ChoiceGrowsPlainMenuByThree": () => <ChoiceGrowsMenu by={3} plain />,
+  "feel-reach-fixture/ChoiceGrowsTwoPlainMenus": ChoiceGrowsTwoPlainMenus,
+  "feel-reach-fixture/LateRowsChoiceAfter0": () => <LateRowsChoice after={0} />,
+  "feel-reach-fixture/LateRowsChoiceAfter700": () => <LateRowsChoice after={700} />,
+  "feel-reach-fixture/LateRowsInnerAfter0": () => <LateRowsChoice after={0} inner />,
+  "feel-reach-fixture/LateRowsInnerAfter700": () => <LateRowsChoice after={700} inner />,
   "feel-reach-fixture/PopupRowsOpenAfter0": () => <PopupRowsLate after={0} opens />,
   "feel-reach-fixture/PopupRowsOpenAfter100": () => <PopupRowsLate after={100} opens />,
   "feel-reach-fixture/PopupRowsOpenAfter700": () => <PopupRowsLate after={700} opens />,

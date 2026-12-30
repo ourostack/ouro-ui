@@ -132,6 +132,31 @@ test("the motion sweep visits only the first six a menu every choice adds to gai
   }
 });
 
+test("the motion sweep visits all that choices bring to two menus side by side whose items say no part, neither at the other's cost", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["ChoiceGrowsTwoPlainMenus"], ["--story-timeout", "90"]);
+  for (const motion of ["normal", "reduced"]) {
+    const page = attempt("ChoiceGrowsTwoPlainMenus", "exercise", motion);
+    const say = `${motion}: ${JSON.stringify([page.controls, page.incomplete, page.skipped], null, 1)}\n${run.output}`;
+    assert.equal(full(page, /⇢.*button(:\d+)?$/, say).length, 12, say);
+    assert.ok(!page.skipped.some((line) => line.includes("past the first")), say);
+    assert.deepEqual(page.incomplete, [], say);
+  }
+});
+
+test("the motion sweep visits what a choice brings to a menu whose rows come late, and to one a late row opens, as when they are there at once", { timeout: 300_000 }, async () => {
+  const stories = ["LateRowsChoiceAfter0", "LateRowsChoiceAfter700", "LateRowsInnerAfter0", "LateRowsInnerAfter700"];
+  const { run, attempt } = await sweep(stories, ["--story-timeout", "90"]);
+  for (const [story, motion] of stories.flatMap((story) => ["normal", "reduced"].map((motion) => [story, motion]))) {
+    const page = attempt(story, "exercise", motion);
+    const say = `${story} ${motion}: ${JSON.stringify([page.controls, page.incomplete, page.skipped], null, 1)}\n${run.output}`;
+    const choices = full(page, /\[laterows:choice\](:\d+)?$/, say);
+    // One, Two, Three and the Four a choice adds; or One and Two, then Five and Six in More, and the one a choice of the other leaves.
+    if (story.includes("Inner")) assert.equal(choices.filter((name) => name.includes("[laterows:more]")).length, 3, say);
+    assert.equal(choices.filter((name) => !name.includes("[laterows:more]")).length, story.includes("Inner") ? 2 : 4, say);
+    assert.deepEqual(page.incomplete, [], say);
+  }
+});
+
 test("the motion sweep visits the rows that come to a popup with a text field on their own, within a second and a half of its opening", { timeout: 300_000 }, async () => {
   const stories = [100, 400, 700, 900, 1200].map((after) => `PopupRowsAfter${after}`);
   const { run, attempt } = await sweep(stories, ["--story-timeout", "90"]);
