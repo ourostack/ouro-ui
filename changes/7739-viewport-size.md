@@ -1,0 +1,1 @@
+- New: `useViewportSize` (`lib/ouro/use-fold-posture.ts`) gives `useFoldPosture` the size of a container that fills the page. A page that measured itself on `window`'s `resize` alone could stop 34 points short of the bottom of an open iPhone Duo held wide, in an app's web view, until the phone next folded ([#7739](https://github.com/ourostack/ouro-ui/issues/7739)).
