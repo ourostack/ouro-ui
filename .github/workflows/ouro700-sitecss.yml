@@ -1,0 +1,49 @@
+name: Site CSS probe
+'on':
+  push:
+    branches: [probe/ouro700-corners-css]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  size:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    continue-on-error: true
+    strategy:
+      matrix: { v: [head, main] }
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe
+      credentials:
+        username: "${{ github.actor }}"
+        password: "${{ github.token }}"
+      options: "--user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro"
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+        fetch-depth: 0
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+      with:
+        node-version: 24
+        cache: ''
+    - run: pnpm i --frozen-lockfile || pnpm i --frozen-lockfile
+    - run: |
+        git config --global --add safe.directory "$PWD"
+        mkdir up
+        if [ "${{ matrix.v }}" = main ]; then git checkout -q "$(git merge-base HEAD origin/main)" -- registry site; fi
+        pnpm -s site:build > up/build.txt 2>&1 || true
+        tail -5 up/build.txt
+        node scripts/size-budget.mjs site/dist > up/sizes.txt 2>&1 || true
+        cat up/sizes.txt
+        mkdir up/css
+        find site/dist -name '*.css' -exec cp {} up/css/ ';'
+        cp site/dist/index.html up/home.html; cp site/dist/docs/index.html up/docs.html; cp site/dist/docs/demo/index.html up/demo.html
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      if: always()
+      with:
+        name: css-${{ matrix.v }}
+        path: up
