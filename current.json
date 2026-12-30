@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-30T03:47:13.447Z",
+  "generatedAt": "2026-12-30T04:07:55.515Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -176,7 +176,7 @@
     },
     {
       "repo": "ourostack/flow-review",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": "upstream-sources.lock.json",
@@ -195,7 +195,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1156,
+        "url": "https://github.com/ourostack/flow-review/pull/1156"
+      }
     },
     {
       "repo": "ourostack/friends",
@@ -348,20 +351,17 @@
     },
     {
       "repo": "ourostack/ouro-ui-android",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "core-provenance.json",
           "follows": "core",
-          "current": "v1.18.1",
+          "current": "v1.18.3",
           "latest": "v1.18.3",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 201,
-        "url": "https://github.com/ourostack/ouro-ui-android/pull/201"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-ui-apple",
