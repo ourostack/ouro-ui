@@ -295,7 +295,14 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
   // default still waiting for its segment is kept. `stood`: the control chose it itself, for one that went away.
   const [own, setOwn] = useState(() => {
     const chosen = defaultValue ?? first;
-    return { value: chosen, had: chosen === undefined || items.some((item) => item.value === chosen), stood: false };
+    return {
+      value: chosen,
+      had:
+        chosen === undefined ||
+        // Stryker disable next-line ArrowFunction,ConditionalExpression: a `had` left false here is set just below, in the same render, once the segment is there
+        items.some((item) => item.value === chosen),
+      stood: false,
+    };
   });
   const here = items.some((item) => item.value === own.value);
   if (here && !own.had) setOwn({ ...own, had: true });
@@ -505,6 +512,7 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
           // A window that goes to the back blurs its focused segment too, and the page still counts it as focused.
           if (active() !== event.target) focused.current = undefined;
           // It also ends what the person asked for here: a check the app makes after this is its own.
+          // Stryker disable next-line ArrayDeclaration: the mutant's entry is no segment's value, so nothing checked ever matches it
           asked.current = [];
         }}
         data-glass={glass ? "" : undefined}
