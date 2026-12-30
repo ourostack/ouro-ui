@@ -6,6 +6,10 @@
     "commit": "7f85e188b1555ffd5a668b601ce5c9d9f7d80148",
     "components": [
       {
+        "name": "A2UISurface",
+        "web": "a2ui-surface"
+      },
+      {
         "name": "OuroAvatar",
         "web": "avatar"
       },
@@ -28,6 +32,10 @@
       {
         "name": "OuroCheckbox",
         "web": "checkbox"
+      },
+      {
+        "name": "ComposedSurface",
+        "web": "composed-surface"
       },
       {
         "name": "OuroComposer",
