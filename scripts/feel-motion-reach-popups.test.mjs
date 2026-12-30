@@ -126,7 +126,9 @@ test("the motion sweep visits only the first six a menu every choice adds to gai
     const say = `${story} ${motion}, ${page.ms} ms: ${JSON.stringify([page.controls, page.incomplete, page.skipped], null, 1)}\n${run.output}`;
     // The two it starts with, and six that choices brought.
     assert.equal(full(page, story.includes("Plain") ? /⇢.*button(:\d+)?$/ : /\[grows:item\](:\d+)?$/, say).length, 8, say);
-    assert.ok(page.skipped.some((line) => line.includes("past the first 6 of their kind that choices brought")), say);
+    // One more at a time makes six in all, so only more at a time goes past them. What a choice made again adds is said.
+    if (story.endsWith("ByThree")) assert.ok(page.skipped.some((line) => line.includes("past the first 6 of their kind that choices brought")), say);
+    assert.ok(page.skipped.some((line) => /, chosen again or behind another choice, left its menu with \d+ more of what choices brought there /.test(line)), say);
     assert.ok(page.skipped.some((line) => line.includes("which another choice is on the way to, closed the menu of")), say);
     assert.deepEqual(page.incomplete, [], say);
   }
@@ -154,6 +156,33 @@ test("the motion sweep visits what a choice brings to a menu whose rows come lat
     if (story.includes("Inner")) assert.equal(choices.filter((name) => name.includes("[laterows:more]")).length, 3, say);
     assert.equal(choices.filter((name) => !name.includes("[laterows:more]")).length, story.includes("Inner") ? 2 : 4, say);
     assert.deepEqual(page.incomplete, [], say);
+  }
+});
+
+test("the motion sweep visits what a choice adds late to a popup with a text field whose first rows were there at once", { timeout: 300_000 }, async () => {
+  const stories = ["LateAddedAfter0", "LateAddedAfter700", "LateAddedInnerAfter0", "LateAddedInnerAfter700"];
+  const { run, attempt } = await sweep(stories, ["--story-timeout", "90"]);
+  for (const [story, motion] of stories.flatMap((story) => ["normal", "reduced"].map((motion) => [story, motion]))) {
+    const page = attempt(story, "exercise", motion);
+    const say = `${story} ${motion}: ${JSON.stringify([page.controls, page.incomplete, page.skipped], null, 1)}\n${run.output}`;
+    const choices = full(page, /\[laterows:choice\](:\d+)?$/, say);
+    // One, Two, Three and Four; or One and Two, then Five, Six and Seven in More.
+    if (story.includes("Inner")) assert.equal(choices.filter((name) => name.includes("[laterows:more]")).length, 3, say);
+    assert.equal(choices.filter((name) => !name.includes("[laterows:more]")).length, story.includes("Inner") ? 2 : 4, say);
+    assert.deepEqual(page.incomplete, [], say);
+  }
+});
+
+test("the motion sweep puts down to a choice made again only what it brought, not a row that comes on its own or from another key", { timeout: 300_000 }, async () => {
+  const stories = [...[300, 700, 1000, 1300].map((after) => `ManageComesAfter${after}`), "ArrowAddsRow"];
+  const { run, attempt } = await sweep(stories, ["--story-timeout", "90"]);
+  for (const [story, motion] of stories.flatMap((story) => ["normal", "reduced"].map((motion) => [story, motion]))) {
+    const page = attempt(story, "exercise", motion);
+    const say = `${story} ${motion}: ${JSON.stringify([page.controls, page.incomplete, page.skipped], null, 1)}\n${run.output}`;
+    assert.ok(!page.skipped.some((line) => line.includes("chosen again")), say);
+    const row = story === "ArrowAddsRow" ? /⇢\S*button:3$/ : /\[alone:manage\]$/;
+    const visited = Object.entries(page.controls).some(([name, counts]) => row.test(name) && counts.click >= 1 && counts.Tab >= 1 && counts.Enter >= 1 && counts.Space >= 1);
+    assert.ok(visited || page.incomplete.some((line) => row.test(line.split(": ")[0])), say);
   }
 });
 
