@@ -18,8 +18,6 @@ type RunningJob = {
   generation: number;
   status: "running" | "finishing" | "waiting" | "delivered" | "ended";
   holdsLock: boolean;
-  platformPending?: boolean;
-  committedRevision?: number;
 };
 type Effect = AnyObject & { type: string };
 type HostAnswer = { ok: boolean; value?: unknown; error?: string };
@@ -34,8 +32,6 @@ type AppHostInput =
   | { type: "reply"; generation: number; now: Timestamp; reply: unknown }
   | { type: "job-result"; id: string; generation: number; answer: HostAnswer; now: Timestamp }
   | { type: "job-timeout"; id: string; generation: number; now: Timestamp }
-  | { type: "job-started" | "job-settled"; id: string; generation: number; now: Timestamp }
-  | { type: "job-committed"; id: string; generation: number; revision: number; now: Timestamp }
   | { type: "inbox-arrived"; entry: InboxEntry; now: Timestamp }
   | { type: "brain-fault"; generation: number; now: Timestamp; start: StartMessage }
   | { type: "takeover-asked"; now: Timestamp }
@@ -185,6 +181,12 @@ function enqueueAnswer(host: AppHostModel, item: RunningJob, result: HostAnswer,
   host.queue.push({ v: protocol.version, now, type: "answer", id: item.job.id, result });
 }
 
+/** An ended job stays for its id, which can't be used again, but lets go of its input: a saved file's bytes can be large. */
+function endJob(item: RunningJob): void {
+  item.status = "ended";
+  item.job = { id: item.job.id, kind: item.job.kind, input: null };
+}
+
 function jobFor(host: AppHostModel, id: string, generation: number): RunningJob | undefined {
   return host.jobs.find((item) => item.job.id === id && item.generation === generation);
 }
@@ -210,12 +212,16 @@ function saveFinished(host: AppHostModel, job: RunningJob, landed: boolean, effe
   clearDepartedErrands(host, effects);
 }
 
-function persistGoodStart(host: AppHostModel, effects: Effect[]): void {
-  if (host.lock !== "held" || host.loadedRevision === null || host.active?.type === "start") return;
+function clearStarts(host: AppHostModel, effects: Effect[]): void {
+  if (host.lock !== "held") return;
   host.startedAt = null;
   if (host.unprovedStarts === 0) return;
   host.unprovedStarts = 0;
   if (host.platform === "phone") effects.push({ type: "persist-starts", count: 0 });
+}
+
+function persistGoodStart(host: AppHostModel, effects: Effect[]): void {
+  if (host.loadedRevision !== null && host.active?.type !== "start") clearStarts(host, effects);
 }
 
 const takeoverIsDue = (host: AppHostModel, now: Timestamp): boolean => {
@@ -381,11 +387,7 @@ function dropToFallback(host: AppHostModel, reason: "version" | "brain-stopped" 
   host.queue = [];
   host.phase = "fallback";
   effects.push({ type: "fallback", reason });
-  if (reason !== "brain-stopped") {
-    host.unprovedStarts = 0;
-    host.startedAt = null;
-    if (host.platform === "phone") effects.push({ type: "persist-starts", count: 0 });
-  }
+  if (reason !== "brain-stopped") clearStarts(host, effects);
 }
 
 function finishWithoutBrain(host: AppHostModel, effects: Effect[], protocol: AppHostProtocol): void {
@@ -465,7 +467,7 @@ const phaseOfLock = (host: AppHostModel): AppHostModel["phase"] =>
 
 function settle(host: AppHostModel, now: Timestamp, effects: Effect[], protocol: AppHostProtocol): void {
   if (!finished(host)) host.phase = phaseOfLock(host);
-  const activeJobs = host.jobs.filter((job) => job.status === "running" || job.status === "finishing" || job.platformPending);
+  const activeJobs = host.jobs.filter((job) => job.status === "running" || job.status === "finishing");
   if (host.phase === "fallback") {
     if (!activeJobs.length) releaseLock(host, effects);
     return;
@@ -488,7 +490,7 @@ function settle(host: AppHostModel, now: Timestamp, effects: Effect[], protocol:
   if (host.lock !== "held" || host.active !== null) return;
 
   if (host.loadedRevision === null && (host.inForeground || host.backWork || host.queue.length > 0 || host.inbox.some(errandAvailable))) {
-    if (host.nextStart === null || activeJobs.some((job) => job.status === "finishing" || job.platformPending)) return;
+    if (host.nextStart === null || activeJobs.some((job) => job.status === "finishing")) return;
     const start = { ...clone(host.nextStart), now, link: host.openedWith?.link ?? null } as unknown as HostMessage & { capabilities: string[] };
     host.generation++;
     host.loadedRevision = host.revision;
@@ -561,16 +563,13 @@ function settle(host: AppHostModel, now: Timestamp, effects: Effect[], protocol:
 
 function haltJob(host: AppHostModel, item: RunningJob, effects: Effect[], answerAt: Timestamp | null, protocol: AppHostProtocol): void {
   if (item.status === "ended" || item.status === "delivered") return;
-  if (item.status === "waiting" && item.committedRevision !== undefined && item.generation === host.generation && host.loadedRevision !== null) {
-    host.loadedRevision = -1;
-  }
   if (item.status === "running" || item.status === "finishing") effects.push({ type: "cancel-job", id: item.job.id, generation: item.generation });
   if (item.generation === host.generation) {
     host.queue = host.queue.filter((part) =>
       isQueuedEvent(part) || isQueuedCall(part) || part.type !== "answer" || part.id !== item.job.id);
   }
   const shouldAnswer = answerAt !== null && item.status !== "finishing";
-  item.status = "ended";
+  endJob(item);
   saveFinished(host, item, false, effects);
   if (shouldAnswer) enqueueAnswer(host, item, { ok: false, error: "cancelled" }, answerAt, protocol);
 }
@@ -675,6 +674,7 @@ function takeReply(host: AppHostModel, raw: unknown, now: Timestamp, effects: Ef
       : isClosingReply && job.finish !== true && !isStoreJob(job, protocol) ? "cancelled"
       : null;
     if (refusal) {
+      endJob(item);
       enqueueAnswer(host, item, { ok: false, error: refusal }, now, protocol);
     } else {
       item.status = "running";
@@ -778,7 +778,6 @@ function storeProblems(value: unknown, protocol: AppHostProtocol): string[] {
 function inputProblems(input: AppHostInput, protocol: AppHostProtocol): string[] {
   if (!isPlainObject(input)) return ["input: expected an object"];
   if (!["open", "lock-busy", "lock-acquired", "message", "back", "event", "reply", "job-result", "job-timeout",
-    "job-started", "job-settled", "job-committed",
     "inbox-arrived", "brain-fault", "takeover-asked", "carry-on", "time-up", "clock"].includes(input.type)) {
     return ["input.type: unsupported host input"];
   }
@@ -789,9 +788,6 @@ function inputProblems(input: AppHostInput, protocol: AppHostProtocol): string[]
   const message = messageInput ? input.message : undefined;
   const now = messageInput ? (isPlainObject(message) ? message.now : undefined) : input.now;
   if (!isTimestamp(now)) return ["input.now: expected an exactly represented signed timestamp"];
-  if (input.type === "job-committed" && (!Number.isSafeInteger(input.revision) || input.revision < 1)) {
-    return ["job-committed.revision: expected a positive safe integer"];
-  }
   if (input.type === "clock" && (!Number.isSafeInteger(input.ran) || input.ran < 0)) {
     return ["input.ran: expected a non-negative safe integer"];
   }
@@ -941,26 +937,6 @@ export function stepAppHostModel(before: AppHostModel, input: AppHostInput, prot
       if (input.generation === host.generation && host.loadedRevision !== null) takeReply(host, input.reply, now, effects, protocol);
       break;
 
-    case "job-started": {
-      const item = jobFor(host, input.id, input.generation);
-      if (item && item.status === "running" && item.platformPending === undefined && isStoreJob(item.job, protocol)) item.platformPending = true;
-      break;
-    }
-
-    case "job-settled": {
-      const item = jobFor(host, input.id, input.generation);
-      if (item?.platformPending) item.platformPending = false;
-      break;
-    }
-
-    case "job-committed": {
-      const item = jobFor(host, input.id, input.generation);
-      if (!item || !item.platformPending || !isStoreJob(item.job, protocol) || item.committedRevision !== undefined) break;
-      item.committedRevision = input.revision;
-      host.revision = Math.max(host.revision, input.revision);
-      break;
-    }
-
     case "job-result":
     case "job-timeout": {
       const item = jobFor(host, input.id, input.generation);
@@ -974,15 +950,11 @@ export function stepAppHostModel(before: AppHostModel, input: AppHostInput, prot
         result = faults.length ? { ok: false, error: "refused" } : clone(input.answer);
       }
       const notifyBrain = item.status !== "finishing";
-      item.status = "ended";
+      endJob(item);
       if (isStoreJob(item.job, protocol)) {
         if (result.ok) {
-          if (item.committedRevision === undefined && item.platformPending === undefined) {
-            host.revision++;
-            if (item.generation === host.generation && host.loadedRevision !== null) host.loadedRevision = host.revision;
-          } else if (item.committedRevision !== undefined && item.generation === host.generation && host.loadedRevision === item.committedRevision - 1) {
-            host.loadedRevision = item.committedRevision;
-          }
+          host.revision++;
+          if (host.loadedRevision !== null) host.loadedRevision = host.revision;
         }
         saveFinished(host, item, result.ok, effects);
       }

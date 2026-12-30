@@ -488,4 +488,70 @@ describe("app host model boundaries", () => {
     expect(asked.effects).toEqual([{ type: "lock", action: "release" }, { type: "lock", action: "acquire" }]);
     expect(asked.host.takeoverAskedAt).toBeNull();
   });
+
+  const save = (id: string, more: object = {}) => ({ id, kind: "file-write", input: { path: `/${id}`, bytes: new Uint8Array([1, 2, 3]) }, ...more });
+  const landed = (host: AppHostModel, id: string, now: number) =>
+    stepAppHostModel(host, { type: "job-result", id, generation: host.generation, now, answer: { ok: true, value: null } }, protocol);
+
+  it("lets a closing tab's save finish, but for no more than two seconds once another tab asks", () => {
+    let host = reply(opened(), 2, { jobs: [save("save")] }).host;
+    host = stepAppHostModel(host, { type: "message", message: { v: 2, now: 3, type: "life", state: "closing" } }, protocol).host;
+    host = reply(host, 4).host;
+    expect(host.phase).toBe("closing");
+    host = stepAppHostModel(host, { type: "takeover-asked", now: 100 }, protocol).host;
+    expect(host.lock).toBe("held");
+    const due = stepAppHostModel(host, { type: "clock", now: 2_100, ran: 0, start }, protocol);
+    expect(due.effects).toContainEqual({ type: "cancel-job", id: "save", generation: 1 });
+    expect(due.effects).toContainEqual({ type: "lock", action: "release" });
+    expect(due.host.lock).toBe("released");
+    expect(due.host.phase).toBe("stopped");
+  });
+
+  it("keeps the brain when two saves land in the other order", () => {
+    let host = reply(opened(), 2, { jobs: [save("one"), save("two")] }).host;
+    host = landed(host, "two", 3).host;
+    host = landed(host, "one", 4).host;
+    expect(host.revision).toBe(3);
+    expect(host.loadedRevision).toBe(3);
+  });
+
+  it("starts a new brain when a stopped save landed after all", () => {
+    let host = reply(opened(), 2, { jobs: [save("save")] }).host;
+    host = stepAppHostModel(host, { type: "takeover-asked", now: 3 }, protocol).host;
+    host = stepAppHostModel(host, { type: "clock", now: 2_003, ran: 0, start }, protocol).host;
+    expect(host.lock).toBe("released");
+    host = stepAppHostModel(host, { type: "carry-on", now: 2_004 }, protocol).host;
+    const back = stepAppHostModel(host, {
+      type: "lock-acquired", now: 2_005, store: { revision: 2, unprovedStarts: 0, inbox: [] }, start,
+    }, protocol);
+    expect(back.effects).toContainEqual({ type: "drop-brain", generation: 1 });
+    expect(back.host.loadedRevision).toBe(2);
+    expect(back.host.generation).toBe(2);
+  });
+
+  it("lets go of a job's input once it ends, and still refuses its id", () => {
+    let host = reply(opened(), 2, { jobs: [save("landed"), save("stopped"), { id: "refused", kind: "App.unknown", input: { any: "words" } }] }).host;
+    expect(host.jobs.find((item) => item.job.id === "landed")?.job.input).toEqual({ path: "/landed", bytes: new Uint8Array([1, 2, 3]) });
+    host = landed(host, "landed", 3).host;
+    host = reply(host, 4, { cancel: ["stopped"] }).host;
+    expect(host.jobs.map((item) => item.job)).toEqual([
+      { id: "landed", kind: "file-write", input: null },
+      { id: "stopped", kind: "file-write", input: null },
+      { id: "refused", kind: "App.unknown", input: null },
+    ]);
+    const again = reply(host, 5, { jobs: [save("landed")] });
+    expect(again.effects).toContainEqual({ type: "report", reason: "job landed has had its answer promised already" });
+  });
+
+  it.each([
+    ["held", 1, [{ type: "persist-starts", count: 0 }]],
+    ["held", 0, []],
+    ["released", 1, []],
+  ] as const)("writes a cleared start count only while it may save: lock %s, count %i", (lock, unprovedStarts, writes) => {
+    const host = { ...opened({ platform: "phone" }), lock, unprovedStarts };
+    const shown = stepAppHostModel(host, { type: "reply", generation: 1, now: 2, reply: { v: 1 } }, protocol);
+    expect(shown.effects).toContainEqual({ type: "fallback", reason: "version" });
+    expect(shown.effects.filter((effect) => effect.type === "persist-starts")).toEqual(writes);
+    expect(shown.host.unprovedStarts).toBe(lock === "held" ? 0 : unprovedStarts);
+  });
 });
