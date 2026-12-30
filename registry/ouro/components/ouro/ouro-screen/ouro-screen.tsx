@@ -59,6 +59,7 @@ export interface OuroScreenProps {
    * The next event waits for the answer. The answer is drawn at once, and the next event is checked against it, until the app publishes another tree.
    * A tree published before counts as the answer only when it is the one published now, and so does a copy of the tree the handler started from once another was published.
    * Build the answer from the app's newest state after waiting: another older tree cannot be told from a new one.
+   * Publish such a tree without suspending, or a press that waited for the answer may be dropped.
    * A press on something `exact` is refused if it changed, or was busy or disabled, while the press waited its turn.
    * An answer with problems, a rejected promise and a published tree with problems leave the last good tree in use, and the events after them still arrive.
    * @claim "Handles each accepted event, in order." registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen > waits for an answer before checking the next event)

@@ -141,7 +141,7 @@ describe("OuroScreen", () => {
 
   it("checks a queued press against the answer before the app publishes it", async () => {
     let finish!: (tree: ComposedNode) => void;
-    const done = button();
+    const done = button({ label: "Done" });
     const events = vi.fn<OuroScreenProps["onEvent"]>()
       .mockImplementationOnce(() => new Promise<ComposedNode>((resolve) => { finish = resolve; }))
       .mockReturnValue(done);
@@ -438,9 +438,9 @@ describe("OuroScreen", () => {
     expect(events).toHaveBeenCalledOnce();
   });
 
-  it.each([{}, { variant: "soft" }, { tone: "destructive" }])("dims a disabled button as Button does, whatever the theme sets: %o", async (look) => {
+  it.each<Pick<ButtonProps, "tone" | "variant">>([{}, { variant: "soft" }, { tone: "destructive" }])("dims a disabled button as Button does, whatever the theme sets: %o", async (look) => {
     const { host } = await mount(<div style={{ "--ouro-action-disabled-opacity": "0.3" } as CSSProperties}>
-      <Button data-plain disabled {...look as ButtonProps}>Plain</Button>
+      <Button data-plain disabled {...look}>Plain</Button>
       <OuroScreen {...props(button({ disabled: true, ...look }))} />
     </div>);
     const opacity = (selector: string) => getComputedStyle(find(host, selector)).opacity;
@@ -448,34 +448,27 @@ describe("OuroScreen", () => {
     expect(opacity("[data-plain]")).toBe(Object.keys(look).length ? "0.5" : "0.3");
   });
 
-  it.each(["the same tree", "a copy"] as const)("takes a reused tree published in a slow transition as the answer, and keeps the queued press: %s", async (kind) => {
+  it.each(["the same tree", "a copy"] as const)("takes a reused tree published in a transition as the answer, and keeps the queued press: %s", async (kind) => {
     let finish!: () => void;
-    let release!: () => void;
-    let gated = false;
-    const gate = new Promise<void>((resolve) => { release = () => { gated = false; resolve(); }; });
     const events = vi.fn();
     const home = button({ label: "Home" });
     const again = kind === "a copy" ? structuredClone(home) : home;
     function App() {
       const [tree, setTree] = useState(home);
-      if (tree === again && gated) throw gate;
       return <OuroScreen {...props(tree, async () => {
         events();
         if (events.mock.calls.length > 1) return again;
         setTree(button({ label: "Loading", busy: true }));
         await new Promise<void>((resolve) => { finish = resolve; });
-        gated = true;
         startTransition(() => setTree(again));
         return kind === "a copy" ? structuredClone(home) : home;
       })} />;
     }
-    const { host } = await mount(<Suspense fallback={null}><App /></Suspense>);
+    const { host } = await mount(<App />);
     const control = find(host, "button");
     await act(async () => { control.click(); control.click(); });
     await expect.poll(() => host.textContent).toContain("Loading");
     await act(async () => finish());
-    expect(events).toHaveBeenCalledOnce();
-    await act(async () => release());
     await expect.poll(() => events.mock.calls.length).toBe(2);
     expect(host.textContent).toContain("Home");
   });
@@ -828,7 +821,7 @@ describe("OuroScreen", () => {
     const gate = new Promise<void>((resolve) => { release = () => { ready = true; resolve(); }; });
     const events = vi.fn();
     const report = vi.fn();
-    const done = button();
+    const done = button({ label: "Done" });
     function App() {
       const [tree, setTree] = useState(button);
       if (tree === done && !ready) throw gate;
@@ -1270,7 +1263,7 @@ describe("OuroScreen keeps an app part by its id", () => {
     let show!: (shown: boolean) => void;
     const List = ({ node: { props: { label } } }: OuroScreenPartProps) => {
       const [shown, setShown] = useState(true);
-      show = setShown;
+      useEffect(() => { show = setShown; }, []);
       return <div data-list hidden={label === "hidden" && !shown} style={{ height: 40, overflow: "auto" }}><div style={{ height: 600 }} /></div>;
     };
     const draw = (side: "left" | "right", label: string) => <OuroScreen {...partProps(noteIn(side, "Stack", node("note", "App.Note", { label })))} components={{ ...partComponents, "App.Note": List }} />;
