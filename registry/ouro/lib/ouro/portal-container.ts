@@ -75,6 +75,7 @@ function usePageEnd(elsewhere?: unknown): boolean {
   useLayoutEffect(() => {
     document.addEventListener("keydown", keepPressInItsLayer, true);
     document.addEventListener("keyup", keepPressInItsLayer, true);
+    // Stryker disable next-line ArrayDeclaration: equivalent; any constant dependency list runs this once, at mount.
   }, []);
   // After every render: it is one check, and puts back an element something else cleared away.
   useLayoutEffect(() => {
