@@ -135,7 +135,8 @@ test("squircle corners: neighbouring rules share one fallback block, in source o
 test("squircle corners: a fallback stays ahead of a later rule or media query that sets a corner itself", async () => {
   const out = await run("@layer utilities{.a{border-radius:8px}.full{border-radius:9999px}.b{border-radius:4px}@media print{.c{border-radius:0}}.d{border-radius:6px}}");
   const at = (text) => { assert.notEqual(out.indexOf(text), -1, text); return out.indexOf(text); };
-  assert.ok(at(".a{--sq-r:8px") < at(".full{border-radius:9999px"));
+  assert.ok(at(".a{--sq-r:8px") < at(".full{--sq-tl:-0.01px"));
+  assert.ok(at(".full{--sq-tl:-0.01px") < at(".b{--sq-r:4px"));
   assert.ok(at(".b{--sq-r:4px") < at("@media print"));
   assert.ok(at("@media print") < at(".d{--sq-r:6px"));
 });
@@ -502,7 +503,8 @@ test("squircle corners: in the fallback a round class after a squircle class dra
     .late{border-radius:24px}
     .overflow-auto{overflow:auto}
   `)).replaceAll("(corner-shape: squircle)", "(ouro-check-native-shape: squircle)");
-  const transparent = /^(transparent|rgba\(0, 0, 0, 0\)|color\(srgb 0 0 0 \/ 0\))$/;
+  const transparent = /^(transparent|rgba\(0, 0, 0, 0\)|color\(srgb .* \/ 0\))$/;
+  const green = /^(rgb\(0, 160, 0\)|color\(srgb 0 0\.627\d* 0\))$/;
   for (const engine of [chromium, webkit]) {
     const browser = await launchBrowser(engine, { headless: true });
     try {
@@ -529,7 +531,7 @@ test("squircle corners: in the fallback a round class after a squircle class dra
         assert.equal(got.own, "1", say(id, "knows all its corners are round"));
         assert.equal(got.before, "none", say(id, "leaves the border to the browser"));
         assert.equal(got.after, "none", say(id, "leaves the ring to the browser"));
-        assert.equal(got.outline, "rgb(0, 160, 0)", say(id, "shows its own ring"));
+        assert.match(got.outline, green, say(id, "shows its own ring"));
       }
       assert.equal((await read("own")).radius, "4px", say("own", "keeps the round radius"));
       assert.equal((await read("scroll")).radius, "4px", say("scroll", "keeps the round radius while focused"));
@@ -540,7 +542,7 @@ test("squircle corners: in the fallback a round class after a squircle class dra
       assert.deepEqual([late.before, late.after, late.radius], [card.before, card.after, card.radius], say("late", "is a squircle again"));
       const only = await read("only");
       assert.equal(only.clip, "none", say("only", "is no host"));
-      assert.equal(only.outline, "rgb(0, 160, 0)", say("only", "shows its own ring"));
+      assert.match(only.outline, green, say("only", "shows its own ring"));
 
       // What is drawn at a round corner: the same pixels as a box this plugin never touched.
       await page.setContent(`<style>body{margin:0}${css}#plain{border-radius:4px;border:2px solid rgb(255, 0, 0)}#circle{border-radius:50%;border:2px solid rgb(255, 0, 0)}</style>${box("own", "card own")}${box("plain", "")}${box("full", "card full")}${box("circle", "")}`);
