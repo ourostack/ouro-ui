@@ -144,16 +144,13 @@ describe("ConfirmDialog", () => {
     await expect.poll(() => document.activeElement?.textContent).toBe("Recipe deleted");
   });
 
-  it.each([
-    ["at once", undefined],
-    ["when its promise resolves", () => Promise.resolve()],
-  ] as const)("moves focus to a finalFocus target the action first shows %s", async (_, wait) => {
-    function Recipes() {
+  describe("when a new screen replaces the one the dialog is on", () => {
+    function Recipes({ onDelete, left = false }: { onDelete: (showDeleted: () => void) => void | Promise<void>; left?: boolean }) {
       const [deleted, setDeleted] = useState(false);
       const doneRef = useRef<HTMLParagraphElement>(null);
-      return deleted ? (
+      return deleted || left ? (
         <main>
-          <p ref={doneRef} tabIndex={-1}>
+          <p id="done" ref={doneRef} tabIndex={-1}>
             Pancakes deleted
           </p>
         </main>
@@ -163,17 +160,68 @@ describe("ConfirmDialog", () => {
             title="Delete recipe?"
             confirmLabel="Delete"
             finalFocus={doneRef}
-            onConfirm={wait ? () => wait().then(() => setDeleted(true)) : () => setDeleted(true)}
+            onConfirm={() => onDelete(() => setDeleted(true))}
             trigger={<Button>Delete recipe</Button>}
           />
         </section>
       );
     }
-    await render(<Recipes />);
-    await userEvent.click(trigger());
-    await settled();
-    await userEvent.click(button("Delete"));
-    await expect.poll(() => document.activeElement?.textContent).toBe("Pancakes deleted");
+    const openRecipes = async (onDelete: (showDeleted: () => void) => void | Promise<void>) => {
+      await render(<Recipes onDelete={onDelete} />);
+      await userEvent.click(trigger());
+      await settled();
+    };
+    const leave = () => act(async () => roots.at(-1)!.render(<Recipes onDelete={() => {}} left />));
+
+    it.each([
+      ["at once", (show: () => void) => show()],
+      ["when its promise resolves", (show: () => void) => Promise.resolve().then(show)],
+      [
+        "before its promise resolves",
+        (show: () => void) => {
+          show();
+          return new Promise<void>(() => {});
+        },
+      ],
+    ] as const)("moves focus to a finalFocus target the action first shows %s", async (_, onDelete) => {
+      await openRecipes(onDelete);
+      await userEvent.click(button("Delete"));
+      await expect.poll(() => document.activeElement?.id).toBe("done");
+    });
+
+    it.each([
+      ["before a confirm", () => {}, async () => {}],
+      [
+        "after Cancel leaves a running action",
+        () => new Promise<void>(() => {}),
+        async () => {
+          await userEvent.click(button("Delete"));
+          await userEvent.click(button("Cancel"));
+        },
+      ],
+      [
+        "after the action failed",
+        () => Promise.reject(new Error("offline")),
+        async () => {
+          await userEvent.click(button("Delete"));
+          await expect.poll(() => warn.mock.calls.length).toBe(1);
+        },
+      ],
+      [
+        "after a confirm that already closed it",
+        () => {},
+        async () => {
+          await userEvent.click(button("Delete"));
+          await expect.poll(() => popup()).toBeNull();
+        },
+      ],
+    ] as const)("leaves focus alone when the app changes the screen %s", async (_, onDelete, before) => {
+      await openRecipes(onDelete);
+      await before();
+      await leave();
+      expect(document.querySelector("#done")).not.toBeNull();
+      expect(document.activeElement?.id).not.toBe("done");
+    });
   });
 
   it.each(["Cancel", "Escape"] as const)(
