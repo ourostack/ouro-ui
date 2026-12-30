@@ -163,6 +163,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
             // nothing a positioned descendant of a transformed element draws outside the host; Chromium does.
             ...lists.map((selector) => ({ selector, nodes: [
               ...KEYS.map((k) => ({ prop: `--sq-d-${k}`, value: held(`var(--sq-${k})`) })),
+              { prop: "--sq-d", value: KEYS.map((k) => `var(--sq-d-${k})`).join(" ") },
               { prop: "--sq-clip", value: clipPath() }, { prop: "clip-path", value: "var(--sq-clip)" },
               { prop: "position", value: "relative" }, { prop: "isolation", value: "isolate" }, { prop: "opacity", value: "0.9999" },
             ] })),
@@ -540,14 +541,14 @@ function fallbacksOf(rule: Node, ltr: (Corner | null)[], rtl: (Corner | null)[])
 /**
  * What a fallback sets: only the corners its rule sets, so the others keep an earlier rule's.
  * A radius the corners share goes in --sq-r, to keep the CSS small. The corners still read their own variables, so a
- * later rule can change some and leave the rest. The radius they draw, --sq-d-*, comes from the host's rule in the squircle-corners layer.
+ * later rule can change some and leave the rest. The radii they draw, --sq-d and --sq-d-*, come from the host's rule in the squircle-corners layer.
  * An important corner stays important, so a later ordinary rule can't clear the clip of a radius that still wins.
  * A round or square corner and a CSS-wide keyword such as inherit, which can't go in calc(), are written as they are.
  */
 function cornerDecls(drawn: (Corner | null)[], rule: Node): object[] {
   const vars: object[] = [];
   const plain = (c: Corner) => isRound(c.value, rule) || isSquare(c.value);
-  const first = drawn[0];
+  const first = drawn[0]!;
   const shared = first !== null && !plain(first) && !isWide(first.value) && drawn.every((c) => c?.value === first.value && c.important === first.important);
   if (shared) vars.push({ prop: "--sq-r", value: first.value, important: first.important });
   const radii = drawn.map((c, i) => {
@@ -557,7 +558,7 @@ function cornerDecls(drawn: (Corner | null)[], rule: Node): object[] {
   });
   const same = new Set(radii).size === 1;
   // A shorthand can't hold a keyword beside other values, leave a corner alone, or make only some corners important.
-  if (drawn.every((c) => c !== null && c.important === drawn[0]!.important && (same || !isWide(c.value)))) return [...vars, { prop: "border-radius", value: same ? radii[0]! : radii.join(" "), important: drawn[0]!.important }];
+  if (drawn.every((c) => c !== null && c.important === drawn[0]!.important && (same || !isWide(c.value)))) return [...vars, { prop: "border-radius", value: same ? radii[0]! : radii.every((r, i) => r === `var(--sq-d-${KEYS[i]})`) ? "var(--sq-d)" : radii.join(" "), important: drawn[0]!.important }];
   return [...vars, ...radii.flatMap((value, i) => value === null ? [] : [{ prop: `border-${["top-left", "top-right", "bottom-right", "bottom-left"][i]}-radius`, value, important: drawn[i]!.important }])];
 }
 
