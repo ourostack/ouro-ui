@@ -1162,6 +1162,34 @@ describe("OuroScreen keeps an app part by its id", () => {
     expect(document.activeElement).toBe(find(host, "button"));
   });
 
+  it.each([...Array(12).keys()].flatMap((n) => (["asis", "before", "after", "both"] as const).flatMap((how) => [[how, "early", n], [how, "frames", n]] as const)))("DIAG %s %s %i", async (how, when) => {
+    const focus = HTMLElement.prototype.focus;
+    const seen: string[] = [];
+    try {
+      const swapped = part("inner", "App.Note", [part("outer", "App.Note")]);
+      const nested = part("outer", "App.Note", [part("inner", "App.Note")]);
+      const { host, root } = await mount(<OuroScreen {...partProps(noteIn("left", "Stack", nested))} />);
+      await act(async () => { find(host, '[data-count="outer"]').click(); find(host, '[data-count="inner"]').click(); });
+      find(host, '[aria-label="inner"]').focus({ preventScroll: true });
+      find(host, '[data-scroller="outer"]').scrollTo({ top: 70, behavior: "instant" });
+      HTMLElement.prototype.focus = function (o) {
+        if (how === "before" || how === "both") this.getBoundingClientRect();
+        focus.call(this, o);
+        if (how === "after" || how === "both") this.getBoundingClientRect();
+      };
+      const top = () => find(host, '[data-scroller="outer"]').scrollTop;
+      for (const tree of [noteIn("right", "Stack", nested), noteIn("right", "Stack", swapped), noteIn("left", "Stack", nested)]) {
+        await act(async () => root.render(<OuroScreen {...partProps(tree)} />));
+        if (when === "early") seen.push(`early ${top()}`);
+        for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r));
+        seen.push(`later ${top()}`);
+      }
+    } finally {
+      HTMLElement.prototype.focus = focus;
+    }
+    if (seen.some((s) => !s.endsWith(" 70"))) throw new Error(`DIAGRESULT ${how} ${when}: ${seen.join(", ")}`);
+  });
+
   it("keeps a part nested in a part that moves, and both when they swap places", async () => {
     const swapped = part("inner", "App.Note", [part("outer", "App.Note")]);
     const nested = part("outer", "App.Note", [part("inner", "App.Note")]);

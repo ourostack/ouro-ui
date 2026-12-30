@@ -1,0 +1,57 @@
+name: Probe 7629
+# Probe: OuroScreen's move tests on the old and the new renderer, with types, lint, docs and script tests. Never merged.
+on:
+  push:
+    branches: ["probe/7629-**"]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    continue-on-error: true
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: diag
+            run: for n in 1 2 3; do pnpm exec vitest run registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx --project ouro-webkit; done
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - name: Run
+        shell: bash
+        run: |
+          mkdir -p out
+          echo '*' > out/.gitignore
+          code=0
+          ( ${{ matrix.run }} ) > out/log.txt 2>&1 || code=$?
+          { echo "## ${{ matrix.name }}: exit $code"; echo '```'; tail -n 60 out/log.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          echo "exit $code"
+          tail -n 6000 out/log.txt
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: probe-${{ matrix.name }}
+          path: out/
+          include-hidden-files: true
+          retention-days: 3
