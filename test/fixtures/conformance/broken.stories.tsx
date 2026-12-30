@@ -226,11 +226,11 @@ export const NotOfferedAgainTurnedOff: Story = {
   render: () => <ConfirmedOnce off />,
 };
 
-/** A menu whose second choice turns its button off for good, in a dialog with `inDialog`. */
-function FinalSecond({ inDialog = false }: { inDialog?: boolean }) {
+/** A menu whose second choice turns its button off for good, in a dialog with `inDialog`, which Escape doesn't close with `stays`. */
+function FinalSecond({ inDialog = false, stays = false }: { inDialog?: boolean; stays?: boolean }) {
   const [ended, setEnded] = useState(false);
   const menu = <ChoiceMenu choices={["First", "Second", "Third"]} ends="Second" ended={ended} onEnd={() => setEnded(true)} />;
-  return inDialog ? <DialogMenu>{menu}</DialogMenu> : menu;
+  return inDialog ? <DialogMenu stays={stays}>{menu}</DialogMenu> : menu;
 }
 
 /** Focus: a menu that offers the rest again after its first choice, and whose second turns its button off for good, which its story says. */
@@ -243,6 +243,23 @@ export const NotOfferedAgainAfterTheSecond: Story = {
 export const NotOfferedAgainAfterTheSecondInDialog: Story = {
   parameters: { conformance: { notOfferedAgain: { "unmarked/? Choose": "the second choice is final" } } },
   render: () => <FinalSecond inDialog />,
+};
+
+/** Focus: the same menu in a dialog that Escape doesn't close, where the run ends with the menu's button turned off in front of it. */
+export const NotOfferedAgainInDialogThatStays: Story = {
+  parameters: { conformance: { notOfferedAgain: { "unmarked/? Choose": "the second choice is final" } } },
+  render: () => <FinalSecond inDialog stays />,
+};
+
+/** Focus: the same menu beside another whose button has the same name and which offers everything each time. */
+export const NotOfferedAgainBesideItsNamesake: Story = {
+  parameters: { conformance: { notOfferedAgain: { "unmarked/? Choose": "the second choice is final" } } },
+  render: () => (
+    <>
+      <FinalSecond />
+      <ChoiceMenu choices={["First", "Second"]} />
+    </>
+  ),
 };
 
 /** A dialog with a checkbox and no button. Escape closes it, except with `stays`. */
@@ -273,6 +290,28 @@ export const NotOfferedAgainBehindDialog: Story = {
     <>
       <ChoiceMenu choices={["First", "Second"]} />
       <CheckboxDialog stays />
+    </>
+  ),
+};
+
+/** Focus: a menu that opens once and says why, after a dialog that Escape doesn't close, where the run ends before it reaches the menu. */
+export const NotOfferedAgainPastDialog: Story = {
+  parameters: { conformance: { notOfferedAgain: { "unmarked/? Choose": "asked once" } } },
+  render: () => (
+    <>
+      <CheckboxDialog stays />
+      <ChoiceMenu choices={["First", "Second"]} once />
+    </>
+  ),
+};
+
+/** Focus: a menu that offered the rest again after its first choice, and whose second is the last action the run takes, so nothing shows what follows it. */
+export const NotOfferedAgainAtTheLimit: Story = {
+  parameters: { conformance: { notOfferedAgain: { "unmarked/? Choose": "the second choice is final" } } },
+  render: () => (
+    <>
+      {Array.from({ length: 56 }, (_, index) => <button key={index} type="button">Button {index + 1}</button>)}
+      <ChoiceMenu choices={["First", "Second", "Third"]} />
     </>
   ),
 };
@@ -467,11 +506,11 @@ function HerbField() {
 /** Focus: a text field whose choice fills it and closes its list, and whose second choice alone hands focus nowhere. */
 export const FieldChoiceDropsFocus: Story = { render: () => <HerbField /> };
 
-function DialogMenu({ children }: { children: ReactNode }) {
+function DialogMenu({ children, stays = false }: { children: ReactNode; stays?: boolean }) {
   const [open, setOpen] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   const escape = (event: KeyboardEvent) => {
-    if (event.key !== "Escape") return;
+    if (event.key !== "Escape" || stays) return;
     opener.current?.focus();
     setOpen(false);
   };
