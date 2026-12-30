@@ -1367,6 +1367,7 @@
     "registry/ouro/e2e/ouro/number-field.spec.ts": 8062,
     "registry/ouro/e2e/ouro/otp-field.spec.ts": 3980,
     "registry/ouro/e2e/ouro/ouro-mcp-app.spec.ts": 14530,
+    "registry/ouro/e2e/ouro/ouro-screen.spec.ts": 15423,
     "registry/ouro/e2e/ouro/page-header.spec.ts": 4202,
     "registry/ouro/e2e/ouro/page-shell.spec.ts": 5046,
     "registry/ouro/e2e/ouro/pagination.spec.ts": 9532,

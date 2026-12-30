@@ -1840,3 +1840,12 @@ describe("SegmentedControl revealOnHover", () => {
     expect(plain.defaultPrevented).toBe(false);
   });
 });
+
+describe("SegmentedControl corners", () => {
+  it("rounds the thumb to the track's corner less the inset", async () => {
+    const { root } = await render(<SegmentedControl label="Units" hideLabel items={["a", "b"].map((value) => ({ value, label: value }))} />);
+    const track = getComputedStyle(root.querySelector('[role="radiogroup"]')!);
+    const thumb = getComputedStyle(root.querySelector("[data-ouro-segment-thumb]")!);
+    expect(parseFloat(thumb.borderTopLeftRadius)).toBeCloseTo(parseFloat(track.borderTopLeftRadius) - parseFloat(track.paddingTop), 1);
+  });
+});
