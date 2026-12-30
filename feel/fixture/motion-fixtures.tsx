@@ -367,9 +367,10 @@ function ChoiceGrowsMenu({ by = 1, plain = false }: { by?: number; plain?: boole
 /**
  * A palette whose three rows come on their own `after` milliseconds from its opening, as a search's first results do, or
  * with it at 0. With `opens`, each row opens a dialog of its own with a Close button. With `picks`, the rows are options that
- * fill the middle of the palette, and choosing one closes it.
+ * fill the palette but for its field and its padding, and choosing one closes it; with `done`, choosing one leaves it open,
+ * and a Done button below them closes it.
  */
-function PopupRowsLate({ after, opens = false, picks = false }: { after: number; opens?: boolean; picks?: boolean }) {
+function PopupRowsLate({ after, done = false, opens = false, picks = false }: { after: number; done?: boolean; opens?: boolean; picks?: boolean }) {
   const [open, setOpen] = useState(false);
   const [shown, setShown] = useState<string>();
   const [found, setFound] = useState(false);
@@ -384,11 +385,14 @@ function PopupRowsLate({ after, opens = false, picks = false }: { after: number;
     <div data-ouro="arrives" style={{ display: "grid", gap: 8, justifyItems: "start", paddingBottom: 200 }}>
       <button type="button" {...part("trigger")} aria-haspopup="dialog" aria-expanded={open} aria-controls="arrives-palette" onClick={() => setOpen((was) => !was)}>Search</button>
       {open ? (
-        <div data-ouro="arrives-palette" id="arrives-palette" role="dialog" aria-label="Search" {...(picks ? { ...part("panel"), tabIndex: -1 } : {})} style={{ display: "grid", gap: 8, padding: 12 }}>
+        <div data-ouro="arrives-palette" id="arrives-palette" {...(picks ? {} : { role: "dialog", "aria-label": "Search" })}>
+        <div {...(picks ? { role: "dialog", "aria-label": "Search", tabIndex: -1 } : {})} style={{ display: "grid", gap: picks ? 0 : 8, padding: picks ? 4 : 12 }}>
           <input aria-label="Query" {...part("input")} />
-          <div style={{ display: "flex", gap: 8 }}>
-            {found || after === 0 ? ["One", "Two", "Three"].map((name) => <button key={name} type="button" {...part("row")} {...opener(name)} {...(picks ? { role: "option", "aria-selected": false, style: { width: 80, height: 160 }, onClick: () => setOpen(false) } : {})}>{name}</button>) : null}
+          <div style={{ display: "flex", gap: picks ? 0 : 8 }}>
+            {found || after === 0 ? ["One", "Two", "Three"].map((name) => <button key={name} type="button" {...part("row")} {...opener(name)} {...(picks ? { role: "option", "aria-selected": false, style: { width: 80, height: 240 }, onClick: () => { if (!done) setOpen(false); } } : {})}>{name}</button>) : null}
           </div>
+          {done ? <button type="button" {...part("done")} style={{ height: 80 }} onClick={() => setOpen(false)}>Done</button> : null}
+        </div>
         </div>
       ) : null}
       {open && shown ? (
@@ -447,10 +451,12 @@ function LateRowsChoice({ after = 0, inner = false, adds }: { after?: number; in
 /**
  * A menu whose choices close it and change nothing, and that gains a row no choice brings: Manage, another part than the
  * choices, `manage` milliseconds from each opening, or, with `opening`, from that opening of the menu on, whatever was
- * chosen; or, with none of it marked, Three, which ArrowDown on One adds. With `chip`, a chip after the menu goes when it is
+ * chosen; or, with none of it marked, Three, which ArrowDown on One adds. With `swaps`, Help takes Manage's place once Two is
+ * chosen. With `chip`, a chip after the menu goes when it is
  * pressed, so its keys need a fresh page.
  */
-function MenuGainsAlone({ chip = false, manage, opening }: { chip?: boolean; manage?: number; opening?: number }) {
+function MenuGainsAlone({ chip = false, manage, opening, swaps = false }: { chip?: boolean; manage?: number; opening?: number; swaps?: boolean }) {
+  const [swapped, setSwapped] = useState(false);
   const [chipThere, setChipThere] = useState(chip);
   const [openings, setOpenings] = useState(0);
   const [open, setOpen] = useState(false);
@@ -470,9 +476,9 @@ function MenuGainsAlone({ chip = false, manage, opening }: { chip?: boolean; man
       {open ? (
         <div {...root("alone-menu")} id="alone-menu" role="menu" tabIndex={-1} style={{ display: "grid", gap: 4, padding: 12 }}>
           {["One", "Two", ...(three ? ["Three"] : [])].map((name) => (
-            <button key={name} type="button" role="menuitem" {...part("choice")} onClick={() => setOpen(false)} onKeyDown={(event) => { if (!marked && name === "One" && event.key === "ArrowDown") setThree(true); }}>{name}</button>
+            <button key={name} type="button" role="menuitem" {...part("choice")} onClick={() => { if (swaps && name === "Two") setSwapped(true); setOpen(false); }} onKeyDown={(event) => { if (!marked && name === "One" && event.key === "ArrowDown") setThree(true); }}>{name}</button>
           ))}
-          {late || (opening !== undefined && openings >= opening) ? <button type="button" role="menuitem" {...part("manage")}>Manage</button> : null}
+          {late || (opening !== undefined && openings >= opening) ? <button type="button" role="menuitem" {...part("manage")}>{swapped ? "Help" : "Manage"}</button> : null}
         </div>
       ) : null}
       {chipThere ? <button type="button" {...part("chip")} onClick={() => setChipThere(false)}>Remove draft</button> : null}
@@ -484,12 +490,14 @@ function MenuGainsAlone({ chip = false, manage, opening }: { chip?: boolean; man
  * A menu whose choices close it, and that gains a row of another kind only from a choice made again, or from one behind
  * another. Choosing One a second time adds Undo, which with `clears` a choice of Two takes away. With `behind`, One adds
  * Three, and Three adds Speed, which opens a panel. With `undoes`, Undo takes itself away and closes the menu; with
- * `alone`, One is the only choice. With `either`, one choice of Two adds Undo as well, and Three takes it away. With
- * `plain`, nothing says which part it is. With `arrow`, ArrowDown on Two adds Undo as well. With `confirms`, Undo opens a
- * dialog whose Confirm takes Undo away. With `help`, Two puts Help where Undo would be, or One does and Two chosen again puts
- * Undo there.
+ * `alone`, One is the only choice, in a menu tall enough that a press on its middle is not one on One. With `sticks`, the menu
+ * never opens again once Undo is used. With `either`, one choice of Two adds Undo as well, and Three takes it away. With
+ * `plain`, nothing says which part it is. With `arrow`, ArrowDown on Two adds Undo as well, or puts Help where
+ * Undo would be. With `confirms`, Undo opens a dialog with a text field whose Confirm takes Undo away. With `help`, Two puts
+ * Help where Undo would be; or One does, and Two chosen again puts Undo there; or One does and, chosen again, puts Undo there.
  */
-function ChoiceAgainAdds({ alone = false, arrow = false, behind = false, confirms = false, help, clears = false, either = false, plain = false, undoes = false }: { alone?: boolean; arrow?: boolean; behind?: boolean; confirms?: boolean; help?: "One" | "Two"; clears?: boolean; either?: boolean; plain?: boolean; undoes?: boolean }) {
+function ChoiceAgainAdds({ alone = false, arrow, behind = false, confirms = false, help, clears = false, either = false, plain = false, sticks = false, undoes = false }: { alone?: boolean; arrow?: "Undo" | "Help"; behind?: boolean; confirms?: boolean; help?: "One" | "Two" | "OneThenUndo"; clears?: boolean; either?: boolean; plain?: boolean; sticks?: boolean; undoes?: boolean }) {
+  const [keyed, setKeyed] = useState(false);
   const [open, setOpen] = useState(false);
   const [ones, setOnes] = useState(0);
   const [twos, setTwos] = useState(0);
@@ -504,6 +512,7 @@ function ChoiceAgainAdds({ alone = false, arrow = false, behind = false, confirm
     if (name === "Two") setTwos((was) => was + 1);
     setLast(name);
     setAsking(false);
+    setKeyed(false);
     if (name === "Two" && clears) setOnes(0);
     if (name === "Two" && either) setOnes(2);
     if (name === "Three" && either) setOnes(0);
@@ -511,18 +520,20 @@ function ChoiceAgainAdds({ alone = false, arrow = false, behind = false, confirm
     setSpeed(false);
     setOpen(false);
   };
-  const row = help === undefined ? (!behind && ones > 1 ? "Undo" : undefined)
+  const row = keyed ? "Help" : help === "OneThenUndo" ? (ones > 1 ? "Undo" : ones === 1 ? "Help" : undefined) : help === undefined ? (!behind && ones > 1 ? "Undo" : undefined)
     : last === help ? "Help"
       : (help === "Two" ? ones : twos) > 1 ? "Undo" : undefined;
-  const undo = () => { setOnes(0); setAsking(false); setOpen(false); };
+  // Kept outside the page's own state, so a fresh render has it too.
+  const stuck = () => document.documentElement.dataset.againStuck !== undefined;
+  const undo = () => { if (sticks) document.documentElement.dataset.againStuck = ""; setOnes(0); setAsking(false); setOpen(false); };
   return (
     <div {...root("again")} style={{ display: "grid", gap: 8, justifyItems: "start", paddingBottom: 200 }}>
-      <button type="button" {...part("trigger")} aria-haspopup="menu" aria-expanded={open} aria-controls="again-menu" onClick={() => setOpen((was) => !was)}>Model</button>
+      <button type="button" {...part("trigger")} aria-haspopup="menu" aria-expanded={open} aria-controls="again-menu" onClick={() => setOpen((was) => !was && !(sticks && stuck()))}>Model</button>
       {open ? (
-        <div {...root("again-menu")} id="again-menu" role="menu" tabIndex={-1} style={{ display: "grid", gap: 4, padding: 12 }}>
-          {["One", ...(alone ? [] : ["Two"]), ...(either || (behind && ones > 0) ? ["Three"] : [])].map((name) => <button key={name} type="button" role="menuitem" {...part("choice")} onClick={() => choose(name)} onKeyDown={(event) => { if (arrow && name === "Two" && event.key === "ArrowDown") setOnes(2); }}>{name}</button>)}
+        <div {...root("again-menu")} id="again-menu" role="menu" tabIndex={-1} style={{ display: "grid", gap: 4, padding: 12, ...(alone ? { paddingBottom: 120 } : {}) }}>
+          {["One", ...(alone ? [] : ["Two"]), ...(either || (behind && ones > 0) ? ["Three"] : [])].map((name) => <button key={name} type="button" role="menuitem" {...part("choice")} onClick={() => choose(name)} onKeyDown={(event) => { if (arrow && name === "Two" && event.key === "ArrowDown") { if (arrow === "Help") setKeyed(true); else setOnes(2); } }}>{name}</button>)}
           {row ? <a href="#undo" role="menuitem" {...part("undo")} {...(confirms ? { "aria-haspopup": "dialog" as const, "aria-expanded": asking, "aria-controls": "again-ask" } : {})} onClick={(event) => { event.preventDefault(); if (undoes) undo(); if (confirms) setAsking((was) => !was); }}>{row}</a> : null}
-          {row && asking ? <div {...root("again-ask")} id="again-ask" role="dialog" aria-label="Undo" style={{ padding: 12 }}><button type="button" {...part("confirm")} onClick={undo}>Confirm</button></div> : null}
+          {row && asking ? <div {...root("again-ask")} id="again-ask" role="dialog" aria-label="Undo" style={{ padding: 12 }}><input aria-label="Why" {...part("why")} /><button type="button" {...part("confirm")} onClick={undo}>Confirm</button></div> : null}
           {behind && three ? <a href="#speed" role="menuitem" {...part("speed")} aria-haspopup="dialog" aria-expanded={speed} aria-controls="again-speed" onClick={(event) => { event.preventDefault(); setSpeed((was) => !was); }}>Speed</a> : null}
           {speed ? <div {...root("again-speed")} id="again-speed" role="dialog" aria-label="Speed" style={{ padding: 12 }}><button type="button" {...part("fast")}>Fast</button></div> : null}
         </div>
@@ -3610,6 +3621,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/LateAddedInnerAfter0": () => <LateRowsChoice adds={0} inner />,
   "feel-reach-fixture/LateAddedInnerAfter700": () => <LateRowsChoice adds={700} inner />,
   "feel-reach-fixture/ManageComesAfter300": () => <MenuGainsAlone manage={300} />,
+  "feel-reach-fixture/ManageComesThenHelp": () => <MenuGainsAlone manage={300} swaps />,
   "feel-reach-fixture/ManageComesAfter1000": () => <MenuGainsAlone manage={1000} />,
   "feel-reach-fixture/ManageComesOnOpening4": () => <MenuGainsAlone opening={4} />,
   "feel-reach-fixture/ManageComesOnOpening5": () => <MenuGainsAlone opening={5} />,
@@ -3628,10 +3640,15 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ChoiceAgainOrOtherAddsPlain": () => <ChoiceAgainAdds either plain />,
   "feel-reach-fixture/ChoiceAgainAddsConfirm": () => <ChoiceAgainAdds confirms />,
   "feel-reach-fixture/ChoiceAgainAddsConfirmPlain": () => <ChoiceAgainAdds confirms plain />,
-  "feel-reach-fixture/ChoiceAgainOrArrowAdds": () => <ChoiceAgainAdds arrow clears />,
-  "feel-reach-fixture/ChoiceAgainOrArrowAddsPlain": () => <ChoiceAgainAdds arrow clears plain />,
+  "feel-reach-fixture/ChoiceAgainOrArrowAdds": () => <ChoiceAgainAdds arrow="Undo" clears />,
+  "feel-reach-fixture/ChoiceAgainOrArrowAddsPlain": () => <ChoiceAgainAdds arrow="Undo" clears plain />,
   "feel-reach-fixture/ChoiceAgainThenHelp": () => <ChoiceAgainAdds help="Two" />,
   "feel-reach-fixture/ChoiceHelpThenAgain": () => <ChoiceAgainAdds help="One" />,
+  "feel-reach-fixture/ChoiceAgainThenHelpPlain": () => <ChoiceAgainAdds help="Two" plain />,
+  "feel-reach-fixture/ChoiceHelpThenAgainPlain": () => <ChoiceAgainAdds help="One" plain />,
+  "feel-reach-fixture/ChoiceAgainArrowHelps": () => <ChoiceAgainAdds arrow="Help" />,
+  "feel-reach-fixture/ChoiceHelpsThenUndoes": () => <ChoiceAgainAdds help="OneThenUndo" />,
+  "feel-reach-fixture/ChoiceAgainAddsUndoSticks": () => <ChoiceAgainAdds undoes sticks />,
   "feel-reach-fixture/ChoiceBehindAdds": () => <ChoiceAgainAdds behind />,
   "feel-reach-fixture/ChoiceBehindAddsPlain": () => <ChoiceAgainAdds behind plain />,
   "feel-reach-fixture/ManageComesThenFreshPage": () => <MenuGainsAlone chip opening={6} />,
@@ -3640,6 +3657,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/PopupRowsOpenAfter100": () => <PopupRowsLate after={100} opens />,
   "feel-reach-fixture/PopupRowsOpenAfter700": () => <PopupRowsLate after={700} opens />,
   "feel-reach-fixture/PopupRowsPickAfter400": () => <PopupRowsLate after={400} picks />,
+  "feel-reach-fixture/PopupRowsPickDone": () => <PopupRowsLate after={0} picks done />,
   "feel-reach-fixture/PopupRowsAfter100": () => <PopupRowsLate after={100} />,
   "feel-reach-fixture/PopupRowsAfter400": () => <PopupRowsLate after={400} />,
   "feel-reach-fixture/PopupRowsAfter700": () => <PopupRowsLate after={700} />,
