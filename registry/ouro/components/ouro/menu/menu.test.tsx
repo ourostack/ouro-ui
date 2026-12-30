@@ -4,8 +4,8 @@ import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, server, userEvent } from "vitest/browser";
+import { Tabs as BaseTabs } from "@base-ui/react/tabs";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
-import { TabsList, TabsRoot, TabsTab } from "@/registry/ouro/components/ouro/tabs/tabs-parts";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import {
   Menu,
@@ -236,12 +236,12 @@ describe("Menu dropdown", () => {
 
   it("ignores a held Space's repeats in a tab list, where Base UI clicks a button as Space goes down", async () => {
     await render(
-      <TabsRoot defaultValue="first">
-        <TabsList aria-label="Parts">
-          <TabsTab value="first">First</TabsTab>
+      <BaseTabs.Root defaultValue="first">
+        <BaseTabs.List aria-label="Parts">
+          <BaseTabs.Tab value="first">First</BaseTabs.Tab>
           <Menu trigger={<Button>Actions</Button>}>{basicItems}</Menu>
-        </TabsList>
-      </TabsRoot>,
+        </BaseTabs.List>
+      </BaseTabs.Root>,
     );
     trigger().focus();
     const space = (repeat: boolean) => act(async () => void trigger().dispatchEvent(new KeyboardEvent("keydown", { key: " ", repeat, bubbles: true, cancelable: true })));
