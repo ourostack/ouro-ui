@@ -699,12 +699,12 @@ test("each docs page links its own stylesheet and inlines only its demo's classe
     expect(reversed, `${name}: a page utility the build sorts before a shell utility it shares a property with`).toEqual([]);
   }
   // The corner fallback redraws an element's corners, border and ring from the rules in the shell alone (site/scripts/docs-shell.mts).
-  const edged = readdirSync(resolve("site/dist/docs"), { withFileTypes: true }).filter((page) => page.isDirectory()).flatMap(({ name }) => {
-    const html = built(`docs/${name}/index.html`);
+  const edged = readdirSync(resolve("site/dist/docs"), { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith("index.html")).flatMap((file) => {
+    const html = built(`docs/${file}`);
     if (!/(^|\/)docs-shell-/.test(sheetsOf(html)[0] ?? "")) return [];
     return [...inlineOf(html).matchAll(/([^{}]*)\{([^{}]*)\}/g)]
       .filter(([, selector, body]) => !/^\s*(?:@|:root)/.test(selector!) && /(?:^|;)(?:border(?!-(?:spacing|collapse|image))|outline)[\w-]*:/.test(body!) && !body!.includes("clip-path:"))
-      .map(([, selector]) => `${name}: ${selector}`);
+      .map(([, selector]) => `${file}: ${selector}`);
   });
   expect(edged, "a page's inline CSS draws no border, outline or corner").toEqual([]);
   // Judged the same way as the pages' JavaScript closures: a pull request fails for CSS it grew past budget, and also,
