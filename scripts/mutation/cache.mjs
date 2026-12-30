@@ -114,7 +114,7 @@ export const timeoutRate = 0.007;
  */
 export const hangRates = Object.freeze({ "registry/ouro/components/ouro/message/message-list.tsx": 0.3 });
 
-/** Stryker's timeout for a mutant, in seconds, from the net time of the tests it runs: its default timeoutFactor (1.5) and scripts/mutation.mjs's timeoutMS. */
+/** How long a mutant that hangs takes, in seconds, from the net time of the tests it runs: Stryker's default timeoutFactor (1.5) and `HANG_MS` (scripts/mutation.mjs), without the grace the runner keeps for its browser. */
 export const strykerTimeout = (netSeconds) => 1.5 * netSeconds + 10;
 
 /**

@@ -20,7 +20,7 @@ import { availableParallelism } from "node:os";
 import { dirname, join, relative, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 import { componentsDir, dropUnjudged, dryRunKey, hangRates, isUnjudged, libDir, planShards, pruneChangedFiles, recordSources, recordTests, runtimeSource, scopeReport, shardCost, shardCount, testFilesFor, testSeconds, unmeasuredSeconds } from "./mutation/cache.mjs";
-import { ignoreReason, storedDryRun } from "./mutation/plugins.mjs";
+import { GRACE_MS, ignoreReason, storedDryRun } from "./mutation/plugins.mjs";
 import { pinDiff, pinProblems } from "./pin-only.mjs";
 import { liveEntries } from "./quarantine.mjs";
 
@@ -502,6 +502,9 @@ export function unitOwnedNodes(ids, units) {
  */
 export const SHARD_TARGET_SECONDS = 400;
 
+/** What a mutant's tests may take beyond 1.5 times their own time before it counts as hung (`strykerTimeout`, scripts/mutation/cache.mjs). */
+const HANG_MS = 10_000;
+
 /**
  * Minutes Stryker gives the first run, which runs every test file the mutated files name, the
  * importers' too: the measured seconds of those files, one after another, and never less than
@@ -626,7 +629,7 @@ export function verdict(results) {
   const lines = [];
   if (unjudged.length > 0) {
     lines.push(
-      `${unjudged.length} mutant(s) in the changed lines were not judged: the run ended without a verdict, so they count neither as caught nor as survivors. The next run tests them again.\n${unjudged.map((mutant) => `${describeSurvivor(mutant)}\n  ${mutant.status}: ${mutant.statusReason ?? "no reason given"}`).join("\n")}`,
+      `${unjudged.length} mutant(s) in the changed lines were not judged: the run ended without a verdict, so they count neither as caught nor as survivors. Run the job again: it tests them again and keeps the others' results.\n${unjudged.map((mutant) => `${describeSurvivor(mutant)}\n  ${mutant.status}: ${mutant.statusReason ?? "no reason given"}`).join("\n")}`,
     );
   }
   if (surviving.length > 0) {
@@ -824,7 +827,7 @@ async function main(args) {
     // since is not run again.
     incremental: true,
     incrementalFile: ".tmp/stryker-incremental.json",
-    timeoutMS: 10_000,
+    timeoutMS: HANG_MS + GRACE_MS,
     dryRunTimeoutMinutes: dryRunMinutes(testsByFile),
     thresholds: { high: 100, low: 100, break: null },
   };
@@ -856,18 +859,34 @@ async function main(args) {
     rmSync(dryFile, { force: true });
     console.log("No proven release command kill. Running the full baseline and importer tests.");
   }
-  let results;
-  try {
-    results = await new Stryker(options).runMutationTest();
-  } finally {
+  const keep = () => {
     // What this run owns, alone: Stryker also writes every kept mutant it did not run, with the
     // status it had, which another shard's fresh result must not meet in the merge. Unjudged ones
     // are left out, so the next run tests them.
     if (existsSync(incrementalFile)) writeFileSync(incrementalFile, JSON.stringify(recordTests(recordSources(dropUnjudged(scopeReport(JSON.parse(readFileSync(incrementalFile, "utf8")), changes, excluded, excludedNodes, owned)), changedFiles), Object.keys(testsByFile))));
+  };
+  return await conclude({
+    run: () => new Stryker(options).runMutationTest(),
+    keep,
+    mine: (mutant) => inScope(mutant, changes, excluded, excludedNodes, owned),
+    proven: (results) => !pin || pinKill(results, storedDryRun(), pin),
+  });
+}
+
+/**
+ * Runs the mutants, keeps their results even when the run fails, and gives the exit code: 0 only when
+ * each of this run's mutants (`mine`) was judged and caught (`verdict`), and the pin's kill is `proven`.
+ */
+export async function conclude({ run, keep, mine, proven = () => true }) {
+  let results;
+  try {
+    results = await run();
+  } finally {
+    keep();
   }
-  results = results.filter((mutant) => inScope(mutant, changes, excluded, excludedNodes, owned));
+  results = results.filter(mine);
   const { passed, message } = verdict(results);
-  if (pin && passed && !pinKill(results, storedDryRun(), pin)) {
+  if (passed && !proven(results)) {
     console.error("The full run did not prove a kill of the release command mutant.");
     return 1;
   }

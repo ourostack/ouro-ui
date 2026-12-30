@@ -101,11 +101,64 @@ const connectionMessages = [
 const pageCrash = /^The \w+ page crashed while running tests/;
 
 /**
- * How long before a mutant's limit the runner says that no page asked for the mutant. Stryker times
- * the same limit from slightly earlier and calls its own expiry a caught mutant, so the runner
- * must answer first.
+ * What a mutant's Stryker limit holds beyond the time its tests may take (scripts/mutation.mjs adds
+ * it to `timeoutMS`): starting the browser, opening pages and the second run after a crash.
  */
-const unreachedMarginMs = 2_000;
+export const GRACE_MS = 60_000;
+
+/**
+ * The runner's own times: `margin` is how long before Stryker's limit it gives up, because Stryker
+ * calls its own expiry a caught mutant; `cold` is what the first mutant of a runner may take on top,
+ * since its pages wait while Vite transforms their modules for the first time.
+ */
+const runnerLimits = { grace: GRACE_MS, margin: 2_000, cold: 20_000 };
+
+/**
+ * Which test files of the running batch were given the mutant (`reached`), and for how long a page
+ * has had it on. Only that time counts against the mutant: `hung` resolves when it reaches `limit`.
+ */
+class MutantWatch {
+  reached = new Set();
+  #holding = new Set();
+  #spent = 0;
+
+  constructor(limit) {
+    this.limit = limit;
+    this.hung = new Promise((resolve) => (this.expire = () => resolve("hung")));
+  }
+
+  /** Whether a page has the mutant on now. */
+  get held() {
+    return this.#holding.size > 0;
+  }
+
+  begin() {
+    this.stop();
+    this.reached.clear();
+    this.#holding.clear();
+  }
+
+  give(file) {
+    if (!this.held) {
+      this.since = Date.now();
+      this.timer = setTimeout(this.expire, Math.max(0, this.limit - this.#spent));
+    }
+    this.reached.add(file);
+    this.#holding.add(file);
+  }
+
+  end(file) {
+    if (this.#holding.delete(file) && !this.held) this.stop();
+  }
+
+  /** Stops the clock, without forgetting which pages have the mutant. */
+  stop() {
+    if (this.timer === undefined) return;
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    this.#spent += Date.now() - this.since;
+  }
+}
 
 /**
  * Whether an error only says that the browser could not be reached, which is no verdict on a mutant.
@@ -135,6 +188,23 @@ const isUnfetched = (error, file) => {
 /** An error and its causes, on one line. */
 const describe = (error) => [error.message ?? String(error), ...(error.errors ?? []).map(describe), ...(error.cause ? [describe(error.cause)] : [])].join(" ");
 
+/** The test file an error names: Vitest's own field, its pool's message, or the page watchdog's (testing/commands.ts). */
+const namedFile = (error) =>
+  error.VITEST_TEST_PATH ?? /^Failed to run the test (.+)\.$/.exec(error.message ?? "")?.[1] ?? /^The page stopped answering during "[^]*" \((.+?)\)\. /.exec(error.message ?? "")?.[1];
+
+/**
+ * Whether an error a run ended with can be the mutant's: it is no lost browser, and its page was
+ * given the mutant. An error that names no file could come from any page of the batch, so it counts
+ * only when each of them was given it.
+ */
+function isEvidence(error, reached, files) {
+  if (isConnectionFailure(error)) return false;
+  if (error?.errors?.length > 0) return error.errors.some((inner) => isEvidence(inner, reached, files));
+  const named = error && namedFile(error);
+  if (!named) return files.every((file) => reached.has(file));
+  return [...reached].some((file) => file === named || file.endsWith(`/${named}`));
+}
+
 /** Every test a run reported, as Stryker's results. A failure that only says the browser was lost is `disconnected`. */
 export function results(modules) {
   const tests = [];
@@ -149,7 +219,7 @@ export function results(modules) {
     // A file that failed to load has no tests; it still kills the mutant that broke it.
     for (const error of module.errors()) {
       const disconnected = isConnectionFailure(error) || isUnfetched(error, module.moduleId);
-      tests.push({ id: module.moduleId, name: module.moduleId, timeSpentMs: 0, status: TestStatus.Failed, failureMessage: disconnected ? describe(error) : error.message, disconnected });
+      tests.push({ id: module.moduleId, name: module.moduleId, fileName: module.moduleId, timeSpentMs: 0, status: TestStatus.Failed, failureMessage: disconnected ? describe(error) : error.message, disconnected });
     }
   }
   return tests;
@@ -181,10 +251,14 @@ export function keepDryRun(tests, key = process.env["OURO_MUTATION_DRYRUN_KEY"],
 export class VitestBrowserRunner {
   static inject = [commonTokens.logger];
 
-  constructor(logger) {
+  constructor(logger, limits = {}) {
     this.logger = logger;
+    this.limits = { ...runnerLimits, ...limits };
     this.changedTests = new Set(JSON.parse(process.env["OURO_MUTATION_CHANGED_TESTS"] ?? "[]").map((path) => join(root, path)));
   }
+
+  /** Tells the mutant's watch that a test file has ended, one that failed to load too. */
+  reporter = { onTestModuleEnd: (module) => this.watch?.end(module.moduleId) };
 
   capabilities() {
     // Every test file runs in a fresh browser frame, which loads the source again.
@@ -195,7 +269,7 @@ export class VitestBrowserRunner {
     process.env["OURO_MUTATION"] = "1";
     // vitest.config.ts reads it: runners that start together must not build into one cache.
     process.env["OURO_MUTATION_VITE_CACHE"] = claimViteCache();
-    this.vitest = await create("test", { watch: false, project: ["ouro-chromium", "ouro-touch"], coverage: { enabled: false }, reporters: [], bail: 1 });
+    this.vitest = await create("test", { watch: false, project: ["ouro-chromium", "ouro-touch"], coverage: { enabled: false }, reporters: [this.reporter], bail: 1 });
     const glob = async (files) => (files.length > 0 ? await this.vitest.globTestSpecifications(files) : []);
     this.byFile = new Map();
     for (const [file, { own, wider }] of Object.entries(testFiles())) {
@@ -210,9 +284,11 @@ export class VitestBrowserRunner {
     return testPhases(this.byFile, relative(file, this.vitest.config.root));
   }
 
-  /** With `reached` (the projects in which a page asked for the mutant), a run that ends before any page of its project asked is `unreached`. */
-  async run(timeout, specifications, { workers, changedTests, reached } = {}) {
-    const deadline = Date.now() + timeout;
+  /**
+   * Runs the specifications a project at a time, until one fails. Past `timeout` it answers `timeout`;
+   * with a mutant's `watch`, `hung` once pages have had the mutant on for the watch's limit.
+   */
+  async run(timeout, specifications, { workers, changedTests, watch } = {}) {
     let timer;
     const timedOut = new Promise((resolve) => {
       timer = setTimeout(() => resolve("timeout"), timeout);
@@ -230,34 +306,33 @@ export class VitestBrowserRunner {
       }
       const tests = [];
       const errors = [];
+      let files = [];
       // Separate browser pools share the runner; keep their frames from competing (#3914).
       for (const [name, batch] of [...edited, ...remaining]) {
         // The project reads its width when the run starts: a run narrowed to `workers` pages gives each frame a whole core.
         const config = batch[0].project.config;
         const wide = config?.maxWorkers;
         if (workers && config) config.maxWorkers = workers;
-        this.project = name;
+        watch?.begin();
         let outcome;
-        let unreachedTimer;
-        const unreached = new Promise((resolve) => {
-          if (reached) unreachedTimer = setTimeout(() => !reached.has(name) && resolve("unreached"), Math.max(0, deadline - unreachedMarginMs - Date.now()));
-        });
         try {
-          outcome = await Promise.race([this.vitest.runTestSpecifications(batch, false), unreached, timedOut]);
+          outcome = await Promise.race([this.vitest.runTestSpecifications(batch, false), timedOut, ...(watch ? [watch.hung] : [])]);
         } finally {
-          clearTimeout(unreachedTimer);
+          watch?.stop();
           if (workers && config) config.maxWorkers = wide;
         }
-        if (outcome === "unreached") return { unreached: name };
-        if (outcome === "timeout") return { timeout: true };
+        if (outcome === "timeout" || outcome === "hung") return { [outcome]: true };
         // Vitest retains modules from earlier runs; only this project's current files count.
         const paths = new Set(batch.map((specification) => specification.moduleId));
+        files = [...paths];
         const current = results(outcome.testModules.filter((module) => module.project.name === name && paths.has(module.moduleId)));
         tests.push(...current);
         errors.push(...outcome.unhandledErrors);
         if (errors.length > 0 || current.some((test) => test.status === TestStatus.Failed)) break;
+        const unreached = watch ? files.filter((file) => !watch.reached.has(file)) : [];
+        if (unreached.length > 0) return { tests, errors, files, unreached };
       }
-      return { tests, errors };
+      return { tests, errors, files };
     } finally {
       clearTimeout(timer);
     }
@@ -272,53 +347,77 @@ export class VitestBrowserRunner {
     if (run.timeout) return { status: DryRunStatus.Timeout };
     const failed = run.tests.filter((test) => test.status === TestStatus.Failed);
     if (failed.length > 0 || run.errors.length > 0) {
+      // A browser that never opened says nothing of the tests: Stryker restarts a runner that throws, and asks it once more.
+      if (failed.every((test) => test.disconnected) && run.errors.every(isConnectionFailure)) throw this.noVerdict("The unmutated tests", failed, run.errors);
       return { status: DryRunStatus.Error, errorMessage: [...failed.map((test) => `${test.name}: ${test.failureMessage}`), ...run.errors.map(String)].join("\n") };
     }
     keepDryRun(run.tests);
+    this.warm = true;
     return { status: DryRunStatus.Complete, tests: run.tests };
+  }
+
+  /**
+   * The error to throw when a run ended with nothing to judge by. Stryker answers it with a new
+   * runner, so a browser that died takes only one attempt with it, and tries once more; a second one
+   * leaves the mutant unjudged, which fails the run (`verdict`, scripts/mutation.mjs).
+   */
+  noVerdict(what, failed = [], errors = [], why = "") {
+    const reason = [why, ...failed.map((test) => `${test.name}: ${test.failureMessage}`), ...errors.map(describe)].filter(Boolean).join("\n");
+    const error = new Error(`${what} ended without a verdict. ${reason}`);
+    this.logger.warn(error.message);
+    return error;
   }
 
   async mutantRun({ activeMutant, timeout }) {
     // Vitest would queue this mutant behind the unfinished run. Stryker restarts a runner that throws, and runs the mutant there.
     if (this.unfinished) throw new Error("This runner's last test run has not ended.");
-    const deadline = Date.now() + timeout;
+    const { grace, margin, cold } = this.limits;
+    const deadline = Date.now() + timeout - margin;
+    const limit = timeout - grace + (this.warm ? 0 : cold);
     try {
-      const first = await this.judge(activeMutant, deadline);
+      const first = await this.judge(activeMutant, limit, deadline);
       if (!first.crashed) return first;
       // One crash can be the machine running out of memory; the same mutant crashing its page twice is the mutant.
-      const second = await this.judge(activeMutant, deadline);
+      const second = await this.judge(activeMutant, limit, deadline);
       if (!second.crashed) return second;
-      return { status: MutantRunStatus.Killed, killedBy: [], failureMessage: `The page crashed twice with this mutant. ${second.errorMessage}`, nrOfTests: second.ran };
+      return { status: MutantRunStatus.Killed, killedBy: [], failureMessage: `The page crashed twice with this mutant. ${second.crashed}`, nrOfTests: second.ran };
     } finally {
       globalThis.__ouroMutant = undefined;
+      this.watch = undefined;
     }
   }
 
-  /** Runs a mutant's phases once. A page that crashed with the mutant in it is an error with `crashed`. */
-  async judge(activeMutant, deadline) {
-    const reached = new Set();
-    globalThis.__ouroMutant = () => {
-      reached.add(this.project);
+  /**
+   * Runs a mutant's phases once: its pages may have it on for `limit` ms, and the whole run ends by
+   * `deadline`. A page that crashed with the mutant on answers `crashed`, why. Throws when no page
+   * that was given the mutant gave a verdict.
+   */
+  async judge(activeMutant, limit, deadline) {
+    const watch = new MutantWatch(limit);
+    this.watch = watch;
+    globalThis.__ouroMutant = (file) => {
+      watch.give(file);
       return activeMutant.id;
     };
+    const what = `Mutant ${activeMutant.id} in ${activeMutant.fileName}`;
     let ran = 0;
     for (const specifications of this.phases(activeMutant.fileName)) {
       if (specifications.length === 0) continue;
-      const run = await this.run(Math.max(0, deadline - Date.now()), specifications, { changedTests: this.changedTests, reached });
-      this.unfinished = Boolean(run.timeout || run.unreached);
-      if (run.unreached) return { status: MutantRunStatus.Error, errorMessage: `No ${run.unreached} page asked for the mutant before its time ran out, so no test ran with it.` };
-      if (run.timeout) return { status: MutantRunStatus.Timeout };
+      const run = await this.run(Math.max(0, deadline - Date.now()), specifications, { changedTests: this.changedTests, watch });
+      this.unfinished = Boolean(run.timeout || run.hung);
+      if (run.hung) return { status: MutantRunStatus.Timeout };
+      if (run.timeout) throw this.noVerdict(what, [], [], watch.reached.size > 0 ? "Its time ran out before its pages had their full time with it." : "No page asked for it before its time ran out, so no test ran with it.");
+      this.warm = true;
       ran += run.tests.length;
       const failed = run.tests.filter((test) => test.status === TestStatus.Failed);
+      if (run.unreached) throw this.noVerdict(what, [], [], `It was never turned on in ${run.unreached.join(", ")}.`);
       if (failed.length === 0 && run.errors.length === 0) continue;
-      const proof = failed.filter((test) => !test.disconnected);
-      const thrown = run.errors.filter((error) => !isConnectionFailure(error));
-      if (proof.length === 0 && thrown.length === 0) {
-        // Returned, not thrown: Stryker's own retry would run the mutant again and hide the failure.
-        const errorMessage = [...failed.map((test) => `${test.name}: ${test.failureMessage}`), ...run.errors.map(describe)].join("\n");
-        return { status: MutantRunStatus.Error, errorMessage, ...(reached.has(this.project) && run.errors.some(isPageCrash) && { crashed: true, ran }) };
-      }
-      return { status: MutantRunStatus.Killed, killedBy: proof.map((test) => test.id), failureMessage: proof[0]?.failureMessage ?? String(thrown[0]), nrOfTests: ran };
+      const proof = failed.filter((test) => !test.disconnected && watch.reached.has(test.fileName));
+      const thrown = run.errors.filter((error) => isEvidence(error, watch.reached, run.files));
+      if (proof.length > 0 || thrown.length > 0) return { status: MutantRunStatus.Killed, killedBy: proof.map((test) => test.id), failureMessage: proof[0]?.failureMessage ?? describe(thrown[0]), nrOfTests: ran };
+      const crash = watch.held && run.errors.find(isPageCrash);
+      if (crash) return { crashed: describe(crash), ran };
+      throw this.noVerdict(what, failed, run.errors);
     }
     return { status: MutantRunStatus.Survived, nrOfTests: ran };
   }
