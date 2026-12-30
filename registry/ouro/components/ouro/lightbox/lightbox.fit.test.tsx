@@ -46,6 +46,23 @@ function dropFocusOnDisable(): () => void {
   return () => void Reflect.deleteProperty(document, "activeElement");
 }
 
+/** Holds every animation frame, so what the page puts off to the next one waits. Returns how to let them run. */
+function holdFrames(): () => void {
+  const held = new Map<number, FrameRequestCallback>();
+  let last = 1_000_000_000;
+  const cancel = window.cancelAnimationFrame.bind(window);
+  const request = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+    held.set(++last, callback);
+    return last;
+  });
+  const cancelled = vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => void (held.delete(id) || cancel(id)));
+  return () => {
+    request.mockRestore();
+    cancelled.mockRestore();
+    for (const callback of held.values()) requestAnimationFrame(callback);
+  };
+}
+
 const popup = () => document.querySelector<HTMLElement>('[data-ouro="dialog"]');
 const headerButton = (part: string) => popup()!.querySelector<HTMLButtonElement>(`[data-ouro-lightbox-header] [data-ouro-part="${part}"]`)!;
 type ArrowPart = "previous" | "next";
@@ -549,7 +566,40 @@ describe("Lightbox fit", () => {
     delete target.to;
     await show(3, 2, false);
     expect(document.activeElement).toBe(outside);
+    outside.blur();
+    await show(3, 0, false);
+    expect(document.activeElement).toBe(document.body);
   });
+
+  it.each<["keeps focus" | "is removed" | "loses focus to another control"]>([["keeps focus"], ["is removed"], ["loses focus to another control"]])(
+    "gives focus to the scroller drawn when the app's index moves in the frame the viewer opens in, unless the person has moved on: its opener %s",
+    async (then) => {
+      const [opener, other] = [0, 1].map(() => {
+        const button = document.createElement("button");
+        document.body.append(button);
+        mounted.push(button);
+        return button;
+      }) as [HTMLButtonElement, HTMLButtonElement];
+      const show = await controlledViewer();
+      const scroller = () => popup()!.querySelector<HTMLElement>("[data-ouro-carousel-viewport]")!;
+      opener.focus();
+      const release = holdFrames();
+      try {
+        await show(3, 0, false);
+        const first = scroller();
+        expect(document.activeElement).toBe(opener);
+        if (then === "is removed") opener.remove();
+        if (then === "loses focus to another control") other.focus();
+        await show(3, 2, false);
+        expect(first.isConnected).toBe(false);
+        expect(document.activeElement).toBe(then === "loses focus to another control" ? other : scroller());
+      } finally {
+        release();
+      }
+      await settled();
+      expect(document.activeElement).toBe(then === "loses focus to another control" ? other : scroller());
+    },
+  );
 
   it.each([0, 1])("keeps focus in the viewer that lost it when two are open and viewer %i's Next is disabled", async (losing) => {
     const draw = appPage();
@@ -560,6 +610,8 @@ describe("Lightbox fit", () => {
     try {
       await show(true);
       await settled();
+      // The page focuses one scroller a frame after the viewers open, whichever opened last.
+      await expect.poll(() => document.activeElement?.matches("[data-ouro-carousel-viewport]")).toBe(true);
       part("next").focus();
       expect(document.activeElement).toBe(part("next"));
       await show(false);
