@@ -1,0 +1,4 @@
+# Changes in this release
+
+- Fixed: [Composer's rich text box expands and collapses by the height it comes to rest at](registry/ouro/components/ouro/composer/composer.rich.test.tsx "verify:testExists(registry/ouro/components/ouro/composer/composer.rich.test.tsx::Composer rich mode > measures the height it comes to rest at when it expands and collapses, where its lines are not the page's)"); in Chromium its text and toolbar used to dip 16px as a collapse began (#6817).
+- The daily Owed run [names the Ouro Feel checks an iPhone app has to call for itself and doesn't](scripts/current/owed.test.mjs "verify:testExists(scripts/current/owed.test.mjs::owed: an app that lacks a check Ouro Feel's list says every app needs is told the line, and a check that needs none is not asked for)"), with the line to add, in the app's issue. The list is Ouro Feel's own, so a check added there reaches the apps' issues after the next Apple release.
