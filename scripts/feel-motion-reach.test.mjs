@@ -278,7 +278,7 @@ test("the motion sweep exercises or names every control a late hover may show, a
 test("the motion sweep bounds its waits for late hover controls, and names the ones past its limit", { timeout: 300_000 }, async () => {
   const more = ["LateBarMore600", "LateBarMore1000", "LateBarMore1400"];
   const leaves = ["LateBarLeaves200", "LateBarLeaves350"];
-  const { run, attempt } = await sweep([...more, ...leaves, "LateBarCrowd", "HoverPaneFull"]);
+  const { run, attempt } = await sweep([...more, ...leaves, "LateBarCrowd", "HoverPaneFull", "NoticeRows4", "NoticeRows8", "PressShowsInCard"]);
   const full = (counts) => counts?.hover === 2 && counts.click >= 1 && counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1;
   const inBars = ({ controls }, end) => Object.entries(controls).filter(([name]) => name.endsWith(end));
   for (const motion of ["normal", "reduced"]) {
@@ -317,6 +317,22 @@ test("the motion sweep bounds its waits for late hover controls, and names the o
     const dismiss = inBars(pane, ">button:0");
     assert.ok(dismiss.length === 8 && dismiss.every(([, counts]) => full(counts)), `${motion}: ${JSON.stringify(pane)}`);
     assert.ok((pane.hoverWaits ?? 0) <= 11, `${motion}: ${pane.hoverWaits} waits`);
+    // Twice the rows, each with a button that leaves for good on its press, cost no more waits.
+    const rows = [4, 8].map((count) => {
+      const notices = attempt(`NoticeRows${count}`, "exercise", motion);
+      assert.deepEqual(notices.incomplete, [], run.output);
+      const marks = inBars(notices, ">button:0");
+      assert.ok(marks.length === count && marks.every(([, counts]) => full(counts)), `${count} rows ${motion}: ${JSON.stringify(notices)}`);
+      return notices.hoverWaits ?? 0;
+    });
+    assert.ok(rows[1] <= 3 && rows[0] === rows[1], `${motion}: ${rows} waits`);
+    // What only a press shows in one card costs one wait in another, and no card is said to lack one.
+    const cards = attempt("PressShowsInCard", "exercise", motion);
+    assert.deepEqual(cards.incomplete, [], run.output);
+    const undo = inBars(cards, ">button:0").filter(([name]) => name.includes("li:"));
+    assert.ok(undo.length === 1 && full(undo[0][1]), `${motion}: ${JSON.stringify(cards)}`);
+    assert.ok((cards.hoverWaits ?? 0) <= 1, `${motion}: ${cards.hoverWaits} waits`);
+    assert.ok(!(cards.skipped ?? []).some((entry) => /li:[1-5]>button:0: /.test(entry)), `${motion}: ${JSON.stringify(cards.skipped)}`);
   }
 });
 

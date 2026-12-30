@@ -1487,6 +1487,39 @@ function LateBar({ delay, leaves = false, crowd = 0 }: { delay: number; leaves?:
   );
 }
 
+/** Rows that take focus, each with a Mark read button that leaves for good on its press. */
+function NoticeRows({ rows }: { rows: number }) {
+  const [read, setRead] = useState<number[]>([]);
+  return (
+    <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
+      {Array.from({ length: rows }, (_, row) => (
+        <li key={row} tabIndex={0} style={{ height: 48 }}>
+          Notice {row}
+          {!read.includes(row) && <button type="button" onClick={() => setRead((all) => [...all, row])}>Mark read</button>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Six cards that take focus, then Add, whose press puts Undo in the first card: no hover shows one. */
+function PressShowsInCard() {
+  const [undo, setUndo] = useState(false);
+  return (
+    <div>
+      <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
+        {[0, 1, 2, 3, 4, 5].map((card) => (
+          <li key={card} tabIndex={0} style={{ height: 48 }}>
+            Card {card}
+            {undo && card === 0 && <button type="button">Undo</button>}
+          </li>
+        ))}
+      </ul>
+      <button type="button" onClick={() => setUndo(true)}>Add</button>
+    </div>
+  );
+}
+
 /** A pane before a list: an item's hover fills it with eight buttons that each leave for good on their press. */
 function HoverPaneFull() {
   const [open, setOpen] = useState(false);
@@ -3358,6 +3391,9 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/LateBarCrowd": () => <LateBar delay={600} crowd={98} />,
   "feel-reach-fixture/HoverPane": () => <HoverPane />,
   "feel-reach-fixture/HoverPaneFull": () => <HoverPaneFull />,
+  "feel-reach-fixture/NoticeRows4": () => <NoticeRows rows={4} />,
+  "feel-reach-fixture/NoticeRows8": () => <NoticeRows rows={8} />,
+  "feel-reach-fixture/PressShowsInCard": () => <PressShowsInCard />,
   "feel-reach-fixture/Notices": () => <Notices />,
   "feel-reach-fixture/NoticesFocusable": () => <Notices focusable />,
   "feel-reach-fixture/BarMenu": BarMenu,
