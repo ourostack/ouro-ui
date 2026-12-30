@@ -6,7 +6,7 @@
 
 # Ouro UI
 
-**Delightful interfaces, by agents, for everyone.**[^for-everyone] A kit for agents to build interfaces people enjoy and other agents can use, on the web, Apple, Windows and Android.[^native] MIT.[^glance-licence] Components per platform: web, every one in [the catalog](#components); Apple 20,[^glance-apple] Windows 26[^glance-windows] and Android 26.[^glance-android] Which ones, including chat: https://ui.ouroboros.bot/docs/platforms/parity/
+**Delightful interfaces, by agents, for everyone.**[^for-everyone] A kit for agents to build interfaces people enjoy and other agents can use, on the web, Apple, Windows and Android.[^native] MIT.[^glance-licence] Web's components are in [the catalog](#components). Components by platform, including chat: https://ui.ouroboros.bot/docs/platforms/parity/
 
 - **Ouro HX** (human experience): components. Web: copy-in source from a shadcn registry, start at https://ui.ouroboros.bot/docs/agent-quickstart.md. Apple: Swift package, start at https://ui.ouroboros.bot/apple/start/. Windows: WinUI 3,[^glance-windows] start at https://ui.ouroboros.bot/docs/platforms/windows/. Android: Compose, start at https://ui.ouroboros.bot/docs/platforms/android/. Ouro Current keeps all four up to date with one pull request per release.[^open-current]
 - **Ouro AX** (agent experience): the doors agents use (CLIs, HTTP APIs, MCP servers, App Intents, AppFunctions, Windows App Actions), with a kit and an AX X-ray. Guide: https://ui.ouroboros.bot/docs/ax.md
@@ -24,7 +24,7 @@
 - **What it is:** accessible React components on Base UI and Tailwind CSS, with SwiftUI, WinUI and Jetpack Compose kits, for agents building apps and A2UI and MCP Apps interfaces.[^glance-what] It installs with the shadcn CLI.
 - **Licence:** MIT ([LICENSE](LICENSE)). Maintained by Ari Mendelow, who holds its copyright.[^glance-licence]
 - **Web** (React, this repository): the components in [the catalog](#components).
-- **Apple** (SwiftUI, [ourostack/ouro-ui-apple](https://github.com/ourostack/ouro-ui-apple)): [20 components](site/src/apple/kit.json "verify:count(site/src/apple/kit.json#components)=20").[^glance-apple]
+- **Apple** (SwiftUI, [ourostack/ouro-ui-apple](https://github.com/ourostack/ouro-ui-apple)): [its components](https://ui.ouroboros.bot/docs/platforms/parity/).
 - **Windows** (WinUI 3, [ourostack/ouro-ui-windows](https://github.com/ourostack/ouro-ui-windows)): 26 of core's components, [per the Windows page](docs/platforms/windows.md).[^glance-windows]
 - **Android** (Compose, [ourostack/ouro-ui-android](https://github.com/ourostack/ouro-ui-android)): 26 of core's components, checked on emulators in GitHub's CI and not on a real device.[^glance-android]
 - **Accessibility:** every story passes axe.[^glance-axe] VoiceOver on macOS and NVDA on Windows read the components on every released commit, right after its tag, and a commit that breaks them is reverted and the revert released.[^glance-sr]
@@ -52,8 +52,8 @@ Ouro AX is the part of Ouro UI for agents: it is for the interfaces an agent use
 - **The evaluation gate.** A claim is `must` only when an agent evaluation shows agents failing without it, or when it guards against a stated safety, compatibility or integrity hazard.
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-ax#v1.3.1432         # the kit and the X-ray, in lib/ouro/ax/ and scripts/ouro/ax/
-npx shadcn@latest add ourostack/ouro-ui/ouro-ax-tests#v1.3.1432   # with their node:test tests
+npx shadcn@latest add ourostack/ouro-ui/ouro-ax#v1.3.1439         # the kit and the X-ray, in lib/ouro/ax/ and scripts/ouro/ax/
+npx shadcn@latest add ourostack/ouro-ui/ouro-ax-tests#v1.3.1439   # with their node:test tests
 ```
 
 Guides: [Ouro AX](docs/guides/ax.md), [add AX to an app you already have](docs/guides/ax-standalone.md), [make your CLI conformant](docs/guides/ax-adopt.md), [the claims](docs/guides/ax-standard.md), [the X-ray](docs/guides/ax-conformance.md), [the evaluation](docs/guides/ax-eval.md), and [what an agent harness owes its model](docs/guides/agent-harness.md). The items' pages are in [docs/ax](docs/ax/).
@@ -72,7 +72,7 @@ Ouro UI has a kit for the web (this repository) and one for Apple ([ourostack/ou
 
 | | Web | Apple |
 |---|---|---|
-| People (Ouro HX) | React components you copy in, below | [20 SwiftUI components](site/src/apple/kit.json "verify:count(site/src/apple/kit.json#components)=20"), from `OuroButton` and `OuroTextField` to `.ouroSheet` and toasts, with the spring, haptics and themes[^apple-1] |
+| People (Ouro HX) | React components you copy in, below | [SwiftUI components](https://ui.ouroboros.bot/docs/platforms/parity/), from `OuroButton` and `OuroTextField` to `.ouroSheet` and toasts, with the spring, haptics and themes[^apple-1] |
 | Agents (Ouro AX) | [the kit and X-ray](#ouro-ax) for command lines, HTTP APIs and MCP servers | typed outcomes, an X-ray for an app's App Intents, and Ouro Reins to drive its screens[^apple-box] |
 | Both, from one declaration | a command line, MCP and WebMCP tools and a web control | an App Intent, a SwiftUI button and a Reins action[^actions] |
 
@@ -80,13 +80,13 @@ Ouro UI has a kit for the web (this repository) and one for Apple ([ourostack/ou
 
 ```sh
 # In an app set up with shadcn init (see Quick start):
-npx shadcn@latest add ourostack/ouro-ui/ouro-base#v1.3.1432  # once per app: the tokens
-npx shadcn@latest add ourostack/ouro-ui/dialog#v1.3.1432     # then any component
+npx shadcn@latest add ourostack/ouro-ui/ouro-base#v1.3.1439  # once per app: the tokens
+npx shadcn@latest add ourostack/ouro-ui/dialog#v1.3.1439     # then any component
 ```
 
 New to shadcn? [Quick start](#quick-start) has the `init` line.
 
-Browse first with `npx shadcn@latest search 'ourostack/ouro-ui#v1.3.1432'` (list the items) and `npx shadcn@latest view 'ourostack/ouro-ui/dialog#v1.3.1432'` (read one). The same commands and the item list, for agents: [llms.txt](https://ui.ouroboros.bot/llms.txt).
+Browse first with `npx shadcn@latest search 'ourostack/ouro-ui#v1.3.1439'` (list the items) and `npx shadcn@latest view 'ourostack/ouro-ui/dialog#v1.3.1439'` (read one). The same commands and the item list, for agents: [llms.txt](https://ui.ouroboros.bot/llms.txt).
 
 Ouro HX is copy-in source in the shadcn/ui registry format: the shadcn CLI copies each component into your app, and your app's own Tailwind CSS v4 compiles its classes.[^tailwind-4] Like shadcn/ui's own items, a component item installs only the component's source; its tests are a separate, optional item. The components read shadcn's theme variables (`--primary`, `--background`, `--radius`…), so an app that already has a shadcn theme keeps it. The copied files are yours to change ([Changing a component](docs/guides/installing.md#changing-a-component)).
 
@@ -109,8 +109,8 @@ These are the paths in your app once the CLI has installed a component, with you
 # Existing Vite/Next app with Tailwind CSS v4 and an "@/*" path alias:
 npx shadcn@latest init --base base --preset nova --yes --no-monorepo
 # Once per app, before your first component: the tokens every component needs.
-npx shadcn@latest add ourostack/ouro-ui/ouro-base#v1.3.1432
-npx shadcn@latest add ourostack/ouro-ui/dialog#v1.3.1432
+npx shadcn@latest add ourostack/ouro-ui/ouro-base#v1.3.1439
+npx shadcn@latest add ourostack/ouro-ui/dialog#v1.3.1439
 ```
 
 - Add `ouro-base` once, before your first component. It and two optional items are the only ones that write to your stylesheet: `ouro-theme`, Ouro's look, and `ouro-plain`, classes for markup that is not an Ouro component, such as rows built as strings.[^ouro-base-only] So no later add touches it (from v0.8.0; in v0.7.0 every component still installs it, and an add can rewrite the stylesheet).[^ouro-base-only][^v0.8.0][^v0.7.0] [Installing](docs/guides/installing.md) says what it writes.
@@ -118,12 +118,12 @@ npx shadcn@latest add ourostack/ouro-ui/dialog#v1.3.1432
 - Pass `--base base`: Ouro HX is built on Base UI. Don't pass `-t`/`--template` in an existing app; it adds shadcn's `components/ui/button.tsx`.
 - New Vite app? Add `@tailwindcss/vite`, `@import "tailwindcss";`, a Vite `@` alias, and `"paths": { "@/*": ["./src/*"] }` in both `tsconfig.json` and `tsconfig.app.json` (no `baseUrl` on TypeScript 6 or 7) before `init`. shadcn reads the root file, and `tsc -b` builds the app one.
 - `--preset nova` lets `init` run without prompts. It sets shadcn's starting theme, font and icons (nova adds the Geist font, `lucide-react` and `tw-animate-css`), which Ouro components read like any shadcn theme. The install test runs `nova` and `vega`; other presets are untested.
-- A GitHub source is `owner/repo#ref`; an item is `owner/repo/item#ref`. `@v1.3.1432`, `github:` and `/tree/` URLs don't work.
+- A GitHub source is `owner/repo#ref`; an item is `owner/repo/item#ref`. `@v1.3.1439`, `github:` and `/tree/` URLs don't work.
 
 ### Check what you built
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-check#v1.3.1432
+npx shadcn@latest add ourostack/ouro-ui/ouro-check#v1.3.1439
 node scripts/ouro/check/check.ts dist   # your built folder
 ```
 
@@ -138,7 +138,7 @@ In a React Router app, `OuroProvider` needs a small adapter, because the router'
 `OuroProvider` routes `href`s through `next/link` and groups tooltips. It comes with every component that renders links (`button`, `link`, `card`, `item`, `table` and the navigation components) and with `tooltip`.[^provider-deps] With only other components installed, such as `dialog` above, add it by name (v0.7.0 has no such item: there it comes with every component):[^v0.7.0]
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/lib-ouro-provider#v1.3.1432
+npx shadcn@latest add ourostack/ouro-ui/lib-ouro-provider#v1.3.1439
 ```
 
 Put it in a client file, because a Server Component can't pass `Link`, a function, to a client component. `app/providers.tsx`:
@@ -177,15 +177,15 @@ export default function RootLayout({ children }: { children: ReactNode }) {
 
 ### Details
 
-- Every install needs a release tag: `npx shadcn@latest add ourostack/ouro-ui/<item>#v1.3.1432`, or the `@ouro` namespace below.[^main-no-registry] The CLI reads `registry.json` at this repository's root at the ref you give, and only a [release](https://github.com/ourostack/ouro-ui/releases) commit has one: a tag such as `#v1.3.1432` installs the item and every Ouro dependency (`ouro-lib`, `button` and so on) at that tag.[^release-pins] Without a ref, or with a branch or a commit, the CLI stops with "did not return a root registry.json file", because `main` commits none.[^main-no-registry]
-- Or add the `@ouro` namespace to `components.json` once, `"registries": { "@ouro": "https://ui.ouroboros.bot/r/{name}.json" }`, and run `npx shadcn@latest add @ouro/ouro-base @ouro/dialog` (`@ouro/ouro-base` once per app, as above). The namespace serves the newest release, the same code as `#v1.3.1432`.[^namespace]
+- Every install needs a release tag: `npx shadcn@latest add ourostack/ouro-ui/<item>#v1.3.1439`, or the `@ouro` namespace below.[^main-no-registry] The CLI reads `registry.json` at this repository's root at the ref you give, and only a [release](https://github.com/ourostack/ouro-ui/releases) commit has one: a tag such as `#v1.3.1439` installs the item and every Ouro dependency (`ouro-lib`, `button` and so on) at that tag.[^release-pins] Without a ref, or with a branch or a commit, the CLI stops with "did not return a root registry.json file", because `main` commits none.[^main-no-registry]
+- Or add the `@ouro` namespace to `components.json` once, `"registries": { "@ouro": "https://ui.ouroboros.bot/r/{name}.json" }`, and run `npx shadcn@latest add @ouro/ouro-base @ouro/dialog` (`@ouro/ouro-base` once per app, as above). The namespace serves the newest release, the same code as `#v1.3.1439`.[^namespace]
 - Components land in `components/ouro/<component>/`, beside shadcn's `components/ui/`, and the helpers they import in `lib/ouro/`, one file each: a component installs only the helpers it imports.[^lands] No component installs `ouro-base`; you add it once, as above.[^ouro-base-only] If you skip it, overlays have no backdrop or motion and fields no border, and in development the first Ouro HX component to mount logs the command to run.[^theme-check]
 - `init` is shadcn's: it writes `lib/utils.ts` and adds `cn`, `class-variance-authority`, `lucide-react` and `tw-animate-css`. Ouro HX doesn't use them; keep them for shadcn components. Ouro never writes to `components/ui/`, so don't pass `--overwrite` on a first install.[^not-ui]
-- Tests are optional. Each component's Vitest browser tests, type tests, stories and Playwright spec are its `-tests` item, with the tests of everything the component installs[^tests-closure]: `npx shadcn@latest add ourostack/ouro-ui/dialog#v1.3.1432 ourostack/ouro-ui/dialog-tests#v1.3.1432`. CI verifies 100% line and branch coverage of the installed runtime files for five sets: button, dialog, sheet, the forms set and their union (the [Testing guide](https://ui.ouroboros.bot/docs/testing/) lists the forms set).[^subsets] Other items receive their full test dependency closure but are not measured individually. `ouro-tests` adds every component with all of its tests in one command.[^ouro-tests] The install message of `ouro-testing` (the test kit the `-tests` items bring) lists the config files to add, then run `npx vitest run`.
+- Tests are optional. Each component's Vitest browser tests, type tests, stories and Playwright spec are its `-tests` item, with the tests of everything the component installs[^tests-closure]: `npx shadcn@latest add ourostack/ouro-ui/dialog#v1.3.1439 ourostack/ouro-ui/dialog-tests#v1.3.1439`. CI verifies 100% line and branch coverage of the installed runtime files for five sets: button, dialog, sheet, the forms set and their union (the [Testing guide](https://ui.ouroboros.bot/docs/testing/) lists the forms set).[^subsets] Other items receive their full test dependency closure but are not measured individually. `ouro-tests` adds every component with all of its tests in one command.[^ouro-tests] The install message of `ouro-testing` (the test kit the `-tests` items bring) lists the config files to add, then run `npx vitest run`.
 - The tests need Vitest 4.1.11 or later in browser mode, Playwright 1.58.1 or later, axe-core 4.13.0 or later and Storybook 10.2.10 or later.[^minimums] Ouro HX's own CI runs them on Vitest 5 only; Vitest 4 is the stated minimum, not a tested one.[^vitest-5][^minimums] A `-tests` item names those tools without a version, so the CLI installs one only when your app lacks it and never changes a version you have.[^test-versions] v0.7.0's items still carry versions: after `add`, restore every test-tool version you had pinned (`git diff package.json`).[^v0.7.0] [Testing](docs/guides/testing.md) has the requirements, what to do on Vitest 4, and how to find Ouro HX's fields in your own tests.[^testing-guide]
 - In a Vite or React Router app the components keep their `"use client";` line, which is harmless there. [Installing](docs/guides/installing.md#vite-and-react-router-apps-the-use-client-notice) says why, and how to drop Rollup's notice about it.
-- For the Ouro look, add `ourostack/ouro-ui/ouro-theme#v1.3.1432`. Skip it to keep your app's shadcn theme.
-- To update to the newest release, list the changed files with `npx shadcn@latest add ourostack/ouro-ui/<item>#v1.3.1432 --dry-run` (or `@ouro/<item>`), review each one marked overwrite with `--diff <path>`, then add the item again at the same ref with `--overwrite` (with its `-tests` item if you have it: `add <item> <item>-tests --overwrite`) and reapply your edits. Coming from v0.1.0? Follow [Upgrading from v0.1.0](#upgrading-from-v010) instead.
+- For the Ouro look, add `ourostack/ouro-ui/ouro-theme#v1.3.1439`. Skip it to keep your app's shadcn theme.
+- To update to the newest release, list the changed files with `npx shadcn@latest add ourostack/ouro-ui/<item>#v1.3.1439 --dry-run` (or `@ouro/<item>`), review each one marked overwrite with `--diff <path>`, then add the item again at the same ref with `--overwrite` (with its `-tests` item if you have it: `add <item> <item>-tests --overwrite`) and reapply your edits. Coming from v0.1.0? Follow [Upgrading from v0.1.0](#upgrading-from-v010) instead.
 - To have updates come to you instead, install [Ouro Current](https://ui.ouroboros.bot/current/), our own Dependabot for Ouro UI: when Ouro UI, Ouro UI core or Ouro UI for Apple releases, it opens one pull request, "Update to Ouro UI vX", with auto-merge on, and your checks decide whether it merges.[^ouro-current] How it finds and moves the pins: [scripts/current](scripts/current/README.md).
 
 ### Upgrading from v0.1.0
@@ -198,6 +198,22 @@ v0.1.0 installed each component with its tests, and v0.2.0 moves some shared hel
 What an app on v0.1.0 has to know beyond these steps.[^upgrade-test] The release notes list every change.[^upgrade-releases]
 
 - **After v1.3.1423 (Ouro check):** An app whose Ouro Feel tests never call `look()` gets a `no-feel-look` finding.[^upgrade-feel-look] Call `feel.expect(feel.look())` on each main screen.
+
+- **After v1.3.1419 (part names):** If your CSS or tests select these parts by `data-slot`, update them.[^upgrade-part-names] ReactionBar: `reaction-count` is now `reaction-bar-count`. TextArea: `field-control` is now `textarea`.
+
+- **v1.3.1339 (part names):** If your CSS or tests select these parts by `data-slot`, update them.[^upgrade-part-names] AppWindow: `actions` is now `app-window-actions`, `bar` is now `app-window-bar`, `body` is now `app-window-body`, `built-with` is now `app-window-built-with` and `title` is now `app-window-title`. Hero: `actions` is now `hero-actions`, `badge` is now `hero-badge`, `breadcrumb` is now `hero-breadcrumb`, `description` is now `hero-description`, `eyebrow` is now `hero-eyebrow`, `image` is now `hero-image`, `media` is now `hero-media` and `more` is now `hero-more`. PageHeader: `actions` is now `page-header-actions`, `breadcrumb` is now `page-header-breadcrumb`, `description` is now `page-header-description`, `eyebrow` is now `page-header-eyebrow` and `media` is now `page-header-media`. PaneHeader: `actions` is now `pane-header-actions` and `pill` is now `pane-header-pill`. SectionHeader: `actions` is now `section-header-actions` and `meta` is now `section-header-meta`.[^upgrade-part-names]
+
+- **v1.3.1298 (part names):** If your CSS or tests select these parts by `data-slot`, update them.[^upgrade-part-names] AgentHandoff: `aside` is now `agent-handoff-aside`, `caption` is now `agent-handoff-caption`, `head` is now `agent-handoff-head`, `label` is now `agent-handoff-label`, `line` is now `agent-handoff-line` and `prompt` is now `agent-handoff-prompt`.[^upgrade-part-names]
+
+- **v1.3.1297 (part names):** If your CSS or tests select these parts by `data-slot`, update them.[^upgrade-part-names] CodeBlock: `caption` is now `code-block-caption`, `code-clip` is now `code-block-clip` and `rule` is now `code-block-rule`.[^upgrade-part-names]
+
+- **v1.3.1242 (part names):** If your CSS or tests select these parts by `data-slot`, update them.[^upgrade-part-names] TimeGrid: `time-grid-hour-text` was removed.[^upgrade-part-names]
+
+- **v1.3.1196 (part names):** If your CSS or tests select these parts by `data-slot`, update them.[^upgrade-part-names] EmojiPicker: `emoji-tone-glyph` is now `emoji-picker-tone-glyph`, `emoji-tone-ring` is now `emoji-picker-tone-ring` and `emoji-tone-selected` is now `emoji-picker-tone-selected`.[^upgrade-part-names]
+
+- **v1.3.1181 (part names):** If your CSS or tests select these parts by `data-slot`, update them.[^upgrade-part-names] ModelPicker: `model-picker-effort-word` was removed, `model-picker-meter` was removed, `model-picker-search-icon` was removed and `model-picker-sizer-icon` was removed.[^upgrade-part-names]
+
+- **v1.3.878 (part names):** If your CSS or tests select these parts by `data-slot`, update them.[^upgrade-part-names] UpdateSurface: `update-surface-confirmation` was removed.[^upgrade-part-names]
 
 - **After v1.3.820 (testing):** Concurrent `audit` calls wait for the preceding scan and its measurements to finish, even when it throws.[^upgrade-audit-serial]
 
@@ -226,6 +242,12 @@ What an app on v0.1.0 has to know beyond these steps.[^upgrade-test] The release
 - **After v1.3.688 (ThreadRail):** A spacing step separates its children, keeping a bordered composer clear of the replies surface.[^upgrade-thread-rail-clearance]
 
 - **After v1.3.661 (nested corners):** `rounded-ouro-inner` now clamps the outer radius less its inset at zero instead of the `sm` step.[^upgrade-nested-corners] If your updated stylesheet still has the old `sm` clamp in `@utility rounded-ouro-inner`, replace its declarations with `--corner-shape: inherit`, `border-radius: max(0px, calc(var(--ouro-fr, var(--radius-ouro-md)) - var(--ouro-fi, 0px)))` and `corner-shape: var(--corner-shape, var(--ouro-corner-shape))`. Ouro Current may keep existing utility lines when it cannot move `ouro-base` to its own file.[^upgrade-current-utility] Ouro check also reports a fixed length mixed into a radius formula; replace it with a spacing token.[^upgrade-radius-math]
+
+- **v1.3.546 (part names):** If your CSS or tests select these parts by `data-slot`, update them.[^upgrade-part-names] CapLabel: `cap-label-text` was removed.[^upgrade-part-names]
+
+- **v1.3.475 (part names):** If your CSS or tests select these parts by `data-slot`, update them.[^upgrade-part-names] Link: `link-last-word` was removed.[^upgrade-part-names]
+
+- **v1.3.62 (part names):** If your CSS or tests select these parts by `data-slot`, update them.[^upgrade-part-names] CodeBlock: `focus-ring` was removed.[^upgrade-part-names]
 
 - **v0.2.0:** each component's tests became an optional `<name>-tests` item, some helpers moved to new files (step 4), and v0.1.0's self-referential theme lines can go (step 2).[^upgrade-v0.2.0]
 - **v0.3.0:** sheets and dialogs stack at `--ouro-layer`, a z-index of 50 by default, instead of level 0, so an app element at z-index 1 to 49 that used to show above an open sheet or dialog now sits under it.[^upgrade-v0.3.0] Raise the token in a `:root` rule of your own if your app has fixed bars above z-50 (see "Theme" in the README), and drop any portal z-index workaround. A controlled `Dialog` opened by a touch or pen tap focuses its popup instead of its first input, and `ConfirmDialog`'s `finalFocus` applies only after a confirmed action; drop workarounds for either. Every coverage hint is `/* istanbul ignore … @preserve */`, so a build plugin that kept the hints can go.[^upgrade-hints] A `-tests` item sets Vitest to `^5`.
@@ -293,7 +315,7 @@ What an app on v0.1.0 has to know beyond these steps.[^upgrade-test] The release
 - **After v1.3.49 (Dialog):** a `Dialog` opened from the keyboard whose body has nothing to focus now gives first focus to a field in its footer (an input, a text area or a select), where it gave it to Close, so a test that expected Close there now finds the field.[^upgrade-dialog-footer-field]
 - **After v1.3.506 (squircles):** the `[data-ouro-surface]` span, `--ouro-corner-fallback` and `registerSquirclePolyfill()` are gone: one mechanism draws squircles, `squircleCorners()` in your build's PostCSS plugins (`lib-squircle-corners`; `css: { postcss: { plugins: [squircleCorners()] } }` in Vite).[^upgrade-squircles] Without it a WebKit app gets plain circular corners, and Ouro check's `squircle-missing` (`--engine webkit`) reports them. Delete a call to `registerSquirclePolyfill()` and any test that reads `[data-ouro-surface]`; read colours from the element itself.
 
-- **ouro-plain (classes for plain markup):** the classes for markup that is not an Ouro component (`ouro-focus-ring`, `ouro-row`, `ouro-disclosure`, `ouro-skip-link`, `ouro-reveal`, `ouro-nav-link` and the rest) moved from `ouro-base` into their own item, `ouro-plain`, so an app built only from components no longer carries their CSS.[^upgrade-plain] An app that uses them adds `ouro-plain` once, after `ouro-base`: `npx shadcn@latest add ourostack/ouro-ui/ouro-plain#v1.3.1432`. Adding `ouro-base` again leaves the rules it wrote before in your stylesheet, so nothing is lost before you add `ouro-plain`, and adding `ouro-plain` merges into them.[^upgrade-plain]
+- **ouro-plain (classes for plain markup):** the classes for markup that is not an Ouro component (`ouro-focus-ring`, `ouro-row`, `ouro-disclosure`, `ouro-skip-link`, `ouro-reveal`, `ouro-nav-link` and the rest) moved from `ouro-base` into their own item, `ouro-plain`, so an app built only from components no longer carries their CSS.[^upgrade-plain] An app that uses them adds `ouro-plain` once, after `ouro-base`: `npx shadcn@latest add ourostack/ouro-ui/ouro-plain#v1.3.1439`. Adding `ouro-base` again leaves the rules it wrote before in your stylesheet, so nothing is lost before you add `ouro-plain`, and adding `ouro-plain` merges into them.[^upgrade-plain]
 
 - **After v1.3.239 (trigger or open):** on Dialog, ConfirmDialog, Sheet, EditSheet, Popover and EmojiPicker, `open` beside `trigger` is typed as the literal "Pass trigger, or open and onOpenChange, not both" instead of `never`, so passing both is a type error that names the fix.[^upgrade-trigger-or-open] A wrapper that reads `open` from the whole props type (`DialogProps["open"]`, or `open` destructured from `DialogProps`) now gets that literal too: read it from the controlled mode's type, `DialogControlledProps["open"]`, or narrow it with `typeof open === "boolean"`.
 
@@ -329,10 +351,10 @@ Review the diff of your Tailwind CSS file too, the one `components.json` names i
 
 Update every Ouro component in your app, not only the items you typed: v0.1.0 added each component's dependencies too, so an app that added only `dialog` also has `button` and `sheet`. Each component is one `.tsx` file in your `components/ouro/` folder (`dialog/` holds `dialog` and `confirm-dialog`, and `text/` holds `text` and `heading`).[^upgrade-v0.1.0] Add each one as `<name>` and `<name>-tests`, plus `ouro-base`, in one command at the same ref, with `--overwrite` (without it the CLI stops to ask about each file). For the app that added only `dialog`, that is `ouro-base button button-tests dialog dialog-tests sheet sheet-tests`. No component installs `ouro-base` any more, so this is where your stylesheet gets the tokens added since v0.1.0.[^upgrade-v0.8.0]
 
-This command finds the components, prints them and adds them. If it finds none, it stops before adding anything[^upgrade-none]; run it in the folder with `components.json`. If you use the Ouro theme, add `ourostack/ouro-ui/ouro-theme#v1.3.1432` to the `add` in it.
+This command finds the components, prints them and adds them. If it finds none, it stops before adding anything[^upgrade-none]; run it in the folder with `components.json`. If you use the Ouro theme, add `ourostack/ouro-ui/ouro-theme#v1.3.1439` to the `add` in it.
 
 ```sh
-( p() { npx shadcn@latest info --json | node -e 'let s="";process.stdin.on("data",c=>s+=c).on("end",()=>console.log(JSON.parse(s).config.resolvedPaths[process.argv[1]]))' "$1"; }; ouro="$(p components)/ouro"; items=$(find "$ouro" -name '*.tsx' ! -name '*-parts.tsx' ! -name '*.test.tsx' ! -name '*.stories.tsx' 2>/dev/null | sed -E 's|.*/(.*)\.tsx$|\1|' | sort); [ -n "$items" ] || { echo "No Ouro components in $ouro. Run this in the folder with components.json." >&2; exit 1; }; echo "Updating: $(echo "$items" | paste -sd " " -)"; npx shadcn@latest add $(echo "$items" | sed -E 's|.*|ourostack/ouro-ui/&#v1.3.1432 ourostack/ouro-ui/&-tests#v1.3.1432|') ourostack/ouro-ui/ouro-base#v1.3.1432 --overwrite )
+( p() { npx shadcn@latest info --json | node -e 'let s="";process.stdin.on("data",c=>s+=c).on("end",()=>console.log(JSON.parse(s).config.resolvedPaths[process.argv[1]]))' "$1"; }; ouro="$(p components)/ouro"; items=$(find "$ouro" -name '*.tsx' ! -name '*-parts.tsx' ! -name '*.test.tsx' ! -name '*.stories.tsx' 2>/dev/null | sed -E 's|.*/(.*)\.tsx$|\1|' | sort); [ -n "$items" ] || { echo "No Ouro components in $ouro. Run this in the folder with components.json." >&2; exit 1; }; echo "Updating: $(echo "$items" | paste -sd " " -)"; npx shadcn@latest add $(echo "$items" | sed -E 's|.*|ourostack/ouro-ui/&#v1.3.1439 ourostack/ouro-ui/&-tests#v1.3.1439|') ourostack/ouro-ui/ouro-base#v1.3.1439 --overwrite )
 ```
 
 This keeps the tests v0.1.0 installed, deletes none of your files and adds no component you didn't have. shadcn may print `Skipped N files: (files might be identical, use --overwrite to overwrite)` even with `--overwrite`: those files already equal the release's, so nothing was missed.[^upgrade-shadcn-add] The `-tests` items name Vitest, Storybook and Playwright without a version, so the versions in your `package.json` stay as they are. v0.7.0's items still carry versions: after an add at v0.7.0, restore every test-tool version you had pinned (`git diff package.json`): Vitest and its companions, Playwright and Storybook.[^upgrade-v0.7.0] The tests need Vitest 4.1.11 or later, Playwright 1.58.1 or later and Storybook 10.2.10 or later; update those yourself if yours are older (the README's "Details" links the Testing page).[^upgrade-minimums] The specs in `e2e/ouro` now import `test` and `expect` from `e2e/ouro-fixtures.ts`, a file of yours: add it with the one line `export { expect, test } from "@playwright/test";`, or export your own fixtures from it.
@@ -488,6 +510,7 @@ Then type check and build your app. CI runs steps 1 to 3 on a v0.1.0 app, with t
 [^upgrade-inset-frame]: test/check-design-in-page.test.ts verify:testExists(test/check-design-in-page.test.ts::findDesignIssues: nested-frame > finds a lighter framed card inside a clipping frame even when it is inset well beyond the hug gap)
 [^upgrade-alert-surface]: test:registry/ouro/components/ouro/alert/alert.test.tsx::Alert > uses a surface instead of a border, and keeps an edge in forced colours verify:testExists(registry/ouro/components/ouro/alert/alert.test.tsx::Alert > uses a surface instead of a border, and keeps an edge in forced colours)
 [^upgrade-tool-call-surface]: test:registry/ouro/components/ouro/tool-call/tool-call.test.tsx::ToolCall > shows output on a surface without a second border, keeping its edge in forced colours verify:testExists(registry/ouro/components/ouro/tool-call/tool-call.test.tsx::ToolCall > shows output on a surface without a second border, keeping its edge in forced colours)
+[^upgrade-part-names]: test:scripts/renamed-parts.test.mjs::renamed parts: each new name UPGRADING.md gives is in the component today, or a later entry says what became of it verify:testExists(scripts/renamed-parts.test.mjs::renamed parts: each new name UPGRADING.md gives is in the component today, or a later entry says what became of it)
 <!-- upgrade:end -->
 
 ### Items
@@ -1133,7 +1156,6 @@ MIT
 
 [^glance-what]: test/stories.test.tsx verify:testExists(test/stories.test.tsx::at $width px > %s > $id has no axe violations, closed and with each overlay open) verify:fileLine(package.json, /"@base-ui\/react"/) verify:fileLine(package.json, /"tailwindcss"/) verify:fileLine(docs/platforms/apple.md, /Swift/) verify:fileLine(docs/platforms/windows.md, /WinUI/) verify:fileLine(docs/platforms/android.md, /Compose/) verify:testExists(registry/ouro/components/ouro/a2ui-surface/a2ui-surface.test.tsx::A2UISurface > renders the agent's card with HX components, its data bound and its template repeated) verify:testExists(registry/ouro/components/ouro/mcp-app/ouro-mcp-app.test.tsx::OuroMcpApp > draws a composed tree in structuredContent.ouro with ComposedSurface) verify:fileLine(scripts/install-test.sh, /shadcn@4\.21\.1/)
 [^glance-licence]: LICENSE verify:fileLine(LICENSE, /^MIT License$/) verify:fileLine(LICENSE, /Copyright \(c\) 2026 Ari Mendelow/)
-[^glance-apple]: site/src/apple/kit.json verify:fileLine(site/src/apple/kit.json, /"components"/)
 [^glance-windows]: docs/platforms/windows.md verify:fileLine(docs/platforms/windows.md, /The kit has twenty-six of core's components as WinUI 3 controls/)
 [^glance-android]: docs/platforms/android.md verify:fileLine(docs/platforms/android.md, /The kit has twenty-six of core's components as composables/) verify:fileLine(docs/platforms/android.md, /checked on emulators in GitHub's CI, not on a real device/)
 [^glance-axe]: test:test/stories.test.tsx::at $width px > %s > $id has no axe violations, closed and with each overlay open verify:testExists(test/stories.test.tsx::at $width px > %s > $id has no axe violations, closed and with each overlay open)
