@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { ReactionBar } from "@/registry/ouro/components/ouro/reaction-bar/reaction-bar";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
@@ -105,6 +105,7 @@ beforeEach(async () => {
   await commands.emulateMedia({ reducedMotion: "no-preference" });
 });
 afterEach(async () => {
+  vi.restoreAllMocks();
   await cleanupStories();
 });
 
@@ -122,12 +123,24 @@ async function announcerWritten(): Promise<void> {
   }
 }
 
-async function actionSettled(control?: HTMLElement): Promise<void> {
+const busy = (control: HTMLElement | undefined) => control?.isConnected === true && control.getAttribute("aria-busy") === "true";
+
+/**
+ * Waits, up to three seconds, for the answer to a press that made its own button busy (a confirmation that is
+ * deleting something). An answer left behind arrives in a later action, or in the next story (#7691).
+ */
+async function answered(control: HTMLElement | undefined): Promise<void> {
+  const end = performance.now() + 3000;
+  while (busy(control) && performance.now() < end) await new Promise((resolve) => requestAnimationFrame(resolve));
+}
+
+async function actionSettled(control?: HTMLElement, wasBusy = false): Promise<void> {
   // An optimistic press stays usable while its answer is pending. Keep that answer
   // under this watch, not the next press's (whose click clears the previous refusal).
   // The pending marker distinguishes an action from a story's static loading state.
   const pending = control?.closest('[data-ouro-pending][aria-busy="true"]');
   if (pending) await expect.poll(() => pending.isConnected && pending.getAttribute("aria-busy") === "true").toBe(false);
+  if (!wasBusy) await answered(control);
   await settle();
   await announcerWritten();
 }
@@ -170,6 +183,10 @@ async function actionProblems({ Story, parameters }: StoryEntry): Promise<string
   const counts = new Map<string, number>();
   const problems: string[] = [];
   const exited = new Set<string>();
+  const logs = declared.logs ?? {};
+  const logged = new Set<string>();
+  // Mocked only for a story that declares a message: any other story's fails its test by itself.
+  const warn = declared.logs ? vi.spyOn(console, "warn").mockImplementation(() => {}) : undefined;
   const openers: PopupOpener[] = [];
   const openedBy = new WeakMap<Element, PopupOpener>();
   for (let step = 0; step < maxActions; step++) {
@@ -187,6 +204,7 @@ async function actionProblems({ Story, parameters }: StoryEntry): Promise<string
     const shown = openPopups();
     const inside = popup ? openedBy.get(popup) : undefined;
     const announcements = watchAnnouncements();
+    const wasBusy = busy(control);
     try {
       if (control) {
         used.add(control);
@@ -202,7 +220,7 @@ async function actionProblems({ Story, parameters }: StoryEntry): Promise<string
       } else {
         await userEvent.keyboard("{Escape}");
       }
-      await actionSettled(control);
+      await actionSettled(control, wasBusy);
       const next = openPopup();
       if (control && inside && popup && !openPopups().has(popup)) inside.again = true;
       if (control && next && !shown.has(next)) {
@@ -219,6 +237,11 @@ async function actionProblems({ Story, parameters }: StoryEntry): Promise<string
           left.set(controlKey(part), times - 1);
           used.add(part);
         }
+      }
+      for (const [message] of warn?.mock.calls.splice(0) ?? []) {
+        const wanted = logs[name];
+        if (control && wanted !== undefined && String(message).includes(wanted)) logged.add(name);
+        else problems.push(`after ${action}: printed "${String(message)}"`);
       }
       const lost = lostFocus();
       const exit = control ? exitKey(control, name) : "";
@@ -238,6 +261,9 @@ async function actionProblems({ Story, parameters }: StoryEntry): Promise<string
   }
   for (const key of Object.keys(declared.focusExit ?? {})) {
     if (!exited.has(key)) problems.push(`focusExit declares "${key}", but using it kept focus in the page (or no control is it): remove the declaration`);
+  }
+  for (const [name, message] of Object.entries(logs)) {
+    if (!logged.has(name)) problems.push(`logs declares "${message}" for "${name}", but using it printed no such message: remove the declaration`);
   }
   return problems;
 }
@@ -298,6 +324,7 @@ describe("actions prove they can fail", () => {
     SelfRemovingButton: "focus fell to <body>",
     SecondChoiceDropsFocus: 'after using "Second" (unmarked/?/menuitem): focus fell to <body>',
     ChoiceBringsFocusDrop: 'after using "Brought" (unmarked/?/menuitem): focus fell to <body>',
+    LateAnswerDropsFocus: 'after using "Delete" (unmarked/?/button): focus fell to <body>',
     SameTextTwoRegions: '"Saved" was announced 2 times',
   }))("on $id", async (entry) => {
     expect((await actionProblems(entry)).join("\n")).toContain(entry.expected);

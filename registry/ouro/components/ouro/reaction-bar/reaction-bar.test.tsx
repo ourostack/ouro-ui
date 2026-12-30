@@ -150,6 +150,41 @@ describe("ReactionBar", () => {
     expect(heart.dataset.ouroPart).toBe("quick");
   });
 
+  /** An app that drops a reaction as it is pressed, with a Reply button after the bar. */
+  function Leaving({ onMore }: { onMore?: () => void }) {
+    const [list, setList] = useState<Reaction[]>(reactions);
+    return (
+      <div>
+        <ReactionBar reactions={list} onMore={onMore} onReact={(key) => setList((current) => current.filter((reaction) => reaction.key !== key))} />
+        <button type="button">Reply</button>
+      </div>
+    );
+  }
+  const pressed = async (name: string) => {
+    await act(async () => (page.getByRole("button", { name }).element() as HTMLElement).focus());
+    await userEvent.keyboard("{Enter}");
+    await expect.element(page.getByRole("button", { name })).not.toBeInTheDocument();
+  };
+
+  it("hands focus to the next button when a press removes a reaction, or to the one before when none follows", async () => {
+    const { rerender } = await render(<Leaving key="next" onMore={() => {}} />);
+    await pressed("Like, 3");
+    await expect.element(page.getByRole("button", { name: "Laugh, 1" })).toHaveFocus();
+    await pressed("Laugh, 1");
+    await expect.element(page.getByRole("button", { name: "Add reaction" })).toHaveFocus();
+    await rerender(<Leaving key="before" />);
+    await pressed("Laugh, 1");
+    await expect.element(page.getByRole("button", { name: "Like, 3" })).toHaveFocus();
+  });
+
+  it("hands focus on past the bar when it goes with its last reaction", async () => {
+    const { host } = await render(<Leaving />);
+    await pressed("Like, 3");
+    await pressed("Laugh, 1");
+    expect(host.querySelector('[data-ouro="reaction-bar"]')).toBeNull();
+    await expect.element(page.getByRole("button", { name: "Reply" })).toHaveFocus();
+  });
+
   it("adds an Add reaction button with onMore, last, that opens the app's picker", async () => {
     const opened: (EventTarget | null)[] = [];
     const onMore = vi.fn((event: MouseEvent<HTMLElement>) => void opened.push(event.currentTarget));

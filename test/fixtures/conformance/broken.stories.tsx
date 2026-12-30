@@ -57,6 +57,19 @@ export const SecondChoiceDropsFocus: Story = { render: () => <ChoiceMenu choices
 /** Focus: a menu whose first choice brings another, which alone hands focus nowhere. */
 export const ChoiceBringsFocusDrop: Story = { render: () => <ChoiceMenu choices={["First"]} brings={["Brought"]} drops="Brought" /> };
 
+function LateAnswer() {
+  const [state, setState] = useState<"idle" | "busy" | "gone">("idle");
+  useEffect(() => {
+    if (state !== "busy") return;
+    const answer = setTimeout(() => setState("gone"), 800);
+    return () => clearTimeout(answer);
+  }, [state]);
+  return state === "gone" ? <p>Deleted.</p> : <button type="button" aria-busy={state === "busy"} onClick={() => setState("busy")}>Delete</button>;
+}
+
+/** Focus: a button that is busy until its answer arrives, then goes and hands focus nowhere. */
+export const LateAnswerDropsFocus: Story = { render: () => <LateAnswer /> };
+
 function TwoRegions() {
   const [saved, setSaved] = useState(false);
   return (
