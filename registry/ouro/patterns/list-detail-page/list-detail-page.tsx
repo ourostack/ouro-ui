@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type SVGProps } from "react";
+import { useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore, type SVGProps } from "react";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { ColorSchemeToggle } from "@/registry/ouro/components/ouro/color-scheme-toggle/color-scheme-toggle";
 import { Empty } from "@/registry/ouro/components/ouro/empty/empty";
@@ -49,6 +49,36 @@ const sampleEntries: Entry[] = [
   { id: "soup", title: "Lentil soup", summary: "Forty minutes", body: "Soften onion, carrot and celery, add lentils and stock, and simmer until they break down.", updated: "Jun 25" },
 ];
 
+const entryInAddress = () => new URLSearchParams(location.search).get("entry");
+const watchAddress = (changed: () => void) => {
+  addEventListener("popstate", changed);
+  return () => removeEventListener("popstate", changed);
+};
+
+/**
+ * The entry open, or null for the list, and what opens another or closes it. It is in the page's address, as
+ * `?entry=cake`, so the browser's Back and Forward, a reload and a shared link find it. An app with a router replaces
+ * what is in here with its router's own way to read and change the address, such as React Router's `useSearchParams`:
+ * this isn't told of the router's changes, and a router such as React Router isn't told of the ones made here.
+ */
+function useOpenEntry(): [string | null, (id: string | null) => void] {
+  // The server has no address to read, so it draws the list.
+  const openId = useSyncExternalStore(watchAddress, entryInAddress, () => null);
+  const [, redraw] = useReducer((count: number) => count + 1, 0);
+  const setOpenId = (id: string | null) => {
+    const address = new URL(location.href);
+    if (id === null) address.searchParams.delete("entry");
+    else address.searchParams.set("entry", id);
+    // Opening an entry adds a step to the browser's history, above the list's. While that step is the current one,
+    // another entry, or closing it, changes it, so opening and closing entries doesn't pile up steps.
+    const aboveList = (history.state as { aboveList?: boolean } | null)?.aboveList;
+    if (id === null || aboveList) history.replaceState({ aboveList }, "", address);
+    else history.pushState({ aboveList: true }, "", address);
+    redraw();
+  };
+  return [openId, setOpenId];
+}
+
 /**
  * A whole list-and-detail page: a header with the light and dark toggle, a list you can
  * search, and the detail of the entry chosen beside it. On a phone the list comes first,
@@ -60,14 +90,15 @@ const sampleEntries: Entry[] = [
  * you add: pressing a row shows its entry, marks the row shown (on a phone, only while the entry
  * shows in the list's place) and, beside the list, says which entry is showing; the search narrows the
  * list and says when nothing matches; on a phone the detail replaces the list, focus moves
- * to its heading, and Back returns to the row.
+ * to its heading, and the page's Back or browser Back returns from the row's detail to the row; browser Forward reopens it.
  *
  * What the app wires up: the toggle needs `ColorSchemeProvider` around the app, and the
  * script that sets light or dark before the first paint, as the agent quickstart sets up:
  * https://ui.ouroboros.bot/docs/agent-quickstart.md.
  *
- * To change it, edit this file: the `Entry` type, the sample entries and the detail. The
- * parts it uses take:
+ * To change it, edit this file: the `Entry` type, the sample entries and the detail. The entry
+ * open is `?entry=<id>` in the address. If your app has a router, replace what is in `useOpenEntry`
+ * with the router's own way to read and change the address before you ship. The parts it uses take:
  * - `Item`: `title`, `description`, `selected` and `onSelect`, which makes the row a button.
  * - `ItemGroup`: `label` or `aria-label`, `variant`, and `empty`, what shows in place of the rows.
  * - `TextField`: `label` (with `hideLabel`), `type="search"`, `clearable`, `value`, `onChange`.
@@ -80,6 +111,7 @@ const sampleEntries: Entry[] = [
  * @claim "What it already does, which Ouro's own" test/patterns.test.tsx verify:testExists(test/patterns.test.tsx::ListDetailPage > says which entry is showing when a row is chosen beside the list, where focus stays in the list, and says nothing on a phone, where focus moves to the heading)
  * @claim "What it already does, which Ouro's own" test/patterns.test.tsx verify:testExists(test/patterns.test.tsx::ListDetailPage > narrows the list as you search, says how many match to a screen reader, and says when nothing matches)
  * @claim "What it already does, which Ouro's own" test/patterns.test.tsx verify:testExists(test/patterns.test.tsx::ListDetailPage > on a phone shows the list first, the detail in its place once chosen with focus on its heading, and Back to the row)
+ * @claim "What it already does, which Ouro's own" test/patterns.test.tsx verify:testExists(test/patterns.test.tsx::ListDetailPage > on a phone browser Back returns to the list and Forward reopens the chosen entry)
  *
  * @example
  * import { ListDetailPage } from "@/components/patterns/list-detail-page";
@@ -94,14 +126,18 @@ export function ListDetailPage({
   /** The page's title, which also names the list. */
   title?: string;
 }) {
-  const [openId, setOpenId] = useState(entries[0]?.id);
+  const [openId, setOpenId] = useOpenEntry();
+  // On a phone the entry named shows in place of the list, while it is among the entries.
+  const reading = entries.find((entry) => entry.id === openId);
+  // The entry read last, which stays beside the list after the browser's Back.
+  const [last, setLast] = useState(reading?.id);
   const [query, setQuery] = useState("");
-  // On a phone, whether the detail is showing in place of the list.
-  const [reading, setReading] = useState(false);
   // After Back on a phone: the list is back, and focus is still on Back until the list has been on the page a frame.
   const [returning, setReturning] = useState(false);
+  const [wasReading, setWasReading] = useState(reading !== undefined);
   const heading = useRef<HTMLHeadingElement>(null);
   const list = useRef<HTMLElement>(null);
+  const detail = useRef<HTMLElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const rows = useRef(new Map<string, HTMLButtonElement>());
   const words = query.trim().toLowerCase();
@@ -118,21 +154,28 @@ export function ListDetailPage({
   }, [query, found]);
   const said = settled?.query === query ? settled.found : "";
   // The entry chosen, or the first while none is (entries that arrive later, or the chosen one gone).
-  const open = entries.find((entry) => entry.id === openId) ?? entries[0];
-  // On a phone the detail shows in the list's place while there is one to read.
-  const inPlace = reading && open !== undefined;
+  const open = entries.find((entry) => entry.id === (openId ?? last)) ?? entries[0];
+  const inPlace = reading !== undefined;
   // Beside the list (md and wider) the chosen entry always shows; on a phone, only in the list's place.
   const wide = useMediaQuery("(min-width: 48rem)", true);
   const showing = wide || inPlace ? open : undefined;
+  if (reading && reading.id !== last) setLast(reading.id);
+  // The list comes back after the page's Back, the browser's, or the entry read being deleted.
+  if (inPlace !== wasReading) {
+    setWasReading(inPlace);
+    setReturning(!inPlace && !wide);
+  }
   // Where focus goes once the press's change is in the page. It moves in the same task as the commit, before the
   // browser's own fix-up: the focused row or Back button is hidden by that commit, and a browser that put focus on
   // the page in between would have a screen reader start reading the page, cut off by the move that follows.
-  const focusNext = useRef<"heading" | null>(null);
+  const chosenId = useRef<string>(null);
   useLayoutEffect(() => {
-    const target = focusNext.current;
-    focusNext.current = null;
+    // From a press (Safari leaves focus off a button it presses), or from a list the browser's Forward has just hidden.
+    const pressed = reading !== undefined && chosenId.current === reading.id;
+    if (pressed) chosenId.current = null;
+    const follow = pressed || list.current?.contains(document.activeElement);
     // Where the detail took the list's place (a phone, or text set large), focus follows it there.
-    if (target === "heading" && list.current?.checkVisibility() === false) heading.current?.focus();
+    if (follow && list.current?.checkVisibility() === false) heading.current?.focus();
   });
   // Back brings the list back while focus stays on Back, whose detail is kept, unseen and out of the way, so focus
   // never falls to the page. Focus moves to the row, or to the search when a search has left the row out, once the
@@ -142,24 +185,22 @@ export function ListDetailPage({
     if (!returning) return;
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
-        (rows.current.get(open!.id) ?? search.current)?.focus();
+        // Focus that is elsewhere on the page, such as in its header, stays there.
+        const at = document.activeElement;
+        if (at === document.body || detail.current?.contains(at)) (rows.current.get(last as string) ?? search.current)?.focus();
         setReturning(false);
       });
     });
     return () => cancelAnimationFrame(frame);
-  }, [returning, open]);
+  }, [returning, last]);
   const choose = (id: string) => {
-    focusNext.current = "heading";
+    chosenId.current = id;
     setOpenId(id);
-    setReading(true);
     // Beside the list focus stays on the row, so the detail changing would go unsaid; on a phone focus moves to its heading.
     const chosen = entries.find((entry) => entry.id === id);
     if (wide && chosen) announce(`Showing ${chosen.title}`, { delayMs: AFTER_ACTION_MS });
   };
-  const back = () => {
-    setReturning(true);
-    setReading(false);
-  };
+  const back = () => setOpenId(null);
 
   return (
     <main className="mx-auto w-full max-w-5xl px-4 py-10">
@@ -199,7 +240,7 @@ export function ListDetailPage({
               ))}
             </ItemGroup>
           </Stack>
-          <section aria-label={open?.title ?? title} className={open && !inPlace ? (returning ? "max-md:pointer-events-none max-md:absolute max-md:opacity-0" : "max-md:hidden") : undefined}>
+          <section ref={detail} aria-label={open?.title ?? title} className={open && !inPlace ? (returning ? "max-md:pointer-events-none max-md:absolute max-md:opacity-0" : "max-md:hidden") : undefined}>
             {open ? (
               <Stack gap="md">
                 <div className="md:hidden">
