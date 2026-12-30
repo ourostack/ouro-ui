@@ -541,7 +541,7 @@ function findFocusRingIssues(): PageIssue[] {
   const containsFixed = (s: CSSStyleDeclaration) =>
     [s.transform, s.translate, s.scale, s.rotate, s.perspective, s.filter, s.getPropertyValue("backdrop-filter")].some((v) => v && v !== "none") ||
     /paint|layout|strict|content/.test(s.contain) || /transform|translate|scale|rotate|perspective|filter/.test(s.willChange);
-  /** The boxes a browser draws the element's outline round, each with its corner radii: a link's lines and its taller children. */
+  /** The boxes the element's outline goes round, with their corner radii: a link's lines and its taller children. */
   const ringParts = (el: Element, s: CSSStyleDeclaration, grow: number, reach: number): Part[] => {
     const drawn = (r: DOMRect) => r.width > 0 && r.height > 0;
     const rects = [...el.getClientRects()];
@@ -582,7 +582,7 @@ function findFocusRingIssues(): PageIssue[] {
     return parts;
   };
   const ringOf = ({ box }: Part, grow: number): Box => ({ left: box.left - grow, top: box.top - grow, right: box.right + grow, bottom: box.bottom + grow });
-  /** Points just inside the ring's outer edge, each with the direction that leads in to the control. */
+  /** Points 0.5px inside the ring's outer edge, with the direction that leads in to the control. */
   const ringPoints = (part: Part, grow: number, n: number): Point[] => {
     const ring = ringOf(part, grow);
     const points: Point[] = [];
@@ -613,8 +613,8 @@ function findFocusRingIssues(): PageIssue[] {
     return points;
   };
   /**
-   * Asks the browser which points an element's clip-path leaves visible, whatever shape it is: a stand-in with the same box
-   * and clip-path is laid over the page for a moment and hit-tested. Undefined when it can't be asked.
+   * Asks the browser which points an element's clip-path leaves visible, by laying a stand-in with the same box and
+   * clip-path over the page for a moment. Undefined when it can't be asked.
    */
   const clipPathTest = (host: Element, s: CSSStyleDeclaration) => {
     const r = host.getBoundingClientRect();
@@ -696,7 +696,8 @@ function findFocusRingIssues(): PageIssue[] {
           for (const { x, y, inX, inY, at } of ringPoints(part, grow, ringN)) {
             let by = 0;
             while (by < grow && !test.visible(x + inX * by, y + inY * by)) by += 0.5;
-            if (by) cuts.set(at, Math.max(cuts.get(at) ?? 0, Math.min(by, grow)));
+            // The first point is already 0.5px in.
+            if (by) cuts.set(at, Math.max(cuts.get(at) ?? 0, Math.min(by + 0.5, grow)));
           }
           if (cuts.size) problems.push(report(cuts));
         }

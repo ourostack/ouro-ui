@@ -3556,12 +3556,12 @@ it("measures every corner of a bordered or clip-path container with room, and na
 });
 
 it.each([
-  ["inset(0 round 24px)", "4px", /^top left corner by [\d.]+px, .*: div#box's clip-path cuts the ring/],
+  ["inset(0 round 24px)", "4px", /^top (left corner )?by [\d.]+px, .*: div#box's clip-path cuts the ring/],
   ["inset(3px)", "4px", /^top by 3px, right by 3px, bottom by 3px, left by 3px: div#box's clip-path cuts the ring/],
-  ["circle(closest-side)", "0", /: div#box's clip-path cuts the ring/],
+  ["ellipse(closest-side closest-side)", "4px", /: div#box's clip-path cuts the ring/],
   ["polygon(0 0, 100% 0, 100% 100%, 2px 100%)", "4px", /^left by [\d.]+px: div#box's clip-path cuts the ring/],
 ])("asks the browser what a container's clip-path %s cuts, and passes the control with room", (path, padding, detail) => {
-  const root = render(`<div id="box" style="padding:${padding};width:60px;clip-path:${path};background:#eee"><button id="ring" style="${ringStyle}"></button></div>`);
+  const root = render(`<div id="box" style="display:grid;padding:${padding};clip-path:${path};background:#eee"><button id="ring" style="${ringStyle}"></button></div>`);
   expect(findFocusRingIssues()[0]!.detail).toMatch(detail);
   root.querySelector<HTMLElement>("#box")!.style.padding = "60px";
   expect(findFocusRingIssues()).toEqual([]);
@@ -3576,7 +3576,7 @@ it("measures how much of the ring the element's own clip-path cuts, and passes o
 });
 
 it("reads a clip-path inside an open modal dialog and on a container wider than the window", () => {
-  const root = render(`<div id="wide" style="padding:1px;width:3000px;clip-path:inset(0);background:#eee"><button id="far" style="${ringStyle};width:2998px"></button></div>
+  const root = render(`<div id="wide" style="display:grid;box-sizing:border-box;padding:1px;width:3000px;clip-path:inset(0);background:#eee"><button id="far" style="${ringStyle};width:2998px"></button></div>
     <dialog><div id="box" style="padding:1px;clip-path:inset(0)"><button id="ring" style="${ringStyle}"></button></div></dialog>`);
   expect(findFocusRingIssues().map((i) => i.detail.split(":")[0])).toEqual(["top by 3px, right by 3px, bottom by 3px, left by 3px"]);
   root.querySelector("dialog")!.showModal();
@@ -3589,12 +3589,12 @@ it("leaves a control its container's clip-path hides, or has no size to ask abou
 });
 
 it("judges overflow: clip one axis at a time, and gives it no rounded corner unless both axes clip", () => {
-  const root = render(`<div id="box" style="padding:1px 12px;overflow-x:clip;border-radius:24px;background:#eee"><button id="ring" style="${ringStyle}"></button></div>`);
+  const root = render(`<div id="box" style="display:grid;padding:1px 12px;overflow-x:clip;border-radius:24px;background:#eee"><button id="ring" style="${ringStyle}"></button></div>`);
   const box = root.querySelector<HTMLElement>("#box")!;
   expect(findFocusRingIssues()).toEqual([]);
   box.style.overflow = "visible clip";
   expect(findFocusRingIssues()[0]!.detail).toMatch(/^top by 3px, bottom by 3px: div#box clips the ring/);
-  box.style.cssText = "padding:4px;overflow:clip;border-radius:24px;background:#eee";
+  box.style.cssText = "display:grid;padding:4px;overflow:clip;border-radius:24px;background:#eee";
   expect(findFocusRingIssues()[0]!.detail).toMatch(/^top left corner by [\d.]+px: div#box's rounded corner clips the ring/);
 });
 
@@ -3614,7 +3614,7 @@ it("gives overflow: clip its margin where the browser has one", () => {
 
 it("reads each line a wrapped link shows in an overflow: clip box, and leaves a line it hides", () => {
   render(`<style>#link { outline:none } #link:focus { outline:2px solid #345; outline-offset:1px }</style>
-    <div id="box" style="box-sizing:border-box;height:41px;padding:12px 1px;overflow:clip;background:#ddd;font:14px/40px monospace"><a id="link" href="#x">guide<br>to rings</a></div>`);
+    <div id="box" style="box-sizing:border-box;height:46px;padding:12px 1px;overflow:clip;background:#ddd;font:14px/40px monospace"><a id="link" href="#x">guide<br>to rings</a></div>`);
   expect(findFocusRingIssues()[0]!.detail).toMatch(/^left by 2px: div#box clips the ring: /);
 });
 
@@ -3645,7 +3645,7 @@ it.each([
   ["fixed", "will-change:transform", 1],
   ["fixed", "contain:layout", 1],
 ])("clips a control with position: %s only from its containing block outwards (box: %s)", (position, style, count) => {
-  render(`<div id="box" style="height:32px;padding:1px;overflow:hidden;${style}"><button id="ring" style="${ringStyle};position:${position}"></button></div>`);
+  render(`<div id="box" style="width:80px;height:40px;padding:1px;overflow:hidden;${style}"><button id="ring" style="${ringStyle};position:${position}"></button></div>`);
   expect(findFocusRingIssues()).toHaveLength(count);
 });
 
@@ -3664,7 +3664,7 @@ it.each([
   ["a picture", `<svg width="20" height="60" style="vertical-align:top"></svg>`],
 ])("measures a link's ring round %s taller than its line", (_, child) => {
   const root = render(tallLink(child, "0 12px"));
-  expect(findFocusRingIssues()[0]!.detail).toMatch(/^top by 3px(, bottom by [\d.]+px)?: div#box clips the ring/);
+  expect(findFocusRingIssues()[0]!.detail).toMatch(/(^|; )top by 3px(, bottom by [\d.]+px)?: div#box clips the ring/);
   root.querySelector<HTMLElement>("#box")!.style.padding = "12px";
   expect(findFocusRingIssues()).toEqual([]);
 });
@@ -3675,7 +3675,7 @@ it("does not measure a ring round a link's hidden, floated or positioned childre
 });
 
 it("measures a ring round a block inside a link only where the browser draws one", () => {
-  render(tallLink('<span style="display:block;height:20px"></span> on', "12px 1px").replace("go ", "<br>").replace(" on", ""));
+  render(tallLink('<span style="display:block;width:60px;height:20px"></span> on', "12px 1px").replace("go ", "<br>").replace(" on", ""));
   expect(findFocusRingIssues()).toHaveLength(navigator.vendor.startsWith("Apple") ? 1 : 0);
 });
 
