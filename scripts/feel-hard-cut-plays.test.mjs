@@ -1,4 +1,4 @@
-/* global addEventListener, document, Event, KeyboardEvent, PointerEvent, setTimeout, window */
+/* global document, window */
 import { describe, test } from "node:test";
 import { passes } from "./feel-hard-cut-page.mjs";
 

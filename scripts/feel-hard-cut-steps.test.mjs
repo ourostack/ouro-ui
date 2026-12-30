@@ -1,4 +1,4 @@
-/* global addEventListener, document, Event, KeyboardEvent, PointerEvent, queueMicrotask, setTimeout, window */
+/* global addEventListener, document, Event, KeyboardEvent, queueMicrotask, window */
 import { describe, test } from "node:test";
 import { closeTones, cuts } from "./feel-hard-cut-page.mjs";
 

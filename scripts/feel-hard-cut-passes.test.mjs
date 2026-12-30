@@ -1,7 +1,7 @@
-/* global addEventListener, document, PointerEvent, window */
+/* global document, PointerEvent, window */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { closeTones, passes, twoTones, watch } from "./feel-hard-cut-page.mjs";
+import { closeTones, nightSky, passes, twoTones, watch } from "./feel-hard-cut-page.mjs";
 
 describe("a picture that changes over time, or at once as it should, passes", () => {
   test("a short fade between two pictures", () => passes(() => {
@@ -264,6 +264,7 @@ describe("a picture that changes over time, or at once as it should, passes", ()
   test("a pale scene that becomes a bright one", () => passes(twoTones(["rgb(224 242 254)", "rgb(220 252 231)"], bright), () => window.next()));
   test("a dark scene that becomes a bright one", () => passes(twoTones(["rgb(15 23 42)", "rgb(51 65 85)"], vivid), () => window.next()));
   test("a bright scene that becomes a dark one", () => passes(twoTones(bright, ["rgb(15 23 42)", "rgb(51 65 85)"]), () => window.next()));
+  test("a night sky with a moon on 1% of it that becomes a bright scene", () => passes(nightSky(15), () => window.next()));
   test("a scene in two greys 40 levels apart that becomes a bright one", () => passes(twoTones(["rgb(60 60 60)", "rgb(100 100 100)"], bright), () => window.next()));
   test("reduced motion, which leaves the measure out", async () => {
     const results = await watch(() => { window.place.append(window.image("a")); }, () => { document.querySelector("img").src = window.url("b"); }, { reducedMotion: "reduce" });

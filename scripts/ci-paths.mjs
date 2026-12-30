@@ -21,6 +21,7 @@ export const hxSpecTests = {
 
 /** @type {{ pattern: RegExp, tiers: string[], components: boolean, reason: string }[]} */
 export const scoped = [
+  { pattern: /^scripts\/feel-hard-cut-page\.mjs$/, tiers: [], components: false, reason: "the page the Feel hard-cut script tests share, which only they import and the scripts-browser shards run" },
   { pattern: /^scripts\/feel-reach-sweep\.mjs$/, tiers: [], components: false, reason: "the motion sweep the Feel reach script tests share, which only they import and the scripts-browser shards run" },
   { pattern: /^scripts\/feel-motion-timeout\.test\.mjs$/, tiers: [], components: false, reason: "a Feel script test run by the scripts-browser shard, not by the component, design or install tiers" },
   { pattern: /^scripts\/[^/]+\.test\.mjs$/, tiers: [], components: false, reason: "a Node script test (pnpm test:scripts)" },

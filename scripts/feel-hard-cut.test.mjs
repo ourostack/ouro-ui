@@ -1,11 +1,12 @@
 /* global document, Event, history, Image, performance, PointerEvent, requestAnimationFrame, window */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { cuts, twoTones, watch } from "./feel-hard-cut-page.mjs";
+import { cuts, nightSky, twoTones, watch } from "./feel-hard-cut-page.mjs";
 
 describe("a picture that hard cuts to another fails", () => {
   test("a scene in two greys 60 levels apart that becomes a bright one", () => cuts(twoTones(["rgb(60 60 60)", "rgb(120 120 120)"], ["#1d4ed8", "#facc15"]), () => window.next()));
   test("a bright scene that becomes one in two greys 60 levels apart", () => cuts(twoTones(["#1d4ed8", "#facc15"], ["rgb(60 60 60)", "rgb(120 120 120)"]), () => window.next()));
+  test("a night sky with a moon on 3% of it that becomes a bright scene", () => cuts(nightSky(30), () => window.next()));
   test("an img given another source", () => cuts(() => { window.place.append(window.image("a")); }, () => { document.querySelector("img").src = window.url("b"); }));
   test("a picture whose source changes", () => cuts(() => {
     window.place.innerHTML = `<picture><source srcset="${window.url("a")}"><img src="${window.url("c")}" width="160" height="160"></picture>`;

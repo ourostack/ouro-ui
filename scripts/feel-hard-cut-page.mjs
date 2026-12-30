@@ -127,3 +127,16 @@ export const twoTones = (...tones) => `const context = window.place.appendChild(
     }
   };
   window.next();`;
+
+/** Puts up a dark canvas with a white square `size` px wide in it, which `next` draws again as a bright scene. */
+export const nightSky = (size) => `const context = window.place.appendChild(Object.assign(document.createElement("canvas"), { width: 160, height: 160 })).getContext("2d");
+  const fill = (tone, ...box) => {
+    context.fillStyle = tone;
+    context.fillRect(...box);
+  };
+  fill("rgb(15 23 42)", 0, 0, 160, 160);
+  fill("white", 100, 30, ${size}, ${size});
+  window.next = () => {
+    fill("#1d4ed8", 0, 0, 160, 80);
+    fill("#facc15", 0, 80, 160, 80);
+  };`;
