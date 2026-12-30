@@ -1,10 +1,19 @@
 {
   "issue": "https://github.com/ourostack/ouro-ui/issues/7739",
   "run": "https://github.com/ourostack/ouro-ui-apple/actions/runs/52823509940",
+  "commit": "c503202a36",
   "device": "iPhone Duo simulator, iOS 27.1, Xcode 27.1; no fold during a launch",
   "method": "One page in an app's web view draws two rails as tall as the page: one sized on window resize alone, one by useViewportSize.",
   "launches": 14,
   "windowResizeAlone": { "stoppedShort": 7, "heldWideLaunches": 8, "heldWideStoppedShort": 2, "heldWideHeight": 635, "windowHeight": 669, "pointsShort": 34 },
   "useViewportSize": { "stoppedShort": 0 },
-  "shutLaunch": { "atWindowResize": "382x644", "atEnd": "466x678" }
+  "shutLaunch": { "atWindowResize": "382x644", "atEnd": "466x678" },
+  "withZoomHandling": {
+    "run": "https://github.com/ourostack/ouro-ui-apple/actions/runs/52836116937",
+    "commit": "d6ec513082",
+    "launches": 10,
+    "windowResizeAlone": { "stoppedShort": 5 },
+    "useViewportSize": { "stoppedShort": 0 },
+    "heldWidePinched": { "scale": 1.913, "inner": "497x350", "useViewportSize": "951x669" }
+  }
 }
