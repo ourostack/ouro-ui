@@ -3190,12 +3190,16 @@ function GlimpsedPopup() {
   );
 }
 
-/** A popup opened again during its exit, held at the frame where it says it is open and still has its exit's mark. */
+/**
+ * A popup opened again during its exit, held at the frame where it says it is open and still has its exit's mark, beside
+ * another that is on its way out. Each holds a choice and has its own hidden Dismiss button.
+ */
 function ReopenedAtExit() {
   return (
     <div style={{ padding: 16 }}>
       <button type="button">Beside</button>
-      <div><div data-side="bottom" data-open="" data-ending-style="">Vegan</div>{popupDismiss}</div>
+      <div><div data-side="bottom" data-open="" data-ending-style=""><button type="button" data-ouro-control="feel" data-ouro-part="choice">Vegan</button></div>{popupDismiss}</div>
+      <div><div data-side="bottom" data-ending-style=""><button type="button" data-ouro-control="feel" data-ouro-part="leaving-choice">Halal</button></div>{popupDismiss}</div>
     </div>
   );
 }

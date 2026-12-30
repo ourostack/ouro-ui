@@ -201,11 +201,14 @@ test("the motion sweep takes the Dismiss button beside a popup for a control onl
     assert.equal(opened.error, undefined, run.output);
     assert.deepEqual(opened.incomplete, [], run.output);
     assert.ok(opened.skipped.some((entry) => entry.includes("[combobox:input]⇢") && entry.includes("[combobox:popup-dismiss]: visually hidden")), JSON.stringify(opened.skipped));
-    // Opened again during its exit, a popup keeps the exit's mark for a frame, and its Dismiss button is found then too.
+    // Opened again during its exit, a popup keeps the exit's mark for a frame. What it holds and its Dismiss button are found
+    // then too, while those of another popup on its way out are not.
     const reopened = attempt("ReopenedAtExit", "exercise", motion);
     assert.equal(reopened.error, undefined, run.output);
     assert.deepEqual(reopened.incomplete, [], run.output);
-    assert.ok(reopened.skipped.some((entry) => /\[feel:popup-dismiss\](:\d+)?: visually hidden/.test(entry)), JSON.stringify(reopened.skipped));
+    assert.equal(reopened.skipped.filter((entry) => /\[feel:popup-dismiss\](:\d+)?: visually hidden/.test(entry)).length, 1, JSON.stringify(reopened.skipped));
+    assert.ok(Object.entries(reopened.controls).some(([name, actions]) => /\[feel:choice\](:\d+)?$/.test(name) && actions.click >= 1), JSON.stringify(reopened.controls));
+    assert.ok(!Object.keys(reopened.controls).some((name) => name.includes("[feel:leaving-choice]")), JSON.stringify(reopened.controls));
     // A page with nothing else to operate was not measured, and the report says the popup was closing.
     const closing = attempt("OnlyClosingPopup", "exercise", motion);
     assert.match(closing.incomplete.join("\n"), /no control the sweep can operate, though the page has 1: \S*\[feel:popup-dismiss\](:\d+)? \(in a closing popup\)$/);

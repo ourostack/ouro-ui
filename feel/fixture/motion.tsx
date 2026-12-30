@@ -167,7 +167,7 @@ function shownDisabled(element: Element): boolean {
   if (!element.matches(":disabled, [aria-disabled=true], [data-disabled]") || !element.isConnected) return false;
   const rect = element.getBoundingClientRect();
   const style = getComputedStyle(element);
-  return rect.width > 0 && rect.height > 0 && !element.closest("[inert], [aria-hidden=true], [data-ending-style]") && style.visibility !== "hidden" && style.display !== "none" && element.checkVisibility();
+  return rect.width > 0 && rect.height > 0 && !element.closest(`[inert], [aria-hidden=true], ${LEAVING}`) && style.visibility !== "hidden" && style.display !== "none" && element.checkVisibility();
 }
 
 /**
@@ -339,12 +339,18 @@ function hiddenByModal(target: string): Element | undefined {
   return rect.width > 0 && rect.height > 0 && style.visibility !== "hidden" && style.display !== "none" ? element : undefined;
 }
 
+/** What is on its way out. A popup opened again during its exit keeps the exit's mark for a frame, and says it is open. */
+const LEAVING = "[data-ending-style]:not([data-open])";
+
 /**
  * Whether a control is the hidden Dismiss button Base UI puts beside a Combobox's popup, and that popup is playing its exit:
  * the button goes when the popup goes, though only the popup is marked as leaving. Any other control beside a leaving popup
- * still works. A popup opened again keeps its exit's mark for a frame, and says it is open.
+ * still works.
  */
-const leavesWithPopup = (control: Element) => control.matches('[data-ouro-part="popup-dismiss"]') && !!control.parentElement?.querySelector(":scope > [data-side][data-ending-style]:not([data-open])");
+const leavesWithPopup = (control: Element) => control.matches('[data-ouro-part="popup-dismiss"]') && !!control.parentElement?.querySelector(`:scope > [data-side]${LEAVING}`);
+
+/** Whether a control is in what is on its way out, or leaves with it. */
+const leaves = (control: Element) => !!control.closest(LEAVING) || leavesWithPopup(control);
 
 /**
  * Whether a person can operate a control now: in the page, with a box, enabled, visible, drawn, and neither in a popup on
@@ -357,12 +363,12 @@ function operable(control: Element): control is Control {
   // A popup playing its exit (Base UI's data-ending-style) is on its way out, and no one can operate what it holds. A
   // control in a panel hidden until found keeps a box, but the page does not draw it: a hit there is on the page around it.
   return rect.width > 0 && rect.height > 0 && !control.matches(":disabled, [aria-disabled=true], [data-disabled], [inert], [type=hidden]") &&
-    !control.closest("[inert], [aria-hidden=true], [data-ending-style]") && !leavesWithPopup(control) && style.visibility !== "hidden" && style.display !== "none" && control.checkVisibility();
+    !control.closest("[inert], [aria-hidden=true]") && !leaves(control) && style.visibility !== "hidden" && style.display !== "none" && control.checkVisibility();
 }
 
 /** Whether a control a person could operate is one the page does not draw: in a panel hidden until found. */
 function undrawn(element: Element): boolean {
-  return present(element) && !element.closest("[data-ending-style]") && !element.checkVisibility();
+  return present(element) && !element.closest(LEAVING) && !element.checkVisibility();
 }
 
 /** What a control says about itself that its own press changes. */
@@ -1413,7 +1419,7 @@ const calls = {
   /** Whether the control a name was given to is still in a panel hidden until found, which the page does not draw. */
   undrawn: (target: string) => !find(target) && [...document.querySelectorAll(selector)].some((element) => describe(element) === target && undrawn(element)),
   /** Controls in a popup playing its exit, which the sweep does not operate. */
-  closing: () => [...document.querySelectorAll("[data-ending-style]")].flatMap((popup) => [...popup.querySelectorAll(selector)].filter(present).map(describe)),
+  closing: () => [...document.querySelectorAll(LEAVING)].flatMap((popup) => [...popup.querySelectorAll(selector)].filter(present).map(describe)),
   /**
    * After a press: with `wait`, waits for a popup the press closed or opened again to finish (Base UI marks a popup opened
    * again with data-ending-style until its next frame); then says whether the control is still there, and whether the pointer at
@@ -1483,7 +1489,7 @@ const calls = {
   },
   /** Elements a person could operate that the sweep cannot (an element of another kind, a popup's closing contents). */
   unoperated: () => [...document.querySelectorAll(selector)].filter((element) => present(element) && !operable(element) && !undrawn(element))
-    .map((element) => `${describe(element)}${element.closest("[data-ending-style]") || leavesWithPopup(element) ? " (in a closing popup)" : " (neither an HTML nor an SVG element)"}`),
+    .map((element) => `${describe(element)}${leaves(element) ? " (in a closing popup)" : " (neither an HTML nor an SVG element)"}`),
   /**
    * Names every control as this render shows it, and keeps which control got each name (`replaced`). One shown disabled
    * gets its name now too, so a Send that something else enables later has the name a fresh page gives it.
