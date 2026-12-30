@@ -17,6 +17,7 @@ const pick = (choice: FinalFocus) => (typeof choice === "function" ? choice() : 
  * @internal Shared by Dialog, Sheet and Lightbox; apps don't need it. Pass the popup's `finalFocus`, put the
  * returned `ref` on the popup and give it the returned `finalFocus`: a `finalFocus` function is asked once per close,
  * so one that answers differently the second time (a palette's restoreFocus, a viewer's returnFocus) still decides.
+ * Focus the person or the app moves while the exit runs stays where it went.
  */
 export function useExitHandoff(
   finalFocus: FinalFocus,
@@ -26,6 +27,8 @@ export function useExitHandoff(
   const initial = useRef(initialFocus);
   // What a finalFocus function answered when the exit started, for the popup's own close to reuse.
   const answered = useRef<{ value: unknown } | undefined>(undefined);
+  // The popup, and what had focus once the exit had handed it back.
+  const exit = useRef<{ popup: HTMLElement; focused: Element | null } | undefined>(undefined);
   // Synced after each commit, not during render, so the observer reads the props the popup last rendered with.
   useLayoutEffect(() => {
     latest.current = finalFocus;
@@ -56,6 +59,7 @@ export function useExitHandoff(
       if (!(element instanceof HTMLElement) || !element.isConnected) return;
       if (popup.contains(document.activeElement)) element.focus({ preventScroll: true });
       popup.inert = true;
+      exit.current = { popup, focused: document.activeElement };
     });
     observer.observe(popup, { attributes: true, attributeFilter: ["data-ending-style"] });
     return () => observer.disconnect();
@@ -64,10 +68,16 @@ export function useExitHandoff(
   []);
   const asked = useCallback((...args: never[]) => {
     const answer = answered.current;
+    const left = exit.current;
     answered.current = undefined;
-    return answer ? answer.value : (latest.current as (...args: never[]) => unknown)(...args);
+    exit.current = undefined;
+    // Base UI focuses what this answers whatever has focus by now, so it gets no answer once focus has moved on: to the
+    // search a closing menu opened, or a field pressed while the popup faded.
+    const now = document.activeElement;
+    if (left && now !== left.focused && now !== document.body && !left.popup.closest("[data-base-ui-portal]")?.contains(now)) return undefined;
+    return typeof latest.current !== "function" ? pick(latest.current) : answer ? answer.value : (latest.current as (...args: never[]) => unknown)(...args);
   },
   // Stryker disable next-line ArrayDeclaration: equivalent; any constant dependency list keeps the callback the same for the popup's life.
   []);
-  return { ref, finalFocus: typeof finalFocus === "function" ? asked : finalFocus };
+  return { ref, finalFocus: typeof finalFocus === "function" || (finalFocus && typeof finalFocus === "object") ? asked : finalFocus };
 }

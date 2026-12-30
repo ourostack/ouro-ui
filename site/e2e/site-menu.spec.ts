@@ -368,6 +368,39 @@ test("on a phone the menu's Search, away from the docs, opens the bar's search p
   expect(new URL(opened[0]!).searchParams.get("title")).toBe("Component request: no such page at all");
 });
 
+/** Holds back the search palette's code until the returned function is called. */
+async function holdPalette(page: Page): Promise<() => void> {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/site-palette-[^/]*\.js$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  return release;
+}
+
+const paletteField = (page: Page) => page.getByRole("dialog", { name: "Command palette" }).locator("input[data-ouro-part='input']");
+
+test("on a phone the menu's Search keeps focus in the palette's field when the palette arrives while the menu is still leaving", async ({ page }) => {
+  const release = await holdPalette(page);
+  await open(page, "nautilus/");
+  await openMenu(page);
+  const menu = (await sheet(page).elementHandle())!;
+  // The menu's exit waits here until the test ends it, so the palette always arrives first.
+  await menu.evaluate((element: HTMLElement) => element.style.setProperty("transition-duration", "600s", "important"));
+  await sheet(page).getByRole("button", { name: "Search", exact: true }).click();
+  await expect(menuButton(page)).toBeFocused();
+  release();
+  // real clock: focus stays in the field until something moves it; no timer does.
+  await expect(paletteField(page)).toBeFocused();
+  await menu.evaluate((element) => element.getAnimations().forEach((animation) => animation.finish()));
+  await expect(sheet(page)).toHaveCount(0);
+  // real clock: focus stays in the field until something moves it; no timer does.
+  await expect(paletteField(page)).toBeFocused();
+  await page.keyboard.type("feel");
+  await expect(paletteField(page)).toHaveValue("feel");
+});
+
 test("on a phone the menu opens on the section you are in, its row just under the top, when its row is far down", async ({ page }) => {
   await open(page, "docs/");
   await openMenu(page);
@@ -895,6 +928,21 @@ test("on a phone the docs menu's search holds still as a search shortens the lis
 
 test.describe("by touch", () => {
   test.use({ hasTouch: true });
+
+  test("on a phone the menu's Search puts focus in the palette's field however long the palette takes to load", async ({ page }) => {
+    const release = await holdPalette(page);
+    await open(page, "nautilus/");
+    await openMenu(page);
+    await sheet(page).getByRole("button", { name: "Search", exact: true }).tap();
+    await expect(sheet(page)).toHaveCount(0);
+    // The page once stopped looking for the field after 120 frames.
+    await page.evaluate(async () => {
+      for (let frame = 0; frame < 150; frame++) await new Promise((resolve) => requestAnimationFrame(resolve));
+    });
+    release();
+    // real clock: focus stays in the field until something moves it; no timer does.
+    await expect(paletteField(page)).toBeFocused();
+  });
 
   test("on a phone the docs menu's search field, panel and top stay put on every frame while a search narrows the list", async ({ page }) => {
     await open(page, "docs/tooltip/");
