@@ -312,7 +312,7 @@ function forgetBrain(host: AppHostModel, effects: Effect[], protocol: AppHostPro
       job.status = "finishing";
     } else if (job.status === "running") {
       haltJob(host, job, effects, null, protocol);
-    } else if (job.status !== "finishing") {
+    } else {
       job.status = "ended";
     }
   }
@@ -589,7 +589,7 @@ function takeReply(host: AppHostModel, raw: unknown, now: Timestamp, effects: Ef
   }
   host.active = null;
   host.activeCall = null;
-  if (current.type === "start") host.openedWith = null;
+  host.openedWith = null;
   const savedCalls = host.keptInFlight === null ? [] : [host.keptInFlight];
   host.keptInFlight = null;
   if (current.type === "answer") markJob(host, current.id, "ended");
@@ -625,6 +625,7 @@ function takeReply(host: AppHostModel, raw: unknown, now: Timestamp, effects: Ef
       omittedJob = true;
       if (id !== null) {
         const placeholder: RunningJob = {
+          // Stryker disable next-line StringLiteral: enqueueAnswer sets the status itself, and no code reads the kind of a job that has ended
           job: { id, kind: "", input: null }, generation: host.generation, status: "ended", holdsLock: false,
         };
         host.jobs.push(placeholder);
@@ -847,7 +848,8 @@ export function stepAppHostModel(before: AppHostModel, input: AppHostInput, prot
     const effects: Effect[] = [];
     const invalid = inputProblems(input, protocol);
     if (invalid.length) return { host: original, effects: [{ type: "report", reason: invalid.join("; ") }] };
-    const now = input.type === "message" || input.type === "event" ? input.message.now! : input.now;
+    const given: { now?: Timestamp; message?: { now?: Timestamp } } = input;
+    const now = given.now ?? given.message!.now!;
     if ("start" in input) host.nextStart = clone(input.start);
 
     switch (input.type) {

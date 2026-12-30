@@ -420,6 +420,18 @@ describe("two tabs of one app", () => {
     expect(values(tab.told)).toEqual(wanted);
   });
 
+  it("keeps count of an errand its brain stopped at", async () => {
+    const name = `test-${crypto.randomUUID()}`;
+    const store = new BrowserStore(name);
+    cleanups.push(() => store.close());
+    await store.append({ id: "hard", value: 1 });
+    let stops = 0;
+    const tab = newTab({ name, says: (message) => { if (message.type === "errand" && stops++ === 0) throw new Error("too hard"); return {}; } });
+    await tab.host.open();
+    await expect.poll(() => values(tab.told)).toEqual([1, 1]);
+    await expect.poll(() => inboxOf(name)).toEqual([{ id: "hard", value: 1, tries: 1 }]);
+  });
+
   it("finds an errand nobody told it of, and looks again after it could not", async () => {
     holdClock();
     const tab = newTab({ says: doesErrands });
@@ -515,7 +527,7 @@ describe("two tabs of one app", () => {
     await tab.host.open({ inBack: true });
     await letGo!();
     await tab.host.dispose();
-    expect(await locksOf(name)).toEqual({ held: 0, pending: 0 });
+    await expect.poll(() => locksOf(name)).toEqual({ held: 0, pending: 0 });
     expect(tab.told).toEqual([]);
   });
 

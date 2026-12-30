@@ -41,7 +41,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 15
         run: |
-          pnpm exec vitest run registry/ouro/lib/ouro/app-host --coverage --coverage.reportOnFailure \
+          pnpm exec vitest run registry/ouro/lib/ouro/app-host --coverage --coverage.reportOnFailure --coverage.reporter=text --coverage.reporter=json --coverage.reportsDirectory=.tmp/probe/coverage \
             --coverage.include 'registry/ouro/lib/ouro/app-host-*.ts' 2>&1 | tee .tmp/probe/tests.log
       - name: Types and lint
         continue-on-error: true

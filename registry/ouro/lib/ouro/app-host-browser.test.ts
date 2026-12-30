@@ -81,6 +81,51 @@ describe("browser store", () => {
     expect(stored.buffer.byteLength).toBe(2);
   });
 
+  it("asks the browser to write each save out before it says so", async () => {
+    const { store } = newStore();
+    const begun = vi.spyOn(IDBDatabase.prototype, "transaction");
+    await store.perform(write("a", 1), live);
+    expect(begun.mock.calls).toEqual([["data", "readwrite", { durability: "strict" }]]);
+  });
+
+  it("reads a key that is still being sealed when it is asked for", async () => {
+    const { store } = newStore();
+    void store.perform({ id: "k", kind: "key-write", input: { key: "a", bytes: bytes(7) } }, live);
+    expect(await store.perform({ id: "k", kind: "key-read", input: { key: "a" } }, live)).toEqual(bytes(7));
+  });
+
+  it("says a key was cancelled, not damaged, when that is what stopped it", async () => {
+    const { store } = newStore();
+    await store.perform({ id: "k", kind: "key-write", input: { key: "a", bytes: bytes(7) } }, live);
+    const opening = vi.spyOn(crypto.subtle, "decrypt").mockReturnValueOnce(new Promise(() => {}));
+    const controller = new AbortController();
+    const refused = expect(store.perform({ id: "k", kind: "key-read", input: { key: "a" } }, controller.signal)).rejects.toMatchObject({ reason: "cancelled" });
+    await expect.poll(() => opening.mock.calls.length).toBe(1);
+    controller.abort();
+    await refused;
+  });
+
+  it("passes on what the database says when a value can't be read", async () => {
+    const { store } = newStore();
+    await store.perform(write("a", 1), live);
+    const failure = new DOMException("", "NotReadableError");
+    vi.spyOn(IDBObjectStore.prototype, "get").mockImplementationOnce(() => {
+      const asked = { error: failure } as unknown as IDBRequest<unknown>;
+      queueMicrotask(() => asked.onerror!(new Event("error")));
+      return asked;
+    });
+    await expect(store.perform(read("a"), live)).rejects.toBe(failure);
+  });
+
+  it("refuses a database that a newer version of itself made", async () => {
+    const { name, store } = newStore();
+    await new Promise<void>((resolve) => {
+      const opening = indexedDB.open(`ouro-app:${name}`, 2);
+      opening.onsuccess = () => { opening.result.close(); resolve(); };
+    });
+    await expect(store.perform(read("a"), live)).rejects.toMatchObject({ name: "VersionError" });
+  });
+
   it("seals a key, and calls one that was changed or moved damaged", async () => {
     const { name, store } = newStore();
     const secret = new TextEncoder().encode("open sesame");
@@ -231,20 +276,23 @@ describe("browser store's inbox", () => {
     await store.readState("1");
     await store.countTries("a", 2);
     await store.countTries("gone", 2);
-    expect((await store.readState("1")).state.inbox).toEqual([{ id: "a", value: 1, tries: 2 }, { id: "b", value: 2 }]);
-    expect((await store.readState("2")).state.inbox).toEqual([{ id: "a", value: 1 }, { id: "b", value: 2 }]);
-    expect((await store.readState("2")).state.inbox).toEqual([{ id: "a", value: 1 }, { id: "b", value: 2 }]);
+    await store.append({ id: "c", value: 3, tries: 1 });
+    expect((await store.readState("1")).state.inbox).toEqual([{ id: "a", value: 1, tries: 2 }, { id: "b", value: 2 }, { id: "c", value: 3, tries: 1 }]);
+    const cleared = [{ id: "a", value: 1 }, { id: "b", value: 2 }, { id: "c", value: 3 }];
+    expect((await store.readState("2")).state.inbox).toEqual(cleared);
+    expect((await store.readState("2")).state.inbox).toEqual(cleared);
   });
 
   it("passes over entries it can't read, and says how many", async () => {
     const { name, store } = newStore();
     await store.append({ id: "good", value: 1 });
     const bad: [string, unknown][] = [
-      ["null", null], ["text", "x"], ["other", { id: "elsewhere", value: 1, order: 1 }], ["number", { id: 1, value: 1, order: 1 }],
+      ["null", null], ["text", "x"], ["other", { id: "elsewhere", value: 1, order: 1 }],
       ["order", { id: "order", value: 1 }], ["tries", { id: "tries", value: 1, order: 1, tries: -1 }], ["value", { id: "value", value: new Date(), order: 1 }],
     ];
     for (const [id, record] of bad) await raw(name, (data) => data.put(record, `inbox:${id}`));
-    expect(await store.readState("1")).toEqual({ state: { revision: 0, unprovedStarts: 0, inbox: [{ id: "good", value: 1 }] }, unreadable: bad.length });
+    await raw(name, (data) => data.put({ id: 1, value: 1, order: 1 }, "inbox:1"));
+    expect(await store.readState("1")).toEqual({ state: { revision: 0, unprovedStarts: 0, inbox: [{ id: "good", value: 1 }] }, unreadable: bad.length + 1 });
   });
 });
 
@@ -308,12 +356,17 @@ describe("browser jobs", () => {
     ["file-write", new DOMException("", "NotReadableError"), "damaged"],
     ["file-write", new DOMException("", "QuotaExceededError"), "refused"],
     ["file-write", new Error("x"), "refused"],
+    ["file-write", null, "refused"],
     ["file-write", new AppHostJobError("damaged"), "damaged"],
     ["file-write", new AppHostJobError("offline"), "refused"],
   ])("tells the brain why a %s failed with %s: %s", async (kind, thrown, reason) => {
     const { store, run } = newJobs();
     vi.spyOn(store, "perform").mockRejectedValue(thrown);
     expect(await run(kind, { path: "a", bytes: bytes() })).toEqual(error(reason));
+  });
+
+  it("names the error an app's own job throws", () => {
+    expect(String(new AppHostJobError("offline"))).toBe("AppHostJobError: offline");
   });
 
   it("does actions and the app's own jobs by name", async () => {
@@ -404,10 +457,12 @@ describe("browser jobs", () => {
   });
 
   it("lets a save land when it cancels everything else", async () => {
-    const { jobs, answers } = newJobs({ actions: { wait: () => new Promise(() => {}) } });
+    let given: AbortSignal | undefined;
+    const { jobs, answers } = newJobs({ actions: { wait: (_input, signal) => { given = signal; return new Promise(() => {}); } } });
     jobs.start({ id: "wait", kind: "action", input: { name: "wait", input: null } }, 1);
     jobs.start({ id: "save", kind: "setting-write", input: { key: "a", value: 1 } }, 1);
     jobs.cancelAllButSaves();
+    expect(given!.aborted).toBe(true);
     await expect.poll(() => answers).toEqual([["save", 1, { ok: true, value: null }]]);
   });
 });

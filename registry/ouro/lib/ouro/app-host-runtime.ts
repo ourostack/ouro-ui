@@ -349,10 +349,6 @@ export class BrowserAppHost {
 
   private wait(effect: Effect): void {
     if (this.letGo || this.isDisposed()) return;
-    if (this.waiting) {
-      this.waiting.effect = effect;
-      return;
-    }
     const waiting: LockWait = { effect, controller: new AbortController() };
     this.waiting = waiting;
     this.busyTimer ??= setTimeout(() => this.apply({ type: "lock-busy", now: Date.now() }), BUSY_AFTER_MS);
@@ -492,7 +488,8 @@ export class BrowserAppHost {
       event.preventDefault();
       broke(new Error(event.message || "The brain's Worker stopped"));
     };
-    made.onmessageerror = () => broke(new Error("The brain's reply could not be read"));
+    // Chromium has no onmessageerror on a Worker.
+    made.addEventListener("messageerror", () => broke(new Error("The brain's reply could not be read")));
     this.brain = {
       generation,
       // The bytes are copied: the host keeps a message to give a brain that starts over.

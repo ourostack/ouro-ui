@@ -56,24 +56,24 @@ function untilCancelled<T>(work: Promise<T>, signal: AbortSignal | undefined): P
   return new Promise((resolve, reject) => {
     const stop = () => reject(failed("cancelled"));
     if (signal.aborted) stop();
-    signal.addEventListener("abort", stop, { once: true });
-    work.then(resolve, reject).finally(() => signal.removeEventListener("abort", stop));
+    signal.addEventListener("abort", stop);
+    work.then(resolve, reject);
   });
 }
 
 /** The error a brain is told. An error nobody named is `refused`, which claims the least about somebody's data. */
 function reasonFor(kind: string, error: unknown): JobError {
-  const name = error instanceof DOMException ? error.name : "";
-  const reason: JobError =
+  const { name } = Object(error) as { name?: unknown };
+  const reason: JobError | undefined =
     error instanceof AppHostJobError ? error.reason
-    : kind === "request" ? (navigator.onLine ? "refused" : "offline")
+    : kind === "request" ? (navigator.onLine ? undefined : "offline")
     // A lost connection to the database. The data is still there, so it must not read as damage.
     : name === "InvalidStateError" || name === "UnknownError" ? "locked"
     : name === "NotReadableError" ? "damaged"
-    : "refused";
-  const allowed: readonly JobError[] = Object.hasOwn(JOB_ERRORS_BY_KIND, kind)
+    : undefined;
+  const allowed: readonly unknown[] = Object.hasOwn(JOB_ERRORS_BY_KIND, kind)
     ? JOB_ERRORS_BY_KIND[kind as keyof typeof JOB_ERRORS_BY_KIND] : JOB_ERRORS;
-  return allowed.includes(reason) ? reason : "refused";
+  return allowed.includes(reason) ? reason as JobError : "refused";
 }
 
 function resultOf<T>(request: IDBRequest<T>): Promise<T> {
@@ -100,7 +100,7 @@ async function settled<T>(tx: IDBTransaction, signal: AbortSignal | undefined, w
   });
   finished.catch(() => {});
   const abort = () => { try { tx.abort(); } catch { /* It has committed or stopped already. */ } };
-  signal?.addEventListener("abort", abort, { once: true });
+  signal?.addEventListener("abort", abort);
   try {
     const result = await work(tx.objectStore("data"));
     await finished;
@@ -109,8 +109,6 @@ async function settled<T>(tx: IDBTransaction, signal: AbortSignal | undefined, w
     abort();
     await finished.catch(() => {});
     throw signal?.aborted ? failed("cancelled") : tx.error ?? error;
-  } finally {
-    signal?.removeEventListener("abort", abort);
   }
 }
 
@@ -123,13 +121,8 @@ function revisionFrom(value: unknown): number {
   return value;
 }
 
-/** A view on part of a bigger buffer would be stored with the whole of it. */
-const ownBytes = (bytes: Uint8Array): Uint8Array =>
-  bytes.byteLength === bytes.buffer.byteLength ? bytes : bytes.slice();
-
 function entryFrom(key: IDBValidKey, record: unknown): { entry: InboxEntry; order: number } | null {
-  if (record === null || typeof record !== "object") return null;
-  const { id, value, tries, order } = record as Partial<InboxRecord>;
+  const { id, value, tries, order } = Object(record) as Partial<InboxRecord>;
   if (typeof id !== "string" || key !== `inbox:${id}` || !isCount(order) || (tries !== undefined && !isCount(tries))) return null;
   try {
     stringifyAppHostJson(value as Json);
@@ -162,7 +155,7 @@ export class BrowserStore {
   readState(appVersion: string): Promise<{ state: StoreState; unreadable: number }> {
     return this.track(this.transaction("readwrite", undefined, async (data) => {
       const revision = revisionFrom(await resultOf(data.get("revision")));
-      const range = IDBKeyRange.bound("inbox:", "inbox;", false, true);
+      const range = IDBKeyRange.bound("inbox:", "inbox;");
       const [keys, records, version] = await Promise.all([
         resultOf(data.getAllKeys(range)), resultOf(data.getAll(range) as IDBRequest<unknown[]>), resultOf(data.get("inbox-version")),
       ]);
@@ -170,7 +163,6 @@ export class BrowserStore {
       const found = read.filter((item) => item !== null).sort((a, b) => a.order - b.order);
       if (version !== appVersion) {
         for (const { entry, order } of found) {
-          if (entry.tries === undefined) continue;
           delete entry.tries;
           data.put({ ...entry, order }, `inbox:${entry.id}`);
         }
@@ -234,27 +226,26 @@ export class BrowserStore {
 
   private connect(): Promise<IDBDatabase> {
     if (this.opened) return this.opened;
-    const opening = openDatabase(this.name);
-    const forget = () => { if (this.opened === opening) this.opened = null; };
-    this.opened = opening;
-    opening.then((db) => {
-      // The browser can close it by itself: Safari does while an app is in the back.
-      db.onclose = forget;
-      db.onversionchange = () => { forget(); db.close(); };
-    }, forget);
-    return opening;
+    this.opened = openDatabase(this.name).then((db) => {
+      db.onversionchange = () => db.close();
+      return db;
+    }, (error: unknown) => {
+      this.opened = null;
+      throw error;
+    });
+    return this.opened;
   }
 
   private async transaction<T>(mode: IDBTransactionMode, signal: AbortSignal | undefined, work: (data: IDBObjectStore) => Promise<T>): Promise<T> {
-    const begin = (db: IDBDatabase) => db.transaction("data", mode, mode === "readwrite" ? { durability: "strict" } : {});
+    const begin = (db: IDBDatabase) => db.transaction("data", mode, { durability: "strict" });
     const opened = this.connect();
     const db = await untilCancelled(opened, signal);
     let tx: IDBTransaction;
     try {
       tx = begin(db);
     } catch {
-      // The connection had closed. Nothing has begun, so it's safe to begin on a new one.
-      db.close();
+      // The connection had closed: Safari does that while an app is in the back. Nothing has begun, so it's safe to
+      // begin on a new one.
       // Other work may have opened the new one already.
       if (this.opened === opened) this.opened = null;
       tx = begin(await untilCancelled(this.connect(), signal));
@@ -286,7 +277,8 @@ export class BrowserStore {
       }
       case "file-write": {
         const { path, bytes } = job.input;
-        return this.save(signal, (data) => { data.put(ownBytes(bytes), `file:${path}`); });
+        // A view on part of a bigger buffer would be stored with the whole of it, so this is a copy.
+        return this.save(signal, (data) => { data.put(bytes.slice(), `file:${path}`); });
       }
       case "file-delete": {
         const at = `file:${job.input.path}`;
@@ -406,7 +398,7 @@ export class BrowserJobs {
 
   /** Cancels everything but the saves, which are left to land. */
   cancelAllButSaves(): void {
-    for (const [key, { saves }] of [...this.running]) if (!saves) this.stop(key);
+    for (const [key, { saves }] of this.running) if (!saves) this.stop(key);
   }
 
   private stop(key: string): void {

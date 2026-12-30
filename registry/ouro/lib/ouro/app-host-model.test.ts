@@ -550,15 +550,32 @@ describe("app host model boundaries", () => {
     } };
     const screen = (...children: object[]) => ({ id: "root", component: "Stack", props: {}, children });
     const drawn = screen({ id: "mood", component: "App.Mood", props: { label: "Mood" }, children: [] });
-    const pick = (host: AppHostModel, now: number) => stepAppHostModel(host, {
-      type: "event", drawn, message: { v: 2, now, type: "event", id: "mood", event: "change", value: { face: "happy" } },
+    const pick = (host: AppHostModel, now: number, face: string) => stepAppHostModel(host, {
+      type: "event", drawn, message: { v: 2, now, type: "event", id: "mood", event: "change", value: { face } },
     }, protocol);
     let host = stepAppHostModel(newAppHostModel(protocol, mood), { ...opening } as Input, protocol).host;
     host = reply(host, 2, { tree: drawn }).host;
-    const there = pick(host, 3);
+    const there = pick(host, 3, "happy");
     expect(there.effects.map((effect) => effect.type)).toEqual(["send"]);
     host = reply(there.host, 4, { tree: screen() }).host;
-    expect(pick(host, 5).effects).toEqual([{ type: "refuse-event", id: "mood", event: "change" }]);
+    expect(pick(host, 5, "sad").effects).toEqual([{ type: "refuse-event", id: "mood", event: "change" }]);
+  });
+
+  it("goes on with a job when an errand of the same name is given to the brain", () => {
+    let host = reply(opened(), 2, { jobs: [save("same")] }).host;
+    host = stepAppHostModel(host, { type: "inbox-arrived", now: 3, entry: { id: "same", value: 1 } }, protocol).host;
+    expect(host.active).toMatchObject({ type: "errand", id: "same" });
+    expect(host.jobs.map((job) => job.status)).toEqual(["running"]);
+  });
+
+  it("counts no try on the web for a call an errand shares its name with", () => {
+    const host = opened({ store: { revision: 1, unprovedStarts: 0, inbox: [{ id: "same", value: 1 }] } } as object);
+    const waiting = stepAppHostModel(host, {
+      type: "message", message: { v: 2, now: 2, type: "device", change: "push", value: {} }, keepAs: "same",
+    }, protocol).host;
+    const sent = reply(waiting, 3);
+    expect(sent.host.active).toMatchObject({ type: "device", change: "push" });
+    expect(sent.effects.filter((effect) => effect.type === "inbox")).toEqual([]);
   });
 
   it("goes behind the tab where somebody tapped when it was already waiting", () => {
