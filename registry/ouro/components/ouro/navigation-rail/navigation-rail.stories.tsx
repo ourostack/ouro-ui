@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { NavigationRail, type NavigationRailEntry } from "@/registry/ouro/components/ouro/navigation-rail/navigation-rail";
 import { Text } from "@/registry/ouro/components/ouro/text/text";
@@ -60,9 +60,9 @@ const settings = (
 /** An app's window: the rail on its frame, beside the page. */
 function Frame({ children, height = 560, page = "The page for the current item." }: { children: ReactNode; height?: number; page?: ReactNode }) {
   return (
-    <div style={{ display: "flex", height, background: "var(--muted)", color: "var(--foreground)", borderRadius: "calc(var(--radius) + 4px)", cornerShape: "var(--ouro-corner-shape)", overflow: "hidden" } as CSSProperties}>
+    <div className="rounded-[calc(var(--radius)+4px)]" style={{ display: "flex", height, background: "var(--muted)", color: "var(--foreground)", overflow: "hidden" }}>
       {children}
-      <div style={{ flex: 1, margin: "var(--ouro-gap-min)", marginInlineStart: 0, padding: 24, background: "var(--background)", borderRadius: "calc(var(--radius) + 4px - var(--ouro-gap-min))", cornerShape: "var(--ouro-corner-shape)", border: "1px solid var(--border)" } as CSSProperties}>
+      <div className="rounded-[calc(var(--radius)+4px-var(--ouro-gap-min))] border border-solid border-border" style={{ flex: 1, margin: "var(--ouro-gap-min)", marginInlineStart: 0, padding: 24, background: "var(--background)" }}>
         <Text>{page}</Text>
       </div>
     </div>

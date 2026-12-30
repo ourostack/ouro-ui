@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Toaster } from "@/registry/ouro/components/ouro/toast/toaster";
 import { toast } from "@/registry/ouro/lib/ouro/toast";
@@ -7,21 +7,19 @@ import { toast } from "@/registry/ouro/lib/ouro/toast";
 // Layout here uses inline styles and the theme's CSS variables (shadcn's names).
 
 function Surface({ children }: { children: ReactNode }) {
+  // On a phone a toast at the top lies along this frame's edge, so the two take one corner.
   return (
     <div
+      className="rounded-ouro-lg border border-solid border-border"
       style={{
         background: "var(--background)",
         color: "var(--foreground)",
-        border: "1px solid var(--border)",
-        // On a phone a toast at the top lies along this frame's edge, so the two take one corner.
-        borderRadius: "var(--radius-ouro-lg)",
-        cornerShape: "var(--ouro-corner-shape)",
         padding: 24,
         display: "flex",
         flexWrap: "wrap",
         gap: 12,
         alignItems: "center",
-      } as CSSProperties}
+      }}
     >
       {children}
     </div>

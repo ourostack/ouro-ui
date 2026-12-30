@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
@@ -11,19 +11,17 @@ import { ThreadRail } from "@/registry/ouro/components/ouro/thread-rail/thread-r
 
 /** A page of fixed height, as an app gives the layout: the layout takes the page's height. */
 function Page({ width, children }: { width?: number; children: ReactNode }) {
+  // The reply box sits 8px inside the hairline, with the controls' corner.
   return (
     <div
+      className="rounded-[calc(var(--radius)+9px)] border border-solid border-border"
       style={{
         width: width ?? "100%",
         height: 520,
         overflow: "hidden",
         background: "var(--background)",
         color: "var(--foreground)",
-        border: "1px solid var(--border)",
-        // The reply box sits 8px inside the hairline, with the controls' corner.
-        borderRadius: "calc(var(--radius) + 9px)",
-        cornerShape: "var(--ouro-corner-shape)",
-      } as CSSProperties}
+      }}
     >
       {children}
     </div>
