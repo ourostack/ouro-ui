@@ -223,7 +223,7 @@ describe("findEyeIssues: uneven-rows", () => {
   });
 
   const inEach = (html: string, layer: string) => html.replaceAll(/<li([^>]*)>([^<]*)/g, `<li$1>${layer}<span>$2</span>`);
-  const picture = `<div aria-hidden="true" inert style="flex:none;width:60px;height:64px;background:#ddd"></div>`;
+  const picture = `<div aria-hidden="true" inert style="flex:none;width:60px;height:64px;background:#ddd"><div style="height:200px"></div></div>`;
   const layer = (fill: string) => `<span aria-hidden="true" inert style="position:absolute;inset:0;z-index:-1;background:${fill}"></span>`;
 
   it("counts a picture drawn in HTML, hidden from screen readers and presses, as part of its row", () => {
@@ -239,7 +239,7 @@ describe("findEyeIssues: uneven-rows", () => {
       `<b style="position:absolute;left:50px;top:4px;width:18px;height:18px;font-size:12px;line-height:18px">3</b>`,
       `<span style="position:absolute;width:1px;height:1px;overflow:hidden;white-space:nowrap">Unread</span>`,
     ]) {
-      const host = render(inEach(rows("position:relative;display:flex;align-items:center;gap:8px;padding:8px 0;line-height:20px", ["Lemon", "Salt", "Oil", "Parsley", "Water"]), picture).replace(/(<li[^>]*>)(?=<div[^>]*><\/div><span>Oil)/, `$1${extra}`));
+      const host = render(inEach(rows("position:relative;display:flex;align-items:center;gap:8px;padding:8px 0;line-height:20px", ["Lemon", "Salt", "Oil", "Parsley", "Water"]), picture).replace(/(<li[^>]*>)(?=<div[^>]*><div[^>]*><\/div><\/div><span>Oil)/, `$1${extra}`));
       expect(host.textContent).toMatch(/Salt(3|Unread)Oil/);
       expect(of("uneven-rows"), extra).toEqual([]);
       host.querySelectorAll("li")[2]!.style.marginTop = "60px";
