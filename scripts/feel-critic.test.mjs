@@ -819,7 +819,7 @@ test("a website's addresses are judged whole, in one look, by who arrives, and i
   assert.match(seen[0].prompt, /Prices → http:\/\/made\.up\/prices/);
   assert.match(seen[0].prompt, /not pictured, so don't say what is on them: http:\/\/made\.up\/old/);
   assert.match(seen[0].prompt, /looks the same in dark mode/);
-  assert.match(seen[0].prompt, /A site that serves its visitors well has no findings/);
+  assert.match(seen[0].prompt, /Such a site has no findings, and an empty list of them is a good answer/);
   assert.deepEqual(findings.map((f) => f.title), ['No hours on the home page', 'No price on the home page', 'No way back'], 'a fault the reader was less sure of is kept, and a hunch is not');
   assert.equal(report.visitors[0].who, 'A swimmer');
   assert.match(seen[0].prompt, /p1-laptop: http:\/\/made\.up\/, "Home", on a laptop, cut off before its end/);
