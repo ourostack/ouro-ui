@@ -86,8 +86,9 @@ export interface ComposerQuote {
 
 /**
  * A format Composer applies to the selected text, as light Markdown: `bold` (`**`), `italic`
- * (`_`), `underline` (`++`), `strike` (`~~`) and `code` (a backtick) wrap it in marks, `bullets`,
- * `numbers` and `quote` mark its lines, and `codeBlock` fences them.
+ * (`_`), `underline` (`++`), `strike` (`~~`) and `code` (a backtick) wrap it in marks. In a plain
+ * box, `bullets`, `numbers` and `quote` mark lines, and `codeBlock` fences the selection. In a rich
+ * box, `quote` and `codeBlock` toggle the selected lines; `bullets` and `numbers` do nothing.
  */
 export type ComposerFormat = "bold" | "italic" | "underline" | "strike" | "code" | "bullets" | "numbers" | "quote" | "codeBlock";
 

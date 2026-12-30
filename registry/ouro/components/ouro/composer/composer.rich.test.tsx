@@ -806,27 +806,27 @@ describe("Composer rich mode", () => {
   });
 
   it.each([
-    ["quote", "blockquote", "> two", "> three"],
-    ["codeBlock", "pre", "```", "three"],
-  ] as const)("toggles %s on the selected rich lines, keeps the selection and sends the displayed blocks", async (format, tag, first, last) => {
+    ["quote", "blockquote", "one\n\n> two\n> three\n\nfour"],
+    ["codeBlock", "code", "one\n\n```\ntwo\n```\n\n```\nthree\n```\n\nfour"],
+  ] as const)("toggles %s on the selected rich lines, keeps the selection and sends the displayed blocks", async (format, tag, expected) => {
     const handle = createRef<ComposerEditor>();
     const onSend = vi.fn();
     const { editor, send } = await renderFocused(rich({ editorRef: handle, defaultValue: "one\ntwo\nthree\nfour", onSend }));
-    const field = editor as HTMLElement & { setSelectionRange: (start: number, end: number) => void };
+    const field = editor as HTMLElement & { selectionStart: number; selectionEnd: number; setSelectionRange: (start: number, end: number) => void };
     await act(async () => field.setSelectionRange(5, 11));
-    const selected = getSelection()!.toString();
     await act(async () => handle.current!.format(format));
     expect(editor.querySelectorAll(tag).length).toBeGreaterThan(0);
     expect(editor.querySelector(tag)?.textContent).toContain("two");
-    expect(getSelection()!.toString()).toBe(selected);
+    expect([...editor.querySelectorAll(tag)].map((node) => node.textContent).join(" ")).not.toContain("one");
+    expect([...editor.querySelectorAll(tag)].map((node) => node.textContent).join(" ")).not.toContain("four");
+    expect([field.selectionStart, field.selectionEnd]).toEqual([5, 11]);
     await act(async () => handle.current!.format(format));
     expect(editor.querySelector(tag)).toBeNull();
-    expect(getSelection()!.toString()).toBe(selected);
+    expect([field.selectionStart, field.selectionEnd]).toEqual([5, 11]);
     await act(async () => handle.current!.format(format));
     await userEvent.click(send);
     expect(onSend).toHaveBeenCalledTimes(1);
-    expect(onSend.mock.calls[0]![0]).toContain(first);
-    expect(onSend.mock.calls[0]![0]).toContain(last);
+    expect(onSend.mock.calls[0]![0]).toBe(expected);
   });
 
   it.each(["quote", "codeBlock"] as const)("undoes rich %s formatting in one step and leaves read-only text alone", async (format) => {
@@ -835,13 +835,76 @@ describe("Composer rich mode", () => {
     const field = editor as HTMLElement & { setSelectionRange: (start: number, end: number) => void };
     await act(async () => field.setSelectionRange(1, 6));
     await act(async () => handle.current!.format(format));
-    expect(editor.querySelector(format === "quote" ? "blockquote" : "pre")).not.toBeNull();
+    expect(editor.querySelector(format === "quote" ? "blockquote" : "code")).not.toBeNull();
     await userEvent.keyboard(`{${nativeMod}>}z{/${nativeMod}}`);
-    await expect.poll(() => editor.querySelector(format === "quote" ? "blockquote" : "pre")).toBeNull();
+    await expect.poll(() => editor.querySelector(format === "quote" ? "blockquote" : "code")).toBeNull();
     expect(editor.textContent).toBe("onetwo");
     await rerender(rich({ editorRef: handle, defaultValue: "one\ntwo", readOnly: true }));
     await act(async () => handle.current!.format(format));
-    expect(editor.querySelector(format === "quote" ? "blockquote" : "pre")).toBeNull();
+    expect(editor.querySelector(format === "quote" ? "blockquote" : "code")).toBeNull();
+  });
+
+  it.each([
+    ["quote", "> one\n> two\n> three", "blockquote"],
+    ["codeBlock", "```\none\ntwo\nthree\n```", "code"],
+  ] as const)("removes rich %s from only the line at the caret", async (format, value, tag) => {
+    const handle = createRef<ComposerEditor>();
+    const { editor } = await renderFocused(rich({ editorRef: handle, defaultValue: value }));
+    const field = editor as HTMLElement & { selectionStart: number; setSelectionRange: (start: number, end: number) => void };
+    await act(async () => field.setSelectionRange(5, 5));
+    await act(async () => handle.current!.format(format));
+    expect(field.selectionStart).toBe(5);
+    expect([...editor.querySelectorAll(tag)].map((node) => node.textContent)).toEqual(["one", "three"]);
+    expect([...editor.querySelectorAll("p")].map((node) => node.textContent)).toContain("two");
+    await userEvent.keyboard(`{${nativeMod}>}z{/${nativeMod}}`);
+    await expect.poll(() => editor.querySelectorAll(tag).length).toBe(1);
+    expect(field.selectionStart).toBe(5);
+  });
+
+  it.each(["quote", "codeBlock"] as const)("formats a mixed rich selection as %s and then removes it", async (format) => {
+    const handle = createRef<ComposerEditor>();
+    const { editor } = await renderFocused(rich({ editorRef: handle, defaultValue: "> one\n\n two\n\nlast" }));
+    const field = editor as HTMLElement & { setSelectionRange: (start: number, end: number) => void };
+    await act(async () => field.setSelectionRange(1, 7));
+    await act(async () => handle.current!.format(format));
+    const tag = format === "quote" ? "blockquote" : "code";
+    expect([...editor.querySelectorAll(tag)].map((node) => node.textContent).join(" ")).toContain("one");
+    expect([...editor.querySelectorAll(tag)].map((node) => node.textContent).join(" ")).toContain("two");
+    await act(async () => handle.current!.format(format));
+    expect(editor.querySelector(tag)).toBeNull();
+    expect(editor.textContent).toContain("last");
+  });
+
+  it("writes rich code blocks as literal text rather than displaying inline marks", async () => {
+    const handle = createRef<ComposerEditor>();
+    const onSend = vi.fn();
+    const { editor, send } = await renderFocused(rich({ editorRef: handle, defaultValue: "**bold**", onSend }));
+    await act(async () => handle.current!.format("codeBlock"));
+    expect(editor.querySelector("code strong")).toBeNull();
+    await userEvent.click(send);
+    expect(onSend.mock.calls[0]![0]).toBe("```\nbold\n```");
+  });
+
+  it.each(["quote", "codeBlock"] as const)("formats one rich list line as %s without changing its neighbours", async (format) => {
+    const handle = createRef<ComposerEditor>();
+    const { editor } = await renderFocused(rich({ editorRef: handle, defaultValue: "- one\n- two\n- three" }));
+    const field = editor as HTMLElement & { selectionStart: number; setSelectionRange: (start: number, end: number) => void };
+    await act(async () => field.setSelectionRange(5, 5));
+    await act(async () => handle.current!.format(format));
+    expect(editor.querySelector(format === "quote" ? "blockquote" : "code")?.textContent).toBe("two");
+    expect([...editor.querySelectorAll("li")].map((node) => node.textContent)).toEqual(["one", "three"]);
+    expect(field.selectionStart).toBe(5);
+  });
+
+  it.each(["quote", "codeBlock"] as const)("formats the first empty rich line as %s", async (format) => {
+    const handle = createRef<ComposerEditor>();
+    const { editor } = await renderFocused(rich({ editorRef: handle, defaultValue: "\ntwo" }));
+    const field = editor as HTMLElement & { selectionStart: number; setSelectionRange: (start: number, end: number) => void };
+    await act(async () => field.setSelectionRange(0, 0));
+    await act(async () => handle.current!.format(format));
+    expect(editor.querySelector(format === "quote" ? "blockquote" : "code")?.textContent).toBe("");
+    expect(field.selectionStart).toBe(0);
+    expect(editor.querySelector("p")?.textContent).toBe("two");
   });
 
   it("reports to the newest onValueChange, not the one it first mounted with", async () => {

@@ -1,0 +1,1 @@
+- Fix: [Composer toggles quote and code block formatting on selected rich-text lines](registry/ouro/components/ouro/composer/composer.rich.test.tsx "verify:testExists(registry/ouro/components/ouro/composer/composer.rich.test.tsx::Composer rich mode > toggles %s on the selected rich lines, keeps the selection and sends the displayed blocks)").

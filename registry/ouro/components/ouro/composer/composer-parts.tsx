@@ -1,12 +1,13 @@
 "use client";
 
-import { $isCodeNode, CodeNode } from "@lexical/code-core";
+import { $createCodeNode, $isCodeNode, CodeNode } from "@lexical/code-core";
 import { createEmptyHistoryState, registerHistory } from "@lexical/history";
 import { $createLinkNode, $isLinkNode, $toggleLink, LinkNode } from "@lexical/link";
 import { $isListItemNode, $isListNode, ListItemNode, ListNode, registerList } from "@lexical/list";
 import { $convertFromMarkdownString, $convertToMarkdownString, registerMarkdownShortcuts, BOLD_STAR, CODE, INLINE_CODE, ITALIC_UNDERSCORE, LINK, ORDERED_LIST, QUOTE, STRIKETHROUGH, UNORDERED_LIST, type ElementTransformer, type TextFormatTransformer, type TextMatchTransformer, type Transformer } from "@lexical/markdown";
-import { $isQuoteNode, QuoteNode, registerRichText } from "@lexical/rich-text";
-import { $findMatchingParent } from "@lexical/utils";
+import { $createQuoteNode, $isQuoteNode, QuoteNode, registerRichText } from "@lexical/rich-text";
+import { $setBlocksType } from "@lexical/selection";
+import { $findMatchingParent, $splitNode } from "@lexical/utils";
 import { $addUpdateTag, $getNodeByKey, $createLineBreakNode, $createParagraphNode, $createTextNode, $getRoot, $isLineBreakNode, $isTextNode, $getSelection, $getPreviousSelection, $isRangeSelection, $isElementNode, $createRangeSelection, $createRangeSelectionFromDom, $setSelection, $getState, $setState, createState, CLEAR_HISTORY_COMMAND, COMMAND_PRIORITY_HIGH, COMMAND_PRIORITY_LOW, INDENT_CONTENT_COMMAND, OUTDENT_CONTENT_COMMAND, KEY_DOWN_COMMAND, KEY_TAB_COMMAND, createEditor, FOCUS_COMMAND, INPUT_COMMAND, SKIP_DOM_SELECTION_TAG, SKIP_SCROLL_INTO_VIEW_TAG, FORMAT_TEXT_COMMAND, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND, KEY_ESCAPE_COMMAND, PASTE_COMMAND, type EditorState, type ElementNode, type LexicalEditor, type LexicalNode, type TextFormatType, type TextNode, type RangeSelection, type NodeKey, type SerializedLexicalNode, type Spread, CONTROLLED_TEXT_INSERTION_COMMAND, SELECTION_CHANGE_COMMAND, DecoratorNode, $isDecoratorNode, $isParagraphNode, $createTabNode, $nodesOfType } from "lexical";
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { JSX, KeyboardEvent, MutableRefObject, Ref, RefObject } from "react";
@@ -878,6 +879,49 @@ function $selectText(cleanStart: number, cleanEnd: number) {
   selection.focus.set(focusNode.getKey(), focusOffset, focusType);
   $setSelection(selection);
 }
+
+// A quote or code block can hold several lines in one node. Split it at the boundary, keeping both sides' formatting.
+function $splitLineBreak(offset: number) {
+  let start = 0;
+  for (const leaf of $leaves($getRoot())) {
+    const size = leaf.getTextContentSize();
+    if (offset >= start && offset < start + size) {
+      let within = offset - start;
+      const find = (element: ElementNode): boolean => {
+        for (const child of element.getChildren()) {
+          const length = child.getTextContentSize();
+          if (within >= length) {
+            within -= length;
+            continue;
+          }
+          if ($isElementNode(child)) return find(child);
+          const index = child.getIndexWithinParent();
+          if ($isLineBreakNode(child)) {
+            $splitNode(element, index + 1);
+            child.remove();
+          } else if ($isTextNode(child) && child.getTextContent()[within] === "\n") {
+            if (within === 0) {
+              child.spliceText(0, 1, "");
+              $splitNode(element, index);
+            } else if (within === length - 1) {
+              child.spliceText(within, 1, "");
+              $splitNode(element, index + 1);
+            } else {
+              const [, newline, after] = child.splitText(within, within + 1);
+              newline!.remove();
+              $splitNode(element, after!.getIndexWithinParent());
+            }
+          }
+          return true;
+        }
+        return false;
+      };
+      find(leaf);
+      return;
+    }
+    start += size + 1;
+  }
+}
 // The selection the person has: the page's when it is inside the editor, else the editor's own.
 function $currentSelection(editor: LexicalEditor) {
   const dom = window.getSelection();
@@ -1695,6 +1739,50 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
   useImperativeHandle(handleRef, () => ({
     format: (format, range) => {
       const command = markCommands[format];
+      if (!readOnly && (format === "quote" || format === "codeBlock")) {
+        const selectedRange = range && [placeRef.current!(range.start), placeRef.current!(range.end)] as const;
+        editorRef.current!.update(() => {
+          if (selectedRange) $selectText(...selectedRange);
+          const selection = $getSelection();
+          if (!$isRangeSelection(selection)) return;
+          const anchor = $textOffset(selection.anchor.getNode(), selection.anchor.offset, selection.anchor.type);
+          const focus = $textOffset(selection.focus.getNode(), selection.focus.offset, selection.focus.type);
+          const start = Math.min(anchor, focus);
+          const end = Math.max(anchor, focus);
+          const text = $leaves($getRoot()).map((leaf) => leaf.getTextContent()).join("\n");
+          const cleanAnchor = withoutMarks(text.slice(0, anchor)).length;
+          const cleanFocus = withoutMarks(text.slice(0, focus)).length;
+          const from = start === 0 ? 0 : text.lastIndexOf("\n", start - 1) + 1;
+          const next = text.indexOf("\n", end > start ? end - 1 : end);
+          const to = next < 0 ? text.length : next;
+          if (to < text.length) $splitLineBreak(to);
+          if (from > 0) $splitLineBreak(from - 1);
+          $selectText(cleanAnchor, cleanFocus);
+          const selected = $getSelection();
+          if (!$isRangeSelection(selected)) return;
+          const isBlock = format === "quote" ? $isQuoteNode : $isCodeNode;
+          let at = 0;
+          const blocks = $leaves($getRoot()).filter((node) => {
+            const begin = at;
+            at += node.getTextContentSize() + 1;
+            return begin >= from && begin <= to;
+          });
+          const remove = blocks.length > 0 && blocks.every(isBlock);
+          $setBlocksType<ElementNode>(selected, remove ? $createParagraphNode : format === "quote" ? $createQuoteNode : $createCodeNode);
+          if (!remove && format === "codeBlock") {
+            let position = 0;
+            for (const block of $leaves($getRoot())) {
+              const begin = position;
+              position += block.getTextContentSize() + 1;
+              if (begin < from || begin > to || !$isCodeNode(block)) continue;
+              const text = block.getTextContent();
+              block.clear().append($createTextNode(text));
+            }
+          }
+          $selectText(cleanAnchor, cleanFocus);
+        }, { discrete: true, tag: "history-push" });
+        return;
+      }
       // Stryker disable next-line ConditionalExpression,LogicalOperator: Lexical drops a format command whose type is missing, and a read-only box takes none.
       if (!command || readOnly) return;
       if (range) {
