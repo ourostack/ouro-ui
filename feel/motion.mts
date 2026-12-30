@@ -1158,8 +1158,9 @@ for (const engine of engines) {
                 const known = hoverShownBy.get(name) === shower;
                 if (shower === undefined || (known ? notBackAfresh.has(name) : !mayShow(shower, name, notShownAfresh))) return false;
                 await page.mouse.move(0, 0);
-                const at = known ? await showerPoint(name) : await call<Located | undefined>(service, "locate", shower, false, false);
-                if (!at || ("reachable" in at && !at.reachable)) return false;
+                const guessed = known ? undefined : await call<Located | undefined>(service, "locate", shower, false, false);
+                const at = known ? await showerPoint(name) : guessed?.reachable ? guessed : undefined;
+                if (!at) return false;
                 await page.mouse.move(at.x, at.y);
                 await call(service, "appears", name);
                 const back = await call<Located | undefined>(service, "locate", name, false, false);
