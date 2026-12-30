@@ -457,13 +457,20 @@ describe("a picture that hard cuts to another fails", () => {
     window.place.before(card);
     card.append(window.place);
     card.dataset.step = "a";
-    window.place.innerHTML = `<style>#place path { display: none } ${["a", "b", "c"].map((which) => `[data-step=${which}] .${which} { display: inline }`).join(" ")}</style>
+    window.place.innerHTML = `<style>svg path { display: none } ${["a", "b", "c"].map((which) => `[data-step=${which}] .${which} { display: inline }`).join(" ")}</style>
       <svg viewBox="0 0 160 160"><path class="a" d="M0 0H160V160H0z" fill="#1d4ed8"/><path class="b" d="M0 0H160V160H0z" fill="#b91c1c"/><path class="c" d="M0 0H160V160H0z" fill="#facc15"/></svg>`;
     addEventListener("keydown", () => { card.dataset.step = window.turns.shift(); });
   }, async () => {
+    const shows = (which) => {
+      const shown = [...window.place.querySelectorAll("path")].filter((path) => window.getComputedStyle(path).display !== "none").map((path) => path.getAttribute("class"));
+      if (shown.join() !== which) throw new Error(`shows ${shown.join() || "nothing"}, not ${which}`);
+    };
     window.turns = ["b", "c", "a", "b", "c"];
+    shows("a");
     while (window.turns.length > 0) {
+      const [next] = window.turns;
       document.body.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, code: "ArrowRight" }));
+      shows(next);
       document.body.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, code: "ArrowRight" }));
       await window.after(130);
     }
