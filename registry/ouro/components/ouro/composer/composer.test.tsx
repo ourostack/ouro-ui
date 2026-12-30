@@ -1424,6 +1424,8 @@ describe("Composer expanded", () => {
     expect(send.getBoundingClientRect().top).toBeGreaterThanOrEqual(textarea.getBoundingClientRect().bottom);
     await rerender(<Composer label="Reply" defaultExpanded onSend={() => {}} />);
     await userEvent.click(expandButton()!);
+    // Until the move ends the text is drawn on its way down from where it was.
+    await expect.poll(() => frame.hasAttribute("data-ouro-moving")).toBe(false);
     expect(send.getBoundingClientRect().top).toBeLessThan(textarea.getBoundingClientRect().bottom);
   });
 
@@ -1697,6 +1699,273 @@ describe("Composer expanded motion", () => {
     expect(heights[0]!).toBeGreaterThan(heights[1]!);
   });
 
+  describe("content", () => {
+    const parts = (root: HTMLElement) => {
+      const frame = frameOf(root);
+      const find = (selector: string) => root.querySelector<HTMLElement>(selector);
+      const edge = frame.getBoundingClientRect().top + clipTop(frame);
+      const from = (selector: string) => (find(selector) ? find(selector)!.getBoundingClientRect().top - edge : null);
+      return {
+        moving: frame.hasAttribute("data-ouro-moving"),
+        edge,
+        cleared: clipTop(frame),
+        context: from("[data-ouro-composer-context]"),
+        toolbar: from("[data-ouro-composer-toolbar]"),
+        quote: from("[data-ouro-composer-quote]"),
+        text: from("textarea")!,
+        // The buttons sit at the box's foot, however far it has come.
+        foot: frame.getBoundingClientRect().bottom - find("[data-ouro-part=expand]")!.getBoundingClientRect().bottom,
+        // The height the box is drawn at, and how far the toolbar has faded in.
+        drawn: frame.getBoundingClientRect().bottom - edge,
+        faded: find("[data-ouro-composer-toolbar]") ? Number(getComputedStyle(find("[data-ouro-composer-toolbar]")!).opacity) : null,
+        // What a person sees at the first line of the text and at the expand button: a clip or a part in front of either changes it.
+        lineSeen: hit(find("textarea")!, 20, 24),
+        buttonSeen: hit(find("[data-ouro-part=expand]")!, 12, 12),
+      };
+    };
+    const hit = (element: HTMLElement, x: number, y: number) => {
+      const box = element.getBoundingClientRect();
+      return element.contains(document.elementFromPoint(box.left + x, box.top + y));
+    };
+    const near = (actual: number | null, expected: number | null, within = 1) => {
+      if (expected === null || actual === null) expect(actual).toBe(expected);
+      else expect(Math.abs(actual - expected)).toBeLessThanOrEqual(within);
+    };
+    /** Every painted frame from `change` until the move it starts has ended. */
+    const watch = async (root: HTMLElement, change: () => void) => {
+      const seen: Array<ReturnType<typeof parts>> = [];
+      let watching = true;
+      const loop = () => {
+        seen.push(parts(root));
+        if (watching) requestAnimationFrame(loop);
+      };
+      await act(async () => change());
+      seen.push(parts(root));
+      requestAnimationFrame(loop);
+      await expect.poll(() => seen.length > 2 && !seen.at(-1)!.moving).toBe(true);
+      watching = false;
+      return seen;
+    };
+    const press = () => expandButton()!.click();
+    const context = <span>In reply to the plan</span>;
+    const quote = { author: "Noor", excerpt: "Friday works", onRemove: () => {} };
+
+    it.each([
+      ["a toolbar", {}],
+      ["a context, a toolbar and a quote", { context, quote }],
+    ] as const)("starts where it was drawn and keeps in step with the clip's edge in every frame, both ways, with %s", async (_, extra) => {
+      const { root } = await render(<Composer label="Reply" defaultExpanded={false} defaultValue="Hello" toolbar={<span>Tools</span>} {...extra} onSend={() => {}} />);
+      for (const expands of [true, false]) {
+        const before = parts(root);
+        const seen = await watch(root, press);
+        const after = parts(root);
+        const moving = seen.filter((frame) => frame.moving);
+        expect(moving.length).toBeGreaterThan(3);
+        const first = moving[0]!;
+        near(first.edge, before.edge);
+        near(first.text, before.text);
+        near(first.quote, before.quote);
+        near(first.context, before.context);
+        near(first.foot, before.foot);
+        near(first.drawn, before.drawn);
+        near(first.faded, expands ? 0 : 1, 0.05);
+        // A collapse's toolbar starts where it stood; an expand's starts out of sight, right above the text.
+        const height = root.querySelector("[data-ouro-composer-toolbar]")?.getBoundingClientRect().height;
+        if (!expands) near(first.toolbar, before.toolbar);
+        const change = after.text - before.text;
+        const span = Math.max(...moving.map((frame) => frame.cleared));
+        expect(Math.abs(change)).toBeGreaterThan(20);
+        expect(span).toBeGreaterThan(20);
+        for (const frame of moving) {
+          const done = expands ? 1 - frame.cleared / span : frame.cleared / span;
+          near(frame.text, before.text + change * done, 1.5);
+          near(frame.context, before.context);
+          near(frame.foot, before.foot);
+          expect(frame.lineSeen).toBe(true);
+          expect(frame.buttonSeen).toBe(true);
+        }
+        if (expands) expect(height).toBeGreaterThan(20);
+        else expect(after.toolbar).toBeNull();
+      }
+    });
+
+    it.each([
+      ["mid-way", 1 / 8],
+      ["before its first frame", 0],
+    ])("goes on from where it is drawn when the move is turned round %s, both ways", async (_, share) => {
+      const { root } = await render(<Composer label="Reply" defaultExpanded={false} defaultValue="Hello" toolbar={<span>Tools</span>} onSend={() => {}} />);
+      for (const expands of [true, false]) {
+        await act(async () => press());
+        const frame = frameOf(root);
+        // Held part of the way, so the turn is made from a place the test knows.
+        const animations = frame.getAnimations({ subtree: true });
+        for (const animation of [...animations, ...ringOf(root).getAnimations()]) {
+          animation.pause();
+          animation.currentTime = token("--ouro-duration-slow") * share;
+        }
+        const held = parts(root);
+        await act(async () => press());
+        const turned = parts(root);
+        expect(turned.moving).toBe(true);
+        near(turned.edge, held.edge);
+        near(turned.text, held.text);
+        near(turned.toolbar, held.toolbar);
+        near(turned.faded, held.faded, 0.02);
+        near(turned.foot, held.foot);
+        near(turned.drawn, held.drawn);
+        await expect.poll(() => frame.hasAttribute("data-ouro-moving")).toBe(false);
+        // Turned round, it is back where it began: go the rest of the way for the other direction.
+        if (expands) await watch(root, press);
+      }
+    });
+
+    /** A composer as tall expanded as collapsed: the toolbar takes the height the hidden lines leave. */
+    const equalHeights = async () => {
+      const lines = Array.from({ length: 6 }, (_, i) => `Line ${i}`).join("\n");
+      const composer = (toolbarHeight: number) => (
+        <Composer label="Reply" defaultExpanded={false} defaultValue={lines} rows={6} maxRows={6} expandedRows={1} expandedMaxRows={1} toolbar={<div style={{ height: toolbarHeight }}>Tools</div>} onSend={() => {}} />
+      );
+      const { root, rerender } = await render(composer(20));
+      const frame = frameOf(root);
+      const collapsed = frame.offsetHeight;
+      await act(async () => press());
+      await expect.poll(() => frame.hasAttribute("data-ouro-moving")).toBe(false);
+      const toolbarHeight = 20 + collapsed - frame.offsetHeight;
+      expect(toolbarHeight).toBeGreaterThan(20);
+      await rerender(composer(toolbarHeight));
+      expect(frame.offsetHeight).toBe(collapsed);
+      await act(async () => press());
+      await expect.poll(() => frame.hasAttribute("data-ouro-moving")).toBe(false);
+      expect(frame.offsetHeight).toBe(collapsed);
+      return { root, frame };
+    };
+
+    it("ends where it rests, with nothing left on the frame, when the box keeps its height", async () => {
+      const { root } = await equalHeights();
+      for (const expands of [true, false]) {
+        const before = parts(root);
+        const seen = await watch(root, press);
+        near(seen.find((frame) => frame.moving)!.text, before.text);
+        expect(seen.at(-1)!.text > before.text).toBe(expands);
+        const style = frameOf(root).getAttribute("style") ?? "";
+        expect(style).not.toMatch(/--ouro-composer-(gap|margin)|height/);
+        // Chromium keeps an empty style attribute on an element whose styles a script set and cleared, so the styles are what is read.
+        for (const part of root.querySelectorAll<HTMLElement>("[data-ouro-composer-ride], [data-ouro-composer-actions]")) expect(part.style.cssText).toBe("");
+      }
+    });
+
+    it("goes on from where the text is drawn when a move in a box that keeps its height is turned round", async () => {
+      const { root, frame } = await equalHeights();
+      for (const expands of [true, false]) {
+        await act(async () => press());
+        const animations = () => [...frame.getAnimations({ subtree: true }), ...ringOf(root).getAnimations()];
+        for (const animation of animations()) {
+          animation.pause();
+          animation.currentTime = token("--ouro-duration-slow") / 8;
+        }
+        const held = parts(root);
+        await act(async () => press());
+        // Where the way back starts from, however long this machine took to get here.
+        const back = animations();
+        for (const animation of back) {
+          animation.pause();
+          animation.currentTime = 0;
+        }
+        const turned = parts(root);
+        for (const animation of back) animation.play();
+        expect(turned.moving).toBe(true);
+        near(turned.text, held.text);
+        near(turned.toolbar, held.toolbar);
+        await expect.poll(() => frame.hasAttribute("data-ouro-moving")).toBe(false);
+        // Turned round, it is back where it began: go the rest of the way for the other direction.
+        if (expands) await watch(root, press);
+      }
+    });
+
+    it("ends the move while a message is still sending", async () => {
+      const { root } = await render(<Composer label="Reply" defaultExpanded={false} sending toolbar={<span>Tools</span>} onSend={() => {}} />);
+      const frame = frameOf(root);
+      for (const expands of [true, false]) {
+        await act(async () => press());
+        expect(frame.hasAttribute("data-ouro-moving")).toBe(true);
+        await expect.poll(() => frame.hasAttribute("data-ouro-moving")).toBe(false);
+        expect(root.querySelector("[data-ouro-composer-toolbar]") !== null).toBe(expands);
+      }
+    });
+
+    it("draws the buttons, the attachments and the context over what passes behind them, and cuts the text at the box's foot", async () => {
+      const { root } = await render(
+        <Composer label="Reply" defaultExpanded={false} defaultValue="Hello" attachments={<span>plan.pdf</span>} context={context} toolbar={<span>Tools</span>} onSend={() => {}} />,
+      );
+      const frame = frameOf(root);
+      const look = (name: string) => {
+        const { zIndex, backgroundColor, borderRadius } = getComputedStyle(root.querySelector(`[data-ouro-composer-${name}]`)!);
+        return { zIndex, backgroundColor, borderRadius };
+      };
+      const names = ["actions", "attachments", "context"];
+      const atRest = names.map(look);
+      const { backgroundColor, borderRadius } = getComputedStyle(frame);
+      const over = { zIndex: "1", backgroundColor };
+      const textRow = root.querySelector<HTMLElement>('[data-ouro-part="text-row"]')!;
+      for (const expands of [true, false]) {
+        await act(async () => press());
+        expect(look("context")).toMatchObject(over);
+        if (expands) {
+          expect(look("actions")).toEqual({ ...over, borderRadius });
+          expect(look("attachments")).toEqual({ ...over, borderRadius });
+          const [, cut] = /^inset\(0px 0px ([\d.]+)px/.exec(getComputedStyle(textRow).clipPath)!;
+          expect(Number(cut)).toBeGreaterThan(0);
+          near(textRow.getBoundingClientRect().bottom - Number(cut), frame.getBoundingClientRect().bottom - frame.clientTop);
+        } else {
+          // A collapse carries the text up, away from the buttons, so they keep their own look.
+          expect(look("actions")).toEqual(atRest[0]);
+          expect(getComputedStyle(textRow).clipPath).toBe("none");
+        }
+        await expect.poll(() => frame.hasAttribute("data-ouro-moving")).toBe(false);
+        expect(names.map(look)).toEqual(atRest);
+        expect(getComputedStyle(textRow).clipPath).toBe("none");
+      }
+    });
+
+    it("is drawn at once when it expands to a shorter box or collapses to a taller one", async () => {
+      const lines = Array.from({ length: 8 }, (_, i) => `Line ${i}`).join("\n");
+      const { root } = await render(
+        <Composer label="Reply" defaultExpanded={false} defaultValue={lines} rows={8} maxRows={8} expandedRows={1} expandedMaxRows={1} toolbar={<span>Tools</span>} onSend={() => {}} />,
+      );
+      const frame = frameOf(root);
+      const tall = frame.offsetHeight;
+      const moves: ComposerMove[] = [];
+      root.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
+      await act(async () => press());
+      expect(frame.hasAttribute("data-ouro-moving")).toBe(false);
+      expect(frame.offsetHeight).toBeLessThan(tall);
+      // What sits around the box still hears that its height changed, and that nothing is left to wait for.
+      expect(moves.map(({ from, to }) => [from, to])).toEqual([[tall, frame.offsetHeight]]);
+      await moves[0]!.playing;
+      expect(root.querySelector("[data-ouro-composer-toolbar]")).not.toBeNull();
+      await act(async () => press());
+      expect(frame.hasAttribute("data-ouro-moving")).toBe(false);
+      expect(frame.offsetHeight).toBe(tall);
+      expect(root.querySelector("[data-ouro-composer-toolbar]")).toBeNull();
+    });
+
+    it("stays at rest under reduced motion", async () => {
+      const { root } = await render(<Composer label="Reply" defaultExpanded={false} context={context} quote={quote} toolbar={<span>Tools</span>} onSend={() => {}} />);
+      await commands.emulateMedia({ reducedMotion: "reduce" });
+      try {
+        await act(async () => press());
+        for (const part of ["context", "quote-row", "text-row"]) {
+          const element = root.querySelector<HTMLElement>(`[data-ouro-part="${part}"]`)!;
+          expect(getComputedStyle(element).translate).toBe("none");
+          expect(getComputedStyle(element).clipPath).toBe("none");
+          expect(element.getAnimations()).toEqual([]);
+        }
+      } finally {
+        await commands.emulateMedia({ reducedMotion: "no-preference" });
+      }
+    });
+  });
+
   it("moves what sits below it with the visible edge over several frames, never in one", async () => {
     const { host, root } = await render(<Composer label="Reply" defaultExpanded={false} onSend={() => {}} />);
     const footer = document.createElement("footer");
@@ -1890,6 +2159,8 @@ describe("Composer expanded motion", () => {
     const stale = frame.getBoundingClientRect().height;
     host.style.width = "600px";
     await expect.poll(() => frame.getBoundingClientRect().height).toBeLessThan(stale - 10);
+    // At rest after the rewrap: while it still shrinks the box can be taller than the expanded one, which is drawn at once.
+    await settled(frame);
     const moves: ComposerMove[] = [];
     host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
     let live = 0;
@@ -2121,8 +2392,11 @@ describe("Composer expanded motion", () => {
   });
 
   it("clips and fades the box in over a moment, and only fades the toolbar in with reduced motion", async () => {
-    const { root } = await render(<Composer label="Reply" defaultExpanded={false} toolbar={<span>Tools</span>} onSend={() => {}} />);
+    const { root } = await render(
+      <Composer label="Reply" defaultExpanded={false} context={<span>In reply</span>} quote={{ author: "Noor", excerpt: "Friday works", onRemove: () => {} }} toolbar={<span>Tools</span>} onSend={() => {}} />,
+    );
     const toolbar = () => root.querySelector<HTMLElement>('[data-ouro-part="toolbar"]')!;
+    const riding = ["context", "quote-row", "text-row"].map((part) => root.querySelector<HTMLElement>(`[data-ouro-part="${part}"]`)!);
     const fast = token("--ouro-duration-fast");
     const slow = token("--ouro-duration-slow");
     try {
@@ -2135,13 +2409,15 @@ describe("Composer expanded motion", () => {
           await Promise.all([
             expectNoMotion(frameOf(root), { stem: "composer", state: "data-expanded", reduced }),
             expectNoMotion(ringOf(root), { stem: "composer", state: "data-expanded", reduced }),
+            ...riding.map((part) => expectNoMotion(part, { stem: "composer", state: "data-expanded", reduced })),
             expectMotion(toolbar(), { stem: "composer", state: "data-expanded", properties: { opacity: fast }, reduced }),
           ]);
         } else {
           await Promise.all([
             expectMotion(frameOf(root), { stem: "composer", state: "data-expanded", properties: { "--ouro-composer-inset": slow }, reduced }),
             expectMotion(ringOf(root), { stem: "composer", state: "data-expanded", properties: { "--ouro-composer-inset": slow }, reduced }),
-            expectMotion(toolbar(), { stem: "composer", state: "data-expanded", properties: { opacity: slow, transform: slow }, reduced }),
+            expectMotion(toolbar(), { stem: "composer", state: "data-expanded", properties: { opacity: slow, transform: slow, "--ouro-composer-inset": slow }, reduced }),
+            ...riding.map((part) => expectMotion(part, { stem: "composer", state: "data-expanded", properties: { "--ouro-composer-inset": slow }, reduced })),
           ]);
         }
         await userEvent.click(expandButton()!);

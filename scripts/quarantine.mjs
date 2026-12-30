@@ -274,10 +274,21 @@ export function runnerShutdown(job) {
   return found.failed === 0 && found.tests.length === 0 && found.unexplained.length === 0 && hungTests(log) === undefined;
 }
 
-/** How long a job in a workflow may run, in minutes, or undefined when its `timeout-minutes` is an expression or missing. */
-function minutesAllowed(workflow, id) {
-  const minutes = /^ {4}timeout-minutes: (\d+)$/m.exec(jobBlock(workflow, id) ?? "")?.[1];
-  return minutes === undefined ? undefined : Number(minutes);
+/**
+ * How long a job in a workflow may run, in minutes, or undefined when its `timeout-minutes` is missing or an expression
+ * other than one number for `event` and another for the rest, which needs the run's event.
+ */
+function minutesAllowed(workflow, id, event) {
+  const limit = /^ {4}timeout-minutes: (.+)$/m.exec(jobBlock(workflow, id) ?? "")?.[1].trim() ?? "";
+  if (/^\d+$/.test(limit)) return Number(limit);
+  const [, only, its, others] = /^\$\{\{ github\.event_name == '(\w+)' && (\d+) \|\| (\d+) \}\}$/.exec(limit) ?? [];
+  return event === undefined || only === undefined ? undefined : Number(event === only ? its : others);
+}
+
+/** The minutes a run's job may run, by the job of its workflow with its name. */
+function limitOf(run, job, graph) {
+  const node = graph.find((candidate) => candidate.pattern.test(job.name) || candidate.template === job.name);
+  return node && minutesAllowed(run.workflow, node.id, run.event);
 }
 
 /**
@@ -289,6 +300,16 @@ function minutesAllowed(workflow, id) {
 export function runnerLost(job, minutes) {
   if (job.conclusion !== "cancelled" || job.steps !== 0 || !job.runner || minutes === undefined) return false;
   return Date.parse(job.completedAt) - Date.parse(job.startedAt) >= minutes * 60_000;
+}
+
+/** Whether a run's job is one whose runner GitHub lost, by the time its workflow allows it. */
+const isLost = (run, job, graph) => runnerLost(job, limitOf(run, job, graph));
+
+/** Whether a job that had started its steps was ended by its own time limit, which GitHub calls cancelled: it may have hung. */
+function ranOut(run, job, graph) {
+  if (job.conclusion !== "cancelled" || job.steps === 0) return false;
+  if (/The job has exceeded the maximum execution time of /.test(job.log ?? "")) return true;
+  return Date.parse(job.completedAt) - Date.parse(job.startedAt) >= limitOf(run, job, graph) * 60_000;
 }
 
 /**
@@ -389,10 +410,6 @@ function makeExplainer(entries, { pullRetry = false } = {}) {
   const lost = [];
   const unjudged = [];
   const explained = new Map();
-  const isLost = (run, job, graph) => {
-    const node = graph.find((candidate) => candidate.pattern.test(job.name) || candidate.template === job.name);
-    return node !== undefined && runnerLost(job, minutesAllowed(run.workflow, node.id));
-  };
   const explain = (run, job, graph, seen = new Set()) => {
     const key = `${run.id}/${job.id}`;
     if (explained.has(key)) return explained.get(key);
@@ -546,6 +563,59 @@ export function judgeOwnRun({ run, ids, entries }) {
   return { explained: problems.length === 0, problems, retried };
 }
 
+/** node --test's line for a failed test, as its spec reporter prints it. */
+const NODE_FAILURE = /^\s*✖ .+ \([\d.]+ms\)\s*$/;
+/** A failed test as it is printed while its job still runs: Vitest's file line and test line, and node --test's, as spec and as TAP. */
+const EARLY_FAILURES = [/^\s*❯ .*\(\d+ tests?\b.*\| \d+ failed\b/, /^\s*× \S/, NODE_FAILURE, /^\s*not ok \d+(?!.*# (?:TODO|SKIP)\b)/i];
+/** Playwright's line for one try of a test: whether it passed, and the test, without the retry's number or the time. */
+const playwrightTry = /^\s*([✓✘])\s+\d+\s+(\[\S+\] › .+?)(?: \(retry #\d+\))?(?: \([\d.]+(?:ms|s|m|h)\))?\s*$/;
+
+/**
+ * Whether a cancelled job's log shows that a test had already failed. The cancel cuts off the summary at the end, so this
+ * reads the lines printed as each test ends too. A script shard's own tests print other runners' failures on purpose,
+ * so only node --test's line counts there.
+ */
+export function failedEarly(job) {
+  const lines = (job.log ?? "").split("\n").map(text);
+  if (/^scripts \(/.test(job.name)) return lines.some((line) => NODE_FAILURE.test(line));
+  // A test that passed on its retry has not failed.
+  const tries = lines.map((line) => playwrightTry.exec(line));
+  const passed = new Set(tries.filter((one) => one?.[1] === "✓").map((one) => one[2]));
+  const found = failedTests(lines.filter((_, at) => !passed.has(tries[at]?.[2])).join("\n"));
+  return found.tests.length + found.failed + found.unexplained.length > 0 || hungTests(job.log ?? "") !== undefined || lines.some((line) => EARLY_FAILURES.some((one) => one.test(line)));
+}
+
+/**
+ * Whether a merge group's run failed for its runners alone: `{ runner, problems, jobs }`, where `jobs` says
+ * each such job and why. Every failed job must be one `retry` would run again for its runner (an unjudged
+ * check, a failed image pull, a runner shutdown or a lost runner), or a gate on those. A quarantined test is no runner's
+ * fault, so none is forgiven here. Fail-fast cancels the rest of a merge group's run, so a cancelled job is
+ * no reason against it by itself. One that had already failed a step is judged as a failed job is, and one that ran
+ * out of its own time, or whose log shows a failed test or cannot be read, counts against it.
+ */
+export function runnerFailure(group) {
+  const run = { ...group, event: "merge_group" };
+  const graph = jobGraph(run.workflow);
+  const gone = run.jobs.filter((job) => isLost(run, job, graph));
+  if (gone.length === 0 && !run.jobs.some((job) => job.conclusion === "failure" || job.conclusion === "timed_out")) return { runner: false, problems: ["no job failed"], jobs: [] };
+  const { explain, problems, pulls, shutdowns, lost, unjudged } = makeExplainer([], { pullRetry: true });
+  const cancelled = run.jobs.filter((job) => job.conclusion === "cancelled" && job.failedSteps.length === 0 && !gone.includes(job));
+  const settled = { ...run, jobs: run.jobs.filter((job) => !cancelled.includes(job)).map((job) => (job.conclusion === "cancelled" && !gone.includes(job) ? { ...job, conclusion: "failure" } : job)) };
+  for (const job of settled.jobs) if (job.conclusion === "failure" || job.conclusion === "timed_out" || gone.includes(job)) explain(settled, job, graph);
+  for (const job of run.jobs) if (ranOut(run, job, graph)) problems.push(`${job.name} ran past its own time limit`);
+  for (const job of cancelled) {
+    if (job.steps > 0 && !job.log?.trim()) problems.push(`the log of ${job.name}, which was cancelled, could not be read`);
+    else if (failedEarly(job)) problems.push(`${job.name} had a failed test before it was cancelled`);
+  }
+  const jobs = [
+    ...unjudged.map(({ job, url, why }) => ({ job, url, why })),
+    ...pulls.map(({ job, url }) => ({ job, url, why: "its container image could not be pulled" })),
+    ...shutdowns.map(({ job, url }) => ({ job, url, why: "GitHub shut its runner down" })),
+    ...lost.map(({ job, url }) => ({ job, url, why: "GitHub lost its runner" })),
+  ];
+  return { runner: problems.length === 0 && jobs.length > 0, problems, jobs };
+}
+
 /** The record of one retry, for the step summary, the log and the entry's issue. */
 export const record = ({ entry, test, job, url }, by) =>
   `Retried once, as quarantined: ${test.project} ${test.file} > ${test.title} failed in ${job} (${url}). Issue ${entry.issue}, owner @${entry.owner}.${by ? ` By ${by}.` : ""}`;
@@ -604,10 +674,13 @@ export async function readJobLog(job, read, { tries = 5, delayMs = 10_000, log =
   return "";
 }
 
-/** Reads one run's own jobs (and, for each failed one, its log) and the workflow text it ran. */
-async function buildRun(repo, id) {
+/**
+ * Reads one run's own jobs (and, for each failed one, its log) and the workflow text it ran. `cancelled` reads the log of
+ * each cancelled job that had started too. `first` reads the run's first attempt, whatever has been run again since.
+ */
+export async function buildRun(repo, id, { cancelled = false, first = false } = {}) {
   const [attempt, path] = gh(["api", `repos/${repo}/actions/runs/${id}`, "--jq", "[.run_attempt, .path] | @tsv"]).trim().split("\t");
-  const jobs = gh(["api", `repos/${repo}/actions/runs/${id}/jobs?per_page=${JOBS_PER_PAGE}`, "--paginate", "--jq", ".jobs[] | {id, name, conclusion, url: .html_url, startedAt: .started_at, completedAt: .completed_at, runner: .runner_name, steps: (.steps | length), failedSteps: [.steps[] | select(.conclusion == \"failure\") | .name]} | tojson"])
+  const jobs = gh(["api", `repos/${repo}/actions/runs/${id}${first ? "/attempts/1" : ""}/jobs?per_page=${JOBS_PER_PAGE}`, "--paginate", "--jq", ".jobs[] | {id, name, conclusion, url: .html_url, startedAt: .started_at, completedAt: .completed_at, runner: .runner_name, steps: (.steps | length), failedSteps: [.steps[] | select(.conclusion == \"failure\") | .name]} | tojson"])
     .split("\n")
     .filter(Boolean)
     .map((line) => JSON.parse(line));
@@ -615,9 +688,12 @@ async function buildRun(repo, id) {
     // From the jobs API, not `gh run view --log`: that refuses while the run is still going, which
     // is always so for `judge`, called from inside the run it judges, and would leave the log empty.
     // gh refuses a log with colours in it, which every job's has, without --allow-escape-sequences.
-    if (job.conclusion === "failure") job.log = await readJobLog(job, () => ghWithError(["api", `repos/${repo}/actions/jobs/${job.id}/logs`, "--allow-escape-sequences"]));
+    const read = () => ghWithError(["api", `repos/${repo}/actions/jobs/${job.id}/logs`, "--allow-escape-sequences"]);
+    if (job.conclusion === "failure") job.log = await readJobLog(job, read);
+    // A cancelled browser shard names no failed test, which readJobLog would take for a log cut short.
+    else if (cancelled && job.conclusion === "cancelled" && job.steps > 0) job.log = await readJobLog({ ...job, name: `cancelled ${job.name}` }, read, { tries: 3, delayMs: 5000 });
   }
-  return { id, attempt: Number(attempt), workflow: readFileSync(join(root, path), "utf8"), jobs };
+  return { id, attempt: first ? 1 : Number(attempt), workflow: readFileSync(join(root, path), "utf8"), jobs };
 }
 
 /**

@@ -2,9 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import http from 'node:http';
+import { fileURLToPath, URL } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { collectFrames, batchFrames, parseItems, toFindings, recall, settle, mergeGroups, critique, principles, promptFor, splitReference, groupByPlace, whereInRun, CLASSES as RUBRIC, main } from '../feel/critic/critic.mts';
+import { collectFrames, batchFrames, parseItems, toFindings, recall, settle, mergeGroups, critique, principles, promptFor, sitePrompt, splitReference, groupByPlace, whereInRun, CLASSES as RUBRIC, main } from '../feel/critic/critic.mts';
+import { lookAtSite } from '../feel/critic/site.mts';
 import { scratchDir } from './scratch.mjs';
 
 const haveFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
@@ -48,6 +50,85 @@ test('a fresh reader sees each whole flow in order without the design context an
   assert.match(fs.readFileSync(path.join(out, 'critic-summary.md'), 'utf8'), /Fresh reader: first/);
   assert.match(fs.readFileSync(path.join(out, 'critic-summary.md'), 'utf8'), /Somebody asked/);
   assert.match(fs.readFileSync(path.join(out, 'critic-summary.md'), 'utf8'), /What happens next/);
+});
+
+test('--only reader asks the fresh reader alone, and never passes for a design review', async () => {
+  const dir = scratchDir('critic-reader-only');
+  const out = path.join(dir, 'out'), empty = path.join(dir, 'empty'), expect = path.join(dir, 'expect.json');
+  const flow = (name, pictures) => {
+    fs.mkdirSync(path.join(dir, name));
+    for (let n = 1; n <= pictures; n++) fs.writeFileSync(path.join(dir, name, `${n}.png`), '');
+    return path.join(dir, name);
+  };
+  const one = flow('one', 1), two = flow('two', 2);
+  fs.mkdirSync(empty);
+  fs.writeFileSync(expect, JSON.stringify([{ id: 'owner', text: 'the owner line' }]));
+  const line = { quote: 'Only the owner', why: 'Who?', stopped: true, frames: ['s1-f001'] };
+  const reads = (confusing, unread = () => false) => async ({ prompt, images }) =>
+    prompt.includes('You are somebody who uses') ? (unread(images) ? 'nothing' : JSON.stringify([{ happened: 'It opened.', confusing, unnecessary: [], for_now: [], questions: [] }])) : prompt.includes('expected defect') ? '[{"id":"owner","findings":[1]}]' : '[]';
+  const run = async (model, ...args) => {
+    const said = [], calls = [], { log } = console;
+    console.log = (text) => said.push(text);
+    try {
+      return { code: await main([...args, '--out', out], async (call) => (calls.push(call.prompt), model(call))), calls, said: said.join('\n'), files: fs.readdirSync(out).filter((f) => /^(critic|reader)-/.test(f)).sort() };
+    } finally {
+      console.log = log;
+    }
+  };
+  const report = () => JSON.parse(fs.readFileSync(path.join(out, 'reader-report.json'), 'utf8'));
+  const summary = () => fs.readFileSync(path.join(out, 'reader-summary.md'), 'utf8');
+  const only = ['--only', 'reader'];
+
+  const full = await run(reads([]), one);
+  assert.deepEqual([full.code, full.files], [0, ['critic-findings.jsonl', 'critic-report.json', 'critic-summary.md']]);
+  const clean = await run(reads([]), one, ...only);
+  assert.deepEqual([clean.code, clean.calls.length, clean.files], [0, 1, ['reader-report.json', 'reader-summary.md']]);
+  assert.equal(report().schema, 'ouro-feel-reader/0');
+  assert.equal('findings' in report() || 'byClass' in report() || 'batches' in report(), false);
+  assert.match(summary(), /^# Fresh reader only: 1 frames, not reviewed for design/);
+
+  assert.equal((await run(reads([line]), one, ...only)).code, 1);
+  assert.equal(report().reader[0].confusing[0].quote, 'Only the owner');
+  const scored = await run(reads([line]), one, ...only, '--expect', expect);
+  assert.deepEqual([scored.code, scored.calls.length, report().readerRecall.found, report().recall], [1, 2, 1, undefined]);
+
+  const unread = await run(reads([], () => true), one, ...only, '--tries', '1');
+  assert.deepEqual([unread.code, report().incomplete], [3, true]);
+  const half = await run(reads([], (images) => images.some((f) => f.endsWith('2.png'))), two, ...only, '--tries', '1');
+  assert.equal(half.code, 3);
+  for (const { said } of [unread, half]) assert.match(said, /^Incomplete, not a clean review: /);
+  assert.match(summary(), /which left s1-f002 unread/);
+  assert.match(summary(), /## Fresh reader: two, s1-f001 to s1-f001\n/);
+
+  for (const inputs of [[one, empty], [empty, one]]) {
+    assert.equal((await run(reads([]), ...inputs, ...only)).code, 3);
+    assert.match(summary(), /empty has no pictures, so nobody read it/);
+  }
+  assert.equal((await run(reads([]), one, two, ...only)).code, 0);
+
+  const odd = path.join(dir, 'odd.txt');
+  fs.writeFileSync(odd, '');
+  for (const earlier of [[], only]) {
+    for (const input of [empty, odd, path.join(dir, 'gone')]) {
+      assert.equal((await run(reads([]), one, ...earlier)).files.length > 0, true);
+      const stopped = await run(reads([]), input, ...only);
+      assert.deepEqual([stopped.code, stopped.files], [2, []], input);
+    }
+  }
+
+  for (const flags of [['--batch', '4'], ['--reference', path.join(dir, 'missing')], ['--rules', expect], ['--note', 'x'], ['--min-confidence', '0.5']]) {
+    const refused = await run(reads([]), one, ...only, ...flags);
+    assert.deepEqual([refused.code, refused.calls.length], [2, 0], flags[0]);
+  }
+  assert.equal((await run(reads([]), one, '--only', 'critic')).code, 2);
+  // A website's review has no fresh reader, so a reader-only run of one would read nothing and look clean.
+  for (const earlier of [[], only]) {
+    for (const inputs of [['https://ourostack.test/'], ['https://ourostack.test/', one], [one, 'https://ourostack.test/']]) {
+      assert.equal((await run(reads([]), one, ...earlier)).files.length > 0, true);
+      const website = await run(reads([]), ...inputs, ...only);
+      assert.deepEqual([website.code, website.calls.length, website.files], [2, 0, []], inputs.join(' '));
+    }
+  }
 });
 
 test('lines that are only true for now reach the report, its recall and the exit code', async () => {
@@ -719,4 +800,111 @@ test('batches keep the final frame last, bound to its source, for a short clip a
   assert.equal(ofB.at(-1).input, b);
   assert.equal(ofB.at(-1).atMs, 4857);
   assert.equal(new Set(frames.map((f) => f.id)).size, frames.length);
+});
+
+test("a website's addresses are judged whole, in one look, by who arrives, and its faults keep the order the model gave them", async () => {
+  const out = scratchDir('critic-site-');
+  const picture = (id, device) => ({ id, address: 'http://made.up/', device, dark: false, file: path.join(out, `${id}.png`), title: 'Home', cut: device === 'laptop', links: ['Prices → http://made.up/prices'] });
+  const look = async () => ({ pictures: [picture('p1-phone', 'phone'), picture('p1-laptop', 'laptop'), picture('p2-phone', 'phone')], left: ['http://made.up/old'], dark: false });
+  const seen = [];
+  const fault = (title, id, confidence) => ({ class: 'visitor-let-down', title, frames: [id], observation: 'o', fix: 'f', confidence });
+  const models = async ({ prompt, images }) => {
+    seen.push({ prompt, images: images.length });
+    return JSON.stringify([{ visitors: [{ who: 'A swimmer', came_for: 'today\'s hours', leaves_with: 'a guess' }], whole: { starts_from: 'the regulars', laptop: 'half the width' } }, fault('No hours on the home page', 'p2-phone', 0.7), fault('No price on the home page', 'p2-phone', 0.9), fault('No way back', 'p1-laptop', 0.35), fault('A hunch', 'p1-phone', 0.2)]);
+  };
+  const { report, findings } = await critique({ inputs: ['http://made.up/'], out, models, look, batchSize: 2 });
+  assert.equal(seen.length, 1, 'one look at the whole site, never a part of it');
+  assert.equal(seen[0].images, 3);
+  assert.ok(seen[0].prompt.includes(principles(undefined, 'Judge a website')));
+  assert.match(seen[0].prompt, /Prices → http:\/\/made\.up\/prices/);
+  assert.match(seen[0].prompt, /not pictured, so don't say what is on them: http:\/\/made\.up\/old/);
+  assert.match(seen[0].prompt, /looks the same in dark mode/);
+  assert.match(seen[0].prompt, /A site that serves its visitors well has no findings/);
+  assert.deepEqual(findings.map((f) => f.title), ['No hours on the home page', 'No price on the home page', 'No way back'], 'a fault the reader was less sure of is kept, and a hunch is not');
+  assert.equal(report.visitors[0].who, 'A swimmer');
+  assert.match(seen[0].prompt, /p1-laptop: http:\/\/made\.up\/, "Home", on a laptop, cut off before its end/);
+  assert.deepEqual(report.sources, { site: 'http://made.up/' });
+  assert.deepEqual(report.frames.map((f) => [f.address, f.cut]), [['http://made.up/', false], ['http://made.up/', true], ['http://made.up/', false]]);
+  const summary = fs.readFileSync(path.join(out, 'critic-summary.md'), 'utf8');
+  assert.match(summary, /p2-phone on http:\/\/made\.up\/: No hours/);
+  assert.match(summary, /A swimmer came for today's hours and leaves with a guess/);
+  assert.match(summary, /starts from: the regulars\n- laptop: half the width/);
+  assert.match(summary, /\(less sure\)[^\n]*No way back/);
+  assert.equal(summary.match(/less sure/g).length, 1);
+  assert.match(summary, /Not looked at: http:\/\/made\.up\/old/);
+  assert.doesNotMatch(sitePrompt({ pictures: [], left: [], dark: true }), /dark mode\./);
+  assert.match(sitePrompt({ pictures: [picture('p1-phone', 'phone'), { ...picture('p2-phone', 'phone'), address: 'http://sister.up/, which leads to http://x.up/' }], left: [], dark: true }), /between made\.up and sister\.up, and how somebody who crosses gets back/);
+});
+
+test('a website whose review never answers is incomplete, never clean, and an address is not mixed with a recording', async () => {
+  const out = scratchDir('critic-site-none-');
+  const look = async () => ({ pictures: ['p1-phone', 'p2-phone'].map((id) => ({ id, address: 'http://made.up/', device: 'phone', dark: false, file: 'x.png', title: '', links: [] })), left: [], dark: true });
+  let asked = 0;
+  const { report } = await critique({ inputs: ['http://made.up/'], out, look, attempts: 1, models: async () => (asked++, 'no') });
+  assert.equal(report.incomplete, true);
+  assert.equal(asked, 1, 'half a website is never judged as if it were the whole');
+  await assert.rejects(critique({ inputs: ['http://made.up/', out], out, look }), /separate runs/);
+  await assert.rejects(critique({ inputs: ['http://made.up/'], out, look, reference: { images: ['x.png'] } }), /leave --reference out/);
+  await assert.rejects(critique({ inputs: ['http://made.up/'], out, look, purpose: 'share pictures' }), /put what they can't show in --note/);
+});
+
+test("an app's recording is reviewed where no browser package is installed", () => {
+  const missing = 'data:text/javascript,import{registerHooks}from"node:module";registerHooks({resolve(s,c,next){if(s==="playwright")throw new Error("no playwright");return next(s,c)}})';
+  const { status, stderr } = spawnSync(process.execPath, ['--import', missing, fileURLToPath(new URL('../feel/critic/critic.mts', import.meta.url))], { encoding: 'utf8' });
+  assert.equal(status, 2, stderr);
+  assert.match(stderr, /^usage: /m);
+});
+
+test("the look at a website follows its own links, on a phone and a laptop, and takes a page's dark look only when it has one", async () => {
+  const page = (body, style = '') => `<!doctype html><meta name="viewport" content="width=device-width"><title>T</title><style>${style}</style>${body}`;
+  const pages = {
+    '/': page('<a href="/app">Get it</a><a href="/pal.svg">Drawing</a><a href="/file">File</a><a href="/two#part">Two</a><a href="http://elsewhere.invalid/">Out</a><div style="height:9000px">Long</div>'),
+    '/two': page('<a href="/">Home</a><a href="/three">Three</a>', '@media (prefers-color-scheme: dark) { body { background: #000 } }'),
+    '/three': page('Three'),
+  };
+  const server = http.createServer((req, res) => {
+    if (req.url === '/app') return res.writeHead(302, { location: 'made-up-app://open' }).end();
+    const body = pages[req.url];
+    res.writeHead(body || req.url === '/file' ? 200 : 404, { 'content-type': req.url === '/file' ? 'text/plain' : 'text/html' }).end(body ?? 'x');
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  try {
+    const at = `http://127.0.0.1:${server.address().port}`;
+    const { pictures, left, dark } = await lookAtSite([`${at}/`], path.join(scratchDir('critic-look-'), 'frames'), { most: 2 });
+    assert.deepEqual(pictures.map((p) => p.id), ['p1-phone', 'p1-laptop', 'p2-phone', 'p2-phone-dark', 'p2-laptop']);
+    assert.equal(dark, true);
+    assert.deepEqual(left, [`${at}/app`, `${at}/three`], 'a link that opens an app is named, and a drawing or a file is no page');
+    assert.ok(pictures.every((p) => fs.statSync(p.file).size > 0));
+    assert.deepEqual(pictures.map((p) => p.cut), [true, true, false, false, false]);
+    assert.ok(pictures[1].links.includes(`Two → ${at}/two#part`));
+    const two = await lookAtSite([`${at}/three`, `${at.replace('127.0.0.1', 'localhost')}/three`], path.join(scratchDir('critic-look-two-'), 'frames'));
+    assert.deepEqual(two.pictures.map((p) => p.id), ['p1-phone', 'p1-laptop', 'p2-phone', 'p2-laptop'], 'two addresses that belong together are looked at in one go');
+    await assert.rejects(lookAtSite(['http://127.0.0.1:1/'], path.join(scratchDir('critic-look-none-'), 'frames')), /could not open/);
+  } finally {
+    server.close();
+  }
+});
+
+test('a website that answers on another host is followed there, a picture that fails is named and costs no other, and a file is refused', async () => {
+  let twice = 0;
+  const server = http.createServer((req, res) => {
+    const { host } = req.headers;
+    if (host.startsWith('127.')) return res.writeHead(302, { location: `http://${host.replace('127.0.0.1', 'localhost')}${req.url}` }).end();
+    if (req.url === '/file') return res.writeHead(200, { 'content-type': 'application/json' }).end('{}');
+    if (req.url === '/two' && /iPhone/.test(req.headers['user-agent']) && ++twice >= 2) return req.socket.destroy();
+    res.writeHead(200, { 'content-type': 'text/html' }).end(req.url === '/two' ? '<title>Two</title>Two' : '<title>One</title><a href="http://">Broken</a><a href="/">Home</a><a href="/two">Two</a>');
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  try {
+    const typed = `http://127.0.0.1:${server.address().port}`;
+    const real = typed.replace('127.0.0.1', 'localhost');
+    const { pictures, left, dark } = await lookAtSite([`${typed}/`], path.join(scratchDir('critic-look-moved-'), 'frames'));
+    assert.deepEqual(pictures.map((p) => [p.id, p.title]), [['p1-phone', 'One'], ['p1-laptop', 'One'], ['p2-phone', 'Two'], ['p2-laptop', 'Two']], 'the home page the redirect led to is not looked at twice');
+    assert.deepEqual(left, [`${real}/two on a phone in the dark`]);
+    assert.equal(dark, true, 'a dark picture that failed is never told to the model as looking the same');
+    assert.deepEqual([...new Set(pictures.map((p) => new URL(p.address).origin))], [real], 'one site that moved to another host is not two');
+    await assert.rejects(lookAtSite([`${typed}/file`], path.join(scratchDir('critic-look-file-'), 'frames')), /it is a file, not a page/);
+  } finally {
+    server.close();
+  }
 });

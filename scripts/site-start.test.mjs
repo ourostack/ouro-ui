@@ -28,6 +28,19 @@ function tagIt(repo) {
   git("config", "uploadpack.allowFilter", "true");
 }
 
+test("start.sh reports clean usage when the folder is missing or empty", () => {
+  for (const args of [[], [""]]) {
+    const result = spawnSync("bash", [join(root, "site/public/start.sh"), ...args], { encoding: "utf8" });
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, "");
+    assert.equal(result.stderr, "usage: start.sh <new folder>\n");
+  }
+  const piped = spawnSync("bash", ["-s", "--"], { input: readFileSync(join(root, "site/public/start.sh"), "utf8"), encoding: "utf8" });
+  assert.equal(piped.status, 1);
+  assert.equal(piped.stdout, "");
+  assert.equal(piped.stderr, "usage: start.sh <new folder>\n");
+});
+
 test("start.sh writes the starting pages, the stylesheets, the check's workflow and a record Ouro Current reads", () => {
   const repo = release(["site/start", "site/public/css"]);
   tagIt(repo);

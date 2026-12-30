@@ -177,7 +177,8 @@ describe("Ouro check", () => {
     ]);
     // axe runs only at the phone and laptop sizes.
     assert.ok(result.findings.some((f) => f.rule === "axe" && f.width === 390) && result.findings.some((f) => f.rule === "axe" && f.width === 1440));
-    assert.equal(result.gated.length, result.findings.length);
+    assert.deepEqual(result.findings.filter((f) => !f.gated).map((f) => f.rule).filter((rule) => rule !== "for-now"), [], "only for-now is reported without failing");
+    assert.ok(result.gated.every((f) => f.rule !== "for-now"));
     // An update records a new rule's findings by the widths its run finished, so a finding goes by one name at both widths, less its size there.
     const fresh = new Set((JSON.parse(readFileSync(new URL("../../registry/ouro/check/new-rules.json", import.meta.url), "utf8")) as { rule: string }[]).map(({ rule }) => rule));
     const name = ({ knownAs = "", width }: Finding) => knownAs.replace(new RegExp(` \\([\\d.]+ at ${width}px\\)$`), "");
@@ -307,7 +308,7 @@ describe("Ouro check", () => {
     assert.deepEqual(merged.scanned, whole.scanned);
     assert.ok(merged.scanned!.visits > 0 && merged.scanned!.ready > 0 && merged.scanned!.elements > 0 && merged.scanned!.rules > 0);
     assert.equal(steady(merged.findings).filter((f) => f.closeUp).length, steady(whole.findings).filter((f) => f.closeUp).length);
-    assert.equal(merged.gated.length, merged.findings.length);
+    assert.deepEqual(merged.gated, merged.findings.filter((f) => f.rule !== "for-now"));
     const waived = await merge({ dirs: shards, out: dir("merged"), config: { waive: { "axe-*": { "*": "an axe fixture" }, "/overlap-fail.html": { overlap: "an overlap fixture" } } }, chromium, executablePath: browser });
     assert.ok(waived.gated.length > 0 && waived.gated.every((f) => !f.page.startsWith("/axe-") && !(f.page === "/overlap-fail.html" && f.rule === "overlap")));
     assert.ok(waived.findings.some((f) => !f.gated && f.rule === "overlap"));

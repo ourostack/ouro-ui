@@ -202,6 +202,31 @@ describe("findThemeIssues: unbidden-ring", () => {
     expect(document.activeElement).toBe(button);
   });
 
+  it("says what Ouro's focus tracker had written on the page and the focused control", () => {
+    const root = document.documentElement;
+    const before = ["data-ouro-modality", "data-ouro-input-seen"].map((name) => [name, root.getAttribute(name)] as const);
+    for (const [name] of before) root.removeAttribute(name);
+    try {
+      render(`${ring}<div class="u"><button id="first">Rename</button></div>`);
+      const button = host.querySelector<HTMLButtonElement>("#first")!;
+      // Leaving takes the mark off, as Ouro's tracker does, so the finding has to read it before it blurs.
+      button.addEventListener("blur", () => button.removeAttribute("data-ouro-pressed-focus"));
+      button.focus();
+      button.removeAttribute("data-ouro-pressed-focus");
+      expect(of("unbidden-ring")[0]!.detail).toContain("(data-ouro-pressed-focus absent, data-ouro-modality none, data-ouro-input-seen absent)");
+      root.setAttribute("data-ouro-modality", "pointer");
+      root.setAttribute("data-ouro-input-seen", "");
+      button.focus();
+      button.setAttribute("data-ouro-pressed-focus", "");
+      expect(of("unbidden-ring")[0]!.detail).toContain("(data-ouro-pressed-focus present, data-ouro-modality pointer, data-ouro-input-seen present)");
+    } finally {
+      for (const [name, value] of before) {
+        if (value === null) root.removeAttribute(name);
+        else root.setAttribute(name, value);
+      }
+    }
+  });
+
   it("leaves a popup that is already closing alone", () => {
     render(`${ring}<div class="u" data-ending-style><button id="loud">Rename</button></div>`);
     host.querySelector<HTMLButtonElement>("#loud")!.focus();

@@ -20,7 +20,6 @@
   "reducedMotionCrossfade": 0.2,
   "themes": ["pearl", "abyss", "brass", "chart", "cookbook", "coral"],
   "claims": 30,
-  "components": ["Button", "Badge", "Card", "Item", "ItemGroup", "EmptyState", "Banner", "Sheet", "Toast", "TextField", "Avatar", "PageHeader", "Skeleton", "Spinner", "Progress", "SegmentedControl", "Checkbox", "Separator", "DescriptionList", "SyncStatus"],
   "readme": "https://github.com/ourostack/ouro-ui-apple/blob/29d041d01bbba2088fb8990a42d617bb31745eaa/README.md",
   "haptics": [
     { "name": "selected", "feedback": "selection", "when": "A choice changed: a tab, a segment, a picker row." },
