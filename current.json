@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-30T17:35:52.056Z",
+  "generatedAt": "2026-12-30T18:07:13.425Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -24,8 +24,8 @@
     },
     "android": {
       "name": "Ouro UI for Android",
-      "tag": "v0.23.6",
-      "url": "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.23.6"
+      "tag": "v0.23.7",
+      "url": "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.23.7"
     }
   },
   "installations": 3,
@@ -47,14 +47,14 @@
     },
     {
       "repo": "ourostack/anyhoo",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1460",
+          "current": "v1.3.1468",
           "latest": "v1.3.1468",
-          "behind": true
+          "behind": false
         },
         {
           "file": "project.yml",
@@ -71,10 +71,7 @@
           "behind": false
         }
       ],
-      "pr": {
-        "number": 1704,
-        "url": "https://github.com/ourostack/anyhoo/pull/1704"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/apple-distribution-kit",
@@ -275,24 +272,27 @@
     },
     {
       "repo": "ourostack/ouro-current-fixture-android",
-      "state": "current",
+      "state": "pr",
       "pins": [
         {
           "file": "app/build.gradle.kts",
           "follows": "android",
           "current": "0.23.6",
-          "latest": "v0.23.6",
-          "behind": false
+          "latest": "v0.23.7",
+          "behind": true
         },
         {
           "file": "gradle/libs.versions.toml",
           "follows": "android",
           "current": "0.23.6",
-          "latest": "v0.23.6",
-          "behind": false
+          "latest": "v0.23.7",
+          "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 23,
+        "url": "https://github.com/ourostack/ouro-current-fixture-android/pull/23"
+      }
     },
     {
       "repo": "ourostack/ouro-current-fixture-windows",
@@ -483,20 +483,17 @@
     },
     {
       "repo": "ourostack/ourostack.github.io",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1454",
+          "current": "v1.3.1468",
           "latest": "v1.3.1468",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 70,
-        "url": "https://github.com/ourostack/ourostack.github.io/pull/70"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/poopalz",
