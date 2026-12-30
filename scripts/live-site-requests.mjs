@@ -95,7 +95,7 @@ async function readDay(zone, site, paths, day, ask) {
 
   const { total, senders } = await query(SENDERS);
   // The daily look opens every site, so a day without a request is a day that wasn't read.
-  if (!total.length) throw Object.assign(new Error("Cloudflare has no requests for it that day"), { empty: true });
+  if (!total.length) throw new Error("Cloudflare has no requests for it that day");
   const tools = new Map();
   let people = 0;
   for (const { count, dimensions } of senders) {
@@ -143,36 +143,37 @@ const unread = (day, why) => ({ day, findings: [{ rule: "requests-unread", day, 
 
 /**
  * What each of a site's days comes to, in the order given (the newest first): a line for the run's summary, and what
- * belongs on its issue. A day that can't be read is a finding. Days without a request before the first one that has any are
- * left out: the site wasn't there yet, or the run that had such a day as its newest has told it. ask(path, body) returns
- * Cloudflare's answer, and sites is the whole list, so two sites that share a host are counted apart.
+ * belongs on its issue. A day that can't be read is a finding, and a day before the site's own since, when it may not have
+ * been there to ask, isn't read. ask(path, body) returns Cloudflare's answer, and sites is the whole list, so two sites
+ * that share a host are counted apart.
  */
 export async function countRequests(site, days, ask, sites = []) {
   if (!site.zone) return [{ findings: [], uncounted: true, line: "its requests are not counted, because .github/live-sites.json names no Cloudflare zone for it" }];
   if (!ask) return [unread(days[0], `the run has no ${TOKEN}`)];
   const counted = [];
+  const since = days.filter((day) => !site.since || day >= site.since);
   try {
     const [zone] = (await ask(`/zones?name=${site.zone}`)).result;
     if (!zone) throw new Error(`the token can't read the zone ${site.zone}`);
-    for (const day of days) {
+    if (!since.length) return [{ findings: [], line: `its requests are counted from ${site.since}` }];
+    for (const day of since) {
       try {
         const { total, floods, busiest, missed } = await readDay(zone.id, site, pathsOf(site, sites), day, ask);
         let most = "none from a tool";
         if (floods.length) most = floods.map((flood) => `\`${flood.name}\` sent ${number(flood.count)}`).join(", ");
         else if (busiest) most = `${missed ? "no tool" : "nothing"} flooded it; the busiest tool, \`${busiest.name}\`, sent ${number(busiest.count)}`;
         const findings = missed ? [...floods, { rule: "requests-unread", day, why: missed }] : floods;
-        counted.push({ day, total, findings, line: `${number(total)} requests on ${day}: ${most}${missed ? `; ${missed}` : ""}` });
+        counted.push({ day, findings, line: `${number(total)} requests on ${day}: ${most}${missed ? `; ${missed}` : ""}` });
       } catch (error) {
-        counted.push({ ...unread(day, error.message), empty: error.empty });
+        counted.push(unread(day, error.message));
         // The newest day fails when Cloudflare can't be read at all. The next run asks for the older ones again.
-        if (day === days[0]) break;
+        if (day === since[0]) break;
       }
     }
   } catch (error) {
     return [unread(days[0], error.message)];
   }
-  const first = Math.max(0, counted.findLastIndex(({ total }) => total));
-  return counted.filter(({ empty }, i) => !empty || i <= first);
+  return counted;
 }
 
 /** The days before today, the newest first. */

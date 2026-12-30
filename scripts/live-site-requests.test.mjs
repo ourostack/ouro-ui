@@ -75,22 +75,24 @@ test("a site whose requests can't be read says so on its issue and never passes 
   }
 });
 
-test("a day before a site had any requests is no finding, and one without a request after that is, as is a day Cloudflare won't answer for", async () => {
+test("a day before a site's since is not read, and one without a request from then on is a finding, however long the gap", async () => {
   const days = daysBefore(Date.parse("2026-12-31T08:11:00Z"));
-  const counts = (byDay) => (path, body) => {
-    const count = byDay[days.indexOf(body?.variables.from.slice(0, 10))];
-    if (count === "fails") throw new Error("Cloudflare could not be reached");
-    return cloudflare(count ? [["node", count]] : [])(path, body);
-  };
-  const unread = async (...byDay) => (await countRequests(SITE, days, counts(byDay))).flatMap(({ day, findings }) => findings.map(() => days.indexOf(day)));
-  assert.deepEqual(await unread(5, 5, 5, 0, 0, 0, 0), [], "a site first looked at three days ago");
-  assert.deepEqual(await unread(0, 5, 5, 0, 0, 0, 0), [0], "its newest day is empty");
-  assert.deepEqual(await unread(5, 5, 0, 5, 5, 5, 5), [2], "a gap in a listed site's week");
-  assert.deepEqual(await unread(5, 5, 0, 0, "fails", 0, 0), [4], "a day before that Cloudflare didn't answer for");
+  const count = (since, byDay) => countRequests({ ...SITE, since }, days, (path, body) => {
+    const requests = byDay[days.indexOf(body?.variables.from.slice(0, 10))];
+    return cloudflare(requests ? [["node", requests]] : [])(path, body);
+  });
+  const unread = async (...args) => (await count(...args)).flatMap(({ day, findings }) => findings.map(() => days.indexOf(day)));
+  assert.deepEqual(await unread("2026-12-28", [5, 5, 5, 0, 0, 0, 5]), [], "a request before the site was listed changes nothing");
+  assert.deepEqual(await unread("2026-12-28", [0, 5, 5, 0, 0, 0, 0]), [0]);
+  assert.deepEqual(await unread("2026-12-01", [5, 0, 0, 0, 0, 0, 0]), [1, 2, 3, 4, 5, 6]);
 
-  const { gh, calls } = fakeGh([{ number: 7, title: titleOf(SITE), state: "CLOSED", body: "" }]);
-  assert.match(report(SITE, [], RUN, gh, await countRequests(SITE, days, counts([5, 5, 5, 0, 0, 0, 0]))), /5 requests on 2026-12-30/);
-  assert.deepEqual(calls, [], "its closed issue stays closed");
+  for (const [since, line] of [["2026-12-28", /5 requests on 2026-12-30/], ["2026-12-31", /its requests are counted from 2026-12-31$/]]) {
+    const { gh, calls } = fakeGh([{ number: 7, title: titleOf(SITE), state: "CLOSED", body: "" }]);
+    assert.match(report(SITE, [], RUN, gh, await count(since, [5, 5, 5, 0, 0, 0, 0])), line);
+    assert.deepEqual(calls, [], "its closed issue stays closed");
+  }
+  const blind = await countRequests({ ...SITE, since: "2026-12-31" }, days, async () => ({ result: [] }));
+  assert.match(blind[0].line, /can't read the zone/, "a zone the token can't read is told before the first day");
 });
 
 test("a day no run could read is read by a later one, and an older flood is told once", async () => {

@@ -25,6 +25,7 @@ test("every live site is listed once, over https, with the repository its fixes 
   for (const site of sites) {
     assert.match(site.url, /^https:\/\/[^?#]+\/$/);
     assert.match(site.repo, /^[\w.-]+\/[\w.-]+$/);
+    if (site.zone) assert.match(site.since ?? "", /^\d{4}-\d\d-\d\d$/, `${site.url} needs "since", the first day its requests are counted: the day after you add it`);
   }
 });
 
