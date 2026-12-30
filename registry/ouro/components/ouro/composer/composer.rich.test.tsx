@@ -306,6 +306,33 @@ describe("Composer rich mode", () => {
     await expect.poll(() => seen.at(-1)).toBe(expected);
   });
 
+  it.each([
+    ["end in a backslash", String.raw`c\\`, "c\\"],
+    ["hold a backslash and end in one", String.raw`C:\\dir\\`, "C:\\dir\\"],
+    ["hold a backslash that escapes nothing", String.raw`C:\dir`, "C:\\dir"],
+    ["are bold and end in a backslash", String.raw`**c\\**`, "c\\"],
+    ["are star-spelled italic and end in a backslash", String.raw`*c\\*`, "c\\"],
+    ["are underscore-spelled bold and end in a backslash", String.raw`__c\\__`, "c\\"],
+    ["are code that ends in a backslash", "`c\\`", "c\\"],
+    ["hold a backslash before a star", String.raw`a\\*b`, "a\\*b"],
+    ["hold a backslash before an underscore", String.raw`a\\_b`, "a\\_b"],
+    ["hold a closing bracket alone", String.raw`a\]b`, "a]b"],
+    ["hold an opening bracket alone", String.raw`a\[b`, "a[b"],
+    ["hold a closing bracket before an opening one", String.raw`a\]b\[c`, "a]b[c"],
+    ["hold a pair of brackets", "a [b] c", "a [b] c"],
+    ["hold a pair of brackets beside one in code", "[a] `]` b", "[a] ] b"],
+  ])("keeps a link whose words %s as it was written, and a link when the draft is opened again: %s", async (_label, words, shown) => {
+    const draft = `[${words}](https://x.test/)`;
+    const seen: string[] = [];
+    const { editor } = await render(rich({ defaultValue: draft, onValueChange: (value) => void seen.push(value) }));
+    expect(editor.querySelector("a")?.textContent).toBe(shown);
+    await act(() => editor.focus());
+    await userEvent.keyboard("!");
+    await expect.poll(() => seen.at(-1)).toBe(`${draft}!`);
+    const again = await render(rich({ defaultValue: seen.at(-1)! }));
+    expect(again.editor.querySelector("a")?.textContent).toBe(shown);
+  });
+
   it("keeps a leading underscore in plain text escaped, with nothing before it to flank", async () => {
     const seen: string[] = [];
     const { editor } = await render(rich({ defaultValue: "_leading word", onValueChange: (value) => void seen.push(value) }));
