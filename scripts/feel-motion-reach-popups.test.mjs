@@ -206,7 +206,11 @@ test("the motion sweep takes the Dismiss button beside a popup for a control onl
     const reopened = attempt("ReopenedAtExit", "exercise", motion);
     assert.equal(reopened.error, undefined, run.output);
     assert.deepEqual(reopened.incomplete, [], run.output);
-    assert.equal(reopened.skipped.filter((entry) => /\[feel:popup-dismiss\](:\d+)?: visually hidden/.test(entry)).length, 3, JSON.stringify(reopened.skipped));
+    assert.deepEqual(
+      reopened.skipped.flatMap((entry) => /^(\S*\[feel:popup-dismiss\]:\d+): visually hidden/.exec(entry)?.[1] ?? []).sort(),
+      [1, 3, 4].map((parent) => `div:0>div:0>div:${parent}>span[feel:popup-dismiss]:1`),
+      JSON.stringify(reopened.skipped),
+    );
     assert.equal(Object.entries(reopened.controls).filter(([name, actions]) => /\[feel:choice\](:\d+)?$/.test(name) && actions.click >= 1).length, 3, JSON.stringify(reopened.controls));
     assert.ok(!Object.keys(reopened.controls).some((name) => name.includes("[feel:leaving-choice]")), JSON.stringify(reopened.controls));
     // A panel opened again during its exit, beside the one it replaces, has a link of its own, told from the leaving panel's
@@ -250,7 +254,7 @@ test("the motion sweep names what is beside a leaving popup as if the popup had 
       assert.deepEqual(report.incomplete, [], run.output);
       assert.ok(Object.values(report.controls).every((counts) => counts.click >= 1 && counts.Tab >= 1 && counts.Enter >= 1 && counts.Space >= 1), JSON.stringify(report.controls));
     }
-    assert.equal(Object.keys(none.controls).length, 6, JSON.stringify(none.controls));
+    assert.equal(Object.keys(none.controls).length, 7, JSON.stringify(none.controls));
     assert.deepEqual(Object.keys(nearby.controls).sort(), Object.keys(none.controls).sort());
     assert.equal(dismissed(none).length, 4, JSON.stringify(none.skipped));
     assert.deepEqual(dismissed(nearby).sort(), dismissed(none).sort());

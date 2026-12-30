@@ -3256,7 +3256,7 @@ function SwappedPopup() {
  * The same open popups and Next button with and without popups on their way out nearby, held there, so the two pages must
  * give each control one name: a button after a leaving popup, a component holding a popup opened again during its exit and
  * one that is leaving, two popups whose portals share a container, two popups in the body, the first opened again, and a
- * container in the body where another component's button comes after a leaving popup.
+ * container in the body where another component's button, or one of no component, comes after a leaving popup's portal.
  */
 function LeavingNearby({ leaving }: { leaving: boolean }) {
   const inBody = (key: string, insetInlineStart: number, reopened: boolean) => createPortal(
@@ -3282,10 +3282,17 @@ function LeavingNearby({ leaving }: { leaving: boolean }) {
       {inBody("second", 400, false)}
       {createPortal(
         <div style={{ position: "fixed", top: 300, insetInlineStart: 600 }}>
-          {leaving && <DismissedPopup leaving />}
+          {leaving && <div data-base-ui-portal=""><DismissedPopup leaving /></div>}
           <button type="button" data-ouro-control="feel-undo" data-ouro-part="undo">Undo</button>
         </div>,
         document.body, "shared",
+      )}
+      {createPortal(
+        <div style={{ position: "fixed", top: 400, insetInlineStart: 600 }}>
+          {leaving && <div data-base-ui-portal=""><DismissedPopup leaving /></div>}
+          <button type="button">Plain</button>
+        </div>,
+        document.body, "shared-plain",
       )}
     </div>
   );

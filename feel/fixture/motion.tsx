@@ -284,12 +284,16 @@ function place(element: Element): string {
 
 /**
  * The Ouro component a popup in the body holds: its first control's, passing over what is leaving while something else is
- * not, so what shares a container with a leaving popup has the name it keeps once that popup has gone.
+ * not, so what shares a container with a leaving popup has the name it keeps once that popup has gone. A container whose only
+ * other controls are no Ouro component's holds none, as it does then.
  */
 function componentIn(popup: Element): string {
+  const component = (control: Element | null) => control?.getAttribute("data-ouro-control") ?? "";
   const first = popup.querySelector("[data-ouro-control]");
-  const held = first && leaves(first) ? [...popup.querySelectorAll("[data-ouro-control]")].find((control) => !leaves(control)) ?? first : first;
-  return held?.getAttribute("data-ouro-control") ?? "";
+  if (!first || !leaves(first)) return component(first);
+  const staying = [...popup.querySelectorAll("[data-ouro-control]")].find((control) => !leaves(control));
+  if (staying) return component(staying);
+  return [...popup.querySelectorAll(selector)].some(operable) ? "" : component(first);
 }
 
 function controls(): Control[] {
