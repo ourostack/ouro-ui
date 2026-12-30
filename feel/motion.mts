@@ -15,6 +15,7 @@ import { buildAll, work } from "./engines.mts";
 import { serveWithProbe, type ProbeService } from "./service.mts";
 import { motionWorkers } from "./motion-workers.mts";
 import { layoutAllowances } from "./layout-allowed.mts";
+import { parentRoute } from "./late-control-route.mts";
 import { componentModesUnproven, modesUnproven, notApplicable, sweptModes, type MotionMode } from "./motion-modes.mts";
 import type { RunResult } from "./probe/probe.ts";
 
@@ -645,6 +646,7 @@ for (const engine of engines) {
             // Every alike control any look found before the first fresh render, whose names are its own until then: one the
             // sweep never queued (a row drawn between two of its looks, gone by its last) is said at the end, not lost.
             const looked = new Map<string, Target>();
+            const routes = new Map<string, Step[]>();
             // The catalogues keys showed, each member with every key and control it was pressed on that showed it, for the last
             // look to account for once per catalogue, whichever keys and controls showed which of it.
             const keyShownCatalogues = new Map<string, Map<string, Set<string>>>();
@@ -1148,6 +1150,7 @@ for (const engine of engines) {
             async function visit(targets: Target[], ancestors: Step[]): Promise<void> {
               for (const item of targets) {
                 queued.add(item.target);
+                if (!routes.has(item.target)) routes.set(item.target, ancestors);
                 if (item.catalogue !== undefined) catalogues.set(item.target, item.catalogue);
                 if (item.kind !== undefined) kinds.set(item.target, item.kind);
               }
@@ -1582,10 +1585,23 @@ for (const engine of engines) {
               const { item, steps } = keyedLater[index]!;
               if (!seen.has(item.target) && !queued.has(item.target)) await visit([item], steps);
             }
+            let last = await look();
+            const late = new Set<string>();
+            while (true) {
+              const item = last.find((item) => !item.undrawn && !seen.has(item.target) && !queued.has(item.target) && !late.has(item.target));
+              if (!item) break;
+              late.add(item.target);
+              const parent = parentRoute(item.target, routes);
+              const route = parent === undefined ? undefined : routes.get(parent);
+              if (parent !== undefined && route !== undefined) {
+                hoverShownBy.set(item.target, parent);
+                await visit([item], [...route, { target: parent }]);
+              }
+              last = await look();
+            }
             // A control the sweep never queued showed up after its last look, or between two looks and was gone by its last
             // (an alike one any look before a fresh render found): said, so it is no silent loss.
             const met = new Set(catalogues.values());
-            const last = await look();
             const present = new Set(last.map((item) => item.target));
             for (const item of [...last, ...[...looked.values()].filter((item) => !present.has(item.target))]) {
               if (item.undrawn || seen.has(item.target) || queued.has(item.target) || focusTipsLeft.has(item.target)) continue;
