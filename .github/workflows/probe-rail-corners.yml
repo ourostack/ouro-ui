@@ -1,0 +1,74 @@
+# Probe only, never merged: the NavigationRail test and TimeGrid corners for #7319. Ends green; verdicts are annotations.
+name: Probe rail and corners
+on:
+  push:
+    branches: ["probe/rail-corners-r49499"]
+permissions:
+  contents: read
+  packages: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  rail:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    continue-on-error: true
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: "" }
+      - run: pnpm i --frozen-lockfile
+      - name: NavigationRail
+        run: |
+          set +e
+          mkdir -p .tmp/p
+          pnpm exec vitest run registry/ouro/components/ouro/navigation-rail/navigation-rail.test.tsx --project ouro-chromium --project ouro-webkit > .tmp/p/log.txt 2>&1
+          code=$?
+          tail -60 .tmp/p/log.txt
+          m=$(grep -aE "Tests |FAIL|too wide for the rail" .tmp/p/log.txt | sed 's/\x1b\[[0-9;]*m//g' | head -20 | tr '\n' ' ' | cut -c1-1500)
+          echo "::notice title=rail exit $code::$m"
+          exit 0
+  corners:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    continue-on-error: true
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: "" }
+      - run: pnpm i --frozen-lockfile
+      - name: Corners
+        run: |
+          set +e
+          mkdir -p .tmp/p
+          node .github/probe-corners.mjs
+          for s in flowing balanced; do
+            if [ "$s" = balanced ]; then sed -i 's/overflow-hidden font-medium @max/overflow-hidden font-medium text-balance @max/' registry/ouro/components/ouro/time-grid/time-grid.tsx; fi
+            node feel/corners.mts --engine webkit --scale 2 --scale 3 --story time-grid/BackgroundEvents --out ".tmp/p/$s" > ".tmp/p/$s.txt" 2>&1
+            echo "::notice title=corners $s exit $?::$(grep -a 'BackgroundEvents | [23]x' ".tmp/p/$s/corners-report.md" | head -3 | tr '\n' ' ') diff $(git diff --stat -- registry | tail -1)"
+          done
+          exit 0
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: corners, path: .tmp/p, include-hidden-files: true }
