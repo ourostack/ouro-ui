@@ -39,7 +39,7 @@ jobs:
       - name: Allow only signed scripts
         if: runner.os == 'Windows'
         shell: cmd
-        run: reg add HKLM\SOFTWARE\Policies\Microsoft\Windows\PowerShell /v EnableScripts /t REG_DWORD /d 1 /f && reg add HKLM\SOFTWARE\Policies\Microsoft\Windows\PowerShell /v ExecutionPolicy /t REG_SZ /d AllSigned /f
+        run: reg add HKLM\SOFTWARE\Policies\Microsoft\Windows\PowerShell /v EnableScripts /t REG_DWORD /d 1 /f && reg add HKLM\SOFTWARE\Policies\Microsoft\Windows\PowerShell /v ExecutionPolicy /t REG_SZ /d AllSigned /f && powershell -NoProfile -Command "if ((Get-ExecutionPolicy) -ne 'AllSigned') { exit 1 }"
       - name: A hung walker, and what it started, is stopped
         run: node --test scripts/ouro-census/processes.node-test.mts
       - name: The census's tests end by themselves

@@ -151,10 +151,13 @@ function inProgressWalker(stderr: string): string | null {
   return open;
 }
 
+const NEEDS = "It needs Windows PowerShell with its full language, which a machine's policy can turn off";
+
 /** Start the isolated child, wait for its one JSON line, and return it. Throws CensusFailure for anything else. */
-export async function runWalkers(options: { config: string; root: string; dropped?: readonly DroppedApprovals[]; timeoutMs?: number; startMs?: number; childScript?: string; launch?: typeof launchWalkers }): Promise<WalkResult & { approvalDrops?: ApprovalProof[]; unstopped?: string }> {
+export async function runWalkers(options: { config: string; root: string; dropped?: readonly DroppedApprovals[]; timeoutMs?: number; startMs?: number; childScript?: string; launch?: typeof launchWalkers; stop?: typeof stopWalkers }): Promise<WalkResult & { approvalDrops?: ApprovalProof[] }> {
   await readConfig(options.config);
   const timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
+  const stop = options.stop ?? stopWalkers;
   const home = await mkdtemp(join(tmpdir(), "ax-census-home-"));
   try {
     const args = ["--import", pathToFileURL(GUARD).href, options.childScript ?? CHILD, resolve(options.config), JSON.stringify(options.dropped ?? [])];
@@ -176,7 +179,7 @@ export async function runWalkers(options: { config: string; root: string; droppe
       const stopAfter = (ms: number) => {
         clearTimeout(timer);
         timer = setTimeout(() => {
-          unstopped = stopWalkers(child, home);
+          unstopped = stop(child, home);
           // A process that got away can't keep the census waiting on its pipes.
           child.stdout.destroy();
           child.stderr.destroy();
@@ -191,12 +194,12 @@ export async function runWalkers(options: { config: string; root: string; droppe
         stderr = stderr.replace(launch.started!, "");
         stopAfter(timeoutMs);
       });
-      child.on("error", (error) => fail(new CensusFailure(`ax-census: can't start the walkers: ${error.message}`)));
+      child.on("error", (error) => fail(new CensusFailure(`ax-census: can't start the walkers: ${error.message}${starting ? `. ${NEEDS}` : ""}`)));
       child.on("close", (code, signal) => done({ code, signal }));
       stopAfter(starting ? (options.startMs ?? START_MS) : timeoutMs);
     }).finally(() => clearTimeout(timer));
     // Nothing the walkers started outlives them.
-    if (exit !== "timeout") unstopped = stopWalkers(child, home);
+    if (exit !== "timeout") unstopped = stop(child, home);
     const also = unstopped === null ? "" : `\n${unstopped}`;
     if (exit === "timeout" && starting) {
       throw new CensusFailure(`ax-census: ${launch.file} didn't start the walkers within ${(options.startMs ?? START_MS) / 1000} seconds; its stderr ends:\n${tail(stderr)}${also}`);
@@ -208,25 +211,26 @@ export async function runWalkers(options: { config: string; root: string; droppe
       );
     }
     if (starting) {
-      throw new CensusFailure(`ax-census: ${launch.file} couldn't start the walkers (${exit.signal ? `signal ${exit.signal}` : `exit ${exit.code}`}). It needs Windows PowerShell with its full language, which a machine's policy can turn off; its stderr ends:\n${tail(stderr)}`);
+      throw new CensusFailure(`ax-census: ${launch.file} couldn't start the walkers (${exit.signal ? `signal ${exit.signal}` : `exit ${exit.code}`}). ${NEEDS}; its stderr ends:\n${tail(stderr)}${also}`);
     }
     if (exit.code !== 0) {
-      throw new CensusFailure(`ax-census: the walkers failed (${exit.signal ? `signal ${exit.signal}` : `exit ${exit.code}`}); their stderr ends:\n${tail(stderr)}`);
+      throw new CensusFailure(`ax-census: the walkers failed (${exit.signal ? `signal ${exit.signal}` : `exit ${exit.code}`}); their stderr ends:\n${tail(stderr)}${also}`);
     }
     const lines = stdout.split("\n").filter((l) => l.trim().length > 0);
     if (lines.length !== 1) {
-      throw new CensusFailure(`ax-census: the walkers printed ${lines.length} lines, not one JSON line; their stderr ends:\n${tail(stderr)}`);
+      throw new CensusFailure(`ax-census: the walkers printed ${lines.length} lines, not one JSON line; their stderr ends:\n${tail(stderr)}${also}`);
     }
     let result: WalkResult & { approvalDrops?: ApprovalProof[] };
     try {
       result = JSON.parse(lines[0]!);
     } catch {
-      throw new CensusFailure(`ax-census: the walkers printed something that isn't JSON: ${lines[0]!.slice(0, 200)}`);
+      throw new CensusFailure(`ax-census: the walkers printed something that isn't JSON: ${lines[0]!.slice(0, 200)}${also}`);
     }
     if (!Array.isArray(result?.doors) || !Array.isArray(result.errors)) {
-      throw new CensusFailure("ax-census: the walkers' output has no doors and errors lists");
+      throw new CensusFailure(`ax-census: the walkers' output has no doors and errors lists${also}`);
     }
-    return unstopped === null ? result : { ...result, unstopped };
+    if (unstopped !== null) throw new CensusFailure(unstopped);
+    return result;
   } finally {
     // Windows holds a folder for a moment after the process working in it is stopped, and one it won't let go of must not replace the census's own result.
     await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }).catch(() => {});
@@ -331,8 +335,7 @@ export async function run(options: { argv: readonly string[]; io: Io; root?: str
     const baseline = await readBaseline(flags.baseline);
     const baseBaseline = flags.baseBaseline === "none" ? null : await readBaseline(flags.baseBaseline);
     const baseConfig = flags.baseConfig === "absent" ? null : await readConfig(flags.baseConfig);
-    const { doors, errors, unwalked = [], excluded = [], approvalDrops = [], unstopped } = await runWalkers({ config: flags.config, root, dropped: droppedApprovals(config.sources, baseConfig?.sources ?? null), timeoutMs: options.timeoutMs, childScript: options.childScript });
-    if (unstopped) io.err(unstopped);
+    const { doors, errors, unwalked = [], excluded = [], approvalDrops = [] } = await runWalkers({ config: flags.config, root, dropped: droppedApprovals(config.sources, baseConfig?.sources ?? null), timeoutMs: options.timeoutMs, childScript: options.childScript });
     if (doors.length === 0 && errors.length === 0) {
       throw new CensusFailure("ax-census: the walkers found no doors; a census that counts nothing is broken, not clean");
     }

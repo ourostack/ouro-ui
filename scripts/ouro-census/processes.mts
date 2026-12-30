@@ -1,10 +1,9 @@
 // Starts the census child so that everything it starts can be stopped with it, on every system. Linux and macOS have
-// process groups, but a process can leave its group, so the system's list of processes finds those: by parent while the
-// child lives, and by the run's own HOME after. Windows has no groups; there job.ps1 runs the child in a job object,
-// which ends with it.
+// process groups, but a process can leave its group, so the system's list of processes finds those by their parent and by
+// the run's own HOME. Windows has no groups; there job.ps1 runs the child in a job object, which ends with it.
 import { spawnSync, type ChildProcess } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -43,6 +42,8 @@ export function launchWalkers(node: string, args: string[], env: Record<string, 
 export interface Listed {
   pid: number;
   parent: number;
+  /** Its process group. */
+  group: number;
   /** Its environment, and on macOS its command before that. */
   text: string;
 }
@@ -56,30 +57,45 @@ function readProc(pid: string, file: string): string {
   }
 }
 
-function listProc(): Listed[] {
-  return readdirSync("/proc")
-    .filter((name) => /^\d+$/.test(name))
-    .map((pid) => ({ pid: Number(pid), parent: Number(/.*\) \S (\d+)/s.exec(readProc(pid, "stat"))?.[1] ?? 0), text: readProc(pid, "environ") }));
-}
-
-/** Every process `ps` lists, or null when it didn't list them all in time: a row cut short can name another process. It is the system's own `ps`, without the census's environment, so nothing on PATH runs with a person's credentials. */
-export function listPs(ms: number, ps = "/bin/ps"): Listed[] | null {
-  const { status, stdout } = spawnSync(ps, ["-A", "-E", "-ww", "-o", "pid=,ppid=,command="], { env: {}, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, timeout: ms, killSignal: "SIGKILL" });
-  if (status !== 0) return null;
-  return [...stdout.matchAll(/^ *(\d+) +(\d+)(.*)$/gm)].map((m) => ({ pid: Number(m[1]), parent: Number(m[2]), text: m[3]! }));
-}
-
-function kill(pid: number): void {
+/** Every process in /proc that hasn't ended, or null when they can't all be read in time. */
+export function listProc(ms: number): Listed[] | null {
+  const until = Date.now() + ms;
   try {
-    process.kill(pid, "SIGKILL");
+    return readdirSync("/proc")
+      .filter((name) => /^\d+$/.test(name))
+      .flatMap((pid) => {
+        if (Date.now() >= until) throw new Error("out of time");
+        const stat = /.*\) ([^Z]) (\d+) (\d+)/s.exec(readProc(pid, "stat"));
+        return stat ? [{ pid: Number(pid), parent: Number(stat[2]), group: Number(stat[3]), text: readProc(pid, "environ") }] : [];
+      });
   } catch {
-    // It has already ended.
+    return null;
+  }
+}
+
+/** Every process `ps` lists that hasn't ended, or null when it didn't list them all in time: a row cut short can name another process. It is the system's own `ps`, without the census's environment, so nothing on PATH runs with a person's credentials. */
+export function listPs(ms: number, ps = "/bin/ps"): Listed[] | null {
+  const { status, stdout } = spawnSync(ps, ["-A", "-E", "-ww", "-o", "pid=,ppid=,pgid=,stat=,command="], { env: {}, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, timeout: ms, killSignal: "SIGKILL" });
+  if (status !== 0) return null;
+  return [...stdout.matchAll(/^ *(\d+) +(\d+) +(\d+) +([^Z\s]\S*)(.*)$/gm)].map((m) => ({ pid: Number(m[1]), parent: Number(m[2]), group: Number(m[3]), text: m[5]! }));
+}
+
+/** Whether the signal was sent. It isn't when the process has ended, or is another user's. */
+function send(pid: number, signal: NodeJS.Signals): boolean {
+  try {
+    return process.kill(pid, signal);
+  } catch {
+    return false;
   }
 }
 
 /**
  * Stop the child and everything it started, and return what to tell the reader when that can't be confirmed. `home` is
  * the run's own HOME, which what it starts inherits (guard.mjs adds it where a walker clears the environment).
+ *
+ * Each process is frozen before any is killed: a frozen one starts nothing, keeps its children findable by their parent,
+ * and keeps its id. One is killed only when a second list still says it is the run's, since an id in an old list may by
+ * then be another process's.
  */
 export function stopWalkers(child: ChildProcess, home: string, platform: string = process.platform, list: (ms: number) => Listed[] | null = platform === "linux" ? listProc : listPs, stopMs = STOP_MS): string | null {
   // Ending the launcher closes the job, and Windows ends every process in it.
@@ -88,21 +104,48 @@ export function stopWalkers(child: ChildProcess, home: string, platform: string 
     return null;
   }
   const until = Date.now() + stopMs;
-  const left = () => list(Math.max(1, until - Date.now()));
-  let all = left();
-  // Once the child has ended, another process may have its id.
-  const started = child.exitCode === null && child.signalCode === null ? [child.pid!] : [];
-  for (const parent of started) started.push(...(all ?? []).filter((p) => p.parent === parent).map((p) => p.pid));
-  kill(-child.pid!);
-  started.forEach(kill);
-  // What has lost its parent and its group still has the run's HOME. Look until none is left: one may start another before it ends.
+  // The folder's own name, since `ps` rewrites the letters of a path that aren't ASCII.
+  const mark = basename(home);
+  // An empty group's id can go to another process, so it counts only while it has someone to freeze.
+  const group = send(-child.pid!, "SIGSTOP") ? child.pid! : null;
+  const frozen = new Set<number>();
+  const killed = new Set<number>();
+  const killAll = () => {
+    // The last found first: a parent's end can wake a frozen child.
+    for (const pid of [...frozen].reverse()) {
+      send(pid, "SIGKILL");
+      killed.add(pid);
+    }
+    if (group !== null) send(-group, "SIGKILL");
+  };
   for (;;) {
-    if (all === null) return "ax-census: can't list this machine's processes, so one a walker started may still be running";
-    const found = all.filter((p) => p.text.includes(`=${home}`));
-    if (found.length === 0) return null;
-    found.forEach((p) => kill(p.pid));
-    if (Date.now() >= until) return `ax-census: these processes a walker started are still running: ${found.map((p) => p.pid).join(", ")}`;
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
-    all = left();
+    const all = list(Math.max(1, until - Date.now()));
+    if (all === null) {
+      killAll();
+      return "ax-census: can't list this machine's processes, so one a walker started may still be running";
+    }
+    const ours = new Set(all.filter((p) => p.group === group || p.text.includes(mark)).map((p) => p.pid));
+    // A set's loop also visits what is added during it, so this reaches every depth.
+    for (const parent of ours) for (const p of all) if (p.parent === parent) ours.add(p.pid);
+    const fresh = [...ours].filter((pid) => !frozen.has(pid));
+    for (const pid of fresh) {
+      send(pid, "SIGSTOP");
+      frozen.add(pid);
+    }
+    if (fresh.length === 0) {
+      for (const pid of frozen) {
+        if (ours.has(pid) || killed.has(pid)) continue;
+        send(pid, "SIGCONT");
+        frozen.delete(pid);
+      }
+      killAll();
+    }
+    const left = all.filter((p) => frozen.has(p.pid)).map((p) => p.pid);
+    if (left.length === 0) return null;
+    if (Date.now() >= until) {
+      killAll();
+      return `ax-census: these processes a walker started are still running: ${left.join(", ")}`;
+    }
+    if (fresh.length === 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
   }
 }
