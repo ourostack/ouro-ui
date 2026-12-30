@@ -78,8 +78,7 @@ export function SurpriseMe(): JSX.Element {
   };
 
   return (
-    // One line, so a long name rolling past never splits it.
-    <span className="whitespace-nowrap">
+    <span>
       <Link href={href(`/docs/${SURPRISES[0]!.name}/`)} onClick={onClick} onAuxClick={aim}>
         Surprise me
       </Link>
