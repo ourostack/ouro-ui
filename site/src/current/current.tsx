@@ -44,10 +44,10 @@ function Repo({ repo }: { repo: CurrentRepo }): JSX.Element {
       <ul className="current-pins">
         {pinRows(repo.pins).map((pin) => (
           <li key={`${pin.file}-${pin.follows}-${pin.current}`}>
-            <code>{pin.file}</code> {pin.behind ? `${pinAt(pin)} to ${pin.latest}` : pin.waiting ? `${pinAt(pin)}, waiting for a release that has it` : (isHash(pin.current) ? `${pinAt(pin)}, up to date` : `${pin.current}, ${pin.hostCases?.length ? "up to date except the app host’s cases" : "up to date"}`)}
-            {pin.hostCases?.map(({ file, tag }) => (
+            <code>{pin.file}</code> {pin.behind ? `${pinAt(pin)} to ${pin.latest}` : pin.waiting ? `${pinAt(pin)}, waiting for a release that has it` : (isHash(pin.current) ? `${pinAt(pin)}, up to date` : `${pin.current}, ${pin.heldCases?.length ? "up to date except cases its own code has to pass first" : "up to date"}`)}
+            {pin.heldCases?.map(({ file, tag }) => (
               <div key={file}>
-                <code>{file}</code> {tag}, waiting for the app host to pass the newer cases
+                <code>{file}</code> {tag}, waiting for this repository’s code to be ready for the newer one
               </div>
             ))}
           </li>

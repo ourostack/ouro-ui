@@ -20,7 +20,7 @@ import { appJwt, createGitHub } from "./github.mjs";
 import { AGENTS_PATH, agentsBar } from "./agents.mjs";
 import { lowerBaseline } from "./baseline.mjs";
 import { GENERATOR, regenerate } from "./generate.mjs";
-import { DESK, NAMES, REPOS, UPDATERS, WORKFLOWS_PERMISSION, appleRequirement, asBytes, findPins, hxSquircleBehind, hxStylesheetBehind, isAppleCommit, isBehind, laggingHostCases, isCandidate, ourostackPackages, takes } from "./pins.mjs";
+import { DESK, NAMES, REPOS, UPDATERS, WORKFLOWS_PERMISSION, appleRequirement, asBytes, findPins, hxSquircleBehind, hxStylesheetBehind, isAppleCommit, isBehind, laggingCases, isCandidate, ourostackPackages, takes } from "./pins.mjs";
 import { bringsCheck, checkConfigs, checkRulesSection, seedKnown } from "./known.mjs";
 import { CENSUS_ARTIFACT, CENSUS_BASELINE, CENSUS_FILE, carryCensus } from "./census.mjs";
 import { RULES_PATH, applyRules, isIgnored, isUnder, reviewTeam } from "./rules.mjs";
@@ -761,11 +761,11 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
     if (!(await releaseHolds("apple", commit))) unreleased.push(commit);
   }
   for (const pin of pins) if (isAppleCommit(pin)) pin.behind = !unreleased.includes(pin.commit);
-  // Host cases at a commit the release lacks are ahead of it, so they wait for no app host.
+  // Cases at a commit the release lacks are ahead of it, so they wait for no code here.
   for (const pin of pins) {
-    for (const held of laggingHostCases(pin, releases[pin.follows]).filter(({ commit }) => commit)) {
+    for (const held of laggingCases(pin, releases[pin.follows]).filter(({ commit }) => commit)) {
       if (await releaseHolds("core", held.commit)) held.tag = (await sources.buildName?.("core", held.commit)) ?? "an earlier build";
-      else pin.hostCases = pin.hostCases.filter((entry) => entry !== held);
+      else pin.heldCases = pin.heldCases.filter((entry) => entry !== held);
     }
   }
   let consumer = null;
@@ -911,7 +911,7 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
   const appleNote = unreleased.length ? commitNote(unreleased, releases.apple) : swiftHolds.length ? holdNote(swiftHolds, releases.apple) : null;
   if (appleNote) behind = behind.filter((pin) => pin.follows !== "apple");
   for (const pin of pins) if (pin.kind === "vendor-lock" || isAppleCommit(pin)) pin.label = (await sources.buildName?.(pin.follows, pin.commit)) ?? "an earlier build";
-  const result = { repo, private: Boolean(info.private), pins: pins.map((pin) => ({ kind: pin.kind, file: pin.file, follows: pin.follows, current: pin.current, label: pin.label, latest: releases[pin.follows].tag, behind: Boolean(pin.stylesheet || pin.squircles || isBehind(pin, releases[pin.follows])), ...(unreleased.includes(pin.commit) ? { waiting: true } : {}), ...(laggingHostCases(pin, releases[pin.follows]).length ? { hostCases: laggingHostCases(pin, releases[pin.follows]).map(({ file, tag }) => ({ file, tag })) } : {}) })) };
+  const result = { repo, private: Boolean(info.private), pins: pins.map((pin) => ({ kind: pin.kind, file: pin.file, follows: pin.follows, current: pin.current, label: pin.label, latest: releases[pin.follows].tag, behind: Boolean(pin.stylesheet || pin.squircles || isBehind(pin, releases[pin.follows])), ...(unreleased.includes(pin.commit) ? { waiting: true } : {}), ...(laggingCases(pin, releases[pin.follows]).length ? { heldCases: laggingCases(pin, releases[pin.follows]).map(({ file, tag }) => ({ file, tag })) } : {}) })) };
   if (swiftHolds.length && behind.length === 0) return { ...result, state: "skipped", reason: appleNote, pr: null };
   if (pins.length === 0 || behind.length === 0) {
     const waiting = ["web", "core"].filter((follows) => (follows === "web" ? webWindowed : coreWindowed) && pins.some((pin) =>
@@ -929,8 +929,8 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
     }
     if (waiting.length) return { ...result, state: "scheduled", reason: `${waiting.map((follows) => `${NAMES[follows]} ${releases[follows].tag}`).join(" and ")} will be picked up at the next 12-hour window.${appleNote ? ` ${appleNote}` : ""}`, pr: null };
     if (unreleased.length) return { ...result, state: "skipped", reason: appleNote, pr: null };
-    const hosts = result.pins.flatMap((pin) => (pin.hostCases ?? []).map(({ file, tag }) => `\`${file}\` is still at ${/^v?\d/.test(tag) ? `\`${tag}\`` : tag} while the rest is at \`${pin.latest}\`: update the app host to pass the newer cases, then move them together.`));
-    return { ...result, state: pins.length === 0 ? "no-pins" : "current", ...(hosts.length ? { reason: hosts.join(" ") } : {}), pr: null };
+    const held = result.pins.flatMap((pin) => (pin.heldCases ?? []).map(({ file, tag }) => `\`${file}\` is still at ${/^v?\d/.test(tag) ? `\`${tag}\`` : tag} while the rest is at \`${pin.latest}\`: update the code here that has to pass it, then move the two together.`));
+    return { ...result, state: pins.length === 0 ? "no-pins" : "current", ...(held.length ? { reason: held.join(" ") } : {}), pr: null };
   }
   // Each file's pins apply in turn to its text, so two pins in one file (two vendored sources) both land.
   const files = {};
@@ -1275,7 +1275,7 @@ export function publicView(report) {
     privateRepos: report.repos.length - shown.length,
     repos: shown
       .filter((repo) => repo.state !== "no-pins")
-      .map((repo) => ({ repo: repo.repo, state: repo.state, pins: repo.pins.map(({ file, follows, current, label, latest, behind, waiting, hostCases }) => ({ file, follows, current, ...(label ? { label } : {}), latest, behind, ...(waiting ? { waiting } : {}), ...(hostCases ? { hostCases } : {}) })), pr: repo.pr ? { number: repo.pr.number, url: repo.pr.url } : null }))
+      .map((repo) => ({ repo: repo.repo, state: repo.state, pins: repo.pins.map(({ file, follows, current, label, latest, behind, waiting, heldCases }) => ({ file, follows, current, ...(label ? { label } : {}), latest, behind, ...(waiting ? { waiting } : {}), ...(heldCases ? { heldCases } : {}) })), pr: repo.pr ? { number: repo.pr.number, url: repo.pr.url } : null }))
       .sort((a, b) => a.repo.localeCompare(b.repo)),
   };
 }

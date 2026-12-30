@@ -207,7 +207,7 @@ export function findPins(path, text) {
     if (typeof data.coreTag === "string" && data.files && typeof data.files === "object") {
       const entries = provenanceEntries(data);
       const tags = (items) => [...new Set([data.coreTag, ...items.map((entry) => entry.tag)].filter((tag) => !COMMIT.test(tag)))];
-      pins.push({ kind: "core-provenance", file: path, follows: "core", current: data.coreTag, tags: tags(entries.filter((entry) => !hostCases(entry, data))), allTags: tags(entries), hostCases: entries.filter((entry) => hostCases(entry, data)).map(({ path: file, tag }) => ({ file, tag, ...(COMMIT.test(tag) ? { commit: tag } : {}) })) });
+      pins.push({ kind: "core-provenance", file: path, follows: "core", current: data.coreTag, tags: tags(entries.filter((entry) => !canWait(entry, data))), allTags: tags(entries), heldCases: entries.filter((entry) => canWait(entry, data)).map(({ path: file, tag }) => ({ file, tag, ...(COMMIT.test(tag) ? { commit: tag } : {}) })) });
     }
   } else if (base === "upstream-sources.lock.json") {
     for (const source of JSON.parse(text).sources ?? []) {
@@ -259,17 +259,17 @@ export const isAppleCommit = (pin) => ["swiftpm", "swiftpm-resolved", "xcodegen"
 /**
  * Whether a pin is behind the release it follows. A vendored commit is behind unless it is the release's commit, and a
  * Desk lock says itself (`behind`), since a pin moved by hand can be past the release Ouro Current moves it to. A
- * core-provenance.json is behind while any tag other than a separately pinned host case is. A commit pin of Ouro UI for
+ * core-provenance.json is behind while any tag is, other than that of a case file with a tag of its own. A commit pin of Ouro UI for
  * Apple says itself too: it is behind once the release has that commit, since an older release would take the change it was
  * pinned for back out.
  */
 export const isBehind = (pin, release) => (pin.kind === "desk-lock" || isAppleCommit(pin) ? Boolean(pin.behind) : pin.kind === "core-provenance" ? pin.tags.some((tag) => bare(tag) !== bare(release.tag)) : pin.kind === "vendor-lock" ? pin.commit !== release.sha : bare(pin.current) !== bare(release.tag));
 
 /**
- * The host cases a record that is otherwise on the release still holds at an older tag. They don't make the pin behind,
+ * The case files a record that is otherwise on the release still holds at an older tag. They don't make the pin behind,
  * since a new pull request could not move them, so the run and the public page name them instead.
  */
-export const laggingHostCases = (pin, release) => (pin.hostCases && !isBehind(pin, release) ? pin.hostCases.filter(({ tag }) => bare(tag) !== bare(release.tag)) : []);
+export const laggingCases = (pin, release) => (pin.heldCases && !isBehind(pin, release) ? pin.heldCases.filter(({ tag }) => bare(tag) !== bare(release.tag)) : []);
 
 // ---- Updaters: each takes the pin, the file's text, the release, and `ctx` (tarballs, assets, the consumer's files) ----
 
@@ -1586,11 +1586,22 @@ function provenanceEntries(data) {
   return entries;
 }
 
-function hostCases(entry, data) {
-  if (posix.basename(entry.path) !== "app-host.cases.json") return false;
-  return entry.section === "assets" || entry.section === "tree" ||
-    (typeof data.files[entry.path] === "object" && Boolean(data.files[entry.path].coreTag));
+const inJourneys = (path) => posix.basename(dirname(path)).toLowerCase() === "journeys";
+
+/**
+ * Whether a file is one that code written in this repository has to pass, so a newer one waits until that code does: cases,
+ * or a journey that code runs, with a tag of its own. A file without its own tag moves with the record (#7755), except the
+ * app host's cases in Apple's sections, which its checker reads with either.
+ */
+function canWait({ section, path }, data) {
+  if (section !== "files" && posix.basename(path) === "app-host.cases.json") return true;
+  if (!path.endsWith(".cases.json") && !inJourneys(path)) return false;
+  const value = section === "tree" ? data.tree.files[path] : data[section][path];
+  return Boolean(value?.coreTag);
 }
+
+/** The same-screen cases and the journeys are read together, by the same code, so one that waits keeps the others with it. */
+const waitsTogether = ({ path }) => posix.basename(path) === "same-screen.cases.json" || inJourneys(path);
 
 const inDist = (from) => from.startsWith("dist/");
 
@@ -1632,8 +1643,8 @@ function changedBeyondVersion(before, after, oldTag, newTag) {
 }
 
 /**
- * core-provenance.json, in Ouro UI for Apple's, Windows' and Android's shapes. Files move together except changed host
- * cases that have their own tag. Files under dist/ come from the release asset, and others from the source tree.
+ * core-provenance.json, in Ouro UI for Apple's, Windows' and Android's shapes. Files move together except changed cases
+ * that have their own tag (`canWait`). Files under dist/ come from the release asset, and others from the source tree.
  * One edited here, or that the release no longer has, holds the whole record back and is named.
  */
 async function updateCoreProvenance(pin, text, release, ctx) {
@@ -1651,6 +1662,7 @@ async function updateCoreProvenance(pin, text, release, ctx) {
   const gone = [];
   const dropped = [];
   const waiting = [];
+  const missing = [];
   const next = [];
   for (const entry of entries) {
     const bytes = own.get(entry.path);
@@ -1666,6 +1678,7 @@ async function updateCoreProvenance(pin, text, release, ctx) {
     const named = entry.name ? Object.keys(shipped).filter((path) => posix.basename(path) === entry.name) : [entry.from];
     const from = named.length === 1 ? named[0] : null;
     if (from && (inDist(from) ? from in shipped : tree.has(from))) next.push({ ...entry, source: from, before: bytes });
+    else if (named.length < 2 && canWait(entry, data)) missing.push(entry);
     else if (whole.some((group) => group.entries.includes(entry))) dropped.push(entry);
     else gone.push(entry.path);
   }
@@ -1685,15 +1698,20 @@ async function updateCoreProvenance(pin, text, release, ctx) {
   const files = {};
   const changed = [];
   const stamped = [];
-  const deferred = [];
   const hashes = new Map();
+  const bytesOf = new Map();
   for (const entry of [...next, ...added]) {
     const bytes = inDist(entry.source) ? got.get(inDistAsset(entry.source)) : tree.get(entry.source);
     if (!bytes || (inDist(entry.source) && sha256(bytes) !== shipped[entry.source])) throw new Error(`${pin.file}: ${entry.source} in ${asset} is not the file its dist-manifest.json lists`);
-    if (entry.before && hostCases(entry, data) && !entry.before.equals(bytes)) {
-      deferred.push(entry);
-      continue;
-    }
+    bytesOf.set(entry, bytes);
+  }
+  const newer = next.filter((entry) => canWait(entry, data) && !entry.before.equals(bytesOf.get(entry)));
+  const beside = [...newer, ...missing, ...waiting].some(waitsTogether) ? next.filter((entry) => canWait(entry, data) && waitsTogether(entry) && !newer.includes(entry)) : [];
+  const deferred = [...newer, ...missing, ...beside];
+  const later = [...deferred, ...waiting].some(waitsTogether) ? added.filter((entry) => canWait(entry.like, data) && waitsTogether(entry)) : [];
+  const arrived = added.filter((entry) => !later.includes(entry));
+  for (const [entry, bytes] of bytesOf) {
+    if (deferred.includes(entry) || later.includes(entry)) continue;
     hashes.set(entry.path, sha256(bytes));
     if (entry.before?.equals(bytes)) continue;
     files[entry.path] = bytes;
@@ -1715,15 +1733,15 @@ async function updateCoreProvenance(pin, text, release, ctx) {
         if (typeof value === "string") out[path] = hashes.get(path);
         else {
           const { coreTag, ...rest } = value;
-          // Host cases keep a tag of their own, or the next change to them could not stay behind.
-          const own = name === "assets" || hostCases({ section: name, path }, data) && coreTag;
+          // Cases keep a tag of their own, or the next change to them could not stay behind.
+          const own = name === "assets" || canWait({ section: name, path }, data) && coreTag;
           out[path] = { ...(own ? { coreTag: moveTag(coreTag) } : {}), ...rest, sha256: hashes.get(path) };
         }
       }
-      for (const entry of added) {
+      for (const entry of arrived) {
         if (entry.section !== name || entry.after !== path) continue;
-        const { source } = old[entry.like.path];
-        out[entry.path] = { from: entry.from, ...(source ? { source } : {}), sha256: hashes.get(entry.path) };
+        const { source, coreTag } = old[entry.like.path];
+        out[entry.path] = { from: entry.from, ...(source ? { source } : {}), ...(coreTag && canWait(entry.like, data) ? { coreTag: moveTag(coreTag) } : {}), sha256: hashes.get(entry.path) };
       }
     }
     return out;
@@ -1739,10 +1757,16 @@ async function updateCoreProvenance(pin, text, release, ctx) {
   const notes = [];
   if (changed.length) notes.push(`Worth reading: ${some(changed, "differs", "differ")} from what is here by more than core's version number.`);
   if (stamped.length) notes.push(`${some(stamped, "differs", "differ")} from what is here only in core's version number.`);
-  if (added.length) notes.push(`${some(added.map((entry) => entry.path), "is", "are")} new in the release, in a folder this repository keeps whole.`);
+  if (arrived.length) notes.push(`${some(arrived.map((entry) => entry.path), "is", "are")} new in the release, in a folder this repository keeps whole.`);
   if (dropped.length) notes.push(`${some(dropped.map((entry) => entry.path), "goes", "go")}, since the release no longer has ${dropped.length === 1 ? "it" : "them"}.`);
   if (waiting.length) notes.push(`${some(waiting.map((entry) => entry.path), "stays", "stay")} at the core commit ${waiting.length === 1 ? "it is" : "they are"} pinned to, which the release does not have yet.`);
-  for (const entry of deferred) notes.push(`Leaves \`${entry.path}\` at \`${entry.tag}\`: core \`${release.tag}\` has newer app host cases. Update the host to pass them, then vendor the cases and update their provenance together.`);
+  for (const [held, why] of [[newer, `core \`${release.tag}\` has newer ones`], [missing, `core \`${release.tag}\` no longer has ${missing.length === 1 ? "it" : "them"}`], [beside, "it is read together with a file that waits"]]) {
+    for (const tag of new Set(held.map((entry) => entry.tag))) {
+      const paths = held.filter((entry) => entry.tag === tag).map((entry) => entry.path);
+      notes.push(`Leaves ${list(paths)} at \`${tag}\`: ${held === beside && paths.length > 1 ? "they are read together with a file that waits" : why}. Code written here has to pass what these files say: update that code, then vendor the files and update their provenance together.`);
+    }
+  }
+  if (later.length) notes.push(`Leaves out ${list(later.map((entry) => entry.path))}, new in the release, until the files read together with ${later.length === 1 ? "it" : "them"} move.`);
   return { files, notes };
 }
 

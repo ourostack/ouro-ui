@@ -11,8 +11,8 @@ export interface CurrentPin {
   behind: boolean;
   /** A commit the newest release does not have, so the pin stays until a release has it. */
   waiting?: boolean;
-  /** App host cases still at an older release than the rest of the record, until the host passes the newer ones. */
-  hostCases?: { file: string; tag: string }[];
+  /** Core's case files still at an older release than the rest of the record, until the repository's own code passes the newer ones. */
+  heldCases?: { file: string; tag: string }[];
 }
 
 /** A public repository Ouro Current keeps current, as scripts/current/current.mjs (`publicView`) writes it. */

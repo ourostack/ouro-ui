@@ -51,13 +51,14 @@ describe("Ouro Current's page", () => {
     expect(host.querySelector(".current-repo")?.textContent).toContain("Package.swift the 27 Dec build, waiting for a release that has it");
   });
 
-  it("names app host cases still at an older release, and does not call their record fully up to date", async () => {
-    const pin = { file: "core-provenance.json", follows: "core" as const, current: "v1.18.7", latest: "v1.18.7", behind: false, hostCases: [{ file: "Tests/app-host.cases.json", tag: "v1.18.1" }] };
+  it("names case files still at an older release, and does not call their record fully up to date", async () => {
+    const pin = { file: "core-provenance.json", follows: "core" as const, current: "v1.18.7", latest: "v1.18.7", behind: false, heldCases: [{ file: "Tests/app-host.cases.json", tag: "v1.18.1" }, { file: "Tests/turn.cases.json", tag: "v1.18.2" }] };
     const repo = { ...SNAPSHOT.repos[0]!, state: "current", pins: [pin], pr: null };
     const host = await renderFixture(<CurrentPage initial={{ ...SNAPSHOT, repos: [repo] }} live={false} />);
     const text = host.querySelector(".current-repo")?.textContent;
-    expect(text).toContain("core-provenance.json v1.18.7, up to date except the app host’s cases");
-    expect(text).toContain("Tests/app-host.cases.json v1.18.1, waiting for the app host to pass the newer cases");
+    expect(text).toContain("core-provenance.json v1.18.7, up to date except cases its own code has to pass first");
+    expect(text).toContain("Tests/app-host.cases.json v1.18.1, waiting for this repository’s code to be ready for the newer one");
+    expect(text).toContain("Tests/turn.cases.json v1.18.2, waiting for this repository’s code to be ready for the newer one");
   });
 
   it.each(["light", "dark"] as const)("passes the accessibility scan in %s", async (scheme) => {

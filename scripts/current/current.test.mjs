@@ -12,7 +12,7 @@ import { AGENTS_PATH, BAR, NEW_APP, SKILL, SKILL_PATH, withBar } from "./agents.
 import { armDependabot, BRANCH, body, createSources, GIT_OBJECT_SETTLE, keepCurrent, keepRepo, main, parseEarlyRepositories, publicView, repositoryWindowOffset, title, windowStart } from "./current.mjs";
 import { checkRulesSection, seedKnown } from "./known.mjs";
 import { appJwt, createGitHub, retryable } from "./github.mjs";
-import { UPDATERS, appleRequirement, findPins, isBehind, isCandidate, takes } from "./pins.mjs";
+import { UPDATERS, appleRequirement, findPins, isBehind, isCandidate, laggingCases, takes } from "./pins.mjs";
 import { applyItem, importBase } from "./stylesheet.mjs";
 import { readTarball } from "./tar.mjs";
 import { fakeRepo, tarball } from "./fake-github.mjs";
@@ -1695,13 +1695,13 @@ test("host cases with their own provenance stay with the host while the other co
   assert.deepEqual(update.record.assets[cases], record.assets[cases]);
   assert.equal(update.files[other].toString(), "new engine");
   assert.equal(update.record.assets[other].coreTag, RELEASES.core.tag);
-  assert.match(update.notes.join(" "), /Leaves `Tests\/Host\/app-host\.cases\.json` at `v0\.13\.0`.*`v0\.15\.0`.*Update the host/);
+  assert.match(update.notes.join(" "), /Leaves `Tests\/Host\/app-host\.cases\.json` at `v0\.13\.0`.*`v0\.15\.0`.*update that code/);
   assert.equal(isBehind(findPins("core-provenance.json", json(update.record))[0], RELEASES.core), false);
 
   const again = await moveKit(update.record, { ...files, [other]: "new engine" }, core);
   assert.equal(again.files[cases], undefined);
   assert.deepEqual(again.record.assets[cases], record.assets[cases]);
-  assert.match(again.notes.join(" "), /newer app host cases/);
+  assert.match(again.notes.join(" "), /has newer ones/);
 
   const laterRelease = { ...RELEASES.core, tag: "v0.16.0" };
   const laterCore = kitCore({ "hx/app-host.cases.json": "later cases", "hx/engine.mts": "later engine" }, {});
@@ -1710,16 +1710,82 @@ test("host cases with their own provenance stay with the host while the other co
   assert.equal(later.files[cases], undefined);
   assert.equal(later.files[other].toString(), "later engine");
   assert.deepEqual(JSON.parse(later.files["core-provenance.json"]).assets[cases], record.assets[cases]);
-  assert.match(later.notes.join(" "), /`v0\.16\.0`.*Update the host/);
+  assert.match(later.notes.join(" "), /`v0\.16\.0`.*update that code/);
 
   const same = await moveKit(record, files, kitCore({ "hx/app-host.cases.json": "old cases", "hx/engine.mts": "new engine" }, {}));
   assert.equal(same.record.assets[cases].coreTag, RELEASES.core.tag);
   assert.equal(same.files[cases], undefined);
-  assert.ok(!same.notes.some((note) => note.includes("newer app host cases")));
+  assert.ok(!same.notes.some((note) => note.includes("has newer ones")));
 
   const edited = await moveKit(record, { ...files, [cases]: "edited" }, core);
   assert.equal(edited.held, true);
   assert.deepEqual(edited.files, {});
+});
+
+test("a case file with a tag of its own waits when core changes or drops it, in each kit's shape, and the rest moves", async () => {
+  const cases = "Specs/turn.cases.json";
+  const rest = "Specs/dialog.spec.json";
+  const shapes = {
+    "Apple's": {
+      record: { coreTag: "v0.13.0", files: {}, tree: { coreTag: "v0.13.0", files: { [cases]: pinned("standard/hx/turn.cases.json", "old cases", { coreTag: "v0.13.0" }), [rest]: pinned("standard/hx/components/dialog.spec.json", "old spec") } } },
+      entries: (record) => record.tree.files,
+      core: (turn) => kitCore({}, { "v0.15.0": { "standard/hx/components/dialog.spec.json": "new spec", ...(turn ? { "standard/hx/turn.cases.json": turn } : {}) } }),
+    },
+    "Windows' and Android's": {
+      record: { coreTag: "v0.13.0", files: { [cases]: pinned("dist/hx/turn.cases.json", "old cases", { coreTag: "v0.13.0" }), [rest]: pinned("dist/hx/dialog.spec.json", "old spec") } },
+      entries: (record) => record.files,
+      core: (turn) => kitCore({ "hx/dialog.spec.json": "new spec", ...(turn ? { "hx/turn.cases.json": turn } : {}) }, {}),
+    },
+  };
+  const files = { [cases]: "old cases", [rest]: "old spec" };
+  for (const [name, { record, entries, core }] of Object.entries(shapes)) {
+    for (const [turn, why] of [["new cases", /Leaves `Specs\/turn\.cases\.json` at `v0\.13\.0`: core `v0\.15\.0` has newer ones/], [null, /Leaves `Specs\/turn\.cases\.json` at `v0\.13\.0`: core `v0\.15\.0` no longer has it/]]) {
+      const update = await moveKit(record, files, core(turn));
+      assert.equal(update.held, undefined, name);
+      assert.equal(cases in update.files, false, name);
+      assert.deepEqual(entries(update.record)[cases], entries(record)[cases], name);
+      assert.equal(update.files[rest].toString(), "new spec", name);
+      assert.equal("coreTag" in entries(update.record)[rest], false, name);
+      assert.match(update.notes.join(" "), why, name);
+      const [pin] = findPins("core-provenance.json", json(update.record));
+      assert.equal(isBehind(pin, RELEASES.core), false, name);
+      assert.deepEqual(laggingCases(pin, RELEASES.core), [{ file: cases, tag: "v0.13.0" }], name);
+    }
+    // Unchanged cases move, and keep a tag of their own for the next change.
+    const same = await moveKit(record, files, core("old cases"));
+    assert.equal(entries(same.record)[cases].coreTag, "v0.15.0", name);
+    assert.deepEqual(laggingCases(findPins("core-provenance.json", json(same.record))[0], RELEASES.core), [], name);
+
+    const untagged = structuredClone(record);
+    delete entries(untagged)[cases].coreTag;
+    const moves = await moveKit(untagged, files, core("new cases"));
+    assert.equal(moves.files[cases].toString(), "new cases", name);
+  }
+});
+
+test("the same-screen cases and the journeys wait together, and a journey core adds gets a tag of its own", async () => {
+  const at = { cases: "Specs/same-screen.cases.json", list: "Resources/Journeys/list.journey.json", web: "Resources/Journeys/list.web.json", turn: "Specs/turn.cases.json" };
+  const from = { cases: "standard/hx/same-screen.cases.json", list: "standard/hx/journeys/list.journey.json", web: "standard/hx/journeys/list.web.json", turn: "standard/hx/turn.cases.json" };
+  const old = { cases: "old cases", list: "old list", web: "old web", turn: "old turn" };
+  const keys = Object.keys(at);
+  const files = Object.fromEntries(keys.map((key) => [at[key], old[key]]));
+  const record = { coreTag: "v0.13.0", files: {}, tree: { coreTag: "v0.13.0", files: Object.fromEntries(keys.map((key) => [at[key], pinned(from[key], old[key], { coreTag: "v0.13.0" })])) } };
+  const core = (changes, more = {}) => kitCore({}, { "v0.13.0": Object.fromEntries(keys.map((key) => [from[key], old[key]])), "v0.15.0": { ...Object.fromEntries(keys.map((key) => [from[key], changes[key] ?? old[key]])), ...more } });
+  const tags = (update) => keys.map((key) => update.record.tree.files[at[key]].coreTag);
+
+  for (const key of ["cases", "list", "web"]) {
+    const update = await moveKit(record, files, core({ [key]: "new" }));
+    assert.deepEqual(tags(update), ["v0.13.0", "v0.13.0", "v0.13.0", "v0.15.0"], key);
+    assert.deepEqual(Object.keys(update.files), ["core-provenance.json"], key);
+    for (const held of ["cases", "list", "web"]) assert.ok(update.notes.some((note) => note.includes(at[held])), `${key} names ${held}`);
+  }
+  assert.deepEqual(tags(await moveKit(record, files, core({ turn: "new" }))), ["v0.15.0", "v0.15.0", "v0.15.0", "v0.13.0"]);
+
+  const grown = await moveKit(record, files, core({}, { "standard/hx/journeys/form.journey.json": "form" }));
+  assert.deepEqual(grown.record.tree.files["Resources/Journeys/form.journey.json"], pinned("standard/hx/journeys/form.journey.json", "form", { coreTag: "v0.15.0" }));
+  const mixed = await moveKit(record, files, core({ list: "new" }, { "standard/hx/journeys/form.journey.json": "form" }));
+  assert.equal("Resources/Journeys/form.journey.json" in mixed.record.tree.files, false);
+  assert.match(mixed.notes.join(" "), /Leaves out `Resources\/Journeys\/form\.journey\.json`, new in the release/);
 });
 
 test("host cases in a single-tag provenance record retain the kit's existing update behavior", async () => {
@@ -1762,7 +1828,7 @@ test("Current's pull request names deferred host cases and still updates the oth
   assert.equal(repo.fileAt(BRANCH, cases), "old cases");
   assert.equal(repo.fileAt(BRANCH, engine), "new engine");
   assert.deepEqual(JSON.parse(repo.fileAt(BRANCH, "core-provenance.json")).assets[cases], record.assets[cases]);
-  assert.match(repo.pulls[0].body, /Leaves `Tests\/Host\/app-host\.cases\.json` at `v0\.13\.0`.*Update the host/);
+  assert.match(repo.pulls[0].body, /Leaves `Tests\/Host\/app-host\.cases\.json` at `v0\.13\.0`.*update that code/);
 });
 
 test("once the update merges, a run still says which host cases are behind, and opens no pull request for them", async () => {
@@ -1777,11 +1843,11 @@ test("once the update merges, a run still says which host cases are behind, and 
   };
   const lagging = await run("v0.13.0");
   assert.match(lagging.result.reason, /`Tests\/Host\/app-host\.cases\.json` is still at `v0\.13\.0` while the rest is at `v0\.15\.0`/);
-  assert.deepEqual(lagging.pin.hostCases, [{ file: cases, tag: "v0.13.0" }]);
+  assert.deepEqual(lagging.pin.heldCases, [{ file: cases, tag: "v0.13.0" }]);
   assert.equal(lagging.pin.behind, false);
   const level = await run("v0.15.0");
   assert.equal(level.result.reason, undefined);
-  assert.equal("hostCases" in level.pin, false);
+  assert.equal("heldCases" in level.pin, false);
 });
 
 test("host cases pinned at a core commit are named by their build only once the release has that commit, and move to a real release tag", async () => {
@@ -1795,14 +1861,14 @@ test("host cases pinned at a core commit are named by their build only once the 
   };
   const held = await run(async () => true);
   assert.match(held.reason, /app-host\.cases\.json` is still at the 4 Dec build while the rest is at `v0\.15\.0`/);
-  assert.deepEqual(held.pins[0].hostCases, [{ file: cases, tag: "the 4 Dec build" }]);
+  assert.deepEqual(held.pins[0].heldCases, [{ file: cases, tag: "the 4 Dec build" }]);
   const gone = async () => {
     throw Object.assign(new Error("Not Found"), { status: 404 });
   };
   for (const lacks of [async () => false, gone]) {
     const ahead = await run(lacks);
     assert.equal(ahead.reason, undefined);
-    assert.equal("hostCases" in ahead.pins[0], false);
+    assert.equal("heldCases" in ahead.pins[0], false);
   }
 
   const same = await moveKit(record("v0.13.0"), { [cases]: "old cases" }, kitCore({ "hx/app-host.cases.json": "old cases" }, {}));
@@ -1810,19 +1876,19 @@ test("host cases pinned at a core commit are named by their build only once the 
 });
 
 test("a file a kit pins at a core commit moves to a release only once the release has that commit", async () => {
-  const from = "standard/hx/same-tree.cases.json";
-  const record = { coreTag: "v0.13.0", files: {}, tree: { coreTag: "v0.13.0", files: { "Specs/same-tree.cases.json": pinned(from, "unreleased", { coreTag: COMMIT }) } } };
-  const files = { "Specs/same-tree.cases.json": "unreleased" };
+  const from = "standard/hx/same-tree.spec.json";
+  const record = { coreTag: "v0.13.0", files: {}, tree: { coreTag: "v0.13.0", files: { "Specs/same-tree.spec.json": pinned(from, "unreleased", { coreTag: COMMIT }) } } };
+  const files = { "Specs/same-tree.spec.json": "unreleased" };
   const trees = { "v0.15.0": { [from]: "released" } };
   const early = await moveKit(record, files, kitCore({}, trees, false));
   assert.deepEqual(early.record.tree, { coreTag: "v0.15.0", files: record.tree.files }, "never back to a release older than the commit");
-  assert.match(early.notes.at(-1), /`Specs\/same-tree\.cases\.json` stays at the core commit it is pinned to/);
+  assert.match(early.notes.at(-1), /`Specs\/same-tree\.spec\.json` stays at the core commit it is pinned to/);
   assert.equal(isBehind(findPins("core-provenance.json", early.files["core-provenance.json"])[0], RELEASES.core), false, "and the release proposes nothing again");
   // A file that takes its commit from the section keeps it, now written on the file.
-  const inherited = await moveKit({ ...record, tree: { coreTag: COMMIT, files: { "Specs/same-tree.cases.json": pinned(from, "unreleased") } } }, files, kitCore({}, trees, false));
-  assert.equal(inherited.record.tree.files["Specs/same-tree.cases.json"].coreTag, COMMIT);
+  const inherited = await moveKit({ ...record, tree: { coreTag: COMMIT, files: { "Specs/same-tree.spec.json": pinned(from, "unreleased") } } }, files, kitCore({}, trees, false));
+  assert.equal(inherited.record.tree.files["Specs/same-tree.spec.json"].coreTag, COMMIT);
   const held = await moveKit(record, files, kitCore({}, trees, true));
-  assert.deepEqual(held.record.tree.files, { "Specs/same-tree.cases.json": pinned(from, "released") });
+  assert.deepEqual(held.record.tree.files, { "Specs/same-tree.spec.json": pinned(from, "released") });
 
   const asked = [];
   const compare = (status) => createSources({ get: async (path) => (asked.push(path), { status }) }).releaseHolds("core", "v0.15.0", COMMIT);
