@@ -32,7 +32,7 @@ const needed = (need) => Object.keys(need.neededBy).length > 0;
 
 /**
  * The gaps to build, in order: parts a product needs on a platform it has an app on, then by how many products use the
- * part on web, then the newest part first (web's registry order), which leaves no ties. A product counts once however
+ * part on web, then the later part in web's registry order, which leaves no ties. A product counts once however
  * many web surfaces it has.
  */
 export function partNeeds({ web, platforms, gaps, ledger }) {
@@ -72,10 +72,10 @@ export function renderNeeds(data) {
   return [
     `Read from our apps at ${ledger.generatedAt.slice(0, 16).replace("T", " ")} UTC.${missed.length > 0 ? ` Not read this time, so not counted: ${missed.join(", ")}.` : ""}`,
     "",
-    "| Part | Apps with it on web | Needed now on | Not built yet on |",
+    "| Part | Apps that use it on web | Needed now on | Not built yet on |",
     "|---|---|---|---|",
     ...used.map((need) => `| [${need.name}](https://ui.ouroboros.bot/docs/${need.name}/) | ${need.products.join(", ")} | ${names(Object.keys(need.neededBy))} | ${names(need.missing)} |`),
-    ...(rest.length > 0 ? ["", `None of the apps read here has these yet, newest first: ${rest.map((need) => `${need.name} (${names(need.missing)})`).join("; ")}.`] : []),
+    ...(rest.length > 0 ? ["", `None of the apps read here uses these yet: ${rest.map((need) => `${need.name} (${names(need.missing)})`).join("; ")}.`] : []),
   ].join("\n");
 }
 
@@ -86,11 +86,14 @@ export function renderPage(page, data) {
   return `${page.slice(0, start)}${START}\n\n${renderNeeds(data)}\n\n${page.slice(end)}`;
 }
 
-const ouroName = (part) => `Ouro${part.split("-").map((word) => word[0].toUpperCase() + word.slice(1)).join("")}`;
+const pascal = (part) => part.split("-").map((word) => word[0].toUpperCase() + word.slice(1)).join("");
+const ouroName = (part) => `Ouro${pascal(part)}`;
 const trusted = (issue) => issue.user?.login === BOT || ["OWNER", "MEMBER", "COLLABORATOR"].includes(issue.author_association);
 const mine = (issue) => issue.user?.login === BOT && issue.labels.some((label) => label.name === LABEL);
+/** How a title names a part. A one-word part needs its Ouro prefix, because "Menu" or "Link" in a title can mean anything. */
+const titled = (part) => new RegExp(`\\b(?:${[ouroName(part), ...(part.includes("-") ? [pascal(part), part] : [])].join("|")})\\b`);
 /** Whether an issue is about a part: it carries the part's marker or names the component in its title, and one of us wrote it. */
-const about = (issue, part) => trusted(issue) && ((issue.body ?? "").includes(marker(part)) || new RegExp(`\\b${ouroName(part)}\\b`).test(issue.title));
+const about = (issue, part) => trusted(issue) && ((issue.body ?? "").includes(marker(part)) || titled(part).test(issue.title));
 
 export function issueFor(need, kit, spec) {
   const start = spec
@@ -113,16 +116,19 @@ export function issueFor(need, kit, spec) {
 /**
  * What to do to a kit's issues. An open issue about a part, whoever opened it, is enough. One of the workflow's own that
  * was closed with the gap still there is reopened once; closed again, it stays closed and is reported, and the parity
- * page still lists the gap. One whose gap now has a reason is closed.
+ * page still lists the gap. One whose gap now has a reason is closed. One whose part the kit now has takes up no room and
+ * is reported, because only its spec's cases say whether it is done.
  */
 export function planIssues({ needs, issues, kit, gapOf, reopenedBefore }) {
-  const plan = { create: [], reopen: [], close: [], leftClosed: [] };
+  const plan = { create: [], reopen: [], close: [], leftClosed: [], built: [] };
   for (const issue of issues.filter((issue) => issue.state === "open" && mine(issue))) {
     const part = /<!-- ouro-part: ([a-z0-9-]+) -->/.exec(issue.body ?? "")?.[1];
-    const gap = part && gapOf(part);
-    if (gap && gap !== "Not built yet") plan.close.push({ issue, reason: gap });
+    if (!part) continue;
+    const gap = gapOf(part);
+    if (gap === null) plan.built.push(issue);
+    else if (gap !== "Not built yet") plan.close.push({ issue, reason: gap });
   }
-  let room = OPEN_AT_ONCE - (issues.filter((issue) => issue.state === "open" && mine(issue)).length - plan.close.length);
+  let room = OPEN_AT_ONCE - (issues.filter((issue) => issue.state === "open" && mine(issue)).length - plan.close.length - plan.built.length);
   for (const need of needs.filter((need) => kit in need.neededBy)) {
     if (room <= 0) break;
     if (issues.some((issue) => issue.state === "open" && about(issue, need.name))) continue;
@@ -202,6 +208,7 @@ export async function fileIssues({ kit, checkout, repo, token, request = globalT
     log(`Opened ${issue.html_url}.`);
   }
   for (const { issue, need } of plan.leftClosed) log(`::warning::${issue.html_url} was closed twice and ${ouroName(need.name)} still isn't here. Record why in ourostack/ouro-ui's scripts/parity-data/gaps.json.`);
+  for (const issue of plan.built) log(`${issue.html_url}: the part is here now. Close it once its spec's cases pass.`);
   if (plan.close.length + plan.reopen.length + plan.create.length === 0) log("Nothing to change: the parts our apps need here have issues, or the kit has as many open as it takes at once.");
   return plan;
 }

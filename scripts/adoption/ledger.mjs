@@ -155,6 +155,25 @@ export function createContext({ gh = realGh, now = () => new Date(), sleep = sle
         const data = api(`repos/${repo}/git/trees/HEAD?recursive=1`);
         return { paths: data.tree.filter((node) => node.type === "blob").map((node) => node.path), truncated: Boolean(data.truncated) };
       }),
+    /** The text of many files, 50 to a request. One dropped request would lose the whole product, so each is tried three times. */
+    texts: (repo, paths) => {
+      const [owner, name] = repo.split("/");
+      const out = [];
+      for (let from = 0; from < paths.length; from += 50) {
+        const files = paths.slice(from, from + 50).map((path, i) => `f${i}: object(expression: ${JSON.stringify(`HEAD:${path}`)}) { ... on Blob { text } }`);
+        const query = `query={ repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { ${files.join(" ")} } }`;
+        for (let tries = 1; ; tries += 1) {
+          try {
+            for (const file of Object.values(JSON.parse(gh(["api", "graphql", "-f", query])).data.repository)) out.push(file?.text ?? "");
+            break;
+          } catch (error) {
+            if (tries === 3) throw error;
+            sleep(5000);
+          }
+        }
+      }
+      return out;
+    },
     repoInfo: (repo) => memo(`repo:${repo}`, () => api(`repos/${repo}`)),
   };
 }
@@ -298,9 +317,14 @@ export function measureHx(ctx, surface) {
   });
 }
 
+const SOURCE_FILE = /\.(tsx?|jsx?|mdx|astro)$/;
+const NOT_THE_APP = /(^|\/)(components|lib)\/ouro\/|\.(test|spec|stories)\.|(^|\/)(tests?|__tests__|e2e|scripts|node_modules)\//;
+const PART_IMPORT = /(?:\bfrom|\bimport)\s*\(?\s*["'][^"']*\bcomponents\/ouro\/[^"'/]+\/([^"'/]+?)(?:-parts)?(?:\.tsx)?["']/g;
+
 /**
- * The Ouro HX parts a web product has installed, by the names web's registry gives them. It reads only the file list, so
- * a code search GitHub turns away leaves it measured. scripts/part-needs.mjs ranks what the other kits lack by it.
+ * The Ouro HX parts a web product uses, by the names web's registry gives them: those its own code imports. A part that is
+ * only installed, or that only another part draws, doesn't count. It searches no code, so a search GitHub turns away
+ * leaves it measured. scripts/part-needs.mjs ranks what the other kits lack by it.
  */
 export function measureParts(ctx, surface, names) {
   const source = `https://github.com/${surface.repo}`;
@@ -310,8 +334,12 @@ export function measureParts(ctx, surface, names) {
     const tree = ctx.tree(surface.repo);
     if (tree.truncated) throw new Error("the repository's file list was truncated");
     const inKit = new RegExp(surface.hx.treeDirs);
-    const files = new Set(tree.paths.filter((path) => inKit.test(path)).map((path) => path.slice(path.lastIndexOf("/") + 1)));
-    return cell(ctx, names.filter((name) => files.has(`${name}.tsx`)), { source });
+    if (!tree.paths.some((path) => inKit.test(path))) return cell(ctx, [], { source });
+    const used = new Set();
+    for (const text of ctx.texts(surface.repo, tree.paths.filter((path) => SOURCE_FILE.test(path) && !NOT_THE_APP.test(path)))) {
+      for (const [, part] of text.matchAll(PART_IMPORT)) used.add(part);
+    }
+    return cell(ctx, names.filter((name) => used.has(name)), { source });
   });
 }
 

@@ -197,15 +197,29 @@ test("the ledger measures every cell, counts confirmed, and leaves unknowns null
   assert.deepEqual(ledger.summary.order[0], ledger.surfaces.filter((surface) => surface.inScope).sort((a, b) => a.met - b.met)[0].id);
 });
 
-test("the parts a web product installed are read by file name from its file list alone, and an unreadable list is null", () => {
+test("a web product's parts are those its own code imports, not every part it installed, and an unreadable app is null", () => {
   const surface = { repo: "o/app", hx: { kind: "web", treeDirs: "components/ouro/" } };
-  const paths = ["app/components/ouro/toast/toaster.tsx", "app/components/ouro/stack/row.tsx", "app/components/ouro/stack/stack.test.tsx", "app/pages/badge.tsx"];
-  const ctx = (truncated) => ({ stamp: () => NOW.toISOString(), tree: () => ({ paths, truncated }) });
-  const names = ["badge", "row", "stack", "toaster"];
-  assert.deepEqual(measureParts(ctx(false), surface, names).value, ["row", "toaster"]);
-  assert.equal(measureParts(ctx(true), surface, names).value, null);
-  assert.equal(measureParts(ctx(false), { ...surface, privateRepo: true }, names).value, null);
-  assert.equal(measureParts(ctx(false), { ...surface, hx: { kind: "apple" } }, names).value, "n/a");
+  const app = {
+    "app/pages/home.tsx": 'import { Row } from "@/components/ouro/stack/row";\nconst Toaster = lazy(() => import("../components/ouro/toast/toaster"));',
+    "app/pages/pay.tsx": "import {\n  DialogClose,\n} from '~/components/ouro/dialog/dialog-parts';\nimport { Badge } from \"./badge\";",
+    "app/components/ouro/dialog/dialog.tsx": 'import { Stack } from "@/components/ouro/stack/stack";',
+    "app/pages/home.test.tsx": 'import { Stack } from "@/components/ouro/stack/stack";',
+    "app/components/ouro/stack/stack.tsx": "",
+  };
+  let dropped = 0;
+  const gh = (args) => {
+    if (args[1] === "graphql" && dropped++ === 0) throw new Error("TLS handshake timeout");
+    if (args[1] !== "graphql") return JSON.stringify({ tree: Object.keys(app).map((path) => ({ type: "blob", path })), truncated: false });
+    const files = [...args.at(-1).matchAll(/(f\d+): object\(expression: "HEAD:([^"]+)"/g)];
+    return JSON.stringify({ data: { repository: Object.fromEntries(files.map(([, alias, path]) => [alias, { text: app[path] }])) } });
+  };
+  const ctx = createContext({ gh, now: () => NOW, sleep: () => {} });
+  const names = ["badge", "dialog", "row", "stack", "toaster"];
+  assert.deepEqual(measureParts(ctx, surface, names).value, ["dialog", "row", "toaster"]);
+  assert.equal(measureParts({ ...ctx, tree: () => ({ paths: [], truncated: true }) }, surface, names).value, null);
+  assert.equal(measureParts({ ...ctx, texts: () => { throw new Error("no answer"); } }, surface, names).value, null);
+  assert.equal(measureParts(ctx, { ...surface, privateRepo: true }, names).value, null);
+  assert.equal(measureParts(ctx, { ...surface, hx: { kind: "apple" } }, names).value, "n/a");
 });
 
 test("code search waits its turn and retries a refusal", () => {

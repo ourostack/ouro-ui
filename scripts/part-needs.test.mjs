@@ -8,7 +8,6 @@ import { scratchDir } from "./scratch.mjs";
 const NOW = Date.parse("2026-12-30T12:00:00Z");
 const web = (id, product, parts) => ({ id, name: `${product} web`, product, platform: "web", parts: { value: parts } });
 const app = (product, platform) => ({ id: `${product}-${platform}`, name: `${product} app`, product, platform, parts: { value: "n/a" } });
-// Web's registry order is oldest first.
 const data = {
   web: { names: ["alert", "badge", "card", "dial", "email"] },
   platforms: { apple: { components: [] }, android: { components: [] }, windows: { components: [] } },
@@ -17,7 +16,7 @@ const data = {
 const ledger = (surfaces) => ({ generatedAt: "2026-12-30T11:00:00Z", surfaces });
 const issue = (number, part, extra = {}) => ({ number, title: `Build ${part}`, body: marker(part), state: "open", user: { login: "github-actions[bot]" }, author_association: "NONE", labels: [{ name: "part-needed" }], html_url: `https://example.test/${number}`, ...extra });
 
-test("a part an app needs now comes first, then the parts more products use, then the newest", () => {
+test("a part an app needs now comes first, then the parts more products use, then the later in web's order", () => {
   const needs = partNeeds({ ...data, ledger: ledger([web("a", "one", ["alert"]), app("one", "apple"), web("b", "two", ["badge", "email"]), web("b2", "two", ["badge"]), web("c", "three", ["badge", "card"]), web("d", "four", ["badge"])]) });
   assert.deepEqual(needs.map((need) => need.name), ["alert", "badge", "card", "dial"], "a part with a recorded reason is no gap to build");
   assert.deepEqual(needs[0].neededBy, { apple: ["one web"] });
@@ -56,12 +55,19 @@ test("a gap gets one issue: an open one is enough, a closed one reopens once, an
   assert.deepEqual(names(plan([person]).create), ["badge", "card"]);
   assert.deepEqual(names(plan([{ ...person, author_association: "NONE" }]).create), ["alert", "badge", "card"], "a stranger's issue can't hold a part back");
 
+  const port = { ...person, title: "Port MessageList from Ouro HX for web" };
+  const list = planIssues({ needs: [{ name: "message-list", neededBy: { apple: ["one"] } }], issues: [port], kit: "apple", gapOf: () => "Not built yet", reopenedBefore: () => false });
+  assert.deepEqual(list.create, [], "a title may leave out Ouro when the name has several words");
+  assert.deepEqual(names(plan([{ ...person, title: "Alert people sooner" }]).create), ["alert", "badge", "card"], "one plain word is no name");
+
   const closed = issue(2, "alert", { state: "closed" });
   assert.deepEqual(names(plan([closed]).reopen), ["alert"]);
   assert.deepEqual([names(plan([closed], [2]).reopen), names(plan([closed], [2]).leftClosed)], [[], ["alert"]]);
 
   const full = [issue(3, "one-a"), issue(4, "one-b"), issue(5, "one-c")];
   assert.deepEqual(plan(full).create, [], "three open is the most");
+  const built = plan(full, [], (part) => (part === "one-a" ? null : "Not built yet"));
+  assert.deepEqual([built.built.map(({ number }) => number), built.close, names(built.create)], [[3], [], ["alert"]], "a part that is here makes room for the next");
   const reasoned = plan(full, [], (part) => (part === "one-a" ? "Covered by the system's own" : "Not built yet"));
   assert.deepEqual([reasoned.close.map(({ issue: { number } }) => number), names(reasoned.create)], [[3], ["alert"]]);
 });
@@ -87,4 +93,30 @@ test("filing reads the kit's own source, opens only what is missing, and stops o
   await assert.rejects(run("2026-12-27T11:00:00Z"), /Fix ourostack\/ouro-ui's adoption-ledger\.yml/);
   await run("2026-12-30T11:00:00Z");
   assert.deepEqual(posted, ["Build OuroBadge: our apps need it on Apple"]);
+});
+
+test("a closed issue is reopened once, and the next runs remember that from the comment", async () => {
+  const checkout = scratchDir("part-needs-");
+  mkdirSync(join(checkout, "Sources/OuroHX/Components"), { recursive: true });
+  writeFileSync(join(checkout, "Sources/OuroHX/Components/OuroAlert.swift"), "public struct OuroAlert: View {\n  public var body: some View { EmptyView() }\n}\n");
+  const badge = issue(7, "badge", { state: "closed" });
+  const comments = [];
+  const run = () => fileIssues({
+    kit: "apple", checkout, repo: "o/kit", token: "t", now: NOW, log: () => {}, data,
+    request: async (url, { method, body }) => {
+      const reply = (value) => ({ ok: true, status: 200, json: async () => value });
+      if (url.includes("ledger.json")) return reply(ledger([web("a", "one", ["badge"]), app("one", "apple")]));
+      if (url.includes("/7/comments")) {
+        if (method === "POST") comments.push({ user: { login: "github-actions[bot]" }, body: JSON.parse(body).body });
+        return reply(comments);
+      }
+      if (method === "PATCH") badge.state = JSON.parse(body).state;
+      return reply(method === "GET" && url.includes(`state=${badge.state}`) ? [badge] : []);
+    },
+  });
+  await run();
+  assert.deepEqual([badge.state, comments.length], ["open", 1]);
+  badge.state = "closed";
+  const second = await run();
+  assert.deepEqual([badge.state, comments.length, second.leftClosed.length], ["closed", 1, 1]);
 });
