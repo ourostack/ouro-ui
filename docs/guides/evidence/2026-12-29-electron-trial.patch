@@ -1,0 +1,675 @@
+diff --git a/.github/workflows/electron-trial.yml b/.github/workflows/electron-trial.yml
+new file mode 100644
+index 0000000..6d19744
+--- /dev/null
++++ b/.github/workflows/electron-trial.yml
+@@ -0,0 +1,52 @@
++name: Electron trial
++on:
++  push:
++    branches: ["probe/electron-7590"]
++permissions:
++  contents: read
++jobs:
++  trial:
++    strategy:
++      fail-fast: false
++      matrix:
++        os: [macos-latest, windows-latest, ubuntu-latest]
++    runs-on: ${{ matrix.os }}
++    timeout-minutes: 45
++    continue-on-error: true
++    defaults:
++      run:
++        shell: bash
++    steps:
++      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
++      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
++        with:
++          node-version: 24
++      - name: Make the app outside the repository
++        id: setup
++        continue-on-error: true
++        run: mkdir -p "$RUNNER_TEMP/trial" && bash setup.sh "$RUNNER_TEMP/trial"
++      - name: Linux without the sandbox helper set up
++        if: runner.os == 'Linux'
++        continue-on-error: true
++        run: cd "$RUNNER_TEMP/trial/my-app" && (timeout 20 xvfb-run -a node_modules/electron/dist/electron . 2>&1 || echo "exit $?") | tee /tmp/linux-plain.txt | head -20
++      - name: Set up the sandbox helper on Linux
++        if: runner.os == 'Linux'
++        run: cd "$RUNNER_TEMP/trial/my-app/node_modules/electron/dist" && sudo chown root chrome-sandbox && sudo chmod 4755 chrome-sandbox
++      - name: Drive it
++        continue-on-error: true
++        env:
++          DEV_TRIES: 5
++        run: |
++          trial=$PWD; cd "$RUNNER_TEMP/trial/my-app"
++          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a node "$trial/drive.mjs"; else node "$trial/drive.mjs"; fi
++      - name: Summary
++        if: always()
++        continue-on-error: true
++        run: |
++          trial=$PWD; cd "$RUNNER_TEMP/trial/my-app"; cp -f /tmp/linux-plain.txt results/ 2>/dev/null || true
++          node "$trial/summary.mjs" >> "$GITHUB_STEP_SUMMARY"
++      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
++        if: always()
++        with:
++          name: trial-${{ matrix.os }}
++          path: ${{ runner.temp }}/trial/my-app/results/
+diff --git a/drive.mjs b/drive.mjs
+new file mode 100644
+index 0000000..fdd0245
+--- /dev/null
++++ b/drive.mjs
+@@ -0,0 +1,243 @@
++// Opens the app's real windows, operates them over the DevTools protocol, and writes what happened.
++import { spawn, execFileSync } from "node:child_process";
++import { createRequire } from "node:module";
++import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
++import { dirname, join } from "node:path";
++import { createInterface } from "node:readline";
++
++const cwd = process.cwd();
++const need = createRequire(join(cwd, "noop.js"));
++const { chromium } = need("playwright");
++const electron = need("electron");
++const out = join(cwd, "results");
++mkdirSync(out, { recursive: true });
++const version = (name) => JSON.parse(readFileSync(join(cwd, "node_modules", name, "package.json"), "utf8")).version;
++const results = { platform: `${process.platform} ${process.arch}`, versions: { node: process.version, shadcn: readFileSync("shadcn-version.txt", "utf8").trim() }, runs: {} };
++for (const name of ["electron", "vite", "react", "tailwindcss", "@base-ui/react", "playwright", "typescript"]) results.versions[name] = version(name);
++const save = () => writeFileSync(join(out, "results.json"), JSON.stringify(results, null, 2));
++const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
++const kill = (child) => {
++  if (child.exitCode !== null) return;
++  if (process.platform === "win32") try { execFileSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" }); } catch {}
++  else child.kill("SIGKILL");
++};
++let port = 9400;
++
++async function open(name, { bin = electron, args = ["."], env = {}, stdio = ["ignore", "pipe", "pipe"] } = {}) {
++  const debug = ++port;
++  const child = spawn(bin, [...args, `--remote-debugging-port=${debug}`], { cwd, env: { ...process.env, ...env }, stdio });
++  let stderr = "";
++  child.stderr.on("data", (d) => (stderr += d));
++  if (stdio[0] === "ignore") child.stdout.on("data", (d) => (stderr += d));
++  child.on("error", (e) => (stderr += e.message));
++  let browser;
++  for (let i = 0; i < 60 && !browser; i++) {
++    if (child.exitCode !== null || child.signalCode) break;
++    browser = await chromium.connectOverCDP(`http://127.0.0.1:${debug}`, { timeout: 5000 }).catch(() => null);
++    if (!browser) await sleep(1000);
++  }
++  if (!browser) { kill(child); throw new Error(`no window (exit ${child.exitCode}): ${stderr.slice(-1500)}`); }
++  let page;
++  for (let i = 0; i < 30 && !page; i++) { page = browser.contexts()[0]?.pages().find((p) => !p.url().startsWith("devtools:")); if (!page) await sleep(500); }
++  if (!page) { kill(child); throw new Error("no page"); }
++  page.setDefaultTimeout(8000);
++  const consoleLines = [];
++  page.on("console", (m) => ["error", "warning"].includes(m.type()) && consoleLines.push(`${m.type()}: ${m.text().slice(0, 400)}`));
++  page.on("pageerror", (e) => consoleLines.push(`pageerror: ${e.message.slice(0, 400)}`));
++  await page.addInitScript(() => { window.__csp = []; document.addEventListener("securitypolicyviolation", (e) => window.__csp.push(`${e.effectiveDirective} ${e.blockedURI}`)); });
++  await page.reload();
++  await page.waitForLoadState("load");
++  return { child, page, consoleLines, stderr: () => stderr, close: async () => { await browser.close().catch(() => {}); kill(child); await sleep(500); } };
++}
++
++async function check(into, name, act) {
++  try { into[name] = { ok: true, saw: (await act()) ?? null }; } catch (e) { into[name] = { ok: false, error: String(e.message).split("\n").slice(0, 6).join(" | ").slice(0, 700) }; }
++  console.log(`${into[name].ok ? "ok  " : "FAIL"} ${name} ${JSON.stringify(into[name].saw ?? into[name].error)?.slice(0, 260)}`);
++  save();
++}
++const expect = (truth, what) => { if (!truth) throw new Error(what); };
++const until = async (read, what) => { let last; for (let i = 0; i < 40; i++) { last = await read(); if (last) return last; await sleep(150); } throw new Error(`never: ${what}`); };
++const log = (page) => page.locator("#log").textContent();
++
++async function screens(name, options) {
++  console.log(`\n== ${name}`);
++  const run = (results.runs[name] = {});
++  let app;
++  await check(run, "window opens", async () => { app = await open(name, options); return app.page.url().replace(/.*(my-app|packaged)/, "…"); });
++  if (!app) return;
++  const { page } = app;
++  const shot = (what) => page.screenshot({ path: join(out, `${name}-${what}.png`) });
++  await check(run, "page draws", async () => { await page.getByRole("heading", { name: "Tasks", exact: true }).waitFor(); await sleep(500); await shot("light"); });
++  if (run["page draws"].ok) {
++    await check(run, "safe defaults", async () => page.evaluate(() => {
++      const seen = { ...window.trial, require: typeof window.require, process: typeof window.process };
++      if (!seen.sandboxed || !seen.contextIsolated || seen.require !== "undefined" || seen.process !== "undefined") throw new Error(JSON.stringify(seen));
++      return seen;
++    }));
++    await check(run, "styles and font load", async () => page.evaluate(async () => {
++      await document.fonts.ready;
++      const button = [...document.querySelectorAll("button")].find((b) => b.textContent === "Complete");
++      const s = getComputedStyle(button);
++      const seen = { background: s.backgroundColor, radius: s.borderRadius, cornerShape: s.cornerShape, body: getComputedStyle(document.body).fontFamily.slice(0, 60), fontsLoaded: [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family), layer: getComputedStyle(document.documentElement).getPropertyValue("--ouro-layer") };
++      if (seen.background === "rgba(0, 0, 0, 0)" || !seen.layer) throw new Error(JSON.stringify(seen));
++      return seen;
++    }));
++    await check(run, "Button reaches the main process and back", async () => {
++      await page.getByRole("button", { name: "Complete Order the badges" }).click();
++      await until(async () => (await page.locator('[data-task="t3"]').getAttribute("data-done")) === "true", "t3 done");
++      const main = await page.evaluate(() => window.tasks.list());
++      expect(JSON.parse(main.tasks).find((t) => t.id === "t3").done, "main says not done");
++      return (await log(page)).split("\n").at(-1);
++    });
++    await check(run, "Dialog and TextField", async () => {
++      await page.getByRole("button", { name: "New task" }).click();
++      const dialog = page.getByRole("dialog", { name: "New task" });
++      await dialog.waitFor();
++      await dialog.getByLabel("Title").click();
++      await page.keyboard.type("Write the minutes");
++      await sleep(400);
++      await shot("dialog");
++      const box = await dialog.boundingBox();
++      await dialog.getByRole("button", { name: "Save task" }).click();
++      await dialog.waitFor({ state: "hidden" });
++      expect((await log(page)).includes("saved Write the minutes"), "not saved");
++      await page.getByRole("button", { name: "New task" }).click();
++      await dialog.waitFor();
++      await page.keyboard.press("Escape");
++      await dialog.waitFor({ state: "hidden" });
++      const focus = await until(() => page.evaluate(() => document.activeElement?.textContent === "New task" && "focus back on New task"), "focus returns");
++      return { box, focus, size: await page.evaluate(() => [innerWidth, innerHeight]) };
++    });
++    await check(run, "Select", async () => {
++      await page.getByRole("combobox", { name: "Priority" }).click();
++      await page.getByRole("option", { name: "High" }).waitFor();
++      await sleep(300);
++      await shot("select");
++      await page.getByRole("option", { name: "High" }).click();
++      await until(async () => (await log(page)).includes("priority high"), "priority high");
++    });
++    await check(run, "composed card: read and write run", async () => {
++      await page.getByRole("button", { name: "Open report" }).click();
++      await until(async () => (await log(page)).includes('"action":"open_report"'), "open_report");
++      await page.getByRole("button", { name: "Mark as sent" }).click();
++      await until(async () => (await page.locator('[data-task="t1"]').getAttribute("data-done")) === "true", "t1 done");
++    });
++    await check(run, "composed card: consequential asks first", async () => {
++      await page.getByRole("button", { name: "Share report" }).click();
++      const sheet = page.locator('[role="dialog"], [role="alertdialog"]').filter({ hasText: "Send this report" });
++      await sheet.waitFor();
++      await sleep(400);
++      await shot("confirm");
++      expect(!(await log(page)).includes("share_report"), "ran before confirming");
++      const buttons = await sheet.getByRole("button").allTextContents();
++      await sheet.getByRole("button", { name: /cancel/i }).click();
++      await sheet.waitFor({ state: "hidden" });
++      expect(!(await log(page)).includes("share_report"), "ran after Cancel");
++      await page.getByRole("button", { name: "Share report" }).click();
++      await sheet.waitFor();
++      await sheet.getByRole("button", { name: /share/i }).click();
++      await until(async () => (await log(page)).includes('"action":"share_report"'), "share_report");
++      return { buttons, press: (await log(page)).split("\n").find((l) => l.includes("share_report")) };
++    });
++    await check(run, "composed card: person-only hands off", async () => {
++      await until(async () => (await page.locator('[role="dialog"], [role="alertdialog"]').count()) === 0, "sheet gone");
++      await page.getByRole("button", { name: "Sign report" }).click();
++      return until(async () => (await log(page)).split("\n").find((l) => l.startsWith("handoff")), "handoff");
++    });
++    await check(run, "dark and X-ray", async () => {
++      await page.getByRole("switch", { name: "Dark" }).click();
++      const background = await until(() => page.evaluate(() => document.documentElement.classList.contains("dark") && getComputedStyle(document.body).backgroundColor), "dark");
++      await sleep(400);
++      await shot("dark");
++      await page.getByRole("switch", { name: "X-ray" }).click();
++      await sleep(800);
++      await shot("xray");
++      return { background, xray: await page.evaluate(() => document.querySelector('[data-ouro="inspector"]')?.textContent?.slice(0, 160) ?? "no inspector") };
++    });
++  }
++  run.console = app.consoleLines;
++  run.csp = await page.evaluate(() => [...new Set(window.__csp ?? [])]).catch(() => null);
++  run.stderr = app.stderr().split("\n").filter((l) => l && !/DevTools listening/.test(l)).slice(0, 12).map((l) => l.slice(0, 240));
++  console.log("console:", run.console, "csp:", run.csp);
++  save();
++  await app.close();
++}
++
++const command = (cmd, args, options = {}) => new Promise((done) => {
++  const child = spawn(cmd, args, { cwd, env: { ...process.env, ...options.env }, stdio: ["ignore", "pipe", "pipe"] });
++  let text = "";
++  child.stdout.on("data", (d) => (text += d));
++  child.stderr.on("data", (d) => (text += d));
++  const timer = setTimeout(() => { text += "\n[timed out]"; kill(child); }, options.timeout ?? 240_000);
++  child.on("close", (code) => { clearTimeout(timer); done({ code, text }); });
++  child.on("error", (e) => { clearTimeout(timer); done({ code: null, text: e.message }); });
++});
++async function tool(name, args, options) {
++  console.log(`\n== ${name}: ${args.join(" ").slice(0, 300)}`);
++  const { code, text } = await command(process.execPath, args, options);
++  writeFileSync(join(out, `${name}.txt`), text);
++  results.runs[name] = { exit: code, tail: text.trim().split("\n").slice(-25) };
++  console.log(`exit ${code}\n${text.slice(0, 3500)}\n…\n${text.slice(-1500)}`);
++  save();
++}
++
++const only = process.env.ONLY?.split(",");
++const want = (name) => !only || only.includes(name);
++if (want("file")) await screens("file", {});
++if (want("narrow")) await screens("narrow", { env: { APP_SIZE: "480x800" } });
++if (want("default-base")) await screens("default-base", { env: { APP_DIST: "dist-default-base" } });
++for (const csp of ["csp", "csp-provider", "csp-inline"]) if (want(csp)) await screens(csp, { env: { APP_DIST: `dist-${csp}` } });
++
++const vite = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "--port", "5173", "--strictPort", "--host", "127.0.0.1"], { cwd, stdio: "ignore" });
++const url = "http://127.0.0.1:5173/";
++for (let i = 0; i < 60 && !(await fetch(url).then((r) => r.ok, () => false)); i++) await sleep(500);
++if (want("dev")) await screens("dev", { env: { APP_URL: url } });
++for (let i = 2; want("dev") && i <= Number(process.env.DEV_TRIES ?? 1); i++) await screens(`dev-${i}`, { env: { APP_URL: url } });
++
++const packed = readdirSync("packaged")[0];
++const packedBin = join(cwd, "packaged", packed, process.platform === "darwin" ? "tasks.app/Contents/MacOS/tasks" : process.platform === "win32" ? "tasks.exe" : "tasks");
++if (process.platform === "linux") for (const f of [join(cwd, "packaged", packed, "chrome-sandbox")]) if (existsSync(f)) { execFileSync("sudo", ["chown", "root", f]); execFileSync("sudo", ["chmod", "4755", f]); }
++if (want("packaged")) await screens("packaged", { bin: packedBin, args: [] });
++
++const slash = (p) => p.replaceAll("\\", "/");
++const system = process.platform === "win32" ? ["SYSTEMROOT", "TEMP", "TMP", "USERPROFILE", "APPDATA", "LOCALAPPDATA"] : ["DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR"];
++const envs = system.filter((k) => process.env[k]).flatMap((k) => ["--env", `${k}=${process.env[k]}`]);
++const xray = (server, env = [], n) => ["scripts/ouro/ax/xray.ts", "--mcp", server, "--inventory", "inventory.json", "--conformance", "--home", `.xray-home-${n}`, "--md", `results/xray-${n}.md`, ...env];
++await tool("xray-node", xray("node electron/mcp-server.mjs", [], "node"));
++await tool("xray-electron-as-node", xray(`${slash(electron)} electron/mcp-server.mjs`, ["--env", "ELECTRON_RUN_AS_NODE=1", ...envs], "as-node"));
++await tool("xray-running-app", xray(`${slash(electron)} . --mcp`, envs, "app"));
++await tool("xray-packaged-app", xray(`${slash(packedBin)} --mcp`, envs, "packaged"));
++const resources = process.platform === "darwin" ? join(dirname(packedBin), "../Resources") : join(dirname(packedBin), "resources");
++await tool("xray-packaged-as-node", xray(`${slash(packedBin)} ${slash(join(resources, "app.asar/electron/mcp-server.mjs"))}`, ["--env", "ELECTRON_RUN_AS_NODE=1", ...envs], "packaged-as-node"));
++
++// An agent's call, over stdio to the running app, shows in the window that is open.
++async function agent(name, options) {
++  console.log(`\n== ${name}`);
++  const run = (results.runs[name] = {});
++  await check(run, "an agent's call updates the open window", async () => {
++    const app = await open(name, { ...options, stdio: ["pipe", "pipe", "pipe"] });
++    try {
++      const replies = [];
++      createInterface({ input: app.child.stdout }).on("line", (l) => replies.push(l));
++      await app.page.getByRole("heading", { name: "Tasks", exact: true }).waitFor();
++      expect((await app.page.locator('[data-task="t1"]').getAttribute("data-done")) === "false", "t1 already done");
++      const send = (m) => app.child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...m })}\n`);
++      send({ id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "trial", version: "0" } } });
++      send({ id: 2, method: "tools/call", params: { name: "complete_task", arguments: { id: "t1" } } });
++      await until(() => replies.length >= 2, `two replies; got ${JSON.stringify(replies)}`);
++      await until(async () => (await app.page.locator('[data-task="t1"]').getAttribute("data-done")) === "true", "window shows t1 done");
++      return replies[1];
++    } finally { await app.close(); }
++  });
++}
++await agent("agent-dev", { args: [".", "--mcp"] });
++await agent("agent-packaged", { bin: packedBin, args: ["--mcp"] });
++
++const ouroCheck = ["scripts/ouro/check/check.ts"];
++await tool("check-built", [...ouroCheck, "dist", "--out", "results/check-built"], { timeout: 600_000 });
++await tool("check-dev", [...ouroCheck, url, "--out", "results/check-dev", "--sizes", "1100x900", "--themes", "light"], { timeout: 400_000 });
++await tool("check-no-fallback", [...ouroCheck, "dist-no-fallback", "--out", "results/check-no-fallback", "--sizes", "1100x900", "--themes", "light"], { timeout: 400_000 });
++await tool("check-in-electron", [...ouroCheck, "dist", "--out", "results/check-in-electron", "--sizes", "1100x900", "--themes", "light"], { timeout: 120_000, env: { BROWSER_EXECUTABLE: electron } });
++kill(vite);
++save();
++process.exit(0);
+diff --git a/overlay/electron/main.mjs b/overlay/electron/main.mjs
+new file mode 100644
+index 0000000..3543941
+--- /dev/null
++++ b/overlay/electron/main.mjs
+@@ -0,0 +1,25 @@
++import { app, BrowserWindow, ipcMain } from "electron";
++import { fileURLToPath } from "node:url";
++import { handlers, onChange } from "./tasks.mjs";
++import { serve } from "./mcp.mjs";
++
++const here = (path) => fileURLToPath(new URL(path, import.meta.url));
++ipcMain.handle("list_tasks", () => handlers.list_tasks());
++ipcMain.handle("complete_task", (_event, input) => handlers.complete_task(input));
++onChange(() => {
++  for (const window of BrowserWindow.getAllWindows()) window.webContents.send("tasks-changed");
++});
++if (process.argv.includes("--mcp")) serve(handlers).on("close", () => app.quit());
++
++// Not `await`: Electron fires `ready` only after this module has finished loading.
++app.whenReady().then(async () => {
++  const [width, height] = (process.env.APP_SIZE ?? "1100x900").split("x").map(Number);
++  const window = new BrowserWindow({
++    width,
++    height,
++    webPreferences: { preload: here("./preload.cjs"), contextIsolation: true, nodeIntegration: false },
++  });
++  app.on("window-all-closed", () => app.quit());
++  if (process.env.APP_URL) await window.loadURL(process.env.APP_URL);
++  else await window.loadFile(here(`../${process.env.APP_DIST ?? "dist"}/index.html`));
++});
+diff --git a/overlay/electron/mcp-server.mjs b/overlay/electron/mcp-server.mjs
+new file mode 100644
+index 0000000..2ec5d4a
+--- /dev/null
++++ b/overlay/electron/mcp-server.mjs
+@@ -0,0 +1,3 @@
++import { handlers } from "./tasks.mjs";
++import { serve } from "./mcp.mjs";
++serve(handlers);
+diff --git a/overlay/electron/mcp.mjs b/overlay/electron/mcp.mjs
+new file mode 100644
+index 0000000..d86753d
+--- /dev/null
++++ b/overlay/electron/mcp.mjs
+@@ -0,0 +1,31 @@
++// MCP over stdio, after the loop in Ouro's ax-standalone fixture.
++import { createInterface } from "node:readline";
++import { readFileSync } from "node:fs";
++
++export function serve(handlers) {
++  const { tools } = JSON.parse(readFileSync(new URL("../src/generated/mcp.json", import.meta.url), "utf8"));
++  const send = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
++  const answer = (value, isError = false) => ({ content: [{ type: "text", text: JSON.stringify(value) }], structuredContent: value, ...(isError ? { isError: true } : {}) });
++  const call = (name, args = {}) => {
++    const tool = tools.find((t) => t.name === name);
++    if (!tool) return { error: { code: -32602, message: `No tool named ${name}. Call tools/list for the tools this server has.` } };
++    const missing = tool.inputSchema.required.find((field) => typeof args[field] !== "string");
++    if (missing) return { result: answer({ error: `Missing required argument ${missing}. Fix: pass ${missing} as a string.` }, true) };
++    try {
++      return { result: answer(handlers[name](args)) };
++    } catch (error) {
++      return { result: answer({ error: error.message }, true) };
++    }
++  };
++  const lines = createInterface({ input: process.stdin });
++  lines.on("line", (line) => {
++    const { id, method, params } = JSON.parse(line);
++    if (id === undefined) return;
++    if (method === "initialize") return send({ id, result: { protocolVersion: params?.protocolVersion ?? "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "tasks", version: "0.0.0" } } });
++    if (method === "ping") return send({ id, result: {} });
++    if (method === "tools/list") return send({ id, result: { tools } });
++    if (method === "tools/call") return send({ id, ...call(params?.name, params?.arguments) });
++    send({ id, error: { code: -32601, message: `Method ${method} is not served here.` } });
++  });
++  return lines;
++}
+diff --git a/overlay/electron/preload.cjs b/overlay/electron/preload.cjs
+new file mode 100644
+index 0000000..50ce946
+--- /dev/null
++++ b/overlay/electron/preload.cjs
+@@ -0,0 +1,7 @@
++const { contextBridge, ipcRenderer } = require("electron");
++contextBridge.exposeInMainWorld("tasks", {
++  list: () => ipcRenderer.invoke("list_tasks"),
++  complete: (id) => ipcRenderer.invoke("complete_task", { id }),
++  onChange: (listener) => ipcRenderer.on("tasks-changed", () => listener()),
++});
++contextBridge.exposeInMainWorld("trial", { sandboxed: process.sandboxed === true, contextIsolated: process.contextIsolated, versions: { electron: process.versions.electron, chrome: process.versions.chrome, node: process.versions.node } });
+diff --git a/overlay/electron/tasks.mjs b/overlay/electron/tasks.mjs
+new file mode 100644
+index 0000000..0de0639
+--- /dev/null
++++ b/overlay/electron/tasks.mjs
+@@ -0,0 +1,18 @@
++// The app's service. The window's buttons and an agent's tool calls both end up here.
++const tasks = [
++  { id: "t1", title: "Send the quarterly report", done: false },
++  { id: "t2", title: "Book the venue", done: true },
++  { id: "t3", title: "Order the badges", done: false },
++];
++const listeners = new Set();
++export const onChange = (listener) => listeners.add(listener);
++export const handlers = {
++  list_tasks: () => ({ tasks: JSON.stringify(tasks) }),
++  complete_task: ({ id }) => {
++    const task = tasks.find((t) => t.id === id);
++    if (!task) throw new Error(`there is no task "${id}". Fix: call list_tasks and use one of its ids.`);
++    task.done = true;
++    for (const listener of listeners) listener();
++    return { id: task.id };
++  },
++};
+diff --git a/overlay/src/App.tsx b/overlay/src/App.tsx
+new file mode 100644
+index 0000000..ad28d78
+--- /dev/null
++++ b/overlay/src/App.tsx
+@@ -0,0 +1,89 @@
++import { useEffect, useState } from "react";
++import { Button } from "@/components/ouro/button/button";
++import { ComposedSurface } from "@/components/ouro/composed-surface/composed-surface";
++import { Dialog } from "@/components/ouro/dialog/dialog";
++import { Inspector } from "@/components/ouro/inspector/inspector";
++import { Select } from "@/components/ouro/select/select";
++import { Switch } from "@/components/ouro/switch/switch";
++import { TextField } from "@/components/ouro/text-field/text-field";
++import type { ComposedNode, Obj } from "@/lib/ouro/a2ui-core";
++import { controls } from "./generated/web.ts";
++import { tasks, type Task } from "./bridge";
++
++const node = (id: string, component: string, props: Obj = {}, children: ComposedNode[] = []): ComposedNode => ({ id, component, props, children });
++const card = node("root", "Card", {}, [
++  node("name", "Heading", { text: "Quarterly report", level: 2 }),
++  node("about", "Text", { text: "Ready to send. Two people are waiting for it.", tone: "muted" }),
++  node("tags", "Stack", { direction: "horizontal", gap: "small" }, [node("tag", "Badge", { text: "Due today", tone: "neutral" })]),
++  node("facts", "DescriptionList", { items: [{ term: "Pages", detail: "12" }, { term: "Owner", detail: "Finance" }] }),
++  node("line", "Separator"),
++  node("buttons", "Stack", { direction: "vertical", gap: "small" }, [
++    node("open", "ActionButton", { action: "open_report", label: "Open report", consent: "read", press: "run", input: { report: "r1" }, emphasis: "primary" }),
++    node("done", "ActionButton", { action: "complete_task", label: "Mark as sent", consent: "write", press: "run", input: { id: "t1" }, emphasis: "secondary" }),
++    node("share", "ActionButton", {
++      action: "share_report",
++      label: "Share report",
++      consent: "consequential",
++      press: "confirm",
++      input: { report: "r1", with: "sam@example.com" },
++      confirm: { title: "Share report", description: "Send this report to someone.", fields: [{ label: "Send to", value: "sam@example.com" }] },
++      emphasis: "secondary",
++    }),
++    node("sign", "ActionButton", { action: "sign_report", label: "Sign report", consent: "person-only", press: "handoff", input: {}, handoff: "with Sign report in the app", emphasis: "secondary" }),
++  ]),
++]);
++
++export default function App() {
++  const [list, setList] = useState<Task[]>([]);
++  const [log, setLog] = useState<string[]>([]);
++  const [open, setOpen] = useState(false);
++  const [title, setTitle] = useState("");
++  const [dark, setDark] = useState(false);
++  const [xray, setXray] = useState(false);
++  const note = (line: string) => setLog((lines) => [...lines, line]);
++  useEffect(() => {
++    const refresh = () => void tasks.list().then((answer) => setList(JSON.parse(answer.tasks) as Task[]));
++    tasks.onChange(refresh);
++    refresh();
++  }, []);
++  useEffect(() => void document.documentElement.classList.toggle("dark", dark), [dark]);
++  return (
++    <main className="mx-auto flex max-w-3xl flex-col gap-6 p-6">
++      <h1 className="text-2xl font-semibold">Tasks</h1>
++      <ul className="flex flex-col gap-3">
++        {list.map((task) => (
++          <li key={task.id} data-task={task.id} data-done={task.done} className="flex items-center justify-between gap-4">
++            <span>{task.title}</span>
++            {task.done ? <span>Done</span> : (
++              <Button {...controls["complete-task"].props} size="sm" aria-label={`Complete ${task.title}`} onClick={() => void tasks.complete(task.id).then((r) => note(`completed ${r.id}`))}>
++                Complete
++              </Button>
++            )}
++          </li>
++        ))}
++      </ul>
++      <Button variant="outline" aria-haspopup="dialog" className="self-start" onClick={() => setOpen(true)}>New task</Button>
++      <Dialog
++        title="New task"
++        open={open}
++        onOpenChange={setOpen}
++        footer={<Button onClick={() => { note(`saved ${title}`); setOpen(false); }}>Save task</Button>}
++      >
++        <TextField label="Title" name="title" value={title} onChange={(event) => setTitle(event.target.value)} />
++      </Dialog>
++      <Select label="Priority" name="priority" placeholder="Choose a priority" options={[{ value: "low", label: "Low" }, { value: "high", label: "High" }]} onValueChange={(value) => note(`priority ${String(value)}`)} />
++      <Switch label="Dark" checked={dark} onCheckedChange={setDark} />
++      <Switch label="X-ray" checked={xray} onCheckedChange={setXray} />
++      <ComposedSurface
++        tree={card}
++        onPress={async (press) => {
++          note(`press ${JSON.stringify(press)}`);
++          if (press.action === "complete_task") await tasks.complete(String((press.input as Obj)["id"]));
++        }}
++        onHandoff={(handoff) => note(`handoff ${JSON.stringify(handoff)}`)}
++      />
++      <pre id="log" hidden>{log.join("\n")}</pre>
++      <Inspector open={xray} onOpenChange={setXray} />
++    </main>
++  );
++}
+diff --git a/overlay/src/bridge.ts b/overlay/src/bridge.ts
+new file mode 100644
+index 0000000..cc5ed80
+--- /dev/null
++++ b/overlay/src/bridge.ts
+@@ -0,0 +1,24 @@
++export interface Task {
++  id: string;
++  title: string;
++  done: boolean;
++}
++export interface Tasks {
++  list: () => Promise<{ tasks: string }>;
++  complete: (id: string) => Promise<{ id: string }>;
++  onChange: (listener: () => void) => void;
++}
++
++// Made-up tasks for a browser, which has no preload script. Left out with VITE_NO_FALLBACK=1.
++const sample: Task[] = [
++  { id: "t1", title: "Send the quarterly report", done: false },
++  { id: "t2", title: "Book the venue", done: true },
++];
++const fallback: Tasks = {
++  list: async () => ({ tasks: JSON.stringify(sample) }),
++  complete: async (id) => ({ id }),
++  onChange: () => {},
++};
++
++const bridge = (window as unknown as { tasks?: Tasks }).tasks;
++export const tasks: Tasks = bridge ?? (import.meta.env.VITE_NO_FALLBACK ? (undefined as unknown as Tasks) : fallback);
+diff --git a/overlay/src/main.tsx b/overlay/src/main.tsx
+new file mode 100644
+index 0000000..c22a61f
+--- /dev/null
++++ b/overlay/src/main.tsx
+@@ -0,0 +1,8 @@
++import { StrictMode } from "react";
++import { createRoot } from "react-dom/client";
++import { OuroProvider } from "@/lib/ouro/ouro-provider";
++import "./index.css";
++import App from "./App";
++
++const strict = Boolean(import.meta.env.VITE_STRICT_CSP);
++createRoot(document.getElementById("root")!).render(<StrictMode>{strict ? <OuroProvider strictCsp><App /></OuroProvider> : <App />}</StrictMode>);
+diff --git a/overlay/tasks.actions.mts b/overlay/tasks.actions.mts
+new file mode 100644
+index 0000000..eb1e8c3
+--- /dev/null
++++ b/overlay/tasks.actions.mts
+@@ -0,0 +1,25 @@
++import { defineAction, defineActions, field } from "./scripts/ouro-actions/ouro-actions.mts";
++
++export const listTasks = defineAction({
++  id: "list_tasks",
++  consent: "read",
++  label: "List tasks",
++  description: "See the open and finished tasks.",
++  agent: "List the tasks: each one's id, title and whether it is done. Take an id from here for complete_task.",
++  input: {},
++  output: { tasks: field.string({ label: "Tasks", description: "The tasks, as JSON." }) },
++  cli: "tasks list",
++});
++
++export const completeTask = defineAction({
++  id: "complete_task",
++  consent: "write",
++  label: "Complete task",
++  description: "Mark one task done.",
++  agent: "Mark one task done. Take the id from list_tasks.",
++  input: { id: field.string({ label: "Task id", description: "The task's id, from list_tasks.", arg: true }) },
++  output: { id: field.string({ label: "Task id", description: "The task that was completed." }) },
++  cli: "tasks complete",
++});
++
++export default defineActions("standalone-tasks", [listTasks, completeTask], { tool: "tasks" });
+diff --git a/overlay/vite.config.ts b/overlay/vite.config.ts
+new file mode 100644
+index 0000000..23db5d9
+--- /dev/null
++++ b/overlay/vite.config.ts
+@@ -0,0 +1,10 @@
++import tailwindcss from "@tailwindcss/vite";
++import react from "@vitejs/plugin-react";
++import { fileURLToPath } from "node:url";
++import { defineConfig } from "vite";
++
++export default defineConfig({
++  base: "./",
++  plugins: [react(), tailwindcss()],
++  resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
++});
+diff --git a/setup.sh b/setup.sh
+new file mode 100644
+index 0000000..2dca78f
+--- /dev/null
++++ b/setup.sh
+@@ -0,0 +1,48 @@
++#!/usr/bin/env bash
++# The steps of docs/guides/installing.md (Vite), then the trial's own files.
++set -euo pipefail
++trial=$(cd "$(dirname "$0")" && pwd); cd "$1"; T=v1.3.1432; O=ourostack/ouro-ui
++npm create vite@latest my-app -- --template react-ts --no-interactive
++cd my-app
++npm install --no-fund --no-audit
++npm install -D --no-fund --no-audit tailwindcss @tailwindcss/vite @types/node
++echo '@import "tailwindcss";' > src/index.css
++cp "$trial/overlay/vite.config.ts" .
++node -e '
++const fs = require("fs");
++for (const f of ["tsconfig.json", "tsconfig.app.json"]) {
++  let s = fs.readFileSync(f, "utf8");
++  s = s.includes("\"compilerOptions\"") ? s.replace(/"compilerOptions":\s*\{/, `$&\n    "paths": { "@/*": ["./src/*"] },`) : s.replace("{", `{\n  "compilerOptions": { "paths": { "@/*": ["./src/*"] } },`);
++  fs.writeFileSync(f, s);
++}'
++npx --yes shadcn@latest --version | tee shadcn-version.txt
++npx --yes shadcn@latest init --base base --preset nova --yes --no-monorepo
++npx --yes shadcn@latest add $O/ouro-base#$T --yes
++npx --yes shadcn@latest add $O/button#$T $O/dialog#$T $O/text-field#$T $O/select#$T $O/switch#$T $O/inspector#$T $O/composed-surface#$T $O/ouro-ax#$T $O/ouro-check#$T --yes
++npm pkg set "imports.#ouro-ax/*=./src/lib/ouro/ax/*"
++curl -fsSL --create-dirs -o scripts/ouro-actions/ouro-actions.mts https://raw.githubusercontent.com/$O/main/scripts/ouro-actions/ouro-actions.mts
++npm install -D --no-fund --no-audit electron @electron/packager
++rm -f src/App.css
++cp -R "$trial/overlay/." .
++npm pkg set main=electron/main.mjs version=0.0.1 description="Trial app"
++node scripts/ouro-actions/ouro-actions.mts generate tasks.actions.mts src/generated --targets web,mcp,actions
++echo '{"mcp": ["list_tasks", "complete_task"]}' > inventory.json
++npx tsc -b
++npx vite build --base ./ --outDir dist
++npx vite build --base / --outDir dist-default-base
++VITE_NO_FALLBACK=1 npx vite build --base ./ --outDir dist-no-fallback
++VITE_STRICT_CSP=1 npx vite build --base ./ --outDir dist-csp-provider
++npx vite build --base ./ --outDir dist-csp
++npx vite build --base ./ --outDir dist-csp-inline
++node -e '
++const fs = require("fs");
++const add = (dir, csp) => { const f = dir + "/index.html"; fs.writeFileSync(f, fs.readFileSync(f, "utf8").replace("<head>", `<head><meta http-equiv="Content-Security-Policy" content="${csp}">`)); };
++add("dist-csp", "default-src \u0027self\u0027; script-src \u0027self\u0027");
++add("dist-csp-provider", "default-src \u0027self\u0027; script-src \u0027self\u0027");
++add("dist-csp-inline", "default-src \u0027self\u0027; script-src \u0027self\u0027; style-src \u0027self\u0027 \u0027unsafe-inline\u0027");'
++cat dist/index.html
++node -e 'require("electron")' || true
++node node_modules/electron/install.js || true
++if [ "$(uname)" = Linux ]; then ls -l node_modules/electron/dist/chrome-sandbox; fi
++npx @electron/packager . tasks --out=packaged --overwrite
++ls packaged
+diff --git a/summary.mjs b/summary.mjs
+new file mode 100644
+index 0000000..d99b4a0
+--- /dev/null
++++ b/summary.mjs
+@@ -0,0 +1,8 @@
++import { readFileSync } from "node:fs";
++const r = JSON.parse(readFileSync("results/results.json", "utf8"));
++console.log(`## ${r.platform}\n\n\`${JSON.stringify(r.versions)}\`\n`);
++for (const [name, run] of Object.entries(r.runs)) {
++  console.log(`### ${name}`);
++  if ("exit" in run) console.log(`exit ${run.exit}`);
++  for (const [k, v] of Object.entries(run)) if (v && typeof v === "object" && "ok" in v) console.log(`- ${v.ok ? "works" : "FAILS"}: ${k}${v.ok ? "" : ` (${v.error})`}`);
++}

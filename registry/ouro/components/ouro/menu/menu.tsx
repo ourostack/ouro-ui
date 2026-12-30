@@ -544,11 +544,12 @@ function MenuSurface({
   // them. The group Base UI puts between them owns the popup (aria-owns), so a submenu is read right after its trigger.
   // A bar's menu has that group emptied: while the bar owned the popup, VoiceOver's cursor was left outside the page and
   // could not reach the items (issue #666).
-  // The guards inside a dropdown's or a bar menu's popup are left as buttons, so VoiceOver's cursor still moves focus into
-  // and out of it: they sit in the popup, beside the menu, not among the bar's own children. A dropdown's guards
-  // beside its trigger are left alone too, as its trigger sits in no container that limits its children. A submenu's own
-  // are hidden: past its last item the cursor met one, said only "button", and was sent on through every guard to the
-  // page, which closed the parent menu too (issue #666). Without them it stays among the menus' items.
+  // The guards inside a dropdown's popup are left as buttons, so VoiceOver's cursor still moves focus into and out of it,
+  // and so are those beside its trigger, which sits in no container that limits its children. The ones inside a submenu's
+  // popup or a bar menu's are hidden. Past a submenu's last item the cursor met one, said only "button", and was sent on
+  // through every guard to the page, which closed the parent menu too (issue #666). Before a bar menu's first item it met
+  // one that sent the focus to the menu's trigger, and VoiceOver's cursor was left outside the page (issue #7618). Without
+  // them, on a Mac, it stays among the menus' items, and Escape closes the menu.
   const inMenu = useContext(MenuContext) !== null;
   const inBar = useContext(MenuBarContext);
   const inside = inMenu || inBar;
@@ -557,7 +558,7 @@ function MenuSurface({
       <PortalScope>
         {sheet && <BaseMenu.Backdrop data-slot="menu-overlay" data-ouro="menu-backdrop" className={menuBackdropClass} />}
         <Positioner
-          ref={inMenu ? hideGuards : undefined}
+          ref={inside ? hideGuards : undefined}
           data-slot="menu-positioner"
           data-ouro="menu-positioner"
           className={sheet ? menuSheetPositionerClass : menuPositionerClass}
