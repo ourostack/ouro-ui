@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 // The Ouro AX census (scripts/ouro-census/), which a product vendors to count its agent doors in its own CI. Its tests
 // are .node-test.mts files that import its TypeScript directly, so they run here under node --test with Node's
@@ -38,4 +38,16 @@ test("the census's tests pass and cover every line and function of the census", 
   );
   assert.equal(result.status, 0, result.stdout.slice(-6000) + result.stderr);
   assert.match(result.stdout, /^# all files\s+\|\s+100\.00 \|\s+\d+\.\d+ \|\s+100\.00 \|/m, result.stdout.slice(-4000));
+});
+
+test("the census's walkers give the same doors, files and errors where paths are Windows'", () => {
+  const preload = pathToFileURL(join(root, "scripts/ouro-census/fixtures/windows-paths.mjs")).href;
+  const result = spawnSync(process.execPath, ["--import", preload, "--test", "--test-reporter=tap", "scripts/ouro-census/walkers/*.node-test.mts"], {
+    cwd: root,
+    encoding: "utf8",
+    env: { ...env, OURO_CENSUS_SEP: "\\" },
+    timeout: 300_000,
+  });
+  assert.equal(result.status, 0, result.stdout.slice(-6000) + result.stderr);
+  assert.match(result.stdout, /^# pass [1-9]/m);
 });
