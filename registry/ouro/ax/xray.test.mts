@@ -162,6 +162,37 @@ test("state delta reports values swapped between fields as an unplanned write", 
   assert.match(refusalVerdict(delta).note, /first: false/);
 });
 
+test("state delta compares list members without treating reordering as a write", () => {
+  const before = [JSON.stringify({ nested: { log: [{ verb: "one" }, { verb: "two" }] } })];
+  const reordered = [JSON.stringify({ nested: { log: [{ verb: "two" }, { verb: "one" }] } })];
+  const prepended = [JSON.stringify({ nested: { log: [{ verb: "send.refused" }, { verb: "one" }, { verb: "two" }] } })];
+  assert.deepEqual(refusalVerdict(stateDelta(before, reordered)), { ok: true, note: "nothing changed" });
+  assert.deepEqual(refusalVerdict(stateDelta(before, prepended)), { ok: true, note: "1 audit record of the refusal, nothing else" });
+  const duplicate = stateDelta(before, [JSON.stringify({ nested: { log: [{ verb: "one" }, { verb: "two" }, { verb: "one" }] } })]);
+  assert.match(refusalVerdict(duplicate).note, /^1 added, 0 removed; first: nested\.log: /);
+});
+
+test("a field name alone does not make an added value a refusal record", () => {
+  for (const [before, after] of [
+    [{}, { refused: true }],
+    [{ log: [] }, { log: [{ refused: true }] }],
+  ]) {
+    const verdict = refusalVerdict(stateDelta([JSON.stringify(before)], [JSON.stringify(after)]));
+    assert.equal(verdict.ok, false);
+    assert.match(verdict.note, /refused/);
+  }
+});
+
+test("state delta distinguishes nested paths and separate snapshots", () => {
+  const delta = stateDelta(
+    [JSON.stringify({ "a.b": true, a: { b: false } }), "true"],
+    [JSON.stringify({ "a.b": false, a: { b: true } }), "false"],
+  );
+  assert.equal(delta.same, false);
+  assert.match(refusalVerdict(delta).note, /state\[0\]\["a\.b"\]: false/);
+  assert.equal(stateDelta(["true", "false"], ["false", "true"]).same, false);
+});
+
 test("compareInventory names what is missing, unknown or listed twice", () => {
   assert.deepEqual(compareInventory(["a", "b", "b"], ["b", "c", "c"]), { expected: 2, covered: 2, missing: ["a"], unknown: ["c"], duplicate: ["b", "c"] });
 });
@@ -774,6 +805,16 @@ test("the guide's tool conforms", async () => {
 const legacy = (over: Partial<XrayOptions> = {}) => base({ cli: fixture("legacy-cli.mjs"), name: "legacy", state: ["state"], volatile: ["at"], timeoutMs: 5000, ...over });
 const verdictOf = (report: Report, claim: string, surface: string) => report.results.find((r) => r.claim === claim && r.surface === surface)?.verdict;
 
+test("the X-ray reports a read that moves a list item as an unplanned write", async () => {
+  const report = await xray(legacy({ env: { LEGACY_MODE: "move,nostreams", LEGACY_STATE: join(scratch, "legacy-move.json") } }));
+  const read = report.results.find((r) => r.claim === "cli.reads-stay-reads")!;
+  const whole = report.results.find((r) => r.claim === "cli.refusals-change-nothing" && r.surface === "the whole run")!;
+  assert.equal(read.verdict, "fail");
+  assert.match(read.note, /done: "a"/);
+  assert.equal(whole.verdict, "fail");
+  assert.match(whole.note, /an unplanned write: .*done: "a"/);
+});
+
 test("a CLI built before the kit: usage lists, a stream, refs it harvests, text on stdin, previews, and its faults", async () => {
   const state = join(scratch, "legacy.json");
   const inventory = join(scratch, "inv-legacy.json");
@@ -1090,7 +1131,7 @@ test("a call tool that breaks the component claims fails each, with what it saw"
   assert.deepEqual(failingNotes(report, "ui.twin-exists"), ["MediaTile action kick: `call kick <participant>` names no command in help --json"]);
   assert.deepEqual(verdicts(report, "ui.twin-effect-matches").filter((v) => v !== "pass"), ["fail", "skip", "fail"]);
   assert.deepEqual(failingNotes(report, "ui.twin-effect-matches"), ["CallControls action mute: the action is others; `call mute` is private", "MediaTile read pinned: the read wants a private read; `call pin` is private, not a read"]);
-  assert.equal(failingNotes(report, "ui.person-only-refuses")[0], 'CallControls action unmute: `call unmute` → exit 0; stdout: "Unmuted.": it did not refuse; `call unmute --json` → exit 0; stdout: "Unmuted.": no refused outcome or error; help --json lists no personOnly "unmute"; the state changed: 2 added, 0 removed; first: {"verb":"unmute"}');
+  assert.equal(failingNotes(report, "ui.person-only-refuses")[0], 'CallControls action unmute: `call unmute` → exit 0; stdout: "Unmuted.": it did not refuse; `call unmute --json` → exit 0; stdout: "Unmuted.": no refused outcome or error; help --json lists no personOnly "unmute"; the state changed: 2 added, 0 removed; first: log: {"verb":"unmute"}');
   assert.equal(failingNotes(report, "ui.listening-needs-yes").length, 3);
   assert.match(failingNotes(report, "ui.listening-needs-yes")[0]!, /not an outcome, so it may be what people say$/);
   assert.equal(failingNotes(report, "ui.person-only-refuses")[1], 'CallControls action hover: help --json lists no personOnly "hover"');
