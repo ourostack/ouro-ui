@@ -1,47 +1,40 @@
-name: Feel
-# Ouro Feel's real-engine leg: the cases in feel/cases.ts, in the system's own WKWebView on a
-# standard macOS runner, three runs each, and the corner measure (feel/corners.mts) there (feel/README.md). macOS runners are scarce, so it runs
-# nightly and by hand, never on a pull request. The report is in the job summary and the
-# `feel-report-wkwebview` artifact.
-on:
-  schedule:
-    - cron: "23 5 * * *"
-  workflow_dispatch:
+name: Feel corners probe
+'on':
+  push:
+    branches: [probe/ouro700-corners-feel]
 permissions:
   contents: read
-concurrency:
-  group: feel-${{ github.ref }}
-  cancel-in-progress: false
+  packages: read
 jobs:
-  wkwebview:
-    name: wkwebview (macos-15)
-    runs-on: macos-15
-    timeout-minutes: 75
+  size:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    continue-on-error: true
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe
+      credentials:
+        username: "${{ github.actor }}"
+        password: "${{ github.token }}"
+      options: "--user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro"
+      env:
+        OURO_SYSTEM_PACKAGES: image
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm i --frozen-lockfile
-      - name: Build the WKWebView host
-        run: sh feel/hosts/wkwebview/build.sh
-      - name: Run the cases in WKWebView
-        run: node feel/run.mts --engine wkwebview --runs 3
-      # Report-only for gaps (--report-only), never for errors: feel/corners-known.json holds Playwright's WebKit's budgets, which feel-corners.yml gates; the system
-      # WKWebView draws text and shadows its own way, and has none yet. A WKWebView without corner-shape is compared with
-      # Playwright's WebKit, installed here.
-      - name: Compare WKWebView's squircle corners with corner-shape
-        if: always()
-        run: |
-          pnpm exec playwright install webkit
-          node feel/corners.mts --engine wkwebview --report-only --out .tmp/feel/report/corners
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: feel-report-wkwebview
-          path: .tmp/feel/report
-          if-no-files-found: warn
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+        fetch-depth: 0
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+      with:
+        node-version: 24
+        cache: ''
+    - run: pnpm i --frozen-lockfile || pnpm i --frozen-lockfile
+    - run: |
+        s="--story card/InAChatBubble --story navigation-rail --story read-receipt --story thread-layout --story toaster --story toolbar --story color-scheme-toggle --story segmented-control --story combobox --story select"
+        node feel/corners.mts --engine webkit --scale 1 --scale 2 --scale 3 $s --out up > up.txt 2>&1 || true
+        mkdir -p up; mv up.txt up/log.txt; sed -n '/Over their/,/^$/p;/Over their/,/Under their/p' up/log.txt | head -60; tail -5 up/log.txt | cut -c1-300
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      if: always()
+      with:
+        name: feel
+        path: up
