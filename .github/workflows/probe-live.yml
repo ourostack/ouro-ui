@@ -1,0 +1,82 @@
+# Probe only, never merged: what v1.3.1464 does on the live sites, for #7645 and #7319. Ends green; verdicts are annotations.
+name: Probe live sites
+on:
+  push:
+    branches: ["probe/live-r49499"]
+permissions:
+  contents: read
+  packages: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  keys:
+    name: keys ${{ matrix.engine }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix: { engine: [chromium, webkit] }
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: "" }
+      - run: pnpm i --frozen-lockfile
+      - continue-on-error: true
+        env: { ENGINE: "${{ matrix.engine }}" }
+        run: |
+          set +e
+          mkdir -p .tmp/probe
+          pnpm exec playwright test --config .github/probe-live.config.ts --project "$ENGINE" > .tmp/probe/keys.log 2>&1
+          code=$?
+          cat .tmp/probe/keys.log
+          node .github/probe-note.mjs "live keys $ENGINE exit $code" .tmp/probe/keys.log
+          exit 0
+  pages:
+    name: pages ${{ matrix.site.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix: { site: [{ name: com, urls: "https://poopalz.com/ https://poopalz.com/android https://poopalz.com/beta https://poopalz.com/brand https://poopalz.com/p https://poopalz.com/signin https://poopalz.com/support" }, { name: org, urls: "https://poopalz.org/ https://poopalz.org/45 https://poopalz.org/about https://poopalz.org/checkup https://poopalz.org/health-privacy https://poopalz.org/privacy https://poopalz.org/sources" }] }
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: "" }
+      - run: pnpm i --frozen-lockfile
+      - continue-on-error: true
+        env: { SITE: "${{ matrix.site.name }}", URLS: "${{ matrix.site.urls }}" }
+        run: |
+          set +e
+          mkdir -p .tmp/sweep
+          read -ra pages <<< "$URLS"
+          node registry/ouro/check/check.ts "${pages[@]}" --sizes 390x844,768x1024,1440x900,1920x1080,3840x2160 --themes light,dark --no-axe --no-measured --out .tmp/sweep/out > .tmp/sweep/log.txt 2>&1
+          code=$?
+          tail -60 .tmp/sweep/log.txt
+          node .github/probe-sweep.mjs "$SITE" "$code"
+          exit 0
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "pages-${{ matrix.site.name }}", path: .tmp/sweep, include-hidden-files: true }
