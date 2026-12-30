@@ -1,0 +1,3 @@
+# Changes in this release
+
+- [Ouro Feel's motion watch now reports a picture that hard cuts to another in one frame, as `motionHardCuts`](scripts/feel-hard-cut.test.mjs "verify:testExists(scripts/feel-hard-cut.test.mjs::a picture that hard cuts to another fails > an img given another source)"): an image, a canvas, an SVG drawing or a background image that swaps with nothing in between. [A fade passes](scripts/feel-hard-cut-passes.test.mjs "verify:testExists(scripts/feel-hard-cut-passes.test.mjs::a picture that changes over time, or at once as it should, passes > a short fade between two pictures)"), and so do words, a selection, another tab or page, a photo that arrives over a blank place, and reduced motion. It reports, and gates nothing by itself.
