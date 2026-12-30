@@ -252,7 +252,7 @@ test("the motion sweep visits a row that came on its own on a fresh page when a 
     const page = attempt("ManageComesThenHelp", "exercise", motion);
     const say = `${motion}: ${JSON.stringify([page.controls, page.incomplete, page.skipped], null, 1)}\n${run.output}`;
     assert.equal(full(page, /\[alone:manage\]$/, say).length, 1, say);
-    assert.ok(page.skipped.some((line) => /with more than one text \(\S+\[alone:manage\]\)/.test(line)), say);
+    assert.ok(page.skipped.some((line) => /with more than one text \(.*\[alone:manage\][,)]/.test(line)), say);
     assert.deepEqual(page.incomplete, [], say);
   }
 });

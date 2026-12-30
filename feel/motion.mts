@@ -2045,7 +2045,7 @@ for (const engine of engines) {
             // The sweep knows a control by its name, which two rows of a menu may take in turn, whether a choice, a key or time
             // brought the second. Whether a second text is another row or the same one saying more, only a person can tell.
             const shared = [...textsOf].filter(([name, texts]) => texts.size > 1 && [...choices.keys()].some((choice) => inPopupsOf(name, choice))).map(([name]) => name);
-            if (shared.length > 0) (attempt.skipped ??= []).push(`Menus that a choice closes held ${shared.length} names with more than one text (${shared.slice(0, 3).join(", ")}${shared.length > 3 ? ", the first" : ""}), each visited with one at most, so a row that shared a name may not have been visited`);
+            if (shared.length > 0) (attempt.skipped ??= []).push(`Menus that a choice closes held ${shared.length} names with more than one text (${shared.join(", ")}), so a row that shared a name with another may not have been visited`);
             // What a key showed of a catalogue the page showed none of before the keys (a picker's Effort row, or a submenu's
             // options) is left to that catalogue's sample; when none of it was visited or queued, it is listed once, so it is no
             // silent loss. Each key and control that showed some of it is named with how many it showed.
