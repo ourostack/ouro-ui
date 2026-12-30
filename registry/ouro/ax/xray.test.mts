@@ -443,8 +443,7 @@ test("on Windows a home variable counts in any letter case, and HOMEDRIVE with H
   assert.deepEqual(given({}), plain);
   assert.deepEqual(given({ home: "C:\\Users\\me", AppData: "D:\\data", HOMEDRIVE: "D:", tool: "1" }), { ...plain, tool: "1" });
   assert.deepEqual(given({ HomePath: "\\Users\\me" }), plain);
-  const { USERPROFILE: _, HOMEPATH: __, ...rest } = plain;
-  assert.deepEqual(given({ UserProfile: "c:\\XRAY\\home\\me", HomePath: "\\xray\\home\\me" }), { ...rest, UserProfile: "c:\\XRAY\\home\\me", HomePath: "\\xray\\home\\me" });
+  assert.deepEqual(given({ UserProfile: "c:\\XRAY\\home\\me", HomePath: "\\xray\\home\\me" }), { HOME: isolated, HOMEDRIVE: "C:", UserProfile: "c:\\XRAY\\home\\me", HomePath: "\\xray\\home\\me" });
 });
 
 test("the account's own home is refused whatever the environment says, and so is the home the environment names", async (t) => {
