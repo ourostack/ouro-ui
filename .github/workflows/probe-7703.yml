@@ -12,7 +12,7 @@ jobs:
         os: [windows-latest, ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     continue-on-error: true
-    timeout-minutes: 20
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash
@@ -25,15 +25,10 @@ jobs:
         with:
           node-version: 24
       - run: pnpm install --frozen-lockfile --ignore-scripts
-      - name: Walkers
-        continue-on-error: true
-        run: node --test --test-reporter=tap "scripts/ouro-census/walkers/*.node-test.mts" > walkers.txt 2>&1; echo "walkers exit $?" >> "$GITHUB_STEP_SUMMARY"; grep -E "^not ok|^    not ok|^# (pass|fail)" walkers.txt | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Whole census and its wrapper
-        continue-on-error: true
-        run: node --test --test-reporter=tap scripts/ouro-census.test.mjs > all.txt 2>&1; echo "wrapper exit $?" >> "$GITHUB_STEP_SUMMARY"; grep -E "not ok|^# (pass|fail)" all.txt | tee -a "$GITHUB_STEP_SUMMARY"
       - name: The new test with each half of the fault back
         continue-on-error: true
         run: |
+          set +e
           F=scripts/ouro-census/walkers/source-files.mts; A=scripts/ouro-census/walkers/argv-entries.mts
           sed -i.bak 's/\.split(sep)\.join("\/")//' $F
           node --test --test-reporter=tap --test-name-pattern="paths are Windows" scripts/ouro-census.test.mjs > without-relative.txt 2>&1; echo "relative fault back: exit $?" | tee -a "$GITHUB_STEP_SUMMARY"
