@@ -222,6 +222,20 @@ describe("Lightbox zoom", () => {
     await expect.poll(() => view()).not.toBeNull();
   });
 
+  it("gives focus to the scroller when the zoomed image that had it is fitted again", async () => {
+    await open([wide]);
+    await expect.poll(zoomButton).not.toBeNull();
+    await userEvent.click(zoomButton()!);
+    view()!.focus();
+    expect(document.activeElement).toBe(view());
+    await act(async () => {
+      tap(...onPicture(0.5, 0.5));
+      tap(...onPicture(0.5, 0.5));
+    });
+    expect(view()).toBeNull();
+    expect(document.activeElement).toBe(popup()!.querySelector("[data-ouro-carousel-viewport]"));
+  });
+
   it("takes no slow, distant, dragged or second-finger tap for a double-tap", async () => {
     await open([wide]);
     await expect.poll(zoomButton).not.toBeNull();

@@ -50,7 +50,7 @@ import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { useDisabledReason } from "@/registry/ouro/lib/ouro/disabled-reason";
 import { floatingPositionMethod } from "@/registry/ouro/lib/ouro/floating";
 import { lastInput } from "@/registry/ouro/lib/ouro/last-input";
-import { holdPageAtPress } from "@/registry/ouro/lib/ouro/page-scroll-hold";
+import { listButtonPress } from "@/registry/ouro/lib/ouro/list-button-press";
 import { PortalScope, usePortalContainer } from "@/registry/ouro/lib/ouro/portal-container";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
@@ -837,8 +837,6 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
   // menu of Model, Effort and Context window. The menu is made anew as the two change places (or the search comes or goes), and the button, outside it,
   // stays the same, with its focus.
   const [handle] = useState(() => BaseMenu.createHandle());
-  // Base UI activates this non-native button on Space release, even when the press began on a menu item.
-  const spaceDown = useRef(false);
   const [{ anchor, ref: anchorRef }] = useState(layoutAnchor);
   const buttonRef = useMergedRef(ref, anchorRef);
   // Stryker disable next-line BooleanLiteral: the value before the first measurement, replaced on the first render in a browser.
@@ -894,21 +892,8 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
       disabled={disabled}
       {...(reason.off ? { "aria-disabled": true, "data-disabled": "" } : {})}
       className={triggerClass}
-      {...holdPageAtPress.listButton}
+      {...listButtonPress}
       onFocus={(event) => returnTo.onFocus(event.relatedTarget)}
-      onBlur={() => { spaceDown.current = false; }}
-      onKeyDown={(event) => {
-        holdPageAtPress.listButton.onKeyDown(event);
-        // A repeat can land here from a Space still held since a menu item closed the menu: only a fresh press counts.
-        if (event.key === " " && !event.repeat) spaceDown.current = !event.defaultPrevented;
-      }}
-      onKeyUp={(event) => {
-        if (event.key === " ") {
-          if (!spaceDown.current) event.preventDefault();
-          // Not left to onBlur: focus moves into the menu a moment later, and not at all when the menu closes first.
-          spaceDown.current = false;
-        }
-      }}
     >
       <TouchTarget />
       {chosen?.mark && (
