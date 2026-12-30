@@ -1,10 +1,12 @@
 import { createRoot, type Root } from "react-dom/client";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 import { UpdateSurface, type UpdateSurfaceProps } from "@/registry/ouro/components/ouro/update-surface/update-surface";
 import { expectAxRendered } from "@/registry/ouro/ax/component";
 import { allowedUpdateActions, describeUpdate, readUpdateProjection, stateInfo, updateStates, updateSurfaceAx } from "@/registry/ouro/components/ouro/update-surface/update-surface-styles";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 
 const roots: Root[] = [];
 const hosts: Element[] = [];
@@ -70,6 +72,44 @@ describe("UpdateSurface", () => {
     await press("failed", "Try again");
     await press("current", "Check for updates");
     expect(calls).toEqual(["download", "relaunch", "check", "check"]);
+  });
+
+  it("presses each available action with Enter and Space, but not Check while checking", async () => {
+    const cases = [
+      { state: "notChecked", names: ["Check for updates"] },
+      { state: "current", names: ["Check for updates", "Go back to 1.3", "View release notes"] },
+      { state: "updateAvailable", names: ["Download update"] },
+      { state: "readyToRelaunch", names: ["Relaunch to update"] },
+      { state: "installed", names: ["Check for updates"] },
+      { state: "failed", names: ["Try again"] },
+      { state: "checking", names: ["Check for updates"] },
+    ] as const;
+    for (const { state, names } of cases) {
+      const calls: string[] = [];
+      const { host } = await render(
+        <UpdateSurface
+          {...base}
+          state={state}
+          back={state === "current" ? { version: "1.3" } : undefined}
+          onCheck={() => calls.push(state === "failed" ? "Try again" : "Check for updates")}
+          onDownload={() => calls.push("Download update")}
+          onRelaunch={() => calls.push("Relaunch to update")}
+          onGoBack={() => calls.push("Go back to 1.3")}
+          onOpenRelease={state === "current" ? () => calls.push("View release notes") : undefined}
+        />,
+      );
+      const before = document.createElement("button");
+      host.before(before);
+      before.focus();
+      for (const name of names) {
+        await pressTab();
+        expect(document.activeElement).toHaveAccessibleName(name);
+        await userEvent.keyboard("{Enter}");
+        await userEvent.keyboard(" ");
+      }
+      expect(calls).toEqual(state === "checking" ? [] : names.flatMap((name) => [name, name]));
+      before.remove();
+    }
   });
 
   it("keeps Check for updates reachable in installed and current", async () => {

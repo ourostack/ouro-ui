@@ -4,7 +4,7 @@ import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { Composer, type ComposerEditor } from "@/registry/ouro/components/ouro/composer/composer";
+import { Composer, type ComposerEditor, type ComposerMove } from "@/registry/ouro/components/ouro/composer/composer";
 import { forgetRichEditor, preloadRichEditor, richEditorModule } from "@/registry/ouro/components/ouro/composer/composer-styles";
 import type { EmojiCatalogue, EmojiItem } from "@/registry/ouro/components/ouro/emoji/emoji";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
@@ -890,8 +890,9 @@ describe("Composer rich mode", () => {
     expect(editor.getAttribute("aria-disabled")).toBeNull();
     expect(editor.getAttribute("aria-readonly")).toBeNull();
     expect(editor.spellcheck).toBe(true);
-    expect(editor.style.minHeight).toBe("2lh");
-    expect(editor.style.maxHeight).toBe("min(5lh, 40dvh)");
+    const line = Number.parseFloat(getComputedStyle(editor).lineHeight);
+    expect(Number.parseFloat(getComputedStyle(editor).minHeight)).toBeCloseTo(2 * line, 1);
+    expect(Number.parseFloat(getComputedStyle(editor).maxHeight)).toBeCloseTo(Math.min(5 * line, window.innerHeight * 0.4), 1);
     expect(host.querySelector("[data-ouro-composer-placeholder]")?.getAttribute("aria-hidden")).toBe("true");
     expect(getComputedStyle(editor.parentElement!).position).toBe("relative");
     editor.focus();
@@ -933,10 +934,26 @@ describe("Composer rich mode", () => {
     await expect.poll(() => editor.textContent).toBe("ay");
   });
 
+  it("measures the height it comes to rest at when it expands and collapses, where its lines are not the page's", async () => {
+    // Lines of their own height around the box, whatever the app's and the device's are.
+    const { host } = await render(<div style={{ lineHeight: "37px" }}>{rich({ defaultExpanded: false, defaultValue: "a" } as never)}</div>);
+    const frame = host.querySelector<HTMLElement>("[data-ouro-composer-frame]")!;
+    const moves: ComposerMove[] = [];
+    host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
+    for (const turn of [1, 2]) {
+      await userEvent.click(host.querySelector<HTMLElement>('[data-ouro-part="expand"]')!);
+      await expect.poll(() => moves.length).toBe(turn);
+      await act(async () => moves.at(-1)!.playing);
+      expect(moves.at(-1)!.to).toBe(frame.offsetHeight);
+    }
+    expect(moves[1]!.from).toBe(moves[0]!.to);
+    expect(moves[1]!.to).toBe(moves[0]!.from);
+  });
+
   it("lets an expanded box take the full width, and sends it with Ctrl+Enter while Enter starts a line", async () => {
     const onSend = vi.fn();
     const { editor } = await render(rich({ expanded: true, onExpandedChange: () => {}, onSend, defaultValue: "long" }));
-    expect(editor.parentElement!.className).toContain("w-full");
+    expect(editor.getBoundingClientRect().width).toBeGreaterThan(editor.closest("[data-ouro-composer-frame]")!.getBoundingClientRect().width * 0.9);
     editor.focus();
     await userEvent.keyboard("{Enter}");
     expect(onSend).not.toHaveBeenCalled();

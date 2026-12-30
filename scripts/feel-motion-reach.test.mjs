@@ -144,6 +144,9 @@ test("the motion sweep exercises three of a catalogue, keeps a control's name th
       const chips = attempt("Chips", "exercise", motion);
       assert.deepEqual(chips.incomplete, [], run.output);
       assert.equal(chips.actions.click, 4, JSON.stringify(chips.actions));
+      // Each chip needs a fresh page for its first key and for the one after Enter. The next chip keeps its name when a key
+      // removes this one, so its presses need no fresh page of their own.
+      assert.equal(chips.actions.reset, 8, JSON.stringify(chips.actions));
       // A card behind another is reached once the pointer rests on the stack and it fans out.
       const fan = attempt("FanOut", "exercise", motion);
       assert.deepEqual(fan.incomplete, [], run.output);

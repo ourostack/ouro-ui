@@ -3,7 +3,7 @@ name: Ouro Current
 # tagged, since a release published with GITHUB_TOKEN starts no workflow itself; it also runs every half hour for core,
 # Apple, Windows and Android releases (a release in another repository cannot start this one). The Ouro Current GitHub App walks each repository
 # it is installed on, finds its Ouro UI pin files, and opens or updates one "Update to Ouro UI vX" pull request with
-# auto-merge on. Web pins use two staggered windows a day; a manual run can name repositories to move immediately.
+# auto-merge on. Web and core pins use two staggered windows a day, except core in the native kits; a manual run can name repositories to move immediately.
 # The list of who it keeps current is published as current.json on the `adoption-data` branch, which
 # https://ui.ouroboros.bot/current/ reads. A repository it could not update opens or comments on one issue here.
 on:

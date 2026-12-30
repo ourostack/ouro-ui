@@ -1,0 +1,1 @@
+- Ouro check: an `unbidden-ring` finding now says whether the focused control carried `data-ouro-pressed-focus`, and what `data-ouro-modality` and `data-ouro-input-seen` were.
