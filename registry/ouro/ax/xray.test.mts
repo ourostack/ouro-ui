@@ -1313,7 +1313,7 @@ else if (command === "help" && flag === "--json") {
       const at = (claim: string) => report.results.filter((r) => r.claim === claim && (r.surface === "the whole run" || claim === "cli.reads-stay-reads"));
       const found = [...at("cli.refusals-change-nothing"), ...at("cli.reads-stay-reads")];
       assert.deepEqual(found.map((r) => r.verdict), writes ? ["fail", "fail"] : ["pass", "pass"], JSON.stringify(found));
-      if (writes) assert.match(found[0]!.note, /an unplanned write: 1 added, 1 removed; first: true/);
+      if (writes) assert.match(found[0]!.note, /an unplanned write: 1 added, 1 removed; first: firstRun: true/);
     }
   }
 });
