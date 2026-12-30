@@ -328,17 +328,15 @@ test("a folder that only its identity shows is the real home's is not an isolate
   symlinkSync(at("typed"), at("alias"), "junction");
   const real = at("outer", "inner", "me");
   assert.equal(holdsHome(at("second-name"), real), false);
-  if (process.platform === "win32") {
-    // The same folder through the machine's own share of the drive, which only an administrator can open.
-    const shared = at("outer").replace(/^([A-Za-z]):/, "\\\\localhost\\$1$$");
-    if (existsSync(shared)) assert.equal(holdsHome(shared, real), true, shared);
-  }
   const stat = fs.statSync;
-  let known = true;
+  let known: "whole" | "no drive" | "no drive on one side" | "nothing" = "whole";
+  let made = 0n;
   // A folder mounted at a second place has the first one's identity and a path of its own.
   t.mock.method(fs, "statSync", (path: string, options: { bigint: true }) => {
-    const found = stat(path === at("second-name") ? at("outer") : path, options);
-    return known ? found : { dev: 0n, ino: found.ino };
+    const second = path === at("second-name");
+    const { dev, ino, birthtimeNs } = stat(second ? at("outer") : path, options);
+    const noDrive = known === "no drive" || (second && known === "no drive on one side");
+    return { dev: noDrive ? 0n : dev, ino: known === "nothing" ? 0n : ino, birthtimeNs: second ? birthtimeNs + made : birthtimeNs };
   });
   syncBuiltinESMExports();
   t.after(() => {
@@ -346,9 +344,29 @@ test("a folder that only its identity shows is the real home's is not an isolate
     syncBuiltinESMExports();
   });
   assert.equal(holdsHome(at("second-name"), real), true);
-  known = false;
+  // Without a drive number, another drive's folder with the same file number was made at another moment.
+  for (known of ["no drive", "no drive on one side"] as const) {
+    made = 0n;
+    assert.equal(holdsHome(at("second-name"), real), true, known);
+    made = 1n;
+    assert.equal(holdsHome(at("second-name"), real), false, known);
+  }
+  known = "nothing";
+  made = 0n;
   assert.equal(holdsHome(at("second-name"), real), false);
   assert.equal(holdsHome(at("typed"), at("alias", "me")), true);
+});
+
+test("a real home reached through the machine's own share of its drive is not an isolated home", { skip: process.platform !== "win32" && "drive shares are a Windows thing" }, async (t) => {
+  const share = (path: string) => path.replace(/^([A-Za-z]):/, "\\\\localhost\\$1$$");
+  if (!existsSync(share(scratch))) return t.skip("this account can't open the drive's share");
+  const at = (...parts: string[]) => join(scratch, "shared", ...parts);
+  mkdirSync(at("outer", "me"), { recursive: true });
+  mkdirSync(at("isolated"));
+  assert.equal(holdsHome(share(at("outer")), at("outer", "me")), true);
+  assert.equal(holdsHome(share(at("outer", "me")), at("outer", "me")), true);
+  assert.equal(holdsHome(share(at("isolated")), at("outer", "me")), false);
+  assert.match(await homeProblem({ home: share(dirname(homedir())) }), /real home/);
 });
 
 /** The isolated home check's note when it fails, or "". */
@@ -1195,12 +1213,28 @@ test("a command that can't be started is answered with what to pass, and Windows
     script("sets-a-variable.mjs", "#!/usr/bin/env -S NODE_ENV=test node\n");
   }
   script("no-interpreter", "#!/nowhere/ax-no-such-interpreter\n");
+  typed.push(join(scratch, "a-long-folder-name-".repeat(8), "tool.exe"));
   for (const command of typed) {
     for (const door of ["cli", "mcp", "tools"] as const) {
-      const said = JSON.stringify(await xray(base({ [door]: JSON.stringify(command).replaceAll("\\\\", "\\"), timeoutMs: 10_000 }))).replaceAll("\\\\", "\\");
-      assert.ok(said.includes(`could not start ${command}: check its name, or put the program that runs it first, such as`), `${door} ${command}: ${said.slice(0, 1500)}`);
+      const report = await xray(base({ [door]: JSON.stringify(command).replaceAll("\\\\", "\\"), timeoutMs: 10_000 }));
+      const said = renderText(report);
+      assert.ok(said.includes(`could not start ${command}: check its name, or put the program that runs it first, such as "node tool.mjs" or "cmd /c tool.cmd"`), `${door} ${command}: ${said.slice(0, 1500)}`);
+      assert.equal(report.conformant, false);
+      // The advice is the X-ray's own, so no claim about what a tool says is judged on it.
+      if (door === "cli") assert.deepEqual(report.results.filter((r) => r.claim.startsWith("cli.") && r.claim !== "cli.inventory").map((r) => `${r.claim} ${r.verdict}`), ["cli.help-parses fail"], command);
     }
   }
+  await assert.rejects(xray(base({ cli: fixture("cli.mjs"), guard: "ax-no-such-guard" })), /the guard failed: could not start ax-no-such-guard: check its name/);
+
+  const says = async (name: string, text: string) => {
+    const path = join(scratch, name);
+    writeFileSync(path, `process.stderr.write(${JSON.stringify(text)}); process.exitCode = 2;`);
+    const { results } = await xray(base({ cli: `node ${path}` }));
+    return (claim: string) => results.filter((r) => r.claim === claim).map((r) => r.verdict);
+  };
+  assert.ok((await says("says-node.mjs", "Unknown command. Run node tool.mjs help.\n"))("cli.no-dev-commands").includes("fail"));
+  assert.ok((await says("teaches.mjs", 'Unknown command "ax-xray-no-such-command". Run `tool help` to see what it can do.\n'))("cli.error-teaches").includes("pass"));
+
   const crlf = join(scratch, "crlf.mjs");
   writeFileSync(crlf, 'process.stderr.write("Error: broken\\r\\n    at run (file:///a.mjs:1:2)\\r\\n"); process.exitCode = 1;');
   const traces = (await xray(base({ cli: `node ${crlf}` }))).results.filter((r) => r.claim === "cli.no-stack-trace");

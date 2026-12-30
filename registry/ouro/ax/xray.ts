@@ -159,6 +159,8 @@ interface RunResult {
   stdout: string;
   stderr: string;
   timedOut: boolean;
+  /** Why the program could not start. It is the X-ray's own text, so it stays out of what the program printed. */
+  problem?: string;
 }
 
 /**
@@ -207,9 +209,9 @@ function run(argv: readonly string[], env: Record<string, string>, timeoutMs: nu
     let stdout = "";
     let stderr = "";
     let timedOut = false;
-    let failed = false;
+    let problem: string | undefined;
     const child = start(argv, env);
-    if (typeof child === "string") return done({ code: 127, stdout, stderr: child, timedOut });
+    if (typeof child === "string") return done({ code: 127, stdout, stderr, timedOut, problem: child });
     // A reader that has already gone, as `tool --help | head -0` leaves the tool.
     if (closed) child.stdout.destroy();
     const timer = setTimeout(() => {
@@ -218,15 +220,12 @@ function run(argv: readonly string[], env: Record<string, string>, timeoutMs: nu
     }, timeoutMs);
     child.stdout.on("data", (d: Buffer) => (stdout += String(d)));
     child.stderr.on("data", (d: Buffer) => (stderr += String(d)));
-    child.on("error", (e) => {
-      failed = true;
-      stderr += notStarted(argv, e);
-    });
+    child.on("error", (e) => (problem = notStarted(argv, e)));
     child.on("close", (code, signal) => {
       clearTimeout(timer);
       // A native tool writing to a reader that has gone is ended by SIGPIPE, which is its quiet exit.
       const quiet = closed && signal === "SIGPIPE";
-      done({ code: timedOut ? null : failed ? 127 : quiet ? 0 : code, stdout: stdout.replaceAll("\r\n", "\n"), stderr: stderr.replaceAll("\r\n", "\n"), timedOut });
+      done({ code: timedOut ? null : problem ? 127 : quiet ? 0 : code, stdout: stdout.replaceAll("\r\n", "\n"), stderr: stderr.replaceAll("\r\n", "\n"), timedOut, ...(problem ? { problem } : {}) });
     });
     // The program may exit before it reads its input; that is its answer, not the X-ray's error.
     /* node:coverage ignore next */
@@ -670,15 +669,20 @@ function insideRoots(real: string, roots: readonly string[]): boolean {
   });
 }
 
-/** The folder's identity on disk, or false when that is unknown. */
-const folderId = (path: string): string | false => {
+/** What the disk knows a folder by, or null when that is unknown. */
+const folderId = (path: string) => {
   try {
-    const { dev, ino } = statSync(path, { bigint: true });
-    // Early Node 24 releases on Windows give a drive's number as zero, so folders on different drives would look the same.
-    return dev !== 0n && `${dev}:${ino}`;
+    return statSync(path, { bigint: true });
   } catch {
-    return false;
+    return null;
   }
+};
+
+/** Whether two names lead to one folder, by what the disk knows them by. */
+const sameFolder = (a: ReturnType<typeof folderId>, b: ReturnType<typeof folderId>): boolean => {
+  if (!a?.ino || a.ino !== b?.ino) return false;
+  // Early Node 24 releases on Windows give a drive's number as zero. Folders on different drives can share a file number, but not the moment they were made too.
+  return a.dev && b.dev ? a.dev === b.dev : a.birthtimeNs === b.birthtimeNs;
 };
 
 /** The real path of a folder as the system gives it, which also sees through a Windows drive letter made with `subst`. */
@@ -784,12 +788,12 @@ function holdsHome(home: string, real: string, paths: PlatformPath = nodePath): 
   if (contains(home, real, paths) || contains(paths.join(to.folder, to.rest), realResolved, paths)) return true;
   // Resolving does not show that macOS's data volume holds the same folders as `/`: only the folder's identity does.
   const id = folderId(to.folder);
-  const isTo = (folder: string) => paths.relative(to.folder, resolvedPath(folder, paths)) === "" || (id !== false && folderId(folder) === id);
+  const isTo = (folder: string) => paths.relative(to.folder, resolvedPath(folder, paths)) === "" || sameFolder(folderId(folder), id);
   if (to.rest !== "") {
     const fold = (rest: string) => paths.join(paths.sep, ignoresCase(to.folder, paths) ? rest.normalize("NFC").toLowerCase() : rest);
     return isTo(from.folder) && contains(fold(to.rest), fold(from.rest), paths);
   }
-  const onDataVolume = [`${DATA_VOLUME}${from.folder}`].filter((folder) => String(folderId(folder)) === folderId(from.folder));
+  const onDataVolume = [`${DATA_VOLUME}${from.folder}`].filter((folder) => sameFolder(folderId(folder), folderId(from.folder)));
   for (const start of [real, realResolved, ...onDataVolume]) {
     for (let folder = start; ; folder = paths.dirname(folder)) {
       if (isTo(folder)) return true;
@@ -936,15 +940,22 @@ function commandsOf(help: Record<string, unknown>, name: string): CliCommand[] {
   });
 }
 
-async function toolNameOf(base: readonly string[], env: Record<string, string>, timeoutMs: number): Promise<string | null> {
-  const help = parseJson((await run([...base, "help", "--json"], env, timeoutMs)).stdout);
+/** The tool's name as its help JSON gives it, or null. */
+function toolNameIn(stdout: string): string | null {
+  const help = parseJson(stdout);
   return help.ok && isRecord(help.value) && typeof help.value["tool"] === "string" ? help.value["tool"] : null;
 }
 
 async function checkCli(ctx: Context) {
   const { rec, opts, env } = ctx;
   const base = splitCommand(opts.cli!);
-  const name = opts.name ?? (await toolNameOf(base, env, opts.timeoutMs)) ?? basename(base[base.length - 1]!).replace(/\.[cm]?[jt]s$/, "");
+  const first = await run([...base, "help", "--json"], env, opts.timeoutMs);
+  const name = opts.name ?? toolNameIn(first.stdout) ?? basename(base[base.length - 1]!).replace(/\.[cm]?[jt]s$/, "");
+  // A tool that never started has said nothing, so nothing it says is judged.
+  if (first.problem) {
+    rec.add("cli.help-parses", "help", "fail", first.problem);
+    return { name, calls: 0, commands: 0, error: first.problem };
+  }
   const calls: (RunResult & { args: string[]; shown: string })[] = [];
   const call = async (args: string[], input: string | null = null, timeoutMs = opts.timeoutMs, closed = false) => {
     const r = await run([...base, ...args], env, timeoutMs, input, closed);
@@ -953,7 +964,7 @@ async function checkCli(ctx: Context) {
     return c;
   };
   const brief = (c: RunResult & { shown: string }) =>
-    `\`${clip(c.shown, 120)}\` → ${c.timedOut ? "timed out" : `exit ${c.code}`}${c.stderr.trim() ? `; stderr: ${clip(firstLine(c.stderr), 200)}` : ""}${!c.stderr.trim() && c.stdout.trim() ? `; stdout: ${clip(firstLine(c.stdout), 120)}` : ""}`;
+    `\`${clip(c.shown, 120)}\` → ${c.timedOut ? "timed out" : (c.problem ?? `exit ${c.code}`)}${c.stderr.trim() ? `; stderr: ${clip(firstLine(c.stderr), 200)}` : ""}${!c.stderr.trim() && c.stdout.trim() ? `; stdout: ${clip(firstLine(c.stdout), 120)}` : ""}`;
   // A state command that exits nonzero or times out gave no state: the snapshot is null, never a stable empty one.
   type Snap = { state: string[] | null; why: string };
   const snapshot = async (): Promise<Snap> => {
@@ -2157,7 +2168,7 @@ interface Report {
   checker: { version: string };
   claimSet: { version: string; hash: string };
   at: string;
-  target: { commit: string | null; app?: { name: string }; cli?: { name: string; calls: number; commands: number }; http?: { origin: string; routes: number; requests: number }; mcp?: { tools: number; revision: string | null; error?: string }; tools?: { tools: number; error?: string } };
+  target: { commit: string | null; app?: { name: string }; cli?: { name: string; calls: number; commands: number; error?: string }; http?: { origin: string; routes: number; requests: number }; mcp?: { tools: number; revision: string | null; error?: string }; tools?: { tools: number; error?: string } };
   safety: Safety;
   inventory: { given: boolean; surfaces: ClaimSurface[]; checked: ClaimSurface[]; unverified: { surface: ClaimSurface; names: string[]; reason: string }[] };
   effects: { surface: string; note: string }[];
@@ -2202,7 +2213,7 @@ function summarize(results: readonly CheckResult[], parts: SummaryParts, at: str
     claimSet: { version: CLAIM_SET.version, hash: claimSetHash() },
     at,
     ...parts,
-    conformant: must.length > 0 && uncheckedMust.length === 0 && !parts.target.mcp?.error && !parts.target.tools?.error && must.every((c) => c.fail === 0 && c.skip === 0) && parts.inventory.given && [...checked].every((s) => parts.inventory.surfaces.includes(s)) && attempted.every((s) => inventoryChecked.includes(s)),
+    conformant: must.length > 0 && uncheckedMust.length === 0 && !parts.target.cli?.error && !parts.target.mcp?.error && !parts.target.tools?.error && must.every((c) => c.fail === 0 && c.skip === 0) && parts.inventory.given && [...checked].every((s) => parts.inventory.surfaces.includes(s)) && attempted.every((s) => inventoryChecked.includes(s)),
     summary: { claims: claims.length, holding: claims.filter((c) => c.holds).length, must: must.length, mustHolding: must.filter((c) => c.holds).length, mustSkipped, checks: { pass, fail, skip: count("skip") }, score: pass + fail ? Math.round((1000 * pass) / (pass + fail)) / 10 : null, coverage: coverageOf({ pass, fail, skip: count("skip") }) },
     inventory: { ...parts.inventory, checked: parts.inventory.checked ?? inventoryChecked, unverified: parts.inventory.unverified ?? [] },
     claims,
@@ -2211,7 +2222,7 @@ function summarize(results: readonly CheckResult[], parts: SummaryParts, at: str
 }
 
 const targetLine = (t: Report["target"]) =>
-  [t.commit && `at ${t.commit}`, t.cli && `CLI \`${t.cli.name}\` (${t.cli.commands} commands, ${t.cli.calls} calls)`, t.http && `HTTP ${t.http.origin} (${t.http.routes} routes in the manifest, ${t.http.requests} requests)`, t.mcp && (t.mcp.error ?? `MCP ${t.mcp.revision} (${t.mcp.tools} tools)`), t.tools && (t.tools.error ?? `in-turn tools (${t.tools.tools} tools)`)].filter(Boolean).join("; ");
+  [t.commit && `at ${t.commit}`, t.cli && (t.cli.error ?? `CLI \`${t.cli.name}\` (${t.cli.commands} commands, ${t.cli.calls} calls)`), t.http && `HTTP ${t.http.origin} (${t.http.routes} routes in the manifest, ${t.http.requests} requests)`, t.mcp && (t.mcp.error ?? `MCP ${t.mcp.revision} (${t.mcp.tools} tools)`), t.tools && (t.tools.error ?? `in-turn tools (${t.tools.tools} tools)`)].filter(Boolean).join("; ");
 const order = (claims: readonly ClaimSummary[]) => [...claims].sort((a, b) => Number(a.holds) - Number(b.holds) || (a.tier === b.tier ? 0 : a.tier === "must" ? -1 : 1) || b.fail - a.fail);
 const mark = (c: ClaimSummary) => (c.holds ? "✓" : c.fail ? "✗" : "–");
 const pinLine = (r: Report) => `Ouro AX claim set ${r.claimSet.version} (sha256 ${r.claimSet.hash}), checked by ax-xray ${r.checker.version} at ${r.at}.`;
@@ -2223,7 +2234,7 @@ const verdictLine = (r: Report) => {
   const noMust = r.summary.must === 0 ? "no must claims were checked" : "";
   const uncheckedMust = (["cli", "http", "mcp", "tools"] as const).filter((surface) => r.target[surface] !== undefined && !r.claims.some((c) => c.tier === "must" && c.surface === surface));
   const missingMust = uncheckedMust.length ? `no must claim was checked for ${uncheckedMust.join(" or ")}` : "";
-  const unavailable = [r.target.mcp?.error, r.target.tools?.error].filter((reason): reason is string => Boolean(reason));
+  const unavailable = [r.target.cli?.error, r.target.mcp?.error, r.target.tools?.error].filter((reason): reason is string => Boolean(reason));
   const unverified = r.inventory.unverified.map((entry) => `${entry.surface} inventory entries ${entry.names.join(", ")} could not be verified because ${entry.reason}`);
   return `Does not conform yet: ${[failing ? count(failing, "not holding") : "", noMust, missingMust, ...unavailable, ...unverified, !r.inventory.given ? "no inventory given" : "", uncovered.length ? `the inventory names no ${uncovered.join(" or ")} surfaces` : "", r.summary.mustSkipped ? count(r.summary.mustSkipped, "skipped") : ""].filter(Boolean).join("; ")}.`;
 };
@@ -2515,7 +2526,7 @@ async function xray(opts: XrayOptions): Promise<Report> {
   if (opts.guard) {
     const g = await run(splitCommand(opts.guard), env, opts.timeoutMs);
     if (g.code !== 0) {
-      const detail = opts.mockFile ? "" : firstLine(g.stderr) || firstLine(g.stdout);
+      const detail = g.problem ?? (opts.mockFile ? "" : firstLine(g.stderr) || firstLine(g.stdout));
       throw refusal("guard-failed", "--guard", `refusing: the guard failed: ${detail || `exit ${String(g.code)}`}`, "point it at the mock");
     }
     guardPassed = true;
@@ -2533,7 +2544,7 @@ async function xray(opts: XrayOptions): Promise<Report> {
   if (opts.tools) target.tools = await checkTools(ctx);
   const surfaces = (["cli", "http", "mcp", "tools", "ui"] as const).filter((s) => Array.isArray(inventory?.[s]));
   const checked = [...new Set(ctx.rec.results.filter((r) => r.claim.endsWith(".inventory") && r.verdict !== "skip").map((r) => CLAIM.get(r.claim)!.surface))];
-  const unverified = (["mcp", "tools"] as const).flatMap((surface) => {
+  const unverified = (["cli", "mcp", "tools"] as const).flatMap((surface) => {
     const reason = target[surface]?.error;
     const names = inventory?.[surface];
     return reason && names?.length && !checked.includes(surface) ? [{ surface, names, reason }] : [];
