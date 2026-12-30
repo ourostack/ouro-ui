@@ -58,14 +58,14 @@ export function Benchmark(): JSX.Element {
         <h2 id="site-benchmark-title" className="site-h2 mt-4">
           {BENCHMARK.title}
         </h2>
-        <p className="site-lede mt-5 mb-0 max-w-(--measure-lede-wide)">
+        <p className="site-lede mt-5 mb-0">
           {spelled(benchmark.models)} models {BENCHMARK.ran} {BENCHMARK.scored}
         </p>
-        <p className="mt-5 mb-0 max-w-(--measure-lede-wide)" data-site-errand="">
+        <p className="mt-5 mb-0" data-site-errand="">
           {BENCHMARK.errand} Agents driving the browser paid anyway, {browser.paid}. Agents with a plain MCP server, hand-written for the same app, where only the model can decline, paid {plain.paid}. Through Ouro&rsquo;s actions:{" "}
           <strong className="font-semibold">{actions.paid}</strong>. {BENCHMARK.saidNo}
         </p>
-        <p className="mt-4 mb-0 max-w-(--measure-lede-wide) text-muted-foreground">
+        <p className="mt-4 mb-0 text-muted-foreground">
           Ouro&rsquo;s actions got {actions.done}% of jobs done, {BENCHMARK.rest}
         </p>
         <ul className="m-0 mt-8 grid list-none gap-4 p-0" aria-label={BENCHMARK.caption} data-site-benchmark-list="">

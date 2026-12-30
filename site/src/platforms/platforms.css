@@ -95,7 +95,6 @@
   }
   .platform-step > p {
     margin: 0;
-    max-width: var(--measure-band);
   }
 
   /* /hx/: one button, four platforms. */
@@ -184,7 +183,6 @@
     display: grid;
     gap: calc(var(--spacing) * 4);
     padding-top: calc(var(--spacing) * 6);
-    max-width: 46rem;
   }
   .hx-panel > p {
     margin: 0;

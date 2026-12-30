@@ -93,12 +93,12 @@ export const WORKS_WITH = {
     source: [
       { test: "registry/ouro/components/ouro/composed-surface/composed-surface.test.tsx::ComposedSurface > draws a tree built in code, which core's validator accepts, with HX components" },
       { test: "registry/ouro/components/ouro/composed-surface/composed-surface.test.tsx::ComposedSurface > asks the person to confirm a consequential action with what the agent prepared, and presses it only on confirm" },
-      { spec: "https://github.com/ourostack/ouro-ui-apple/blob/b0580c86da4d81e8d4e07bb8dcaf143a01454cd9/Sources/OuroA2UI/ComposedSurface.swift" },
+      { spec: "https://github.com/ourostack/ouro-ui-apple/blob/f7a6d9e0f0e2f93a1e81b159d55137033a274de6/Sources/OuroA2UI/ComposedSurface.swift" },
     ],
     verify: [
       { testExists: "registry/ouro/components/ouro/composed-surface/composed-surface.test.tsx::ComposedSurface > draws a tree built in code, which core's validator accepts, with HX components" },
       { testExists: "registry/ouro/components/ouro/composed-surface/composed-surface.test.tsx::ComposedSurface > asks the person to confirm a consequential action with what the agent prepared, and presses it only on confirm" },
-      { urlOk: "https://github.com/ourostack/ouro-ui-apple/blob/b0580c86da4d81e8d4e07bb8dcaf143a01454cd9/Sources/OuroA2UI/ComposedSurface.swift" },
+      { urlOk: "https://github.com/ourostack/ouro-ui-apple/blob/f7a6d9e0f0e2f93a1e81b159d55137033a274de6/Sources/OuroA2UI/ComposedSurface.swift" },
     ],
   }),
   speaks: claim("It speaks", {

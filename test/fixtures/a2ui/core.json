@@ -9,9 +9,10 @@
         "src/composed.mts": "0de7ee4ffba7f358056fa07e24b06d000bb26eb8bebb4ce6b022cbacb9795c42",
         "src/mcp-app.mts": "b2ed9a335a2f231e7983e94764ae669f70fd1b4049b4e50370bb7bb8da624edd",
         "src/a2ui.mts": "ab4395390454311e13a47ac60d2361a5179f3e909366e1ed7cc576b07a730eee",
-        "src/fluid.mts": "acb13275a362e4697d9c4673e23c59135847fd772951d28f241402f403572398"
+        "src/fluid.mts": "acb13275a362e4697d9c4673e23c59135847fd772951d28f241402f403572398",
+        "dist/composed/ouro-screen.mts": "038666de9f26e9d504d0aaf6dfc1123cc01a56652dbf62557886489d9e3f4a83"
       },
-      "sha256": "53b68912d852d9cb8e554bd51dd2a4995055e166f85615475af2e1f985b015d8"
+      "sha256": "cd06a52c9dd06053cae290d443ad6e7d59e769e3244f19699ae4f095399e68d7"
     },
     "test/fixtures/a2ui/catalog.json": {
       "from": "standard/hx/a2ui/catalog.json",
@@ -156,6 +157,18 @@
     "test/fixtures/a2ui/fluid/invalid-unsupported.json": {
       "from": "standard/hx/fluid/cases/invalid-unsupported.json",
       "sha256": "e918dbec8c3d7acb7c5b72f940ccea5b3ec9c41b234904ff41ef1af82fdffbe9"
+    },
+    "test/fixtures/a2ui/screen/screens.cases.json": {
+      "from": "dist/hx/screens.cases.json",
+      "sha256": "42d29a330df1ef8a86fd1f202a6f2a975c571fee0b9143aa9234348a0dc1738c"
+    },
+    "registry/ouro/lib/ouro/ouro-screen.mts": {
+      "from": "dist/composed/ouro-screen.mts",
+      "sha256": "038666de9f26e9d504d0aaf6dfc1123cc01a56652dbf62557886489d9e3f4a83"
+    },
+    "registry/ouro/lib/ouro/ouro-composed.mts": {
+      "from": "dist/composed/ouro-composed.mts",
+      "sha256": "0de7ee4ffba7f358056fa07e24b06d000bb26eb8bebb4ce6b022cbacb9795c42"
     }
   }
 }
