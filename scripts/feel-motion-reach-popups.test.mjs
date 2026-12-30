@@ -187,42 +187,53 @@ test("the motion sweep opens and closes again only what opens a menu, and only h
 });
 
 // A tooltip's own hovers: two when it is visited, and as many again for another under the same name.
-const tipHovers = (exercise, trigger) => Object.entries(exercise.controls).filter(([name]) => name.startsWith(`${trigger}⇢`)).reduce((sum, [, actions]) => sum + (actions.hover ?? 0), 0);
+/** The tooltips an exercise should have visited, by the control each is of, that it did not, or whose control or tooltip no pointer rested on. */
+const tipsMissed = (exercise, expected) => Object.entries(expected).flatMap(([trigger, tips]) => {
+  const rested = (name) => (exercise.controls[name]?.hover ?? 0) > 0;
+  const hovered = rested(trigger) && Object.keys(exercise.controls).some((name) => name.startsWith(`${trigger}⇢`) && rested(name));
+  return tips.filter((words) => !hovered || !(exercise.tips?.[trigger] ?? []).includes(words)).map((words) => `${trigger}: ${words}`);
+});
 
 test("the motion sweep visits the tooltip a key shows on the control it moves focus to by resting the pointer on that control", { timeout: 300_000 }, async () => {
-  // The controls each story's keys move focus onto: Close, each reaction and each reaction left.
-  const triggers = {
-    KeyOpensOntoTip: ["CLOSE"],
-    KeyReactsOntoTip: ["LIKE", "HEART", "LAUGH"],
-    KeyRemovesOntoTip: ["LIKE", "LOVE", "LAUGH"],
+  // The controls each story's keys move focus onto, with their tooltips: Close, each reaction and each reaction left.
+  const expected = {
+    KeyOpensOntoTip: { "div:0>div:0>aside:1>…>button[thread-rail:close]": ["Close"] },
+    KeyReactsOntoTip: { "div:0>div:0>div:0>…>button[reaction-bar:reaction]": ["You and Jo Rivera"], "div:0>div:0>div:0>button[reaction-bar:quick]:1": ["Heart"], "div:0>div:0>div:0>button[reaction-bar:quick]:2": ["Laugh"] },
+    KeyRemovesOntoTip: { "div:0>div:0>button:0": ["You chose Like"], "div:0>div:0>button:1": ["You chose Love"], "div:0>div:0>button:2": ["You chose Laugh"] },
   };
-  const { run, attempt } = await sweep(Object.keys(triggers));
+  const { run, attempt } = await sweep(Object.keys(expected));
   const missed = [];
   for (const motion of ["normal", "reduced"]) {
-    for (const [story, expected] of Object.entries(triggers)) {
+    for (const [story, tips] of Object.entries(expected)) {
       const exercise = attempt(story, "exercise", motion);
       assert.equal(exercise.error, undefined, run.output);
-      const unseen = expected.filter((trigger) => tipHovers(exercise, trigger) < 2 || !(exercise.controls[trigger]?.hover > 0));
-      if (exercise.incomplete.length > 0 || unseen.length > 0) missed.push({ story, motion, unseen, incomplete: exercise.incomplete, controls: exercise.controls, skipped: exercise.skipped });
+      const unseen = tipsMissed(exercise, tips);
+      if (exercise.incomplete.length > 0 || unseen.length > 0) missed.push({ story, motion, unseen, incomplete: exercise.incomplete, tips: exercise.tips });
     }
   }
-  assert.deepEqual(missed, [], JSON.stringify(missed, null, 1));
+  assert.equal(missed.length, 0, JSON.stringify(missed, null, 1));
 });
 
 test("the motion sweep visits the tooltip a key shows and no other in its place, by whichever way shows it again, and says so when none does", { timeout: 300_000 }, async () => {
-  // The control that changes what it says or gives its place to another, whose two tooltips are both visited.
-  const triggers = { KeySwapsOntoTip: "EDIT", KeyTurnsTip: "SOUND", KeySwapsUnderMenu: "EDIT", KeysShareTip: "VIEW" };
-  const { run, attempt } = await sweep([...Object.keys(triggers), "KeyTipNeverAgain"]);
+  // Each control changes what its tooltip says, or gives its place to another control, and both tooltips are visited.
+  const expected = {
+    KeySwapsOntoTip: { "div:0>div:0>button:0": ["Edit the title", "Save your changes"] },
+    KeyTurnsTip: { "div:0>div:0>button:1": ["Mute", "Unmute"] },
+    KeySwapsUnderMenu: { "div:0>div:0>button:1": ["Edit the title", "Save your changes"] },
+    KeysShareTip: { "div:0>div:0>div:0>button:0": ["View the title", "Save your changes"] },
+  };
+  const { run, attempt } = await sweep([...Object.keys(expected), "KeyTipNeverAgain"]);
   const missed = [];
   for (const motion of ["normal", "reduced"]) {
-    for (const [story, trigger] of Object.entries(triggers)) {
+    for (const [story, tips] of Object.entries(expected)) {
       const exercise = attempt(story, "exercise", motion);
       assert.equal(exercise.error, undefined, run.output);
-      if (exercise.incomplete.length > 0 || tipHovers(exercise, trigger) < 4) missed.push({ story, motion, incomplete: exercise.incomplete, controls: exercise.controls, skipped: exercise.skipped });
+      const unseen = tipsMissed(exercise, tips);
+      if (exercise.incomplete.length > 0 || unseen.length > 0) missed.push({ story, motion, unseen, incomplete: exercise.incomplete, tips: exercise.tips, skipped: exercise.skipped });
     }
     const never = attempt("KeyTipNeverAgain", "exercise", motion);
     assert.equal(never.error, undefined, run.output);
-    if (!never.incomplete.some((line) => /showed this tooltip of .*nothing showed it again, so it was not visited/.test(line))) missed.push({ story: "KeyTipNeverAgain", motion, incomplete: never.incomplete, controls: never.controls, skipped: never.skipped });
+    if (!never.incomplete.some((line) => /showed this tooltip of .*nothing showed it again, so it was not visited/.test(line))) missed.push({ story: "KeyTipNeverAgain", motion, incomplete: never.incomplete, tips: never.tips, skipped: never.skipped });
   }
-  assert.deepEqual(missed, [], JSON.stringify(missed, null, 1));
+  assert.equal(missed.length, 0, JSON.stringify(missed, null, 1));
 });

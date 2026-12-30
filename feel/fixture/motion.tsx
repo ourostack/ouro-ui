@@ -972,9 +972,10 @@ function popupOf(element: Element): number | undefined {
 function tipOf(tip: Element) {
   const owner = portalOwner(tip);
   const says = hashOf(`${triggerLook(tip)}\0${tip.textContent ?? ""}`);
-  if (!owner?.hasAttribute("data-base-ui-tooltip-trigger")) return { says };
+  const words = (tip.textContent ?? "").trim();
+  if (!owner?.hasAttribute("data-base-ui-tooltip-trigger")) return { says, words };
   const name = describe(owner);
-  return { says, trigger: { name, look: triggerLook(owner), off: heldOff(owner), own: atFirst.get(name)?.element.deref() === owner } };
+  return { says, words, trigger: { name, look: triggerLook(owner), off: heldOff(owner), own: atFirst.get(name)?.element.deref() === owner } };
 }
 
 function targetInfo(element: Control) {

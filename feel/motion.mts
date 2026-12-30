@@ -21,7 +21,7 @@ import type { RunResult } from "./probe/probe.ts";
 const measures = ["motionProperties", "motionDurations", "motionEasing", "motionKeyboard", "motionFrequent", "motionReduced", "motionGesture", "motionInterruption", "motionSettleJumps"] as const;
 type Measure = (typeof measures)[number];
 /** What a tooltip says, and the control it is of when the page can tell: its name, what it says, whether it is held off, and whether a fresh page gave it that name. */
-type TipOf = { says: string; trigger?: { name: string; look: string; off: boolean; own: boolean } };
+type TipOf = { says: string; words: string; trigger?: { name: string; look: string; off: boolean; own: boolean } };
 type Target = { target: string; look: string; undrawn?: boolean; typing: boolean; arrows: boolean; gesture?: "range" | "drag"; menu: boolean; haspopup?: boolean; tooltip?: boolean; tooltipContent?: boolean; tipOf?: TipOf; plain?: boolean; native?: boolean; tabIndex?: number; catalogue?: string; kind?: string; command?: boolean; popup?: number; moved?: string };
 /**
  * Whether two looks saw one tooltip: the same words on the same control, in the same state. A control that kept its name
@@ -109,6 +109,8 @@ interface Attempt {
   controls?: Record<string, Record<string, number>>;
   incomplete: string[];
   skipped?: string[];
+  /** What each tooltip the attempt visited says, by the control it is of, since two tooltips of one name add up under it. */
+  tips?: Record<string, string[]>;
   /** Failed in-place replay steps before a fresh render, without changing the attempt's verdict. */
   replayFailures?: { target: string; focus: boolean; steps: { opener: string; stage: "opener" | "target"; reason: string }[] }[];
   /** How long the attempt took, in milliseconds. */
@@ -1181,7 +1183,10 @@ for (const engine of engines) {
                   continue;
                 }
                 looks.set(target.target, target.look);
-                if (target.tipOf) tipsDone.push(target.tipOf);
+                if (target.tipOf) {
+                  tipsDone.push(target.tipOf);
+                  ((attempt.tips ??= {})[target.tipOf.trigger?.name ?? target.target] ??= []).push(target.tipOf.words);
+                }
                 // One found in a panel hidden until found, which nothing before it opened, is left out: no one can operate it there.
                 if (target.undrawn && await call<boolean>(service, "undrawn", target.target)) {
                   seen.add(target.target);

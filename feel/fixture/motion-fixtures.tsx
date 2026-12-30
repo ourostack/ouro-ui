@@ -1872,7 +1872,7 @@ function KeysShareTip() {
 /** Edit and Save, with a tooltip on Save that never says the same twice, so nothing can show the one a key showed again. */
 function KeyTipNeverAgain() {
   const [says, setSays] = useState<string>();
-  return <div style={{ padding: 48 }}><SwappedButton swapped={says !== undefined} says={says} onSwap={() => setSays(`Draft ${crypto.getRandomValues(new Uint32Array(1))[0]}`)} /></div>;
+  return <div style={{ padding: 48 }}><SwappedButton swapped={says !== undefined} {...(says === undefined ? {} : { says })} onSwap={() => setSays(`Draft ${crypto.getRandomValues(new Uint32Array(1))[0]}`)} /></div>;
 }
 
 /**
