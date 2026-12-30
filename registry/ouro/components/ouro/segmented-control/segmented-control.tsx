@@ -317,13 +317,28 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
     onValueChange?.(pressed);
   };
   const thumbRef = useRef<HTMLSpanElement>(null);
+  // The segment that has focus. When the app takes it away, focus falls to the page, and it comes
+  // back to the segment Tab would reach.
+  const focused = useRef<Element | undefined>(undefined);
+  // In a shadow root, the document's active element is only the root's host.
+  const active = () => (thumbRef.current!.getRootNode() as Document | ShadowRoot).activeElement;
+  useEffect(() => {
+    if (focused.current?.isConnected !== false || document.activeElement !== document.body) return;
+    arrowed.current = false;
+    asked.current.clear();
+    thumbRef.current!.parentElement!.querySelector<HTMLElement>('[tabindex="0"]')?.focus();
+  });
   useEffect(() => {
     // The app checked another segment (a setting changed elsewhere) while a segment has focus:
     // focus follows the check, so the ring is never on a segment beside the thumb's.
     const group = thumbRef.current!.parentElement!;
-    if (!group.contains(document.activeElement) || asked.current.has(selected)) return;
+    if (!group.contains(active()) || asked.current.has(selected)) return;
     group.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
   }, [selected]);
+  useEffect(() => {
+    // Read from the page, since a window in the back sends no event for the moves above.
+    focused.current = Array.from(thumbRef.current!.parentElement!.children).find((child) => child === active());
+  });
   // Whether the segments may take more rows. A full-width track always may, so server HTML fits a phone, and so does a
   // track in a parent that grows with it. One as wide as its labels has equal columns, which CSS can't wrap, so it is
   // measured once laid out: its segments wrap when it is wider than its room (by more than the pixel two rounded widths
@@ -391,24 +406,30 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
     event.preventDefault();
     segments.at(target % segments.length)!.focus();
   };
-  const before = useRef(-1);
+  const shown = items[index]?.value;
+  const order = JSON.stringify(items.map((item) => item.value));
+  const before = useRef<string | undefined>(undefined);
   // When the choice changes, the thumb slides from the old segment's layout box to the new one's as
   // a transform (a layout box, unlike the drawn one, ignores a press's shrink). The first commit
-  // reads nothing: anchor positioning already places the thumb.
+  // reads nothing: anchor positioning already places the thumb. The old choice is kept by value,
+  // since the app can take segments away or reorder them. With its segment gone, or the choice
+  // still the same, the thumb just appears where it belongs, ending a slide measured on the old
+  // segments or, once they wrap, on the old rows.
   useLayoutEffect(() => {
-    const from = before.current;
-    before.current = index;
-    if (from === -1 || index === -1) return;
+    const old = before.current;
+    before.current = shown;
+    if (old === undefined || shown === undefined) return;
     const thumb = thumbRef.current!;
     const segments = thumb.parentElement!.querySelectorAll<HTMLElement>("[data-ouro-segment]");
-    const [a, b] = [segments[from]!, segments[index]!];
+    const values = JSON.parse(order) as string[];
+    const [a, b] = [segments[values.indexOf(old)], segments[values.indexOf(shown)]!];
     if (!b.offsetWidth) return;
     thumb.style.transition = "none";
-    thumb.style.transform = `translate(${a.offsetLeft - b.offsetLeft + (a.offsetWidth - b.offsetWidth) / 2}px, ${a.offsetTop - b.offsetTop}px) scaleX(${a.offsetWidth / b.offsetWidth})`;
+    if (a && a !== b) thumb.style.transform = `translate(${a.offsetLeft - b.offsetLeft + (a.offsetWidth - b.offsetWidth) / 2}px, ${a.offsetTop - b.offsetTop}px) scaleX(${a.offsetWidth / b.offsetWidth})`;
     void thumb.offsetWidth;
     thumb.style.transition = "";
     thumb.style.transform = "";
-  }, [index]);
+  }, [shown, order, tight]);
   const thumbStyle: CSSProperties = { opacity: index === -1 ? 0 : undefined };
   return (
     <div data-slot="segmented-control" data-ouro="segmented-control" className={cn(rootClass, fullWidth && "justify-items-stretch", revealOnHover && revealClass, className)}>
@@ -433,10 +454,15 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
           arrowed.current = false;
           event.currentTarget.toggleAttribute("data-ouro-keyboard", false);
         }}
+        onFocusCapture={(event) => {
+          focused.current = event.target;
+        }}
         onBlurCapture={(event) => {
           // Focus leaving the group (by pointer, say) ends the arrow key's move.
           if (event.currentTarget.contains(event.relatedTarget)) return;
           arrowed.current = false;
+          // A window that goes to the back blurs its focused segment too, and the page still counts it as focused.
+          if (active() !== event.target) focused.current = undefined;
           // It also ends what the person asked for here: a check the app makes after this is its own.
           asked.current.clear();
         }}

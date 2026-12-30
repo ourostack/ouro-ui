@@ -1705,17 +1705,14 @@ test("CI's containers pull the ghcr.io mirror, which the mirror workflow copies 
   assert.match(mirror, /\[ "\$got" = "\$digest" \]/);
 });
 
-test("every workflow's container pulls CI's ghcr.io mirror of the Playwright image, at CI's digest or, for the Chromium floor, its own version's, with the login and permission that pull needs", () => {
+test("every workflow's container pulls CI's ghcr.io mirror of the Playwright image, at CI's digest, with the login and permission that pull needs", () => {
   const pinned = workflow("ci.yml").match(/^ {6}image: (ghcr\.io\/ourostack\/ouro-ui-playwright@sha256:[0-9a-f]{64}) # /m)[1];
-  const floor = JSON.parse(readFileSync(join(dir, "../../package.json"), "utf8")).devDependencies["playwright-core-chromium-floor"].split("@").at(-1);
   const names = readdirSync(dir).filter((name) => name.endsWith(".yml") && /^ {6}image: /m.test(workflow(name)));
   assert.ok(names.length > 10);
   for (const name of names) {
     const text = workflow(name);
     if (name === "ci.yml") continue;
-    // The floor smoke launches playwright-core-chromium-floor's Chromium, which only the image of that version carries.
-    if (name === "chromium-floor-smoke.yml") assert.match(text, new RegExp(`^ {6}image: ghcr\\.io/ourostack/ouro-ui-playwright@sha256:[0-9a-f]{64} # v${floor.replace(/[.]/g, "\\.")}-noble$`, "m"), name);
-    else assert.ok(text.includes(`image: ${pinned} #`), name);
+    assert.ok(text.includes(`image: ${pinned} #`), name);
     assert.doesNotMatch(text, /image: mcr\.microsoft\.com/, name);
     assert.match(text, /^permissions:\n {2}contents: read\n {2}packages: read/m, name);
     assert.match(text, /credentials:\n {8}username: \$\{\{ github\.actor \}\}\n {8}password: \$\{\{ github\.token \}\}/, name);
@@ -7378,5 +7375,23 @@ test("no workflow or action has a one-line run whose colon or hash YAML reads as
   assert.deepEqual(brokenRunLines('      - run: gh api x -H "Accept: application/json" > out\n        run: echo ok\n        run: |\n          echo "a: b"\n      - run: echo a #b\n        run: "echo a: b"'), [1, 5]);
   const broken = [...rawWorkflows, ...actions].flatMap(({ file, text }) => brokenRunLines(text).map((line) => `${file}:${line}`));
   assert.deepEqual(broken, [], "Write the command under `run: |` on its own line.");
+});
+
+test("the Chromium floor smoke downloads, verifies and runs the browser version the smoke test and the browser support page name", () => {
+  const version = readFileSync(join(root, "scripts/chromium-floor-smoke.mjs"), "utf8").match(/^const floorVersion = "(\d+(?:\.\d+){3})";$/m)?.[1];
+  assert.ok(version, "scripts/chromium-floor-smoke.mjs names the floor's exact version");
+  const page = readFileSync(join(root, "docs/guides/browser-support.md"), "utf8");
+  assert.ok(page.includes("documented Chromium floor is " + version.split(".")[0] + "."), "the page's floor is the smoke test's");
+  assert.ok(page.includes("Chrome for Testing " + version + " "), "the page names the smoke test's exact version");
+  const step = workflow("chromium-floor-smoke.yml").match(/- name: Install the floor's Chrome for Testing\n[\s\S]*?(?=\n {6}- )/)?.[0] ?? "";
+  const commands = [
+    "curl -fsSL --retry 3 --retry-all-errors --connect-timeout 20 --max-time 90 https://storage.googleapis.com/chrome-for-testing-public/" + version + "/linux64/chrome-linux64.zip -o /tmp/chromium-floor.zip\n",
+    "  /tmp/chromium-floor.zip' | sha256sum -c -\n",
+    'unzipTo(readFileSync("/tmp/chromium-floor.zip"), "/tmp/chromium-floor")',
+    "chmod +x /tmp/chromium-floor/chrome-linux64/chrome /tmp/chromium-floor/chrome-linux64/chrome_crashpad_handler",
+  ].map((command) => step.indexOf(command));
+  assert.ok(commands.every((at, i) => at > (commands[i - 1] ?? -1)), "the step downloads the floor, checks its SHA-256, unzips it in Node (the image has no unzip program) and makes it executable, in that order: " + commands.join(", "));
+  assert.match(step, /echo '[0-9a-f]{64} {2}\//);
+  assert.match(workflow("chromium-floor-smoke.yml"), /run: node --test scripts\/chromium-floor-smoke\.mjs\n {8}if: .*\n {8}env:\n {10}CHROMIUM_FLOOR_EXECUTABLE: \/tmp\/chromium-floor\/chrome-linux64\/chrome$/m);
 });
 
