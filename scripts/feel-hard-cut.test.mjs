@@ -12,6 +12,7 @@ body { margin: 0; font: 16px sans-serif; background: #fff; color: #111 }
 main { padding: 20px }
 #place { position: relative; width: 160px; height: 160px }
 #place > * { display: block; width: 160px; height: 160px }
+#place > style { display: none }
 .stack > * { position: absolute; inset: 0 }
 .fades { transition: opacity 150ms ease-out }
 </style>
@@ -457,12 +458,12 @@ describe("a picture that hard cuts to another fails", () => {
     window.place.before(card);
     card.append(window.place);
     card.dataset.step = "a";
-    window.place.innerHTML = `<style>svg path { display: none } ${["a", "b", "c"].map((which) => `[data-step=${which}] .${which} { display: inline }`).join(" ")}</style>
-      <svg viewBox="0 0 160 160"><path class="a" d="M0 0H160V160H0z" fill="#1d4ed8"/><path class="b" d="M0 0H160V160H0z" fill="#b91c1c"/><path class="c" d="M0 0H160V160H0z" fill="#facc15"/></svg>`;
+    window.place.innerHTML = `<style>svg g { display: none } ${["a", "b", "c"].map((which) => `[data-step=${which}] .${which} { display: inline }`).join(" ")}</style>
+      <svg viewBox="0 0 160 160">${["a", "b", "c"].map((which) => `<g class="${which}">${window.svg(which).replace(/<\/?svg[^>]*>/g, "")}</g>`).join("")}</svg>`;
     addEventListener("keydown", () => { card.dataset.step = window.turns.shift(); });
   }, async () => {
     const shows = (which) => {
-      const shown = [...window.place.querySelectorAll("path")].filter((path) => window.getComputedStyle(path).display !== "none").map((path) => path.getAttribute("class"));
+      const shown = [...window.place.querySelectorAll("g")].filter((group) => window.getComputedStyle(group).display !== "none").map((group) => group.getAttribute("class"));
       if (shown.join() !== which) throw new Error(`shows ${shown.join() || "nothing"}, not ${which}`);
     };
     window.turns = ["b", "c", "a", "b", "c"];
@@ -512,7 +513,7 @@ describe("a picture that hard cuts to another fails", () => {
     window.scene([30, 58, 138], [120, 130, 90], 1);
   }, async () => {
     for (let frame = 0; frame <= 20; frame++) {
-      window.scene([191, 219, 254], [187, 247, 208], 0.75 + frame / 80);
+      window.scene([191, 219, 254], [134, 239, 172], 0.75 + frame / 80);
       await window.frames(1);
     }
   }));

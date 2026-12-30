@@ -581,7 +581,12 @@ export function createHardCuts({ visible, found, unsure }: {
         const mover = movers.get(node);
         if (!mover?.loop || !mover.fades) shown *= Number(getComputedStyle(node).opacity);
       }
-      return [{ shape, tag: shape.tagName, style, clear, shown, slack, key: `${at}/${written(shape)}/${style.getPropertyValue("d")}/${near(slack / frame.width)}/${style.fill === "none"}`, paint: `${drawnWith.join()}/${style.fill}/${style.fillOpacity}/${style.stroke}/${style.strokeOpacity}/${near(clear)}` }];
+      const groups: { node: Element; clear: number; shown: number }[] = [];
+      for (let node = shape.parentElement; node && node !== svg; node = node.parentElement) {
+        const [mover, opacity] = [movers.get(node), Number(getComputedStyle(node).opacity)];
+        if (opacity !== 1) groups.unshift({ node, clear: opacity, shown: mover?.loop && mover.fades ? 1 : opacity });
+      }
+      return [{ shape, tag: shape.tagName, style, clear, shown, groups, slack, key: `${at}/${written(shape)}/${style.getPropertyValue("d")}/${near(slack / frame.width)}/${style.fill === "none"}`, paint: `${drawnWith.join()}/${style.fill}/${style.fillOpacity}/${style.stroke}/${style.strokeOpacity}/${near(clear)}` }];
     });
     const signature = shapes.map(({ key, paint, shown }) => `${key}/${paint}/${near(shown)}`).join("|");
     if (old?.signature === signature) return old;
@@ -596,7 +601,27 @@ export function createHardCuts({ visible, found, unsure }: {
       for (let channel = 0; channel < 3; channel++) to[dot * 4 + channel] = alpha === 0 ? 0 : (colour[channel]! * over + to[dot * 4 + channel]! * under) / alpha;
       to[dot * 4 + 3] = alpha * 255;
     };
-    for (const { shape, style, clear, shown, slack, key } of shapes) {
+    // A group that is part clear is drawn whole first, so what is behind a shape in it doesn't show through the shape twice.
+    const layers = [{ node: svg, clear: 1, shown: 1, print, full }];
+    const closeTo = (depth: number) => {
+      while (layers.length > depth) {
+        const [layer, under] = [layers.pop()!, layers.at(-1)!];
+        for (let dot = 0; dot < CUT_GRID * CUT_GRID; dot++) {
+          if (layer.print[dot * 4 + 3]! > 0) lay(under.print, dot, [...layer.print.subarray(dot * 4, dot * 4 + 4)], layer.clear);
+          if (blinks && layer.full[dot * 4 + 3]! > 0) lay(under.full, dot, [...layer.full.subarray(dot * 4, dot * 4 + 4)], layer.shown);
+        }
+      }
+    };
+    for (const { shape, style, clear, shown, groups, slack, key } of shapes) {
+      const shared = groups.findIndex(({ node }, index) => layers[index + 1]?.node !== node);
+      closeTo(1 + (shared < 0 ? groups.length : shared));
+      for (const group of groups.slice(layers.length - 1)) {
+        const sheet = new Uint8ClampedArray(CUT_GRID * CUT_GRID * 4);
+        layers.push({ ...group, print: sheet, full: blinks ? new Uint8ClampedArray(CUT_GRID * CUT_GRID * 4) : sheet });
+      }
+      const sheet = layers.at(-1)!;
+      // What the shape's own opacity leaves of it, in its group.
+      const [own, ownShown] = [groups.reduce((share, group) => group.clear === 0 ? 0 : share / group.clear, clear), groups.reduce((share, group) => group.shown === 0 ? 0 : share / group.shown, shown)];
       const cover = coverOf(shape, key, frame, slack, style.fill !== "none");
       const box = shape.getBoundingClientRect();
       type Paint = (dot: number) => number[];
@@ -623,10 +648,11 @@ export function createHardCuts({ visible, found, unsure }: {
         const colour = (cover.stroke[dot] ? stroke : undefined)?.(dot) ?? (cover.fill[dot] ? fill : undefined)?.(dot);
         if (!colour) continue;
         if (colour[3]! * clear >= 13) top[dot] = shape;
-        lay(print, dot, colour, clear);
-        if (blinks) lay(full, dot, colour, shown);
+        lay(sheet.print, dot, colour, own);
+        if (blinks) lay(sheet.full, dot, colour, ownShown);
       }
     }
+    closeTo(1);
     return { signature, shapes: shapes.map(({ key, paint, tag }) => ({ key, paint, tag })), print, full, top, written: wrote };
   };
   /** The dots where a drawing's own moving part is on top. A part that always moves hides nothing but itself, while its shapes stay the same. */
