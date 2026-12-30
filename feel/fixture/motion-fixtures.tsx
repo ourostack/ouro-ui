@@ -452,7 +452,7 @@ function LateRowsChoice({ after = 0, inner = false, adds }: { after?: number; in
  * A menu whose choices close it and change nothing, and that gains a row no choice brings: Manage, another part than the
  * choices, `manage` milliseconds from each opening, or, with `opening`, from that opening of the menu on, whatever was
  * chosen; or, with none of it marked, Three, which ArrowDown on One adds. With `swaps`, Help takes Manage's place once Two is
- * chosen. With `chip`, a chip after the menu goes when it is
+ * chosen, there as soon as the menu opens. With `chip`, a chip after the menu goes when it is
  * pressed, so its keys need a fresh page.
  */
 function MenuGainsAlone({ chip = false, manage, opening, swaps = false }: { chip?: boolean; manage?: number; opening?: number; swaps?: boolean }) {
@@ -478,7 +478,7 @@ function MenuGainsAlone({ chip = false, manage, opening, swaps = false }: { chip
           {["One", "Two", ...(three ? ["Three"] : [])].map((name) => (
             <button key={name} type="button" role="menuitem" {...part("choice")} onClick={() => { if (swaps && name === "Two") setSwapped(true); setOpen(false); }} onKeyDown={(event) => { if (!marked && name === "One" && event.key === "ArrowDown") setThree(true); }}>{name}</button>
           ))}
-          {late || (opening !== undefined && openings >= opening) ? <button type="button" role="menuitem" {...part("manage")}>{swapped ? "Help" : "Manage"}</button> : null}
+          {late || swapped || (opening !== undefined && openings >= opening) ? <button type="button" role="menuitem" {...part("manage")}>{swapped ? "Help" : "Manage"}</button> : null}
         </div>
       ) : null}
       {chipThere ? <button type="button" {...part("chip")} onClick={() => setChipThere(false)}>Remove draft</button> : null}
