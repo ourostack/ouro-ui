@@ -202,6 +202,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
 // sets a copy the layers can: widths, offset, colours, and whether the style draws at all (Tailwind's via --tw-*-style).
 const PROPERTIES: [string, string, string | null][] = [
   ["--sq-m", '"<length-percentage>"', "50%"],
+  ["--sq-h", '"<length-percentage>"', "50%"],
   ["--sq-ow", '"<length>"', "0px"], ["--sq-oo", '"<length>"', "0px"], ["--sq-oi", '"<number>"', "0"], ["--sq-on", '"<number>"', "0"], ["--sq-tw-on", '"<number>"', "1"], ["--sq-oc", '"*"', null],
   ["--sq-wt", '"<length>"', "0px"], ["--sq-wr", '"<length>"', "0px"], ["--sq-wb", '"<length>"', "0px"], ["--sq-wl", '"<length>"', "0px"],
   ["--sq-bon", '"<number>"', "0"], ["--sq-tw-bon", '"<number>"', "1"], ["--sq-bc", '"*"', null],
@@ -666,8 +667,9 @@ function squircle(out: Sides, shift = "0px", start = "move to", reverse = false,
     // A radius past half the box is drawn at half, as the engines scale radii that overlap (exact for a square box), and one
     // shrunk past zero is a square corner. Keeping 50% (minus shift on an inset layer) beside var(--sq-m) guarantees neither
     // axis ever crosses half the box even when --sq-m is stale or wider than an axis, and stops a host-sized --sq-m from
-    // having shift subtracted off it.
-    const radius = stroke ? `var(--sq-r-${k})` : `min(var(--sq-${k}, 0px), var(--sq-m), ${zero(shift) ? "50%" : `50% - ${shift}`})`;
+    // having shift subtracted off it. That 50% is --sq-h, so an element whose rounded corners each face a square one can lift
+    // both caps, as CSS shrinks a radius only when two corners on one side do not fit.
+    const radius = stroke ? `var(--sq-r-${k})` : `min(var(--sq-${k}, 0px), var(--sq-m), ${zero(shift) ? "var(--sq-h)" : `var(--sq-h) - ${shift}`})`;
     const axis = (grow: string, t: number) => {
       const size = zero(grow) ? radius : `max(0px, ${radius} + ${grow})`;
       const scaled = t === 0 ? "" : t === 1 ? size : `${t} * ${size}`;
