@@ -514,10 +514,10 @@ test("owed: an issue that cannot be written is recorded for its repository, and 
 });
 
 test("owed: a name from a repository's files mentions nobody and links no issue, and its words stay as they were", () => {
-  const text = "Invite @octocat or @org/team to o/app#1, #2 and GH-3 `to`@x`ol` https://github.com/o/app/issues/4 <!-- x -->\n- [ ] more";
+  const text = "&#x40;someone and &commat;someone & co. Invite @octocat or @org/team to o/app#1, #2 and GH-3 `to`@x`ol` https://github.com/o/app/issues/4 <!-- x -->\n- [ ] more";
   const line = issueBody([{ rule: "no-walk", element: text, detail: text }]).split("\n").filter((row) => row.startsWith("- [ ]"));
   assert.equal(line.length, 1);
-  assert.doesNotMatch(line[0], /@\w|#\d|GH-\d|:\/\/|<!/);
+  assert.doesNotMatch(line[0], /@\w|#\d|GH-\d|:\/\/|<!|&#?\w+;/);
   assert.equal(line[0].replaceAll("\u200b", ""), `- [ ] ${`${text}: ${text}`.replace("\n", " ").replace("\n", " ")}`);
 });
 

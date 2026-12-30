@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { URL } from "node:url";
 import { createGitHub } from "./github.mjs";
 import { LABEL, MAX_AGE_MS, WRITERS, bodyOf, main } from "./owed-to-do.mjs";
-import { TITLE, issueBody } from "./owed.mjs";
+import { MARK, TITLE, issueBody } from "./owed.mjs";
 
 const REPO = "o/app";
 const NOW = new Date("2026-12-30T11:17:00Z");
@@ -13,19 +13,20 @@ const walk = { rule: "no-walk", element: "The app (`project.yml`)", detail: "no 
 const duo = { rule: "no-duo-layout", element: "`project.yml`", detail: "no fold layout" };
 const listOf = (owed, more = {}) => ({ generatedAt: "2026-12-30T09:42:00Z", repos: [{ repo: REPO, state: "read", owed }], ...more });
 
-/** GitHub with the published list and one repository's issues, which its workflow token writes. `refuse` answers every issue request with that status. */
-function fake(list, issues = [], { refuse = null } = {}) {
+/** GitHub with the published list and one repository's issues, which its workflow token writes. `refuse` answers every issue request with that status, and `says`. */
+function fake(list, issues = [], { refuse = null, says = "refused" } = {}) {
   const writes = [];
   const comments = [];
   const guard = () => {
-    if (refuse) throw Object.assign(new Error("refused"), { status: refuse });
+    if (refuse) throw Object.assign(new Error(says), { status: refuse });
   };
   const number = (path) => issues.find((issue) => path.startsWith(`repos/${REPO}/issues/${issue.number}`));
   const gh = {
     get: async (path) => (path === "repos/ourostack/ouro-ui/contents/owed.json?ref=adoption-data" ? list : assert.fail(path)),
     all: async (path) => {
       guard();
-      return issues.filter((issue) => issue.by === decodeURIComponent(/creator=(.+)$/.exec(path)[1]));
+      const asked = new URL(path, "https://api.test/").searchParams;
+      return issues.filter((issue) => issue.by === asked.get("creator") && (asked.get("state") === "all" || issue.state === (asked.get("state") ?? "open")));
     },
     post: async (path, body) => {
       guard();
@@ -105,6 +106,40 @@ test("owed to-do: an issue a person closed opens again when its list empties and
   }
 });
 
+test("owed to-do: a closed issue from before the mark opens again when the list it shows is another one, and only then", async () => {
+  const older = (owed) => issueBody(owed).replaceAll("\u200b", "").replaceAll("\n", "\r\n");
+  const odd = { ...duo, element: "`@app/project.yml`" };
+  for (const [text, owed, state] of [[older([walk]), [duo], "open"], [older([odd]), [odd], "closed"], [older([odd]).replace("- [ ]", "- [x]"), [odd], "closed"], ["done, see the wiki", [duo], "closed"]]) {
+    const github = fake(listOf(owed), [{ number: 1, title: TITLE, body: text, state: "closed", by: APP }]);
+    await github.run();
+    assert.deepEqual([github.issues.length, github.issues[0].state], [1, state], text);
+    if (state === "open") assert.equal(github.issues[0].body, bodyOf(owed));
+  }
+});
+
+test("owed to-do: a box a person ticked stays ticked while its finding is owed, and one that was fixed and came back is not ticked", async () => {
+  const ticked = (body) => body.replace(/^- \[ \] (.*no walk is recorded)$/m, "- [x] $1");
+  for (const state of ["open", "closed"]) {
+    const github = fake(listOf([walk, duo]), [{ number: 1, title: TITLE, body: ticked(bodyOf([walk])).replaceAll("\n", "\r\n"), state, by: APP }]);
+    await github.run();
+    assert.deepEqual([github.issues[0].state, github.issues[0].body], ["open", ticked(bodyOf([walk, duo]))]);
+    await github.run([]);
+    assert.equal(github.issues[0].state, "closed");
+    await github.run([walk]);
+    assert.deepEqual([github.issues[0].state, github.issues[0].body], ["open", bodyOf([walk])]);
+  }
+});
+
+test("owed to-do: an issue is found by its label, its title or its text alone, and one with all three replaced is left alone and a new one opened", async () => {
+  const mine = { number: 1, title: "Our own", body: "Our own words", labels: [], state: "open", by: OWN };
+  for (const [kept, count] of [[{ labels: [{ name: LABEL }] }, 1], [{ title: TITLE }, 1], [{ body: `Ours\n${MARK}` }, 1], [{}, 2]]) {
+    const github = fake(listOf([walk]), [{ ...mine, ...kept }]);
+    await github.run();
+    assert.equal(github.issues.length, count, JSON.stringify(kept));
+    if (count === 2) assert.equal(github.issues[0].body, mine.body);
+  }
+});
+
 test("owed to-do: an issue GitHub opened without saying so fails the run, and the next run finds it", async () => {
   const issues = [];
   const answer = (body, status = 200) => new Response(JSON.stringify(body), { status });
@@ -141,6 +176,11 @@ test("owed to-do: a token that may not write issues fails the run and says what 
   const { code, line } = await fake(listOf([walk]), [], { refuse: 403 }).run();
   assert.equal(code, 1);
   assert.match(line, /^::error::.*`issues: write`/);
+});
+
+test("owed to-do: a rate limit fails the run without blaming the token's permission", async () => {
+  const says = "GET repos/o/app/issues: 403 You have exceeded a secondary rate limit.";
+  await assert.rejects(fake(listOf([walk]), [], { refuse: 403, says }).run(), (error) => error.message === says);
 });
 
 test("owed to-do: the shared workflow is only ever called, grants itself nothing but issues: write and a read, runs one at a time in a repository, and runs this script from main", () => {

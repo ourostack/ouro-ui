@@ -71,7 +71,7 @@ export function owedOf(files) {
 
 // Names in a repository's own files are written into an issue, where GitHub would tell the people they mention and link
 // the issues they number. A character nobody sees after each sign stops that, inside code and outside it.
-const quiet = (text) => text.replace(/\s+/g, " ").replace(/@(?=[\w-])|#(?=\d)|\bGH-(?=\d)|:(?=\/\/)|<(?=!)/gi, "$&\u200b");
+const quiet = (text) => text.replace(/\s+/g, " ").replace(/@(?=[\w-])|#(?=\d)|\bGH-(?=\d)|:(?=\/\/)|<(?=!)|&(?=#?\w+;)/gi, "$&\u200b");
 
 /** The issue's text: one line a finding, the fix once a rule. It names no commit, so it changes only when the list does. */
 export function issueBody(owed) {
@@ -90,17 +90,21 @@ export const denied = (error) => [403, 404, 410].includes(error.status);
 export const APP = "ouro-current[bot]";
 // A person ticking a box changes the issue's text and not what is owed, so text is compared with its boxes empty.
 export const unticked = (text) => (text ?? "").replace(/\r\n/g, "\n").trim().replace(/^- \[[xX]\]/gm, "- [ ]");
+// A line as a person reads it: without what `quiet` adds, which older issues lack, and without a browser's line ending.
+const plain = (text) => (text ?? "").replace(/[\u200b\r]/g, "");
 const listOf = (text) => unticked(text).split("\n").filter((line) => line.startsWith("- [ ] ")).join("\n");
 // New text with the boxes a person ticked in the old text still ticked, where the line is still owed.
 export const withTicks = (body, old) => {
-  const ticked = new Set((old ?? "").split("\n").filter((line) => /^- \[[xX]\] /.test(line)).map((line) => line.slice(6)));
-  return body.replace(/^- \[ \] (.*)$/gm, (line, text) => (ticked.has(text) ? `- [x] ${text}` : line));
+  const ticked = new Set(plain(old).split("\n").filter((line) => /^- \[[xX]\] /.test(line)).map((line) => line.slice(6)));
+  return body.replace(/^- \[ \] (.*)$/gm, (line, text) => (ticked.has(plain(text)) ? `- [x] ${text}` : line));
 };
 
 // A short mark of a list of findings, so the published record of what the sweep last wrote stays small.
 const markOf = (list) => createHash("sha256").update(list).digest("hex").slice(0, 16);
 /** The mark of what a repository owes: the finding lines the sweep writes for it. */
 export const listMark = (owed) => markOf(listOf(issueBody(owed)));
+/** Whether a text shows a list of findings, and another one than `owed`. */
+export const showsOther = (text, owed) => listOf(text) !== "" && listOf(plain(text)) !== listOf(plain(issueBody(owed)));
 
 /**
  * The app's one issue in a repository, open or closed, if any. It is the app's own issue whose number the last run
