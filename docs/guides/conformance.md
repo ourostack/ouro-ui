@@ -29,8 +29,8 @@ Motion is already held the same way, by `pnpm motion:coverage`.
 Each check also proves it can fail.[^can-fail] `test/fixtures/conformance/broken.stories.tsx` holds one story per defect, outside Storybook. Each check's "proves it can fail" tests expect it to report that story:[^can-fail]
 
 - a button that removes itself when pressed;
-- a menu that closes on each choice, whose second choice alone drops focus;
-- a menu whose first choice brings another, which alone drops focus;
+- a menu that closes on each choice, whose second choice alone drops focus;[^reopened]
+- a menu whose first choice brings another, which alone drops focus;[^reopened]
 - the same text in two live regions;[^can-fail]
 - a number formatted through a module-level `Intl.NumberFormat` cache;
 - a part placed at `left: 100%` in a right-to-left page;
