@@ -2537,7 +2537,7 @@ it.each([
   }
 }, paintTimeout);
 
-it.each(["curved", "square"] as const)("checks a %s focus ring that the fallback draws", async (ring) => {
+it.each(["curved", "square", "marked"] as const)("checks a %s focus ring that the fallback draws", async (ring) => {
   const restore = forceSquircleFallback();
   try {
     const root = render(`<style>.square-ring::after { clip-path: polygon(evenodd, 12px 12px, calc(100% - 12px) 12px, calc(100% - 12px) calc(100% - 12px), 12px calc(100% - 12px), 12px 12px, 14px 14px, calc(100% - 14px) 14px, calc(100% - 14px) calc(100% - 14px), 14px calc(100% - 14px), 14px 14px) !important; }</style>
@@ -2545,10 +2545,12 @@ it.each(["curved", "square"] as const)("checks a %s focus ring that the fallback
     const button = root.querySelector<HTMLElement>("#ringed")!;
     const drawn = getComputedStyle(button, "::after");
     expect([drawn.content, drawn.clipPath.slice(0, 5)]).toEqual(['""', "shape"]);
-    if (ring === "square") button.classList.add("square-ring");
+    if (ring !== "curved") button.classList.add("square-ring");
+    // The page's own value under the check's attribute comes back.
+    if (ring === "marked") button.setAttribute("data-ouro-paint-ringless", "existing");
     const html = button.outerHTML;
     const found = (await findSquirclePaint()).some((issue) => issue.element.startsWith("button#ringed"));
-    expect(found).toBe(ring === "square");
+    expect(found).toBe(ring !== "curved");
     // A reported element keeps the check's own reference.
     button.removeAttribute("data-ouro-check-ref");
     expect(button.outerHTML).toBe(html);
@@ -2680,6 +2682,7 @@ it.each([
   ["a short pill with ::after text on an element nobody sees", countOf("right:-5px", "30px", "999px", `<style>.written::after { content: '99+'; }</style><span class="written" style="position:absolute;width:1px;height:1px;overflow:hidden"></span>`)],
   ["a short pill whose ::after is a picture", written("url(data:image/gif;base64,R0lGODlhAQABAAAAACw=)")],
   ["an upright bar with no text", countOf("right:-5px", "10px", "999px", "")],
+  ["a short pill whose text is drawn beside it", countOf("right:-5px", "30px", "999px", '<span style="position:absolute;left:100px">10%</span>')],
   ["a short pill whose text only a screen reader gets", countOf("right:-5px", "30px", "999px", '<span style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap">10%</span>')],
 ] as const)("finds %s that hangs past the surface's corner", async (_, pill) => {
   const restore = forceSquircleFallback();
