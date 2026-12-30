@@ -108,8 +108,8 @@ const thumbClass =
   "motion-reduce:[transition:opacity_var(--ouro-duration-fast)_ease] in-data-ouro-keyboard:[transition:none]";
 
 /**
- * Ends the thumb's shadow 2px out, the track's inset, so it stays off the page beside the track. clip-path rounds by a circle,
- * and 0.55 of a squircle's radius is the circle that holds it. It also replaces the clip squircleCorners() writes, which would
+ * Ends the thumb's shadow `2px` out, the track's inset, so it stays off the page beside the track. clip-path rounds by a circle,
+ * and `0.55` of a squircle's radius is the circle that holds it. It also replaces the clip squircleCorners() writes, which would
  * cut the shadow away between the thumb's curve and its box. A style, because a class would add a rule to the page's CSS too.
  *
  * @internal
