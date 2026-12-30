@@ -222,6 +222,44 @@ describe("ConfirmDialog", () => {
       expect(document.querySelector("#done")).not.toBeNull();
       expect(document.activeElement?.id).not.toBe("done");
     });
+
+    it("leaves focus alone when the app closed the dialog itself before its action finished", async () => {
+      const pending = deferred();
+      function Page({ left = false }: { left?: boolean }) {
+        const [isOpen, setIsOpen] = useState(true);
+        const headingRef = useRef<HTMLHeadingElement>(null);
+        return (
+          <main>
+            <h1 id="done" ref={headingRef} tabIndex={-1}>
+              Recipes
+            </h1>
+            <input aria-label="Search" />
+            {left ? null : (
+              <ConfirmDialog
+                title="Delete recipe?"
+                confirmLabel="Delete"
+                finalFocus={headingRef}
+                open={isOpen}
+                onOpenChange={setIsOpen}
+                onConfirm={() => {
+                  setIsOpen(false);
+                  return pending.promise;
+                }}
+              />
+            )}
+          </main>
+        );
+      }
+      await render(<Page />);
+      await settled();
+      await userEvent.click(button("Delete"));
+      await expect.poll(() => popup()).toBeNull();
+      await act(async () => pending.resolve());
+      const search = document.querySelector("input")!;
+      await userEvent.click(search);
+      await act(async () => roots.at(-1)!.render(<Page left />));
+      expect(document.activeElement).toBe(search);
+    });
   });
 
   it.each(["Cancel", "Escape"] as const)(

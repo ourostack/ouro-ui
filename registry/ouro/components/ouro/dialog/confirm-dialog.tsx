@@ -55,7 +55,8 @@ export interface ConfirmDialogBaseProps {
    * point this at what replaces it (give a heading `tabIndex={-1}`):
    * `finalFocus={headingRef}`. It can be something the action first shows, such as an
    * Alert (with `tabIndex={-1}` too) that says the recipe is deleted, even when your
-   * new screen replaces the one this dialog is on.
+   * new screen replaces the one this dialog is on. Show that screen before `onConfirm`
+   * finishes, and not in `startTransition`, which draws it after this dialog has closed.
    * @claim "It can be something the action first shows" registry/ouro/components/ouro/dialog/confirm-dialog.test.tsx verify:testExists(registry/ouro/components/ouro/dialog/confirm-dialog.test.tsx::ConfirmDialog > when a new screen replaces the one the dialog is on > moves focus to a finalFocus target the action first shows %s)
    */
   finalFocus?: RefObject<HTMLElement | null> | undefined;
@@ -205,6 +206,7 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
   // An action can replace the screen this dialog is on. React removes the dialog before it fills
   // the new screen's refs, so the popup asks for `finalFocus` too early; ask again once they are filled.
   const acting = useRef(false);
+  const showing = useRef(false);
   const target = useRef(finalFocus);
   useEffect(() => {
     target.current = finalFocus;
@@ -223,13 +225,15 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
   // never calls setOpen, so without this a close the app makes after reopening a
   // confirmed dialog would still send focus to `finalFocus`.
   useEffect(() => {
+    showing.current = shown;
     acting.current = false;
     if (shown) confirmed.current = false;
   }, [shown]);
 
   const setOpen = (next: boolean, afterConfirm = false) => {
     confirmed.current = afterConfirm;
-    acting.current = afterConfirm;
+    // An app can close the dialog itself while the action runs; the screen is then the person's again.
+    acting.current = afterConfirm && showing.current;
     attempt.current++;
     setPending(false);
     if (controlled) onOpenChange!(next);
