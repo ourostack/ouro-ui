@@ -95,8 +95,8 @@ export interface ConformanceParameters {
   /**
    * Controls that open a popup whose choices are not all offered again once one is chosen (a prompt shown once, a
    * choice that uses up the others), mapped to why. Each is named as in `focusExit`. Any other popup fails when a
-   * choice left something unused in it and none of that comes back once its control is pressed again, and so does a
-   * declared control that offers everything again. A pull request that adds one names it in its description
+   * choice left something unused in it and none of that comes back once its control is pressed again. A declared
+   * control fails when everything comes back, or when the run ends before it could show that. A pull request that adds one names it in its description
    * (scripts/conformance-exemptions.mjs).
    */
   notOfferedAgain?: Record<string, string>;

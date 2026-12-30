@@ -19,8 +19,8 @@ function SelfRemoving() {
 /** Focus: a button that removes itself when pressed, and hands focus nowhere. */
 export const SelfRemovingButton: Story = { render: () => <SelfRemoving /> };
 
-/** A menu that every choice closes, handing focus back to its button except after `drops`; `brings` joins it once "First" is chosen, with `once` it opens a single time, with `slow` its choices load each time it opens again, with `late` it takes 400 ms to open again, and with `covers` a choice lays a sheet over its button. */
-function ChoiceMenu({ label = "Choose", choices, brings = [], drops, once = false, slow = false, late = false, covers = false }: { label?: string; choices: string[]; brings?: string[]; drops?: string; once?: boolean; slow?: boolean; late?: boolean; covers?: boolean }) {
+/** A menu that every choice closes, handing focus back to its button except after `drops`; `brings` joins it and `takes` leaves it once "First" is chosen, with `once` it opens a single time, with `slow` its choices load each time it opens again, with `late` it takes 400 ms to open again, and with `covers` a choice lays a sheet over its button. */
+function ChoiceMenu({ label = "Choose", choices, brings = [], takes, drops, once = false, slow = false, late = false, covers = false }: { label?: string; choices: string[]; brings?: string[]; takes?: string; drops?: string; once?: boolean; slow?: boolean; late?: boolean; covers?: boolean }) {
   const [open, setOpen] = useState(false);
   const [shown, setShown] = useState(choices);
   const [loaded, setLoaded] = useState(true);
@@ -51,7 +51,7 @@ function ChoiceMenu({ label = "Choose", choices, brings = [], drops, once = fals
     close();
   };
   const choose = (choice: string) => {
-    if (choice === "First") setShown([...choices, ...brings]);
+    if (choice === "First") setShown([...choices, ...brings].filter((each) => each !== takes));
     if (covers) setCovered(true);
     if (choice === drops) setOpen(false);
     else close();
@@ -147,11 +147,32 @@ export const NotOfferedAgainPastTheRun: Story = {
   ),
 };
 
-/** A dialog that opens once: its checkbox leaves it open, and OK closes it for good. */
-function ConfirmedOnce() {
+/** Focus: a menu that offers everything again, though its story says it does not, before so many buttons that the run ends without opening it again. */
+export const NotOfferedAgainBeforeTheRunEnds: Story = {
+  parameters: { conformance: { notOfferedAgain: { "unmarked/? Choose": "asked once" } } },
+  render: () => (
+    <>
+      <ChoiceMenu choices={["First", "Second"]} />
+      {Array.from({ length: 60 }, (_, index) => <button key={index} type="button">Button {index + 1}</button>)}
+    </>
+  ),
+};
+
+/** Focus: a menu whose first choice takes away its third, and which says why. The second is offered again. */
+export const OneNotOfferedAgainForAReason: Story = {
+  parameters: { conformance: { notOfferedAgain: { "unmarked/? Choose": "the first choice uses up the third" } } },
+  render: () => <ChoiceMenu choices={["First", "Second", "Third"]} takes="Third" />,
+};
+
+/** Focus: such a menu that doesn't say why. Something it left came back, so nothing is wrong with it. */
+export const OneNotOfferedAgain: Story = { render: () => <ChoiceMenu choices={["First", "Second", "Third"]} takes="Third" /> };
+
+/** A dialog that opens once: its checkbox leaves it open, and OK closes it for good, turning its button off too when `off`. */
+function ConfirmedOnce({ off = false }: { off?: boolean }) {
   const [open, setOpen] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
+  const after = useRef<HTMLButtonElement>(null);
   const close = () => {
     opener.current?.focus();
     setOpen(false);
@@ -159,10 +180,12 @@ function ConfirmedOnce() {
   const confirm = () => {
     setConfirmed(true);
     close();
+    if (off) after.current?.focus();
   };
   return (
     <div onKeyDown={(event) => event.key === "Escape" && close()}>
-      <button type="button" ref={opener} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!confirmed)}>Choose</button>
+      <button type="button" ref={opener} aria-haspopup="dialog" aria-expanded={open} disabled={off && confirmed} onClick={() => setOpen(!confirmed)}>Choose</button>
+      {off ? <button type="button" ref={after}>Continue</button> : null}
       {open ? (
         <div role="dialog" aria-label="Choose" data-open="">
           <label><input type="checkbox" autoFocus /> Remember this</label>
@@ -183,6 +206,12 @@ export const NotOfferedAgainOnceConfirmed: Story = {
       <ConfirmedOnce />
     </>
   ),
+};
+
+/** Focus: such a dialog whose last button turns off the button that opens it, and which says why. */
+export const NotOfferedAgainTurnedOff: Story = {
+  parameters: { conformance: { notOfferedAgain: { "unmarked/? Choose": "asked once" } } },
+  render: () => <ConfirmedOnce off />,
 };
 
 /** A dialog with a menu in it, both closed by each choice. The first choice brings another, which alone hands focus nowhere. */
