@@ -34,7 +34,7 @@ import { isGateSource } from "./xray.kit.mts";
  */
 const XRAY_VERSION = "1.13.0";
 
-/** Named here because `@types/node` 25 no longer exports `PlatformPath`. */
+/** Named here because newer `@types/node` releases no longer export `PlatformPath`. */
 type PlatformPath = typeof nodePath;
 
 type Verdict = "pass" | "fail" | "skip";
