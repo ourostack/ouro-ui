@@ -1013,6 +1013,20 @@ describe("TimeGrid", () => {
       }
     });
 
+    it.each([["stack", "130px"], ["more", "260px"]])("opens the list of a %s button with Enter and with Space", async (part, width) => {
+      await render({ view: "day", events: crowd(5) }, (grid) => <div style={{ width }}>{grid}</div>);
+      const button = () => document.querySelector<HTMLElement>(`[data-ouro-part="${part}"]`);
+      await expect.poll(button).not.toBeNull();
+      for (const key of ["{Enter}", "{ }"]) {
+        await act(async () => button()!.focus());
+        await userEvent.keyboard(key);
+        await expect.element(page.getByRole("menuitem", { name: /Event 3/ })).toBeVisible();
+        await userEvent.keyboard("{Escape}");
+        await expect.poll(() => page.getByRole("menuitem").elements()).toEqual([]);
+        await expect.poll(() => document.activeElement).toBe(button());
+      }
+    });
+
     it("keeps an arrow key on the +N chip for the grid's own movement, never opening its list", async () => {
       await render({ view: "day", events: crowd(5) }, (grid) => <div style={{ width: "260px" }}>{grid}</div>);
       await expect.poll(shown).toEqual(["Event 0", "Event 1"]);
