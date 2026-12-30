@@ -4,7 +4,7 @@ name: Owed to-do
 # `issues: write` and nobody grants the Ouro Current app anything. The issue is opened when something is owed, edited in
 # place when the list changes and closed when it is empty. An issue a person closed stays closed until the list changes.
 # A list that is missing the repository, could not read it or is more than two days old changes nothing.
-# The caller runs it daily, after the sweep (09:23 UTC), in a concurrency group of its own, so two runs cannot both open one.
+# The caller runs it daily, after the sweep (09:23 UTC). One run at a time in a repository, so two cannot both open one.
 on:
   workflow_call:
 permissions:
@@ -14,6 +14,9 @@ jobs:
     name: Keep the to-do
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    concurrency:
+      group: owed-to-do-shared-${{ github.repository }}
+      cancel-in-progress: false
     permissions:
       contents: read
       issues: write

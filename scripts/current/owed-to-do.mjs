@@ -5,11 +5,23 @@ import { appendFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createGitHub } from "./github.mjs";
-import { keepIssue } from "./owed.mjs";
+import { APP, MARK, TITLE, denied, issueBody, listMark, unticked, withTicks } from "./owed.mjs";
 
 const HOME = "ourostack/ouro-ui";
 /** How old the published list may be before nothing is decided from it: two daily sweeps missed. */
 export const MAX_AGE_MS = 50 * 60 * 60 * 1000;
+/** On the issue so it is found again whatever a person does to its title and text. GitHub makes it on first use. */
+export const LABEL = "ouro-check-owed";
+/** Who may have opened the issue: this script with the repository's own token, or the sweep before it. */
+export const WRITERS = ["github-actions[bot]", APP];
+
+// The list this script last saw, kept in the issue's text. A closed issue opens again only when the list is another one,
+// whoever closed it: this script closes on an empty list, so anything owed after that is another list.
+const SEEN = /\n*<!-- ouro-check-owed-list: ([0-9a-f]{16}) -->\n*/g;
+const seenIn = (text) => [...(text ?? "").matchAll(SEEN)].at(-1)?.[1] ?? null;
+const withSeen = (text, owed) => `${(text ?? "").replace(SEEN, "\n").trimEnd()}\n\n<!-- ouro-check-owed-list: ${listMark(owed)} -->\n`;
+/** The issue's whole text: the sweep's, and the mark of its list. */
+export const bodyOf = (owed) => withSeen(issueBody(owed), owed);
 
 const SAYS = {
   none: "Nothing is owed, and no issue is open.",
@@ -18,7 +30,7 @@ const SAYS = {
   reopened: "Opened the issue again: the list has changed, or something is owed again.",
   unchanged: "The issue already says what is owed.",
   closed: "Closed the issue: nothing is owed any more.",
-  "closed-by-person": "A person closed the issue, and the list is the same, so it stays closed.",
+  "stays-closed": "The issue was closed, and the list is the same, so it stays closed.",
 };
 
 /** What the published list says a repository owes, or why nothing can be decided from it (`unknown`). */
@@ -32,13 +44,65 @@ export function owedIn(view, repo, now) {
   return { owed: entry.owed };
 }
 
+const isOurs = (issue) => !issue.pull_request && (issue.labels?.some((label) => label.name === LABEL) || (issue.body ?? "").includes(MARK) || seenIn(issue.body) !== null || issue.title === TITLE);
+
+/**
+ * Keeps a repository's one issue in step with what it owes. `once` is a client that asks once: a request to open an
+ * issue can be done and its answer lost, and asking again would open a second. The run fails instead, and the next one
+ * finds the issue.
+ */
+export async function keepOwn(gh, once, repo, owed) {
+  let action = "read";
+  let where = {};
+  try {
+    const found = [];
+    for (const writer of WRITERS) found.push(...(await gh.all(`repos/${repo}/issues?state=all&creator=${encodeURIComponent(writer)}`)).filter(isOurs));
+    const issue = found.sort((a, b) => b.number - a.number)[0];
+    action = "write";
+    if (!issue) {
+      if (!owed.length) return { state: "none" };
+      const made = await once.post(`repos/${repo}/issues`, { title: TITLE, body: bodyOf(owed), labels: [LABEL] });
+      return { state: "opened", url: made.html_url };
+    }
+    const path = `repos/${repo}/issues/${issue.number}`;
+    where = { url: issue.html_url };
+    if (!issue.labels?.some((label) => label.name === LABEL)) await gh.post(`${path}/labels`, { labels: [LABEL] });
+    const seen = seenIn(issue.body);
+    if (issue.state === "closed") {
+      // With no mark, what it said when it was closed can't be known, so today's list is the one the close stands for.
+      if (owed.length && seen !== null && seen !== listMark(owed)) {
+        await gh.patch(path, { state: "open", body: withTicks(bodyOf(owed), issue.body) });
+        return { state: "reopened", ...where };
+      }
+      if (seen !== listMark(owed)) await gh.patch(path, { body: withSeen(issue.body, owed) });
+      return owed.length ? { state: "stays-closed", ...where } : { state: "none" };
+    }
+    if (owed.length) {
+      if (unticked(issue.body) === bodyOf(owed).trim()) return { state: "unchanged", ...where };
+      await gh.patch(path, { body: withTicks(bodyOf(owed), issue.body) });
+      return { state: "updated", ...where };
+    }
+    // Closed first: if the comment then fails, the next run has nothing left to do and adds no second comment.
+    await gh.patch(path, { state: "closed", state_reason: "completed", body: withSeen(issue.body, owed) });
+    try {
+      await once.post(`${path}/comments`, { body: "Nothing is owed any more: Ouro check's repository rules find nothing here." });
+    } catch (error) {
+      return { state: "closed", ...where, comment: "failed", status: error.status ?? null };
+    }
+    return { state: "closed", ...where };
+  } catch (error) {
+    if (denied(error)) return { state: "denied", status: error.status, action, ...where };
+    throw error;
+  }
+}
+
 /** Keeps `repo`'s issue in step with the published list. A list that says nothing sure about `repo` changes nothing. */
 export async function ownToDo({ repo, token, makeGitHub = createGitHub, now = new Date() }) {
   const gh = makeGitHub({ token });
   const file = await gh.get(`repos/${HOME}/contents/owed.json?ref=adoption-data`, { accept: "application/vnd.github.raw+json" });
   const { owed, unknown } = owedIn(file, repo, now);
   if (unknown) return { state: "unknown", unknown };
-  return keepIssue(gh, repo, owed);
+  return keepOwn(gh, makeGitHub({ token, attempts: 1 }), repo, owed);
 }
 
 export async function main(env = process.env, options = {}) {

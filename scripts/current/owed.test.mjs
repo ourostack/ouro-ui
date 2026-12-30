@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { URL } from "node:url";
 import { tarball } from "./fake-github.mjs";
-import { MAX_NEW, TITLE, WRITERS, findIssue, incompleteOf, issueBody, keepIssue, lineOf, listMark, main, owedOf, publicView, readPrevious, summaryOf, sweep, usesOuroUi } from "./owed.mjs";
+import { MAX_NEW, TITLE, findIssue, incompleteOf, issueBody, keepIssue, lineOf, listMark, main, owedOf, publicView, readPrevious, summaryOf, sweep, usesOuroUi } from "./owed.mjs";
 
 const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs8", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
 
@@ -63,9 +63,7 @@ function fakeGitHub(repos, { issuesStatus = {}, tarballStatus = {}, installation
         if (issuesStatus[name]) throw fail(issuesStatus[name]);
         api.listedBy.push(token);
         if (token === "t") return [];
-        // An issue is the Ouro Current app's unless it says who else opened it.
-        const by = decodeURIComponent(/creator=([^&]+)/.exec(path)[1]);
-        return (repos[name].issues ?? []).filter((issue) => (issue.by ?? BOT) === by).map((issue) => ({ state: "open", ...issue }));
+        return (repos[name].issues ?? []).map((issue) => ({ state: "open", ...issue }));
       },
       async get(path) {
         api.paths.push(path);
@@ -275,7 +273,6 @@ test("owed: an issue a person retitled, or cut the marker from, and then closed 
 test("owed: an issue with both its title and its marker changed is still found by the number the last run recorded, and without that record a new one would open", async () => {
   const owed = owedOf(files(bare));
   const both = Object.values(EDITS).reduce((issue, edit) => edit(issue), closedIssue(owed, "a-person"));
-  both.body = both.body.replace(/<!-- ouro-check-owed-list: .* -->\n/, "");
   const github = fakeGitHub({ "o/app": { files: bare, issues: [both] } });
   const { report } = await run(github, { previous: { kept: { "o/app": { number: 3, list: listMark(owed) } } } });
   assert.deepEqual([github.writes, report.repos[0].issue.state], [[], "closed-by-person"]);
@@ -516,6 +513,14 @@ test("owed: an issue that cannot be written is recorded for its repository, and 
   assert.deepEqual(report.repos.map((repo) => [repo.repo, repo.issue.state]), [["o/app", "failed"], ["o/other", "opened"]]);
 });
 
+test("owed: a name from a repository's files mentions nobody and links no issue, and its words stay as they were", () => {
+  const text = "Invite @octocat or @org/team to o/app#1, #2 and GH-3 `to`@x`ol` https://github.com/o/app/issues/4 <!-- x -->\n- [ ] more";
+  const line = issueBody([{ rule: "no-walk", element: text, detail: text }]).split("\n").filter((row) => row.startsWith("- [ ]"));
+  assert.equal(line.length, 1);
+  assert.doesNotMatch(line[0], /@\w|#\d|GH-\d|:\/\/|<!/);
+  assert.equal(line[0].replaceAll("\u200b", ""), `- [ ] ${`${text}: ${text}`.replace("\n", " ").replace("\n", " ")}`);
+});
+
 test("owed: an issue is kept only in the repositories the list names, the others that use Ouro UI are reported in the summary, and a skipped one is not read", async () => {
   const github = fakeGitHub({ "o/app": { files: bare }, "o/tool": { files: bare }, "o/fixture": { files: bare } });
   const { report } = await run(github, { issuesIn: ["o/app"], skip: ["o/fixture"] });
@@ -694,8 +699,8 @@ test("owed: issues are read with the workflow's token, because the app's own lis
   // With it, every list of issues is asked with the workflow's token, only in a listed repository, and the issue is edited.
   const github = fakeGitHub(repos);
   const { report } = await run(github, { issuesIn: ["o/app"] });
-  assert.deepEqual(new Set(github.listedBy), new Set([READ]));
-  assert.deepEqual(github.paths.filter((path) => /\/issues\?/.test(path)), WRITERS.map((writer) => `repos/o/app/issues?state=all&creator=${encodeURIComponent(writer)}`));
+  assert.deepEqual(github.listedBy, [READ]);
+  assert.deepEqual(github.paths.filter((path) => /\/issues\?/.test(path)), [`repos/o/app/issues?state=all&creator=${encodeURIComponent(BOT)}`]);
   assert.deepEqual(github.writes.map(([method, path]) => `${method} ${path}`), ["PATCH repos/o/app/issues/3"]);
   assert.deepEqual(report.repos.map((repo) => repo.issue.state), ["updated", "report-only"]);
   assert.deepEqual(report.kept, { "o/app": { number: 3, list: listMark(owed) } });

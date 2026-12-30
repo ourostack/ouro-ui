@@ -16,9 +16,7 @@ import { REPOS, findPins, isCandidate } from "./pins.mjs";
 import { readTarball } from "./tar.mjs";
 
 export const TITLE = "Ouro check: what this repository still owes";
-const MARK = "<!-- ouro-check-owed -->";
-// The mark of the list last written, kept in the issue's own text, so a person's edit of the lines is not read as a changed list.
-const LIST_MARK = /<!-- ouro-check-owed-list: ([0-9a-f]{16}) -->/;
+export const MARK = "<!-- ouro-check-owed -->";
 const GUIDE = "https://ui.ouroboros.bot/docs/guardrails/";
 /** The most new issues one run opens. A run that would open more opens none and lists them, so a wrong scope cannot spread. */
 export const MAX_NEW = 3;
@@ -71,56 +69,54 @@ export function owedOf(files) {
   return repositoryIssues(repo).map(({ rule, element, detail }) => ({ rule, element: rule === "no-walk" ? names.get(element) : element, detail }));
 }
 
+// Names in a repository's own files are written into an issue, where GitHub would tell the people they mention and link
+// the issues they number. A character nobody sees after each sign stops that, inside code and outside it.
+const quiet = (text) => text.replace(/\s+/g, " ").replace(/@(?=[\w-])|#(?=\d)|\bGH-(?=\d)|:(?=\/\/)|<(?=!)/gi, "$&\u200b");
+
 /** The issue's text: one line a finding, the fix once a rule. It names no commit, so it changes only when the list does. */
 export function issueBody(owed) {
   const lines = [MARK, "Ouro check read this repository's default branch and found what it still owes. Nothing here fails a build. This issue is updated in place, and closes when the list is empty. If you close it yourself, it stays closed until the list changes.", ""];
   for (const rule of Object.keys(LABELS)) {
     const mine = owed.filter((item) => item.rule === rule);
     if (!mine.length) continue;
-    lines.push(`### ${LABELS[rule]}`, "", ...mine.map((item) => `- [ ] ${item.element}: ${item.detail}`), "", `Fix: ${FIXES[rule]}`, "");
+    lines.push(`### ${LABELS[rule]}`, "", ...mine.map((item) => `- [ ] ${quiet(`${item.element}: ${item.detail}`)}`), "", `Fix: ${FIXES[rule]}`, "");
   }
   lines.push(`To see the same list here, run Ouro check's \`repository\` command at this repository's root. A finding filed under \`known\` in \`ouro-check.json\` stops failing a check, and stays on this list until it is fixed. Why these rules: ${GUIDE}#the-repository-itself`);
-  const text = lines.join("\n");
-  return `${text}\n\n<!-- ouro-check-owed-list: ${markOf(listOf(text))} -->\n`;
+  return `${lines.join("\n")}\n`;
 }
 
-const denied = (error) => [403, 404, 410].includes(error.status);
+export const denied = (error) => [403, 404, 410].includes(error.status);
 
-const APP = "ouro-current[bot]";
-/** Who writes these issues: the Ouro Current app, and a repository's own workflow token (owed-to-do.mjs). */
-export const WRITERS = [APP, "github-actions[bot]"];
+export const APP = "ouro-current[bot]";
 // A person ticking a box changes the issue's text and not what is owed, so text is compared with its boxes empty.
-const unticked = (text) => (text ?? "").replace(/\r\n/g, "\n").trim().replace(/^- \[[xX]\]/gm, "- [ ]");
+export const unticked = (text) => (text ?? "").replace(/\r\n/g, "\n").trim().replace(/^- \[[xX]\]/gm, "- [ ]");
 const listOf = (text) => unticked(text).split("\n").filter((line) => line.startsWith("- [ ] ")).join("\n");
 // New text with the boxes a person ticked in the old text still ticked, where the line is still owed.
-const withTicks = (body, old) => {
+export const withTicks = (body, old) => {
   const ticked = new Set((old ?? "").split("\n").filter((line) => /^- \[[xX]\] /.test(line)).map((line) => line.slice(6)));
   return body.replace(/^- \[ \] (.*)$/gm, (line, text) => (ticked.has(text) ? `- [x] ${text}` : line));
 };
 
 // A short mark of a list of findings, so the published record of what the sweep last wrote stays small.
 const markOf = (list) => createHash("sha256").update(list).digest("hex").slice(0, 16);
-const writtenIn = (text) => LIST_MARK.exec(text ?? "")?.[1] ?? markOf(listOf(text));
 /** The mark of what a repository owes: the finding lines the sweep writes for it. */
 export const listMark = (owed) => markOf(listOf(issueBody(owed)));
 
 /**
- * The one issue in a repository, open or closed, if any: one of the {@link WRITERS}' own whose number the last run
- * recorded (`known`), or else the newest of theirs that has the sweep's marker in its text or the sweep's title: a
- * person may change the title, the text or both, and it is still found. A closed one says whether a writer closed it
- * (`byApp`). `denied` when the token may not read issues there (or the repository has none).
+ * The app's one issue in a repository, open or closed, if any. It is the app's own issue whose number the last run
+ * recorded (`known`), or else the newest of the app's issues that has the sweep's marker in its text or the sweep's
+ * title: a person may change the title, the text or both, and it is still found. A closed one says whether the app
+ * closed it (`byApp`). `denied` when the app may not read issues there (or the repository has none).
  */
 export async function findIssue(gh, repo, known = null) {
   try {
-    const mine = [];
-    for (const writer of WRITERS) mine.push(...(await gh.all(`repos/${repo}/issues?state=all&creator=${encodeURIComponent(writer)}`)).filter((issue) => !issue.pull_request));
-    mine.sort((a, b) => b.number - a.number);
+    const mine = (await gh.all(`repos/${repo}/issues?state=all&creator=${encodeURIComponent(APP)}`)).filter((issue) => !issue.pull_request);
     const recorded = known === null ? undefined : mine.find((issue) => issue.number === known);
     // A number on record that the list does not have: the lookup cannot be trusted, so nothing is decided from it.
     if (known !== null && !recorded) return { missing: known };
-    const found = recorded ?? mine.find((issue) => (issue.body ?? "").includes(MARK) || LIST_MARK.test(issue.body ?? "") || issue.title === TITLE);
+    const found = recorded ?? mine.find((issue) => (issue.body ?? "").includes(MARK) || issue.title === TITLE);
     if (found?.state !== "closed") return { issue: found ?? null };
-    return { issue: { ...found, byApp: WRITERS.includes((await gh.get(`repos/${repo}/issues/${found.number}`)).closed_by?.login) } };
+    return { issue: { ...found, byApp: (await gh.get(`repos/${repo}/issues/${found.number}`)).closed_by?.login === APP } };
   } catch (error) {
     if (denied(error)) return { denied: error.status };
     throw error;
@@ -132,14 +128,14 @@ export async function findIssue(gh, repo, known = null) {
  * reopening. A closed issue is reopened when the app closed it and something is owed again, or when a person closed it
  * and the findings have changed since. A person's close of unchanged findings stands (`closed-by-person`). "Changed"
  * is against `wrote`, the mark of the list the sweep itself last wrote there, so a person's edit of the text is not a
- * change. With no `wrote`, it is the mark in the issue's text, or for an issue from before that mark, its lines.
+ * change; the issue's own text is read only when no run has recorded one.
  */
 export function planOf(owed, issue, wrote = null) {
   const shut = issue?.state === "closed";
   if (!owed.length) return issue && !shut ? "close" : "none";
   if (!issue) return "open";
   const body = issueBody(owed);
-  if (shut) return issue.byApp || (wrote ?? writtenIn(issue.body)) !== listMark(owed) ? "reopen" : "closed-by-person";
+  if (shut) return issue.byApp || (wrote ?? markOf(listOf(issue.body))) !== listMark(owed) ? "reopen" : "closed-by-person";
   return unticked(issue.body) === body.trim() ? "unchanged" : "update";
 }
 
@@ -300,7 +296,7 @@ export async function sweep({ appId, privateKey, makeGitHub = createGitHub, only
     }
     // The issue now says what is owed today; or it was found with no record yet, and its text is the list to go by.
     if (["opened", "updated", "reopened", "unchanged", "closed"].includes(rest.issue.state)) kept[rest.repo] = { number: rest.issue.number, list: listMark(rest.owed) };
-    else if (mayWrite(rest.repo) && found.issue && !kept[rest.repo]) kept[rest.repo] = { number: found.issue.number, list: writtenIn(found.issue.body) };
+    else if (mayWrite(rest.repo) && found.issue && !kept[rest.repo]) kept[rest.repo] = { number: found.issue.number, list: markOf(listOf(found.issue.body)) };
     repos.push(rest);
     log(lineOf(rest));
   }
