@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 
 // Stories that break the conformance matrix on purpose, one defect each, so each check proves it
 // can fail (test/conformance/*.test.tsx, "proves it can fail"). They are not Ouro components and
@@ -19,14 +19,25 @@ function SelfRemoving() {
 /** Focus: a button that removes itself when pressed, and hands focus nowhere. */
 export const SelfRemovingButton: Story = { render: () => <SelfRemoving /> };
 
-/** A menu that every choice closes, handing focus back to its button except after `drops`; `brings` joins it once "First" is chosen. */
-function ChoiceMenu({ choices, brings = [], drops }: { choices: string[]; brings?: string[]; drops: string }) {
+/** A menu that every choice closes, handing focus back to its button except after `drops`; `brings` joins it once "First" is chosen, and with `once` it opens a single time. */
+function ChoiceMenu({ choices, brings = [], drops, once = false }: { choices: string[]; brings?: string[]; drops?: string; once?: boolean }) {
   const [open, setOpen] = useState(false);
   const [shown, setShown] = useState(choices);
   const opener = useRef<HTMLButtonElement>(null);
+  const opened = useRef(false);
+  const press = () => {
+    if (once && opened.current) return;
+    opened.current = true;
+    setOpen(true);
+  };
   const close = () => {
     opener.current?.focus();
     setOpen(false);
+  };
+  const escape = (event: KeyboardEvent) => {
+    if (event.key !== "Escape") return;
+    event.stopPropagation();
+    close();
   };
   const choose = (choice: string) => {
     if (choice === "First") setShown([...choices, ...brings]);
@@ -35,11 +46,11 @@ function ChoiceMenu({ choices, brings = [], drops }: { choices: string[]; brings
   };
   return (
     <div>
-      <button type="button" ref={opener} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(true)}>
+      <button type="button" ref={opener} aria-haspopup="menu" aria-expanded={open} onClick={press}>
         Choose
       </button>
       {open ? (
-        <div role="menu" aria-label="Choices" data-open="" onKeyDown={(event) => event.key === "Escape" && close()}>
+        <div role="menu" aria-label="Choices" data-open="" onKeyDown={escape}>
           {shown.map((choice, index) => (
             <button key={choice} type="button" role="menuitem" autoFocus={index === 0} onClick={() => choose(choice)}>
               {choice}
@@ -56,6 +67,132 @@ export const SecondChoiceDropsFocus: Story = { render: () => <ChoiceMenu choices
 
 /** Focus: a menu whose first choice brings another, which alone hands focus nowhere. */
 export const ChoiceBringsFocusDrop: Story = { render: () => <ChoiceMenu choices={["First"]} brings={["Brought"]} drops="Brought" /> };
+
+/** Focus: a menu whose first choice closes it for good, so its second is never offered again. */
+export const ChoicesNotOfferedAgain: Story = { render: () => <ChoiceMenu choices={["First", "Second"]} once /> };
+
+const herbs = ["Basil", "Sage"];
+
+function HerbField() {
+  const [text, setText] = useState("");
+  const [open, setOpen] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
+  const found = herbs.filter((herb) => herb.toLowerCase().includes(text.toLowerCase()));
+  const choose = (herb: string) => {
+    setText(herb);
+    setOpen(false);
+    if (herb !== "Sage") field.current?.focus();
+  };
+  return (
+    <div onKeyDown={(event) => event.key === "Escape" && setOpen(false)}>
+      <input
+        ref={field}
+        role="combobox"
+        aria-label="Herb"
+        aria-expanded={open}
+        aria-controls="broken-herbs"
+        value={text}
+        onClick={() => setOpen(true)}
+        onChange={(event) => {
+          setText(event.target.value);
+          setOpen(true);
+        }}
+      />
+      {open && found.length > 0 ? (
+        <div data-open="">
+          <div role="listbox" id="broken-herbs" aria-label="Herbs">
+            {found.map((herb) => (
+              <button key={herb} type="button" role="option" aria-selected={herb === text} onClick={() => choose(herb)}>
+                {herb}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Focus: a text field whose choice fills it and closes its list, and whose second choice alone hands focus nowhere. */
+export const FieldChoiceDropsFocus: Story = { render: () => <HerbField /> };
+
+function DialogMenu() {
+  const [open, setOpen] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  const escape = (event: KeyboardEvent) => {
+    if (event.key !== "Escape") return;
+    opener.current?.focus();
+    setOpen(false);
+  };
+  return (
+    <div>
+      <button type="button" ref={opener} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
+        Open
+      </button>
+      {open ? (
+        <div role="dialog" aria-label="Settings" data-open="" onKeyDown={escape}>
+          <ChoiceMenu choices={["First", "Second"]} drops="Second" />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Focus: a menu inside a dialog, whose second choice alone hands focus nowhere. */
+export const DialogMenuDropsFocus: Story = { render: () => <DialogMenu /> };
+
+function Submenu() {
+  const [level, setLevel] = useState(0);
+  const opener = useRef<HTMLButtonElement>(null);
+  const more = useRef<HTMLButtonElement>(null);
+  const escape = (event: KeyboardEvent) => {
+    if (event.key !== "Escape") return;
+    (level === 2 ? more : opener).current?.focus();
+    setLevel(level - 1);
+  };
+  return (
+    <div>
+      <button type="button" ref={opener} aria-haspopup="menu" aria-expanded={level > 0} onClick={() => setLevel(1)}>
+        Open
+      </button>
+      {level > 0 ? (
+        <div role="menu" aria-label="Actions" data-open="" onKeyDown={escape}>
+          <button type="button" role="menuitem" ref={more} autoFocus aria-haspopup="menu" aria-expanded={level > 1} onClick={() => setLevel(2)}>
+            More
+          </button>
+        </div>
+      ) : null}
+      {level > 1 ? (
+        <div role="menu" aria-label="More actions" data-open="" onKeyDown={escape}>
+          <button type="button" role="menuitem" autoFocus>
+            Deep
+          </button>
+        </div>
+      ) : null}
+      <SelfRemoving />
+    </div>
+  );
+}
+
+/** Focus: a menu that opens another, before a button on the page that removes itself and hands focus nowhere. */
+export const PastSubmenuDropsFocus: Story = { render: () => <Submenu /> };
+
+/** Messages: one button prints the message the story declares, and another prints one it does not. */
+export const MessageNotDeclared: Story = {
+  parameters: { conformance: { logs: { Expected: "As declared" } } },
+  render: () => (
+    <div>
+      <button type="button" onClick={() => console.warn("As declared")}>Expected</button>
+      <button type="button" onClick={() => console.warn("Something else")}>Other</button>
+    </div>
+  ),
+};
+
+/** Messages: a story declares a message its button never prints. */
+export const DeclaredMessageNotPrinted: Story = {
+  parameters: { conformance: { logs: { Quiet: "Never printed" } } },
+  render: () => <button type="button">Quiet</button>,
+};
 
 function LateAnswer() {
   const [state, setState] = useState<"idle" | "busy" | "gone">("idle");

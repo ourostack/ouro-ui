@@ -185,6 +185,24 @@ describe("ReactionBar", () => {
     await expect.element(page.getByRole("button", { name: "Reply" })).toHaveFocus();
   });
 
+  it("hands focus to the control before it, beside the bar, when the bar goes and none follows it there", async () => {
+    function Message() {
+      const [list, setList] = useState<Reaction[]>(reactions.slice(0, 1));
+      return (
+        <div>
+          <div>
+            <a href="#riley">Riley</a>
+            <ReactionBar reactions={list} onReact={() => setList([])} />
+          </div>
+          <button type="button">Reply</button>
+        </div>
+      );
+    }
+    await render(<Message />);
+    await pressed("Like, 3");
+    await expect.element(page.getByRole("link", { name: "Riley" })).toHaveFocus();
+  });
+
   it("adds an Add reaction button with onMore, last, that opens the app's picker", async () => {
     const opened: (EventTarget | null)[] = [];
     const onMore = vi.fn((event: MouseEvent<HTMLElement>) => void opened.push(event.currentTarget));
