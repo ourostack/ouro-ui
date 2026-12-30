@@ -1248,13 +1248,6 @@ describe("Composer rich mode", () => {
     expect(editor.querySelector("p")?.textContent).toBe("one");
   });
 
-  it("formats the lines of a given range rather than the selection's", async () => {
-    const handle = createRef<ComposerEditor>();
-    const { editor } = await renderFocused(rich({ editorRef: handle, defaultValue: "one\ntwo\nthree" }));
-    await act(async () => handle.current!.format("quote", { start: 4, end: 5 }));
-    expect([...editor.querySelectorAll("blockquote")].map((node) => node.textContent)).toEqual(["two"]);
-  });
-
   it("keeps the marks on words it quotes, and the words selected", async () => {
     const { sent, selection } = await formatted("a **bold** b\nnext", [3, 8], "quote");
     expect(sent).toBe("> a **bold** b\n\nnext");

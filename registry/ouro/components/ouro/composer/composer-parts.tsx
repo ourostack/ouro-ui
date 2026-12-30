@@ -1113,7 +1113,7 @@ function $toggleBlock(selection: RangeSelection, format: "quote" | "codeBlock") 
     const made: ElementNode = kept ? leaf : leaf.replace(remove ? $createParagraphNode() : quoting ? $createQuoteNode() : $createCodeNode(), true);
     // A list after it may begin with the sub-list of an item that is no longer in the list, which would be sent indented under nothing: it moves out a level.
     for (let list = made.getNextSibling(); $isListNode(list); ) {
-      const item = list.getFirstChildOrThrow<ListItemNode>();
+      const item = list.getFirstChildOrThrow() as ListItemNode;
       const nested = item.getFirstChild();
       if (!$isListNode(nested)) break;
       list.insertBefore(nested);
