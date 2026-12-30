@@ -343,15 +343,26 @@ test("the motion sweep never lets one row, or one kind of control, settle whethe
   const barless = ["LateBarBarless600", "LateBarBarless1000", "LateBarBarless1400"];
   const mixed = ["PressAndHoverShow600", "PressAndHoverShow1000", "PressAndHoverShow1400"];
   const notices = ["NoticesThenBar300", "NoticesThenBar700", "NoticesThenBar1100", "NoticesThenBar1400"];
-  const { run, attempt } = await sweep(["ChipsBesideHover", ...barless, ...mixed, ...notices, "PressShowsInCards", "PressShowsInCrowd"]);
+  const { run, attempt } = await sweep(["ChipsBesideHover", "RowsAddedAbove", "PressShowsKinds", ...barless, ...mixed, ...notices, "PressShowsInCards", "PressShowsInCrowd"]);
   const full = (counts) => counts?.hover === 2 && counts.click >= 1 && counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1;
   const named = ({ incomplete, skipped }) => [...incomplete, ...(skipped ?? [])].map((entry) => entry.split(": ")[0]);
   for (const motion of ["normal", "reduced"]) {
     // A chip that lands elsewhere on a fresh render is found there, though a hover on its panel shows a button alike to it.
     const chips = attempt("ChipsBesideHover", "exercise", motion);
     assert.deepEqual(chips.incomplete, [], run.output);
-    const panel = Object.entries(chips.controls).filter(([name]) => /^div:0>div:0>div:[01]>button:\d$/.test(name));
+    const panel = Object.entries(chips.controls).filter(([name]) => /^div:0>div:0>div:0>div:[01]>button:\d$/.test(name));
     assert.ok(panel.length === 4 && panel.every(([, counts]) => full(counts)), `${motion}: ${JSON.stringify(chips)}`);
+    // So is one whose whole row lands elsewhere, though the row named as its own once is there and was hovered.
+    const rows = attempt("RowsAddedAbove", "exercise", motion);
+    assert.deepEqual(rows.incomplete, [], run.output);
+    const marks = Object.entries(rows.controls).filter(([name]) => /li:\d>button:0$/.test(name));
+    assert.ok(marks.length === 2 && marks.every(([, counts]) => full(counts)), `${motion}: ${JSON.stringify(rows)}`);
+    // Three kinds of button one press shows cost three waits in other cards, not three each.
+    const kinds = attempt("PressShowsKinds", "exercise", motion);
+    assert.deepEqual(kinds.incomplete, [], run.output);
+    const shown = Object.entries(kinds.controls).filter(([name]) => name.includes("li:0>"));
+    assert.ok(shown.length === 3 && shown.every(([, counts]) => full(counts)), `${motion}: ${JSON.stringify(kinds)}`);
+    assert.ok((kinds.hoverWaits ?? 0) <= 3, `${motion}: ${kinds.hoverWaits} waits`);
     // The first row has no bar: the other two are still exercised or named once either is seen.
     for (const story of barless) {
       const list = attempt(story, "exercise", motion);

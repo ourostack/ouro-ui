@@ -1203,6 +1203,12 @@ for (const engine of engines) {
                 found = await locateOwn(target, focus, rest, opened);
               }
               const other = hoverMayShow.get(target) ?? shower;
+              const matchOne = async (alike: Target[]) => {
+                if (alike.length !== 1) return;
+                await call(service, "alias", target, alike[0]!.target);
+                found = await locateOwn(target, focus, rest, opened);
+              };
+              let elsewhere: Target[] = [];
               // A control whose sibling index shifted on the fresh render because an unplayed sibling is absent (a chip
               // added at index 2 in the exercise that lands at index 1 on reset) is uniquely identified by its catalogue or
               // shape among the controls the last ancestor press just added. Never guess across a popup boundary.
@@ -1213,16 +1219,17 @@ for (const engine of engines) {
                 // Nor one outside the control whose hover may show it, when that is there: the row after's bar is another bar.
                 const within = other !== undefined && target.startsWith(`${other}>`) && !(await call<Located | undefined>(service, "locate", other, false, false))?.absent ? `${other}>` : "";
                 // Never one in another row of a long list: that row's control is another control, however alike.
-                const match = added.filter((item) => item.target.startsWith(within) && rowsOf(item.target) === rowsOf(target) && (cat !== undefined ? item.catalogue === cat : shapeOf(item.target) === shapeOf(target)));
-                if (match.length === 1) {
-                  await call(service, "alias", target, match[0]!.target);
-                  found = await locateOwn(target, focus, rest, opened);
-                }
+                const match = added.filter((item) => rowsOf(item.target) === rowsOf(target) && (cat !== undefined ? item.catalogue === cat : shapeOf(item.target) === shapeOf(target)));
+                await matchOne(match.filter((item) => item.target.startsWith(within)));
+                if (within) elsewhere = match;
               }
               // Only a guess, so last: what its hover shows may be alike to the control looked for above. A hover's bar that
               // came while its row's keys were tried was taken for the key's, so the control that holds it is a guess too.
               const guess = other ?? hoveredHolder(target);
               if (found?.absent && guess !== shower && guess !== last && await hoverBack(target, guess)) found = await locateOwn(target, focus, rest, opened);
+              // One no hover is known to show, and that the guess did not, is the press's own, in an item that now has another
+              // place (a row added above, without the one added before it).
+              if (found?.absent && !hoverShownBy.has(target)) await matchOne(elsewhere);
               return found?.absent && shut !== undefined ? { ...found, absent: `${found.absent}; ${shut} stayed shut after a fourth press` } : found;
             }
             /**
@@ -1701,8 +1708,16 @@ for (const engine of engines) {
               const tried = new Set<string>();
               const rested = new Map<string, string>();
               const empty = new Map<string, number>();
-              // What a press or a key showed of each kind, with the controls hovered for one like it that showed none.
-              const guesses = new Map<string, { shown: string; like: string; none: string[]; full?: boolean }>();
+              // What a press or a key showed of each kind.
+              const guesses = new Map<string, { shown: string; like: string; full?: boolean }>();
+              // The controls of each kind hovered for a guess that did not show it. One hover answers for whatever it may show,
+              // so every guess about controls of that kind shares these.
+              const guessedNone = new Map<string, string[]>();
+              const noneFor = (like: string) => {
+                const none = guessedNone.get(shapeOf(like)) ?? [];
+                guessedNone.set(shapeOf(like), none);
+                return none;
+              };
               const guessedAt = new Set<string>();
               const full = "control discovery limit reached";
               const left = (name: string, reason: string) => {
@@ -1726,14 +1741,14 @@ for (const engine of engines) {
                 for (const item of items) if (!seen.has(item.target)) left(item.target, `${full}, so not visited`);
               };
               /** A control alike to one whose hover showed something inside it, to hover for its own, and what that would be. */
-              const owing = (): { holder: string; expected: string; guess?: { none: string[] } } | undefined => {
+              const owing = (): { holder: string; expected: string; guess?: string[] } | undefined => {
                 for (const [shown, like] of [...hoverShownBy, ...hoverMayShow]) {
                   if (!shown.startsWith(`${like}>`)) continue;
                   const kind = kindIn(like, shown);
                   const guessed = pressMayShow.has(shown) && hoverShownBy.get(shown) !== like;
-                  if (guessed && !guesses.has(kind)) guesses.set(kind, { shown, like, none: [] });
+                  if (guessed && !guesses.has(kind)) guesses.set(kind, { shown, like });
                   const guess = guessed ? guesses.get(kind)! : undefined;
-                  if (guess && guess.none.length >= ALIKE) continue;
+                  if (guess && noneFor(like).length >= ALIKE) continue;
                   const inside = shown.slice(like.length);
                   const alike = [...hoveredAt.keys()].filter((name) => shapeOf(name) === shapeOf(like));
                   for (const holder of alike) {
@@ -1742,7 +1757,7 @@ for (const engine of engines) {
                     if (guess) {
                       // One hover answers for whatever it may show, so no control is hovered twice for guesses.
                       if (rested.has(holder) || guessedAt.has(holder)) continue;
-                      if (seen.size < 100) return { holder, expected, guess };
+                      if (seen.size < 100) return { holder, expected, guess: noneFor(like) };
                       guess.full = true;
                       break;
                     }
@@ -1767,12 +1782,13 @@ for (const engine of engines) {
                 }
                 const next = owing();
                 if (!next) {
-                  for (const { shown, like, none, full: atLimit } of guesses.values()) {
+                  for (const { shown, like, full: atLimit } of guesses.values()) {
+                    const none = noneFor(like).filter((name) => !seen.has(name + shown.slice(like.length)));
                     const said = [
                       ...(none.length > 0 ? [`${none.join(", ")}, alike to that one, showed none within 1.5 s of a hover or could not be hovered`] : []),
                       ...(atLimit ? [full] : []),
                     ];
-                    if (said.length > 0) (attempt.skipped ??= []).push(`a press or a key showed ${shown}, or a hover on ${like} did, late: ${said.join("; ")}${atLimit || none.length >= ALIKE ? ", so no other was hovered for one" : ""}`);
+                    if (said.length > 0) (attempt.skipped ??= []).push(`a press or a key showed ${shown}, or a hover on ${like} did, late: ${said.join("; ")}${atLimit || noneFor(like).length >= ALIKE ? ", so no other was hovered for one" : ""}`);
                   }
                   return now;
                 }
@@ -1782,7 +1798,7 @@ for (const engine of engines) {
                 const none = () => empty.set(shapeOf(next.holder), (empty.get(shapeOf(next.holder)) ?? 0) + 1);
                 const at = await locate(next.holder, hoveredAt.get(next.holder)!, false);
                 if (!at?.reachable && guess) {
-                  guess.none.push(next.holder);
+                  guess.push(next.holder);
                   continue;
                 }
                 if (!at?.reachable) {
@@ -1798,7 +1814,7 @@ for (const engine of engines) {
                 const items = found.filter((item) => item.target === next.expected || (unmet.has(item) && hoveredHolder(item.target) === next.holder));
                 if (items.length > 0) await visitIn(next.holder, items);
                 waited(next.holder, next.expected, found.some((item) => item.target === next.expected));
-                if (guess && !seen.has(next.expected)) guess.none.push(next.holder);
+                if (guess && !seen.has(next.expected)) guess.push(next.holder);
                 else if (!seen.has(next.expected)) none();
               }
             }

@@ -1588,6 +1588,48 @@ function ChipsBesideHover() {
   );
 }
 
+/**
+ * Two rows a hover shows nothing in, then Add A and Add B. Each leaves on its press and puts a row above the others whose
+ * Mark read leaves on its press too: on a fresh render B's row is first, without A's.
+ */
+function RowsAddedAbove() {
+  const [added, setAdded] = useState<string[]>([]);
+  const [read, setRead] = useState<string[]>([]);
+  return (
+    <div>
+      <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
+        {[...added, "Done 1", "Done 2"].map((row) => (
+          <li key={row} tabIndex={0} style={{ height: 48 }}>
+            {row}
+            {added.includes(row) && !read.includes(row) && <button type="button" onClick={() => setRead((all) => [...all, row])}>Mark read</button>}
+          </li>
+        ))}
+      </ul>
+      {["A", "B"].filter((name) => !added.includes(name)).map((name) => (
+        <button key={name} type="button" onClick={() => setAdded((all) => [name, ...all])}>Add {name}</button>
+      ))}
+    </div>
+  );
+}
+
+/** Twelve cards a hover shows nothing in, then Finish, whose press shows three kinds of button in the first card. */
+function PressShowsKinds() {
+  const [finished, setFinished] = useState(false);
+  return (
+    <div>
+      <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
+        {Array.from({ length: 12 }, (_, card) => (
+          <li key={card} tabIndex={0} style={{ height: 40 }}>
+            Card {card}
+            {finished && card === 0 && <><button type="button">Undo</button><span><button type="button">Share</button></span><b><button type="button">Rate</button></b></>}
+          </li>
+        ))}
+      </ul>
+      <button type="button" onClick={() => setFinished(true)}>Finish</button>
+    </div>
+  );
+}
+
 /** A pane before a list: an item's hover fills it with eight buttons that each leave for good on their press. */
 function HoverPaneFull() {
   const [open, setOpen] = useState(false);
@@ -3477,6 +3519,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/NoticesThenBar1100": () => <NoticesThenBar delay={1100} />,
   "feel-reach-fixture/NoticesThenBar1400": () => <NoticesThenBar delay={1400} />,
   "feel-reach-fixture/ChipsBesideHover": () => <ChipsBesideHover />,
+  "feel-reach-fixture/RowsAddedAbove": () => <RowsAddedAbove />,
+  "feel-reach-fixture/PressShowsKinds": () => <PressShowsKinds />,
   "feel-reach-fixture/Notices": () => <Notices />,
   "feel-reach-fixture/NoticesFocusable": () => <Notices focusable />,
   "feel-reach-fixture/BarMenu": BarMenu,
