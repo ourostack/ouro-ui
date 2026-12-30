@@ -251,11 +251,12 @@ const jobBlock = (workflow, id) => expandInstallAliases(workflow).split("\njobs:
 
 /**
  * Whether a job failed because the runner could not pull its container image from the registry (a
- * timeout reaching mcr.microsoft.com, say), before any of its steps ran: its only failed step is
- * "Initialize containers" and its log says the pull failed.
+ * timeout reaching mcr.microsoft.com, say), before any of its steps ran: its first failed step is
+ * "Initialize containers" and its log says the last try failed (a try before it only warns). The steps that run whatever happened, such
+ * as a browser shard's uploads, fail after it for want of the container and the checkout (#7774).
  */
 export function failedPull(job) {
-  return job.conclusion === "failure" && job.failedSteps.length === 1 && job.failedSteps[0] === "Initialize containers" && /Docker pull failed with exit code/.test(job.log ?? "");
+  return job.conclusion === "failure" && job.failedSteps[0] === "Initialize containers" && /##\[error\]Docker pull failed with exit code/.test(job.log ?? "");
 }
 
 /** GitHub Actions runner error line emitted when a hosted runner is evicted or loses server communication (#6131). */
@@ -664,7 +665,7 @@ export async function readJobLog(job, read, { tries = 5, delayMs = 10_000, log =
     const error = typeof raw === "object" && raw !== null ? raw.error : undefined;
     if (error) lastError = error;
     const seen = failedTests(text ?? "");
-    if (text?.trim() && (!/^browser \(/.test(job.name) || seen.tests.length + seen.unexplained.length > 0 || RUNNER_SHUTDOWN_LOG.test(text))) return text;
+    if (text?.trim() && (!/^browser \(/.test(job.name) || seen.tests.length + seen.unexplained.length > 0 || RUNNER_SHUTDOWN_LOG.test(text) || failedPull({ ...job, log: text }))) return text;
     const why = error ? ` (${error})` : "";
     log(`::notice::The log of ${job.name} (job ${job.id}) was unreadable on try ${attempt} of ${tries}${why}.`);
     if (attempt < tries) await sleep(delayMs);
