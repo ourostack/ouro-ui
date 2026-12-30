@@ -1408,12 +1408,13 @@ function ClosesItself() {
 
 /**
  * Three items sharing one action bar, drawn in the item the pointer last came into, as a message list's is. Its Done
- * takes the bar away, and the bar comes back only when the pointer comes into an item again, 600ms later, as on a slow
- * runner; the first time, it shows at once.
+ * takes the bar away, and the bar comes back only when the pointer comes into an item again, `delay` ms later; the first
+ * time, it shows at once, unless `late`. Which of the sweep's looks sees a bar first depends on the delay and the
+ * runner's speed, so the stories below spread the delay from a hover's own time to past an item's whole visit.
  */
-function HoverBar() {
+function HoverBar({ delay = 600, late = false }: { delay?: number; late?: boolean }) {
   const [shown, setShown] = useState<number | null>(null);
-  const first = useRef(true);
+  const first = useRef(!late);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   const enter = (item: number) => {
@@ -1423,7 +1424,7 @@ function HoverBar() {
       setShown(item);
       return;
     }
-    timer.current = setTimeout(() => setShown(item), 600);
+    timer.current = setTimeout(() => setShown(item), delay);
   };
   return (
     <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
@@ -3236,7 +3237,12 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ModalJump": () => <Modal jump />,
   "feel-reach-fixture/ModalHides": () => <Modal jump={false} hides />,
   "feel-reach-fixture/ModalEscape": ModalEscape,
-  "feel-reach-fixture/HoverBar": HoverBar,
+  "feel-reach-fixture/HoverBar": () => <HoverBar />,
+  "feel-reach-fixture/HoverBar100": () => <HoverBar delay={100} />,
+  "feel-reach-fixture/HoverBar200": () => <HoverBar delay={200} />,
+  "feel-reach-fixture/HoverBar300": () => <HoverBar delay={300} />,
+  "feel-reach-fixture/HoverBar1200": () => <HoverBar delay={1200} />,
+  "feel-reach-fixture/HoverBarLate": () => <HoverBar delay={150} late />,
   "feel-reach-fixture/BarMenu": BarMenu,
   "feel-reach-fixture/ClosingChoices": () => <ClosingChoices />,
   "feel-reach-fixture/ReplayCoveredOpener": () => <ReplayFailure cover />,
