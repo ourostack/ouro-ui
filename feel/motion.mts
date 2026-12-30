@@ -1381,10 +1381,11 @@ for (const engine of engines) {
                   // field's button that clears its choices, once its search was cleared), the pointer goes to a fresh page, as
                   // the keys will, so both try the control that was found. The same control with new words is tried where it is.
                   // So does it for a popup's control whose name holds what another of its popup said when found (a choice that
-                  // left its list moved the ones after it up).
+                  // left its list moved the ones after it up), and for one a choice brought, when the page no longer has that
+                  // choice's.
                   const popup = popupNamed(target.target);
                   const passed = position && !position.absent && position.look !== target.look && popup !== undefined &&
-                    [...foundLooks].some(([name, look]) => name !== target.target && look === position?.look && popupNamed(name) === popup);
+                    (choiceShown.has(target.target) || [...foundLooks].some(([name, look]) => name !== target.target && look === position?.look && popupNamed(name) === popup));
                   if ((ancestors.length === 0 || passed) && position && !position.absent && position.look !== target.look) {
                     let held = passed ? "another" : await call<"another" | "unlike" | null>(service, "replaced", target.target, target.look);
                     if (held === "another") {
