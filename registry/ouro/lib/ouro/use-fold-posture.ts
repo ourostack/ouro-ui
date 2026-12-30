@@ -76,6 +76,15 @@ function readViewportSegments(): readonly OuroViewportSegment[] | undefined {
   return lastReadSegments;
 }
 
+function subscribeResize(onChange: () => void) {
+  window.addEventListener("resize", onChange);
+  window.visualViewport?.addEventListener("resize", onChange);
+  return () => {
+    window.removeEventListener("resize", onChange);
+    window.visualViewport?.removeEventListener("resize", onChange);
+  };
+}
+
 function subscribeViewportSegments(onChange: () => void) {
   // Stryker disable next-line ConditionalExpression,StringLiteral: every test runs in a browser-like environment
   // with window defined; only a real server, which has no window to subscribe on, takes this branch.
@@ -86,12 +95,10 @@ function subscribeViewportSegments(onChange: () => void) {
   // shortens the segments without resizing the window: the visual viewport's resize reports that.
   const lists = segmentQueries.map((query) => window.matchMedia(query));
   for (const list of lists) list.addEventListener("change", onChange);
-  window.addEventListener("resize", onChange);
-  window.visualViewport?.addEventListener("resize", onChange);
+  const stopResize = subscribeResize(onChange);
   return () => {
     for (const list of lists) list.removeEventListener("change", onChange);
-    window.removeEventListener("resize", onChange);
-    window.visualViewport?.removeEventListener("resize", onChange);
+    stopResize();
   };
 }
 
@@ -199,31 +206,34 @@ function useFoldHostInput(): OuroFoldHostInput | null {
   );
 }
 
-function subscribeViewportSize(onChange: () => void) {
-  // An app's web view can grow the page once it has loaded, and say so only on the visual viewport.
-  window.addEventListener("resize", onChange);
-  window.visualViewport?.addEventListener("resize", onChange);
-  return () => {
-    window.removeEventListener("resize", onChange);
-    window.visualViewport?.removeEventListener("resize", onChange);
-  };
+const unzoomed: Partial<Record<"Width" | "Height", { root: number; page: number }>> = {};
+
+/** The page's own side. WebKit shrinks `innerWidth` and `innerHeight` as a person zooms in, so a zoomed page keeps the side it had, until its root element says the page itself changed. */
+function readPageSide(side: "Width" | "Height"): number {
+  const root = document.documentElement[`client${side}`];
+  if ((window.visualViewport?.scale ?? 1) === 1) unzoomed[side] = { root, page: window[`inner${side}`] };
+  const last = unzoomed[side];
+  return last?.root === root ? last.page : root;
 }
 
 /**
- * The page's own size, for a {@link useFoldPosture} container that fills it. Use it rather than listening for `window`'s
- * `resize`: an app's web view can start the page short of the screen's edges, then grow it with a `resize` on the visual
- * viewport alone. Reads 0 by 0 on the server.
+ * The page's own size, for a {@link useFoldPosture} container that fills it. Use it rather than reading the size on
+ * `window`'s `resize`: an app's web view can start the page short of the screen's edges and then grow it, and that event
+ * can come before the page reads its new size. This listens to the visual viewport's `resize` as well. Zooming in leaves
+ * the size alone. Reads 0 by 0 on the server.
  *
- * @claim "grow it with a `resize` on the visual viewport alone" registry/ouro/lib/ouro/use-fold-posture.test.tsx verify:testExists(registry/ouro/lib/ouro/use-fold-posture.test.tsx::useViewportSize > follows a page that grows with a resize on the %s alone, until it unmounts)
+ * @claim "that event can come before the page reads its new size" evidence/7739-duo-page-size.json verify:equals(evidence/7739-duo-page-size.json#shutLaunch.atWindowResize)=382x644 verify:equals(evidence/7739-duo-page-size.json#shutLaunch.atEnd)=466x678
+ * @claim "listens to the visual viewport's `resize` as well" registry/ouro/lib/ouro/use-fold-posture.test.tsx verify:testExists(registry/ouro/lib/ouro/use-fold-posture.test.tsx::useViewportSize > follows a page that grows with a resize on the %s alone, until it unmounts)
+ * @claim "Zooming in leaves the size alone" registry/ouro/lib/ouro/use-fold-posture.test.tsx verify:testExists(registry/ouro/lib/ouro/use-fold-posture.test.tsx::useViewportSize > keeps its size while a person zooms in, and follows a page that changes meanwhile)
  *
  * @example
  * const posture = useFoldPosture(useViewportSize());
  */
 function useViewportSize(): { width: number; height: number } {
   // Stryker disable next-line ArrowFunction: React calls the last argument only on a real server render, which no test performs.
-  const width = useSyncExternalStore(subscribeViewportSize, () => window.innerWidth, /* istanbul ignore next @preserve -- server only */ () => 0);
+  const width = useSyncExternalStore(subscribeResize, () => readPageSide("Width"), /* istanbul ignore next @preserve -- server only */ () => 0);
   // Stryker disable next-line ArrowFunction: the same as the width's.
-  const height = useSyncExternalStore(subscribeViewportSize, () => window.innerHeight, /* istanbul ignore next @preserve -- server only */ () => 0);
+  const height = useSyncExternalStore(subscribeResize, () => readPageSide("Height"), /* istanbul ignore next @preserve -- server only */ () => 0);
   return useMemo(() => ({ width, height }), [width, height]);
 }
 

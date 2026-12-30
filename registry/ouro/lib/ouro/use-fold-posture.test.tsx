@@ -653,6 +653,35 @@ describe("useViewportSize", () => {
     remove.mockRestore();
   });
 
+  it("keeps its size while a person zooms in, and follows a page that changes meanwhile", async () => {
+    const root = document.documentElement;
+    const size = (width: number, height: number, scale: number) => {
+      vi.stubGlobal("innerWidth", Math.round(width / scale));
+      vi.stubGlobal("innerHeight", Math.round(height / scale));
+      Object.defineProperties(root, { clientWidth: { configurable: true, value: width }, clientHeight: { configurable: true, value: height } });
+      Object.defineProperty(window.visualViewport!, "scale", { configurable: true, value: scale });
+    };
+    const resize = () => act(async () => void window.visualViewport!.dispatchEvent(new Event("resize")));
+    try {
+      size(951, 669, 1);
+      const { container, unmount } = await mounted();
+      size(951, 669, 2);
+      await resize();
+      expect(container.textContent).toBe("951x669");
+      size(669, 951, 2);
+      await resize();
+      expect(container.textContent).toBe("669x951");
+      size(669, 951, 1);
+      await resize();
+      expect(container.textContent).toBe("669x951");
+      await unmount();
+    } finally {
+      Reflect.deleteProperty(root, "clientWidth");
+      Reflect.deleteProperty(root, "clientHeight");
+      Reflect.deleteProperty(window.visualViewport!, "scale");
+    }
+  });
+
   it("follows the window, and unmounts, where the browser has no visual viewport", async () => {
     vi.stubGlobal("visualViewport", null);
     vi.stubGlobal("innerHeight", 635);
