@@ -10,6 +10,69 @@ The tree is Ouro's own contract. MCP Apps and A2UI are formats it speaks, not fo
 
 What this page does not claim: Ouro is not an A2UI catalog of its own that other A2UI apps can adopt, and it reads one A2UI surface per card, refuses A2UI's functions and themes, and takes only the app's own catalog, not A2UI's basic one. Each kit's README lists these limits ([Windows](https://github.com/ourostack/ouro-ui-windows/blob/main/README.md), [Android](https://github.com/ourostack/ouro-ui-android/blob/main/README.md)).[^limits]
 
+### A first A2UI card
+
+[Install A2UISurface](../A2UISurface.md), then put this in a file of your app and render it. It draws a card with one button, and pressing the button shows the action it would send.[^first-card]
+
+```tsx
+import { useState } from "react";
+import { A2UISurface } from "@/components/ouro/a2ui-surface/a2ui-surface";
+
+const catalog = {
+  catalogId: "https://example.com/recipes/catalog.json",
+  components: { Card: {}, Heading: {}, Text: {}, ActionButton: {} },
+  metadata: {
+    extensions: {
+      bot_ouroboros_hx: {
+        actions: {
+          save_recipe: {
+            consent: "write",
+            press: "run",
+            label: "Save recipe",
+            description: "Save this recipe to your cookbook.",
+            input: { recipe: { label: "Recipe", kind: "string", optional: false } },
+          },
+        },
+      },
+    },
+  },
+};
+
+const messages = [
+  {
+    version: "1.0",
+    createSurface: {
+      surfaceId: "recipe",
+      catalogId: catalog.catalogId,
+      dataModel: { id: "rcp_lemon_orzo", name: "Lemon orzo" },
+      components: [
+        { id: "root", component: "Card", children: ["name", "time", "save"] },
+        { id: "name", component: "Heading", text: { "@path": "/name" }, level: 2 },
+        { id: "time", component: "Text", text: "Ready in 25 minutes." },
+        { id: "save", component: "ActionButton", action: "save_recipe", input: { recipe: { "@path": "/id" } } },
+      ],
+    },
+  },
+];
+
+export default function FirstCard() {
+  const [sent, setSent] = useState("Nothing sent yet.");
+  return (
+    <>
+      <A2UISurface
+        catalog={catalog}
+        messages={messages}
+        onAction={({ action }) => setSent(`${action.name}: ${JSON.stringify(action.context)}`)}
+        onHandoff={({ how }) => setSent(`In the app, ${how}.`)}
+      />
+      <p>{sent}</p>
+    </>
+  );
+}
+```
+
+The catalog here is written by hand to keep it short. An app generates its own from its actions, as [core's guide](https://github.com/ourostack/ouro-ui-core/blob/main/docs/guides/a2ui.md) says, and gets the messages from its agent.[^vendor]
+
 ## What a tree is
 
 ```json
@@ -124,3 +187,4 @@ Ouro's kits are written in their platforms' own toolkits: React on the web, Swif
 [^fluid]: test:registry/ouro/components/ouro/fluid-surface/fluid-surface.test.tsx::FluidSurface > peeks at the ingredients and goes back to the same step with the timer still running, focus on the control that opened the peek verify:testExists(registry/ouro/components/ouro/fluid-surface/fluid-surface.test.tsx::FluidSurface > peeks at the ingredients and goes back to the same step with the timer still running, focus on the control that opened the peek)
 [^fluid-actions]: test:registry/ouro/components/ouro/fluid-surface/fluid-surface.test.tsx::FluidSurface > presses an action button with the catalog's label and the prepared input, and a view button never reaches the app verify:testExists(registry/ouro/components/ouro/fluid-surface/fluid-surface.test.tsx::FluidSurface > presses an action button with the catalog's label and the prepared input, and a view button never reaches the app)
 [^fluid-live]: test:registry/ouro/components/ouro/fluid-surface/fluid-surface.test.tsx::FluidSurface > takes a new program at once and keeps the step, the search and the running timer verify:testExists(registry/ouro/components/ouro/fluid-surface/fluid-surface.test.tsx::FluidSurface > takes a new program at once and keeps the step, the search and the running timer)
+[^first-card]: test:test/a2ui-first-card.test.tsx::the Composed UI guide's first A2UI card > draws the card and sends the pressed button's action with its input verify:testExists(test/a2ui-first-card.test.tsx::the Composed UI guide's first A2UI card > draws the card and sends the pressed button's action with its input) verify:testExists(test/a2ui-first-card.test.tsx::the Composed UI guide's first A2UI card > is the code this test runs, with an app's import paths)
