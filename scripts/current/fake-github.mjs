@@ -38,7 +38,7 @@ export function tarball(files) {
 
 // ---- A GitHub in memory: one repository, its refs, commits, trees, blobs and pull requests ----------------
 
-export function fakeRepo(files, { mergeMethods = ["SQUASH"], latestRelease = null, tags = [], name = "o/r", queued = () => false, dispatch = 204, review = 201, disarmFails = false, lostCreate = false, checks = null, isPrivate = false, refusal = "Resource not accessible by integration" } = {}) {
+export function fakeRepo(files, { mergeMethods = ["SQUASH"], latestRelease = null, tags = [], name = "o/r", owner = "o", queued = () => false, dispatch = 204, review = 201, disarmFails = false, lostCreate = false, checks = null, isPrivate = false, refusal = "Resource not accessible by integration" } = {}) {
   let next = 1;
   const id = () => `${(next++).toString(16).padStart(40, "0")}`;
   const blobs = new Map();
@@ -69,7 +69,7 @@ export function fakeRepo(files, { mergeMethods = ["SQUASH"], latestRelease = nul
     const input = init.body ? JSON.parse(init.body) : null;
     calls.push(`${method} ${path}`);
     let match;
-    if (method === "GET" && path === "repos/o/r") return ok({ default_branch: "main", private: isPrivate, owner: { login: "o" } });
+    if (method === "GET" && path === "repos/o/r") return ok({ default_branch: "main", private: isPrivate, owner: { login: owner } });
     if ((match = /^repos\/o\/r\/git\/ref\/heads\/(.+)$/.exec(path)) && method === "GET") {
       const name = decodeURIComponent(match[1]);
       return refs.has(name) ? ok({ object: { sha: refs.get(name) } }) : missing();

@@ -105,6 +105,7 @@
 @source not "../../../registry/ouro/lib/ouro/color-scheme.ts";
 @source not "../../../registry/ouro/lib/ouro/env.d.ts";
 @source not "../../../registry/ouro/lib/ouro/feedback.ts";
+@source not "../../../registry/ouro/lib/ouro/focus-before-commit.ts";
 @source not "../../../registry/ouro/lib/ouro/fold-nav-placement.ts";
 @source not "../../../registry/ouro/lib/ouro/fold-posture.ts";
 @source not "../../../registry/ouro/lib/ouro/fragment-focus-script.ts";

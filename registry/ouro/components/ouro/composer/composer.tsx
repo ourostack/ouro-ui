@@ -823,6 +823,9 @@ const reducedQuery = "(prefers-reduced-motion: reduce)";
 // registers the inset as a <length> starting at 0, so it always reads as one.
 const clipTop = (frame: HTMLElement) => parseFloat(getComputedStyle(frame).getPropertyValue("--ouro-composer-inset"));
 
+// Each corner-shape keyword's k in superellipse(k). Chromium 150 computes a keyword as itself; later versions, as superellipse(k).
+const cornerKeywords: Readonly<Record<string, number>> = { round: 1, squircle: 2, bevel: 0, scoop: -1, square: Infinity, notch: -Infinity };
+
 /**
  * The frame's clip while it expands or collapses: its own box with its top edge `--ouro-composer-inset` down, the top
  * corners traced in the frame's corner shape, so the ring drawn over that edge (`data-ouro-composer-ring`) meets the box
@@ -831,13 +834,12 @@ const clipTop = (frame: HTMLElement) => parseFloat(getComputedStyle(frame).getPr
 function moveClip(frame: HTMLElement): string {
   const style = getComputedStyle(frame);
   const radius = parseFloat(style.borderTopLeftRadius);
-  // The computed corner-shape is always superellipse(k), its keywords included (round is k = 1, square k = infinity).
   const shape =
     style.getPropertyValue("corner-shape") ||
     // Stryker disable next-line StringLiteral: every test browser draws corner-shape, so this round fallback is never read there.
-    /* istanbul ignore next @preserve -- an engine without corner-shape draws round corners; every test browser has it */ "superellipse(1)";
+    /* istanbul ignore next @preserve -- an engine without corner-shape draws round corners; every test browser has it */ "round";
   // A notch's k is -infinity, whose exponent below would make 1 ** Infinity, NaN in JS; at -16 the corner is already a notch to well under a pixel.
-  const n = 2 ** Math.max(-16, Number(shape.slice(13, -1).replace("infinity", "Infinity")));
+  const n = 2 ** Math.max(-16, cornerKeywords[shape] ?? Number(shape.slice(13, -1).replace("infinity", "Infinity")));
   const top = (y: number) => `calc(var(--ouro-composer-inset) + ${y.toFixed(3)}px)`;
   // The corner from the left edge to the top edge, in px from the box's corner, sampled finely enough to lie within a tenth of a pixel.
   const corner = Array.from({ length: 13 }, (_, i) => {
