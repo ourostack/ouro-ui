@@ -143,17 +143,20 @@ const unread = (day, why) => ({ day, findings: [{ rule: "requests-unread", day, 
 
 /**
  * What each of a site's days comes to, in the order given (the newest first): a line for the run's summary, and what
- * belongs on its issue. A day that can't be read is a finding. ask(path, body) returns Cloudflare's answer,
- * and sites is the whole list, so two sites that share a host are counted apart.
+ * belongs on its issue. A day that can't be read is a finding, and a day before the site's own since, when it may not have
+ * been there to ask, isn't read. ask(path, body) returns Cloudflare's answer, and sites is the whole list, so two sites
+ * that share a host are counted apart.
  */
 export async function countRequests(site, days, ask, sites = []) {
   if (!site.zone) return [{ findings: [], uncounted: true, line: "its requests are not counted, because .github/live-sites.json names no Cloudflare zone for it" }];
-  if (!ask) return [unread(days[0], `the run has no ${TOKEN}`)];
+  const since = days.filter((day) => !site.since || day >= site.since);
+  if (!since.length) return [{ findings: [], line: `its requests are counted from ${site.since}` }];
+  if (!ask) return [unread(since[0], `the run has no ${TOKEN}`)];
   const counted = [];
   try {
     const [zone] = (await ask(`/zones?name=${site.zone}`)).result;
     if (!zone) throw new Error(`the token can't read the zone ${site.zone}`);
-    for (const day of days) {
+    for (const day of since) {
       try {
         const { total, floods, busiest, missed } = await readDay(zone.id, site, pathsOf(site, sites), day, ask);
         let most = "none from a tool";
@@ -164,11 +167,11 @@ export async function countRequests(site, days, ask, sites = []) {
       } catch (error) {
         counted.push(unread(day, error.message));
         // The newest day fails when Cloudflare can't be read at all. The next run asks for the older ones again.
-        if (day === days[0]) break;
+        if (day === since[0]) break;
       }
     }
   } catch (error) {
-    return [unread(days[0], error.message)];
+    return [unread(since[0], error.message)];
   }
   return counted;
 }

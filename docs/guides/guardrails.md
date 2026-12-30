@@ -5,7 +5,7 @@ The guardrail kits hold an app to Ouro UI. The **census** (`ouro-census`) measur
 Add them from the same place and release tag as your components:
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-census#v1.3.1461 ourostack/ouro-ui/ouro-source-rules#v1.3.1461
+npx shadcn@latest add ourostack/ouro-ui/ouro-census#v1.3.1468 ourostack/ouro-ui/ouro-source-rules#v1.3.1468
 ```
 
 `ouro-census` installs `e2e/ouro-census/` and names `@playwright/test` and `axe-core` as devDependencies. `ouro-source-rules` installs `scripts/ouro-source-rules.mjs` and names `typescript` and `postcss`. Like the test kit, they carry no version, so the CLI installs a package only when your app lacks it.[^kit-versions] The census reads names with axe-core and needs 4.13.0 or later: on an older one it throws before it loads axe into the page, naming the version it found.[^census-axe]
@@ -231,7 +231,7 @@ The check also holds pages to design rules that measurement can decide, after Re
 | `giant-picture` | A banner-shaped picture (scenery, 1.8 times as wide as tall or wider) in the flow, leading a content item, such as a work entry or a card with its own heading, that outweighs its words: it fills the item's width, is over 55% of its height and over 1.25 times the height of the rest.[^check-design-limits] Show the work itself, a screenshot or the component, or a small picture beside the words. A picture of the work, squarer, may be as big as it likes, and so may a figure's picture, which is its subject.[^check-design] |
 | `cramped-heading` | A heading, with the icon on its row, closer to a picture or a filled or framed box above it than half its font size (a quarter, for its own card's picture). A heading on a row is measured by what the row draws, so the row's own padding counts as room. What follows a heading belongs to it, so only the space above is judged.[^check-design] A heading on a sheet is measured against what is on the sheet, not the page under it.[^check-cramped-layers] A bar pinned to the window isn't above a heading that scrolls past it.[^check-pinned-heading] |
 | `nested-frame` | A framed box hugging another within 6px on every side, or a lighter framed surface inside a frame, even when inset further or the outer frame clips.[^check-design][^check-inset-frame] |
-| `corners-nest` | A painted surface near an outer corner whose radius is not the outer radius less its inset, or whose corner or outer corner is not a squircle; clipping and intermediate wrappers do not hide the mismatch.[^check-corners-nest] A capsule's end passes in a corner of the same continuous curve, such as `superellipse(1.05)`.[^check-corners-capsule] |
+| `corners-nest` | A painted surface near an outer corner whose radius is not the outer radius less its inset, or whose corner or outer corner is not a squircle; clipping and intermediate wrappers do not hide the mismatch.[^check-corners-nest] Something fixed over the page isn't compared with a panel it only passes over: a toast, dialog, menu or tooltip, or a bar the panel scrolls out from under.[^check-corners-passing] A bar fixed over a panel that stays under it is compared.[^check-corners-stays] A capsule's end passes in a corner of the same continuous curve, such as `superellipse(1.05)`.[^check-corners-capsule] |
 | `ring-nest` | A control whose keyboard focus ring is cut off by a box around it that clips, by that box's rounded corner, or by a `clip-path` of the box's or its own. A wrapped link's ring is read line by line, and a side a scroller can still bring into view is left alone.[^check-ring-nest] Give the control room for its ring, or draw the ring inside it with a negative `outline-offset`. |
 | `squircle-paint` | Paint visible beyond a squircle's corner curve, including a descendant's fill, border, outline, shadow or pseudo-element.[^check-squircle-paint] |
 | `hard-corner` | Off unless `ouro-check.json` declares `"corners": "rounded"`; then a theme `--radius` whose md step draws under 6px, and a control, popup or raised surface drawn with a corner under 6px, or under a quarter of its shorter side when that is smaller.[^check-hard-corner] A corner on an edge the surface shares with the screen, with a box around it, or with a surface it joins belongs to that edge.[^check-hard-corner-edges] See [Rounded corners are opt-in](#rounded-corners-are-opt-in). |
@@ -440,7 +440,7 @@ A new rule can start without failing a build: waive it on all pages, with the re
 Add it, build your app, run it on the built folder (or on URLs), and fix what it reports:
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-check#v1.3.1461
+npx shadcn@latest add ourostack/ouro-ui/ouro-check#v1.3.1468
 node scripts/ouro/check/check.ts dist
 ```
 
@@ -559,7 +559,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Check out, install and build first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1461
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1468
         with:
           targets: dist
           shard: ${{ matrix.shard }}/4
@@ -569,7 +569,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Check out and install first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1461
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1468
         with:
           merge: "true"
 ```
@@ -584,7 +584,7 @@ An app that is served rather than built to a folder is checked inside the job to
 
 ```yaml
       # Start the app on port 8787 first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1461
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1468
         with:
           targets: http://localhost:8787/
           crawl: "true"
@@ -593,7 +593,7 @@ An app that is served rather than built to a folder is checked inside the job to
 
 What only a deployed site can show, such as its HTTPS answers or a file that never deployed, Ouro UI looks for once a day: it opens the home page and a wrong address of each site in [`live-sites.json`](https://github.com/ourostack/ouro-ui/blob/main/.github/live-sites.json), and keeps one issue per site, which closes when the site is clean.[^live-sites] Add a site by adding its address there.
 
-The same run counts the last seven days' requests to each site whose entry names its Cloudflare `zone`.[^live-site-days] Sites that share a host are counted apart, each by its own path.[^live-site-paths] A tool that sent a site more than 10,000 in a day is on that site's issue, once for each day, with its user agent, its count and its busiest minutes.[^live-site-floods] A day that can't be read is on the issue too, and a later run tries it again; a site with no `zone` says in the run and on its issue that its requests are not counted.[^live-site-unread] To see a day without changing an issue, run `node scripts/live-sites.mjs requests <YYYY-MM-DD>` with `CLOUDFLARE_ANALYTICS_TOKEN` set to a token that can only read the zone's analytics.
+The same run counts the last seven days' requests to each site whose entry names its Cloudflare `zone`, from the entry's `since` day on.[^live-site-days][^live-site-since] For a new site, make `since` the day after you add it. Sites that share a host are counted apart, each by its own path.[^live-site-paths] A tool that sent a site more than 10,000 in a day is on that site's issue, once for each day, with its user agent, its count and its busiest minutes.[^live-site-floods] A day that can't be read is on the issue too, and a later run tries it again; a site with no `zone` says in the run and on its issue that its requests are not counted.[^live-site-unread] To see a day without changing an issue, run `node scripts/live-sites.mjs requests <YYYY-MM-DD>` with `CLOUDFLARE_ANALYTICS_TOKEN` set to a token that can only read the zones and their analytics.
 
 ### Pictures end on a hard edge
 
@@ -610,7 +610,7 @@ It reads `.css`, `.scss`, `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, 
 A `blurry-image` finding means the screen draws a picture larger than its file. `ouro-images` writes each raster picture in a folder as AVIF and WebP at each of 320, 640, 960, 1280, 1920, 2560, 3840 and 5120 pixels wide that is narrower than the picture, and at its own width, with `images.json` listing the srcset of each.[^images] `images.json` records what each picture's files were made from, its bytes and the options, so a second run writes only what changed, and a new `--quality` writes them all again.[^images-kept] It turns a photo upright as its EXIF orientation says, and leaves out an animated picture, which would lose its frames; serve that one as it is.[^images-upright]
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-images#v1.3.1461
+npx shadcn@latest add ourostack/ouro-ui/ouro-images#v1.3.1468
 node scripts/ouro/images/images.ts pictures --out public/images --base /images/
 ```
 
@@ -796,7 +796,7 @@ A walk with fewer than three seats, fewer than three candidates for a piece of c
 [Ouro Feel](https://github.com/ourostack/ouro-ui/blob/main/feel/README.md) measures how a scrolling list feels while real input moves it: the reader's row jumping, blank frames, late frames and how long a wheel waits to move it. Its probe is `ouro-feel-probe`, one plain script the page runs first, before its own scripts.[^feel-probe]
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-feel-probe#v1.3.1461
+npx shadcn@latest add ourostack/ouro-ui/ouro-feel-probe#v1.3.1468
 ```
 
 It installs `scripts/ouro/feel/ouro-feel-probe.js`. Put it first in the page's `<head>`, or inject it into your web view before the page loads, then call `window.ouroFeel.watch` from your own cases and `window.ouroFeel.stop` for the counts.
@@ -811,6 +811,12 @@ with no visible cause. Fix: settle the layout once.
 
 ```sh
 node feel/critic/critic.mts recording.mov --every 2 --out critic --note "what the app is"
+```
+
+A screen can't show that its own words aren't so. For that, give an agent the code: it follows each line that says something happened, is happening or will happen, and reports the ones a person can read when they aren't true, with the case and how to see it.[^feel-truth] You run it by hand, and it writes a report.
+
+```sh
+node feel/critic/truth.mts path/to/app --screens screens --out /tmp/truth --app "what the app is called"
 ```
 
 ## The first-run harness
@@ -929,6 +935,8 @@ It needs `sudo -n`, as a GitHub-hosted Mac has, and one difference stays: WebKit
 [^check-jank]: test:scripts/check/check-rules.test.mts::Ouro check's design rules > fails each seed case where a person saw it, with numbers that say why; test:scripts/check/check-rules.test.mts::Ouro check's design rules > judges jank only on a step's full runs: a covered target that returns is waited for, and one that never returns skips the step verify:testExists(scripts/check/check-rules.test.mts::Ouro check's design rules > fails each seed case where a person saw it, with numbers that say why) verify:testExists(scripts/check/check-rules.test.mts::Ouro check's design rules > judges jank only on a step's full runs: a covered target that returns is waited for, and one that never returns skips the step) verify:fileLine(registry/ouro/check/run.ts, /^const MAX_FORCED = 50;$/) verify:fileLine(registry/ouro/check/run.ts, /^const MAX_STEP_SHIFT = 0.01;$/) verify:fileLine(registry/ouro/check/run.ts, /^const WALK_EACH = 3;$/) verify:fileLine(registry/ouro/check/run.ts, /^const WALK_RUNS = 3;$/) verify:fileLine(registry/ouro/check/run.ts, /^const WALK_WAIT_MS = 2000;$/)
 [^check-design]: test:scripts/check/check.test.mts::Ouro check > finds each rule on its fail page and nothing on any pass page, with a report, a contact sheet and close-ups; test:scripts/check/check-rules.test.mts::Ouro check's design rules > fails each seed case where a person saw it, with numbers that say why; test:test/check-design-in-page.test.ts::findDesignIssues: cramped-heading > counts a row's own padding as room above its heading, so a heading on a padded row is judged by where its text sits; test:scripts/check/check.test.mts::Ouro check > squircle-missing fires in WebKit without corner-shape, on its fail page only, and never in Chromium, which draws it verify:testExists(scripts/check/check.test.mts::Ouro check > finds each rule on its fail page and nothing on any pass page, with a report, a contact sheet and close-ups) verify:testExists(scripts/check/check-rules.test.mts::Ouro check's design rules > fails each seed case where a person saw it, with numbers that say why) verify:testExists(test/check-design-in-page.test.ts::findDesignIssues: cramped-heading > counts a row's own padding as room above its heading, so a heading on a padded row is judged by where its text sits) verify:testExists(scripts/check/check.test.mts::Ouro check > squircle-missing fires in WebKit without corner-shape, on its fail page only, and never in Chromium, which draws it) verify:testExists(scripts/check/check.test.mts::Ouro check > squircle-missing fires in WebKit without corner-shape, on its fail page only, and never in Chromium, which draws it)
 [^check-corners-nest]: test:scripts/check/check-corners.test.mts::corners-nest finds a mismatched bottom corner through a wrapper in a clipping shell; test:scripts/check/check-corners.test.mts::corners-nest reads all four corners, geometric siblings, clipping, and both squircle shapes verify:testExists(scripts/check/check-corners.test.mts::corners-nest finds a mismatched bottom corner through a wrapper in a clipping shell) verify:testExists(scripts/check/check-corners.test.mts::corners-nest reads all four corners, geometric siblings, clipping, and both squircle shapes)
+[^check-corners-passing]: test:scripts/check/check-corners.test.mts::corners-nest leaves out what is shown for a while over a panel, and judges a bar that stays by the panel, whatever is around it verify:testExists(scripts/check/check-corners.test.mts::corners-nest leaves out what is shown for a while over a panel, and judges a bar that stays by the panel, whatever is around it) verify:testExists(scripts/check/check-corners.test.mts::corners-nest leaves out a panel that a toast fixed over the page only passes over) verify:testExists(scripts/check/check-corners.test.mts::corners-nest leaves out a sticky panel that still scrolls out from under a fixed toolbar)
+[^check-corners-stays]: test:scripts/check/check-corners.test.mts::corners-nest finds a fixed toolbar over a panel that scrolling leaves where it is, sticky or placed outside the scroller verify:testExists(scripts/check/check-corners.test.mts::corners-nest finds a fixed toolbar over a panel that scrolling leaves where it is, sticky or placed outside the scroller) verify:testExists(scripts/check/check-corners.test.mts::corners-nest finds a fixed toolbar that stays in a panel's corner through all the page scrolls, and leaves out one the panel leaves) verify:testExists(scripts/check/check-corners.test.mts::corners-nest finds a square toolbar fixed inside a rounded panel that cannot scroll away from it, and leaves out one the panel scrolls under)
 [^check-ring-nest]: test:scripts/check/check-corners.test.mts::ring-nest reports a clipped button and a clipped wrapped link in Chromium and WebKit, and nothing for rings that fit verify:testExists(scripts/check/check-corners.test.mts::ring-nest reports a clipped button and a clipped wrapped link in Chromium and WebKit, and nothing for rings that fit) verify:testExists(test/check-corners-in-page.test.ts::reports a wrapped link's focus ring that is cut on its second line only, and passes it with room) verify:testExists(test/check-corners-in-page.test.ts::lets a scroller cut the ring on a side it can still scroll to, and reports it at the end of the scroll) verify:testExists(test/check-corners-in-page.test.ts::asks the browser what a container's clip-path %s cuts, and passes the control with room) verify:testExists(test/check-corners-in-page.test.ts::measures how much of the ring the element's own clip-path cuts, and passes one drawn outside the ring)
 [^check-corners-capsule]: test:test/check-corners-in-page.test.ts::passes a capsule's end concentric with a corner of the same continuous curve verify:testExists(test/check-corners-in-page.test.ts::passes a capsule's end concentric with a corner of the same continuous curve)
 [^check-squircle-paint]: test:scripts/check/check-corners.test.mts::squircle-paint measures fills, borders, outlines, shadows and pseudo-elements on the actual background verify:testExists(scripts/check/check-corners.test.mts::squircle-paint measures fills, borders, outlines, shadows and pseudo-elements on the actual background)
@@ -1164,9 +1172,11 @@ It needs `sudo -n`, as a GitHub-hosted Mac has, and one difference stays: WebKit
 [^check-anywhere]: test:scripts/site-start.test.mjs::check.sh fetches the release the site's record names, once, and runs it on what it is given verify:testExists(scripts/site-start.test.mjs::check.sh fetches the release the site's record names, once, and runs it on what it is given) verify:testExists(scripts/workflows.test.mjs::the check action runs the caller's own copy of Ouro check, and without one the release check.sh fetches)
 [^live-sites]: .github/workflows/live-sites.yml; scripts/live-sites.mjs verify:testExists(scripts/live-sites.test.mjs::a site's issue opens on the first finding, comments on what is new, and closes when the site is clean) verify:testExists(scripts/workflows.test.mjs::Live sites looks at the listed sites daily and never crawls one) verify:testExists(scripts/live-sites.test.mjs::a look at a live site opens its home page and a wrong address, and nothing else)
 [^live-site-days]: scripts/live-site-requests.mjs verify:fileLine(scripts/live-site-requests.mjs, /DAYS = 7;/)
+[^live-site-since]: scripts/live-site-requests.mjs verify:testExists(scripts/live-site-requests.test.mjs::a day before a site's since is not read, and one without a request from then on is a finding, however long the gap) verify:testExists(scripts/live-sites.test.mjs::every live site is listed once, over https, with the repository its fixes go to)
 [^live-site-paths]: scripts/live-site-requests.mjs verify:testExists(scripts/live-site-requests.test.mjs::sites that share a host are each counted without the other's requests, in every question asked, and a site that is its whole host is asked for whole)
 [^live-site-floods]: scripts/live-site-requests.mjs verify:testExists(scripts/live-site-requests.test.mjs::an automated browser's flood is one sender whatever devices it plays, with its agents, count and busiest minutes) verify:fileLine(scripts/live-site-requests.mjs, /LIMIT = 10_000;/)
 [^live-site-unread]: scripts/live-site-requests.mjs verify:testExists(scripts/live-site-requests.test.mjs::a site whose requests can't be read says so on its issue and never passes as clean) verify:testExists(scripts/live-site-requests.test.mjs::a site with no zone in the list says its requests are not counted, in the run, on an open issue and when it closes) verify:testExists(scripts/live-site-requests.test.mjs::a day no run could read is read by a later one, and an older flood is told once)
 [^check-crawl]: .github/actions/check/action.yml; scripts/live-sites.mjs verify:testExists(scripts/workflows.test.mjs::the check action finds a served app's pages, and keeps an issue in place of failing on findings) verify:testExists(scripts/live-sites.test.mjs::a site's pages are its start, its sitemap's and those its pages link to, each once, and a wrong address)
 [^check-crawl-load]: registry/ouro/check/run.ts verify:testExists(scripts/check/check.test.mts::Ouro check > finds each rule on its fail page and nothing on any pass page, with a report, a contact sheet and close-ups)
+[^feel-truth]: test:scripts/feel-truth.test.mjs::words against code: only a line that can be untrue is reported, with its case and how to see it verify:testExists(scripts/feel-truth.test.mjs::words against code: only a line that can be untrue is reported, with its case and how to see it)
 [^check-closes-on-answer]: test:scripts/check/check.test.mts::Ouro check > picks an answer where more is asked, and finds a dialog or page that closes or moves on, not one that stays or asks one question verify:testExists(scripts/check/check.test.mts::Ouro check > picks an answer where more is asked, and finds a dialog or page that closes or moves on, not one that stays or asks one question)

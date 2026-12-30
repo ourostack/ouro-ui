@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { composeStories } from "@storybook/react";
 import { createElement } from "react";
@@ -1763,8 +1763,8 @@ it("passes a SegmentedControl wrapped onto two rows in a theme of continuous cap
   try {
     const track = root.querySelector<HTMLElement>('[role="radiogroup"]')!;
     const thumb = root.querySelector<HTMLElement>("[data-ouro-segment-thumb]")!;
-    // The control wraps, then takes its rows' height a moment later, and its corners with it.
-    await expect.poll(() => getComputedStyle(thumb).borderRadius).toBe("20px");
+    // The control wraps, then takes its rows' height a moment later, and its corners with it: a 20px track, 2px round the thumb.
+    await expect.poll(() => getComputedStyle(thumb).borderRadius).toBe("18px");
     expect(thumb.offsetTop).toBeGreaterThan(thumb.offsetHeight);
     expect(findCornerIssues()).toEqual([]);
     track.style.setProperty("corner-shape", "squircle");
@@ -1773,6 +1773,29 @@ it("passes a SegmentedControl wrapped onto two rows in a theme of continuous cap
     await act(() => app.unmount());
   }
 });
+
+it.each([
+  ["the first segment", "Grid", {}],
+  ["the last segment", "Map", {}],
+  ["a glass track", "Grid", { glass: true }],
+] as const)("keeps a SegmentedControl's raised thumb and its shadow inside the track's corners: %s", async (_name, defaultValue, look) => {
+  const root = render('<div style="width:300px"></div>');
+  const app = createRoot(root.firstElementChild!);
+  const items = ["Grid", "List", "Map"].map((label) => ({ value: label, label }));
+  await act(() => app.render(createElement(SegmentedControl, { label: "View", hideLabel: true, fullWidth: true, items, defaultValue, ...look })));
+  try {
+    expect(await findSquirclePaint()).toEqual([]);
+    expect(findCornerIssues()).toEqual([]);
+    const thumb = root.querySelector<HTMLElement>("[data-ouro-segment-thumb]")!;
+    expect(getComputedStyle(thumb).boxShadow).not.toBe("none");
+    if ("glass" in look) return;
+    // A tighter corner than that is found.
+    thumb.style.borderRadius = "2px";
+    expect(findCornerIssues()[0]?.detail).toContain("expected");
+  } finally {
+    await act(() => app.unmount());
+  }
+}, paintTimeout);
 
 it("does not mistake a switch's round thumb inside a capsule for nested frames", () => {
   render('<div style="position:relative;width:36px;height:20px;background:#345;border-radius:9999px"><div style="position:absolute;left:2px;top:2px;width:16px;height:16px;background:white;border-radius:50%"></div></div><div style="position:relative;width:20px;height:36px;background:#345;border-radius:9999px"><div style="position:absolute;left:2px;top:2px;width:16px;height:16px;background:white;border-radius:50%"></div></div>');
@@ -3984,5 +4007,99 @@ describe("findHardCornerIssues: corners that belong to an edge", () => {
       <div data-ouro-allow="hard-corner" data-ouro-allow-why="a terminal's square look"><button style="${hardFill};width:120px;height:32px;border-radius:0">Terminal</button></div>
       <div data-ouro-allow="all" data-ouro-allow-why="  "><button style="${hardFill};margin-top:12px;width:120px;height:32px;border-radius:0">No reason</button></div>`);
     expect(hardFound().map(([, element]) => element)).toEqual(['button "No reason"']);
+  });
+});
+
+describe("a bar fixed over a rounded panel", () => {
+  const panel = "box-sizing:border-box;width:374px;border-radius:24px;background:#dce5ef";
+  const placed = `${panel};position:absolute;left:8px;top:8px`;
+  const bar = (style = "top:12px", role = "") => `<div id="bar" ${role} style="position:fixed;left:12px;width:366px;height:60px;background:#579;${style}"></div>`;
+  let size: readonly [number, number];
+
+  beforeEach(async () => {
+    size = [innerWidth, innerHeight];
+    await page.viewport(390, 600);
+  });
+
+  afterEach(async () => {
+    document.documentElement.removeAttribute("style");
+    document.body.style.overflow = "";
+    scrollTo({ left: 0, top: 0, behavior: "instant" });
+    await page.viewport(...size);
+  });
+
+  // On the page itself, not in `render`'s fixed box, so that the page scrolls the panel.
+  const show = (content: string, style = "") => {
+    host = document.createElement("div");
+    host.style.cssText = `position:absolute;left:0;top:0;width:390px;${style}`;
+    host.innerHTML = content;
+    document.body.append(host);
+  };
+  const judged = () => findCornerIssues().some((issue) => issue.element === "div#bar in div#panel");
+
+  it.each([
+    ["nothing scrolls", `<div id="panel" style="${placed};height:500px"></div>${bar()}`, ""],
+    ["the panel is stuck", `<div id="panel" style="${panel};position:sticky;top:8px;left:8px;height:400px"></div>${bar()}`, "height:3000px"],
+    ["the panel is stuck both ways", `<div id="panel" style="${panel};position:sticky;top:8px;left:8px;height:400px"></div>${bar()}`, "width:3000px;height:3000px"],
+    ["the panel is placed outside the scroller around it", `<div style="height:300px;overflow:auto"><div id="panel" style="${placed};height:500px"></div><div style="height:3000px"></div></div>${bar()}`, ""],
+    ["the bar sits on the panel's corner, whatever scrolls", `<div id="panel" style="${placed};height:3000px"></div>${bar("top:8px;left:8px")}`, ""],
+  ])("is compared with the panel when %s", (_, content, style) => {
+    show(content, style);
+    expect(judged()).toBe(true);
+  });
+
+  it.each([
+    ["the page scrolls the panel out from under it", `<div id="panel" style="${placed};height:3000px"></div>${bar()}`, ""],
+    ["it is flush with the side of a panel that scrolls away", `<div id="panel" style="${placed};height:3000px"></div>${bar("top:12px;left:8px")}`, ""],
+    ["it is at the foot of a panel that scrolls away", `<div id="panel" style="${placed};height:584px"></div>${bar("bottom:12px")}`, "height:3000px"],
+    ["a scroller around the panel scrolls it away", `<div style="position:absolute;inset:0;height:600px;overflow:auto"><div id="panel" style="${placed};height:3000px"></div></div>${bar()}`, ""],
+    ["a panel stuck down the page leaves sideways", `<div id="panel" style="${panel};position:sticky;top:8px;margin-left:8px;height:400px"></div>${bar()}`, "width:3000px;height:3000px"],
+    ["it is a toast, shown for a while", `<div id="panel" style="${placed};height:500px"></div>${bar("top:12px", 'role="status"')}`, ""],
+  ])("is left alone when %s", (_, content, style) => {
+    show(content, style);
+    expect(judged()).toBe(false);
+  });
+
+  it("is left alone when the panel leaves only on the way back up", () => {
+    show(`<div id="panel" style="${placed};top:404px;height:500px"></div>${bar()}`, "height:1000px");
+    scrollTo({ top: 396, behavior: "instant" });
+    expect(judged()).toBe(false);
+    expect(scrollY).toBe(396);
+  });
+
+  it.each([
+    ["down the page", "position:sticky;top:8px;left:8px", '<div style="height:52px"></div>', "height:3000px", 0, 300],
+    ["across the page", "position:sticky;top:8px;left:8px;margin-left:52px", "", "width:3000px;height:500px", 300, 0],
+  ] as const)("is compared with a panel stuck %s, though scrolling back would carry the panel to where it started", (_, place, above, style, left, top) => {
+    show(`${above}<div id="panel" style="${panel};${place};height:400px"></div>${bar()}`, style);
+    scrollTo({ left, top, behavior: "instant" });
+    expect(judged()).toBe(true);
+    expect([scrollX, scrollY]).toEqual([left, top]);
+  });
+
+  it("follows whether a person can scroll the page, on <html> or on <body>", () => {
+    show(`<div id="panel" style="${placed};height:3000px"></div>${bar()}`);
+    document.body.style.overflow = "hidden";
+    expect(judged()).toBe(true);
+    document.documentElement.style.overflow = "auto";
+    expect(judged()).toBe(false);
+    document.body.style.overflow = "";
+    document.documentElement.style.overflow = "hidden";
+    expect(judged()).toBe(true);
+  });
+
+  it.each([
+    ["stays", "position:sticky;top:8px;left:8px", [90, 300, 200, 500], true],
+    ["leaves", "position:relative;top:8px;left:8px", [90, 300, 0, 0], false],
+  ] as const)("puts every scroller back where it was when the panel %s", (_, place, at, found) => {
+    document.documentElement.style.scrollBehavior = "smooth";
+    show(`<div id="scroller" style="position:sticky;left:0;top:0;width:390px;height:600px;overflow:auto;scroll-behavior:smooth;scrollbar-width:none"><div style="width:3000px;height:3000px"><div id="panel" style="${panel};${place};height:400px"></div></div></div>${bar()}`, "width:1200px;height:2000px");
+    const scroller = host.querySelector("#scroller")!;
+    const places = () => [scrollX, scrollY, scroller.scrollLeft, scroller.scrollTop];
+    scrollTo({ left: at[0], top: at[1], behavior: "instant" });
+    scroller.scrollTo({ left: at[2], top: at[3], behavior: "instant" });
+    expect(places()).toEqual(at);
+    expect(judged()).toBe(found);
+    expect(places()).toEqual(at);
   });
 });

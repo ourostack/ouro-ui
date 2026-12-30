@@ -354,7 +354,8 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
     if (outer.el && !outer.el.contains(inner.el!)) return false;
     const flush = (owner: Surface) => {
       const { dx, dy } = insets(inner, owner, index);
-      return Math.abs(dx) <= 1 && Math.abs(dy) <= 1;
+      // A 1px border is a hair over 1px where the layout lands on part of a pixel.
+      return Math.abs(dx) <= 1.05 && Math.abs(dy) <= 1.05;
     };
     if (!flush(outer)) return false;
     if (outer.el) {
@@ -411,13 +412,72 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
     return corners.length === 1 ? corners[0]! : { ...corners[0]!, clippingCorners: corners };
   };
   const issues: PageIssue[] = [];
+  // The nearest of same-size surfaces comes first, so a clip that rounds a picture is read before the unclipped box around it.
+  const nearestFirst = [...surfaces].reverse();
+  const fixedLayer = (el: Element) => {
+    for (let node: Element | null = el; node; node = node.parentElement) if (getComputedStyle(node).position === "fixed") return node;
+    return null;
+  };
+  // Something shown for a while over whatever is there: a toast, a dialog, a menu or a tooltip. Read from the box up to its
+  // fixed layer only, since a live region around a whole page says nothing about a bar in it.
+  const passing = 'dialog, output, [popover], [role="status"], [role="alert"], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="tooltip"], [aria-live]:not([aria-live="off"])';
+  const shownForAWhile = (el: Element, layer: Element) => {
+    for (let node: Element | null = el; node; node = node === layer ? null : node.parentElement) if (node.matches(passing)) return true;
+    return false;
+  };
+  // Whether scrolling moves a panel out from under what is fixed over it. It is scrolled and measured, not read from the styles, since
+  // what a sticky panel does depends on its scroller, its parent's room and what is above it. A panel stays when a screenful of
+  // scrolling, down or across, leaves its corner round the layer (`holds`, given how far the panel moved); every scroller goes back
+  // to where it was before the page draws again.
+  const scrollsAway = (panel: Element, layer: Element, holds: (x: number, y: number) => boolean) => {
+    const root = document.documentElement;
+    const rootStyle = getComputedStyle(root);
+    // The page's own scrolling follows <html>, or <body> when <html> leaves its overflow alone.
+    const ofPage = rootStyle.overflowX === "visible" && rootStyle.overflowY === "visible" ? document.body : root;
+    const place = () => {
+      const a = panel.getBoundingClientRect();
+      const b = layer.getBoundingClientRect();
+      return [a.left - b.left, a.top - b.top] as const;
+    };
+    const [x, y] = place();
+    for (let node = panel.parentElement; node; node = node.parentElement) {
+      if (node === ofPage && node !== root) continue;
+      const style = getComputedStyle(node === root ? ofPage : node);
+      const scrolls = node === root ? /visible|auto|scroll/ : /auto|scroll/;
+      // The window, not `document.scrollingElement`, which is null on a page with no doctype whose <body> scrolls by itself.
+      const scroller = node === root ? window : node;
+      const box = node;
+      const at = () => (scroller === window ? [scrollX, scrollY] : [box.scrollLeft, box.scrollTop]) as [number, number];
+      const [left, top] = at();
+      const by = { x: scrolls.test(style.overflowX) ? innerWidth : 0, y: scrolls.test(style.overflowY) ? innerHeight : 0 };
+      try {
+        for (const [dx, dy] of [[0, by.y], [by.x, 0]] as const) {
+          for (const way of [1, -1]) {
+            scroller.scrollTo({ left: left + dx * way, top: top + dy * way, behavior: "instant" });
+            const [nowX, nowY] = place();
+            if (!holds(nowX - x, nowY - y)) return true;
+            // A panel that held still while there was room this way is stuck: the other way is where it came from.
+            const [atX, atY] = at();
+            const roomy = atY !== top || atX !== left;
+            if (roomy && Math.abs(nowX - x) <= 1 && Math.abs(nowY - y) <= 1) break;
+          }
+          scroller.scrollTo({ left, top, behavior: "instant" });
+        }
+      } finally {
+        scroller.scrollTo({ left, top, behavior: "instant" });
+      }
+    }
+    return false;
+  };
   for (const inner of surfaces) {
     if (optedOut(inner.el!)) continue;
     const i = inner.rect;
+    const layer = fixedLayer(inner.el!);
+    const passes = layer !== null && shownForAWhile(inner.el!, layer);
     const roundAction = inner.el!.matches('button, [role="button"]') && Math.abs(i.width - i.height) < 1 &&
       inner.corners.every((corner) => corner.round && !corner.squircle &&
         Math.abs(corner.x - i.width / 2) < 1 && Math.abs(corner.y - i.height / 2) < 1);
-    const outers = [...surfaces, ...(windowSurface ? [windowSurface] : [])]
+    const outers = [...nearestFirst, ...(windowSurface ? [windowSurface] : [])]
       .filter((outer) => {
         if (outer === inner || (outer.el && optedOut(outer.el))) return false;
         // A round sibling action over a picture is not the picture's inset surface.
@@ -434,7 +494,13 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
         const oc = outer.corners[index]!;
         if (oc.inverse || Math.min(oc.x, oc.y) < 6 || oc.x >= oc.box.width / 2 - 0.5 || oc.y >= oc.box.height / 2 - 0.5) continue;
         const { dx, dy } = insets(inner, outer, index);
-        if (dx < -1 || dy < -1 || dx >= oc.x / 2 || dy >= oc.y / 2) continue;
+        const near = (x: number, y: number) => x >= -1 && y >= -1 && x < oc.x / 2 && y < oc.y / 2;
+        if (!near(dx, dy)) continue;
+        // A toast or a menu only passes over a panel that is not around it, and so does a bar the panel scrolls out from under. A bar
+        // fixed over a panel that keeps its place, as two fixed boxes do, or right on the panel's corner is still compared.
+        if (layer && outer.el && !outer.el.contains(inner.el!) && !layer.contains(outer.el) && !fixedLayer(outer.el) &&
+          (passes || ((dx > 1 || dy > 1) &&
+            scrollsAway(outer.el, layer, (x, y) => near(index === 0 || index === 3 ? dx - x : dx + x, index < 2 ? dy - y : dy + y))))) continue;
         // A small box well inside the curve is content, not a nested corner.
         const exponent = oc.squircle ? 4 : 2;
         const norm = ((1 - Math.max(0, dx) / oc.x) ** exponent + (1 - Math.max(0, dy) / oc.y) ** exponent) ** (1 / exponent);
