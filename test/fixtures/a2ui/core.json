@@ -179,7 +179,14 @@
       "bundled": {
         "dist/hx/ouro-app-host.mts": "edae3cd73e5f47094674347c4a95b9a00a8800915ef038f0458e99564d1b05be"
       },
-      "sha256": "7f0da446daa2c62cc00f754ca43f255241cd52843c67e09ca1021dcd799c21d3"
+      "sha256": "d33f4edc708374d95b6cad80100e49709861f96e551bd711ae638384f2dc9e32"
+    },
+    "test/fixtures/a2ui/app-host-reference.ts": {
+      "from": "src/app-host-reference.mts",
+      "bundled": {
+        "src/app-host-reference.mts": "ce574dab5c68970d0dc13a1c950ede3f9d1186b62bc29516eba4c312a1ea27f8"
+      },
+      "sha256": "07df6e4693856fbdce81f4ccf3b38f94e74f7667d47fa492555c4cde77f302bd"
     }
   }
 }

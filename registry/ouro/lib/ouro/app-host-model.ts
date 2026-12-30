@@ -106,7 +106,7 @@ export interface AppHostModel {
   given: string[];
   counted: string[];
   takeover: null | "asked" | "given";
-  /** When another tab asked for the store. The lock goes at most two seconds later. */
+  /** When another tab asked for the store. */
   takeoverAskedAt: Timestamp | null;
   /** Whether the brain said it has somewhere to go back to. */
   canBack: boolean;
@@ -172,9 +172,10 @@ function keepCallOnArrival(
   effects.push({ type: "inbox", action: "append", entry });
   host.inbox.push(clone(entry));
 }
+/** `tree` has passed its check. */
 const containsNode = (tree: unknown, id: string): boolean => {
-  if (!isObject(tree)) return false;
-  return tree.id === id || (Array.isArray(tree.children) && tree.children.some((child) => containsNode(child, id)));
+  const node = tree as { id: string; children: unknown[] };
+  return node.id === id || node.children.some((child) => containsNode(child, id));
 };
 function enqueueAnswer(host: AppHostModel, item: RunningJob, result: HostAnswer, now: Timestamp, protocol: AppHostProtocol): void {
   item.status = "waiting";
@@ -259,7 +260,7 @@ function takeBackTries(host: AppHostModel, effects: Effect[]): void {
   }
 }
 
-/** A back that waits goes with its screen: done later, it could take a person somewhere they never asked to go. */
+/** A back that waits goes with its screen: done later, it could take a person to a place they did not ask for. */
 function forgetBacks(host: AppHostModel): void {
   host.queue = host.queue.filter((item) => "queueType" in item || item.type !== "device" || item.change !== "back");
 }
@@ -605,33 +606,31 @@ function takeReply(host: AppHostModel, raw: unknown, now: Timestamp, effects: Ef
     if (faults.length) effects.push({ type: "report", reason: faults.join("; ") });
     return faults.length === 0;
   };
-  if (isObject(raw)) {
-    for (const [key, value] of Object.entries(raw)) {
-      if (key === "v") continue;
-      if (key !== "jobs" || !Array.isArray(value)) {
-        if (validate({ [key]: value })) clean[key] = value;
-        else if (key === "jobs") omittedJob = true;
+  for (const [key, value] of Object.entries(raw)) {
+    if (key === "v") continue;
+    if (key !== "jobs" || !Array.isArray(value)) {
+      if (validate({ [key]: value })) clean[key] = value;
+      else if (key === "jobs") omittedJob = true;
+      continue;
+    }
+    for (const candidate of value) {
+      const id = isObject(candidate) && typeof candidate.id === "string" && candidate.id.trim() ? candidate.id : null;
+      if (id && (jobFor(host, id, host.generation) || jobs.some((job) => job.id === id))) {
+        effects.push({ type: "report", reason: `job ${id} has had its answer promised already` });
+        omittedJob = true;
         continue;
       }
-      for (const candidate of value) {
-        const id = isObject(candidate) && typeof candidate.id === "string" && candidate.id.trim() ? candidate.id : null;
-        if (id && (jobFor(host, id, host.generation) || jobs.some((job) => job.id === id))) {
-          effects.push({ type: "report", reason: `job ${id} has had its answer promised already` });
-          omittedJob = true;
-          continue;
-        }
-        if (validate({ jobs: [candidate] }) && isObject(candidate) && typeof candidate.id === "string" && typeof candidate.kind === "string") {
-          jobs.push(candidate as JobRecord);
-          continue;
-        }
-        omittedJob = true;
-        if (id !== null) {
-          const placeholder: RunningJob = {
-            job: { id, kind: "", input: null }, generation: host.generation, status: "ended", holdsLock: false,
-          };
-          host.jobs.push(placeholder);
-          enqueueAnswer(host, placeholder, { ok: false, error: "refused" }, now, protocol);
-        }
+      if (validate({ jobs: [candidate] })) {
+        jobs.push(candidate as JobRecord);
+        continue;
+      }
+      omittedJob = true;
+      if (id !== null) {
+        const placeholder: RunningJob = {
+          job: { id, kind: "", input: null }, generation: host.generation, status: "ended", holdsLock: false,
+        };
+        host.jobs.push(placeholder);
+        enqueueAnswer(host, placeholder, { ok: false, error: "refused" }, now, protocol);
       }
     }
   }
@@ -666,10 +665,8 @@ function takeReply(host: AppHostModel, raw: unknown, now: Timestamp, effects: Ef
       holdsLock: isStoreJob(job, protocol) || host.backWork,
     };
     host.jobs.push(item);
-    const kind = typeof job.kind === "string" ? job.kind : "";
-    const knownKind = protocol.jobKinds.includes(kind);
     const refusal: string | null =
-      (!knownKind && !(kind.startsWith("App.") && host.capabilities.includes(kind))) ? "unsupported"
+      !protocol.jobKinds.includes(job.kind) && !(job.kind.startsWith("App.") && host.capabilities.includes(job.kind)) ? "unsupported"
       : isStoreJob(job, protocol) && host.lock !== "held" ? "locked"
       : isClosingReply && job.finish !== true && !isStoreJob(job, protocol) ? "cancelled"
       : null;
@@ -781,12 +778,9 @@ function inputProblems(input: AppHostInput, protocol: AppHostProtocol): string[]
     "inbox-arrived", "brain-fault", "takeover-asked", "carry-on", "time-up", "clock"].includes(input.type)) {
     return ["input.type: unsupported host input"];
   }
-  if ((input.type === "message" || input.type === "event") && !isPlainObject(input.message)) {
-    return [`${input.type}: expected a message object`];
-  }
   const messageInput = input.type === "message" || input.type === "event";
-  const message = messageInput ? input.message : undefined;
-  const now = messageInput ? (isPlainObject(message) ? message.now : undefined) : input.now;
+  if (messageInput && !isPlainObject(input.message)) return [`${input.type}: expected a message object`];
+  const now = messageInput ? input.message.now : input.now;
   if (!isTimestamp(now)) return ["input.now: expected an exactly represented signed timestamp"];
   if (input.type === "clock" && (!Number.isSafeInteger(input.ran) || input.ran < 0)) {
     return ["input.ran: expected a non-negative safe integer"];
@@ -818,7 +812,7 @@ function inputProblems(input: AppHostInput, protocol: AppHostProtocol): string[]
   }
   if (input.type === "brain-fault" || input.type === "clock") return protocol.checkMessage(input.start);
   if (input.type === "message") {
-    if (!isPlainObject(input.message) || (input.message.type !== "life" && input.message.type !== "device")) {
+    if (input.message.type !== "life" && input.message.type !== "device") {
       return ["message.type: only external life and device messages are accepted"];
     }
     if (input.message.type === "device" && input.message.change === "back") return ["message: back is an input of its own"];
@@ -829,7 +823,7 @@ function inputProblems(input: AppHostInput, protocol: AppHostProtocol): string[]
     return problems;
   }
   if (input.type === "event") {
-    if (!isPlainObject(input.message) || input.message.type !== "event") return ["event.message: expected an event message"];
+    if (input.message.type !== "event") return ["event.message: expected an event message"];
     return protocol.checkMessage(input.message);
   }
   if (input.type === "inbox-arrived") return inboxEntryProblems(input.entry, protocol, "entry");
@@ -874,9 +868,9 @@ export function stepAppHostModel(before: AppHostModel, input: AppHostInput, prot
         offerStoreInUse(host, effects);
       } else {
         effects.push({ type: "lock", action: "acquire" });
-        if (input.start.link !== null && input.keepAs) host.openedWith = { link: input.start.link, keepAs: input.keepAs, tries: 0 };
-        if (input.start.link !== null && input.keepAs && input.platform === "phone") {
-          keepCallOnArrival(host, { change: "link", value: input.start.link }, input.keepAs, effects);
+        if (input.start.link !== null) host.openedWith = { link: input.start.link, keepAs: input.keepAs!, tries: 0 };
+        if (host.openedWith && input.platform === "phone") {
+          keepCallOnArrival(host, { change: "link", value: host.openedWith.link }, host.openedWith.keepAs, effects);
           loadStore(host, { ...input.store, inbox: [...input.store.inbox, ...host.inbox] }, effects, protocol);
         } else {
           loadStore(host, input.store, effects, protocol);
@@ -900,10 +894,9 @@ export function stepAppHostModel(before: AppHostModel, input: AppHostInput, prot
     case "message": {
       const message = input.message;
       if (isLife(message)) host.inForeground = message.state === "foreground";
-      if (isCall(message) && host.platform === "phone") keepCallOnArrival(host, message, input.keepAs!, effects);
       if (isCall(message)) {
-        const keepAs = input.keepAs;
-        if (!keepAs) break;
+        const keepAs = input.keepAs!;
+        if (host.platform === "phone") keepCallOnArrival(host, message, keepAs, effects);
         if (finished(host) || (closing(host) && host.lock !== "held")) {
           if (host.platform === "web") effects.push({ type: "inbox", action: "append", entry: callEntry(message, keepAs) });
           break;
@@ -963,8 +956,9 @@ export function stepAppHostModel(before: AppHostModel, input: AppHostInput, prot
     }
 
     case "inbox-arrived":
-      if (!finished(host) && !host.inbox.some((item) => item.id === input.entry.id)) host.inbox.push(clone(input.entry));
-      if (!finished(host)) demandLockForWork(host, effects);
+      if (finished(host)) break;
+      if (!host.inbox.some((item) => item.id === input.entry.id)) host.inbox.push(clone(input.entry));
+      demandLockForWork(host, effects);
       break;
 
     case "brain-fault":

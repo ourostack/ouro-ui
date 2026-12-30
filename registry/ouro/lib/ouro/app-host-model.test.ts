@@ -17,7 +17,9 @@ import {
   type Json,
   type Message,
 } from "@/registry/ouro/lib/ouro/app-host-core";
+import { createWalk } from "@/test/app-host-walk";
 import casesText from "../../../../test/fixtures/a2ui/app-host.cases.json?raw";
+import { createReferenceHost, stepReferenceHost, type ReferenceHost } from "../../../../test/fixtures/a2ui/app-host-reference";
 import { newAppHostModel, stepAppHostModel, type AppHostModel, type AppHostProtocol } from "./app-host-model";
 
 type Input = Parameters<typeof stepAppHostModel>[1];
@@ -62,6 +64,44 @@ describe("app host core replay", () => {
         expect(stringifyAppHostCase(result.host[key as keyof AppHostModel]), `${example.id}[${index}] state.${key}`)
           .toBe(stringifyAppHostCase(expected));
       }
+      host = result.host;
+    }
+  });
+});
+
+/** A host's state in one set of words, whichever host it is. A job that has stopped counts by its id: this host lets go of its input. */
+function plainState(host: AppHostModel | ReferenceHost): string {
+  const queued = (item: object | null) => {
+    const { queueType, ...rest } = item as { queueType?: string };
+    return queueType === undefined ? item : { type: `queued-${queueType}`, ...rest };
+  };
+  const { catalog: _catalog, ...rest } = host;
+  return stringifyAppHostCase({
+    ...rest,
+    queue: host.queue.map(queued),
+    activeCall: host.activeCall && queued(host.activeCall),
+    jobs: host.jobs.map((item) => {
+      const state = "state" in item ? item.state.replace("answer-", "") : item.status;
+      const { generation, holdsLock } = item;
+      return { id: item.job.id, generation, holdsLock, state, job: ["running", "finishing"].includes(state) ? item.job : null };
+    }),
+  });
+}
+
+describe("app host beside core's reference host", () => {
+  it.each(Array.from({ length: 100 }, (_, seed) => seed))("decides the same on walk %i", (seed) => {
+    const walk = createWalk(seed);
+    let expected: ReferenceHost = createReferenceHost(screenCatalog(cases.parts as Parameters<typeof screenCatalog>[0]));
+    let host = newAppHostModel(protocol, cases.parts);
+    for (let index = 0; index < 80; index++) {
+      const input = walk(expected);
+      const from = stepReferenceHost(expected, input);
+      const result = stepAppHostModel(host, input as unknown as Input, protocol);
+      const where = `walk ${seed}, step ${index}, ${stringifyAppHostCase(input)}`;
+      const shown = (effects: { type: string }[]) => stringifyAppHostCase(effects.map((effect) => (effect.type === "report" ? { type: "report" } : effect)));
+      expect(shown(result.effects), where).toBe(shown(from.effects));
+      expect(plainState(result.host), where).toBe(plainState(from.host));
+      expected = from.host;
       host = result.host;
     }
   });
@@ -553,5 +593,136 @@ describe("app host model boundaries", () => {
     expect(shown.effects).toContainEqual({ type: "fallback", reason: "version" });
     expect(shown.effects.filter((effect) => effect.type === "persist-starts")).toEqual(writes);
     expect(shown.host.unprovedStarts).toBe(lock === "held" ? 0 : unprovedStarts);
+  });
+
+  const reason = (host: AppHostModel, input: unknown, using: typeof protocol = protocol) => {
+    const result = stepAppHostModel(host, input as Input, using);
+    expect(result.host).toEqual(host);
+    expect(result.effects).toHaveLength(1);
+    const effect = result.effects[0];
+    return effect?.type === "report" ? effect.reason : effect;
+  };
+  const emptyStore = { revision: 1, unprovedStarts: 0, inbox: [] };
+  const linked = { ...start, link: "/list" };
+  const opening = { type: "open", platform: "web", now: 1, lock: "acquired", store: emptyStore, start };
+  const timestamp = "input.now: expected an exactly represented signed timestamp";
+  const count = "expected a non-negative safe integer";
+
+  it.each<[string, unknown, string]>([
+    ["no input", null, "input: expected an object"],
+    ["a list", [], "input: expected an object"],
+    ["an object of a class", new Map(), "input: expected an object"],
+    ["an unknown input", { type: "sleep", now: 1 }, "input.type: unsupported host input"],
+    ["a message with no message", { type: "message" }, "message: expected a message object"],
+    ["an event with no message", { type: "event", message: null }, "event: expected a message object"],
+    ["no time", { type: "back" }, timestamp],
+    ["a fraction of a millisecond", { type: "back", now: 1.5 }, timestamp],
+    ["a message with no time", { type: "message", now: 1, message: { v: 2, type: "life", state: "background" } }, timestamp],
+    ["a negative run", { type: "clock", now: 1, ran: -1, start }, `input.ran: ${count}`],
+    ["part of a run", { type: "clock", now: 1, ran: 0.5, start }, `input.ran: ${count}`],
+    ["an unknown platform", { ...opening, platform: "watch" }, "open: invalid platform or lock state"],
+    ["an unknown lock state", { ...opening, lock: "lost" }, "open: invalid platform or lock state"],
+    ["no store", { ...opening, store: undefined }, "store: expected an object"],
+    ["an inbox entry that is no object", { ...opening, store: { ...emptyStore, inbox: [1] } }, "store.inbox[0]: expected an inbox entry object"],
+    ["an inbox entry whose id is a number", { ...opening, store: { ...emptyStore, inbox: [{ id: 1, value: null }] } }, "store.inbox[0].id: expected a non-empty string"],
+    ["an inbox entry with a field too many", { ...opening, store: { ...emptyStore, inbox: [{ id: "a", value: null, more: 1 }] } }, "store.inbox[0].more: unexpected field"],
+    ["an inbox entry with half a try", { ...opening, store: { ...emptyStore, inbox: [{ id: "a", value: null, tries: 0.5 }] } }, `store.inbox[0].tries: ${count}`],
+    ["two faults in the store", { ...opening, store: { ...emptyStore, revision: 0.5, unprovedStarts: 0.5 } }, `store.revision: ${count}; store.unprovedStarts: ${count}`],
+    ["an errand that is no entry", { ...opening, lock: "busy", store: undefined, errand: { id: "a" } }, "errand.value: required"],
+    ["a link with nothing to keep it as", { ...opening, start: linked }, "open.keepAs: a link needs a non-empty string id for the inbox"],
+    ["a link kept as spaces", { ...opening, start: linked, keepAs: "  " }, "open.keepAs: a link needs a non-empty string id for the inbox"],
+    ["a waiting link with no errand", { ...opening, lock: "busy", store: undefined, start: linked }, "open.errand: a link needs an inbox entry"],
+    ["a bad store with the lock", { type: "lock-acquired", now: 1, store: null, start }, "store: expected an object"],
+    ["an answer from outside", { type: "message", message: { v: 2, now: 1, type: "answer", id: "a", result: { ok: true, value: null } } }, "message.type: only external life and device messages are accepted"],
+    ["a push with nothing to keep it as", { type: "message", message: { v: 2, now: 1, type: "device", change: "push", value: {} } }, "keepAs: a link or a push needs a non-empty string id for the inbox"],
+    ["a life message as an event", { type: "event", drawn: null, message: { v: 2, now: 1, type: "life", state: "background" } }, "event.message: expected an event message"],
+    ["an inbox entry of nothing", { type: "inbox-arrived", now: 1, entry: null }, "entry: expected an inbox entry object"],
+  ])("changes nothing and says what is wrong with %s", (_what, input, expected) => {
+    expect(reason(newAppHostModel(protocol), input)).toBe(expected);
+  });
+
+  it.each<[string, object]>([
+    ["open", opening],
+    ["lock-acquired", { type: "lock-acquired", now: 1, store: emptyStore }],
+    ["brain-fault", { type: "brain-fault", generation: 1, now: 1 }],
+    ["clock", { type: "clock", now: 1, ran: 0 }],
+    ["message", { type: "message", message: { v: 2, now: 1, type: "life", state: "asleep" } }],
+    ["event", { type: "event", drawn: null, message: { v: 2, now: 1, type: "event", id: "", event: "press" } }],
+  ])("reports every fault the protocol finds in the message of %s", (type, input) => {
+    const checked: unknown[] = [];
+    const strict = { ...protocol, checkMessage: (message: unknown) => {
+      checked.push(message);
+      return ["first fault", "second fault"];
+    } };
+    const bad = { ...start, seed: "short" };
+    const full = type === "message" || type === "event" ? input : { ...input, start: bad };
+    expect(reason(newAppHostModel(protocol), full, strict)).toBe("first fault; second fault");
+    expect(checked).toEqual([type === "message" || type === "event" ? (full as { message: unknown }).message : bad]);
+  });
+
+  it("takes an errand while it waits for the lock, whether or not a link opened it", () => {
+    const errand = { id: "push-1", value: { change: "push", value: {} } };
+    for (const from of [start, linked]) {
+      const result = stepAppHostModel(newAppHostModel(protocol), {
+        type: "open", platform: "web", now: 1, lock: "busy", errand, start: from,
+      } as Input, protocol);
+      expect(result.effects).toContainEqual({ type: "inbox", action: "append", entry: errand });
+    }
+  });
+
+  it("refuses an inbox value that has no JSON text", () => {
+    const silent = { ...protocol, stringifyJson: () => undefined as unknown as string };
+    expect(reason(newAppHostModel(protocol), { type: "inbox-arrived", now: 1, entry: { id: "a", value: null } }, silent)).toBe("entry.value: expected JSON");
+  });
+
+  it("gives back a state it cannot copy, and says so", () => {
+    const broken = { ...newAppHostModel(protocol), wakeAt: (() => 1) as unknown as number };
+    const result = stepAppHostModel(broken, { type: "back", now: 1 }, protocol);
+    expect(result.host).toBe(broken);
+    expect(result.effects).toEqual([{ type: "report", reason: "invalid host state" }]);
+  });
+
+  it("undoes the whole step when the protocol throws partway", () => {
+    const host = opened();
+    const throwing = { ...protocol, checkReplyTree: () => { throw new Error("no catalog"); } };
+    expect(reason(host, { type: "reply", generation: 1, now: 2, reply: { v: 2, wakeAt: 9 } }, throwing)).toBe("invalid input or protocol data");
+  });
+
+  it("joins every fault of a reply's part, and every fault of its screen, into one report", () => {
+    const parts = { ...protocol, checkReplyPart: () => ["one", "two"] };
+    expect(stepAppHostModel(opened(), { type: "reply", generation: 1, now: 2, reply: { v: 2, wakeAt: 9 } }, parts).effects)
+      .toEqual([{ type: "report", reason: "one; two" }]);
+    const screens = { ...protocol, checkReplyTree: () => [{ path: "tree.a", message: "one" }, { path: "tree.b", message: "two" }] };
+    expect(stepAppHostModel(opened(), { type: "reply", generation: 1, now: 2, reply: { v: 2 } }, screens as unknown as typeof protocol).effects)
+      .toEqual([{ type: "report", reason: "tree.a: one; tree.b: two" }]);
+  });
+
+  it("says why it passed over a reply, a focus, an errand or a lock", () => {
+    const quiet = reply(opened(), 2).host;
+    expect(reply(quiet, 3).effects).toEqual([{ type: "report", reason: "a reply with no message in flight" }]);
+    expect(reply(opened(), 2, { focus: "gone" }).effects).toEqual([{ type: "report", reason: "focus gone is not on the screen" }]);
+    expect(reply(opened(), 2, { errandsDone: ["gone"] }).effects).toEqual([{ type: "report", reason: "no errand gone was given" }]);
+    for (const words of [null, "v", { unsupportedVersion: 1 }]) {
+      expect(stepAppHostModel(opened(), { type: "reply", generation: 1, now: 2, reply: words } as Input, protocol).effects)
+        .toEqual([{ type: "report", reason: "not a reply" }]);
+    }
+    expect(stepAppHostModel(opened(), { type: "lock-acquired", now: 2, store: emptyStore, start } as Input, protocol).effects)
+      .toEqual([{ type: "report", reason: "it has the lock already" }]);
+  });
+
+  it("refuses a job's answer that breaks the protocol, with every fault in one report", () => {
+    const host = reply(opened(), 2, { jobs: [save("save")] }).host;
+    const strict = { ...protocol, checkMessage: () => ["one", "two"] };
+    const result = stepAppHostModel(host, { type: "job-result", id: "save", generation: 1, now: 3, answer: { ok: true, value: null } }, strict);
+    expect(result.effects).toEqual([
+      { type: "report", reason: "one; two" },
+      { type: "send", generation: 1, message: { v: 2, now: 3, type: "answer", id: "save", result: { ok: false, error: "refused" } } },
+    ]);
+    expect(result.host.revision).toBe(1);
+  });
+
+  it("takes an input with no prototype", () => {
+    const input = Object.assign(Object.create(null), { type: "back", now: 1 }) as Input;
+    expect(stepAppHostModel(newAppHostModel(protocol), input, protocol).effects).toEqual([{ type: "platform-back" }]);
   });
 });

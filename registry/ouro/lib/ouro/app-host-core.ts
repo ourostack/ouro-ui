@@ -1,7 +1,7 @@
 import { PRESS_ORIGINS, tooNestedAt, type ComposedNode, type TreeProblem } from "@/registry/ouro/lib/ouro/a2ui-core";
 import { screenTreeProblems, type ScreenCatalog, type ScreenEventMessage } from "@/registry/ouro/lib/ouro/a2ui-core";
 
-// Vendored from ourostack/ouro-ui-core v1.18.3: dist/hx/ouro-app-host.mts, with its imports read from a2ui-core by scripts/core-bundle.mts.
+// Vendored from ourostack/ouro-ui-core v1.18.3: dist/hx/ouro-app-host.mts, with its imports read from web's copies by scripts/core-bundle.mts.
 // Never edit it: run `node scripts/core-bundle.mts --update <tag>`.
 
 // The app-host message shapes in docs/decisions/2026-12-29-app-host.md.

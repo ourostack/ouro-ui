@@ -76,18 +76,26 @@ export function bundleCore(modules: Module[], banner: string): string {
 /** Core's app-host protocol, kept apart from a2ui-core.ts so an app with no host doesn't carry it. */
 export const APP_HOST = { path: "registry/ouro/lib/ouro/app-host-core.ts", from: "dist/hx/ouro-app-host.mts" };
 
+/** Core's reference host, which the app-host model's test compares it with. No app gets it. */
+export const APP_HOST_REFERENCE = { path: "test/fixtures/a2ui/app-host-reference.ts", from: "src/app-host-reference.mts" };
+
+const A2UI_CORE = "@/registry/ouro/lib/ouro/a2ui-core";
+const APP_HOST_IMPORTS: Record<string, string> = { "ouro-composed.mts": A2UI_CORE, "ouro-screen.mts": A2UI_CORE };
+const REFERENCE_IMPORTS: Record<string, string> = { "app-host.mts": "@/registry/ouro/lib/ouro/app-host-core", "composed.mts": A2UI_CORE, "screen.mts": A2UI_CORE };
+
 /**
- * Core's app-host module for an app: its imports first, read from the joined a2ui-core instead of core's own files, then the
- * banner, then the rest as core wrote it. Throws when it imports a file a2ui-core does not hold.
+ * One of core's app-host modules: its imports first, read from web's copies (`from`) instead of core's own files, then the
+ * banner, then the rest as core wrote it. Throws when it imports a file `from` does not name.
  */
-export function appHostModule(source: string, banner: string): string {
+export function appHostModule(source: string, banner: string, from: Record<string, string> = APP_HOST_IMPORTS): string {
   const file = ts.createSourceFile("ouro-app-host.mts", source, ts.ScriptKind.TS);
   const imports = file.statements.filter(relative);
   if (!imports.length) throw new Error("ouro-app-host.mts no longer imports core's composed and screen modules.");
   const lines = imports.map((statement) => {
     const specifier = (statement as ts.ImportDeclaration).moduleSpecifier as ts.StringLiteral;
-    if (!["ouro-composed.mts", "ouro-screen.mts"].includes(specifier.text.split("/").at(-1)!)) throw new Error(`ouro-app-host.mts imports ${specifier.text}, which a2ui-core.ts does not hold.`);
-    return source.slice(statement.getStart(), statement.getEnd()).replace(specifier.text, "@/registry/ouro/lib/ouro/a2ui-core");
+    const here = from[specifier.text.split("/").at(-1)!];
+    if (!here) throw new Error(`ouro-app-host.mts imports ${specifier.text}, which web has no copy of.`);
+    return source.slice(statement.getStart(), statement.getEnd()).replace(specifier.text, here);
   });
   const rest = [...imports].reverse().reduce((text, statement) => text.slice(0, statement.getStart()) + text.slice(statement.getEnd() + 1), source);
   return `${lines.join("\n")}\n\n${banner}\n\n${rest.replace(/\n{3,}/g, "\n\n")}`;
@@ -113,9 +121,9 @@ async function fetchCore(repository: string, tag: string, path: string): Promise
 /** The modules a bundled file joins, in dependency order, including core's released screen contract. */
 export const A2UI_MODULES = ["src/composed.mts", "src/mcp-app.mts", "src/a2ui.mts", "src/fluid.mts", "dist/composed/ouro-screen.mts"];
 
-const appHostBanner = (repository: string, tag: string) =>
+const appHostBanner = (repository: string, tag: string, from: string) =>
   [
-    `// Vendored from ${repository} ${tag}: ${APP_HOST.from}, with its imports read from a2ui-core by scripts/core-bundle.mts.`,
+    `// Vendored from ${repository} ${tag}: ${from}, with its imports read from web's copies by scripts/core-bundle.mts.`,
     "// Never edit it: run `node scripts/core-bundle.mts --update <tag>`.",
   ].join("\n");
 
@@ -134,9 +142,9 @@ export async function build(core: Core, tag: string, fetchFile: (path: string) =
       const modules = await Promise.all(A2UI_MODULES.map(async (from) => ({ path: from, source: await fetchFile(from) })));
       files[path] = bundleCore(modules, bannerFor(core.repository, tag));
       pins[path] = { from: "src/a2ui.mts", bundled: Object.fromEntries(modules.map((module) => [module.path, sha256(module.source)])), sha256: sha256(files[path]) };
-    } else if (path === APP_HOST.path) {
+    } else if (path === APP_HOST.path || path === APP_HOST_REFERENCE.path) {
       const source = await fetchFile(pin.from);
-      files[path] = appHostModule(source, appHostBanner(core.repository, tag));
+      files[path] = appHostModule(source, appHostBanner(core.repository, tag, pin.from), path === APP_HOST.path ? APP_HOST_IMPORTS : REFERENCE_IMPORTS);
       pins[path] = { from: pin.from, bundled: { [pin.from]: sha256(source) }, sha256: sha256(files[path]) };
     } else {
       files[path] = await fetchFile(pin.from);

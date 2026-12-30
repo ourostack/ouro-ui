@@ -14,6 +14,7 @@ const A2UI = "test/fixtures/a2ui/core.json";
 const NAMES = "test/fixtures/accessible-name/core.json";
 const BUNDLE = "registry/ouro/lib/ouro/a2ui-core.ts";
 const APP_HOST = "registry/ouro/lib/ouro/app-host-core.ts";
+const REFERENCE = "test/fixtures/a2ui/app-host-reference.ts";
 const RULE = "registry/ouro/check/ouro-accessible-name.mts";
 const CASE = "standard/hx/a2ui/conformance/cases/bindings.json";
 
@@ -27,8 +28,9 @@ const modules = {
 const onDisk = (path) => readFileSync(join(root, path));
 const committed = { a2ui: JSON.parse(onDisk(A2UI)), names: JSON.parse(onDisk(NAMES)) };
 const core = new Map(Object.entries(modules).map(([path, text]) => [path, Buffer.from(text)]));
-for (const [path, { from }] of [...Object.entries(committed.a2ui.files), ...Object.entries(committed.names.files)]) if (path !== BUNDLE && path !== APP_HOST) core.set(from, onDisk(path));
+for (const [path, { from }] of [...Object.entries(committed.a2ui.files), ...Object.entries(committed.names.files)]) if (![BUNDLE, APP_HOST, REFERENCE].includes(path)) core.set(from, onDisk(path));
 core.set("dist/hx/ouro-app-host.mts", Buffer.from('// The protocol.\n\nimport { isObj } from "../composed/ouro-composed.mts";\n\nexport const isPacket = isObj;\n'));
+core.set("src/app-host-reference.mts", Buffer.from('import { isPacket } from "./app-host.mts";\n\nexport const step = isPacket;\n'));
 core.set("dist/composed/ouro-composed.mts", core.get("src/composed.mts"));
 
 const commits = { "v8.0.0": { "src/composed.mts": ["old"] }, "v9.0.0": { "src/composed.mts": ["new", "old"], "src/accessible-name.mts": ["name"] } };
@@ -55,15 +57,15 @@ const release = (changes) => {
 const web = new Map();
 const read = (path) => web.get(path) ?? null;
 const take = (tag, changes = {}, from = read) => takeApps({ tag, read: from, sources: release(changes), github });
-for (const [path, bytes] of [...Object.keys(committed.a2ui.files), ...Object.keys(committed.names.files)].map((path) => [path, [BUNDLE, APP_HOST].includes(path) ? Buffer.from("before") : onDisk(path)])) web.set(path, bytes);
-web.set(A2UI, Buffer.from(JSON.stringify({ ...committed.a2ui, coreTag: "v8.0.0", files: { ...committed.a2ui.files, [BUNDLE]: { from: "src/a2ui.mts", sha256: sha256(Buffer.from("before")) }, [APP_HOST]: { from: "dist/hx/ouro-app-host.mts", sha256: sha256(Buffer.from("before")) } } })));
+for (const [path, bytes] of [...Object.keys(committed.a2ui.files), ...Object.keys(committed.names.files)].map((path) => [path, [BUNDLE, APP_HOST, REFERENCE].includes(path) ? Buffer.from("before") : onDisk(path)])) web.set(path, bytes);
+web.set(A2UI, Buffer.from(JSON.stringify({ ...committed.a2ui, coreTag: "v8.0.0", files: { ...committed.a2ui.files, [BUNDLE]: { from: "src/a2ui.mts", sha256: sha256(Buffer.from("before")) }, [APP_HOST]: { from: "dist/hx/ouro-app-host.mts", sha256: sha256(Buffer.from("before")) }, [REFERENCE]: { from: "src/app-host-reference.mts", sha256: sha256(Buffer.from("before")) } } })));
 web.set(NAMES, Buffer.from(JSON.stringify({ ...committed.names, coreTag: "v8.0.0" })));
 for (const [path, bytes] of (await take("v8.0.0")).files) web.set(path, bytes);
 
 test("a core release that changes the A2UI module brings it joined, names itself in both records, and adds core's title as the release note", async () => {
   const { files, problems } = await take("v9.0.0", { "src/composed.mts": `${modules["src/composed.mts"]}export const added = 1;\n` });
   assert.deepEqual(problems, []);
-  assert.deepEqual([...files.keys()].sort(), [A2UI, NAMES, BUNDLE, APP_HOST, "registry/ouro/lib/ouro/ouro-composed.mts", "changes/core-apps-v9.0.0.md"].sort());
+  assert.deepEqual([...files.keys()].sort(), [A2UI, NAMES, BUNDLE, APP_HOST, REFERENCE, "registry/ouro/lib/ouro/ouro-composed.mts", "changes/core-apps-v9.0.0.md"].sort());
   assert.match(String(files.get(BUNDLE)), /ouro-ui-core v9\.0\.0[\s\S]*export const added = 1;/);
   const record = JSON.parse(files.get(A2UI));
   assert.equal(record.coreTag, "v9.0.0");
