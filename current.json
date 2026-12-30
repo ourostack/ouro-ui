@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-30T08:36:37.637Z",
+  "generatedAt": "2026-12-30T08:49:04.361Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -278,27 +278,24 @@
     },
     {
       "repo": "ourostack/ouro-current-fixture-android",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "app/build.gradle.kts",
           "follows": "android",
-          "current": "0.23.3",
+          "current": "0.23.4",
           "latest": "v0.23.4",
-          "behind": true
+          "behind": false
         },
         {
           "file": "gradle/libs.versions.toml",
           "follows": "android",
-          "current": "0.23.3",
+          "current": "0.23.4",
           "latest": "v0.23.4",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 20,
-        "url": "https://github.com/ourostack/ouro-current-fixture-android/pull/20"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-current-fixture-windows",
@@ -475,7 +472,7 @@
     },
     {
       "repo": "ourostack/ouroboros-website",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -485,7 +482,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1119,
+        "url": "https://github.com/ourostack/ouroboros-website/pull/1119"
+      }
     },
     {
       "repo": "ourostack/ourostack.github.io",
