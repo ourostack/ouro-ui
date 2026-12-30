@@ -221,16 +221,22 @@ describe("a picture that hard cuts to another fails", () => {
     document.querySelector("main").style.background = "#fee2e2";
     document.querySelector("img").src = window.url("b");
   }));
-  const sky = `<svg viewBox="0 0 160 160"><style>.night stop { stop-color: #7f1d1d }</style><defs><linearGradient id="sky"><stop stop-color="#1d4ed8"/><stop offset="1" stop-color="#93c5fd"/></linearGradient></defs><rect width="160" height="160" fill="url(#sky)"/></svg>`;
+  const sky = `<svg viewBox="0 0 160 160"><style>.night stop { stop-color: #7f1d1d } .night stop + stop { stop-color: #fca5a5 }</style><defs><linearGradient id="sky"><stop stop-color="#1d4ed8"/><stop offset="1" stop-color="#93c5fd"/></linearGradient></defs><rect width="160" height="160" fill="url(#sky)"/></svg>`;
   test("a drawing whose gradient is given other colours", () => cuts(`window.place.innerHTML = ${JSON.stringify(sky)}`, () => {
-    for (const stop of document.querySelectorAll("stop")) stop.setAttribute("stop-color", "#b91c1c");
+    document.querySelectorAll("stop").forEach((stop, index) => stop.setAttribute("stop-color", ["#b91c1c", "#fde68a"][index]));
   }));
   test("a drawing whose gradient takes other colours from a class", () => cuts(`window.place.innerHTML = ${JSON.stringify(sky)}`, () => { document.querySelector("svg").classList.add("night"); }));
   test("a drawing whose symbol is drawn again", () => cuts(() => {
-    window.place.innerHTML = `<svg viewBox="0 0 160 160"><symbol id="pet" viewBox="0 0 160 160"><rect width="160" height="160" fill="#1d4ed8"/></symbol><use href="#pet" width="160" height="160"/></svg>`;
+    window.place.innerHTML = `<svg viewBox="0 0 160 160"><symbol id="pet" viewBox="0 0 160 160"><rect width="160" height="160" fill="#1d4ed8"/><circle cx="80" cy="80" r="40" fill="#fff"/></symbol><use href="#pet" width="160" height="160"/></svg>`;
   }, () => { document.querySelector("symbol").innerHTML = `<rect width="160" height="160" fill="#b91c1c"/><circle cx="80" cy="80" r="60" fill="#facc15"/>`; }));
+  test("a drawing whose image is given another address", () => cuts(() => {
+    window.place.innerHTML = `<svg viewBox="0 0 160 160"><image href="${window.url("a")}" width="160" height="160"/></svg>`;
+  }, () => { document.querySelector("image").setAttribute("href", window.url("b")); }));
+  test("a figure that becomes another on the ground they share", () => cuts(() => {
+    window.place.innerHTML = `<svg viewBox="0 0 160 160"><rect width="160" height="160" fill="#fde68a"/><path d="M30 30H130V60H30z" fill="#1d4ed8"/></svg>`;
+  }, () => { document.querySelector("path").outerHTML = `<path d="M65 20H95V140H65z" fill="#b91c1c"/>`; }));
   test("a character that becomes another while it bobs", () => cuts(() => {
-    window.place.innerHTML = `<style>@keyframes bob { 50% { transform: translateY(3px) } } .bob { animation: bob 800ms linear infinite } svg:not(.dog) .second, svg.dog .first { display: none }</style><svg viewBox="0 0 160 160"><g class="bob"><g class="first"><rect width="160" height="160" fill="#1d4ed8"/></g><g class="second"><rect width="160" height="160" fill="#b91c1c"/><circle cx="80" cy="80" r="60" fill="#86efac"/></g></g></svg>`;
+    window.place.innerHTML = `<style>@keyframes bob { 50% { transform: translateY(3px) } } .bob { animation: bob 800ms linear infinite } svg:not(.dog) .second, svg.dog .first { display: none }</style><svg viewBox="0 0 160 160"><g class="bob"><g class="first"><rect width="160" height="160" fill="#1d4ed8"/><circle cx="80" cy="80" r="40" fill="#fff"/></g><g class="second"><rect width="160" height="160" fill="#b91c1c"/><circle cx="80" cy="80" r="60" fill="#86efac"/></g></g></svg>`;
   }, () => { document.querySelector("svg").classList.add("dog"); }));
   test("a drawing in thin black lines", () => cuts(() => {
     window.place.innerHTML = `<svg viewBox="0 0 160 160" fill="none" stroke="#000" stroke-width="6"><rect width="160" height="160" fill="#fff" stroke="none"/><circle cx="80" cy="80" r="60"/></svg>`;
@@ -290,7 +296,7 @@ test("a change during a press of over four seconds is not judged, since the pict
     window.place.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1 }));
   });
   for (const [engine, result] of Object.entries(results)) {
-    assert.equal(result.measures.motionHardCuts, 0, `${engine}: ${JSON.stringify(result)}`);
+    assert.deepEqual(result.motionDetails.filter((detail) => detail.measure === "motionHardCuts"), [], engine);
     assert.match(result.unmeasured.motionHardCuts ?? "", /lasted over 4 seconds/, engine);
   }
 });
@@ -507,6 +513,12 @@ describe("a picture that changes over time, or at once as it should, passes", ()
       await window.frames(1);
     }
   })()`));
+  const ring = `<svg viewBox="0 0 160 160" fill="none" stroke-width="5"><circle cx="80" cy="80" r="60" stroke="#f4f4f5"/><circle class="arc" cx="80" cy="80" r="60" stroke="#18181b" opacity="OPACITY"/></svg>`;
+  for (const [title, from, to] of [["a timer's arc that comes at once over its ring", 0, 1], ["a timer's arc that goes at once from its ring", 1, 0]]) test(title, () => passes(`window.place.innerHTML = ${JSON.stringify(ring.replace("OPACITY", from))}`, `document.querySelector(".arc").setAttribute("opacity", "${to}")`));
+  for (const [title, page, band] of [["the pale band behind a chart's bar", "#fff", "#f5f5f5"], ["the band behind a chart's bar on a dark page", "#0a0a0a", "#404040"]]) test(title, () => passes(`document.body.style.background = "${page}";
+    window.place.innerHTML = '<svg viewBox="0 0 160 160"><rect class="band" x="0" width="40" height="160" fill="${band}"/>' + [10, 50, 90, 130].map((x, at) => '<rect x="' + x + '" y="' + (20 + 25 * at) + '" width="20" height="' + (140 - 25 * at) + '" fill="#2563eb"/>').join("") + '</svg>'`,
+  () => { document.querySelector(".band").setAttribute("x", "80"); }));
+  test("a grey figure drawn from a symbol, then the photo", () => passes(`window.loaded("b").then((photo) => { window.photo = photo; window.place.innerHTML = ${JSON.stringify('<svg viewBox="0 0 160 160"><symbol id="who" viewBox="0 0 160 160"><circle cx="80" cy="50" r="30"/><path d="M20 150a60 60 0 0 1 120 0z"/></symbol><use href="#who" width="160" height="160" fill="#d4d4d8"/></svg>')}; })`, () => { window.place.replaceChildren(window.photo); }));
   test("a preview painted small, then its photo", () => passes(async () => {
     const photo = await window.loaded("b");
     const [small, canvas] = [document.createElement("canvas"), document.createElement("canvas")];

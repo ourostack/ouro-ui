@@ -31,7 +31,8 @@ interface CutLook {
   /** The elements around it, kept for when it has left the page. */
   around: Element[];
 }
-interface CutDrawing { signature: string; print: Uint8ClampedArray; top: (Element | undefined)[]; written: Map<Element, string> }
+interface CutShape { key: string; paint: string; tag: string }
+interface CutDrawing { signature: string; shapes: CutShape[]; print: Uint8ClampedArray; top: (Element | undefined)[]; written: Map<Element, string> }
 interface CutPlace extends CutBox { text: string; heading: boolean }
 interface CutLeaving { look: CutLook; at: number; gap: number; standing: Map<CutLook, number>; places: CutPlace[] }
 interface CutCandidate {
@@ -96,19 +97,22 @@ const cutDot = (print: Uint8ClampedArray, dot: number, ground = 255): [number, n
   return [0, 1, 2].map((channel) => print[dot * 4 + channel]! * alpha + ground * (1 - alpha)) as [number, number, number];
 };
 const cutApart = (a: readonly number[], b: readonly number[]) => Math.max(Math.abs(a[0]! - b[0]!), Math.abs(a[1]! - b[1]!), Math.abs(a[2]! - b[2]!));
-const cutDotsApart = (a: Uint8ClampedArray, b: Uint8ClampedArray, dot: number) => Math.max(cutApart(cutDot(a, dot), cutDot(b, dot)), cutApart(cutDot(a, dot, 0), cutDot(b, dot, 0)));
+/** The grounds a drawing is compared on when what is behind it isn't one colour. */
+const CUT_GROUNDS = [255, 0];
+const cutDotsApart = (a: Uint8ClampedArray, b: Uint8ClampedArray, dot: number, grounds: number[] = CUT_GROUNDS) => Math.max(...grounds.map((ground) => cutApart(cutDot(a, dot, ground), cutDot(b, dot, ground))));
 
 /**
  * Whether two prints differ over a part big enough to be another picture, in a picture drawn at `box`. What changes only
- * along its edge is a border or a ring. `skip` leaves out the dots a moving part of a drawing takes.
+ * along its edge is a border or a ring. `skip` leaves out the dots a moving part of a drawing takes, and `grounds` are the
+ * colours behind it.
  */
-function cutDiffers(a: Uint8ClampedArray, b: Uint8ClampedArray, box: CutBox, skip?: (dot: number) => boolean): boolean {
+function cutDiffers(a: Uint8ClampedArray, b: Uint8ClampedArray, box: CutBox, grounds: number[], skip?: (dot: number) => boolean): boolean {
   const width = (box.right - box.left) / CUT_GRID;
   const height = (box.bottom - box.top) / CUT_GRID;
   let dots = 0;
   let [left, top, right, bottom] = [CUT_GRID, CUT_GRID, -1, -1];
   for (let dot = 0; dot < CUT_GRID * CUT_GRID; dot++) {
-    if (cutDotsApart(a, b, dot) <= 24 || skip?.(dot)) continue;
+    if (cutDotsApart(a, b, dot, grounds) <= 24 || skip?.(dot)) continue;
     const [x, y] = [dot % CUT_GRID, Math.floor(dot / CUT_GRID)];
     [left, top, right, bottom] = [Math.min(left, x), Math.min(top, y), Math.max(right, x), Math.max(bottom, y)];
     if (Math.min(x, CUT_GRID - x - 1) * width >= CUT_EDGE && Math.min(y, CUT_GRID - y - 1) * height >= CUT_EDGE) dots++;
@@ -117,10 +121,35 @@ function cutDiffers(a: Uint8ClampedArray, b: Uint8ClampedArray, box: CutBox, ski
   return dots * width * height >= CUT_AREA && (right - left + 2) * width >= CUT_SIDE && (bottom - top + 2) * height >= CUT_SIDE;
 }
 
-/** Whether two prints are one photo at two sizes or sharpnesses: alike once averaged over 8 by 8 parts, in all but a few. */
+/** Whether a drawing only gained, lost or moved one mark, such as a ring's arc or the band behind a chart's bar, and the rest of it stands. */
+function cutMarks(a: CutLook, b: CutLook): boolean {
+  if (!a.drawing || !b.drawing || !a.print || !b.print) return false;
+  const only = (from: CutDrawing, other: CutDrawing) => {
+    const rest = other.shapes.map(({ key, paint }) => `${key}/${paint}`);
+    return from.shapes.filter(({ key, paint }) => {
+      const at = rest.indexOf(`${key}/${paint}`);
+      if (at >= 0) rest.splice(at, 1);
+      return at < 0;
+    });
+  };
+  const [gone, come] = [only(a.drawing, b.drawing), only(b.drawing, a.drawing)];
+  if (gone.length === a.drawing.shapes.length || come.length === b.drawing.shapes.length) return false;
+  const went = gone.length === 1 && come.length === 1 && gone[0]!.paint === come[0]!.paint && gone[0]!.tag === come[0]!.tag && /^(rect|line|circle|ellipse)$/.test(gone[0]!.tag);
+  if (gone.length > 0 && come.length > 0 && !went) return false;
+  let changed = 0;
+  for (let dot = 0; dot < CUT_GRID * CUT_GRID; dot++) if (cutDotsApart(a.print, b.print, dot) > 24) changed++;
+  // A mark that moved changes both places.
+  return changed < CUT_GRID * CUT_GRID / (went ? 2 : 4);
+}
+
+/**
+ * Whether two prints are one photo at two sizes or sharpnesses: alike once averaged over 8 by 8 parts, in all but a few. A blur
+ * draws every part toward its neighbours, so parts that rise and fall together are alike too.
+ */
 function cutSamePhoto(a: Uint8ClampedArray, b: Uint8ClampedArray): boolean {
   let apart = 0;
   let parts = 0;
+  const means: number[][][] = [];
   const step = CUT_GRID / 8;
   for (let part = 0; part < 64; part++) {
     const sums = [[0, 0, 0], [0, 0, 0]];
@@ -131,8 +160,19 @@ function cutSamePhoto(a: Uint8ClampedArray, b: Uint8ClampedArray): boolean {
     const each = cutApart(sums[0]!, sums[1]!);
     apart += each / 64;
     if (each > 32) parts++;
+    means.push(sums);
   }
-  return apart < 16 && parts <= 3;
+  if (apart < 16 && parts <= 3) return true;
+  // Each channel is taken about its own mean, so two photos of one tint are not alike for that.
+  const middle = [0, 1].map((print) => [0, 1, 2].map((channel) => means.reduce((sum, part) => sum + part[print]![channel]! / 64, 0)));
+  let [both, first, second] = [0, 0, 0];
+  for (const part of means) for (let channel = 0; channel < 3; channel++) {
+    const [one, other] = [part[0]![channel]! - middle[0]![channel]!, part[1]![channel]! - middle[1]![channel]!];
+    both += one * other;
+    first += one * one;
+    second += other * other;
+  }
+  return apart < 48 && both > 0.95 * Math.sqrt(first * second);
 }
 
 /** A print's colours over a ground in coarse steps, the most common first, each with its share of the dots. */
@@ -165,10 +205,10 @@ function cutPlaceholder(print: Uint8ClampedArray): boolean {
   const lights = tones.map((colour) => Math.max(...colour));
   return tones.length <= 3 && tones.every(cutGrey) && Math.max(...lights) - Math.min(...lights) <= 128;
 }
-/** How much a print changes from one dot to the next: a preview that stands in for its photo is smoother than the photo. */
+/** How sharply a print changes from one dot to the next: a preview that stands in for its photo is smoother than the photo. A blur spreads a change over more dots, so each is squared. */
 function cutDetail(print: Uint8ClampedArray): number {
   let sum = 0;
-  for (let dot = 0; dot < CUT_GRID * (CUT_GRID - 1); dot++) if (dot % CUT_GRID < CUT_GRID - 1) sum += cutApart(cutDot(print, dot), cutDot(print, dot + 1)) + cutApart(cutDot(print, dot), cutDot(print, dot + CUT_GRID));
+  for (let dot = 0; dot < CUT_GRID * (CUT_GRID - 1); dot++) if (dot % CUT_GRID < CUT_GRID - 1) sum += cutApart(cutDot(print, dot), cutDot(print, dot + 1)) ** 2 + cutApart(cutDot(print, dot), cutDot(print, dot + CUT_GRID)) ** 2;
   return sum;
 }
 /** The share of a print that hides what is behind it, or, with a lower `least`, that draws anything. */
@@ -319,17 +359,34 @@ export function createHardCuts({ visible, found, unsure }: {
     }
     return colour;
   };
-  /** A colour that stands for a paint or a picture inside a drawing, which has no one colour: the same name gives the same one. */
-  const standIn = (text: string): number[] => {
+  const hashOf = (text: string): number => {
     let hash = 7;
     for (let index = 0; index < text.length; index++) hash = (hash * 31 + text.charCodeAt(index)) >>> 0;
+    return hash;
+  };
+  /** A colour that stands for a paint inside a drawing, which has no one colour: the same name gives the same one. */
+  const standIn = (text: string): number[] => {
+    const hash = hashOf(text);
     return [hash & 255, (hash >> 8) & 255, (hash >> 16) & 255, 255];
+  };
+  /** A pattern that stands for a symbol or a picture inside a drawing, in the colours it draws: the same text gives the same one. */
+  const standPattern = (text: string, drawnIn: number[][]) => {
+    const inks = drawnIn.some((colour) => colour[3]! > 0) ? drawnIn : [standIn(text), standIn(`${text}/`)];
+    const hash = hashOf(text);
+    const cells = Array.from({ length: 64 }, (_, cell) => {
+      let mix = hash ^ Math.imul(cell + 1, 0x9e3779b1);
+      mix = Math.imul(mix ^ (mix >>> 15), 0x85ebca6b);
+      mix = Math.imul(mix ^ (mix >>> 13), 0xc2b2ae35);
+      return inks[((mix ^ (mix >>> 16)) >>> 0) % inks.length]!;
+    });
+    const part = (value: number) => Math.min(7, Math.max(0, Math.floor(value * 8)));
+    return (x: number, y: number) => cells[part(y) * 8 + part(x)]!;
   };
   const written = (element: Element) => [...element.attributes].filter(({ name }) => !/^(class|style|id|fill|stroke|opacity|data-.*|aria-.*)$/.test(name)).map(({ name, value }) => `${name}=${value}`).join();
   /** A paint of close shades reads the same, however it is spelled. */
   const shade = (value: string) => value === "none" ? value : value.startsWith("url(") ? "url" : colourOf(value).map((channel) => Math.round(channel / 48)).join();
-  /** A gradient's stops and direction, or one colour that stands for a pattern or a symbol, from what it draws and not its name. */
-  const serverOf = (name: string): { text: string; colour: (x: number, y: number) => number[] } => {
+  /** A gradient's stops and direction, or a pattern that stands for a symbol, from what it draws and not its name. `user` is the `<use>` that draws it. */
+  const serverOf = (name: string, user?: Element): { text: string; colour: (x: number, y: number) => number[] } => {
     const server = document.getElementById(name);
     const linear = server instanceof SVGLinearGradientElement;
     if (server && (linear || server instanceof SVGRadialGradientElement)) {
@@ -359,12 +416,23 @@ export function createHardCuts({ visible, found, unsure }: {
         },
       };
     }
+    // Where a symbol leaves a paint to whoever uses it, the `<use>` gives it.
+    const paintOf = (shape: Element, which: "fill" | "stroke") => {
+      const own = getComputedStyle(shape)[which];
+      if (!user) return own;
+      let value = "";
+      for (let node: Element | null = shape; node && node !== server!.parentElement && !value; node = node.parentElement) value = (node as SVGElement).style.getPropertyValue(which) || (node.getAttribute(which) ?? "");
+      if (/^currentcolor$/i.test(value)) return getComputedStyle(user).color;
+      const outside = server!.parentElement;
+      return value || !outside || own !== getComputedStyle(outside)[which] ? own : getComputedStyle(user)[which];
+    };
+    const inks = [[0, 0, 0, 0]];
     const text = server ? [...(server.matches(CUT_SHAPES) ? [server] : []), ...server.querySelectorAll(CUT_SHAPES)].map((shape) => {
-      const style = getComputedStyle(shape);
-      return `${shape.tagName} ${written(shape)} ${shade(style.fill)} ${shade(style.stroke)}`;
+      const paints = [paintOf(shape, "fill"), paintOf(shape, "stroke")];
+      for (const paint of paints) if (paint !== "none") inks.push(/^(url|context-)/.test(paint) ? standIn(paint) : colourOf(paint));
+      return `${shape.tagName} ${written(shape)} ${paints.map(shade).join(" ")}`;
     }).join(";") : name;
-    const colour = standIn(text);
-    return { text, colour: () => colour };
+    return { text, colour: standPattern(text, inks) };
   };
   const shapesOf = (svg: Element) => [...svg.querySelectorAll(CUT_SHAPES)].filter((shape) => !shape.closest("defs, clipPath, mask, symbol, marker, pattern")).slice(0, 200);
   /** The part inside a drawing that holds this shape and moves, or moved a moment ago. */
@@ -405,9 +473,10 @@ export function createHardCuts({ visible, found, unsure }: {
     const near = (value: number) => Math.round(value * 500) / 500;
     const wrote = new Map<Element, string>();
     const servers = new Map<string, ReturnType<typeof serverOf>>();
-    const server = (name: string) => {
-      let known = servers.get(name);
-      if (!known) servers.set(name, known = serverOf(name));
+    const server = (name: string, user?: Element) => {
+      const key = user ? `${name} ${getComputedStyle(user).fill} ${getComputedStyle(user).stroke} ${getComputedStyle(user).color}` : name;
+      let known = servers.get(key);
+      if (!known) servers.set(key, known = serverOf(name, user));
       return known;
     };
     const serverName = (value: string) => /^url\(["']?[^"')#]*#([^"')]+)/.exec(value)?.[1];
@@ -427,10 +496,9 @@ export function createHardCuts({ visible, found, unsure }: {
       const slack = style.stroke === "none" ? 0 : (Number.parseFloat(style.strokeWidth) || 0) * (place ? Math.hypot(place.a, place.b) : 1);
       const at = [(box.left - frame.left) / frame.width, (box.top - frame.top) / frame.height, box.width / frame.width, box.height / frame.height,
         ...(place ? [place.a / frame.width, place.b / frame.height, place.c / frame.width, place.d / frame.height].map((value) => value * 100) : [])].map(near).join();
-      const names = [style.fill, style.stroke].map(serverName);
-      if (shape.tagName === "use" && reference(shape).startsWith("#")) names.push(reference(shape).slice(1));
-      const drawnWith = names.map((name) => name ? server(name).text : "").join();
-      return [{ shape, style, clear, slack, key: `${at}/${written(shape)}/${style.getPropertyValue("d")}/${near(slack / frame.width)}/${style.fill === "none"}`, paint: `${drawnWith}/${style.fill}/${style.fillOpacity}/${style.stroke}/${style.strokeOpacity}/${near(clear)}` }];
+      const drawnWith = [style.fill, style.stroke].map(serverName).map((name) => name ? server(name).text : "");
+      if (shape.tagName === "use" && reference(shape).startsWith("#")) drawnWith.push(server(reference(shape).slice(1), shape).text);
+      return [{ shape, tag: shape.tagName, style, clear, slack, key: `${at}/${written(shape)}/${style.getPropertyValue("d")}/${near(slack / frame.width)}/${style.fill === "none"}`, paint: `${drawnWith.join()}/${style.fill}/${style.fillOpacity}/${style.stroke}/${style.strokeOpacity}/${near(clear)}` }];
     });
     const signature = shapes.map(({ key, paint }) => `${key}/${paint}`).join("|");
     if (old?.signature === signature) return old;
@@ -440,19 +508,25 @@ export function createHardCuts({ visible, found, unsure }: {
       const cover = coverOf(shape, key, frame, slack, style.fill !== "none");
       const box = shape.getBoundingClientRect();
       type Paint = (dot: number) => number[];
+      /** Where in the shape's own box a dot falls, from 0 to 1. */
+      const within = (dot: number) => [(frame.left + (dot % CUT_GRID + 0.5) / CUT_GRID * frame.width - box.left) / Math.max(1, box.width), (frame.top + (Math.floor(dot / CUT_GRID) + 0.5) / CUT_GRID * frame.height - box.top) / Math.max(1, box.height)] as const;
       const paint = (value: string, opacity: string): Paint | undefined => {
         if (value === "none") return undefined;
         const name = serverName(value);
         const faded = (colour: number[]) => [colour[0]!, colour[1]!, colour[2]!, colour[3]! * Number(opacity) * clear];
-        if (name) return (dot) => faded(server(name).colour((frame.left + (dot % CUT_GRID + 0.5) / CUT_GRID * frame.width - box.left) / Math.max(1, box.width), (frame.top + (Math.floor(dot / CUT_GRID) + 0.5) / CUT_GRID * frame.height - box.top) / Math.max(1, box.height)));
+        if (name) return (dot) => faded(server(name).colour(...within(dot)));
         const colour = faded(value.startsWith("context-") ? standIn(value) : colourOf(value));
         return () => colour;
       };
       const other = reference(shape);
-      const stand = [...(shape.tagName === "use" && other.startsWith("#") ? server(other.slice(1)).colour(0, 0) : standIn(other)).slice(0, 3), 255 * clear];
+      const pattern = shape instanceof SVGGeometryElement ? undefined : shape.tagName === "use" && other.startsWith("#") ? server(other.slice(1), shape).colour : standPattern(other, []);
+      const stand: Paint = (dot) => {
+        const colour = pattern!(...within(dot));
+        return [colour[0]!, colour[1]!, colour[2]!, colour[3]! * clear];
+      };
       const [fill, stroke] = shape instanceof SVGGeometryElement
         ? [paint(style.fill, style.fillOpacity), paint(style.stroke, style.strokeOpacity)]
-        : [(() => stand) as Paint, undefined];
+        : [stand, undefined];
       for (let dot = 0; dot < CUT_GRID * CUT_GRID; dot++) {
         const colour = (cover.stroke[dot] ? stroke : undefined)?.(dot) ?? (cover.fill[dot] ? fill : undefined)?.(dot);
         if (!colour) continue;
@@ -464,7 +538,7 @@ export function createHardCuts({ visible, found, unsure }: {
         print[dot * 4 + 3] = alpha * 255;
       }
     }
-    return { signature, print, top, written: wrote };
+    return { signature, shapes: shapes.map(({ key, paint, tag }) => ({ key, paint, tag })), print, top, written: wrote };
   };
   /** The dots where a drawing's own moving part is on top. A part that always moves hides nothing but itself, while its shapes stay the same. */
   const movingDots = (svg: Element, now: number, old: CutDrawing, next: CutDrawing) => {
@@ -511,6 +585,16 @@ export function createHardCuts({ visible, found, unsure }: {
   const lightness = (ground: string) => {
     const [red, green, blue, alpha] = colourOf(ground.slice(0, ground.indexOf(")") + 1) || "transparent");
     return 255 - (255 - (red! + green! + blue!) / 3) * alpha! / 255;
+  };
+  /** What a drawing stands on: the first solid colour behind it, or white and black where that is a picture or can't be told. */
+  const groundsOf = (element: Element): number[] => {
+    if (!element.isConnected) return CUT_GROUNDS;
+    for (let node: Element | null = element; node; node = node.parentElement) {
+      const { backgroundColor, backgroundImage } = getComputedStyle(node);
+      if (backgroundImage !== "none") return CUT_GROUNDS;
+      if (colourOf(backgroundColor)[3]! >= 230) return [lightness(backgroundColor)];
+    }
+    return /dark/.test(getComputedStyle(document.documentElement).colorScheme) ? CUT_GROUNDS : [255];
   };
   /** Finds the page's pictures. The search for backgrounds reads every element's style, so on a big page it is spaced out. */
   const collect = (now: number) => {
@@ -594,7 +678,7 @@ export function createHardCuts({ visible, found, unsure }: {
         unsure("a canvas holds pictures from another origin, so what it draws cannot be read");
         return old;
       }
-      if (!rested && cutDiffers(old.print, print, whole)) return fresh("canvas", "", print);
+      if (!rested && cutDiffers(old.print, print, whole, groundsOf(element))) return fresh("canvas", "", print);
       return keep(old, print);
     }
     if (kind === "svg") {
@@ -602,7 +686,7 @@ export function createHardCuts({ visible, found, unsure }: {
       const drawing = spending(element, now, () => readDrawing(element, now, old?.drawing));
       if (old?.drawing && drawing === old.drawing) return old;
       const moving = old?.drawing && movingDots(element, now, old.drawing, drawing);
-      if (!old?.drawing || (!rested && cutDiffers(old.drawing.print, drawing.print, whole, moving))) return { ...fresh("svg", "", drawing.print), drawing };
+      if (!old?.drawing || (!rested && cutDiffers(old.drawing.print, drawing.print, whole, groundsOf(element), moving))) return { ...fresh("svg", "", drawing.print), drawing };
       old.drawing = drawing;
       return keep(old, drawing.print, moving);
     }
@@ -764,7 +848,7 @@ export function createHardCuts({ visible, found, unsure }: {
   };
   /** The pictures other than the first that stood for a moment, in turn. */
   const stoodIn = ({ before, steps }: CutCandidate, now: number) => steps.filter(({ look: each, at }, index) => (steps[index + 1]?.at ?? now) - at >= CUT_HELD_MS && !samePicture(before, each)).map(({ look: each }) => each);
-  const samePicture = (one: CutLook, other: CutLook) => one.source !== "" ? one.source === other.source : other.source === "" && !!one.print && !!other.print && !cutDiffers(one.print, other.print, one.whole);
+  const samePicture = (one: CutLook, other: CutLook) => one.source !== "" ? one.source === other.source : other.source === "" && !!one.print && !!other.print && !cutDiffers(one.print, other.print, one.whole, groundsOf(other.element));
   const judge = (candidate: CutCandidate, end: CutLook, now: number) => {
     // A round trip through several pictures ends where it began, and cut all the same.
     const through = samePicture(candidate.before, end) ? stoodIn(candidate, now) : [];
@@ -780,7 +864,7 @@ export function createHardCuts({ visible, found, unsure }: {
     if (before.source === after.source && before.source !== "") return;
     let doubt = "";
     if (a && b) {
-      if (cutSolid(b, 25) < 0.02 || cutEven(a) || cutEven(b) || !cutDiffers(a, b, after.whole)) return;
+      if (cutSolid(b, 25) < 0.02 || cutEven(a) || cutEven(b) || !cutDiffers(a, b, after.whole, groundsOf(after.element)) || cutMarks(before, after)) return;
       const [size, next] = [before.natural, after.natural];
       if (next && ((size && (size[0] !== next[0] || size[1] !== next[1])) || cutDetail(a) < 0.7 * cutDetail(b)) && cutSamePhoto(a, b)) return;
       if (after.natural && cutPlaceholder(a) && !cutPlaceholder(b)) return;
