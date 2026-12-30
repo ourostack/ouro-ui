@@ -1733,7 +1733,8 @@ describe("OuroScreen's places in less common moves", () => {
   it.each(["the part's own list", "the scroller around the screen"] as const)("forgets an offset that no longer fits: %s", async (where) => {
     const draw = (side: "left" | "right", height: number) => {
       const screen = <OuroScreen {...partProps(noteIn(side, "Stack", node("note", "App.Note", { label: String(height) })))} components={{ ...partComponents, "App.Note": where === "the part's own list" ? Box : Tall }} />;
-      return <div data-around style={{ height: 40, ...(where !== "the part's own list" && { overflow: "auto" }) }}>{screen}</div>;
+      // Chrome's scroll anchoring would go back to 300 by itself once there is room.
+      return <div data-around style={{ height: 40, overflowAnchor: "none", ...(where !== "the part's own list" && { overflow: "auto" }) }}>{screen}</div>;
     };
     const { host, root } = await mount(draw("left", 600));
     const scroller = find(host, where === "the part's own list" ? "[data-box]" : "[data-around]");
@@ -1797,7 +1798,7 @@ describe("OuroScreen's places in less common moves", () => {
     const Either = (given: OuroScreenPartProps) => given.node.id === "late" ? <p>Late</p> : <Choosing {...given} />;
     const draw = (moved: boolean) => {
       const note = node("note", "App.Note", { label: moved ? "moved" : "still" });
-      const tree = node("root", "Stack", {}, [noteIn(moved ? "right" : "left", "Stack", note), part("panel", "App.Panel", moved ? [part("late", "App.Note")] : [])]);
+      const tree = node("screen", "Stack", {}, [noteIn(moved ? "right" : "left", "Stack", note), part("panel", "App.Panel", moved ? [part("late", "App.Note")] : [])]);
       return <div data-around style={{ height: 80, overflow: "auto" }}><OuroScreen {...partProps(tree)} components={{ ...partComponents, "App.Note": Either }} /></div>;
     };
     const { host, root } = await mount(draw(false));
@@ -2041,10 +2042,10 @@ describe("OuroScreen hands on focus and cleans up", () => {
 });
 
 describe("OuroScreen checks events against what is in use now", () => {
-  const spinning = (events: string[]) => screenCatalog({ "App.Wheel": { description: "A wheel.", props: {}, events: Object.fromEntries(events.map((name) => [name, { description: "Spin." }])) } });
+  const spinning = (events: string[]) => screenCatalog({ "App.Wheel": { description: "A wheel.", namedBy: "label", props: { label: { description: "Name.", required: true, type: { kind: "string" } } }, events: Object.fromEntries(events.map((name) => [name, { description: "Spin." }])) } });
 
   it("refuses an event that a new catalog no longer declares", async () => {
-    const tree = node("root", "Stack", {}, [node("wheel", "App.Wheel"), button()]);
+    const tree = node("root", "Stack", {}, [node("wheel", "App.Wheel", { label: "Wheel" }), button()]);
     const events = vi.fn<OuroScreenProps["onEvent"]>(() => tree);
     const components = { "App.Wheel": ({ emit }: OuroScreenPartProps) => <button data-test-harness data-spin onClick={() => emit("spin")}>Spin</button> };
     const draw = (names: string[]) => <OuroScreen {...props(tree, events)} catalog={spinning(names)} components={components} />;
@@ -2069,7 +2070,7 @@ describe("OuroScreen checks events against what is in use now", () => {
 
   it("draws an answer with new components while the published tree has problems", async () => {
     const wheel = spinning(["spin"]);
-    const answer = node("wheel", "App.Wheel");
+    const answer = node("wheel", "App.Wheel", { label: "Wheel" });
     const draw = (tree: ComposedNode, words: string) => <OuroScreen {...props(tree, () => answer)} catalog={wheel} components={{ "App.Wheel": () => <span>{words}</span> }} />;
     const { host, root } = await mount(draw(button(), "Old wheel"));
     await act(async () => find(host, "button").click());
