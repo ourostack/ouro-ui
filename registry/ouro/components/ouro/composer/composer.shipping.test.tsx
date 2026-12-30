@@ -342,6 +342,10 @@ describe("Composer shipping plain links", () => {
     expect(linked("one\n\n[](https://)\n\ntwo", 8, 16)).toBe("one\n\n‹›\n\ntwo");
   });
 
+  it("takes out an empty link above a code block that never closes, and keeps the lines around it", () => {
+    expect(linked("one\n\n[](https://)\n```\ncode", 8, 16)).toBe("one\n\n‹›\n```\ncode");
+  });
+
   it("keeps a link's words, and the empty line over them, once it is gone", () => {
     expect(linked("```\ntwo\n```\n\n[b](https://b.test)", 17, 31)).toBe("```\ntwo\n```\n\n‹b›");
   });

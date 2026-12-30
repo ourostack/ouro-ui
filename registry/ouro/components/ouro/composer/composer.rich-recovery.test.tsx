@@ -133,6 +133,17 @@ it("ignores rich list and link formatting in a read-only editor", async () => {
   expect(document.querySelector("[data-ouro-composer-link]")).toBeNull();
 });
 
+it.each(["quote", "codeBlock"] as const)("keeps the words and the selection when a rich editor is asked for %s, which it has no format for", async (format) => {
+  const handle = createRef<ComposerEditor>();
+  const { editor } = await render(<Composer label="Reply" format="rich" editorRef={handle} defaultValue="A **little** light" onSend={() => {}} />);
+  await act(async () => editor.focus());
+  await select(editor, ["little", 0], ["little", 6]);
+  const before = editor.innerHTML;
+  await act(async () => handle.current!.format(format));
+  expect(editor.innerHTML).toBe(before);
+  expect(selected()).toEqual(["little", 0, "little", 6]);
+});
+
 it("anchors link entry to the selected rich text and links that selection", async () => {
   const handle = createRef<ComposerEditor>();
   const { editor, host } = await render(<Composer label="Reply" format="rich" editorRef={handle} defaultValue="A little light" onSend={() => {}} />);
@@ -245,7 +256,8 @@ it.each(["elsewhere on the page", "nowhere"])("opens the link field at the box w
   (editor as Control).setSelectionRange(2, 8);
   await act(async () => {
     if (place === "nowhere") document.getSelection()!.removeAllRanges();
-    else document.getSelection()!.selectAllChildren(outside);
+    // Words, not a caret, which has no width to measure, so a field that opened at this selection would be out here.
+    else document.getSelection()!.setBaseAndExtent(outside.firstChild!, 0, outside.firstChild!, 7);
     handle.current!.format("link");
   });
   await expect.poll(() => document.querySelector("[data-ouro-composer-link]")).not.toBeNull();
@@ -590,6 +602,37 @@ it("rich list formatting puts a quote's empty last line in a list, with the care
   await userEvent.keyboard("three");
   await expect.poll(() => outline(editor)).toEqual(["onetwo", "- three"]);
   expect(editor.querySelectorAll("blockquote br")).toHaveLength(1);
+});
+
+async function paste(editor: HTMLElement, type: string, text: string) {
+  const data = new DataTransfer();
+  data.setData(type, text);
+  await act(async () => void editor.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: data })));
+}
+
+it("rich list formatting leaves lines pasted into a selected code block as they are", async () => {
+  const handle = createRef<ComposerEditor>();
+  const { editor } = await render(<Composer label="Reply" format="rich" editorRef={handle} defaultValue={"```\nold\n```\n\ntwo"} onSend={() => {}} />);
+  await act(async () => editor.focus());
+  await select(editor, ["old", 0], ["old", 3]);
+  await paste(editor, "text/plain", "code\nmore");
+  await expect.poll(() => outline(editor)).toEqual(["codemore", "", "two"]);
+  await select(editor, ["code", 1], ["two", 2]);
+  await act(async () => handle.current!.format("bullets"));
+  await expect.poll(() => outline(editor)).toEqual(["codemore", "", "- two"]);
+  expect(editor.querySelectorAll("code")).toHaveLength(1);
+});
+
+it("rich list formatting bullets only the caret's line of a pasted paragraph with a line break", async () => {
+  const handle = createRef<ComposerEditor>();
+  const { editor } = await render(<Composer label="Reply" format="rich" editorRef={handle} onSend={() => {}} />);
+  await act(async () => editor.focus());
+  await paste(editor, "text/html", "<p><b>one</b><br>two<br>three</p>");
+  await expect.poll(() => outline(editor)).toEqual(["onetwothree"]);
+  await select(editor, ["two", 1], ["two", 1]);
+  await act(async () => handle.current!.format("bullets"));
+  await expect.poll(() => outline(editor)).toEqual(["one", "- two", "three"]);
+  expect(selected()).toEqual(["two", 1, "two", 1]);
 });
 
 it.each(["bullets", "numbers"] as const)("rich list formatting leaves two code blocks and the blank line between them alone for %s", async (format) => {

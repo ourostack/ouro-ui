@@ -1911,8 +1911,8 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
         return;
       }
       const command = markCommands[format];
-      // Stryker disable next-line ConditionalExpression,LogicalOperator: Lexical drops a format command whose type is missing, and a read-only box takes none.
-      if (!command || readOnly) return;
+      // Stryker disable next-line ConditionalExpression: Lexical drops a format command whose type is missing.
+      if (!command) return;
       if (range) {
         const [from, to] = [placeRef.current!(range.start), placeRef.current!(range.end)];
         editorRef.current!.update(
