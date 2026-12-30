@@ -1,0 +1,81 @@
+# Probe only, never merged: the baseline from two full sweeps, ending green with the verdict in the summary and artifacts.
+name: Probe motion sweep baseline
+on:
+  push:
+    branches: ["probe/sweep-base-6848*"]
+permissions:
+  contents: read
+  packages: read
+  actions: read
+jobs:
+  baseline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        continue-on-error: true
+        run: |
+          set +e
+          mkdir -p out runs
+          cp feel/motion-actions.json out/old.json
+          for run in 52794226182 52802720216; do gh run download $run --pattern 'probe-full-*' --dir runs/$run; done
+          find runs -name motion-report.json | wc -l
+          export NODE_OPTIONS=--max-old-space-size=12000
+          node scripts/motion-actions.mjs update runs/52794226182 runs/52802720216 > out/plain.log 2>&1; echo "plain exit $?" >> out/plain.log
+          cp out/old.json feel/motion-actions.json
+          node scripts/motion-actions.mjs update runs/52794226182 runs/52802720216 --reason "REASON" > out/reason.log 2>&1; echo "reason exit $?" >> out/reason.log
+          cp feel/motion-actions.json out/new.json
+          node scripts/motion-actions.mjs compare out/old.json > out/compare.log 2>&1; echo "compare exit $?" >> out/compare.log
+          for f in $(find runs -name motion-report.json); do echo "$f"; node scripts/motion-actions.mjs check $f; done > out/check.log 2>&1
+          tail -c 3000 out/*.log
+          exit 0
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: baseline
+          path: out
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    continue-on-error: true
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - continue-on-error: true
+        shell: bash
+        run: |
+          set +e
+          mkdir -p out
+          pnpm typecheck > out/types.log 2>&1; echo "types exit $?" >> out/types.log
+          pnpm claims:check > out/claims.log 2>&1; echo "claims exit $?" >> out/claims.log
+          for i in 1 2 3 4; do node --test --test-reporter=spec --test-name-pattern="came on its own on a fresh page when a later" scripts/feel-motion-reach-popups.test.mjs; done > out/repeat.log 2>&1
+          node --test --test-reporter=spec scripts/feel-motion-reach-*.test.mjs > out/tests.log 2>&1
+          grep -hE '^(ℹ (pass|fail)|✖)' out/repeat.log out/tests.log; tail -n 3 out/types.log out/claims.log
+          exit 0
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tests
+          path: out
