@@ -20,6 +20,7 @@ import {
   rootClass,
   segmentClass,
   thumbClass,
+  thumbClip,
   rowsGroupStyle,
   wrapGroupClass,
   wrapSegmentClass,
@@ -487,7 +488,7 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
     thumb.style.transition = "";
     thumb.style.transform = "";
   }, [shown, order, tight]);
-  const thumbStyle: CSSProperties = { opacity: index === -1 ? 0 : undefined };
+  const thumbStyle: CSSProperties = { clipPath: thumbClip, opacity: index === -1 ? 0 : undefined };
   return (
     <div data-slot="segmented-control" data-ouro="segmented-control" className={cn(rootClass, fullWidth && "justify-items-stretch", revealOnHover && revealClass, className)}>
       <span id={labelId} data-slot="segmented-control-group-label" className={cn(labelClass, hideLabel && "sr-only")}>
