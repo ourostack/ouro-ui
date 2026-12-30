@@ -148,6 +148,20 @@ test("a refusal may leave only a record that says it was refused", () => {
   assert.equal(stateDelta(["plain text"], ["plain text"]).same, true);
 });
 
+test("state delta reports an item moved between lists as an unplanned write", () => {
+  const delta = stateDelta([JSON.stringify({ todo: ["a"], done: [] })], [JSON.stringify({ todo: [], done: ["a"] })]);
+  assert.equal(delta.same, false);
+  assert.equal(refusalVerdict(delta).ok, false);
+  assert.match(refusalVerdict(delta).note, /done: "a"/);
+});
+
+test("state delta reports values swapped between fields as an unplanned write", () => {
+  const delta = stateDelta([JSON.stringify({ first: true, second: false })], [JSON.stringify({ first: false, second: true })]);
+  assert.equal(delta.same, false);
+  assert.equal(refusalVerdict(delta).ok, false);
+  assert.match(refusalVerdict(delta).note, /first: false/);
+});
+
 test("compareInventory names what is missing, unknown or listed twice", () => {
   assert.deepEqual(compareInventory(["a", "b", "b"], ["b", "c", "c"]), { expected: 2, covered: 2, missing: ["a"], unknown: ["c"], duplicate: ["b", "c"] });
 });
