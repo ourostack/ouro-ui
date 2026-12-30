@@ -72,6 +72,8 @@ const repoOnlyDirs = ["registry/ouro/e2e/screen-reader/", "registry/ouro/e2e/mcp
 // Exact upstream assets are kept beside the generated bundle, but only the bundle is installed.
 repoOnly.add("registry/ouro/lib/ouro/ouro-composed.mts");
 repoOnly.add("registry/ouro/lib/ouro/ouro-screen.mts");
+// What OuroApp will run on (#7607). No item ships it until that component does.
+for (const file of ["app-host-core.ts", "app-host-model.ts", "app-host-model.test.ts"]) repoOnly.add(`registry/ouro/lib/ouro/${file}`);
 
 /** Packages every app already has. */
 const appPackages = new Set(["react", "react-dom"]);

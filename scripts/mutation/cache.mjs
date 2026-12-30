@@ -167,7 +167,8 @@ export function importsOf(path, text) {
 
 /** A module path without an extension, as the file that holds it, or null. */
 function resolve(stem, exists) {
-  for (const candidate of [stem, `${stem}.ts`, `${stem}.tsx`, `${stem}/index.ts`, `${stem}/index.tsx`]) if (/\.(ts|tsx|mts|mjs|css)$/.test(candidate) && exists(candidate)) return candidate;
+  stem = stem.split("?")[0];
+  for (const candidate of [stem, `${stem}.ts`, `${stem}.tsx`, `${stem}/index.ts`, `${stem}/index.tsx`]) if (/\.(ts|tsx|mts|mjs|css|json)$/.test(candidate) && exists(candidate)) return candidate;
   return null;
 }
 

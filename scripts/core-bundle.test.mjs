@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import * as ts from "./ts71.mts";
-import { bundleCore } from "./core-bundle.mts";
+import { appHostModule, bundleCore } from "./core-bundle.mts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -63,4 +63,14 @@ test("the released screen module may import the released name of the bundled com
   const screen = { path: "dist/composed/ouro-screen.mts", source: 'export const SCREEN_VERSION = 0;\nimport { VERSION } from "./ouro-composed.mts";\nexport const version = VERSION;\n' };
   assert.match(bundleCore([tree, screen], "// Banner."), /export const version = VERSION/);
   assert.throws(() => bundleCore([screen], ""), /imports \.\/ouro-composed\.mts, which is not bundled/);
+});
+
+test("appHostModule puts core's imports first, read from a2ui-core, then the banner and the rest as core wrote it", () => {
+  const source = '// What it is.\n\nimport { isObj, type Node } from "../composed/ouro-composed.mts";\nimport { VERSION } from "../composed/ouro-screen.mts";\n\nexport const check = (v: unknown): v is Node => isObj(v) && VERSION > 0;\n';
+  assert.equal(
+    appHostModule(source, "// Banner."),
+    'import { isObj, type Node } from "@/registry/ouro/lib/ouro/a2ui-core";\nimport { VERSION } from "@/registry/ouro/lib/ouro/a2ui-core";\n\n// Banner.\n\n// What it is.\n\nexport const check = (v: unknown): v is Node => isObj(v) && VERSION > 0;\n',
+  );
+  assert.throws(() => appHostModule('import { x } from "./other.mts";\n', ""), /imports \.\/other\.mts, which a2ui-core\.ts does not hold/);
+  assert.throws(() => appHostModule("export const x = 1;\n", ""), /no longer imports/);
 });
