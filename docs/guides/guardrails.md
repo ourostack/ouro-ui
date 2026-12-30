@@ -5,7 +5,7 @@ The guardrail kits hold an app to Ouro UI. The **census** (`ouro-census`) measur
 Add them from the same place and release tag as your components:
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-census#v1.3.1439 ourostack/ouro-ui/ouro-source-rules#v1.3.1439
+npx shadcn@latest add ourostack/ouro-ui/ouro-census#v1.3.1457 ourostack/ouro-ui/ouro-source-rules#v1.3.1457
 ```
 
 `ouro-census` installs `e2e/ouro-census/` and names `@playwright/test` and `axe-core` as devDependencies. `ouro-source-rules` installs `scripts/ouro-source-rules.mjs` and names `typescript` and `postcss`. Like the test kit, they carry no version, so the CLI installs a package only when your app lacks it.[^kit-versions] The census reads names with axe-core and needs 4.13.0 or later: on an older one it throws before it loads axe into the page, naming the version it found.[^census-axe]
@@ -445,7 +445,7 @@ A new rule can start without failing a build: waive it on all pages, with the re
 Add it, build your app, run it on the built folder (or on URLs), and fix what it reports:
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-check#v1.3.1439
+npx shadcn@latest add ourostack/ouro-ui/ouro-check#v1.3.1457
 node scripts/ouro/check/check.ts dist
 ```
 
@@ -555,7 +555,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Check out, install and build first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1439
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1457
         with:
           targets: dist
           shard: ${{ matrix.shard }}/4
@@ -565,7 +565,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Check out and install first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1439
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1457
         with:
           merge: "true"
 ```
@@ -580,7 +580,7 @@ An app that is served rather than built to a folder is checked inside the job to
 
 ```yaml
       # Start the app on port 8787 first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1439
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1457
         with:
           targets: http://localhost:8787/
           crawl: "true"
@@ -606,7 +606,7 @@ It reads `.css`, `.scss`, `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, 
 A `blurry-image` finding means the screen draws a picture larger than its file. `ouro-images` writes each raster picture in a folder as AVIF and WebP at each of 320, 640, 960, 1280, 1920, 2560, 3840 and 5120 pixels wide that is narrower than the picture, and at its own width, with `images.json` listing the srcset of each.[^images] `images.json` records what each picture's files were made from, its bytes and the options, so a second run writes only what changed, and a new `--quality` writes them all again.[^images-kept] It turns a photo upright as its EXIF orientation says, and leaves out an animated picture, which would lose its frames; serve that one as it is.[^images-upright]
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-images#v1.3.1439
+npx shadcn@latest add ourostack/ouro-ui/ouro-images#v1.3.1457
 node scripts/ouro/images/images.ts pictures --out public/images --base /images/
 ```
 
@@ -721,6 +721,12 @@ feel.expect(feel.look())
 
 The rule passes on one call anywhere in the tests; it can't tell whether every main screen has one.[^repo-feel-look]
 
+A few checks need a step of the app's own, such as looking straight after a launch, so `look()` can't run them. The daily Owed run also names each of those an iPhone app's Feel tests never call, with the line to add.[^repo-feel-lines] Where the app has nothing such a line could check, say why in a comment in those tests, and the run stops asking:[^repo-feel-unneeded]
+
+```swift
+// No feel.keepsMoving: nothing here slides.
+```
+
 ### Walked evidence
 
 `no-walk` finds a surface people or agents use that no one has walked: an app, a site, an email, a command-line tool or an MCP server.[^repo-surfaces] Before you build a flow, look at it from each seat, write the words several ways and keep the best, then walk it for real. Record the walk as one entry of `walks` in any `ouro-check.json` the repository tracks:[^repo-walk]
@@ -754,6 +760,8 @@ A walk with fewer than three seats, fewer than three candidates for a piece of c
 [^repo-command]: test:scripts/check/check-repository.test.mts::Ouro check's repository rules > the repository command reports both findings with their fixes and exits 3, passes a repository that has the evidence, and a waiver with a reason lets a finding through verify:testExists(scripts/check/check-repository.test.mts::Ouro check's repository rules > the repository command reports both findings with their fixes and exits 3, passes a repository that has the evidence, and a waiver with a reason lets a finding through)
 [^repo-remote]: test:scripts/check/check-repository.test.mts::Ouro check's repository rules > a check of an address on the web, run from a repository's root, leaves that repository unread: only a built folder or an address on this machine is the folder's own work verify:testExists(scripts/check/check-repository.test.mts::Ouro check's repository rules > a check of an address on the web, run from a repository's root, leaves that repository unread: only a built folder or an address on this machine is the folder's own work)
 [^repo-own-config]: test:scripts/check/check-repository.test.mts::Ouro check's repository rules > a check run with a config kept outside the repository's root and .github, such as a fixture's, leaves the repository unread: its waivers are not the repository's verify:testExists(scripts/check/check-repository.test.mts::Ouro check's repository rules > a check run with a config kept outside the repository's root and .github, such as a fixture's, leaves the repository unread: its waivers are not the repository's)
+[^repo-feel-lines]: scripts/current/owed.mjs verify:testExists(scripts/current/owed.test.mjs::owed: an app that lacks a check Ouro Feel's list says every app needs is told the line, and a check that needs none is not asked for)
+[^repo-feel-unneeded]: registry/ouro/check/repository-check.ts verify:testExists(scripts/check/check-repository.test.mts::Ouro check's repository rules > a check every app has to call for itself is found with its line where an iPhone app's Feel tests lack it, and a call or a reason passes)
 [^repo-feel-look]: registry/ouro/check/repository-check.ts verify:testExists(scripts/check/check-repository.test.mts::Ouro check's repository rules > an app whose Ouro Feel tests never call look() is found with the tests named, and one call in any of them passes)
 [^repo-duo]: test:scripts/check/check-repository.test.mts::Ouro check's repository rules > an iPhone app with no fold layout and no iPhone Duo run in CI is found, and the finding says which is missing; test:scripts/check/check-repository.test.mts::Ouro check's repository rules > an iPhone app is an Xcode project or XcodeGen file that builds for iPhone: a Mac app, an iPad-only app, a kit's example and a repository with no app are not verify:testExists(scripts/check/check-repository.test.mts::Ouro check's repository rules > an iPhone app with no fold layout and no iPhone Duo run in CI is found, and the finding says which is missing) verify:testExists(scripts/check/check-repository.test.mts::Ouro check's repository rules > an iPhone app is an Xcode project or XcodeGen file that builds for iPhone: a Mac app, an iPad-only app, a kit's example and a repository with no app are not)
 [^repo-duo-pass]: test:scripts/check/check-repository.test.mts::Ouro check's repository rules > a fold layout (OuroFoldReader, OuroFoldPosture or a hinge) with a Duo run in CI passes, and a test's or a comment-free onboarding step's word duo is no layout verify:testExists(scripts/check/check-repository.test.mts::Ouro check's repository rules > a fold layout (OuroFoldReader, OuroFoldPosture or a hinge) with a Duo run in CI passes, and a test's or a comment-free onboarding step's word duo is no layout)
@@ -782,7 +790,7 @@ A walk with fewer than three seats, fewer than three candidates for a piece of c
 [Ouro Feel](https://github.com/ourostack/ouro-ui/blob/main/feel/README.md) measures how a scrolling list feels while real input moves it: the reader's row jumping, blank frames, late frames and how long a wheel waits to move it. Its probe is `ouro-feel-probe`, one plain script the page runs first, before its own scripts.[^feel-probe]
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-feel-probe#v1.3.1439
+npx shadcn@latest add ourostack/ouro-ui/ouro-feel-probe#v1.3.1457
 ```
 
 It installs `scripts/ouro/feel/ouro-feel-probe.js`. Put it first in the page's `<head>`, or inject it into your web view before the page loads, then call `window.ouroFeel.watch` from your own cases and `window.ouroFeel.stop` for the counts.

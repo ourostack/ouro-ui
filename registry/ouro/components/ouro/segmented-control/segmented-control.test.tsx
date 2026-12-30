@@ -634,6 +634,19 @@ describe("SegmentedControl", () => {
     expect(seen).toHaveLength(1);
   });
 
+  it("measures nothing for a slide when it first appears", async () => {
+    const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetWidth")!.get!;
+    let reads = 0;
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) {
+      if (this.hasAttribute("data-ouro-segment-thumb")) reads++;
+      return width.call(this) as number;
+    });
+    const r = await render(<SegmentedControl label="View" items={items} value="grid" onValueChange={() => {}} />);
+    expect(reads).toBe(0);
+    await r.rerender(<SegmentedControl label="View" items={items} value="map" onValueChange={() => {}} />);
+    expect(reads).toBe(1);
+  });
+
   it("does not slide a thumb whose group has no width", async () => {
     const r = await render(<SegmentedControl label="View" items={items} value="grid" onValueChange={() => {}} />);
     let reads = 0;
@@ -641,6 +654,260 @@ describe("SegmentedControl", () => {
     r.host.style.display = "none";
     await r.rerender(<SegmentedControl label="View" items={items} value="map" onValueChange={() => {}} />);
     expect(reads).toBe(0);
+  });
+
+  describe("when the app changes the segments", () => {
+    const [list, grid, map] = [items[0]!, items[1]!, items[2]!];
+    const control = (shown: typeof items, value: string) => (
+      <SegmentedControl label="View" items={shown} value={value} onValueChange={() => {}} />
+    );
+    // A slide sets its starting transform, then reads the thumb's width.
+    const slidesOf = (thumb: HTMLElement) => {
+      const slides: string[] = [];
+      Object.defineProperty(thumb, "offsetWidth", {
+        configurable: true,
+        get: () => {
+          if (thumb.style.transform) slides.push(matrix(thumb.style.transform));
+          return 1;
+        },
+      });
+      return slides;
+    };
+    const expectThumbOn = async (thumb: HTMLElement, name: string) => {
+      const checked = thumb.parentElement!.querySelector('[aria-checked="true"]')!;
+      expect(checked.textContent).toContain(name);
+      expect(getComputedStyle(thumb).opacity).toBe("1");
+      expect(Math.abs(thumb.getBoundingClientRect().left - checked.getBoundingClientRect().left)).toBeLessThanOrEqual(1);
+    };
+
+    it("puts the thumb on the new choice without a slide when the chosen segment goes away", async () => {
+      const r = await render(control(items, "map"));
+      const slides = slidesOf(r.thumb);
+      await r.rerender(control([list, grid], "list"));
+      expect(slides).toEqual([]);
+      await expectThumbOn(r.thumb, "List");
+    });
+
+    it("does not slide from a segment that took the old choice's place", async () => {
+      const r = await render(control(items, "list"));
+      const slides = slidesOf(r.thumb);
+      await r.rerender(control([grid, map], "map"));
+      expect(slides).toEqual([]);
+      await expectThumbOn(r.thumb, "Map");
+    });
+
+    it("keeps the thumb on the same choice without a slide when another segment goes away", async () => {
+      const r = await render(control(items, "map"));
+      const slides = slidesOf(r.thumb);
+      await r.rerender(control([grid, map], "map"));
+      expect(slides).toEqual([]);
+      await expectThumbOn(r.thumb, "Map");
+    });
+
+    it("slides from where the old choice is now when the segments are reordered first", async () => {
+      const r = await render(control(items, "grid"));
+      const slides = slidesOf(r.thumb);
+      await r.rerender(control([list, map, grid], "grid"));
+      expect(slides).toEqual([]);
+      await r.rerender(control([list, map, grid], "list"));
+      const { segments } = r;
+      const [a, b] = [segments[2]!, segments[0]!];
+      expect(a.offsetLeft).toBeGreaterThan(b.offsetLeft);
+      expect(slides).toEqual([
+        matrix(`translate(${a.offsetLeft - b.offsetLeft + (a.offsetWidth - b.offsetWidth) / 2}px, 0px) scaleX(${a.offsetWidth / b.offsetWidth})`),
+      ]);
+    });
+
+    const slideOf = (thumb: HTMLElement) =>
+      thumb.getAnimations().find((animation) => (animation as CSSTransition).transitionProperty === "transform");
+
+    it.each([
+      ["the chosen segment goes away", "list", "map", [list, grid], "list", "List"],
+      ["the segment it left goes away", "list", "grid", [grid, map], "grid", "Grid"],
+      ["a segment between goes away", "list", "map", [list, map], "map", "Map"],
+      ["the segments are reordered", "list", "grid", [grid, map, list], "grid", "Grid"],
+    ])("ends a slide under way when %s", async (_, first, second, left, value, name) => {
+      const r = await render(control(items, first));
+      r.host.style.setProperty("--ouro-duration-base", "10s");
+      await r.rerender(control(items, second));
+      const slide = slideOf(r.thumb);
+      expect(slide?.playState).toBe("running");
+      await r.rerender(control(left, value));
+      expect(slide!.playState).toBe("idle");
+      await expectThumbOn(r.thumb, name);
+    });
+
+    it("lets a slide run on when the segments are only made again", async () => {
+      const r = await render(control(items, "list"));
+      r.host.style.setProperty("--ouro-duration-base", "10s");
+      await r.rerender(control(items, "map"));
+      const slide = slideOf(r.thumb);
+      expect(slide?.playState).toBe("running");
+      await r.rerender(control(items.map((item) => ({ ...item })), "map"));
+      expect(slideOf(r.thumb)).toBe(slide);
+      expect(slide!.playState).toBe("running");
+    });
+
+    it.each(["ltr", "rtl"])("ends a slide measured on one row once a new choice wraps the segments: %s", async (dir) => {
+      const page = (shown: typeof items, value: string) => <div dir={dir}>{control(shown, value)}</div>;
+      const r = await render(page([list, grid], "list"));
+      const group = r.thumb.parentElement!;
+      r.root.style.width = `${group.offsetWidth + 4}px`;
+      r.host.style.setProperty("--ouro-duration-base", "10s");
+      await r.rerender(page(items, "map"));
+      await expect.poll(() => r.segments[2]!.offsetTop).toBeGreaterThan(r.segments[0]!.offsetTop);
+      expect(slideOf(r.thumb)).toBeUndefined();
+      await expectThumbOn(r.thumb, "Map");
+    });
+
+    describe("while one has focus", () => {
+      const focusable = (shown: SegmentedControlProps["items"], value: string, onValueChange: (next: string) => void) => (
+        <>
+          <button type="button">Before</button>
+          <SegmentedControl label="View" items={shown} value={value} onValueChange={onValueChange} />
+        </>
+      );
+
+      it("moves focus to the new choice when the focused segment goes away, and the arrow keys go on from it", async () => {
+        const changes: string[] = [];
+        const change = (next: string) => changes.push(next);
+        const r = await render(focusable(items, "map", change));
+        r.segments[2]!.focus();
+        await r.rerender(focusable([list, grid], "list", change));
+        expect(document.activeElement).toBe(r.segments[0]);
+        expect(changes).toEqual([]);
+        await userEvent.keyboard("{ArrowRight}");
+        expect(changes).toEqual(["grid"]);
+      });
+
+      it("moves focus to the new choice when the focused segment goes away while the window is in the back", async () => {
+        const r = await render(focusable(items, "map", () => {}));
+        const segment = r.segments[2]!;
+        segment.focus();
+        // What a window that goes to the back sends: the segment stays the page's active element.
+        await act(async () => void segment.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+        expect(document.activeElement).toBe(segment);
+        await r.rerender(focusable([list, grid], "list", () => {}));
+        expect(document.activeElement).toBe(r.segments[0]);
+      });
+
+      it.each([
+        ["the new choice goes away too", [list, grid], [grid], "grid"],
+        ["the choice changed first", items, [grid, map], "grid"],
+      ])("keeps focus on the choice through changes while the window is in the back: %s", async (_, first, second, value) => {
+        const changes: string[] = [];
+        const change = (next: string) => changes.push(next);
+        const r = await render(focusable(items, "map", change));
+        const segment = r.segments[2]!;
+        segment.focus();
+        await act(async () => void segment.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+        // A window in the back moves the page's active element without an event.
+        const silence = (event: Event) => event.stopPropagation();
+        window.addEventListener("focusin", silence, true);
+        window.addEventListener("focusout", silence, true);
+        try {
+          await r.rerender(focusable(first, "list", change));
+          expect(document.activeElement).toBe(r.segments[0]);
+          await r.rerender(focusable(second, value, change));
+          expect(document.activeElement).toBe(r.segments[0]);
+        } finally {
+          window.removeEventListener("focusin", silence, true);
+          window.removeEventListener("focusout", silence, true);
+        }
+        expect(changes).toEqual([]);
+      });
+
+      describe("inside a shadow root", () => {
+        const renderInside = async () => {
+          const host = document.createElement("div");
+          document.body.append(host);
+          mounted.push(host);
+          const shadow = host.attachShadow({ mode: "open" });
+          const inside = shadow.appendChild(document.createElement("div"));
+          const root = createRoot(inside);
+          roots.push(root);
+          const changes: string[] = [];
+          const show = (shown: typeof items, value: string) => act(async () => root.render(focusable(shown, value, (next) => changes.push(next))));
+          await show(items, "map");
+          const segment = (at: number) => inside.querySelectorAll<HTMLElement>("[data-ouro-segment]")[at]!;
+          return { shadow, inside, changes, show, segment };
+        };
+
+        it.each([false, true])("moves focus to the new choice after a rerender, with the window in the back: %s", async (back) => {
+          const { shadow, changes, show, segment } = await renderInside();
+          const map = segment(2);
+          map.focus();
+          if (back) await act(async () => void map.dispatchEvent(new FocusEvent("focusout", { bubbles: true, composed: true })));
+          await show(items, "map");
+          expect(shadow.activeElement).toBe(map);
+          await show([list, grid], "list");
+          expect(shadow.activeElement).toBe(segment(0));
+          expect(changes).toEqual([]);
+        });
+
+        it("moves focus with the choice, and leaves it on another element there", async () => {
+          const { shadow, inside, show, segment } = await renderInside();
+          segment(2).focus();
+          await show(items, "grid");
+          expect(shadow.activeElement).toBe(segment(1));
+          const outside = inside.querySelector("button")!;
+          outside.focus();
+          await show([list, map], "list");
+          expect(shadow.activeElement).toBe(outside);
+        });
+      });
+
+      it("moves focus to the segment Tab reaches while none is chosen, then to the choice, though it was pressed before", async () => {
+        const r = await render(focusable(items, "map", () => {}));
+        await userEvent.click(r.segments[1]!);
+        r.segments[2]!.focus();
+        await r.rerender(focusable([list, grid], "map", () => {}));
+        expect(document.activeElement).toBe(r.segments[0]);
+        await r.rerender(focusable([list, grid], "grid", () => {}));
+        expect(document.activeElement).toBe(r.segments[1]);
+        expect(warn).toHaveBeenCalled();
+      });
+
+      it("chooses nothing by moving focus, even after an arrow key that moved nowhere", async () => {
+        const changes: string[] = [];
+        const change = (next: string) => changes.push(next);
+        const r = await render(focusable([{ ...list, disabled: true }, { ...grid, disabled: true }, map], "map", change));
+        r.segments[2]!.focus();
+        await userEvent.keyboard("{ArrowRight}");
+        await r.rerender(focusable([list, grid], "map", change));
+        expect(document.activeElement).toBe(r.segments[0]);
+        expect(changes).toEqual([]);
+      });
+
+      it("leaves focus alone when it had left before the segment went, or the app has put it elsewhere", async () => {
+        const r = await render(focusable(items, "map", () => {}));
+        const outside = r.host.querySelector("button")!;
+        r.segments[2]!.focus();
+        r.segments[2]!.blur();
+        await r.rerender(focusable([list, grid], "list", () => {}));
+        expect(document.activeElement).toBe(document.body);
+        r.segments[1]!.focus();
+        const moveOn = (element: HTMLElement | null) => {
+          if (element) outside.focus();
+        };
+        await r.rerender(
+          <>
+            <button type="button">Before</button>
+            <SegmentedControl label="View" items={[list]} value="list" onValueChange={() => {}} />
+            <span ref={moveOn} />
+          </>,
+        );
+        expect(document.activeElement).toBe(outside);
+      });
+
+      it("puts focus nowhere when no segment is left", async () => {
+        const r = await render(focusable(items, "map", () => {}));
+        r.segments[2]!.focus();
+        await r.rerender(focusable([], "map", () => {}));
+        expect(document.activeElement).toBe(document.body);
+        expect(warn).toHaveBeenCalled();
+      });
+    });
   });
 
   it("slides the thumb under the pressed segment with a transition", async () => {
@@ -906,6 +1173,8 @@ describe("SegmentedControl on a phone at twice the text size", () => {
         <SegmentedControl label="Units" hideLabel fullWidth items={units} />
       </div>,
     );
+    // Its first measurement puts the still thumb in place again, which is no slide.
+    await twoFrames();
     const seen: string[] = [];
     Object.defineProperty(r.thumb, "offsetWidth", { configurable: true, get: () => (seen.push(matrix(r.thumb.style.transform)), 1) });
     const [first, last] = [r.segments[0]!, r.segments[3]!];
