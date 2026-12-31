@@ -80,6 +80,27 @@ const deferred = () => {
 };
 
 describe("ConfirmDialog", () => {
+  it("reaches the end of a long question and both actions in a short window with enlarged text", async () => {
+    await page.viewport(800, 320);
+    document.documentElement.style.fontSize = "200%";
+    try {
+      const element = await open({
+        title: "Delete this recipe and all of its associated notes, ingredients, instructions, revisions, and shared copies permanently?",
+        description: "This action removes the recipe from every collection and cannot be undone. Review the details before continuing.",
+      });
+      const cancel = button("Cancel").element();
+      cancel.scrollIntoView({ block: "nearest" });
+      const rect = cancel.getBoundingClientRect();
+      expect(rect.top).toBeGreaterThanOrEqual(0);
+      expect(rect.bottom).toBeLessThanOrEqual(innerHeight);
+      const title = element.querySelector<HTMLElement>("[data-slot=dialog-title]")!;
+      title.scrollIntoView({ block: "start" });
+      expect(title.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+    } finally {
+      document.documentElement.style.fontSize = "";
+    }
+  });
+
   it("is an alert dialog named by its title and described by its description", async () => {
     const element = await open();
     await expect.element(page.getByRole("alertdialog", { name: "Delete recipe?" })).toBeVisible();

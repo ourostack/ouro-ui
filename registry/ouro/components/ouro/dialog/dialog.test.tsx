@@ -1124,6 +1124,30 @@ describe("centered dialog", () => {
     expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
   });
 
+  it("reaches a long title, content and footer in a short window with enlarged text", async () => {
+    await page.viewport(800, 320);
+    document.documentElement.style.fontSize = "200%";
+    try {
+      const element = await openUncontrolled({
+        title: "Review this recipe and all of its associated notes, ingredients, instructions, revisions, and shared copies",
+        presentation: "dialog",
+        children: <p>Read the complete recipe before continuing.</p>,
+        footer: <Button>Save changes</Button>,
+      });
+      const body = element.querySelector<HTMLElement>("[data-ouro-dialog-content]")!;
+      body.scrollIntoView({ block: "nearest" });
+      expect(body.getBoundingClientRect().height).toBeGreaterThan(32);
+      const save = page.getByRole("button", { name: "Save changes" }).element();
+      save.scrollIntoView({ block: "nearest" });
+      expect(save.getBoundingClientRect().bottom).toBeLessThanOrEqual(innerHeight);
+      const title = element.querySelector<HTMLElement>("[data-slot=dialog-title]")!;
+      title.scrollIntoView({ block: "start" });
+      expect(title.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+    } finally {
+      document.documentElement.style.fontSize = "";
+    }
+  });
+
   it("marks the popup and backdrop with data-ouro, and the portal isolates its stacking", async () => {
     await openUncontrolled();
     expect(dialogPopup()).not.toBeNull();
