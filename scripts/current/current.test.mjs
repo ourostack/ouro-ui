@@ -2660,12 +2660,12 @@ function fakeRegistries(served) {
   const state = { served, status: null, asked: [] };
   state.fetchImpl = async (url) => {
     state.asked.push(url);
-    const maven = /^https:\/\/repo1\.maven\.org\/maven2\/bot\/ouro\/ui\/([^/]+)\/([^/]+)\/\1-\2\.pom$/.exec(url);
-    const nuget = /^https:\/\/api\.nuget\.org\/v3-flatcontainer\/([^/]+)\/index\.json$/.exec(url);
-    assert.ok(maven || nuget, `asked ${url}`);
-    const versions = state.served[(maven ?? nuget)[1]];
-    const status = state.status ?? (versions && (!maven || versions.includes(maven[2])) ? 200 : 404);
-    return { status, ok: status === 200, json: async () => ({ versions }), text: async () => "<project></project>" };
+    const id = (/^https:\/\/repo1\.maven\.org\/maven2\/bot\/ouro\/ui\/([^/]+)\/maven-metadata\.xml$/.exec(url) ?? /^https:\/\/api\.nuget\.org\/v3-flatcontainer\/([^/]+)\/index\.json$/.exec(url))?.[1];
+    assert.ok(id, `asked ${url}`);
+    const versions = state.served[id];
+    const status = state.status ?? (versions ? 200 : 404);
+    const xml = `<metadata>\n  <versioning>\n    <latest>99.0.0</latest>\n    <versions>\n${versions?.map((version) => `      <version>${version}</version>\n`).join("")}    </versions>\n  </versioning>\n</metadata>\n`;
+    return { status, ok: status === 200, text: async () => (url.endsWith(".xml") ? xml : JSON.stringify({ versions })) };
   };
   return state;
 }
@@ -2732,78 +2732,116 @@ test("a Windows or Android pin waits until the registry an app's build downloads
   assert.equal(both.fileAt(BRANCH, windows.file), windows.text("0.11.0"));
 });
 
-test("an open update keeps the Windows or Android release it has while its other pins move, and moves on once the registry serves the next", async () => {
-  for (const [kit, native] of Object.entries(NATIVE)) for (const { status, why } of UNSERVED) {
-    const what = `${kit}, ${status ?? "missing"}`;
+test("a Windows or Android pin moves to the newest release its registry serves, and never back, with or without an open update", async () => {
+  for (const [kit, native] of Object.entries(NATIVE)) for (const open of [false, true]) {
+    const what = `${kit}, ${open ? "with" : "without"} an open update`;
     const { file, text } = native;
-    const registries = fakeRegistries(servedAt("0.12.0"));
-    const repo = fakeRepo({ [file]: text("0.11.0"), "Package.swift": SWIFT });
-    await nativeRun(repo, registries, nativeReleases("v0.12.0"));
-    assert.equal(repo.fileAt(BRANCH, file), text("0.12.0"), what);
+    const [level, ahead] = [`level/${file}`, `ahead/${file}`];
+    // A prerelease, and a release newer than the newest on GitHub, are never moved to.
+    const registries = fakeRegistries(servedAt("0.9.0", "0.12.0", "0.11.0", "0.13.0-beta", "0.14.0"));
+    const repo = fakeRepo({ [file]: text("0.9.0"), [level]: text("0.12.0"), [ahead]: text("0.11.0", "0.12.5"), "Package.swift": SWIFT });
+    if (open) await nativeRun(repo, registries, nativeReleases("v0.12.0"));
+    const next = nativeReleases("v0.13.0", { apple: { ...RELEASES.apple, tag: "v0.10.0" } });
+    const moved = await nativeRun(repo, registries, next);
+    assert.deepEqual([moved.state, moved.pr.number], ["pr", 1], what);
+    assert.deepEqual([file, level, ahead].map((path) => repo.fileAt(BRANCH, path)), [text("0.12.0"), text("0.12.0"), text("0.12.0", "0.12.5")], what);
+    assert.equal(repo.fileAt(BRANCH, "Package.swift"), SWIFT.replace("0.6.0", "0.10.0"), `${what}: the other pins move on`);
+    const { body } = repo.pulls[0];
+    assert.ok(body.includes(`${native.name} \`v0.13.0\` isn't on ${native.registry} yet, so its pins move to \`v0.12.0\` for now.`), `${what}: ${body}`);
+    assert.ok(body.includes(`[\`v0.12.0\`](https://github.com/ourostack/ouro-ui-${kit}/releases/tag/v0.12.0)`), `${what}: ${body}`);
+    assert.deepEqual(lintMarkdown(body, { file: "pull request body" }), [], what);
 
+    registries.served = servedAt("0.12.0", "0.13.0", "0.14.0");
+    await nativeRun(repo, registries, next);
+    for (const path of [file, level, ahead]) assert.equal(repo.fileAt(BRANCH, path), text("0.13.0"), `${what}: ${path}`);
+    assert.doesNotMatch(repo.pulls[0].body, /for now/, what);
+  }
+});
+
+test("a move the default branch still lacks is offered when that branch changes under an open update", async () => {
+  for (const [kit, { file, text }] of Object.entries(NATIVE)) for (const [what, change, expected] of [
+    ["the version moves to another file", { [file]: "\n", [`moved/${file}`]: text("0.11.0") }, { [`moved/${file}`]: text("0.12.0") }],
+    ["one of a file's two pins moves on alone", { [file]: text("0.12.0", "0.11.0") }, { [file]: text("0.12.0") }],
+    ["the other of a file's two pins moves on alone", { [file]: text("0.11.0", "0.12.0") }, { [file]: text("0.12.0") }],
+    ["one of a file's two pins moves past the release served", { [file]: text("0.11.0", "0.13.0") }, { [file]: text("0.12.0", "0.13.0") }],
+  ]) {
+    const registries = fakeRegistries(servedAt("0.12.0"));
+    const repo = fakeRepo({ [file]: text("0.11.0") });
+    await nativeRun(repo, registries, nativeReleases("v0.12.0"));
+    repo.setMain(change);
+    const kept = await nativeRun(repo, registries, nativeReleases("v0.13.0"));
+    assert.deepEqual([kept.state, repo.pulls.map(({ state }) => state), repo.comments], ["pr", ["open"], []], `${kit}: ${what}`);
+    for (const [path, after] of Object.entries(expected)) assert.equal(repo.fileAt(BRANCH, path), after, `${kit}: ${what}`);
+  }
+});
+
+test("a registry that can't be read leaves an open update its pins could be part of exactly as it is, and says why", async () => {
+  const [, { status, why }] = UNSERVED;
+  for (const [kit, native] of Object.entries(NATIVE)) for (const [what, change] of Object.entries({
+    "the default branch still lacks the move": {},
+    "the default branch has it already": { [native.file]: native.text("0.12.0") },
+  })) {
+    const registries = fakeRegistries(servedAt("0.12.0"));
+    const repo = fakeRepo({ [native.file]: native.text("0.11.0"), "Package.swift": SWIFT });
+    const { pr } = await nativeRun(repo, registries, nativeReleases("v0.12.0"));
+    repo.setMain(change);
+    const before = [repo.refs.get(BRANCH), JSON.stringify(repo.pulls)];
     const next = nativeReleases("v0.13.0", { apple: { ...RELEASES.apple, tag: "v0.10.0" } });
     registries.status = status;
+    repo.calls.length = 0;
     const kept = await nativeRun(repo, registries, next);
-    assert.deepEqual([kept.state, kept.pr.number], ["pr", 1], what);
-    assert.equal(repo.fileAt(BRANCH, file), text("0.12.0"), what);
-    assert.equal(repo.fileAt(BRANCH, "Package.swift"), SWIFT.replace("0.6.0", "0.10.0"), what);
-    assert.ok(repo.pulls[0].body.includes(`${why(native, "v0.13.0")}, so this pull request stays on \`v0.12.0\` until a later run.`), `${what}: ${repo.pulls[0].body}`);
-    assert.deepEqual(lintMarkdown(repo.pulls[0].body, { file: "pull request body" }), [], what);
+    assert.deepEqual([kept.state, kept.reason], ["skipped", `${why(native, "v0.13.0")}, so the open pull request stays as it is until a later run.`], `${kit}: ${what}`);
+    assert.deepEqual([kept.pr.url, kept.pr.note], [pr.url, "left as it is"], `${kit}: ${what}`);
+    assert.deepEqual([repo.refs.get(BRANCH), JSON.stringify(repo.pulls)], before, `${kit}: ${what}`);
+    assert.deepEqual(repo.calls.filter((call) => !call.startsWith("GET ")), [], `${kit}: ${what}`);
 
-    registries.status = null;
-    registries.served = servedAt("0.12.0", "0.13.0");
+    // Pins already on the newest release are no part of an update, so the others don't wait for the registry.
+    repo.setMain({ [native.file]: native.text("0.13.0") });
     await nativeRun(repo, registries, next);
-    assert.equal(repo.fileAt(BRANCH, file), text("0.13.0"), what);
-    assert.doesNotMatch(repo.pulls[0].body, /stays on/, what);
+    assert.equal(repo.fileAt(BRANCH, "Package.swift"), SWIFT.replace("0.6.0", "0.10.0"), `${kit}: ${what}`);
   }
+
+  // With no update open, only that kit's pins wait.
+  const { windows, android } = NATIVE;
+  const registries = fakeRegistries(servedAt("0.12.0"));
+  const fetchImpl = async (url) => (url.includes("nuget.org") ? { status, ok: false } : registries.fetchImpl(url));
+  const repo = fakeRepo({ [windows.file]: windows.text("0.11.0"), [android.file]: android.text("0.11.0") });
+  await nativeRun(repo, { fetchImpl }, nativeReleases("v0.12.0"));
+  assert.deepEqual([repo.fileAt(BRANCH, windows.file), repo.fileAt(BRANCH, android.file)], [windows.text("0.11.0"), android.text("0.12.0")]);
+  assert.ok(repo.pulls[0].body.includes(`${why(windows, "v0.12.0")}, so its pins wait for the next run.`));
 });
 
-test("a file the open update hasn't moved joins the release it keeps only when the registry serves that one, and no pin moves back", async () => {
-  for (const [kit, { file, text }] of Object.entries(NATIVE)) for (const { status } of UNSERVED) {
-    const what = `${kit}, ${status ?? "missing"}`;
-    const registries = fakeRegistries(servedAt("0.12.0"));
-    const repo = fakeRepo({ [file]: text("0.11.0") });
-    await nativeRun(repo, registries, nativeReleases("v0.12.0"));
-    const added = `added/${file}`;
-    const ahead = `ahead/${file}`;
-    repo.setMain({ [added]: text("0.11.0"), [ahead]: text("0.11.0", "0.12.5") });
-
-    registries.status = status;
-    await nativeRun(repo, registries, nativeReleases("v0.13.0"));
-    assert.deepEqual(
-      [file, added, ahead].map((path) => repo.fileAt(BRANCH, path)),
-      [text("0.12.0"), text(status ? "0.11.0" : "0.12.0"), text("0.11.0", "0.12.5")],
-      what,
-    );
-
-    registries.status = null;
-    registries.served = servedAt("0.12.0", "0.13.0");
-    await nativeRun(repo, registries, nativeReleases("v0.13.0"));
-    for (const path of [file, added, ahead]) assert.equal(repo.fileAt(BRANCH, path), text("0.13.0"), `${what}: ${path}`);
-  }
-});
-
-test("an open update that brings nothing the default branch lacks is closed, saying which release waits for its registry", async () => {
+test("an open update is closed only when it brings nothing the default branch lacks, saying which release waits for its registry", async () => {
   const everything = "This repository already has everything this pull request brings, so it is no longer needed.";
-  for (const [kit, native] of Object.entries(NATIVE)) for (const { status, why } of UNSERVED) {
-    const what = `${kit}, ${status ?? "missing"}`;
-    const { file, text } = native;
+  const [{ why }] = UNSERVED;
+  for (const [kit, native] of Object.entries(NATIVE)) {
+    const { file, text, packages } = native;
     const registries = fakeRegistries(servedAt("0.12.0"));
-    const repo = fakeRepo({ [file]: text("0.11.0") });
-    await nativeRun(repo, registries, nativeReleases("v0.12.0"));
-    repo.setMain({ [file]: text("0.12.0") });
-    registries.status = status;
-    const kept = await nativeRun(repo, registries, nativeReleases("v0.13.0"));
     const note = `${why(native, "v0.13.0")}, so its pins wait for the next run.`;
-    assert.deepEqual([kept.state, kept.reason, kept.pr, repo.pulls[0].state], ["skipped", note, null, "closed"], what);
-    assert.deepEqual(repo.comments, [`${everything} ${note}`], what);
+    // A second pin past the release served is on both branches, so the update doesn't bring it.
+    for (const [from, to] of [[text("0.11.0"), text("0.12.0")], [text("0.11.0", "0.12.5"), text("0.12.0", "0.12.5")]]) {
+      const repo = fakeRepo({ [file]: from });
+      await nativeRun(repo, registries, nativeReleases("v0.12.0"));
+      assert.equal(repo.fileAt(BRANCH, file), to, kit);
+      repo.setMain({ [file]: to });
+      const kept = await nativeRun(repo, registries, nativeReleases("v0.13.0"));
+      assert.deepEqual([kept.state, kept.reason, kept.pr, repo.pulls[0].state], ["skipped", note, null, "closed"], kit);
+      assert.deepEqual(repo.comments, [`${everything} ${note}`], kit);
+    }
+
+    // A package the repository gained has no release there, so nothing can move, and the update still brings its move.
+    const repo = fakeRepo({ [file]: text("0.11.0") });
+    const { pr } = await nativeRun(repo, registries, nativeReleases("v0.12.0"));
+    registries.served = { ...registries.served, [packages[0]]: [] };
+    const kept = await nativeRun(repo, registries, nativeReleases("v0.13.0"));
+    assert.deepEqual([kept.state, kept.reason, kept.pr.url, repo.pulls[0].state, repo.comments], ["skipped", note, pr.url, "open", []], kit);
   }
 
   // A core release that waits for its window is named beside the one that waits for its registry.
   const { file, text } = NATIVE.windows;
   const registries = fakeRegistries(servedAt("0.12.0"));
   const repo = fakeRepo({ [file]: text("0.11.0"), "ouro-ui-core/pin.json": JSON.stringify({ tag: "v0.14.0", asset: "ouro-ui-core-v0.14.0-dist.zip", path: "web/themes/cookbook.css" }) });
-  const sources = () => ({ onRegistry: createSources({}, { fetchImpl: registries.fetchImpl }).onRegistry, coreReleaseHistory: async () => [], coreRelease: async () => assert.fail("no release is old enough") });
+  const sources = () => ({ served: createSources({}, { fetchImpl: registries.fetchImpl }).served, coreReleaseHistory: async () => [], coreRelease: async () => assert.fail("no release is old enough") });
   await keepRepo(repo.gh, "o/r", nativeReleases("v0.12.0"), sources());
   repo.setMain({ [file]: text("0.12.0") });
   const kept = await keepRepo(repo.gh, "o/r", nativeReleases("v0.13.0"), sources());
@@ -2848,40 +2886,47 @@ test("a run that moves nothing names the pull request it leaves open", async () 
     assert.match(kept.reason, why, what);
     assert.equal(repo.pulls[0].state, "open", what);
     assert.deepEqual(kept.pr, { number: 1, url: opened.pr.url, title: opened.pr.title, autoMerge: true, note: "left as it is", pushed: false }, what);
+    if (!files["Package.swift"]) continue;
+
+    // The default branch takes what the update brings and gains an older pin, which the hold keeps where it is.
+    repo.setMain({ "Package.swift": repo.fileAt(BRANCH, "Package.swift"), "Package.resolved": repo.fileAt(BRANCH, "Package.resolved").replace("2".repeat(40), "1".repeat(40)), "added/Package.swift": SWIFT });
+    const closed = await run();
+    assert.deepEqual([closed.state, closed.pr, repo.pulls[0].state], ["skipped", null, "closed"], what);
+    assert.match(closed.reason, why, what);
+    assert.deepEqual(repo.comments, [`This repository already has everything this pull request brings, so it is no longer needed. ${closed.reason}`], what);
   }
 });
 
-test("a registry's answer for a release is served, missing or unreadable, and one missing package decides it", async () => {
+test("a registry's versions are the ones it has of every package, none without one of them, and unread when an answer can't be used", async () => {
   const json = (data) => ({ status: 200, body: JSON.stringify(data) });
-  const listed = json({ versions: ["0.11.0", "0.12.0"] });
-  const pom = { status: 200, body: "<project></project>" };
+  const xml = (...versions) => ({ status: 200, body: `<metadata><version>9.0.0</version><versioning><release>9.0.0</release><versions>${versions.map((version) => `\n<version>${version}</version>`).join("")}\n</versions></versioning></metadata>` });
   const cases = [
-    ["nuget", "served", { a: listed, b: listed }],
-    ["nuget", "missing", { a: listed, b: json({ versions: ["0.12.0-beta", "0.12.01"] }) }],
-    ["nuget", "missing", { a: { status: 503 }, b: { status: 404 } }],
-    ["nuget", "unreadable", { a: listed, b: { status: 503 } }],
-    ["nuget", "unreadable", { a: json({ message: "try again" }) }],
-    ["nuget", "unreadable", { a: json({ versions: "0.12.0" }) }],
-    ["nuget", "unreadable", { a: { status: 200, body: "<html>" } }],
-    ["nuget", "unreadable", { a: null }],
-    ["gradle", "served", { a: pom, b: pom }],
-    ["gradle", "missing", { a: null, b: { status: 404 } }],
-    ["gradle", "unreadable", { a: pom, b: { status: 429 } }],
-    ["gradle", "unreadable", { a: { status: 200, body: "<html>" } }],
+    ["nuget", ["0.11.0", "0.12.0"], { a: json({ versions: ["0.11.0", "0.12.0"] }), b: json({ versions: ["0.10.0", "0.11.0", "0.12.0", "0.12.01"] }) }],
+    ["nuget", [], { a: json({ versions: ["0.12.0"] }), b: { status: 404, body: "<Error/>" } }],
+    ["nuget", null, { a: json({ versions: ["0.12.0"] }), b: { status: 503, body: "" } }],
+    ["nuget", null, { a: { status: 404, body: "" }, b: { status: 503, body: "" } }],
+    ["nuget", null, { a: json({ message: "try again" }) }],
+    ["nuget", null, { a: json({ versions: "0.12.0" }) }],
+    ["nuget", null, { a: { status: 200, body: "<html>" } }],
+    ["nuget", null, { a: null }],
+    ["gradle", ["0.12.0"], { a: xml("0.11.0", "0.12.0"), b: xml("0.12.0") }],
+    ["gradle", [], { a: xml("0.12.0"), b: { status: 404, body: "<html>" } }],
+    ["gradle", null, { a: xml("0.12.0"), b: { status: 429, body: "" } }],
+    ["gradle", null, { a: { status: 200, body: "<html>" } }],
   ];
   for (const [kind, expected, answers] of cases) {
     const fetchImpl = async (url) => {
       const answer = answers[/\/([ab])\//.exec(url)[1]];
       if (!answer) throw new Error("synthetic outage");
-      return { status: answer.status, ok: answer.status === 200, text: async () => answer.body, json: async () => JSON.parse(answer.body) };
+      return { status: answer.status, ok: answer.status === 200, text: async () => answer.body };
     };
-    assert.equal(await createSources({}, { fetchImpl }).onRegistry(kind, "v0.12.0", Object.keys(answers)), expected, `${kind} ${JSON.stringify(answers)}`);
+    assert.deepEqual(await createSources({}, { fetchImpl }).served(kind, Object.keys(answers)), expected, `${kind} ${JSON.stringify(answers)}`);
   }
 
   // A repository that names only a version, as a Directory.Build.props can, waits for both of the kit's packages.
   const registries = fakeRegistries(servedAt("0.12.0"));
-  const { onRegistry } = createSources({}, { fetchImpl: registries.fetchImpl });
-  for (const kind of ["nuget", "gradle"]) assert.equal(await onRegistry(kind, "v0.12.0", []), "served");
+  const { served } = createSources({}, { fetchImpl: registries.fetchImpl });
+  for (const kind of ["nuget", "gradle"]) assert.deepEqual(await served(kind, []), ["0.12.0"]);
   assert.deepEqual(registries.asked.map((url) => /ouro[.-](?:ui\.windows|actions|hx)(?=\/)/.exec(url)[0]).sort(), Object.values(NATIVE).flatMap(({ packages }) => packages).sort());
 });
 
@@ -2889,7 +2934,7 @@ test("a registry that hangs costs a run one limit, whether its headers or its bo
   const never = new Promise(() => {});
   for (const [part, hang] of Object.entries({
     headers: () => never,
-    body: async () => ({ status: 200, ok: true, json: () => never }),
+    body: async () => ({ status: 200, ok: true, text: () => never }),
   })) {
     const registries = fakeRegistries(servedAt("0.12.0"));
     const signals = [];
@@ -2914,10 +2959,10 @@ test("a registry that hangs costs a run one limit, whether its headers or its bo
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const settle = () => new Promise((resolve) => setImmediate(resolve));
   const later = (value) => new Promise((resolve) => setTimeout(() => resolve(value), 6000));
-  const slow = createSources({}, { fetchImpl: () => later({ status: 200, ok: true, json: () => later({ versions: ["0.12.0"] }) }) });
+  const slow = createSources({}, { fetchImpl: () => later({ status: 200, ok: true, text: () => later(JSON.stringify({ versions: ["0.12.0"] })) }) });
   let answer;
-  slow.onRegistry("nuget", "v0.12.0", ["ouro.actions"]).then((value) => (answer = value));
-  for (const [ms, expected] of [[6000, undefined], [3999, undefined], [1, "unreadable"]]) {
+  slow.served("nuget", ["ouro.actions"]).then((value) => (answer = value));
+  for (const [ms, expected] of [[6000, undefined], [3999, undefined], [1, null]]) {
     await settle();
     t.mock.timers.tick(ms);
     await settle();
@@ -2957,6 +3002,11 @@ test("every Ouro package a repository's NuGet and Gradle files name is found in 
     ["gradle", "app/build.gradle.kts", 'implementation("bot.other:ouro-hx:0.11.0")', []],
     ["gradle", "app/build.gradle.kts", 'implementation("bot.ouro.ui:ouro-hx:0.11.0") // was "bot.ouro.ui:old-kit:0.1.0"', ["ouro-hx"]],
     ["gradle", "app/build.gradle.kts", 'url = "https://example.test" /* "bot.ouro.ui:old-kit:0.1.0" */\nimplementation("bot.ouro.ui:ouro-hx:0.11.0")', ["ouro-hx"]],
+    ["gradle", "app/build.gradle.kts", 'maven("https://example.test/*"); implementation("bot.ouro.ui:ouro-hx:0.11.0")//"bot.ouro.ui:old-kit:0.1.0" */', ["ouro-hx"]],
+    ["gradle", "gradle/libs.versions.toml", 'hx = "bot.ouro.ui:ouro-hx:0.11.0" # was "bot.ouro.ui:old-kit:0.1.0"', ["ouro-hx"]],
+    ["gradle", "gradle/libs.versions.toml", 'ouro = "0.11.0"# it\'s for "bot.ouro.ui:old-kit:0.1.0"', []],
+    ["gradle", "gradle/libs.versions.toml", `kit = { note = "a # b \\" # c", also = '# d', module = "bot.ouro.ui:ouro-hx", version = "0.11.0" }`, ["ouro-hx"]],
+    ["nuget", "App/App.csproj", '<Url>https://example.test</Url> <PackageReference Include="Ouro.Actions" Version="0.11.0" />', ["ouro.actions"]],
   ];
   for (const [kind, path, text, expected] of cases) {
     assert.deepEqual(ouroPackages(kind, { [path]: text }), expected, `${path}: ${text}`);

@@ -152,7 +152,11 @@ function editGradle(path, text, move) {
 }
 
 // Where a repository names an Ouro package, and the version beside it when there is one. A name in a comment is an old note.
-const COMMENTS = /<!--[\s\S]*?-->|(?<=^|\s)\/\*[\s\S]*?\*\/|(?<=^|\s)\/\/.*$|^[^\S\n]*#.*$/gm;
+// A quoted string matches first and is kept, so a "//" or "#" inside one starts no comment.
+const COMMENTS = {
+  nuget: /()<!--[\s\S]*?-->/g,
+  gradle: /("""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|\/\*[\s\S]*?\*\/|(?:\/\/|#).*$/gm,
+};
 const GRADLE_NAMES = [
   /(["'])bot\.ouro\.ui:(?<name>[A-Za-z0-9_.-]+)(?::(?<version>[^"']*))?\1(?:\s*,\s*version\s*=\s*"(?<beside>[^"]*)")?/g,
   /\bgroup\s*[:=]\s*(["'])bot\.ouro\.ui\1\s*,\s*name\s*[:=]\s*(["'])(?<name>[A-Za-z0-9_.-]+)\2(?:\s*,\s*version\s*[:=]\s*(["'])(?<version>[^"']*)\4)?/g,
@@ -168,7 +172,7 @@ export function ouroPackages(kind, texts) {
   const [named, fixed, floats] = [new Set(), new Set(), new Set()];
   const add = (name, version) => (!version ? named : MOVES.test(version) ? fixed : floats).add(name.toLowerCase());
   for (const [path, raw] of Object.entries(texts)) {
-    const text = raw.replace(COMMENTS, "");
+    const text = raw.replace(COMMENTS[kind], (all, quoted) => quoted ?? "");
     if (kind === "nuget" && NUGET_FILE.test(path)) {
       for (const match of text.matchAll(NUGET_TAG)) {
         const [whole, element, attributes, selfClosing] = match;
@@ -200,6 +204,13 @@ export function appleRequirement(manifest) {
 }
 
 const parts = (version) => bare(version).split(".").map(Number);
+/** Whether version `a` comes before version `b`; never when either isn't plain numbers with dots. */
+export function isBefore(a, b) {
+  const [x, y] = [parts(a), parts(b)];
+  const at = Array.from({ length: Math.max(x.length, y.length) }).findIndex((_, i) => (x[i] ?? 0) !== (y[i] ?? 0));
+  return at >= 0 && (x[at] ?? 0) < (y[at] ?? 0);
+}
+
 /** Whether a requirement from appleRequirement takes a version, as SwiftPM reads it. */
 export function takes(requirement, version) {
   if (requirement.rule === "commit") return false;
@@ -292,9 +303,10 @@ export const isAppleCommit = (pin) => ["swiftpm", "swiftpm-resolved", "xcodegen"
  * Whether a pin is behind the release it follows. A vendored commit is behind unless it is the release's commit, and a
  * Desk lock says itself (`behind`), since a pin moved by hand can be past the release Ouro Current moves it to. A
  * core-provenance.json is behind while any tag in it is. A commit pin of Ouro UI for Apple says itself too: it is behind
- * once the release has that commit, since an older release would take the change it was pinned for back out.
+ * once the release has that commit, since an older release would take the change it was pinned for back out. A NuGet or
+ * Gradle pin is behind only a later release, since the one its registry serves can be older than the pin.
  */
-export const isBehind = (pin, release) => (pin.kind === "desk-lock" || isAppleCommit(pin) ? Boolean(pin.behind) : pin.kind === "core-provenance" ? pin.tags.some((tag) => bare(tag) !== bare(release.tag)) : pin.kind === "vendor-lock" ? pin.commit !== release.sha : bare(pin.current) !== bare(release.tag));
+export const isBehind = (pin, release) => (pin.kind === "desk-lock" || isAppleCommit(pin) ? Boolean(pin.behind) : pin.kind === "core-provenance" ? pin.tags.some((tag) => bare(tag) !== bare(release.tag)) : pin.kind === "vendor-lock" ? pin.commit !== release.sha : ["nuget", "gradle"].includes(pin.kind) ? isBefore(pin.current, release.tag) : bare(pin.current) !== bare(release.tag));
 
 // ---- Updaters: each takes the pin, the file's text, the release, and `ctx` (tarballs, assets, the consumer's files) ----
 
@@ -335,12 +347,15 @@ async function lockNotes(pin, ctx, release) {
   return notes;
 }
 
+/** Moves a version up to the release, and leaves a later one in the same file alone. */
+const upTo = (release) => (version) => (isBefore(version, release.tag) ? bare(release.tag) : version);
+
 async function updateNuget(pin, text, release, ctx) {
-  return { files: { [pin.file]: editNuget(text, () => bare(release.tag)).text }, notes: await lockNotes(pin, ctx, release) };
+  return { files: { [pin.file]: editNuget(text, upTo(release)).text }, notes: await lockNotes(pin, ctx, release) };
 }
 
 async function updateGradle(pin, text, release, ctx) {
-  return { files: { [pin.file]: editGradle(pin.file, text, () => bare(release.tag)).text }, notes: await lockNotes(pin, ctx, release) };
+  return { files: { [pin.file]: editGradle(pin.file, text, upTo(release)).text }, notes: await lockNotes(pin, ctx, release) };
 }
 
 /** The registry's files at a tag, each with the path it installs to (`@components/…`, `@lib/…`, `~/…`). */
