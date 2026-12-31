@@ -291,10 +291,6 @@
     "status": 200,
     "checked": "2026-12-28"
   },
-  "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.26.0": {
-    "status": 200,
-    "checked": "2026-12-31"
-  },
   "https://github.com/ourostack/ouro-ui-android/blob/8ba5196a9e9062e495dde8c23f136913094cbdf4/.github/workflows/ci.yml": {
     "status": 200,
     "checked": "2026-12-14"
@@ -462,6 +458,10 @@
   "https://github.com/ourostack/ouro-ui-apple/blob/8a01ed114ffbd85ff8ae37e8d8c0dc8a717d5e86/core-provenance.json": {
     "status": 200,
     "checked": "2026-12-28"
+  },
+  "https://github.com/ourostack/ouro-ui-android/blob/1f240fab738d756ee5f6334a3926e3888295a14a/.github/workflows/ci.yml#L37-L48": {
+    "status": 200,
+    "checked": "2026-12-31"
   },
   "https://github.com/ourostack/ouro-ui-apple/blob/9931f6d284f44014648482bde69b114e48b7b7de/.github/workflows/ci.yml": {
     "status": 200,
@@ -715,6 +715,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.27.0": {
+    "status": 200,
+    "checked": "2026-12-31"
+  },
   "https://github.com/ourostack/ouro-ui-core/blob/a8d6c3076a342bfcede72d874de9354dcaa4e2fa/test/composed.test.mts#L81-L98": {
     "status": 200,
     "checked": "2026-12-14"
@@ -963,6 +967,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-android/blob/1f240fab738d756ee5f6334a3926e3888295a14a/core-provenance.json": {
+    "status": 200,
+    "checked": "2026-12-31"
+  },
   "https://github.com/ourostack/ouro-ui/actions/runs/49263530573/job/151572168061": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1158,10 +1166,6 @@
   "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.17": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-android/blob/e3c536017acdb93cfb08f40b5663823598d358e0/.github/workflows/ci.yml#L37-L48": {
-    "status": 200,
-    "checked": "2026-12-31"
   },
   "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.244": {
     "status": 200,
@@ -1382,10 +1386,6 @@
   "https://ui.shadcn.com/docs/components/resizable": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-android/blob/e3c536017acdb93cfb08f40b5663823598d358e0/core-provenance.json": {
-    "status": 200,
-    "checked": "2026-12-31"
   },
   "https://ui.shadcn.com/docs/components/toggle": {
     "status": 200,
