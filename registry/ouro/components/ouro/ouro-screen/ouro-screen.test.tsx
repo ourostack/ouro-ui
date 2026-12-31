@@ -33,6 +33,37 @@ afterEach(async () => {
 });
 
 describe("OuroScreen", () => {
+  it("draws an item with independent content and action presses in reading order", async () => {
+    const tree = node("row", "Screen.Item", { title: "Maya", description: "6 minutes ago", pressable: true, media: "face", mediaSize: "icon", actions: ["react"] }, [
+      node("react", "Screen.Button", { label: "React" }),
+      node("face", "Text", { text: "🙂" }),
+      node("like", "Screen.Button", { label: "Like" }),
+      node("badge", "Badge", { text: "New" }),
+    ]);
+    const events = vi.fn<OuroScreenProps["onEvent"]>(() => tree);
+    const { host } = await mount(<OuroScreen {...props(tree, events)} />);
+    const buttons = [...host.querySelectorAll("button")];
+    expect(buttons.map((button) => button.textContent)).toEqual(["Maya", "Like", "React"]);
+    for (const button of buttons) {
+      await act(async () => button.click());
+      await expect.poll(() => events.mock.calls.length).toBe(buttons.indexOf(button) + 1);
+    }
+    expect(events.mock.calls.map(([event]) => event.id)).toEqual(["row", "like", "react"]);
+    expect(host.querySelector('[data-slot="item-content"]')?.textContent).toContain("New");
+    expect(host.querySelector('[data-slot="item-media"]')?.textContent).toContain("🙂");
+  });
+
+  it("keeps focus on a row when the screen moves it", async () => {
+    const tree = (move: boolean) => node("root", "Stack", {}, [
+      node("left", "Stack", {}, move ? [] : [node("row", "Screen.Item", { title: "Maya", pressable: true })]),
+      node("right", "Stack", {}, move ? [node("row", "Screen.Item", { title: "Maya", pressable: true })] : []),
+    ]);
+    const { host, root } = await mount(<OuroScreen {...props(tree(false))} />);
+    host.querySelector("button")!.focus();
+    await act(async () => root.render(<OuroScreen {...props(tree(true))} />));
+    expect(document.activeElement).toBe(host.querySelector("button"));
+  });
+
   it("renders success and warning statuses with their theme colours", async () => {
     const tree = node("root", "Stack", {}, ["success", "warning"].flatMap((tone) => [
       node(`${tone}-badge`, "Badge", { text: tone, tone }),

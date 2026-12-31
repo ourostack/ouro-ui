@@ -7,6 +7,7 @@ import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
 import { Button, type ButtonProps } from "@/registry/ouro/components/ouro/button/button";
 import { Card } from "@/registry/ouro/components/ouro/card/card";
 import { DescriptionList } from "@/registry/ouro/components/ouro/description-list/description-list";
+import { Item, type ItemProps } from "@/registry/ouro/components/ouro/item/item";
 import { Separator } from "@/registry/ouro/components/ouro/separator/separator";
 import { Row } from "@/registry/ouro/components/ouro/stack/row";
 import { Stack, type LayoutGap } from "@/registry/ouro/components/ouro/stack/stack";
@@ -84,7 +85,7 @@ const gaps: Record<string, LayoutGap> = { none: "none", small: "sm", medium: "md
 const tones: Record<string, "primary" | "success" | "warning" | "destructive"> = { info: "primary", success: "success", warning: "warning", danger: "destructive" };
 const aspects: Record<string, number> = { landscape: 4 / 3, square: 1, portrait: 3 / 4, wide: 16 / 9 };
 const noParts: Readonly<Record<string, ComponentType<OuroScreenPartProps>>> = {};
-const builtins = new Set(["Card", "Stack", "Heading", "Text", "Image", "Badge", "List", "DescriptionList", "Separator", "Alert", "Screen.Button"]);
+const builtins = new Set(["Card", "Stack", "Heading", "Text", "Image", "Badge", "List", "DescriptionList", "Separator", "Alert", "Screen.Button", "Screen.Item"]);
 
 interface Drawing {
   source: ComposedNode;
@@ -691,6 +692,28 @@ function loseButton(parts: Parts, id: string): void {
   forgetAfterCommit(parts);
 }
 
+function ScreenItem({ node, pen }: { node: ComposedNode; pen: Pen }): JSX.Element {
+  const { id, props: p } = node;
+  const { parts } = pen;
+  const keepFocus = useCallback((button: HTMLButtonElement | null) => {
+    if (!button) return;
+    if (parts.button === id && nothingFocused()) button.focus({ preventScroll: true });
+    return () => {
+      if (document.activeElement === button) loseButton(parts, id);
+      keepFocusNear(button);
+    };
+  }, [id, parts]);
+  const actions = (p.actions ?? []) as string[];
+  const media = node.children.find((child) => child.id === p.media);
+  const content = node.children.filter((child) => child.id !== p.media && !actions.includes(child.id));
+  const actionNodes = actions.map((action) => node.children.find((child) => child.id === action)!);
+  return <Item title={p.title as string} description={p.description as string | undefined}
+    variant={p.variant as ItemProps["variant"]} size={p.size as ItemProps["size"]} mediaSize={p.mediaSize as ItemProps["mediaSize"]}
+    media={media && draw(media, pen)} content={content.length ? content.map((child) => draw(child, pen)) : undefined}
+    actions={actionNodes.length ? actionNodes.map((child) => draw(child, pen)) : undefined}
+    {...(p.pressable === true ? { buttonRef: keepFocus, onSelect: (event) => pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing) } : {})} />;
+}
+
 function drawPart(node: ComposedNode, pen: Pen): ReactNode {
   const Part = pen.drawing.parts[node.component]!;
   return <Part node={node} emit={(event, value, origin) => pen.send({ id: node.id, event, ...(value === undefined ? {} : { value }), ...(origin === undefined ? {} : { origin }) }, pen.drawing)}>{node.children.map((child) => draw(child, pen))}</Part>;
@@ -732,6 +755,8 @@ function draw(node: ComposedNode, pen: Pen): ReactNode {
       return <Alert key={key} aria-label={label} tone={tones[String(p.tone ?? "info")]} title={p.title as string} description={p.text as string | undefined} />;
     case "Screen.Button":
       return <ScreenButton key={key} node={node} label={label} pen={pen} />;
+    case "Screen.Item":
+      return <ScreenItem key={key} node={node} pen={pen} />;
     default: {
       /* istanbul ignore next @preserve -- only the server calls it; the Next install test reads the server's HTML */
       // Stryker disable next-line ArrowFunction: only the server calls it; the Next install test reads the server's HTML.

@@ -60,6 +60,8 @@ export interface ItemOwnProps {
    * `href`, controls here stay their own tab stops, above the link.
    */
   actions?: ReactNode;
+  /** More beneath the description. Controls here remain independent of a pressable row. */
+  content?: ReactNode;
   /**
    * With `actions`: on a screen with a mouse the actions wait, transparent and keeping their
    * room, until the pointer rests on the row, focus is anywhere in it, or one of them has its
@@ -353,6 +355,7 @@ export function Item(props: ItemProps): JSX.Element {
     mediaSize: mediaSizeProp = "sm",
     mediaAbove: mediaAboveProp,
     actions,
+    content,
     revealActions,
     stackBelow: stackBelowProp,
     variant: variantProp = "plain",
@@ -388,6 +391,7 @@ export function Item(props: ItemProps): JSX.Element {
   // A row in a list a person chooses from: a button row, or a link row told whether it is the one shown.
   const choosable = pressable || (linked && selected !== undefined);
   const descriptionId = `${useId()}description`;
+  const titleId = `${descriptionId}-title`;
   useAppearanceClassNameCheck(
     "Item",
     className,
@@ -452,6 +456,7 @@ export function Item(props: ItemProps): JSX.Element {
   // Media above the text at some width: its own row there, and the stacked layout below
   // the smaller of the two breakpoints is the one without media.
   const lifted = media && mediaAbove && mediaSize !== "icon" ? above[mediaAbove] : undefined;
+  const separateContent = Boolean(content) && !lifted;
   const stackLayouts: { root: string; actions: string }[] = [];
   if (stackBelow && hasTrailing) {
     if (!lifted) stackLayouts.push(stacked[hasMedia][stackBelow]);
@@ -473,12 +478,16 @@ export function Item(props: ItemProps): JSX.Element {
       "data-linked": interactive ? "" : undefined,
       "data-follows-link": interactive ? "" : undefined,
       "data-choosable": choosable ? "" : undefined,
+      role: rest.role ?? (!interactive && element === "div" ? "group" : undefined),
+      "aria-labelledby": rest["aria-labelledby"] ?? (!interactive && !rest["aria-label"] ? titleId : undefined),
       className: cn(
         "relative isolate grid min-w-0 list-none items-center gap-x-4 gap-y-2",
+        content && "@container/item",
         columns[hasMedia][hasTrailing ? "actions" : "none"],
         lifted?.root[hasTrailing ? "actions" : "none"],
         stackLayouts.map((layout) => layout.root),
         interactive && [linkRoot, raiseControlsClass],
+        content && "[grid-template-rows:auto_auto]",
         variants[variant],
         sizes[size],
         choosable && variant === "plain" && choosableRoot,
@@ -491,13 +500,14 @@ export function Item(props: ItemProps): JSX.Element {
       <div
         data-slot="item-media"
         aria-hidden={mediaSize === "icon" ? true : undefined}
-        className={cn("shrink-0", mediaSizes[mediaSize], description && !lifted && mediaWithDescription[mediaSize], lifted?.media)}
+        className={cn("shrink-0", mediaSizes[mediaSize], (description || content) && !lifted && mediaWithDescription[mediaSize], lifted?.media)}
       >
         {media}
       </div>
     ),
-    <div data-slot="item-body" className="flex min-w-0 flex-col gap-0.5 wrap-anywhere">
-      <div data-slot="item-title" className={cn("text-base font-medium", choosable && selected ? "text-accent-foreground" : "text-foreground")}>
+    <div data-slot="item-body" className={cn("min-w-0 wrap-anywhere", content && !separateContent ? "row-span-2 grid grid-rows-subgrid" : "flex flex-col gap-0.5", separateContent && "row-start-1", content && hasTrailing && "@max-[20rem]/item:col-span-2")}>
+      <div className="flex min-w-0 flex-col gap-0.5">
+      <div id={titleId} data-slot="item-title" className={cn("text-base font-medium", choosable && selected ? "text-accent-foreground" : "text-foreground")}>
         {pressable ? (
           <button
             type="button"
@@ -540,9 +550,12 @@ export function Item(props: ItemProps): JSX.Element {
           {description}
         </div>
       )}
+      </div>
+      {content && !separateContent && <div data-slot="item-content">{content}</div>}
     </div>,
+    separateContent && <div data-slot="item-content" className={cn("row-start-2 min-w-0 @max-[20rem]/item:col-span-full @max-[20rem]/item:col-start-1", hasMedia === "media" ? "col-start-2" : "col-start-1")}>{content}</div>,
     showChevron ? (
-      <div data-slot="item-trailing" className={cn("flex flex-wrap items-center justify-end gap-2", stackLayouts.map((layout) => layout.actions))}>
+      <div data-slot="item-trailing" className={cn("flex flex-wrap items-center justify-end gap-2", content && ["row-start-1 @max-[20rem]/item:row-start-3 @max-[20rem]/item:justify-start", hasMedia === "media" ? "@max-[20rem]/item:col-start-2" : "@max-[20rem]/item:col-start-1"], content && stackBelow === "sm" && "max-sm:row-start-3", content && stackBelow === "md" && "max-md:row-start-3", stackLayouts.map((layout) => layout.actions))}>
         {actions && (
           <div data-item-actions="" data-slot="item-actions" className={cn("flex flex-wrap items-center gap-2", reveal && revealActionsClass)}>
             {actions}
@@ -555,7 +568,7 @@ export function Item(props: ItemProps): JSX.Element {
         <div
           data-item-actions=""
           data-slot="item-actions"
-          className={cn("flex flex-wrap items-center justify-end gap-2", stackLayouts.map((layout) => layout.actions), reveal && revealActionsClass)}
+          className={cn("flex flex-wrap items-center justify-end gap-2", content && ["row-start-1 @max-[20rem]/item:row-start-3 @max-[20rem]/item:justify-start", hasMedia === "media" ? "@max-[20rem]/item:col-start-2" : "@max-[20rem]/item:col-start-1"], content && stackBelow === "sm" && "max-sm:row-start-3", content && stackBelow === "md" && "max-md:row-start-3", stackLayouts.map((layout) => layout.actions), reveal && revealActionsClass)}
         >
           {actions}
         </div>

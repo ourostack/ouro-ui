@@ -48,6 +48,60 @@ function center(element: Element) {
 }
 
 describe("Item", () => {
+  it("keeps content and actions independent, with actions centered on the words", async () => {
+    const select = vi.fn();
+    const like = vi.fn();
+    const react = vi.fn();
+    const { item } = await render(<Item title="Maya" description="6 minutes ago" onSelect={select}
+      content={<><Button onClick={like}>Like</Button><div style={{ height: 100 }}>Details</div></>}
+      actions={<Button onClick={react}>React</Button>} />);
+    const row = page.getByRole("button", { name: "Maya" }).element();
+    const contentButton = page.getByRole("button", { name: "Like" }).element();
+    const action = page.getByRole("button", { name: "React" }).element();
+    row.focus();
+    await pressTab();
+    expect(document.activeElement).toBe(contentButton);
+    await pressTab();
+    expect(document.activeElement).toBe(action);
+    const title = item.querySelector('[data-slot="item-title"]')!.getBoundingClientRect();
+    const description = item.querySelector('[data-slot="item-description"]')!.getBoundingClientRect();
+    const actionRect = action.getBoundingClientRect();
+    expect(Math.abs((title.top + description.bottom) / 2 - (actionRect.top + actionRect.bottom) / 2)).toBeLessThanOrEqual(1);
+    await userEvent.click(contentButton);
+    await userEvent.click(action);
+    expect(like).toHaveBeenCalledOnce();
+    expect(react).toHaveBeenCalledOnce();
+    expect(select).not.toHaveBeenCalled();
+    const [x, y] = center(page.getByText("Details").element());
+    const hit = document.elementFromPoint(x, y) as HTMLElement;
+    expect(hit).toBe(row);
+    await act(async () => hit.click());
+    expect(select).toHaveBeenCalledOnce();
+  });
+
+  it("names a static row while its content and actions remain separate controls", async () => {
+    const { item } = await render(<Item title="Leo" description="2 hours ago" content={<Button>Like</Button>} actions={<Button>React</Button>} />);
+    expect(page.getByRole("group", { name: "Leo" }).element()).toBe(item);
+    expect([...item.querySelectorAll("button")].map((button) => button.textContent)).toEqual(["Like", "React"]);
+  });
+
+  it("puts content and actions below the words at a large text size", async () => {
+    const previous = document.documentElement.style.fontSize;
+    document.documentElement.style.fontSize = "32px";
+    try {
+      const { item } = await render(<Item title="Maya" description="6 minutes ago" media="🙂" mediaSize="icon"
+        content={<Button>Like</Button>} actions={<Button>React</Button>} />);
+      const description = item.querySelector('[data-slot="item-description"]')!.getBoundingClientRect();
+      const content = item.querySelector('[data-slot="item-content"]')!.getBoundingClientRect();
+      const actions = item.querySelector('[data-slot="item-actions"]')!.getBoundingClientRect();
+      expect(content.top).toBeGreaterThanOrEqual(description.bottom);
+      expect(actions.top).toBeGreaterThanOrEqual(content.bottom);
+      expect(content.left).toBe(item.getBoundingClientRect().left);
+    } finally {
+      document.documentElement.style.fontSize = previous;
+    }
+  });
+
   it("lays out media, title and description, and actions side by side", async () => {
     const { item } = await render(
       <Item
