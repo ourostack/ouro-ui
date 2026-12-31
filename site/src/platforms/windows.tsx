@@ -43,8 +43,8 @@ export default function WindowsHome(): JSX.Element {
             </p>
             <p className="apple-fine">
               {claim("Release 0.24.0, on nuget.org.", {
-                source: { spec: "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.24.0" },
-                verify: { equals: "site/src/platforms/kits.json#windows.release", is: "0.24.0" },
+                source: [{ spec: "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.24.0" }, { spec: "https://github.com/ourostack/ouro-ui-windows/blob/65eb72f5a57c6aa97486e12ea8c4d9b4ab3ccc40/README.md" }],
+                verify: [{ equals: "site/src/platforms/kits.json#windows.release", is: "0.24.0" }, { fileLine: "site/src/platforms/kits.json", pattern: "from v0\\.12\\.1 on, so there is nothing to sign in to" }],
               })}
             </p>
           </div>
