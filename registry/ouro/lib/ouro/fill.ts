@@ -3,7 +3,7 @@ import type { CSSProperties } from "react";
 export { fillColors, fillStyle };
 export type { FillColors };
 
-/** What to draw on a colour of the app's own, each as `#rrggbb` in lower case. @internal */
+/** What to draw on a colour of the app's own, as `#rrggbb` in lower case. @internal */
 interface FillColors {
   /** The colour itself; with more contrast, a shade of it when the words need one. */
   fill: string;

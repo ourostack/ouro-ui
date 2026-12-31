@@ -784,16 +784,6 @@
     --ouro-fill-row: var(--ouro-fill-pressed, transparent);
   }
 }
-@utility ouro-fill-hover {
-  &:has(> [data-slot="item-body"] [data-stretched-link]:hover:not(:active)) {
-    --ouro-fill-row: var(--ouro-fill-hover, transparent);
-  }
-  /* The control's own border and a line inside it: 2px in all. */
-  & :is(a, button).state-layer:not(:disabled, [data-disabled], [aria-disabled="true"]):hover {
-    --ouro-bd: currentColor;
-    box-shadow: inset 0 0 0 1px currentColor;
-  }
-}
 /* The button that opens a swiped row's menu, over the end of a row with a fill, which keeps room for it there. */
 @utility ouro-fill-menu {
   :has([data-ouro-item-fill]) + & {
@@ -816,12 +806,6 @@
     --ring: var(--ouro-on, currentColor);
     --ouro-state-hover: 0%;
     --ouro-state-pressed: 0%;
-  }
-}
-@utility ouro-fill-ink-hover {
-  :has([data-ouro-item-fill]) + & button:hover {
-    --ouro-bd: currentColor;
-    box-shadow: inset 0 0 0 1px currentColor;
   }
 }
 /* Composer's expand and collapse: a clip over the frame (set inline while it moves) opens or closes by --ouro-composer-gap, a ring layer

@@ -341,7 +341,10 @@ const selectedRoot = "bg-accent text-accent-foreground [&_[data-ouro-text]]:text
 // A row in a colour of the app's own (ouro-fill, ouro-base.css). The one shown rests at the pressed shade. In a swiped row, the
 // actions button sits over its end, so it keeps that button's room.
 const filledRoot =
-  "not-forced-colors:ouro-fill not-forced-colors:[@media(hover:hover)]:pointer-fine:ouro-fill-hover px-4 pointer-fine:[:has(+[data-ouro-swipe-actions-menu])>&]:pe-[calc(var(--ouro-size-8)+--spacing(6))] " +
+  "not-forced-colors:ouro-fill not-forced-colors:[@media(hover:hover)]:pointer-fine:has-[>[data-slot=item-body]_[data-stretched-link]:hover:not(:active)]:[--ouro-fill-row:var(--ouro-fill-hover)] " +
+  // A control's own border and a line inside it: 2px in all.
+  "not-forced-colors:[@media(hover:hover)]:pointer-fine:[&_:is(a,button).state-layer:not(:disabled,[data-disabled],[aria-disabled=true]):hover]:[--ouro-bd:currentColor] not-forced-colors:[@media(hover:hover)]:pointer-fine:[&_:is(a,button).state-layer:not(:disabled,[data-disabled],[aria-disabled=true]):hover]:[box-shadow:inset_0_0_0_1px_currentColor] " +
+  "px-4 pointer-fine:[:has(+[data-ouro-swipe-actions-menu])>&]:pe-[calc(var(--ouro-size-8)+--spacing(6))] " +
   "[:has(+[data-ouro-swipe-actions-menu]_:focus-visible)>&]:pe-[calc(var(--ouro-size-11)+--spacing(4))]";
 const filledVariants = { plain: "rounded-none", outline: "border-0 forced-colors:border" } as const;
 const filledSelected = "[--ouro-fill-row:var(--ouro-fill-pressed)]!";
