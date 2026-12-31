@@ -568,6 +568,18 @@ describe("app host model boundaries", () => {
     expect(host.jobs.map((job) => job.status)).toEqual(["running"]);
   });
 
+  it("goes on with a job when the brain replies to an event from a component of the same name", () => {
+    const drawn = { id: "root", component: "Stack", props: {}, children: [{ id: "same", component: "Screen.Button", props: { label: "Go" }, children: [] }] };
+    let host = reply(opened(), 2, { tree: drawn, jobs: [save("same")] }).host;
+    host = stepAppHostModel(host, {
+      type: "event", drawn, message: { v: 2, now: 3, type: "event", id: "same", event: "press" },
+    }, protocol).host;
+    expect(host.active).toMatchObject({ type: "event", id: "same" });
+    host = reply(host, 4).host;
+    expect(host.active).toBeNull();
+    expect(host.jobs.map((job) => job.status)).toEqual(["running"]);
+  });
+
   it("counts no try on the web for a call an errand shares its name with", () => {
     const host = opened({ store: { revision: 1, unprovedStarts: 0, inbox: [{ id: "same", value: 1 }] } } as object);
     const waiting = stepAppHostModel(host, {

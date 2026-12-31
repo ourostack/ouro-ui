@@ -207,7 +207,7 @@ describe("a host in one tab", () => {
     const { host } = newTab({ present: () => { disposing = dispose(); } });
     dispose = () => host.dispose();
     await host.open();
-    await expect.poll(() => disposing).toBeDefined();
+    await expect.poll(() => disposing !== undefined).toBe(true);
     await disposing;
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -652,35 +652,50 @@ describe("two tabs of one app", () => {
     return tab;
   }
 
-  it("lets go of a store the browser gives it after it called that off", async () => {
+  /** Says that somebody tapped to use the app in another tab. A tab that waits asks for the store again, behind that one. */
+  async function tapElsewhere(name: string) {
+    // Channels hear a message in the order they were made, so the tab has heard it once `last` has.
+    const last = new BroadcastChannel(lockName(name));
+    const channel = new BroadcastChannel(lockName(name));
+    const heard = new Promise((resolve) => { last.onmessage = resolve; });
+    channel.postMessage("takeover");
+    await heard;
+    last.close();
+    channel.close();
+  }
+
+  it("lets go of a store the browser gives it as it calls that off", async () => {
     const tab = await tabInBack();
     const late = held();
-    const granted = vi.fn();
     const real = navigator.locks.request.bind(navigator.locks) as (name: string, given: LockGrantedCallback<unknown>) => Promise<unknown>;
-    const asked = vi.spyOn(navigator.locks, "request").mockImplementationOnce((async (name: string, _options: LockOptions, given: LockGrantedCallback<unknown>) => {
-      await late.promise;
-      return real(name, (lock) => { granted(); return given(lock); });
-    }) as never);
+    const asked = vi.spyOn(navigator.locks, "request").mockImplementationOnce(((name: string, _options: LockOptions, given: LockGrantedCallback<unknown>) =>
+      real(name, async (lock) => {
+        await late.promise;
+        return given(lock);
+      })) as never);
     tab.host.life("foreground");
     await expect.poll(() => asked.mock.calls.length).toBe(1);
-    tab.host.life("background");
+    await tapElsewhere(tab.name);
+    await expect.poll(() => locksOf(tab.name)).toEqual({ held: 1, pending: 1 });
     late.end();
-    await expect.poll(() => granted.mock.calls.length).toBe(1);
-    await expect.poll(() => locksOf(tab.name)).toEqual({ held: 0, pending: 0 });
-    expect(tab.toldTypes()).toEqual(["start", "background"]);
+    await expect.poll(tab.toldTypes).toEqual(["start", "background", "foreground"]);
+    expect(await locksOf(tab.name)).toEqual({ held: 1, pending: 0 });
   });
 
-  it("tells its brain nothing when it goes to the back while it reads the inbox", async () => {
+  it("tells its brain nothing of an inbox it read as it gave its place away", async () => {
     const tab = await tabInBack();
-    const gate = held();
-    const reading = holdRead(gate.promise);
+    const first = held();
+    const second = held();
+    holdRead(first.promise);
+    const reading = holdRead(second.promise);
     tab.host.life("foreground");
     await expect.poll(() => reading.mock.calls.length).toBe(1);
-    tab.host.life("background");
-    gate.end();
-    await expect.poll(() => locksOf(tab.name)).toEqual({ held: 0, pending: 0 });
+    await tapElsewhere(tab.name);
+    first.end();
+    await expect.poll(() => reading.mock.calls.length).toBe(2);
     expect(tab.toldTypes()).toEqual(["start", "background"]);
-    expect(tab.types()).toEqual(["draw"]);
+    second.end();
+    await expect.poll(tab.toldTypes).toEqual(["start", "background", "foreground"]);
   });
 
   it("does not wait for the store once it is disposed", async () => {

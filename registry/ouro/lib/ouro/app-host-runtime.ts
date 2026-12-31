@@ -349,7 +349,8 @@ export class BrowserAppHost {
   }
 
   private wait(effect: Effect): void {
-    if (this.isDisposed()) return;
+    // The model asks as it opens, even for a store this tab got first try.
+    if (this.letGo || this.isDisposed()) return;
     const waiting: LockWait = { effect, controller: new AbortController() };
     this.waiting = waiting;
     this.busyTimer ??= setTimeout(() => this.apply({ type: "lock-busy", now: Date.now() }), BUSY_AFTER_MS);
