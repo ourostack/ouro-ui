@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-31T01:38:07.886Z",
+  "generatedAt": "2026-12-31T01:51:11.104Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -317,7 +317,7 @@
     },
     {
       "repo": "ourostack/ouro-md",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": "Package.resolved",
@@ -341,7 +341,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 529,
+        "url": "https://github.com/ourostack/ouro-md/pull/529"
+      }
     },
     {
       "repo": "ourostack/ouro-ui-android",
@@ -440,7 +443,7 @@
           "file": "engine/crates/ouro-daemon/desk.lock.json",
           "follows": "desk",
           "current": "v3.2.1610",
-          "latest": "v3.2.1639",
+          "latest": "v3.2.1638",
           "behind": true
         },
         {
@@ -497,7 +500,7 @@
     },
     {
       "repo": "ourostack/poopalz",
-      "state": "pr",
+      "state": "skipped",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -509,9 +512,9 @@
         {
           "file": "pages/android/app/build.gradle.kts",
           "follows": "android",
-          "current": "0.24.2",
+          "current": "0.24.3",
           "latest": "v0.24.3",
-          "behind": true
+          "behind": false
         },
         {
           "file": "project.yml",
@@ -521,35 +524,29 @@
           "behind": false
         }
       ],
-      "pr": {
-        "number": 525,
-        "url": "https://github.com/ourostack/poopalz/pull/525"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/shepherd",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.18.7",
+          "current": "v1.18.10",
           "latest": "v1.18.10",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 6b81532",
-          "label": "the 30 Dec build",
+          "current": "commit 198796c",
+          "label": "the 31 Dec build",
           "latest": "v1.3.1480",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1480,
-        "url": "https://github.com/ourostack/shepherd/pull/1480"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/theonlywaytocook",
