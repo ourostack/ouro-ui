@@ -4,16 +4,16 @@
 // says that one of those commits broke the lane, not that its own did. This reads main's recent commits, what
 // the lane said about each, and does the one next thing that brings the answer closer:
 //
-//   - rerun a commit that has failed only once, since a failure can be the runner's;
+//   - rerun a commit whose failed step has failed there only once, since a failure can be the runner's;
 //   - run the lane on a commit it skipped, going back from a failure one commit at a time. Going back by halves would be
 //     quicker, but a skipped commit can fix an earlier break, and then halves lead to that one and not to today's;
 //   - name the pull request to revert, once the commit right before the broken one has passed and a commit from an hour
 //     after the break was certain, or main's newest until then, still fails, so none before it fixed the break;
-//   - open an issue for a person, when the runs can't say which commit it was;
+//   - open an issue for a person, when the runs can't say which commit it was, before anything else it does;
 //   - or nothing: a run it needs is still going, or a revert is open already.
 //
 // It follows one failed step at a time, by the spec and test the lane's log names: a run that fails only elsewhere passed
-// that step. So a second break neither hides the first one's fix nor is taken for the first. It does take a step that
+// that step, if the step ran there. One that didn't run, such as a test renamed since, says nothing. So a second break neither hides the first one's fix nor is taken for the first. It does take a step that
 // fails on two commits for one break, though a commit between them could have fixed it and another broken it again: to
 // know, it would have to run every commit between, and a busy main lands them faster than that.
 //
@@ -28,6 +28,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { classify } from "./sr-classify.mjs";
 
 const lane = "screen-reader.yml";
 const stuckLabel = "screen-reader-stuck";
@@ -73,14 +74,21 @@ export function stateOf(runs) {
   );
 }
 
-/** What the lane says about one step on a commit: the commit's state, but `passed` when its run failed elsewhere only. */
+/** The steps that failed on an accessibility finding, in the newest report of each reader that has one. */
+const findingsOf = (run) => (run.reports ?? []).filter((report) => report.attempt === run.run_attempt).flatMap((report) => report.failed);
+
+/**
+ * What the lane says about one step on a commit: the commit's state, but `passed` when the step ran and passed in a run
+ * that failed elsewhere, `broken` only when that step itself had an accessibility finding in two attempts, and `once`
+ * when three failed attempts gave it one finding.
+ */
 export function stateOfStep({ state, run }, step) {
-  if (!["broken", "unclear"].includes(state) || !run?.reports) return state;
-  const report = run.reports.find(({ reader }) => step.startsWith(`[${reader}]`));
-  if (report?.class === "pass") return "passed";
-  if (report?.class !== "accessibility" || report.attempt !== run.run_attempt) return "unclear";
-  if (report.steps.includes(step)) return "broken";
-  return report.complete ? "passed" : "unclear";
+  if (!["broken", "unclear", "failed-once"].includes(state) || !run?.reports) return state;
+  const reports = run.reports.filter(({ reader }) => step.startsWith(`[${reader}]`)).sort((a, b) => b.attempt - a.attempt);
+  const ran = reports.find((report) => report.passed.includes(step) || report.failed.includes(step));
+  if (ran?.passed.includes(step)) return "passed";
+  if (ran) return reports.filter((report) => report.failed.includes(step)).length > 1 ? "broken" : run.failures < 3 ? "failed-once" : "once";
+  return state === "failed-once" && !reports.some((report) => report.complete) ? state : "unclear";
 }
 
 /** The next step towards knowing what the lane says about `commit`, which has not passed; null when its runs are done. */
@@ -106,11 +114,13 @@ export function decide(commits, { reverted = -1 } = {}) {
   if (at === -1) {
     const first = commits.slice(from).find((commit) => ["running", "failed-once"].includes(commit.state));
     if (first) return settle(first);
+    const once = commits.findLastIndex((commit, index) => index >= from && commit.state === "once");
+    if (once !== -1) return { action: "stuck", commits: commits.slice(from, once + 1), why: `three attempts on ${commits[once].sha} failed, and it only in one of them` };
     return { action: "none", why: "no commit since the last pass has failed the lane twice on an accessibility finding" };
   }
   // A revert undoes only the first break, so any commit after that one can be why the lane still fails.
   const suspects = commits.slice(reverted === -1 ? from : passed + 2, at + 1);
-  const unjudged = (commit) => `its run on ${commit.sha} twice ended with no verdict on the components`;
+  const unjudged = (commit) => `its run on ${commit.sha} ended with no verdict on it`;
   if (passed === -1) return { action: "stuck", commits: suspects, why: "it has not passed on any commit that this looks back to, so an older one may have broken it" };
   if (at > from) return settle(commits[at - 1]) ?? { action: "stuck", commits: suspects, why: unjudged(commits[at - 1]) };
   if (reverted !== -1) return { action: "stuck", commits: suspects, why: `it still fails on ${commits[at].sha}, the revert of the commit that broke it first` };
@@ -128,10 +138,17 @@ export function decide(commits, { reverted = -1 } = {}) {
 /** The pull requests among `pulls` that revert `number`, by the words GitHub's revert and this workflow's put in their bodies. */
 export const revertsOf = (pulls, number) => pulls.filter((pull) => new RegExp(`\\breverts (?:[\\w.-]+/[\\w.-]+)?#${number}\\b`, "i").test(pull.body ?? ""));
 
+/** The step a line of the lane's log names after `mark`, as `[reader] spec › test`, without the line number, which moves between commits. */
+const stepIn = (line, mark) => {
+  const [, project, file, title] = new RegExp(`^\\s+${mark}(\\[\\w+\\]) › (.+?):\\d+:\\d+ › (.+?)(?: \\([\\d.]+[a-z]+\\))?[\\s─]*$`).exec(line) ?? [];
+  return project && `${project} ${basename(file.replaceAll("\\", "/"))} › ${title}`;
+};
+
 /**
- * The reports in the lane's downloaded artifacts, one for each screen reader: `{ reader, class, attempt, steps, complete }`.
- * `steps` are the failed ones by reader, spec and test, without the line, which moves between commits. `complete` is
- * whether every other step ran.
+ * The reports in the lane's downloaded `sr-attempt-` artifacts, one for each screen reader and attempt:
+ * `{ reader, attempt, class, failed, passed, complete }`. `failed` are the steps with an accessibility finding and
+ * `passed` those that ran and passed. `complete` is whether the lane got through all its steps, so that one it doesn't
+ * name isn't there.
  */
 export function reportsIn(folder) {
   return readdirSync(folder, { recursive: true, withFileTypes: true })
@@ -141,15 +158,23 @@ export function reportsIn(folder) {
       const text = readFileSync(join(entry.parentPath, entry.name), "utf8");
       const log = join(entry.parentPath, "sr.log");
       const lines = existsSync(log) ? readFileSync(log, "utf8").split(/\r?\n/) : [];
-      const steps = lines.map((line) => /^\s+(\[\w+\]) › (.+?):\d+:\d+ › (.+?)\s*$/.exec(line)).filter(Boolean).map(([, project, file, title]) => `${project} ${basename(file.replaceAll("\\", "/"))} › ${title}`);
       const reader = artifact.split("-")[2];
+      // The setup's steps belong to neither reader.
+      const named = (mark, from = lines) => [...new Set(from.map((line) => stepIn(line, mark)).filter(Boolean).map((step) => (step.startsWith(`[${reader}]`) ? step : `[${reader}] ${step}`)))];
+      const all = named("");
+      const verdict = /^SR_CLASS=(.*)$/m.exec(text)?.[1].trim();
+      // One finding makes the whole log `accessibility`, so a step the runner failed beside it is told apart by its own error.
+      const starts = lines.flatMap((line, index) => (stepIn(line, "\\d+\\) ") ? [index] : []));
+      const runners = new Set(starts.flatMap((start, n) => (classify([...lines.slice(start, starts[n + 1] ?? lines.findIndex((line, at) => at > start && /^ {2}\d+ failed$/.test(line))), "[sr] first utterance:"].join("\n"), 1) === "infrastructure" ? named("\\d+\\) ", [lines[start]]) : [])));
+      const findings = all.filter((step) => !runners.has(step));
       return {
         reader,
-        class: /^SR_CLASS=(.*)$/m.exec(text)?.[1].trim(),
+        class: verdict,
         attempt: Number(/^SR_ATTEMPT=(\d+)/m.exec(text)?.[1]),
-        // A failure the log doesn't name, or one that belongs to neither reader, is a step of its own.
-        steps: steps.length ? steps.map((step) => (step.startsWith(`[${reader}]`) ? step : `[${reader}] ${step}`)) : [`[${reader}] a step the log doesn't name`],
-        complete: steps.length > 0 && !lines.some((line) => /^\s+\d+ (did not run|interrupted)\b/.test(line)),
+        // A finding the log doesn't name is a step of its own.
+        failed: verdict !== "accessibility" ? [] : findings.length ? findings : all.length ? all : [`[${reader}] a step the log doesn't name`],
+        passed: named("(?:✓|ok)\\s+\\d+ "),
+        complete: ["accessibility", "pass"].includes(verdict) && lines.length > 0 && !runners.size && !lines.some((line) => /^\s+\d+ (did not run|interrupted)\b/.test(line)),
       };
     });
 }
@@ -160,16 +185,21 @@ export function reportsIn(folder) {
  * one and gets an issue of its own. With no pass in view, the open issue still names the older suspects, so it stays as it is.
  * Returns its URL.
  */
-async function tellPerson({ gh, read, repo, trigger, passed, commits, why }) {
+async function tellPerson({ gh, read, repo, trigger, passed, stuck }) {
   const since = `The last commit it passed on: ${passed ?? "none that this looks back to"}`;
   const title = "Screen-reader lane: main is failing and no commit could be named";
   const body = [
-    `The screen-reader lane fails on main, and its runs can't say which commit broke it: ${why}. Nothing was reverted.`,
-    `It is one of these commits, oldest first:\n${commits.map((commit) => `- ${commit.sha}${commit.run ? ` (${commit.state}: ${commit.run.html_url})` : ""}`).join("\n")}`,
+    "The screen-reader lane fails on main, and its runs can't say which commit broke it. Nothing was reverted for what is listed here.",
+    ...stuck.flatMap(({ step, commits, why }) => [
+      `### ${step}`,
+      `Why: ${why}.`,
+      `It is one of these commits, oldest first:\n${commits.map((commit) => `- ${commit.sha}${commit.run ? ` (${commit.state}: ${commit.run.html_url})` : ""}`).join("\n")}`,
+    ]),
     since,
     `The newest run judged: ${trigger.html_url}`,
     "Find the commit from the runs' reports and revert or fix it (docs/guides/screen-reader-lane.md), then close this issue once the lane passes on main.",
   ].join("\n\n");
+  const headings = (text) => text.split("\n").filter((line) => line.startsWith("### ")).sort().join("\n");
   gh(["label", "create", stuckLabel, "--repo", repo, "--force", "--color", "D93F0B", "--description", "The screen-reader lane fails on main and a person has to find the commit"]);
   const [open] = await read(["issue", "list", "--repo", repo, "--state", "open", "--label", stuckLabel, "--json", "url,number,body"]);
   const create = () => gh(["issue", "create", "--repo", repo, "--title", title, "--label", stuckLabel, "--body", body]).trim();
@@ -181,6 +211,8 @@ async function tellPerson({ gh, read, repo, trigger, passed, commits, why }) {
     return url;
   }
   gh(["issue", "edit", String(open.number), "--repo", repo, "--body", body]);
+  // An edit notifies no one, so a change in what fails says so.
+  if (headings(open.body.replaceAll("\r", "")) !== headings(body)) gh(["issue", "comment", String(open.number), "--repo", repo, "--body", `What fails has changed, and the description is up to date:\n\n${headings(body).replaceAll("### ", "- ")}`]);
   return open.url;
 }
 
@@ -240,12 +272,11 @@ export async function run({ gh, git, repo, runId, sleep = (seconds) => delay(sec
     if (found.status !== "completed" || !failed(found.conclusion)) return found;
     let failures = 1;
     for (let n = 1; n < found.run_attempt; n += 1) if (failed((await api(`actions/runs/${found.id}/attempts/${n}`)).conclusion)) failures += 1;
-    if (failures === 1) return { ...found, failures };
     const folder = mkdtempSync(join(tmpdir(), "sr-revert-"));
     try {
       const { artifacts } = await api(`actions/runs/${found.id}/artifacts?per_page=100`);
-      const reports = artifacts.some((artifact) => artifact.name.startsWith("screen-reader-") && !artifact.expired);
-      if (reports) gh(["run", "download", String(found.id), "--repo", repo, "--pattern", "screen-reader-*", "--dir", folder]);
+      const reports = artifacts.some((artifact) => artifact.name.startsWith("sr-attempt-") && !artifact.expired);
+      if (reports) gh(["run", "download", String(found.id), "--repo", repo, "--pattern", "sr-attempt-*", "--dir", folder]);
       const read = reportsIn(folder);
       return { ...found, failures, reports: read, finding: read.some((report) => report.class === "accessibility" && report.attempt === found.run_attempt) };
     } finally {
@@ -283,17 +314,24 @@ export async function run({ gh, git, repo, runId, sleep = (seconds) => delay(sec
     return { ...next, pr };
   };
 
-  const steps = new Set(commits.slice(passed + 1).filter(({ state }) => state === "broken").flatMap(({ run: { reports, run_attempt } }) => reports.filter((report) => report.class === "accessibility" && report.attempt === run_attempt).flatMap((report) => report.steps)));
+  const recent = commits.slice(passed + 1);
+  const steps = new Set(recent.filter(({ state }) => state === "broken").flatMap(({ run: found }) => findingsOf(found)));
   const answers = [];
   for (const step of steps) {
-    const answer = await nextFor(step);
+    const answer = { ...(await nextFor(step)), step };
     log(`${step}: ${answer.action}${answer.why ? `, ${answer.why}` : ""}`);
     answers.push(answer);
   }
-  // A step nobody can place must not keep a newer failure from its retry.
-  const retry = commits.slice(passed + 1).findLast(({ state }) => state === "failed-once");
+  // A person hears of a step nobody can place at once: on a busy main there is always one more thing to try.
+  const stuck = answers.filter(({ action }) => action === "stuck");
+  if (stuck.length) {
+    const url = await tellPerson({ gh, read, repo, trigger, passed: shas[passed], stuck });
+    log(`::warning::The lane's runs can't say which commit broke it, so nothing is reverted for ${stuck.map(({ step }) => step).join(", ")}: ${url}`);
+  }
+  // A newer failure still gets its retry, unless every step that failed there has its answer above.
+  const retry = recent.findLast(({ state, run: found }) => state === "failed-once" && !(findingsOf(found).length && findingsOf(found).every((step) => steps.has(step))));
   const pick = (...actions) => answers.find(({ action }) => actions.includes(action));
-  let next = pick("revert") ?? pick("rerun", "check") ?? (pick("stuck") && retry ? settle(retry) : pick("stuck")) ?? answers[0] ?? decide(commits);
+  let next = pick("revert") ?? pick("rerun", "check") ?? (answers.length && retry ? settle(retry) : stuck[0]) ?? answers[0] ?? decide(commits);
 
   // One a newer pass made pointless still holds its Mac, and its end starts this again.
   const going = [...runs.values()].find((found) => found.status !== "completed" && (found.event === "workflow_dispatch" || found.run_attempt > 1));
@@ -301,9 +339,6 @@ export async function run({ gh, git, repo, runId, sleep = (seconds) => delay(sec
 
   if (next.action === "none") {
     log(`::notice::Nothing to revert now: ${next.why}.`);
-  } else if (next.action === "stuck") {
-    const url = await tellPerson({ gh, read, repo, trigger, passed: shas[passed], ...next });
-    log(`::warning::The lane's runs can't say which commit broke it, so nothing is reverted: ${url}`);
   } else if (next.action === "rerun") {
     const { sha, run: once } = next.commit;
     gh(["run", "rerun", String(once.id), "--repo", repo, "--failed"]);
@@ -315,8 +350,8 @@ export async function run({ gh, git, repo, runId, sleep = (seconds) => delay(sec
     // The next decision has to see this run, or it would start another for the same commit.
     await until(`the lane's run on ${sha} to show`, 12, async () => (await list("workflow_dispatch")).some((found) => testedSha(found) === sha && !runs.has(found.id)));
     log(`::notice::The lane skipped ${sha} and fails on a later commit, so it runs there now, and its end decides.`);
-  } else {
-    return { action: "revert", pr: next.pr, sha: next.commit.sha, before: next.before.sha, url: next.commit.run.html_url };
+  } else if (next.action === "revert") {
+    return { action: "revert", step: next.step, pr: next.pr, sha: next.commit.sha, before: next.before.sha, url: next.commit.run.html_url };
   }
   return { action: next.action, sha: next.commit?.sha };
 }
@@ -326,8 +361,8 @@ async function main() {
   try {
     const result = await run({ gh: command("gh"), git: command("git"), repo: process.env["GH_REPO"], runId: process.env["RUN_ID"] });
     if (result.action === "revert") {
-      for (const key of ["pr", "sha", "before", "url"]) appendFileSync(process.env["GITHUB_OUTPUT"], `${key}=${result[key]}\n`);
-      const line = `The lane failed twice on ${result.sha} after passing on ${result.before}, the commit before: reverting #${result.pr}.`;
+      for (const key of ["pr", "sha", "before", "url", "step"]) appendFileSync(process.env["GITHUB_OUTPUT"], `${key}=${result[key]}\n`);
+      const line = `A step of the lane failed twice on ${result.sha} after passing on ${result.before}, the commit before: reverting #${result.pr}. The step: ${result.step}.`;
       console.log(line);
       appendFileSync(process.env["GITHUB_STEP_SUMMARY"], `${line}\n`);
     }

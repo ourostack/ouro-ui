@@ -4,13 +4,13 @@ name: Screen-reader revert
 # fails covers every commit since the last pass, and the commit it ran on may not be the one that broke it. When a run
 # fails, this finds the commit that did and reverts the pull request behind it, and Release auto releases the revert like
 # any other commit. scripts/sr-revert.mjs decides, one step at a time:
-# - A first failure reruns the failed jobs once, whatever its cause, and only a second failure counts.
-# - After the retry, only an accessibility finding of the retry itself can lead to a revert: a report left by the first
-#   attempt says nothing about the second.
+# - A first failure reruns the failed jobs, whatever its cause, and only a step that fails twice on the same commit, each
+#   time on an accessibility finding, can lead to a revert. When the second attempt fails on another step, there is a third.
 # - A commit is reverted only once the lane has passed on the commit right before it, and only while the step it
 #   broke still fails on a run that covers everything landed up to an hour after the break was certain. The lane runs on
 #   each skipped commit that has to be known for that, one at a time, and each run's end starts this again.
-# - When the runs can't say which commit it was, nothing is reverted and one `screen-reader-stuck` issue names the suspects.
+# - When the runs can't say which commit it was, nothing is reverted and one `screen-reader-stuck` issue names the suspects
+#   for each such step.
 # - The revert is GitHub's own (revertPullRequest) of the pull request merged as the commit, opened by the Ouro
 #   Current app so its checks run, labelled red-main-fix and set to merge on green. One revert of it is enough.
 # Decisions take turns, since two at once could start the same run or the same revert. The job that decides runs main's
@@ -39,7 +39,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
-      actions: write # read the lane's runs and artifacts, rerun its failed jobs once and run it on a skipped commit
+      actions: write # read the lane's runs and artifacts, rerun its failed jobs and run it on a skipped commit
       contents: read
       issues: write # the one issue for a person, when the runs can't name the commit
       pull-requests: read
@@ -48,14 +48,15 @@ jobs:
       sha: ${{ steps.decide.outputs.sha }}
       before: ${{ steps.decide.outputs.before }}
       url: ${{ steps.decide.outputs.url }}
+      step: ${{ steps.decide.outputs.step }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: main
           fetch-depth: 100 # WINDOW in scripts/sr-revert.mjs
           filter: blob:none
           sparse-checkout: scripts
-          persist-credentials: false
       - id: decide
         name: Which commit broke the lane?
         env:
@@ -86,9 +87,10 @@ jobs:
           SHA: ${{ needs.decide.outputs.sha }}
           BEFORE: ${{ needs.decide.outputs.before }}
           RUN_URL: ${{ needs.decide.outputs.url }}
+          STEP: ${{ needs.decide.outputs.step }}
         run: |
           id=$(gh api "repos/$GH_REPO/pulls/$PR" --jq .node_id)
-          body="The screen-reader lane failed twice on $SHA, the commit #$PR made, after passing on $BEFORE, the commit before: $RUN_URL. This reverts #$PR so the next release has the lane green again (screen-reader-revert.yml)."
+          body="A step of the screen-reader lane failed twice on $SHA, the commit #$PR made, after passing on $BEFORE, the commit before: $RUN_URL. The step: $STEP. This reverts #$PR so the next release has the lane green again (screen-reader-revert.yml)."
           revert=$(gh api graphql -f query='mutation($id: ID!, $body: String!) { revertPullRequest(input: { pullRequestId: $id, body: $body }) { revertPullRequest { number } } }' -f id="$id" -f body="$body" --jq .data.revertPullRequest.revertPullRequest.number)
           gh pr edit "$revert" --add-label red-main-fix
           gh pr merge "$revert" --auto --merge

@@ -4218,6 +4218,8 @@ test("the screen-reader lane's report upload is tried twice and never decides th
   assert.match(lane, /^ {10}overwrite: true$/m);
   assert.match(lane, /- id: upload-again\n {8}if: always\(\) && steps\.upload\.outcome == 'failure'\n {8}uses: actions\/upload-artifact@[0-9a-f]{40} # v[\d.]+\n {8}continue-on-error: true\n {8}with: \*sr-report\n/);
   assert.match(lane, /if: always\(\) && steps\.upload-again\.outcome == 'failure'\n {8}run: echo "::warning title=Screen-reader report not uploaded::/);
+  // A rerun replaces that report, so what screen-reader-revert.yml compares has a name for each attempt.
+  assert.match(lane, /- if: always\(\) && steps\.classify\.outcome != 'skipped' && !inputs\.strict\n {8}uses: actions\/upload-artifact@[0-9a-f]{40} # v[\d.]+\n {8}continue-on-error: true\n {8}with:\n {10}name: sr-attempt-\$\{\{ matrix\.project \}\}-\$\{\{ matrix\.os \}\}-\$\{\{ github\.run_attempt \}\}\n/);
 });
 
 test("the screen-reader lane gates on VoiceOver on macos-26 and NVDA on windows-2025, with VoiceOver on macos-15 advisory nightly, at the commit it was given", () => {
@@ -4372,6 +4374,8 @@ test("the screen-reader lane runs after the tag, and a commit that breaks it twi
   assert.match(jobs.revert, /^ {4}needs: \[decide\]\n {4}if: needs\.decide\.outputs\.pr != ''$/m);
   const revert = stepScript(text, "Revert the pull request, and merge the revert on green");
   assert.match(revert, /revertPullRequest\(input: \{ pullRequestId: \$id, body: \$body \}\)/);
+  assert.match(jobs.decide, /^ {6}step: \$\{\{ steps\.decide\.outputs\.step \}\}$/m);
+  assert.match(jobs.revert, /^ {10}STEP: \$\{\{ needs\.decide\.outputs\.step \}\}$/m);
   assert.match(revert, /gh pr edit "\$revert" --add-label red-main-fix\n/);
   assert.match(revert, /gh pr merge "\$revert" --auto --merge\n/);
   assert.doesNotMatch(text, /@(?![0-9a-f]{40}\b)[a-z]|--reviewer|--assignee|gh pr comment|gh issue comment/i, "it mentions and asks no one (an action pinned by its commit hash is not a mention)");
