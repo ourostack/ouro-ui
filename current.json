@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-31T06:55:17.888Z",
+  "generatedAt": "2026-12-31T07:16:26.603Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -33,7 +33,7 @@
   "repos": [
     {
       "repo": "arimendelow/mendelow.me",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -43,7 +43,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 792,
+        "url": "https://github.com/arimendelow/mendelow.me/pull/792"
+      }
     },
     {
       "repo": "ourostack/anyhoo",
@@ -374,20 +377,17 @@
     },
     {
       "repo": "ourostack/ouro-ui-apple",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "core-provenance.json",
           "follows": "core",
-          "current": "v1.18.15",
+          "current": "v1.18.17",
           "latest": "v1.18.17",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 927,
-        "url": "https://github.com/ourostack/ouro-ui-apple/pull/927"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-ui-windows",
