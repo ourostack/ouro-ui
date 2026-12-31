@@ -1,0 +1,48 @@
+name: Probe late quick
+on:
+  push:
+    branches: ["probe/ouro700-late-quick-1"]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  quick:
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        half: ["goes back to rows whose bars all come", "exercises or names what a hover shows late"]
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - name: Run
+        continue-on-error: true
+        shell: bash
+        run: |
+          set +e; mkdir -p /tmp/v
+          node --test --test-reporter=tap --test-name-pattern="${{ matrix.half }}" scripts/feel-motion-reach.test.mjs > /tmp/v/tap.txt 2>&1; echo "$?" | tee -a /tmp/v/results.txt; cp /tmp/late-trace.txt /tmp/v/ || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        continue-on-error: true
+        with:
+          name: quick-${{ strategy.job-index }}
+          path: /tmp/v
