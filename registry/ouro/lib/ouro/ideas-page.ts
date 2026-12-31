@@ -9,7 +9,6 @@ export {
   readMine,
   readOther,
   readPage,
-  readsAs,
   sectionsFor,
   statusFor,
   wantedCount,
@@ -334,11 +333,6 @@ function statusFor(idea: IdeaOther): string | undefined {
   if (idea.place !== "in") return wantedCount(idea);
   if (idea.update) return ideasWords.newer;
   return idea.wanted ? ideasWords.wantedIn : undefined;
-}
-
-/** Somebody else's idea in words, for a screen reader or an agent. */
-function readsAs(idea: IdeaOther): string {
-  return [idea.words, idea.line].filter(Boolean).join(", ") || idea.drawing?.says || "An idea";
 }
 
 const oneLine = (words: string) => words.replace(/[\s\p{Cc}]+/gu, " ").trim();
