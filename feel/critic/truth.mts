@@ -423,7 +423,7 @@ export async function checkWords({ code, out = "truth", screens, app, purpose, b
 }
 
 function summary(report: { lines: Line[]; gone: { quote: string; why: string }[]; rejected: number; incomplete: boolean; errors: string[]; causes: Cause[]; untrue: Untrue[]; setAside: SetAside[]; recall?: ReturnType<typeof recall> }): string {
-  const out = [`# Words against code: ${report.untrue.length} of ${report.lines.length} lines can be untrue`, ""];
+  const out = [`# Words against code: ${resultLine(report)}`, ""];
   if (report.incomplete) out.push(`**Incomplete:** ${report.errors.join("; ")}. Run it again to finish what this names.`, "");
   if (report.rejected) out.push(`Cases dropped because the place in the code they name isn't there, or a part was missing: ${report.rejected}.`, "");
   if (report.gone.length) out.push(`Listed at first, then not found in the app: ${report.gone.map((g) => `“${g.quote}” (${g.why})`).join("; ")}`, "");
@@ -445,6 +445,12 @@ function summary(report: { lines: Line[]; gone: { quote: string; why: string }[]
     for (const a of report.setAside) out.push(`- “${a.quote}”, ${a.at}, when ${a.when}: ${a.why}`);
   }
   return `${out.join("\n").trimEnd()}\n`;
+}
+
+function resultLine(report: { lines: Line[]; untrue: Untrue[]; incomplete: boolean }): string {
+  return report.incomplete
+    ? `Incomplete: possible findings in ${report.untrue.length} of ${report.lines.length} listed lines so far`
+    : `${report.untrue.length} of ${report.lines.length} lines can be untrue`;
 }
 
 const FLAGS = ["out", "screens", "app", "purpose", "expect", "model", "cmd", "batch", "workers", "timeout", "tries", "wait"];
@@ -494,7 +500,7 @@ export async function main(argv: string[], models: Model = runModel): Promise<nu
       ...(flags["wait"] ? { waitS: Number(flags["wait"]) } : {}),
       expect: flags["expect"] ? (JSON.parse(readFileSync(flags["expect"], "utf8")) as Expectation[]) : undefined,
     });
-    console.log(`${report.untrue.length} of ${report.lines.length} lines can be untrue, ${report.causes.length} causes met in ordinary use; wrote ${out}/truth-summary.md${report.recall ? `; recall ${report.recall.found} of ${report.recall.expected}` : ""}`);
+    console.log(`${resultLine(report)}, ${report.causes.length} causes met in ordinary use; wrote ${out}/truth-summary.md${report.recall ? `; recall ${report.recall.found} of ${report.recall.expected}` : ""}`);
     if (report.incomplete) {
       console.error(`Incomplete: ${report.errors.join("; ")}. Run again, or check --model and --cmd.`);
       return 3;

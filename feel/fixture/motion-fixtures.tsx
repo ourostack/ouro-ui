@@ -2,6 +2,13 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentType
 import { Menu as BaseUiMenu } from "@base-ui/react/menu";
 import { createPortal, flushSync } from "react-dom";
 import { spring, type SpringHandle } from "@/registry/ouro/lib/ouro/spring";
+import { Button } from "@/registry/ouro/components/ouro/button/button";
+import { Combobox } from "@/registry/ouro/components/ouro/combobox/combobox";
+import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
+import { Message } from "@/registry/ouro/components/ouro/message/message";
+import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
+import { ReactionBar, type Reaction } from "@/registry/ouro/components/ouro/reaction-bar/reaction-bar";
+import { ThreadRail } from "@/registry/ouro/components/ouro/thread-rail/thread-rail";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 
 // A list that holds its rows hidden while its code loads, then shows them while its opening scroll is still owed, then
@@ -1735,6 +1742,162 @@ function TooltipGroup() {
 }
 
 /**
+ * A thread its opener's press shows, which takes focus: Tab from the rail lands on Close and shows Close's tooltip, which
+ * is Close's and not the rail's. Close's one press takes the rail away, tooltip and all.
+ */
+function KeyOpensOntoTip() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div style={{ display: "flex", height: 520, overflow: "hidden" }}>
+      <div style={{ flex: 1, minWidth: 0, padding: 16 }}>
+        <Button variant="outline" aria-expanded={open} onClick={() => setOpen(true)}>Show thread</Button>
+      </div>
+      {open && (
+        <ThreadRail label="Thread" title="Replies" detail="Design reviews" meta="2 replies" onClose={() => setOpen(false)} className="w-96 max-w-[65%]">
+          <MessageList label="Replies" className="min-h-0 flex-1">
+            <Message role="user" name="Ana Lind">The engine notes are attached.</Message>
+            <Message role="user" name="Fen">Shipped the settings page this morning.</Message>
+          </MessageList>
+          <Composer label="Reply in thread" onSend={() => {}} />
+        </ThreadRail>
+      )}
+    </div>
+  );
+}
+
+const quickReactions = [
+  { key: "like", label: "Like", emoji: "👍" },
+  { key: "heart", label: "Heart", emoji: "❤️" },
+  { key: "laugh", label: "Laugh", emoji: "😄" },
+];
+
+/** A message's reactions: a key on one adds or takes it away and moves focus on, onto a control whose tooltip then shows. */
+function KeyReactsOntoTip() {
+  const [reactions, setReactions] = useState<Reaction[]>([{ key: "like", label: "Like", emoji: "👍", count: 2, mine: true, tooltip: "You and Jo Rivera" }]);
+  const react = (key: string) => setReactions((now) => {
+    const found = now.find((reaction) => reaction.key === key);
+    const option = quickReactions.find((other) => other.key === key)!;
+    if (!found) return [...now, { ...option, count: 1, mine: true, tooltip: "You" }];
+    return now.map((reaction) => (reaction === found ? { ...reaction, count: reaction.count + (reaction.mine ? -1 : 1), mine: !reaction.mine } : reaction)).filter((reaction) => reaction.count > 0);
+  });
+  return <div style={{ padding: 48 }}><ReactionBar reactions={reactions} quick={quickReactions} onReact={react} /></div>;
+}
+
+/**
+ * Reactions with tooltips, each taken away by its press, which moves focus onto the next, as a message's do: a key's press
+ * shows the next one's tooltip, and the next one keeps the name it had with the first still there.
+ */
+function KeyRemovesOntoTip() {
+  const [left, setLeft] = useState(["Like", "Love", "Laugh"]);
+  const row = useRef<HTMLDivElement>(null);
+  const next = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (next.current !== undefined) row.current?.querySelectorAll("button")[Math.min(next.current, left.length - 1)]?.focus();
+    next.current = undefined;
+  }, [left]);
+  return (
+    <div ref={row} style={{ display: "flex", gap: 48, padding: 48 }}>
+      {left.map((name, index) => (
+        <Tooltip key={name} content={`You chose ${name}`}>
+          <button type="button" onClick={() => { next.current = index; setLeft(left.filter((other) => other !== name)); }}>{name}</button>
+        </Tooltip>
+      ))}
+    </div>
+  );
+}
+
+/** A button a press puts another in the place of, which takes focus: one name for two controls, each with its own tooltip. */
+function SwappedButton({ swapped, onSwap, before = "Edit", after = "Save", says = "Save your changes" }: { swapped: boolean; onSwap?: () => void; before?: string; after?: string; says?: string }) {
+  const second = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (swapped) second.current?.focus();
+  }, [swapped]);
+  return swapped
+    ? <Tooltip key="after" content={says}><button type="button" ref={second}>{after}</button></Tooltip>
+    : <Tooltip key="before" content={`${before} the title`}><button type="button" onClick={onSwap}>{before}</button></Tooltip>;
+}
+
+/** Edit, whose press puts Save in its place: Save's tooltip shows under the name Edit's had, and is another tooltip. */
+function KeySwapsOntoTip() {
+  const [editing, setEditing] = useState(false);
+  return <div style={{ padding: 48 }}><SwappedButton swapped={editing} onSwap={() => setEditing(true)} /></div>;
+}
+
+/** A key on one button turns the sound off and moves focus to the sound's own button, whose tooltip then says "Unmute", not "Mute". */
+function KeyTurnsTip() {
+  const [muted, setMuted] = useState(false);
+  const sound = useRef<HTMLButtonElement>(null);
+  return (
+    <div style={{ display: "flex", gap: 48, padding: 48 }}>
+      <button type="button" onClick={() => { setMuted(true); sound.current?.focus(); }}>Quiet</button>
+      <Tooltip content={muted ? "Unmute" : "Mute"}><button type="button" ref={sound}>Sound</button></Tooltip>
+    </div>
+  );
+}
+
+/** Edit and Save beside a button with a tooltip of its own, whose menu is open at first and lies over them. */
+function KeySwapsUnderMenu() {
+  const [editing, setEditing] = useState(false);
+  return (
+    <div style={{ display: "flex", gap: 8, padding: 48 }}>
+      <BaseUiMenu.Root defaultOpen modal={false}>
+        <BaseUiMenu.Trigger render={<Tooltip content="More actions"><button type="button">More</button></Tooltip>} />
+        <BaseUiMenu.Portal>
+          <BaseUiMenu.Positioner side="right" sideOffset={4}>
+            <BaseUiMenu.Popup className="feel-menu-popup">
+              <BaseUiMenu.Item closeOnClick={false}>Rename</BaseUiMenu.Item>
+            </BaseUiMenu.Popup>
+          </BaseUiMenu.Positioner>
+        </BaseUiMenu.Portal>
+      </BaseUiMenu.Root>
+      <SwappedButton swapped={editing} onSwap={() => setEditing(true)} />
+    </div>
+  );
+}
+
+/** Two buttons whose keys both show Save's tooltip: Peek's leaves a layer over Save that no pointer gets past, and Edit's does not. A press while Save shows puts View back, so a key shows Save whatever the pointer's presses left. */
+function KeysShareTip() {
+  const [by, setBy] = useState<"peek" | "edit">();
+  return (
+    <div style={{ display: "flex", gap: 48, padding: 48 }}>
+      <div style={{ position: "relative" }}>
+        <SwappedButton swapped={by !== undefined} before="View" />
+        {by === "peek" && <div style={{ position: "absolute", inset: 0, background: "color-mix(in oklab, var(--background) 50%, transparent)" }} />}
+      </div>
+      <button type="button" onClick={() => setBy(by ? undefined : "peek")}>Peek</button>
+      <button type="button" onClick={() => setBy(by ? undefined : "edit")}>Edit</button>
+    </div>
+  );
+}
+
+/** Edit and Save, with a tooltip on Save that never says the same twice, so nothing can show the one a key showed again. */
+function KeyTipNeverAgain() {
+  const [says, setSays] = useState<string>();
+  return <div style={{ padding: 48 }}><SwappedButton swapped={says !== undefined} {...(says === undefined ? {} : { says })} onSwap={() => setSays(`Draft ${crypto.getRandomValues(new Uint32Array(1))[0]}`)} /></div>;
+}
+
+/** A recording's button, whose tooltip counts while it shows, so it never says what it said when the sweep found it. */
+function TickingTip() {
+  const [ticks, setTicks] = useState(1000);
+  useEffect(() => {
+    const timer = setInterval(() => setTicks((now) => now + 1), 20);
+    return () => clearInterval(timer);
+  }, []);
+  return <div style={{ padding: 48 }}><Tooltip content={`Recorded ${ticks}`}><button type="button">Record</button></Tooltip></div>;
+}
+
+/** Edit, whose press puts Save in its place with a tooltip that says the same. A second trigger says its tooltip is open, so the page cannot tell whose either tooltip is. */
+function TipsOfUnknownControls() {
+  const [editing, setEditing] = useState(false);
+  return (
+    <div style={{ padding: 48 }}>
+      <span data-base-ui-tooltip-trigger="" data-popup-open="" />
+      <SwappedButton swapped={editing} onSwap={() => setEditing(true)} says="Edit the title" />
+    </div>
+  );
+}
+
+/**
  * One button with a tooltip and none beside it, so the tooltip opens only after its whole delay: the sweep's two quick
  * hovers end before it shows, as they do on a slow runner, and only a resting pointer shows it to visit.
  */
@@ -2030,30 +2193,37 @@ function ShutWhileClosing() {
 /**
  * A panel area, as a navigation menu's: pressing the other trigger while a panel shows switches to its panel, and the
  * panel switched from stays beside it, playing its exit (`data-ending-style`), for 400ms. Panel B's link closes the area,
- * as a link that navigates does, so the sweep opens B again, fresh, to press its keys.
+ * as a link that navigates does, so the sweep opens B again, fresh, to press its keys. With `reopened`, a panel says it is
+ * open, and the one switched to carries the exit's mark too, as a panel opened again during its exit does for a frame. Here
+ * it keeps the mark for 400ms, so the sweep's look meets it, then loses it while the other is still leaving, for 400ms
+ * more. B then holds a Close part, and the area another after its panels, whose name depends on both panels beside it.
  */
-function PanelSwitch() {
-  const [panels, setPanels] = useState<{ id: string; leaving: boolean }[]>([]);
+function PanelSwitch({ reopened = false }: { reopened?: boolean }) {
+  const [panels, setPanels] = useState<{ id: string; leaving: boolean; marked?: boolean }[]>([]);
   useEffect(() => {
     if (!panels.some((panel) => panel.leaving)) return;
-    const timer = setTimeout(() => setPanels((now) => now.filter((panel) => !panel.leaving)), 400);
+    const marked = panels.some((panel) => panel.marked);
+    const timer = setTimeout(() => setPanels((now) => marked ? now.map((panel) => ({ ...panel, marked: false })) : now.filter((panel) => !panel.leaving)), 400);
     return () => clearTimeout(timer);
   }, [panels]);
   const open = (id: string) => setPanels((now) => {
     const current = now.find((panel) => !panel.leaving);
     if (current?.id === id) return now;
-    return current ? [{ id: current.id, leaving: true }, { id, leaving: false }] : [{ id, leaving: false }];
+    return current ? [{ id: current.id, leaving: true }, { id, leaving: false, marked: reopened }] : [{ id, leaving: false }];
   });
+  const closes = reopened && panels.some((panel) => panel.id === "B" && !panel.leaving);
   return (
     <div>
       <button type="button" onClick={() => open("A")}>Open A</button>
       <button type="button" onClick={() => open("B")}>Open B</button>
-      <div>
+      <div data-ouro={reopened ? "feel" : undefined}>
         {panels.map((panel) => (
-          <div key={panel.id} {...(panel.leaving ? { "data-ending-style": "" } : {})}>
+          <div key={panel.id} data-open={reopened && !panel.leaving ? "" : undefined} data-ending-style={panel.leaving || panel.marked ? "" : undefined}>
             <button type="button" onClick={panel.id === "B" ? () => setPanels([]) : undefined}>Go to {panel.id}</button>
+            {closes && panel.id === "B" && <button type="button" data-ouro-control="feel" data-ouro-part="close">Close B</button>}
           </div>
         ))}
+        {closes && <button type="button" data-ouro-control="feel" data-ouro-part="close">Close the area</button>}
       </div>
     </div>
   );
@@ -2181,6 +2351,47 @@ function SlidingCatalogue() {
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * Four pages a Previous button steps back through, stopping at the last, as a calendar's months are. The second page and the
+ * third each hold a button the other pages lack, so neither is there once the sweep's three presses are made. Either
+ * button goes to the last page, where Previous leads nowhere, so each is reached again only on a fresh page.
+ */
+function PassedPages() {
+  const [page, setPage] = useState(0);
+  const part = (name: string) => ({ "data-ouro-control": "fixture-pages", "data-ouro-part": name, style: { height: 40 } });
+  return (
+    <div>
+      <button type="button" {...part("previous")} onClick={() => setPage(Math.min(page + 1, 3))}>Previous</button>
+      <p>Page {page + 1}</p>
+      {page === 1 && <div><button type="button" {...part("second")} onClick={() => setPage(3)}>Only on the second page</button></div>}
+      {page === 2 && <section><button type="button" {...part("third")} onClick={() => setPage(3)}>Only on the third page</button></section>}
+    </div>
+  );
+}
+
+/** Pages a Previous button steps back through, where the second has Edit and the third has Save in the same place, and the last has neither. */
+function PassedInOnePlace() {
+  const [page, setPage] = useState(0);
+  return (
+    <div>
+      <button type="button" style={{ height: 40 }} onClick={() => setPage(Math.min(page + 1, 3))}>Previous</button>
+      {page === 1 && <div key="edit"><button type="button" style={{ height: 40 }}>Edit</button></div>}
+      {page === 2 && <div key="save"><button type="button" style={{ height: 40 }}>Save</button></div>}
+    </div>
+  );
+}
+
+/** Pages a Previous button steps back through, where one button stays from the second to the third and only says something else there, and the last has none. */
+function PassedAndRenamed() {
+  const [page, setPage] = useState(0);
+  return (
+    <div>
+      <button type="button" style={{ height: 40 }} onClick={() => setPage(Math.min(page + 1, 3))}>Previous</button>
+      {(page === 1 || page === 2) && <div><button type="button" style={{ height: 40 }}>{page === 1 ? "Edit" : "Save"}</button></div>}
     </div>
   );
 }
@@ -3158,6 +3369,154 @@ function ShiftedOpener({ replay, onPress = false }: { replay?: "other" | "late";
   );
 }
 
+/** The hidden Dismiss button Base UI puts beside a Combobox's popup, reported under the component `of`. */
+const dismissOf = (of: string) => <span role="button" data-ouro-control={of} data-ouro-part="popup-dismiss" style={{ position: "fixed", top: 0, insetInlineStart: 0, width: 1, height: 1, margin: -1, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap" }}>Dismiss</span>;
+const popupDismiss = dismissOf("feel");
+
+/**
+ * A button that shows a popup already on its way out, as the sweep finds one a press shut before it looked: beside it, the
+ * hidden Dismiss button, which goes with the popup, and an Undo button, which works. The popup stays on its way out until
+ * Undo is pressed, so only a sweep that finds Undo during the exit gets to press it.
+ */
+function GlimpsedPopup() {
+  const [popup, setPopup] = useState<"none" | "leaving" | "gone">("none");
+  return (
+    <div style={{ padding: 16 }}>
+      <button type="button" onClick={() => setPopup("leaving")}>Glimpse</button>
+      {popup === "none" ? null : createPortal(
+        <div data-ouro="feel-glimpsed">
+          <div style={{ position: "fixed", insetInlineStart: 300, top: 200 }}>
+            <button type="button" data-ouro-control="feel" data-ouro-part="undo" onClick={() => setPopup("gone")}>Undo</button>
+            {popup === "leaving" ? (
+              <>
+                <div data-side="bottom" data-ending-style=""><button type="button" data-ouro-control="feel" data-ouro-part="choice">Vegan</button></div>
+                {popupDismiss}
+              </>
+            ) : null}
+          </div>
+        </div>,
+        document.body,
+      )}
+    </div>
+  );
+}
+
+/**
+ * A popup opened again during its exit, held at the frame where it says it is open and still has its exit's mark, beside
+ * another that is on its way out, in a parent of its own or in the same one, on either side. Each holds a choice and has its
+ * own hidden Dismiss button, and the two kinds are named apart.
+ */
+function ReopenedAtExit() {
+  const reopened = <><div data-side="bottom" data-open="" data-ending-style=""><button type="button" data-ouro-control="feel" data-ouro-part="choice">Vegan</button></div>{popupDismiss}</>;
+  const leaving = <><div data-side="bottom" data-ending-style=""><button type="button" data-ouro-control="feel" data-ouro-part="leaving-choice">Halal</button></div>{dismissOf("feel-leaving")}</>;
+  return (
+    <div style={{ padding: 16 }}>
+      <button type="button">Beside</button>
+      <div>{reopened}</div>
+      <div>{leaving}</div>
+      <div>{reopened}{leaving}</div>
+      <div>{leaving}{reopened}</div>
+    </div>
+  );
+}
+
+/** A popup with a choice, its own hidden Dismiss button beside it, and the marks it carries. */
+function DismissedPopup({ open = false, leaving = false }: { open?: boolean; leaving?: boolean }) {
+  return (
+    <div>
+      <div data-side="bottom" data-open={open ? "" : undefined} data-ending-style={leaving ? "" : undefined}>
+        <button type="button" data-ouro-control="feel" data-ouro-part="choice">Vegan</button>
+      </div>
+      {popupDismiss}
+    </div>
+  );
+}
+
+/**
+ * A popup in the body that Swap replaces with another of the same shape, which no trigger owns. The first stays for a second
+ * on its way out, so the sweep meets both Dismiss buttons in the page at once.
+ */
+function SwappedPopup() {
+  const [swap, setSwap] = useState<"first" | "both" | "second">("first");
+  useEffect(() => {
+    if (swap !== "both") return;
+    const timer = setTimeout(() => setSwap("second"), 1000);
+    return () => clearTimeout(timer);
+  }, [swap]);
+  const popup = (key: string, insetInlineStart: number, leaving: boolean) => createPortal(
+    <div data-ouro={`feel-${key}`} style={{ position: "fixed", top: 200, insetInlineStart }}><DismissedPopup open={!leaving} leaving={leaving} /></div>,
+    document.body, key,
+  );
+  return (
+    <div style={{ padding: 16 }}>
+      <button type="button" onClick={() => setSwap((now) => now === "first" ? "both" : now)}>Swap</button>
+      {swap !== "second" && popup("first", 200, swap === "both")}
+      {swap !== "first" && popup("second", 400, false)}
+    </div>
+  );
+}
+
+/**
+ * The same open popups and Next button with and without popups on their way out nearby, held there, so the two pages must
+ * give each control one name: a button after a leaving popup, a component holding a popup opened again during its exit and
+ * one that is leaving, two popups whose portals share a container, two popups in the body, the first opened again, and a
+ * container in the body where another component's button, or one of no component, comes after a leaving popup's portal. Two
+ * hold a button of no component: one disabled and one hidden until found until Next is pressed, so each is first named while
+ * no one can use it.
+ */
+function LeavingNearby({ leaving }: { leaving: boolean }) {
+  const [ready, setReady] = useState(false);
+  const inBody = (key: string, insetInlineStart: number, reopened: boolean) => createPortal(
+    <div data-ouro={`feel-${key}`} style={{ position: "fixed", top: 300, insetInlineStart }}><DismissedPopup open leaving={reopened} /></div>,
+    document.body, key,
+  );
+  return (
+    <div style={{ padding: 16 }}>
+      <section>
+        {leaving && <div data-side="bottom" data-ending-style=""><button type="button" data-ouro-control="feel" data-ouro-part="choice">Halal</button></div>}
+        {leaving && popupDismiss}
+        <button type="button" onClick={() => setReady(true)}>Next</button>
+      </section>
+      <div data-ouro="feel-nearby">
+        <DismissedPopup open leaving={leaving} />
+        {leaving && <DismissedPopup leaving />}
+      </div>
+      <section>
+        {leaving && <div data-base-ui-portal=""><DismissedPopup leaving /></div>}
+        <div data-base-ui-portal=""><DismissedPopup open /></div>
+      </section>
+      {inBody("first", 200, leaving)}
+      {inBody("second", 400, false)}
+      {createPortal(
+        <div style={{ position: "fixed", top: 300, insetInlineStart: 600 }}>
+          {leaving && <div data-base-ui-portal=""><DismissedPopup leaving /></div>}
+          <button type="button" data-ouro-control="feel-undo" data-ouro-part="undo">Undo</button>
+        </div>,
+        document.body, "shared",
+      )}
+      {createPortal(
+        <div style={{ position: "fixed", top: 400, insetInlineStart: 600 }}>
+          {leaving && <div data-base-ui-portal=""><DismissedPopup leaving /></div>}
+          <button type="button" disabled={!ready}>Plain</button>
+        </div>,
+        document.body, "shared-plain",
+      )}
+      {createPortal(
+        <div style={{ position: "fixed", top: 500, insetInlineStart: 600 }}>
+          {leaving && <div data-base-ui-portal=""><DismissedPopup leaving /></div>}
+          <div ref={(panel) => { if (ready) panel?.removeAttribute("hidden"); else panel?.setAttribute("hidden", "until-found"); }}><button type="button">Found</button></div>
+        </div>,
+        document.body, "shared-hidden",
+      )}
+    </div>
+  );
+}
+
+/** A page whose only control is the Dismiss button of a popup on its way out. */
+function OnlyClosingPopup() {
+  return <div><div data-side="bottom" data-ending-style="">Vegan</div>{popupDismiss}</div>;
+}
+
 const withPlay = (Story: ComponentType, play: (context: { canvasElement: HTMLElement }) => Promise<void>) => Object.assign((() => <Story />) as ComponentType, { play });
 
 /**
@@ -3300,6 +3659,16 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/SlideIn": SlideIn,
   "feel-reach-fixture/ReopenSlide": ReopenSlide,
   "feel-reach-fixture/TooltipGroup": TooltipGroup,
+  "feel-reach-fixture/KeyOpensOntoTip": KeyOpensOntoTip,
+  "feel-reach-fixture/KeyReactsOntoTip": KeyReactsOntoTip,
+  "feel-reach-fixture/KeyRemovesOntoTip": KeyRemovesOntoTip,
+  "feel-reach-fixture/KeySwapsOntoTip": KeySwapsOntoTip,
+  "feel-reach-fixture/KeyTurnsTip": KeyTurnsTip,
+  "feel-reach-fixture/KeySwapsUnderMenu": KeySwapsUnderMenu,
+  "feel-reach-fixture/KeysShareTip": KeysShareTip,
+  "feel-reach-fixture/KeyTipNeverAgain": KeyTipNeverAgain,
+  "feel-reach-fixture/TickingTip": TickingTip,
+  "feel-reach-fixture/TipsOfUnknownControls": TipsOfUnknownControls,
   "feel-reach-fixture/TooltipOnMenuTrigger": TooltipOnMenuTrigger,
   "feel-reach-fixture/TipTakesPlace": TipTakesPlace,
   "feel-reach-fixture/CappedTipTakesPlace": CappedTipTakesPlace,
@@ -3310,7 +3679,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/LandsLate": LandsLate,
   "feel-reach-fixture/HoverPanel": HoverPanel,
   "feel-reach-fixture/ShutWhileClosing": ShutWhileClosing,
-  "feel-reach-fixture/PanelSwitch": PanelSwitch,
+  "feel-reach-fixture/PanelSwitch": () => <PanelSwitch />,
+  "feel-reach-fixture/PanelReopened": () => <PanelSwitch reopened />,
   "feel-reach-fixture/OwnedPanels": OwnedPanels,
   "feel-reach-fixture/InPlaceStandIn": InPlace,
   "feel-reach-fixture/InPlaceOwnState": () => <InPlace toggle />,
@@ -3361,6 +3731,9 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ClosedUntilFound": ClosedUntilFound,
   "feel-reach-fixture/MountsClosed": MountsClosed,
   "feel-reach-fixture/SlidingCatalogue": SlidingCatalogue,
+  "feel-reach-fixture/PassedPages": PassedPages,
+  "feel-reach-fixture/PassedInOnePlace": PassedInOnePlace,
+  "feel-reach-fixture/PassedAndRenamed": PassedAndRenamed,
   "feel-reach-fixture/PointerlessClose": PointerlessClose,
   "feel-reach-fixture/GoneUnderCover": GoneUnderCover,
   "feel-reach-fixture/NoFocus": () => <div role="option" aria-selected="false" style={{ width: 120, height: 40 }}>Takes no focus</div>,
@@ -3389,4 +3762,11 @@ export const fixtures: Record<string, ComponentType> = {
   }),
   "feel-reach-fixture/ScrolledOutWhileSettling": ScrolledOutWhileSettling,
   "feel-reach-fixture/YankedClippedRow": YankedClippedRow,
+  "feel-reach-fixture/GlimpsedPopup": GlimpsedPopup,
+  "feel-reach-fixture/ReopenedAtExit": ReopenedAtExit,
+  "feel-reach-fixture/SwappedPopup": SwappedPopup,
+  "feel-reach-fixture/LeavingNearby": () => <LeavingNearby leaving />,
+  "feel-reach-fixture/NoneLeaving": () => <LeavingNearby leaving={false} />,
+  "feel-reach-fixture/OnlyClosingPopup": OnlyClosingPopup,
+  "feel-reach-fixture/OpenedCombobox": () => <div style={{ padding: 16, width: 320 }}><Combobox label="Tags" multiple items={["Vegan", "Quick lunch"]} defaultValue={["Vegan"]} /></div>,
 };

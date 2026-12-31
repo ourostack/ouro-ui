@@ -238,7 +238,7 @@ export async function runBaseCheck(args: readonly string[], log: (line: string) 
 }
 
 /* node:coverage disable */
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   process.exitCode = await runBaseCheck(process.argv.slice(2));
 }
 /* node:coverage enable */

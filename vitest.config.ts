@@ -273,7 +273,9 @@ export default defineConfig({
               test: {
                 name: "conformance",
                 expect: { poll: { timeout: 10_000 } },
-                setupFiles: [css, "./registry/ouro/lib/ouro/testing/setup.ts"],
+                // The mouse is parked before each test, as in the other mouse projects: left where the last one pressed, it showed the
+                // next story a button that is there only while hovered, gone once the check moved the mouse (Message/ChatTimes).
+                setupFiles: [css, "./registry/ouro/lib/ouro/testing/setup.ts", "./registry/ouro/lib/ouro/testing/pointer-setup.ts"],
                 include: [`${conformanceTests}/*.test.{ts,tsx}`],
                 browser: {
                   enabled: true,
