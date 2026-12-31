@@ -39,6 +39,7 @@
 @source not "../../../registry/ouro/lib/ouro/action-reports.ts";
 @source not "../../../registry/ouro/lib/ouro/app-host-core.ts";
 @source not "../../../registry/ouro/lib/ouro/app-host-model.ts";
+@source not "../../../registry/ouro/lib/ouro/early-input.ts";
 @source not "../../../registry/ouro/lib/ouro/env.d.ts";
 @source not "../../../registry/ouro/lib/ouro/fold-nav-placement.ts";
 @source not "../../../registry/ouro/lib/ouro/fold-posture.ts";

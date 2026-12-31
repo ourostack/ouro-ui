@@ -1,5 +1,7 @@
+export {};
+
 /** The controls whose press needs the page's JavaScript, Select's div trigger among them. Links answer on their own. */
-export const EARLY_CONTROLS = 'button, [role="button"], [role="combobox"], [role="checkbox"], [role="switch"], [role="radio"], [role="tab"], input[type="checkbox"], input[type="radio"]';
+export const EARLY_CONTROLS = 'button, input[type="button"], input[type="submit"], [role="button"], [role="combobox"], [role="checkbox"], [role="switch"], [role="radio"], [role="tab"], input[type="checkbox"], input[type="radio"]';
 
 /** The fields whose text React would set back to its own when it hydrates them. */
 export const EARLY_FIELDS = 'input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="file"]), textarea, select';
@@ -30,6 +32,8 @@ export interface EarlyInputOptions {
   keepPoints?: boolean;
   /** Hold a form send while a choice or field in that form is still waiting for React. */
   holdFormSends?: boolean;
+  /** Let native checkboxes and radios show their choice immediately, then synchronize it with React. Default false. */
+  nativeChoices?: boolean;
 }
 
 /** What the head script keeps on the window: a count of what waits (the page hurries hydration for it), and a trace hook. */
@@ -38,7 +42,7 @@ export type EarlyInputWindow = Window & { __ouroEarlyInput?: number; __ouroEarly
 /**
  * Keeps a server-rendered press, field text or pointer drag until its exact control hydrates, then answers it once.
  * Use `makeEarlyInputScript()` for the inline page script; this function runs it and a replay coordinator.
- * @group App setup
+ * @internal
  * @example
  * keepEarlyInput(window, EARLY_CONTROLS, EARLY_POINTS, EARLY_FIELDS, "html", EARLY_PATIENCE, EARLY_ANSWER, { mode: "fifo" })
  */
@@ -51,12 +55,31 @@ export function keepEarlyInput(
   patience: number,
   answerWithin: number,
   options: EarlyInputOptions = {},
-): void {
+): () => void {
   const document = page.document;
   const mode = options.mode ?? "fifo";
   const keepText = options.keepText ?? true;
   const keepPoints = options.keepPoints ?? true;
   const holdFormSends = options.holdFormSends ?? true;
+  const nativeChoices = options.nativeChoices ?? false;
+  // Window capture precedes React's listener even when React renders the document itself.
+  const events = typeof page.addEventListener === "function" ? page : document;
+  const listeners: Array<() => void> = [];
+  const listen = (type: string, handler: EventListener, passive = false) => {
+    events.addEventListener(type, handler, { capture: true, passive });
+    listeners.push(() => events.removeEventListener(type, handler, true));
+  };
+  const timers = new Set<ReturnType<typeof setTimeout>>();
+  const later = (work: () => void, delay = 0) => {
+    const timer = setTimeout(() => {
+      timers.delete(timer);
+      work();
+    }, delay);
+    timers.add(timer);
+    return timer;
+  };
+  const valid = (node: Element) => node.isConnected && !!node.closest(scope) &&
+    !node.closest('[inert],[aria-hidden="true"],[hidden],[disabled],[data-disabled],[aria-disabled="true"]');
   let since = 0;
   const fiber = (node: Element) => Object.keys(node).some((key) => key.indexOf("__reactFiber$") === 0);
   // What React holds for a field: the `value` it last rendered, under the key it keeps the node's props on. Undefined
@@ -73,61 +96,66 @@ export function keepEarlyInput(
     seen.add(node);
     return false;
   };
-  let tap: HTMLElement | null = null;
-  let pending: HTMLElement[] = [];
-  const replayed = new WeakSet<HTMLElement>();
   // Where a press on a control in `points` left it, and on what, and when: how long the finger moved and how long it then
   // rested before it lifted. And whether the finger is still down.
-  let point: { from: [number, number]; x: number; y: number; type: string; at: number; moved: number; rest: number } | null = null;
-  let down = false;
-  // The kept control stays pressed until it is answered, so the tap shows it landed: the theme's press scale, where
-  // motion is welcome, and a little dimmer. Set on the element and put back as it was.
-  let before: [string, string] = ["", ""];
+  type Point = { from: [number, number]; x: number; y: number; type: string; id: number; at: number; moved: number; rest: number };
+  type Press = { control: HTMLElement; parent: Element | null; animation: Animation; point: Point | null; checked?: boolean };
+  let pending: Press[] = [];
+  const scheduled = new Set<Press>();
+  const blocked = new Set<Element>();
+  let dragging: Press | null = null;
+  let lastPoint: Press | null = null;
+  // A constant animation effect acknowledges the press without changing the server-rendered style attribute.
+  let shown: Press | null = null;
   const still = typeof page.matchMedia === "function" && page.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const hold = (control: HTMLElement | null) => {
-    point = null;
-    if (tap) [tap.style.scale, tap.style.opacity] = before;
-    if (!control) {
-      tap = null;
-      pending = [];
-      return;
-    }
-    if (mode === "fifo") {
-      if (!tap) {
-        tap = control;
-      } else if (tap === control && control.matches('[data-ouro-part="increment"],[data-ouro-part="decrement"]')) {
-        pending.push(control);
-      } else if (tap !== control) {
-        pending = pending.filter((one) => one !== control);
-        if (control.matches('[data-ouro-part="increment"],[data-ouro-part="decrement"]')) {
-          pending.push(control);
-        } else if (control.matches('[role="radio"]') || (control as HTMLInputElement).type === "radio") {
-          const radio = control as HTMLInputElement;
-          const inGroup = (one: HTMLElement) => {
-            if (!one.matches('[role="radio"],input[type="radio"]')) return false;
-            if (radio.tagName === "INPUT") return (one as HTMLInputElement).name === radio.name && (one as HTMLInputElement).form === radio.form;
-            return one.getAttribute("name") === radio.getAttribute("name");
-          };
-          pending = pending.filter((one) => !inGroup(one));
-          pending.push(control);
-        } else {
-          pending.push(control);
-        }
-      }
-    } else {
-      tap = control;
-      pending = [];
-    }
-    before = [control.style.scale, control.style.opacity];
-    if (!still) control.style.scale = "var(--ouro-press-scale, 0.97)";
-    control.style.opacity = "0.8";
+  const restore = (press: Press) => {
+    press.animation.cancel();
+    if (shown === press) shown = null;
   };
-  const texts: Array<{ field: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement; value: string; replays: number }> = [];
+  const choice = 'input[type="checkbox"],input[type="radio"],[role="checkbox"],[role="switch"],[role="radio"],[data-ouro-part="increment"],[data-ouro-part="decrement"]';
+  const formOf = (control: HTMLElement) => (control as HTMLButtonElement).form ?? control.closest("form");
+  const sameRadio = (a: HTMLElement, b: HTMLElement) => {
+    if (!a.matches('input[type="radio"],[role="radio"]') || !b.matches('input[type="radio"],[role="radio"]')) return false;
+    if (a.tagName === "INPUT" && b.tagName === "INPUT") {
+      return !!(a as HTMLInputElement).name && (a as HTMLInputElement).name === (b as HTMLInputElement).name && formOf(a) === formOf(b);
+    }
+    const group = a.closest('[role="radiogroup"]');
+    return !!group && group === b.closest('[role="radiogroup"]');
+  };
+  const hold = (control: HTMLElement | null): Press | null => {
+    if (shown) restore(shown);
+    if (!control) {
+      pending = [];
+      scheduled.clear();
+      dragging = null;
+      lastPoint = null;
+      return null;
+    }
+    if (mode === "last") {
+      // A native send still needs an earlier choice in its own form, even in last-press mode.
+      const form = formOf(control);
+      pending = holdFormSends && control.matches('button:not([type="button"]):not([type="reset"]),input[type="submit"]') && form
+        ? pending.filter((one) => formOf(one.control) === form && one.control.matches(choice))
+        : [];
+    } else {
+      const counts = control.matches('[data-ouro-part="increment"],[data-ouro-part="decrement"]');
+      if (!counts) pending = pending.filter((one) => one.control !== control && !sameRadio(one.control, control));
+    }
+    const effect = !still && !(keepPoints && control.matches(points))
+      ? { scale: "var(--ouro-press-scale, 0.97)", opacity: "0.8" }
+      : { opacity: "0.8" };
+    const animation = control.animate([effect, effect], { duration: patience, fill: "both" });
+    const press: Press = { control, parent: control.parentElement, animation, point: null };
+    pending.push(press);
+    shown = press;
+    return press;
+  };
+  const texts: Array<{ field: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement; parent: Element | null; value: string; replays: number }> = [];
   // Set while the script puts text back, so the input event it sends is not the reader's typing.
   let replaying = false;
   let replayingPress = false;
   let frame = 0;
-  const waiting = () => (tap ? 1 : 0) + pending.length + texts.length;
+  const waiting = () => pending.length + scheduled.size + texts.length + sends.length;
   const replay = (kept: (typeof texts)[number]) => {
     if (kept.replays > 0) page.__ouroEarlyTrace?.(`React wrote over the kept text in ${label(kept.field)}; putting it back`);
     kept.replays += 1;
@@ -141,8 +169,8 @@ export function keepEarlyInput(
       setter.call(kept.field, kept.value);
       kept.field.dispatchEvent(new Event("input", { bubbles: true }));
       kept.field.dispatchEvent(new Event("change", { bubbles: true }));
-    } catch {
-      // A field that will not take it keeps what it has; the rest are still answered.
+    } catch (error) {
+      page.__ouroEarlyTrace?.(`Could not restore text in ${label(kept.field)}: ${String(error)}`);
     } finally {
       replaying = false;
     }
@@ -154,10 +182,11 @@ export function keepEarlyInput(
     if (Date.now() - since > patience) {
       hold(null);
       texts.length = 0;
+      sends.length = 0;
     }
     for (let index = texts.length - 1; index >= 0; index--) {
       const kept = texts[index]!;
-      if (!kept.field.isConnected) texts.splice(index, 1);
+      if (!valid(kept.field) || kept.field.parentElement !== kept.parent) texts.splice(index, 1);
       else if (ready(kept.field)) {
         // A replay can land before React commits the field's hydration, and that commit writes React's own value back
         // over the text. So the text is put back again once the field shows React's value, and it is let go only once
@@ -170,37 +199,37 @@ export function keepEarlyInput(
         }
       }
     }
-    if (tap && (!tap.isConnected || !tap.closest(scope) || tap.closest('[inert],[aria-hidden="true"]'))) {
-      hold(null);
-    } else {
-      pending = pending.filter((control) => control.isConnected && control.closest(scope) && !control.closest('[inert],[aria-hidden="true"]'));
-    }
-    if (tap && ready(tap)) {
-      if (holdFormSends) {
-        const form = (tap as HTMLButtonElement).form;
-        if (form && (tap.matches('button[type="submit"],input[type="submit"]') || tap.closest('[role="button"]'))) {
-          const choiceWaiting = pending.some(
-            (control) =>
-              form.contains(control) &&
-              control.matches('input[type="checkbox"],input[type="radio"],[role="checkbox"],[role="switch"],[role="radio"],[data-ouro-part="increment"],[data-ouro-part="decrement"]'),
-          );
-          const textWaiting = texts.some((kept) => form.contains(kept.field));
-          if (choiceWaiting || textWaiting) {
-            page.__ouroEarlyInput = waiting();
-            if (waiting()) frame = requestAnimationFrame(answer);
-            return;
-          }
+    pending = pending.filter((one) => {
+      const keep = valid(one.control) && one.control.parentElement === one.parent;
+      if (!keep) restore(one);
+      return keep;
+    });
+    const press = pending[0];
+    const form = press && formOf(press.control);
+    const sending = press?.control.matches('button:not([type="button"]):not([type="reset"]),input[type="submit"]') && !press.control.matches(choice);
+    if (!scheduled.size && press && press !== dragging && ready(press.control) &&
+      !(holdFormSends && sending && form && unmade(form, press))) {
+      pending.shift();
+      scheduled.add(press);
+      later(() => {
+        if (scheduled.has(press) && valid(press.control) && press.control.parentElement === press.parent) answerControl(press);
+        else {
+          restore(press);
+          scheduled.delete(press);
         }
-      }
-      const pressed = tap;
-      const look = before;
-      const at = point;
-      tap = mode === "fifo" ? pending.shift() ?? null : null;
-      pending = mode === "fifo" ? pending : [];
-      point = null;
-      if (!replayed.has(pressed)) {
-        replayed.add(pressed);
-        setTimeout(() => answerControl(pressed, look, at), 0);
+      });
+    }
+    for (let index = sends.length - 1; index >= 0; index--) {
+      const send = sends[index]!;
+      if (!valid(send.form) || (send.submitter && (!valid(send.submitter) || formOf(send.submitter) !== send.form))) sends.splice(index, 1);
+      else if (!unmade(send.form)) {
+        sends.splice(index, 1);
+        replayingPress = true;
+        try {
+          send.form.requestSubmit(send.submitter ?? undefined);
+        } finally {
+          replayingPress = false;
+        }
       }
     }
     page.__ouroEarlyInput = waiting();
@@ -208,17 +237,22 @@ export function keepEarlyInput(
   };
   // Presses the kept control, which stays pressed until the page answers: its first change to the page, or a field's
   // input, since a control whose answer loads first (Search's palette) would otherwise look let go while it loads.
-  const answerControl = (pressed: HTMLElement, look: [string, string], at: typeof point) => {
+  const finishes = new Set<() => void>();
+  let generation = 0;
+  const answerControl = (press: Press) => {
+    const { control: pressed, point: at } = press;
+    const started = generation;
     let done = false;
     let observer: MutationObserver | null = null;
     const finish = () => {
       if (done) return;
       done = true;
+      finishes.delete(finish);
       if (observer) observer.disconnect();
       document.removeEventListener("input", finish, true);
       document.removeEventListener("change", finish, true);
       clearTimeout(limit);
-      [pressed.style.scale, pressed.style.opacity] = look;
+      restore(press);
     };
     if (typeof MutationObserver === "function") {
       observer = new MutationObserver((records) => {
@@ -230,13 +264,16 @@ export function keepEarlyInput(
     }
     document.addEventListener("input", finish, true);
     document.addEventListener("change", finish, true);
-    const limit = setTimeout(finish, answerWithin);
+    const limit = later(finish, answerWithin);
+    finishes.add(finish);
     if (!at) {
       replayingPress = true;
       try {
+        if (press.checked !== undefined) (pressed as HTMLInputElement).checked = !press.checked;
         pressed.click();
       } finally {
         replayingPress = false;
+        scheduled.delete(press);
       }
     }
     else {
@@ -248,17 +285,31 @@ export function keepEarlyInput(
       // Over the time the finger took (up to 400 ms, then at most 200 ms at rest): a row reads a swipe's speed as a
       // fling, and a whole swipe in one instant would fling it far past where the finger left it.
       const took = Math.min(at.moved - at.at, 400);
-      pressed.dispatchEvent(new PointerEvent("pointerdown", event(at.from[0], at.from[1], 1)));
+      const dispatch = (type: string, x: number, y: number, buttons: number) => {
+        if (generation !== started || !valid(pressed) || pressed.parentElement !== press.parent) {
+          finish();
+          scheduled.delete(press);
+          return false;
+        }
+        replayingPress = true;
+        try {
+          pressed.dispatchEvent(new PointerEvent(type, event(x, y, buttons)));
+        } finally {
+          replayingPress = false;
+        }
+        if (type === "pointerup") scheduled.delete(press);
+        return true;
+      };
+      dispatch("pointerdown", at.from[0], at.from[1], 1);
       // Each step waits from the one before, and the lift from the last move: on a busy page a late move would otherwise
       // be followed at once by the lift, a short rest that reads as a fling (#792).
       const move = (step: number) => {
         if (step > 4) {
-          setTimeout(() => pressed.dispatchEvent(new PointerEvent("pointerup", event(at.x, at.y, 0))), Math.min(at.rest, 200));
+          later(() => dispatch("pointerup", at.x, at.y, 0), Math.min(at.rest, 200));
           return;
         }
-        setTimeout(() => {
-          pressed.dispatchEvent(new PointerEvent("pointermove", event(at.from[0] + ((at.x - at.from[0]) * step) / 4, at.from[1] + ((at.y - at.from[1]) * step) / 4, 1)));
-          move(step + 1);
+        later(() => {
+          if (dispatch("pointermove", at.from[0] + ((at.x - at.from[0]) * step) / 4, at.from[1] + ((at.y - at.from[1]) * step) / 4, 1)) move(step + 1);
         }, took / 4);
       };
       move(1);
@@ -269,29 +320,51 @@ export function keepEarlyInput(
     page.__ouroEarlyInput = waiting();
     if (!frame) frame = requestAnimationFrame(answer);
   };
-  document.addEventListener(
+  const sends: Array<{ form: HTMLFormElement; submitter: HTMLButtonElement | HTMLInputElement | null }> = [];
+  const unmade = (form: HTMLFormElement, before?: Press) => [...(before ? pending.slice(0, pending.indexOf(before)) : pending), ...scheduled].some((one) => formOf(one.control) === form && one.control.matches(choice)) ||
+    texts.some((kept) => formOf(kept.field) === form);
+  const nativeSend = (control: HTMLElement) => {
+    const form = formOf(control);
+    return !!form?.hasAttribute("method") && !control.matches(choice) && control.matches('button:not([type="button"]):not([type="reset"]),input[type="submit"]') &&
+      (!holdFormSends || !unmade(form));
+  };
+  listen(
     "click",
     (event) => {
       if (replayingPress) return;
       const target = event.target as Element | null;
       const control = target && target.closest ? target.closest(controls) : null;
       // The click that ends a kept press on a slider is that press's own.
-      if (point && tap && target && tap.contains(target)) return;
-      if (!control || fiber(control) || !control.closest(scope) || control.closest('[disabled], [aria-disabled="true"]')) {
-        // A press the page answers itself makes a kept tap stale: the reader has moved on, so it is let go, not made late.
-        if (tap) hold(null);
+      if (lastPoint && target && lastPoint.control.contains(target)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        lastPoint = null;
         return;
       }
-      event.preventDefault();
-      event.stopPropagation();
-      hold(control as HTMLElement);
+      const owned = control && blocked.delete(control);
+      if (!control || (!owned && fiber(control)) || !valid(control) || nativeSend(control as HTMLElement)) {
+        // A press the page answers itself makes a kept tap stale: the reader has moved on, so it is let go, not made late.
+        generation += 1;
+        hold(null);
+        return;
+      }
+      const nativeChoice = nativeChoices && control.matches('input[type="checkbox"],input[type="radio"]');
+      if (!nativeChoice) event.preventDefault();
+      event.stopImmediatePropagation();
+      const press = hold(control as HTMLElement)!;
+      if (nativeChoice) press.checked = (control as HTMLInputElement).checked;
       soon();
     },
-    true,
   );
   const typed = (event: Event) => {
-    if (!keepText || replaying) return;
+    if (replaying) return;
     const field = event.target as Element | null;
+    if (nativeChoices && field?.matches?.('input[type="checkbox"],input[type="radio"]') &&
+      pending.some((one) => one.control === field)) {
+      event.stopImmediatePropagation();
+      return;
+    }
+    if (!keepText) return;
     if (!field || !field.matches || !field.matches(fields) || !field.closest(scope)) return;
     const kept = field as HTMLInputElement;
     // Typed once the field has hydrated: React has it, and any text kept from before is now older than the field's.
@@ -300,62 +373,121 @@ export function keepEarlyInput(
       return;
     }
     for (const entry of texts) if (entry.field === kept) entry.value = kept.value;
-    if (!texts.some((entry) => entry.field === kept)) texts.push({ field: kept, value: kept.value, replays: 0 });
+    if (!texts.some((entry) => entry.field === kept)) texts.push({ field: kept, parent: kept.parentElement, value: kept.value, replays: 0 });
     soon();
   };
-  document.addEventListener(
+  const parts = ["pointerdown", "mousedown", "touchstart", "pointerup", "mouseup", "touchend"];
+  for (const type of parts) listen(type, (event) => {
+    if (replayingPress) return;
+    const target = event.target as Element | null;
+    const control = target?.closest?.(controls);
+    if (!control || !valid(control) || nativeSend(control as HTMLElement)) return;
+    if (blocked.has(control) || !fiber(control)) {
+      blocked.add(control);
+      event.stopImmediatePropagation();
+    }
+  }, true);
+  listen(
     "pointerdown",
-    (event) => {
+    (raw) => {
+      if (replayingPress) return;
+      generation += 1;
       if (!keepPoints) return;
+      const event = raw as PointerEvent;
       const target = event.target as Element | null;
       const control = target && target.closest ? target.closest(points) : null;
-      if (!control || fiber(control) || !control.closest(scope) || control.closest('[disabled], [data-disabled], [aria-disabled="true"]')) return;
+      if (!control || fiber(control) || !valid(control)) return;
       // A press on a button inside a row is the button's: kept by its click.
       const inner = target!.closest(controls);
       if (inner && control.contains(inner) && inner !== control) return;
       // Kept, not also taken by React, should it hydrate the control within this press: the replay is the press.
-      event.stopPropagation();
-      hold(control as HTMLElement);
-      // A whole track shrinking would read as the slider moving: it only dims.
-      (control as HTMLElement).style.scale = before[0];
-      point = { from: [event.clientX, event.clientY], x: event.clientX, y: event.clientY, type: event.pointerType, at: event.timeStamp, moved: event.timeStamp, rest: 0 };
-      down = true;
+      event.stopImmediatePropagation();
+      const press = hold(control as HTMLElement)!;
+      press.point = { from: [event.clientX, event.clientY], x: event.clientX, y: event.clientY, type: event.pointerType, id: event.pointerId, at: event.timeStamp, moved: event.timeStamp, rest: 0 };
+      dragging = press;
+      lastPoint = press;
       soon();
     },
-    true,
   );
-  document.addEventListener(
+  listen(
     "pointermove",
-    (event) => {
-      if (down && point) [point.x, point.y, point.moved] = [event.clientX, event.clientY, event.timeStamp];
-    },
-    { capture: true, passive: true },
-  );
-  document.addEventListener(
-    "pointerup",
-    (event) => {
-      if (down && point) point.rest = event.timeStamp - point.moved;
-      down = false;
+    (raw) => {
+      const event = raw as PointerEvent;
+      const point = dragging?.point;
+      if (point && point.id === event.pointerId) {
+        [point.x, point.y, point.moved] = [event.clientX, event.clientY, event.timeStamp];
+        event.stopImmediatePropagation();
+      }
     },
     true,
+  );
+  listen(
+    "pointerup",
+    (raw) => {
+      const event = raw as PointerEvent;
+      const point = dragging?.point;
+      if (point && point.id === event.pointerId) {
+        point.rest = event.timeStamp - point.moved;
+        dragging = null;
+        event.stopImmediatePropagation();
+      }
+    },
   );
   // The browser took the finger for a scroll: nothing was pressed, and the control looks as it did.
-  document.addEventListener(
+  listen(
     "pointercancel",
-    () => {
-      if (down && point) {
+    (event) => {
+      if (dragging && dragging.point?.id === (event as PointerEvent).pointerId) {
         hold(null);
         page.__ouroEarlyInput = waiting();
       }
-      down = false;
+      blocked.clear();
     },
-    true,
   );
-  document.addEventListener("input", typed, true);
-  document.addEventListener("change", typed, true);
+  listen("submit", (raw) => {
+    if (replayingPress || !holdFormSends) return;
+    const event = raw as SubmitEvent;
+    const form = event.target as HTMLFormElement;
+    if (!form.matches?.("form") || !valid(form) || !unmade(form)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const submitter = event.submitter as HTMLButtonElement | HTMLInputElement | null;
+    if (!sends.some((one) => one.form === form)) sends.push({ form, submitter });
+    soon();
+  });
+  listen("input", typed);
+  listen("change", typed);
+  return () => {
+    for (const remove of listeners) remove();
+    for (const timer of timers) clearTimeout(timer);
+    for (const finish of finishes) finish();
+    cancelAnimationFrame(frame);
+    hold(null);
+    texts.length = 0;
+    sends.length = 0;
+    page.__ouroEarlyInput = 0;
+  };
 }
 
-/** Builds the inline script for <head>, so React can hydrate the whole document or a scoped root. */
+/**
+ * Builds an inline script that keeps early input until its original control hydrates.
+ * Put it in `<head>` before the app's React content, as a classic inline script, not async or a module.
+ * The default scope is `html`, with FIFO actions, text and pointer drags. Repeated ordinary controls
+ * coalesce at their latest position; each increment or decrement press is retained. Use `mode: "last"`
+ * for the site's single retained press, and `scope: "#root"` when React renders only that root.
+ * A form with a method stays native unless an earlier choice or text in that form is pending.
+ * `nativeChoices: true` preserves native radios' and checkboxes' immediate visual state.
+ * Use nothing instead on a client-only page, where no server-rendered control is waiting for hydration.
+ *
+ * @group App setup
+ * @example
+ * <script dangerouslySetInnerHTML={{ __html: makeEarlyInputScript({ scope: "html", mode: "fifo", keepText: false, keepPoints: false, nativeChoices: true }) }} />
+ * @claim "Builds an inline script that keeps early input until its original control hydrates" registry/ouro/lib/ouro/early-input.test.ts verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > isolates an early interaction from React and document listeners under %s)
+ * @claim "Repeated ordinary controls coalesce at their latest position" registry/ouro/lib/ouro/early-input.test.ts verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > coalesces a repeated choice at its latest position and restores every held look)
+ * @claim "each increment or decrement press is retained" registry/ouro/lib/ouro/early-input.test.ts verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > retains every stepper press under %s)
+ * @claim "A form with a method stays native unless an earlier choice or text in that form is pending" registry/ouro/lib/ouro/early-input.test.ts verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > holds a keyboard or requestSubmit send only behind a same-form choice under %s)
+ * @claim "preserves native radios' and checkboxes' immediate visual state" registry/ouro/lib/ouro/early-input.test.ts verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > preserves a native checkbox's visible choice and synchronizes it once under %s)
+ */
 export function makeEarlyInputScript(options: EarlyInputOptions & { scope?: string; patience?: number; answerWithin?: number } = {}): string {
   const scope = options.scope ?? "html";
   const patience = options.patience ?? EARLY_PATIENCE;
@@ -365,8 +497,10 @@ export function makeEarlyInputScript(options: EarlyInputOptions & { scope?: stri
     keepText: options.keepText ?? true,
     keepPoints: options.keepPoints ?? true,
     holdFormSends: options.holdFormSends ?? true,
+    nativeChoices: options.nativeChoices ?? false,
   };
-  return `try{(${keepEarlyInput.toString()})(window,${[EARLY_CONTROLS, EARLY_POINTS, EARLY_FIELDS, scope].map((text) => JSON.stringify(text)).join(",")},${patience},${answerWithin},${JSON.stringify(kept)})}catch(e){}`;
+  const quote = (value: unknown) => JSON.stringify(value).replace(/</g, "\\u003c");
+  return `try{(${keepEarlyInput.toString()})(window,${[EARLY_CONTROLS, EARLY_POINTS, EARLY_FIELDS, scope].map(quote).join(",")},${patience},${answerWithin},${quote(kept)})}catch(e){console.error("[ouro-ui] EarlyInput: could not start. Fix: check the inline script and its scope.",e)}`;
 }
 
 /** The default inline script: FIFO presses, text and drags, for React rendering the whole document. */

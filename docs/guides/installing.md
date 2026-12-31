@@ -68,7 +68,7 @@ Then run [Once per app](#once-per-app), and wrap the app in [OuroProvider](../Ou
 
 ### Server-rendered React presses
 
-Add `lib-early-input` to keep presses, text and pointer drags made before React hydrates. Add its inline script before the page's other React content:
+Add `lib-early-input` to keep presses, text and pointer drags made before React hydrates.[^early-input] Add its inline script in `<head>`, before the page's other React content:
 
 ```sh
 npx shadcn@latest add ourostack/ouro-ui/lib-early-input#v1.3.1476
@@ -87,6 +87,7 @@ export function EarlyInput() {
           keepText: false,
           keepPoints: false,
           holdFormSends: true,
+          nativeChoices: true,
         }),
       }}
     />
@@ -94,7 +95,14 @@ export function EarlyInput() {
 }
 ```
 
-`scope: "html"` suits React Router and whole-document React rendering. `scope: "#root"` suits an app that renders into one root. Use `mode: "fifo"` for presses to replay in order, or `mode: "last"` for one retained press. Text and pointer drags are opt-in, so apps that also need the site's behavior set `keepText: true` and `keepPoints: true`. A replay requires the exact control to remain connected under the scope. The script drops a replaced, covered or already answered control rather than replaying another control or replaying twice.
+Use `scope: "html"` for React Router and whole-document React rendering, or `scope: "#root"` for an app that renders into one root. Use `mode: "fifo"` for actions in order; repeated ordinary controls and radio choices coalesce at their latest position, while steppers keep every press.[^early-input] Use `mode: "last"` for one retained press. Text and pointer drags are kept by default; the example disables them for an app that only needs presses. Set `nativeChoices: true` to show native radio and checkbox choices immediately.[^early-input] The site uses `scope: "#root"`, `mode: "last"`, and keeps text and pointer drags.[^early-site]
+
+A replay requires the original control to remain connected, enabled and inside its scope; a removed or replaced control is dropped.[^early-input] Native forms with a `method` are sent normally unless an earlier choice or text in that same form is still pending; `requestSubmit()` and keyboard submit events follow the same rule.[^early-input] Use `requestSubmit()` rather than `form.submit()`, which bypasses submit events.
+
+See [makeEarlyInputScript](../makeEarlyInputScript.md) for the options. A Content Security Policy that requires a nonce needs that nonce on the script, as on any inline script. Render the same script and options on the server and the client.
+
+[^early-input]: registry/ouro/lib/ouro/early-input.test.ts verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > isolates an early interaction from React and document listeners under %s) verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > retains every stepper press under %s) verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > coalesces a repeated choice at its latest position and restores every held look) verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > drops a press when its exact control is replaced before hydration) verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > holds a keyboard or requestSubmit send only behind a same-form choice under %s) verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > preserves a native checkbox's visible choice and synchronizes it once under %s)
+[^early-site]: site/src/early-input.ts; site/src/early-input.test.ts verify:fileLine(site/src/early-input.ts, /scope: EARLY_SCOPE/) verify:fileLine(site/src/early-input.ts, /mode: "last"/) verify:testExists(site/src/early-input.test.ts::keepEarlyInput > keeps a press on a slider's track as where the finger left it, and presses there again once it has hydrated) verify:testExists(site/src/early-input.test.ts::keepEarlyInput > puts typed text back once its field has hydrated and lost it, as an input the page hears)
 
 ## Once per app
 
