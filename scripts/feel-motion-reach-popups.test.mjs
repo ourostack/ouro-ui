@@ -200,6 +200,15 @@ test("the motion sweep reaches what was on the page only between a control's pre
   }
 });
 
+test("the motion sweep says a control may be missed when a press puts it where the press before showed another", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["PassedInOnePlace"]);
+  for (const motion of ["normal", "reduced"]) {
+    const page = attempt("PassedInOnePlace", "exercise", motion);
+    assert.equal(page.error, undefined, run.output);
+    assert.match(page.incomplete.join("\n"), /may be another control, which was not visited/, JSON.stringify(page));
+  }
+});
+
 // A tooltip's own hovers: two when it is visited, and as many again for another under the same name.
 /** The tooltips an exercise should have visited, by the control each is of, that it did not, or whose control or tooltip no pointer rested on. */
 const tipsMissed = (exercise, expected) => Object.entries(expected).flatMap(([trigger, tips]) => {
@@ -250,6 +259,22 @@ test("the motion sweep visits the tooltip a key shows and no other in its place,
     if (!never.incomplete.some((line) => /showed this tooltip of .*nothing showed it again, so it was not visited/.test(line))) missed.push({ story: "KeyTipNeverAgain", motion, incomplete: never.incomplete, tips: never.tips, skipped: never.skipped });
   }
   assert.equal(missed.length, 0, JSON.stringify(missed, null, 1));
+});
+
+test("the motion sweep credits no tooltip that changed before it was tried, nor one for another that says the same when it cannot tell whose they are", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["TickingTip", "TipsOfUnknownControls"]);
+  for (const motion of ["normal", "reduced"]) {
+    const ticking = attempt("TickingTip", "exercise", motion);
+    assert.equal(ticking.error, undefined, run.output);
+    assert.match(ticking.incomplete.join("\n"), /by the time the sweep acted on it, so it was not visited/, JSON.stringify(ticking));
+    assert.deepEqual(ticking.tips ?? {}, {}, JSON.stringify(ticking));
+    // Edit's tooltip, then Save's, which only a key's press or a resting pointer after it shows.
+    const unknown = attempt("TipsOfUnknownControls", "exercise", motion);
+    assert.equal(unknown.error, undefined, run.output);
+    assert.deepEqual(unknown.incomplete, [], run.output);
+    const visited = Object.values(unknown.tips ?? {}).flat().filter((words) => words === "Edit the title");
+    assert.ok(visited.length >= 2, JSON.stringify(unknown));
+  }
 });
 
 test("the motion sweep takes the Dismiss button beside a popup for a control only while the popup is open", { timeout: 300_000 }, async () => {

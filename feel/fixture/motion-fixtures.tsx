@@ -1876,6 +1876,27 @@ function KeyTipNeverAgain() {
   return <div style={{ padding: 48 }}><SwappedButton swapped={says !== undefined} {...(says === undefined ? {} : { says })} onSwap={() => setSays(`Draft ${crypto.getRandomValues(new Uint32Array(1))[0]}`)} /></div>;
 }
 
+/** A recording's button, whose tooltip counts while it shows, so it never says what it said when the sweep found it. */
+function TickingTip() {
+  const [ticks, setTicks] = useState(1000);
+  useEffect(() => {
+    const timer = setInterval(() => setTicks((now) => now + 1), 20);
+    return () => clearInterval(timer);
+  }, []);
+  return <div style={{ padding: 48 }}><Tooltip content={`Recorded ${ticks}`}><button type="button">Record</button></Tooltip></div>;
+}
+
+/** Edit, whose press puts Save in its place with a tooltip that says the same. A second trigger says its tooltip is open, so the page cannot tell whose either tooltip is. */
+function TipsOfUnknownControls() {
+  const [editing, setEditing] = useState(false);
+  return (
+    <div style={{ padding: 48 }}>
+      <span data-base-ui-tooltip-trigger="" data-popup-open="" />
+      <SwappedButton swapped={editing} onSwap={() => setEditing(true)} says="Edit the title" />
+    </div>
+  );
+}
+
 /**
  * One button with a tooltip and none beside it, so the tooltip opens only after its whole delay: the sweep's two quick
  * hovers end before it shows, as they do on a slow runner, and only a resting pointer shows it to visit.
@@ -2348,6 +2369,18 @@ function PassedPages() {
       <p>Page {page + 1}</p>
       {page === 1 && <div><button type="button" {...part("second")} onClick={() => setPage(3)}>Only on the second page</button></div>}
       {page === 2 && <section><button type="button" {...part("third")} onClick={() => setPage(3)}>Only on the third page</button></section>}
+    </div>
+  );
+}
+
+/** Pages a Previous button steps back through, where the second has Edit and the third has Save in the same place, and the last has neither. */
+function PassedInOnePlace() {
+  const [page, setPage] = useState(0);
+  return (
+    <div>
+      <button type="button" style={{ height: 40 }} onClick={() => setPage(Math.min(page + 1, 3))}>Previous</button>
+      {page === 1 && <div key="edit"><button type="button" style={{ height: 40 }}>Edit</button></div>}
+      {page === 2 && <div key="save"><button type="button" style={{ height: 40 }}>Save</button></div>}
     </div>
   );
 }
@@ -3623,6 +3656,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/KeySwapsUnderMenu": KeySwapsUnderMenu,
   "feel-reach-fixture/KeysShareTip": KeysShareTip,
   "feel-reach-fixture/KeyTipNeverAgain": KeyTipNeverAgain,
+  "feel-reach-fixture/TickingTip": TickingTip,
+  "feel-reach-fixture/TipsOfUnknownControls": TipsOfUnknownControls,
   "feel-reach-fixture/TooltipOnMenuTrigger": TooltipOnMenuTrigger,
   "feel-reach-fixture/TipTakesPlace": TipTakesPlace,
   "feel-reach-fixture/CappedTipTakesPlace": CappedTipTakesPlace,
@@ -3686,6 +3721,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/MountsClosed": MountsClosed,
   "feel-reach-fixture/SlidingCatalogue": SlidingCatalogue,
   "feel-reach-fixture/PassedPages": PassedPages,
+  "feel-reach-fixture/PassedInOnePlace": PassedInOnePlace,
   "feel-reach-fixture/PointerlessClose": PointerlessClose,
   "feel-reach-fixture/GoneUnderCover": GoneUnderCover,
   "feel-reach-fixture/NoFocus": () => <div role="option" aria-selected="false" style={{ width: 120, height: 40 }}>Takes no focus</div>,

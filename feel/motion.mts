@@ -26,7 +26,7 @@ type Target = { target: string; look: string; undrawn?: boolean; typing: boolean
 /**
  * Whether two looks saw one tooltip: the same words on the same control, in the same state. A control that kept its name
  * from a fresh page is the same one with new words (a reaction whose count changed); any other is only while it says the
- * same. One whose control the page could not tell is known by its words alone.
+ * same. One whose control the page could not tell matches any with its words, so who asks says whether that is enough.
  */
 const sameTip = (a: TipOf, b: TipOf): boolean => a.says === b.says && (!a.trigger || !b.trigger ||
   (a.trigger.name === b.trigger.name && a.trigger.off === b.trigger.off && ((a.trigger.own && b.trigger.own) || a.trigger.look === b.trigger.look)));
@@ -893,16 +893,16 @@ for (const engine of engines) {
              * its label or what the control's first press brought, or it changed what the control says about itself (the
              * fixture's `received`); `skipped` says where any other went. Returns how many presses it made, how many
              * reached the control, whether one that reached it reversed the one before, and the control's state after them.
-             * `times` stops after that many presses. `firstShowed` names what was on the page after the first of them.
+             * `times` stops after that many presses. `firstShowed` holds what was on the page after the first of them, and what each said.
              */
-            async function press(target: string, from: { x: number; y: number }, record: Attempt | undefined, pointed = false, times: 1 | 2 | 3 = 3): Promise<{ presses: number; landed: number; reversed: boolean; after: Pressed; between: Target[]; firstShowed: Set<string>; restingTrigger?: string | undefined }> {
+            async function press(target: string, from: { x: number; y: number }, record: Attempt | undefined, pointed = false, times: 1 | 2 | 3 = 3): Promise<{ presses: number; landed: number; reversed: boolean; after: Pressed; between: Target[]; firstShowed: Map<string, string>; restingTrigger?: string | undefined }> {
               // Judged with the pointer where the press goes, as a person's is, so what it shows there (a stack of toasts
               // fanned out under it) is as the press finds it.
               if (!pointed) await page.mouse.move(from.x, from.y);
               const at = await call<{ x: number; y: number } | null>(service, "aim", target, from.x, from.y);
               if (!at) {
                 if (record) record.incomplete.push(`${target}: not reachable by pointer: ${outOfReach}`);
-                return { presses: 0, landed: 0, reversed: false, after: await call<Pressed>(service, "pressed", target, from.x, from.y, true), between: [], firstShowed: new Set() };
+                return { presses: 0, landed: 0, reversed: false, after: await call<Pressed>(service, "pressed", target, from.x, from.y, true), between: [], firstShowed: new Map() };
               }
               const judged = (n: number, read: Pressed) => {
                 if (!read.landed && record) (record.skipped ??= []).push(`${target}: its press ${n} went to ${read.wentTo}, not to it, so it is not counted`);
@@ -914,7 +914,7 @@ for (const engine of engines) {
               // Read at once, so the reversal follows the press as closely as a person's double press would.
               const first = await call<Pressed>(service, "pressed", target, at.x, at.y, false, true);
               const firstLanded = judged(1, first);
-              const firstShowed = new Set(first.targets.map((item) => item.target));
+              const firstShowed = new Map(first.targets.map((item) => [item.target, item.look]));
               if (!first.present) {
                 const why = first.hiddenBy ? `hidden from the rest of the page under ${first.hiddenBy} after its first press` : "gone after its first press";
                 if (record) (record.skipped ??= []).push(`${target}: ${why}, so it was not pressed again`);
@@ -1173,12 +1173,15 @@ for (const engine of engines) {
              * Visits what a press revealed. What only its first press showed, or only its second, is gone after all three (a
              * page a Previous button passed on its way), so that control is reached again with that many. A trigger that
              * says it is expanded, or a choice that says it is selected, goes back to a state, not a page, so `reset`
-             * replays its usual three.
+             * replays its usual three. A page's control that says something else than the one the page before had under its
+             * name may be another, which that name no longer finds, so it is said to be missed.
              */
-            async function visitRevealed(revealed: Target[], ancestors: Step[], opener: Step, state: Pressed, passed: Set<string>, firstShowed: Set<string>): Promise<void> {
+            async function visitRevealed(revealed: Target[], ancestors: Step[], opener: Step, state: Pressed, between: Target[], passed: Set<string>, firstShowed: Map<string, string>): Promise<void> {
               const pages = state.expanded === null && state.selected === null;
               const byPresses = (presses: 1 | 2) => pages ? revealed.filter((item) => passed.has(item.target) && firstShowed.has(item.target) === (presses === 1)) : [];
               const steps = [byPresses(1), byPresses(2)] as const;
+              const another = new Set(between.filter((item) => pages && item.catalogue === undefined && passed.has(item.target) && firstShowed.has(item.target) && firstShowed.get(item.target) !== item.look).map((item) => item.target));
+              for (const name of another) attempt.incomplete.push(`${name}: what the second press on ${opener.target} showed under this name says something other than what its first press showed there, so it may be another control, which was not visited`);
               const stayed = revealed.filter((item) => !steps.some((step) => step.includes(item)));
               if (stayed.length > 0) await visit(stayed, [...ancestors, opener]);
               if (steps[0].length > 0) await visit(steps[0], [...ancestors, { ...opener, presses: 1 }]);
@@ -1204,10 +1207,7 @@ for (const engine of engines) {
                   continue;
                 }
                 looks.set(target.target, target.look);
-                if (target.tipOf) {
-                  tipsDone.push(target.tipOf);
-                  ((attempt.tips ??= {})[target.tipOf.trigger?.name ?? target.target] ??= []).push(target.tipOf.words);
-                }
+                if (target.tipOf) tipsDone.push(target.tipOf);
                 // One found in a panel hidden until found, which nothing before it opened, is left out: no one can operate it there.
                 if (target.undrawn && await call<boolean>(service, "undrawn", target.target)) {
                   seen.add(target.target);
@@ -1334,6 +1334,11 @@ for (const engine of engines) {
                   // is the one they are for.
                   claimed.add(target.target);
                   await call(service, "claim", target.target, position.look);
+                  if (target.tipOf) {
+                    const now = (await look()).find((item) => item.target === target.target)?.tipOf;
+                    if (now && sameTip(now, target.tipOf)) ((attempt.tips ??= {})[now.trigger?.name ?? target.target] ??= []).push(now.words);
+                    else attempt.incomplete.push(`${target.target}: this tooltip ${now ? "said something else, or was another control's," : "was gone"} by the time the sweep acted on it, so it was not visited`);
+                  }
                   const keyable = takesFocus(position) || takesFocus(target);
                   if (!position.concealed) {
                     // Read before the hovers, so what a hover reveals (a message's action bar) counts as revealed and is visited.
@@ -1401,7 +1406,7 @@ for (const engine of engines) {
                     if (state.selected === null) {
                       const still = new Set([...after, ...pressedAwayTargets, ...hovered].map((item) => item.target));
                       const passed = new Set(between.filter((item) => !still.has(item.target)).map((item) => item.target));
-                      await visitRevealed(revealed, ancestors, opener, state, passed, firstShowed);
+                      await visitRevealed(revealed, ancestors, opener, state, between, passed, firstShowed);
                     } else {
                       const afterNames = new Set(after.map((item) => item.target));
                       const stayRevealed = revealed.filter((item) => afterNames.has(item.target));
@@ -1432,13 +1437,10 @@ for (const engine of engines) {
                   /** Keeps a tooltip a key left showing, with the way to it, for its control's visit or a look of its own. */
                   const keepTip = (item: Target, step: Step) => {
                     if (!item.tipOf || item.undrawn || focusTipsMissed.has(item.target) || focusTipsLeft.has(item.target)) return;
-                    const known = keyedTips.find((other) => sameTip(other.tipOf, item.tipOf!));
+                    // One whose control the page cannot tell may be any control's, so only the same step's own is the same one.
+                    const known = keyedTips.find((other) => sameTip(other.tipOf, item.tipOf!) && (other.tipOf.trigger && item.tipOf!.trigger ? true : !other.tipOf.trigger && !item.tipOf!.trigger && other.ways[0]!.at(-1)!.target === step.target));
                     if (!known) keyedTips.push({ item, tipOf: item.tipOf, ways: [[...ancestors, step]] });
-                    else {
-                      known.ways.push([...ancestors, step]);
-                      // Whose it is, from the look that could tell.
-                      if (!known.tipOf.trigger) Object.assign(known, { item, tipOf: item.tipOf });
-                    }
+                    else known.ways.push([...ancestors, step]);
                   };
                   // Ouro's tooltip content wrapper takes no key: no key reaches it in use, and its trigger's keys are exercised.
                   if (target.tooltipContent) (attempt.skipped ??= []).push(`${target.target}: takes no key: a tooltip's content, which no key reaches`);
@@ -1490,7 +1492,7 @@ for (const engine of engines) {
                     for (const item of revealed) beforeKeys.add(item.target);
                     const still = new Set(after.map((item) => item.target));
                     const passed = new Set(between.filter((item) => !still.has(item.target)).map((item) => item.target));
-                    await visitRevealed(revealed, ancestors, { target: target.target }, state, passed, firstShowed);
+                    await visitRevealed(revealed, ancestors, { target: target.target }, state, between, passed, firstShowed);
                     return true;
                   };
                   // No key is counted for a control that takes no focus (an option its field's input keeps focus for), so it
@@ -1706,7 +1708,8 @@ for (const engine of engines) {
               }
               // The tooltips come after every other control a key showed, since the visit of one's control may show it.
               const tip = keyedTips.shift()!;
-              if (!tipsDone.some((done) => sameTip(done, tip.tipOf))) await visitTip(tip);
+              // One whose control the page could not tell may be another's that says the same, so it is visited in any case.
+              if (!tip.tipOf.trigger || !tipsDone.some((done) => done.trigger && sameTip(done, tip.tipOf))) await visitTip(tip);
               seen.add(tip.item.target);
             }
             // A control the sweep never queued showed up after its last look, or between two looks and was gone by its last
