@@ -645,18 +645,31 @@ it("fails rather than open another menu of the same name when it can't tell whic
 });
 
 it("leaves no story of its own when a scan's test ends between a page layout's two renders", async () => {
-  expect(await pageHandedOver((end) => scanStoryViolations("Menu/Playground", () => {
-    // As the first render leaves the page, once React has finished with it.
-    useEffect(() => () => queueMicrotask(end), []);
-    return <main>Page</main>;
-  }))).toEqual([]);
+  // The page is cleared while the scan's own unmount is still being flushed, and React says so.
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    expect(await pageHandedOver((end) => scanStoryViolations("Menu/Playground", () => {
+      // As the first render leaves the page, once React has finished with it.
+      useEffect(() => () => queueMicrotask(end), []);
+      return <main>Page</main>;
+    }))).toEqual([]);
+    expect(error.mock.calls.map(String).filter((line) => !line.includes("overlapping act() calls"))).toEqual([]);
+  } finally {
+    error.mockRestore();
+  }
 });
 
 it("presses no key in the next story when a scan's test ends as the pointer leaves a tooltip's trigger", async () => {
   let next: ReturnType<typeof nextStory> | undefined;
-  const Story = () => <div onPointerLeave={() => queueMicrotask(() => (next ??= nextStory()))}><Tooltip content="More"><button type="button">Info</button></Tooltip></div>;
+  // As wide as its button, so the pointer leaves it: a page-wide one would still be under it.
+  const Story = () => (
+    <div style={{ inlineSize: "fit-content" }} onPointerLeave={() => queueMicrotask(() => (next ??= nextStory()))}>
+      <Tooltip content="More"><button type="button">Info</button></Tooltip>
+    </div>
+  );
   try {
-    await scanStoryViolations("Menu/Playground", Story);
+    const { phases } = await scanStoryViolations("Menu/Playground", Story);
+    expect(phases).toEqual(["closed", 'with the tooltip of "Info" open']);
     expect(next).toBeDefined();
     expect((await next!.done()).filter((what) => what.startsWith("keydown"))).toEqual([]);
   } finally {

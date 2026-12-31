@@ -132,12 +132,13 @@ it("leaves the next story alone once its test has ended with an overlay open, at
   expect(await doneToNextStory((Story) => densityProblems({ id: "Test/EndsDensity", parameters: {}, Story }))).toEqual([]);
 });
 
-it.each(["0.2rem", "0.15rem"])("sets no --spacing on the next story when its test ends with the page at %s", async (spacing) => {
+it.each(["0.2rem", "0.15rem"])("leaves the next story its own --spacing when its test ends with the page at %s", async (spacing) => {
   let next: ReturnType<typeof nextStory> | undefined;
   const reached = new MutationObserver(() => {
     if (document.documentElement.style.getPropertyValue("--spacing") !== spacing) return;
     reached.disconnect();
-    setSpacing(null);
+    // The next test's own, which a reset would take away as surely as another step would change it.
+    setSpacing("0.3rem");
     next = nextStory();
   });
   reached.observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
