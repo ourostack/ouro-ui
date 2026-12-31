@@ -255,14 +255,14 @@ const shortcutHint = /^shortcuts available:/i;
 /**
  * Whether VoiceOver has finished naming what a step of a walk brought it to (screen-reader.ts, `walk`), from what the
  * watch read since the step began: it went on to its usage hint, or has been quiet for 2 s. A hint alone is not enough:
- * it can belong to the step before. A step VoiceOver says nothing about is over 5 s after its action.
+ * it can belong to the step before. A step in which VoiceOver names nothing is over 5 s after its action.
  */
 export function namingOver(records: readonly string[], stamps: readonly number[], { acted, now }: { acted: number; now: number }): boolean {
-  if (records.length === 0) return now - acted >= 5_000;
   const phrases = records.map(clean).filter(Boolean);
   const isHint = (phrase: string) => shortcutHint.test(phrase) || withoutHints(phrase) === "";
   const named = phrases.findIndex((phrase) => !isHint(phrase));
-  if (named !== -1 && phrases.slice(named).some(isHint)) return true;
+  if (named === -1) return now - acted >= 5_000;
+  if (phrases.slice(named).some(isHint)) return true;
   return now - acted >= 2_000 && quietFor(stamps, now, 2_000);
 }
 

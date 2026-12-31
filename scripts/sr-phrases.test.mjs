@@ -442,9 +442,11 @@ test("a walk's step is over once VoiceOver goes on to its hint, or is quiet, and
   assert.equal(over([["Delete menu item (5 of 5)", 300], ["Share collapsed submenu (2 of 4)", 1_900]], 2_400), false);
   assert.equal(over([named, ["missing value", 900]], 1_000), false);
   // The hint of the step before starts just as this one acts: its name is still to come.
-  assert.equal(over([["To click this button, press Control-Option-Space.", 20]], 1_000), false);
+  assert.equal(over([["To click this button, press Control-Option-Space.", 20]], 4_999), false);
   assert.equal(over([["To click this button, press Control-Option-Space.", 20], named], 400), false);
-  // Nothing said at all.
+  // Nothing named at all: only that hint, a blank phrase, or no phrase.
+  assert.equal(over([["To click this button, press Control-Option-Space.", 20]], 5_000), true);
+  assert.equal(over([["missing value", 100]], 4_999), false);
   assert.equal(over([], 4_999), false);
   assert.equal(over([], 5_000), true);
 });

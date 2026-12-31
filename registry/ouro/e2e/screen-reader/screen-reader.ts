@@ -522,9 +522,9 @@ export async function walk(sr: ScreenReader, steps: (step: WalkStep) => Promise<
   }
 }
 
-/** The text of the item VoiceOver's cursor is on now, read live: Guidepup's own reading is the item it last captured. */
+/** The text of the item VoiceOver's cursor is on now, read live: Guidepup's own reading is the item it last captured. "" when VoiceOver doesn't answer, so a poll asks again. */
 export async function cursorText(): Promise<string> {
-  return (await run("/usr/bin/osascript", ["-e", 'tell application "VoiceOver" to return text under cursor of vo cursor'])).stdout.trim();
+  return run("/usr/bin/osascript", ["-e", 'tell application "VoiceOver" to return text under cursor of vo cursor']).then(({ stdout }) => stdout.trim(), () => "");
 }
 
 /** Performs `action` and logs what the screen reader said, without asserting it. */
