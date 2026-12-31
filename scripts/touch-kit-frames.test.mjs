@@ -755,10 +755,42 @@ test("a touch drag still waiting for its frame when its test ends sends no touch
   const { ctx, sent, drag, stop } = stage();
   Object.assign(ctx.page, { evaluate: async () => {}, mouse: { move: async () => {}, up: async () => {} } });
   try {
-    const dragged = assert.rejects(drag(), /^Error: touchDrag: the test that ran this ended before it finished, so the rest of its input was not sent\./);
+    const dragged = assert.rejects(drag(), /^Error: touchDrag: the test that ran this has ended, so it stops here\./);
     await resetPointer(ctx);
     await dragged;
     assert.deepEqual(sent.filter(({ type }) => type.startsWith("touch")), []);
+  } finally {
+    stop();
+  }
+});
+
+test("a touch drag under way when its test ends lifts its finger before the next test, then throws", async () => {
+  const { ctx, sent, stop } = stage({ onPage: true, listAfter: 60_000, holds: true, delays: { "Input.dispatchTouchEvent": 20 } });
+  Object.assign(ctx.page, { evaluate: async () => {}, mouse: { move: async () => {}, up: async () => {} } });
+  try {
+    const dragged = assert.rejects(touchDrag(ctx, { from: [100, 50], to: [100, 90], steps: 4 }), /^Error: touchDrag: the test that ran this has ended, so it stops here\./);
+    while (sentTypes(sent).length === 0) await new Promise((resolve) => setTimeout(resolve, 1));
+    await resetPointer(ctx);
+    assert.equal(sentTypes(sent).at(-1), "touchEnd");
+    await dragged;
+  } finally {
+    stop();
+  }
+});
+
+test("a lift still waiting when its test ends leaves the next test's finger down, and that test lifts the old one", async () => {
+  const { ctx, sent, stop } = stage({ onPage: true, listAfter: 60_000, holds: true });
+  Object.assign(ctx.page, { evaluate: async () => {}, mouse: { move: async () => {}, up: async () => {} } });
+  try {
+    await touchStep(ctx, { type: "touchStart", x: 100, y: 50 });
+    const lifted = assert.rejects(touchStep(ctx, { type: "touchEnd" }), /^Error: touchStep: the test that ran this has ended, so it stops here\./);
+    await resetPointer(ctx);
+    await lifted;
+    await touchStep(ctx, { type: "touchStart", x: 100, y: 50 });
+    assert.deepEqual(sentTypes(sent), ["touchStart", "touchEnd", "touchStart"]);
+    await touchStep(ctx, { type: "touchMove", x: 100, y: 60 });
+    await touchStep(ctx, { type: "touchEnd" });
+    assert.deepEqual(sentTypes(sent), ["touchStart", "touchEnd", "touchStart", "touchMove", "touchEnd"]);
   } finally {
     stop();
   }

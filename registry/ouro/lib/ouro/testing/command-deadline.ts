@@ -51,6 +51,18 @@ function endWithTest(args: unknown[], at: number, left: number): unknown[] {
   return capped;
 }
 
+/** The rejection of a kit command that `resetPointer` stopped (`pointerInput` in commands.ts). */
+const STOPPED = /the test that ran this has ended, so it stops here/;
+
+/** The command's own promise, except that one stopped with its test and awaited by nobody doesn't fail the run as an unhandled rejection. */
+function quietWhenStopped(promise: Promise<unknown>): Promise<unknown> {
+  const answer: Promise<unknown> = promise.catch((error: unknown) => {
+    if (error instanceof Error && STOPPED.test(error.message)) answer.catch(() => {});
+    throw error;
+  });
+  return answer;
+}
+
 /** The command as a timeout names it: its verb, and its first string argument (the text typed) when it has one. */
 export function describeCommand(command: string, args: unknown[]): string {
   const verb = command.slice("__vitest_".length);
@@ -63,11 +75,13 @@ export function describeCommand(command: string, args: unknown[]): string {
 /**
  * Wraps the browser runner's command entry point, which Vitest reads on every call, so a `userEvent` command
  * made while a deadline runs is tracked with it. Where no test deadline is running, it does nothing.
- * @claim "Wraps the browser runner's command entry point, which Vitest reads on every call, so a `userEvent` command made while a deadline runs is tracked with it." registry/ouro/lib/ouro/testing/command-deadline.test.ts verify:testExists(registry/ouro/lib/ouro/testing/command-deadline.test.ts::trackUserEventCommands > registers a userEvent command with the running test's deadline, named with its text)
- * @claim "Where no test deadline is running, it does nothing." registry/ouro/lib/ouro/testing/command-deadline.test.ts verify:testExists(registry/ouro/lib/ouro/testing/command-deadline.test.ts::trackUserEventCommands > does nothing when no test deadline is running)
  *
  * It also ends an action that waits for its element (a click, a hover, a wheel, a drag and drop, a fill, an upload, a selection, `commands.tap`) before its
- * test times out, whatever `timeout` it was given: Playwright would otherwise go on waiting, and act in the next test.
+ * test times out, whatever `timeout` it was given: Playwright would otherwise go on waiting, and act in the next test. Vitest leaves two waits
+ * with no limit to shorten: a selection's for an option given as an element, and a wheel's when its element goes away once hovered. On Vitest 4,
+ * the limit is also lost once an earlier test that timed out finishes, because Vitest then forgets when the running test started.
+ * @claim "Wraps the browser runner's command entry point, which Vitest reads on every call, so a `userEvent` command made while a deadline runs is tracked with it." registry/ouro/lib/ouro/testing/command-deadline.test.ts verify:testExists(registry/ouro/lib/ouro/testing/command-deadline.test.ts::trackUserEventCommands > registers a userEvent command with the running test's deadline, named with its text)
+ * @claim "Where no test deadline is running, it does nothing." registry/ouro/lib/ouro/testing/command-deadline.test.ts verify:testExists(registry/ouro/lib/ouro/testing/command-deadline.test.ts::trackUserEventCommands > does nothing when no test deadline is running)
  * @claim "It also ends an action that waits for its element" registry/ouro/lib/ouro/testing/command-deadline.test.ts verify:testExists(registry/ouro/lib/ouro/testing/command-deadline.test.ts::trackUserEventCommands > gives a waiting action no longer than its test has left) verify:testExists(registry/ouro/lib/ouro/testing/command-deadline.test.ts::trackUserEventCommands > sends a wheel only once a hover that ends with the test has found the element) verify:testExists(registry/ouro/lib/ouro/testing/command-deadline.test.ts::trackUserEventCommands > works out the time left from the test's start on Vitest 4)
  * @claim "Playwright would otherwise go on waiting" registry/ouro/lib/ouro/testing/commands.test.ts verify:testExists(registry/ouro/lib/ouro/testing/commands.test.ts::a click left waiting by a timed-out test never lands in the next one)
  */
@@ -85,6 +99,7 @@ export function trackUserEventCommands(state: RunnerState | undefined = (globalT
         if (command === "__vitest_wheel" && left !== undefined) return send("__vitest_hover", endWithTest([args[0]], 1, left)).then(() => send(command, args));
         const at = WAITING_COMMANDS.get(command);
         const promise = send(command, at === undefined || left === undefined ? args : endWithTest(args, at, left));
+        if (!command.startsWith("__vitest_")) return quietWhenStopped(promise);
         const deadline = state.runner?._deadline;
         if (!USER_EVENT_COMMANDS.has(command) || !deadline) return promise;
         return deadline.track(describeCommand(command, args), promise, deadline.derive(), error);

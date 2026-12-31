@@ -421,7 +421,7 @@ test("a press left waiting by a timed-out test never lands in the next one", asy
   const button = lateButton();
   try {
     pressed.events.length = 0;
-    await expect(command).rejects.toThrow("pointerPress: the test that ran this ended before it finished, so the rest of its input was not sent.");
+    await expect(command).rejects.toThrow("pointerPress: the test that ran this has ended, so it stops here.");
     expect(pressed.events).toEqual([]);
     await pressed.expectPresses();
   } finally {
@@ -441,7 +441,7 @@ test("a drag left running by a timed-out test sends the next one nothing, and ho
   const { command, page: dragged } = leftover!;
   try {
     dragged.events.length = 0;
-    await expect(command).rejects.toThrow("drag: the test that ran this ended before it finished, so the rest of its input was not sent.");
+    await expect(command).rejects.toThrow("drag: the test that ran this has ended, so it stops here.");
     expect(dragged.events).toEqual([]);
     await dragged.expectPresses();
   } finally {

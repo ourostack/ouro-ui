@@ -71,7 +71,7 @@ test("resetPointer still releases every button and cancels the drag when Playwri
   assert.ok(cancelled - released >= 5000, `the cancel waited ${cancelled - released} ms for a frame`);
 });
 
-const STOPPED = "drag: the test that ran this ended before it finished, so the rest of its input was not sent.";
+const STOPPED = "drag: the test that ran this has ended, so it stops here.";
 
 test("resetPointer releases the button only once a press still on its way has arrived, and the drag sends nothing more", async (t) => {
   const sent = await sentTo(t, { moves: true, draws: true, leave: "down", answers: 1000 });

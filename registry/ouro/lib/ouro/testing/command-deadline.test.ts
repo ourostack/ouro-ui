@@ -120,6 +120,23 @@ describe("trackUserEventCommands", () => {
     expect(track).not.toHaveBeenCalled();
   });
 
+  it("keeps a stopped command that nobody awaits from failing the run, and still tells one that does", async () => {
+    const stopped = new Error("drag: the test that ran this has ended, so it stops here.");
+    const state: { runner: object; commands: Commands } = { runner: {}, commands: { triggerCommand: () => Promise.reject(stopped) } };
+    trackUserEventCommands(state);
+    const unhandled = vi.fn((event: PromiseRejectionEvent) => event.preventDefault());
+    window.addEventListener("unhandledrejection", unhandled);
+    try {
+      void state.commands.triggerCommand("drag", [{}]);
+      await expect(state.commands.triggerCommand("drag", [{}])).rejects.toBe(stopped);
+      // The browser reports an unhandled rejection in a task of its own, after this one.
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener("unhandledrejection", unhandled);
+    }
+  });
+
   it("does nothing when no test deadline is running", () => {
     const answer = Promise.resolve(1);
     const state: { runner: { _deadline?: ReturnType<typeof deadlineOf> }; commands: Commands } = { runner: {}, commands: { triggerCommand: () => answer } };
