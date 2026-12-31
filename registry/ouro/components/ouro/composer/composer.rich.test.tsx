@@ -1199,6 +1199,65 @@ describe("Composer rich mode", () => {
     expect([selection.focusNode!.textContent, selection.focusOffset]).toEqual(["one", 1]);
   });
 
+  it.each([
+    ["quote", "a picture", `![a](data:image/png;base64,${dot})`, "[data-ouro-picture]"],
+    ["quote", "a mention", "@[Avery Kim](u1)", "[data-ouro-mention]"],
+    ["codeBlock", "a picture", `![a](data:image/png;base64,${dot})`, "[data-ouro-picture]"],
+    ["codeBlock", "a mention", "@[Avery Kim](u1)", "[data-ouro-mention]"],
+  ] as const)("covers the same words, still backwards, after %s goes on and off a selection that ends after %s", async (format, _, written, drawn) => {
+    for (const times of [1, 2]) {
+      const handle = createRef<ComposerEditor>();
+      const { editor } = await renderFocused(rich({ editorRef: handle, defaultValue: `one ${written} two` }));
+      const line = editor.querySelector("p")!;
+      const beside = [...line.childNodes].findIndex((node) => node instanceof HTMLElement && (node.matches(drawn) || node.querySelector(drawn)));
+      expect(beside).toBeGreaterThan(0);
+      await act(async () => {
+        getSelection()!.setBaseAndExtent(line, beside + 1, document.createTreeWalker(line, NodeFilter.SHOW_TEXT).nextNode()!, 0);
+        document.dispatchEvent(new Event("selectionchange"));
+      });
+      for (let i = 0; i < times; i++) await act(async () => handle.current!.format(format));
+      const { anchorNode, anchorOffset, focusNode, focusOffset } = getSelection()!;
+      // A range whose end is set before its start closes up there.
+      const forwards = document.createRange();
+      forwards.setStart(anchorNode!, anchorOffset);
+      forwards.setEnd(focusNode!, focusOffset);
+      expect(forwards.collapsed).toBe(true);
+      await userEvent.keyboard("X");
+      await expect.poll(() => editor.firstElementChild!.textContent).toBe("X two");
+    }
+  });
+
+  it("quotes the first items of a numbered list with the line above, and leaves the rest their numbers", async () => {
+    const { sent, selection } = await formatted("x\n1. a\n2. b\n3. c\n4. d", [0, 5], "quote");
+    expect(sent).toBe("> x\n> a\n> b\n\n3. c\n4. d");
+    expect(selection).toEqual([0, 5]);
+  });
+
+  it("leaves a code block below a line that becomes code a block of its own", async () => {
+    const { sent } = await formatted("one\n```js\ntwo\n```", [0, 0], "codeBlock");
+    expect(sent).toBe("```\none\n```\n\n```js\ntwo\n```");
+  });
+
+  it("leaves no link and no bold in a line that becomes code", async () => {
+    const handle = createRef<ComposerEditor>();
+    const { editor } = await renderFocused(rich({ editorRef: handle, defaultValue: "see [**two** words](https://example.com)" }));
+    expect(editor.querySelector("a strong")).not.toBeNull();
+    await act(async () => handle.current!.format("codeBlock"));
+    expect(editor.querySelector("code")?.textContent).toMatch(/^see \[two words\]\(https:\/\/example\.com\/?\)$/);
+    expect(editor.querySelector("code a, code strong")).toBeNull();
+  });
+
+  it("keeps a quote apart from a line above it that starts with backticks and is no code block", async () => {
+    const onSend = vi.fn();
+    const { editor, send } = await renderFocused(rich({ defaultValue: "x\n> q", onSend }));
+    const lexical = (editor as HTMLElement & { __lexicalEditor: LexicalEditor }).__lexicalEditor;
+    await act(async () => lexical.update(() => {
+      ($getRoot().getFirstChildOrThrow() as ElementNode).clear().append($createTextNode("a ``` b").toggleFormat("code"));
+    }, { discrete: true }));
+    await userEvent.click(send);
+    expect(onSend.mock.calls[0]![0]).toMatch(/^````.+````\n\n> q$/);
+  });
+
   it("quotes every line when the whole box is selected", async () => {
     const handle = createRef<ComposerEditor>();
     const onSend = vi.fn();
@@ -1317,6 +1376,12 @@ describe("Composer rich mode", () => {
     const { sent, shown } = await formatted(`one ![a](${address}) two\n[see ![b](${address})](https://example.com)`, [0, 13], "codeBlock");
     expect(sent).toBe(`\`\`\`\none  two\n[see ](https://example.com)\n\`\`\`\n\n![a](${address})![b](${address})`);
     expect(shown[0]).toMatch(/^code:/);
+  });
+
+  it("puts the pictures of a line that becomes code above the picture on the line after it", async () => {
+    const [first, second] = ["a", "b"].map((name) => `![${name}](data:image/png;base64,${dot})`);
+    const { sent } = await formatted(`one ${first}\n${second}`, [0, 0], "codeBlock");
+    expect(sent).toMatch(/^```\none \n```\n\n!\[a\][^!]+!\[b\][^!]+$/);
   });
 
   it.each(["quote", "codeBlock"] as const)("formats the first empty rich line as %s", async (format) => {

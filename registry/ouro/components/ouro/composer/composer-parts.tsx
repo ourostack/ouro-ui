@@ -616,14 +616,15 @@ function separateBlocks(markdown: string): string {
   for (const marked of markdown.split("\n")) {
     // A caret mark on a line is no text of it, so it takes the place of nothing in what kind the line is.
     const line = marked.replaceAll(CARET, "");
-    const ticks = /^`{3,}/.exec(line)?.[0] ?? "";
-    // Code that has a fence of its own is written in a longer one, so only a bare line at least as long closes it.
-    const fence = ticks !== "" && (opened === "" || (ticks === line && ticks.length >= opened.length));
+    // A line that has backticks again after its first ones holds inline code, and opens no block.
+    const ticks = /^`{3,}(?=[^`]*$)/.exec(line)?.[0] ?? "";
+    // Code that has a fence of its own is written in a longer one, so only the line that closes it has as many.
+    const fence = ticks !== "" && (opened === "" || ticks.length >= opened.length);
     // Stryker disable next-line StringLiteral: a fence line is told apart by `fence`, not by its kind, so the kind's name is never compared.
     // A line indented under a list item is the item's own next line.
     const kind = fence ? "fence" : before === "list" && /^\s/.test(line) ? "list" : lineKind(line);
-    // The line that closes a fence is a fence too; one inside it is the code's.
-    if (opened === "" && line !== "" && before !== "" && (kind !== before || fence)) out.push("");
+    // Nothing goes in before a line of code or the line that closes it: `before` is empty until then.
+    if (line !== "" && before !== "" && (kind !== before || fence)) out.push("");
     if (fence) opened = opened === "" ? ticks : "";
     out.push(marked);
     // Stryker disable next-line StringLiteral: only that it is not empty matters, since a fence line is separated by `fence` whatever it follows.
@@ -1015,6 +1016,7 @@ const $inlines = (node: LexicalNode): LexicalNode[] => ($isElementNode(node) ? n
 // Puts an empty text node at a point. It takes no room in the text, and stays between the same two characters while the
 // blocks around it split, move and join. Lexical drops it, and moves a selection on it to its neighbour, when it is removed.
 function $markPoint({ key, offset, type }: { key: NodeKey; offset: number; type: "text" | "element" }): TextNode {
+  // Stryker disable next-line StringLiteral: words in the marks would go again with them, and until then both offsets would count them alike.
   const mark = $createTextNode("");
   const node = $getNodeByKey(key)!;
   if (type === "element") (node as ElementNode).splice(offset, 0, [mark]);
@@ -1076,12 +1078,18 @@ function $toLiteral(node: LexicalNode) {
   }
 }
 
-// Code is sent as its text alone, so a picture in it, pasted there or on a line that became code, moves to a line below.
-function $movePicturesOut(code: CodeNode) {
-  const pictures = $inlines(code).filter((node) => node instanceof PictureNode);
+const $isPicture = (node: LexicalNode): node is PictureNode => node instanceof PictureNode;
+const $isPictureLine = (node: LexicalNode | null): node is ElementNode => $isParagraphNode(node) && !node.isEmpty() && node.getChildren().every($isPicture);
+
+// Code is sent as its text alone, so the pictures in it move to a line below. Those of a line that became code go straight
+// under it, before what followed the line. One added to code later goes after the pictures already there.
+function $movePicturesOut(code: ElementNode, added: boolean) {
+  const pictures = $inlines(code).filter($isPicture);
   if (pictures.length === 0) return;
-  pictures.forEach((picture) => picture.remove(true));
-  code.insertAfter($createParagraphNode().append(...pictures));
+  pictures.forEach((picture) => picture.remove());
+  const below = code.getNextSibling();
+  if (added && $isPictureLine(below)) below.append(...pictures);
+  else code.insertAfter($createParagraphNode().append(...pictures));
 }
 
 function $joinBlocks(block: ElementNode, next: ElementNode): ElementNode {
@@ -1114,6 +1122,7 @@ function $toggleBlock(selection: RangeSelection, format: "quote" | "codeBlock") 
   }
 
   const text = $leaves($getRoot()).map((leaf) => leaf.getTextContent()).join("\n");
+  // Stryker disable next-line StringLiteral: a mark is asked for its own offset 0, which is 0 whatever the kind of the point.
   const [startAt, endAt] = [$textOffset(start, 0, "text"), $textOffset(end, 0, "text")];
   const from = text.slice(0, startAt).lastIndexOf("\n") + 1;
   // A selection that ends at the start of a line doesn't touch that line.
@@ -1129,6 +1138,7 @@ function $toggleBlock(selection: RangeSelection, format: "quote" | "codeBlock") 
   $rebuildLists(lines, ({ block, list }) => (touched.some((leaf) => leaf.is(block)) ? undefined : list), $made, selection);
 
   let whole: ElementNode | null = null;
+  const coded: ElementNode[] = [];
   for (const leaf of $blocksBetween(from, to)) {
     if (!remove && !quoting && there.includes(leaf.getKey())) {
       // Code that was there keeps its language, so the lines around it go into blocks of their own.
@@ -1145,9 +1155,11 @@ function $toggleBlock(selection: RangeSelection, format: "quote" | "codeBlock") 
     // Quotes one after the other are sent as one, so they are shown as one.
     const before: LexicalNode | null = quoting ? made.getPreviousSibling() : whole;
     whole = isBlock(before) ? $joinBlocks(before, made) : made;
+    if (!quoting) coded.push(whole);
   }
   const after = whole?.getNextSibling();
   if (quoting && whole && isBlock(after)) $joinBlocks(whole, after);
+  coded.forEach((code) => $movePicturesOut(code, false));
 
   const [anchor, focus] = backward ? [end, start] : [start, end];
   selection.anchor.set(anchor.getKey(), 0, "text");
@@ -1156,8 +1168,10 @@ function $toggleBlock(selection: RangeSelection, format: "quote" | "codeBlock") 
   if (!quoting) selection.format = 0;
   // Lexical puts a copy in the selection's place each time it replaces a block, so it is given this one back.
   $setSelection(selection);
-  anchor.remove();
-  focus.remove();
+  // The later mark goes last: beside a picture or a mention a point counts the nodes before it, and the start's mark is one of them.
+  start.remove();
+  // Stryker disable next-line CallExpression: Lexical drops an empty text node by itself as the update ends.
+  end.remove();
 }
 
 // The selection the person has: the page's when it is inside the editor, else the editor's own.
@@ -1699,7 +1713,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
     let attaching = false;
     const stops = [
       registerRichText(editor),
-      editor.registerNodeTransform(CodeNode, $movePicturesOut),
+      editor.registerNodeTransform(CodeNode, (code) => $movePicturesOut(code, true)),
       registerHistory(editor, createEmptyHistoryState(), 300),
       registerList(editor),
       registerFastMarkdownShortcuts(editor, reading),

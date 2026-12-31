@@ -3,14 +3,14 @@ import { userEvent } from "vitest/browser";
 import { createRef, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Composer, type ComposerEditor } from "@/registry/ouro/components/ouro/composer/composer";
-import { $getRoot, $nodesOfType, type LexicalEditor } from "lexical";
+import { $createParagraphNode, $createTextNode, $getRoot, $nodesOfType, type ElementNode, type LexicalEditor } from "lexical";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 const png = () => new File([Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0))], "dot.png", { type: "image/png" });
 
-function pasteFile(editor: Element, file: File) {
+function pasteFile(editor: Element, ...files: File[]) {
   const data = new DataTransfer();
-  data.items.add(file);
+  files.forEach((file) => data.items.add(file));
   editor.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
 }
 
@@ -478,5 +478,54 @@ describe("Composer pictures", () => {
     await expect.poll(() => onChange.mock.lastCall?.[0]).toBe("```\none\n```\n\n![](https://example.com/a.png#ouro=1x1)");
     expect(editor.querySelector("code [data-ouro-picture]")).toBeNull();
     expect(onPictures.mock.lastCall![0]).toHaveLength(1);
+  });
+
+  it.each([
+    ["one paste, into code", "```\none\n```", [2], false],
+    ["two pastes, into code", "```\none\n```", [1, 1], false],
+    ["one paste, on a line that becomes code first", "one", [2], true],
+  ] as const)("keeps two pictures in the order they came below the code: %s", async (_, value, pastes, formats) => {
+    let answer!: () => void;
+    const asked = new Promise<void>((resolve) => (answer = resolve));
+    const names = ["a", "b"];
+    const handle = createRef<ComposerEditor>();
+    const onChange = vi.fn();
+    const accept = async () => {
+      await asked;
+      return `https://example.com/${names.shift()}.png`;
+    };
+    const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} defaultValue={value} editorRef={handle} onValueChange={onChange} acceptPicture={accept} />);
+    const editor = screen.container.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    editor.focus();
+    for (const count of pastes) await act(async () => pasteFile(editor, ...Array.from({ length: count }, png)));
+    if (formats) await act(async () => handle.current!.format("codeBlock"));
+    await act(async () => answer());
+    await expect.poll(() => onChange.mock.lastCall?.[0]).toBe("```\none\n```\n\n![](https://example.com/a.png#ouro=1x1)![](https://example.com/b.png#ouro=1x1)");
+    expect([...editor.querySelectorAll("[data-ouro-picture] img")].map((image) => image.getAttribute("src")?.match(/\w\.png/)?.[0])).toEqual(["a.png", "b.png"]);
+    await userEvent.keyboard("X");
+    await expect.poll(() => editor.querySelector("code")?.textContent).toBe("oneX");
+  });
+
+  it.each([
+    ["an empty line", ""],
+    ["a line of words", "words"],
+    ["a picture with words after it", "![](https://example.com/z.png) words"],
+  ])("gives a picture added to code a line of its own above %s", async (_, next) => {
+    const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} defaultValue={next.includes("!") ? `\`\`\`\none\n\`\`\`\n${next}` : "```\none\n```"} onValueChange={() => {}} />);
+    const editor = screen.container.querySelector<HTMLElement & { __lexicalEditor: LexicalEditor; setSelectionRange: (start: number, end: number) => void }>("[data-ouro-composer-editor]")!;
+    editor.focus();
+    if (!next.includes("!"))
+      await act(async () => editor.__lexicalEditor.update(() => {
+        $getRoot().append($createParagraphNode().append(...(next ? [$createTextNode(next)] : [])));
+        ($getRoot().getFirstChildOrThrow() as ElementNode).selectEnd();
+      }, { discrete: true }));
+    else await act(async () => editor.setSelectionRange(3, 3));
+    const lines = editor.children.length;
+    const last = editor.lastElementChild!.textContent;
+    await act(async () => pasteFile(editor, png()));
+    await expect.poll(() => editor.children.length).toBe(lines + 1);
+    expect(editor.children[1]!.querySelectorAll("[data-ouro-picture]")).toHaveLength(1);
+    expect(editor.children[1]!.textContent).toBe("");
+    expect(editor.lastElementChild!.textContent).toBe(last);
   });
 });
