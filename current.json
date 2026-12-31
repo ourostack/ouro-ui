@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-31T19:22:02.571Z",
+  "generatedAt": "2026-12-31T19:39:47.323Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -33,20 +33,17 @@
   "repos": [
     {
       "repo": "arimendelow/mendelow.me",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1484",
+          "current": "v1.3.1495",
           "latest": "v1.3.1495",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 793,
-        "url": "https://github.com/arimendelow/mendelow.me/pull/793"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/anyhoo",
@@ -227,7 +224,7 @@
     },
     {
       "repo": "ourostack/hackamore",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -245,7 +242,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1205,
+        "url": "https://github.com/ourostack/hackamore/pull/1205"
+      }
     },
     {
       "repo": "ourostack/housesitter",
