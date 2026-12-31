@@ -29,7 +29,7 @@ export function followHoverWaits({ nameOf, setTimer, clearTimer, frame }: {
   const sets = new Map<string, Map<string, number>>();
   // The controls whose every wait was seen to end once with the pointer there.
   const seen = new Set<string>();
-  // What the page set with the pointer on no control, as a story that ticks by itself does.
+  // What the page set with the pointer on no control, or since a press or a key, as a story that ticks by itself does.
   const unasked = new Set<string>();
   // The animations already noted.
   let read = new WeakSet<Animation>();
