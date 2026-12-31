@@ -487,8 +487,8 @@ function hideGuards(element: HTMLElement | null): () => void {
 
 /**
  * Hides the Base UI focus guards of the menu in this positioner from screen readers as they take a role: the pair around
- * its popup, the pair around its trigger, and the pair around the element that owns its portal. The last two sit in the
- * app's own markup. Tab still stops on them.
+ * its popup, and, in the app's own markup, the pair around its trigger and the pair around the element that owns its
+ * portal. Tab still stops on them.
  */
 function hideOwnGuards(positioner: HTMLElement, trigger: RefObject<HTMLElement | null>): () => void {
   const { id } = positioner.closest('[data-ouro="menu-portal"]')!;
