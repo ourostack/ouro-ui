@@ -544,7 +544,7 @@ function MenuSurface({
   id?: string | undefined;
   /** An anchored menu's name. */
   label?: string | undefined;
-  /** Whether an anchored menu is currently open, so a reopen while closing still takes focus. */
+  /** Whether a dropdown or an anchored menu is currently open, so a reopen while closing still takes focus. */
   open?: boolean | undefined;
   /** An anchored menu's focus on closing. */
   finalFocus?: (() => HTMLElement | boolean) | undefined;
@@ -556,12 +556,14 @@ function MenuSurface({
 }): JSX.Element {
   const Positioner = context ? ContextMenu.Positioner : BaseMenu.Positioner;
   const portal = usePortalContainer("Menu", true);
-  // A menu the app opens at an anchor takes focus in the task its popup attaches (only anchored menus pass `open`).
-  // Base UI focuses it a frame later, and a frame can take 300 ms on a slow machine: keys pressed meanwhile went to
-  // the trigger, and Enter reopened the menu.
+  // A dropdown, and a menu the app opens at an anchor, take focus in the task their popup attaches (the other menus pass
+  // no `open`). Base UI focuses them a frame later, and a frame can take 300 ms on a slow machine: keys pressed meanwhile
+  // went to the trigger, and Enter reopened the menu. On macOS 15 VoiceOver's cursor also went back to the trigger and
+  // stayed there, so it moved from the trigger and missed any submenu that opened (issue #7825). It waits for a
+  // microtask, once Base UI has noted what had focus before, which is where a menu opened from code gives it back.
   const takeFocus = useCallback(
     (popup: HTMLDivElement | null) => {
-      if (popup && open) popup.focus({ preventScroll: true });
+      if (popup && open) queueMicrotask(() => popup.focus({ preventScroll: true }));
     },
     // Stryker disable next-line ArrayDeclaration: re-running when open or anchor changes focuses a popup reopened while closing.
     [open],
@@ -907,6 +909,8 @@ export function Menu(props: MenuProps): JSX.Element {
         align={align}
         className={className}
         closeLabel={closeLabel}
+        // A menubar's menus keep Base UI's focus: one opened by a pointer moving along the bar leaves focus where the bar puts it.
+        open={label === undefined ? isShown : undefined}
         finalFocus={backToTrigger}
         trigger={triggerRef}
         collisionBoundary={collisionBoundary}
