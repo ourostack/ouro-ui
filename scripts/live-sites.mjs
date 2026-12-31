@@ -232,7 +232,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   } else if (command === "requests" && first) {
     const sites = readSites();
     for (const site of sites) {
-      const counted = await countRequests(site, [first], ask, sites);
+      const counted = await countRequests({ ...site, since: undefined }, [first], ask, sites);
       console.log([`${nameOf(site)}: ${counted[0].line}`, counted[0].findings.length > 0 && requestsPart(site, counted, "https://github.com/ourostack/ouro-ui/actions")].filter(Boolean).join("\n\n"));
     }
   } else if (command === "look" && second) {

@@ -1615,6 +1615,26 @@ test("the headroom report keeps quiet for 24 hours on a list the issue already h
 
 const workflow = (file) => workflows.find((entry) => entry.file === file).text;
 
+test("flow-review builds and serves the site it reviews, and no flow opens the live one", () => {
+  const { env, steps } = parse(workflow("flow-review.yml")).jobs.review;
+  const target = steps.find((step) => step.id === "target");
+  const review = steps.find((step) => step.uses?.startsWith("ourostack/flow-review@"));
+
+  assert.equal(env.BUILD, "${{ (inputs.ref || 'main') == 'main' && '.' || 'release' }}");
+  assert.equal(target["working-directory"], "${{ env.BUILD }}");
+  assert.equal(target.if, undefined, "it builds main as well as a release");
+  assert.deepEqual([...target.run.matchAll(/url=(\S+)"/g)].map(([, url]) => url), ["http://127.0.0.1:4321/"]);
+  assert.equal(review.with.target, "${{ steps.target.outputs.url }}");
+
+  const flows = readdirSync(join(root, "flows")).filter((file) => file.endsWith(".flow.json"));
+  assert.ok(flows.length > 0);
+  for (const file of flows) {
+    const text = readFileSync(join(root, "flows", file), "utf8");
+    assert.equal(JSON.parse(text).app.target, "http://127.0.0.1:4321/", file);
+    assert.doesNotMatch(text, /ui\.ouroboros\.bot/, file);
+  }
+});
+
 const probe = workflow("skeleton-frames.yml");
 const probeOn = probe.split(/^on:\n/m)[1].split(/\n(?=\S)/)[0];
 
@@ -3993,6 +4013,9 @@ test("the budget job waits on every other job, reads the run's jobs and nothing 
   // Whether ci ran the full suite as a fallback, which is not judged, and the branch whose previous full run confirms a regression.
   assert.match(block, /^ {10}FALLBACK: \$\{\{ needs\.ci\.outputs\.fallback == 'true' \}\}$/m);
   assert.match(block, /^ {10}HEAD_REF: \$\{\{ github\.head_ref \}\}$/m);
+  // The specs the lane ran, the same output the lane is called with: only a run of every spec is compared with main's.
+  assert.match(block, /^ {10}SCREEN_READER_SPECS: \$\{\{ needs\.plan\.outputs\.screen_reader_specs \}\}$/m);
+  assert.match(jobs["screen-reader"], /^ {6}specs: \$\{\{ needs\.plan\.outputs\.screen_reader_specs \}\}$/m);
   assert.match(block, /^ {4}permissions:\n {6}actions: read\n {6}contents: read\n/m);
   const needs = block.match(/^ {4}needs: \[([^\]]*)\]$/m)[1].split(",").map((need) => need.trim());
   // Every job no other job needs: the ends of the run's chains, but fail-fast, which watches this
@@ -4471,7 +4494,9 @@ test("the workflows beside CI cancel only a pull request's superseded run: never
     "release-note.yml": "  group: release-note-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}",
     "stale-pages.yml": "  group: stale-pages-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
     "ax-xray.yml": "  group: ax-xray-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
+    "ax-xray-systems.yml": "  group: ax-xray-systems-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
     "first-run-windows.yml": "  group: first-run-windows-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
+    "census-platforms.yml": "  group: census-platforms-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
     "incumbent.yml": "  group: incumbent-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
     "first-run-sso.yml": "  group: first-run-sso-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
     "chromium-floor-smoke.yml": "  group: chromium-floor-smoke-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",

@@ -481,6 +481,7 @@ const FEEL_SOURCES = [
   "feel/probe/chrome/index.ts",
   // The settle-jump measure reads Ouro's own spring, so its thresholds follow the spring's defaults.
   "registry/ouro/lib/ouro/spring.ts",
+  "feel/probe/hard-cut.ts",
   "feel/probe/motion.ts",
   "feel/probe/probe.ts",
 ];

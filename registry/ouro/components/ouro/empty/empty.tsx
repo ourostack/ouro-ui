@@ -45,7 +45,7 @@ export interface EmptyOwnProps {
    * @claim "`center` centers everything, for a page" registry/ouro/components/ouro/empty/empty.test.tsx verify:testExists(registry/ouro/components/ouro/empty/empty.test.tsx::Empty > has no outline with variant=plain, and aligns to the start with align=start)
    */
   align?: "center" | "start" | (string & { 'Use "center" or "start": left is "start"': never }) | undefined;
-  /** Layout only: margins, width (`max-w-md` holds the whole Empty to a column), grid placement (`mt-6`). Appearance classes warn in development; use `variant`. */
+  /** Layout only: margins, width (a `max-w-` class holds the whole Empty to a column), grid placement (`mt-6`). Appearance classes warn in development; use `variant`. */
   className?: string | undefined;
   ref?: Ref<HTMLDivElement> | undefined;
 
