@@ -4404,8 +4404,10 @@ it("never passes a surface in a shared round for lying under a bar or being cut 
   root.style.position = "absolute";
   const capture = state.__ouroPaintCapture!;
   let captures = 0;
+  let captured = (_clip: { x: number }) => {};
   state.__ouroPaintCapture = (clip) => {
     captures++;
+    captured(clip);
     return capture(clip);
   };
   const scan = async (html: string) => {
@@ -4436,6 +4438,20 @@ it("never passes a surface in a shared round for lying under a bar or being cut 
     expect(await scan(`<div style="position:fixed;z-index:9;left:0;right:0;top:${innerHeight * 0.35}px;height:${innerHeight * 0.3}px;background:#fff"></div><div style="height:${innerHeight * 0.75}px"></div><div style="position:relative;width:100px">${card("a", leak)}<span style="position:absolute;right:-4px;top:-4px;width:12px;height:12px;background:#07c"></span></div>${space}`)).toEqual(["div#a"]);
     // One in view under a bar is looked at again after the tall card around it, whose scroll uncovers it.
     expect(await scan(`<div style="position:fixed;inset:auto 0 0;${bar}"></div><div id="tall" style="position:relative;width:200px;height:${innerHeight * 1.5}px;background:#dde;${shape}"><div style="position:absolute;left:40px;top:${innerHeight - 100}px">${card("b", leak)}</div></div>`)).toEqual(["div#b"]);
+    // One a header covers at the start is read where the scrolls to the ones before it leave it clear.
+    const at = (id: string, left: number, top: number, of: string) => `<div style="position:absolute;left:${left}px;top:${top}px">${card(id, of)}</div>`;
+    const bars = `<div style="position:fixed;z-index:9;inset:0 0 auto;${bar}"></div><div style="position:fixed;z-index:9;inset:auto 0 0;${bar}"></div>`;
+    const start = innerHeight;
+    root.innerHTML = `${bars}<div style="position:relative;height:${innerHeight * 4}px">${at("z", 20, start - innerHeight * 0.4, "")}${at("a", 20, start + innerHeight * 0.25, "")}${at("b", 200, start + 10, leak)}</div>`;
+    scrollTo(0, start);
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    expect((await findSquirclePaint()).map(({ element }) => element.split(".")[0])).toEqual(["div#b"]);
+    expect(scrollY).toBe(start);
+    scrollTo(0, 0);
+    // So is one whose cover goes while a later surface is read, with nothing scrolled.
+    captured = ({ x }) => { if (x > 200) root.querySelector("#toast")?.remove(); };
+    expect(await scan(`<div id="toast" style="position:fixed;z-index:9;left:0;top:0;width:200px;height:300px;background:#fff"></div>${at("b", 20, 40, leak)}${at("c", 300, 40, "")}<div style="position:absolute;left:390px;top:30px;width:20px;height:20px;background:#07c"></div>`)).toEqual(["div#b"]);
+    captured = () => {};
     // A bar that appears once the page has scrolled.
     const appear = () => { root.querySelector<HTMLElement>("#late")!.style.display = scrollY > 10 ? "block" : "none"; };
     addEventListener("scroll", appear);
