@@ -12,7 +12,7 @@
 //   node scripts/live-sites.mjs requests <YYYY-MM-DD>   that day's requests, printed only: no issue changes
 /* global AbortSignal, fetch, URL */
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { askCloudflare, countRequests, daysBefore, requestsPart, TOKEN, toldIn, toldMark, untold } from "./live-site-requests.mjs";
@@ -224,7 +224,7 @@ const get = async (url, hops = 5) => {
   return response?.ok ? { url, html: await response.text() } : null;
 };
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const [command, first, second, third, fourth] = process.argv.slice(2);
   // Kept out of the environment, so the browser the look starts never has it.
   const token = process.env[TOKEN]?.trim();
