@@ -82,6 +82,16 @@ describe("short centered dialogs with enlarged text", () => {
     await expect.poll(() => button.getBoundingClientRect().bottom <= element.getBoundingClientRect().bottom).toBe(true);
     await commands.tap(kind === "confirm" ? '[data-ouro-part="confirm"]' : '[data-slot="dialog-footer"] button');
     expect(action).toHaveBeenCalledOnce();
+    if (kind === "confirm") {
+      await expect.poll(() => popup()).toBeNull();
+      await commands.tap(TRIGGER);
+      const reopened = await opened();
+      const cancel = reopened.querySelector<HTMLElement>('[data-ouro-part="cancel"]')!;
+      await expect.poll(() => cancel.getBoundingClientRect().bottom <= reopened.getBoundingClientRect().bottom).toBe(true);
+      await commands.tap('[data-ouro-part="cancel"]');
+      await expect.poll(() => popup()).toBeNull();
+      expect(action).toHaveBeenCalledOnce();
+    }
   });
 });
 
