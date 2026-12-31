@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { LATENCY, expectPressesWithinBudget, medianCeiling, oneOffSlowRunner, pressProbe, takeThrottle } from "./latency";
+import { LATENCY, expectPressesWithinBudget, medianCeiling, mousePress, oneOffSlowRunner, pressProbe, takeThrottle } from "./latency";
 
 // The site menu's press answers within budget on a phone, press to the paint that draws its sheet, on a CPU throttled
 // LATENCY.throttle×: on the home page, with the stage's fish and caustics running behind the header, and on a docs page,
@@ -67,7 +67,7 @@ test.describe("interaction latency", () => {
       // The calibration probe read either side of the first open: one press can't be measured again as the warm ones are,
       // so a runner too slow to judge it is told from a slow first open by the probe alone.
       const before = await pressProbe(page, LATENCY.throttle);
-      const first = await firstPress(page, label, () => menuButton(page).click());
+      const first = await firstPress(page, label, () => mousePress(menuButton(page)));
       // real clock: the menu stays open until it is closed; no timer ends it.
       await expect(sheet(page)).toBeVisible();
       const probe = [...before, ...(await pressProbe(page, LATENCY.throttle))];
@@ -87,7 +87,7 @@ test.describe("interaction latency", () => {
         page,
         label,
         {
-          press: () => menuButton(page).click(),
+          press: () => mousePress(menuButton(page)),
           // Each press opens the menu from closed.
           setUp: async (index) => {
             if (index > 0) await close();

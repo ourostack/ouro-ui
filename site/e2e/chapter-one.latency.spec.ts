@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { ARTICLES, CHAPTER_ONE, CHAPTER_ONE_CONTROLS, ONWARD, PARTS } from "../src/voyage/chapters/copy";
-import { LATENCY, expectPressesWithinBudget, medianCeiling, type Presses } from "./latency";
+import { LATENCY, expectPressesWithinBudget, medianCeiling, mousePress, type Presses } from "./latency";
 
 // Each Chapter I control answers within budget, click to next paint, on a slower CPU, as
 // stage.latency.spec.ts holds the stage's: latency.ts holds the budget (of 20 presses after two
@@ -59,41 +59,41 @@ type Step = (page: Page, index: number) => Promise<unknown>;
 
 /** Each control's press, what readies it (unthrottled) before each press, and what tidies after it. Indexes are latency.ts's, from 0. */
 const steps: Record<(typeof CHAPTER_ONE_CONTROLS)[number], { press: Step; before?: Step; after?: Step }> = {
-  "shipyard-code": { press: (page) => shipyard(page).getByRole("button", { name: CHAPTER_ONE.code }).click(), after: (page) => page.keyboard.press("Escape") },
+  "shipyard-code": { press: (page) => mousePress(shipyard(page).getByRole("button", { name: CHAPTER_ONE.code })), after: (page) => page.keyboard.press("Escape") },
   // The jump down to Chapter II, from under the launched plan; each press starts from the yard again.
   next: {
     before: async (page) => {
       await launch(page);
       await backUp(page, "next");
     },
-    press: (page) => page.locator("#chapter-one [data-chapter-control='next']").getByRole("link", { name: ONWARD.label }).click(),
+    press: (page) => mousePress(page.locator("#chapter-one [data-chapter-control='next']").getByRole("link", { name: ONWARD.label })),
   },
   // The reorder itself: the handle's menu opens unthrottled, then "Move to top" and "Move to bottom" take turns.
   order: {
     before: (page) => page.getByRole("button", { name: /^Reorder Double hull/ }).click(),
-    press: (page, index) => page.getByRole("menuitem", { name: index % 2 ? "Move to bottom" : "Move to top" }).click(),
+    press: (page, index) => mousePress(page.getByRole("menuitem", { name: index % 2 ? "Move to bottom" : "Move to top" })),
   },
-  jobs: { press: (page) => page.getByRole("checkbox", { name: PARTS[0].job }).click() },
+  jobs: { press: (page) => mousePress(page.getByRole("checkbox", { name: PARTS[0].job })) },
   launch: {
     before: async (page, index) => {
       if (index % 2 === 0) for (const part of PARTS) await page.getByRole("checkbox", { name: part.job }).click();
     },
-    press: (page) => launchButton(page).click(),
+    press: (page) => mousePress(launchButton(page)),
   },
-  "articles-code": { press: (page) => articles(page).getByRole("button", { name: CHAPTER_ONE.code }).click(), after: (page) => page.keyboard.press("Escape") },
+  "articles-code": { press: (page) => mousePress(articles(page).getByRole("button", { name: CHAPTER_ONE.code })), after: (page) => page.keyboard.press("Escape") },
   name: {
     before: (page) => page.getByRole("textbox", { name: ARTICLES.name }).focus(),
     press: (page, index) => page.keyboard.press(index % 2 ? "Backspace" : "a"),
   },
-  trade: { press: (page) => page.getByRole("combobox", { name: ARTICLES.trade }).click(), after: (page) => page.keyboard.press("Escape") },
-  oath: { press: (page) => page.getByRole("checkbox", { name: ARTICLES.oath }).click() },
+  trade: { press: (page) => mousePress(page.getByRole("combobox", { name: ARTICLES.trade })), after: (page) => page.keyboard.press("Escape") },
+  oath: { press: (page) => mousePress(page.getByRole("checkbox", { name: ARTICLES.oath })) },
   // Signed on, the articles step aside: each press leaves the crew first, unthrottled, to sign again.
   sign: {
     before: async (page) => {
       await leaveIfAboard(page);
       await fillArticles(page);
     },
-    press: (page) => page.getByRole("button", { name: ARTICLES.sign }).click(),
+    press: (page) => mousePress(page.getByRole("button", { name: ARTICLES.sign })),
   },
   // The jump down to Chapter II, from the articles once you have signed.
   "signed-next": {
@@ -101,7 +101,7 @@ const steps: Record<(typeof CHAPTER_ONE_CONTROLS)[number], { press: Step; before
       await signOn(page);
       await backUp(page, "signed-next");
     },
-    press: (page) => articles(page).locator("[data-chapter-control='signed-next']").getByRole("link", { name: ONWARD.label }).click(),
+    press: (page) => mousePress(articles(page).locator("[data-chapter-control='signed-next']").getByRole("link", { name: ONWARD.label })),
   },
   leave: {
     before: async (page) => {
@@ -109,7 +109,7 @@ const steps: Record<(typeof CHAPTER_ONE_CONTROLS)[number], { press: Step; before
       await page.getByRole("button", { name: ARTICLES.sign }).click();
       await articles(page).getByRole("button", { name: ARTICLES.leave }).waitFor();
     },
-    press: (page) => articles(page).getByRole("button", { name: ARTICLES.leave }).click(),
+    press: (page) => mousePress(articles(page).getByRole("button", { name: ARTICLES.leave })),
   },
 };
 

@@ -1,7 +1,7 @@
 import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { cpus } from "node:os";
 import { join } from "node:path";
-import { expect, test, type CDPSession, type Page } from "@playwright/test";
+import { expect, test, type CDPSession, type Locator, type Page } from "@playwright/test";
 
 // Click-to-paint latency for the voyage's controls, shared by every *.latency.spec.ts (run alone by
 // `pnpm test:latency`, playwright.latency.config.ts, and CI's latency job). Each control is pressed
@@ -168,6 +168,19 @@ export interface Presses {
    * same p95, and that baseline's median ceiling.
    */
   shows?: { selector: string; baseline?: number };
+}
+
+/**
+ * Presses a control as a person with a mouse does: the pointer is over it first, and the button goes down once the page
+ * has drawn that. A bare `click()` sends the move, the press and the release at once and checks inside the press that
+ * the control is on top, so the measured press also paid for the hover's restyle and for Playwright's own check
+ * (ourostack/ouro-ui#5159). `hover()` makes that check before the press, and `force` leaves it out of it.
+ */
+export async function mousePress(control: Locator): Promise<void> {
+  await expect(control).toBeEnabled();
+  await control.hover();
+  await control.page().evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 100)))));
+  await control.click({ force: true });
 }
 
 /**
