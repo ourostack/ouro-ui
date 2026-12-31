@@ -10,7 +10,7 @@ export const EARLY_FIELDS = 'input:not([type="checkbox"]):not([type="radio"]):no
  */
 export const EARLY_POINTS = '[data-ouro-slider-control], [data-ouro="swipe-actions"]';
 
-/** Where React renders: a control elsewhere is never hydrated, so a tap on it is left to the page. */
+/** A site-style React root scope, used when an app renders one page into #root. */
 export const EARLY_SCOPE = "#root";
 
 /** How long a tap or text is kept, in ms, before it is let go: past that, its control is not coming. */
@@ -36,15 +36,11 @@ export interface EarlyInputOptions {
 export type EarlyInputWindow = Window & { __ouroEarlyInput?: number; __ouroEarlyTrace?: (line: string) => void };
 
 /**
- * Keeps the last tap and each field's text from before their controls hydrate, and answers them once they have.
- * Serialized into the head script, so it is self-contained.
- *
- * A kept tap goes no further, so React, if it is listening on a part still to hydrate, never takes it as well as the
- * press that answers it; and its default action waits too, as a checkbox would otherwise tick before React knew, and a
- * submit button send its form unchecked.
- *
- * A Nautilus chapter's island holds its own presses first, on the window (voyage/chapters/island.tsx), so this script
- * never sees a press inside one; both drop a kept press once the reader presses elsewhere.
+ * Keeps a server-rendered press, field text or pointer drag until its exact control hydrates, then answers it once.
+ * Use `makeEarlyInputScript()` for the inline page script; this function runs it and a replay coordinator.
+ * @group App setup
+ * @example
+ * keepEarlyInput(window, EARLY_CONTROLS, EARLY_POINTS, EARLY_FIELDS, "html", EARLY_PATIENCE, EARLY_ANSWER, { mode: "fifo" })
  */
 export function keepEarlyInput(
   page: EarlyInputWindow,

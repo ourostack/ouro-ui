@@ -94,7 +94,7 @@ export function EarlyInput() {
 }
 ```
 
-`scope: "html"` suits React Router and whole-document React rendering. `scope: "#root"` suits an app that renders into one root. `mode: "fifo"` gives each press a turn in order; `mode: "last"` keeps only the last press. Text and pointer drags are opt-in, so apps that also need the site's behavior set `keepText: true` and `keepPoints: true`. A replay runs only while its exact control is still connected under the scope. If it was replaced, covered or answered, the script drops it rather than replaying another control or replaying twice.
+`scope: "html"` suits React Router and whole-document React rendering. `scope: "#root"` suits an app that renders into one root. Use `mode: "fifo"` for presses to replay in order, or `mode: "last"` for one retained press. Text and pointer drags are opt-in, so apps that also need the site's behavior set `keepText: true` and `keepPoints: true`. A replay requires the exact control to remain connected under the scope. The script drops a replaced, covered or already answered control rather than replaying another control or replaying twice.
 
 ## Once per app
 
