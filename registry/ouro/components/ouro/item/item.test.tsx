@@ -123,12 +123,15 @@ describe("Item", () => {
     }
   });
 
-  it("keeps a lifted media's place beside long text at widths where it sits beside it", async () => {
+  it.each(["sm", "md"] as const)("keeps a picture level with the title beside long text, above mediaAbove=%s", async (mediaAbove) => {
     const long = "Seared hard, then braised low in red wine and stock until the meat falls apart. ".repeat(4);
-    const { item } = await render(<Item media={<img src={pixel} alt="" data-photo="" />} mediaSize="lg" mediaAbove="sm" title="Short ribs" description={long} />);
-    const [frame, text] = [item.children[0]!.getBoundingClientRect(), item.children[1]!.getBoundingClientRect()];
-    expect(text.height).toBeGreaterThan(frame.height);
-    expect(Math.abs(frame.top + frame.height / 2 - (text.top + text.height / 2))).toBeLessThanOrEqual(1);
+    await page.viewport(1280, 800);
+    for (const [mediaSize, top] of [["sm", 15], ["md", 12], ["lg", 12]] as const) {
+      const { item } = await render(<Item media={<img src={pixel} alt="" />} mediaSize={mediaSize} mediaAbove={mediaAbove} title="Short ribs" description={long} />);
+      const [frame, text] = [item.children[0]!.getBoundingClientRect(), item.children[1]!.getBoundingClientRect()];
+      expect(text.height).toBeGreaterThan(frame.height);
+      expect(frame.top - item.getBoundingClientRect().top).toBeCloseTo(top, 0);
+    }
   });
 
   it("reveals revealActions' actions over the fast duration, as a row people hover again and again should", async () => {
@@ -318,13 +321,13 @@ describe("Item", () => {
     expect(save.top).toBeGreaterThanOrEqual(media.bottom);
     expect(save.left).toBeGreaterThan(title.right);
     // With trailing actions the root reserves their column; without any it collapses to the one column.
-    expect(item.classList.contains("grid-cols-[minmax(0,1fr)_auto]")).toBe(true);
+    expect(item.classList.contains("grid-cols-[var(--ouro-item-words)_auto]")).toBe(true);
   });
 
   it("collapses mediaAbove=always to one grid column with no trailing actions or chevron", async () => {
     const { item } = await render(<Item media={<img src={pixel} alt="" data-photo="" />} mediaAbove="always" title="Ribs" />);
-    expect(item.classList.contains("grid-cols-[minmax(0,1fr)]")).toBe(true);
-    expect(item.classList.contains("grid-cols-[minmax(0,1fr)_auto]")).toBe(false);
+    expect(item.classList.contains("grid-cols-[var(--ouro-item-words)]")).toBe(true);
+    expect(item.classList.contains("grid-cols-[var(--ouro-item-words)_auto]")).toBe(false);
   });
 
   it("stacks the media and the actions together with mediaAbove and stackBelow", async () => {
@@ -418,11 +421,17 @@ describe("Item with content", () => {
   });
 
   it("is a group named by its title when static, unless the app names it or the row is another element", async () => {
-    const { item } = await render(<Item title="Leo" description="2 hours ago" content="Words" />);
-    expect(page.getByRole("group", { name: "Leo", exact: true }).element()).toBe(item);
+    for (const parts of [{}, { content: "Words" }, { actions: <Button>Cheer</Button> }, { content: "Words", actions: <Button>Cheer</Button> }]) {
+      const { item, host } = await render(<Item title="Leo" description="2 hours ago" {...parts} />);
+      expect(page.elementLocator(host).getByRole("group", { name: "Leo", exact: true }).element()).toBe(item);
+      expect(item.tabIndex).toBe(-1);
+    }
+    const { item: own } = await render(<Item title="Leo" role="status" />);
+    expect(own.getAttribute("role")).toBe("status");
+    expect(own.hasAttribute("aria-labelledby")).toBe(false);
     const { item: named } = await render(<Item title="Leo" aria-label="Leo's row" content="Words" />);
     expect(page.getByRole("group", { name: "Leo's row", exact: true }).element()).toBe(named);
-    for (const row of [<Item key="a" title="x" />, <Item key="b" as="article" title="x" content="Words" />, <Item key="c" title="x" content="Words" onSelect={() => {}} />, <Item key="d" title="x" content="Words" href="#x" />]) {
+    for (const row of [<Item key="b" as="article" title="x" content="Words" />, <Item key="c" title="x" content="Words" onSelect={() => {}} />, <Item key="d" title="x" content="Words" href="#x" />]) {
       const { item: other } = await render(row);
       expect(other.hasAttribute("role")).toBe(false);
       expect(other.hasAttribute("aria-labelledby")).toBe(false);
@@ -466,6 +475,7 @@ describe("Item with content", () => {
     await page.viewport(mediaAbove === "md" ? 700 : 600, 844);
     const { item } = await render(<Item title="Maya" media={picture} mediaAbove={mediaAbove} content={tall} actions={<Button>React</Button>} />);
     const above = () => {
+      expect(at(item, "media").top - item.getBoundingClientRect().top).toBeCloseTo(12, 0);
       const [media, body, content, actions] = ["media", "body", "content", "actions"].map((part) => at(item, part)) as [DOMRect, DOMRect, DOMRect, DOMRect];
       expect(Math.min(body.top, actions.top) - media.bottom).toBeCloseTo(8, 0);
       expect(middle(actions)).toBeCloseTo(middle(body), 0);
@@ -477,6 +487,7 @@ describe("Item with content", () => {
     await page.viewport(1280, 800);
     if (mediaAbove === "always") return above();
     await expect.poll(() => at(item, "media").width).toBe(40);
+    expect(at(item, "media").top - item.getBoundingClientRect().top).toBeCloseTo(15, 0);
     expect(at(item, "content").left).toBeCloseTo(at(item, "body").left, 0);
     expect(at(item, "body").left).toBeGreaterThan(at(item, "media").right);
     expect(middle(at(item, "actions"))).toBeCloseTo(middle(at(item, "body")), 0);
@@ -509,6 +520,42 @@ describe("Item with content", () => {
       expect(page.getByRole("button", { name: "React" }).element().getBoundingClientRect().left).toBeCloseTo(at(item, "content").left, 0);
     } finally {
       root.style.fontSize = size;
+    }
+  });
+
+  it.each([
+    ["no media", {}, 1280],
+    ["media beside the words", { media: picture }, 1280],
+    ["media above at every width", { media: picture, mediaAbove: "always" }, 1280],
+    ["media above below sm", { media: picture, mediaAbove: "sm" }, 600],
+    ["media above below md", { media: picture, mediaAbove: "md" }, 700],
+    ["its actions stacked", { stackBelow: "sm" }, 600],
+  ] as const)("keeps its parts together in a row stretched taller than them, with %s", async (_, layout, width) => {
+    await page.viewport(width, 844);
+    const { item } = await render(<Item title="Maya" content="Words" actions={<Button>React</Button>} style={{ height: 700 }} {...layout} />);
+    const [body, content, actions] = [at(item, "body"), at(item, "content"), at(item, "actions")];
+    const stacks = "stackBelow" in layout;
+    expect(content.top - (stacks ? body.bottom : Math.max(body.bottom, actions.bottom))).toBeCloseTo(8, 0);
+    if (stacks) expect(actions.top - content.bottom).toBeCloseTo(8, 0);
+    if ("mediaAbove" in layout) expect(Math.min(body.top, actions.top) - at(item, "media").bottom).toBeCloseTo(8, 0);
+    else expect(Math.min(body.top, stacks ? body.top : actions.top) - item.getBoundingClientRect().top).toBeCloseTo(12, 0);
+  });
+
+  it.each([[280, 16], [358, 32]])("fits a %dpx column through wrappers that size to their children, with %dpx text", async (width, size) => {
+    const { host, item } = await render(<div style={{ display: "flex", flexWrap: "wrap" }}><div style={{ display: "flex", flexDirection: "column" }}><Item title="Maya" media={picture} content="Words" actions={<Button>React</Button>} /></div></div>);
+    host.style.width = `${width}px`;
+    const root = document.documentElement;
+    const before = root.style.fontSize;
+    root.style.fontSize = `${size}px`;
+    try {
+      await expect.poll(() => item.getBoundingClientRect().width).toBeLessThanOrEqual(width);
+      expect(host.scrollWidth).toBe(host.clientWidth);
+      if (size === 32) {
+        expect(at(item, "content").width).toBeCloseTo(item.getBoundingClientRect().width, 0);
+        expect(at(item, "actions").top).toBeGreaterThanOrEqual(at(item, "content").bottom);
+      }
+    } finally {
+      root.style.fontSize = before;
     }
   });
 

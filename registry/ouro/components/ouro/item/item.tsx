@@ -257,31 +257,40 @@ const revealActionsClass =
 
 // Columns for each layout, and the stacked layout below a breakpoint, where the actions
 // move under the text into the title's column. Literal strings so the app's Tailwind finds them.
+// The words' column is a variable, since a row with content has its own (contentRoot).
+const wordsColumn = "[--ouro-item-words:minmax(0,1fr)]";
 const columns = {
-  media: { actions: "grid-cols-[auto_minmax(0,1fr)_auto]", none: "grid-cols-[auto_minmax(0,1fr)]" },
-  none: { actions: "grid-cols-[minmax(0,1fr)_auto]", none: "grid-cols-[minmax(0,1fr)]" },
+  media: { actions: "grid-cols-[auto_var(--ouro-item-words)_auto]", none: "grid-cols-[auto_var(--ouro-item-words)]" },
+  none: { actions: "grid-cols-[var(--ouro-item-words)_auto]", none: "grid-cols-[var(--ouro-item-words)]" },
 } as const;
 const stacked = {
   media: {
-    sm: { root: "max-sm:grid-cols-[auto_minmax(0,1fr)]", actions: "max-sm:col-start-2 max-sm:justify-start" },
-    md: { root: "max-md:grid-cols-[auto_minmax(0,1fr)]", actions: "max-md:col-start-2 max-md:justify-start" },
+    sm: { root: "max-sm:grid-cols-[auto_var(--ouro-item-words)]", actions: "max-sm:col-start-2 max-sm:justify-start" },
+    md: { root: "max-md:grid-cols-[auto_var(--ouro-item-words)]", actions: "max-md:col-start-2 max-md:justify-start" },
   },
   none: {
-    sm: { root: "max-sm:grid-cols-[minmax(0,1fr)]", actions: "max-sm:col-start-1 max-sm:justify-start" },
-    md: { root: "max-md:grid-cols-[minmax(0,1fr)]", actions: "max-md:col-start-1 max-md:justify-start" },
+    sm: { root: "max-sm:grid-cols-[var(--ouro-item-words)]", actions: "max-sm:col-start-1 max-sm:justify-start" },
+    md: { root: "max-md:grid-cols-[var(--ouro-item-words)]", actions: "max-md:col-start-1 max-md:justify-start" },
   },
 } as const;
 
 // With content, three parts share the grid beside the media: the words, the content under them, and the actions, which
 // come last in the page and stay on the words' line. Dense placement gives each the first free line of its own column, so
 // the actions go up beside the words, or, where a layout moves them into the words' column, under the content.
+// The last line holds no part: a tall media spans to it, and it takes that height and any a stretched row has to spare.
+// It would add a gap of its own, so the lines have none and the parts carry it as a margin.
 // Below 16rem (a phone's row at twice the text size), the content and the actions each take the whole row. The row is a
-// container for that, which has no width of its own to give a parent that asks, so it says one.
-const contentRoot = "@container/item grid-flow-row-dense grid-rows-[auto_1fr] [contain-intrinsic-inline-size:20rem]";
+// container for that, which tells a parent nothing of its contents' width. Its tracks still count, so the words have two:
+// one that asks for 19rem and can narrow to nothing, and one that takes the rest.
+const contentRoot =
+  "@container/item grid-flow-row-dense grid-rows-[repeat(4,auto)_1fr] gap-y-0 [--ouro-item-words:minmax(0,19rem)_minmax(0,1fr)]";
 const contentParts = {
-  media: "row-span-2 @max-[16rem]/item:row-span-1",
-  content: "-col-end-1 min-w-0 self-start wrap-anywhere @max-[16rem]/item:col-span-full",
-  actions: "-col-start-2 @max-[16rem]/item:col-span-full @max-[16rem]/item:justify-start",
+  media: "row-span-5 @max-[16rem]/item:row-span-1",
+  body: "col-span-2",
+  content: "-col-end-1 mt-2 min-w-0 wrap-anywhere @max-[16rem]/item:col-span-full",
+  actions: "-col-start-2 -col-end-1 @max-[16rem]/item:col-span-full @max-[16rem]/item:mt-2 @max-[16rem]/item:justify-start",
+  stacked: { sm: "max-sm:mt-2", md: "max-md:mt-2" },
+  lifted: { always: "mb-2", sm: "max-sm:mb-2", md: "max-md:mb-2" },
 } as const;
 
 // With href, the title's link stretches over the row (`stretchedLinkClass`) and every
@@ -306,18 +315,18 @@ const buttonReset = "m-0 cursor-pointer appearance-none border-0 bg-transparent 
 // the columns drop the media's; `always` does so at every width.
 const above = {
   always: {
-    root: { actions: "grid-cols-[minmax(0,1fr)_auto]", none: "grid-cols-[minmax(0,1fr)]" },
+    root: { actions: "grid-cols-[var(--ouro-item-words)_auto]", none: "grid-cols-[var(--ouro-item-words)]" },
     media: "col-span-full row-span-1 w-full h-auto aspect-[4/3] rounded-ouro-lg",
     content: "col-start-1",
   },
   sm: {
-    root: { actions: "max-sm:grid-cols-[minmax(0,1fr)_auto]", none: "max-sm:grid-cols-[minmax(0,1fr)]" },
-    media: "max-sm:col-span-full max-sm:row-span-1 max-sm:w-full max-sm:h-auto max-sm:aspect-[4/3] max-sm:rounded-ouro-lg",
+    root: { actions: "max-sm:grid-cols-[var(--ouro-item-words)_auto]", none: "max-sm:grid-cols-[var(--ouro-item-words)]" },
+    media: "max-sm:mt-0 max-sm:col-span-full max-sm:row-span-1 max-sm:w-full max-sm:h-auto max-sm:aspect-[4/3] max-sm:rounded-ouro-lg",
     content: "col-start-2 max-sm:col-start-1",
   },
   md: {
-    root: { actions: "max-md:grid-cols-[minmax(0,1fr)_auto]", none: "max-md:grid-cols-[minmax(0,1fr)]" },
-    media: "max-md:col-span-full max-md:row-span-1 max-md:w-full max-md:h-auto max-md:aspect-[4/3] max-md:rounded-ouro-lg",
+    root: { actions: "max-md:grid-cols-[var(--ouro-item-words)_auto]", none: "max-md:grid-cols-[var(--ouro-item-words)]" },
+    media: "max-md:mt-0 max-md:col-span-full max-md:row-span-1 max-md:w-full max-md:h-auto max-md:aspect-[4/3] max-md:rounded-ouro-lg",
     content: "col-start-2 max-md:col-start-1",
   },
 } as const;
@@ -490,9 +499,9 @@ export function Item(props: ItemProps): JSX.Element {
       stackLayouts.push(stacked.none[mediaAbove === "sm" || stackBelow === "sm" ? "sm" : "md"]);
     }
   }
-  // A row that holds more than its words, and is no button or link, is a group its title names.
-  const grouped = Boolean(content) && !interactive && element === "div";
-  const trailingClass = cn("flex flex-wrap items-center justify-end gap-2", content && contentParts.actions, stackLayouts.map((layout) => layout.actions));
+  // A row that is no button, link or list item is a group its title names, so a control in it says whose it is.
+  const grouped = !interactive && element === "div" && rest.role === undefined;
+  const trailingClass = cn("flex flex-wrap items-center justify-end gap-2", content && contentParts.actions, stackLayouts.map((layout) => layout.actions), content && stackBelow && contentParts.stacked[stackBelow]);
   return createElement(
     element,
     {
@@ -508,7 +517,7 @@ export function Item(props: ItemProps): JSX.Element {
       "data-choosable": choosable ? "" : undefined,
       className: cn(
         "relative isolate grid min-w-0 list-none items-center gap-x-4 gap-y-2",
-        content && contentRoot,
+        content ? contentRoot : wordsColumn,
         columns[hasMedia][hasTrailing ? "actions" : "none"],
         lifted?.root[hasTrailing ? "actions" : "none"],
         stackLayouts.map((layout) => layout.root),
@@ -525,12 +534,12 @@ export function Item(props: ItemProps): JSX.Element {
       <div
         data-slot="item-media"
         aria-hidden={mediaSize === "icon" ? true : undefined}
-        className={cn("shrink-0", mediaSizes[mediaSize], content && contentParts.media, (description || content) && !lifted && mediaWithDescription[mediaSize], lifted?.media)}
+        className={cn("shrink-0", mediaSizes[mediaSize], content && contentParts.media, (description || content) && mediaAbove !== "always" && mediaWithDescription[mediaSize], lifted?.media, content && lifted && mediaAbove && contentParts.lifted[mediaAbove])}
       >
         {media}
       </div>
     ),
-    <div data-slot="item-body" className="flex min-w-0 flex-col gap-0.5 wrap-anywhere">
+    <div data-slot="item-body" className={cn("flex min-w-0 flex-col gap-0.5 wrap-anywhere", content && contentParts.body)}>
       <div data-slot="item-title" id={grouped ? titleId : undefined} className={cn("text-base font-medium", choosable && selected ? "text-accent-foreground" : "text-foreground")}>
         {pressable ? (
           <button

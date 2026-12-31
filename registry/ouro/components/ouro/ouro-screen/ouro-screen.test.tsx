@@ -79,6 +79,24 @@ describe("OuroScreen", () => {
     expect(style.paddingTop).toBe("8px");
   });
 
+  it("draws a static row as a group named by its title or @label, so its action says whose it is", async () => {
+    for (const [name, label] of [["Leo", {}], ["Leo, 2 hours ago", { "@label": "Leo, 2 hours ago" }]] as const) {
+      const { host } = await mount(<OuroScreen {...props(node("leo", "Screen.Item", { title: "Leo", actions: ["cheer"], ...label }, [node("cheer", "Screen.Button", { label: "Cheer" })]))} />);
+      const group = page.getByRole("group", { name, exact: true });
+      expect(group.element()).toBe(host.querySelector('[data-slot="item"]'));
+      expect(group.getByRole("button", { name: "Cheer" }).elements()).toHaveLength(1);
+    }
+  });
+
+  it("fits a row with content in a narrow column of nested stacks", async () => {
+    const { host } = await mount(<OuroScreen {...props(node("across", "Stack", { direction: "horizontal" }, [
+      node("down", "Stack", {}, [node("row", "Screen.Item", { title: "Maya" }, [node("words", "Text", { text: "Words" })])]),
+    ]))} />);
+    host.style.width = "280px";
+    await expect.poll(() => host.querySelector('[data-slot="item"]')!.getBoundingClientRect().width).toBeLessThanOrEqual(280);
+    expect(host.scrollWidth).toBe(host.clientWidth);
+  });
+
   it("keeps focus on a row when the screen moves it", async () => {
     const tree = (move: boolean) => node("root", "Stack", {}, [
       node("left", "Stack", {}, move ? [] : [node("row", "Screen.Item", { title: "Maya", pressable: true })]),
