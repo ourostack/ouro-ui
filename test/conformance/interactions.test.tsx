@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { ReactionBar } from "@/registry/ouro/components/ouro/reaction-bar/reaction-bar";
+import { AFTER_ACTION_MS, announce } from "@/registry/ouro/lib/ouro/announce";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { watchAnnouncements } from "@/registry/ouro/lib/ouro/testing/announcements";
 import { openPopupSelector } from "@/registry/ouro/lib/ouro/testing/popups";
@@ -125,10 +126,21 @@ afterAll(() => {
 beforeEach(async () => {
   await commands.emulateMedia({ reducedMotion: "no-preference" });
 });
-afterEach(async () => {
+/** The story being used. One whose test timed out keeps running, and stops once this has moved on. */
+let turn = 0;
+
+/**
+ * Ends a story's turn. The announcer goes with it: a story that closes before its message is written leaves the
+ * announcer empty for good, and each later story then waited a full second after every action for a message nobody
+ * would write, until its test timed out (#7805). The next message makes a new one.
+ */
+async function endTurn(): Promise<void> {
+  turn++;
   vi.restoreAllMocks();
   await cleanupStories();
-});
+  document.querySelector("[data-ouro-announcer]")?.remove();
+}
+afterEach(endTurn);
 
 /**
  * Waits, up to a second, for the shared announcer to write what an action asked of it. It writes about 100 ms after
@@ -281,6 +293,7 @@ function openerToPressAgain(openers: PopupOpener[], parent: PopupOpener | undefi
 /** What the check finds for one story: each action after which focus was lost or a message was heard twice. */
 async function actionProblems({ Story, parameters }: StoryEntry): Promise<string[]> {
   const declared: ConformanceParameters = parameters.conformance ?? {};
+  const mine = turn;
   const host = await renderStory(Story);
   layOut(host, parameters);
   await settle();
@@ -302,6 +315,8 @@ async function actionProblems({ Story, parameters }: StoryEntry): Promise<string
   const unused = (scope: ParentNode) => untouched(scope).filter((control) => !enough(identity(control)));
   let step = 0;
   for (; step < maxActions; step++) {
+    // Its test has ended, by running out of time: what is on the page now is the next test's to use.
+    if (turn !== mine) return problems;
     levels.update();
     for (const { control, exit, beside } of openers) {
       if (!declared.notOfferedAgain?.[exit] || !control.isConnected) continue;
@@ -513,6 +528,26 @@ it("keeps the refusal of a reaction that left as it was pressed inside its own a
   } finally {
     heard.stop();
   }
+});
+
+it("leaves no announcer for the next story to wait on when a story closes before its message is written", async () => {
+  await renderStory(() => <button type="button">Queue</button>);
+  const cancel = announce("1 message queued", { delayMs: AFTER_ACTION_MS })!;
+  expect(document.querySelector("[data-ouro-announcer]")!.textContent).toBe("");
+  cancel();
+  await endTurn();
+  expect(document.querySelector("[data-ouro-announcer]")).toBeNull();
+});
+
+it("stops using a story whose test has ended, so the next test's story is left alone", async () => {
+  const first = vi.fn();
+  const timedOut = actionProblems({ id: "Test/TimedOut", parameters: {}, Story: () => <button type="button" onClick={first}>First</button> });
+  await expect.poll(() => first.mock.calls.length).toBe(1);
+  await endTurn();
+  const next = vi.fn();
+  await renderStory(() => <button type="button" onClick={next}>Next</button>);
+  await timedOut;
+  expect(next).not.toHaveBeenCalled();
 });
 
 describe.each([
