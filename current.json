@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-31T20:11:58.543Z",
+  "generatedAt": "2026-12-31T20:27:00.623Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
-      "tag": "v1.3.1495",
-      "url": "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.1495"
+      "tag": "v1.3.1496",
+      "url": "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.1496"
     },
     "core": {
       "name": "Ouro UI core",
@@ -33,14 +33,14 @@
   "repos": [
     {
       "repo": "arimendelow/mendelow.me",
-      "state": "current",
+      "state": "scheduled",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1495",
-          "latest": "v1.3.1495",
-          "behind": false
+          "latest": "v1.3.1496",
+          "behind": true
         }
       ],
       "pr": null
@@ -53,7 +53,7 @@
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1484",
-          "latest": "v1.3.1495",
+          "latest": "v1.3.1496",
           "behind": true
         },
         {
@@ -92,7 +92,7 @@
           "follows": "web",
           "current": "commit 54e6be3",
           "label": "the 31 Dec build",
-          "latest": "v1.3.1495",
+          "latest": "v1.3.1496",
           "behind": true
         }
       ],
@@ -106,7 +106,7 @@
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1489",
-          "latest": "v1.3.1495",
+          "latest": "v1.3.1496",
           "behind": true
         },
         {
@@ -121,7 +121,7 @@
           "follows": "web",
           "current": "commit 6877dbf",
           "label": "the 31 Dec build",
-          "latest": "v1.3.1495",
+          "latest": "v1.3.1496",
           "behind": true
         },
         {
@@ -129,7 +129,7 @@
           "follows": "web",
           "current": "commit 6877dbf",
           "label": "the 31 Dec build",
-          "latest": "v1.3.1495",
+          "latest": "v1.3.1496",
           "behind": true
         }
       ],
@@ -143,7 +143,7 @@
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1486",
-          "latest": "v1.3.1495",
+          "latest": "v1.3.1496",
           "behind": true
         }
       ],
@@ -171,7 +171,7 @@
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1492",
-          "latest": "v1.3.1495",
+          "latest": "v1.3.1496",
           "behind": true
         }
       ],
@@ -186,7 +186,7 @@
           "follows": "web",
           "current": "commit 8a33a1c",
           "label": "the 31 Dec build",
-          "latest": "v1.3.1495",
+          "latest": "v1.3.1496",
           "behind": true
         },
         {
@@ -216,7 +216,7 @@
           "follows": "web",
           "current": "commit 8a33a1c",
           "label": "the 31 Dec build",
-          "latest": "v1.3.1495",
+          "latest": "v1.3.1496",
           "behind": true
         }
       ],
@@ -224,7 +224,7 @@
     },
     {
       "repo": "ourostack/hackamore",
-      "state": "current",
+      "state": "scheduled",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -238,8 +238,8 @@
           "follows": "web",
           "current": "commit 44c0cfb",
           "label": "the 31 Dec build",
-          "latest": "v1.3.1495",
-          "behind": false
+          "latest": "v1.3.1496",
+          "behind": true
         }
       ],
       "pr": null
@@ -267,7 +267,7 @@
           "follows": "web",
           "current": "commit f0cc902",
           "label": "the 31 Dec build",
-          "latest": "v1.3.1495",
+          "latest": "v1.3.1496",
           "behind": true
         }
       ],
@@ -382,7 +382,7 @@
           "follows": "web",
           "current": "commit 9e60c54",
           "label": "the 31 Dec build",
-          "latest": "v1.3.1495",
+          "latest": "v1.3.1496",
           "behind": true
         }
       ],
@@ -424,7 +424,7 @@
           "follows": "web",
           "current": "commit 8a33a1c",
           "label": "the 31 Dec build",
-          "latest": "v1.3.1495",
+          "latest": "v1.3.1496",
           "behind": true
         },
         {
@@ -475,7 +475,7 @@
           "follows": "web",
           "current": "commit e42063f",
           "label": "the 29 Dec build",
-          "latest": "v1.3.1495",
+          "latest": "v1.3.1496",
           "behind": true
         }
       ],
@@ -492,7 +492,7 @@
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1484",
-          "latest": "v1.3.1495",
+          "latest": "v1.3.1496",
           "behind": true
         }
       ],
@@ -506,7 +506,7 @@
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1494",
-          "latest": "v1.3.1495",
+          "latest": "v1.3.1496",
           "behind": true
         }
       ],
@@ -520,8 +520,8 @@
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1495",
-          "latest": "v1.3.1495",
-          "behind": false
+          "latest": "v1.3.1496",
+          "behind": true
         },
         {
           "file": "pages/android/app/build.gradle.kts",
@@ -568,7 +568,7 @@
           "follows": "web",
           "current": "commit 6877dbf",
           "label": "the 31 Dec build",
-          "latest": "v1.3.1495",
+          "latest": "v1.3.1496",
           "behind": true
         }
       ],
@@ -582,7 +582,7 @@
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1489",
-          "latest": "v1.3.1495",
+          "latest": "v1.3.1496",
           "behind": true
         }
       ],
@@ -617,7 +617,7 @@
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1490",
-          "latest": "v1.3.1495",
+          "latest": "v1.3.1496",
           "behind": true
         },
         {
