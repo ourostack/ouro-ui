@@ -115,19 +115,10 @@ const labelRoom = [undefined, "px-2", "px-3", "px-4"];
 const outlineEnds =
   "[&>li:first-child]:overflow-clip [&>li:first-child]:rounded-t-[calc(var(--radius-ouro-xl)-1px)] " +
   "[&>li:last-child]:overflow-clip [&>li:last-child]:rounded-b-[calc(var(--radius-ouro-xl)-1px)]";
-// A filled row's own edge is its line, so none is drawn above or below it. In columns the line is above each row: the filled
-// one drops its own and covers the one below it. Forced colours show no fill, so they keep the lines. A filled row on
-// another row's content is not the group's row.
-const filledLines =
-  "not-forced-colors:[&>li:not(:last-child):has([data-ouro-item-fill]:not([data-slot=item]:not([data-ouro-item-fill])_[data-ouro-item-fill]))]:border-b-0 " +
-  "not-forced-colors:[&>li:not(:last-child):has(+li_[data-ouro-item-fill]:not([data-slot=item]:not([data-ouro-item-fill])_[data-ouro-item-fill]))]:border-b-0 ";
-// The cell and a swiped row in it stretch, so the fill reaches the bottom of the tallest cell beside it.
-const filledCell = "has-[[data-ouro-item-fill]:not([data-slot=item]:not([data-ouro-item-fill])_[data-ouro-item-fill])]:grid has-[[data-ouro-item-fill]:not([data-slot=item]:not([data-ouro-item-fill])_[data-ouro-item-fill])]:*:data-[ouro=swipe-actions]:grid";
-const filledCellLines = 
-  "not-forced-colors:has-[[data-ouro-item-fill]:not([data-slot=item]:not([data-ouro-item-fill])_[data-ouro-item-fill])]:relative " +
-  "not-forced-colors:has-[[data-ouro-item-fill]:not([data-slot=item]:not([data-ouro-item-fill])_[data-ouro-item-fill])]:z-1 " +
-  "not-forced-colors:has-[[data-ouro-item-fill]:not([data-slot=item]:not([data-ouro-item-fill])_[data-ouro-item-fill])]:-mb-px " +
-  "not-forced-colors:has-[[data-ouro-item-fill]:not([data-slot=item]:not([data-ouro-item-fill])_[data-ouro-item-fill])]:border-t-0!";
+// What a filled row does to the group's lines and cells (ouro-base.css). Forced colours show no fill, so they keep the lines.
+const filledLines = "not-forced-colors:ouro-fill-lines ";
+const filledCell = "ouro-fill-cell";
+const filledCellLines = "not-forced-colors:ouro-fill-cell-lines!";
 const outlineSurfaceClass =
   "rounded-ouro-xl border border-border bg-card [--ouro-scroller-surface:var(--card)] [--ouro-message-list-bubble-default:var(--muted)] text-card-foreground ";
 const variants = {

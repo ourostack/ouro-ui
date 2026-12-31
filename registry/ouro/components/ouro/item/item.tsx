@@ -345,8 +345,10 @@ const filledRoot =
   // A control's own border and a line inside it: 2px in all.
   "not-forced-colors:[@media(hover:hover)]:pointer-fine:[&_:is(a,button).state-layer:not(:disabled,[data-disabled],[aria-disabled=true]):hover]:[--ouro-bd:currentColor] not-forced-colors:[@media(hover:hover)]:pointer-fine:[&_:is(a,button).state-layer:not(:disabled,[data-disabled],[aria-disabled=true]):hover]:[box-shadow:inset_0_0_0_1px_currentColor] " +
   "not-forced-colors:[@media(hover:hover)]:pointer-fine:[&_[data-ouro=card]:has([data-card-link]:hover)]:[box-shadow:inset_0_0_0_2px_currentColor] " +
-  "px-4 pointer-fine:[:has(+[data-ouro-swipe-actions-menu])>&]:pe-[calc(var(--ouro-size-8)+--spacing(6))] " +
-  "[:has(+[data-ouro-swipe-actions-menu]_:focus-visible)>&]:pe-[calc(var(--ouro-size-11)+--spacing(4))]";
+  // A switch has a line of its own when it is off, and is that colour throughout when it is on.
+  "not-forced-colors:[@media(hover:hover)]:pointer-fine:[&_[role=switch]:not([data-disabled]):hover]:[box-shadow:inset_0_0_0_1px_var(--ouro-on)] not-forced-colors:[@media(hover:hover)]:pointer-fine:[&_[role=switch][data-checked]:not([data-disabled]):hover]:[box-shadow:inset_0_0_0_2px_var(--ouro-under)] " +
+  "px-4 pointer-fine:[:has(+[data-ouro-swipe-actions-menu])>&]:pe-[calc(var(--ouro-size-8)+--spacing(6))] pointer-fine:[:has(+[data-ouro-swipe-actions-menu])_&:not([data-ouro=item]_&)]:pe-[calc(var(--ouro-size-8)+--spacing(6))] " +
+  "[:has(+[data-ouro-swipe-actions-menu]_:focus-visible)>&]:pe-[calc(var(--ouro-size-11)+--spacing(4))] [:has(+[data-ouro-swipe-actions-menu]_:focus-visible)_&:not([data-ouro=item]_&)]:pe-[calc(var(--ouro-size-11)+--spacing(4))]";
 const filledVariants = { plain: "rounded-none", outline: "border-0 forced-colors:border" } as const;
 const filledSelected = "[--ouro-fill-row:var(--ouro-fill-pressed)]!";
 // Forced colours drop the fills, so the layer the row's button or link stretches over the row draws its edge, and the

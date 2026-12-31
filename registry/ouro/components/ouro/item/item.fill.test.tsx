@@ -136,7 +136,9 @@ describe("Item with a fill", () => {
     const { host } = await render(
       <ItemGroup variant="divided"><Item title="A" /><Item title="B" /><Item fill="#4eac63" title="C" /><Item title="D" /><Item title="E" /></ItemGroup>,
     );
-    expect([...host.querySelectorAll("li")].map((row) => style(row).borderBottomWidth)).toEqual(["1px", "0px", "0px", "1px", "0px"]);
+    const rows = [...host.querySelectorAll("li")];
+    expect(rows.map((row) => style(row).borderBottomWidth)).toEqual(["1px", "1px", "0px", "1px", "0px"]);
+    expect(rows[2]!.firstElementChild!.getBoundingClientRect().top).toBe(rows[1]!.getBoundingClientRect().bottom - 1);
   });
 
   it("covers the lines around it, and fills its cell, in a divided group with columns", async () => {
@@ -202,10 +204,13 @@ describe("Item with a fill", () => {
     expect([style(named(host, "glass")).backgroundColor, style(named(host, "glass")).color]).toEqual([black, green]);
   });
 
-  it("keeps a placeholder on it in sight", async () => {
-    const { item } = await render(<Item fill="#4eac63" title="Maya" content={<Skeleton />} />);
-    const shown = style(item.querySelector('[data-ouro="skeleton"]')!).backgroundColor;
-    expect(shown).toMatch(/0 0 0 \/ 0\.2|0, 0, 0, 0\.2/);
+  it.each(["rect", "circle", "text", "row", "card"] as const)("tints a %s placeholder's shapes and leaves its gaps, on the row and on a card on it", async (shape) => {
+    const { host } = await render(<Item fill="#4eac63" title="Maya" content={<><Skeleton shape={shape} /><Card variant="outline"><Skeleton shape={shape} /></Card></>} />);
+    const [onRow, onCard] = [...host.querySelectorAll('[data-ouro="skeleton"]')].map((root) => [root, ...root.querySelectorAll("*")].map((part) => style(part).backgroundColor).filter((color) => color !== "rgba(0, 0, 0, 0)"));
+    const tints = (colors: string[]) => colors.filter((color) => /0\.2\)$/.test(color));
+    expect(tints(onRow!).length).toBe({ rect: 1, circle: 1, text: 1, row: 3, card: 4 }[shape]);
+    expect(tints(onRow!)[0]).not.toBe(tints(onCard!)[0]);
+    expect(onRow!.filter((color) => !/0\.2\)$/.test(color))).toEqual(shape === "card" ? [green] : []);
   });
 
   it("outlines a linked card on it under a pointer, with no tint, and rings it outside", async () => {
@@ -255,5 +260,74 @@ describe("Item with a fill", () => {
     );
     const [cell] = host.querySelectorAll("li");
     expect(cell!.querySelector('[data-ouro="item"]')!.getBoundingClientRect().height).toBe(cell!.getBoundingClientRect().height);
+  });
+
+  it("edges a switch under a pointer in the colour that shows on it", async () => {
+    const { host } = await render(<Item fill="#4eac63" title="Maya" content={<><Switch name="off" label="Off" /><Switch name="on" label="On" defaultChecked /></>} />);
+    const [off, on] = [...host.querySelectorAll<HTMLElement>('[role="switch"]')];
+    await userEvent.hover(off!);
+    await expect.poll(() => style(off!).boxShadow).toBe(`${black} 0px 0px 0px 1px inset`);
+    await userEvent.hover(on!);
+    await expect.poll(() => style(on!).boxShadow).toBe(`${green} 0px 0px 0px 2px inset`);
+  });
+
+  it("adds no tint to a linked card's picture", async () => {
+    const { host } = await render(<Item fill="#4eac63" title="Maya" content={<Card title="Ribs" href="#ribs" data-testid="card" backdrop={<div style={{ height: 80 }} />} />} />);
+    const card = named(host, "card");
+    const tint = [...card.querySelectorAll<HTMLElement>("*")].find((part) => part.style.transition.startsWith("background-color"))!;
+    await userEvent.hover(card.querySelector("[data-card-link]")!);
+    await expect.poll(() => tint.style.backgroundColor).toContain("--ouro-tint-hover");
+    await expect.poll(() => style(tint).backgroundColor).toMatch(/[/,] 0\)$/);
+    expect(style(card).outlineOffset).toBe("2px");
+  });
+
+  it("starts its own two colours when it is on another filled row's card", async () => {
+    const { host } = await render(
+      <Item fill="#4eac63" title="Maya" content={<Card variant="outline"><Item fill="#51554d" title="Leo" data-testid="inner" content={<><Badge data-testid="badge">New</Badge><Card variant="outline"><Badge data-testid="deep">Deep</Badge></Card></>} /></Card>} />,
+    );
+    const drawn = (name: string) => [style(named(host, name)).backgroundColor, style(named(host, name)).color];
+    expect([drawn("inner"), drawn("badge"), drawn("deep")]).toEqual([[slate, white], [white, slate], [slate, white]]);
+  });
+
+  it("keeps its own shade while a filled row around it is held at the pressed one", async () => {
+    const { host } = await render(<Item fill="#4eac63" title="Maya" selected onSelect={() => {}} content={<Item fill="#51554d" title="Leo" data-testid="inner" />} />);
+    expect(style(named(host, "inner")).backgroundColor).toBe(slate);
+  });
+
+  it("covers its lines in a group that is on another row", async () => {
+    const { host } = await render(
+      <Item title="Thread" content={<ItemGroup variant="divided"><Item title="A" /><Item fill="#4eac63" title="B" /><Item title="C" /></ItemGroup>} />,
+    );
+    const rows = [...host.querySelectorAll("li")];
+    expect(rows.map((row) => style(row).borderBottomWidth)).toEqual(["1px", "0px", "0px"]);
+    expect(rows[1]!.getBoundingClientRect().top).toBe(rows[0]!.getBoundingClientRect().bottom - 1);
+  });
+
+  it("keeps its actions button over its end when a row on it holds another colour", async () => {
+    const { host } = await render(
+      <SwipeActions label="Maya" trailing={[{ label: "Delete", tone: "destructive", onAction: () => {} }]}>
+        <Item fill="#4eac63" title="Maya" content={<Item title="Leo" content={<Item fill="#51554d" title="Ana" />} />} />
+      </SwipeActions>,
+    );
+    const menu = host.querySelector("[data-ouro-swipe-actions-menu]")!;
+    expect(style(menu).position).toBe("absolute");
+    expect(style(menu.querySelector("button")!).color).toBe(black);
+  });
+
+  it("is its group's and its swiped row's own through the elements an app or a composed screen puts around it", async () => {
+    const { host } = await render(
+      <ItemGroup variant="divided">
+        <Item title="A" />
+        <SwipeActions label="Maya" trailing={[{ label: "Delete", tone: "destructive", onAction: () => {} }]}>
+          <div><div className="contents"><Item fill="#4eac63" title="Maya" data-testid="row" content={<Item fill="#51554d" title="Ana" data-testid="on-row" />} /></div></div>
+        </SwipeActions>
+        <Item title="C" />
+      </ItemGroup>,
+    );
+    expect([...host.querySelectorAll("li")].map((row) => style(row).borderBottomWidth)).toEqual(["1px", "0px", "0px"]);
+    const menu = host.querySelector("[data-ouro-swipe-actions-menu]")!;
+    expect(style(menu).position).toBe("absolute");
+    expect(style(menu.querySelector("button")!).color).toBe(black);
+    expect([style(named(host, "row")).paddingInlineEnd, style(named(host, "on-row")).paddingInlineEnd]).toEqual(["56px", "16px"]);
   });
 });
