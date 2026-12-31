@@ -36,9 +36,9 @@ export default function AndroidHome(): JSX.Element {
               They&rsquo;re composables, so they sit in your own screens beside anything you write yourself.
             </p>
             <p className="apple-fine">
-              {claim("Release 0.23.6, from Maven Central.", {
-                source: { spec: "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.23.6" },
-                verify: { equals: "site/src/platforms/kits.json#android.release", is: "0.23.6" },
+              {claim("Release 0.24.3, from Maven Central.", {
+                source: { spec: "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.24.3" },
+                verify: { equals: "site/src/platforms/kits.json#android.release", is: "0.24.3" },
               })}
             </p>
           </div>
@@ -147,10 +147,10 @@ export default function AndroidHome(): JSX.Element {
       <Container className="apple-soon">
         <p className="site-eyebrow">Where it stands</p>
         <p className="apple-soon-line">
-          {claim("Ouro UI for Android 0.23.6 has 26 components, AppFunctions with the person's yes built in, and agent cards drawn natively.", {
+          {claim("Ouro UI for Android 0.24.3 has 26 components, AppFunctions with the person's yes built in, and agent cards drawn natively.", {
             source: { spec: "https://github.com/ourostack/ouro-ui-android/blob/1f47ebe626806473f8c2c971d3e91da32b641dc5/README.md" },
             verify: [
-              { equals: "site/src/platforms/kits.json#android.release", is: "0.23.6" },
+              { equals: "site/src/platforms/kits.json#android.release", is: "0.24.3" },
               { count: "site/src/platforms/kits.json#android.components", is: 26 },
             ],
           })}{" "}

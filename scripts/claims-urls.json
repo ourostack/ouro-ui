@@ -51,10 +51,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-android/blob/a645172c08f739b5770bbe011f358051c0e48aea/core-provenance.json": {
-    "status": 200,
-    "checked": "2026-12-30"
-  },
   "https://chromium.googlesource.com/chromium/src/+/main/third_party/blink/renderer/platform/widget/input/main_thread_event_queue.cc": {
     "status": 200,
     "checked": "2026-12-14"
@@ -123,9 +119,17 @@
     "status": 200,
     "checked": "2026-12-30"
   },
+  "https://github.com/ourostack/ouro-ui-core/blob/9b93ad9d938d6e5626630c9e0131c9a0b0be71cf/parity.json": {
+    "status": 200,
+    "checked": "2026-12-31"
+  },
   "https://developer.mozilla.org/en-US/docs/Web/API/BeforeInstallPromptEvent": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-android/blob/d3ee08718f07423e47abdfb5dc45d6dfd7095b19/.github/workflows/ci.yml#L37-L48": {
+    "status": 200,
+    "checked": "2026-12-31"
   },
   "https://developer.mozilla.org/en-US/docs/Web/API/Navigator/share": {
     "status": 200,
@@ -238,10 +242,6 @@
   "https://github.com/modelcontextprotocol/conformance/blob/96a6f9478b7f2e125cf0360a213383cf57533893/README.md#L79": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-android/blob/a645172c08f739b5770bbe011f358051c0e48aea/.github/workflows/ci.yml#L37-L48": {
-    "status": 200,
-    "checked": "2026-12-30"
   },
   "https://github.com/mui/base-ui/blob/47b40521eab921c2756bf9bdb0b0f07fbfdb8c8c/packages/react/src/drawer/virtual-keyboard-provider/DrawerVirtualKeyboardProvider.tsx#L41": {
     "status": 200,
@@ -371,17 +371,9 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-core/blob/629c69651492bd949c7693d2971cd6ce6f394e77/parity.json": {
-    "status": 200,
-    "checked": "2026-12-30"
-  },
   "https://github.com/ourostack/ouro-ui-android/pull/94": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.18.7": {
-    "status": 200,
-    "checked": "2026-12-30"
   },
   "https://github.com/ourostack/ouro-ui-android/releases/latest": {
     "status": 200,
@@ -835,6 +827,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-android/blob/d3ee08718f07423e47abdfb5dc45d6dfd7095b19/core-provenance.json": {
+    "status": 200,
+    "checked": "2026-12-31"
+  },
   "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.3.0": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1107,10 +1103,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.23.6": {
-    "status": 200,
-    "checked": "2026-12-30"
-  },
   "https://github.com/ourostack/ouro-ui/releases/tag/v0.2.0": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1335,6 +1327,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.24.3": {
+    "status": 200,
+    "checked": "2026-12-31"
+  },
   "https://nodejs.org/api/typescript.html#type-stripping": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1354,6 +1350,10 @@
   "https://schema.org/softwareVersion": {
     "status": 200,
     "checked": "2026-12-28"
+  },
+  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.18.11": {
+    "status": 200,
+    "checked": "2026-12-31"
   },
   "https://support.apple.com/en-us/102650": {
     "status": 200,

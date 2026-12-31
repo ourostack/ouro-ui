@@ -176,7 +176,7 @@ export function ChoiceCard(props: ChoiceCardProps): JSX.Element {
       disabled={disabled}
       aria-labelledby={`${id}-legend`}
       aria-describedby={describedBy}
-      className={cn("[@layer_ouro-reset]:m-0 grid min-w-0 gap-3 border-0 p-0", className)}
+      className={cn("group/field [@layer_ouro-reset]:m-0 grid min-w-0 gap-3 border-0 p-0", className)}
     >
       <legend
         data-slot="choice-card-legend"

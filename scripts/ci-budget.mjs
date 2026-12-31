@@ -6,8 +6,9 @@
 //   not count, nor the plan's yield to the merge queue or the yield job's wait for main's CI
 //   (`waitSteps`), and the run's load on the shared runner pool cannot fail it;
 // - the screen-reader lane's own critical path (`laneCriticalPath`), on its own summary line, judged
-//   against its own budget (`laneBudgetMinutes`), since the lane is
-//   left off the main path (`offPath`): nothing required sits outside every budget;
+//   against its own budget (`laneBudgetMinutes`) and, past that, against main's own lane time
+//   for the same screen reader and specs (`laneBarSeconds`), since the lane is left off the main path (`offPath`): nothing required sits
+//   outside every budget;
 // - the wall time: from the first job's creation to the last job's end, queues included, which is
 //   what a developer waits for, and the median and 90th percentile of it over the last runs of the
 //   same event (the workflow runs API);
@@ -23,7 +24,8 @@
 //
 //   node scripts/ci-budget.mjs [--out <file>]   needs GH_TOKEN, GITHUB_REPOSITORY, RUN_ID,
 //                                               RUN_ATTEMPT and EVENT, and FULL (false on a
-//                                               reduced run)
+//                                               reduced run) and SCREEN_READER_SPECS (`all`, or
+//                                               the specs the lane ran)
 import { Buffer } from "node:buffer";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -83,8 +85,10 @@ const proof = "tree-proof";
  * time and the runner time still count it, and scripts/sr-lane-timings.mjs reports what it adds.
  */
 export const offPath = ["screen-reader", "sr-yield"];
-/** A job of the lane, which the job graph's screen-reader job names with its caller's id. */
-const laneJob = (name) => name.startsWith("screen-reader / ");
+/** The lane's jobs carry their caller's id: ci.yml's screen-reader job, or screen-reader.yml's lane job in main's own runs. */
+const laneCaller = "screen-reader / ";
+const mainLaneCaller = "lane / ";
+const laneJob = (name) => name.startsWith(laneCaller);
 
 /** ci.yml's jobs: each one's id, the name its jobs report as a pattern, and the ids it needs. */
 export function jobGraph(text) {
@@ -206,45 +210,107 @@ export const laneBudgetMinutes = 20;
 const laneYieldName = "Screen-reader yield";
 
 /**
+ * The lane's jobs that ran, one per screen reader, as `{ job, seconds, workSeconds }`: `job` without its
+ * caller's prefix (`voiceover (macos-26)`), so a pull request's and main's are the same name.
+ * `caller` is that prefix (`mainLaneCaller` for main's own runs).
+ */
+export function laneJobs(jobs, caller = laneCaller) {
+  return jobs.filter((job) => job.name.startsWith(caller) && job.conclusion !== "skipped" && job.name !== `${caller}report`).map((job) => ({ job: job.name.slice(caller.length), seconds: heldSeconds(job), workSeconds: workSeconds(job) }));
+}
+
+/**
  * The screen-reader lane's own critical path: the slowest of its jobs (they run side by side), with
  * `work` each job's setup steps left out too. The yield's wait for main's lane (sr-yield) is left out,
  * as the plan's yield is, and reported as `yieldSeconds`. `ran` is false when no lane job ran.
  */
 export function laneCriticalPath(jobs, { work = false } = {}) {
-  const lane = jobs.filter((job) => laneJob(job.name) && job.conclusion !== "skipped" && job.name !== "screen-reader / report");
-  const seconds = (job) => (work ? workSeconds(job) : heldSeconds(job));
-  const slowest = lane.reduce((best, job) => (seconds(job) > best.seconds ? { job: job.name, seconds: seconds(job) } : best), { job: null, seconds: 0 });
+  const lane = laneJobs(jobs);
+  const slowest = lane.reduce((best, entry) => {
+    const seconds = work ? entry.workSeconds : entry.seconds;
+    return seconds > best.seconds ? { job: `${laneCaller}${entry.job}`, seconds } : best;
+  }, { job: null, seconds: 0 });
   const yieldJob = jobs.find((job) => job.name === laneYieldName && job.conclusion !== "skipped");
   return { ran: lane.length > 0, seconds: slowest.seconds, job: slowest.job, yieldSeconds: yieldJob ? stepSeconds(yieldJob, waitSteps) : 0 };
 }
 
 /**
- * The lane's verdict on a run: `{ report, fail, reason, warning }`. `report` says what the line
+ * The work time a pull request's lane job fails past, in seconds: the budget and its margin, or
+ * `regressionMinutes` over main's own time for the same job when that is more, since a pull request did
+ * not cause what main has too (#7816). Without main's time it is the budget and its margin.
+ */
+export function laneBarSeconds(mainWorkSeconds = null, budgetMinutes = laneBudgetMinutes, { margin, regressionMinutes } = budget) {
+  const limit = budgetMinutes * 60 * (1 + margin);
+  return typeof mainWorkSeconds === "number" ? Math.max(limit, mainWorkSeconds + regressionMinutes * 60) : limit;
+}
+
+/** The address of the latest runs of main's own screen-reader lane, newest first, whatever became of them: pushes only, since the nightly run adds jobs. */
+export const mainLaneRunsUrl = (repository) => `https://api.github.com/repos/${repository}/actions/workflows/screen-reader.yml/runs?branch=main&event=push&per_page=50`;
+
+/** The address of main's latest commits, which GitHub reads from Git and not from the runs' index. */
+export const mainCommitsUrl = (repository) => `https://api.github.com/repos/${repository}/commits?sha=main&per_page=20`;
+
+/** How often main's lane runs are asked for before its time counts as unknown. */
+export const mainLaneReads = 4;
+
+/**
+ * Main's own work time for each lane job: `{ current, jobs }`, where `jobs` maps a job (`laneJobs`) to
+ * `{ seconds, values }`, the median over main's latest `count` runs that passed on their first attempt.
+ * GitHub sometimes answers `runs()` with a list weeks old (#7816), and every push to main starts the lane,
+ * so a list counts only when it has a run of one of main's latest commits (`commits()`, their SHAs). It
+ * is asked for again when it does not, and after `mainLaneReads` such answers main's time is unknown:
+ * `current` is false and `jobs` is empty. `jobsOf(runId)` gives a run's jobs.
+ */
+export async function mainLaneWorkFrom({ runs, commits, jobsOf, sleep = (seconds) => delay(seconds * 1000) }, count = budget.baselineRuns) {
+  const latest = new Set(await commits());
+  let listed = await runs();
+  const isCurrent = () => listed.some((run) => latest.has(run.head_sha));
+  for (let reads = 1; !isCurrent() && reads < mainLaneReads; reads += 1) {
+    await sleep(retry.baseSeconds);
+    listed = await runs();
+  }
+  if (!isCurrent()) return { current: false, jobs: {} };
+  const values = {};
+  let read = 0;
+  for (const run of listed) {
+    if (read >= count) break;
+    if (run.run_attempt !== 1 || run.conclusion !== "success") continue;
+    const lane = laneJobs(await jobsOf(run.id), mainLaneCaller);
+    if (lane.length > 0) read += 1;
+    for (const { job, workSeconds: work } of lane) (values[job] ??= []).push(work);
+  }
+  return { current: true, jobs: Object.fromEntries(Object.entries(values).map(([job, list]) => [job, { seconds: percentile(list, 0.5), values: list }])) };
+}
+
+/**
+ * The verdict on one of the lane's jobs: `{ report, fail, reason, warning }`. `report` says what the line
  * shows: `not-run`, `no-budget` (nothing is judged), `not-judged` (not a pull request, or a fallback
  * run), `within`, or `over`. Judged like the main budget: over the budget and its margin, the work
- * time decides (past the limit it fails when the earlier evidence was past it too, warns when not,
- * and with none fails asking for the run to be run again).
+ * time decides. Within `regressionMinutes` of main's own time for the same job and specs (`mainWorkSeconds`) it only warns; past that
+ * bar (`laneBarSeconds`) it fails when the earlier evidence was past it too, warns when not, and with
+ * none fails asking for the run to be run again.
  */
-export function judgeLane({ event, fallback = false, ran, criticalSeconds, workSeconds: work, budgetMinutes = laneBudgetMinutes, earlierWorkSeconds = null }, { margin } = budget) {
+export function judgeLane({ event, fallback = false, ran, criticalSeconds, workSeconds: work, budgetMinutes = laneBudgetMinutes, mainWorkSeconds = null, earlierWorkSeconds = null }, limits = budget) {
   if (!ran) return { report: "not-run", fail: false, reason: null, warning: null };
   if (budgetMinutes === null) return { report: "no-budget", fail: false, reason: null, warning: null };
   if (event !== "pull_request" || fallback) return { report: "not-judged", fail: false, reason: null, warning: null };
-  const limit = budgetMinutes * 60 * (1 + margin);
+  const limit = laneBarSeconds(null, budgetMinutes, limits);
+  const bar = laneBarSeconds(mainWorkSeconds, budgetMinutes, limits);
   if (criticalSeconds <= limit) return { report: "within", fail: false, reason: null, warning: null };
   if (work <= limit) return { report: "over", fail: false, reason: null, warning: "over" };
+  if (work <= bar) return { report: "over", fail: false, reason: null, warning: "main" };
   if (typeof earlierWorkSeconds !== "number") return { report: "over", fail: true, reason: "confirm", warning: null };
-  if (earlierWorkSeconds > limit) return { report: "over", fail: true, reason: "budget", warning: null };
+  if (earlierWorkSeconds > bar) return { report: "over", fail: true, reason: "budget", warning: null };
   return { report: "over", fail: false, reason: null, warning: "unconfirmed" };
 }
 
-/** The lane's summary line: always printed, and naming the budget or that none is set yet. */
-export function laneLine({ ran, seconds, workSeconds: work, yieldSeconds, budgetMinutes = laneBudgetMinutes, verdict }, { margin } = budget) {
+/** The lane's summary line: always printed, and naming the budget or that none is set yet. `compared` lists the jobs held to main's own time, each `{ job, mainWorkSeconds }`. */
+export function laneLine({ ran, seconds, workSeconds: work, yieldSeconds, budgetMinutes = laneBudgetMinutes, compared = [], verdict }, { margin, regressionMinutes } = budget) {
   if (!ran) return "Screen-reader lane: not run in this run (the plan selected no spec, or this is not a pull request from this repository).";
   const path = `Screen-reader lane: critical path **${minutes(seconds)}** (its jobs; the yield's wait of ${minutes(yieldSeconds)} left out), work time **${minutes(work)}**`;
   if (budgetMinutes === null) return `${path}; no budget set.`;
   const limit = budgetMinutes * 60 * (1 + margin);
   const outcome = verdict.report === "within" ? "within it" : verdict.report === "not-judged" ? "not judged here" : "past it";
-  return `${path}; budget ${budgetMinutes} min, judged past ${minutes(limit)} (its ${margin * 100}% margin): ${outcome}.`;
+  return `${path}; budget ${budgetMinutes} min, judged past ${minutes(limit)} (its ${margin * 100}% margin): ${outcome}${compared.map((entry) => `; main's own ${entry.job} takes ${minutes(entry.mainWorkSeconds)}, so this one fails past ${minutes(laneBarSeconds(entry.mainWorkSeconds, budgetMinutes, { margin, regressionMinutes }))}`).join("")}.`;
 }
 
 /**
@@ -355,11 +421,11 @@ export function baseline(runs, count = budget.baselineRuns) {
  * runs' ci-timings records (newest first, null where a run kept none) that ran the full suite, not
  * as a fallback, and passed (`recordPassed`): a run with a failed job, one fail-fast did not cancel
  * (a fork's pull request, a rate-limit stop, its deadline), ends its chain early, and its shorter
- * work time would excuse a real regression. Null when there is none.
+ * work time would excuse a real regression. Null when there is none. `timeOf` reads another time from a record.
  */
-export function previousFull(records, key = "workPathSeconds") {
-  const found = records.find((record) => record && record.full === true && record.fallback !== true && typeof record[key] === "number" && recordPassed(record));
-  return found ? found[key] : null;
+export function previousFull(records, timeOf = (record) => record.workPathSeconds) {
+  const found = records.find((record) => record && record.full === true && record.fallback !== true && typeof timeOf(record) === "number" && recordPassed(record));
+  return found ? timeOf(found) : null;
 }
 
 /**
@@ -454,6 +520,9 @@ export async function mergeQueueRunsFrom({ runs, recordOf }, count) {
   return found;
 }
 
+const mainLaneWork = ({ repository, token }) =>
+  mainLaneWorkFrom({ runs: async () => (await getJson(mainLaneRunsUrl(repository), token)).workflow_runs, commits: async () => (await getJson(mainCommitsUrl(repository), token)).map((commit) => commit.sha), jobsOf: (runId) => fetchJobs({ repository, runId, attempt: 1, token }) });
+
 const mergeQueueRuns = ({ repository, token, count }) =>
   mergeQueueRunsFrom({ runs: async () => (await getJson(mergeQueueRunsUrl(repository), token)).workflow_runs, recordOf: (runId) => timingsOf({ repository, token, runId }) }, count);
 
@@ -474,7 +543,7 @@ export const previousRuns = { records: 5, pages: 3, perPage: 20 };
  * fail-fast or a newer push cancelled before ci-budget ran, is passed over rather than counted, so a
  * few red pushes do not hide the full run before them; at most `previousRuns.pages` pages are read.
  */
-export async function previousRunWorkFrom({ runsPage, recordOf, runId }, { records: keep, pages } = previousRuns, key = "workPathSeconds") {
+export async function previousRunWorkFrom({ runsPage, recordOf, runId }, { records: keep, pages } = previousRuns, timeOf = undefined) {
   const records = [];
   for (let page = 1; page <= pages && records.length < keep; page += 1) {
     const runs = await runsPage(page);
@@ -482,16 +551,16 @@ export async function previousRunWorkFrom({ runsPage, recordOf, runId }, { recor
       const record = await recordOf(run.id);
       if (record === null) continue;
       records.push(record);
-      if (previousFull([record], key) !== null || records.length >= keep) return previousFull(records, key);
+      if (previousFull([record], timeOf) !== null || records.length >= keep) return previousFull(records, timeOf);
     }
     if (runs.length < previousRuns.perPage) break;
   }
-  return previousFull(records, key);
+  return previousFull(records, timeOf);
 }
 
-async function previousRunWork({ repository, token, branch, runId }, key = "workPathSeconds") {
+async function previousRunWork({ repository, token, branch, runId }, timeOf = undefined) {
   const runsPage = async (page) => (await getJson(`https://api.github.com/repos/${repository}/actions/workflows/ci.yml/runs?event=pull_request&branch=${encodeURIComponent(branch)}&status=completed&per_page=${previousRuns.perPage}&page=${page}`, token)).workflow_runs;
-  return previousRunWorkFrom({ runsPage, recordOf: (id) => timingsOf({ repository, token, runId: id }), runId }, previousRuns, key);
+  return previousRunWorkFrom({ runsPage, recordOf: (id) => timingsOf({ repository, token, runId: id }), runId }, previousRuns, timeOf);
 }
 
 /** How many of the latest runs the wall time's median and 90th percentile are taken over. */
@@ -520,6 +589,7 @@ async function judgeRun(argv) {
   const { GH_TOKEN: token, GITHUB_REPOSITORY: repository, RUN_ID: runId, RUN_ATTEMPT: attempt = "1", EVENT: event, HEAD_REF: branch } = process.env;
   const full = process.env["FULL"] !== "false";
   const fallback = process.env["FALLBACK"] === "true";
+  const laneSpecs = process.env["SCREEN_READER_SPECS"] || null;
   if (!token || !repository || !runId || !event) {
     console.error("Set GH_TOKEN, GITHUB_REPOSITORY, RUN_ID, RUN_ATTEMPT and EVENT.");
     return 2;
@@ -569,26 +639,44 @@ async function judgeRun(argv) {
       }
     }
   }
-  // The lane's earlier evidence, read only when its work time is past its budget: this run's earlier attempt, or the previous full run's lane work time.
-  let laneEarlier = { seconds: null, from: null };
-  const laneLimit = laneBudgetMinutes === null ? null : laneBudgetMinutes * 60 * (1 + budget.margin);
-  if (lane.ran && laneLimit !== null && event === "pull_request" && !fallback && laneWork.seconds > laneLimit) {
+  // Each of the lane's jobs is judged apart, so a slow screen reader is not excused by another's time. Main's
+  // own times are read only when one is past the budget, and only for a run of every spec, as main's are; then
+  // the earlier evidence, only for a job past main's too: this run's earlier attempt, or the previous full run.
+  const everySpec = laneSpecs === "all";
+  const laneJudged = lane.ran && laneBudgetMinutes !== null && event === "pull_request" && !fallback;
+  let mainLane = { current: false, jobs: {} };
+  if (laneJudged && everySpec && laneJobs(jobs).some((entry) => entry.workSeconds > laneBarSeconds())) {
     try {
-      laneEarlier = await earlierWork({
-        attempt,
-        jobs,
-        graph,
-        attemptJobs: (number) => fetchJobs({ repository, runId, attempt: number, token }),
-        previous: branch ? () => previousRunWork({ repository, token, branch, runId }, "laneWorkPathSeconds") : null,
-        work: (list) => laneCriticalPath(list, { work: true }).seconds,
-      });
+      mainLane = await mainLaneWork({ repository, token });
     } catch (error) {
       if (error instanceof ApiUnavailable) throw error;
-      console.log(`::warning::The lane's earlier attempt or the pull request's previous full run could not be read: ${error.message}`);
+      console.log(`::warning::Main's own lane time, from its latest passing runs, could not be read: ${error.message}`);
     }
   }
-  const laneVerdict = judgeLane({ event, fallback, ran: lane.ran, criticalSeconds: lane.seconds, workSeconds: laneWork.seconds, budgetMinutes: laneBudgetMinutes, earlierWorkSeconds: laneEarlier.seconds });
-  const laneText = laneLine({ ran: lane.ran, seconds: lane.seconds, workSeconds: laneWork.seconds, yieldSeconds: lane.yieldSeconds, budgetMinutes: laneBudgetMinutes, verdict: laneVerdict });
+  const laneResults = [];
+  for (const entry of laneJobs(jobs)) {
+    const main = mainLane.jobs[entry.job] ?? { seconds: null, values: [] };
+    let before = { seconds: null, from: null };
+    if (laneJudged && entry.workSeconds > laneBarSeconds(main.seconds)) {
+      try {
+        before = await earlierWork({
+          attempt,
+          jobs,
+          graph,
+          attemptJobs: (number) => fetchJobs({ repository, runId, attempt: number, token }),
+          previous: branch ? () => previousRunWork({ repository, token, branch, runId }, (record) => (record.laneSpecs === laneSpecs ? record.laneWork?.[entry.job] : null)) : null,
+          work: (list) => laneJobs(list).find((candidate) => candidate.job === entry.job)?.workSeconds ?? null,
+        });
+      } catch (error) {
+        if (error instanceof ApiUnavailable) throw error;
+        console.log(`::warning::The lane's earlier attempt or the pull request's previous full run could not be read: ${error.message}`);
+      }
+    }
+    laneResults.push({ ...entry, main, earlier: before, verdict: judgeLane({ event, fallback, ran: true, criticalSeconds: entry.seconds, workSeconds: entry.workSeconds, mainWorkSeconds: main.seconds, earlierWorkSeconds: before.seconds }) });
+  }
+  const laneVerdict = laneResults.find((entry) => entry.verdict.report === "over")?.verdict ?? laneResults[0]?.verdict ?? judgeLane({ event, fallback, ran: false });
+  const compared = laneResults.filter((entry) => entry.main.seconds !== null && entry.workSeconds > laneBarSeconds()).map((entry) => ({ job: entry.job, mainWorkSeconds: entry.main.seconds }));
+  const laneText = laneLine({ ran: lane.ran, seconds: lane.seconds, workSeconds: laneWork.seconds, yieldSeconds: lane.yieldSeconds, budgetMinutes: laneBudgetMinutes, compared, verdict: laneVerdict });
   const verdict = judge({ event, fallback, criticalSeconds: path.seconds, workSeconds: work.seconds, baselineWorkSeconds: mainBaseline.workSeconds, earlierWorkSeconds: earlier.seconds, unmatched: path.unmatched });
   const ceiling = ceilingSeconds(mainBaseline.workSeconds);
   const record = {
@@ -604,6 +692,9 @@ async function judgeRun(argv) {
     laneYieldSeconds: Math.round(lane.yieldSeconds),
     laneBudgetMinutes,
     laneVerdict: laneVerdict.report,
+    laneSpecs,
+    laneWork: Object.fromEntries(laneResults.map((entry) => [entry.job, Math.round(entry.workSeconds)])),
+    laneBaseline: Object.fromEntries(Object.entries(mainLane.jobs).map(([job, main]) => [job, { workSeconds: Math.round(main.seconds), workRuns: main.values.map(Math.round) }])),
     workPath: work.jobs.map((job) => ({ job: job.name, seconds: Math.round(job.seconds) })),
     criticalPath: path.jobs.map((job) => ({ job: job.name, seconds: Math.round(job.seconds) })),
     wallSeconds: Math.round(wall),
@@ -660,10 +751,16 @@ async function judgeRun(argv) {
   if (verdict.warning === "unmatched") console.log(`::warning::No ci.yml job name matches these jobs, so this run's critical path leaves them out: ${path.unmatched.join(", ")}. A pull request run fails on this; give each job a name the job graph reads (jobGraph).`);
   else if (verdict.warning) console.log(`::warning::The critical path took ${minutes(path.seconds)}, ${over}, ${because}: ${chain}.`);
   console.log(laneText);
-  if (laneVerdict.warning === "over") console.log(`::warning::The screen-reader lane's critical path took ${minutes(lane.seconds)}, past its budget of ${laneBudgetMinutes} min and margin, but its work time (${minutes(laneWork.seconds)}) is within it: more likely a slow runner than this change.`);
-  if (laneVerdict.warning === "unconfirmed") console.log(`::warning::The screen-reader lane's work time (${minutes(laneWork.seconds)}) is past its budget of ${laneBudgetMinutes} min, but ${laneEarlier.from}'s (${minutes(laneEarlier.seconds ?? 0)}) was not: more likely a slow runner than this change.`);
-  if (laneVerdict.reason === "confirm") console.log(`::error::The screen-reader lane's work time (${minutes(laneWork.seconds)}) is past its budget of ${laneBudgetMinutes} min, with no earlier attempt or full run of this pull request to confirm it. Re-run all jobs to confirm (not only the failed ones): one slow runner does not fail a pull request, two runs past it do.`);
-  if (laneVerdict.reason === "budget") console.log(`::error::The screen-reader lane's work time (${minutes(laneWork.seconds)}) is past its budget of ${laneBudgetMinutes} min, as ${laneEarlier.from}'s was (${minutes(laneEarlier.seconds ?? 0)}). Make the lane's slowest job faster, or raise the budget in scripts/ci-budget.mjs with the reason.`);
+  for (const { job, seconds: held, workSeconds: laneTime, main, earlier: before, verdict: result } of laneResults) {
+    const named = `The screen-reader lane's ${job}`;
+    if (result.warning === "over") console.log(`::warning::${named} took ${minutes(held)}, past the lane's budget of ${laneBudgetMinutes} min and margin, but its work time (${minutes(laneTime)}) is within it: more likely a slow runner than this change.`);
+    const past = `${named} took ${minutes(laneTime)} of work time, past the lane's budget of ${laneBudgetMinutes} min${main.seconds === null ? "" : ` and more than ${budget.regressionMinutes} min over main's own (${minutes(main.seconds)})`}`;
+    const uncompared = main.seconds !== null ? "" : everySpec ? " Main's own time could not be established (GitHub gave no current list of main's runs, or none that passed), so nothing here says whether main is as slow: re-run this job alone to try that comparison again." : " Main's lane runs every spec and this run did not, so main's time does not count here.";
+    if (result.warning === "main") console.log(`::warning::${named} took ${minutes(laneTime)} of work time, past the lane's budget of ${laneBudgetMinutes} min, but within ${budget.regressionMinutes} min of main's own (${minutes(main.seconds)}, the median of its latest ${main.values.length} passing runs): it is slow on main too, so this change is not failed for it.`);
+    if (result.warning === "unconfirmed") console.log(`::warning::${past}, but ${before.from}'s (${minutes(before.seconds)}) was not: more likely a slow runner than this change.${uncompared}`);
+    if (result.reason === "confirm") console.log(`::error::${past}, with no earlier attempt or full run of this pull request to confirm it. Re-run all jobs to confirm (not only the failed ones): one slow runner does not fail a pull request, two runs past it do.${uncompared}`);
+    if (result.reason === "budget") console.log(`::error::${past}, as ${before.from}'s was (${minutes(before.seconds)}). Make that job faster, or raise the budget in scripts/ci-budget.mjs with the reason.${uncompared}`);
+  }
   if (verdict.fail) {
     if (verdict.reason === "unmatched") {
       console.log(`::error::No ci.yml job name matches these jobs, so the critical path would leave them out: ${path.unmatched.join(", ")}. Give each job a name the job graph reads (jobGraph), with every matrix value it uses listed in its matrix.`);
@@ -676,7 +773,7 @@ async function judgeRun(argv) {
     console.log(`::error::The critical path took ${minutes(path.seconds)}, ${over}, and ${pastBar}, as ${earlier.from}'s was (${minutes(earlier.seconds ?? 0)}): ${chain}. ${advice}`);
     return 1;
   }
-  return laneVerdict.fail ? 1 : 0;
+  return laneResults.some((entry) => entry.verdict.fail) ? 1 : 0;
 }
 
 /** Judges the run; a phase GitHub will not answer reports "Budget unavailable", which fails a pull request's run and only warns elsewhere. */
