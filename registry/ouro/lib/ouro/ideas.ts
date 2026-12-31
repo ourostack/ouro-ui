@@ -57,7 +57,7 @@ interface IdeasStore {
   yes(id: string): Promise<IdeaMineInput>;
   /** Replaces the words of one of theirs, which then goes round again. */
   changeWords(id: string, words: string): Promise<IdeaMineInput>;
-  /** Takes one of theirs down. It may not have arrived yet, which is no refusal, and one that arrives later stays down. */
+  /** Takes one of theirs down. When `id` hasn't arrived yet, answer as usual, and refuse it if it comes later. */
   takeDown(id: string): Promise<unknown>;
   /** Deletes what they sent and what they said they want. */
   takeAllBack(): Promise<unknown>;
@@ -225,7 +225,7 @@ interface Tried {
   isChanged: boolean;
 }
 
-/** A paper with everything on it. */
+/** One paper: its words, its picture, and its send that may have arrived. */
 interface Kept {
   draft: string;
   photo: Blob | undefined;
