@@ -1436,6 +1436,34 @@ test("a vendored file that now imports a file beside it brings that file, and wh
   assert.deepEqual(update.notes.flatMap((note) => lintMarkdown(`- ${note}`, { file: "pull request body" })), []);
 });
 
+test("a vendored file that now opens a file in its own folder by name brings that file, and one from a folder above stays out", async () => {
+  // As housesitter vendors the census: `processes.mts`, newly imported, runs the `job.ps1` beside it.
+  const text = `${JSON.stringify({ schemaVersion: 1, sources: [{ id: "census", repository: "ourostack/ouro-ui", commit: "old", files: [
+    { sourcePath: "scripts/ouro-census/census.mts", generatedPath: "ax/scripts/ouro-census/census.mts", sha256: "a" },
+  ] }] }, null, 2)}\n`;
+  const tarball = new Map(Object.entries({
+    "package.json": "{}\n",
+    "scripts/ouro-census/census.mts": 'import { run } from "./processes.mts";\nconst shapes = new URL("./data/shapes.json", import.meta.url);\nconst own = new URL("../../package.json", import.meta.url);\n',
+    "scripts/ouro-census/processes.mts": 'const HERE = dirname(fileURLToPath(import.meta.url));\nconst env = { JOB: join(HERE, "job.ps1"), SHARED: join(HERE, "walkers", "shared.txt"), ROOT: join(HERE, "..", "..", "package.json"), GONE: join(HERE, "gone.txt") };\n// join(tmp, "unopened.txt")\n',
+    "scripts/ouro-census/job.ps1": "job\n",
+    "scripts/ouro-census/unopened.txt": "unopened\n",
+    "scripts/ouro-census/walkers/shared.txt": "shared\n",
+    "scripts/ouro-census/data/shapes.json": "[]\n",
+  }).map(([k, v]) => [k, Buffer.from(v)]));
+  const pin = { kind: "vendor-lock", file: "ax/upstream-sources.lock.json", follows: "web", source: "census" };
+  const update = await UPDATERS["vendor-lock"](pin, text, RELEASES.web, { tarball: async () => tarball });
+  assert.equal(update.files["ax/scripts/ouro-census/job.ps1"]?.toString(), "job\n");
+  assert.deepEqual(JSON.parse(update.files[pin.file]).sources[0].files.map((file) => file.generatedPath), [
+    "ax/scripts/ouro-census/census.mts",
+    "ax/scripts/ouro-census/data/shapes.json",
+    "ax/scripts/ouro-census/job.ps1",
+    "ax/scripts/ouro-census/processes.mts",
+    "ax/scripts/ouro-census/walkers/shared.txt",
+  ]);
+  assert.ok(update.notes.some((note) => note.includes("`ax/scripts/ouro-census/job.ps1`")));
+  assert.deepEqual(update.notes.flatMap((note) => lintMarkdown(`- ${note}`, { file: "pull request body" })), []);
+});
+
 test("vendored Ouro AX files that import each other as #ouro-ax/ bring what they import, and the package's imports entry points at the vendored folder", async () => {
   const lockFor = (dir) => `${JSON.stringify({ schemaVersion: 1, sources: [{ id: "ax", repository: "ourostack/ouro-ui", commit: "old", files: [
     { sourcePath: "registry/ouro/ax/ax-claims.ts", generatedPath: `${dir}ax-claims.ts`, sha256: "a" },
