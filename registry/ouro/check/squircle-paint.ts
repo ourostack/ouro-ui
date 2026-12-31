@@ -994,7 +994,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
   const batchCandidate = (index: number, prep: Prepared) => {
     if (prep.nested.length > 0 || prep.siblings.length > 0 || prep.outlines.length > 0 || prep.ownEffects || prep.ownBorderImage) return null;
     const rect = prep.el.getBoundingClientRect();
-    if (!fullyVisible(prep.el, rect) || !shown(prep.el)) return null;
+    if (!fullyVisible(prep.el, rect)) return null;
     if (prep.style.display === "inline" && [...prep.el.getClientRects()].filter((part) => part.width >= 2 && part.height >= 2).length > 1) return null;
     const sources = [prep.el, ...prep.el.querySelectorAll("*")].filter(visible);
     const sourceRects = sources.flatMap((source) => [source.getBoundingClientRect(), ...textRects(source)]);
@@ -1127,6 +1127,13 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     if (moved) window.scrollTo({ left: initialWindowScroll.x, top: initialWindowScroll.y, behavior: "instant" });
     return moved;
   };
+  // A surface its own turn couldn't see is read once more at the end.
+  const again = new Set<HTMLElement>();
+  const readAgain = (el: HTMLElement) => {
+    if (!el.isConnected || again.has(el)) return;
+    again.add(el);
+    mine.push(el);
+  };
   // Waits for a surface the way back may have set moving or fading, for at most 3 s over all of them.
   let restBy = 0;
   const changing = (el: Element | null): boolean => el !== null && (changing(el.parentElement) || el.getAnimations().some((animation) =>
@@ -1171,7 +1178,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       if (!single) {
         done[position] = 1;
         // Hidden for now, as a popup can be while its trigger is off the window.
-        if (inTurn && el.isConnected) mine.push(el);
+        if (inTurn) readAgain(el);
         continue;
       }
       const ancestorScrollers = recordScrollers(el);
@@ -1192,6 +1199,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
         }
         const first = forceSingle[position] ? null : batchCandidate(position, single);
         if (first) {
+          if (inTurn && !shown(el)) readAgain(el);
           const group = [first];
           const turns: Candidate[][] = [[first]];
           const union: PaintClip = { ...first.clip };
@@ -1204,8 +1212,12 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
             const br = otherEl.getBoundingClientRect();
             if (!inViewport(br) || hidden.has(next)) continue;
             const otherPrep = getPrepared(next);
-            if (!otherPrep) continue;
-            const candidate = batchCandidate(next, otherPrep);
+            // One hidden here is settled as it is, since waiting could meet it halfway back, and read once more at the end. There, it waits for its own turn.
+            const unseen = !otherPrep || !shown(otherEl);
+            if (unseen && position >= lateFrom) continue;
+            if (!otherPrep) done[next] = 1;
+            const candidate = otherPrep && batchCandidate(next, otherPrep);
+            if (unseen && inTurn && (!otherPrep || candidate)) readAgain(otherEl);
             if (!candidate) continue;
             const turn = turns.find((entries) => entries.every((existing) => !overlaps(candidate.paintBounds, existing.paintBounds)));
             if (turn) turn.push(candidate);
@@ -2082,7 +2094,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       decoded.clear();
     }
       done[position] = 1;
-      if (inTurn && seen.size < 4 && el.isConnected) mine.push(el);
+      if (inTurn && seen.size < 4) readAgain(el);
       // One reported before is still read in its turn, since a later one can need its scroll.
       if (found && el.isConnected && !reported.has(el)) {
         reported.add(el);
