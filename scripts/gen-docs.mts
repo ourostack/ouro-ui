@@ -35,6 +35,7 @@ import { fillPlaceholder, latestRelease, syncedFiles, withRelease } from "./late
 import { noteBody } from "./upgrade-note.mjs";
 import { testNames } from "./source-rules.mjs";
 import { claim } from "../registry/ouro/lib/ouro/claims.ts";
+import { repoOnly } from "./repo-only.mjs";
 import { vendored } from "./vendored.mjs";
 import { APP_SETUP, groupOrder } from "./catalog-groups.mts";
 import { componentsDir, pascal, readComponents } from "./components.mts";
@@ -821,7 +822,7 @@ const readmeCatalog = [
 // README.md "Items": every item an app can add, from the manifests and lib/ouro, so a new
 // component or helper can't leave the list behind.
 const helperItems = readdirSync(join(root, "registry/ouro/lib/ouro"))
-  .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file))
+  .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file) && !repoOnly.has(`registry/ouro/lib/ouro/${file}`))
   .map((file) => `lib-${file.replace(/\.d\.ts$|\.tsx?$/, "")}`)
   .sort();
 const axItemNames = [...axOutputs.keys()].map((path) => path.slice("docs/ax/".length, -3)).filter((name) => name !== "ax-example");
