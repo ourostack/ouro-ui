@@ -356,6 +356,28 @@ node feel/critic/truth.mts path/to/app --screens screens --out /tmp/truth --app 
 - **It can only read.** The Copilot CLI runs in the app's folder with tools to view and search it, and nothing else.[^truth-tools] It reads the whole folder, so keep reports and expected defects outside it; the pass refuses a place inside it, through a link too.[^truth-links] If you told the Copilot CLI to trust that folder, its hooks still run. With `--cmd`, your command runs in that folder each time,[^truth-folder] and what it may do is up to you.
 - **Pictures help it list.** With `--screens`, the pictures go only to the listing step.[^truth-expect] `--expect` takes the same file of expected defects as the critic, and only the scoring step sees it.[^truth-expect]
 
+To run it after pushes to an app's default branch, add this workflow in that app, replacing `<release-sha>` with the commit SHA of an Ouro UI release that includes `feel-truth.yml`. Change `main` if the app's default branch has another name. Give the app repository a `COPILOT_GITHUB_TOKEN` secret for the model.
+
+```yaml
+name: Feel words against code
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  issues: write
+jobs:
+  truth:
+    uses: ourostack/ouro-ui/.github/workflows/feel-truth.yml@<release-sha>
+    secrets:
+      COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+```
+
+The reusable workflow checks the whole app on a default-branch push, outside the pull request's checks; it keeps the report in that app's workflow and separates model access from issue-writing access.[^truth-automation] It files at most three everyday causes per run as leads to try, not confirmed defects, and files nothing from an incomplete report.[^truth-filing] A marker made from each line's file and words avoids filing that line again, including when its line number or the model's description changes; it cannot recognize an existing issue without that marker or the same cause expressed by entirely different lines.[^truth-filing] The summary names any causes deferred by the cap. A change to a separate server repository needs its own review: a push in that repository does not trigger the app's workflow.
+
+[^truth-automation]: test:scripts/feel-truth-workflow.test.mjs::truth automation: runs on default-branch pushes or a caller, never on a pull request; test:scripts/feel-truth-workflow.test.mjs::truth automation: separates model access from issue writing and reports unfinished runs verify:testExists(scripts/feel-truth-workflow.test.mjs::truth automation: runs on default-branch pushes or a caller, never on a pull request) verify:testExists(scripts/feel-truth-workflow.test.mjs::truth automation: separates model access from issue writing and reports unfinished runs)
+[^truth-filing]: test:scripts/feel-truth-issues.test.mjs::truth filing: groups cases, preserves order, and does not file the same finding twice; test:scripts/feel-truth-issues.test.mjs::truth filing: incomplete and invalid reports never change issues; test:scripts/feel-truth-issues.test.mjs::truth filing: limits new issues and treats model text as data verify:testExists(scripts/feel-truth-issues.test.mjs::truth filing: groups cases, preserves order, and does not file the same finding twice) verify:testExists(scripts/feel-truth-issues.test.mjs::truth filing: incomplete and invalid reports never change issues) verify:testExists(scripts/feel-truth-issues.test.mjs::truth filing: limits new issues and treats model text as data)
+
 [^truth-reports]: test:scripts/feel-truth.test.mjs::words against code: only a line that can be untrue is reported, with its case and how to see it verify:testExists(scripts/feel-truth.test.mjs::words against code: only a line that can be untrue is reported, with its case and how to see it)
 [^truth-second]: test:scripts/feel-truth.test.mjs::words against code: a second look, told to prove each case wrong, sets aside the ones that fall, and one left unanswered stays with the run incomplete verify:testExists(scripts/feel-truth.test.mjs::words against code: a second look, told to prove each case wrong, sets aside the ones that fall, and one left unanswered stays with the run incomplete)
 [^truth-first]: test:scripts/feel-truth.test.mjs::words against code: cases met in ordinary use come first, joined by cause and in its order, and only they are scored verify:testExists(scripts/feel-truth.test.mjs::words against code: cases met in ordinary use come first, joined by cause and in its order, and only they are scored)
