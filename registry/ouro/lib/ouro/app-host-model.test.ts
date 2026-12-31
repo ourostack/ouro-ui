@@ -499,6 +499,7 @@ describe("app host model boundaries", () => {
   });
 
   it.each([
+    ["the same moment", 0, false],
     ["one millisecond short", 1_999, false],
     ["exactly two seconds", 2_000, true],
     ["a clock that was set back", -1, true],
@@ -519,6 +520,71 @@ describe("app host model boundaries", () => {
     const later = stepAppHostModel(asked, { type: "clock", now: 2_100, ran: 10_000, start }, protocol);
     expect(later.effects.some((effect) => effect.type === "drop-brain")).toBe(false);
     expect(later.host.lock).toBe("released");
+  });
+
+  it("leaves an errand's count alone when time runs up again after it let the lock go", () => {
+    const life = { v: 2, now: 3, type: "life" as const, state: "background" as const };
+    const push = { v: 2, now: 5, type: "device" as const, change: "push" as const, value: {} };
+    let host = reply(opened({ platform: "phone" }), 2).host;
+    host = reply(stepAppHostModel(host, { type: "message", message: life }, protocol).host, 4).host;
+    host = stepAppHostModel(host, { type: "message", message: push, keepAs: "push-1" }, protocol).host;
+    host = stepAppHostModel(host, {
+      type: "lock-acquired", now: 6, store: { revision: 1, unprovedStarts: 0, inbox: host.inbox }, start,
+    }, protocol).host;
+    expect(host.active).toEqual(push);
+    const first = stepAppHostModel(host, { type: "time-up", now: 7 }, protocol);
+    expect(first.effects).toContainEqual({ type: "lock", action: "release" });
+    const answered = reply(first.host, 8, { jobs: [save("late")] }).host;
+    expect(answered.counted).toEqual(["push-1"]);
+    const asking = stepAppHostModel(answered, { type: "inbox-arrived", now: 9, entry: { id: "mail", value: 1 } }, protocol).host;
+    expect(asking.lock).toBe("waiting");
+    const again = stepAppHostModel(asking, { type: "time-up", now: 10 }, protocol);
+    expect(again.effects.filter((effect) => effect.type === "inbox")).toEqual([]);
+  });
+
+  it("refuses a change from a field that has gone when it has no edit to tell it is new", () => {
+    const mood = { ...cases.parts, "App.Mood": {
+      description: "How a person feels.", namedBy: "label",
+      props: { label: { description: "What to pick.", required: true, type: { kind: "string" } } },
+      events: { change: { description: "What they picked.", value: { face: { description: "The face.", type: "string" } } } },
+    } };
+    const screen = (...children: object[]) => ({ id: "root", component: "Stack", props: {}, children });
+    const drawn = screen({ id: "mood", component: "App.Mood", props: { label: "Mood" }, children: [] });
+    const pick = (host: AppHostModel, now: number, face: string) => stepAppHostModel(host, {
+      type: "event", drawn, message: { v: 2, now, type: "event", id: "mood", event: "change", value: { face } },
+    }, protocol);
+    let host = stepAppHostModel(newAppHostModel(protocol, mood), { ...opening } as Input, protocol).host;
+    host = reply(host, 2, { tree: drawn }).host;
+    const there = pick(host, 3, "happy");
+    expect(there.effects.map((effect) => effect.type)).toEqual(["send"]);
+    host = reply(there.host, 4, { tree: screen() }).host;
+    expect(pick(host, 5, "sad").effects).toEqual([{ type: "refuse-event", id: "mood", event: "change" }]);
+  });
+
+  it("goes on with a job when an errand of the same name is given to the brain", () => {
+    let host = reply(opened(), 2, { jobs: [save("same")] }).host;
+    host = stepAppHostModel(host, { type: "inbox-arrived", now: 3, entry: { id: "same", value: 1 } }, protocol).host;
+    expect(host.active).toMatchObject({ type: "errand", id: "same" });
+    expect(host.jobs.map((job) => job.status)).toEqual(["running"]);
+  });
+
+  it("counts no try on the web for a call an errand shares its name with", () => {
+    const host = opened({ store: { revision: 1, unprovedStarts: 0, inbox: [{ id: "same", value: 1 }] } } as object);
+    const waiting = stepAppHostModel(host, {
+      type: "message", message: { v: 2, now: 2, type: "device", change: "push", value: {} }, keepAs: "same",
+    }, protocol).host;
+    const sent = reply(waiting, 3);
+    expect(sent.host.active).toMatchObject({ type: "device", change: "push" });
+    expect(sent.effects.filter((effect) => effect.type === "inbox")).toEqual([]);
+  });
+
+  it("can't do a job outside the app's own names, even one the page says it can do", () => {
+    const able = { ...start, capabilities: ["Zap", "App.Zap"] };
+    const asked = reply(opened({ start: able } as object), 2, { jobs: [{ id: "a", kind: "Zap", input: null }, { id: "b", kind: "App.Zap", input: null }] });
+    expect(asked.effects).toEqual([
+      { type: "start-job", job: { id: "b", kind: "App.Zap", input: null }, generation: 1 },
+      { type: "send", generation: 1, message: { v: 2, now: 2, type: "answer", id: "a", result: { ok: false, error: "unsupported" } } },
+    ]);
   });
 
   it("goes behind the tab where somebody tapped when it was already waiting", () => {
@@ -624,6 +690,9 @@ describe("app host model boundaries", () => {
     ["an unknown lock state", { ...opening, lock: "lost" }, "open: invalid platform or lock state"],
     ["no store", { ...opening, store: undefined }, "store: expected an object"],
     ["an inbox entry that is no object", { ...opening, store: { ...emptyStore, inbox: [1] } }, "store.inbox[0]: expected an inbox entry object"],
+    ["an inbox entry of nothing in the store", { ...opening, store: { ...emptyStore, inbox: [null] } }, "store.inbox[0]: expected an inbox entry object"],
+    ["two inbox entries with ids of spaces", { ...opening, store: { ...emptyStore, inbox: [{ id: " ", value: null }, { id: " ", value: null }] } }, "store.inbox[0].id: expected a non-empty string; store.inbox[1].id: expected a non-empty string"],
+    ["two inbox entries with empty ids", { ...opening, store: { ...emptyStore, inbox: [{ id: "", value: null }, { id: "", value: null }] } }, "store.inbox[0].id: expected a non-empty string; store.inbox[1].id: expected a non-empty string"],
     ["an inbox entry whose id is a number", { ...opening, store: { ...emptyStore, inbox: [{ id: 1, value: null }] } }, "store.inbox[0].id: expected a non-empty string"],
     ["an inbox entry with a field too many", { ...opening, store: { ...emptyStore, inbox: [{ id: "a", value: null, more: 1 }] } }, "store.inbox[0].more: unexpected field"],
     ["an inbox entry with half a try", { ...opening, store: { ...emptyStore, inbox: [{ id: "a", value: null, tries: 0.5 }] } }, `store.inbox[0].tries: ${count}`],
