@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { URL } from "node:url";
 
 /** Runs an installed CommonJS file with its imports replaced, so no screen reader is touched. */
 function load(file, imports) {
