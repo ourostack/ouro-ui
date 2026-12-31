@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-31T19:39:47.323Z",
+  "generatedAt": "2026-12-31T19:57:52.455Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -224,28 +224,25 @@
     },
     {
       "repo": "ourostack/hackamore",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.18.17",
+          "current": "v1.18.32",
           "latest": "v1.18.32",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 8bfc7e9",
+          "current": "commit 44c0cfb",
           "label": "the 31 Dec build",
           "latest": "v1.3.1495",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1205,
-        "url": "https://github.com/ourostack/hackamore/pull/1205"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/housesitter",
@@ -302,27 +299,24 @@
     },
     {
       "repo": "ourostack/ouro-current-fixture-windows",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "src/FixtureApp/FixtureApp.csproj",
           "follows": "windows",
-          "current": "0.26.0",
+          "current": "0.27.0",
           "latest": "v0.27.0",
-          "behind": true
+          "behind": false
         },
         {
           "file": "src/FixtureApp/FixtureApp.csproj",
           "follows": "windows",
-          "current": "0.26.0",
+          "current": "0.27.0",
           "latest": "v0.27.0",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 24,
-        "url": "https://github.com/ourostack/ouro-current-fixture-windows/pull/24"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-md",
