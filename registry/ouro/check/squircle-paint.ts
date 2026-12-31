@@ -890,18 +890,18 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
   const hasMarker = (el: Element, computed: CSSStyleDeclaration) =>
     computed.display === "list-item" &&
     (computed.listStyleType !== "none" || computed.listStyleImage !== "none" || !["none", "normal"].includes(getComputedStyle(el, "::marker").content));
+  // Text can run out of the box it is in, and what a surface's own text draws out there is the surface's.
+  const textRects = (source: Element) => [...source.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE && node.textContent!.trim()).flatMap((node) => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    return [...range.getClientRects()];
+  });
   const batchCandidate = (index: number, prep: Prepared) => {
     if (prep.nested.length > 0 || prep.siblings.length > 0 || prep.outlines.length > 0 || prep.ownEffects || prep.ownBorderImage) return null;
     const rect = prep.el.getBoundingClientRect();
     if (!fullyVisible(prep.el, rect)) return null;
     if (prep.style.display === "inline" && [...prep.el.getClientRects()].filter((part) => part.width >= 2 && part.height >= 2).length > 1) return null;
     const sources = [prep.el, ...prep.el.querySelectorAll("*")].filter(visible);
-    // Text can run out of the box it is in, and what a surface's own text draws out there is the surface's.
-    const textRects = (source: Element) => [...source.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE && node.textContent!.trim()).flatMap((node) => {
-      const range = document.createRange();
-      range.selectNodeContents(node);
-      return [...range.getClientRects()];
-    });
     const sourceRects = sources.flatMap((source) => [source.getBoundingClientRect(), ...textRects(source)]);
     // A custom element's text can sit in a shadow root this can't read, and a lone check owns all a list item draws outside it.
     if (sources.some((source) => source.shadowRoot || source.localName.includes("-")) && sources.some((source) => getComputedStyle(source).display === "list-item")) return null;
@@ -933,14 +933,41 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     return { index, prep, rect, clip, sourceRects, paintBounds, corners, mask, filtered };
   };
   type Candidate = NonNullable<ReturnType<typeof batchCandidate>>;
-  // Paint placed over the page, such as a header that stays put, can cover a surface at one scroll position and not at another.
-  const placed = (el: Element, style = getComputedStyle(el)) => ["fixed", "sticky", "absolute"].includes(style.position) || (style.position === "relative" && style.zIndex !== "auto");
-  const over = new Set<Element>();
-  for (const el of document.querySelectorAll("body *")) if (placed(el) || over.has(el.parentElement!)) over.add(el);
-  const overlays = [...over].filter((el) => visible(el) && hasPaint(el));
-  const covered = (el: HTMLElement) => {
-    const rect = el.getBoundingClientRect();
-    return overlays.some((other) => !other.contains(el) && !el.contains(other) && overlaps(other.getBoundingClientRect(), rect));
+  const everythingHit = new CSSStyleSheet();
+  everythingHit.replaceSync("*, *::before, *::after { pointer-events: auto !important; }");
+  // The surfaces something else covers here, or whose paint the window or a scroller cuts off here, out to the margin a
+  // screenshot takes in. A lone check, or a scroll to the middle, sees those as well as they can be seen.
+  const obscured = (surfaces: HTMLElement[]) => {
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, everythingHit];
+    try {
+      return new Set(surfaces.filter((el) => {
+        const rect = el.getBoundingClientRect();
+        const shape = geometry(el);
+        if (!shape) return true;
+        const hits = (x: number, y: number) => el.contains(document.elementFromPoint(x, y));
+        const middleX = (rect.left + rect.right) / 2;
+        const middleY = (rect.top + rect.bottom) / 2;
+        // Just inside each corner's curve and each edge's middle.
+        if (!shape.corners.every((corner, index) => {
+          const x = corner.x * rect.width / shape.width * 0.3 + 1;
+          const y = corner.y * rect.height / shape.height * 0.3 + 1;
+          return hits(index === 0 || index === 3 ? rect.left + x : rect.right - x, index < 2 ? rect.top + y : rect.bottom - y);
+        }) || !hits(middleX, rect.top + 1) || !hits(middleX, rect.bottom - 1) || !hits(rect.left + 1, middleY) || !hits(rect.right - 1, middleY)) return true;
+        const style = getComputedStyle(el);
+        if (style.overflowX !== "visible" && style.overflowY !== "visible") return false;
+        return [el, ...el.querySelectorAll("*")].filter(visible).flatMap((source) => [source.getBoundingClientRect(), ...textRects(source)]).some((part) => {
+          const left = Math.max(part.left, rect.left - margin);
+          const top = Math.max(part.top, rect.top - margin);
+          const right = Math.min(part.right, rect.right + margin);
+          const bottom = Math.min(part.bottom, rect.bottom + margin);
+          if (right - left < 1 || bottom - top < 1) return false;
+          if (left >= rect.left - 0.5 && top >= rect.top - 0.5 && right <= rect.right + 0.5 && bottom <= rect.bottom + 0.5) return false;
+          return !fullyVisible(el, new DOMRect(left, top, right - left, bottom - top)) || !hits((left + right) / 2, (top + bottom) / 2);
+        });
+      }));
+    } finally {
+      document.adoptedStyleSheets = document.adoptedStyleSheets.filter((sheet) => sheet !== everythingHit);
+    }
   };
   const done = new Uint8Array(mine.length);
   const forceSingle = new Uint8Array(mine.length);
@@ -985,114 +1012,116 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       const ancestorScrollers = recordScrollers(el);
       const scrollState = () => ancestorScrollers.map((node) => `${node.scrollLeft},${node.scrollTop}`).join(";") + `;${scrollX},${scrollY}`;
       // Batch the plain surfaces in view: every one shares the unmasked shots, and those whose paint could meet, as a card and the box in it, are masked in turns. Any difference or frame drift falls back to a lone check.
-      if (!forceSingle[position]) {
-        const currentRect = el.getBoundingClientRect();
-        if (currentRect.height <= innerHeight && currentRect.width <= innerWidth) {
-          if (!fullyVisible(el, currentRect) || covered(el)) {
-            const scrolledFrom = scrollState();
-            if (!fullyVisible(el, currentRect)) {
-              // Near the top, so the surfaces after it come into view with it, and clear of whatever clips there.
-              const original = el.getAttribute("style");
-              const normalized = el.style.cssText;
-              const scrollMargin = save(el, "scroll-margin-top");
-              el.style.setProperty("scroll-margin-top", `${margin}px`, "important");
-              el.scrollIntoView({ block: "start", inline: "center", behavior: "instant" });
-              restore(el, "scroll-margin-top", scrollMargin);
-              restoreStyle(el, original, normalized);
-            }
-            if (!fullyVisible(el, el.getBoundingClientRect()) || covered(el)) el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
-            if (scrollState() !== scrolledFrom) {
-              prepared.clear();
+      const currentRect = el.getBoundingClientRect();
+      if (currentRect.height <= innerHeight && currentRect.width <= innerWidth) {
+        const inView = fullyVisible(el, currentRect);
+        if (!inView || obscured([el]).size) {
+          const scrolledFrom = scrollState();
+          let settled = false;
+          if (!inView && !forceSingle[position]) {
+            // Near the top, so the surfaces after it come into view with it. One that can't share gains nothing there.
+            const original = el.getAttribute("style");
+            const normalized = el.style.cssText;
+            const scrollMargin = save(el, "scroll-margin-top");
+            el.style.setProperty("scroll-margin-top", `${margin}px`, "important");
+            el.scrollIntoView({ block: "start", inline: "center", behavior: "instant" });
+            restore(el, "scroll-margin-top", scrollMargin);
+            restoreStyle(el, original, normalized);
+            settled = batchCandidate(position, single) !== null && !obscured([el]).size;
+          }
+          if (!settled) el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+          if (scrollState() !== scrolledFrom) {
+            prepared.clear();
+            await nextFrame(2);
+            single = getPrepared(position);
+            if (!single) continue;
+          }
+        }
+        const first = forceSingle[position] ? null : batchCandidate(position, single);
+        if (first) {
+          const group = [first];
+          const turns: Candidate[][] = [[first]];
+          const union: PaintClip = { ...first.clip };
+          const hidden = obscured(mine.filter((other, next) => next > position && !done[next] && !forceSingle[next] && inViewport(other.getBoundingClientRect())));
+          for (let next = position + 1; next < mine.length; next++) {
+            if (done[next] || forceSingle[next]) continue;
+            const otherEl = mine[next]!;
+            const br = otherEl.getBoundingClientRect();
+            if (!inViewport(br) || hidden.has(otherEl)) continue;
+            const otherPrep = getPrepared(next);
+            if (!otherPrep) { done[next] = 1; continue; }
+            const candidate = batchCandidate(next, otherPrep);
+            if (!candidate) continue;
+            const turn = turns.find((entries) => entries.every((existing) => !overlaps(candidate.paintBounds, existing.paintBounds)));
+            if (turn) turn.push(candidate);
+            else turns.push([candidate]);
+            const ux = Math.min(union.x, candidate.clip.x);
+            const uy = Math.min(union.y, candidate.clip.y);
+            const ur = Math.max(union.x + union.width, candidate.clip.x + candidate.clip.width);
+            const ub = Math.max(union.y + union.height, candidate.clip.y + candidate.clip.height);
+            group.push(candidate);
+            union.x = ux;
+            union.y = uy;
+            union.width = ur - ux;
+            union.height = ub - uy;
+            union.pageX = visualViewport!.pageLeft + ux;
+            union.pageY = visualViewport!.pageTop + uy;
+          }
+          if (group.length >= 2) {
+            const savedGroup = turns.flatMap((entries, turn) => entries.map((entry) => ({
+              entry,
+              turn,
+              originalStyle: entry.prep.el.getAttribute("style"),
+              normalizedStyle: entry.prep.el.style.cssText,
+              clipPath: save(entry.prep.el, "clip-path"),
+              transition: save(entry.prep.el, "transition"),
+            })));
+            try {
+              for (const item of savedGroup) item.entry.prep.el.style.setProperty("transition", "none", "important");
+              const batchActual = await shoot(union, describe(el));
+              const maskedTurns: string[] = [];
+              for (const [turn, entries] of turns.entries()) {
+                const items = savedGroup.filter((item) => item.turn === turn);
+                for (const item of items) item.entry.prep.el.style.setProperty("clip-path", item.entry.mask, "important");
+                // A filtered layer, or one the turn before masked, can reach the screen a frame late.
+                if (turn > 0 || entries.some((entry) => entry.filtered)) await nextFrame(2);
+                maskedTurns.push(await shoot(union, describe(el)));
+                for (const item of items) restore(item.entry.prep.el, "clip-path", item.clipPath);
+              }
               await nextFrame(2);
+              const batchRestored = await shoot(union, describe(el));
+              for (const { entry, turn } of savedGroup) {
+                const batchMasked = maskedTurns[turn]!;
+                const ownPoint = (px: number, py: number) => entry.sourceRects.some((box) =>
+                  px >= box.left - 0.5 && px < box.right + 0.5 && py >= box.top - 0.5 && py < box.bottom + 0.5,
+                );
+                const firstDiff = await differences(batchActual, batchMasked, batchMasked, null, null, [], undefined, null, [], union, entry.rect, entry.prep.initial.width, entry.prep.initial.height, entry.corners, entry.prep.initial.native, entry.prep.clipped, entry.prep.clippedContents, false, [], false, ownPoint, null, null, null, [], [], null, entry.clip);
+                // A distinct restored frame still needs validation even if every first comparison leaked.
+                const secondDiff = batchRestored === batchActual ? firstDiff :
+                  await differences(batchRestored, batchMasked, batchMasked, null, null, [], undefined, null, [], union, entry.rect, entry.prep.initial.width, entry.prep.initial.height, entry.corners, entry.prep.initial.native, entry.prep.clipped, entry.prep.clippedContents, false, [], false, ownPoint, null, null, null, [], [], null, entry.clip);
+                if (!firstDiff && !secondDiff) done[entry.index] = 1;
+                else forceSingle[entry.index] = 1;
+              }
+            } finally {
+              for (const item of savedGroup) {
+                restore(item.entry.prep.el, "clip-path", item.clipPath);
+                void getComputedStyle(item.entry.prep.el).opacity;
+                restore(item.entry.prep.el, "transition", item.transition);
+              }
+              for (const item of savedGroup) restoreStyle(item.entry.prep.el, item.originalStyle, item.normalizedStyle);
+              decoded.clear();
+            }
+            // Even a row outside the batch can move its neighbours out of the regions we compared.
+            if (group.some(({ prep, rect }) => {
+              const now = prep.el.getBoundingClientRect();
+              return !prep.el.isConnected || now.x !== rect.x || now.y !== rect.y || now.width !== rect.width || now.height !== rect.height;
+            })) {
+              prepared.clear();
+              for (const { index } of group) done[index] = 0;
               single = getPrepared(position);
               if (!single) continue;
             }
-          }
-          const first = batchCandidate(position, single);
-          if (first) {
-            const group = [first];
-            const turns: Candidate[][] = [[first]];
-            const union: PaintClip = { ...first.clip };
-            for (let next = position + 1; next < mine.length; next++) {
-              if (done[next] || forceSingle[next]) continue;
-              const otherEl = mine[next]!;
-              const br = otherEl.getBoundingClientRect();
-              if (!inViewport(br) || covered(otherEl)) continue;
-              const otherPrep = getPrepared(next);
-              if (!otherPrep) { done[next] = 1; continue; }
-              const candidate = batchCandidate(next, otherPrep);
-              if (!candidate) continue;
-              const turn = turns.find((entries) => entries.every((existing) => !overlaps(candidate.paintBounds, existing.paintBounds)));
-              if (turn) turn.push(candidate);
-              else turns.push([candidate]);
-              const ux = Math.min(union.x, candidate.clip.x);
-              const uy = Math.min(union.y, candidate.clip.y);
-              const ur = Math.max(union.x + union.width, candidate.clip.x + candidate.clip.width);
-              const ub = Math.max(union.y + union.height, candidate.clip.y + candidate.clip.height);
-              group.push(candidate);
-              union.x = ux;
-              union.y = uy;
-              union.width = ur - ux;
-              union.height = ub - uy;
-              union.pageX = visualViewport!.pageLeft + ux;
-              union.pageY = visualViewport!.pageTop + uy;
-            }
-            if (group.length >= 2) {
-              const savedGroup = turns.flatMap((entries, turn) => entries.map((entry) => ({
-                entry,
-                turn,
-                originalStyle: entry.prep.el.getAttribute("style"),
-                normalizedStyle: entry.prep.el.style.cssText,
-                clipPath: save(entry.prep.el, "clip-path"),
-                transition: save(entry.prep.el, "transition"),
-              })));
-              try {
-                for (const item of savedGroup) item.entry.prep.el.style.setProperty("transition", "none", "important");
-                const batchActual = await shoot(union, describe(el));
-                const maskedTurns: string[] = [];
-                for (const [turn, entries] of turns.entries()) {
-                  const items = savedGroup.filter((item) => item.turn === turn);
-                  for (const item of items) item.entry.prep.el.style.setProperty("clip-path", item.entry.mask, "important");
-                  // A filtered layer, or one the turn before masked, can reach the screen a frame late.
-                  if (turn > 0 || entries.some((entry) => entry.filtered)) await nextFrame(2);
-                  maskedTurns.push(await shoot(union, describe(el)));
-                  for (const item of items) restore(item.entry.prep.el, "clip-path", item.clipPath);
-                }
-                await nextFrame(2);
-                const batchRestored = await shoot(union, describe(el));
-                for (const { entry, turn } of savedGroup) {
-                  const batchMasked = maskedTurns[turn]!;
-                  const ownPoint = (px: number, py: number) => entry.sourceRects.some((box) =>
-                    px >= box.left - 0.5 && px < box.right + 0.5 && py >= box.top - 0.5 && py < box.bottom + 0.5,
-                  );
-                  const firstDiff = await differences(batchActual, batchMasked, batchMasked, null, null, [], undefined, null, [], union, entry.rect, entry.prep.initial.width, entry.prep.initial.height, entry.corners, entry.prep.initial.native, entry.prep.clipped, entry.prep.clippedContents, false, [], false, ownPoint, null, null, null, [], [], null, entry.clip);
-                  // A distinct restored frame still needs validation even if every first comparison leaked.
-                  const secondDiff = batchRestored === batchActual ? firstDiff :
-                    await differences(batchRestored, batchMasked, batchMasked, null, null, [], undefined, null, [], union, entry.rect, entry.prep.initial.width, entry.prep.initial.height, entry.corners, entry.prep.initial.native, entry.prep.clipped, entry.prep.clippedContents, false, [], false, ownPoint, null, null, null, [], [], null, entry.clip);
-                  if (!firstDiff && !secondDiff) done[entry.index] = 1;
-                  else forceSingle[entry.index] = 1;
-                }
-              } finally {
-                for (const item of savedGroup) {
-                  restore(item.entry.prep.el, "clip-path", item.clipPath);
-                  void getComputedStyle(item.entry.prep.el).opacity;
-                  restore(item.entry.prep.el, "transition", item.transition);
-                }
-                for (const item of savedGroup) restoreStyle(item.entry.prep.el, item.originalStyle, item.normalizedStyle);
-                decoded.clear();
-              }
-              // Even a row outside the batch can move its neighbours out of the regions we compared.
-              if (group.some(({ prep, rect }) => {
-                const now = prep.el.getBoundingClientRect();
-                return !prep.el.isConnected || now.x !== rect.x || now.y !== rect.y || now.width !== rect.width || now.height !== rect.height;
-              })) {
-                prepared.clear();
-                for (const { index } of group) done[index] = 0;
-                single = getPrepared(position);
-                if (!single) continue;
-              }
-              if (done[position]) continue;
-            }
+            if (done[position]) continue;
           }
         }
       }
