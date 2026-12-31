@@ -36,6 +36,7 @@
 @source not "../../../registry/ouro/e2e";
 @source not "../../../registry/ouro/feel";
 @source not "../../../registry/ouro/images";
+@source not "../../../registry/ouro/lib/ouro/action-reports.ts";
 @source not "../../../registry/ouro/lib/ouro/app-host-core.ts";
 @source not "../../../registry/ouro/lib/ouro/app-host-model.ts";
 @source not "../../../registry/ouro/lib/ouro/env.d.ts";

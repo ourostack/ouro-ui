@@ -1,7 +1,7 @@
 import { devWarn } from "@/registry/ouro/lib/ouro/dev";
 
 export { onActionReport, reportAction, startActionReport };
-export type { ActionOutcome, ActionReport, ActionReportSink, ActionTry, FixedName };
+export type { ActionOutcome, ActionReport, ActionReportSink, ActionTry, FixedName, Reported };
 
 /** How an action ended. `cancelled` is one that had started and was then stopped, which is no fault. */
 type ActionOutcome = "worked" | "failed" | "cancelled";
@@ -29,7 +29,7 @@ type ActionReportSink = (report: ActionReport) => void;
 type ActionTry = { experiment: string; version: string } | { experiment?: undefined; version?: undefined };
 
 /** A name written in your code. A `string`, or a template with one inside, is refused: it could hold what a person typed. */
-type FixedName<Name extends string> = {} extends Record<Name, 1> ? { "Write the name in your code, such as 'recipe-save'": never } : Name;
+type FixedName<Name extends string> = Record<never, never> extends Record<Name, 1> ? { "Write the name in your code, such as 'recipe-save'": never } : Name;
 
 // Kebab or snake case, as Ouro Actions name theirs. Three digits together are more likely an id or a number a person typed.
 const NAME = /^(?=.{1,40}$)(?!.*\d{3})[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$/;
@@ -41,7 +41,7 @@ function nameOf(value: unknown, what: string): string {
   /* istanbul ignore else @preserve -- the else path exists only in production bundles; scripts/dev-strip.test.mjs covers it */
   // Stryker disable next-line ConditionalExpression: tests run in development, where the condition is true anyway; its false branch only strips the message.
   if (process.env.NODE_ENV !== "production") {
-    devWarn("reportAction", `the ${what} is not a short name from your code, so it is reported as "other"`, 'reportAction("recipe-save", () => save())');
+    devWarn("reportAction", `the ${what} is not a short code name (lower-case words joined by - or _, starting with a letter, up to 40 characters, no three digits together), so it is reported as "other"`, 'reportAction("recipe-save", () => save())');
   }
   return "other";
 }
@@ -105,8 +105,8 @@ function onActionReport(sink: ActionReportSink): () => void {
  *
  * @example
  * const finish = startActionReport("recipe-save");
- * // later, where the answer arrives
- * finish(answer.errors ? "failed" : "worked");
+ * // later, where the answer arrives: worked only when it says so
+ * finish(answer?.saved === true ? "worked" : "failed");
  * @claim "Only the first finish counts" registry/ouro/lib/ouro/action-reports.test.ts verify:testExists(registry/ouro/lib/ouro/action-reports.test.ts::action reports > counts only the first finish)
  * @group App setup
  */
@@ -122,23 +122,28 @@ function startActionReport<const Name extends string>(name: Name & FixedName<Nam
   };
 }
 
+/** What `reportAction` returns: a promise for a function that returns one, or else the function's own result. */
+type Reported<Result> = Result extends PromiseLike<infer Value> ? Promise<Value> : Result;
+
 const isPromise = (value: unknown): value is PromiseLike<unknown> => typeof (value as PromiseLike<unknown> | null | undefined)?.then === "function";
 
 /**
  * Runs an action and reports what it was, whether it worked and how long it took, to whatever
- * `onActionReport` plugged in. It returns exactly what your function returns, and throws what it throws.
+ * `onActionReport` plugged in. It returns your function's result and throws its error.
+ * When your function returns a promise, handle an error on the promise you get back.
  *
  * It worked when your function returns or its promise resolves. It failed when that throws or
  * rejects, or when the result is `false` or says `ok: false`, as a refused `fetch` does. An
- * `AbortError` is `cancelled`. When your result says it another way, such as the errors an
- * `EditSheet` shows, pass `worked`.
+ * `AbortError` is `cancelled`, so stop a slow request with `AbortSignal.timeout()`, which fails it
+ * instead. When your result says it another way, pass `worked`.
  *
- * Call it once the action really starts, after any check that turns a second press away. Name only the few actions you want to know about. Use `startActionReport` instead when the result
- * arrives somewhere else in your code.
+ * Call it once the action really starts, after any check that turns a second press away. Name
+ * only the few actions you want to know about. Use `startActionReport` instead when the result arrives
+ * somewhere else in your code.
  *
  * @example
  * <Button onClick={() => reportAction("recipe-save", () => saveRecipe(recipe))}>Save</Button>
- * @claim "It returns exactly what your function" registry/ouro/lib/ouro/action-reports.test.ts verify:testExists(registry/ouro/lib/ouro/action-reports.test.ts::action reports > hands back the function's own result, promise and error)
+ * @claim "It returns your function's result and" registry/ouro/lib/ouro/action-reports.test.ts verify:testExists(registry/ouro/lib/ouro/action-reports.test.ts::action reports > hands back the function's own result and error)
  * @claim "It worked when your function returns" registry/ouro/lib/ouro/action-reports.test.ts verify:testExists(registry/ouro/lib/ouro/action-reports.test.ts::action reports > says how an action ended: %s)
  * @claim "It failed when that throws or" registry/ouro/lib/ouro/action-reports.test.ts verify:testExists(registry/ouro/lib/ouro/action-reports.test.ts::action reports > says how an action ended: %s)
  * @group App setup
@@ -147,7 +152,7 @@ function reportAction<const Name extends string, Result>(
   name: Name & FixedName<Name>,
   run: () => Result,
   options: ActionTry & { worked?: (result: Awaited<Result>) => boolean } = {},
-): Result {
+): Reported<Result> {
   const finish = startActionReport(name, options);
   const ended = (result: unknown) => {
     let worked = result !== false && (result as { ok?: unknown } | null | undefined)?.ok !== false;
@@ -171,7 +176,20 @@ function reportAction<const Name extends string, Result>(
     stopped(error);
     throw error;
   }
-  if (isPromise(result)) void result.then(ended, stopped);
-  else ended(result);
-  return result;
+  if (!isPromise(result)) {
+    ended(result);
+    return result as Reported<Result>;
+  }
+  // The app gets this promise, not a second look at its own: a query that starts on each `then` runs
+  // once, and a rejection nobody handles still reaches the page's error reporting.
+  return Promise.resolve(result).then(
+    (value) => {
+      ended(value);
+      return value;
+    },
+    (error: unknown) => {
+      stopped(error);
+      throw error;
+    },
+  ) as Reported<Result>;
 }

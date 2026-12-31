@@ -83,6 +83,7 @@ describe("action reports", () => {
     ["a server refuses", () => Promise.resolve(new Response("", { status: 500 })), "failed"],
     ["a server accepts", () => Promise.resolve(new Response("")), "worked"],
     ["it says no", () => Promise.resolve(false), "failed"],
+    ["it runs out of time", () => Promise.reject(new DOMException("too slow", "TimeoutError")), "failed"],
     ["the person stops it", () => Promise.reject(new DOMException("stopped", "AbortError")), "cancelled"],
   ])("says how an action ended: %s", async (_, run, outcome) => {
     const { reports } = plugIn();
@@ -103,6 +104,16 @@ describe("action reports", () => {
     expect(reports.map((report) => report.outcome)).toEqual(["failed", "worked", "worked"]);
   });
 
+  it.each<[string, Record<string, string> | undefined, ActionReport["outcome"]]>([
+    ["nothing", undefined, "worked"],
+    ["an empty object", {}, "worked"],
+    ["what is wrong", { name: "Taken" }, "failed"],
+  ])("reads a form's answer as the guide shows: %s", async (_, answer, outcome) => {
+    const { reports } = plugIn();
+    await reportAction("recipe-save", async () => answer, { worked: (wrong) => Object.keys(wrong ?? {}).length === 0 });
+    expect(reports.map((report) => report.outcome)).toEqual([outcome]);
+  });
+
   it("never breaks the action when the app's worked throws", async () => {
     const { reports } = plugIn();
     const worked = () => { throw new Error("bug"); };
@@ -112,14 +123,38 @@ describe("action reports", () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("worked"));
   });
 
-  it("hands back the function's own result, promise and error", async () => {
+  it("hands back the function's own result and error", async () => {
     plugIn();
-    const promise = Promise.resolve("saved");
     const error = new Error("no");
     expect(reportAction("recipe-save", () => "saved")).toBe("saved");
-    expect(reportAction("recipe-save", () => promise)).toBe(promise);
+    await expect(reportAction("recipe-save", () => Promise.resolve("saved"))).resolves.toBe("saved");
     expect(() => reportAction("recipe-save", () => { throw error; })).toThrow(error);
     await expect(reportAction("recipe-save", () => Promise.reject(error))).rejects.toBe(error);
+  });
+
+  it("runs a query that starts on each then only once", async () => {
+    const { reports } = plugIn();
+    const start = vi.fn((done: (value: string) => void) => done("saved"));
+    const query = { then: start } as unknown as PromiseLike<string>;
+    expect(await reportAction("recipe-save", () => query)).toBe("saved");
+    expect(start).toHaveBeenCalledOnce();
+    expect(reports.map((report) => report.outcome)).toEqual(["worked"]);
+  });
+
+  it("leaves a rejection nobody handles for the page's error reporting, once", async () => {
+    plugIn();
+    const unhandled = vi.fn((event: PromiseRejectionEvent) => {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    });
+    window.addEventListener("unhandledrejection", unhandled, { capture: true });
+    try {
+      reportAction("recipe-save", () => Promise.reject(new Error("handled"))).catch(() => {});
+      void reportAction("recipe-save", () => Promise.reject(new Error("nobody's")));
+      await expect.poll(() => unhandled.mock.calls.map(([event]) => (event.reason as Error).message)).toEqual(["nobody's"]);
+    } finally {
+      window.removeEventListener("unhandledrejection", unhandled, { capture: true });
+    }
   });
 
   it("counts only the first finish", () => {
