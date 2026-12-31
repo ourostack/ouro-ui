@@ -116,13 +116,13 @@ const sink = "ouro-conformance-navigation";
 
 /** The page's own timers of AFTER_ACTION_MS that have still to run: messages a component holds back until the person pauses. */
 const late = new Set<number>();
-/** The page's own timers as short as the one an announcer writes its message on (`announce.ts`) that have still to run. */
+/** The page's own shorter timers that have still to run and may be an announcer's: `announce` writes after 100 ms, or after the longer `delayMs` a caller asks for. */
 const soon = new Set<number>();
-const announcerDelayMs = 100;
+const leastAnnouncerDelayMs = 100;
 const { setTimeout: startTimer, clearTimeout: stopTimer } = window;
 beforeAll(() => {
   window.setTimeout = ((run: TimerHandler, delay?: number, ...rest: unknown[]) => {
-    const waiting = delay === AFTER_ACTION_MS ? late : delay === announcerDelayMs ? soon : undefined;
+    const waiting = delay === AFTER_ACTION_MS ? late : delay !== undefined && delay >= leastAnnouncerDelayMs && delay < AFTER_ACTION_MS ? soon : undefined;
     if (!waiting || typeof run !== "function") return startTimer(run, delay, ...rest);
     const id = startTimer(() => {
       waiting.delete(id);
@@ -189,7 +189,7 @@ async function lateMessagesWritten(): Promise<void> {
 
 /**
  * Waits, up to a second, for the shared announcer, and any announcer a message has to itself, to write what an action
- * asked of it. Each is empty until its timer writes, so an announcer that is empty with no such timer left had its
+ * asked of it. Each is empty until its timer writes, so an announcer that is empty with no timer left had its
  * message taken back, or never had one, and is not waited for. A write that came late, after the next action's watch
  * began, was heard in both (#1431: "Loading" twice).
  */
@@ -623,6 +623,10 @@ it("waits for a message still to be written, and for no announcer that nothing w
   announce("Shared");
   await announcerWritten();
   expect(regions()).toEqual(["Shared", "In a region of its own"]);
+
+  announce("Later", { delayMs: 500 });
+  await announcerWritten();
+  expect(regions()).toEqual(["Later", "In a region of its own"]);
 });
 
 it.each([
