@@ -2593,11 +2593,11 @@ describe("OuroScreen's code field", () => {
   const pause = () => act(async () => { await new Promise((done) => setTimeout(done, 600)); });
 
   it("draws the field with its digits, state and words", async () => {
-    const { host } = await mount(<OuroScreen {...props(form({ "@label": "Code for Maya", text: "123", description: "We texted it.", error: "That code has expired.", required: true, disabled: true }))} />);
+    const { host } = await mount(<OuroScreen {...props(form({ "@label": "Six-digit code for Maya", text: "123", description: "We texted it.", error: "That code has expired.", required: true, disabled: true }))} />);
     expect(codeOf(host)).toBe("123");
     expect(boxes(host)).toHaveLength(6);
     expect(boxes(host).every((box) => box.disabled)).toBe(true);
-    expect(host.querySelector("[data-ouro-screen-node=code]")!.matches('[role=group][aria-label="Code for Maya"]')).toBe(true);
+    expect(host.querySelector("[data-ouro-screen-node=code]")!.matches('[role=group][aria-label="Six-digit code for Maya"]')).toBe(true);
     for (const words of ["Six-digit code", "We texted it.", "That code has expired."]) expect(host.textContent).toContain(words);
   });
 
