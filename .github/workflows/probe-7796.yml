@@ -1,0 +1,63 @@
+name: Probe 7796
+on:
+  push:
+    branches: ["probe/7796-guards"]
+permissions:
+  contents: read
+jobs:
+  guard:
+    strategy:
+      fail-fast: false
+      matrix:
+        without: [nothing, loading-read, ready-state, reading-chain, reading-over, late-answer, loading-apart, shared-reading]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Remove the guard
+        env:
+          WITHOUT: ${{ matrix.without }}
+        run: |
+          python3 - <<'P'
+          import os
+          p = "registry/ouro/check/run.ts"
+          s = open(p).read()
+          swaps = {
+            "nothing": None,
+            "loading-read": ("loadingReads.set(problem as object, readTabs(attempt));", "void 0;"),
+            "ready-state": ('(await state) === "complete";', '(await state) !== "";'),
+            "loading-apart": ("!froze && !loading", "!froze"),
+            "shared-reading": ("(visit.reading ??= read()", "(visit.reading = read()"),
+            "reading-chain": ("before.then(() => Promise.race([settled, ended]))", "Promise.race([settled, ended])"),
+            "reading-over": ('if (over) throw new Error("the visit is over");', ""),
+            "late-answer": ("const unknown = () => ({ idle: false, answered,", "const unknown = () => ({ idle: false, answered: false,"),
+          }
+          swap = swaps[os.environ["WITHOUT"]]
+          if swap:
+            assert s.count(swap[0]) == 1, swap
+            open(p, "w").write(s.replace(*swap))
+          P
+      - name: Run the tests
+        env:
+          WITHOUT: ${{ matrix.without }}
+        run: |
+          set +e
+          node --test --test-reporter=tap --test-name-pattern="out of time|unjudged page|starved|closes the paint scan|closed one|counts a page once|isn't the page's own|its second visit|never finishes by name|keeps a frozen tab|stops loading|eval=no-frame|froze while loading|stylesheet never|measureMotion|ownCpu|diagnoseVisit|shareReading" scripts/check/check-pages.test.mts scripts/check/check-corners.test.mts > out.txt 2>&1
+          { echo "## without $WITHOUT"; echo '```'; grep -E "^ *not ok|^# (pass|fail|tests)" out.txt; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$WITHOUT" = nothing ]; then grep -A40 -E "^ *not ok" out.txt | head -200; fi
+          exit 0
+      - name: Types and lint
+        if: matrix.without == 'nothing'
+        run: |
+          pnpm typecheck 2>&1 | tail -20 || true
+          pnpm exec eslint registry/ouro/check/run.ts scripts/check/check-pages.test.mts scripts/check/check-corners.test.mts 2>&1 | tail -20 || true
+          exit 0
