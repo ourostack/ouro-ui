@@ -245,6 +245,7 @@ export function Carousel(props: CarouselProps): JSX.Element {
   const heading = useRef<number | undefined>(undefined);
   // Restarts the stability wait below for a newly retargeted heading, set once that effect runs.
   const restartWait = useRef<() => void>(undefined);
+  const step = useRef<(direction: 1 | -1) => void>(undefined);
   const rootRef = useRef<HTMLElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const previousRef = useRef<HTMLButtonElement>(null);
@@ -379,7 +380,9 @@ export function Carousel(props: CarouselProps): JSX.Element {
       // assignment (deps []) always runs first and is never cleared before this listener can fire.
       restartWait.current?.();
     };
+    const onStep = (event: Event) => step.current?.((event as CustomEvent<1 | -1>).detail);
     viewport.addEventListener("ouro-carousel-goto", onGoto);
+    viewport.addEventListener("ouro-carousel-step", onStep);
     if (fallback) {
       viewport.addEventListener("scroll", wait, { passive: true });
       viewport.addEventListener("touchstart", onTouchStart, { passive: true });
@@ -390,6 +393,7 @@ export function Carousel(props: CarouselProps): JSX.Element {
       stopWaiting();
       restartWait.current = undefined;
       viewport.removeEventListener("ouro-carousel-goto", onGoto);
+      viewport.removeEventListener("ouro-carousel-step", onStep);
       viewport.removeEventListener("scroll", wait);
       viewport.removeEventListener("touchstart", onTouchStart);
       viewport.removeEventListener("touchend", onTouchEnd);
@@ -408,7 +412,10 @@ export function Carousel(props: CarouselProps): JSX.Element {
     const previous = previousRef.current!;
     const next = nextRef.current!;
     const button = had === previous ? next : had === next ? previous : undefined;
-    if (lastIndex === 0 && previous.parentElement!.contains(had)) rootRef.current!.focus();
+    if (had.matches('[data-ouro-control="carousel"][data-ouro-part="page"]') && !rootRef.current!.contains(had)) {
+      const pages = rootRef.current!.querySelectorAll<HTMLElement>('[data-ouro-control="carousel"][data-ouro-part="page"]');
+      (lastIndex === 0 ? rootRef.current! : pages[pages.length - 1] ?? rootRef.current!).focus();
+    } else if (lastIndex === 0 && previous.parentElement!.contains(had)) rootRef.current!.focus();
     else if (button && (had as HTMLButtonElement).disabled) button.focus();
     else if (had.closest("[inert]") && viewportRef.current!.contains(had)) viewportRef.current!.focus();
   });
@@ -448,9 +455,12 @@ export function Carousel(props: CarouselProps): JSX.Element {
     // assignment (deps []) always runs first and is never cleared before go() can be called.
     restartWait.current?.();
   };
+  useLayoutEffect(() => {
+    step.current = go;
+  });
 
   // Stryker disable next-line StringLiteral: only React Compiler compares it, to reuse the element or not, and no test build runs the compiler.
-  const focusChanges = `${current} ${perView} ${lastIndex} ${total} ${loop}`;
+  const focusChanges = `${current} ${perView} ${lastIndex} ${total} ${loop} ${Boolean(pagerHref)}`;
   return (
     <section
       data-slot="carousel"
@@ -461,7 +471,7 @@ export function Carousel(props: CarouselProps): JSX.Element {
       tabIndex={-1}
       className={cn(rootClass, className)}
     >
-      <FocusBeforeCommit into={focused} changes={focusChanges} />
+      <FocusBeforeCommit into={focused} within={() => rootRef.current!} changes={focusChanges} />
       <div data-slot="carousel-content" data-ouro-carousel-viewport="" data-ouro-control="carousel" data-ouro-part="viewport" ref={viewportRef} tabIndex={0} className={cn(viewportClass, slidesPerViewClass[perView])}>
         {slides.map((slide, position) => (
           <div

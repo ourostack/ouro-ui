@@ -307,8 +307,8 @@ interface ViewerProps {
 }
 
 /**
- * Steps the viewer with the arrow keys, in reading order, from anywhere in it, by pressing the
- * carousel's own Previous or Next, and goes to the first or the last image with Home or End. A key
+ * Steps the viewer with the arrow keys, in reading order, from anywhere in it, and goes to the
+ * first or the last image with Home or End. A key
  * with a modifier, or one typed into a field in a caption, is left alone.
  */
 function stepWithKeys(event: KeyboardEvent<HTMLElement>, reduced: boolean): void {
@@ -339,7 +339,7 @@ function stepWithKeys(event: KeyboardEvent<HTMLElement>, reduced: boolean): void
   }
   const rtl = getComputedStyle(event.currentTarget).direction === "rtl";
   const part = (key === "ArrowRight") !== rtl ? "next" : "previous";
-  event.currentTarget.querySelector<HTMLButtonElement>(`[data-ouro-control="carousel"][data-ouro-part="${part}"]`)!.click();
+  stepCarousel(event.currentTarget, part);
 }
 
 /** Below this, zooming in would show almost nothing more. */
@@ -684,9 +684,11 @@ function beside(target: EventTarget): boolean {
   return !(target as Element).closest("img, figcaption, button, a, input, [data-ouro-lightbox-zoom-view], [data-ouro-lightbox-header], [data-ouro-dialog-title]");
 }
 
-/** Presses the carousel's own Previous or Next, which a fitted viewer hides behind its own on the picture's corner. */
-function pressCarousel(header: HTMLElement, part: "previous" | "next"): void {
-  header.parentElement!.querySelector<HTMLButtonElement>(`[data-ouro-control="carousel"][data-ouro-part="${part}"]`)!.click();
+/** Steps the carousel even when its settled-position button is still disabled during a scroll. */
+function stepCarousel(viewer: HTMLElement, part: "previous" | "next"): void {
+  viewer.querySelector<HTMLElement>("[data-ouro-carousel-viewport]")!.dispatchEvent(
+    new CustomEvent<1 | -1>("ouro-carousel-step", { detail: part === "next" ? 1 : -1 }),
+  );
 }
 
 /** How far the fitted viewer's buttons sit in from the picture's corner, in pixels. */
@@ -794,6 +796,41 @@ function LightboxViewer({
     const inHeader = had.matches('[data-ouro-control="lightbox"]:not([data-ouro-part="zoom-view"])');
     header.current!.parentElement!.querySelector<HTMLElement>(inHeader ? "[data-ouro-lightbox-header] button:enabled" : "[data-ouro-carousel-viewport]")!.focus();
   });
+  useLayoutEffect(() => {
+    const viewer = header.current!.parentElement!;
+    let last: Element | null = viewer.contains(document.activeElement) ? document.activeElement : null;
+    const onFocus = (event: FocusEvent) => {
+      if (event.target === viewer && event.relatedTarget === null && last && (!last.isConnected || last.matches(":disabled"))) {
+        const inHeader = last.matches('[data-ouro-control="lightbox"]:not([data-ouro-part="zoom-view"])');
+        last = null;
+        viewer.querySelector<HTMLElement>(inHeader ? "[data-ouro-lightbox-header] button:enabled" : "[data-ouro-carousel-viewport]")?.focus();
+        return;
+      }
+      last = viewer.contains(event.target as Node) ? event.target as Element : null;
+    };
+    const onBlur = (event: FocusEvent) => {
+      const target = event.target as Element;
+      queueMicrotask(() => {
+        if (last === target && target.isConnected && !target.matches(":disabled") && document.activeElement !== target) last = null;
+      });
+    };
+    const observer = new MutationObserver(() => {
+      const had = last;
+      if (!had || (document.activeElement !== had && document.activeElement !== document.body)) return;
+      if (had.isConnected && !had.matches(":disabled")) return;
+      last = null;
+      const inHeader = had.matches('[data-ouro-control="lightbox"]:not([data-ouro-part="zoom-view"])');
+      viewer.querySelector<HTMLElement>(inHeader ? "[data-ouro-lightbox-header] button:enabled" : "[data-ouro-carousel-viewport]")?.focus();
+    });
+    document.addEventListener("focusin", onFocus, true);
+    document.addEventListener("focusout", onBlur, true);
+    observer.observe(viewer, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled"] });
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("focusin", onFocus, true);
+      document.removeEventListener("focusout", onBlur, true);
+    };
+  }, []);
   // The dialog chooses the scroller as it opens and focuses it a frame later. When the app's index starts the carousel
   // again in between, that scroller is gone, so the new one takes focus from what opened the viewer. After that frame,
   // focus outside the viewer is left alone, even on what opened it.
@@ -874,7 +911,7 @@ function LightboxViewer({
         </div>
         {total > 1 && !fit && position}
         {fit ? (
-          // Every control in one glass group on the picture's corner; Previous and Next press the carousel's own.
+          // Every control in one glass group on the picture's corner.
           <ButtonGroup label={label} glass="sm">
             {total > 1 && (
               <>
@@ -887,7 +924,7 @@ function LightboxViewer({
                   data-ouro-part="previous"
                   data-ouro-scroll-affordance-in-dialog=""
                   disabled={!loop && chosen === 0}
-                  onClick={() => pressCarousel(header.current!, "previous")}
+                  onClick={() => stepCarousel(header.current!.parentElement!, "previous")}
                 >
                   <ChevronIcon back />
                 </Button>
@@ -901,7 +938,7 @@ function LightboxViewer({
                   data-ouro-part="next"
                   data-ouro-scroll-affordance-in-dialog=""
                   disabled={!loop && chosen === total - 1}
-                  onClick={() => pressCarousel(header.current!, "next")}
+                  onClick={() => stepCarousel(header.current!.parentElement!, "next")}
                 >
                   <ChevronIcon />
                 </Button>

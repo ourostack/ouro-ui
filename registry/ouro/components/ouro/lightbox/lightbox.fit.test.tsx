@@ -141,7 +141,7 @@ afterEach(async () => {
 });
 
 describe("Lightbox fit", () => {
-  it.each(["removed", "disabled"] as const)("hands independently %s caption controls to the scroller without pulling focus back", async (change) => {
+  it.each([["removed", false], ["disabled", false], ["disabled", true]] as const)("hands independently %s caption controls to the scroller without pulling focus back (early focus drop: %s)", async (change, earlyDrop) => {
     let update: (value: boolean) => void = () => {};
     function Caption() {
       const [changed, setChanged] = useState(false);
@@ -154,13 +154,25 @@ describe("Lightbox fit", () => {
     await openingOver();
     const button = popup()!.querySelector<HTMLButtonElement>("figcaption button")!;
     button.focus();
-    await act(async () => update(true));
+    const restore = earlyDrop ? dropFocusOnDisable() : () => {};
+    try {
+      await act(async () => update(true));
+    } finally {
+      restore();
+    }
     expect(document.activeElement).toBe(popup()!.querySelector("[data-ouro-carousel-viewport]"));
     await act(async () => update(false));
     const close = headerButton("close");
     close.focus();
     await act(async () => update(true));
     expect(document.activeElement).toBe(close);
+    await act(async () => update(false));
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    mounted.push(outside);
+    outside.focus();
+    await act(async () => update(true));
+    expect(document.activeElement).toBe(outside);
   });
 
   it.each(["button", "keyboard"] as const)("reverses an in-flight fitted move at both ends by %s", async (input) => {
@@ -179,6 +191,11 @@ describe("Lightbox fit", () => {
         await act(async () => headerButton("next").click());
         await expect.poll(() => dialog.querySelector<HTMLButtonElement>('[data-ouro-control="carousel"][data-ouro-part="next"]')!.disabled).toBe(true);
       }
+      await act(async () => {
+        headerButton(back).click();
+        viewport.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      });
+      expect(position()).toBe(initial);
       const reverse = new Promise<void>((resolve) => {
         viewport.addEventListener("scroll", () => {
           flushSync(() => {
