@@ -150,11 +150,23 @@ describe("action reports", () => {
     window.addEventListener("unhandledrejection", unhandled, { capture: true });
     try {
       reportAction("recipe-save", () => Promise.reject(new Error("handled"))).catch(() => {});
+      void reportAction("recipe-save", () => {
+        const saving = Promise.reject(new Error("handled only inside"));
+        saving.catch(() => {});
+        return saving;
+      });
       void reportAction("recipe-save", () => Promise.reject(new Error("nobody's")));
-      await expect.poll(() => unhandled.mock.calls.map(([event]) => (event.reason as Error).message)).toEqual(["nobody's"]);
+      await expect.poll(() => unhandled.mock.calls.map(([event]) => (event.reason as Error).message)).toEqual(["handled only inside", "nobody's"]);
     } finally {
       window.removeEventListener("unhandledrejection", unhandled, { capture: true });
     }
+  });
+
+  it("sends nothing for an action that has not finished", () => {
+    const { reports } = plugIn();
+    void reportAction("recipe-save", () => new Promise(() => {}));
+    startActionReport("recipe-save");
+    expect(reports).toEqual([]);
   });
 
   it("counts only the first finish", () => {

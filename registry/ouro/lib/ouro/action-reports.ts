@@ -3,11 +3,11 @@ import { devWarn } from "@/registry/ouro/lib/ouro/dev";
 export { onActionReport, reportAction, startActionReport };
 export type { ActionOutcome, ActionReport, ActionReportSink, ActionTry, FixedName, Reported };
 
-/** How an action ended. `cancelled` is one that had started and was then stopped, which is no fault. */
+/** How an action ended. `cancelled` is one that started and was then stopped, by the person or the app. */
 type ActionOutcome = "worked" | "failed" | "cancelled";
 
 /**
- * One finished action, in the shape every Ouro UI kit reports.
+ * One finished action.
  *
  * - `action`: the name your code gave it, such as `recipe-save`.
  * - `outcome`: whether it worked.
@@ -22,7 +22,7 @@ interface ActionReport {
   version?: string;
 }
 
-/** Where `onActionReport` sends each report: your own analytics, a count you keep, or a test's list. */
+/** Where `onActionReport` sends reports: your own analytics, a count you keep, or a test's list. */
 type ActionReportSink = (report: ActionReport) => void;
 
 /** The version a person saw, when the app is trying more than one. Both names, or neither. */
@@ -163,7 +163,7 @@ function reportAction<const Name extends string, Result>(
       /* istanbul ignore else @preserve -- the else path exists only in production bundles; scripts/dev-strip.test.mjs covers it */
       // Stryker disable next-line ConditionalExpression: tests run in development, where the condition is true anyway; its false branch only strips the message.
       if (process.env.NODE_ENV !== "production") {
-        devWarn("reportAction", "your worked function failed, so the action is reported as failed", "worked: (answer) => !answer.errors");
+        devWarn("reportAction", "your worked function failed, so the action is reported as failed", "worked: (answer) => answer?.saved === true");
       }
     }
     finish(worked ? "worked" : "failed");

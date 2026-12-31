@@ -29,7 +29,7 @@ Add it with the `lib-action-reports` item. A saved recipe then sends this:
 
 Use the same name for the same action in every copy of your app, such as its web and iPhone versions, so that one question covers them all.
 
-An action, an experiment and a version all follow one rule: lower-case words joined by `-` or `_`, starting with a letter, up to 40 characters, with no three digits together. Most [Ouro Action](agent-native.md) ids fit as they stand. Anything else is reported as `other`, so versions called `A` and `B` would look the same. Development tells you when that happens.[^names]
+An action, an experiment and a version all follow one rule: lower-case words joined by `-` or `_`, starting with a letter, up to 40 characters, with no three digits together.[^rule] An [Ouro Action](agent-native.md)'s id, such as `add_recipe`, fits as it stands.[^action-id] Anything else is reported as `other`, so versions called `A` and `B` would look the same. Development tells you when that happens.[^names]
 
 ## What counts as worked
 
@@ -72,14 +72,14 @@ Finish with what you know, not with what is missing:
 | What happened | Finish with |
 | --- | --- |
 | The server confirmed it, or opened the page that only a success opens | `worked` |
-| The server refused it, sent the person to sign in, or never answered | `failed` |
+| The server refused it, sent the person to sign in, or didn't answer | `failed` |
 | The person stopped it, and it did stop | `cancelled` |
 
-Leaving a page doesn't always stop what was sent. If a save carries on after the person leaves, finish it with how it really ended, from a place that is still there to hear, such as the router's own action.
+A save can carry on after the person leaves the page. When it does, finish it with how it really ended, from a place that is still there to hear, such as the router's own action.
 
-Don't wrap a call that redirects by throwing, as a React Router action does, because the throw counts as failed. An action still waiting when the whole page closes sends no report, so keep that in mind when a failure rate looks low.
+Don't wrap a call that redirects by throwing, as a React Router action does, because the throw counts as failed. An action sends its report when it finishes, so one still waiting when the whole page closes goes unreported.[^waiting] Keep that in mind when a failure rate looks low.
 
-## Trying two versions
+## Trying more than one version
 
 Pass the version the person saw. Your app still picks it:
 
@@ -90,17 +90,21 @@ reportAction("recipe-save", () => save(recipe), { experiment: "save-words", vers
 ## Privacy
 
 - **Nothing leaves until you plug something in.** Ouro UI has no collector and names no service.[^quiet] Unplug it, with the function `onActionReport` returns, and reports stop at once.[^stop]
-- **Names come from your code.** TypeScript refuses an action's name that could hold any string, and text that breaks the rule for names is reported as `other`.[^names] A short word can still pass at run time, so never build one from what a person typed.
+- **Names come from your code.** TypeScript refuses an action's name that could hold any string, and text that breaks the rule for names is reported as `other`.[^names] A short word can still pass at run time, so don't build one from what a person typed.
 - **Nothing about the person or the screen.** A report has no field for an error's words, an address, an element or an identity.[^shape]
-- **You choose what is shared.** An app about something private, such as health, can keep its reports as a count of its own and pass none on.
+- **You choose what is shared.** An app about something private, such as health, can keep its reports as a count of its own.
 
 This doesn't cover how fast the app opens or whether it freezes. For how soon the page paints after a press, see [`onInteraction`](testing.md). For the moments a person got stuck, see [counts from real use](real-use-counts.md).
 
 ## Prior art
 
-- **Borrow:** [Web Vitals](https://github.com/GoogleChrome/web-vitals) hands each measurement to your own function and leaves where it goes to you.
+- **Borrow:** [Web Vitals](https://github.com/GoogleChrome/web-vitals) hands each measurement to your own function and leaves where it goes to you.[^web-vitals]
 - **Borrow:** OpenTelemetry records an experiment as [a flag's key and the variant a person got](https://github.com/open-telemetry/semantic-conventions/blob/main/docs/feature-flags/feature-flags-events.md), which became `experiment` and `version`.
 
+[^rule]: registry/ouro/lib/ouro/action-reports.ts verify:fileLine(registry/ouro/lib/ouro/action-reports.ts, /const NAME = .*1,40.*d.3/)
+[^action-id]: test:registry/ouro/lib/ouro/action-reports.test.ts::action reports > takes an Ouro Action's id as a name verify:testExists(registry/ouro/lib/ouro/action-reports.test.ts::action reports > takes an Ouro Action's id as a name)
+[^waiting]: test:registry/ouro/lib/ouro/action-reports.test.ts::action reports > sends nothing for an action that has not finished verify:testExists(registry/ouro/lib/ouro/action-reports.test.ts::action reports > sends nothing for an action that has not finished)
+[^web-vitals]: https://github.com/GoogleChrome/web-vitals#send-the-results-to-an-analytics-endpoint verify:urlOk(https://github.com/GoogleChrome/web-vitals#send-the-results-to-an-analytics-endpoint)
 [^outcome]: test:registry/ouro/lib/ouro/action-reports.test.ts::action reports > says how an action ended: %s verify:testExists(registry/ouro/lib/ouro/action-reports.test.ts::action reports > says how an action ended: %s)
 [^once]: test:registry/ouro/lib/ouro/action-reports.test.ts::action reports > counts only the first finish verify:testExists(registry/ouro/lib/ouro/action-reports.test.ts::action reports > counts only the first finish)
 [^quiet]: test:registry/ouro/lib/ouro/action-reports.test.ts::action reports > nothing leaves an app that plugged nothing in verify:testExists(registry/ouro/lib/ouro/action-reports.test.ts::action reports > nothing leaves an app that plugged nothing in)
