@@ -2384,19 +2384,82 @@ describe("OuroScreen's text field", () => {
   });
 
   it("sends what was typed inside something exact that changed while the words waited their turn", async () => {
-    const first = Promise.withResolvers<ComposedNode>();
+    let answer!: (tree: ComposedNode) => void;
+    const first = new Promise<ComposedNode>((done) => { answer = done; });
     const exact = (label: string) => node("root", "Stack", {}, [node("box", "App.Exact", { label }, [field()]), send]);
     const exactCatalog = screenCatalog({ "App.Exact": { description: "A box.", namedBy: "label", exact: true, props: { label: { description: "Its name.", required: true, type: { kind: "string" } }, children: { description: "What it holds.", type: { kind: "children" } } } } });
-    const onEvent = vi.fn<OuroScreenProps["onEvent"]>(() => exact("Two")).mockReturnValueOnce(first.promise);
+    const onEvent = vi.fn<OuroScreenProps["onEvent"]>(() => exact("Two")).mockReturnValueOnce(first);
     const screen = (tree: ComposedNode) => <OuroScreen {...props(tree, onEvent)} catalog={exactCatalog} components={{ "App.Exact": ({ children }) => <div>{children}</div> }} />;
     const { host, root } = await mount(screen(exact("One")));
     await userEvent.click(host.querySelector<HTMLElement>("[data-ouro-screen-node=send]")!);
     await typeInto(inputIn(host), "sam");
     await pause();
     await act(async () => root.render(screen(exact("Two"))));
-    await act(async () => first.resolve(exact("Two")));
+    await act(async () => answer(exact("Two")));
     await settle();
     expect(said(onEvent)).toEqual(["press", { text: "sam", edit: 1 }]);
+  });
+
+  it("says nothing twice when a slow press answers with a screen that has no field", async () => {
+    const sent = node("root", "Text", { text: "Check your messages" });
+    let answer!: (tree: ComposedNode) => void;
+    const onEvent = vi.fn<OuroScreenProps["onEvent"]>((event) => event.event === "change" ? form({ text: "sam", edit: "1" }) : new Promise<ComposedNode>((done) => { answer = done; }));
+    const { host } = await mount(<OuroScreen {...props(form(), onEvent)} />);
+    await typeInto(inputIn(host), "sam");
+    const press = () => act(async () => host.querySelector<HTMLElement>("[data-ouro-screen-node=send]")!.click());
+    await press();
+    await settle();
+    await press();
+    await act(async () => answer(sent));
+    await settle();
+    expect(host.textContent).toContain("Check your messages");
+    expect(said(onEvent)).toEqual([{ text: "sam", edit: 1 }, "press"]);
+  });
+
+  it("lets a field's id move on to another part and back", async () => {
+    const title = (part: ComposedNode) => node("root", "Stack", {}, [part, send]);
+    const button = title(node("to", "Screen.Button", { label: "Rename" }));
+    const words = title(node("to", "Text", { text: "sam" }));
+    let latest = title(field({ type: "text" }));
+    const onEvent = vi.fn<OuroScreenProps["onEvent"]>(() => latest);
+    const { host, root } = await mount(<OuroScreen {...props(latest, onEvent)} />);
+    const show = (tree: ComposedNode) => { latest = tree; return act(async () => root.render(<OuroScreen {...props(tree, onEvent)} />)); };
+    await act(async () => inputIn(host).focus());
+    await typeInto(inputIn(host), "sam");
+    await show(button);
+    await settle();
+    expect(said(onEvent)).toEqual([{ text: "sam", edit: 1 }]);
+    expect(document.activeElement).toBe(host.querySelector("[data-ouro-screen-node=to]"));
+    await show(title(field({ text: "Maya" })));
+    expect(inputIn(host).value).toBe("Maya");
+    expect(document.activeElement).toBe(inputIn(host));
+    await typeInto(inputIn(host), "Maya B");
+    await show(words);
+    await settle();
+    expect(said(onEvent).slice(1)).toEqual([{ text: "Maya B", edit: 1 }]);
+  });
+
+  it("sends the last words when the screen goes as an answer waits to be drawn", async () => {
+    const start = form();
+    const working = form({ description: "Working" });
+    let answer!: (tree: ComposedNode) => void;
+    const onEvent = vi.fn<OuroScreenProps["onEvent"]>(() => working)
+      .mockReturnValueOnce(working)
+      .mockImplementationOnce(() => new Promise<ComposedNode>((done) => { answer = done; }));
+    const { host, root } = await mount(<OuroScreen {...props(start, onEvent)} />);
+    const press = () => act(async () => host.querySelector<HTMLElement>("[data-ouro-screen-node=send]")!.click());
+    await press();
+    await settle();
+    await press();
+    await typeInto(inputIn(host), "sam");
+    await act(async () => {
+      answer(working);
+      // Until the handler's answer has been looked at, with nothing drawn yet.
+      for (let turn = 0; turn < 10; turn += 1) await Promise.resolve();
+      root.render(null);
+    });
+    await settle();
+    expect(said(onEvent)).toEqual(["press", "press", { text: "sam", edit: 1 }]);
   });
 
   it("sends the words when the page is hidden", async () => {
@@ -2442,11 +2505,29 @@ describe("OuroScreen's text field", () => {
     const { host } = await mount(<OuroScreen {...props(form(), onEvent)} />);
     const input = inputIn(host);
     await act(async () => { input.focus(); input.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true })); });
-    await typeInto(input, "日本");
+    await typeInto(input, "にほ");
+    // A browser puts in the word's last characters as the field loses focus.
+    input.addEventListener("blur", () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "日本");
+      input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+      input.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
+    }, { once: true });
     await act(async () => host.querySelector<HTMLElement>("[data-ouro-screen-node=send]")!.click());
     await settle();
-    expect(said(onEvent)).toEqual([{ text: "日本", edit: 1 }, "press"]);
+    expect(said(onEvent)).toEqual([{ text: "日本", edit: 2 }, "press"]);
     expect(document.activeElement).toBe(input);
+  });
+
+  it("sends a half-composed word after a pause when the tree moved the field, which ended it", async () => {
+    const moved = node("root", "Stack", {}, [node("card", "Card", {}, [field()]), send]);
+    const onEvent = vi.fn<OuroScreenProps["onEvent"]>(() => moved);
+    const { host, root } = await mount(<OuroScreen {...props(form(), onEvent)} />);
+    await act(async () => { inputIn(host).dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true })); });
+    await typeInto(inputIn(host), "日本");
+    await act(async () => root.render(<OuroScreen {...props(moved, onEvent)} />));
+    await pause();
+    expect(inputIn(host).value).toBe("日本");
+    expect(said(onEvent)).toEqual([{ text: "日本", edit: 1 }]);
   });
 
   it("keeps the text, focus and caret when the tree moves the field", async () => {
