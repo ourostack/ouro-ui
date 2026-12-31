@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { commands, page } from "vitest/browser";
-import { cleanupStories, closeOverlay, openOverlay, overlayOpeners, renderStory, settle } from "../stories.tsx";
+import { cleanupStories, closeOverlay, openListed, overlayOpeners, renderStory, settle, storyRun } from "../stories.tsx";
+import { doneToNextStory, handedOverOnPress } from "../next-story.tsx";
 import { brokenFor, conformanceStories, describeElement, layOut } from "./harness.ts";
 import type { StoryEntry } from "../stories.tsx";
 
@@ -55,13 +56,20 @@ afterEach(async () => {
 });
 
 /** What the check finds for one story: each part that sticks out, closed and with each overlay open. */
-async function overflowProblems({ id, Story, parameters }: StoryEntry): Promise<string[]> {
+function overflowProblems(entry: StoryEntry): Promise<string[]> {
+  return storyRun(`the right-to-left check of ${entry.id}`, (current) => overflowProblemsInTurn(entry, current));
+}
+
+async function overflowProblemsInTurn({ id, Story, parameters }: StoryEntry, current: () => boolean): Promise<string[]> {
   const host = await renderStory(Story);
   layOut(host, parameters);
   await settle();
   const found = horizontalOverflow().map((line) => `closed: ${line}`);
-  for (const opener of overlayOpeners(id, host, parameters)) {
-    await openOverlay(opener);
+  const openers = overlayOpeners(id, host, parameters);
+  for (const opener of openers) {
+    if (!current()) break;
+    await openListed(opener, openers, () => overlayOpeners(id, host, parameters), current);
+    if (!current()) break;
     found.push(...horizontalOverflow().map((line) => `with "${opener.name}" open: ${line}`));
     await closeOverlay();
   }
@@ -89,4 +97,12 @@ describe("right to left proves it can fail", () => {
   it.each(brokenFor({ LeftFull: "of 0..390" }))("on $id", async (entry) => {
     expect((await overflowProblems(entry)).join("\n")).toContain(entry.expected);
   });
+});
+
+it("leaves the next story alone once its right-to-left test has ended with an overlay open", async () => {
+  expect(await doneToNextStory((Story) => overflowProblems({ id: "Test/EndsRightToLeft", parameters: {}, Story }))).toEqual([]);
+});
+
+it("gives the page to the next test only once its right-to-left check has stopped", async () => {
+  expect(await handedOverOnPress((Story) => overflowProblems({ id: "Test/EndsRightToLeft", parameters: {}, Story }))).toEqual([]);
 });
