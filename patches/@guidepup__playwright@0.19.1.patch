@@ -1,0 +1,17 @@
+diff --git a/lib/voiceOverTest.js b/lib/voiceOverTest.js
+index dea3642c90fc9069b35021ac9ce683c5aff1ec80..dc4ed99cade07a4b7b3fd29032dc98c9dbe379c4 100644
+--- a/lib/voiceOverTest.js
++++ b/lib/voiceOverTest.js
+@@ -18,7 +18,11 @@ const openItemChooser = async ({ voiceOverPlaywright, }) => {
+         await (0, delay_1.delay)(100);
+         await closeMenus({ voiceOverPlaywright });
+         await (0, delay_1.delay)(100);
+-        await voiceOverPlaywright.perform(voiceOverPlaywright.keyboardCommands.openItemChooser, { capture: true });
++        await voiceOverPlaywright.perform(voiceOverPlaywright.keyboardCommands.openItemChooser, {
++            // The loop needs only the words "item chooser", which come first. `true` waits until the
++            // caption has stopped changing, about 4 s more (ourostack/ouro-ui#7816).
++            capture: "initial",
++        });
+         lastSpokenPhrase = await voiceOverPlaywright.lastSpokenPhrase();
+     }
+ };

@@ -185,3 +185,172 @@ test("the motion sweep opens and closes again only what opens a menu, and only h
     assert.ok(submenu.menu >= 1, JSON.stringify(frequent.controls));
   }
 });
+
+test("the motion sweep reaches what was on the page only between a control's presses with as many presses as showed it", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["PassedPages"]);
+  for (const motion of ["normal", "reduced"]) {
+    const page = attempt("PassedPages", "exercise", motion);
+    // The first press on Previous shows one button, the second another, and the third takes both away.
+    for (const part of ["second", "third"]) {
+      const found = Object.entries(page.controls).filter(([name]) => name.includes(`:${part}]`)).map(([, counts]) => counts);
+      assert.equal(found.length, 1, `${motion} ${part}: ${JSON.stringify(page.controls)}`);
+      for (const action of ["hover", "click", "Tab", "Enter", "Space"]) assert.ok(found[0][action] >= 1, `${motion} ${part} ${action}: ${JSON.stringify(found[0])}`);
+    }
+    assert.deepEqual(page.incomplete, [], run.output);
+  }
+});
+
+test("the motion sweep says a control is missed when a press puts it where the press before showed another, and not when one only says something else", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["PassedInOnePlace", "PassedAndRenamed"]);
+  for (const motion of ["normal", "reduced"]) {
+    const page = attempt("PassedInOnePlace", "exercise", motion);
+    assert.equal(page.error, undefined, run.output);
+    assert.match(page.incomplete.join("\n"), /is another control than its first press showed there, and it was not visited/, JSON.stringify(page));
+    const renamed = attempt("PassedAndRenamed", "exercise", motion);
+    assert.equal(renamed.error, undefined, run.output);
+    assert.doesNotMatch(renamed.incomplete.join("\n"), /is another control than/, JSON.stringify(renamed));
+  }
+});
+
+// A tooltip's own hovers: two when it is visited, and as many again for another under the same name.
+/** The tooltips an exercise should have visited, by the control each is of, that it did not, or whose control or tooltip no pointer rested on. */
+const tipsMissed = (exercise, expected) => Object.entries(expected).flatMap(([trigger, tips]) => {
+  const rested = (name) => (exercise.controls[name]?.hover ?? 0) > 0;
+  const hovered = rested(trigger) && Object.keys(exercise.controls).some((name) => name.startsWith(`${trigger}⇢`) && rested(name));
+  return tips.filter((words) => !hovered || !(exercise.tips?.[trigger] ?? []).includes(words)).map((words) => `${trigger}: ${words}`);
+});
+
+test("the motion sweep visits the tooltip a key shows on the control it moves focus to by resting the pointer on that control", { timeout: 300_000 }, async () => {
+  // The controls each story's keys move focus onto, with their tooltips: Close, each reaction and each reaction left.
+  const expected = {
+    KeyOpensOntoTip: { "div:0>div:0>aside:1>…>button[thread-rail:close]": ["Close threadEsc"] },
+    KeyReactsOntoTip: { "div:0>div:0>div:0>…>button[reaction-bar:reaction]": ["You and Jo Rivera"], "div:0>div:0>div:0>button[reaction-bar:quick]:1": ["Heart"], "div:0>div:0>div:0>button[reaction-bar:quick]:2": ["Laugh"] },
+    KeyRemovesOntoTip: { "div:0>div:0>button:0": ["You chose Like"], "div:0>div:0>button:1": ["You chose Love"], "div:0>div:0>button:2": ["You chose Laugh"] },
+  };
+  const { run, attempt } = await sweep(Object.keys(expected));
+  const missed = [];
+  for (const motion of ["normal", "reduced"]) {
+    for (const [story, tips] of Object.entries(expected)) {
+      const exercise = attempt(story, "exercise", motion);
+      assert.equal(exercise.error, undefined, run.output);
+      const unseen = tipsMissed(exercise, tips);
+      if (exercise.incomplete.length > 0 || unseen.length > 0) missed.push({ story, motion, unseen, incomplete: exercise.incomplete, tips: exercise.tips });
+    }
+  }
+  assert.equal(missed.length, 0, JSON.stringify(missed, null, 1));
+});
+
+test("the motion sweep visits the tooltip a key shows and no other in its place, by whichever way shows it again, and says so when none does", { timeout: 300_000 }, async () => {
+  // A key changes what a control's tooltip says, or puts another control in its place, and the tooltip it then shows is visited.
+  const expected = {
+    KeySwapsOntoTip: { "div:0>div:0>button:0": ["Save your changes"] },
+    KeyTurnsTip: { "div:0>div:0>button:1": ["Unmute"] },
+    KeySwapsUnderMenu: { "div:0>div:0>button:2": ["Edit the title", "Save your changes"] },
+    KeysShareTip: { "div:0>div:0>div:0>button:0": ["View the title", "Save your changes"] },
+  };
+  const { run, attempt } = await sweep([...Object.keys(expected), "KeyTipNeverAgain"]);
+  const missed = [];
+  for (const motion of ["normal", "reduced"]) {
+    for (const [story, tips] of Object.entries(expected)) {
+      const exercise = attempt(story, "exercise", motion);
+      assert.equal(exercise.error, undefined, run.output);
+      const unseen = tipsMissed(exercise, tips);
+      if (exercise.incomplete.length > 0 || unseen.length > 0) missed.push({ story, motion, unseen, incomplete: exercise.incomplete, tips: exercise.tips, skipped: exercise.skipped });
+    }
+    const never = attempt("KeyTipNeverAgain", "exercise", motion);
+    assert.equal(never.error, undefined, run.output);
+    if (!never.incomplete.some((line) => /showed this tooltip of .*nothing showed it again, so it was not visited/.test(line))) missed.push({ story: "KeyTipNeverAgain", motion, incomplete: never.incomplete, tips: never.tips, skipped: never.skipped });
+  }
+  assert.equal(missed.length, 0, JSON.stringify(missed, null, 1));
+});
+
+test("the motion sweep credits no tooltip that changed before it was tried, nor one for another that says the same when it cannot tell whose they are", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["TickingTip", "TipsOfUnknownControls"]);
+  for (const motion of ["normal", "reduced"]) {
+    const ticking = attempt("TickingTip", "exercise", motion);
+    assert.equal(ticking.error, undefined, run.output);
+    assert.match(ticking.incomplete.join("\n"), /by the time the sweep acted on it, so it was not visited/, JSON.stringify(ticking));
+    assert.deepEqual(ticking.tips ?? {}, {}, JSON.stringify(ticking));
+    // Edit's tooltip, then Save's, which only a key's press or a resting pointer after it shows.
+    const unknown = attempt("TipsOfUnknownControls", "exercise", motion);
+    assert.equal(unknown.error, undefined, run.output);
+    assert.deepEqual(unknown.incomplete, [], run.output);
+    const visited = Object.values(unknown.tips ?? {}).flat().filter((words) => words === "Edit the title");
+    assert.ok(visited.length >= 2, JSON.stringify(unknown));
+  }
+});
+
+test("the motion sweep takes the Dismiss button beside a popup for a control only while the popup is open", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["GlimpsedPopup", "OpenedCombobox", "ReopenedAtExit", "PanelReopened", "OnlyClosingPopup"]);
+  for (const motion of ["normal", "reduced"]) {
+    // First seen as its popup leaves, it is no control, and nor is what the popup holds; the Undo beside them, which works, is pressed.
+    const glimpsed = attempt("GlimpsedPopup", "exercise", motion);
+    assert.equal(glimpsed.error, undefined, run.output);
+    assert.deepEqual(glimpsed.incomplete, [], run.output);
+    assert.ok(Object.entries(glimpsed.controls).some(([name, actions]) => name.endsWith("[feel:undo]") && actions.click >= 1), JSON.stringify(glimpsed.controls));
+    assert.ok(!Object.keys(glimpsed.controls).some((name) => /\[feel:(popup-dismiss|choice)\](:\d+)?$/.test(name)), JSON.stringify(glimpsed.controls));
+    assert.ok(!(glimpsed.skipped ?? []).some((entry) => entry.includes("[feel:popup-dismiss]")), JSON.stringify(glimpsed.skipped));
+    // While the popup is open it is found, named from the input that owns the popup, and passed over as visually hidden.
+    const opened = attempt("OpenedCombobox", "exercise", motion);
+    assert.equal(opened.error, undefined, run.output);
+    assert.deepEqual(opened.incomplete, [], run.output);
+    assert.ok(opened.skipped.some((entry) => entry.includes("[combobox:input]⇢") && entry.includes("[combobox:popup-dismiss]: visually hidden")), JSON.stringify(opened.skipped));
+    // Opened again during its exit, a popup keeps the exit's mark for a frame. What it holds and its Dismiss button are found
+    // then too, while those of another popup on its way out are not, wherever that one sits.
+    const reopened = attempt("ReopenedAtExit", "exercise", motion);
+    assert.equal(reopened.error, undefined, run.output);
+    assert.deepEqual(reopened.incomplete, [], run.output);
+    assert.deepEqual(
+      reopened.skipped.flatMap((entry) => /^(\S*\[feel[\w-]*:popup-dismiss\]:\d+): visually hidden/.exec(entry)?.[1] ?? []).sort(),
+      [1, 3, 4].map((parent) => `div:0>div:0>div:${parent}>span[feel:popup-dismiss]:1`),
+      JSON.stringify(reopened.skipped),
+    );
+    assert.equal(Object.entries(reopened.controls).filter(([name, actions]) => /\[feel:choice\](:\d+)?$/.test(name) && actions.click >= 1).length, 3, JSON.stringify(reopened.controls));
+    assert.ok(!Object.keys(reopened.controls).some((name) => name.includes("[feel:leaving-choice]")), JSON.stringify(reopened.controls));
+    // A panel opened again during its exit, beside the one it replaces, has a link of its own, told from the leaving panel's
+    // in the same place, so both links are pressed and keyed.
+    const panels = attempt("PanelReopened", "exercise", motion);
+    assert.equal(panels.error, undefined, run.output);
+    assert.deepEqual(panels.incomplete, [], run.output);
+    const links = Object.entries(panels.controls).filter(([name]) => /^div:0>div:0>div:2>div:\d+>button:0(~\d+)?$/.test(name));
+    assert.equal(links.length, 2, JSON.stringify(panels.controls));
+    assert.ok(links.every(([, counts]) => counts.click >= 1 && counts.Tab >= 1 && counts.Enter >= 1 && counts.Space >= 1), JSON.stringify(panels.controls));
+    // The reopened panel counts as open beside the leaving one: a control after both is second, as it is once the other
+    // has gone, and the part that panel holds is a second of its kind. So a fresh page, where the panel opens alone with no
+    // mark, answers to the same names, and their keys are pressed there.
+    const closes = Object.entries(panels.controls).filter(([name]) => name.includes("[feel:close]"));
+    assert.deepEqual(closes.map(([name]) => name).sort(), ["div:0>div:0>div:2>button[feel:close]:1", "div:0>div:0>div:2>div:0>button[feel:close]:1"], JSON.stringify(panels.controls));
+    assert.ok(closes.every(([, counts]) => counts.click >= 1 && counts.Tab >= 1 && counts.Enter >= 1 && counts.Space >= 1), JSON.stringify(panels.controls));
+    // A page with nothing else to operate was not measured, and the report says the popup was closing.
+    const closing = attempt("OnlyClosingPopup", "exercise", motion);
+    assert.match(closing.incomplete.join("\n"), /no control the sweep can operate, though the page has 1: \S*\[feel:popup-dismiss\](:\d+)? \(in a closing popup\)$/);
+  }
+});
+
+test("the motion sweep names what is beside a leaving popup as if the popup had gone, and gives a leaving Dismiss button's name to no other", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["SwappedPopup", "LeavingNearby", "NoneLeaving"]);
+  const dismissed = (report) => (report.skipped ?? []).filter((entry) => /\[feel:popup-dismiss\](:\d+)?(~\d+)?: visually hidden/.test(entry));
+  for (const motion of ["normal", "reduced"]) {
+    // The popup that takes another's place holds a choice and a Dismiss button of its own, though the first one's are still
+    // in the page as they are found.
+    const swapped = attempt("SwappedPopup", "exercise", motion);
+    assert.equal(swapped.error, undefined, run.output);
+    assert.deepEqual(swapped.incomplete, [], run.output);
+    assert.equal(new Set(dismissed(swapped)).size, 2, JSON.stringify(swapped.skipped));
+    const choices = Object.entries(swapped.controls).filter(([name]) => name.includes("[feel:choice]"));
+    assert.equal(choices.length, 2, JSON.stringify(swapped.controls));
+    assert.ok(choices.every(([, counts]) => counts.click >= 1 && counts.Tab >= 1 && counts.Enter >= 1 && counts.Space >= 1), JSON.stringify(swapped.controls));
+    // Every control has the name it has on the page where nothing is leaving, and is pressed and keyed under it.
+    const nearby = attempt("LeavingNearby", "exercise", motion);
+    const none = attempt("NoneLeaving", "exercise", motion);
+    for (const report of [nearby, none]) {
+      assert.equal(report.error, undefined, run.output);
+      assert.deepEqual(report.incomplete, [], run.output);
+      assert.ok(Object.values(report.controls).every((counts) => counts.click >= 1 && counts.Tab >= 1 && counts.Enter >= 1 && counts.Space >= 1), JSON.stringify(report.controls));
+    }
+    assert.equal(Object.keys(none.controls).length, 8, JSON.stringify(none.controls));
+    assert.deepEqual(Object.keys(nearby.controls).sort(), Object.keys(none.controls).sort());
+    assert.equal(dismissed(none).length, 4, JSON.stringify(none.skipped));
+    assert.deepEqual(dismissed(nearby).sort(), dismissed(none).sort());
+  }
+});

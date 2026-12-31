@@ -1,7 +1,10 @@
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot, hydrateRoot, type Root } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { userEvent } from "vitest/browser";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
+import { TextArea } from "@/registry/ouro/components/ouro/text-field/text-area";
+import { lastPress } from "@/registry/ouro/lib/ouro/last-input";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { pageCss } from "@/registry/ouro/lib/ouro/testing/page-css";
 
@@ -88,6 +91,114 @@ describe("Composer frame focus ring", () => {
       if (!seen) root.removeAttribute("data-ouro-input-seen");
     }
     expect(pageCss()).not.toMatch(/:has\([^{]*(?:textarea|\[data-ouro-composer-editor\]):focus-visible/);
+  });
+
+  it.each([
+    { format: "plain", invalid: false, input: "tracked" },
+    { format: "plain", invalid: false, input: "none" },
+    { format: "plain", invalid: true, input: "none" },
+    { format: "plain", invalid: false, input: "press" },
+    { format: "rich", invalid: false, input: "tracked" },
+    { format: "rich", invalid: false, input: "none" },
+    { format: "rich", invalid: true, input: "none" },
+    { format: "rich", invalid: false, input: "press" },
+    { format: "rich", invalid: true, input: "press" },
+  ] as const)("draws one ring, in the app's colour, on a server-rendered text box before it hydrates and on its frame after: %o", async ({ format, invalid, input }) => {
+    const root = document.documentElement;
+    const was = root.hasAttribute("data-ouro-input-seen");
+    try {
+      // Without the attribute, focus came by a key or press before the scripts that track them had loaded.
+      root.toggleAttribute("data-ouro-input-seen", input === "tracked");
+      const composer = <Composer label="Message" format={format} aria-invalid={invalid || undefined} onSend={() => {}} />;
+      const host = document.createElement("div");
+      host.style.setProperty("--ouro-composer-focus-stroke", "rgb(7, 8, 9)");
+      host.innerHTML = renderToString(composer);
+      document.body.append(host);
+      hosts.push(host);
+      const frame = host.querySelector<HTMLElement>("[data-ouro-composer-frame]")!;
+      const served = host.querySelector("textarea")!;
+      expect(getComputedStyle(served).outlineStyle, "at rest").toBe("none");
+      served.focus();
+      if (input === "press") {
+        // The scripts have loaded and this composer has yet to hydrate when the person presses the box again.
+        served.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse" }));
+        expect(lastPress()).toBe("mouse");
+        expect(root.hasAttribute("data-ouro-input-seen")).toBe(true);
+        expect(frame.hasAttribute("data-ouro-pressed-within")).toBe(true);
+      }
+      expect(getComputedStyle(served).outlineStyle, "before hydration").toBe("solid");
+      expect(getComputedStyle(served).outlineWidth, "before hydration").toBe("2px");
+      expect(getComputedStyle(served).outlineColor, "before hydration").toBe("rgb(7, 8, 9)");
+      expect(getComputedStyle(frame).outlineStyle, "the frame before hydration").toBe("none");
+      // React says once that the press's marks were not in the server's HTML; anything else printed fails the test.
+      const error = input === "press" ? vi.spyOn(console, "error").mockImplementation(() => {}) : undefined;
+      try {
+        await act(async () => void roots.push(hydrateRoot(host, composer)));
+        if (error) expect(error.mock.calls.map(([message]) => message)).toEqual([expect.stringContaining("A tree hydrated but some attributes of the server rendered HTML didn't match the client properties")]);
+      } finally {
+        error?.mockRestore();
+      }
+      const box = host.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]")!;
+      expect(box.matches("textarea")).toBe(format === "plain");
+      await expect.poll(() => document.activeElement === box, { message: "keeps focus" }).toBe(true);
+      expect(frame.getAttribute("data-ouro-composer-focused"), "the box focus started in").toBe("text");
+      expect(getComputedStyle(frame).outlineStyle, "the frame once hydrated").toBe("solid");
+      expect(getComputedStyle(frame).outlineWidth, "the frame once hydrated").toBe("2px");
+      expect(getComputedStyle(frame).outlineColor, "the frame once hydrated").toBe("rgb(7, 8, 9)");
+      expect(getComputedStyle(box).outlineWidth, "once hydrated").toBe("0px");
+      // Once input is tracked, focus that comes back is named by the box it is in.
+      if (format === "rich") {
+        await act(async () => box.blur());
+        expect(frame.hasAttribute("data-ouro-composer-focused")).toBe(false);
+        root.toggleAttribute("data-ouro-input-seen", true);
+        await act(async () => box.focus());
+        expect(frame.getAttribute("data-ouro-composer-focused")).toBe("editor");
+      }
+    } finally {
+      // An arrow key puts the keyboard back in charge, as it was before the press.
+      if (input === "press") document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" }));
+      root.toggleAttribute("data-ouro-input-seen", was);
+    }
+  });
+
+  it("leaves a text area an app puts in its frame looking as it does alone until it hydrates, and draws one ring for it after", async () => {
+    const root = document.documentElement;
+    const seen = root.hasAttribute("data-ouro-input-seen");
+    try {
+      root.setAttribute("data-ouro-input-seen", "");
+      const app = (
+        <>
+          <TextArea label="Alone" />
+          <Composer label="Message" context={<TextArea label="Note" />} onSend={() => {}} />
+        </>
+      );
+      const host = document.createElement("div");
+      host.innerHTML = renderToString(app);
+      document.body.append(host);
+      hosts.push(host);
+      const [alone, note] = [...host.querySelectorAll("textarea")] as [HTMLTextAreaElement, HTMLTextAreaElement];
+      const frame = host.querySelector<HTMLElement>("[data-ouro-composer-frame]")!;
+      const look = (box: HTMLElement) => {
+        const { borderRadius, outlineStyle, outlineWidth, outlineOffset, outlineColor } = getComputedStyle(box);
+        return { borderRadius, outlineStyle, outlineWidth, outlineOffset, outlineColor };
+      };
+      const rings = () => [note, frame].filter((box) => getComputedStyle(box).outlineStyle !== "none" && getComputedStyle(box).outlineWidth !== "0px");
+      expect(look(note), "at rest").toEqual(look(alone));
+      alone.focus();
+      const focused = look(alone);
+      expect(focused).toMatchObject({ outlineStyle: "solid", outlineWidth: "2px" });
+      note.focus();
+      expect(look(note), "with focus").toEqual(focused);
+      expect(rings(), "before it hydrates").toEqual([note]);
+      note.blur();
+      await act(async () => void roots.push(hydrateRoot(host, app)));
+      await act(async () => note.focus());
+      expect(document.activeElement).toBe(note);
+      expect(rings(), "once hydrated").toEqual([frame]);
+      expect(getComputedStyle(note).borderRadius, "once hydrated").toBe(focused.borderRadius);
+    } finally {
+      root.toggleAttribute("data-ouro-input-seen", seen);
+    }
   });
 
   it("names the focused box on its frame, and hides the rich frame's ring after a press by that name, with no :has() on the editor", async () => {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { build, censusAtZero, configPath, createContext, gaveBack, hxFull, isCurrent, main, measureActions, measureCensus, measureBenchmark, measureModelReviews, measurePrevious, mergedPrs, measureGiveBack, measurePins, measurePublished, measureXray, mustPasses, parseSteps } from "./ledger.mjs";
+import { build, censusAtZero, configPath, createContext, gaveBack, hxFull, isCurrent, main, measureActions, measureCensus, measureBenchmark, measureModelReviews, measureParts, measurePrevious, mergedPrs, measureGiveBack, measurePins, measurePublished, measureXray, mustPasses, parseSteps } from "./ledger.mjs";
 import childProcess, { execFileSync } from "node:child_process";
 import { syncBuiltinESMExports } from "node:module";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -195,6 +195,32 @@ test("the ledger measures every cell, counts confirmed, and leaves unknowns null
   assert.equal(ledger.program.headline.find((item) => item.key === "benchmark").value, null);
   for (const surface of ledger.surfaces) for (const value of Object.values(surface.cells)) assert.ok(value.measuredAt, "every cell says when it was measured");
   assert.deepEqual(ledger.summary.order[0], ledger.surfaces.filter((surface) => surface.inScope).sort((a, b) => a.met - b.met)[0].id);
+});
+
+test("a web product's parts are those its own code imports, not every part it installed, and an unreadable app is null", () => {
+  const surface = { repo: "o/app", hx: { kind: "web", treeDirs: "components/ouro/" } };
+  const app = {
+    "app/pages/home.tsx": 'import { Row } from "@/components/ouro/stack/row";\nconst Toaster = lazy(() => import("../components/ouro/toast/toaster"));',
+    "app/pages/pay.tsx": "import {\n  DialogClose,\n} from '~/components/ouro/dialog/dialog-parts';\nimport { Badge } from \"./badge\";",
+    "app/components/footer.astro": 'import { Switch } from "./ouro/switch/switch";',
+    "app/components/ouro/dialog/dialog.tsx": 'import { Stack } from "@/components/ouro/stack/stack";',
+    "app/pages/home.test.tsx": 'import { Stack } from "@/components/ouro/stack/stack";',
+    "app/components/ouro/stack/stack.tsx": "",
+  };
+  let dropped = 0;
+  const gh = (args) => {
+    if (args[1] === "graphql" && dropped++ === 0) throw new Error("TLS handshake timeout");
+    if (args[1] !== "graphql") return JSON.stringify({ tree: Object.keys(app).map((path) => ({ type: "blob", path })), truncated: false });
+    const files = [...args.at(-1).matchAll(/(f\d+): object\(expression: "HEAD:([^"]+)"/g)];
+    return JSON.stringify({ data: { repository: Object.fromEntries(files.map(([, alias, path]) => [alias, { text: app[path] }])) } });
+  };
+  const ctx = createContext({ gh, now: () => NOW, sleep: () => {} });
+  const names = ["badge", "dialog", "row", "stack", "switch", "toaster"];
+  assert.deepEqual(measureParts(ctx, surface, names).value, ["dialog", "row", "switch", "toaster"]);
+  assert.equal(measureParts({ ...ctx, tree: () => ({ paths: [], truncated: true }) }, surface, names).value, null);
+  assert.equal(measureParts({ ...ctx, texts: () => { throw new Error("no answer"); } }, surface, names).value, null);
+  assert.equal(measureParts(ctx, { ...surface, privateRepo: true }, names).value, null);
+  assert.equal(measureParts(ctx, { ...surface, hx: { kind: "apple" } }, names).value, "n/a");
 });
 
 test("code search waits its turn and retries a refusal", () => {

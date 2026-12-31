@@ -136,7 +136,7 @@ test("every registry item has a docs page, and every docs file is published", ()
   assert.deepEqual(coverageProblems(), []);
 });
 
-test("the README's item list names every item an app can add, from the registry", () => {
+test("the README's item list names every item an app can add, from the registry, and no helper the registry lacks", () => {
   const readme = readFileSync(join(root, "README.md"), "utf8");
   const list = /<!-- items:start -->([\s\S]*)<!-- items:end -->/.exec(readme)?.[1] ?? "";
   const named = new Set([...list.matchAll(/`([a-z0-9-]+)`/g)].map((match) => match[1]));
@@ -144,4 +144,6 @@ test("the README's item list names every item an app can add, from the registry"
   // Tests items are named by their rule (`<name>-tests`), everything else by name.
   const missing = registry.items.map((item) => item.name).filter((name) => !named.has(name) && !(name.endsWith("-tests") && named.has(name.slice(0, -6))));
   assert.deepEqual(missing, [], "Run pnpm run docs.");
+  const items = new Set(registry.items.map((item) => item.name));
+  assert.deepEqual([...named].filter((name) => name.startsWith("lib-") && !items.has(name)), [], "An app can't add these: list a file no item ships in scripts/repo-only.mjs, then run pnpm run docs.");
 });

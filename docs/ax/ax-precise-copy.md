@@ -7,7 +7,7 @@ A failure says what happened and precisely why (the system and its answer: "The 
 Vague: "couldn't", "could not", "something went wrong", "unable to", "failed to load", "an error occurred", and a text that is only a bare "Error" or "Upload failed", unless the cause follows the phrase in the same sentence ("Couldn't send: you're offline. Try again when you're back online.", "… because …"; not "Couldn't send: try again"). A negation or an action before the word ("No errors", "Retry failed") passes. The source rules kit (ouro-source-rules) keeps the identical list for an app's UI copy; change both together. A text that is precise and still holds a phrase ("The card service says your card could not be charged. Use another card.") goes on an allow-list, each entry with its reason.
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ax-precise-copy#v1.3.1461
+npx shadcn@latest add ourostack/ouro-ui/ax-precise-copy#v1.3.1476
 ```
 
 It installs `lib/ouro/ax/precise-copy.ts`. Its tests are `ax-precise-copy-tests`. Every item runs on Node 22.18 or later as it is copied: the files import each other as `./<file>.ts`. The [Ouro AX guide](../guides/ax.md) shows how they fit together.
@@ -190,4 +190,46 @@ interface VagueFailuresOptions {
   messagesOnly?: boolean;
   allow?: readonly FailureCopyAllow[];
 }
+```
+
+### `WordsForPerson`
+
+Ready-made words an agent is handed to say to the person.
+
+```ts
+interface WordsForPerson {
+  match: string;
+  where: string;
+  text: string;
+  allowed: FailureCopyAllow | null;
+}
+```
+
+### `wordsForPersonIn`
+
+Where a message hands the agent a ready-made sentence for the person, or null. The agent does its own talking: a tool gives it what happened, what was tried and what it can do next, and it tells the person in its own words. Asking it to tell them, with no sentence to repeat, passes, and so do a quoted name or command of up to three words and an order not to do it.
+
+```ts
+function wordsForPersonIn(text: string): string | null
+```
+
+Example:
+
+```ts
+wordsForPersonIn('Not sent. Tell the user: "Your note could not be sent right now."'); // 'Tell the user: "Your note could not be sent right now."'
+wordsForPersonIn("Not sent: the mail service is offline. Tell them, or try again with notes send n1."); // null
+```
+
+### `wordsForPersonsIn`
+
+Every ready-made sentence for the person in a value, read as `vagueFailuresIn` reads it: with `messagesOnly`, only the fields that speak to the agent, never the person's data. In an answer with a `status`, its own `message`, `note`, `hint` and `…_note` speak to the agent too; what happened while it waited (`events`) doesn't. A finding an allow-list entry lets through carries the entry, for words that have to be exact, such as a consent somebody agrees to.
+
+```ts
+function wordsForPersonsIn(value: unknown, options?: VagueFailuresOptions): WordsForPerson[]
+```
+
+Example:
+
+```ts
+wordsForPersonsIn({ error: { message: 'Reply to the user "We are looking into it now."' } }, { messagesOnly: true })[0]!.where; // "error.message"
 ```

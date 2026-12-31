@@ -5,12 +5,12 @@ export type Interaction = "exercise" | "frequent" | "gesture";
 
 /**
  * Whether an attempt in this motion preference and interaction says nothing about a measure: a settle is not judged under
- * reduced motion, where it lands at once; reduced-motion checks are not judged in normal motion; the keyboard measure
+ * reduced motion, where it lands at once, nor is a picture that changes at once; reduced-motion checks are not judged in normal motion; the keyboard measure
  * needs an exercise, the frequent one the frequent interaction, and the gesture ones a gesture.
  */
 export function notApplicable(attempt: { motion: MotionMode; interaction: Interaction }, measure: string): boolean {
   return (measure === "motionReduced" && attempt.motion === "normal") ||
-    (measure === "motionSettleJumps" && attempt.motion === "reduced") ||
+    ((measure === "motionSettleJumps" || measure === "motionHardCuts") && attempt.motion === "reduced") ||
     (measure === "motionKeyboard" && attempt.interaction !== "exercise") ||
     (measure === "motionFrequent" && attempt.interaction !== "frequent") ||
     ((measure === "motionGesture" || measure === "motionInterruption") && attempt.interaction !== "gesture");
