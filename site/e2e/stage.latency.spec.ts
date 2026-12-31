@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { STAGE_CONTROLS, STAGE_COPY, TANKS } from "../src/voyage/stage/copy";
-import { LATENCY, expectPressesWithinBudget, medianCeiling, type Presses } from "./latency";
+import { LATENCY, expectPressesWithinBudget, medianCeiling, mousePress, type Presses } from "./latency";
 
 // Each stage control answers within budget, click to next paint, on a slower CPU: latency.ts holds
 // the budget (of 20 presses after two warm-ups at 4× throttle, the p95 within 100 ms and the median
@@ -28,18 +28,18 @@ async function fillTanks(page: Page): Promise<void> {
 }
 
 /**
- * Each control's baseline: the highest median, in ms, of six CI runs of this spec (#134, 2026-10-20;
+ * Each control's baseline: the highest median, in ms, of six CI runs of this spec (#134, 2026-10-20, and lowered with mousePress on 2026-12-31;
  * every run prints its samples). Re-measure and update a control's line when a change makes it
  * faster or knowingly slower.
  */
 const BASELINE_MEDIAN: Record<(typeof STAGE_CONTROLS)[number], number> = {
-  xray: 64,
+  xray: 48,
   depth: 72,
   speed: 48,
   "tank-fore": 56,
   "tank-middle": 56,
   "tank-aft": 56,
-  dive: 64,
+  dive: 56,
   lights: 56,
   log: 48,
   bell: 40,
@@ -52,7 +52,7 @@ test.describe("interaction latency", () => {
   const controls: Record<(typeof STAGE_CONTROLS)[number], (page: Page) => Presses> = {
     // X-ray's press turns it on; switching it off again is set-up.
     xray: (page) => ({
-      press: () => page.locator("[data-stage-control='xray']").getByRole("button", { name: STAGE_COPY.xray }).click(),
+      press: () => mousePress(page.locator("[data-stage-control='xray']").getByRole("button", { name: STAGE_COPY.xray })),
       setUp: async (index) => {
         if (index > 0) await page.getByRole("switch", { name: "X-ray" }).click();
       },
@@ -63,24 +63,24 @@ test.describe("interaction latency", () => {
         await page.keyboard.press(index % 2 ? "ArrowLeft" : "ArrowRight");
       },
     }),
-    "tank-fore": (page) => ({ press: () => tank(page, TANKS[0].name).click() }),
-    "tank-middle": (page) => ({ press: () => tank(page, TANKS[1].name).click() }),
-    "tank-aft": (page) => ({ press: () => tank(page, TANKS[2].name).click() }),
+    "tank-fore": (page) => ({ press: () => mousePress(tank(page, TANKS[0].name)) }),
+    "tank-middle": (page) => ({ press: () => mousePress(tank(page, TANKS[1].name)) }),
+    "tank-aft": (page) => ({ press: () => mousePress(tank(page, TANKS[2].name)) }),
     // Dive, then Surface (which empties the tanks), so each Dive needs the tanks filled first.
     dive: (page) => ({
-      press: (index) => (index % 2 === 0 ? diveButton(page) : page.getByRole("button", { name: STAGE_COPY.surface, exact: true })).click(),
+      press: (index) => mousePress(index % 2 === 0 ? diveButton(page) : page.getByRole("button", { name: STAGE_COPY.surface, exact: true })),
       setUp: async (index) => {
         if (index % 2 === 0) await fillTanks(page);
       },
     }),
-    speed: (page) => ({ press: (index) => page.getByRole("radio", { name: index % 2 ? "Half" : "Full" }).click() }),
-    lights: (page) => ({ press: () => page.getByRole("switch", { name: STAGE_COPY.lights }).click() }),
+    speed: (page) => ({ press: (index) => mousePress(page.getByRole("radio", { name: index % 2 ? "Half" : "Full" })) }),
+    lights: (page) => ({ press: () => mousePress(page.getByRole("switch", { name: STAGE_COPY.lights })) }),
     // The fold holds lines once something has happened.
     log: (page) => ({
       prepare: () => page.getByRole("radio", { name: "Full" }).click(),
-      press: () => page.getByRole("button", { name: /^Ship's log \(/ }).click(),
+      press: () => mousePress(page.getByRole("button", { name: /^Ship's log \(/ })),
     }),
-    bell: (page) => ({ press: () => page.getByRole("button", { name: STAGE_COPY.bell }).click() }),
+    bell: (page) => ({ press: () => mousePress(page.getByRole("button", { name: STAGE_COPY.bell })) }),
   };
 
   for (const id of STAGE_CONTROLS) {

@@ -1920,6 +1920,15 @@ test("Pages writes the other kits' newest releases into the parity matrix before
   assert.match(pages, /if \[ "\$code" = 2 \]; then\n\s+echo "The other kits' newest releases could not be read[^\n]*>> "\$GITHUB_STEP_SUMMARY"\n\s+elif \[ "\$code" != 0 \]; then\n\s+exit "\$code"\n\s+fi\n/);
 });
 
+test("Pages fills in what to build next from the newest adoption ledger, before the site builds", () => {
+  const pages = workflow("pages.yml");
+  const ledger = pages.indexOf("node scripts/adoption/take-newest.mjs");
+  const needs = pages.indexOf("node scripts/part-needs.mjs --render");
+  assert.ok(ledger > 0 && needs > ledger, "the list is written from the ledger just taken");
+  assert.ok(needs > pages.indexOf("node scripts/parity-matrix.mjs --render"), "and from the kits' newest releases");
+  assert.ok(pages.indexOf("pnpm site:build") > needs, "before the site builds");
+});
+
 test("CI cancels only a pull request's superseded run: never a merge-queue, main, dispatched, or rerun (#3937)", () => {
   const text = workflow("ci.yml");
   const block = text.split("\nconcurrency:\n")[1].split(/\n(?=\S)/)[0];

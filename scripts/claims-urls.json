@@ -3,6 +3,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-android/blob/cbc3277ca9d4456bce776381adffc6d2eb43a015/core-provenance.json": {
+    "status": 200,
+    "checked": "2026-12-31"
+  },
   "https://base-ui.com/react/components/menu": {
     "status": 200,
     "checked": "2026-12-14"
@@ -223,10 +227,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-android/blob/c8241dbb28a1a73b85bf7fe2224f160cdcc34a1c/core-provenance.json": {
-    "status": 200,
-    "checked": "2026-12-31"
-  },
   "https://github.com/WebKit/WebKit/blob/5b391e6d3b14d549908dad2c6695999291313f30/Source/WebCore/platform/graphics/CornerShapeUtilities.cpp": {
     "status": 200,
     "checked": "2026-12-14"
@@ -248,10 +248,6 @@
     "checked": "2026-12-14"
   },
   "https://github.com/ourostack/ouro-ui-core/blob/28f88a521012021f58bd29eba7814e7b846a7c68/parity.json": {
-    "status": 200,
-    "checked": "2026-12-31"
-  },
-  "https://github.com/ourostack/ouro-ui-android/blob/c8241dbb28a1a73b85bf7fe2224f160cdcc34a1c/.github/workflows/ci.yml#L37-L48": {
     "status": 200,
     "checked": "2026-12-31"
   },
@@ -418,10 +414,6 @@
   "https://github.com/ourostack/ouro-ui-apple/blob/178bce5d5854d0e896fba34c4a241cabc8416dbb/docs/ouro-reins/README.md": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.25.0": {
-    "status": 200,
-    "checked": "2026-12-31"
   },
   "https://github.com/ourostack/ouro-ui-windows/blob/65eb72f5a57c6aa97486e12ea8c4d9b4ab3ccc40/.github/workflows/ci.yml#L37-L48": {
     "status": 200,
@@ -1035,6 +1027,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.25.1": {
+    "status": 200,
+    "checked": "2026-12-31"
+  },
   "https://github.com/ourostack/ouro-ui/issues/1778": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1238,6 +1234,10 @@
   "https://github.com/ourostack/ouroboros/blob/9969ef6168c6d36eee8473ee91a5dce76e42a568/src/heart/tool-friction.ts#L36-L55": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-android/blob/cbc3277ca9d4456bce776381adffc6d2eb43a015/.github/workflows/ci.yml#L37-L48": {
+    "status": 200,
+    "checked": "2026-12-31"
   },
   "https://github.com/ourostack/ouroboros/blob/9969ef6168c6d36eee8473ee91a5dce76e42a568/src/heart/tool-output-budget.ts#L3-L6": {
     "status": 200,
