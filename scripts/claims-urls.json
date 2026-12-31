@@ -127,10 +127,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-android/blob/d3ee08718f07423e47abdfb5dc45d6dfd7095b19/.github/workflows/ci.yml#L37-L48": {
-    "status": 200,
-    "checked": "2026-12-31"
-  },
   "https://developer.mozilla.org/en-US/docs/Web/API/Navigator/share": {
     "status": 200,
     "checked": "2026-12-14"
@@ -258,6 +254,10 @@
   "https://github.com/ourostack/ouro-ui-android/blob/2a2349bb3b689d665d2c58a061e8f20d25fc8232/README.md": {
     "status": 200,
     "checked": "2026-12-27"
+  },
+  "https://github.com/ourostack/ouro-ui-android/blob/070e428efbbbada1599e4e1bfdabeb45835ddf69/core-provenance.json": {
+    "status": 200,
+    "checked": "2026-12-31"
   },
   "https://github.com/ourostack/.github/blob/31422b9b73c66b7df4820bd749f520b247c00c6d/tools/red-main/auto-revert.mjs#L158": {
     "status": 200,
@@ -827,10 +827,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-android/blob/d3ee08718f07423e47abdfb5dc45d6dfd7095b19/core-provenance.json": {
-    "status": 200,
-    "checked": "2026-12-31"
-  },
   "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.3.0": {
     "status": 200,
     "checked": "2026-12-14"
@@ -934,6 +930,10 @@
   "https://github.com/ourostack/ouro-ui/actions/runs/49082750647/job/150981399666": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-android/blob/070e428efbbbada1599e4e1bfdabeb45835ddf69/.github/workflows/ci.yml#L37-L48": {
+    "status": 200,
+    "checked": "2026-12-31"
   },
   "https://github.com/ourostack/ouro-ui-android/blob/040ec32d8d6839bce751395420704f55b2f47b88/LICENSE": {
     "status": 200,
@@ -1323,10 +1323,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.24.3": {
-    "status": 200,
-    "checked": "2026-12-31"
-  },
   "https://nodejs.org/api/typescript.html#type-stripping": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1462,6 +1458,10 @@
   "https://www.nngroup.com/articles/error-message-guidelines/": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.24.4": {
+    "status": 200,
+    "checked": "2026-12-31"
   },
   "https://www.nngroup.com/articles/progressive-disclosure/": {
     "status": 200,
