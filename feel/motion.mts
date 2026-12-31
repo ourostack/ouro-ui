@@ -1922,7 +1922,7 @@ for (const engine of engines) {
               /**
                * Rests on the next control whose hover set something to happen that the sweep left too soon to see (each row of a list
                * whose bars all show after a row's visit), until it has happened, and visits what came. A wait known to show a control
-               * in its row is left to `owing`. Once `ALIKE` of a family showed something elsewhere (a card), only what was visited
+               * in its row is left to `owing`. Once `ALIKE` of a family showed something elsewhere (a card), only names visited
                * before, or nothing, the rest are named. Whether it rested on one.
                */
               const restOnCut = async (): Promise<boolean> => {
@@ -1936,7 +1936,7 @@ for (const engine of engines) {
                   const vain = setIn(restedNone, family);
                   const reason = seen.size >= 100 ? full : vain.size >= ALIKE ? `${ALIKE} alike to it showed nothing when hovered for as long as that takes`
                     : setIn(restedShown, family).size >= ALIKE ? `alike to ${ALIKE} hovered again, with what each showed visited`
-                    : setIn(restedKnown, family).size >= ALIKE ? `${ALIKE} alike to it showed only what was visited before when hovered again` : undefined;
+                    : setIn(restedKnown, family).size >= ALIKE ? `${ALIKE} alike to it showed no control under a new name when hovered again` : undefined;
                   if (reason === undefined) {
                     restedCut.add(holder);
                     await page.mouse.move(0, 0);
@@ -1958,8 +1958,12 @@ for (const engine of engines) {
                       if (came.some((item) => item.target.startsWith(`${holder}>`))) await settle(holder, waits);
                       if (came.some((item) => !item.target.startsWith(`${holder}>`))) setIn(restedShown, family).add(holder);
                       await visitIn(holder, came);
-                    } else if (showed.length > 0) setIn(restedKnown, family).add(holder);
-                    else {
+                    } else if (showed.length > 0) {
+                      setIn(restedKnown, family).add(holder);
+                      // Another row's card in the same place has the name of the one visited, though what is in it may be this row's own.
+                      const unlike = showed.filter((item) => looks.has(item.target) && looks.get(item.target) !== item.look);
+                      if (unlike.length > 0) (attempt.skipped ??= []).push(`${unlike.map((item) => item.target).join(", ")}, as ${holder} shows late: under the name of one visited, but it says something else, so it was not exercised`);
+                    } else {
                       vain.add(holder);
                       attempt.hoverWaits = (attempt.hoverWaits ?? 0) + 1;
                     }

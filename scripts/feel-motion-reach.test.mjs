@@ -267,13 +267,17 @@ test("the motion sweep exercises or names what a hover shows late, whatever else
     }
     const cards = check("LateCard");
     const links = Object.entries(cards.list.controls).filter(([name]) => name.includes(">a:"));
-    assert.ok(links.length >= 3 && links.every(([, counts]) => full(counts)), cards.said);
-    assert.ok(links.length === 5 || (cards.left.length === 1 && cards.left[0].endsWith("alike to 3 hovered again, with what each showed visited")), cards.said);
+    assert.ok(links.length === 1 && full(links[0][1]), cards.said);
+    // Each row's card takes the same place in the body, so its link has the first one's name: the others are named, not exercised.
+    const unlike = cards.list.skipped.filter((entry) => entry.endsWith("late: under the name of one visited, but it says something else, so it was not exercised"));
+    assert.deepEqual(unlike.map((entry) => entry.match(/, as (.*) shows late/)[1]), ["div:0>ul:0>li:2", "div:0>ul:0>li:3", "div:0>ul:0>li:4"], cards.said);
+    assert.ok(cards.left.length === 1 && cards.left[0].startsWith("div:0>ul:0>li:5: ") && cards.left[0].endsWith("3 alike to it showed no control under a new name when hovered again"), cards.said);
     const card = check("LateCardOne");
     assert.ok(Object.entries(card.list.controls).some(([name, counts]) => name.includes(">a:") && full(counts)), card.said);
     const toolbar = check("LateToolbar");
     assert.equal(Object.entries(toolbar.list.controls).filter(([name, counts]) => name.includes(">button:") && full(counts)).length, 1, toolbar.said);
-    assert.ok(toolbar.left.every((entry) => entry.endsWith("showed only what was visited before when hovered again")), toolbar.said);
+    assert.ok(toolbar.left.every((entry) => entry.endsWith("showed no control under a new name when hovered again")), toolbar.said);
+    assert.ok(!toolbar.list.skipped?.some((entry) => entry.includes("says something else")), toolbar.said);
     const inside = check("LateInside");
     assert.ok(inside.left.every((entry) => !/button:\d+(, |: left)/.test(entry)), inside.said);
     assert.ok(Object.entries(inside.list.controls).filter(([name, counts]) => name.endsWith(">button:1") && full(counts)).length >= 3, inside.said);
