@@ -316,6 +316,195 @@ describe("Composer rich mode", () => {
     await expect.poll(() => seen.at(-1)).toBe(expected);
   });
 
+  it.each([
+    ["end in a backslash", String.raw`c\\`, "c\\"],
+    ["hold a backslash and end in one", String.raw`C:\\dir\\`, "C:\\dir\\"],
+    ["hold a backslash that escapes nothing", String.raw`C:\dir`, "C:\\dir"],
+    ["are bold and end in a backslash", String.raw`**c\\**`, "c\\"],
+    ["are star-spelled italic and end in a backslash", String.raw`*c\\*`, "c\\"],
+    ["are star-spelled italic and end in two backslashes", String.raw`*c\\\\*`, String.raw`c\\`],
+    ["are star-spelled italic and end in three backslashes", String.raw`*c\\\\\\*`, "c\\\\\\"],
+    ["are underscore-spelled bold and end in a backslash", String.raw`__c\\__`, "c\\"],
+    ["are code that ends in a backslash", "`c\\`", "c\\"],
+    ["hold a backslash before a star", String.raw`a\\*b`, "a\\*b"],
+    ["hold a backslash before an underscore", String.raw`a\\_b`, "a\\_b"],
+    ["hold a backslash before each of two underscores", String.raw`a\\_b\\_c`, "a\\_b\\_c"],
+    ["hold a backslash before a backtick", "\\\\`", "\\`"],
+    ["hold a closing bracket alone", String.raw`a\]b`, "a]b"],
+    ["hold an opening bracket alone", String.raw`a\[b`, "a[b"],
+    ["hold a closing bracket before an opening one", String.raw`a\]b\[c`, "a]b[c"],
+    ["hold a pair of brackets", "a [b] c", "a [b] c"],
+    ["hold brackets that would end them early", String.raw`see [x]\(y) z`, "see [x](y) z"],
+    ["hold a closing bracket and backslash that would end them early", String.raw`a\\\]\(b) c`, "a\\](b) c"],
+    ["hold brackets and a parenthesis that end nothing", "a[0](b", "a[0](b"],
+    ["hold an icon font's character and end in a backslash", "a\uE002b\\\\", "a\uE002b\\"],
+    ["hold a pair of brackets beside one in code", "[a] `]` b", "[a] ] b"],
+  ])("keeps a link whose words %s as it was written, and a link when the draft is opened again: %s", async (_label, words, shown) => {
+    const draft = `[${words}](https://x.test/)`;
+    const seen: string[] = [];
+    const { editor } = await render(rich({ defaultValue: draft, onValueChange: (value) => void seen.push(value) }));
+    expect(editor.querySelector("a")?.textContent).toBe(shown);
+    await act(() => editor.focus());
+    await userEvent.keyboard("!");
+    await expect.poll(() => seen.at(-1)).toBe(`${draft}!`);
+    const again = await render(rich({ defaultValue: seen.at(-1)! }));
+    expect(again.editor.querySelector("a")?.textContent).toBe(shown);
+  });
+
+  it("doubles every backslash in a link's words when the last one has to be, and keeps the words", async () => {
+    const seen: string[] = [];
+    const { editor } = await render(rich({ defaultValue: String.raw`[C:\dir\\](https://x.test/)`, onValueChange: (value) => void seen.push(value) }));
+    await act(() => editor.focus());
+    await userEvent.keyboard("!");
+    await expect.poll(() => seen.at(-1)).toBe(String.raw`[C:\\dir\\](https://x.test/)!`);
+    const link = (await render(rich({ defaultValue: seen.at(-1)! }))).editor.querySelector("a");
+    expect([link?.textContent, link?.getAttribute("href")]).toEqual(["C:\\dir\\", "https://x.test/"]);
+  });
+
+  it.each([
+    ["stars", "\\*not italic\\*"],
+    ["double stars", "\\*\\*not bold\\*\\*"],
+    ["paths with stars", "C:\\*.txt D:\\*.txt"],
+    ["underscores", "\\_not italic\\_"],
+  ])("adds no backslash to plain text with a backslash before its %s: %s", async (_label, text) => {
+    const seen: string[] = [];
+    const { editor } = await render(rich({ onValueChange: (value) => void seen.push(value) }));
+    await act(() => editor.focus());
+    const pasted = new DataTransfer();
+    pasted.setData("text/plain", text);
+    await act(async () => void editor.dispatchEvent(new ClipboardEvent("paste", { clipboardData: pasted, bubbles: true, cancelable: true })));
+    await expect.poll(() => seen.at(-1)).toBe(text);
+  });
+
+  it.each([
+    ["an escaped pair of stars", String.raw`\*note* and *b*`, "note"],
+    ["an escaped pair of stars in a link", String.raw`[\*a* b](https://x.test/)`, "a"],
+  ])("keeps %s from turning italic when the draft is edited and opened again: %s", async (_label, draft, plain) => {
+    const seen: string[] = [];
+    const { editor } = await render(rich({ defaultValue: draft, onValueChange: (value) => void seen.push(value) }));
+    const italics = (root: HTMLElement) => [...root.querySelectorAll("em")].map((em) => em.textContent);
+    const before = italics(editor);
+    expect(before).not.toContain(plain);
+    await act(() => editor.focus());
+    await userEvent.keyboard("!");
+    await expect.poll(() => seen.at(-1)).toContain("!");
+    const again = await render(rich({ defaultValue: seen.at(-1)!.replace("!", "") }));
+    expect(italics(again.editor)).toEqual(before);
+  });
+
+  it.each([
+    ["a lone bracket", ")", String.raw`a\]\(b`, "a](b"],
+    ["a lone bracket", ".)", String.raw`a\]\(b`, "a](b"],
+    ["a pair of brackets", ")", String.raw`a[0]\(b`, "a[0](b"],
+    ["a pair of brackets", ".)", String.raw`a[0]\(b`, "a[0](b"],
+    ["a lone bracket", " )", String.raw`a\]\(b`, "a](b"],
+    ["a lone bracket", ' "t")', String.raw`a\]\(b`, "a](b"],
+    ["a lone bracket", "(y))", String.raw`a\]\(b`, "a](b"],
+    ["a pair of brackets", "\t)", String.raw`a[0]\(b`, "a[0](b"],
+    ["a pair of brackets", " 'x')", String.raw`a[0]\(b`, "a[0](b"],
+    ["a pair of brackets", "(y))", String.raw`a[0]\(b`, "a[0](b"],
+    ["a pair of brackets", ", or this)", "a[0](b", "a[0](b"],
+    ["a pair of brackets", "(z)", "a[0](b", "a[0](b"],
+    ["a pair of brackets", " and [b](https://y.test/)", "a[0](b", "a[0](b"],
+  ])("keeps a link whose words hold %s and a parenthesis as it was written, whatever closing parenthesis follows: %s", async (_label, after, words, shown) => {
+    const draft = `(see [${words}](https://x.test/)${after}`;
+    const seen: string[] = [];
+    const { editor } = await render(rich({ defaultValue: draft, onValueChange: (value) => void seen.push(value) }));
+    await act(() => editor.focus());
+    await userEvent.keyboard("!");
+    await expect.poll(() => seen.at(-1)).toBe(`${draft}!`);
+    const link = (await render(rich({ defaultValue: seen.at(-1)! }))).editor.querySelector("a");
+    expect([link?.textContent, link?.getAttribute("href")]).toEqual([shown, "https://x.test/"]);
+  });
+
+  it.each([
+    ["italic on the link's own line uses the star its words escape", String.raw`*p* [\\\*a](https://x.test/)`],
+    ["italic on another line leaves a star in the words alone", String.raw`*p*${"\n\n"}[\\*a](https://x.test/)`],
+    ["italic after the link uses the underscore its words escape", String.raw`p${"\n\n"}[\\\_a](https://x.test/) _q_ x`],
+    ["a quoted link comes before the parenthesis", String.raw`[a\](b](https://x.test/) ["t"](https://y.test/))`],
+    ["a quoted bold word comes before the parenthesis", String.raw`[a\](b](https://x.test/) **"t"**)`],
+    ["a quoted star-spelled italic word comes before the parenthesis", String.raw`[a\](b](https://x.test/) *"t"*)`],
+    ["the parenthesis is bold", String.raw`[a\](b](https://x.test/) **)** x`],
+    ["code that starts with a space holds the parenthesis", String.raw`[a\]\(b](https://x.test/)` + "` )` x"],
+    ["bold text that ends in a quote comes before the parenthesis", String.raw`[a\](b](https://x.test/)**a "t"**)`],
+    ["the words hold a backslash before an angle bracket", String.raw`[a\]\(\\<b](https://x.test/))`],
+    ["the link has a title", String.raw`[a\](b](https://x.test/ "t") )`],
+    ["the address holds a parenthesis", String.raw`[a\]\(b](https://x.test/\())`],
+    ["the address holds a space", "[a[0](b](<https://x.test/a b>)"],
+    ["the parenthesis is a link of its own", String.raw`[a\]\(b](https://x.test/)[)](https://y.test/)`],
+    ["the second of two brackets would end the words", String.raw`[a\]\(b c\]\(d](https://x.test/) )`],
+  ])("returns a draft with a link as it was written, and its links when opened again, when %s: %s", async (_label, draft) => {
+    const links = (root: HTMLElement) => [...root.querySelectorAll("a")].map((link) => [link.textContent, link.getAttribute("href")]);
+    const seen: string[] = [];
+    const { editor } = await render(rich({ defaultValue: draft, onValueChange: (value) => void seen.push(value) }));
+    const before = links(editor);
+    expect(before.length).toBeGreaterThan(0);
+    await act(() => editor.focus());
+    await userEvent.keyboard("!");
+    await expect.poll(() => seen.at(-1)).toBe(`${draft}!`);
+    expect(links((await render(rich({ defaultValue: seen.at(-1)! }))).editor)).toEqual(before);
+  });
+
+  it.each([
+    ["before the parenthesis after a link", String.raw`[a\]\(b](https://x.test/))`, ")", 0, String.raw`[a\]\(b](https://x.test/)`],
+    ["after an escaped underscore in a link's words", String.raw`[a\\\_ b\\\_c](https://x.test/)`, "a\\_ b\\_c", 3, String.raw`[a\\\_`],
+  ])("counts a caret %s by its place in the Markdown: %s", async (_label, draft, text, at, ahead) => {
+    const { editor } = await render(rich({ defaultValue: draft, offsets: "markdown" }));
+    const box = editor as HTMLElement & Pick<HTMLTextAreaElement, "value" | "selectionStart">;
+    await act(() => editor.focus());
+    const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+    let node = walker.nextNode();
+    while (node && node.textContent !== text) node = walker.nextNode();
+    await act(async () => {
+      getSelection()!.collapse(node, at);
+      document.dispatchEvent(new Event("selectionchange"));
+    });
+    expect([box.value, box.selectionStart]).toEqual([draft, ahead.length]);
+  });
+
+  it.each([
+    ["bold text ends in", "", "{Control>}b{/Control}x {Control>}b{/Control})", "**x** )"],
+    ["star-spelled italic text starts with", "*x )*", "{ArrowLeft}{ArrowLeft}{Backspace}", "* )*"],
+  ])("keeps a link whose words hold a bracket and a parenthesis when the %s a space after it: %s", async (_label, after, keys, written) => {
+    const draft = String.raw`(see [a\]\(b](https://x.test/)`;
+    const seen: string[] = [];
+    const { editor } = await render(rich({ defaultValue: `${draft}${after}`, onValueChange: (value) => void seen.push(value) }));
+    await act(() => editor.focus());
+    await userEvent.keyboard(keys);
+    await expect.poll(() => seen.at(-1)).toBe(`${draft}${written}`);
+    const link = (await render(rich({ defaultValue: seen.at(-1)! }))).editor.querySelector("a");
+    expect([link?.textContent, link?.getAttribute("href")]).toEqual(["a](b", "https://x.test/"]);
+  });
+
+  it.each([
+    ["a closing backslash", String.raw`c\\`, "c\\"],
+    ["two backslashes", String.raw`C:\\d\\`, "C:\\d\\"],
+    ["a bold closing backslash", String.raw`**c\\**`, "c\\"],
+    ["a bracket alone", String.raw`a\]b`, "a]b"],
+    ["brackets that would end them early", String.raw`f\]\(x)`, "f](x)"],
+  ])("puts text at any caret in a link's words with %s, by its place in the Markdown, and keeps the link: %s", async (_label, words, shown) => {
+    const bold = words.startsWith("**") ? 1 : 0;
+    const linkIn = (root: HTMLElement) => {
+      const link = root.querySelector("a");
+      return [link?.textContent, link?.getAttribute("href"), link?.querySelectorAll("strong").length];
+    };
+    for (let at = 0; at <= shown.length; at += 1) {
+      const { editor } = await render(rich({ defaultValue: `[${words}](https://x.test/)`, offsets: "markdown" }));
+      const box = editor as HTMLElement & Pick<HTMLTextAreaElement, "value" | "selectionStart" | "setRangeText">;
+      expect(linkIn(editor)).toEqual([shown, "https://x.test/", bold]);
+      await act(() => editor.focus());
+      const text = document.createTreeWalker(editor.querySelector("a")!, NodeFilter.SHOW_TEXT).nextNode()!;
+      await act(async () => {
+        getSelection()!.collapse(text, at);
+        document.dispatchEvent(new Event("selectionchange"));
+      });
+      await act(async () => box.setRangeText("X", box.selectionStart, box.selectionStart));
+      const expected = [`${shown.slice(0, at)}X${shown.slice(at)}`, "https://x.test/", bold];
+      expect(linkIn(editor)).toEqual(expected);
+      expect(linkIn((await render(rich({ defaultValue: box.value }))).editor)).toEqual(expected);
+    }
+  });
+
   it("keeps a leading underscore in plain text escaped, with nothing before it to flank", async () => {
     const seen: string[] = [];
     const { editor } = await render(rich({ defaultValue: "_leading word", onValueChange: (value) => void seen.push(value) }));

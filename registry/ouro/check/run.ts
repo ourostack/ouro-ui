@@ -3,7 +3,7 @@ export type { Budgets, CheckOptions, CheckResult, Finding, FreezeCdp, Gate, Imag
 
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFile, copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { appendFile, copyFile, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -1406,9 +1406,13 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     throw Object.assign(new Error(`the measure for "${unreadable[0]}" names no CSS selector a browser reads; write a valid selector, or a page glob that starts with "/".`), { usage: true });
   }
   const { findings, shots, candidates } = report;
-  const pictured = new Set<string>();
-  const allowed = new Set<string>();
-  const closeUps = new Map(list.map((t) => [t, 0]));
+  // Every visit, in sweep order: the findings it met, those of them it photographed, and the opt-outs it read. One page's
+  // visits run side by side, so each keeps its own, and the report takes the first of each in sweep order at the end.
+  type Visit = { target: Target; width: number; height: number; theme: string; light: Visit | undefined; art?: HeroArt | null; done: boolean; met: Set<string>; pictured: Set<string>; allowances: Allowance[] };
+  const visits: Visit[] = [];
+  const visitAt = (target: Target, width: number, height: number, theme: string) =>
+    visits.findIndex((v) => v.target === target && v.width === width && v.height === height && v.theme === theme);
+  let photographs = 0;
   const axeAt = new Set(sizeKeys.some((key) => AXE_SIZES.includes(key)) ? AXE_SIZES : [sizeKeys[0], sizeKeys.at(-1)]);
   // The panel rules open the page's popups at the narrowest size too, in the first theme; the walk opens them at inp's.
   const [narrowest] = [...sizes].sort((a, b) => a[0] - b[0]);
@@ -1467,19 +1471,22 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     return opened;
   };
   const cdpBrowser = browser as unknown as { newBrowserCDPSession?: () => Promise<FreezeCdp> };
-  // A finding, recorded, and photographed with its element outlined unless the page already has one of it or 40.
+  // A finding, recorded, and photographed with its element outlined unless the page already has one of it or 40. keepCloseUps names the ones that stay.
   const record = async (page: Page, target: Target, issue: PageIssue, width: number, height: number, theme: string) => {
     const { ref, rule, element, detail, value, budget, unit, samples, image, swap } = issue;
     const measured = value === undefined ? {} : { value, budget: budget!, unit: unit!, ...(samples ? { samples } : {}) };
     const f: Finding = { site: target.site, page: target.page, width, height, theme, rule, element, detail, ...measured, gated: isGated(config, target.page, rule, detail, element, width), knownAs: knownKey({ rule, element, detail, width }), dpr: dprAt(width), ...(image ? { image: { ...image, ...placeOf(target, image.src) } } : {}), ...(swap ? { swap } : {}) };
     findings.push(f);
     const key = keyOf(f);
-    if (pictured.has(key) || closeUps.get(target)! >= MAX_CLOSE_UPS) return;
-    const next = closeUps.get(target)! + 1;
-    closeUps.set(target, next);
+    const at = visitAt(target, width, height, theme);
+    const { met, pictured } = visits[at]!;
+    if (met.has(key) || met.size >= MAX_CLOSE_UPS) return;
+    met.add(key);
+    // One an earlier visit has photographed is that visit's; one still under way may yet run again and not meet it.
+    if (visits.slice(0, at).some((v) => v.target === target && v.done && v.pictured.has(key))) return;
     const box = await page.evaluate(boxOf, { ref, width, height });
     await page.evaluate(outline, { ref, on: true });
-    const file = `findings/${target.name}-${next}.png`;
+    const file = `findings/.${++photographs}.png`;
     f.box = await shoot(page, join(out, raw(file)), box, cdpBrowser);
     f.closeUp = file;
     pictured.add(key);
@@ -1862,8 +1869,6 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       await context.close();
     }
   };
-  // Each page's hero art in its light run, by page and size, for dark-art in its dark run.
-  const lightArt = new Map<string, HeroArt | null>();
   const checkPage = async (first: Page, target: Target, width: number, height: number, theme: string, clock = pageClock()) => {
     // A page whose renderer froze in its own paint scan is closed and replaced by a fresh load of the page.
     let page = first;
@@ -2076,11 +2081,11 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       const shownRefs = [...new Set(shown.map((issue) => issue.ref))];
       const behind = new Set([...(await page.evaluate(behindModal, shownRefs)), ...(await page.evaluate(veiled, shownRefs))]);
       issues.push(...shown.filter((issue) => !behind.has(issue.ref)));
-      // dark-art: light runs before dark at each size, so the dark run compares with the light run's hero art.
+      // dark-art: the dark run compares with the hero art of its light twin, which finished before it started.
       const art = await page.evaluate(readHeroArt, {});
-      const artKey = `${target.site}\u0000${target.page}\u0000${width}x${height}`;
-      if (theme === "light") lightArt.set(artKey, art);
-      else if (theme === "dark" && art?.darkPage && lightArt.get(artKey)?.src === art.src)
+      const visit = visits[visitAt(target, width, height, theme)]!;
+      visit.art = art;
+      if (visit.light && art?.darkPage && visit.light.art?.src === art.src)
         issues.push({ ref: art.ref, rule: "dark-art", element: art.element, detail: `the dark theme shows the light theme's picture, ${art.src.split("/").pop()}` });
       const corners = await page.evaluate(readCorners, await cornerShots(page, height));
       const cornerRefs = [...new Set(corners.map((issue) => issue.ref))];
@@ -2091,15 +2096,12 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         const ref = report.pages.find((p) => p.site === target.site && p.page === target.page);
         if (ref) ref.asks = await page.evaluate(listPersonSignals);
       }
-      for (const a of await page.evaluate(listAllowances, ALIASES)) {
-        const key = JSON.stringify([target.site, target.page, a.rules, a.element, a.reason]);
-        if (allowed.has(key)) continue;
-        allowed.add(key);
-        report.allowances.push({ site: target.site, page: target.page, ...a });
-      }
+      visit.allowances.push(...(await page.evaluate(listAllowances, ALIASES)));
     }
     for (const issue of issues) await record(page, target, issue, width, height, theme);
     const file = `${target.name}-${width}x${height}-${theme}.jpg`;
+    // A close-up scrolls the page's own scrollers to it, and which visits take one depends on which ends first.
+    await page.evaluate(resetScrollers);
     await page.evaluate("window.scrollTo(0, 0)");
     await snap(page, { path: join(out, "sheets/shots", file), type: "jpeg", quality: 70, scale: "css" }, cdpBrowser);
     // Pressed in a context of its own, so what a press saves (a theme, a dismissed banner) reaches no other page.
@@ -2175,35 +2177,38 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       tell(log, findings);
     }
     // One shared pool across every (size, theme, page) unit this shard owns, so different pages run across sizes with no
-    // per-size barriers. Visits of the same page chain in sweep order so per-page close-ups (pictured/closeUps) and
-    // light-before-dark comparisons (dark-art) stay deterministic and race-free.
-    type Step = { settled: boolean; promise: Promise<void> };
-    const tasks: { width: number; height: number; theme: string; target: Target; after: Step | undefined; finish: () => void }[] = [];
-    const lastForTarget = new Map<Target, Step>();
+    // per-size barriers and a heavy page's own visits fill the tabs the others leave idle. A dark visit starts once its light
+    // twin is done, since dark-art compares the two.
+    const tasks: { visit: Visit; before: Visit | undefined; end: Promise<void> | undefined; finish: () => void }[] = [];
     for (const [s, [width, height]] of sizes.entries()) {
+      const lights = new Map<Target, { visit: Visit; end: Promise<void> }>();
       for (const [t, theme] of themes.entries()) {
         for (const [p, target] of list.entries()) {
           if (!unit(s, t, p)) continue;
           let resolve!: () => void;
-          const step: Step = { settled: false, promise: new Promise<void>((done) => { resolve = done; }) };
+          const end = new Promise<void>((settle) => { resolve = settle; });
+          const twin = theme === "dark" ? lights.get(target) : undefined;
+          const visit: Visit = { target, width, height, theme, light: twin?.visit, done: false, met: new Set(), pictured: new Set(), allowances: [] };
           tasks.push({
-            width,
-            height,
-            theme,
-            target,
-            after: lastForTarget.get(target),
+            visit,
+            before: visits.findLast((v) => v.target === target),
+            end: twin?.end,
             finish: () => {
-              step.settled = true;
+              visit.done = true;
               resolve();
             },
           });
-          lastForTarget.set(target, step);
+          visits.push(visit);
+          if (theme === "light") lights.set(target, { visit, end });
         }
       }
     }
     const queue = [...tasks];
+    // First a page with no visit under way, then any whose light twin is done.
     const nextTask = () => {
-      const ready = queue.findIndex((task) => !task.after || task.after.settled);
+      const lit = (task: (typeof tasks)[number]) => !task.visit.light || task.visit.light.done;
+      const idle = queue.findIndex((task) => lit(task) && (!task.before || task.before.done));
+      const ready = idle >= 0 ? idle : queue.findIndex(lit);
       return ready >= 0 ? queue.splice(ready, 1)[0] : queue.shift();
     };
     // A few pages at once, each in a browser context of its own, so what one saves (an app's last view, a dismissed
@@ -2211,16 +2216,16 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     await Promise.all(
       Array.from({ length: Math.min(TABS, tasks.length) }, async () => {
         for (let next = nextTask(); next; next = nextTask()) {
-          const { width, height, theme, target, after, finish } = next;
+          const { visit, end, finish } = next;
+          const { target, width, height, theme } = visit;
           try {
-            if (after) await after.promise;
+            await end;
             log(`→ ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}`);
             const visitTag = `${target.site}\u0000${target.page}\u0000${width}x${height}\u0000${theme}`;
             // When a screenshot stalls with eval=no-frame (Chromium's compositor deadlocked while script still runs,
             // #3785 / #5601), discard the partial visit, close the deadlocked context and run the visit once more in a
             // fresh context; any live-frame stall (eval=frame), hung script (eval=unanswered) or second freeze fails.
             for (let attempt = 1; ; attempt++) {
-              const prevCloseUps = closeUps.get(target)!;
               const context = await contextFor(width, height, theme);
               let timer: NodeJS.Timeout | undefined;
               const hung = Symbol("hung");
@@ -2255,10 +2260,11 @@ async function check(options: CheckOptions): Promise<CheckResult> {
                     const f = findings[i]!;
                     if (`${f.site}\u0000${f.page}\u0000${f.width}x${f.height}\u0000${f.theme}` === visitTag) {
                       findings.splice(i, 1);
-                      if (f.closeUp) pictured.delete(keyOf(f));
                     }
                   }
-                  closeUps.set(target, prevCloseUps);
+                  visit.met.clear();
+                  visit.pictured.clear();
+                  visit.allowances = [];
                   log(`  ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: compositor froze in ${doing} (${stopped}); running it again in a new context`);
                   continue;
                 }
@@ -2291,6 +2297,18 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     );
 
     inSweepOrder(findings, sizes, themes, list);
+    await keepCloseUps(out, findings, (f) => list.find((t) => t.site === f.site && t.page === f.page)!.name);
+    // What no finding kept: a repeat, or a photograph from a visit that ran again.
+    for (let n = 1; n <= photographs; n++) await rm(join(out, raw(`findings/.${n}.png`)), { force: true });
+    const allowed = new Set<string>();
+    for (const { target, allowances } of visits) {
+      for (const a of allowances) {
+        const key = JSON.stringify([target.site, target.page, a.rules, a.element, a.reason]);
+        if (allowed.has(key)) continue;
+        allowed.add(key);
+        report.allowances.push({ site: target.site, page: target.page, ...a });
+      }
+    }
     inSweepOrder(report.shots, sizes, themes, list);
 
     // Findings in the earlier report that this run swept the same spot of and did not find there: the same spot, at
@@ -2325,6 +2343,26 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   if (slowedBy) report.unjudged = slowedBy;
   await write(out, report);
   return { ...report, gated: findings.filter((f) => f.gated) };
+}
+
+// Each page's close-ups, named in the report's order: the first of each finding, up to 40.
+async function keepCloseUps(out: string, findings: Finding[], nameOf: (f: Finding) => string) {
+  const kept = new Set<string>();
+  const counts = new Map<string, number>();
+  for (const f of findings) {
+    const from = f.closeUp;
+    if (!from) continue;
+    const count = counts.get(pageOf(f)) ?? 0;
+    if (kept.has(keyOf(f)) || count >= MAX_CLOSE_UPS) {
+      delete f.closeUp;
+      delete f.box;
+      continue;
+    }
+    kept.add(keyOf(f));
+    counts.set(pageOf(f), count + 1);
+    f.closeUp = `findings/${nameOf(f)}-${count + 1}.png`;
+    await rename(join(out, raw(from)), join(out, raw(f.closeUp)));
+  }
 }
 
 // The composites: a captioned close-up per pictured finding, a captioned before and after per fixed finding, and a
