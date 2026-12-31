@@ -125,8 +125,8 @@ const BASELINE_MEDIAN: Record<(typeof CHAPTER_THREE_CONTROLS)[number], number> =
   feathers: 40,
   surface: 40,
   "saloon-code": 48,
-  organ: 64,
-  reveal: 64,
+  organ: 56,
+  reveal: 24,
   handoff: 24,
   components: 24,
   again: 56,
@@ -164,7 +164,7 @@ const ORDER_PRESSES = {
 } satisfies Record<string, { press: Step; before?: Step; after?: Step }>;
 
 const ORDER_BASELINE: Record<keyof typeof ORDER_PRESSES, number> = {
-  "orders, an item": 56,
+  "orders, an item": 36,
   "palette, Enter": 64,
 };
 

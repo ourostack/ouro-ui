@@ -114,24 +114,23 @@ const steps: Record<(typeof CHAPTER_ONE_CONTROLS)[number], { press: Step; before
 };
 
 /**
- * Each control's baseline: the highest median, in ms, of six CI runs of this spec (#131, 2026-10-20;
+ * Each control's baseline: the highest median, in ms, of six CI runs of this spec (#131, 2026-10-20, and lowered with mousePress on 2026-12-31;
  * every run prints its samples). Re-measure and update a control's line when a change makes it
  * faster or knowingly slower.
  */
 const BASELINE_MEDIAN: Record<(typeof CHAPTER_ONE_CONTROLS)[number], number> = {
-  "shipyard-code": 72,
-  // Not yet measured on CI: a jump down the page, set near the other one-press controls until six runs say.
-  next: 48,
-  order: 76,
-  jobs: 52,
-  launch: 80,
-  "articles-code": 72,
+  "shipyard-code": 64,
+  next: 24,
+  order: 56,
+  jobs: 44,
+  launch: 40,
+  "articles-code": 64,
   name: 24,
   trade: 24,
   oath: 40,
-  sign: 72,
-  "signed-next": 48,
-  leave: 64,
+  sign: 56,
+  "signed-next": 24,
+  leave: 56,
 };
 
 /**

@@ -174,12 +174,20 @@ export interface Presses {
  * Presses a control as a person with a mouse does: the pointer is over it first, and the button goes down once the page
  * has drawn that. A bare `click()` sends the move, the press and the release at once and checks inside the press that
  * the control is on top, so the measured press also paid for the hover's restyle and for Playwright's own check
- * (ourostack/ouro-ui#5159). `hover()` makes that check before the press, and `force` leaves it out of it.
+ * (ourostack/ouro-ui#5159). `hover()` makes that check before the press, and `force` leaves it out of it, so the pointer
+ * must still be on the control once the page has settled. Not for a phone: a finger rests on nothing before it presses.
  */
 export async function mousePress(control: Locator): Promise<void> {
   await expect(control).toBeEnabled();
-  await control.hover();
-  await control.page().evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 100)))));
+  await expect
+    .poll(async () => {
+      await control.hover();
+      return control.evaluate(
+        (element) =>
+          new Promise<boolean>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => resolve(element.matches(":hover")), 100)))),
+      );
+    }, "the pointer rests on the control before the press")
+    .toBe(true);
   await control.click({ force: true });
 }
 
@@ -616,7 +624,7 @@ export async function measure(
   const probeBefore = await probeRound();
   const samples: number[] = [];
   const shown: number[] = [];
-  // How busy the host was over each counted press, beside its sample (Linux only).
+  // How busy the host was over each counted press and the pointer settling on its control, beside its sample (Linux only).
   const hostReads: string[] = [];
   // Only the latency run's own projects: the rules spec's slow pages count presses by index from the usual warm-ups.
   const warmUps = !browserWarmed && test.info().project.name.startsWith("site-latency") ? LATENCY.firstWarmUps : LATENCY.warmUps;
@@ -661,7 +669,7 @@ export async function measure(
         const paint = splitPaint(press, frames);
         const holding = holdingFrame(press, frames);
         const paintPart = paint && holding ? `; of the wait, ${paint.mainThread} ms in the main thread's frame and ${paint.afterMainThread} ms after it; the frame: ${describeFrame(holding)}` : "; no long animation frame held it, so the main thread's part was under 50 ms";
-        const hostPart = host ? `; the host's CPUs ${host.busy}% busy${host.steal > 0 ? `, ${host.steal}% stolen` : ""} over the press` : "";
+        const hostPart = host ? `; the host's CPUs ${host.busy}% busy${host.steal > 0 ? `, ${host.steal}% stolen` : ""} over the press and its hover` : "";
         const split = `${label}, press ${index}: ${slowest[0]} ms = ${inputDelay} ms input delay + ${processing} ms handlers + ${presentation} ms to the next paint (${slowest[4]} entry)${paintPart}${hostPart}`;
         test.info().annotations.push({ type: "latency-slow", description: split });
         console.log(`latency-slow ${split}`);
@@ -681,7 +689,7 @@ export async function measure(
   test.info().annotations.push({ type: "latency-probe", description: line });
   console.log(`latency-probe ${line}`);
   if (hostReads.length > 0) {
-    const hostLine = `${label}: the host's CPUs over each counted press, in order: ${hostReads.join(", ")} busy (${cpus().length} CPUs)`;
+    const hostLine = `${label}: the host's CPUs over each counted press and its hover, in order: ${hostReads.join(", ")} busy (${cpus().length} CPUs)`;
     test.info().annotations.push({ type: "latency-host", description: hostLine });
     console.log(`latency-host ${hostLine}`);
   }

@@ -28,18 +28,18 @@ async function fillTanks(page: Page): Promise<void> {
 }
 
 /**
- * Each control's baseline: the highest median, in ms, of six CI runs of this spec (#134, 2026-10-20;
+ * Each control's baseline: the highest median, in ms, of six CI runs of this spec (#134, 2026-10-20, and lowered with mousePress on 2026-12-31;
  * every run prints its samples). Re-measure and update a control's line when a change makes it
  * faster or knowingly slower.
  */
 const BASELINE_MEDIAN: Record<(typeof STAGE_CONTROLS)[number], number> = {
-  xray: 64,
+  xray: 48,
   depth: 72,
   speed: 48,
   "tank-fore": 56,
   "tank-middle": 56,
   "tank-aft": 56,
-  dive: 64,
+  dive: 56,
   lights: 56,
   log: 48,
   bell: 40,

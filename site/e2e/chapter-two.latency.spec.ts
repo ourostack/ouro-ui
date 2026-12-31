@@ -74,7 +74,7 @@ const steps: Record<(typeof CHAPTER_TWO_CONTROLS)[number], { press: Step; before
  */
 const BASELINE_MEDIAN: Record<(typeof CHAPTER_TWO_CONTROLS)[number], number> = {
   "chart-room-code": 64,
-  ports: 72,
+  ports: 68,
   departure: 32,
   legs: 32,
   "catalogue-code": 64,
