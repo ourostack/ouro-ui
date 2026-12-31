@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { askCloudflare, countRequests, daysBefore, senderOf } from "./live-site-requests.mjs";
-import { issueBody, report, titleOf } from "./live-sites.mjs";
+import { issueBody, lookAt, MISSING, readSites, report, titleOf } from "./live-sites.mjs";
 
 const SITE = { url: "https://ui.example/", repo: "o/a", zone: "example" };
 const DAY = "2026-12-27";
@@ -38,6 +38,27 @@ const fakeGh = (issues) => {
   };
   return { gh, calls };
 };
+
+test("Spoonjoy's listed site counts the missed flood without restoring its live crawl", async () => {
+  const sites = readSites();
+  const site = sites.find(({ url }) => url === "https://spoonjoy.app/");
+  assert.ok(site, "Spoonjoy must be included in Live sites");
+  assert.equal(site.repo, "spoonjoy/spoonjoy-v2");
+  assert.deepEqual(lookAt(site), [site.url, site.url + MISSING]);
+  const asked = [];
+  const counted = await countRequests(site, [DAY, "2026-12-26"], (path, body) => {
+    asked.push({ path, body });
+    return cloudflare([[HEADLESS, 20_000]])(path, body);
+  }, sites);
+  assert.equal(asked[0].path, "/zones?name=spoonjoy.app");
+  assert.ok(asked.slice(1).every(({ body }) => body.variables.host === "spoonjoy.app" && body.variables.from === `${DAY}T00:00:00Z`));
+  assert.deepEqual(counted.map(({ day }) => day), [DAY]);
+  assert.match(counted[0].line, /20,000 requests on 2026-12-27/);
+  const { gh, calls } = fakeGh([]);
+  report(site, [], RUN, gh, counted);
+  assert.match(calls.at(-1).at(-1), /Something flooded this site/);
+  assert.match(calls.at(-1).at(-1), /https:\/\/spoonjoy\.app\//);
+});
 
 test("an automated browser's flood is one sender whatever devices it plays, with its agents, count and busiest minutes", async () => {
   // 27 December 2026 on ui.ouroboros.bot, and the largest other tool that day.
