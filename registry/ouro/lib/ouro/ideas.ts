@@ -225,6 +225,16 @@ interface Tried {
   isChanged: boolean;
 }
 
+/** A paper with everything on it. */
+interface Kept {
+  draft: string;
+  photo: Blob | undefined;
+  tried: Tried | undefined;
+  draftId: string;
+}
+
+const emptyPaper: Kept = { draft: "", photo: undefined, tried: undefined, draftId: "" };
+
 /**
  * The state behind "Got an idea?". Make one with `createIdeas`, once, and give it to `IdeasRow`, `IdeasBoard` and
  * `IdeasSpot`.
@@ -236,13 +246,13 @@ class Ideas {
   readonly #listeners = new Set<() => void>();
   // Counts changes the service has made, so a page read before one never undoes it.
   #changes = 0;
-  // The Send with no answer yet: it may have arrived.
+  // The Send of the paper in use that has no answer yet: it may have arrived.
   #tried: Tried | undefined;
   #draftId = "";
   // The same for what an agent sent: its words, and the id they went under.
   readonly #triedApart = new Map<string, string>();
-  // What the person was writing before they went to change another idea's words.
-  #kept = "";
+  // What the person was writing before they went to change another idea's words, the latest last.
+  #waiting: Kept[] = [];
   // The new thing the person is at now. The service leaves it off the page once it has been seen.
   #meeting: IdeaNew | undefined;
   // The read in progress, which everybody who asks meanwhile waits for.
@@ -364,7 +374,7 @@ class Ideas {
   /** The new thing somebody else asked for, when it is at this spot. */
   newAt(spot: string): IdeaNew | undefined {
     if (!this.has("board")) return undefined;
-    return [this.#state.page?.new, this.#meeting].find((made) => made?.spot === spot);
+    return [this.#meeting, this.#state.page?.new].find((made) => made?.spot === spot);
   }
 
   /** The address of a drawing's picture. */
@@ -423,21 +433,34 @@ class Ideas {
     await this.#askable();
   }
 
-  // The Send with no answer is on the page, so it did arrive. What the person writes next is an idea of its own, and
+  // A Send with no answer is on the page, so it did arrive. What the person writes next is an idea of its own, and
   // never replaces one they can see.
   #foundTried(): void {
-    const tried = this.#tried?.idea;
-    const arrived = tried && this.mine(tried.id);
-    if (!arrived) return;
+    const { draft, photo, failure } = this.#state;
+    const arrived = (paper: Kept) => paper.tried && this.mine(paper.tried.idea.id);
+    // Only what was sent comes off a paper. Whatever else is on it stays.
+    const isDone = (paper: Kept, idea: IdeaMine) => paper.draft.trim() === idea.words && paper.photo === paper.tried?.idea.photo;
+    this.#waiting = this.#waiting.flatMap((paper) => {
+      const idea = arrived(paper);
+      if (!idea) return [paper];
+      this.#sentFromHere(idea.id);
+      return isDone(paper, idea) ? [] : [{ ...paper, tried: undefined, draftId: "" }];
+    });
+    const inUse = { draft, photo, tried: this.#tried, draftId: this.#draftId };
+    const idea = arrived(inUse);
+    if (!idea) return;
+    this.#sentFromHere(idea.id);
     this.#tried = undefined;
     this.#draftId = "";
-    const { screen, draft, photo, sentHere } = this.#state;
-    this.#set({ sentHere: new Set([...sentHere, arrived.id]) });
-    const isRewording = screen.at === "rewording";
-    if ((isRewording ? this.#kept : draft).trim() !== arrived.words || photo !== tried.photo) return;
-    if (isRewording) this.#kept = "";
-    else this.#set({ draft: "", failure: undefined, justSent: arrived.id });
-    this.#set({ photo: undefined });
+    // A refusal is about the words on the paper now, so its reason stays with them.
+    if (failure?.of === "send" && failure.says === ideasWords.didNotSend) this.#set({ failure: undefined });
+    if (!isDone(inUse, idea)) return;
+    this.#set({ justSent: idea.id });
+    this.#nextPaper();
+  }
+
+  #sentFromHere(id: string): void {
+    this.#set({ sentHere: new Set([...this.#state.sentHere, id]) });
   }
 
   get #isQuiet(): boolean {
@@ -557,10 +580,30 @@ class Ideas {
 
   setDraft(draft: string): void {
     this.#set({ draft });
+    this.#cleared();
   }
 
   setPhoto(photo: Blob | undefined): void {
-    this.#set({ photo });
+    const waiting = this.#state.screen.at === "rewording" ? this.#waiting.at(-1) : undefined;
+    // It was picked for the paper that waits. New words for an idea take no picture.
+    if (waiting) waiting.photo = photo;
+    else this.#set({ photo });
+    this.#cleared();
+  }
+
+  // They cleared the paper, so the one that waits comes back.
+  #cleared(): void {
+    const { screen, draft, photo, isSending } = this.#state;
+    if (screen.at === "rewording" || isSending || draft !== "" || photo || this.#waiting.length === 0) return;
+    this.#set({ failure: undefined });
+    this.#nextPaper();
+  }
+
+  #nextPaper(): void {
+    const { draft, photo, tried, draftId } = this.#waiting.pop() ?? emptyPaper;
+    this.#tried = tried;
+    this.#draftId = draftId;
+    this.#set({ draft, photo });
   }
 
   setAddingPicture(isAddingPicture: boolean): void {
@@ -577,29 +620,24 @@ class Ideas {
     if (!this.canSend) return;
     const { screen, draft, photo } = this.#state;
     const words = draft.trim();
-    const isAgain = screen.at !== "rewording" && this.#tried !== undefined;
+    const isAgain = this.#tried !== undefined;
     this.#set({ isSending: true, failure: undefined });
     try {
       if (screen.at === "rewording") {
         this.#keep(await this.#mineFrom(this.options.store.changeWords(screen.id, words)));
-        this.#set({ draft: this.#kept, screen: nothing, justSent: screen.id });
-        this.#kept = "";
+        this.#set({ screen: nothing, justSent: screen.id });
       } else {
         const sent = await this.#deliver(words, photo);
         this.#keepNew(sent);
-        this.#tried = undefined;
-        this.#draftId = "";
-        this.#set({ draft: "", photo: undefined, justSent: sent.id });
+        this.#set({ justSent: sent.id });
       }
+      this.#nextPaper();
     } catch (error) {
       this.#set({ isSending: false, failure: { of: "send", says: problemWords(error, ideasWords.didNotSend) } });
       if (!(error instanceof IdeasRefusal)) return;
-      // The old idea can't take these words, so they stay on the paper, ready to send as a new idea. When something else
-      // was being written, this paper stays up with its reason until the person goes back to that.
-      if (screen.at === "rewording" && this.#kept.trim() === "") {
-        this.#set({ screen: nothing });
-        this.#kept = "";
-      }
+      // The old idea can't take these words, so they stay on the paper, ready to send as a new idea. What was being
+      // written before comes back after that.
+      if (screen.at === "rewording") this.#set({ screen: nothing });
       await this.refresh();
       return;
     }
@@ -667,11 +705,13 @@ class Ideas {
 
   /** Puts one of theirs back on the paper, to change its words. */
   changeWords(id: string): void {
-    const { screen, isSending, busy, draft } = this.#state;
+    const { screen, isSending, busy, draft, photo } = this.#state;
     const idea = this.mine(id);
     if (!idea?.canChange || screen.at === "rewording" || isSending || busy.has(id)) return;
-    this.#kept = draft;
-    this.#set({ draft: idea.words, screen: { at: "rewording", id }, failure: undefined });
+    this.#waiting.push({ draft, photo, tried: this.#tried, draftId: this.#draftId });
+    this.#tried = undefined;
+    this.#draftId = "";
+    this.#set({ draft: idea.words, photo: undefined, screen: { at: "rewording", id }, failure: undefined });
   }
 
   /** Back to the board, with whatever they were writing before. */
@@ -679,8 +719,7 @@ class Ideas {
     const { screen, isSending } = this.#state;
     if (screen.at === "rewording") {
       if (isSending) return;
-      this.#set({ draft: this.#kept });
-      this.#kept = "";
+      this.#nextPaper();
     }
     this.#set({ screen: nothing, failure: undefined });
   }
@@ -689,6 +728,7 @@ class Ideas {
     await this.#change(id, async () => {
       await this.options.store.takeDown(id);
       this.#yours((yours) => yours.filter((idea) => idea.id !== id));
+      for (const [words, apart] of this.#triedApart) if (apart === id) this.#triedApart.delete(words);
     });
   }
 
@@ -701,6 +741,7 @@ class Ideas {
       while (this.#state.busy.size > 0 || this.#state.isSending) await this.#nextChange();
       await this.options.store.takeAllBack();
       this.#yours(() => []);
+      this.#triedApart.clear();
       this.#theirs((others) => others.map((idea) => (idea.wanted ? wanting(idea, false) : idea)));
       done = true;
     } catch (error) {
@@ -808,8 +849,8 @@ class Ideas {
   }
 
   #keepNew(idea: IdeaMine): void {
-    const { page, sentHere } = this.#state;
-    this.#set({ sentHere: new Set([...sentHere, idea.id]), ...(page ? {} : { page: { open: true, yours: [], others: [] }, isPartial: true }) });
+    this.#sentFromHere(idea.id);
+    if (!this.#state.page) this.#set({ page: { open: true, yours: [], others: [] }, isPartial: true });
     this.#keep(idea);
   }
 
@@ -899,9 +940,16 @@ class Ideas {
     return this.problem(call);
   }
 
-  // One that had no answer may have arrived, so the same words go again as the same idea.
+  // One that had no answer may have arrived, so the same words go again as the same idea, unless the page shows it.
   async #sendApart(words: string): Promise<string | undefined> {
-    const id = this.#triedApart.get(words) ?? newId();
+    const tried = this.#triedApart.get(words);
+    const arrived = tried === undefined ? undefined : this.mine(tried);
+    if (arrived) {
+      this.#triedApart.delete(words);
+      this.#sentFromHere(arrived.id);
+      if (arrived.words === words) return undefined;
+    }
+    const id = (arrived ? undefined : tried) ?? newId();
     this.#triedApart.set(words, id);
     return this.#apart(id, async () => {
       try {

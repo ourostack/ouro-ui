@@ -157,6 +157,13 @@ function Questions({ questions, isStill }: { questions: readonly string[]; isSti
   );
 }
 
+// While sending is shut an empty paper goes, with the focus it held. That stays on the board, on its title when nothing
+// else there takes it.
+function inTheBoard(paper: HTMLElement): { within: HTMLElement; fallback: HTMLElement } {
+  const board = paper.parentElement!;
+  return { within: board, fallback: board.querySelector<HTMLElement>("h1, h2")! };
+}
+
 /**
  * The paper the person writes on, with Send.
  *
@@ -169,6 +176,7 @@ export function Writer({ ideas, snap }: PartProps): JSX.Element {
   const [isWriting, setIsWriting] = useState(false);
   const [pictureFailed, setPictureFailed] = useState(false);
   const file = useRef<HTMLInputElement>(null);
+  const handoff = useFocusHandoff<HTMLDivElement>(inTheBoard);
   const beforeSendId = useId();
   const reduced = useReducedMotion();
   const { questions } = ideas.options;
@@ -195,7 +203,7 @@ export function Writer({ ideas, snap }: PartProps): JSX.Element {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div ref={handoff} className="flex flex-col gap-4">
       <Paper>
         <div
           className={cn(
@@ -611,9 +619,16 @@ export function ColouringIn({ ideas, spot, children }: { ideas: Ideas | undefine
     let timer: ReturnType<typeof setTimeout> | undefined;
     void (async () => {
       const image = new Image();
-      image.src = await ideas.picture(alone);
       // Only once there's a drawing to look at, so a slow or missing one never hides the thing.
-      await image.decode();
+      const load = async () => {
+        image.src = await ideas.picture(alone);
+        await image.decode();
+      };
+      await load().catch(() => {
+        // Its address may have run out, so it's asked for once more.
+        ideas.forgetPicture(alone);
+        return load();
+      });
       if (!isHere) return;
       setPencil({ address: image.src, isIn: false });
       timer = setTimeout(() => setPencil({ address: image.src, isIn: true }), 900);

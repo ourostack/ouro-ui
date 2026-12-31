@@ -297,7 +297,7 @@ describe("IdeasBoard", () => {
 });
 
 describe("a board that shuts while the person is writing", () => {
-  it("keeps the paper with their words and the reason, without Send, even while they clear it", async () => {
+  it("keeps the paper with their words and the reason, without Send, until they clear it", async () => {
     const start: IdeasPageInput = { yours: [mine({ state: "asked", canChange: true })] };
     const { ideas, state } = kitchen(start);
     const store = { ...ideas.options.store, load: async () => ({ ...start, open: false }) };
@@ -313,7 +313,19 @@ describe("a board that shuts while the person is writing", () => {
     expect(paper(host).value).toBe("two timers");
     expect(button(host, "Send").getAttribute("aria-disabled")).toBe("true");
     await write(host, "");
-    expect(paper(host)).not.toBeNull();
+    expect(paper(host)).toBeNull();
+    expect(document.activeElement).toBe(button(host, "Change my words: a timer on each step"));
+  });
+
+  it("keeps focus on the board when nothing else there takes it", async () => {
+    const { ideas } = kitchen({ open: false });
+    ideas.setDraft("a timer");
+    const { host } = await render(<IdeasBoard ideas={ideas} />);
+    await expect.poll(() => host.textContent).toContain("this is shut for now");
+    await act(async () => paper(host).focus());
+    await write(host, "");
+    expect(paper(host)).toBeNull();
+    expect(document.activeElement).toBe(host.querySelector("h1"));
   });
 
   it("keeps the paper when only a picture was on it", async () => {
@@ -941,9 +953,19 @@ describe("IdeasSpot", () => {
     const asked = vi.spyOn(lost.ideas, "picture");
     lost.ideas.show("mine");
     const { host } = await render(<Place ideas={lost.ideas} />);
-    await expect.poll(() => asked.mock.calls.length).toBe(1);
+    await expect.poll(() => asked.mock.calls.length).toBe(2);
     expect(host.querySelector("img")).toBeNull();
     expect(host.querySelector('[data-slot="ideas-thing"]')!.classList.contains("opacity-0")).toBe(false);
+  });
+
+  it("asks for its drawing once more when the address it had has run out", async () => {
+    const made = kitchen({ yours: [{ ...finished, drawing }] }, { show: () => {} });
+    const addresses = ["data:,", drawing.alone];
+    const ideas = createIdeas({ ...made.ideas.options, store: { ...made.ideas.options.store, picture: async () => addresses.shift()! } });
+    await act(() => ideas.refresh());
+    const { host } = await render(<Place ideas={ideas} />);
+    await act(async () => ideas.show("mine"));
+    await expect.poll(() => host.querySelector("img")?.getAttribute("src")).toBe(drawing.alone);
   });
 
   it("never covers the real thing with a drawing that comes after they've left", async () => {

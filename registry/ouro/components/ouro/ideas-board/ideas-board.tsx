@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type HTMLAttributes, type JSX, type ReactNode, type Ref } from "react";
+import { useEffect, useId, useRef, type HTMLAttributes, type JSX, type ReactNode, type Ref } from "react";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { ChevronEnd, ColouringIn, Lightbulb, MineRow, OtherRow, Problem, Question, SpotCaption, TakeBack, Writer } from "@/registry/ouro/components/ouro/ideas-board/ideas-board-parts";
 import { quietClass } from "@/registry/ouro/components/ouro/ideas-board/ideas-board-styles";
@@ -199,10 +199,8 @@ function Board({ ideas, headingLevel: levelProp = 1, className, ref, open, onSen
 function List({ ideas, level }: { ideas: Ideas; level: 2 | 3 }): JSX.Element {
   "use no memo";
   const snap = useIdeas(ideas);
-  // Shutting never takes away what they've written, nor the paper while they clear it.
-  const [hasWritten, setHasWritten] = useState(false);
-  if (!hasWritten && (snap.draft !== "" || snap.photo)) setHasWritten(true);
-  const hasPaper = ideas.isOpen || hasWritten;
+  // Shutting never takes away what they've written.
+  const hasPaper = ideas.isOpen || snap.draft !== "" || snap.photo !== undefined;
   const { waiting, arrived, isNew, building, ideas: others, isCut } = ideas.sections;
   // One offer to tell them, on the first idea there's still something to hear about.
   const offered = snap.canNotify ? waiting.find((idea) => idea.state !== "no")?.id : undefined;
