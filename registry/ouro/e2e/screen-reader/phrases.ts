@@ -249,6 +249,28 @@ export async function readyForAction(watch: WatchState, say: () => Promise<void>
   return `"${MARK}" was never VoiceOver's last phrase in 3 tries`;
 }
 
+/** The start of a hint VoiceOver says on its own after naming an item with a keyboard shortcut. */
+const shortcutHint = /^shortcuts available:/i;
+
+/**
+ * Whether VoiceOver has finished naming what a step of a walk brought it to (screen-reader.ts, `walk`), from what the
+ * watch read since the step began: it went on to its usage hint, or has been quiet for 2 s. A hint alone is not enough:
+ * it can belong to the step before. A step in which VoiceOver names nothing is over 5 s after its action.
+ */
+export function namingOver(records: readonly string[], stamps: readonly number[], { acted, now }: { acted: number; now: number }): boolean {
+  const phrases = records.map(clean).filter(Boolean);
+  const isHint = (phrase: string) => shortcutHint.test(phrase) || withoutHints(phrase) === "";
+  const named = phrases.findIndex((phrase) => !isHint(phrase));
+  if (named === -1) return now - acted >= 5_000;
+  if (phrases.slice(named).some(isHint)) return true;
+  return now - acted >= 2_000 && quietFor(stamps, now, 2_000);
+}
+
+/** The first phrase that says a button and no name for it ("button", "no action available button"), or undefined. */
+export function namelessButton(records: readonly string[]): string | undefined {
+  return records.map(clean).find((phrase) => /(?:^|\.\s+)(?:no action available )?button\.?(?:\s|$)/i.test(withoutHints(phrase)));
+}
+
 /**
  * Whether a check's error says the expected phrase never came (`[sr] no utterance matched`), the
  * only failure after which the Checkbox and Checklist steps may ask VoiceOver to describe the focus

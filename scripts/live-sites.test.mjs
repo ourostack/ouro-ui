@@ -25,6 +25,7 @@ test("every live site is listed once, over https, with the repository its fixes 
   for (const site of sites) {
     assert.match(site.url, /^https:\/\/[^?#]+\/$/);
     assert.match(site.repo, /^[\w.-]+\/[\w.-]+$/);
+    if (site.zone) assert.equal(new Date(site.since ?? 0).toISOString().slice(0, 10), site.since, `${site.url} needs "since", the first day its requests are counted: the day after you add it`);
   }
 });
 
@@ -127,6 +128,34 @@ test("a site's issue opens on the first finding, comments on what is new, and cl
   const broken = open();
   assert.match(report(SITE, null, run, broken.gh), /could not run/);
   assert.deepEqual(broken.calls, [], "a check that could not run closes nothing");
+});
+
+test("news takes the hold labels off a site's issue before it goes out, and a repeat leaves them", () => {
+  const run = "https://run";
+  const held = (state, ...names) => fakeGh([{ number: 7, title: titleOf(SITE), state, body: issueBody(SITE, [finding("edge-gutter")], run), labels: ["ouro-check", ...names].map((name) => ({ name })) }]);
+  const old = [finding("edge-gutter")];
+  const more = [...old, finding("overlap", "/x")];
+  const removed = (calls) => calls.filter((call) => call.includes("--remove-label")).map((call) => call.at(-1));
+
+  const back = held("CLOSED", "waiting", "blocked", "on-hold", "bug");
+  report(SITE, old, run, back.gh);
+  assert.deepEqual(back.calls[0], ["issue", "edit", "7", "--remove-label", "waiting,blocked,on-hold"]);
+  assert.deepEqual(back.calls.map((call) => call[1]), ["edit", "reopen", "edit"]);
+
+  const added = held("OPEN", "waiting");
+  report(SITE, more, run, added.gh);
+  assert.deepEqual(added.calls.map((call) => call[1]), ["edit", "comment", "edit"]);
+  assert.deepEqual(removed(added.calls), ["waiting"], "only a label the issue has is named, since gh fails on one the repository lacks");
+
+  const same = held("OPEN", "waiting", "blocked");
+  report(SITE, old, run, same.gh);
+  assert.deepEqual(removed(same.calls), []);
+
+  for (const [state, found] of [["CLOSED", old], ["OPEN", more]]) {
+    const free = held(state);
+    report(SITE, found, run, free.gh);
+    assert.deepEqual(removed(free.calls), []);
+  }
 });
 
 test("an issue names each rule once with a finding to start from, and mentions nobody", () => {

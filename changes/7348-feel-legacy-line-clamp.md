@@ -1,0 +1,1 @@
+- Fixed: [Ouro Feel reports text cut off by a block whose `-webkit-line-clamp` does nothing](scripts/feel-inspection.test.mjs "verify:fileLine(scripts/feel-inspection.test.mjs, /inactive clamp on a normal block/)") in the WebKit that ships with Playwright 1.66.1, which computes `line-clamp` for that block too.
