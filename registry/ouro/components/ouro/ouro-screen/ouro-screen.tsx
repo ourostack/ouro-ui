@@ -163,7 +163,7 @@ interface Typing {
   box: number;
   /** The last tree that held the field, which its last change is checked against. */
   tree: ComposedNode;
-  /** The input, or what holds a code's six. */
+  /** The input, or what holds a code's boxes. */
   element: HTMLElement;
   pause: ReturnType<typeof setTimeout> | undefined;
 }
@@ -819,7 +819,7 @@ function finishWord(field: Typing): void {
 function useTyped<Control extends HTMLElement>(node: ComposedNode, { drawing, sendTyped, parts }: Pen, { valueIn, full }: {
   /** What the control says in the page. */
   valueIn: (control: Control) => string;
-  /** Whether nothing more can be typed, so the app hears it with no pause. */
+  /** Whether the field is full, so the app hears it at once. */
   full?: (text: string) => boolean;
 }) {
   const { id, props: p } = node;
