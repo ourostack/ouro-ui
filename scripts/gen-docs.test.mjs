@@ -128,6 +128,12 @@ test("the pre-hydration focus helper has a generated page and site address", () 
   assert.ok(pages.some((page) => page.name === "input-modality-script" && page.markdown === "docs/inputModalityScript.md"));
 });
 
+test("the Vite focus example registers its plugin", () => {
+  const guide = doc("guides/installing.md");
+  const section = guide.split("### Keyboard focus before app scripts load")[1].split("### Focus on a page opened at a place")[0];
+  assert.match(section, /plugins:\s*\[\s*inputModality\s*\]/);
+});
+
 test("a component doc has purpose, import, example, props, and use-instead guidance", () => {
   const button = doc("Button.md");
   assert.match(button, /^# Button\n\nA button, or a link styled as one\./m);
