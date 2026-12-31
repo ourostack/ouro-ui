@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-31T08:48:41.444Z",
+  "generatedAt": "2026-12-31T09:05:56.830Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -374,14 +374,14 @@
     },
     {
       "repo": "ourostack/ouro-ui-apple",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "core-provenance.json",
           "follows": "core",
-          "current": "v1.18.18",
+          "current": "v1.18.20",
           "latest": "v1.18.20",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
@@ -392,10 +392,7 @@
           "behind": false
         }
       ],
-      "pr": {
-        "number": 940,
-        "url": "https://github.com/ourostack/ouro-ui-apple/pull/940"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-ui-windows",
@@ -492,20 +489,17 @@
     },
     {
       "repo": "ourostack/ouroboros-website",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1480",
+          "current": "v1.3.1484",
           "latest": "v1.3.1484",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1135,
-        "url": "https://github.com/ourostack/ouroboros-website/pull/1135"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ourostack.github.io",
