@@ -7,7 +7,7 @@ import { $createListItemNode, $createListNode, $isListItemNode, $isListNode, Lis
 import { $convertFromMarkdownString, $convertToMarkdownString, registerMarkdownShortcuts, BOLD_STAR, CODE, INLINE_CODE, ITALIC_UNDERSCORE, LINK, ORDERED_LIST, QUOTE, STRIKETHROUGH, UNORDERED_LIST, type ElementTransformer, type TextFormatTransformer, type TextMatchTransformer, type Transformer } from "@lexical/markdown";
 import { $createQuoteNode, $isQuoteNode, QuoteNode, registerRichText } from "@lexical/rich-text";
 import { $findMatchingParent, $splitNode } from "@lexical/utils";
-import { $addUpdateTag, $copyNode, $getNodeByKey, $createLineBreakNode, $createParagraphNode, $createTextNode, $getRoot, $isLineBreakNode, $isTextNode, $getSelection, $getPreviousSelection, $isRangeSelection, $isElementNode, $createRangeSelection, $createRangeSelectionFromDom, $setSelection, $getState, $setState, createState, CLEAR_HISTORY_COMMAND, COMMAND_PRIORITY_HIGH, COMMAND_PRIORITY_LOW, INDENT_CONTENT_COMMAND, OUTDENT_CONTENT_COMMAND, KEY_DOWN_COMMAND, KEY_TAB_COMMAND, createEditor, FOCUS_COMMAND, INPUT_COMMAND, SKIP_DOM_SELECTION_TAG, SKIP_SCROLL_INTO_VIEW_TAG, FORMAT_TEXT_COMMAND, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND, KEY_ESCAPE_COMMAND, PASTE_COMMAND, type EditorState, type ElementNode, type LexicalEditor, type LexicalNode, type TextFormatType, type TextNode, type RangeSelection, type NodeKey, type SerializedLexicalNode, type Spread, CONTROLLED_TEXT_INSERTION_COMMAND, SELECTION_CHANGE_COMMAND, DecoratorNode, $isDecoratorNode, $isParagraphNode, $createTabNode, $nodesOfType } from "lexical";
+import { $addUpdateTag, $hasUpdateTag, HISTORY_PUSH_TAG, $copyNode, $getNodeByKey, $createLineBreakNode, $createParagraphNode, $createTextNode, $getRoot, $isLineBreakNode, $isTextNode, $getSelection, $getPreviousSelection, $isRangeSelection, $isElementNode, $createRangeSelection, $createRangeSelectionFromDom, $setSelection, $getState, $setState, createState, CLEAR_HISTORY_COMMAND, COMMAND_PRIORITY_HIGH, COMMAND_PRIORITY_LOW, INDENT_CONTENT_COMMAND, OUTDENT_CONTENT_COMMAND, KEY_DOWN_COMMAND, KEY_TAB_COMMAND, createEditor, FOCUS_COMMAND, INPUT_COMMAND, SKIP_DOM_SELECTION_TAG, SKIP_SCROLL_INTO_VIEW_TAG, FORMAT_TEXT_COMMAND, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND, KEY_ESCAPE_COMMAND, PASTE_COMMAND, type EditorState, type ElementNode, type LexicalEditor, type LexicalNode, type TextFormatType, type TextNode, type RangeSelection, type NodeKey, type SerializedLexicalNode, type Spread, CONTROLLED_TEXT_INSERTION_COMMAND, SELECTION_CHANGE_COMMAND, DecoratorNode, $isDecoratorNode, $isParagraphNode, $createTabNode, $nodesOfType } from "lexical";
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { JSX, KeyboardEvent, MutableRefObject, Ref, RefObject } from "react";
 import type { ComposerFormat, ComposerPicture } from "@/registry/ouro/components/ouro/composer/composer";
@@ -949,10 +949,10 @@ function endsMarkdownShortcut({ anchor }: RangeSelection, triggers: ReadonlySet<
 
 /**
  * Registers the Markdown shortcuts so a plain letter does not run their second editor update: they run only after a character that can finish one.
- * `onPending` is told true when one is about to run, and false as it does.
+ * `onPending` is told true when one is about to run, and false as it does. `onNone` is told, once that update has ended, that it made no shortcut.
  * @internal
  */
-function registerFastMarkdownShortcuts(editor: LexicalEditor, reading: Transformer[], onPending: (pending: boolean) => void): () => void {
+function registerFastMarkdownShortcuts(editor: LexicalEditor, reading: Transformer[], onPending: (pending: boolean) => void, onNone: () => void): () => void {
   // A text-match transformer with no trigger adds undefined, which no typed character is.
   const triggers = new Set<string | undefined>();
   const blockStarts: RegExp[] = [];
@@ -969,15 +969,13 @@ function registerFastMarkdownShortcuts(editor: LexicalEditor, reading: Transform
   // register functions), each bound to the editor itself so the shortcuts' updates run on it.
   const update: LexicalEditor["update"] = (run) => {
     onPending(true);
-    editor.update(
-      () => {
-        onPending(false);
-        run();
-      },
-      // Lexical tells its listeners of an update that changes nothing only when it has an onUpdate to call.
-      // Stryker disable next-line ArrowFunction: only that it is there matters, not what it returns.
-      { onUpdate: () => {} },
-    );
+    editor.update(() => {
+      onPending(false);
+      run();
+      // Lexical tags the update when a shortcut has run, and drops one that changed nothing without telling its listeners.
+      // Made to commit instead, that empty update would end the undo step the typing is in.
+      if (!$hasUpdateTag(HISTORY_PUSH_TAG)) queueMicrotask(onNone);
+    });
   };
   const gated = new Proxy(editor, {
     get: (target, prop) => (prop === "registerUpdateListener" ? listen : prop === "update" ? update : Reflect.get(target, prop).bind(target)),
@@ -1812,12 +1810,23 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
     // own first, it could come back as the value after the shortcut had run, and the box would read it in and lose the caret.
     let shortcutPending = false;
     let unreported: { markdown: string; hadInput: boolean } | null = null;
+    const tell = (markdown: string, announced: boolean) => {
+      held.current = markdown;
+      report.current(markdown);
+      if (!announced) root.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    };
+    const tellUnreported = () => {
+      if (!unreported) return;
+      const { markdown, hadInput: announced } = unreported;
+      unreported = null;
+      tell(markdown, announced);
+    };
     const stops = [
       registerRichText(editor),
       editor.registerNodeTransform(CodeNode, (code) => $movePicturesOut(code, (picture) => $getNodeByKey(picture.getKey(), editor.getEditorState()) === null)),
       registerHistory(editor, createEmptyHistoryState(), 300),
       registerList(editor),
-      registerFastMarkdownShortcuts(editor, reading, (pending) => void (shortcutPending = pending)),
+      registerFastMarkdownShortcuts(editor, reading, (pending) => void (shortcutPending = pending), tellUnreported),
       // A selectionchange gives the caret the format of the text it sits in, unless it comes within 200 ms of the editor placing the caret with a format of its own. A loaded page reports it later, and the plain caret a typed-out **bold** leaves at the bold's end turned bold, taking the next words with it (ourostack/ouro-ui#6054). So a selectionchange that leaves the selection where it was keeps its format, however late it comes.
       editor.registerCommand(
         SELECTION_CHANGE_COMMAND,
@@ -1964,7 +1973,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
       editor.registerUpdateListener(({ tags, dirtyElements, dirtyLeaves }) => {
         revealCaret();
         // Stryker disable next-line ConditionalExpression,BooleanLiteral: a move of the caret alone leaves the Markdown as held, the empty state as shown and the pictures as reported, so the lines below end with the same page whether or not they run; the guard only spares their work.
-        if (!dirtyElements.size && !dirtyLeaves.size && !unreported) return;
+        if (!dirtyElements.size && !dirtyLeaves.size) return;
         const markdown = readMarkdown();
         showEmpty.current(markdown === "");
         if (picturesReport.current) {
@@ -1983,10 +1992,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
           return;
         }
         // The browser's own input event stands for the typed text, not for what a shortcut made of it.
-        const announced = tags.has(hadInput) || (waited?.hadInput && waited.markdown === markdown);
-        held.current = markdown;
-        report.current(markdown);
-        if (!announced) rootRef.current!.dispatchEvent(new InputEvent("input", { bubbles: true }));
+        tell(markdown, tags.has(hadInput) || (waited !== null && waited.hadInput && waited.markdown === markdown));
       }),
     ];
     editor.update(

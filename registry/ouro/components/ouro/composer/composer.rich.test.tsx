@@ -862,6 +862,29 @@ describe("Composer rich mode", () => {
     await expect.poll(() => editor.textContent).toBe("abc");
   });
 
+  // Each has a character that can end a Markdown shortcut and ends none here, so it must not end the undo step either.
+  it.each(["a_b", "a*b", "a`b", "a~b", "a+b", "a)b", "10:30"])("undoes and redoes %s typed in one go as one step", async (typed) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { editor } = await render(rich({ defaultValue: "x" }));
+    editor.focus();
+    await userEvent.keyboard(typed);
+    await expect.poll(() => editor.textContent).toBe(`x${typed}`);
+    await userEvent.keyboard(`{${nativeMod}>}z{/${nativeMod}}`);
+    await expect.poll(() => editor.textContent).toBe("x");
+    await userEvent.keyboard(`{${nativeMod}>}{Shift>}z{/Shift}{/${nativeMod}}`);
+    await expect.poll(() => editor.textContent).toBe(`x${typed}`);
+  });
+
+  it("undoes quick deleting past an underscore as one step", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { editor } = await render(rich({ defaultValue: "x_abc" }));
+    editor.focus();
+    await userEvent.keyboard("{Backspace}{Backspace}{Backspace}{Backspace}");
+    await expect.poll(() => editor.textContent).toBe("x");
+    await userEvent.keyboard(`{${nativeMod}>}z{/${nativeMod}}`);
+    await expect.poll(() => editor.textContent).toBe("x_abc");
+  });
+
   it("keeps one mod+Z merging typed characters however long the runner takes to deliver them (ourostack/ouro-ui#3069)", async () => {
     // Holds Date so Lexical's history-merge window reads zero elapsed time between the two
     // keystrokes, while a real wait between them stands in for a busy runner's actual delay.
