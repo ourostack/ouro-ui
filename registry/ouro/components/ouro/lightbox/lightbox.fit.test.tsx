@@ -141,6 +141,60 @@ afterEach(async () => {
 });
 
 describe("Lightbox fit", () => {
+  it.each(["removed", "disabled"] as const)("hands independently %s caption controls to the scroller without pulling focus back", async (change) => {
+    let update: (value: boolean) => void = () => {};
+    function Caption() {
+      const [changed, setChanged] = useState(false);
+      useLayoutEffect(() => { update = setChanged; }, []);
+      return change === "removed" && changed ? null : <button disabled={changed}>Caption action</button>;
+    }
+    const draw = appPage();
+    await draw(<Lightbox label="Photos" images={[{ ...images[0]!, caption: <Caption /> }, images[1]!]} open onOpenChange={() => {}} fit />);
+    await settled();
+    await openingOver();
+    const button = popup()!.querySelector<HTMLButtonElement>("figcaption button")!;
+    button.focus();
+    await act(async () => update(true));
+    expect(document.activeElement).toBe(popup()!.querySelector("[data-ouro-carousel-viewport]"));
+    await act(async () => update(false));
+    const close = headerButton("close");
+    close.focus();
+    await act(async () => update(true));
+    expect(document.activeElement).toBe(close);
+  });
+
+  it.each(["button", "keyboard"] as const)("reverses an in-flight fitted move at both ends by %s", async (input) => {
+    await commands.emulateMedia({ reducedMotion: "no-preference" });
+    const draw = appPage();
+    await draw(<Lightbox label="Photos" images={images} open onOpenChange={() => {}} fit />);
+    await settled();
+    const dialog = popup()!;
+    const viewport = dialog.querySelector<HTMLElement>("[data-ouro-carousel-viewport]")!;
+    const position = () => dialog.querySelector("[data-ouro-lightbox-position]")!.textContent;
+    for (const [outward, back, key, initial] of [
+      ["next", "previous", "ArrowLeft", "1 of 2"],
+      ["previous", "next", "ArrowRight", "2 of 2"],
+    ] as const) {
+      if (initial === "2 of 2") {
+        await act(async () => headerButton("next").click());
+        await expect.poll(() => dialog.querySelector<HTMLButtonElement>('[data-ouro-control="carousel"][data-ouro-part="next"]')!.disabled).toBe(true);
+      }
+      const reverse = new Promise<void>((resolve) => {
+        viewport.addEventListener("scroll", () => {
+          flushSync(() => {
+            if (input === "button") headerButton(back).click();
+            else viewport.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+          });
+          resolve();
+        }, { once: true });
+      });
+      await act(async () => headerButton(outward).click());
+      await reverse;
+      await expect.poll(position).toBe(initial);
+      await expect.poll(() => Math.abs(viewport.scrollLeft - (initial === "1 of 2" ? 0 : viewport.scrollWidth - viewport.clientWidth)) < 1).toBe(true);
+    }
+  });
+
   it("draws no panel, and a press beside the image dismisses it, but not one on the image, the caption or a button", async () => {
     const host = await render(true);
     await userEvent.click(thumbnail(host));

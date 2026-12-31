@@ -124,6 +124,25 @@ afterEach(async () => {
 });
 
 describe("Carousel structure", () => {
+  it("keeps focus in the carousel when a focused pager link is removed or hidden", async () => {
+    const deck = (count: number) => <Carousel label="Photos" pagerHref={(index) => `#photo-${index}`}>{photos(count)}</Carousel>;
+    const screen = await render(deck(5));
+    const links = () => [...screen.carousel.querySelectorAll<HTMLAnchorElement>('[data-ouro-part="page"]')];
+    links()[4]!.focus();
+    await screen.rerender(deck(3));
+    expect(screen.carousel.contains(document.activeElement)).toBe(true);
+    links()[2]!.focus();
+    await screen.rerender(deck(1));
+    expect(screen.carousel.contains(document.activeElement)).toBe(true);
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    mounted.push(outside);
+    outside.focus();
+    await screen.rerender(deck(5));
+    await screen.rerender(deck(1));
+    expect(document.activeElement).toBe(outside);
+  });
+
   it("is a named carousel region of slides named by their position", async () => {
     const { carousel, slides } = await render(<Carousel label="Recipe photos">{photos(3)}</Carousel>);
     expect(carousel.tagName).toBe("SECTION");
