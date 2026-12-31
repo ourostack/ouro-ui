@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { StrictMode, useEffect, useId, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { Menu as BaseUiMenu } from "@base-ui/react/menu";
 import { createPortal, flushSync } from "react-dom";
 import { spring, type SpringHandle } from "@/registry/ouro/lib/ouro/spring";
@@ -1469,6 +1469,44 @@ function QuietLateRows({ by, rows = 3 }: { by: "effect" | "css" | "nothing"; row
           {(by === "css" || (by === "effect" && shown === row)) && <button type="button" style={{ position: "absolute", insetInlineEnd: 8, top: 8 }}>Done</button>}
         </li>
       ))}
+    </ul>
+  );
+}
+
+/**
+ * Rows whose hover shows More 1.4 s in, by a timer (`quick`, beside a Done that shows at once), by a 200 ms timer whose
+ * change an effect follows with one of 1.2 s (`staged`), or by CSS that also fades it in (`fade`). With `card`, each row
+ * shows a card of its own in the body instead, holding only a link; with `toolbar`, all show the same one there. With
+ * `inside`, each row holds a button the pointer may come in through, and only the row sets a timer.
+ */
+function LateRows({ kind, rows }: { kind: "quick" | "staged" | "fade" | "card" | "toolbar" | "inside"; rows: number }) {
+  const [over, setOver] = useState<number | null>(null);
+  const [meant, setMeant] = useState<number | null>(null);
+  const [shown, setShown] = useState<number | null>(null);
+  useEffect(() => {
+    if (over === null || kind === "fade") return;
+    const timer = setTimeout(() => (kind === "staged" ? setMeant : setShown)(over), kind === "staged" ? 200 : 1400);
+    return () => clearTimeout(timer);
+  }, [over, kind]);
+  useEffect(() => {
+    if (meant === null) return;
+    const timer = setTimeout(() => setShown(meant), 1200);
+    return () => clearTimeout(timer);
+  }, [meant]);
+  const leave = () => { setOver(null); setMeant(null); setShown(null); };
+  return (
+    <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
+      <style>{".late-fade>button{visibility:hidden;opacity:0}.late-fade:hover>button{visibility:visible;opacity:1;transition:visibility .3s 1.3s,opacity .3s 1.3s}"}</style>
+      {Array.from({ length: rows }, (_, row) => (
+        <li key={row} tabIndex={0} className={kind === "fade" ? "late-fade" : undefined} onPointerEnter={() => setOver(row)} onPointerLeave={leave} style={{ height: 60, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          Row {row}
+          {kind === "inside" && <button type="button">Open {row}</button>}
+          {kind === "quick" && over === row && <button type="button">Done</button>}
+          {(kind === "fade" || (shown === row && kind !== "card" && kind !== "toolbar")) && <button type="button" data-late="">More</button>}
+        </li>
+      ))}
+      {shown !== null && kind === "card" && createPortal(<div id={`late-card-${shown}`} style={{ position: "fixed", insetInlineEnd: 0, bottom: 0 }}><a href="#late">About {shown}</a></div>, document.body)}
+      {shown !== null && kind === "toolbar" && createPortal(<div id="late-toolbar" style={{ position: "fixed", insetInlineEnd: 0, bottom: 0 }}><button type="button">Share</button></div>, document.body)}
     </ul>
   );
 }
@@ -3571,6 +3609,15 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/LateByEffect": () => <QuietLateRows by="effect" />,
   "feel-reach-fixture/LateByEffectOne": () => <QuietLateRows by="effect" rows={1} />,
   "feel-reach-fixture/LateByCss": () => <QuietLateRows by="css" />,
+  "feel-reach-fixture/LateQuick": () => <LateRows kind="quick" rows={3} />,
+  "feel-reach-fixture/LateQuickOne": () => <LateRows kind="quick" rows={1} />,
+  "feel-reach-fixture/LateStaged": () => <LateRows kind="staged" rows={3} />,
+  "feel-reach-fixture/LateStagedStrict": () => <StrictMode><LateRows kind="staged" rows={1} /></StrictMode>,
+  "feel-reach-fixture/LateFade": () => <LateRows kind="fade" rows={3} />,
+  "feel-reach-fixture/LateCard": () => <LateRows kind="card" rows={5} />,
+  "feel-reach-fixture/LateCardOne": () => <LateRows kind="card" rows={1} />,
+  "feel-reach-fixture/LateToolbar": () => <LateRows kind="toolbar" rows={6} />,
+  "feel-reach-fixture/LateInside": () => <LateRows kind="inside" rows={5} />,
   "feel-reach-fixture/LateNothing": () => <QuietLateRows by="nothing" rows={5} />,
   "feel-reach-fixture/HoverBarActions": () => <HoverBar delay={1200} actions={3} />,
   "feel-reach-fixture/HoverBarActionsLate": () => <HoverBar delay={150} late actions={3} />,

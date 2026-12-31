@@ -1221,7 +1221,7 @@ const calls = {
     return [...document.querySelectorAll(selector)].filter((element): element is Control => operable(element) || (undrawn(element) && (element instanceof HTMLElement || element instanceof SVGElement)))
       .map((element) => ({ ...targetInfo(element), ...(operable(element) ? {} : { undrawn: true }) }));
   },
-  /** The controls whose hover set something to happen within 1.5 s that the sweep left, or pressed, before it did. */
+  /** The controls whose hover set something to happen within 1.5 s that the sweep left, or pressed, before it did, each with what tells its waits apart. */
   hoversCut: () => hoverWaits.cut(),
   /** Whether something the pointer's hover set is still to happen. */
   hoverWaiting: () => hoverWaits.waiting(),

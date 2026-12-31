@@ -1788,10 +1788,10 @@ for (const engine of engines) {
               };
               // More of a catalogue the sweep visited is left to its sample, unless a hover showed one like it: that is
               // another row's bar, not a row a key scrolled to.
-              const unmetIn = (now: Target[]) => {
+              const unmetIn = (now: Target[], plain = false) => {
                 const metCatalogues = new Set(catalogues.values());
                 const bars = new Set([...hoverShownBy.keys()].map(shapeOf));
-                return now.filter((item) => !item.undrawn && !item.plain && !seen.has(item.target) && !queued.has(item.target) && !tried.has(item.target) &&
+                return now.filter((item) => !item.undrawn && (plain || !item.plain) && !seen.has(item.target) && !queued.has(item.target) && !tried.has(item.target) &&
                   !focusTipsLeft.has(item.target) && !focusTipsMissed.has(item.target) && !(item.catalogue !== undefined && metCatalogues.has(item.catalogue) && !bars.has(shapeOf(item.target))));
               };
               const visitIn = async (holder: string, items: Target[]) => {
@@ -1899,29 +1899,44 @@ for (const engine of engines) {
                   await paint(page);
                 }
               };
-              // The controls rested on for what the sweep left before their hover showed it, those whose rest showed something and
-              // those whose rest showed nothing, by family, and the families the limits stopped, each with why and the controls left.
+              // The controls rested on for what the sweep left before their hover showed it. By family: those whose rest showed a new
+              // control outside them, only controls the sweep had visited, or nothing; and the waits known to show a control in the
+              // row, which `owing` then looks for in each. Last, the families the limits stopped, each with why and the controls left.
               const restedCut = new Set<string>();
               const restedShown = new Map<string, Set<string>>();
+              const restedKnown = new Map<string, Set<string>>();
               const restedNone = new Map<string, Set<string>>();
+              const settled = new Map<string, Set<string>>();
               const cutLeft = new Map<string, { reason: string; names: Set<string> }>();
+              const cutNow = () => call<{ name: string; waits: string[] }[]>(service, "hoversCut");
+              const waitsCut = async (holder: string) => (await cutNow()).find(({ name }) => name === holder)?.waits ?? [];
+              /** Notes the waits of `holder`, cut before, that a rest saw end when a control came in it. */
+              const settle = async (holder: string, before: string[]) => {
+                if (before.length === 0) return;
+                await paint(page);
+                await paint(page);
+                await call<Target[]>(service, "targets");
+                const open = await waitsCut(holder);
+                for (const wait of before) if (!open.includes(wait)) setIn(settled, shapeOf(holder)).add(wait);
+              };
               /**
                * Rests on the next control whose hover set something to happen that the sweep left too soon to see (each row of a list
-               * whose bars all show after a row's visit), until it has happened, and visits what came. A family whose hovers are known
-               * to show something in them is left to `owing`. Once `ALIKE` of a family showed something elsewhere (a card), or nothing, the rest are named. Whether it rested on one.
+               * whose bars all show after a row's visit), until it has happened, and visits what came. A wait known to show a control
+               * in its row is left to `owing`. Once `ALIKE` of a family showed something elsewhere (a card), only what was visited
+               * before, or nothing, the rest are named. Whether it rested on one.
                */
               const restOnCut = async (): Promise<boolean> => {
-                const known = new Set(kindsShown().filter((kind) => kind.places.length > 0).map(({ family }) => family));
-                const cut = (await call<string[]>(service, "hoversCut"))
-                  .filter((name) => hoveredAt.has(name) && !restedCut.has(name) && !restedIn(name) && !known.has(shapeOf(name)))
-                  // The row before what is in it: the row's own hover answers for a wait both started.
-                  .sort((a, b) => a.length - b.length);
+                const cut = (await cutNow())
+                  .filter(({ name, waits }) => hoveredAt.has(name) && !restedCut.has(name) && !restedIn(name) && waits.some((wait) => !setIn(settled, shapeOf(name)).has(wait)))
+                  // The row before what is in it: the pointer comes into both at once, so either may hold the wait.
+                  .sort((a, b) => a.name.length - b.name.length);
                 cutLeft.clear();
-                for (const holder of cut) {
+                for (const { name: holder, waits } of cut) {
                   const family = shapeOf(holder);
                   const vain = setIn(restedNone, family);
                   const reason = seen.size >= 100 ? full : vain.size >= ALIKE ? `${ALIKE} alike to it showed nothing when hovered for as long as that takes`
-                    : setIn(restedShown, family).size >= ALIKE ? `alike to ${ALIKE} hovered again, with what each showed visited` : undefined;
+                    : setIn(restedShown, family).size >= ALIKE ? `alike to ${ALIKE} hovered again, with what each showed visited`
+                    : setIn(restedKnown, family).size >= ALIKE ? `${ALIKE} alike to it showed only what was visited before when hovered again` : undefined;
                   if (reason === undefined) {
                     restedCut.add(holder);
                     await page.mouse.move(0, 0);
@@ -1933,20 +1948,25 @@ for (const engine of engines) {
                     }
                     const before = new Set((await look()).map((item) => item.target));
                     await page.mouse.move(at.x, at.y);
-                    // What it waits for is known to come within 1.5 s of the hover; the rest is a slow runner's, drawing it.
-                    const deadline = performance.now() + 3000;
+                    // What it waits for starts within 1.5 s of the hover and may fade in for as long again; the rest is a slow runner's.
+                    const deadline = performance.now() + 4000;
                     do await paint(page);
                     while (await call<boolean>(service, "hoverWaiting") && performance.now() < deadline);
-                    const came = unmetIn(await look()).filter((item) => !before.has(item.target));
+                    const showed = (await look()).filter((item) => !item.undrawn && !before.has(item.target));
+                    const came = unmetIn(showed, true);
                     if (came.length > 0) {
-                      setIn(restedShown, family).add(holder);
+                      if (came.some((item) => item.target.startsWith(`${holder}>`))) await settle(holder, waits);
+                      if (came.some((item) => !item.target.startsWith(`${holder}>`))) setIn(restedShown, family).add(holder);
                       await visitIn(holder, came);
-                    } else {
+                    } else if (showed.length > 0) setIn(restedKnown, family).add(holder);
+                    else {
                       vain.add(holder);
                       attempt.hoverWaits = (attempt.hoverWaits ?? 0) + 1;
                     }
                     return true;
                   }
+                  // One whose late control the sweep has already named needs no second line.
+                  if ([...leftOut].some((name) => name.startsWith(`${holder}>`))) continue;
                   const left = cutLeft.get(family) ?? { reason, names: new Set<string>() };
                   cutLeft.set(family, left);
                   left.names.add(holder);
@@ -2057,6 +2077,7 @@ for (const engine of engines) {
                   const came = cameIn(items, kind);
                   return came.length >= (kind.places.length || count) || came.filter((item) => !isOwn(item, metIn.get(kind)!, items)).length >= count;
                 };
+                const cutBefore = await waitsCut(holder);
                 await page.mouse.move(at.x, at.y);
                 const inTime = await until((items) => wanted.every(({ kind, count }) => enough(items, kind, count)));
                 for (const { kind } of wanted) answer(holder, inTime ? kind.shape : "*", kind.places.length);
@@ -2070,6 +2091,7 @@ for (const engine of engines) {
                 for (const item of came) hoverShownBy.set(item.target, holder);
                 const unmet = new Set(unmetIn(found));
                 const items = found.filter((item) => !seen.has(item.target) && !queued.has(item.target) && !tried.has(item.target) && (came.has(item) || (unmet.has(item) && hoveredHolder(item.target) === holder)));
+                if (came.size > 0) await settle(holder, cutBefore);
                 if (items.length > 0) await visitIn(holder, items);
               }
             }

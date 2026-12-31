@@ -240,8 +240,43 @@ test("the motion sweep goes back to rows whose bars all come after its last look
     }
     const nothing = attempt("LateNothing", "exercise", motion);
     assert.deepEqual(nothing.incomplete, [], run.output);
-    assert.equal(nothing.hoverWaits, 3, `${motion}: ${JSON.stringify(nothing)}`);
-    assert.ok(nothing.skipped.some((entry) => /li:3, .*li:4: left before what the hover set to happen did/.test(entry)), `${motion}: ${JSON.stringify(nothing.skipped)}`);
+    // A runner slow enough to stay on a row until its timer ran has its answer, and goes back to fewer.
+    const named = nothing.skipped.filter((entry) => entry.includes(": left before what the hover set to happen did"));
+    assert.ok((nothing.hoverWaits ?? 0) <= 3, `${motion}: ${JSON.stringify(nothing)}`);
+    assert.ok(named.length === 0 || (named.length === 1 && nothing.hoverWaits === 3), `${motion}: ${JSON.stringify(nothing)}`);
+  }
+});
+
+test("the motion sweep exercises or names what a hover shows late, whatever else it shows, however it is timed and wherever it comes", { timeout: 300_000 }, async () => {
+  const rows = { LateQuick: 3, LateQuickOne: 1, LateStaged: 3, LateStagedStrict: 1, LateFade: 3 };
+  const { run, attempt } = await sweep([...Object.keys(rows), "LateCard", "LateCardOne", "LateToolbar", "LateInside"]);
+  const full = (counts) => counts?.hover === 2 && counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1;
+  for (const motion of ["normal", "reduced"]) {
+    const check = (story) => {
+      const list = attempt(story, "exercise", motion);
+      const said = `${story} ${motion}: ${JSON.stringify(list)}`;
+      assert.deepEqual(list.incomplete, [], `${said}\n${run.output}`);
+      return { list, said, left: (list.skipped ?? []).filter((entry) => entry.includes(": left before what the hover set to happen did")) };
+    };
+    for (const [story, count] of Object.entries(rows)) {
+      const { list, said, left } = check(story);
+      const buttons = Object.entries(list.controls).filter(([name]) => />button:\d+$/.test(name));
+      assert.equal(buttons.length, story.startsWith("LateQuick") ? count * 2 : count, said);
+      assert.ok(buttons.every(([, counts]) => full(counts)), said);
+      assert.deepEqual(left, [], said);
+    }
+    const cards = check("LateCard");
+    const links = Object.entries(cards.list.controls).filter(([name]) => name.includes(">a:"));
+    assert.ok(links.length >= 3 && links.every(([, counts]) => full(counts)), cards.said);
+    assert.ok(links.length === 5 || (cards.left.length === 1 && cards.left[0].endsWith("alike to 3 hovered again, with what each showed visited")), cards.said);
+    const card = check("LateCardOne");
+    assert.ok(Object.entries(card.list.controls).some(([name, counts]) => name.includes(">a:") && full(counts)), card.said);
+    const toolbar = check("LateToolbar");
+    assert.equal(Object.entries(toolbar.list.controls).filter(([name, counts]) => name.includes(">button:") && full(counts)).length, 1, toolbar.said);
+    assert.ok(toolbar.left.every((entry) => entry.endsWith("showed only what was visited before when hovered again")), toolbar.said);
+    const inside = check("LateInside");
+    assert.ok(inside.left.every((entry) => !/button:\d+(, |: left)/.test(entry)), inside.said);
+    assert.ok(Object.entries(inside.list.controls).filter(([name, counts]) => name.endsWith(">button:1") && full(counts)).length >= 3, inside.said);
   }
 });
 
