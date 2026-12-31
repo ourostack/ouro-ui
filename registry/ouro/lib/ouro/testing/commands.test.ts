@@ -168,7 +168,7 @@ test("pointerPress click presses and releases in one command, leaving the page's
 
 const PAGE_EVENTS = ["pointermove", "pointerdown", "pointerup", "pointercancel", "click", "keydown", "dragstart", "drag", "dragenter", "dragover", "dragleave", "drop", "dragend"];
 
-/** A draggable with a button under it, and the events the page sees apart from moves of the mouse. */
+/** A draggable with a button under it, on a page that accepts a drop anywhere, and the events the page sees. */
 function dragPage() {
   const host = document.createElement("div");
   host.style.cssText = "position:fixed;left:0;top:0;";
@@ -177,6 +177,9 @@ function dragPage() {
   const events: string[] = [];
   const log = (event: Event) => events.push(event.type);
   for (const type of PAGE_EVENTS) window.addEventListener(type, log, true);
+  // A page hears `drop` only where it accepts one.
+  const accept = (event: Event) => event.preventDefault();
+  for (const type of ["dragenter", "dragover"]) window.addEventListener(type, accept, true);
   const frame = window.frameElement!.getBoundingClientRect();
   const at = (x: number, y = 20): [number, number] => [frame.left + x, frame.top + y];
   return {
@@ -192,6 +195,7 @@ function dragPage() {
     async done() {
       await commands.resetPointer();
       for (const type of PAGE_EVENTS) window.removeEventListener(type, log, true);
+      for (const type of ["dragenter", "dragover"]) window.removeEventListener(type, accept, true);
       host.remove();
     },
   };
@@ -227,6 +231,8 @@ test("resetPointer ends a native drag Playwright does not know of, so the next p
       .toEqual([]);
 
     await commands.resetPointer();
+    await frames(2);
+    expect(events).not.toContain("drop");
     await expectPresses();
   } finally {
     await done();
@@ -236,9 +242,14 @@ test("resetPointer ends a native drag Playwright does not know of, so the next p
 test("resetPointer ends a drag the mouse still holds, with no drop, so the next presses arrive", async () => {
   const { events, at, expectPresses, done } = dragPage();
   try {
+    // Let go here, the same drag drops.
+    await commands.drag({ from: at(20), to: at(80, 60), steps: 4, durationMs: 0 });
+    await expect.poll(() => events).toContain("drop");
+    events.length = 0;
     await commands.drag({ from: at(20), to: at(80, 60), steps: 4, durationMs: 0, hold: true });
     await expect.poll(() => events).toContain("dragstart");
     await commands.resetPointer();
+    await frames(2);
     expect(events).not.toContain("drop");
     await expectPresses();
   } finally {
@@ -326,7 +337,7 @@ test("resetPointer ends a drag the page has only just heard start, before it tak
 });
 
 test("resetPointer ends a drag whose frame has gone, so presses arrive in the frame after it", async () => {
-  const { at, expectPresses, done } = dragPage();
+  const { events, at, expectPresses, done } = dragPage();
   const old = document.createElement("iframe");
   old.style.cssText = "position:fixed;left:0;top:120px;width:300px;height:100px;border:0;";
   old.srcdoc = '<body style="margin:0"><div draggable="true" style="height:40px">Drag</div></body>';
@@ -340,6 +351,8 @@ test("resetPointer ends a drag whose frame has gone, so presses arrive in the fr
     await expect.poll(() => dragged).toBe(true);
     old.remove();
     await commands.resetPointer();
+    await frames(2);
+    expect(events).not.toContain("drop");
     await expectPresses();
   } finally {
     old.remove();

@@ -1547,20 +1547,25 @@ export const parkPointer: BrowserCommand<[]> = async (ctx) => {
  */
 export const resetPointer: BrowserCommand<[]> = async (ctx) => {
   const session = await chromiumSession(ctx);
-  // Playwright and the browser each track the drag. The cancel ends the browser's, so the release that clears Playwright's
-  // drops nothing. The second pass ends a drag that opened, or a button a WebKit drag kept down, during the first.
-  const cancel = () => session?.send("Input.dispatchDragEvent", { type: "dragCancel", x: -1, y: -1, data: { items: [], dragOperationsMask: 65535 } });
-  // Playwright's move may never return when another of its moves runs beside it, so it gets a second and the clean-up goes on.
-  const park = () => {
+  // A move's return and a page's next frame may never come, so each gets a limit and the clean-up goes on.
+  const atMost = (ms: number, work: Promise<unknown>) => {
     let timer: ReturnType<typeof setTimeout>;
-    const late = new Promise<void>((resolve) => (timer = setTimeout(resolve, 1000)));
-    return Promise.race([ctx.page.mouse.move(-1, -1), late]).finally(() => clearTimeout(timer));
+    const late = new Promise<void>((resolve) => (timer = setTimeout(resolve, ms)));
+    return Promise.race([work, late]).finally(() => clearTimeout(timer));
   };
-  for (let pass = 0; pass < 2; pass++) {
-    await cancel();
-    await park();
+  // Off the page first, so a drag Playwright holds drops on nothing. Playwright's move may never return when another of its moves runs beside it.
+  const release = async () => {
+    await atMost(1000, ctx.page.mouse.move(-1, -1));
     for (const button of ["left", "right", "middle"] as const) await ctx.page.mouse.up({ button });
-  }
+  };
+  const cancel = () => session?.send("Input.dispatchDragEvent", { type: "dragCancel", x: -1, y: -1, data: { items: [], dragOperationsMask: 65535 } });
+  await release();
+  // Chromium crashes, and takes every open page with it, when the cancel arrives after a page has started a drag and before the
+  // browser has registered it. With the buttons up no new drag opens, and two frames let one already on its way arrive.
+  if (session) await atMost(5000, ctx.page.evaluate(TWO_FRAMES).catch(() => {}));
+  await cancel();
+  // The open drag may have swallowed the first release, or a WebKit drag kept its button down.
+  await release();
   await cancel();
 };
 
