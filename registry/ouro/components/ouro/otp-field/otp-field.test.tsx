@@ -136,6 +136,20 @@ describe("OtpField", () => {
     expect(onValueComplete).toHaveBeenCalledWith("123456");
   });
 
+  it("puts a whole code pasted into any slot in place of the old one, and part of one where it was pasted", async () => {
+    const onValueChange = vi.fn();
+    const onValueComplete = vi.fn();
+    const { slots } = await render(<OtpField label="Code" defaultValue="111111" onValueChange={onValueChange} onValueComplete={onValueComplete} />);
+    slots[5]!.focus();
+    await paste(slots[5]!, "Your code: 654-321");
+    expect(valueOf(slots)).toBe("654321");
+    expect(onValueChange.mock.calls).toEqual([["654321"]]);
+    expect(onValueComplete.mock.calls).toEqual([["654321"]]);
+    slots[4]!.focus();
+    await paste(slots[4]!, "98");
+    expect(valueOf(slots)).toBe("654398");
+  });
+
   it("takes a whole code that iOS autofill writes into the first slot", async () => {
     const onValueComplete = vi.fn();
     const { slots } = await render(<OtpField label="Code" onValueComplete={onValueComplete} />);

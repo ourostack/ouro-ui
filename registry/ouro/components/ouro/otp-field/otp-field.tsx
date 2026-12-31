@@ -2,7 +2,7 @@
 
 import "@/registry/ouro/lib/ouro/last-input";
 import { OTPField } from "@base-ui/react/otp-field";
-import { Fragment, useLayoutEffect, useRef, type JSX, type ReactNode, type Ref } from "react";
+import { Fragment, useLayoutEffect, useRef, type ClipboardEvent, type JSX, type ReactNode, type Ref } from "react";
 import { Field } from "@/registry/ouro/components/ouro/field/field";
 import { contractWarnings } from "@/registry/ouro/components/ouro/field/field-styles";
 import { centerInput } from "@/registry/ouro/lib/ouro/input-center";
@@ -146,6 +146,9 @@ interface SlotsProps {
   ref: Ref<HTMLDivElement> | undefined;
 }
 
+/** What Base UI drops from a paste. */
+const dropped: Record<OtpValidationType, RegExp> = { numeric: /\D/g, alpha: /[^a-z]/gi, alphanumeric: /[^a-z0-9]/gi };
+
 /**
  * The slots, inside the Field, where they read its required state, invalid state and
  * server-known description ids. The group and every slot get the ids, since a screen reader
@@ -170,11 +173,21 @@ function Slots({ length, groupSize, slotLabel, onValueChange, onValueComplete, r
   // The Field's invalid state: OtpField's own error, or a Form's error for this name.
   const invalid = field.invalid;
   const groups = groupSize && Number.isInteger(groupSize) && groupSize > 0 && groupSize < length ? groupSize : length;
+  /** Base UI starts a paste at its slot, so a new code pasted over a wrong one would change only the digits from there on. */
+  const pasteWhole = (event: ClipboardEvent<HTMLDivElement>) => {
+    const first = rootRef.current!.querySelector("input")!;
+    if (event.target === first || event.clipboardData.getData("text/plain").replace(dropped[rest.validationType], "").length < length) return;
+    event.preventDefault();
+    event.stopPropagation();
+    // Defined, because not every browser takes clipboardData in the constructor.
+    first.dispatchEvent(Object.defineProperty(new Event("paste", { bubbles: true, cancelable: true }), "clipboardData", { value: event.clipboardData }));
+  };
   const directed = (
     <OTPField.Root
       data-slot="otp-field"
       {...rest}
       ref={setRef}
+      onPasteCapture={pasteWhole}
       length={length}
       required={field.required}
       aria-describedby={field.describedBy}
@@ -205,7 +218,7 @@ function Slots({ length, groupSize, slotLabel, onValueChange, onValueComplete, r
 
 /**
  * A one-time code entry on the Field contract: one slot per character, with focus that moves
- * as the person types, a whole code pasted at once, and `autoComplete="one-time-code"` so
+ * as the person types, a whole code pasted at once from any slot, and `autoComplete="one-time-code"` so
  * phones offer the code from a text message. Pass `label`, `length`, and `error` from your
  * server action; `onValueComplete` or `autoSubmit` act when every slot is filled.
  *
