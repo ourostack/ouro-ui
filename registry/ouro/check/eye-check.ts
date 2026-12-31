@@ -150,24 +150,34 @@ function findEyeIssues({ heavyBytes = 300_000, heavyPixels = 4, usedShare = 0.6 
     if (odd.length) add(odd[0]!.el, "uneven-rows", `${Math.round(odd[0]!.gap)}px from the row above it, where this list's rows are ${Math.round(usual)}px apart${odd.length > 1 ? ` (and ${odd.length - 1} more)` : ""}: give every row the same padding above and below, not a set height`);
   }
 
-  // The block whose lines a piece of text stands in. A box in a line belongs to that line, and what is taken out of the
-  // flow, or floated, stands in none.
-  const inLine = (el: Element) => /^inline-(block|flex|grid)$/.test(getComputedStyle(el).display);
+  // The block whose lines a piece of text stands in. A box in a sentence belongs to its line, a wrapper set in a row holds
+  // lines of its own, and what is taken out of the flow, or floated, stands in none.
+  const WORDS = "a, button, span, strong, em, b, i, code, time, label, abbr";
+  const inLine = (el: Element) => el.matches(WORDS) && /^inline-(block|flex|grid)$/.test(getComputedStyle(el).display);
   const blockOf = (el: Element) => {
     let block: Element | null = null;
     for (let n: Element | null = el; n && n !== document.documentElement; n = n.parentElement) {
       const { display, position, float } = getComputedStyle(n);
       if (inLine(n)) block = null;
       if (!block && (/absolute|fixed/.test(position) || float !== "none")) return null;
-      if (!block && !/^(inline|contents)/.test(display)) block = n;
+      if (!block && !inLine(n) && !/^(inline|contents)$/.test(display)) block = n;
     }
     return block;
   };
+  const framed = (el: Element) => {
+    const { boxShadow, outlineStyle } = getComputedStyle(el);
+    return boxShadow !== "none" || outlineStyle !== "none" || [el, ...el.querySelectorAll("*")].some(paints);
+  };
+  const beside = (el: Element, side: "previousSibling" | "nextSibling") => {
+    let node = el[side];
+    while (node && node.nodeName !== "BR" && !node.textContent!.trim()) node = node[side];
+    return node;
+  };
   const pushed = new Set<Element>();
-  for (const box of document.body.querySelectorAll("a, button, span, strong, em, b, i, code, time, label, abbr")) {
-    if (!inLine(box) || !box.textContent!.trim() || !drawn(box) || paints(box) || box.querySelector(`${PICTURES}, ${CONTROLS}`)) continue;
+  for (const box of document.body.querySelectorAll(WORDS)) {
+    if (!inLine(box) || !box.textContent!.trim() || !drawn(box) || framed(box) || box.querySelector(`${PICTURES}, ${CONTROLS}`)) continue;
     const block = blockOf(box);
-    if (!block || pushed.has(block) || !/^(block|list-item|flow-root|table-cell)$/.test(getComputedStyle(block).display)) continue;
+    if (!block || pushed.has(block) || !/^(block|list-item|flow-root|table-cell|inline-block)$/.test(getComputedStyle(block).display)) continue;
     const texts: { box: DOMRect; mine: boolean }[] = [];
     let own = "";
     let height = 0;
@@ -178,7 +188,7 @@ function findEyeIssues({ heavyBytes = 300_000, heavyPixels = 4, usedShare = 0.6 
       if (!node.textContent!.trim() || !parent.checkVisibility() || blockOf(parent) !== block) continue;
       range.selectNodeContents(node);
       const rects = [...range.getClientRects()].filter((rect) => rect.width > 1);
-      if (parent === block) {
+      if (!parent.closest("a, button") && !box.contains(parent)) {
         own += ` ${node.textContent}`;
         height = Math.max(height, ...rects.map((rect) => rect.height));
       }
@@ -190,21 +200,24 @@ function findEyeIssues({ heavyBytes = 300_000, heavyPixels = 4, usedShare = 0.6 
     const line = parseFloat(lineHeight) || height;
     const edge = box.getBoundingClientRect();
     if (edge.height <= line + 4) continue;
-    const lines: { middle: number; tallest: number; mine: boolean }[] = [];
+    const lines: { middle: number; tallest: number; mine: boolean; alone: boolean }[] = [];
     for (const { box: rect, mine } of texts.sort((a, b) => a.box.top + a.box.bottom - b.box.top - b.box.bottom)) {
       const middle = (rect.top + rect.bottom) / 2;
       const last = lines.at(-1);
-      if (!last || middle - last.middle > line / 2) lines.push({ middle, tallest: rect.height, mine });
+      if (!last || middle - last.middle > line / 2) lines.push({ middle, tallest: rect.height, mine, alone: mine });
       else {
         if (rect.height > last.tallest) [last.middle, last.tallest] = [middle, rect.height];
         last.mine ||= mine;
+        last.alone &&= mine;
       }
     }
+    // A link the page sets on a line of its own stands under the words, not in them.
+    if ([beside(box, "previousSibling"), beside(box, "nextSibling")].some((node) => node?.nodeName === "BR") && lines.some(({ alone }) => alone)) continue;
     const far = lines.slice(1).flatMap(({ middle, mine }, i) => {
       const above = lines[i]!;
       // An empty line between two others parts them on purpose, so the box has to be what fills the room.
       const room = mine ? edge.top - above.middle : middle - edge.bottom;
-      return mine !== above.mine && middle - above.middle > Math.max(line * 1.25, line + 4) && room < line ? [middle - above.middle] : [];
+      return mine !== above.mine && middle - above.middle > line + 4 && room < line ? [middle - above.middle] : [];
     });
     if (!far.length) continue;
     pushed.add(block);

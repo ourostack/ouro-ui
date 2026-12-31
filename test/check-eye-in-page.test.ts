@@ -301,7 +301,7 @@ describe("findEyeIssues: uneven-lines", () => {
   const tallLink = `<a href="#x" style="display:inline-flex;align-items:center;min-height:44px">the logo</a>`;
 
   it("finds a link made tall in a sentence, and says how far its line is from the next", () => {
-    for (const html of [text(tallLink), text(tallLink.replace("the logo", "<span>the logo</span>")), text(tallLink, { block: "line-height:normal" }), text(tallLink, { before: "", after: "is the one to use on a light page" })]) {
+    for (const html of [text(tallLink), text(tallLink.replace("the logo", "<span>the logo</span>")), text(tallLink, { block: "line-height:normal" }), text(tallLink, { before: "", after: "is the one to use on a light page" }), text(tallLink, { block: "line-height:32px" }), `<div style="display:inline-block">${text(tallLink)}</div>`, text(tallLink, { before: "<span>Take the drawing, or the picture, and put</span>", after: "" })]) {
       const host = render(html);
       const [found, ...rest] = of("uneven-lines");
       expect(rest, html).toEqual([]);
@@ -316,7 +316,7 @@ describe("findEyeIssues: uneven-lines", () => {
     expect(of("uneven-lines")).toHaveLength(1);
   });
 
-  it("passes a link as tall as its words, one whose margins give the height back, one line, a chip, a menu, an empty line and what is out of the flow", () => {
+  it("passes a link as tall as its words, one whose margins give the height back, one line, a chip, a menu, an empty line, a link on a line of its own and what is out of the flow", () => {
     for (const html of [
       text(`<a href="#x">the logo</a>`),
       text(`<a href="#x" style="display:inline-block">the logo</a>`),
@@ -324,7 +324,10 @@ describe("findEyeIssues: uneven-lines", () => {
       text(tallLink, { block: "width:1200px" }),
       text(tallLink.replace("min-height:44px", "min-height:44px;background:#eee")),
       text(`${tallLink} · ${tallLink} · ${tallLink}`, { before: "", after: "" }),
-      text(`<a href="#x" style="display:inline-block;height:30px;margin:-3px 0">the logo</a>`, { before: "Take the drawing.<br><br>", after: "" }),
+      text(`<a href="#x" style="display:inline-block;height:30px;margin:-3px 0">the logo</a>`, { before: "Take the drawing.<br><br>", after: "is here" }),
+      text(tallLink, { before: "Take the drawing.<br>", after: "" }),
+      text(tallLink.replace("min-height:44px", "min-height:44px;box-shadow:0 0 0 1px #888")),
+      text(tallLink.replace("the logo", `<span style="background:#eee">the logo</span>`)),
       text(tallLink, { block: "display:flex;flex-wrap:wrap" }),
       text(`<span style="float:left">${tallLink}</span>`),
       text(tallLink.replace("the logo", `<svg width="40" height="40"></svg>the logo`)),
