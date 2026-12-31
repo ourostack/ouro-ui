@@ -490,20 +490,20 @@ const sendKeys = ["enter", "mod-enter"] as const;
 const draftLimit = 50;
 
 // The composer's own textarea: a server-rendered composer has no mark until it hydrates, so until then this
-// outline is the one a keyboard user sees. It is square and 6px inside the textarea, to stay within the frame's
-// rounded corners at Ouro's own radius: the Safari corner fallback clips to them.
+// outline is the one a keyboard user sees. It is square and 6px inside the textarea, clear of the
+// frame's default corners, which the Safari corner fallback clips to.
 const earlyRingClass =
-  "[&_textarea]:rounded-none [&_textarea]:outline-(--ouro-composer-focus-stroke,var(--ring)) [&_textarea]:-outline-offset-6 group-data-[ouro-composer-focused]/frame:[&_textarea]:outline-0";
+  "[&_textarea]:rounded-none [&_textarea]:outline-(--ouro-composer-focus-stroke,var(--ring)) [&_textarea]:-outline-offset-6";
 
 // One frame for the whole composer, with the field's border and one focus outline while the
 // text has focus (the frame's data-ouro-composer-focused: a textarea or the rich editor, which
-// the keyboard can type into, matches :focus-visible whenever it has focus); the textarea inside draws no border, and
-// gives up its own outline (earlyRingClass) only while the frame carries that mark. An app sets the border (--ouro-composer-border), a shadow
+// the keyboard can type into, matches :focus-visible whenever it has focus); a textarea inside
+// gives up its own outline (earlyRingClass, for the composer's) only while the frame carries that mark. An app sets the border (--ouro-composer-border), a shadow
 // (--ouro-composer-shadow, none by default) and the focus outline's colour (--ouro-composer-focus-stroke).
 const frameClass =
   "relative box-border flex min-w-0 flex-col rounded-ouro-lg border border-solid border-(--ouro-composer-border,var(--input)) bg-card text-card-foreground [box-shadow:var(--ouro-composer-shadow,none)] " +
   "motion-safe:[transition:border-color_var(--ouro-duration-fast)_ease] ouro-field-cue outline-(--ouro-composer-focus-stroke,var(--ring)) outline-offset-2 data-[ouro-composer-focused]:outline-2 " +
-  "group/frame " +
+  "data-[ouro-composer-focused]:[&_textarea]:outline-0 group/frame " +
   // --ouro-composer-inset needs no grow-start override: animation-fill-mode both already
   // applies the reveal keyframe's own "from" (--ouro-composer-gap) the instant data-ouro-moving is
   // set, mid-flight reversal included, which the turned-round-mid-way tests below measure directly.

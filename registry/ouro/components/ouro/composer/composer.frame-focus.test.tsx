@@ -161,27 +161,44 @@ describe("Composer frame focus ring", () => {
     }
   });
 
-  it("leaves a text area an app puts in its frame looking as it does alone, at rest and with focus", async () => {
-    const host = document.createElement("div");
-    host.innerHTML = renderToString(
-      <>
-        <TextArea label="Alone" />
-        <Composer label="Message" context={<TextArea label="Note" />} onSend={() => {}} />
-      </>,
-    );
-    document.body.append(host);
-    hosts.push(host);
-    const [alone, note] = host.querySelectorAll("textarea");
-    const look = (box: HTMLElement) => {
-      const { borderRadius, outlineStyle, outlineWidth, outlineOffset, outlineColor } = getComputedStyle(box);
-      return { borderRadius, outlineStyle, outlineWidth, outlineOffset, outlineColor };
-    };
-    expect(look(note!), "at rest").toEqual(look(alone!));
-    alone!.focus();
-    const focused = look(alone!);
-    note!.focus();
-    expect(document.activeElement).toBe(note);
-    expect(look(note!), "with focus").toEqual(focused);
+  it("leaves a text area an app puts in its frame looking as it does alone until it hydrates, and draws one ring for it after", async () => {
+    const root = document.documentElement;
+    const seen = root.hasAttribute("data-ouro-input-seen");
+    try {
+      root.setAttribute("data-ouro-input-seen", "");
+      const app = (
+        <>
+          <TextArea label="Alone" />
+          <Composer label="Message" context={<TextArea label="Note" />} onSend={() => {}} />
+        </>
+      );
+      const host = document.createElement("div");
+      host.innerHTML = renderToString(app);
+      document.body.append(host);
+      hosts.push(host);
+      const [alone, note] = [...host.querySelectorAll("textarea")] as [HTMLTextAreaElement, HTMLTextAreaElement];
+      const frame = host.querySelector<HTMLElement>("[data-ouro-composer-frame]")!;
+      const look = (box: HTMLElement) => {
+        const { borderRadius, outlineStyle, outlineWidth, outlineOffset, outlineColor } = getComputedStyle(box);
+        return { borderRadius, outlineStyle, outlineWidth, outlineOffset, outlineColor };
+      };
+      const rings = () => [note, frame].filter((box) => getComputedStyle(box).outlineStyle !== "none" && getComputedStyle(box).outlineWidth !== "0px");
+      expect(look(note), "at rest").toEqual(look(alone));
+      alone.focus();
+      const focused = look(alone);
+      expect(focused).toMatchObject({ outlineStyle: "solid", outlineWidth: "2px" });
+      note.focus();
+      expect(look(note), "with focus").toEqual(focused);
+      expect(rings(), "before it hydrates").toEqual([note]);
+      note.blur();
+      await act(async () => void roots.push(hydrateRoot(host, app)));
+      await act(async () => note.focus());
+      expect(document.activeElement).toBe(note);
+      expect(rings(), "once hydrated").toEqual([frame]);
+      expect(getComputedStyle(note).borderRadius, "once hydrated").toBe(focused.borderRadius);
+    } finally {
+      root.toggleAttribute("data-ouro-input-seen", seen);
+    }
   });
 
   it("names the focused box on its frame, and hides the rich frame's ring after a press by that name, with no :has() on the editor", async () => {
