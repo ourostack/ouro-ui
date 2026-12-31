@@ -415,6 +415,7 @@ describe("Composer rich mode", () => {
     ["a quoted bold word comes before the parenthesis", String.raw`[a\](b](https://x.test/) **"t"**)`],
     ["a quoted star-spelled italic word comes before the parenthesis", String.raw`[a\](b](https://x.test/) *"t"*)`],
     ["the parenthesis is bold", String.raw`[a\](b](https://x.test/) **)** x`],
+    ["code that starts with a space holds the parenthesis", String.raw`[a\]\(b](https://x.test/)` + "` )` x"],
     ["bold text that ends in a quote comes before the parenthesis", String.raw`[a\](b](https://x.test/)**a "t"**)`],
     ["the words hold a backslash before an angle bracket", String.raw`[a\]\(\\<b](https://x.test/))`],
     ["the link has a title", String.raw`[a\](b](https://x.test/ "t") )`],
