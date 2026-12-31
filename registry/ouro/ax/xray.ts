@@ -881,7 +881,9 @@ async function checkSafety(opts: XrayOptions, guardPassed: boolean, guardPath?: 
   // A data path is not a stub. Only --mock-file opts into a separate file check.
   const stubs = Object.values(opts.env).filter((v) => isAbsolute(v) && readings(v).some(isExecutableFileSync));
   const roots = [opts.home, process.cwd()].flatMap((r) => (r ? [resolve(r)] : []));
-  const stubProblems = [...new Set(stubs.flatMap((s) => readings(s)).map((path) => resolvedPath(path, nodePath)))].filter((real) => !insideRoots(real, roots)).map((real) => `${real} is outside the X-ray's home and the repository`);
+  // Node also collapses `link/..` inside a link's own target, and runs its main script from there.
+  const stubPaths = stubs.flatMap((s) => readings(s)).flatMap((path) => [path, realOrNull(path) ?? path]);
+  const stubProblems = [...new Set(stubPaths.map((path) => resolvedPath(path, nodePath)))].filter((real) => !insideRoots(real, roots)).map((real) => `${real} is outside the X-ray's home and the repository`);
   if (stubs.length) checks.push({ name: "stub", ok: stubProblems.length === 0, note: stubProblems.length ? stubProblems.join("; ") : `${stubs.length} stub(s) inside the home or the repository` });
   if (opts.mockFile !== undefined) {
     const problem = mockFileProblem(opts, opts.mockFile, guardPath ?? "");

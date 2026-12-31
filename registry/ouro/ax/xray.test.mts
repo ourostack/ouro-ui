@@ -458,6 +458,10 @@ test("a stub or a mock file is refused when a link and then two dots lead out of
     assert.deepEqual(await stubCheck(`${isolated}/link/../only-home`), refused("only-home"));
     // The other way round: the system stays inside, and collapsed it leads out.
     assert.deepEqual(await stubCheck(`${outside}/back-in/../tool`), refused("tool"));
+    // A link's own target can hold the link and `..`: Node runs the first of these outside, and the system the second.
+    symlinkSync(`${outside}/back-in/../tool`, join(isolated, "node-leaves"));
+    symlinkSync(`${isolated}/link/../tool`, join(isolated, "system-leaves"));
+    for (const alias of ["node-leaves", "system-leaves"]) assert.deepEqual(await stubCheck(join(isolated, alias)), refused("tool"), alias);
     assert.deepEqual(await stubCheck(join(outside, "tool")), refused("tool"));
     assert.deepEqual(await stubCheck(`${isolated}/deep/stays/../tool`), { name: "stub", ok: true, note: "1 stub(s) inside the home or the repository" });
 
@@ -468,6 +472,9 @@ test("a stub or a mock file is refused when a link and then two dots lead out of
     for (const value of [`${isolated}/link/../test.db`, `${outside}/back-in/../test.db`]) {
       for (const guardPath of [db, join(outside, "test.db")]) assert.equal(await mockFile(value, guardPath), false, `${value} ${guardPath}`);
     }
+    symlinkSync(`${outside}/back-in/../test.db`, join(isolated, "node-leaves.db"));
+    symlinkSync(`${isolated}/link/../test.db`, join(isolated, "system-leaves.db"));
+    for (const alias of ["node-leaves.db", "system-leaves.db"]) assert.equal(await mockFile(join(isolated, alias), db), false, alias);
     // Both files are inside the home, but the guard confirmed only one of them.
     assert.equal(await mockFile(`${isolated}/deep/stays/../test.db`, join(isolated, "deep", "test.db")), false);
   } finally {
