@@ -20,7 +20,7 @@ import { appJwt, createGitHub } from "./github.mjs";
 import { AGENTS_PATH, agentsBar } from "./agents.mjs";
 import { lowerBaseline } from "./baseline.mjs";
 import { GENERATOR, regenerate } from "./generate.mjs";
-import { DESK, NAMES, REPOS, UPDATERS, WORKFLOWS_PERMISSION, appleRequirement, asBytes, findPins, hxSquircleBehind, hxStylesheetBehind, isAppleCommit, isBehind, isCandidate, ourostackPackages, takes } from "./pins.mjs";
+import { DESK, NAMES, REPOS, UPDATERS, WORKFLOWS_PERMISSION, appleRequirement, asBytes, findPins, hxSquircleBehind, hxStylesheetBehind, isAppleCommit, isBehind, isCandidate, isPackageFile, ouroPackages, ourostackPackages, takes } from "./pins.mjs";
 import { bringsCheck, checkConfigs, checkRulesSection, seedKnown } from "./known.mjs";
 import { CENSUS_ARTIFACT, CENSUS_BASELINE, CENSUS_FILE, carryCensus } from "./census.mjs";
 import { RULES_PATH, applyRules, isIgnored, isUnder, reviewTeam } from "./rules.mjs";
@@ -253,24 +253,67 @@ function newestChecks(nodes) {
 
 /**
  * Where an app's build downloads each native kit from. A kit's release is on GitHub before these serve its packages, and
- * an app moved to it in between can't build.
+ * an app moved to it in between can't build. `packages` are asked for when the repository only names a version.
  */
 const REGISTRIES = {
   nuget: {
     name: "nuget.org",
     packages: ["ouro.ui.windows", "ouro.actions"],
-    has: async (get, id, version) => (await (await get(`https://api.nuget.org/v3-flatcontainer/${id}/index.json`)).json()).versions.includes(version),
+    url: (id) => `https://api.nuget.org/v3-flatcontainer/${id}/index.json`,
+    has: async (response, version) => {
+      const { versions } = await response.json();
+      if (!Array.isArray(versions)) throw new Error("its answer has no list of versions");
+      return versions.includes(version);
+    },
   },
   gradle: {
     name: "Maven Central",
-    packages: ["ouro-hx", "ouro-actions"],
-    has: async (get, id, version) => (await get(`https://repo1.maven.org/maven2/bot/ouro/ui/${id}/${version}/${id}-${version}.pom`)).ok,
+    packages: ["ouro-actions", "ouro-hx"],
+    url: (id, version) => `https://repo1.maven.org/maven2/bot/ouro/ui/${id}/${version}/${id}-${version}.pom`,
+    has: async (response) => {
+      if (!(await response.text()).includes("<project")) throw new Error("its answer isn't a package description");
+      return true;
+    },
   },
 };
 
+/**
+ * How long a registry gets for one whole answer, in milliseconds. Chosen with this check on 31 December 2026: both
+ * answered in under 0.8 s from one Mac that day, and a run that visits every repository has 30 minutes. Ten seconds is
+ * a guess at "not answering", and nothing depends on it being exact: a pin that waits moves in a later run.
+ */
+const REGISTRY_LIMIT = 10_000;
+
+const bare = (tag) => tag.replace(/^v/, "");
+
 /** Downloads and caches what the updaters read: release tarballs, release assets, and the consumer's own files. */
-export function createSources(publicGh, { unzip = defaultUnzip, fetchImpl = globalThis.fetch } = {}) {
+export function createSources(publicGh, { unzip = defaultUnzip, fetchImpl = globalThis.fetch, registryLimit = REGISTRY_LIMIT } = {}) {
   const registries = new Map();
+  // A registry that let one request run out isn't asked again in this run, so it costs the run one limit, not one per repository.
+  const silent = new Set();
+  const askRegistry = async (kind, id, version) => {
+    if (silent.has(kind)) return "unreadable";
+    const stop = new AbortController();
+    let timer;
+    const limit = new Promise((resolve) => {
+      timer = setTimeout(() => {
+        silent.add(kind);
+        stop.abort();
+        resolve("unreadable");
+      }, registryLimit);
+    });
+    const answer = (async () => {
+      const response = await fetchImpl(REGISTRIES[kind].url(id, version), { signal: stop.signal });
+      if (response.status === 404) return "missing";
+      if (!response.ok) return "unreadable";
+      return (await REGISTRIES[kind].has(response, version)) ? "served" : "missing";
+    })().catch(() => "unreadable");
+    try {
+      return await Promise.race([answer, limit]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
   const tarballs = new Map();
   const zips = new Map();
   const histories = {};
@@ -307,14 +350,18 @@ export function createSources(publicGh, { unzip = defaultUnzip, fetchImpl = glob
     return zips.get(key);
   };
   return {
-    /** Whether the registry a pin of this kind downloads from serves the release. One that can't be read doesn't. */
-    onRegistry(kind, tag) {
-      const { packages, has } = REGISTRIES[kind];
-      const key = `${kind}@${tag}`;
-      if (!registries.has(key)) {
-        registries.set(key, Promise.all(packages.map((id) => has(fetchImpl, id, tag.replace(/^v/, "")))).then((found) => found.every(Boolean), () => false));
-      }
-      return registries.get(key);
+    /**
+     * Whether the registry a pin of this kind downloads from has every one of these packages at the release: "served",
+     * "missing" when it says one isn't there, or "unreadable" when it gave no usable answer.
+     */
+    async onRegistry(kind, tag, packages) {
+      const version = bare(tag);
+      const answers = await Promise.all((packages.length ? packages : REGISTRIES[kind].packages).map((id) => {
+        const key = `${kind}/${id}@${version}`;
+        if (!registries.has(key)) registries.set(key, askRegistry(kind, id, version));
+        return registries.get(key);
+      }));
+      return ["missing", "unreadable"].find((answer) => answers.includes(answer)) ?? "served";
     },
     webReleaseHistory,
     webRelease,
@@ -520,12 +567,14 @@ export async function readPins(gh, repo, sha) {
   const tree = await gh.get(`repos/${repo}/git/trees/${sha}?recursive=1`);
   const pins = [];
   const texts = {};
+  const packageTexts = {};
   const blobs = new Map();
   for (const node of tree.tree) {
     if (node.type === "blob") blobs.set(node.path, node.sha);
     if (node.type !== "blob" || !isCandidate(node.path)) continue;
     const blob = await gh.get(`repos/${repo}/git/blobs/${node.sha}`);
     const text = Buffer.from(blob.content, "base64").toString("utf8");
+    if (isPackageFile(node.path)) packageTexts[node.path] = text;
     let found;
     try {
       found = findPins(node.path, text);
@@ -537,7 +586,7 @@ export async function readPins(gh, repo, sha) {
   }
   // A core manifest a lock file vendors is the lock's to update.
   const locked = new Set(pins.filter((pin) => pin.kind === "vendor-lock").flatMap((pin) => JSON.parse(texts[pin.file]).sources.flatMap((source) => (source.files ?? []).map((file) => file.generatedPath))));
-  return { pins: pins.filter((pin) => !(pin.kind === "core-manifest" && locked.has(pin.file))), texts, blobs, treeSha: tree.sha, truncated: Boolean(tree.truncated) };
+  return { pins: pins.filter((pin) => !(pin.kind === "core-manifest" && locked.has(pin.file))), texts, packageTexts, blobs, treeSha: tree.sha, truncated: Boolean(tree.truncated) };
 }
 
 // A new blob (#4719) or tree (#7104) may not be readable by the next Git request yet.
@@ -719,6 +768,35 @@ const commitNote = (commits, release) =>
 export const inWorkflows = (path) => /^\.github\/workflows\//.test(path);
 const workflowNote = (paths) =>
   `Leaves ${paths.map((path) => `\`${path}\``).join(", ")} alone: ${WORKFLOWS_PERMISSION}. Keep the Ouro UI version in a file the workflow reads at run time, such as \`.github/ouro-hx-installed.json\`.`;
+
+/** Whether version `a` comes before version `b`, both plain numbers with dots. */
+const isBefore = (a, b) => {
+  const [x, y] = [a, b].map((version) => bare(version).split(".").map(Number));
+  const at = Array.from({ length: Math.max(x.length, y.length) }).findIndex((_, i) => (x[i] ?? 0) !== (y[i] ?? 0));
+  return at >= 0 && (x[at] ?? 0) < (y[at] ?? 0);
+};
+
+/**
+ * The release an open pull request already moves a kit's pins to, and the files it moves, or null when it moves none.
+ * An updater writes a file's pins together, so a file with a pin past that release stays out. A file the pull request
+ * hasn't moved, such as one the default branch gained since, joins it only when the registry has its packages there too.
+ */
+async function keptRelease(kind, pins, behind, branchPins, newest, onRegistry) {
+  const files = [...new Set(behind.map((pin) => pin.file))];
+  const at = (among, file) => among.filter((pin) => pin.kind === kind && pin.file === file).map((pin) => pin.current);
+  const moved = new Map();
+  for (const file of files) {
+    const version = at(branchPins, file).find((there) => at(behind, file).some((here) => isBefore(here, there)));
+    if (version) moved.set(file, version);
+  }
+  if (!moved.size) return null;
+  const version = [...moved.values()].reduce((a, b) => (isBefore(a, b) ? b : a));
+  const tag = `v${bare(version)}`;
+  const served = files.every((file) => moved.get(file) === version) || (await onRegistry(tag)) === "served";
+  const keeps = files.filter((file) => (served || moved.get(file) === version) && !at(pins, file).some((here) => isBefore(version, here)));
+  if (!keeps.length) return null;
+  return { release: tag === newest.tag ? newest : { ...newest, tag, url: `https://github.com/${newest.repo}/releases/tag/${tag}` }, files: new Set(keeps) };
+}
 
 /** One repository: current, or updated through the bot's one pull request. */
 export async function keepRepo(gh, repo, releases, sources, options = {}) {
@@ -927,13 +1005,30 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
   const swiftHolds = !unreleased.length && behind.some((pin) => pin.follows === "apple") ? await appleHolds(gh, pins, texts, releases.apple) : [];
   const appleNote = unreleased.length ? commitNote(unreleased, releases.apple) : swiftHolds.length ? holdNote(swiftHolds, releases.apple) : null;
   if (appleNote) behind = behind.filter((pin) => pin.follows !== "apple");
-  const unserved = new Set();
-  for (const pin of behind) if (REGISTRIES[pin.kind] && sources.onRegistry && !(await sources.onRegistry(pin.kind, releases[pin.follows].tag))) unserved.add(pin);
-  behind = behind.filter((pin) => !unserved.has(pin));
-  const unservedNotes = [...new Set([...unserved].map((pin) => `${NAMES[pin.follows]} ${releases[pin.follows].tag} isn't on ${REGISTRIES[pin.kind].name} yet, so its pins wait for the next run.`))];
+  const unservedNotes = [];
+  let branchFound = null;
+  for (const kind of Object.keys(REGISTRIES)) {
+    const theirs = behind.filter((pin) => pin.kind === kind);
+    if (!theirs.length || !sources.onRegistry) continue;
+    const { follows } = theirs[0];
+    const packages = ouroPackages(kind, Object.fromEntries(Object.entries(found.packageTexts).filter(([path]) => !isIgnored(rules, path))));
+    const answer = await sources.onRegistry(kind, releases[follows].tag, packages);
+    if (answer === "served") continue;
+    // The open pull request keeps the release it already brings, and moves on once the newer one is there.
+    if (existingPr?.head?.sha) branchFound ??= (await readPins(gh, repo, existingPr.head.sha)).pins;
+    const kept = await keptRelease(kind, pins, theirs, branchFound ?? [], releases[follows], (tag) => sources.onRegistry(kind, tag, packages));
+    if (kept) targetReleases = { ...targetReleases, [follows]: kept.release };
+    behind = behind.filter((pin) => pin.kind !== kind || (kept?.files.has(pin.file) && isBehind(pin, kept.release)));
+    const newest = `${NAMES[follows]} \`${releases[follows].tag}\``;
+    const why = answer === "missing" ? `${newest} isn't on ${REGISTRIES[kind].name} yet` : `${REGISTRIES[kind].name} couldn't be read to check for ${newest}`;
+    const stays = kept?.release.tag === releases[follows].tag;
+    if (stays && theirs.every((pin) => kept.files.has(pin.file))) log(`${info.private ? "a private repository" : repo}: ${why}, so its open pull request stays as it is.`);
+    else unservedNotes.push(`${why}, so ${!kept ? "its pins wait for the next run" : stays ? "the pins this pull request doesn't move yet wait for the next run" : `this pull request stays on \`${kept.release.tag}\` until a later run`}.`);
+  }
   for (const pin of pins) if (pin.kind === "vendor-lock" || isAppleCommit(pin)) pin.label = (await sources.buildName?.(pin.follows, pin.commit)) ?? "an earlier build";
   const result = { repo, private: Boolean(info.private), pins: pins.map((pin) => ({ kind: pin.kind, file: pin.file, follows: pin.follows, current: pin.current, label: pin.label, latest: releases[pin.follows].tag, behind: Boolean(pin.stylesheet || pin.squircles || isBehind(pin, releases[pin.follows])), ...(unreleased.includes(pin.commit) ? { waiting: true } : {}) })) };
-  if ((swiftHolds.length || unserved.size) && behind.length === 0) return { ...result, state: "skipped", reason: [appleNote, ...unservedNotes].filter(Boolean).join(" "), pr: null };
+  const leftOpen = existingPr ? { number: existingPr.number, url: existingPr.html_url, title: existingPr.title, autoMerge: Boolean(existingPr.auto_merge), note: "left as it is", pushed: false } : null;
+  if (swiftHolds.length && behind.length === 0) return { ...result, state: "skipped", reason: [appleNote, ...unservedNotes].filter(Boolean).join(" "), pr: leftOpen };
   if (pins.length === 0 || behind.length === 0) {
     const waiting = ["web", "core"].filter((follows) => (follows === "web" ? webWindowed : coreWindowed) && pins.some((pin) =>
       pin.follows === follows &&
@@ -945,11 +1040,11 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
     ));
     // The pull request itself may be what brought the base up to date. Close it even while releases wait for their window.
     if (existingPr && (await gh.get(`repos/${repo}/pulls/${existingPr.number}`)).state === "open") {
-      await gh.post(`repos/${repo}/issues/${existingPr.number}/comments`, { body: unreleased.length ? `This pull request is no longer needed. ${appleNote}` : waiting.length ? `This repository already has everything this pull request brings, so it is no longer needed. ${waiting.map((follows) => `${NAMES[follows]} ${releases[follows].tag}`).join(" and ")} ${waiting.length > 1 ? "come" : "comes"} in a new one at the next update window.` : "This repository is already on the newest releases, so this pull request is no longer needed." });
+      await gh.post(`repos/${repo}/issues/${existingPr.number}/comments`, { body: unreleased.length ? ["This pull request is no longer needed.", appleNote, ...unservedNotes].join(" ") : waiting.length ? `This repository already has everything this pull request brings, so it is no longer needed. ${waiting.map((follows) => `${NAMES[follows]} ${releases[follows].tag}`).join(" and ")} ${waiting.length > 1 ? "come" : "comes"} in a new one at the next update window.${unservedNotes.length ? ` ${unservedNotes.join(" ")}` : ""}` : unservedNotes.length ? `This repository already has everything this pull request brings, so it is no longer needed. ${unservedNotes.join(" ")}` : "This repository is already on the newest releases, so this pull request is no longer needed." });
       await gh.patch(`repos/${repo}/pulls/${existingPr.number}`, { state: "closed" });
     }
-    if (waiting.length) return { ...result, state: "scheduled", reason: `${waiting.map((follows) => `${NAMES[follows]} ${releases[follows].tag}`).join(" and ")} will be picked up at the next 12-hour window.${appleNote ? ` ${appleNote}` : ""}`, pr: null };
-    if (unreleased.length) return { ...result, state: "skipped", reason: appleNote, pr: null };
+    if (waiting.length) return { ...result, state: "scheduled", reason: `${waiting.map((follows) => `${NAMES[follows]} ${releases[follows].tag}`).join(" and ")} will be picked up at the next 12-hour window.${[appleNote, ...unservedNotes].filter(Boolean).map((note) => ` ${note}`).join("")}`, pr: null };
+    if (unreleased.length || unservedNotes.length) return { ...result, state: "skipped", reason: [appleNote, ...unservedNotes].filter(Boolean).join(" "), pr: null };
     return { ...result, state: pins.length === 0 ? "no-pins" : "current", pr: null };
   }
   // Each file's pins apply in turn to its text, so two pins in one file (two vendored sources) both land.
@@ -986,7 +1081,7 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
     checkRules.push(...(update.checkRules ?? []));
   }
   // Every pin held back: nothing to propose, not even what the repository's rules ask of a change.
-  if (heldPins.size === behind.length) return { ...result, state: "skipped", reason: [...new Set(notes)].join(" "), pr: null };
+  if (heldPins.size === behind.length) return { ...result, state: "skipped", reason: [...new Set(notes)].join(" "), pr: leftOpen };
   behind = behind.filter((pin) => !heldPins.has(pin));
   // A new ouro-actions generator generates the projections again, as the repository runs generate (ouro-ui-core#123).
   const generated = await regenerate(files, ctx);
@@ -1003,7 +1098,7 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
   const held = [...new Set([...Object.keys(files), ...behind.map((pin) => pin.file)].filter(inWorkflows))].sort();
   for (const path of held) delete files[path];
   if (held.length) notes.push(workflowNote(held));
-  if (behind.every((pin) => inWorkflows(pin.file))) return { ...result, state: "skipped", reason: workflowNote(held), pr: null };
+  if (behind.every((pin) => inWorkflows(pin.file))) return { ...result, state: "skipped", reason: [...unservedNotes, workflowNote(held)].join(" "), pr: leftOpen };
   const shown = behind.filter((pin) => !inWorkflows(pin.file));
   const repairTags = [...new Set(shown.map((pin) => releaseForPin(pin).tag))].join(" and ");
   const name = shown.every((pin) => pin.squircles) ? `Draw squircles in WebKit with ${NAMES.web} ${repairTags}` : shown.every((pin) => pin.stylesheet || pin.squircles) ? `Update the stylesheet to ${NAMES.web} ${repairTags}` : title(shown, targetReleases);
@@ -1041,7 +1136,7 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
   // Two pins that vendor the same generator say the same thing once.
   notes.splice(0, notes.length, ...new Set(notes));
   // Every updater held back (a set that moves together or not at all): there is nothing to propose, and the notes say why.
-  if (Object.keys(files).length === 0) return { ...result, state: "skipped", reason: notes.join(" "), pr: null };
+  if (Object.keys(files).length === 0) return { ...result, state: "skipped", reason: notes.join(" "), pr: leftOpen };
   // Ouro UI's bar for the agents working here rides along in AGENTS.md, between markers (agents.mjs).
   if (!isIgnored(rules, AGENTS_PATH)) {
     const agents = await agentsBar(read, info.owner.login);

@@ -151,6 +151,39 @@ function editGradle(path, text, move) {
   return { text: out, found };
 }
 
+// Where a repository names an Ouro package, and the version beside it when there is one. A name in a comment is an old note.
+const COMMENTS = /<!--[\s\S]*?-->|(?<=^|\s)\/\*[\s\S]*?\*\/|(?<=^|\s)\/\/.*$|^[^\S\n]*#.*$/gm;
+const GRADLE_NAMES = [
+  /(["'])bot\.ouro\.ui:(?<name>[A-Za-z0-9_.-]+)(?::(?<version>[^"']*))?\1(?:\s*,\s*version\s*=\s*"(?<beside>[^"]*)")?/g,
+  /\bgroup\s*[:=]\s*(["'])bot\.ouro\.ui\1\s*,\s*name\s*[:=]\s*(["'])(?<name>[A-Za-z0-9_.-]+)\2(?:\s*,\s*version\s*[:=]\s*(["'])(?<version>[^"']*)\4)?/g,
+  /\bname\s*[:=]\s*(["'])(?<name>[A-Za-z0-9_.-]+)\1\s*,\s*group\s*[:=]\s*(["'])bot\.ouro\.ui\3/g,
+];
+const MOVES = new RegExp(`^(?:${PLAIN_VERSION}$|\\$)`);
+
+export const isPackageFile = (path) => NUGET_FILE.test(path) || GRADLE_FILE.test(path);
+
+/** The Ouro packages the NuGet or Gradle files in `texts` name, without the ones a floating or ranged version leaves alone. */
+export function ouroPackages(kind, texts) {
+  // A name without a version takes the one another file gives it, so it counts unless that one floats.
+  const [named, fixed, floats] = [new Set(), new Set(), new Set()];
+  const add = (name, version) => (!version ? named : MOVES.test(version) ? fixed : floats).add(name.toLowerCase());
+  for (const [path, raw] of Object.entries(texts)) {
+    const text = raw.replace(COMMENTS, "");
+    if (kind === "nuget" && NUGET_FILE.test(path)) {
+      for (const match of text.matchAll(NUGET_TAG)) {
+        const [whole, element, attributes, selfClosing] = match;
+        const id = /\b(?:Include|Update)\s*=\s*"([^"]+)"/.exec(attributes)?.[1].trim();
+        if (!id || !NUGET_ID.test(id)) continue;
+        const inner = selfClosing ? "" : text.slice(match.index + whole.length, text.indexOf(`</${element}>`, match.index));
+        add(id, (/\b(?:Version|VersionOverride)\s*=\s*"([^"]*)"/.exec(attributes) ?? /<Version>\s*([^<]*?)\s*<\/Version>/.exec(inner))?.[1]);
+      }
+    } else if (kind === "gradle" && GRADLE_FILE.test(path)) {
+      for (const form of GRADLE_NAMES) for (const { groups } of text.matchAll(form)) add(groups.name, groups.version ?? groups.beside);
+    }
+  }
+  return [...new Set([...fixed, ...[...named].filter((name) => !floats.has(name))])].sort();
+}
+
 const APPLE_REQUIREMENT = new RegExp(String.raw`\.package\(\s*url:\s*"${APPLE_URL}"\s*,\s*(exact:|from:|\.exact\(|\.upToNextMinor\(from:|\.upToNextMajor\(from:)\s*"([0-9][0-9.]*)"`);
 const APPLE_COMMIT = new RegExp(String.raw`\.package\(\s*url:\s*"${APPLE_URL}"\s*,\s*\.?revision(?::|\()\s*"([0-9a-f]{7,40})"`);
 const OUROSTACK_PACKAGE = /^https:\/\/github\.com\/(ourostack\/[^/]+?)(?:\.git)?$/;
