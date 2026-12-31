@@ -1,0 +1,3 @@
+ceiling-raise: settings-page JavaScript +87 A closing popup leaves focus where it has moved on to (#7647), which takes a look at where focus is before the popup hands it back: 117,442 bytes as CI job 163180115126 measured this pull request's tree, 79 more than its base's 117,363, and 8 are spare.[^focus]
+
+[^focus]: https://github.com/ourostack/ouro-ui/actions/runs/52724107395/job/163180115126 verify:testExists(registry/ouro/lib/ouro/exit-handoff.test.tsx::useExitHandoff > answers nothing once focus has moved on during the exit, and still answers when it is on the page itself or in the popup's portal)

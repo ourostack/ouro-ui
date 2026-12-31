@@ -96,7 +96,9 @@ describe("useExitHandoff", () => {
 
   it("hands focus to the opener when finalFocus is true, and leaves focus that is already outside where it is", async () => {
     const back = opener();
-    const { popup } = await mount(true);
+    const { popup, given } = await mount(true);
+    // Base UI checks where focus is before it obeys a plain true, and doesn't for a function.
+    expect(given.finalFocus).toBe(true);
     popup.querySelector("button")!.focus();
     await leave(popup);
     expect(document.activeElement).toBe(back);
@@ -116,8 +118,9 @@ describe("useExitHandoff", () => {
     popup.querySelector("button")!.focus();
     await leave(popup);
     expect(document.activeElement).toBe(second);
-    // A ref reaches the popup as it is: only a function needs its answer kept.
-    expect(given.finalFocus).toEqual({ current: second });
+    // The popup's own close gets the element the ref holds then.
+    await rerender({ current: first });
+    expect((given.finalFocus as () => unknown)()).toBe(first);
   });
 
   it("hands nothing back, and stays reachable, when finalFocus says false, holds no element or holds one that is gone", async () => {
@@ -161,6 +164,32 @@ describe("useExitHandoff", () => {
     // Its next answer comes from the function itself.
     expect(asked()).toBe(null);
     expect(finalFocus).toHaveBeenCalledTimes(2);
+  });
+
+  it("answers nothing once focus has moved on during the exit, and still answers when it is on the page itself or in the popup's portal", async () => {
+    for (const how of ["function", "ref"]) {
+      opener();
+      const target = opener("target");
+      const { popup, given } = await mount(how === "function" ? () => target : { current: target });
+      popup.parentElement!.setAttribute("data-base-ui-portal", "");
+      const nested = popup.parentElement!.appendChild(document.createElement("button"));
+      const asked = given.finalFocus as () => unknown;
+      const answerWith = async (move: () => void) => {
+        popup.querySelector("button")!.focus();
+        await leave(popup);
+        expect(document.activeElement).toBe(target);
+        move();
+        const answer = asked();
+        await reopen(popup);
+        return answer;
+      };
+      expect(await answerWith(() => {}), how).toBe(target);
+      expect(await answerWith(() => target.blur()), how).toBe(target);
+      expect(await answerWith(() => nested.focus()), how).toBe(target);
+      expect(await answerWith(() => opener("next field").focus()), how).toBe(undefined);
+      // The next close is a new one: it answers again.
+      expect(await answerWith(() => {}), how).toBe(target);
+    }
   });
 
   it("on a reopen mid-exit, stops being inert and focuses the first control, as a normal open does", async () => {

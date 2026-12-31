@@ -132,13 +132,13 @@ function XraySwitch(): JSX.Element {
   return <Switch label="X-ray" checked={useXray()} onCheckedChange={setXray} />;
 }
 
-/** Puts focus in the search palette's field, over the next frames while its code loads. */
-function focusPaletteField(): void {
-  let frames = 0;
+/** Puts focus in the search palette's field, trying each frame until a frame finds it there or the search has closed. */
+function focusPaletteField(searching: { current: boolean }): void {
   requestAnimationFrame(function again() {
     const field = document.querySelector<HTMLInputElement>('[data-ouro="command"] input[data-ouro-part="input"]');
-    if (field) field.focus();
-    else if (++frames < 120) requestAnimationFrame(again);
+    if (!searching.current || (field && document.activeElement === field)) return;
+    field?.focus();
+    requestAnimationFrame(again);
   });
 }
 
@@ -222,6 +222,10 @@ export function VoyageHeader({
   skipTo?: string | undefined;
 }): JSX.Element {
   const [searching, setSearching] = useCommandShortcut("mod+k");
+  const searchingNow = useRef(searching);
+  useLayoutEffect(() => {
+    searchingNow.current = searching;
+  }, [searching]);
   // The family strip and the bar are one surface with one line under both. Where it sticks, scrolling down slides the
   // strip away and leaves the bar; scrolling up brings it back.
   const down = useScrollingDown();
@@ -308,7 +312,7 @@ export function VoyageHeader({
                     // the palette's field takes it: Search was pressed, so the next thing is typing.
                     onClick={() => {
                       setSearching(true);
-                      document.querySelector("[data-ouro-navbar-menu]")?.addEventListener("focus", focusPaletteField, { once: true });
+                      document.querySelector("[data-ouro-navbar-menu]")?.addEventListener("focus", () => focusPaletteField(searchingNow), { once: true });
                     }}
                   >
                     <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" className="size-3.5">

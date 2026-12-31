@@ -96,6 +96,34 @@ describe("SheetFrame finalFocus", () => {
     await expect.poll(() => document.querySelector('[role="dialog"]')!.contains(document.activeElement)).toBe(true);
   });
 
+  it.each(["ref", "function"])("leaves focus where the app moved it while the sheet was sliding away, with a %s finalFocus", async (kind) => {
+    const opener = createRef<HTMLButtonElement>();
+    const search = createRef<HTMLInputElement>();
+    const example = (open: boolean) => (
+      <>
+        <button ref={opener} type="button">
+          Menu
+        </button>
+        <input ref={search} aria-label="Search" />
+        <SheetFrame title="Site menu" closeLabel="Close" side="bottom" open={open} onOpenChange={() => {}} finalFocus={kind === "ref" ? opener : () => opener.current}>
+          Body
+        </SheetFrame>
+      </>
+    );
+    root = createRoot(document.body.appendChild(document.createElement("div")));
+    await act(async () => root!.render(example(true)));
+    const sheet = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    await expect.poll(() => sheet.contains(document.activeElement)).toBe(true);
+    // The exit waits here until the test ends it.
+    sheet.style.setProperty("transition-duration", "600s", "important");
+    await act(async () => root!.render(example(false)));
+    await expect.poll(() => document.activeElement).toBe(opener.current);
+    search.current!.focus();
+    sheet.getAnimations().forEach((animation) => animation.finish());
+    await expect.poll(() => sheet.isConnected).toBe(false);
+    expect(document.activeElement).toBe(search.current);
+  });
+
   it("leaves focus in a dialog still open inside a sheet that closes and stays mounted", async () => {
     const outside = createRef<HTMLButtonElement>();
     const example = (open: boolean) => (
