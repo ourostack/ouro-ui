@@ -1,0 +1,73 @@
+name: Probe the conformance walk
+on:
+  push:
+    branches: ['probe/conformance-walk-7754']
+permissions:
+  contents: read
+  packages: read
+jobs:
+  walk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: old, file: old-walk, only: can fail }
+          - { name: older, file: older-walk, only: can fail }
+          - { name: limit, file: limit-walk, only: can fail }
+          - { name: proofs, file: interactions, only: can fail }
+          - { name: s1, file: interactions, only: actions at, shard: 1/4 }
+          - { name: s2, file: interactions, only: actions at, shard: 2/4 }
+          - { name: s3, file: interactions, only: actions at, shard: 3/4 }
+          - { name: s4, file: interactions, only: actions at, shard: 4/4 }
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199 # v1.66.1-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - continue-on-error: true
+        run: pnpm i --frozen-lockfile > install.log 2>&1
+      - continue-on-error: true
+        if: matrix.name == 'proofs'
+        run: (pnpm typecheck; node --test scripts/unused-controls-reporter.test.mjs ; pnpm claims:check) > static.log 2>&1
+      - continue-on-error: true
+        env:
+          OURO_CONFORMANCE: "1"
+          OURO_CONFORMANCE_SHARD: ${{ matrix.shard }}
+        run: |
+          if [ -z "$OURO_CONFORMANCE_SHARD" ]; then unset OURO_CONFORMANCE_SHARD; fi
+          pnpm exec vitest run --project conformance test/conformance/${{ matrix.file }}.test.tsx -t "${{ matrix.only }}" --reporter=default --reporter=json --reporter=./scripts/unused-default.mts --outputFile.json=results.json > test.log 2>&1
+      - if: always()
+        continue-on-error: true
+        run: |
+          {
+            echo "### ${{ matrix.name }}"
+            echo '```'
+            tail -c 30000 test.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: walk-${{ matrix.name }}
+          path: |
+            *.log
+            results.json
+          retention-days: 3
