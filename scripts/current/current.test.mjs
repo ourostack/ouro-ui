@@ -1424,8 +1424,9 @@ test("a vendored file that now opens a file in its own folder by name brings tha
   ] }] }, null, 2)}\n`;
   const tarball = new Map(Object.entries({
     "package.json": "{}\n",
-    "scripts/ouro-census/census.mts": 'import { run } from "./processes.mts";\nconst shapes = new URL("./data/shapes.json", import.meta.url);\nconst own = new URL("../../package.json", import.meta.url);\n',
+    "scripts/ouro-census/census.mts": 'import { run } from "./processes.mts";\nconst shapes = new URL("./data/shapes.json", import.meta.url);\nconst own = new URL("../../package.json", import.meta.url);\nregister("./hooks.ts", import.meta.url);\n',
     "scripts/ouro-census/processes.mts": 'const HERE = dirname(fileURLToPath(import.meta.url));\nconst env = { JOB: join(HERE, "job.ps1"), SHARED: join(HERE, "walkers", "shared.txt"), ROOT: join(HERE, "..", "..", "package.json"), GONE: join(HERE, "gone.txt") };\n// join(tmp, "unopened.txt")\n',
+    "scripts/ouro-census/hooks.ts": 'const UP = import.meta.dirname + "/..";\nconst own = join(UP, "unopened.txt");\n',
     "scripts/ouro-census/job.ps1": "job\n",
     "scripts/ouro-census/unopened.txt": "unopened\n",
     "scripts/ouro-census/walkers/shared.txt": "shared\n",
@@ -1437,6 +1438,7 @@ test("a vendored file that now opens a file in its own folder by name brings tha
   assert.deepEqual(JSON.parse(update.files[pin.file]).sources[0].files.map((file) => file.generatedPath), [
     "ax/scripts/ouro-census/census.mts",
     "ax/scripts/ouro-census/data/shapes.json",
+    "ax/scripts/ouro-census/hooks.ts",
     "ax/scripts/ouro-census/job.ps1",
     "ax/scripts/ouro-census/processes.mts",
     "ax/scripts/ouro-census/walkers/shared.txt",

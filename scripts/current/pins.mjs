@@ -1435,14 +1435,14 @@ const relativeImports = (text) => [...text.matchAll(/(?:\bfrom\s*|\bimport\s*\(\
 
 /**
  * The files in its own folder that a module opens by name: `join(HERE, "job.ps1")`, where `HERE` is the module's folder,
- * and `new URL("./job.ps1", import.meta.url)`. One in a folder above is left out: it can be the repository's own.
+ * `new URL("./job.ps1", import.meta.url)`, and the hooks in `register("./hooks.ts", import.meta.url)`. One in a folder above is left out: it can be the repository's own.
  */
 const filesOpenedBeside = (text) => {
   const folder = String.raw`(?:\w+\.)?dirname\(\s*(?:\w+\.)?fileURLToPath\(\s*import\.meta\.url\s*\)\s*\)|import\.meta\.dirname`;
-  const names = [...text.matchAll(new RegExp(String.raw`\b(?:const|let|var)\s+(\w+)\s*=\s*(?:${folder})`, "g"))].map((match) => match[1]);
+  const names = [...text.matchAll(new RegExp(String.raw`\b(?:const|let|var)\s+(\w+)\s*=\s*(?:${folder})\s*(?:[;\n]|$)`, "g"))].map((match) => match[1]);
   const joins = new RegExp(String.raw`\b(?:join|resolve)\(\s*(?:${[folder, ...names.map((name) => String.raw`\b${name}\b`)].join("|")})((?:\s*,\s*(?:"[^"\n]+"|'[^'\n]+'))+)\s*,?\s*\)`, "g");
   const joined = [...text.matchAll(joins)].map((match) => posix.join(...[...match[1].matchAll(/["']([^"']+)["']/g)].map((part) => part[1])));
-  const urls = [...text.matchAll(/\bnew URL\(\s*["']([^"']+)["']\s*,\s*import\.meta\.url\s*,?\s*\)/g)].map((match) => posix.normalize(match[1]));
+  const urls = [...text.matchAll(/\b(?:new URL|register)\(\s*["']([^"']+)["']\s*,\s*import\.meta\.url\s*,?\s*\)/g)].map((match) => posix.normalize(match[1]));
   return [...joined, ...urls].filter((path) => !/^(?:\.\.?(?:\/|$)|\/|\w+:)/.test(path)).map((path) => `./${path}`);
 };
 
