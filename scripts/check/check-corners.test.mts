@@ -6,7 +6,7 @@ import { chromium, webkit, type Page } from "playwright";
 import postcss from "postcss";
 import { findCornerIssues, type CornerOptions } from "../../registry/ouro/check/corner-check.ts";
 import { findDesignIssues } from "../../registry/ouro/check/design-check.ts";
-import { cdpPaintCapture, check, diagnoseFreeze, diagnoseVisit, handoff, measureMotion, ownCpu, readSchedulerTrace, RendererFroze, summary, watchFreeze, type FreezeCdp, type Gate, type PaintCdp } from "../../registry/ouro/check/run.ts";
+import { cdpPaintCapture, check, diagnoseFreeze, diagnoseVisit, handoff, measureMotion, ownCpu, readSchedulerTrace, RendererFroze, shareReading, summary, watchFreeze, type FreezeCdp, type Gate, type PaintCdp } from "../../registry/ouro/check/run.ts";
 import { findSquirclePaint, type PaintClip } from "../../registry/ouro/check/squircle-paint.ts";
 import { squircleCorners } from "../../registry/ouro/lib/ouro/squircle-corners.ts";
 import { dir, fixtures, page, quiet, site } from "./kit.mts";
@@ -2276,12 +2276,12 @@ test("diagnoseVisit names stuck tabs one after another, and a tab that was only 
   let tracing = false;
   let refused = 0;
   let pids = 0;
-  const cdp = { on: () => {}, off: () => {}, detach: async () => {}, send: async (method: string) => (method === "SystemInfo.getProcessInfo" ? { processInfo: Array.from({ length: 9 }, (_, id) => ({ type: "renderer", id, cpuTime: 1 })) } : {}) } as unknown as FreezeCdp;
+  const cdp = { on: () => {}, off: () => {}, detach: async () => {}, send: async (method: string) => (method === "SystemInfo.getProcessInfo" ? { processInfo: Array.from({ length: 20 }, (_, id) => ({ type: "renderer", id, cpuTime: 1 })) } : {}) } as unknown as FreezeCdp;
   const never = new Promise<never>(() => {});
-  const tab = (answers: (unknown | undefined)[]) => {
+  const tab = (answers: (unknown | undefined)[], state?: string) => {
     const pid = pids++;
     return {
-      evaluate: () => (answers.length ? Promise.resolve(answers.shift()).then((said) => said ?? never) : never),
+      evaluate: (script: string) => (script === "document.readyState" ? Promise.resolve(state ?? never) : answers.length ? Promise.resolve(answers.shift()).then((said) => said ?? never) : never),
       context: () => ({
         newCDPSession: async () => {
           const listeners = new Map<string, (payload: unknown) => void>();
@@ -2317,9 +2317,26 @@ test("diagnoseVisit names stuck tabs one after another, and a tab that was only 
   const alone = await diagnoseVisit(new Map([[tab([undefined, "frame"]), "busy"]]), browser);
   assert.deepEqual([alone.froze, alone.step], [false, "busy"], alone.said);
   for (const [state, froze] of [["complete", true], ["loading", false]] as const) {
-    const drawn = await diagnoseVisit(new Map([[tab(["no-frame", "no-frame", state]), "blank"]]), browser);
+    const drawn = await diagnoseVisit(new Map([[tab(["no-frame", "no-frame"], state), "blank"]]), browser);
     assert.equal(drawn.froze, froze, drawn.said);
   }
+  const beside = await diagnoseVisit(new Map([[tab(["no-frame", "no-frame"], "loading"), "loading"], [tab([]), "frozen"]]), browser);
+  assert.deepEqual([beside.froze, beside.step], [true, "frozen"], beside.said);
+});
+
+test("diagnoseVisit goes by whether a tab had loaded when it was first asked, not by what arrives while it is read", async () => {
+  let state = "loading";
+  const late = { evaluate: async (script: string) => (script === "document.readyState" ? state : ((state = "complete"), "no-frame")), context: () => ({}) };
+  const read = await diagnoseVisit(new Map([[late, "opening the page"]]), {});
+  assert.deepEqual([read.froze, read.said], [false, "eval=no-frame, readyState=loading"]);
+});
+
+test("shareReading hands everyone who asks during a reading that one, and reads again once it is done", async () => {
+  const visit: { reading?: Promise<number> } = {};
+  let reads = 0;
+  const read = async () => ++reads;
+  assert.deepEqual(await Promise.all([shareReading(visit, read), shareReading(visit, read)]), [1, 1]);
+  assert.equal(await shareReading(visit, read), 2);
 });
 
 test("measureMotion gives the next reading its turn once a hung one's visit is over", async () => {

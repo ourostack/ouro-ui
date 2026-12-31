@@ -945,30 +945,38 @@ async function diagnoseFreeze(
 
 /**
  * Diagnoses a visit that ran out of time from its open tabs and their last steps. It is waiting on a tab that
- * is stuck, if one is, or else on the one it last asked. It froze when every stuck tab gets no frame once it has loaded (a page
- * waiting for a stylesheet draws none), or is silent while its process is idle: a script of ours that hangs loops, and uses CPU (#5691).
+ * is stuck, if one is, or else on the one it last asked. It froze when every stuck tab gets no frame, or is silent
+ * while its process is idle: a script of ours that hangs loops, and uses CPU (#5691). A tab still loading when it is
+ * first asked draws none while it waits for a stylesheet, so it did not freeze, and says nothing about the others.
  * @claim "It froze when every stuck tab gets no frame" scripts/check/check-pages.test.mts verify:testExists(scripts/check/check-pages.test.mts::Ouro check > reads the tab that is stuck when it isn't the page's own: a walk whose press blocks is run again, and one whose press loops fails)
  */
 async function diagnoseVisit(tabs: Map<TracedTab, string>, browser: { newBrowserCDPSession?: () => Promise<FreezeCdp> }): Promise<{ froze: boolean; said: string; step?: string }> {
-  const answers = await Promise.all([...tabs].map(async ([tab, step]) => ({ tab, step, answer: await race((tab.evaluate(ASK_FRAME(500)) as Promise<string>).catch(() => "gone"), 1000, "unanswered") })));
+  const ask = (tab: TracedTab, script: string) => race((tab.evaluate(script) as Promise<string>).catch(() => "gone"), 1000, "unanswered");
+  const answers = await Promise.all([...tabs].map(async ([tab, step]) => ({ tab, step, state: ask(tab, "document.readyState"), answer: await ask(tab, ASK_FRAME(500)) })));
   const stuck = answers.filter(({ answer }) => answer === "no-frame" || answer === "unanswered");
   const asked = stuck.length ? stuck : answers.slice(-1);
   const read = await Promise.all(
-    asked.map(async ({ tab, step }) => {
+    asked.map(async ({ tab, step, state }) => {
       const said = await diagnoseFreeze(tab as Pick<Page, "evaluate">, browser);
       if (said.startsWith("eval=no-frame")) {
-        const loaded = (await race(tab.evaluate("document.readyState") as Promise<string>, 1000, "unanswered")) === "complete";
-        return { froze: loaded, alive: false, said: loaded ? said : `${said}, still loading`, step };
+        const loaded = (await state) === "complete";
+        return { froze: loaded, alive: false, loading: !loaded, said: `${said}, readyState=${await state}`, step };
       }
-      if (!said.startsWith("eval=unanswered")) return { froze: false, alive: said.startsWith("eval=frame"), said, step };
+      if (!said.startsWith("eval=unanswered")) return { froze: false, alive: said.startsWith("eval=frame"), loading: false, said, step };
       const used = await ownCpu(tab, browser);
-      return { froze: used.idle, alive: used.answered, said: `${said}, ${used.said}`, step };
+      return { froze: used.idle, alive: used.answered, loading: false, said: `${said}, ${used.said}`, step };
     }),
   );
   // One that answers after all was only busy, and says nothing about the tab that still doesn't.
   const held = read.filter(({ alive }) => !alive);
-  return held.find(({ froze }) => !froze) ?? held[0] ?? read[0] ?? { froze: false, said: "no tab was open" };
+  return held.find(({ froze, loading }) => !froze && !loading) ?? held.find(({ froze }) => froze) ?? held[0] ?? read[0] ?? { froze: false, said: "no tab was open" };
 }
+
+/** Reads a visit's tabs, or hands back the reading under way: a visit's tabs can stop loading side by side, and a trace takes one tab at a time. */
+export const shareReading = <T,>(visit: { reading?: Promise<T> | undefined }, read: () => Promise<T>): Promise<T> =>
+  (visit.reading ??= read().finally(() => {
+    visit.reading = undefined;
+  }));
 
 /** What a tab's scan settles with when it was silent for `limit` ms. */
 export class RendererFroze extends Error {}
@@ -1553,16 +1561,12 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     over: boolean;
     ended: Promise<void>;
     end: () => void;
-    reading?: Promise<unknown>;
+    reading?: ReturnType<typeof diagnoseVisit> | undefined;
   }
   const attempts = new AsyncLocalStorage<Attempt>();
   // What the tabs were doing when a page gave up loading, at Playwright's own limit, by the error it threw.
   const loadingReads = new WeakMap<object, ReturnType<typeof diagnoseVisit>>();
-  const readTabs = (attempt: Attempt) => {
-    const reading = diagnoseVisit(new Map(attempt.tabs), cdpBrowser);
-    attempt.reading = Promise.all([attempt.reading, reading]);
-    return reading;
-  };
+  const readTabs = (attempt: Attempt) => shareReading(attempt, () => diagnoseVisit(new Map(attempt.tabs), cdpBrowser));
   const isOver = () => attempts.getStore()?.over === true;
   const track = (attempt: Attempt, context: BrowserContext) => {
     attempt.contexts.add(context);
@@ -1592,7 +1596,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       };
       const close = page.close.bind(page);
       page.close = async (options) => {
-        await attempt.reading;
+        while (attempt.reading) await attempt.reading;
         attempt.tabs.delete(page);
         return close(options);
       };
@@ -1600,7 +1604,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     };
     const close = context.close.bind(context);
     context.close = async (options) => {
-      await attempt.reading;
+      while (attempt.reading) await attempt.reading;
       for (const page of attempt.tabs.keys()) if (page.context() === context) attempt.tabs.delete(page);
       return close(options);
     };

@@ -328,7 +328,7 @@ describe("Ouro check", () => {
   test("fails a page the first time when it draws nothing because its stylesheet never arrives", async () => {
     const impatient = neverAnswering("", () => undefined, undefined, undefined, (context) => context.setDefaultNavigationTimeout(8000));
     const { lines, reruns, notReady } = await checkStuck("stylesheet-never", "", false, { chromium: impatient, head: `<link rel="stylesheet" href="/never">`, pageDeadline: 60_000 });
-    assert.ok(lines.some((l) => /\(eval=no-frame.*, still loading/.test(l)), lines.join("\n"));
+    assert.ok(lines.some((l) => /\(eval=no-frame.*, readyState=(loading|interactive)\)/.test(l)), lines.join("\n"));
     assert.equal(reruns, 0, lines.join("\n"));
     assert.equal(notReady.length, 1);
   });
