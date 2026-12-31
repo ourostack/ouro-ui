@@ -69,11 +69,12 @@ const plan = (needs, issues) => planIssues({ needs, issues, issueOf: textOf });
 const filed = (number, one, extra = {}) => issue(number, [], { ...textOf(one), labels: [{ name: "page-needed" }], ...extra });
 
 test("every missing page gets an issue at once, and one somebody already has is left alone", () => {
-  const theirs = issue(1, ["A"], { user: { login: "sam" }, author_association: "MEMBER", labels: [], body: `Ours.\n${marker("A")}` });
+  const theirs = issue(1, ["A"], { user: { login: "sam" }, author_association: "CONTRIBUTOR", labels: [], body: `Ours.\n${marker("A")}` });
   const strangers = issue(2, ["B"], { user: { login: "eve" }, labels: [] });
   const made = plan([need("A"), need("B"), need("C"), need("D"), need("E")], [theirs, strangers]);
   assert.deepEqual(made.create.map((text) => text.title.match(/"(.)"/)[1]), ["B", "C", "D", "E"]);
   assert.deepEqual([made.update, made.reopen, made.close], [[], [], []]);
+  assert.deepEqual(plan([need("A")], [filed(3, need("A")), theirs]).close.map((one) => one.number), [3], "the workflow's own gives way to theirs");
 });
 
 test("the workflow's own issue is kept true, closed when nothing is missing, and opened again if the page is", () => {

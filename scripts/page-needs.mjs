@@ -27,7 +27,7 @@
 import { appendFileSync, existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { BOT, gitHubCalls } from "./part-needs.mjs";
+import { BOT, gitHubCalls, trusted } from "./part-needs.mjs";
 import { treeFiles } from "./tree.mjs";
 
 export const CONFIG = "pages/pages.json";
@@ -152,7 +152,6 @@ export function issueFor(need, config, repo) {
 }
 
 const ours = (issue) => issue.user?.login === BOT && issue.labels.some((label) => label.name === LABEL);
-const trusted = (issue) => issue.user?.login === BOT || ["OWNER", "MEMBER", "COLLABORATOR"].includes(issue.author_association);
 const about = (issue, need) => trusted(issue) && need.all.some((view) => (issue.body ?? "").includes(marker(view)));
 
 /** The issue's text with this run's part in place of the last one's, and whatever anybody added around it kept. */
