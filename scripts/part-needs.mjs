@@ -7,10 +7,11 @@
 // --file reads the kit's source from <checkout>, the ledger from the adoption-data branch, and writes to
 // GITHUB_REPOSITORY with GH_TOKEN. It opens an issue for a part only when a product uses the part on web and has an app
 // on the kit's platform. Exit 1 says what to do.
-import { appendFileSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, sep } from "node:path";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { componentMatrix, gapText, KIT_SOURCES, PAGE, readData } from "./parity-matrix.mjs";
+import { treeFiles } from "./tree.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const LEDGER = "site/src/adoption/ledger.json";
@@ -146,11 +147,8 @@ export function planIssues({ needs, issues, kit, gapOf, reopenedBefore }) {
 
 function kitFiles(checkout, pattern) {
   const files = {};
-  for (const entry of readdirSync(checkout, { withFileTypes: true, recursive: true })) {
-    if (!entry.isFile()) continue;
-    const file = join(entry.parentPath, entry.name);
-    const path = relative(checkout, file).split(sep).join("/");
-    if (pattern.test(path)) files[path] = readFileSync(file, "utf8");
+  for (const path of treeFiles(checkout)) {
+    if (pattern.test(path)) files[path] = readFileSync(join(checkout, path), "utf8");
   }
   return files;
 }

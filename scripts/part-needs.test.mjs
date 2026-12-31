@@ -39,7 +39,7 @@ test("the page names the products it could not read, and a ledger with no parts 
   const page = "before\n<!-- part-needs:start (filled in by node scripts/part-needs.mjs --render when the site is built) -->\nold\n<!-- part-needs:end -->\nafter";
   const read = renderPage(page, { ...data, ledger: ledger([web("a", "one", ["alert"]), web("b", "two", null)]) });
   assert.match(read, /Not read this time, so not counted: two web\./);
-  assert.match(read, /\| \[alert\]\([^)]+\) \| one web \|  \| Apple, Android, Windows \|/);
+  assert.match(read, /\| \[alert\]\([^)]+\) \| one web \| {2}\| Apple, Android, Windows \|/);
   assert.match(read, /^before\n[^]*\nafter$/);
   assert.doesNotMatch(read, /old/);
   assert.match(renderPage(page, { ...data, ledger: ledger([{ id: "a", name: "one" }]) }), /no order to show/);
