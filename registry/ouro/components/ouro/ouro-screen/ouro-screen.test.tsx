@@ -2582,3 +2582,79 @@ describe("OuroScreen's text field", () => {
     expect(said(onEvent)).toEqual([{ text: "sam", edit: 1 }]);
   });
 });
+
+describe("OuroScreen's code field", () => {
+  const field = (props: ComposedNode["props"] = {}) => node("code", "Screen.OtpField", { label: "Six-digit code", ...props });
+  const form = (props: ComposedNode["props"] = {}) => node("root", "Stack", {}, [field(props)]);
+  const boxes = (host: HTMLElement) => [...host.querySelectorAll<HTMLInputElement>("[data-ouro-otp-slot]")];
+  const codeOf = (host: HTMLElement) => boxes(host).map((box) => box.value).join("");
+  const said = (onEvent: { mock: { calls: ScreenEventMessage[][] } }) => onEvent.mock.calls.map(([event]) => event!.value);
+  const settle = () => act(async () => { await new Promise((done) => setTimeout(done, 0)); });
+  const pause = () => act(async () => { await new Promise((done) => setTimeout(done, 600)); });
+
+  it("draws the field with its digits, state and words", async () => {
+    const { host } = await mount(<OuroScreen {...props(form({ "@label": "Code for Maya", text: "123", description: "We texted it.", error: "That code has expired.", required: true, disabled: true }))} />);
+    expect(codeOf(host)).toBe("123");
+    expect(boxes(host)).toHaveLength(6);
+    expect(boxes(host).every((box) => box.disabled)).toBe(true);
+    expect(host.querySelector("[data-ouro-screen-node=code]")!.matches('[role=group][aria-label="Code for Maya"]')).toBe(true);
+    for (const words of ["Six-digit code", "We texted it.", "That code has expired."]) expect(host.textContent).toContain(words);
+  });
+
+  it("tells the app part of a code after a pause and a full one at once, and takes another after a wrong one", async () => {
+    const onEvent = vi.fn((event: ScreenEventMessage) => {
+      const { text, edit } = event.value as { text: string; edit: number };
+      return text.length < 6 ? form({ text, edit: String(edit) }) : form({ text: "", edit: String(edit), error: "Wrong code." });
+    });
+    const { host } = await mount(<OuroScreen {...props(form(), onEvent)} />);
+    await act(async () => boxes(host)[0]!.focus());
+    await userEvent.keyboard("12");
+    await settle();
+    expect(onEvent).not.toHaveBeenCalled();
+    await pause();
+    expect(said(onEvent)).toEqual([{ text: "12", edit: 2 }]);
+    await userEvent.keyboard("3456");
+    await settle();
+    expect(said(onEvent).slice(1)).toEqual([{ text: "123456", edit: 6 }]);
+    expect(codeOf(host)).toBe("");
+    expect(document.activeElement).toBe(boxes(host)[0]);
+    await userEvent.keyboard("654321");
+    await settle();
+    expect(said(onEvent).slice(2)).toEqual([{ text: "654321", edit: 12 }]);
+    await pause();
+    expect(onEvent).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps the digits and focus when the tree moves the field, and gives focus back once it is enabled again", async () => {
+    const card = (props: ComposedNode["props"] = {}) => node("root", "Stack", {}, [node("card", "Card", {}, [field(props)])]);
+    const onEvent = vi.fn<OuroScreenProps["onEvent"]>(() => card());
+    const { host, root } = await mount(<OuroScreen {...props(form(), onEvent)} />);
+    const show = (tree: ComposedNode) => act(async () => root.render(<OuroScreen {...props(tree, onEvent)} />));
+    await act(async () => boxes(host)[0]!.focus());
+    await userEvent.keyboard("12");
+    const before = boxes(host)[2];
+    expect(document.activeElement).toBe(before);
+    await show(card());
+    expect(codeOf(host)).toBe("12");
+    expect(document.activeElement).toBe(boxes(host)[2]);
+    expect(document.activeElement).not.toBe(before);
+    await show(card({ disabled: true }));
+    await act(async () => { await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))); });
+    await show(card({ text: "", edit: "2", error: "Try again." }));
+    expect(codeOf(host)).toBe("");
+    expect(document.activeElement).toBe(boxes(host)[0]);
+  });
+
+  it("keeps a code put in the server's page before it started", async () => {
+    const onEvent = vi.fn<OuroScreenProps["onEvent"]>(() => form());
+    const host = document.createElement("div");
+    host.innerHTML = renderToString(<OuroScreen {...props(form(), onEvent)} />);
+    document.body.append(host);
+    hosts.push(host);
+    boxes(host)[0]!.value = "123456";
+    await act(async () => { roots.push(hydrateRoot(host, <OuroScreen {...props(form(), onEvent)} />)); });
+    await settle();
+    expect(codeOf(host)).toBe("123456");
+    expect(said(onEvent)).toEqual([{ text: "123456", edit: 1 }]);
+  });
+});

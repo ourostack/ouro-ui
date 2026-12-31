@@ -7,6 +7,7 @@ import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
 import { Button, type ButtonProps } from "@/registry/ouro/components/ouro/button/button";
 import { Card } from "@/registry/ouro/components/ouro/card/card";
 import { DescriptionList } from "@/registry/ouro/components/ouro/description-list/description-list";
+import { OtpField } from "@/registry/ouro/components/ouro/otp-field/otp-field";
 import { Separator } from "@/registry/ouro/components/ouro/separator/separator";
 import { Row } from "@/registry/ouro/components/ouro/stack/row";
 import { Stack, type LayoutGap } from "@/registry/ouro/components/ouro/stack/stack";
@@ -86,7 +87,7 @@ const gaps: Record<string, LayoutGap> = { none: "none", small: "sm", medium: "md
 const tones: Record<string, "primary" | "success" | "warning" | "destructive"> = { info: "primary", success: "success", warning: "warning", danger: "destructive" };
 const aspects: Record<string, number> = { landscape: 4 / 3, square: 1, portrait: 3 / 4, wide: 16 / 9 };
 const noParts: Readonly<Record<string, ComponentType<OuroScreenPartProps>>> = {};
-const builtins = new Set(["Card", "Stack", "Heading", "Text", "Image", "Badge", "List", "DescriptionList", "Separator", "Alert", "Screen.Button", "Screen.TextField"]);
+const builtins = new Set(["Card", "Stack", "Heading", "Text", "Image", "Badge", "List", "DescriptionList", "Separator", "Alert", "Screen.Button", "Screen.TextField", "Screen.OtpField"]);
 
 interface Drawing {
   source: ComposedNode;
@@ -158,7 +159,8 @@ interface Typing {
   focused: boolean;
   /** The last tree that held the field, which its last change is checked against. */
   tree: ComposedNode;
-  element: HTMLInputElement;
+  /** The input, or what holds a code's six. */
+  element: HTMLElement;
   pause: ReturnType<typeof setTimeout> | undefined;
 }
 
@@ -752,12 +754,12 @@ function useKeptFocus(id: string, parts: Parts): (element: HTMLElement | null) =
     // React calls a ref that returns a cleanup only with the element.
     const control = element!;
     if (parts.button === id && nothingFocused()) {
-      control.focus({ preventScroll: true });
+      focusOn(control);
       // The id may have moved on to a control with no caret.
       if (parts.caret && caretInField()) (control as HTMLInputElement).setSelectionRange(...parts.caret);
     }
     return () => {
-      if (document.activeElement === control) loseControl(parts, id, control);
+      if (control.contains(document.activeElement)) loseControl(parts, id, control);
       keepFocusNear(control);
     };
   },
@@ -774,6 +776,9 @@ function ScreenButton({ node: { id, props: p }, label, pen }: { node: ComposedNo
   const keepFocus = useKeptFocus(id, parts);
   return <Button ref={keepFocus} data-ouro-control="ouro-screen" data-ouro-part="button" data-ouro-screen-node={id} aria-label={label} tone={p.tone as ButtonProps["tone"]} variant={p.variant as ButtonProps["variant"]} size={p.size as ButtonProps["size"]} aria-disabled={off || undefined} data-disabled={off || undefined} className={off ? cn("cursor-not-allowed", main ? "opacity-(--ouro-action-disabled-opacity,0.5)" : "opacity-50") : undefined} loading={p.busy === true} onClick={off ? undefined : (event) => pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing)}>{p.label as string}</Button>;
 }
+
+/** A code's boxes take focus one at a time: the one a Tab key would reach. */
+const focusOn = (control: HTMLElement) => (control.querySelector<HTMLElement>('[data-ouro-otp-slot][tabindex="0"]') ?? control).focus({ preventScroll: true });
 
 function loseControl(parts: Parts, id: string, control: HTMLElement): void {
   parts.button = id;
@@ -799,25 +804,31 @@ function finishWord(field: Typing): void {
 }
 
 /** Shows typing at once and numbers each edit, so no tree has to keep up with it and an answer to older typing never replaces newer. */
-function ScreenTextField({ node, label, pen: { drawing, send, sendTyped, parts } }: { node: ComposedNode; label: string | undefined; pen: Pen }): JSX.Element {
+function useTyped<Control extends HTMLElement>(node: ComposedNode, { drawing, sendTyped, parts }: Pen, { valueIn, full }: {
+  /** What the control says in the page. */
+  valueIn: (control: Control) => string;
+  /** Whether nothing more can be typed, so the app hears it with no pause. */
+  full?: (text: string) => boolean;
+}) {
   const { id, props: p } = node;
   const { typing } = parts;
   const key = `${node.component} ${id}`;
   const live = useLive();
   const [fromServer] = useState(!live);
   const [, redraw] = useReducer((times: number) => times + 1, 0);
-  const input = useRef<HTMLInputElement>(null);
-  const ref = useMergedRef(useKeptFocus(id, parts), input);
+  const control = useRef<Control>(null);
+  const ref = useMergedRef(useKeptFocus(id, parts), control);
+  const rest = (field: Typing) => {
+    clearTimeout(field.pause);
+    if (!field.composing && field.sent !== field.edit) field.pause = setTimeout(() => sendTyped(field), typingPause);
+  };
   const type = (text: string) => {
     const field = typing.get(key)!;
     field.text = text;
     field.edit += 1;
-    rest(field);
+    if (full?.(text)) sendTyped(field);
+    else rest(field);
     redraw();
-  };
-  const rest = (field: Typing) => {
-    clearTimeout(field.pause);
-    if (!field.composing && field.sent !== field.edit) field.pause = setTimeout(() => sendTyped(field), typingPause);
   };
   const compose = (composing: boolean) => {
     const field = typing.get(key)!;
@@ -827,12 +838,12 @@ function ScreenTextField({ node, label, pen: { drawing, send, sendTyped, parts }
     redraw();
   };
   useLayoutEffect(() => {
-    const element = input.current!;
+    const element = control.current!;
     const field = typing.get(key);
     if (!field) {
-      typing.set(key, { id, component: node.component, text: textOf(node), edit: editOf(node), sent: editOf(node), heard: editOf(node), composing: false, focused: document.activeElement === element, tree: drawing.tree, element, pause: undefined });
+      typing.set(key, { id, component: node.component, text: textOf(node), edit: editOf(node), sent: editOf(node), heard: editOf(node), composing: false, focused: element.contains(document.activeElement), tree: drawing.tree, element, pause: undefined });
       // Typed in the server's HTML before the page started.
-      if (fromServer && element.value !== element.defaultValue) type(element.value);
+      if (fromServer && valueIn(element) !== textOf(node)) type(valueIn(element));
       return;
     }
     // The tree moved the field while a word was half composed, which ended it without an event.
@@ -844,8 +855,21 @@ function ScreenTextField({ node, label, pen: { drawing, send, sendTyped, parts }
       redraw();
     }
     // A browser takes focus from a field that is disabled without saying so. It comes back with the field.
-    if (field.focused && p.disabled !== true && nothingFocused()) element.focus({ preventScroll: true });
+    if (field.focused && p.disabled !== true && nothingFocused()) focusOn(element);
   });
+  return {
+    ref,
+    value: shownIn(typing.get(key), node),
+    type,
+    compose,
+    onFocus: () => { const field = typing.get(key); if (field) field.focused = true; },
+    onBlur: ({ target }: { target: EventTarget }) => { if (!(target as HTMLInputElement).disabled) typing.get(key)!.focused = false; },
+  };
+}
+
+function ScreenTextField({ node, label, pen }: { node: ComposedNode; label: string | undefined; pen: Pen }): JSX.Element {
+  const { id, props: p } = node;
+  const { ref, value, type, compose, onFocus, onBlur } = useTyped<HTMLInputElement>(node, pen, { valueIn: (input) => input.value });
   return <TextField
     ref={ref}
     data-ouro-screen-node={id}
@@ -861,20 +885,41 @@ function ScreenTextField({ node, label, pen: { drawing, send, sendTyped, parts }
     required={p.required === true}
     clearable={p.clearable === true}
     disabled={p.disabled === true}
-    value={shownIn(typing.get(key), node)}
+    value={value}
     onChange={(event) => type(event.currentTarget.value)}
     onCompositionStart={() => compose(true)}
     onCompositionEnd={() => compose(false)}
-    onFocus={() => { const field = typing.get(key); if (field) field.focused = true; }}
-    onBlur={(event) => { if (!event.currentTarget.disabled) typing.get(key)!.focused = false; }}
+    onFocus={onFocus}
+    onBlur={onBlur}
     onKeyDown={(event) => {
       // Safari ends the word before the Return that chose it, and marks that Return with 229.
       if (event.key !== "Enter" || event.nativeEvent.isComposing || event.keyCode === 229) return;
       // A form around the screen is not what Return is for.
       event.preventDefault();
-      if (!event.repeat) send({ id, event: "submit" }, drawing);
+      if (!event.repeat) pen.send({ id, event: "submit" }, pen.drawing);
     }}
   />;
+}
+
+const isFullCode = (text: string) => text.length === 6;
+/** A phone may put the whole code in the first box. */
+const codeIn = (boxes: HTMLElement) => [...boxes.querySelectorAll<HTMLInputElement>("[data-ouro-otp-slot]")].map((box) => box.value).join("").replace(/\D/g, "").slice(0, 6);
+
+function ScreenOtpField({ node, label, pen }: { node: ComposedNode; label: string | undefined; pen: Pen }): JSX.Element {
+  const { id, props: p } = node;
+  const { ref, value, type, onFocus, onBlur } = useTyped<HTMLDivElement>(node, pen, { valueIn: codeIn, full: isFullCode });
+  return <div ref={ref} data-slot="ouro-screen-otp-field" data-ouro-screen-node={id} role={label === undefined ? undefined : "group"} aria-label={label} onFocus={onFocus} onBlur={onBlur}>
+    <OtpField
+      label={p.label as string}
+      hideLabel={p.hideLabel === true}
+      description={p.description as string | undefined}
+      error={p.error as string | undefined}
+      required={p.required === true}
+      disabled={p.disabled === true}
+      value={value}
+      onValueChange={type}
+    />
+  </div>;
 }
 
 function drawPart(node: ComposedNode, pen: Pen): ReactNode {
@@ -920,6 +965,8 @@ function draw(node: ComposedNode, pen: Pen): ReactNode {
       return <ScreenButton key={key} node={node} label={label} pen={pen} />;
     case "Screen.TextField":
       return <ScreenTextField key={key} node={node} label={label} pen={pen} />;
+    case "Screen.OtpField":
+      return <ScreenOtpField key={key} node={node} label={label} pen={pen} />;
     default: {
       /* istanbul ignore next @preserve -- only the server calls it; the Next install test reads the server's HTML */
       // Stryker disable next-line ArrowFunction: only the server calls it; the Next install test reads the server's HTML.

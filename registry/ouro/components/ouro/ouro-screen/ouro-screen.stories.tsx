@@ -79,6 +79,24 @@ function SignInScreen() {
   }} onProblems={() => {}} /></div>;
 }
 
+function code(text = "", edit = "0", error?: string) {
+  return node("check", "Card", {}, [
+    node("title", "Heading", { text: "Check your messages", level: 2 }),
+    node("code", "Screen.OtpField", { label: "Six-digit code", description: "We sent it to maya@example.com.", text, edit, ...(error && { error }) }),
+  ]);
+}
+
+/** Takes 123456, and clears any other full code. */
+function CodeScreen() {
+  const [tree, setTree] = useState(() => code());
+  return <div style={{ maxWidth: 420 }}><OuroScreen catalog={catalog} tree={tree} onEvent={({ value }) => {
+    const [text, edit] = [String(value!.text), String(value!.edit)];
+    const next = text === "123456" ? node("in", "Heading", { text: "You're in", level: 2 }) : text.length < 6 ? code(text, edit) : code("", edit, "That code didn't match.");
+    setTree(next);
+    return next;
+  }} onProblems={() => {}} /></div>;
+}
+
 const meta = {
   title: "Display/OuroScreen",
   component: OuroScreen,
@@ -97,3 +115,6 @@ export const MovingPart: Story = { render: () => <PlannerScreen />, parameters: 
 
 /** A field in the tree: typing shows at once, and the app has every word before the press or Return that follows it. */
 export const TextFieldInTree: Story = { render: () => <SignInScreen />, parameters: { screenshot: { name: "ouro-screen-text-field" } } };
+
+/** A one-time code in the tree: the app hears a full code with no button to press, and clears a wrong one. */
+export const CodeFieldInTree: Story = { render: () => <CodeScreen />, parameters: { screenshot: { name: "ouro-screen-otp-field" } } };

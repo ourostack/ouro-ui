@@ -36,3 +36,13 @@ for (const how of ["a press", "Return"]) {
     await expect(screen.getByText("We sent a code to sam@example.com.")).toBeVisible();
   });
 }
+
+test("an app hears a full code with no button to press, and clears a wrong one", async ({ page }) => {
+  await openStory(page, "display-ouroscreen--code-field-in-tree");
+  const screen = page.locator('[data-ouro="ouro-screen"]');
+  await screen.getByRole("textbox", { name: "Six-digit code" }).click();
+  await page.keyboard.type("111111");
+  await expect(screen.getByText("That code didn't match.")).toBeVisible();
+  await page.keyboard.type("123456");
+  await expect(screen.getByRole("heading", { name: "You're in" })).toBeVisible();
+});
