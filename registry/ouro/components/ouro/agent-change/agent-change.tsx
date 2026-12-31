@@ -20,7 +20,6 @@ import { AFTER_ACTION_MS, announce } from "@/registry/ouro/lib/ouro/announce";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { reachable, tabbable, useFocusHandoff } from "@/registry/ouro/lib/ouro/focus-handoff";
-import { inView } from "@/registry/ouro/lib/ouro/in-view";
 import { useReducedMotion } from "@/registry/ouro/lib/ouro/use-reduced-motion";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 
@@ -298,6 +297,13 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
       <ReceiptContext.Provider value={receipt}>{children}</ReceiptContext.Provider>
     </div>
   );
+}
+
+/** Whether a target has scrolled far enough into view to show its change: mostly visible, or filling the scrollport it is taller than. */
+function inView(entry: IntersectionObserverEntry): boolean {
+  if (!entry.isIntersecting) return false;
+  if (entry.intersectionRatio >= 0.5) return true;
+  return entry.rootBounds !== null && entry.intersectionRect.height >= entry.rootBounds.height - 1;
 }
 
 /**
