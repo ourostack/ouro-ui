@@ -119,9 +119,17 @@
     "status": 200,
     "checked": "2026-12-30"
   },
+  "https://github.com/ourostack/ouro-ui-core/blob/9b93ad9d938d6e5626630c9e0131c9a0b0be71cf/parity.json": {
+    "status": 200,
+    "checked": "2026-12-31"
+  },
   "https://developer.mozilla.org/en-US/docs/Web/API/BeforeInstallPromptEvent": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-android/blob/d3ee08718f07423e47abdfb5dc45d6dfd7095b19/.github/workflows/ci.yml#L37-L48": {
+    "status": 200,
+    "checked": "2026-12-31"
   },
   "https://developer.mozilla.org/en-US/docs/Web/API/Navigator/share": {
     "status": 200,
@@ -146,10 +154,6 @@
   "https://docs.github.com/en/actions/managing-workflow-runs-and-deployments/managing-workflow-runs/disabling-and-enabling-a-workflow": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-core/blob/563662317331b50e48dfbeb4c84184a5879a99fe/parity.json": {
-    "status": 200,
-    "checked": "2026-12-31"
   },
   "https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows": {
     "status": 200,
@@ -455,10 +459,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-android/blob/2ca28e5ab65115965f473082205b20478fd00af1/.github/workflows/ci.yml#L37-L48": {
-    "status": 200,
-    "checked": "2026-12-30"
-  },
   "https://github.com/electron/electron/blob/d08824bbf911dfe2cb78fde33935b3a2e01ba8a8/DEPS#L4-L5": {
     "status": 200,
     "checked": "2026-12-29"
@@ -582,10 +582,6 @@
   "https://github.com/ourostack/ouro-ui-core/blob/16698c8ec52c6c597d21dae566beecfb3dccfb93/src/chat-approval.mts": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.24.1": {
-    "status": 200,
-    "checked": "2026-12-30"
   },
   "https://github.com/ourostack/ouro-ui-core/blob/20d06ff7ff7ffb3c50e33add65959608148edcd6/docs/guides/actions.md#L45": {
     "status": 200,
@@ -830,6 +826,10 @@
   "https://github.com/ourostack/ouro-ui-windows/releases/latest": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-android/blob/d3ee08718f07423e47abdfb5dc45d6dfd7095b19/core-provenance.json": {
+    "status": 200,
+    "checked": "2026-12-31"
   },
   "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.3.0": {
     "status": 200,
@@ -1323,6 +1323,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.24.3": {
+    "status": 200,
+    "checked": "2026-12-31"
+  },
   "https://nodejs.org/api/typescript.html#type-stripping": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1343,9 +1347,9 @@
     "status": 200,
     "checked": "2026-12-28"
   },
-  "https://github.com/ourostack/ouro-ui-android/blob/2ca28e5ab65115965f473082205b20478fd00af1/core-provenance.json": {
+  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.18.11": {
     "status": 200,
-    "checked": "2026-12-30"
+    "checked": "2026-12-31"
   },
   "https://support.apple.com/en-us/102650": {
     "status": 200,
@@ -1450,10 +1454,6 @@
   "https://www.gutenberg.org/ebooks/164": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.18.10": {
-    "status": 200,
-    "checked": "2026-12-31"
   },
   "https://www.nngroup.com/articles/data-tables/": {
     "status": 200,
