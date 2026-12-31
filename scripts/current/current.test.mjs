@@ -3000,8 +3000,8 @@ test("a registry that hangs costs a run one limit, whether its headers or its bo
 
   // Headers after 6 s and a body 6 s later are past the 10 s one answer gets.
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  const settle = () => new Promise((resolve) => setImmediate(resolve));
-  const later = (value) => new Promise((resolve) => setTimeout(() => resolve(value), 6000));
+  const settle = () => new Promise((resolve) => globalThis.setImmediate(resolve));
+  const later = (value) => new Promise((resolve) => globalThis.setTimeout(() => resolve(value), 6000));
   const slow = createSources({}, { fetchImpl: () => later({ status: 200, ok: true, text: () => later(JSON.stringify({ versions: ["0.12.0"] })) }) });
   let answer;
   slow.served("nuget", ["ouro.actions"]).then((value) => (answer = value));

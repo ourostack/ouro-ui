@@ -287,10 +287,10 @@ export function createSources(publicGh, { unzip = defaultUnzip, fetchImpl = glob
   /** Every version a registry has of a package, none when it has no such package, or null when it gave no usable answer. */
   const askRegistry = async (kind, id) => {
     if (silent.has(kind)) return null;
-    const stop = new AbortController();
+    const stop = new globalThis.AbortController();
     let timer;
     const limit = new Promise((resolve) => {
-      timer = setTimeout(() => {
+      timer = globalThis.setTimeout(() => {
         silent.add(kind);
         stop.abort();
         resolve(null);
@@ -305,7 +305,7 @@ export function createSources(publicGh, { unzip = defaultUnzip, fetchImpl = glob
     try {
       return await Promise.race([answer, limit]);
     } finally {
-      clearTimeout(timer);
+      globalThis.clearTimeout(timer);
     }
   };
   const tarballs = new Map();
