@@ -3,7 +3,6 @@
 import { useEffect, useRef, type FocusEvent, type JSX, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type Ref } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
-import { holdLastWords } from "@/registry/ouro/lib/ouro/hold-last-words";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { syncThemeColor } from "@/registry/ouro/lib/ouro/theme-color";
 import { useThemePreset, type ThemePresetOptions } from "@/registry/ouro/lib/ouro/theme-preset";
@@ -92,7 +91,8 @@ const tileClass =
   "text-(--foreground)";
 
 const tileSizes = {
-  sm: "h-ouro-7 px-ouro-2 text-sm",
+  // In the trigger, the button's own height less the same space above and below as before it, at any --spacing.
+  sm: "h-[calc(max(var(--ouro-button-h),var(--ouro-size-6))-2*var(--ouro-size-1))] px-ouro-2 text-sm",
   md: "h-ouro-10 px-ouro-3 text-lg",
   lg: "h-ouro-11 px-ouro-3_5 text-xl",
 } as const;
@@ -111,8 +111,9 @@ const squareClass =
 
 /** A look's wordmark: its name in its heading face and ink, on its paper, ending in a square of its primary. */
 function Wordmark({ preset, size, inset }: { preset: ThemePreset; size: keyof typeof tileSizes; inset?: boolean }): JSX.Element {
+  // Its own --ouro-fr, so the corner is right in an app that keeps an older ouro-base too.
   const insetClass = inset
-    ? "rounded-ouro-inner [--ouro-fr:var(--ouro-control-r)] [--ouro-fi:calc(var(--ouro-size-1)+0.5px)]"
+    ? "rounded-ouro-inner [--ouro-fr:var(--ouro-control-r)] [--ouro-fi:var(--ouro-size-1)]"
     : "rounded-(--ouro-tp-r)";
   return (
     <span aria-hidden="true" data-slot="theme-picker-wordmark" data-theme={preset.theme ?? preset.name} data-preset={preset.name} className={cn(tileClass, tileSizes[size], insetClass)}>
@@ -207,7 +208,7 @@ function Looks({
       {describe && chosen ? (
         <p data-slot="theme-picker-description" className="m-0 text-sm text-muted-foreground">
           <strong data-slot="theme-picker-description-name" className="me-1 font-semibold text-foreground">{chosen.label}</strong>
-          {holdLastWords(chosen.mood)}
+          {chosen.mood}
         </p>
       ) : null}
     </div>
@@ -273,7 +274,7 @@ function ThemePickerView(
       <PopoverRoot modal={touch}>
         <PopoverTrigger
           render={
-            <Button variant="soft" tone="secondary" size="sm" data-slot="theme-picker-trigger" data-ouro-control="theme-picker" data-ouro-part="trigger" className="gap-ouro-2 ps-ouro-1 pe-ouro-2">
+            <Button variant="soft" tone="secondary" size="sm" data-slot="theme-picker-trigger" data-ouro-control="theme-picker" data-ouro-part="trigger" className="gap-ouro-2 ps-[calc(var(--ouro-size-1)-1px)] pe-ouro-2">
               {/* Every look's wordmark and name, the chosen one shown, so a page's own head script can show the kept one before hydration (data-shows). */}
               {presets.map((item) => (
                 <span key={item.name} data-shows={item.name} hidden={item !== current}>

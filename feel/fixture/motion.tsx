@@ -632,7 +632,7 @@ async function rest(): Promise<void> {
   while (performance.now() - start < 4000) {
     await frame();
     const moving = document.getAnimations().some((animation) => animation.effect?.getComputedTiming().iterations !== Infinity && animation.playState !== "finished") ||
-      !!document.querySelector("[data-ouro-settling]");
+      !!document.querySelector("[data-ouro-settling]") || !!window.ouroFeel?.judgingMotion();
     if (moving) quietSince = performance.now();
     else if (performance.now() - quietSince >= 200) return;
   }
@@ -1196,6 +1196,7 @@ const calls = {
    * the page had drawn it so far.
    */
   async reset(name: string, drew = false) {
+    window.ouroFeel?.forgetMotion();
     const playError = await mount(name);
     if (drew) await drawn();
     return playError;
@@ -1629,6 +1630,8 @@ const calls = {
     if (!feel) throw new Error("Ouro Feel's probe did not load.");
     await frame();
     await frame();
+    // A picture that has just changed is judged once it has stood; what never stands still is left to the watch's own bound.
+    for (const start = performance.now(); feel.judgingMotion() && performance.now() - start < 2000;) await frame();
     const running = document.getAnimations().filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity && animation.playState !== "finished");
     const settling = [...document.querySelectorAll("[data-ouro-settling]")];
     const result = feel.stopMotion(running.length === 0 && settling.length === 0);

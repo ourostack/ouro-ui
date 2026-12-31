@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { execFile, spawnSync } from "node:child_process";
 import { lintMarkdown, lintPlain } from "../../registry/ouro/lib/ouro/claims-check.mjs";
-import { AGENTS_PATH, BAR, SKILL, SKILL_PATH, withBar } from "./agents.mjs";
+import { AGENTS_PATH, BAR, NEW_APP, SKILL, SKILL_PATH, withBar } from "./agents.mjs";
 import { armDependabot, BRANCH, body, createSources, GIT_OBJECT_SETTLE, keepCurrent, keepRepo, main, parseEarlyRepositories, publicView, repositoryWindowOffset, title, windowStart } from "./current.mjs";
 import { checkRulesSection, seedKnown } from "./known.mjs";
 import { appJwt, createGitHub, retryable } from "./github.mjs";
@@ -3994,6 +3994,15 @@ test("an update brings the bar into AGENTS.md and the skill it points at, and mo
   await keepRepo(without.gh, "o/r", RELEASES, {});
   assert.equal(without.fileAt(BRANCH, AGENTS_PATH), undefined, "a repository with no AGENTS.md gets none");
   assert.equal(without.fileAt(BRANCH, SKILL_PATH), undefined, "nor the skill");
+});
+
+test("only our own repositories' AGENTS.md points an agent at what a new app starts with", async () => {
+  for (const [owner, added] of [["ourostack", `\n\n${NEW_APP}`], ["Spoonjoy", `\n\n${NEW_APP}`], ["arimendelow", `\n\n${NEW_APP}`], ["acme", ""]]) {
+    const repo = fakeRepo({ "Package.swift": SWIFT, [AGENTS_PATH]: `# Agents\n\n${block("old words")}\n` }, { owner });
+    await keepRepo(repo.gh, "o/r", RELEASES, {});
+    assert.equal(repo.fileAt(BRANCH, AGENTS_PATH), `# Agents\n\n${block(BAR + added)}\n`, owner);
+  }
+  assert.deepEqual(lintMarkdown(NEW_APP, { file: "AGENTS.md" }), [], "a repository that runs the claims check on AGENTS.md accepts it");
 });
 
 function skipSettleDelays(t) {

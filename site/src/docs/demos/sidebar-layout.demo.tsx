@@ -15,7 +15,7 @@ export default function SidebarLayoutDemo(): JSX.Element {
         as="div"
         className="min-h-96 sm:[&_[data-ouro-sidebar-layout-sidebar]]:h-96"
         sidebar={
-          <div className="h-96">
+          <div className="sm:h-96">
             <Sidebar
               label="Demo"
               sections={[

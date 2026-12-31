@@ -20,7 +20,7 @@ const A2UI = "test/fixtures/a2ui/core.json";
 const NAMES = "test/fixtures/accessible-name/core.json";
 /** Core's source of each file apps install, for the titles of what changed in it. */
 const SOURCES: Record<string, string[]> = {
-  "registry/ouro/lib/ouro/a2ui-core.ts": A2UI_MODULES,
+  "registry/ouro/lib/ouro/a2ui-core.ts": A2UI_MODULES.map((path) => path === "dist/composed/ouro-screen.mts" ? "src/screen.mts" : path),
   "registry/ouro/check/ouro-accessible-name.mts": ["src/accessible-name.mts"],
 };
 /** What a release note calls each, and the test that proves the copy is core's. */
@@ -53,7 +53,8 @@ export async function takeApps({ tag, read, sources, github }: From): Promise<{ 
   const tree = await sources.tarball("core", tag);
   const asset = coreDistAsset(tag);
   const inAsset = (from: string) => from.replace(/^dist\//, "");
-  const built = await sources.assetFiles("core", tag, asset, ["dist-manifest.json", ...Object.values(names.files).map((pin) => inAsset(pin.from))]);
+  const assetPaths = [...new Set([...A2UI_MODULES, ...Object.values(a2ui.files).map((pin) => pin.from), ...Object.values(names.files).map((pin) => pin.from)].filter((from) => from.startsWith("dist/")))];
+  const built = await sources.assetFiles("core", tag, asset, ["dist-manifest.json", ...assetPaths.map(inAsset)]);
   if (!built.has("dist-manifest.json")) throw new Error(`${asset} of core ${tag} has no dist-manifest.json`);
   const shipped = JSON.parse(String(built.get("dist-manifest.json"))).files as Record<string, string>;
 
@@ -75,15 +76,19 @@ export async function takeApps({ tag, read, sources, github }: From): Promise<{ 
     if (!bytes) gone.add(from);
     return bytes ?? Buffer.from("");
   };
-  for (const from of [...A2UI_MODULES, ...Object.values(pinned).map((pin) => pin.from)]) need(tree.get(from), from);
+  for (const from of [...A2UI_MODULES, ...Object.values(pinned).map((pin) => pin.from)].filter((from) => !from.startsWith("dist/"))) need(tree.get(from), from);
   const next = new Map<string, { text: string; record: string }>();
-  for (const { from } of Object.values(names.files)) {
+  for (const from of assetPaths) {
     const bytes = need(built.get(inAsset(from)), from);
     if (!gone.has(from) && sha256(bytes) !== shipped[from]) problems.push(`${from} in ${asset} is not the file its dist-manifest.json lists.`);
   }
+  if (!gone.has("dist/composed/ouro-composed.mts") && tree.has("src/composed.mts") &&
+      sha256(built.get("composed/ouro-composed.mts")!) !== sha256(tree.get("src/composed.mts")!)) {
+    problems.push(`core ${tag}'s released ouro-composed.mts differs from src/composed.mts; reconcile the bundle before taking the release.`);
+  }
   if (problems.length) return { files: new Map(), problems };
 
-  const bundle = await build({ ...a2ui, files: pinned }, tag, async (from) => String(tree.get(from)));
+  const bundle = await build({ ...a2ui, files: pinned }, tag, async (from) => String(from.startsWith("dist/") ? built.get(inAsset(from)) : tree.get(from)));
   for (const [path, text] of Object.entries(bundle.files)) next.set(path, { text, record: A2UI });
   for (const [path, { from }] of Object.entries(names.files)) next.set(path, { text: String(built.get(inAsset(from))), record: NAMES });
 

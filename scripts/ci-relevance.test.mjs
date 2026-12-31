@@ -156,6 +156,7 @@ const namedButUnread = {
   },
   installs: {},
   "install-current": {
+    "scripts/current/owed.mjs ../../site/src/apple/feel-checks.json": "Ouro Feel's catalog, which only the daily Owed run (owed-sweep.yml) loads; the install test never runs owed.mjs",
     "scripts/current/pins.mjs plugins/desk": "a folder in ourostack/desk, read over the API, not one of this repository",
   },
   heavy: {},
@@ -185,6 +186,7 @@ const namedButUnread = {
     "scripts/registry.mts feel/transition-check.ts": "the source of the ouro-feel-probe item's script, which no page shows",
     "scripts/registry.mts feel/overlaps.ts": "the source of the ouro-feel-probe item's script, which no page shows",
     "scripts/registry.mts feel/move-context.ts": "the source of the ouro-feel-probe item's script, which no page shows",
+    "scripts/registry.mts feel/probe/hard-cut.ts": "the source of the ouro-feel-probe item's script, which no page shows",
     "scripts/registry.mts feel/probe/motion.ts": "the source of the ouro-feel-probe item's script, which no page shows",
     ...Object.fromEntries(
       ["chapter-one", "chapter-three", "chapter-two", "stage"].map((spec) => [`site/scripts/stage-census.mts site/e2e/${spec}.spec.ts`, "the control census, which only its Node test runs, not the site build"]),

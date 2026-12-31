@@ -189,6 +189,39 @@ describe("nested corners and floating surfaces", () => {
     }
   });
 
+  it("nests a frame against the control around it, not the frame the control sits in", () => {
+    const host = mount(`
+      <div style="--ouro-fr:40px;--ouro-fi:8px">
+        <div class="rounded-ouro-control" style="--ouro-control-radius:20px;--ouro-radius-scale:1;--ouro-fi:4px;width:100px;height:60px">
+          <div class="rounded-ouro-inner" style="width:60px;height:40px"></div>
+        </div>
+      </div>`);
+    expect(radius(host.querySelector(".rounded-ouro-inner")!)).toBeCloseTo(16);
+  });
+
+  it("nests a frame by the inset an app gives its control, from any layer or a style", () => {
+    const sheet = document.createElement("style");
+    sheet.textContent = `
+      @layer base { .inset-base { --ouro-fi: 8px; } }
+      @layer components { .inset-components { --ouro-fi: 8px; } }
+      .inset-unlayered { --ouro-fi: 8px; }`;
+    document.head.append(sheet);
+    try {
+      const control = (className: string, style = "") => `
+        <div class="rounded-ouro-control ${className}" style="--ouro-control-radius:14px;--ouro-radius-scale:1;width:100px;height:60px;${style}">
+          <div class="rounded-ouro-inner" style="width:60px;height:40px"></div>
+        </div>`;
+      const host = mount(
+        control("inset-base") + control("inset-components") + control("inset-unlayered") + control("", "--ouro-fi:8px"),
+      );
+      const corners = [...host.querySelectorAll(".rounded-ouro-inner")].map(radius);
+      expect(corners).toHaveLength(4);
+      for (const corner of corners) expect(corner).toBeCloseTo(6);
+    } finally {
+      sheet.remove();
+    }
+  });
+
   it("nests a frame against its scoped theme's radius", () => {
     const host = mount(`
       <div style="--radius:32px;--ouro-radius-scale:1">
@@ -200,6 +233,17 @@ describe("nested corners and floating surfaces", () => {
     const inner = host.querySelector(".rounded-ouro-inner")!;
     expect(radius(frame)).toBeCloseTo(32);
     expect(radius(inner)).toBeCloseTo(radius(frame) - 8);
+  });
+
+  it("rounds as the md step with no frame around it, in a scoped theme too", () => {
+    const host = mount(`
+      <div style="--radius:32px;--ouro-radius-scale:1">
+        <div class="rounded-ouro-md" style="width:100px;height:100px"></div>
+        <div class="rounded-ouro-inner" style="width:100px;height:100px"></div>
+      </div>`);
+    const inner = host.querySelector(".rounded-ouro-inner")!;
+    expect(radius(inner)).toBeCloseTo(25.6);
+    expect(radius(inner)).toBeCloseTo(radius(host.querySelector(".rounded-ouro-md")!));
   });
 
   it("keeps a nested corner in its outer control's shape inside an Ouro subtree", () => {
@@ -363,17 +407,16 @@ describe("wide-screen type", () => {
 });
 
 describe("text wrapping", () => {
-  it("wraps Ouro body copy pretty and its headings balanced, and leaves the app's own text-wrap class the last word", () => {
+  it("leaves text to flow: no text-wrap on Ouro's copy, headings or row titles, and an app's own still applies", () => {
     const host = document.createElement("div");
     host.setAttribute("data-ouro", "text");
-    host.innerHTML = '<p>copy</p><h2>title</h2><p class="text-nowrap">own</p>';
+    host.innerHTML = '<p>copy</p><h2>title</h2><p data-slot="item-title">row</p><p class="text-nowrap">own</p>';
     const outside = document.createElement("p");
     document.body.append(host, outside);
     try {
       const wrap = (element: Element) => getComputedStyle(element).textWrapStyle;
-      expect(wrap(host.querySelector("p")!)).toBe("pretty");
-      expect(wrap(host.querySelector("h2")!)).toBe("balance");
-      expect(wrap(host.querySelector(".text-nowrap")!)).toBe("auto");
+      for (const selector of ["p", "h2", "[data-slot=item-title]"]) expect(wrap(host.querySelector(selector)!), selector).toBe("auto");
+      expect(getComputedStyle(host.querySelector(".text-nowrap")!).textWrapMode).toBe("nowrap");
       expect(wrap(outside)).toBe("auto");
     } finally {
       host.remove();

@@ -75,6 +75,28 @@ test("a site whose requests can't be read says so on its issue and never passes 
   }
 });
 
+test("a day before a site's since is not read, and one without a request from then on is a finding, however long the gap", async () => {
+  const days = daysBefore(Date.parse("2026-12-31T08:11:00Z"));
+  const count = (since, byDay) => countRequests({ ...SITE, since }, days, (path, body) => {
+    const requests = byDay[days.indexOf(body?.variables.from.slice(0, 10))];
+    return cloudflare(requests ? [["node", requests]] : [])(path, body);
+  });
+  const unread = async (...args) => (await count(...args)).flatMap(({ day, findings }) => findings.map(() => days.indexOf(day)));
+  assert.deepEqual(await unread("2026-12-28", [5, 5, 5, 0, 0, 0, 5]), [], "a request before the site was listed changes nothing");
+  assert.deepEqual(await unread("2026-12-28", [0, 5, 5, 0, 0, 0, 0]), [0]);
+  assert.deepEqual(await unread("2026-12-01", [5, 0, 0, 0, 0, 0, 0]), [1, 2, 3, 4, 5, 6]);
+
+  for (const [since, line] of [["2026-12-28", /5 requests on 2026-12-30/], ["2026-12-31", /its requests are counted from 2026-12-31$/]]) {
+    const { gh, calls } = fakeGh([{ number: 7, title: titleOf(SITE), state: "CLOSED", body: "" }]);
+    assert.match(report(SITE, [], RUN, gh, await count(since, [5, 5, 5, 0, 0, 0, 0])), line);
+    assert.deepEqual(calls, [], "its closed issue stays closed");
+  }
+  for (const ask of [undefined, async () => ({ result: [] })]) {
+    assert.deepEqual((await countRequests({ ...SITE, since: "2026-12-31" }, days, ask))[0].findings, [], "nothing to read yet, so nothing unread");
+    assert.equal((await countRequests({ ...SITE, since: "2026-12-30" }, days, ask))[0].findings.length, 1);
+  }
+});
+
 test("a day no run could read is read by a later one, and an older flood is told once", async () => {
   const days = daysBefore(Date.parse("2026-12-29T08:11:00Z"));
   assert.deepEqual([days[0], days[1], days.length], ["2026-12-28", DAY, 7]);

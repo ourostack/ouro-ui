@@ -4816,8 +4816,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
           }}
         />
       )}
-      {/* Holds the scroller and its focus ring, drawn over it, so content that sticks to an edge never covers the ring. */}
-      <div data-slot="message-list-frame" className="relative flex min-h-0 flex-1 flex-col">
+      {/* Holds the scroller and its focus ring, drawn over it, so content that sticks to an edge never covers the ring.
+          Each takes the list's own corner, its shape too, so a radius an app sets on the list rounds its fill and its ring alike. */}
+      <div data-slot="message-list-frame" className="relative flex min-h-0 flex-1 flex-col rounded-[inherit] [corner-shape:inherit]">
         {/* No browser scroll anchoring; the layout effect above keeps the reader's place instead. Positioned, so
             parts placed absolutely inside it (screen-reader text, the list's edges) stay in its overflow, not its
             ancestors': there they would let focus or scrollIntoView scroll the page around the list. */}
@@ -4835,7 +4836,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
           onPointerDown={(event) => slideRef.current?.press(event)}
           onWheel={(event) => slideRef.current?.wheel(event.nativeEvent)}
           // While focused, isolate keeps the content's own stacking (a sticky header's z-index) inside the scroller, under the ring.
-          className="peer relative min-h-0 flex-1 overflow-y-auto bg-[color:var(--ouro-scroller-surface,var(--muted))] overscroll-contain [overflow-anchor:none] outline-none focus-visible:isolate forced-colors:[&[tabindex='0']]:outline-1 forced-colors:[&[tabindex='0']]:outline-solid forced-colors:[&[tabindex='0']]:-outline-offset-1 [&_[data-ouro=button][data-tone=primary][data-variant=plain]]:text-[color-mix(in_oklab,var(--primary)_80%,var(--foreground))]"
+          className="peer relative min-h-0 flex-1 overflow-y-auto rounded-[inherit] [corner-shape:inherit] bg-[color:var(--ouro-scroller-surface,var(--muted))] overscroll-contain [overflow-anchor:none] outline-none focus-visible:isolate forced-colors:[&[tabindex='0']]:outline-1 forced-colors:[&[tabindex='0']]:outline-solid forced-colors:[&[tabindex='0']]:-outline-offset-1 [&_[data-ouro=button][data-tone=primary][data-variant=plain]]:text-[color-mix(in_oklab,var(--primary)_80%,var(--foreground))]"
           // Stryker disable next-line ConditionalExpression,EqualityOperator: a scroll-padding of 0 is the same as none.
           style={{ touchAction: "pan-y pinch-zoom", ...(footHeight > 0 ? { scrollPaddingBottom: footHeight } : null) }}
         >
@@ -4880,7 +4881,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
           data-slot="message-list-focus-ring"
           aria-hidden="true"
           data-ouro-message-list-focus-ring=""
-          className="pointer-events-none absolute inset-0 hidden rounded-[inherit] outline-ring -outline-offset-2 peer-focus-visible:block peer-focus-visible:outline-2 peer-focus-visible:outline-solid"
+          className="pointer-events-none absolute inset-0 hidden rounded-[inherit] [corner-shape:inherit] outline-ring -outline-offset-2 peer-focus-visible:block peer-focus-visible:outline-2 peer-focus-visible:outline-solid"
         />
       </div>
       {/* Read politely, outside the scrolling content, so new messages are heard once. */}
@@ -4892,7 +4893,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
           {loadingOlder && (
             // eslint-disable-next-line react-hooks/refs -- ref only tells initial mount from later loadingOlder flips without scheduling an extra post-mount commit
             <span data-slot="message-list-older-pill" className={cn(olderClass, mountedRef.current && olderFadeClass)}>
-              <svg data-slot="message-list-older-spinner" ref={visibleAnimation} data-ouro-spinner="" aria-hidden="true" viewBox="0 0 24 24" fill="none" className="size-ouro-4 animate-[ouro-spin_0.8s_linear_infinite] motion-reduce:animate-none">
+              <svg data-slot="message-list-older-spinner" ref={visibleAnimation} data-ouro-spinner="" aria-hidden="true" viewBox="0 0 24 24" fill="none" className="size-ouro-4 animate-[ouro-spin_0.8s_linear_infinite] motion-reduce:animate-[ouro-pulse_1.6s_ease-in-out_infinite]">
                 <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2.5" opacity="0.25" />
                 <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
               </svg>

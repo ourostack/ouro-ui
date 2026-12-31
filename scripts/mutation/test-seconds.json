@@ -376,7 +376,6 @@
   "test/finding-fields.test.tsx": 0.159,
   "test/first-frame.test.tsx": 3.665,
   "test/focus-modality.test.tsx": 1.586,
-  "test/inspector-names.test.ts": 0.02,
   "test/inspector-toaster.test.tsx": 0.997,
   "test/message-list-switching.test.tsx": 1.672,
   "test/message-list-windowing.bench.test.tsx": 18.793,

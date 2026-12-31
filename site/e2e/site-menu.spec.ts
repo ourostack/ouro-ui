@@ -29,6 +29,28 @@ const PAGES: ReadonlyArray<{ path: string; navs: string[] }> = [
   { path: "docs/use-timer/", navs: framed() },
 ];
 
+for (const javaScriptEnabled of [false, true]) {
+  test(`the phone family strip starts with its whole heading, script ${javaScriptEnabled ? "on" : "off"}`, async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ ...(baseURL ? { baseURL } : {}), ignoreHTTPSErrors: true, viewport: PHONE, hasTouch: true, javaScriptEnabled });
+    try {
+      const page = await context.newPage();
+      await page.goto("docs/button/");
+      const row = page.locator("[data-ouro-family-row]");
+      if (javaScriptEnabled) await expect(page.locator("html[data-site-ready]")).toBeAttached();
+      const position = await row.evaluate((element) => {
+        const heading = element.querySelector("[data-ouro-family-heading]")!.getBoundingClientRect();
+        const bounds = element.getBoundingClientRect();
+        return { scrollLeft: element.scrollLeft, headingLeft: heading.left, rowLeft: bounds.left, headingRight: heading.right, rowRight: bounds.right };
+      });
+      expect(position.scrollLeft).toBe(0);
+      expect(position.headingLeft).toBeGreaterThanOrEqual(position.rowLeft);
+      expect(position.headingRight).toBeLessThanOrEqual(position.rowRight);
+    } finally {
+      await context.close();
+    }
+  });
+}
+
 async function open(page: Page, path: string): Promise<void> {
   await page.setViewportSize(PHONE);
   await page.goto(path);

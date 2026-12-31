@@ -93,10 +93,23 @@ export interface ConformanceParameters {
    */
   focusExit?: Record<string, string>;
   /**
+   * Controls that open a popup whose choices are not all offered again once one is chosen (a prompt shown once, a
+   * choice that uses up the others), mapped to why. Each is named as in `focusExit`. Any other popup fails when a
+   * choice left something unused in it and none of that comes back once its control is pressed again. A declared
+   * control fails when everything comes back, or when the run ends before it could show that. A pull request that adds one names it in its description
+   * (scripts/conformance-exemptions.mjs).
+   */
+  notOfferedAgain?: Record<string, string>;
+  /**
    * Controls, by accessible name, mapped to the text one action on them must announce through a
    * live region exactly once.
    */
   announces?: Record<string, string>;
+  /**
+   * Controls, by accessible name, mapped to words of the development message using them must print
+   * (a confirmation whose action the story makes fail). Any other message still fails the story.
+   */
+  logs?: Record<string, string>;
   /**
    * Why the story cannot render on a server (it portals during its first render, as a
    * repository-only reference does), so its hydration is not checked. The check fails once the

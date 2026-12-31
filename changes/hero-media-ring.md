@@ -1,0 +1,1 @@
+- Fixed: Hero no longer cuts [the focus ring of a control at the edge of its media](registry/ouro/components/ouro/hero/hero.test.tsx "verify:testExists(registry/ouro/components/ouro/hero/hero.test.tsx::Hero > shows the whole focus ring of a control at the edge of its media, and clips again after)").

@@ -207,12 +207,7 @@ export default function AppleFeel(): JSX.Element {
           <CodeBlock code={TEST_CODE} label="FeelTests.swift" copy />
           <div className="apple-pair-side">
             <p className="apple-fine">
-              {kit.feelReinsRelease ? (
-                <>Ouro Feel ships in ouro-ui-apple {kit.feelReinsRelease}. </>
-              ) : (
-                <>Ouro Feel is on ouro-ui-apple's main branch now, and comes in a later release. </>
-              )}
-              The{" "}
+              Ouro Feel ships in ouro-ui-apple {kit.feelReinsRelease}. The{" "}
               <a className="apple-inline-link" href={GUIDE}>
                 guide
               </a>{" "}
