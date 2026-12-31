@@ -252,6 +252,7 @@ function passingOpeners(host: HTMLElement, current: () => boolean): (PassingOpen
             // the whole scan's remaining time does not, since a failing actionability wait never itself moves the pointer.
             const deadline = Date.now() + waitOptions.timeout;
             for (;;) {
+              if (!current()) return;
               // Never pass a detached element to userEvent.hover: Playwright's selector generator throws
               // TypeError (evaluating 'e.includes') synchronously and would spin until deadline without yielding (#6565).
               if (!target.isConnected) {
@@ -267,6 +268,7 @@ function passingOpeners(host: HTMLElement, current: () => boolean): (PassingOpen
                 break;
               }
               catch (error) {
+                if (!current()) return;
                 if (Date.now() >= deadline) throw error;
                 await nudgeIfCovered();
               }

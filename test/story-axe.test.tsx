@@ -590,7 +590,36 @@ it("gives the page to the next test only once its axe scan has stopped", async (
 
 it("waits for a popup no more once its story is cleaned up, since nothing can open then", async () => {
   await renderStory(() => <button type="button" aria-haspopup="menu">Open</button>);
-  await expect(pressOpener({ name: "Open", open: cleanupStories })).rejects.toThrow('the story was cleaned up while "Open" was opening');
+  const lookups = vi.spyOn(document, "querySelector");
+  try {
+    const pressed = expect(pressOpener({ name: "Open", open: async () => { lookups.mockClear(); } })).rejects.toThrow('the story was cleaned up while "Open" was opening');
+    // It has looked for a popup and found none, so it is waiting for one.
+    await expect.poll(() => lookups.mock.calls.length).toBeGreaterThan(0);
+    await cleanupStories();
+    await pressed;
+  } finally {
+    lookups.mockRestore();
+  }
+});
+
+it("stops hovering a tooltip's trigger once its scan's test has ended, and keeps what it had scanned", async () => {
+  const originalHover = userEvent.hover;
+  let phases: string[] | undefined;
+  const handed = await pageHandedOver(async (end) => {
+    const hover = vi.spyOn(userEvent, "hover").mockImplementation(async (...args) => {
+      const [target, options] = args;
+      if (options?.force || !(target instanceof HTMLButtonElement)) return originalHover.apply(userEvent, args);
+      end();
+      throw new Error("the trigger has gone");
+    });
+    try {
+      ({ phases } = await scanStoryViolations("Tooltip/Playground", () => <Tooltip content="Help"><button type="button">Help</button></Tooltip>));
+    } finally {
+      hover.mockRestore();
+    }
+  });
+  expect(handed).toEqual([]);
+  expect(phases).toEqual(["closed"]);
 });
 
 it("renders no story when a scan's test ends as it parks the pointer", async () => {
@@ -651,8 +680,8 @@ it("fails rather than open another menu of the same name when it can't tell whic
   const listed = list();
   await openListed(listed[0]!, listed, list, () => true);
   await closeOverlay();
-  // The third stays, so how long it may take to go decides nothing.
-  await expect(openListed(listed[1]!, listed, list, () => true, { timeout: 200, interval: 20 })).rejects.toThrow("2 had that name, now 3");
+  // The third stays, so how long it may take to go decides nothing, and nor does a press slower than that.
+  await expect(openListed(listed[1]!, listed, list, () => true, { timeout: 1, interval: 20 })).rejects.toThrow("2 had that name, now 3");
   expect(openPopup()).toBeNull();
 });
 

@@ -634,17 +634,20 @@ export function overlayOpeners(
  * an opener between the listing and the press (a rail re-partitions as fonts settle, a list draws its rows again): it
  * is then found again in a fresh `list`, by name and, among openers that share it, by which of them it was in `listed`.
  * While there are more or fewer of that name than before, which one it was can't be told, so none is pressed in its
- * place, and it fails when that lasts as long as `wait` allows.
+ * place, and it fails when that lasts as long as `wait` allows, counted from when the opener was first found gone.
  */
 export async function openListed(opener: Opener, listed: Opener[], list: () => Opener[], current: () => boolean, wait = waitOptions): Promise<HTMLElement | undefined> {
   const named = (openers: Opener[]) => openers.filter(({ name }) => name === opener.name);
   const before = named(listed);
-  for (let pressed = opener, until = Date.now() + wait.timeout; current(); ) {
+  let until: number | undefined;
+  for (let pressed = opener; current(); ) {
     try {
       return await openOverlay(pressed);
     } catch (error) {
       if (!current()) return undefined;
-      if (!(error instanceof OpenerGoneError) || Date.now() > until) throw error;
+      if (!(error instanceof OpenerGoneError)) throw error;
+      until ??= Date.now() + wait.timeout;
+      if (Date.now() > until) throw error;
       await vi.waitFor(() => {
         if (!current()) return;
         const now = named(list());
