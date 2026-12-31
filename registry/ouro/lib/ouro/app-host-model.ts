@@ -149,7 +149,7 @@ const isTimestamp = (value: unknown): value is Timestamp =>
   typeof value === "bigint" ? value >= INT64_MIN && value <= INT64_MAX
     : Number.isSafeInteger(value);
 const isKeepAs = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0;
-/** What a message says in a field that only some messages have. A waiting event or call has none of its own. */
+/** What a message says in a field that only some messages have. */
 const said = (item: QueueItem | null, name: "type" | "state" | "change" | "id" | "result" | "queueType"): unknown => (item as AnyObject | null)?.[name];
 const isCall = (message: HostMessage): message is CallMessage => ["link", "push"].includes(String(said(message, "change")));
 const callIsBusy = (host: AppHostModel, id: string): boolean =>
