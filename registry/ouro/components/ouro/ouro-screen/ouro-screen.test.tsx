@@ -35,8 +35,8 @@ afterEach(async () => {
 describe("OuroScreen", () => {
   it("draws an item with independent content and action presses in reading order", async () => {
     const tree = node("row", "Screen.Item", { title: "Maya", description: "6 minutes ago", pressable: true, media: "face", mediaSize: "icon", actions: ["react"] }, [
-      node("react", "Screen.Button", { label: "React" }),
       node("face", "Text", { text: "🙂" }),
+      node("react", "Screen.Button", { label: "React" }),
       node("like", "Screen.Button", { label: "Like" }),
       node("badge", "Badge", { text: "New" }),
     ]);
@@ -49,7 +49,7 @@ describe("OuroScreen", () => {
       await expect.poll(() => events.mock.calls.length).toBe(buttons.indexOf(button) + 1);
     }
     expect(events.mock.calls.map(([event]) => event.id)).toEqual(["row", "like", "react"]);
-    expect(host.querySelector('[data-slot="item-content"]')?.textContent).toContain("New");
+    expect(host.querySelector('[data-slot="item-content"]')?.textContent).toBe("LikeNew");
     expect(host.querySelector('[data-slot="item-media"]')?.textContent).toContain("🙂");
   });
 

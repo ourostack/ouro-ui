@@ -504,6 +504,35 @@ describe("Item with content", () => {
     expect(lines[1]).toEqual(lines[0]);
   });
 
+  it.each([
+    ["no media", {}, 1280, 16],
+    ["a picture", { media: picture }, 1280, 72],
+    ["a picture above", { media: picture, mediaAbove: "always" }, 1280, 16],
+    ["a picture above below sm, on a phone", { media: picture, mediaAbove: "sm" }, 600, 16],
+    ["a picture above below md, on a tablet", { media: picture, mediaAbove: "md" }, 700, 16],
+    ["a picture above below sm, on a laptop", { media: picture, mediaAbove: "sm" }, 1280, 72],
+    ["an icon that never goes above, on a phone", { media: "🙂", mediaSize: "icon", mediaAbove: "sm" }, 600, 72],
+  ] as const)("gives long actions all of the line the media leaves, with %s", async (_, layout, viewport, taken) => {
+    await page.viewport(viewport, 844);
+    const { host, item } = await render(<Item title="Maya" content="Words" actions="Added on the second of May, two years ago, from the market by the lake" {...layout} />);
+    host.style.width = "300px";
+    expect(at(item, "actions").width).toBeCloseTo(300 - taken, 0);
+    expect(at(item, "actions").right).toBeCloseTo(item.getBoundingClientRect().right, 0);
+  });
+
+  it("gives long words all of a wide row", async () => {
+    const { host, item } = await render(<Item title="Maya" description={"By the lake at dawn. ".repeat(10)} content="Words" />);
+    host.style.width = "600px";
+    expect(at(item, "body").width).toBeCloseTo(600, 0);
+  });
+
+  it("leaves a row without content one gap between its parts, with its media above and its actions stacked", async () => {
+    await page.viewport(600, 844);
+    const { item } = await render(<Item title="Maya" media={picture} mediaAbove="sm" stackBelow="sm" actions={<Button>React</Button>} />);
+    expect(at(item, "body").top - at(item, "media").bottom).toBeCloseTo(8, 0);
+    expect(at(item, "actions").top - at(item, "body").bottom).toBeCloseTo(8, 0);
+  });
+
   it("keeps a chevron with the actions, level with the words", async () => {
     const { item } = await render(<Item href="#maya" title="Maya" description="6 minutes ago" content={tall} actions={<Button>React</Button>} chevron />);
     expect(middle(at(item, "trailing"))).toBeCloseTo(middle(at(item, "body")), 0);

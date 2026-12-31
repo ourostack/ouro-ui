@@ -297,7 +297,6 @@ const contentParts = {
     sm: "max-sm:ms-0 max-sm:mt-2 max-sm:w-auto max-sm:min-w-0 max-sm:max-w-none",
     md: "max-md:ms-0 max-md:mt-2 max-md:w-auto max-md:min-w-0 max-md:max-w-none",
   },
-  lifted: { always: "me-0 mb-2", sm: "max-sm:me-0 max-sm:mb-2", md: "max-md:me-0 max-md:mb-2" },
 } as const;
 // What the actions leave of the line: the media beside the words and the gaps.
 const besideNothing = "[--ouro-item-beside:--spacing(4)]";
@@ -306,11 +305,6 @@ const beside = {
   sm: "[--ouro-item-beside:calc(var(--ouro-size-10)+--spacing(8))]",
   md: "[--ouro-item-beside:calc(var(--ouro-size-16)+--spacing(8))]",
   lg: "[--ouro-item-beside:calc(var(--ouro-size-28)+--spacing(8))]",
-} as const;
-const besideLifted = {
-  always: besideNothing,
-  sm: "max-sm:[--ouro-item-beside:--spacing(4)]",
-  md: "max-md:[--ouro-item-beside:--spacing(4)]",
 } as const;
 
 // With href, the title's link stretches over the row (`stretchedLinkClass`) and every
@@ -332,22 +326,28 @@ const choosableControl =
 const buttonReset = "m-0 cursor-pointer appearance-none border-0 bg-transparent p-0 text-start font-[inherit] [font-size:inherit] [line-height:inherit]";
 
 // With mediaAbove, below the breakpoint the media takes its own full-width row at 4:3 and
-// the columns drop the media's; `always` does so at every width.
+// the columns drop the media's; `always` does so at every width. `beside` and `gap` are for a row with content.
 const above = {
   always: {
     root: { actions: "grid-cols-[var(--ouro-item-words)_auto]", none: "grid-cols-[var(--ouro-item-words)]" },
     media: "col-span-full row-span-1 w-full h-auto aspect-[4/3] rounded-ouro-lg",
     content: "col-start-1",
+    beside: besideNothing,
+    gap: "me-0 mb-2",
   },
   sm: {
     root: { actions: "max-sm:grid-cols-[var(--ouro-item-words)_auto]", none: "max-sm:grid-cols-[var(--ouro-item-words)]" },
     media: "max-sm:mt-0 max-sm:col-span-full max-sm:row-span-1 max-sm:w-full max-sm:h-auto max-sm:aspect-[4/3] max-sm:rounded-ouro-lg",
     content: "col-start-2 max-sm:col-start-1",
+    beside: "max-sm:[--ouro-item-beside:--spacing(4)]",
+    gap: "max-sm:me-0 max-sm:mb-2",
   },
   md: {
     root: { actions: "max-md:grid-cols-[var(--ouro-item-words)_auto]", none: "max-md:grid-cols-[var(--ouro-item-words)]" },
     media: "max-md:mt-0 max-md:col-span-full max-md:row-span-1 max-md:w-full max-md:h-auto max-md:aspect-[4/3] max-md:rounded-ouro-lg",
     content: "col-start-2 max-md:col-start-1",
+    beside: "max-md:[--ouro-item-beside:--spacing(4)]",
+    gap: "max-md:me-0 max-md:mb-2",
   },
 } as const;
 
@@ -537,7 +537,7 @@ export function Item(props: ItemProps): JSX.Element {
       "data-choosable": choosable ? "" : undefined,
       className: cn(
         "relative isolate grid min-w-0 list-none items-center gap-x-4 gap-y-2",
-        content ? [contentRoot, media ? beside[mediaSize] : besideNothing, lifted && mediaAbove && besideLifted[mediaAbove]] : wordsColumn,
+        content ? [contentRoot, media ? beside[mediaSize] : besideNothing, lifted?.beside] : wordsColumn,
         columns[hasMedia][hasTrailing ? "actions" : "none"],
         lifted?.root[hasTrailing ? "actions" : "none"],
         stackLayouts.map((layout) => layout.root),
@@ -554,7 +554,7 @@ export function Item(props: ItemProps): JSX.Element {
       <div
         data-slot="item-media"
         aria-hidden={mediaSize === "icon" ? true : undefined}
-        className={cn("shrink-0", mediaSizes[mediaSize], content && contentParts.media, (description || content) && !(lifted && mediaAbove === "always") && mediaWithDescription[mediaSize], lifted?.media, content && lifted && mediaAbove && contentParts.lifted[mediaAbove])}
+        className={cn("shrink-0", mediaSizes[mediaSize], content && contentParts.media, (description || content) && !(lifted && mediaAbove === "always") && mediaWithDescription[mediaSize], lifted?.media, content && lifted?.gap)}
       >
         {media}
       </div>

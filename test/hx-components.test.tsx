@@ -137,7 +137,13 @@ const renderers: Record<string, (c: Case) => ReactNode> = {
     </Badge>
   ),
   card: (c) => (
-    <Card title={String(c.props.title)} description={String(c.props.description)} action={<Button variant="soft">{c.slots!.action}</Button>}>
+    <Card
+      title={String(c.props.title)}
+      description={c.props.description as string | undefined}
+      variant={c.props.variant as "outline" | "plain" | undefined}
+      size={c.props.size as "md" | "sm" | undefined}
+      action={c.slots!.action && <Button variant="soft">{c.slots!.action}</Button>}
+    >
       <a href="#content" data-slot="content">{c.slots!.content}</a>
     </Card>
   ),
