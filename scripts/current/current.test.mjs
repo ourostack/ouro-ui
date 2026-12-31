@@ -9,10 +9,10 @@ import { dirname, join } from "node:path";
 import { execFile, spawnSync } from "node:child_process";
 import { lintMarkdown, lintPlain } from "../../registry/ouro/lib/ouro/claims-check.mjs";
 import { AGENTS_PATH, BAR, NEW_APP, SKILL, SKILL_PATH, withBar } from "./agents.mjs";
-import { armDependabot, BRANCH, body, createSources, GIT_OBJECT_SETTLE, keepCurrent, keepRepo, main, parseEarlyRepositories, publicView, repositoryWindowOffset, title, windowStart } from "./current.mjs";
+import { armDependabot, BRANCH, body, createSources, GIT_OBJECT_SETTLE, keepCurrent, keepRepo, main, parseEarlyRepositories, privateReason, publicView, repositoryWindowOffset, title, windowStart } from "./current.mjs";
 import { checkRulesSection, seedKnown } from "./known.mjs";
 import { appJwt, createGitHub, retryable } from "./github.mjs";
-import { UPDATERS, appleRequirement, findPins, isBehind, isCandidate, takes } from "./pins.mjs";
+import { UPDATERS, appleRequirement, findPins, isBehind, isCandidate, ouroPackages, takes } from "./pins.mjs";
 import { applyItem, importBase } from "./stylesheet.mjs";
 import { readTarball } from "./tar.mjs";
 import { fakeRepo, tarball } from "./fake-github.mjs";
@@ -302,7 +302,7 @@ test("Ouro HX moves a dependency and its npm lock with the installed item, keepi
   assert.deepEqual(resolved.packages[""].dependencies, updated.dependencies);
   assert.equal(updated.version, "1.0.1");
   assert.equal(resolved.version, updated.version);
-  assert.equal(result.pr.autoMerge, true);
+  assert.equal(result.pr.note, "it lands once every check has passed");
 });
 
 test("Ouro HX checks the app's pnpm importer, not another copy of the package, and verifies the new resolution", async () => {
@@ -329,13 +329,14 @@ test("Ouro HX checks the app's pnpm importer, not another copy of the package, a
   assert.equal(repo.fileAt(BRANCH, "web/pnpm-lock.yaml"), lock("1.10.0"));
   assert.equal(JSON.parse(repo.fileAt(BRANCH, "web/package.json")).devDependencies["@base-ui/react"], "^1.10.0");
   assert.equal(repo.fileAt(BRANCH, "package.json"), "{}");
+  repo.pulls[0].auto_merge = { merge_method: "squash" };
   const again = await keepRepo(repo.gh, "o/r", RELEASES, { tarball, exec: async () => {} });
   assert.equal(again.pr.autoMerge, false);
   assert.equal(repo.pulls[0].auto_merge, null);
   assert.equal(repo.fileAt(BRANCH, "web/package.json"), JSON.stringify(manifest));
   assert.equal(repo.fileAt(BRANCH, "web/pnpm-lock.yaml"), lock("1.9.0"));
   assert.match(repo.pulls[0].body, /pnpm add -D @base-ui\/react@\^1\.10\.0/);
-  assert.doesNotMatch(repo.pulls[0].body, /merges itself/);
+  assert.doesNotMatch(repo.pulls[0].body, /Ouro Current merges this pull request/);
   assert.deepEqual(lintMarkdown(repo.pulls[0].body, { file: "pull request body" }), []);
 });
 
@@ -346,7 +347,7 @@ test("Ouro HX leaves a compatible locked package alone and names the repair when
     const result = await keepRepo(repo.gh, "o/r", RELEASES, { tarball, exec: async () => { throw Object.assign(new Error("private log"), { code: 1 }); } });
     assert.equal(repo.fileAt(BRANCH, "package-lock.json"), lock(version));
     assert.equal(JSON.parse(repo.fileAt(BRANCH, "package.json")).dependencies["@base-ui/react"], "^1.9.0");
-    assert.equal(result.pr.autoMerge, version === "1.11.0");
+    assert.equal(result.pr.note, version === "1.11.0" ? "it lands once every check has passed" : "package update needed");
     assert.doesNotMatch(repo.pulls[0].body, /private log|recharts/);
     if (version === "1.9.0") assert.match(repo.pulls[0].body, /npm install @base-ui\/react@\^1\.10\.0/);
     else assert.doesNotMatch(repo.pulls[0].body, /@base-ui/);
@@ -386,7 +387,7 @@ test("Ouro HX checks the minimum of installed test tooling without downgrading a
       "package-lock.json": JSON.stringify({ packages: { "node_modules/@base-ui/react": { version: "1.10.0" }, "node_modules/vitest": { version } } }),
     }, "", { devDependencies: ["vitest"], meta: { requires: { vitest: ">=4.1.11" } } });
     const result = await keepRepo(repo.gh, "o/r", RELEASES, { tarball, exec: async () => {} });
-    assert.equal(result.pr.autoMerge, version === "5.0.0");
+    assert.equal(result.pr.note, version === "5.0.0" ? "it lands once every check has passed" : "package update needed");
     if (version === "4.0.0") assert.match(repo.pulls[0].body, /npm install -D vitest@\^4\.1\.11/);
   }
 });
@@ -1354,6 +1355,25 @@ test("a vendored file that imports the shared Ouro AX files as #ouro-ax gets the
   assert.deepEqual(mapped.notes.filter((note) => note.includes("#ouro-ax")), []);
 });
 
+test("a vendored Ouro HX file that now imports another as @/registry/ouro/ brings it, where the copy keeps the registry's folders", async () => {
+  const HOOK = 'import { pane } from "@/registry/ouro/lib/ouro/pane";\nimport { useState } from "react";\nexport const hook = [pane, useState];\n';
+  const tarball = new Map(Object.entries({
+    "registry/ouro/lib/ouro/use-fold.ts": HOOK,
+    "registry/ouro/lib/ouro/pane.ts": 'export { Rail as pane } from "@/registry/ouro/components/ouro/rail/rail";\n',
+    "registry/ouro/components/ouro/rail/rail.tsx": "export const Rail = 1;\n",
+  }).map(([k, v]) => [k, Buffer.from(v)]));
+  const run = async (generatedPath) => {
+    const lock = { schemaVersion: 1, sources: [{ id: "hook", repository: "ourostack/ouro-ui", release: "v1.3.243", commit: "old", files: [{ sourcePath: "registry/ouro/lib/ouro/use-fold.ts", generatedPath, sha256: "a" }] }] };
+    const pin = { kind: "vendor-lock", file: "upstream-sources.lock.json", follows: "web", source: "hook" };
+    const update = await UPDATERS["vendor-lock"](pin, `${JSON.stringify(lock, null, 2)}\n`, RELEASES.web, { tarball: async () => tarball });
+    return { update, listed: JSON.parse(update.files[pin.file].toString()).sources[0].files.map((file) => file.generatedPath) };
+  };
+  const mirrored = await run("web/registry/ouro/lib/ouro/use-fold.ts");
+  assert.deepEqual(mirrored.listed.sort(), ["web/registry/ouro/components/ouro/rail/rail.tsx", "web/registry/ouro/lib/ouro/pane.ts", "web/registry/ouro/lib/ouro/use-fold.ts"]);
+  assert.equal(mirrored.update.files["web/registry/ouro/components/ouro/rail/rail.tsx"]?.toString(), "export const Rail = 1;\n");
+  assert.deepEqual((await run("lib/use-fold.ts")).listed, ["lib/use-fold.ts"], "a copy in a folder of its own can't resolve @/registry/ouro/");
+});
+
 test("a vendored file that now imports a file beside it brings that file, and what it imports, into the lock in the lock's own layout", async () => {
   // As ouro-work-substrate vendors Ouro AX: one file to a line, in the order of source paths, the release as `tag`.
   const entry = (name, sha) => `        { "sourcePath": "registry/ouro/ax/${name}", "generatedPath": "lib/ouro-ui/registry/ouro/ax/${name}", "sha256": "${sha}" }`;
@@ -1414,6 +1434,36 @@ test("a vendored file that now imports a file beside it brings that file, and wh
   ].join("\n");
   assert.equal(lock, expected, "each new file is a line like its neighbours, in source-path order, and every other byte is kept");
   assert.ok(update.notes.some((note) => note.includes("`lib/ouro-ui/registry/ouro/ax/xray.kit.mts`")));
+  assert.deepEqual(update.notes.flatMap((note) => lintMarkdown(`- ${note}`, { file: "pull request body" })), []);
+});
+
+test("a vendored file that now opens a file in its own folder by name brings that file, and one from a folder above stays out", async () => {
+  // As housesitter vendors the census: `processes.mts`, newly imported, runs the `job.ps1` beside it.
+  const text = `${JSON.stringify({ schemaVersion: 1, sources: [{ id: "census", repository: "ourostack/ouro-ui", commit: "old", files: [
+    { sourcePath: "scripts/ouro-census/census.mts", generatedPath: "ax/scripts/ouro-census/census.mts", sha256: "a" },
+  ] }] }, null, 2)}\n`;
+  const tarball = new Map(Object.entries({
+    "package.json": "{}\n",
+    "scripts/ouro-census/census.mts": 'import { run } from "./processes.mts";\nconst shapes = new URL("./data/shapes.json", import.meta.url);\nconst own = new URL("../../package.json", import.meta.url);\nregister("./hooks.ts", import.meta.url);\n',
+    "scripts/ouro-census/processes.mts": 'const HERE = dirname(fileURLToPath(import.meta.url));\nconst env = { JOB: join(HERE, "job.ps1"), SHARED: join(HERE, "walkers", "shared.txt"), ROOT: join(HERE, "..", "..", "package.json"), GONE: join(HERE, "gone.txt") };\n// join(tmp, "unopened.txt")\n',
+    "scripts/ouro-census/hooks.ts": 'const UP = import.meta.dirname + "/..";\nconst own = join(UP, "unopened.txt");\n',
+    "scripts/ouro-census/job.ps1": "job\n",
+    "scripts/ouro-census/unopened.txt": "unopened\n",
+    "scripts/ouro-census/walkers/shared.txt": "shared\n",
+    "scripts/ouro-census/data/shapes.json": "[]\n",
+  }).map(([k, v]) => [k, Buffer.from(v)]));
+  const pin = { kind: "vendor-lock", file: "ax/upstream-sources.lock.json", follows: "web", source: "census" };
+  const update = await UPDATERS["vendor-lock"](pin, text, RELEASES.web, { tarball: async () => tarball });
+  assert.equal(update.files["ax/scripts/ouro-census/job.ps1"]?.toString(), "job\n");
+  assert.deepEqual(JSON.parse(update.files[pin.file]).sources[0].files.map((file) => file.generatedPath), [
+    "ax/scripts/ouro-census/census.mts",
+    "ax/scripts/ouro-census/data/shapes.json",
+    "ax/scripts/ouro-census/hooks.ts",
+    "ax/scripts/ouro-census/job.ps1",
+    "ax/scripts/ouro-census/processes.mts",
+    "ax/scripts/ouro-census/walkers/shared.txt",
+  ]);
+  assert.ok(update.notes.some((note) => note.includes("`ax/scripts/ouro-census/job.ps1`")));
   assert.deepEqual(update.notes.flatMap((note) => lintMarkdown(`- ${note}`, { file: "pull request body" })), []);
 });
 
@@ -2283,10 +2333,9 @@ test("commit-only web locks keep their update and follow-up work when core also 
     const sources = { ...webSources(history), webCompare: async (base, head) => ({ status: base === head ? "identical" : "diverged", ahead_by: base === head ? 0 : 10 }), assetFile: async () => Buffer.from("css v2") };
     const first = await keepRepo(repo.gh, "o/r", releases, sources, { now: () => at });
     assert.equal(first.pr.pushed, true);
-    repo.pulls[0].autoMerge = null;
     const second = await keepRepo(repo.gh, "o/r", releases, sources, { now: () => at });
     assert.equal(second.pr.pushed, false);
-    assert.equal(repo.pulls[0].autoMerge, "SQUASH", "normal follow-up rearms the update");
+    assert.equal(second.pr.note, "it lands once every check has passed", "the update still goes on by itself");
     assert.equal(JSON.parse(repo.fileAt(BRANCH, webFile)).sources[0].commit, history[1].sha);
     if (withCore) assert.equal(JSON.parse(repo.fileAt(BRANCH, coreFile)).tag, RELEASES.core.tag);
   }
@@ -2655,6 +2704,424 @@ test("a NuGet or Gradle update opens one pull request, and names a lock file hol
   assert.equal(android.fileAt(BRANCH, "app/build.gradle.kts"), kts.replaceAll("0.11.0", "0.13.0"));
 });
 
+/** nuget.org and Maven Central in memory: `served` lists each package's versions, and `status` answers every request with an error. */
+function fakeRegistries(served) {
+  const state = { served, status: null, asked: [] };
+  state.fetchImpl = async (url) => {
+    state.asked.push(url);
+    const id = (/^https:\/\/repo1\.maven\.org\/maven2\/bot\/ouro\/ui\/([^/]+)\/maven-metadata\.xml$/.exec(url) ?? /^https:\/\/api\.nuget\.org\/v3-flatcontainer\/([^/]+)\/index\.json$/.exec(url))?.[1];
+    assert.ok(id, `asked ${url}`);
+    const versions = state.served[id];
+    const status = state.status ?? (versions ? 200 : 404);
+    const xml = `<metadata>\n  <versioning>\n    <latest>99.0.0</latest>\n    <versions>\n${versions?.map((version) => `      <version>${version}</version>\n`).join("")}    </versions>\n  </versioning>\n</metadata>\n`;
+    return { status, ok: status === 200, text: async () => (url.endsWith(".xml") ? xml : JSON.stringify({ versions })) };
+  };
+  return state;
+}
+
+/** An app's file for each native kit, naming both of the kit's packages, and where its build downloads them. */
+const NATIVE = {
+  windows: {
+    name: "Ouro UI for Windows",
+    registry: "nuget.org",
+    packages: ["ouro.ui.windows", "ouro.actions"],
+    file: "App/App.csproj",
+    text: (view, actions = view) => `<Project>\n  <PackageReference Include="Ouro.UI.Windows" Version="${view}" />\n  <PackageReference Include="Ouro.Actions" Version="${actions}" />\n</Project>\n`,
+  },
+  android: {
+    name: "Ouro UI for Android",
+    registry: "Maven Central",
+    packages: ["ouro-hx", "ouro-actions"],
+    file: "app/build.gradle.kts",
+    text: (view, actions = view) => `dependencies {\n    implementation("bot.ouro.ui:ouro-hx:${view}")\n    implementation("bot.ouro.ui:ouro-actions:${actions}")\n}\n`,
+  },
+};
+const servedAt = (...versions) => Object.fromEntries(Object.values(NATIVE).flatMap(({ packages }) => packages.map((id) => [id, [...versions]])));
+const nativeReleases = (tag, others = {}) => ({ ...RELEASES, windows: { ...RELEASES.windows, tag }, android: { ...RELEASES.android, tag }, ...others });
+/** One run of Ouro Current, which starts with nothing remembered about a registry. */
+const nativeRun = (repo, registries, releases) => keepRepo(repo.gh, "o/r", releases, createSources({}, { fetchImpl: registries.fetchImpl }), { log: () => {} });
+/** Why a release isn't taken yet, for a registry that says it isn't there and for one that gives no usable answer. */
+const UNSERVED = [
+  { status: null, why: ({ name, registry }, tag) => `${name} \`${tag}\` isn't on ${registry} yet` },
+  { status: 503, why: ({ name, registry }, tag) => `${registry} couldn't be read to check for ${name} \`${tag}\`` },
+];
+
+test("a Windows or Android pin waits until the registry an app's build downloads from serves the release", async () => {
+  for (const [kit, native] of Object.entries(NATIVE)) {
+    const { file, text, packages } = native;
+    const registries = fakeRegistries(servedAt("0.11.0"));
+    const repo = fakeRepo({ [file]: text("0.11.0") });
+    const waits = async ({ status, why }, when) => {
+      registries.status = status;
+      const kept = await nativeRun(repo, registries, nativeReleases("v0.12.0"));
+      registries.status = null;
+      assert.deepEqual([kept.state, kept.reason, kept.pr], ["skipped", `${why(native, "v0.12.0")}, so its pins wait for the next run.`, null], `${kit}: ${when}`);
+    };
+    const [missing, unreadable] = UNSERVED;
+    await waits(missing, "neither package is there");
+    registries.served[packages[0]].push("0.12.0");
+    await waits(missing, "one of the two is there");
+    registries.served[packages[1]].push("0.12.0");
+    await waits(unreadable, "the registry can't be read");
+    assert.equal(repo.pulls.length, 0);
+    assert.equal((await nativeRun(repo, registries, nativeReleases("v0.12.0"))).state, "pr");
+    assert.equal(repo.fileAt(BRANCH, file), text("0.12.0"));
+
+    const next = await nativeRun(repo, registries, nativeReleases("v0.13.0"));
+    assert.deepEqual([next.state, next.pr.number, repo.pulls[0].state], ["pr", 1, "open"], "the pull request for the last release stays open");
+    assert.equal(repo.fileAt(BRANCH, file), text("0.12.0"));
+  }
+
+  const { windows, android } = NATIVE;
+  const registries = fakeRegistries({ ...servedAt("0.13.0"), "ouro.actions": ["0.11.0"] });
+  const both = fakeRepo({ [windows.file]: windows.text("0.11.0"), [android.file]: android.text("0.11.0") });
+  await nativeRun(both, registries, nativeReleases("v0.13.0"));
+  assert.equal(both.pulls[0].title, "Update to Ouro UI for Android v0.13.0", "what doesn't wait still moves");
+  assert.match(both.pulls[0].body, /Ouro UI for Windows `v0\.13\.0` isn't on nuget\.org yet, so its pins wait for the next run\./);
+  assert.equal(both.fileAt(BRANCH, windows.file), windows.text("0.11.0"));
+});
+
+test("a Windows or Android pin moves to the newest release its registry serves, and never back, with or without an open update", async () => {
+  for (const [kit, native] of Object.entries(NATIVE)) for (const open of [false, true]) {
+    const what = `${kit}, ${open ? "with" : "without"} an open update`;
+    const { file, text } = native;
+    const [level, ahead] = [`level/${file}`, `ahead/${file}`];
+    // A prerelease, and a release newer than the newest on GitHub, are never moved to.
+    const registries = fakeRegistries(servedAt("0.9.0", "0.12.0", "0.11.0", "0.13.0-beta", "0.14.0"));
+    const repo = fakeRepo({ [file]: text("0.9.0"), [level]: text("0.12.0"), [ahead]: text("0.11.0", "0.12.5"), "Package.swift": SWIFT });
+    if (open) await nativeRun(repo, registries, nativeReleases("v0.12.0"));
+    const next = nativeReleases("v0.13.0", { apple: { ...RELEASES.apple, tag: "v0.10.0" } });
+    const moved = await nativeRun(repo, registries, next);
+    assert.deepEqual([moved.state, moved.pr.number], ["pr", 1], what);
+    assert.deepEqual([file, level, ahead].map((path) => repo.fileAt(BRANCH, path)), [text("0.12.0"), text("0.12.0"), text("0.12.0", "0.12.5")], what);
+    assert.equal(repo.fileAt(BRANCH, "Package.swift"), SWIFT.replace("0.6.0", "0.10.0"), `${what}: the other pins move on`);
+    const { body } = repo.pulls[0];
+    assert.ok(body.includes(`${native.name} \`v0.13.0\` isn't on ${native.registry} yet, so its pins move to \`v0.12.0\` for now.`), `${what}: ${body}`);
+    assert.ok(body.includes(`[\`v0.12.0\`](https://github.com/ourostack/ouro-ui-${kit}/releases/tag/v0.12.0)`), `${what}: ${body}`);
+    assert.deepEqual(lintMarkdown(body, { file: "pull request body" }), [], what);
+
+    registries.served = servedAt("0.12.0", "0.13.0", "0.14.0");
+    await nativeRun(repo, registries, next);
+    for (const path of [file, level, ahead]) assert.equal(repo.fileAt(BRANCH, path), text("0.13.0"), `${what}: ${path}`);
+    assert.doesNotMatch(repo.pulls[0].body, /for now/, what);
+  }
+});
+
+test("a move the default branch still lacks is offered when that branch changes under an open update", async () => {
+  for (const [kit, { file, text }] of Object.entries(NATIVE)) for (const [what, change, expected] of [
+    ["the version moves to another file", { [file]: "\n", [`moved/${file}`]: text("0.11.0") }, { [`moved/${file}`]: text("0.12.0") }],
+    ["one of a file's two pins moves on alone", { [file]: text("0.12.0", "0.11.0") }, { [file]: text("0.12.0") }],
+    ["the other of a file's two pins moves on alone", { [file]: text("0.11.0", "0.12.0") }, { [file]: text("0.12.0") }],
+    ["one of a file's two pins moves past the release served", { [file]: text("0.11.0", "0.13.0") }, { [file]: text("0.12.0", "0.13.0") }],
+  ]) {
+    const registries = fakeRegistries(servedAt("0.12.0"));
+    const repo = fakeRepo({ [file]: text("0.11.0") });
+    await nativeRun(repo, registries, nativeReleases("v0.12.0"));
+    repo.setMain(change);
+    const kept = await nativeRun(repo, registries, nativeReleases("v0.13.0"));
+    assert.deepEqual([kept.state, repo.pulls.map(({ state }) => state), repo.comments], ["pr", ["open"], []], `${kit}: ${what}`);
+    for (const [path, after] of Object.entries(expected)) assert.equal(repo.fileAt(BRANCH, path), after, `${kit}: ${what}`);
+  }
+});
+
+test("a registry that can't be read leaves an open update its pins could be part of exactly as it is, and says why", async () => {
+  const [, { status, why }] = UNSERVED;
+  for (const [kit, native] of Object.entries(NATIVE)) for (const [what, change] of Object.entries({
+    "the default branch still lacks the move": {},
+    "the default branch has it already": { [native.file]: native.text("0.12.0") },
+  })) {
+    const registries = fakeRegistries(servedAt("0.12.0"));
+    const repo = fakeRepo({ [native.file]: native.text("0.11.0"), "Package.swift": SWIFT });
+    const { pr } = await nativeRun(repo, registries, nativeReleases("v0.12.0"));
+    repo.setMain(change);
+    const before = [repo.refs.get(BRANCH), JSON.stringify(repo.pulls)];
+    const next = nativeReleases("v0.13.0", { apple: { ...RELEASES.apple, tag: "v0.10.0" } });
+    registries.status = status;
+    repo.calls.length = 0;
+    const kept = await nativeRun(repo, registries, next);
+    assert.deepEqual([kept.state, kept.reason], ["skipped", `${why(native, "v0.13.0")}, so the open pull request stays as it is until a later run.`], `${kit}: ${what}`);
+    assert.deepEqual([kept.pr.url, kept.pr.note], [pr.url, "left as it is"], `${kit}: ${what}`);
+    assert.deepEqual([repo.refs.get(BRANCH), JSON.stringify(repo.pulls)], before, `${kit}: ${what}`);
+    assert.deepEqual(repo.calls.filter((call) => !call.startsWith("GET ")), [], `${kit}: ${what}`);
+
+    // Pins already on the newest release are no part of an update, so the others don't wait for the registry.
+    repo.setMain({ [native.file]: native.text("0.13.0") });
+    await nativeRun(repo, registries, next);
+    assert.equal(repo.fileAt(BRANCH, "Package.swift"), SWIFT.replace("0.6.0", "0.10.0"), `${kit}: ${what}`);
+  }
+
+  // With no update open, only that kit's pins wait.
+  const { windows, android } = NATIVE;
+  const registries = fakeRegistries(servedAt("0.12.0"));
+  const fetchImpl = async (url) => (url.includes("nuget.org") ? { status, ok: false } : registries.fetchImpl(url));
+  const repo = fakeRepo({ [windows.file]: windows.text("0.11.0"), [android.file]: android.text("0.11.0") });
+  await nativeRun(repo, { fetchImpl }, nativeReleases("v0.12.0"));
+  assert.deepEqual([repo.fileAt(BRANCH, windows.file), repo.fileAt(BRANCH, android.file)], [windows.text("0.11.0"), android.text("0.12.0")]);
+  assert.ok(repo.pulls[0].body.includes(`${why(windows, "v0.12.0")}, so its pins wait for the next run.`));
+});
+
+test("an open update is closed only when it brings nothing the default branch lacks, saying which release waits for its registry", async () => {
+  const everything = "This repository already has everything this pull request brings, so it is no longer needed.";
+  const [{ why }] = UNSERVED;
+  for (const [kit, native] of Object.entries(NATIVE)) {
+    const { file, text, packages } = native;
+    const registries = fakeRegistries(servedAt("0.12.0"));
+    const note = `${why(native, "v0.13.0")}, so its pins wait for the next run.`;
+    // A second pin past the release served is on both branches, so the update doesn't bring it.
+    for (const [from, to] of [[text("0.11.0"), text("0.12.0")], [text("0.11.0", "0.12.5"), text("0.12.0", "0.12.5")]]) {
+      const repo = fakeRepo({ [file]: from });
+      await nativeRun(repo, registries, nativeReleases("v0.12.0"));
+      assert.equal(repo.fileAt(BRANCH, file), to, kit);
+      repo.setMain({ [file]: to });
+      const kept = await nativeRun(repo, registries, nativeReleases("v0.13.0"));
+      assert.deepEqual([kept.state, kept.reason, kept.pr, repo.pulls[0].state], ["skipped", note, null, "closed"], kit);
+      assert.deepEqual(repo.comments, [`${everything} ${note}`], kit);
+    }
+
+    // A package the repository gained has no release there, so nothing can move, and the update still brings its move.
+    const repo = fakeRepo({ [file]: text("0.11.0") });
+    const { pr } = await nativeRun(repo, registries, nativeReleases("v0.12.0"));
+    registries.served = { ...registries.served, [packages[0]]: [] };
+    const kept = await nativeRun(repo, registries, nativeReleases("v0.13.0"));
+    assert.deepEqual([kept.state, kept.reason, kept.pr.url, repo.pulls[0].state, repo.comments], ["skipped", note, pr.url, "open", []], kit);
+  }
+
+  // A core release that waits for its window is named beside the one that waits for its registry.
+  const { file, text } = NATIVE.windows;
+  const registries = fakeRegistries(servedAt("0.12.0"));
+  const repo = fakeRepo({ [file]: text("0.11.0"), "ouro-ui-core/pin.json": JSON.stringify({ tag: "v0.14.0", asset: "ouro-ui-core-v0.14.0-dist.zip", path: "web/themes/cookbook.css" }) });
+  const sources = () => ({ served: createSources({}, { fetchImpl: registries.fetchImpl }).served, coreReleaseHistory: async () => [], coreRelease: async () => assert.fail("no release is old enough") });
+  await keepRepo(repo.gh, "o/r", nativeReleases("v0.12.0"), sources());
+  repo.setMain({ [file]: text("0.12.0") });
+  const kept = await keepRepo(repo.gh, "o/r", nativeReleases("v0.13.0"), sources());
+  const note = "Ouro UI for Windows `v0.13.0` isn't on nuget.org yet, so its pins wait for the next run.";
+  assert.deepEqual([kept.state, kept.reason], ["scheduled", `Ouro UI core v0.15.0 will be picked up at the next 12-hour window. ${note}`]);
+  assert.deepEqual(repo.comments, [`${everything} Ouro UI core v0.15.0 comes in a new one at the next update window. ${note}`]);
+});
+
+const appleDependency = (requirement) => `.package(url: "https://github.com/ourostack/ouro-ui-apple.git", ${requirement}),`;
+/** A Package.resolved with the app shell at one of two revisions, "1" taking only 0.6.x of Ouro UI for Apple and "2" any later 0.x. */
+const resolvedWithShell = (shell, state = { revision: "a".repeat(40), version: "0.6.0" }) => JSON.stringify({ pins: [
+  { identity: "ouro-native-apple-app-shell", location: "https://github.com/ourostack/ouro-native-apple-app-shell.git", state: { branch: "main", revision: shell.repeat(40) } },
+  { identity: "ouro-ui-apple", location: "https://github.com/ourostack/ouro-ui-apple.git", state },
+] });
+/** One run of Ouro Current where GitHub also has the app shell's manifests. */
+const runWithShell = (repo, releases, sources) => {
+  const shells = { 1: appleDependency('.upToNextMinor(from: "0.6.0")'), 2: appleDependency('from: "0.6.0"') };
+  const fetch = async (url, init) => {
+    const shell = /ouro-native-apple-app-shell\/contents\/Package\.swift\?ref=(\d)/.exec(url)?.[1];
+    return shell ? { status: 200, headers: new Map(), text: async () => JSON.stringify({ content: Buffer.from(shells[shell]).toString("base64") }) } : repo.fetch(url, init);
+  };
+  return keepRepo(createGitHub({ token: "t", fetch, sleep: async () => {} }), "o/r", releases, sources);
+};
+
+test("a run that moves nothing names the pull request it leaves open", async () => {
+  const app = squircleFixture({ build: { "vite.config.ts": VITE_CONFIG } });
+  const cases = {
+    "a package the app resolves stops taking the release": {
+      files: { "Package.swift": SWIFT, "Package.resolved": resolvedWithShell("2") },
+      change: { "Package.resolved": resolvedWithShell("1") },
+      why: /ouro-native-apple-app-shell at 1111111/,
+    },
+    "the app's build can't draw the release any more": {
+      files: { ...app.files, ".github/ouro-current.json": "{}" },
+      change: { "postcss.config.js": 'export default { plugins: { "@tailwindcss/postcss": {} } };\n' },
+      sources: { tarball: app.tarball },
+      why: /`postcss\.config\.js`/,
+    },
+  };
+  for (const [what, { files, change, sources = {}, why }] of Object.entries(cases)) {
+    const repo = fakeRepo(files);
+    const run = () => runWithShell(repo, RELEASES, sources);
+    const opened = await run();
+    assert.equal(opened.state, "pr", what);
+    repo.setMain(change);
+    const kept = await run();
+    assert.equal(kept.state, "skipped", what);
+    assert.match(kept.reason, why, what);
+    assert.equal(repo.pulls[0].state, "open", what);
+    assert.deepEqual(kept.pr, { number: 1, url: opened.pr.url, title: opened.pr.title, autoMerge: false, note: "left as it is", pushed: false }, what);
+    if (!files["Package.swift"]) continue;
+
+    // The default branch takes what the update brings and gains an older pin, which the hold keeps where it is.
+    repo.setMain({ "Package.swift": repo.fileAt(BRANCH, "Package.swift"), "Package.resolved": repo.fileAt(BRANCH, "Package.resolved").replace("2".repeat(40), "1".repeat(40)), "added/Package.swift": SWIFT });
+    const closed = await run();
+    assert.deepEqual([closed.state, closed.pr, repo.pulls[0].state], ["skipped", null, "closed"], what);
+    assert.match(closed.reason, why, what);
+    assert.deepEqual(repo.comments, [`This repository already has everything this pull request brings, so it is no longer needed. ${closed.reason}`], what);
+  }
+});
+
+test("while Ouro UI for Apple is held, an open update that moves its pin forward from a commit or a version stays open, and closes once that has landed", async () => {
+  const LATER = "9".repeat(40);
+  // v0.6.0 has COMMIT, and LATER came after it.
+  const sources = { releaseHolds: async (follows, tag, commit) => (follows === "apple" && commit === COMMIT ? ["v0.6.0", "v0.7.0"].includes(tag) : tag === "v0.7.0") };
+  const at = (tag) => ({ ...RELEASES, apple: { ...RELEASES.apple, tag } });
+  const pinned = (requirement, state) => ({ "Package.swift": appleDependency(requirement), "Package.resolved": resolvedWithShell("1", state) });
+  const byCommit = pinned(`revision: "${COMMIT}"`, { revision: COMMIT });
+  const { file, text } = NATIVE.windows;
+  for (const [what, files, others] of [
+    ["a commit", byCommit, {}],
+    ["a version", pinned('exact: "0.5.0"', { revision: "a".repeat(40), version: "0.5.0" }), {}],
+    ["a commit, beside a Windows move that lands first", { ...byCommit, [file]: text("0.11.0") }, { [file]: text("0.12.0") }],
+  ]) {
+    const repo = fakeRepo(files);
+    const opened = await runWithShell(repo, at("v0.6.0"), sources);
+    assert.equal(opened.state, "pr", what);
+    const brought = Object.fromEntries(["Package.swift", "Package.resolved"].map((path) => [path, repo.fileAt(BRANCH, path)]));
+    assert.match(brought["Package.swift"], /"0\.6\.0"/, what);
+    repo.setMain(others);
+    const kept = await runWithShell(repo, at("v0.7.0"), sources);
+    assert.deepEqual([kept.state, kept.pr?.url, repo.pulls[0].state, repo.comments], ["skipped", opened.pr.url, "open", []], what);
+    assert.match(kept.reason, /ouro-native-apple-app-shell at 1111111/, what);
+
+    repo.setMain(brought);
+    const closed = await runWithShell(repo, at("v0.7.0"), sources);
+    assert.deepEqual([closed.state, closed.pr, repo.pulls[0].state], ["skipped", null, "closed"], what);
+    assert.deepEqual(repo.comments, [`This repository already has everything this pull request brings, so it is no longer needed. ${closed.reason}`], what);
+  }
+
+  // The default branch pins a commit newer than the update's release, so the update would move it back.
+  const repo = fakeRepo(byCommit);
+  await runWithShell(repo, at("v0.6.0"), sources);
+  repo.setMain(pinned(`revision: "${LATER}"`, { revision: LATER }));
+  assert.equal((await runWithShell(repo, at("v0.7.0"), sources)).pr, null);
+  assert.equal(repo.pulls[0].state, "closed");
+});
+
+test("a registry's versions are the ones it has of every package, none without one of them, and unread when an answer can't be used", async () => {
+  const json = (data) => ({ status: 200, body: JSON.stringify(data) });
+  const xml = (...versions) => ({ status: 200, body: `<metadata><version>9.0.0</version><versioning><release>9.0.0</release><versions>${versions.map((version) => `\n<version>${version}</version>`).join("")}\n</versions></versioning></metadata>` });
+  const cases = [
+    ["nuget", ["0.11.0", "0.12.0"], { a: json({ versions: ["0.11.0", "0.12.0"] }), b: json({ versions: ["0.10.0", "0.11.0", "0.12.0", "0.12.01"] }) }],
+    ["nuget", [], { a: json({ versions: ["0.12.0"] }), b: { status: 404, body: "<Error/>" } }],
+    ["nuget", null, { a: json({ versions: ["0.12.0"] }), b: { status: 503, body: "" } }],
+    ["nuget", null, { a: { status: 404, body: "" }, b: { status: 503, body: "" } }],
+    ["nuget", null, { a: json({ message: "try again" }) }],
+    ["nuget", null, { a: json({ versions: "0.12.0" }) }],
+    ["nuget", null, { a: { status: 200, body: "<html>" } }],
+    ["nuget", null, { a: null }],
+    ["gradle", ["0.12.0"], { a: xml("0.11.0", "0.12.0"), b: xml("0.12.0") }],
+    ["gradle", [], { a: xml("0.12.0"), b: { status: 404, body: "<html>" } }],
+    ["gradle", null, { a: xml("0.12.0"), b: { status: 429, body: "" } }],
+    ["gradle", null, { a: { status: 200, body: "<html>" } }],
+  ];
+  for (const [kind, expected, answers] of cases) {
+    const fetchImpl = async (url) => {
+      const answer = answers[/\/([ab])\//.exec(url)[1]];
+      if (!answer) throw new Error("synthetic outage");
+      return { status: answer.status, ok: answer.status === 200, text: async () => answer.body };
+    };
+    assert.deepEqual(await createSources({}, { fetchImpl }).served(kind, Object.keys(answers)), expected, `${kind} ${JSON.stringify(answers)}`);
+  }
+
+  // A repository that names only a version, as a Directory.Build.props can, waits for both of the kit's packages.
+  const registries = fakeRegistries(servedAt("0.12.0"));
+  const { served } = createSources({}, { fetchImpl: registries.fetchImpl });
+  for (const kind of ["nuget", "gradle"]) assert.deepEqual(await served(kind, []), ["0.12.0"]);
+  assert.deepEqual(registries.asked.map((url) => /ouro[.-](?:ui\.windows|actions|hx)(?=\/)/.exec(url)[0]).sort(), Object.values(NATIVE).flatMap(({ packages }) => packages).sort());
+});
+
+test("a registry that hangs costs a run one limit, whether its headers or its body never come, and the other registry is still asked", { timeout: 5000 }, async (t) => {
+  const never = new Promise(() => {});
+  for (const [part, hang] of Object.entries({
+    headers: () => never,
+    body: async () => ({ status: 200, ok: true, text: () => never }),
+  })) {
+    const registries = fakeRegistries(servedAt("0.12.0"));
+    const signals = [];
+    const fetchImpl = (url, { signal }) => {
+      if (!url.startsWith("https://api.nuget.org/")) return registries.fetchImpl(url);
+      signals.push(signal);
+      return hang();
+    };
+    const sources = createSources({}, { fetchImpl, registryLimit: 5 });
+    // Each names another package, so an answer remembered for one can't stand in for the next.
+    for (const id of ["Ouro.UI.Windows", "Ouro.Actions", "Ouro.UI.Windows.Gallery"]) {
+      const repo = fakeRepo({ "App/App.csproj": `<PackageReference Include="${id}" Version="0.11.0" />\n` });
+      const kept = await keepRepo(repo.gh, "o/r", RELEASES, sources);
+      assert.equal(kept.reason, "nuget.org couldn't be read to check for Ouro UI for Windows `v0.12.0`, so its pins wait for the next run.", `${part}: ${id}`);
+    }
+    assert.deepEqual(signals.map((signal) => signal.aborted), [true], `${part}: asked once, and that request is stopped`);
+    const { file, text } = NATIVE.android;
+    assert.equal((await keepRepo(fakeRepo({ [file]: text("0.11.0") }).gh, "o/r", RELEASES, sources)).state, "pr", part);
+  }
+
+  // Headers after 6 s and a body 6 s later are past the 10 s one answer gets.
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const settle = () => new Promise((resolve) => globalThis.setImmediate(resolve));
+  const later = (value) => new Promise((resolve) => globalThis.setTimeout(() => resolve(value), 6000));
+  const slow = createSources({}, { fetchImpl: () => later({ status: 200, ok: true, text: () => later(JSON.stringify({ versions: ["0.12.0"] })) }) });
+  let answer;
+  slow.served("nuget", ["ouro.actions"]).then((value) => (answer = value));
+  for (const [ms, expected] of [[6000, undefined], [3999, undefined], [1, null]]) {
+    await settle();
+    t.mock.timers.tick(ms);
+    await settle();
+    assert.equal(answer, expected);
+  }
+});
+
+test("every Ouro package a repository's NuGet and Gradle files name is found in every form, without comments and floating or ranged versions", async () => {
+  const cases = [
+    ["nuget", "App/App.csproj", '<PackageReference Include="Ouro.UI.Windows" Version="0.11.0" />', ["ouro.ui.windows"]],
+    ["nuget", "App/App.fsproj", '<PackageReference\n  Version="0.11.0"\n  Include="Ouro.Actions"\n/>', ["ouro.actions"]],
+    ["nuget", "App/App.vbproj", '<PackageReference Include="Ouro.Actions">\n  <Version>0.11.0</Version>\n</PackageReference>', ["ouro.actions"]],
+    ["nuget", "Directory.Packages.props", '<PackageVersion Include="Ouro.UI.Windows.Gallery" Version="0.11.0" />', ["ouro.ui.windows.gallery"]],
+    ["nuget", "Build.targets", '<PackageReference Update="Ouro.Actions" VersionOverride="0.11.0" />', ["ouro.actions"]],
+    ["nuget", "App/App.csproj", '<PackageReference Include="Ouro.Actions" Version="$(OuroVersion)" />', ["ouro.actions"]],
+    ["nuget", "App/App.csproj", '<PackageReference Include="Ouro.Actions" />', ["ouro.actions"]],
+    ["nuget", "App/App.csproj", '<!-- <PackageReference Include="Ouro.Actions" Version="0.11.0" />\n-->', []],
+    ["nuget", "App/App.csproj", '<PackageReference Include="Ouro.UI.Windows" Version="0.*" />\n<PackageReference Include="Ouro.Actions" Version="[0.11.0,1.0)" />', []],
+    ["nuget", "App/App.csproj", '<PackageReference Include="Ouro.Actions"><Version>0.*</Version></PackageReference>', []],
+    ["nuget", "App/App.csproj", '<PackageReference Include="Ouroboros" Version="0.11.0" />', []],
+    ["gradle", "app/build.gradle.kts", 'implementation("bot.ouro.ui:ouro-hx:0.11.0")', ["ouro-hx"]],
+    ["gradle", "app/build.gradle", "implementation 'bot.ouro.ui:ouro-hx:0.11.0'", ["ouro-hx"]],
+    ["gradle", "app/build.gradle.kts", 'implementation("bot.ouro.ui:ouro-hx:$ouro")\nimplementation("bot.ouro.ui:ouro-actions:${ouro}")', ["ouro-actions", "ouro-hx"]],
+    ["gradle", "app/build.gradle.kts", 'implementation("bot.ouro.ui:ouro-hx")', ["ouro-hx"]],
+    ["gradle", "app/build.gradle.kts", 'implementation(group = "bot.ouro.ui", name = "ouro-hx", version = "0.11.0")', ["ouro-hx"]],
+    ["gradle", "app/build.gradle", "implementation group: 'bot.ouro.ui', name: 'ouro-hx', version: '0.11.0'", ["ouro-hx"]],
+    ["gradle", "app/build.gradle", "implementation name: 'ouro-hx', group: 'bot.ouro.ui', version: '0.11.0'", ["ouro-hx"]],
+    ["gradle", "gradle/libs.versions.toml", 'hx = "bot.ouro.ui:ouro-hx:0.11.0"', ["ouro-hx"]],
+    ["gradle", "gradle/libs.versions.toml", 'hx = { module = "bot.ouro.ui:ouro-hx", version = "0.11.0" }', ["ouro-hx"]],
+    ["gradle", "gradle/libs.versions.toml", 'hx = { module = "bot.ouro.ui:ouro-hx", version.ref = "ouro" }', ["ouro-hx"]],
+    ["gradle", "gradle/libs.versions.toml", 'hx = { group = "bot.ouro.ui", name = "ouro-hx", version = { ref = "ouro" } }', ["ouro-hx"]],
+    ["gradle", "gradle/libs.versions.toml", '# hx = "bot.ouro.ui:ouro-hx:0.11.0"', []],
+    ["gradle", "app/build.gradle.kts", '  // implementation("bot.ouro.ui:ouro-hx:0.11.0")\n/* implementation("bot.ouro.ui:ouro-actions:0.11.0")\n*/', []],
+    ["gradle", "app/build.gradle.kts", 'implementation("bot.ouro.ui:ouro-hx:0.+")\nimplementation("bot.ouro.ui:ouro-actions:[0.11,1.0)")', []],
+    ["gradle", "app/build.gradle.kts", 'implementation(group = "bot.ouro.ui", name = "ouro-hx", version = "0.+")', []],
+    ["gradle", "gradle/libs.versions.toml", 'hx = { module = "bot.ouro.ui:ouro-hx", version = "0.+" }', []],
+    ["gradle", "app/build.gradle.kts", 'implementation("bot.other:ouro-hx:0.11.0")', []],
+    ["gradle", "app/build.gradle.kts", 'implementation("bot.ouro.ui:ouro-hx:0.11.0") // was "bot.ouro.ui:old-kit:0.1.0"', ["ouro-hx"]],
+    ["gradle", "app/build.gradle.kts", 'url = "https://example.test" /* "bot.ouro.ui:old-kit:0.1.0" */\nimplementation("bot.ouro.ui:ouro-hx:0.11.0")', ["ouro-hx"]],
+    ["gradle", "app/build.gradle.kts", 'maven("https://example.test/*"); implementation("bot.ouro.ui:ouro-hx:0.11.0")//"bot.ouro.ui:old-kit:0.1.0" */', ["ouro-hx"]],
+    ["gradle", "gradle/libs.versions.toml", 'hx = "bot.ouro.ui:ouro-hx:0.11.0" # was "bot.ouro.ui:old-kit:0.1.0"', ["ouro-hx"]],
+    ["gradle", "gradle/libs.versions.toml", 'ouro = "0.11.0"# it\'s for "bot.ouro.ui:old-kit:0.1.0"', []],
+    ["gradle", "gradle/libs.versions.toml", `kit = { note = "a # b \\" # c", also = '# d', module = "bot.ouro.ui:ouro-hx", version = "0.11.0" }`, ["ouro-hx"]],
+    ["nuget", "App/App.csproj", '<Url>https://example.test</Url> <PackageReference Include="Ouro.Actions" Version="0.11.0" />', ["ouro.actions"]],
+  ];
+  for (const [kind, path, text, expected] of cases) {
+    assert.deepEqual(ouroPackages(kind, { [path]: text }), expected, `${path}: ${text}`);
+    assert.deepEqual(ouroPackages(kind === "nuget" ? "gradle" : "nuget", { [path]: text }), [], `${path} is not the other kit's`);
+  }
+  const several = { "b/build.gradle.kts": 'implementation("bot.ouro.ui:ouro-hx:0.11.0")', "a/build.gradle": "implementation 'bot.ouro.ui:Ouro-Actions:0.11.0'", "c/build.gradle": "implementation 'bot.ouro.ui:ouro-hx:0.10.0'", "README.md": '"bot.ouro.ui:old:0.1.0"' };
+  assert.deepEqual(ouroPackages("gradle", several), ["ouro-actions", "ouro-hx"], "each once, in lower case and in order");
+  const central = (version) => ({ "Directory.Packages.props": `<PackageVersion Include="Ouro.Actions" Version="${version}" />`, "App/App.csproj": '<PackageReference Include="Ouro.Actions" />' });
+  assert.deepEqual(ouroPackages("nuget", central("0.*")), [], "a floating version elsewhere leaves the name alone");
+  assert.deepEqual(ouroPackages("nuget", central("0.11.0")), ["ouro.actions"]);
+
+  // A central version file and the project that uses it are read together, and a file the repository's rules ignore isn't.
+  const registries = fakeRegistries(servedAt("0.12.0"));
+  const repo = fakeRepo({
+    "Directory.Packages.props": '<PackageVersion Include="Ouro.UI.Windows" Version="0.11.0" />\n',
+    "App/App.csproj": '<PackageReference Include="Ouro.Actions" />\n',
+    "old/Old.csproj": '<PackageReference Include="Ouro.UI.Windows.Old" Version="0.1.0" />\n',
+    ".github/ouro-current.json": JSON.stringify({ ignore: ["old/"] }),
+  });
+  assert.equal((await nativeRun(repo, registries, RELEASES)).state, "pr");
+  assert.deepEqual(registries.asked.map((url) => url.split("/").at(-2)), ["ouro.actions", "ouro.ui.windows"]);
+});
+
 test("the title names each release a pull request moves to", () => {
   assert.equal(title([{ follows: "apple" }], RELEASES), "Update to Ouro UI for Apple v0.9.0");
   assert.equal(title([{ follows: "web" }, { follows: "core" }, { follows: "web" }], RELEASES), "Update to Ouro UI core v0.15.0 and Ouro UI v1.3.187");
@@ -2668,7 +3135,8 @@ test("one pull request per repository: opened once, left alone when nothing chan
   const first = await keepRepo(repo.gh, "o/r", RELEASES, {});
   assert.equal(first.state, "pr");
   assert.equal(first.pr.title, "Update to Ouro UI for Apple v0.9.0");
-  assert.equal(first.pr.autoMerge, true);
+  assert.deepEqual([first.pr.autoMerge, first.pr.note], [false, "it lands once every check has passed"]);
+  assert.ok(!repo.calls.some((call) => call.startsWith("arm ")), "land.mjs lands it, once every check has passed (#7772)");
   assert.equal(repo.fileAt(BRANCH, "Package.swift"), SWIFT.replace("0.6.0", "0.9.0"));
   assert.equal(repo.fileAt("main", "Package.swift"), SWIFT, "the default branch is never written");
   const pushes = repo.calls.filter((call) => call.startsWith("POST repos/o/r/git/commits")).length;
@@ -2874,18 +3342,17 @@ test("an update pull request in a merge queue is left as it is, not failed, and 
   assert.equal(repo.fileAt(BRANCH, "Package.swift"), SWIFT.replace("0.6.0", "0.10.0"));
 });
 
-test("a push to an update pull request with auto-merge on turns it off first and on again after, so a merge queue cannot take the pull request before its checks start", async () => {
+test("a push to an update pull request with auto-merge on turns it off first and leaves it off, so nothing takes the pull request before its new checks have passed", async () => {
   const repo = fakeRepo({ "Package.swift": SWIFT });
   await keepRepo(repo.gh, "o/r", RELEASES, {});
   const before = repo.refs.get(BRANCH);
-  assert.ok(repo.pulls[0].auto_merge, "the first run turns auto-merge on");
+  repo.pulls[0].auto_merge = { merge_method: "squash" };
   const newer = { ...RELEASES, apple: { ...RELEASES.apple, tag: "v0.10.0", sha: "f".repeat(40) } };
   const start = repo.calls.length;
   const again = await keepRepo(repo.gh, "o/r", newer, {});
-  assert.equal(again.pr.autoMerge, true);
-  const after = repo.refs.get(BRANCH);
+  assert.deepEqual([again.pr.autoMerge, again.pr.note], [false, "it lands once every check has passed"]);
   const steps = repo.calls.slice(start).filter((call) => /^(disarm|arm) |^PATCH repos\/o\/r\/git\/refs/.test(call));
-  assert.deepEqual(steps, [`disarm 1 at ${before}`, `PATCH repos/o/r/git/refs/heads/${BRANCH}`, `arm 1 at ${after}`]);
+  assert.deepEqual(steps, [`disarm 1 at ${before}`, `PATCH repos/o/r/git/refs/heads/${BRANCH}`]);
   // Nothing to push: auto-merge is left as it is.
   const quiet = repo.calls.length;
   await keepRepo(repo.gh, "o/r", newer, {});
@@ -2897,7 +3364,7 @@ test("an update pull request whose auto-merge somebody turned off stays off, thr
   for (const turnedOff of [{ reasonCode: "manually_disabled", actor: { login: "mona" } }, { reason: "manual", actor: { login: "mona" } }]) {
     const repo = fakeRepo({ "Package.swift": SWIFT });
     await keepRepo(repo.gh, "o/r", RELEASES, {});
-    assert.match(repo.pulls[0].body, /merges itself when they pass/);
+    assert.match(repo.pulls[0].body, /Ouro Current merges this pull request when they pass, including/);
     Object.assign(repo.pulls[0], { auto_merge: null, turnedOff });
     const start = repo.calls.length;
     for (const [releases, pushed] of [[RELEASES, false], [newer, true], [newer, false]]) {
@@ -2909,17 +3376,9 @@ test("an update pull request whose auto-merge somebody turned off stays off, thr
     assert.deepEqual(repo.calls.slice(start).filter((call) => call.startsWith("arm ")), []);
     // Turned back on: the next release goes round as before.
     repo.pulls[0].auto_merge = { merge_method: "squash" };
-    assert.equal((await keepRepo(repo.gh, "o/r", RELEASES, {})).pr.autoMerge, true);
-    assert.match(repo.pulls[0].body, /merges itself when they pass/);
-  }
-});
-
-test("an update pull request gets auto-merge back when Ouro Current itself turned it off, or GitHub did (#7213)", async () => {
-  for (const turnedOff of [{ reasonCode: "manually_disabled", actor: { login: "ouro-current" } }, { reasonCode: "merge_error", actor: { login: "mona" } }]) {
-    const repo = fakeRepo({ "Package.swift": SWIFT });
-    await keepRepo(repo.gh, "o/r", RELEASES, {});
-    Object.assign(repo.pulls[0], { auto_merge: null, turnedOff });
-    assert.equal((await keepRepo(repo.gh, "o/r", RELEASES, {})).pr.autoMerge, true);
+    const { pr } = await keepRepo(repo.gh, "o/r", RELEASES, {});
+    assert.deepEqual([pr.autoMerge, pr.note, pr.pushed], [false, "it lands once every check has passed", true]);
+    assert.match(repo.pulls[0].body, /Ouro Current merges this pull request when they pass, including/);
   }
 });
 
@@ -3009,18 +3468,18 @@ test("an update refused because main's workflows changed under it is built again
     const kept = await keepRepo(gh, "o/r", newer, {});
     assert.equal(kept.state, "pr");
     assert.equal(kept.pr.pushed, true);
-    assert.equal(kept.pr.autoMerge, true, "auto-merge is on again after the second push");
+    assert.equal(kept.pr.note, "it lands once every check has passed");
     assert.equal(writes.length, 2);
     assert.equal(repo.fileAt(BRANCH, CHECKS), "name: New\n");
     assert.equal(repo.fileAt(BRANCH, "Package.swift"), SWIFT.replace("0.6.0", "0.10.0"));
     assert.equal(repo.pulls.length, 1);
-    assert.ok(repo.pulls[0].autoMerge);
   }
 });
 
-test("a refused update whose pull request someone else then pushed to leaves their commit there, with auto-merge on", async () => {
+test("a refused update whose pull request someone else then pushed to leaves their commit there", async () => {
   const repo = fakeRepo({ "Package.swift": SWIFT, ".github/workflows/checks.yml": "name: Old\n" });
   await keepRepo(repo.gh, "o/r", RELEASES, {});
+  repo.pulls[0].auto_merge = { merge_method: "squash" };
   let theirs;
   const { gh, writes } = refusingOldWorkflows(repo, () => {
     repo.setMain({ ".github/workflows/checks.yml": "name: New\n", "fix.txt": "theirs" });
@@ -3033,7 +3492,6 @@ test("a refused update whose pull request someone else then pushed to leaves the
   assert.equal(writes.length, 1);
   assert.equal(repo.refs.get(BRANCH), theirs);
   assert.equal(repo.calls.filter((call) => call.startsWith("disarm ")).length, 1);
-  assert.ok(repo.pulls[0].autoMerge, "auto-merge, turned off before the refused push, is on again");
 });
 
 test("a refused update fails the repository when main has not moved, or moves under every try", async () => {
@@ -3091,13 +3549,6 @@ test("a repository that caught up on its own has its stale pull request closed",
   assert.equal(repo.pulls[0].state, "closed");
 });
 
-test("auto-merge falls back to a merge method the repository allows", async () => {
-  const repo = fakeRepo({ "Package.swift": SWIFT }, { mergeMethods: ["MERGE"] });
-  const result = await keepRepo(repo.gh, "o/r", RELEASES, {});
-  assert.equal(result.pr.autoMerge, true);
-  assert.equal(repo.pulls[0].autoMerge, "MERGE");
-});
-
 test("a repository that names a review team gets its update with auto-merge off and that team asked to review (#2296)", async () => {
   const rules = JSON.stringify({ review: { team: "design-system" } });
   const repo = fakeRepo({ "Package.swift": SWIFT, ".github/ouro-current.json": rules });
@@ -3126,12 +3577,12 @@ test("a repository that names a review team gets its update with auto-merge off 
 test("a repository that adds a review team has its armed update pull request disarmed, and not armed again (#2296)", async () => {
   const repo = fakeRepo({ "Package.swift": SWIFT });
   await keepRepo(repo.gh, "o/r", RELEASES, {});
-  assert.ok(repo.pulls[0].auto_merge, "armed while the repository asks for no review");
+  repo.pulls[0].auto_merge = { merge_method: "squash" };
   repo.setMain({ ".github/ouro-current.json": JSON.stringify({ review: { team: "o/design-system" } }) });
   const result = await keepRepo(repo.gh, "o/r", RELEASES, {});
   assert.equal(result.pr.autoMerge, false);
   assert.equal(repo.pulls[0].auto_merge, null);
-  assert.equal(repo.calls.filter((call) => call.startsWith("arm ")).length, 1);
+  assert.equal(repo.calls.filter((call) => call.startsWith("arm ")).length, 0);
   assert.deepEqual(repo.pulls[0].requested_teams, [{ slug: "design-system" }]);
 });
 
@@ -3296,7 +3747,7 @@ test("Dependabot's pull requests labelled merge-when-green get auto-merge, and n
   ];
   assert.deepEqual(await armDependabot(gh, "o/r"), expected);
   assert.deepEqual(armed.map(({ id }) => id), ["PR1", "PR8"]);
-  assert.deepEqual(armed[0], { id: "PR1", method: "SQUASH", headline: "Bump 1 (#1)", body: "" });
+  assert.deepEqual(armed[0], { id: "PR1", method: "SQUASH", headline: "Bump 1 (#1)", body: "", head: null });
   rules = { text: JSON.stringify({ review: { team: "design" } }) };
   assert.deepEqual(await armDependabot(gh, "o/r"), [], "a repository that names a review team decides for itself");
   assert.deepEqual(await armDependabot({ graphql: () => assert.fail("ourostack has its own job") }, "ourostack/desk"), []);
@@ -3344,15 +3795,6 @@ test("--with-token opens the update with GH_TOKEN, only for the repositories nam
   await assert.rejects(main(["--with-token"], {}), /--with-token needs --only/);
   await assert.rejects(main(["--with-token", "--only", "org/app", "--dry-run"], { GH_TOKEN: "t" }), /is not --dry-run/);
   await assert.rejects(main(["--with-token", "--only", "org/app"], {}), /--with-token needs GH_TOKEN/);
-});
-
-test("auto-merge names the merge commit itself, so GitHub adds no Co-authored-by trailer for the bot", async () => {
-  const repo = fakeRepo({ "Package.swift": SWIFT });
-  const result = await keepRepo(repo.gh, "o/r", RELEASES, {});
-  const { headline, body } = repo.pulls[0].mergeCommit;
-  assert.equal(headline, `${result.pr.title} (#${result.pr.number})`);
-  assert.equal(body, "Ouro Current: Package.swift 0.6.0 to v0.9.0.");
-  assert.doesNotMatch(`${headline}\n${body}`, /co-authored-by|\[bot\]/i);
 });
 
 test("an Ouro check rule an update brings in has the findings the pull request's checks reported recorded as known, the run after, and kept while the next checks run", async () => {
@@ -4181,4 +4623,11 @@ test("ciCensus reads the newest census a commit's runs uploaded, and none when n
   assert.equal(await sources.ciCensus(client, "o/r", "abc"), null);
   const failing = { get: async () => { throw Object.assign(new Error("no"), { status: 403 }); } };
   assert.equal(await createSources(failing).ciCensus(failing, "o/r", "abc"), null);
+});
+
+test("a private repository's failure never names it, in a clone address or at the end of a sentence", () => {
+  for (const said of ["Could not read https://github.com/acme/secret-app.git", "No access to acme/secret-app.", "secret-app is archived", "Moved to secret-app.git."]) {
+    const reason = privateReason(new Error(`PUT repos/acme/secret-app/pulls/1/merge: 403 ${JSON.stringify({ message: said })}`), "acme/secret-app");
+    assert.doesNotMatch(reason, /secret-app|acme/, said);
+  }
 });

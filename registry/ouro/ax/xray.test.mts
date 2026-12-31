@@ -1619,6 +1619,32 @@ test("copy.precise-failure passes a help record that gives its preciseFailure re
   assert.deepEqual(found, [["pass", "Could not reach the room service.", "allowed: names the room service"]]);
 });
 
+test("a CLI that hands the agent a sentence for the person is reported by copy.agents-own-words, and that alone fails nothing", async () => {
+  const says = async (name: string, error: string, options: { prints?: string; failureCopyAllow?: string } = {}) => {
+    const cli = join(scratch, name);
+    const help = { commands: [{ name: "upload", effect: "private", usage: ["upload"], errors: [error] }] };
+    writeFileSync(cli, `#!/usr/bin/env node\nconst a = process.argv.slice(2);\nif (a[0] === "help" && a.includes("--json")) process.stdout.write(${JSON.stringify(JSON.stringify(help))} + "\\n");\nelse process.stderr.write(${JSON.stringify(options.prints ?? "")});\n`, { mode: 0o755 });
+    const report = await xray(base({ cli, name: "files", failureCopyAllow: options.failureCopyAllow }));
+    return report.results.filter((r) => r.claim === "copy.agents-own-words").map((r) => [r.verdict, r.note]);
+  };
+  const [scripted, printed] = await says("scripted-cli.mjs", 'Too large. Tell the user: "Your file is too large to send."', { prints: 'Say to them: "Your file did not arrive today."\n' });
+  assert.equal(scripted![0], "fail");
+  assert.match(String(scripted![1]), /commands\[0\]\.errors\[0\]: .*hands the agent words to repeat/);
+  assert.equal(printed![0], "fail");
+  assert.match(String(printed![1]), / prints: .*hands the agent words to repeat/);
+  assert.equal((await says("facts-cli.mjs", "The mail service refused the file: 30 MB, limit 25 MB."))[0]![0], "pass");
+  // Words that have to be exact pass with their reason, in the help and in what a call prints.
+  const failureCopyAllow = join(scratch, "exact-words-allow.json");
+  writeFileSync(failureCopyAllow, JSON.stringify([{ match: "share your photos with Nora", reason: "the consent she agrees to" }, { match: "delete all of your photos", reason: "the deletion they approve" }]));
+  const exact = await says("consent-cli.mjs", 'Ask the user: "Do you want to share your photos with Nora?"', { prints: 'Ask the user: "Do you want to delete all of your photos?"\n', failureCopyAllow });
+  assert.deepEqual(exact, [["pass", "allowed: the consent she agrees to"], ["pass", "allowed: the deletion they approve"]]);
+  const parts = { target: { commit: null }, safety: { ok: true, checks: [] }, inventory: { given: true, surfaces: ["cli" as const] }, effects: [] };
+  const must = { claim: "cli.help-parses", surface: "help", verdict: "pass" as const, note: "" };
+  const reported = { claim: "copy.agents-own-words", surface: "upload", verdict: "fail" as const, note: "words" };
+  assert.equal(summarize([must, reported], parts).conformant, summarize([must], parts).conformant);
+  assert.equal(summarize([must, reported], parts).claims.filter((c) => c.tier === "must" && c.fail > 0).length, 0);
+});
+
 test("a protocol command may print its JSON reply on stdout, but an undeclared command may not, and a protocol command still gets one stderr line", async () => {
   const report = await xray(base({ cli: fixture("protocol-cli.mjs"), name: "proto" }));
   const verdicts = (cmd: string) => report.results.filter((r) => r.claim === "cli.one-line-error" && r.surface.startsWith(`${cmd} (`)).map((r) => r.verdict);

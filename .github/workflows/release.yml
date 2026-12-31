@@ -2,7 +2,7 @@ name: Release
 run-name: Release v${{ inputs.version }}${{ inputs.sha && format(' ({0})', inputs.sha) || '' }}
 # Cuts v<version> from a commit of main whose own push runs passed: CI and the other workflows
 # that report the checks main's rules require. The screen-reader lane (screen-reader.yml, on every
-# push to main) is off the tag's path: it runs on the same commit right after, and when it fails,
+# push to main) is off the tag's path: it runs on this commit or a later one right after, and when it fails,
 # screen-reader-revert.yml reverts the pull request behind it, and that revert is released in turn.
 # Release auto (release-auto.yml) names the newest such commit; a run
 # dispatched by hand takes main's head. Nothing runs twice: the suite that tested the commit on
@@ -195,7 +195,8 @@ jobs:
               exit 1
             fi
           fi
-          # The screen-reader lane on this commit (screen-reader.yml, every push to main) runs after the tag, not before it; its run is named here.
+          # The screen-reader lane (screen-reader.yml, every push to main) runs after the tag, not before it; its run on this commit is named
+          # here. When a newer push takes that run's place, a later commit's run covers this one.
           lane=$(gh run list --workflow screen-reader.yml --commit "$sha" --event push --json databaseId --jq '.[0].databaseId // empty')
           {
             if [ -n "${PINNED_RED:-}" ]; then
@@ -204,7 +205,7 @@ jobs:
               echo "Tagged from main's commit \`$sha\`, which main's own runs passed, so nothing ran twice:"
             fi
             for id in $runs; do echo "- CI run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id"; done
-            if [ -n "$lane" ]; then echo "- Screen-reader lane (VoiceOver and NVDA), after the tag: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$lane"; fi
+            if [ -n "$lane" ]; then echo "- Screen-reader lane (VoiceOver and NVDA), after the tag, on this commit, or on a later one if this run was skipped: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$lane"; fi
           } > "$RUNNER_TEMP/proof.md"
           cat "$RUNNER_TEMP/proof.md" >> "$GITHUB_STEP_SUMMARY"
           echo "MAIN_SHA=$sha" >> "$GITHUB_ENV"

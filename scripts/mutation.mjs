@@ -19,8 +19,8 @@ import { createRequire } from "node:module";
 import { availableParallelism } from "node:os";
 import { dirname, join, relative, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
-import { componentsDir, dryRunKey, hangRates, libDir, planShards, pruneChangedFiles, recordSources, recordTests, runtimeSource, scopeReport, shardCost, shardCount, testFilesFor, testSeconds, unmeasuredSeconds } from "./mutation/cache.mjs";
-import { ignoreReason, storedDryRun } from "./mutation/plugins.mjs";
+import { componentsDir, dropUnjudged, dryRunKey, hangRates, isUnjudged, libDir, planShards, pruneChangedFiles, recordSources, recordTests, runtimeSource, scopeReport, shardCost, shardCount, testFilesFor, testSeconds, unmeasuredSeconds } from "./mutation/cache.mjs";
+import { GRACE_MS, ignoreReason, storedDryRun } from "./mutation/plugins.mjs";
 import { pinDiff, pinProblems } from "./pin-only.mjs";
 import { liveEntries } from "./quarantine.mjs";
 
@@ -502,6 +502,9 @@ export function unitOwnedNodes(ids, units) {
  */
 export const SHARD_TARGET_SECONDS = 400;
 
+/** What a mutant's tests may take beyond 1.5 times their own time before it counts as hung (`strykerTimeout`, scripts/mutation/cache.mjs). */
+const HANG_MS = 10_000;
+
 /**
  * Minutes Stryker gives the first run, which runs every test file the mutated files name, the
  * importers' too: the measured seconds of those files, one after another, and never less than
@@ -614,6 +617,28 @@ export function survivors(results) {
 export function describeSurvivor(mutant) {
   const { line, column } = mutant.location.start;
   return `${mutant.fileName}:${line}:${column + 1} ${mutant.mutatorName}: ${mutant.replacement ?? ""}`.trim();
+}
+
+/**
+ * What a finished run says of its mutants, and whether it fails. A mutant whose browser was lost
+ * neither passed nor failed a test, so it fails the run by itself, named with the reason.
+ */
+export function verdict(results) {
+  const unjudged = results.filter(isUnjudged);
+  const surviving = survivors(results);
+  const lines = [];
+  if (unjudged.length > 0) {
+    lines.push(
+      `${unjudged.length} mutant(s) in the changed lines were not judged: the run ended without a verdict, so they count neither as caught nor as survivors. Run the job again: it tests them again and keeps the others' results.\n${unjudged.map((mutant) => `${describeSurvivor(mutant)}\n  ${mutant.status}: ${mutant.statusReason ?? "no reason given"}`).join("\n")}`,
+    );
+  }
+  if (surviving.length > 0) {
+    lines.push(
+      `${surviving.length} mutant(s) in the changed lines failed no test. Add a test that fails on each change, or, when it cannot alter behaviour, write the reason on the line before it: // Stryker disable next-line <Mutator>: <why>\n${surviving.map(describeSurvivor).join("\n")}`,
+    );
+  }
+  if (lines.length > 0) return { passed: false, message: lines.join("\n") };
+  return { passed: true, message: `Every one of ${results.filter((mutant) => mutant.status !== "Ignored").length} mutants in the changed lines failed a test.` };
 }
 
 /**
@@ -780,32 +805,13 @@ async function main(args) {
   // Every runtime file the pull request changes, a deletion-only change too: what pruneChangedFiles
   // follows imports to, and what each run records the digest of.
   const changedFiles = changedPaths.filter(runtimeSource);
-  if (kept) writeFileSync(incrementalFile, JSON.stringify(pruneChangedFiles(kept, { changed: changedFiles })));
+  if (kept) writeFileSync(incrementalFile, JSON.stringify(dropUnjudged(pruneChangedFiles(kept, { changed: changedFiles }))));
   const { Stryker } = await import("@stryker-mutator/core");
-  const options = {
-    mutate,
-    testRunner: "vitest-browser",
-    plugins: [join(root, "scripts/mutation/plugins.mjs")],
-    ignorers: ["ouro-classes"],
-    coverageAnalysis: "off",
-    inPlace: true,
-    // Stryker touches only the files it mutates: no `// @ts-nocheck` written into the rest.
-    ignorePatterns: ["**", ...Object.keys(changes).filter(runtimeSource).map((path) => `!${path}`)],
-    disableTypeChecks: false,
-    concurrency: mutationRunners(),
-    reporters: ["clear-text", "progress", "ouro-survivors"],
-    clearTextReporter: { reportTests: false, reportMutants: false, reportScoreTable: true },
-    tempDirName: ".tmp/stryker",
-    // Results kept from the last run (CI restores the shards' results, merged, under a key that
-    // changes with the tests, the harness and what the mutated files import, and the results of a
-    // file whose source changed are dropped above): a mutant whose file and tests have not changed
-    // since is not run again.
-    incremental: true,
-    incrementalFile: ".tmp/stryker-incremental.json",
-    timeoutMS: 10_000,
-    dryRunTimeoutMinutes: dryRunMinutes(testsByFile),
-    thresholds: { high: 100, low: 100, break: null },
-  };
+  // What the runners tell the ones that replace them (`attempted`, scripts/mutation/plugins.mjs), for one Stryker run.
+  const attemptsFile = join(root, ".tmp/stryker-attempts.txt");
+  process.env["OURO_MUTATION_ATTEMPTS"] = attemptsFile;
+  rmSync(attemptsFile, { force: true });
+  const options = strykerOptions({ mutate, sources: Object.keys(changes).filter(runtimeSource), dryRunTimeoutMinutes: dryRunMinutes(testsByFile) });
   // Never classify a worktree edit or a partial selection from a different commit as a pin.
   const pin = !only && !head && mutate.length === 1 && testsByFile[devSource]?.own.includes(devTest) &&
     spawnSync("git", ["diff", "--quiet", "HEAD"], { cwd: root }).status === 0 &&
@@ -829,33 +835,82 @@ async function main(args) {
       process.env["OURO_MUTATION_TESTS"] = JSON.stringify(testsByFile);
       process.env["OURO_MUTATION_DRYRUN_FILE"] = dryFile;
       rmSync(pinFile, { force: true });
+      rmSync(attemptsFile, { force: true });
     }
     // Even a warm cache must prove the importer baseline afresh after an inconclusive short pass.
     rmSync(dryFile, { force: true });
     console.log("No proven release command kill. Running the full baseline and importer tests.");
   }
+  const keep = () => {
+    // What this run owns, alone: Stryker also writes every kept mutant it did not run, with the
+    // status it had, which another shard's fresh result must not meet in the merge. Unjudged ones
+    // are left out, so the next run tests them.
+    if (existsSync(incrementalFile)) writeFileSync(incrementalFile, JSON.stringify(keptReport(JSON.parse(readFileSync(incrementalFile, "utf8")), { changes, excluded, excludedNodes, owned, changedFiles, mutatedFiles: Object.keys(testsByFile) })));
+  };
+  return await conclude({
+    run: () => new Stryker(options).runMutationTest(),
+    keep,
+    mine: (mutant) => inScope(mutant, changes, excluded, excludedNodes, owned),
+    proven: (results) => !pin || pinKill(results, storedDryRun(), pin),
+  });
+}
+
+/**
+ * Stryker's settings for a run over `mutate`, ranges in the runtime files `sources`. Its limit for a
+ * mutant holds the runner's own times too (`GRACE_MS`, scripts/mutation/plugins.mjs), so the runner answers first.
+ */
+export function strykerOptions({ mutate, sources, dryRunTimeoutMinutes }) {
+  return {
+    mutate,
+    testRunner: "vitest-browser",
+    plugins: [join(root, "scripts/mutation/plugins.mjs")],
+    ignorers: ["ouro-classes"],
+    coverageAnalysis: "off",
+    inPlace: true,
+    // Stryker touches only the files it mutates: no `// @ts-nocheck` written into the rest.
+    ignorePatterns: ["**", ...sources.map((path) => `!${path}`)],
+    disableTypeChecks: false,
+    concurrency: mutationRunners(),
+    reporters: ["clear-text", "progress", "ouro-survivors"],
+    clearTextReporter: { reportTests: false, reportMutants: false, reportScoreTable: true },
+    tempDirName: ".tmp/stryker",
+    // Results kept from the last run (CI restores the shards' results, merged, under a key that
+    // changes with the tests, the harness and what the mutated files import, and the results of a
+    // file whose source changed are dropped above): a mutant whose file and tests have not changed
+    // since is not run again.
+    incremental: true,
+    incrementalFile: ".tmp/stryker-incremental.json",
+    timeoutMS: HANG_MS + GRACE_MS,
+    dryRunTimeoutMinutes,
+    thresholds: { high: 100, low: 100, break: null },
+  };
+}
+
+/** What a run keeps of Stryker's report: the mutants it owns and judged, with the digests that say when they still hold. */
+export function keptReport(report, { changes, excluded, excludedNodes, owned, changedFiles, mutatedFiles }) {
+  return recordTests(recordSources(dropUnjudged(scopeReport(report, changes, excluded, excludedNodes, owned)), changedFiles), mutatedFiles);
+}
+
+/**
+ * Runs the mutants, keeps their results even when the run fails, and gives the exit code: 0 only when
+ * each of this run's mutants (`mine`) was judged and caught (`verdict`), and the pin's kill is `proven`.
+ */
+export async function conclude({ run, keep, mine, proven = () => true }) {
   let results;
   try {
-    results = await new Stryker(options).runMutationTest();
+    results = await run();
   } finally {
-    // What this run owns, alone: Stryker also writes every kept mutant it did not run, with the
-    // status it had, which another shard's fresh result must not meet in the merge.
-    if (existsSync(incrementalFile)) writeFileSync(incrementalFile, JSON.stringify(recordTests(recordSources(scopeReport(JSON.parse(readFileSync(incrementalFile, "utf8")), changes, excluded, excludedNodes, owned), changedFiles), Object.keys(testsByFile))));
+    keep();
   }
-  results = results.filter((mutant) => inScope(mutant, changes, excluded, excludedNodes, owned));
-  const surviving = survivors(results);
-  if (pin && !surviving.length && !pinKill(results, storedDryRun(), pin)) {
+  results = results.filter(mine);
+  const { passed, message } = verdict(results);
+  if (passed && !proven(results)) {
     console.error("The full run did not prove a kill of the release command mutant.");
     return 1;
   }
-  if (surviving.length === 0) {
-    console.log(`Every one of ${results.filter((mutant) => mutant.status !== "Ignored").length} mutants in the changed lines failed a test.`);
-    return 0;
-  }
-  console.error(
-    `${surviving.length} mutant(s) in the changed lines failed no test. Add a test that fails on each change, or, when it cannot alter behaviour, write the reason on the line before it: // Stryker disable next-line <Mutator>: <why>\n${surviving.map(describeSurvivor).join("\n")}`,
-  );
-  return 1;
+  if (passed) console.log(message);
+  else console.error(message);
+  return passed ? 0 : 1;
 }
 
 /**

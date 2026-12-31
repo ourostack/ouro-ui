@@ -18,6 +18,7 @@ import { entryProblems, expandInstallAliases, expiredWarning, failedPull, failed
 import { scratchDir } from "./scratch.mjs";
 import { GH_REFUSED, sandboxEnv } from "./sandbox.mjs";
 import { scriptTestFiles } from "./script-tests.mjs";
+import { WINDOW, dispatchTitle } from "./sr-revert.mjs";
 import { treeFiles } from "./tree.mjs";
 
 // The workflows publish the registry and push to the repository, so what they run must not
@@ -1920,6 +1921,15 @@ test("Pages writes the other kits' newest releases into the parity matrix before
   assert.match(pages, /if \[ "\$code" = 2 \]; then\n\s+echo "The other kits' newest releases could not be read[^\n]*>> "\$GITHUB_STEP_SUMMARY"\n\s+elif \[ "\$code" != 0 \]; then\n\s+exit "\$code"\n\s+fi\n/);
 });
 
+test("Pages fills in what to build next from the newest adoption ledger, before the site builds", () => {
+  const pages = workflow("pages.yml");
+  const ledger = pages.indexOf("node scripts/adoption/take-newest.mjs");
+  const needs = pages.indexOf("node scripts/part-needs.mjs --render");
+  assert.ok(ledger > 0 && needs > ledger, "the list is written from the ledger just taken");
+  assert.ok(needs > pages.indexOf("node scripts/parity-matrix.mjs --render"), "and from the kits' newest releases");
+  assert.ok(pages.indexOf("pnpm site:build") > needs, "before the site builds");
+});
+
 test("CI cancels only a pull request's superseded run: never a merge-queue, main, dispatched, or rerun (#3937)", () => {
   const text = workflow("ci.yml");
   const block = text.split("\nconcurrency:\n")[1].split(/\n(?=\S)/)[0];
@@ -2154,6 +2164,35 @@ test("each check main's rules require comes from a workflow Release can start by
   assert.deepEqual(requiredProducers(["lane"], [spec("")]).problems, ['x.yml reports the required check "lane" but has no workflow_dispatch trigger, so Release cannot start it']);
   assert.deepEqual(requiredProducers(["lane"], [spec("  workflow_dispatch:\n")]), { producers: ["x.yml"], problems: [] });
   assert.deepEqual(requiredProducers(["nobody"], all).problems, ['no workflow reports the required check "nobody"']);
+});
+
+test("Feel corners measures a pull request into another branch whatever it changes, since pointing it at main later starts no run", () => {
+  const script = workflow("feel-corners.yml").split(/^ {8}name: Can the change reach a corner\?\n/m)[1].split(/^ {8}run: \|\n/m)[1].split(/\n(?! {10})/)[0].replace(/^ {10}/gm, "");
+  const bin = scratchDir("ouro-corners-plan-");
+  writeFileSync(join(bin, "git"), '#!/bin/sh\necho "$CHANGED"\n', { mode: 0o755 });
+  const plan = (base, changed) => {
+    const output = join(bin, "output");
+    writeFileSync(output, "");
+    const result = spawnSync("bash", ["-e", "-c", script], { encoding: "utf8", env: sandboxEnv({ EVENT: "pull_request", BASE: base, CHANGED: changed, GITHUB_OUTPUT: output }, [bin]) });
+    assert.equal(result.status, 0, result.stderr);
+    return readFileSync(output, "utf8").trim();
+  };
+  assert.equal(plan("a-branch-below", "README.md"), "run=true");
+  assert.equal(plan("main", "README.md"), "run=false");
+  assert.equal(plan("main", "registry/ouro/theme/ouro-base.css"), "run=true");
+});
+
+test("Feel corners holds a merge and not a release: Release neither looks for its run nor judges it", async () => {
+  const { mergeOnly, readWorkflows, requiredProducers } = await import("./required-producers.mjs");
+  assert.ok(requiredChecks.includes("Feel corners"));
+  assert.deepEqual(mergeOnly, ["Feel corners"]);
+  assert.deepEqual(requiredProducers(["Feel corners", "ci"], readWorkflows()), { producers: ["ci.yml"], problems: [] });
+  const bin = scratchDir("ouro-corners-release-");
+  writeFileSync(join(bin, "gh"), '#!/bin/sh\ncase "$*" in\n  "run view"*) echo completed ;;\n  *rules/branches/main*) printf "%s\\n" "Feel corners" ci ;;\n  *) printf "%s\\t%s\\n" ci "$CI_RESULT" ;;\nesac\n', { mode: 0o755 });
+  const judge = (result) => spawnSync("bash", [join(root, "scripts/required-ci.sh"), "5"], { cwd: root, encoding: "utf8", env: sandboxEnv({ GITHUB_REPOSITORY: "ourostack/ouro-ui", CI_RESULT: result, POLL_SECONDS: "0" }, [bin]) });
+  const passed = judge("success");
+  assert.equal(passed.status, 0, passed.stdout + passed.stderr);
+  assert.equal(judge("failure").status, 1);
 });
 
 const releaseStep = (name) => {
@@ -2786,7 +2825,7 @@ test("every required check is still a job that reports, under the name the rules
   // The ruleset's required checks, which the claims check also reads (verify:ciJob accepts only these).
   for (const check of requiredChecks) assert.ok(names.has(check), `${check} is not among ${[...names.keys()].join(", ")}`);
   // ruleset 24881709 requires these; required-checks.yml holds the file to the live rules.
-  for (const check of ["ci-budget", "conformance", "conformance exemptions", "mutation"]) assert.ok(requiredChecks.includes(check), check);
+  for (const check of ["Feel corners", "ci-budget", "conformance", "conformance exemptions", "mutation"]) assert.ok(requiredChecks.includes(check), check);
   const installShards = shardCount(jobs["install-shard"]);
   const installs = ["shadcn, nova", "ouro, nova"].flatMap((app) => Array.from({ length: installShards }, (_, index) => `install (${app}, ${index + 1}/${installShards})`));
   assert.deepEqual(checkNames(jobs["install-shard"], "install-shard"), installs);
@@ -4069,6 +4108,30 @@ test("screen-reader.yml runs the lane on every push to main, nightly, and on dis
   assert.match(callerJobs().lane, /^ {6}specs: all$/m);
 });
 
+test("main's pushes take turns on the screen-reader lane, so they never hold a Mac each, and no other run takes a push's turn (#7891)", () => {
+  const block = screenReader().split("\nconcurrency:\n")[1].split(/\n(?=\S)/)[0];
+  assert.match(block, /^ {2}cancel-in-progress: false$/m, "a run that has started finishes");
+  assert.doesNotMatch(block, /^ {2}queue:/m, "only the newest push waits, and its run covers the ones it replaces");
+  const expression = block.match(/^ {2}group: \$\{\{ (.+) \}\}$/m)[1].replace(/'/g, "`");
+  const format = (text, ...values) => text.replace(/\{(\d)\}/g, (_, index) => values[index]);
+  const group = (event_name, more = {}) => runInNewContext(expression, { format, inputs: { source_sha: more.source }, github: { event_name, ref: "refs/heads/main", sha: "tip", run_id: 1, run_attempt: 1, ...more } });
+  assert.equal(group("push", { sha: "a", run_id: 1 }), group("push", { sha: "b", run_id: 2 }), "two pushes share one group");
+  const others = [group("push"), group("push", { run_attempt: 2 }), group("push", { run_attempt: 2, run_id: 2 }), group("schedule"), group("workflow_dispatch", { source: "tip" }), group("workflow_dispatch", { source: "a" })];
+  assert.equal(new Set(others).size, others.length, "a rerun, the nightly run and a dispatch each have their own");
+});
+
+test("a dispatched run of the lane names the commit it tests, and on main hands its result to screen-reader-revert.yml", () => {
+  const text = screenReader();
+  const name = text.match(/^run-name: \$\{\{ (.+) \}\}$/m)[1].replace(/'/g, "`");
+  const named = (event_name) => runInNewContext(name, { format: (value, sha) => value.replace("{0}", sha), inputs: { source_sha: sha }, github: { event_name } });
+  assert.equal(named("workflow_dispatch"), dispatchTitle(sha));
+  assert.equal(named("push"), "", "a push keeps GitHub's own name");
+  const { decide } = callerJobs();
+  assert.match(decide, /^ {4}needs: \[lane\]\n {4}if: always\(\) && github\.event_name == 'workflow_dispatch' && github\.ref == 'refs\/heads\/main'$/m);
+  assert.deepEqual(permissionsOf(decide), { actions: "write" });
+  assert.match(decide, /gh workflow run screen-reader-revert\.yml --ref main -f run="\$GITHUB_RUN_ID"/);
+});
+
 test("screen-reader-lane.yml is only a workflow_call, with the three inputs every caller passes and no trigger of its own", () => {
   const on = workflow("screen-reader-lane.yml").split("\non:\n")[1].split(/\n(?=\S)/)[0];
   assert.deepEqual([...on.matchAll(/^ {2}(\w+):/gm)].map((match) => match[1]), ["workflow_call"]);
@@ -4164,6 +4227,8 @@ test("the screen-reader lane's report upload is tried twice and never decides th
   assert.match(lane, /^ {10}overwrite: true$/m);
   assert.match(lane, /- id: upload-again\n {8}if: always\(\) && steps\.upload\.outcome == 'failure'\n {8}uses: actions\/upload-artifact@[0-9a-f]{40} # v[\d.]+\n {8}continue-on-error: true\n {8}with: \*sr-report\n/);
   assert.match(lane, /if: always\(\) && steps\.upload-again\.outcome == 'failure'\n {8}run: echo "::warning title=Screen-reader report not uploaded::/);
+  // A rerun replaces that report, so what screen-reader-revert.yml compares has a name for each attempt.
+  assert.match(lane, /- if: always\(\) && steps\.classify\.outcome != 'skipped' && !inputs\.strict\n {8}uses: actions\/upload-artifact@[0-9a-f]{40} # v[\d.]+\n {8}continue-on-error: true\n {8}with:\n {10}name: sr-attempt-\$\{\{ matrix\.project \}\}-\$\{\{ matrix\.os \}\}-\$\{\{ github\.run_attempt \}\}\n/);
 });
 
 test("the screen-reader lane gates on VoiceOver on macos-26 and NVDA on windows-2025, with VoiceOver on macos-15 advisory nightly, at the commit it was given", () => {
@@ -4197,7 +4262,10 @@ for (const [name, env, ok] of [
   ["the nightly run of main", { SOURCE_SHA: sha, EVENT: "schedule", DISPATCHED_SHA: sha, RUNNER_KIND: "github-hosted", HEAD: sha }, true],
   ["a short SHA", { SOURCE_SHA: "abc1234", EVENT: "workflow_dispatch", DISPATCHED_SHA: "abc1234", RUNNER_KIND: "github-hosted", HEAD: "abc1234" }, false],
   ["an upper-case SHA", { SOURCE_SHA: "A".repeat(40), EVENT: "workflow_dispatch", DISPATCHED_SHA: "A".repeat(40), RUNNER_KIND: "github-hosted", HEAD: "A".repeat(40) }, false],
-  ["a SHA that is not the dispatched branch's tip", { SOURCE_SHA: sha, EVENT: "workflow_dispatch", DISPATCHED_SHA: "b".repeat(40), RUNNER_KIND: "github-hosted", HEAD: sha }, false],
+  ["an earlier commit in the dispatched branch's history", { SOURCE_SHA: sha, EVENT: "workflow_dispatch", DISPATCHED_SHA: "b".repeat(40), RUNNER_KIND: "github-hosted", HEAD: sha, COMPARED: "ahead" }, true],
+  ["a SHA the dispatched branch's history does not have, such as a fork's", { SOURCE_SHA: sha, EVENT: "workflow_dispatch", DISPATCHED_SHA: "b".repeat(40), RUNNER_KIND: "github-hosted", HEAD: sha, COMPARED: "diverged" }, false],
+  ["a SHA past the dispatched branch's tip", { SOURCE_SHA: sha, EVENT: "workflow_dispatch", DISPATCHED_SHA: "b".repeat(40), RUNNER_KIND: "github-hosted", HEAD: sha, COMPARED: "behind" }, false],
+  ["a dispatched SHA whose place in history GitHub does not tell", { SOURCE_SHA: sha, EVENT: "workflow_dispatch", DISPATCHED_SHA: "b".repeat(40), RUNNER_KIND: "github-hosted", HEAD: sha, COMPARED: "" }, false],
   ["a checkout of another commit", { SOURCE_SHA: sha, EVENT: "workflow_dispatch", DISPATCHED_SHA: sha, RUNNER_KIND: "github-hosted", HEAD: "c".repeat(40) }, false],
   ["a self-hosted runner", { SOURCE_SHA: sha, EVENT: "workflow_dispatch", DISPATCHED_SHA: sha, RUNNER_KIND: "self-hosted", HEAD: sha }, false],
   ["a pull request from this repository on a hosted runner", { SOURCE_SHA: sha, EVENT: "pull_request", HEAD_REPO: "o/r", DISPATCHED_SHA: "c".repeat(40), RUNNER_KIND: "github-hosted", HEAD: sha }, true],
@@ -4208,7 +4276,7 @@ for (const [name, env, ok] of [
 ]) {
   test(`the screen-reader lane's guard ${ok ? "lets through" : "stops"} ${name}`, () => {
     const guard = stepScript(srJobs().lane, "Check the commit and the runner");
-    const result = spawnSync("bash", ["-e", "-o", "pipefail", "-c", `git() { echo "$HEAD"; }\n${guard}`], { encoding: "utf8", env: sandboxEnv({ REPO: "o/r", SPECS: "all", ...env, PROJECT: "voiceover" }) });
+    const result = spawnSync("bash", ["-e", "-o", "pipefail", "-c", `git() { echo "$HEAD"; }\ngh() { [ "$2" = "repos/o/r/compare/$SOURCE_SHA...$DISPATCHED_SHA" ] && [ -n "$COMPARED" ] && echo "$COMPARED"; }\n${guard}`], { encoding: "utf8", env: sandboxEnv({ REPO: "o/r", SPECS: "all", COMPARED: "", ...env, PROJECT: "voiceover" }) });
     assert.equal(result.status === 0, ok, result.stdout + result.stderr);
     if (!ok) assert.match(result.stdout, /::error::/);
   });
@@ -4293,69 +4361,37 @@ test("the screen-reader lane runs after the tag, and a commit that breaks it twi
   const text = workflow("screen-reader-revert.yml");
   const on = text.split("\non:\n")[1].split(/\n(?=\S)/)[0];
   assert.match(on, /^ {2}workflow_run:\n {4}workflows: \[Screen reader\]\n {4}types: \[completed\]\n {4}branches: \[main\]$/m);
-  assert.doesNotMatch(on, /pull_request|workflow_dispatch|schedule/);
+  assert.match(on, /^ {2}workflow_dispatch:\n {4}inputs:\n {6}run:\n/m, "a dispatched run of the lane starts it with its own id");
+  assert.doesNotMatch(on, /pull_request|schedule/);
   assert.match(text, /^permissions: \{\}$/m);
-  assert.match(text, /if: github\.event\.workflow_run\.event == 'push' && github\.event\.workflow_run\.conclusion == 'failure' && github\.event\.workflow_run\.head_repository\.full_name == github\.repository/);
-  assert.doesNotMatch(text, /actions\/checkout/, "it runs no code from the repository");
-  const decide = stepScript(text, "Did this commit break the lane?");
-  assert.ok(decide.indexOf("gh run rerun") < decide.indexOf("SR_CLASS=accessibility"), "the first failure is retried before the verdict decides whether to revert");
-  assert.match(decide, /if \[ "\$ATTEMPT" = 1 \]; then\n\s+gh run rerun "\$RUN_ID" --failed\n/, "a first failure reruns the failed jobs once");
-  assert.match(decide, /gh run list --workflow screen-reader\.yml --commit "\$parent" --event push/, "only the first red commit is reverted");
-  assert.match(decide, /--label red-main-fix --search "Revert in:title #\$pr"/, "one open revert is enough");
+  assert.match(text, /^concurrency:\n {2}group: screen-reader-revert\n {2}cancel-in-progress: false\n {2}queue: max$/m, "decisions take turns, and none is dropped");
+  const jobs = jobsOf(text);
+  const asks = jobs.decide.match(/^ {4}if: (.+)$/m)[1].replace(/'/g, "`");
+  const decides = (event_name, run = {}) => Boolean(runInNewContext(asks, { github: { event_name, repository: "o/r", event: { workflow_run: { event: "push", conclusion: "failure", run_attempt: 1, head_repository: { full_name: "o/r" }, ...run } } } }));
+  assert.ok(decides("workflow_dispatch"));
+  assert.ok(decides("workflow_run"));
+  assert.ok(decides("workflow_run", { conclusion: "success", run_attempt: 2 }), "a retry that passes lets the commits after it be judged");
+  assert.ok(!decides("workflow_run", { conclusion: "success" }));
+  assert.ok(!decides("workflow_run", { conclusion: "cancelled" }), "a push whose turn a newer one took");
+  assert.ok(!decides("workflow_run", { event: "schedule" }));
+  assert.ok(!decides("workflow_run", { head_repository: { full_name: "someone/fork" } }));
+  assert.match(jobs.decide, /^ {10}ref: main\n {10}fetch-depth: (\d+)/m, "it runs main's script, over main's history");
+  assert.equal(Number(jobs.decide.match(/fetch-depth: (\d+)/)[1]), WINDOW);
+  assert.match(jobs.decide, /^ {8}run: node scripts\/sr-revert\.mjs$/m);
+  assert.doesNotMatch(jobs.decide, /secrets\./, "the job that runs the repository's code never holds the app's key");
+  assert.doesNotMatch(jobs.revert, /actions\/checkout|node scripts/, "the job that holds it runs no code from the repository");
+  assert.match(jobs.revert, /^ {4}needs: \[decide\]\n {4}if: needs\.decide\.outputs\.pr != ''$/m);
   const revert = stepScript(text, "Revert the pull request, and merge the revert on green");
   assert.match(revert, /revertPullRequest\(input: \{ pullRequestId: \$id, body: \$body \}\)/);
+  assert.match(jobs.decide, /^ {6}step: \$\{\{ steps\.decide\.outputs\.step \}\}$/m);
+  assert.match(jobs.revert, /^ {10}STEP: \$\{\{ needs\.decide\.outputs\.step \}\}$/m);
   assert.match(revert, /gh pr edit "\$revert" --add-label red-main-fix\n/);
   assert.match(revert, /gh pr merge "\$revert" --auto --merge\n/);
   assert.doesNotMatch(text, /@(?![0-9a-f]{40}\b)[a-z]|--reviewer|--assignee|gh pr comment|gh issue comment/i, "it mentions and asks no one (an action pinned by its commit hash is not a mention)");
   assert.match(text, /GH_TOKEN: \$\{\{ steps\.app\.outputs\.token \}\}/, "the Ouro Current app opens the revert, so its checks run");
 });
 
-test("the main screen-reader retry runs once for infrastructure without hiding a concurrent accessibility finding", () => {
-  const dir = scratchDir("ouro-sr-revert-");
-  const bin = join(dir, "bin");
-  const sr = join(dir, "sr");
-  mkdirSync(bin);
-  mkdirSync(sr);
-  const calls = join(dir, "calls");
-  writeFileSync(join(bin, "gh"), `#!/usr/bin/env bash
-echo "$*" >> "$CALLS"
-case "$*" in
-  "run rerun "*) ;;
-  "api repos/o/r/commits/sha/pulls "*) echo 42 ;;
-  "api repos/o/r/commits/"*) echo parent ;;
-  "run list "*) echo 1 ;;
-  "pr list "*) echo "" ;;
-  *) exit 1 ;;
-esac
-`);
-  chmodSync(join(bin, "gh"), 0o755);
-  const output = join(dir, "output");
-  const run = (attempt, classes, reported = attempt) => {
-    rmSync(sr, { recursive: true, force: true });
-    mkdirSync(sr);
-    classes.forEach((value, i) => writeFileSync(join(sr, `${i}.txt`), `SR_CLASS=${value}\nSR_ATTEMPT=${reported}\n`));
-    writeFileSync(calls, "");
-    writeFileSync(output, "");
-    const result = spawnSync("bash", ["-e", "-c", stepScript(workflow("screen-reader-revert.yml"), "Did this commit break the lane?")], {
-      encoding: "utf8",
-      env: sandboxEnv({ PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: dir, CALLS: calls, GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: join(dir, "summary"), GH_REPO: "o/r", RUN_ID: "123", ATTEMPT: String(attempt), SHA: "sha" }, [bin]),
-    });
-    assert.equal(result.status, 0, result.stderr);
-    return { calls: readFileSync(calls, "utf8"), output: readFileSync(output, "utf8") };
-  };
-  for (const classes of [["infrastructure"], ["accessibility"], ["infrastructure", "accessibility"]]) {
-    assert.equal(run(1, classes).calls, "run rerun 123 --failed\n");
-  }
-  for (const classes of [[], ["infrastructure"], ["harness"]]) {
-    assert.equal(run(2, classes).calls, "");
-  }
-  for (const classes of [["accessibility"], ["infrastructure", "accessibility"]]) {
-    const result = run(2, classes);
-    assert.doesNotMatch(result.calls, /run rerun/);
-    assert.match(result.output, /^pr=42$/m);
-  }
-  assert.equal(run(2, ["accessibility"], 1).calls, "", "a finding left by the first attempt reverts nothing when the second reported none");
-  assert.match(workflow("screen-reader-revert.yml"), /- if: github\.event\.workflow_run\.run_attempt != 1\n\s+uses: actions\/download-artifact@/, "the first failure's rerun waits for no download");
+test("the screen-reader lane's report says which attempt it is, which scripts/sr-revert.mjs reads", () => {
   assert.match(stepScript(srJobs().lane, "Classify the result"), /echo "SR_ATTEMPT=\$GITHUB_RUN_ATTEMPT" >> "\$RUNNER_TEMP\/sr-class\.txt"\n/);
 });
 
@@ -4512,6 +4548,7 @@ test("the workflows beside CI cancel only a pull request's superseded run: never
     "stale-pages.yml": "  group: stale-pages-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
     "ax-xray.yml": "  group: ax-xray-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
     "ax-xray-systems.yml": "  group: ax-xray-systems-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
+    "linked-folder.yml": "  group: linked-folder-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
     "first-run-windows.yml": "  group: first-run-windows-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
     "census-platforms.yml": "  group: census-platforms-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
     "incumbent.yml": "  group: incumbent-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
@@ -4906,6 +4943,10 @@ test("a job whose container image could not be pulled is retried once, and never
   const runs = (jobs, attempt = 1) => [{ id: "5", attempt, workflow: ciYml, jobs }];
   const contexts = ["install (shadcn, nova)"];
   assert.equal(failedPull(pulled), true);
+  // As e2e (3/10) failed in run 52798804721: its uploads ran anyway, with nothing checked out to run them from.
+  const uploads = { ...pulled, failedSteps: ["Initialize containers", "Run ./.github/actions/upload-artifact", "Run ./.github/actions/upload-artifact"] };
+  assert.equal(failedPull(uploads), true);
+  assert.equal(retryPlan({ runs: runs([uploads]), contexts, entries: [] }).retry, true);
   assert.equal(failedPull({ ...pulled, failedSteps: ["Initialize containers", "Run tests"] }), false);
   assert.equal(failedPull({ ...pulled, log: logLines("j", ["1 failed"]) }), false);
   const plan = retryPlan({ runs: runs([pulled]), contexts, entries: [] });
@@ -6707,6 +6748,14 @@ test("Release starts Docs pin once it has tagged, and no job waits for it", () =
 test("Release starts the list of fixes to try, which waits for no event GITHUB_TOKEN can't send", () => {
   assert.match(releaseJobs()["docs-pin"], /gh workflow run see-it-working\.yml --ref main/);
   assert.doesNotMatch(workflow("see-it-working.yml"), /^ {2}(release|workflow_run):/m);
+});
+
+test("Ouro Current merge starts beside each Ouro Current run, and never makes one wait", () => {
+  const landing = workflow("ouro-current-merge.yml");
+  assert.match(landing, /^ {2}workflow_run:\n {4}workflows: \[Ouro Current\]\n {4}types: \[requested\]$/m, "at the start, so an update lands as soon as its checks pass");
+  assert.match(landing, /^concurrency:\n {2}group: ouro-current-merge\n {2}cancel-in-progress: false$/m, "its own group: Ouro Current's runs go one at a time");
+  assert.match(landing, /ref: main\n/, "it holds the app's key, so it runs main's code only");
+  assert.match(workflow("ouro-current.yml"), /^name: Ouro Current$/m);
 });
 
 test("Release starts Ouro Current once it has tagged, since a release its own token publishes starts no workflow", () => {

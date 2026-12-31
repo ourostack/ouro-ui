@@ -2,9 +2,11 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { playwright } from "@vitest/browser-playwright";
 import { configDefaults, defineConfig } from "vitest/config";
+import type { BrowserCommand } from "vitest/node";
 import { fileURLToPath } from "node:url";
 import { writeMatrices } from "./scripts/control-matrix.mts";
 import { MotionReporter } from "./scripts/motion-reporter.mts";
+import { UnusedControlsReporter } from "./scripts/unused-controls-reporter.mts";
 import { shardArgument, TimedSequencer, TimingsReporter } from "./scripts/vitest-shards.mts";
 import { CoverageMaps, sharedInstrumenter } from "./scripts/shared-instrumenter.mts";
 import { WarmStories } from "./test/warm-stories.ts";
@@ -40,7 +42,9 @@ const conformanceTests = "test/conformance/**";
 // browser by scripts/mutation/setup.ts, from the mutant the runner in scripts/mutation/plugins.mjs
 // is running, which the `ouroMutant` command reads in this process.
 const mutation = process.env["OURO_MUTATION"] === "1";
-const mutationCommands = { ouroMutant: () => (globalThis as { __ouroMutant?: string }).__ouroMutant ?? null };
+// Each of its runners has a Vite cache of its own (scripts/mutation/vite-cache.mjs).
+const mutationCache = mutation ? process.env["OURO_MUTATION_VITE_CACHE"] : undefined;
+const ouroMutant: BrowserCommand<[]> = ({ testPath, page }) => (globalThis as { __ouroMutant?: (file?: string, page?: unknown) => string }).__ouroMutant?.(testPath, page) ?? null;
 // CI's browser test shards (`vitest run --shard=<index>/<count>`, scripts/vitest-shards.mts): each
 // measures part of the coverage, so the thresholds apply where CI merges them
 // (scripts/coverage-merge.mjs), and the sliced suites read the shard (test/slice.ts).
@@ -71,6 +75,7 @@ declare module "vitest" {
 const headroom = new HeadroomReporter();
 
 export default defineConfig({
+  ...(mutationCache ? { cacheDir: mutationCache } : {}),
   plugins: [react(), tailwindcss()],
   css: { postcss: { plugins: [squircleCorners()] } },
   resolve: { alias: { "@": fileURLToPath(new URL(".", import.meta.url)) } },
@@ -156,6 +161,7 @@ export default defineConfig({
       new CoverageMaps(),
       ...(browserShard ? [new WarmStories()] : []),
       ...(themes || conformance ? [] : [new MotionReporter()]),
+      ...(conformance ? [new UnusedControlsReporter()] : []),
       ...(shard && !themes && !conformance ? [new TimingsReporter(), new StallReporter(), ...(browserShard ? [headroom, new QuarantineReporter([headroom])] : [])] : []),
     ],
     coverage: {
@@ -169,7 +175,7 @@ export default defineConfig({
       // scripts/images.test.mjs. Files vendored from core are core's to cover (scripts/vendored.mjs).
       // ouroBuildSource() needs node:child_process, so it runs in no browser project either: its coverage is its own
       // node --test gate instead, scripts/ouro-build-source.test.mjs.
-      exclude: ["registry/ouro/lib/ouro/a2ui-core.ts", "registry/ouro/lib/ouro/squircle-corners.ts", "registry/ouro/lib/ouro/ouro-build-source.ts", "**/*.stories.tsx", "registry/ouro/lib/ouro/testing/**", "registry/ouro/e2e/**", "registry/ouro/ax/**", "registry/ouro/check/check.ts", "registry/ouro/check/run.ts", "registry/ouro/check/watch.ts", "registry/ouro/check/check-register.ts", "registry/ouro/check/ax-hooks.ts", "registry/ouro/check/serve.ts", "registry/ouro/check/fades.ts", "registry/ouro/check/base-check.ts", "registry/ouro/check/repository-check.ts", "registry/ouro/check/first-run.ts", "registry/ouro/check/first-run-{judges,eyes,machine,network,session,detours,system,windows,sso,sso-serve}.ts", "registry/ouro/images/**", "**/*.test.{ts,tsx}", "**/*.test-d.ts", "**/*.d.ts"],
+      exclude: ["registry/ouro/lib/ouro/a2ui-core.ts", "registry/ouro/lib/ouro/app-host-core.ts", "registry/ouro/lib/ouro/squircle-corners.ts", "registry/ouro/lib/ouro/ouro-build-source.ts", "**/*.stories.tsx", "registry/ouro/lib/ouro/testing/**", "registry/ouro/e2e/**", "registry/ouro/ax/**", "registry/ouro/check/check.ts", "registry/ouro/check/run.ts", "registry/ouro/check/watch.ts", "registry/ouro/check/check-register.ts", "registry/ouro/check/ax-hooks.ts", "registry/ouro/check/serve.ts", "registry/ouro/check/fades.ts", "registry/ouro/check/base-check.ts", "registry/ouro/check/repository-check.ts", "registry/ouro/check/first-run.ts", "registry/ouro/check/first-run-{judges,eyes,machine,network,session,detours,system,windows,sso,sso-serve}.ts", "registry/ouro/images/**", "**/*.test.{ts,tsx}", "**/*.test-d.ts", "**/*.d.ts"],
       // A shard writes its share as coverage/coverage-final.json; CI merges the shards' shares and
       // holds them to the same 100% (scripts/coverage-merge.mjs).
       reporter: shard ? ["json"] : ["text", "lcov"],
@@ -184,7 +190,7 @@ export default defineConfig({
         ...project,
         test: {
           ...project.test,
-          browser: { ...project.test?.browser, commands: { ...project.test?.browser?.commands, ...squircleCommands, ...behaviourCommands, ...(mutation ? mutationCommands : {}) } },
+          browser: { ...project.test?.browser, commands: { ...project.test?.browser?.commands, ...squircleCommands, ...behaviourCommands, ...(mutation ? { ouroMutant } : {}) } },
           // A whole-file quarantine entry's file runs only in the one non-blocking job (OURO_QUARANTINED_ONLY=1).
           ...(quarantinedOnly ? { include: quarantinedList } : {}),
           exclude: [...(project.test?.exclude ?? configDefaults.exclude), themeTests, conformanceTests, ...(quarantinedOnly ? [] : quarantinedList)],
@@ -269,7 +275,9 @@ export default defineConfig({
               test: {
                 name: "conformance",
                 expect: { poll: { timeout: 10_000 } },
-                setupFiles: [css, "./registry/ouro/lib/ouro/testing/setup.ts"],
+                // The mouse is parked before each test, as in the other mouse projects: left where the last one pressed, it showed the
+                // next story a button that is there only while hovered, gone once the check moved the mouse (Message/ChatTimes).
+                setupFiles: [css, "./registry/ouro/lib/ouro/testing/setup.ts", "./registry/ouro/lib/ouro/testing/pointer-setup.ts"],
                 include: [`${conformanceTests}/*.test.{ts,tsx}`],
                 browser: {
                   enabled: true,
