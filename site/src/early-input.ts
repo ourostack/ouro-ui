@@ -5,7 +5,7 @@ import {
   EARLY_PATIENCE,
   EARLY_POINTS,
   keepEarlyInput as keepSharedEarlyInput,
-  makeEarlyInputScript,
+  earlyInputScript as buildEarlyInputScript,
   type EarlyInputOptions,
   type EarlyInputWindow,
 } from "@/registry/ouro/lib/ouro/early-input";
@@ -43,7 +43,7 @@ export function keepEarlyInput(
 }
 
 /** The inline script for <head>. */
-export const earlyInputScript = makeEarlyInputScript({
+export const earlyInputScript = buildEarlyInputScript({
   scope: EARLY_SCOPE,
   mode: "last",
   keepText: true,

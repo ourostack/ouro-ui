@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement, useState, type ChangeEvent, type FormEvent } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
-import { EARLY_ANSWER, EARLY_CONTROLS, EARLY_FIELDS, EARLY_PATIENCE, EARLY_POINTS, keepEarlyInput, earlyInputScript, makeEarlyInputScript, type EarlyInputOptions, type EarlyInputWindow } from "./early-input";
+import { EARLY_ANSWER, EARLY_CONTROLS, EARLY_FIELDS, EARLY_PATIENCE, EARLY_POINTS, keepEarlyInput, earlyInputScript, type EarlyInputOptions, type EarlyInputWindow } from "./early-input";
 
 const roots: HTMLElement[] = [];
 const cleanups: Array<() => void> = [];
@@ -408,7 +408,7 @@ describe("early-input", () => {
   });
 
   it("escapes a script-closing scope in inline markup", () => {
-    const script = makeEarlyInputScript({ scope: '[data-name="</script><!--"]' });
+    const script = earlyInputScript({ scope: '[data-name="</script><!--"]' });
     expect(script).not.toContain("</script>");
     expect(script).not.toContain("<!--");
   });
@@ -565,10 +565,11 @@ describe("early-input", () => {
   });
 
   it("serializes the head script with its scope and defaults", () => {
-    expect(earlyInputScript).toContain(JSON.stringify(EARLY_CONTROLS));
-    expect(earlyInputScript).toContain(JSON.stringify(EARLY_FIELDS));
-    expect(earlyInputScript).toContain(JSON.stringify(EARLY_POINTS));
-    expect(earlyInputScript).toContain(`,${EARLY_PATIENCE},${EARLY_ANSWER},`);
-    expect(earlyInputScript).toContain('"mode":"fifo"');
+    const script = earlyInputScript();
+    expect(script).toContain(JSON.stringify(EARLY_CONTROLS));
+    expect(script).toContain(JSON.stringify(EARLY_FIELDS));
+    expect(script).toContain(JSON.stringify(EARLY_POINTS));
+    expect(script).toContain(`,${EARLY_PATIENCE},${EARLY_ANSWER},`);
+    expect(script).toContain('"mode":"fifo"');
   });
 });

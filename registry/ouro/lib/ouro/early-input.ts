@@ -41,7 +41,7 @@ export type EarlyInputWindow = Window & { __ouroEarlyInput?: number; __ouroEarly
 
 /**
  * Keeps a server-rendered press, field text or pointer drag until its exact control hydrates, then answers it once.
- * Use `makeEarlyInputScript()` for the inline page script; this function runs it and a replay coordinator.
+ * Use `earlyInputScript()` for the inline page script; this function runs it and a replay coordinator.
  * @internal
  * @example
  * keepEarlyInput(window, EARLY_CONTROLS, EARLY_POINTS, EARLY_FIELDS, "html", EARLY_PATIENCE, EARLY_ANSWER, { mode: "fifo" })
@@ -504,24 +504,36 @@ export function keepEarlyInput(
 
 /**
  * Builds an inline script that keeps early input until its original control hydrates.
+ *
+ * Install `lib-early-input` using [Installing](https://ui.ouroboros.bot/docs/installing/#server-rendered-react-presses).
  * Put it in `<head>` before the app's React content, as a classic inline script, not async or a module.
+ * If your Content Security Policy requires a nonce, pass that nonce to the script.
+ * Render the same script and options on the server and client.
+ *
  * The default scope is `html`, with FIFO actions, text and pointer drags. Repeated ordinary controls
  * coalesce at their latest position; each increment or decrement press is retained. Use `mode: "last"`
- * for the site's single retained press, and `scope: "#root"` when React renders only that root.
+ * when only the latest action should survive, and `scope: "#root"` when React renders only that root.
+ * Set `keepText: false` or `keepPoints: false` to retain only the input your app needs.
+ *
  * A form with a method stays native unless an earlier choice or text in that form is pending.
  * `nativeChoices: true` preserves native radios' and checkboxes' immediate visual state.
  * Use nothing instead on a client-only page, where no server-rendered control is waiting for hydration.
  *
  * @group App setup
  * @example
- * <script dangerouslySetInnerHTML={{ __html: makeEarlyInputScript({ scope: "html", mode: "fifo", keepText: false, keepPoints: false, nativeChoices: true }) }} />
+ * <html>
+ *   <head>
+ *     <script nonce={nonce} dangerouslySetInnerHTML={{ __html: earlyInputScript() }} />
+ *   </head>
+ *   <body>{children}</body>
+ * </html>
  * @claim "Builds an inline script that keeps early input until its original control hydrates" registry/ouro/lib/ouro/early-input.test.ts verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > isolates an early interaction from React and document listeners under %s)
  * @claim "Repeated ordinary controls coalesce at their latest position" registry/ouro/lib/ouro/early-input.test.ts verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > coalesces a repeated choice at its latest position and restores every held look)
  * @claim "each increment or decrement press is retained" registry/ouro/lib/ouro/early-input.test.ts verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > retains every stepper press under %s)
  * @claim "A form with a method stays native unless an earlier choice or text in that form is pending" registry/ouro/lib/ouro/early-input.test.ts verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > holds a keyboard or requestSubmit send only behind a same-form choice under %s)
  * @claim "preserves native radios' and checkboxes' immediate visual state" registry/ouro/lib/ouro/early-input.test.ts verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > preserves a native checkbox's visible choice and synchronizes it once under %s)
  */
-export function makeEarlyInputScript(options: EarlyInputOptions & { scope?: string; patience?: number; answerWithin?: number } = {}): string {
+export function earlyInputScript(options: EarlyInputOptions & { scope?: string; patience?: number; answerWithin?: number } = {}): string {
   const scope = options.scope ?? "html";
   const patience = options.patience ?? EARLY_PATIENCE;
   const answerWithin = options.answerWithin ?? EARLY_ANSWER;
@@ -535,6 +547,3 @@ export function makeEarlyInputScript(options: EarlyInputOptions & { scope?: stri
   const quote = (value: unknown) => JSON.stringify(value).replace(/</g, "\\u003c");
   return `try{(${keepEarlyInput.toString()})(window,${[EARLY_CONTROLS, EARLY_POINTS, EARLY_FIELDS, scope].map(quote).join(",")},${quote(patience)},${quote(answerWithin)},${quote(kept)})}catch(e){console.error("[ouro-ui] EarlyInput: could not start. Fix: check the inline script and its scope.",e)}`;
 }
-
-/** The default inline script: FIFO presses, text and drags, for React rendering the whole document. */
-export const earlyInputScript = makeEarlyInputScript();

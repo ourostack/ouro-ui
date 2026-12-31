@@ -75,13 +75,13 @@ npx shadcn@latest add ourostack/ouro-ui/lib-early-input#v1.3.1476
 ```
 
 ```tsx
-import { makeEarlyInputScript } from "@/lib/ouro/early-input";
+import { earlyInputScript } from "@/lib/ouro/early-input";
 
 export function EarlyInput() {
   return (
     <script
       dangerouslySetInnerHTML={{
-        __html: makeEarlyInputScript({
+        __html: earlyInputScript({
           scope: "html",
           mode: "fifo",
           keepText: false,
@@ -99,7 +99,7 @@ Use `scope: "html"` for React Router and whole-document React rendering, or `sco
 
 A replay requires the original control to remain connected, enabled and inside its scope; a removed or replaced control is dropped.[^early-input] Native forms with a `method` are sent normally unless an earlier choice or text in that same form is still pending; `requestSubmit()` and keyboard submit events follow the same rule.[^early-input] Use `requestSubmit()` rather than `form.submit()`, which bypasses submit events.
 
-See [makeEarlyInputScript](../makeEarlyInputScript.md) for the options. A Content Security Policy that requires a nonce needs that nonce on the script, as on any inline script. Render the same script and options on the server and the client.
+See [earlyInputScript](../earlyInputScript.md) for the options. A Content Security Policy that requires a nonce needs that nonce on the script, as on any inline script. Render the same script and options on the server and the client.
 
 [^early-input]: registry/ouro/lib/ouro/early-input.test.ts verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > isolates an early interaction from React and document listeners under %s) verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > retains every stepper press under %s) verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > coalesces a repeated choice at its latest position and restores every held look) verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > drops a press when its exact control is replaced before hydration under %s) verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > holds a keyboard or requestSubmit send only behind a same-form choice under %s) verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > preserves a native checkbox's visible choice and synchronizes it once under %s)
 [^early-site]: site/src/early-input.ts; site/src/early-input.test.ts verify:fileLine(site/src/early-input.ts, /scope: EARLY_SCOPE/) verify:fileLine(site/src/early-input.ts, /mode: "last"/) verify:testExists(site/src/early-input.test.ts::keepEarlyInput > keeps a press on a slider's track as where the finger left it, and presses there again once it has hydrated) verify:testExists(site/src/early-input.test.ts::keepEarlyInput > puts typed text back once its field has hydrated and lost it, as an input the page hears)

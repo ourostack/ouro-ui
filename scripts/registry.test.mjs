@@ -678,7 +678,7 @@ test("each item has a one-line description and a docs message with its docs URL"
   // settleHtml goes in an app's Worker, build or page, and no component imports it.
   assert.match(item("lib-live-facts").description, /^settleHtml\(\), .* No component imports it; add it by name\. /);
   // Early input goes in an app's page shell, and no component imports it.
-  assert.match(item("lib-early-input").description, /^makeEarlyInputScript\(\), .* No component imports it; add it by name\. /);
+  assert.match(item("lib-early-input").description, /^earlyInputScript\(\), .* No component imports it; add it by name\. /);
   assert.match(item("ouro-testing").description, /^Installed with every -tests item; you don't need to add it\. /);
   assert.match(item("sheet-tests").docs, /https:\/\/ui\.ouroboros\.bot\/docs\/testing\.md$/);
   for (const name of components) {
