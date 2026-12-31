@@ -1153,6 +1153,15 @@ describe("IdeasBoard by keyboard", () => {
     ]);
   });
 
+  it("keeps the paper open when the app hands over new ideas with the person on it", async () => {
+    const { host, rerender } = await board();
+    await act(async () => paper(host).focus());
+    const next = kitchen({ open: false });
+    await rerender(<IdeasBoard ideas={next.ideas} />);
+    expect(document.activeElement).toBe(paper(host));
+    expect(next.ideas.isOnPaper).toBe(true);
+  });
+
   it("fits a phone's width with a long word on the paper", async () => {
     await page.viewport(390, 844);
     const long = "w".repeat(200);

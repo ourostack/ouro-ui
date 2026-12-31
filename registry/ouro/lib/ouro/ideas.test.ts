@@ -284,6 +284,7 @@ describe("getting around an ideas board", () => {
     service.down = true;
     await ideas.takeDown("q");
     expect(ideas.problem({ id: "q" })).toBeDefined();
+    expect(ideas.problem("takeAllBack")).toBeUndefined();
     ideas.ask("q");
     expect(ideas.problem({ id: "q" })).toBeUndefined();
   });
