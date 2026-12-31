@@ -475,11 +475,11 @@ interface StoryRun {
 }
 
 /** Uses a story's controls one after another, and says what is wrong with it. */
-function useStory(entry: StoryEntry): Promise<StoryRun> {
-  return storyRun(`the actions check of ${entry.id}`, (current) => useStoryInTurn(entry, current));
+function runStory(entry: StoryEntry): Promise<StoryRun> {
+  return storyRun(`the actions check of ${entry.id}`, (current) => runStoryInTurn(entry, current));
 }
 
-async function useStoryInTurn({ Story, parameters }: StoryEntry, current: () => boolean): Promise<StoryRun> {
+async function runStoryInTurn({ Story, parameters }: StoryEntry, current: () => boolean): Promise<StoryRun> {
   const declared: ConformanceParameters = parameters.conformance ?? {};
   const host = await renderStory(Story);
   layOut(host, parameters);
@@ -946,7 +946,7 @@ describe.each([
   it.each(conformanceStories)(
     "$id keeps focus in the page and announces each message once after every action",
     async (entry) => {
-      const { problems, unshown, unused } = await useStory(entry);
+      const { problems, unshown, unused } = await runStory(entry);
       // scripts/unused-controls-reporter.mts lists them once every story has run.
       if (unused.length > 0) meta.unusedControls = unused;
       expect([...problems, ...unshownAtEveryWidth(entry.id, width, unshown)].join("\n")).toBe("");
@@ -957,7 +957,7 @@ describe.each([
 
 /** Everything one run says against a story at the width the page has. */
 async function actionProblems(entry: StoryEntry): Promise<string> {
-  const { problems, unshown } = await useStory(entry);
+  const { problems, unshown } = await runStory(entry);
   return [...problems, ...unshown].join("\n");
 }
 
@@ -1036,20 +1036,20 @@ describe("actions prove they can fail", () => {
     NotOfferedAgainPastDialog: "unmarked/?/button Choose",
     CoveredFromTheStart: "unmarked/?/button Save",
   }))("and list what the run left unused on $id", async (entry) => {
-    expect((await useStory(entry)).unused).toContain(entry.expected);
+    expect((await runStory(entry)).unused).toContain(entry.expected);
   }, 60_000);
 
   it.each(brokenFor({
     NotOfferedAgainOnlyWhenWide: "",
     NotOfferedAgainMisspelt: 'notOfferedAgain declares "unmarked/? Chose", but no control has that name',
   }))("and judge a declaration at the widths that show its button, on $id", async (entry) => {
-    const narrow = await useStory(entry);
+    const narrow = await runStory(entry);
     expect(narrow.problems).toEqual([]);
     expect(narrow.unshown).toHaveLength(1);
     expect(unshownAtEveryWidth(entry.id, 390, narrow.unshown)).toEqual([]);
     await endStories();
     await page.viewport(1280, 800);
-    const wide = await useStory(entry);
+    const wide = await runStory(entry);
     expect([...wide.problems, ...unshownAtEveryWidth(entry.id, 1280, wide.unshown)].join("\n")).toContain(entry.expected);
     if (entry.expected === "") expect([...wide.problems, ...wide.unshown]).toEqual([]);
   }, 60_000);
