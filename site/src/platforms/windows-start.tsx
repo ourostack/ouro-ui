@@ -11,7 +11,7 @@ import { Band, NextPage, SectionMenu } from "./shell";
 const kit = kits.windows;
 
 
-/** /windows/start/: the feed, the package, a first button with an action, and the agent's card, from the kit's README "Use it". */
+/** /windows/start/: the package, a first button with an action, and the agent's card, from the kit's README "Use it". */
 export default function WindowsStart(): JSX.Element {
   return (
     <div id="windows-start" className="apple platform-page">
@@ -24,16 +24,15 @@ export default function WindowsStart(): JSX.Element {
         description={
           <div className="grid gap-3">
             <p>
-              {claim("Each release publishes the packages to GitHub Packages, ourostack's NuGet feed, which asks for a sign-in even for public packages: a token with read:packages.", { source: { spec: "https://github.com/ourostack/ouro-ui-windows/blob/65dc6dce47d3e7e8f77164f63e617b9ee3e1b773/README.md" }, verify: [{ fileLine: "site/src/platforms/kits.json", pattern: "a token with read:packages" }] })}{" "}
-              <InlineCode>gh auth token</InlineCode> gives you one, after <InlineCode>gh auth refresh -s read:packages</InlineCode>.
+              {claim("The package is on nuget.org, so there's nothing to sign in to.", { source: { spec: "https://github.com/ourostack/ouro-ui-windows/blob/65eb72f5a57c6aa97486e12ea8c4d9b4ab3ccc40/README.md" }, verify: [{ fileLine: "site/src/platforms/kits.json", pattern: "so there is nothing to sign in to and no token" }] })}
             </p>
-            <Command command={kit.feedLine} />
             <Command command={kit.packageLine} />
-            <p className="apple-fine">
-              {claim("Rather not sign in? Each release attaches its .nupkg files too, for a local feed.", { source: { spec: "https://github.com/ourostack/ouro-ui-windows/blob/65dc6dce47d3e7e8f77164f63e617b9ee3e1b773/README.md" }, verify: [{ fileLine: "site/src/platforms/kits.json", pattern: "for a local feed with no sign-in" }] })}{" "}
-              <a className="apple-inline-link" href={kit.releaseUrl}>
-                Release {kit.release}
-              </a>
+            <p>
+              Your project needs to target{" "}
+              <InlineCode>
+                {claim("net10.0-windows10.0.26100", { source: { spec: "https://github.com/ourostack/ouro-ui-windows/blob/65eb72f5a57c6aa97486e12ea8c4d9b4ab3ccc40/src/Ouro.UI.Windows/Ouro.UI.Windows.csproj" }, verify: { equals: "site/src/platforms/kits.json#windows.targetFramework", is: "net10.0-windows10.0.26100" } })}
+              </InlineCode>
+              .
             </p>
           </div>
         }
@@ -81,9 +80,19 @@ export default function WindowsStart(): JSX.Element {
             </p>
           </li>
           <li className="platform-step">
-            <h3 className="site-h3 text-base">Check what you installed</h3>
+            <h3 className="site-h3 text-base">Check where a release came from</h3>
+            <p>
+              Download <InlineCode>Ouro.UI.Windows.{kit.release}.nupkg</InlineCode> from{" "}
+              <a className="apple-inline-link" href={kit.releaseUrl}>
+                release {kit.release}
+              </a>
+              , then:
+            </p>
             <Command command={kit.attestLine} />
-            <p className="apple-fine">{claim("The release workflow attests each file it attaches, so you can check a package was built from its tag.", { source: { spec: "https://github.com/ourostack/ouro-ui-windows/blob/65dc6dce47d3e7e8f77164f63e617b9ee3e1b773/README.md" }, verify: [{ fileLine: "site/src/platforms/kits.json", pattern: "gives each file it attaches a GitHub build attestation" }] })}</p>
+            <p className="apple-fine">
+              {claim("The release workflow attests each file it attaches, so you can check it was built from its tag.", { source: { spec: "https://github.com/ourostack/ouro-ui-windows/blob/65dc6dce47d3e7e8f77164f63e617b9ee3e1b773/README.md" }, verify: [{ fileLine: "site/src/platforms/kits.json", pattern: "gives each file it attaches a GitHub build attestation" }] })}{" "}
+              nuget.org adds its own signature to its copy, so this check is for the release&rsquo;s file.
+            </p>
           </li>
         </ol>
       </Band>

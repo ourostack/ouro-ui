@@ -72,9 +72,10 @@ const PANELS: Record<Platform, { label: string; body: ReactNode; links: Array<{ 
     body: (
       <>
         <p>
-          {claim("26 components in WinUI 3, and App Actions and MCP for agents, from the same declaration.", {
+          {counts.windows}{" "}
+          {claim("controls in WinUI 3, and App Actions and MCP for agents, from the same declaration.", {
             source: { spec: "https://github.com/ourostack/ouro-ui-windows/blob/65dc6dce47d3e7e8f77164f63e617b9ee3e1b773/README.md" },
-            verify: [{ count: "site/src/platforms/kits.json#windows.components", is: 26 }, { fileLine: "site/src/platforms/kits.json", pattern: "all generated from ouro-ui-core's one defineAction declaration" }],
+            verify: [{ fileLine: "docs/platforms/parity.md", pattern: "Component names: .*Windows has \\d+ of \\d+" }, { fileLine: "site/src/platforms/kits.json", pattern: "all generated from ouro-ui-core's one defineAction declaration" }],
           })}{" "}
           {claim("Every pull request reads each one through UI Automation, has NVDA read the tables, and presses an agent's card as a person would.", { source: { spec: "https://github.com/ourostack/ouro-ui-windows/blob/65dc6dce47d3e7e8f77164f63e617b9ee3e1b773/README.md" }, verify: [{ fileLine: "site/src/platforms/kits.json", pattern: "reads the window through UI Automation" }, { fileLine: "site/src/platforms/kits.json", pattern: "starts NVDA through Guidepup" }, { fileLine: "site/src/platforms/kits.json", pattern: "presses it as a person would" }] })}
         </p>
@@ -91,9 +92,10 @@ const PANELS: Record<Platform, { label: string; body: ReactNode; links: Array<{ 
     body: (
       <>
         <p>
-          {claim("26 components in Jetpack Compose, and AppFunctions for agents, from the same declaration.", {
+          {counts.android}{" "}
+          {claim("composables, and AppFunctions for agents, from the same declaration.", {
             source: { spec: "https://github.com/ourostack/ouro-ui-android/blob/1f47ebe626806473f8c2c971d3e91da32b641dc5/README.md" },
-            verify: [{ count: "site/src/platforms/kits.json#android.components", is: 26 }, { fileLine: "site/src/platforms/kits.json", pattern: "AppFunctions for agents, both from ouro-ui-core's one defineAction declaration" }],
+            verify: [{ fileLine: "docs/platforms/parity.md", pattern: "Component names: .*Android has \\d+ of \\d+" }, { fileLine: "site/src/platforms/kits.json", pattern: "AppFunctions for agents, both from ouro-ui-core's one defineAction declaration" }],
           })}{" "}
           {claim("Every pull request checks what a screen reader hears, 48 dp touch targets, 200% text and contrast, and calls the AppFunctions on an Android emulator.", { source: { spec: "https://github.com/ourostack/ouro-ui-android/blob/1f47ebe626806473f8c2c971d3e91da32b641dc5/README.md" }, verify: [{ fileLine: "site/src/platforms/kits.json", pattern: "names and roles in the semantics tree, 48 dp touch targets, reduced motion, text that reflows at 200%, and contrast" }, { fileLine: "site/src/platforms/kits.json", pattern: "the sample on an Android 17 emulator" }] })}
         </p>
@@ -237,7 +239,7 @@ function Coverage(): JSX.Element {
         ))}
       </ul>
       <p className="platform-footnote">
-        {claim("Counted from the parity matrix, which counts every control a kit exports: the agent's card surface too, and on Windows three buttons web draws inside other components.", {
+        {claim("Counted from the parity matrix, which counts every control a kit exports: the agent's card surface too, previews, and on Windows the parts web draws inside other components.", {
           source: { file: "docs/platforms/parity.md" },
           verify: [{ testExists: "scripts/parity-matrix.test.mjs::the parity page shows what its data renders" }, { fileLine: "docs/platforms/parity.md", pattern: "`OuroNavButton`" }],
         })}

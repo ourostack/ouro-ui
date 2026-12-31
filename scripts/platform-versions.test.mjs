@@ -141,9 +141,13 @@ test("the lines that install a kit name its pinned release, whatever version the
   const android = real(ANDROID_PAGE).replace(/ouro-hx:\d+\.\d+\.\d+/, "ouro-hx:0.1.7");
   assert.match(android, /ouro-hx:0\.1\.7/);
   assert.match(renderAndroid(android, facts), /^dependencies \{ implementation\("bot\.ouro\.ui:ouro-hx:0\.3\.0"\) \}$/m);
-  const windows = real(WINDOWS_PAGE).replace(/--version \d+\.\d+\.\d+/, "--version 0.1.7");
-  assert.match(windows, /--version 0\.1\.7/);
-  assert.match(renderWindows(windows, facts), /^dotnet add package Ouro\.UI\.Windows --version 0\.2\.0 --source ouro$/m);
+});
+
+test("Windows installs from nuget.org with one command, on the guide and the start page alike, with no feed to add or token to make (#7759)", () => {
+  const guide = renderWindows(real(WINDOWS_PAGE), facts);
+  assert.deepEqual(guide.match(/^dotnet .*$/gm), ["dotnet add package Ouro.UI.Windows"]);
+  assert.equal(JSON.parse(renderSiteKits(real(SITE_KITS), facts)).windows.packageLine, "dotnet add package Ouro.UI.Windows");
+  for (const text of [guide, real(SITE_KITS), real("site/src/platforms/windows-start.tsx")]) assert.doesNotMatch(text, /nuget\.pkg\.github|read:packages|nuget add source/);
 });
 
 test("the site's kits.json names each kit's pinned release in its release, its link and its install lines, and nothing else moves (#7256)", () => {
