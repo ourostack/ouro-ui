@@ -251,6 +251,10 @@
     "status": 200,
     "checked": "2026-12-27"
   },
+  "https://github.com/ourostack/ouro-ui-android/blob/070e428efbbbada1599e4e1bfdabeb45835ddf69/core-provenance.json": {
+    "status": 200,
+    "checked": "2026-12-31"
+  },
   "https://github.com/ourostack/.github/blob/31422b9b73c66b7df4820bd749f520b247c00c6d/tools/red-main/auto-revert.mjs#L158": {
     "status": 200,
     "checked": "2026-12-14"
@@ -363,17 +367,9 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-core/blob/629c69651492bd949c7693d2971cd6ce6f394e77/parity.json": {
-    "status": 200,
-    "checked": "2026-12-30"
-  },
   "https://github.com/ourostack/ouro-ui-android/pull/94": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.18.7": {
-    "status": 200,
-    "checked": "2026-12-30"
   },
   "https://github.com/ourostack/ouro-ui-android/releases/latest": {
     "status": 200,
@@ -458,10 +454,6 @@
   "https://github.com/ourostack/ouro-ui-apple/blob/700c973facc51ab0c00354bffb940c6cbae0340f/docs/ouro-reins/README.md#L122-L126": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-android/blob/2ca28e5ab65115965f473082205b20478fd00af1/.github/workflows/ci.yml#L37-L48": {
-    "status": 200,
-    "checked": "2026-12-30"
   },
   "https://github.com/electron/electron/blob/d08824bbf911dfe2cb78fde33935b3a2e01ba8a8/DEPS#L4-L5": {
     "status": 200,
@@ -586,10 +578,6 @@
   "https://github.com/ourostack/ouro-ui-core/blob/16698c8ec52c6c597d21dae566beecfb3dccfb93/src/chat-approval.mts": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.24.1": {
-    "status": 200,
-    "checked": "2026-12-30"
   },
   "https://github.com/ourostack/ouro-ui-core/blob/20d06ff7ff7ffb3c50e33add65959608148edcd6/docs/guides/actions.md#L45": {
     "status": 200,
@@ -939,6 +927,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-android/blob/070e428efbbbada1599e4e1bfdabeb45835ddf69/.github/workflows/ci.yml#L37-L48": {
+    "status": 200,
+    "checked": "2026-12-31"
+  },
   "https://github.com/ourostack/ouro-ui-android/blob/040ec32d8d6839bce751395420704f55b2f47b88/LICENSE": {
     "status": 200,
     "checked": "2026-12-28"
@@ -1243,6 +1235,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.18.13": {
+    "status": 200,
+    "checked": "2026-12-31"
+  },
   "https://github.com/ourostack/ouroboros/blob/9969ef6168c6d36eee8473ee91a5dce76e42a568/src/repertoire/deferred-tools.ts#L20-L27": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1346,10 +1342,6 @@
   "https://schema.org/softwareVersion": {
     "status": 200,
     "checked": "2026-12-28"
-  },
-  "https://github.com/ourostack/ouro-ui-android/blob/2ca28e5ab65115965f473082205b20478fd00af1/core-provenance.json": {
-    "status": 200,
-    "checked": "2026-12-30"
   },
   "https://support.apple.com/en-us/102650": {
     "status": 200,
@@ -1463,6 +1455,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.24.4": {
+    "status": 200,
+    "checked": "2026-12-31"
+  },
   "https://www.nngroup.com/articles/progressive-disclosure/": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1534,6 +1530,10 @@
   "https://www.w3.org/WAI/WCAG22/Understanding/label-in-name": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-core/blob/5972ba6defc4ca122b0d1f24d4b8332bc44753fe/parity.json": {
+    "status": 200,
+    "checked": "2026-12-31"
   },
   "https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html": {
     "status": 200,

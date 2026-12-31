@@ -1,6 +1,6 @@
 /* global addEventListener, document, Event, KeyboardEvent, queueMicrotask, window */
 import { describe, test } from "node:test";
-import { closeTones, cuts } from "./feel-hard-cut-page.mjs";
+import { closeTones, cuts, twoLayers } from "./feel-hard-cut-page.mjs";
 
 describe("a picture that hard cuts to another fails", () => {
   for (const [kind, put, show] of [
@@ -265,6 +265,16 @@ describe("a picture that hard cuts to another fails", () => {
     await window.after(300);
     window.sky("rgb(180 210 240)");
   }));
+  for (const [kind, put] of twoLayers) for (const [how, one, other] of [["dims before the cut", 0.5, 0], ["cuts to another at half strength", 0, 0.5]]) {
+    test(`a ${kind} that ${how}, then shows it in full`, () => cuts(put, `(async () => {
+      window.mix(${one}, ${other});
+      await window.frames(2);
+      window.mix(0, 1);
+    })()`));
+  }
+  test("a square of one colour that becomes a disc of about its size", () => cuts(() => {
+    window.place.innerHTML = `<svg viewBox="0 0 160 160"><rect x="20" y="20" width="100" height="100" fill="#b91c1c"/></svg>`;
+  }, () => { document.querySelector("rect").outerHTML = `<circle cx="90" cy="90" r="56" fill="#b91c1c"/>`; }));
   test("a pale drawing over a see-through scrim", () => cuts(() => {
     window.place.classList.add("stack");
     window.place.innerHTML = `<div style="background: rgb(0 0 0 / 60%)"></div><svg viewBox="0 0 160 160"><path d="M20 20H140V60H20z" fill="#fff"/></svg>`;
