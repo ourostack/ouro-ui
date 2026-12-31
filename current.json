@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-31T14:46:11.796Z",
+  "generatedAt": "2026-12-31T15:07:37.374Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -165,7 +165,7 @@
     },
     {
       "repo": "ourostack/factory",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -175,7 +175,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 2177,
+        "url": "https://github.com/ourostack/factory/pull/2177"
+      }
     },
     {
       "repo": "ourostack/flow-review",
@@ -246,7 +249,7 @@
     },
     {
       "repo": "ourostack/housesitter",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": "app/project.yml",
@@ -271,7 +274,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 2076,
+        "url": "https://github.com/ourostack/housesitter/pull/2076"
+      }
     },
     {
       "repo": "ourostack/ouro-current-fixture-android",
