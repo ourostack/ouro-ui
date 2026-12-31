@@ -4182,7 +4182,7 @@ describe("a bar fixed over a rounded panel", () => {
   });
 });
 
-it("scrolls the next surfaces into view together, never judging one under a bar or cut off by its scroller", async () => {
+it("never passes a surface in a shared round for lying under a bar or being cut off by its scroller", async () => {
   const shape = "border-radius:16px;corner-shape:squircle;--sq-tl:16px;--sq-tr:16px;--sq-br:16px;--sq-bl:16px";
   const leak = '<div style="position:absolute;inset:0;background:#f40"></div>';
   const card = (id: string, inside = "") => `<div id="${id}" style="position:relative;width:100px;height:60px;background:#eef4fa;${shape}">${inside}</div>`;
@@ -4203,10 +4203,9 @@ it("scrolls the next surfaces into view together, never judging one under a bar 
   };
   const gap = `<div style="height:${innerHeight - 160}px"></div>`;
   try {
-    expect(await scan(`${space}${card("a")}${gap}${card("b")}${space}`)).toEqual([]);
-    expect(captures).toBe(3);
-    // What lies behind them is no cover.
-    expect(await scan(`<div style="position:absolute;inset:0;z-index:-1;background:#f5f5f7"></div>${space}${card("a")}${gap}${card("b")}${space}`)).toEqual([]);
+    // A title its own box cuts off is no paint past the card, so the cards still share a round.
+    const title = '<div style="overflow:hidden;white-space:nowrap">A long title that runs past the card</div>';
+    expect(await scan(`${space}${card("a", title)}<div style="height:20px"></div>${card("b", title)}${space}`)).toEqual([]);
     expect(captures).toBe(3);
     expect(await scan(`<div style="position:fixed;inset:0 0 auto;${bar}"></div>${space}${card("a", leak)}${space}`)).toEqual(["div#a"]);
     expect(await scan(`<div style="position:fixed;inset:auto 0 0;${bar}"></div>${space}${card("a")}${gap}${card("b", leak)}${space}`)).toEqual(["div#b"]);
@@ -4245,7 +4244,7 @@ it("still finds what a card that clips one way only, a list card's underline and
     <li id="b" style="width:100px;height:80px;background:#eef4fa;${shape}"></li></ul>`;
   root.querySelector("x-label")!.attachShadow({ mode: "open" }).innerHTML = '<div style="white-space:nowrap;color:#000;font:16px/16px monospace">A label that runs past the card</div>';
   expect((await findSquirclePaint()).map((issue) => issue.element)).toEqual(["li#a"]);
-  root.innerHTML = `<ul style="list-style:none;margin:0;padding:12px"><li id="a" style="box-sizing:border-box;width:100px;height:60px;padding-top:40px;margin-bottom:40px;background:#eef4fa;${shape};font:16px/20px monospace;text-decoration:underline 4px #000;text-underline-offset:12px">Label</li>
+  root.innerHTML = `<ul style="list-style:none;margin:0;padding:12px"><li id="a" style="box-sizing:border-box;width:100px;height:60px;padding-top:40px;margin-bottom:40px;background:#eef4fa;${shape};font:16px/20px monospace;text-decoration-line:underline;text-decoration-thickness:4px;text-decoration-color:#000;text-underline-offset:12px">Label</li>
     <li id="b" style="width:100px;height:60px;background:#eef4fa;${shape}"></li></ul>`;
   expect((await findSquirclePaint()).map((issue) => issue.element)).toEqual(["li#a"]);
 }, paintTimeout);

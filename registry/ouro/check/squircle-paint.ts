@@ -947,7 +947,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
   const everythingHit = new CSSStyleSheet();
   everythingHit.replaceSync("*, *::before, *::after { pointer-events: auto !important; }");
   // The surfaces something else covers here, or whose paint the window or a scroller cuts off here, out to the margin a
-  // screenshot takes in. A lone check, or a scroll to the middle, sees those as well as they can be seen.
+  // screenshot takes in. A lone check sees those as well as they can be seen.
   const obscured = (indexes: number[]) => {
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, everythingHit];
     try {
@@ -967,11 +967,21 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
           return hits(at === 0 || at === 3 ? rect.left + x : rect.right - x, at < 2 ? rect.top + y : rect.bottom - y);
         }) || !hits(middleX, rect.top + 1) || !hits(middleX, rect.bottom - 1) || !hits(rect.left + 1, middleY) || !hits(rect.right - 1, middleY)) return true;
         if (clipsAll(prep)) return false;
-        return [el, ...el.querySelectorAll("*")].filter(visible).flatMap((source) => [source.getBoundingClientRect(), ...textRects(source)]).some((part) => {
-          const left = Math.max(part.left, rect.left - margin);
-          const top = Math.max(part.top, rect.top - margin);
-          const right = Math.min(part.right, rect.right + margin);
-          const bottom = Math.min(part.bottom, rect.bottom + margin);
+        return [el, ...el.querySelectorAll("*")].filter(visible).flatMap((source) => [
+          { part: source.getBoundingClientRect(), from: source.parentElement! },
+          ...textRects(source).map((part) => ({ part, from: source })),
+        ]).some(({ part, from }) => {
+          let left = Math.max(part.left, rect.left - margin);
+          let top = Math.max(part.top, rect.top - margin);
+          let right = Math.min(part.right, rect.right + margin);
+          let bottom = Math.min(part.bottom, rect.bottom + margin);
+          // What a box inside the surface cuts off, as with a long title, is drawn nowhere.
+          for (let box = from; box !== el && el.contains(box); box = box.parentElement!) {
+            const { overflowX, overflowY } = getComputedStyle(box);
+            const bounds = box.getBoundingClientRect();
+            if (overflowX !== "visible") [left, right] = [Math.max(left, bounds.left), Math.min(right, bounds.right)];
+            if (overflowY !== "visible") [top, bottom] = [Math.max(top, bounds.top), Math.min(bottom, bounds.bottom)];
+          }
           // Each piece of it past one of the surface's edges.
           return [
             [left, top, right, Math.min(bottom, rect.top)],
@@ -1022,38 +1032,12 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       // Batch the plain surfaces in view: every one shares the unmasked shots, and those whose paint could meet, as a card and the box in it, are masked in turns. Any difference or frame drift falls back to a lone check.
       const currentRect = el.getBoundingClientRect();
       if (currentRect.height <= innerHeight && currentRect.width <= innerWidth) {
-        const inView = fullyVisible(el, currentRect);
-        if (!inView || obscured([position]).size) {
+        if (!fullyVisible(el, currentRect)) {
           const scrolledFrom = scrollState();
-          const before = ancestorScrollers.map((node) => ({ left: node.scrollLeft, top: node.scrollTop }));
-          let settled = false;
-          if (!inView && !forceSingle[position]) {
-            // Near the top, so the surfaces after it come into view with it. One that can't share gains nothing there.
-            const original = el.getAttribute("style");
-            const normalized = el.style.cssText;
-            const scrollMargin = save(el, "scroll-margin-top");
-            el.style.setProperty("scroll-margin-top", `${margin}px`, "important");
-            el.scrollIntoView({ block: "start", inline: "center", behavior: "instant" });
-            restore(el, "scroll-margin-top", scrollMargin);
-            restoreStyle(el, original, normalized);
-            settled = batchCandidate(position, single) !== null && !obscured([position]).size;
-          }
-          const centre = () => el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
-          if (!settled) centre();
+          el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
           if (scrollState() !== scrolledFrom) {
             prepared.clear();
             await nextFrame(2);
-            // The page may have answered the scroll, as with a bar that appears.
-            if (settled && obscured([position]).size) {
-              centre();
-              await nextFrame(2);
-            }
-            // The middle can be no better than where it was in view.
-            if (inView && obscured([position]).size) {
-              for (const [index, node] of ancestorScrollers.entries()) node.scrollTo({ ...before[index]!, behavior: "instant" });
-              await nextFrame(2);
-            }
-            prepared.clear();
             single = getPrepared(position);
             if (!single) continue;
           }
