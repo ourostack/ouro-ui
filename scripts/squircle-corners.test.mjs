@@ -56,16 +56,16 @@ const dedupe = (source) => {
 
 test("squircle corners: a rounded rule gets a sibling that records its radii and shrinks its own, and one --sq-clip shape in the lowest layer, which and the fallback clip", async () => {
   const out = await run("@layer utilities{.card{border-radius:12px}.card:focus-visible{outline:2px solid blue}}");
-  assert.match(out, /^@layer squircle-corners;@property --sq-notch/);
-  assert.match(out, /\.card\{--sq-r:12px;--sq-tl:var\(--sq-r\);--sq-tr:var\(--sq-r\);--sq-br:var\(--sq-r\);--sq-bl:var\(--sq-r\);border-radius:var\(--sq-d\)\}/);
+  assert.match(out, /^@layer squircle-corners;@property --sq-clip-use\{syntax:"\*";inherits:false\}/);
+  assert.match(out, /\.card\{--sq-r:12px;--sq-tl:var\(--sq-r\);--sq-tr:var\(--sq-r\);--sq-br:var\(--sq-r\);--sq-bl:var\(--sq-r\);border-radius:var\(--sq-d\);--sq-clip-use:var\(--sq-clip\)\}/);
   assert.match(out, /@layer squircle-corners\{@supports \(corner-shape: squircle\)\{\.card\{corner-shape:squircle\}\}/);
-  assert.match(out, /--sq-clip:shape\(nonzero from -9999px -9999px.*move to 0px calc\(\(min\(var\(--sq-tl, 0px\), var\(--sq-m\), 50%\)\)\), curve to/);
-  assert.match(out, /close, var\(--sq-notch, move to 0 0, close\)\);clip-path:var\(--sq-clip\);/);
+  assert.match(out, /--sq-clip:shape\(nonzero from -9999px -9999px.*move to 0px calc\(\(min\(var\(--sq-tl, 0px\), var\(--sq-m\), var\(--sq-h\)\)\)\), curve to/);
+  assert.match(out, /close, var\(--sq-notch, move to 0 0, close\)\);clip-path:var\(--sq-clip-use, var\(--sq-clip\)\);/);
   // A solid border's inner corners and the focus ring are each a layer of their own, clipped to its squircle, while the host
   // draws them and its own classes leave that pseudo-element free; the host's own outline then goes transparent.
   const free = (p) => `:where\\(\\.card\\):not\\(\\[class\\*="${p}:"\\], \\[class\\*="::${p}"\\], \\[class\\*="overflow-auto"\\][^)]*\\)`;
   assert.match(out, new RegExp(`@container style\\(--sq-bon: 1\\)[^{]*\\{${free("before")}::before\\{--sq-tl:inherit !important;[^}]*z-index:-1;[^}]*clip-path:shape\\(evenodd `));
-  assert.match(out, new RegExp(`@container style\\(--sq-on: 1\\)[^{]*\\{${free("after")}::after\\{--sq-tl:inherit !important;[^}]*background:var\\(--sq-oc, currentColor\\);[^}]*clip-path:shape\\(evenodd from .*min\\(var\\(--sq-tl, 0px\\), var\\(--sq-m\\), 50% - 16px\\)`));
+  assert.match(out, new RegExp(`@container style\\(--sq-on: 1\\)[^{]*\\{${free("after")}::after\\{--sq-tl:inherit !important;[^}]*background:var\\(--sq-oc, currentColor\\);[^}]*clip-path:shape\\(evenodd from .*min\\(var\\(--sq-tl, 0px\\), var\\(--sq-m\\), var\\(--sq-h\\) - 16px\\)`));
   // Only a host a rule with an outline selects hides its own, which the ring's layer redraws; any other outline still draws.
   assert.match(out, new RegExp(`${free("after")}:where\\(\\.card\\)\\{outline-color:color-mix\\(in srgb, var\\(--sq-oc\\) calc\\(max\\(var\\(--sq-oi\\), var\\(--sq-own\\)\\) \\* 100%\\), transparent\\) !important\\}`));
   // An element with no pseudo-elements draws its own outline and border, and its clip leaves them be.
@@ -79,20 +79,20 @@ test("squircle corners: the layer is named ahead of a sheet's own layer order, s
   const out = await run("@layer theme, base, components, utilities;@layer base{.card{border-radius:12px}}@layer utilities{.keep{border-radius:12px;corner-shape:round}}");
   const order = out.match(/@layer [^{;]*;/g);
   assert.deepEqual(order, ["@layer squircle-corners;", "@layer theme, base, components, utilities;"]);
-  assert.match(out, /\.keep\{--sq-tl:-0\.01px;[^}]*border-radius:12px\}/);
+  assert.match(out, /\.keep\{--sq-tl:-0\.01px;[^}]*border-radius:12px;--sq-clip-use:none\}/);
 });
 
 test("squircle corners: pills, circles, half a set height and corner-shape: round stay round, and a mixed rule squares only its squircle corners", async () => {
   const out = await run(".a{border-radius:9999px}.b{border-radius:50%}.c{height:2rem;border-radius:1rem}.d{border-radius:8px;corner-shape:round}.e{border-top-left-radius:8px;border-bottom-right-radius:calc(infinity * 1px)}");
   // A round rule only clears the squircle an earlier class set: it writes its own radius again and is no host.
-  for (const [name, radius] of [["a", "9999px"], ["b", "50%"], ["c", "1rem"], ["d", "8px"]]) assert.ok(out.includes(`.${name}{--sq-tl:-0.01px;--sq-tr:-0.01px;--sq-br:-0.01px;--sq-bl:-0.01px;border-radius:${radius}}`), name);
+  for (const [name, radius] of [["a", "9999px"], ["b", "50%"], ["c", "1rem"], ["d", "8px"]]) assert.ok(out.includes(`.${name}{--sq-tl:-0.01px;--sq-tr:-0.01px;--sq-br:-0.01px;--sq-bl:-0.01px;border-radius:${radius};--sq-clip-use:none}`), name);
   assert.doesNotMatch(out, /:is\([^)]*\.[abcd]\b/);
   assert.match(out, /\.e\{--sq-tl:8px;--sq-br:-0\.01px;border-top-left-radius:/);
 });
 
 test("squircle corners: a rule that squares its corners makes no host, so a button Tailwind's preflight squares and a later class rounds fully keeps its own round corners and outline", async () => {
   const out = await run("button,input{border-radius:0}.none{border-radius:0px 0rem 0% 0}.full{border-radius:calc(infinity * 1px)}");
-  assert.doesNotMatch(out, /--sq-clip|clip-path:var|outline-color/);
+  assert.doesNotMatch(out, /--sq-clip:|clip-path:var|outline-color/);
 });
 
 test("squircle corners: a squared rule still asks a native engine for corner-shape, so an app's input that preflight squares and an inline style rounds draws a squircle", async () => {
@@ -114,14 +114,14 @@ test("squircle corners: keyframes, nested rules, slash radii, longhands and var 
   assert.match(await run(".f{border-radius:var(--r) 4px}"), /--sq-tl:var\(--r\);--sq-tr:4px;--sq-br:var\(--r\);--sq-bl:4px/);
   assert.match(await run(".g{border-radius:4px 8px 12px}"), /--sq-tr:8px;--sq-br:12px;--sq-bl:8px/);
   // A keyword can't go in calc(), so it is written as it is, in a longhand when only some corners have it.
-  assert.match(await run(".j{border-radius:inherit}"), /\.j\{--sq-tl:inherit;--sq-tr:inherit;--sq-br:inherit;--sq-bl:inherit;border-radius:inherit\}/);
-  assert.match(await run(".k{border-radius:4px;border-top-left-radius:inherit}"), /\.k\{--sq-tl:inherit;--sq-tr:4px;--sq-br:4px;--sq-bl:4px;border-top-left-radius:inherit;border-top-right-radius:var\(--sq-d-tr\);/);
+  assert.match(await run(".j{border-radius:inherit}"), /\.j\{--sq-tl:inherit;--sq-tr:inherit;--sq-br:inherit;--sq-bl:inherit;border-radius:inherit;--sq-clip-use:var\(--sq-clip\)\}/);
+  assert.match(await run(".k{border-radius:4px;border-top-left-radius:inherit}"), /\.k\{--sq-tl:inherit;--sq-tr:4px;--sq-br:4px;--sq-bl:4px;border-top-left-radius:inherit;border-top-right-radius:var\(--sq-d-tr\);[^}]*--sq-clip-use:var\(--sq-clip\)/);
   assert.doesNotMatch(await run(".h{.i{border-radius:4px}}"), /--sq/);
 });
 
 test("squircle corners: only a host that sets --sq-hold reads it, so every other host keeps the literal factor", async () => {
   const out = await run("@layer utilities{.card{border-radius:12px}.glass{--sq-hold:0.9}}");
-  assert.match(out, /\.card\{--sq-r:12px;--sq-tl:var\(--sq-r\);--sq-tr:var\(--sq-r\);--sq-br:var\(--sq-r\);--sq-bl:var\(--sq-r\);border-radius:var\(--sq-d\)\}/);
+  assert.match(out, /\.card\{--sq-r:12px;--sq-tl:var\(--sq-r\);--sq-tr:var\(--sq-r\);--sq-br:var\(--sq-r\);--sq-bl:var\(--sq-r\);border-radius:var\(--sq-d\);--sq-clip-use:var\(--sq-clip\)\}/);
   assert.match(out, /\.glass\{(--sq-d-(?:tl|tr|br|bl):calc\(var\(--sq-hold\) \* min\(var\(--sq-(?:tl|tr|br|bl)\), 50%\)\);){4}--sq-seam:1px\}/);
   assert.equal((out.match(/--sq-hold\)/g) ?? []).length, 4);
 });
@@ -192,7 +192,7 @@ test("squircle corners: partial and zero rules follow the authored cascade witho
 
 test("squircle corners: a sheet that only squares corners still squares a host from another sheet, and makes no host", async () => {
   const out = await run("@media (max-width:640px){.z{border-radius:0}}");
-  assert.match(out, /\.z\{border-radius:0\}@supports[^{]*\{\.z\{--sq-tl:0px;--sq-tr:0px;--sq-br:0px;--sq-bl:0px;border-radius:0\}/);
+  assert.match(out, /\.z\{border-radius:0\}@supports[^{]*\{\.z\{--sq-tl:0px;--sq-tr:0px;--sq-br:0px;--sq-bl:0px;border-radius:0;--sq-clip-use:none\}/);
   assert.doesNotMatch(out, /--sq-clip:/);
 });
 
@@ -268,9 +268,9 @@ test("squircle corners: a start or end border and radius is copied to the side i
   assert.doesNotMatch(await run(".o{border-inline-start-width:3px;border-width:1px}"), /:dir/);
   assert.match(await run('.before\\:x[data-a="::b"]{border-inline-start-width:3px}'), /\.before\\:x\[data-a="::b"\]:where\(:nth-child\(n of :dir\(ltr\)\)\)\{/);
   const radius = await run(".r{border-start-start-radius:8px;border-end-start-radius:8px}.t{border-start-start-radius:6px;border-start-end-radius:6px}");
-  assert.match(radius, /\.r:where\(:nth-child\(n of :dir\(ltr\)\)\)\{--sq-tl:8px;--sq-bl:8px;border-top-left-radius:[^;]*;border-bottom-left-radius:[^;]*\}/);
-  assert.match(radius, /\.r:where\(:nth-child\(n of :dir\(rtl\)\)\)\{--sq-tr:8px;--sq-br:8px;border-top-right-radius:[^;]*;border-bottom-right-radius:[^;]*\}/);
-  assert.match(radius, /\.t\{--sq-tl:6px;--sq-tr:6px;border-top-left-radius:[^;]*;border-top-right-radius:[^;]*\}/);
+  assert.match(radius, /\.r:where\(:nth-child\(n of :dir\(ltr\)\)\)\{--sq-tl:8px;--sq-bl:8px;border-top-left-radius:[^;]*;border-bottom-left-radius:[^;]*;--sq-clip-use:var\(--sq-clip\)\}/);
+  assert.match(radius, /\.r:where\(:nth-child\(n of :dir\(rtl\)\)\)\{--sq-tr:8px;--sq-br:8px;border-top-right-radius:[^;]*;border-bottom-right-radius:[^;]*;--sq-clip-use:var\(--sq-clip\)\}/);
+  assert.match(radius, /\.t\{--sq-tl:6px;--sq-tr:6px;border-top-left-radius:[^;]*;border-top-right-radius:[^;]*;--sq-clip-use:var\(--sq-clip\)\}/);
   // Each direction keeps the source's order, though .a right to left and .y left to right round the same corner.
   const order = await run(".a{border-start-start-radius:8px}.x{border-end-start-radius:8px}.y{border-start-end-radius:8px}");
   for (const direction of ["ltr", "rtl"]) {
@@ -491,6 +491,45 @@ test("squircle corners: a calc() radius past half a short box's height clamps on
   }
 });
 
+test("squircle corners: AppWindow and Message fallback corners keep their measured radii", async () => {
+  const appWindow = readFileSync(new URL("../registry/ouro/components/ouro/app-window/app-window.tsx", import.meta.url), "utf8");
+  const message = readFileSync(new URL("../registry/ouro/components/ouro/message/message.tsx", import.meta.url), "utf8");
+  assert.ok(appWindow.includes("not-supports-[corner-shape:squircle]:[--sq-h:100%] not-supports-[corner-shape:squircle]:[--sq-m:100%]!"));
+  assert.ok(message.includes("not-supports-[corner-shape:squircle]:[--ouro-jr:min(var(--ouro-message-joined-radius,var(--radius-ouro-xl)),var(--sq-m,100%)_*_7_/_9)]"));
+  const css = (await run(`
+    .bar{width:200px;height:44px;background:blue}
+    .bar-corners{border-radius:24.2px 24.2px 0 0;--sq-h:100%;--sq-m:100%}
+    .bubble{width:200px;height:40px;background:blue;border-radius:24px 24px 0 var(--ouro-jr);--sq-m:20px;--ouro-jr:min(24px,var(--sq-m,100%)*7/9)}
+  `)).replaceAll("(corner-shape: squircle)", "(ouro-check-native-shape: squircle)");
+  for (const engine of [chromium, webkit]) {
+    const browser = await launchBrowser(engine, { headless: true });
+    try {
+      const page = await browser.newPage();
+      await page.setContent(`<style>body{margin:0;background:white}${css}</style><div id="bar" class="bar bar-corners"></div><div id="bubble" class="bubble"></div>`);
+      const pixel = async (id, x, y) => page.evaluate(async ({ base64, x, y }) => {
+        const image = new globalThis.Image();
+        image.src = `data:image/png;base64,${base64}`;
+        await image.decode();
+        const canvas = globalThis.document.createElement("canvas");
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        const context = canvas.getContext("2d");
+        context.drawImage(image, 0, 0);
+        return [...context.getImageData(x, y, 1, 1).data];
+      }, { base64: (await page.locator(`#${id}`).screenshot()).toString("base64"), x, y });
+      const blue = ([r, g, b]) => b > 200 && r < 40 && g < 40;
+      const lifted = await pixel("bar", 8, 1);
+      await page.locator("#bar").evaluate((element) => element.style.setProperty("--sq-h", "50%"));
+      const capped = await pixel("bar", 8, 1);
+      assert.ok(lifted[0] > capped[0], `${engine.name()}: the 24.2px AppWindow corner clears more than the 22px height cap`);
+      assert.ok(blue(await pixel("bubble", 10, 39)), `${engine.name()}: the 15.6px Message join fills by 10px`);
+      assert.ok(blue(await pixel("bubble", 17, 39)), `${engine.name()}: the Message join fills by 17px`);
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
 test("squircle corners: in the fallback a round class after a squircle class draws the browser's own border, ring and corners, and a squircle class after a round one draws a squircle", async () => {
   const css = (await run(`
     div,button{width:80px;height:80px;margin:24px;background:rgb(0, 0, 255)}
@@ -531,22 +570,25 @@ test("squircle corners: in the fallback a round class after a squircle class dra
         assert.equal(got.own, "1", say(id, "knows all its corners are round"));
         assert.equal(got.before, "none", say(id, "leaves the border to the browser"));
         assert.equal(got.after, "none", say(id, "leaves the ring to the browser"));
+        assert.equal(got.clip, "none", say(id, "clears an earlier squircle clip"));
         assert.match(got.outline, green, say(id, "shows its own ring"));
       }
       assert.equal((await read("own")).radius, "4px", say("own", "keeps the round radius"));
       assert.equal((await read("scroll")).radius, "4px", say("scroll", "keeps the round radius while focused"));
       const top = await read("top");
-      assert.equal(top.own, "0", say("top", "still has squircle corners"));
+      assert.equal(top.own, "-1", say("top", "still has squircle corners"));
+      assert.notEqual(top.clip, "none", say("top", "keeps its mixed squircle corners clipped"));
       assert.equal(top.before, '""', say("top", "draws the border as a layer"));
       const late = await read("late");
       assert.deepEqual([late.before, late.after, late.radius], [card.before, card.after, card.radius], say("late", "is a squircle again"));
+      assert.notEqual(late.clip, "none", say("late", "restores its squircle clip"));
       const only = await read("only");
       assert.equal(only.clip, "none", say("only", "is no host"));
       assert.match(only.outline, green, say("only", "shows its own ring"));
 
-      // What is drawn at a round corner: the same pixels as a box this plugin never touched.
-      await page.setContent(`<style>body{margin:0}${css}#plain{border-radius:4px;border:2px solid rgb(255, 0, 0)}#circle{border-radius:50%;border:2px solid rgb(255, 0, 0)}</style>${box("own", "card own")}${box("plain", "")}${box("full", "card full")}${box("circle", "")}`);
-      const pixels = async (id) => page.evaluate(async (base64) => {
+      // Compare the round fallback with the same box, in the same position, after removing its plugin classes.
+      await page.setContent(`<style>body{margin:0}${css}</style>${box("compare", "card own")}`);
+      const pixels = async () => page.evaluate(async (base64) => {
         const image = new globalThis.Image();
         image.src = `data:image/png;base64,${base64}`;
         await image.decode();
@@ -555,14 +597,27 @@ test("squircle corners: in the fallback a round class after a squircle class dra
         canvas.height = image.naturalHeight;
         const ctx = canvas.getContext("2d");
         ctx.drawImage(image, 0, 0);
-        return [...ctx.getImageData(0, 0, canvas.width, canvas.height).data];
-      }, (await page.locator(`#${id}`).screenshot()).toString("base64"));
-      for (const [id, reference] of [["own", "plain"], ["full", "circle"]]) {
-        const [got, want] = [await pixels(id), await pixels(reference)];
-        assert.equal(got.length, want.length);
-        // The host's 0.9999 opacity may round a channel by a few steps.
-        assert.equal(got.filter((value, i) => Math.abs(value - want[i]) > 8).length, 0, say(id, `is drawn as #${reference} is`));
-      }
+        const rect = document.getElementById("compare").getBoundingClientRect();
+        return [...ctx.getImageData(Math.round(rect.x), Math.round(rect.y + scrollY), Math.round(rect.width), Math.round(rect.height)).data];
+      }, (await page.screenshot({ fullPage: true })).toString("base64"));
+      const own = await pixels();
+      await page.locator("#compare").evaluate((el) => {
+        el.className = "";
+        Object.assign(el.style, { position: "relative", isolation: "isolate", opacity: "0.9999", borderRadius: "4px", border: "2px solid rgb(255, 0, 0)", cornerShape: "round" });
+      });
+      const plain = await pixels();
+      assert.deepEqual(own, plain, say("own", "is drawn as its unstyled round equivalent is"));
+      await page.locator("#compare").evaluate((el) => {
+        el.removeAttribute("style");
+        el.className = "card full";
+      });
+      const full = await pixels();
+      await page.locator("#compare").evaluate((el) => {
+        el.className = "";
+        Object.assign(el.style, { position: "relative", isolation: "isolate", opacity: "0.9999", borderRadius: "calc(infinity * 1px)", border: "2px solid rgb(255, 0, 0)", cornerShape: "round" });
+      });
+      const round = await pixels();
+      assert.deepEqual(full, round, say("full", "is drawn as its unstyled round equivalent is"));
     } finally {
       await browser.close();
     }

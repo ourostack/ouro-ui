@@ -114,11 +114,19 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
         const rtl = cornersOf(rule, true);
         const corners = [...ltr, ...rtl];
         if (!corners.some((c) => c !== null && !isRound(c.value, rule))) {
+          const fullyRound = corners.every((c) => c !== null && isRound(c.value, rule));
           const own = (rule.nodes ?? []).some((d) => d.type === "decl" && d.prop === "corner-shape");
           // A rule that rounds every corner fully draws round in its own layer, so it beats ouro-base's squircle and preflight's alike.
-          if (!own && corners.every((c) => c !== null && isRound(c.value, rule))) rule.append!({ prop: "corner-shape", value: "round" });
+          if (!own && fullyRound) rule.append!({ prop: "corner-shape", value: "round" });
           // An earlier squircle class on the element still holds its clip and layers, so the round corners clear them.
-          if (corners.some((c) => c !== null)) fallbacks.push(...fallbacksOf(rule, ltr, rtl));
+          if (corners.some((c) => c !== null)) {
+            const ownFallbacks = fallbacksOf(rule, ltr, rtl);
+            if (fullyRound) {
+              const important = corners.every((c) => c?.important);
+              for (const fallback of ownFallbacks) fallback.nodes.push({ prop: "--sq-clip-use", value: "none", important });
+            }
+            fallbacks.push(...ownFallbacks);
+          }
           return;
         }
         // A corner squared to 0 draws no curve, so only a rule with a squircle corner makes a fallback host: Tailwind's
@@ -127,10 +135,18 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
         if (!corners.some((c) => c !== null && !isRound(c.value, rule) && !isSquare(c.value))) {
           for (const s of rule.selectors ?? [rule.selector!]) (vendorOnly(s) ? nativeLone : native).add(s);
           // The radius is written again because an earlier rule's fallback may share this one's block, after this rule.
-          fallbacks.push(...fallbacksOf(rule, ltr, rtl));
+          const ownFallbacks = fallbacksOf(rule, ltr, rtl);
+          if (corners.every((c) => c !== null)) {
+            const important = corners.every((c) => c?.important);
+            for (const fallback of ownFallbacks) fallback.nodes.push({ prop: "--sq-clip-use", value: "none", important });
+          }
+          fallbacks.push(...ownFallbacks);
           return;
         }
-        fallbacks.push(...fallbacksOf(rule, ltr, rtl));
+        const ownFallbacks = fallbacksOf(rule, ltr, rtl);
+        const important = corners.some((c) => c !== null && !isRound(c.value, rule) && !isSquare(c.value) && c.important);
+        for (const fallback of ownFallbacks) fallback.nodes.push({ prop: "--sq-clip-use", value: "var(--sq-clip)", important });
+        fallbacks.push(...ownFallbacks);
         for (const s of rule.selectors ?? [rule.selector!]) (vendorOnly(s) ? lone : selectors).add(s);
       });
       // A sheet that only squares corners writes its fallbacks too: the hosts it squares may be in another sheet of the same bundle.
@@ -169,7 +185,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
               ...drawnRadii(),
               { prop: "--sq-d", value: KEYS.map((k) => `var(--sq-d-${k})`).join(" ") },
               { prop: "--sq-own", value: `calc(-1 * max(${KEYS.map((k) => `sign(var(--sq-${k}))`).join(", ")}))` },
-              { prop: "--sq-clip", value: clipPath() }, { prop: "clip-path", value: "var(--sq-clip)" },
+              { prop: "--sq-clip", value: clipPath() }, { prop: "clip-path", value: "var(--sq-clip-use, var(--sq-clip))" },
               { prop: "position", value: "relative" }, { prop: "isolation", value: "isolate" }, { prop: "opacity", value: "0.9999" },
             ] })),
             // Only an outline the plugin copied is redrawn by the ring's layer, so only a host that one of those rules selects hides
@@ -193,6 +209,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
       for (const [name, syntax, initial] of PROPERTIES) root.prepend({ name: "property", params: name, nodes: [{ prop: "syntax", value: syntax }, { prop: "inherits", value: "false" }, ...(initial ? [{ prop: "initial-value", value: initial }] : [])] });
       root.prepend({ name: "property", params: "--sq-own", nodes: [{ prop: "syntax", value: '"<number>"' }, { prop: "inherits", value: "false" }, { prop: "initial-value", value: "0" }] });
       root.prepend({ name: "property", params: "--sq-notch", nodes: [{ prop: "syntax", value: '"*"' }, { prop: "inherits", value: "false" }] });
+      root.prepend({ name: "property", params: "--sq-clip-use", nodes: [{ prop: "syntax", value: '"*"' }, { prop: "inherits", value: "false" }] });
       root.prepend({ name: "layer", params: "squircle-corners" });
     },
   };

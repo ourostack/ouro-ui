@@ -1,0 +1,1 @@
+- Fixed: [fallback geometry preserves AppWindow and Message's measured corner radii](scripts/squircle-corners.test.mjs "verify:testExists(scripts/squircle-corners.test.mjs::squircle corners: AppWindow and Message fallback corners keep their measured radii)").
