@@ -1179,6 +1179,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-core/blob/b7d22f3ec45f24e7afb8070a27f2e418274b8021/parity.json": {
+    "status": 200,
+    "checked": "2026-12-31"
+  },
   "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.6": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1326,14 +1330,6 @@
   "https://nodejs.org/api/typescript.html#type-stripping": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.18.32": {
-    "status": 200,
-    "checked": "2026-12-31"
-  },
-  "https://github.com/ourostack/ouro-ui-core/blob/750900daab3c98a5ff2b8590e5fa90988d8062fa/parity.json": {
-    "status": 200,
-    "checked": "2026-12-31"
   },
   "https://react.dev/blog/2024/12/05/react-19#cleanup-functions-for-refs": {
     "status": 200,
@@ -1602,6 +1598,10 @@
   "https://github.com/ourostack/ouro-ui-windows/blob/974c3d4690f83bb974e9e9b12f686603db236eb5/src/Ouro.UI.Windows/OuroSelectBox.cs": {
     "status": 200,
     "checked": "2026-12-29"
+  },
+  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.18.33": {
+    "status": 200,
+    "checked": "2026-12-31"
   },
   "https://github.com/ourostack/ouro-ui-windows/blob/974c3d4690f83bb974e9e9b12f686603db236eb5/src/Ouro.UI.Windows/OuroSidebarButton.cs": {
     "status": 200,
