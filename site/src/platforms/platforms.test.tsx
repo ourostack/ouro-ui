@@ -56,7 +56,7 @@ describe("platform pages", () => {
   it("lists every control the parity matrix has on the Windows and Android HX pages", async () => {
     for (const platform of ["windows", "android"] as const) {
       await renderPage(`/${platform}/hx/`);
-      const listed = [...document.querySelectorAll(`#${platform}-controls code`)].map((code) => code.textContent);
+      const listed = [...document.querySelectorAll(`section[aria-labelledby='${platform}-controls'] code`)].map((code) => code.textContent);
       expect(listed.sort()).toEqual(platforms[platform].components.map((component) => component.name).sort());
     }
   });
