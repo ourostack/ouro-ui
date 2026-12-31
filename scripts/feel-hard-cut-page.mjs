@@ -58,9 +58,9 @@ after(async () => { await Promise.all(Object.values(browsers).map((browser) => b
  * One watch in each engine: `set` puts the first picture up, `change` runs once it has stood still, and the count is read once
  * the page has come to rest.
  */
-export async function watch(set, change, { reducedMotion = "no-preference", viewport = { width: 480, height: 480 }, tries = 3, again = (reason) => /without a frame/.test(reason), routes } = {}) {
+export async function watch(set, change, { reducedMotion = "no-preference", viewport = { width: 480, height: 480 }, tries = 3, again = (reason) => /without a frame|too slow to read/.test(reason), routes } = {}) {
   const results = {};
-  // A busy machine can leave a gap between frames, which the measure says it could not judge: that watch is taken again.
+  // A busy machine can leave a gap between frames, or read a drawing too slowly, and the measure says it could not judge: that watch is taken again.
   for (const engine of ["chromium", "webkit"]) for (let tried = 0; tried < tries; tried++) {
     const page = await browsers[engine].newPage({ viewport, reducedMotion });
     try {

@@ -2156,6 +2156,35 @@ test("each check main's rules require comes from a workflow Release can start by
   assert.deepEqual(requiredProducers(["nobody"], all).problems, ['no workflow reports the required check "nobody"']);
 });
 
+test("Feel corners measures a pull request into another branch whatever it changes, since pointing it at main later starts no run", () => {
+  const script = workflow("feel-corners.yml").split(/^ {8}name: Can the change reach a corner\?\n/m)[1].split(/^ {8}run: \|\n/m)[1].split(/\n(?! {10})/)[0].replace(/^ {10}/gm, "");
+  const bin = scratchDir("ouro-corners-plan-");
+  writeFileSync(join(bin, "git"), '#!/bin/sh\necho "$CHANGED"\n', { mode: 0o755 });
+  const plan = (base, changed) => {
+    const output = join(bin, "output");
+    writeFileSync(output, "");
+    const result = spawnSync("bash", ["-e", "-c", script], { encoding: "utf8", env: sandboxEnv({ EVENT: "pull_request", BASE: base, CHANGED: changed, GITHUB_OUTPUT: output }, [bin]) });
+    assert.equal(result.status, 0, result.stderr);
+    return readFileSync(output, "utf8").trim();
+  };
+  assert.equal(plan("a-branch-below", "README.md"), "run=true");
+  assert.equal(plan("main", "README.md"), "run=false");
+  assert.equal(plan("main", "registry/ouro/theme/ouro-base.css"), "run=true");
+});
+
+test("Feel corners holds a merge and not a release: Release neither looks for its run nor judges it", async () => {
+  const { mergeOnly, readWorkflows, requiredProducers } = await import("./required-producers.mjs");
+  assert.ok(requiredChecks.includes("Feel corners"));
+  assert.deepEqual(mergeOnly, ["Feel corners"]);
+  assert.deepEqual(requiredProducers(["Feel corners", "ci"], readWorkflows()), { producers: ["ci.yml"], problems: [] });
+  const bin = scratchDir("ouro-corners-release-");
+  writeFileSync(join(bin, "gh"), '#!/bin/sh\ncase "$*" in\n  "run view"*) echo completed ;;\n  *rules/branches/main*) printf "%s\\n" "Feel corners" ci ;;\n  *) printf "%s\\t%s\\n" ci "$CI_RESULT" ;;\nesac\n', { mode: 0o755 });
+  const judge = (result) => spawnSync("bash", [join(root, "scripts/required-ci.sh"), "5"], { cwd: root, encoding: "utf8", env: sandboxEnv({ GITHUB_REPOSITORY: "ourostack/ouro-ui", CI_RESULT: result, POLL_SECONDS: "0" }, [bin]) });
+  const passed = judge("success");
+  assert.equal(passed.status, 0, passed.stdout + passed.stderr);
+  assert.equal(judge("failure").status, 1);
+});
+
 const releaseStep = (name) => {
   const release = workflow("release.yml");
   const start = release.search(new RegExp(`^ {6}(- | {2})name: ${name.replace(/[?()]/g, "\\$&")}\n`, "m"));
@@ -2786,7 +2815,7 @@ test("every required check is still a job that reports, under the name the rules
   // The ruleset's required checks, which the claims check also reads (verify:ciJob accepts only these).
   for (const check of requiredChecks) assert.ok(names.has(check), `${check} is not among ${[...names.keys()].join(", ")}`);
   // ruleset 24881709 requires these; required-checks.yml holds the file to the live rules.
-  for (const check of ["ci-budget", "conformance", "conformance exemptions", "mutation"]) assert.ok(requiredChecks.includes(check), check);
+  for (const check of ["Feel corners", "ci-budget", "conformance", "conformance exemptions", "mutation"]) assert.ok(requiredChecks.includes(check), check);
   const installShards = shardCount(jobs["install-shard"]);
   const installs = ["shadcn, nova", "ouro, nova"].flatMap((app) => Array.from({ length: installShards }, (_, index) => `install (${app}, ${index + 1}/${installShards})`));
   assert.deepEqual(checkNames(jobs["install-shard"], "install-shard"), installs);
@@ -4264,6 +4293,18 @@ test("the screen-reader lane tries Guidepup's OS setup once more when it fails, 
   assert.equal(lane.split('run: pnpm exec "$GUIDEPUP" setup --ci').length - 1, 2, "one try and one retry, no more");
 });
 
+test("on macOS the screen-reader lane clears what a failed setup left before it sets up again, and never fails on it (#7594)", () => {
+  const lane = srJobs().lane;
+  const step = lane.match(/^ {6}- name: Clear what the failed setup left, and print macOS's permission records\n {8}if: steps\.os\.outcome == 'failure' && runner\.os == 'macOS'\n {8}continue-on-error: true\n {8}timeout-minutes: 10\n {8}run: node scripts\/sr-permission-prompts\.mjs$/m);
+  assert.ok(step);
+  const setups = [...lane.matchAll(/run: pnpm exec "\$GUIDEPUP" setup --ci$/gm)].map((match) => match.index);
+  assert.ok(setups[0] < step.index && step.index < setups[1], "between the two setups");
+});
+
+test("on macOS the screen-reader lane prints the permission records right after a second failed setup, and ends nothing then (#7594)", () => {
+  assert.match(srJobs().lane, /^ {8}run: pnpm exec "\$GUIDEPUP" setup --ci\n {6}- name: Both setups failed; print macOS's permission records \(#7594\)\n {8}if: failure\(\) && steps\.os\.outcome == 'failure' && runner\.os == 'macOS'\n {8}continue-on-error: true\n {8}timeout-minutes: 5\n {8}run: node scripts\/sr-permission-prompts\.mjs --report$/m);
+});
+
 test("the lane runs the specs its input names before --project, or every spec when there are none, within its own hour", () => {
   const lane = srJobs().lane;
   assert.match(lane, /^ {6}SPECS: \$\{\{ inputs\.specs \|\| 'all' \}\}$/m);
@@ -4895,6 +4936,10 @@ test("a job whose container image could not be pulled is retried once, and never
   const runs = (jobs, attempt = 1) => [{ id: "5", attempt, workflow: ciYml, jobs }];
   const contexts = ["install (shadcn, nova)"];
   assert.equal(failedPull(pulled), true);
+  // As e2e (3/10) failed in run 52798804721: its uploads ran anyway, with nothing checked out to run them from.
+  const uploads = { ...pulled, failedSteps: ["Initialize containers", "Run ./.github/actions/upload-artifact", "Run ./.github/actions/upload-artifact"] };
+  assert.equal(failedPull(uploads), true);
+  assert.equal(retryPlan({ runs: runs([uploads]), contexts, entries: [] }).retry, true);
   assert.equal(failedPull({ ...pulled, failedSteps: ["Initialize containers", "Run tests"] }), false);
   assert.equal(failedPull({ ...pulled, log: logLines("j", ["1 failed"]) }), false);
   const plan = retryPlan({ runs: runs([pulled]), contexts, entries: [] });

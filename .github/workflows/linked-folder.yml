@@ -8,7 +8,8 @@ on:
       - registry/ouro/ax/*.ts
       - registry/ouro/check/*.ts
       - registry/ouro/images/*.ts
-      - .github/actions/check/unjudged.mjs
+      - .github/actions/**
+      - scripts/live-sites.mjs
       - scripts/linked-folder.test.mjs
       - .github/workflows/linked-folder.yml
   workflow_dispatch:
