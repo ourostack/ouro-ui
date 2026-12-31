@@ -360,6 +360,9 @@ function cutInFront(a: Element, b: Element): number {
 /** A url() in a computed background, or "" when it draws no picture. */
 const cutBackground = (value: string): string => /url\((?:"((?:[^"\\]|\\.)*)"|([^)]*))\)/.exec(value)?.slice(1).find(Boolean) ?? "";
 
+/** Taken before the page or a test wraps `setTimeout`, so nothing that follows the page's timers takes this one for the page's. */
+const cutSetTimeout: typeof setTimeout = typeof window === "undefined" ? setTimeout : window.setTimeout.bind(window);
+
 /**
  * Watches the page's pictures (an img, a canvas, an SVG drawing and a background image, each at least 80 by 80 px) and reports
  * each place where one hard cut to another, once. `visible` is the part of an element that shows, inside what clips it.
@@ -1328,7 +1331,7 @@ export function createHardCuts({ visible, found, unsure }: {
     removeEventListener(type, answered);
     addEventListener(type, answered, { passive: true });
     // For an event that something stops on its way up.
-    setTimeout(() => { if (turn === mine) answering = false; });
+    cutSetTimeout(() => { if (turn === mine) answering = false; });
   };
   const follow = (event: Event) => {
     if (event.type === "popstate" || (event.target instanceof Element && event.target.closest("a[href]"))) linked = performance.now();
