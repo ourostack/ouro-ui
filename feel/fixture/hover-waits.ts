@@ -17,7 +17,12 @@ type Wait = {
   used: Set<string>;
   /** `ran`: it ended with the pointer still on the control, and the page has had two frames to draw. `over`: it ended any other way. */
   state: "waiting" | "ran" | "over";
+  /** For one set on the event that says the pointer left another control: that leaving's `habit`, and this hover's. */
+  onLeaving?: { leaving: string; entering: string };
 };
+
+/** What controls alike to `name` do: set a timer of `delay` when the pointer comes in, or when it leaves. */
+const habit = (name: string, delay: number) => `${name.replace(/:\d+/g, "")} ${delay}`;
 
 /** The two frames in which what the page sets to happen is a hover's: after the hover itself, or after a wait it started. */
 type Opening = { name: string; element: Element; used: Set<string>; from?: Wait; since: number; left?: Element };
@@ -38,11 +43,17 @@ export function followHoverWaits({ nameOf, setTimer, clearTimer, frame }: {
   frame: () => Promise<unknown>;
 }) {
   const waits = new Map<string, Map<string, Wait>>();
+  // The waits already seen to end, by control. A later hover still follows them, for what they set in turn.
   const answered = new Map<string, Set<string>>();
   const timers = new Map<number, Wait>();
   // The delays the story sets for itself, with no hover to set them: one that re-arms in an effect sets it again and again.
   const own = new Set<number>();
+  // The timers controls set as the pointer left them for no other control, and as it came in: a leaving timer looks like the
+  // next control's hover, since React runs both on the same event.
+  const leaves = new Set<string>();
+  const enters = new Set<string>();
   let opening: Opening | undefined;
+  let leftName: string | undefined;
   let last: Element | undefined;
   // The wait whose callback runs now, or "own" for a callback no hover set.
   let running: Wait | "own" | undefined;
@@ -58,8 +69,7 @@ export function followHoverWaits({ nameOf, setTimer, clearTimer, frame }: {
     while (used.has(`${base} #${turn}`)) turn++;
     const key = `${base} #${turn}`;
     used.add(key);
-    if (answered.get(name)?.has(key)) return undefined;
-    const wait: Wait = { key, name, after, element, used, state: "waiting" };
+    const wait: Wait = { key, name, after, element, used, state: "waiting", onLeaving: from?.onLeaving };
     waits.set(name, (waits.get(name) ?? new Map<string, Wait>()).set(key, wait));
     return wait;
   };
@@ -113,14 +123,22 @@ export function followHoverWaits({ nameOf, setTimer, clearTimer, frame }: {
   };
   const started = (timeout: number): Wait | undefined => {
     if (running && running !== "own") return add({ name: running.name, element: running.element, used: running.used, from: running }, `timer ${timeout}`, timeout);
-    if (running === "own" || !opening) {
-      own.add(timeout);
+    const on = window.event?.type ?? "";
+    const leaving = /^(pointer|mouse)(out|leave)$/.test(on);
+    if (running !== "own" && leaving && !last && leftName !== undefined) leaves.add(habit(leftName, timeout));
+    if (running === "own" || !opening || on === "pointerleave" || on === "mouseleave") {
+      if (!leaving) own.add(timeout);
       return undefined;
     }
+    if (/^(pointer|mouse)(over|enter)$/.test(on)) enters.add(habit(opening.name, timeout));
     // The story's own timer has just run, and sets the delay the story sets for itself: that is the story's again.
     if (own.has(timeout) && time() - ownRan < 50) return undefined;
-    return add(opening, `timer ${timeout}`, timeout);
+    const wait = add(opening, `timer ${timeout}`, timeout);
+    if (wait && leaving && leftName !== undefined) wait.onLeaving = { leaving: habit(leftName, timeout), entering: habit(opening.name, timeout) };
+    return wait;
   };
+  const unseen = ({ name, key, onLeaving }: Wait) =>
+    !answered.get(name)?.has(key) && !(onLeaving && leaves.has(onLeaving.leaving) && !enters.has(onLeaving.entering));
 
   window.setTimeout = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) => {
     if (typeof handler !== "function" || !following) return setTimer(handler, timeout, ...args);
@@ -151,18 +169,35 @@ export function followHoverWaits({ nameOf, setTimer, clearTimer, frame }: {
     clearTimer(id);
   }) as typeof window.clearTimeout;
 
-  window.addEventListener("pointerover", (event) => {
-    if (!following || !event.isTrusted || !(event.target instanceof Element)) return;
-    let element: Element | null = event.target;
+  const named = (target: EventTarget | null): Element | undefined => {
+    let element = target instanceof Element ? target : null;
     while (element && nameOf(element) === undefined) element = element.parentElement;
+    return element ?? undefined;
+  };
+  const enter = (element: Element | undefined) => {
     const left = last;
-    last = element ?? undefined;
+    leftName = left && nameOf(left);
+    last = element;
     opening = undefined;
     if (element) void open({ name: nameOf(element)!, element, used: new Set(), since: time(), left });
-  }, true);
-  // Before the page's own handlers, so a timer they clear because the pointer left was cut short, not replaced.
+  };
+  // The control the last pointerout said the pointer was going to, until its pointerover comes.
+  let coming: Element | undefined;
+  // Both before the page's own handlers, so a timer they clear because the pointer left was cut short, not replaced. React runs
+  // its onPointerEnter on the pointerout of what the pointer left, so a hover starts there; pointerover starts one from outside.
   window.addEventListener("pointerout", (event) => {
-    if (event.isTrusted && !(event.relatedTarget instanceof Node && opening?.element.contains(event.relatedTarget))) opening = undefined;
+    if (!following || !event.isTrusted) return;
+    const element = named(event.relatedTarget);
+    coming = undefined;
+    if (element && element === opening?.element) return;
+    enter(element);
+    coming = element;
+  }, true);
+  window.addEventListener("pointerover", (event) => {
+    if (!following || !event.isTrusted || !(event.target instanceof Element)) return;
+    const element = named(event.target);
+    if (!element || element !== coming) enter(element);
+    coming = undefined;
   }, true);
   for (const type of ["pointerdown", "keydown"]) window.addEventListener(type, interrupt, true);
 
@@ -172,6 +207,8 @@ export function followHoverWaits({ nameOf, setTimer, clearTimer, frame }: {
       waits.clear();
       answered.clear();
       own.clear();
+      leaves.clear();
+      enters.clear();
       last = undefined;
       following = true;
     },
@@ -190,7 +227,7 @@ export function followHoverWaits({ nameOf, setTimer, clearTimer, frame }: {
       }
     },
     /** The controls whose hover set something to happen that was not seen to, each with what tells its waits apart. */
-    cut: () => [...waits].filter(([, held]) => held.size > 0).map(([name, held]) => ({ name, waits: [...held.keys()] })),
+    cut: () => [...waits].map(([name, held]) => ({ name, waits: [...held.values()].filter(unseen).map(({ key }) => key) })).filter((left) => left.waits.length > 0),
     /** Whether something the hover the pointer rests in set is still to happen. */
     waiting: () => opening !== undefined || [...waits.values()].some((held) => [...held.values()].some(({ state, element }) => state === "waiting" && element.matches(":hover"))),
   };

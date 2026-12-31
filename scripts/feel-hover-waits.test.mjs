@@ -43,14 +43,24 @@ async function onPage(t, run) {
     set: (handler, delay) => window.setTimeout(handler, delay),
     clear: (timer) => window.clearTimeout(timer),
     send: (type, event = {}) => listeners[type]?.({ isTrusted: true, ...event }),
-    /** Moves the pointer to `to`, with what the page does as it leaves and comes in. */
-    hover(to, { leave, enter } = {}) {
+    /** Runs a page's handler as the browser does, with `window.event` set. */
+    handle(type, handler) {
+      window.event = { type };
+      handler?.();
+      window.event = undefined;
+    },
+    /**
+     * Moves the pointer to `to`, with what the page does as it leaves and comes in. As React does, it comes into a control
+     * from another on the first one's `pointerout`; `native` pages wait for `pointerenter`.
+     */
+    hover(to, { leave, enter, native = false } = {}) {
       const from = page.over;
       if (from) page.send("pointerout", { target: from, relatedTarget: to ?? null });
       page.over = to;
-      leave?.();
+      page.handle(native ? "pointerleave" : "pointerout", leave);
+      if (from && !native) page.handle("pointerout", enter);
       if (to) page.send("pointerover", { target: to });
-      enter?.();
+      if (!from || native) page.handle(native ? "pointerenter" : "pointerover", enter);
     },
     /** A transition that starts now: `delay` ms, then `duration`. */
     transition(target, delay, duration = 0) {
@@ -177,5 +187,64 @@ test("the story's own timers and the animations of the row the pointer left are 
     await page.wait(1000);
     page.hover(undefined);
     assert.deepEqual(page.cut(), []);
+  });
+});
+
+test("a hover from one row to the next is followed though React runs it as the pointer leaves the first", async (t) => {
+  await onPage(t, async (page) => {
+    // One timer for the whole list, as a message list's bar has: each row's hover clears the last row's.
+    const rows = ["row:0", "row:1", "row:2"].map((name) => page.element(name));
+    let timer;
+    for (const row of rows) {
+      page.hover(row, { enter: () => { page.clear(timer); timer = page.set(nothing, 1400); } });
+      await page.wait(100);
+    }
+    page.hover(undefined);
+    assert.deepEqual(page.cut(), ["row:0", "row:1", "row:2"]);
+  });
+});
+
+test("what a hover's first timer sets is followed on a later hover, once that first timer was answered", async (t) => {
+  await onPage(t, async (page) => {
+    const row = page.element("row");
+    const enter = () => page.set(() => void Promise.resolve().then(() => page.set(nothing, 1200)), 200);
+    page.hover(row, { enter });
+    await page.wait(400);
+    page.look();
+    page.hover(undefined);
+    page.hover(row, { enter });
+    await page.wait(400);
+    page.look();
+    assert.equal(page.waiting(), true);
+    await page.wait(1200);
+    page.look();
+    assert.equal(page.waiting(), false);
+    page.hover(undefined);
+    assert.deepEqual(page.cut(), []);
+  });
+});
+
+test("a timer a row sets as the pointer leaves it is not the next row's, unless rows set one alike as it comes in", async (t) => {
+  await onPage(t, async (page) => {
+    const [row, next] = [page.element("row:0"), page.element("row:1")];
+    const leave = () => page.set(nothing, 300);
+    page.hover(row, { leave, native: true });
+    await page.wait(100);
+    page.hover(next, { leave, native: true });
+    await page.wait(100);
+    page.hover(undefined, { native: true });
+    assert.deepEqual(page.cut(), [], "native handlers");
+    page.hover(row);
+    await page.wait(100);
+    page.hover(next, { leave });
+    await page.wait(100);
+    page.hover(undefined, { leave });
+    assert.deepEqual(page.cut(), [], "React's");
+    page.hover(row, { enter: leave });
+    await page.wait(100);
+    page.hover(next, { leave, enter: leave });
+    await page.wait(100);
+    page.hover(undefined, { leave });
+    assert.deepEqual(page.cut().sort(), ["row:0", "row:1"], "the same delay both ways");
   });
 });
