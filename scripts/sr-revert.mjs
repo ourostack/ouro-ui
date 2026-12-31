@@ -7,10 +7,15 @@
 //   - rerun a commit that has failed only once, since a failure can be the runner's;
 //   - run the lane on a commit it skipped, going back from a failure one commit at a time. Going back by halves would be
 //     quicker, but a skipped commit can fix an earlier break, and then halves lead to that one and not to today's;
-//   - name the pull request to revert, once the commit right before the broken one has passed and every commit that landed
-//     up to an hour after the break was certain is broken too, so none of them fixed it;
+//   - name the pull request to revert, once the commit right before the broken one has passed and a commit from an hour
+//     after the break was certain, or main's newest until then, still fails, so none before it fixed the break;
 //   - open an issue for a person, when the runs can't say which commit it was;
 //   - or nothing: a run it needs is still going, or a revert is open already.
+//
+// It follows one failed step at a time, by the spec and test the lane's log names: a run that fails only elsewhere passed
+// that step. So a second break neither hides the first one's fix nor is taken for the first. It does take a step that
+// fails on two commits for one break, though a commit between them could have fixed it and another broken it again: to
+// know, it would have to run every commit between, and a busy main lands them faster than that.
 //
 // It starts one run at a time, so the search never holds more than one Mac beside the pushes' own.
 //
@@ -18,9 +23,9 @@
 //
 //   node scripts/sr-revert.mjs   in GitHub Actions: GH_REPO, RUN_ID, and GH_TOKEN with actions: write and issues: write
 import { execFileSync } from "node:child_process";
-import { appendFileSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
@@ -68,7 +73,17 @@ export function stateOf(runs) {
   );
 }
 
-/** The next step towards knowing what the lane says about `commit`, which has not passed; null when it is broken, and so known. */
+/** What the lane says about one step on a commit: the commit's state, but `passed` when its run failed elsewhere only. */
+export function stateOfStep({ state, run }, step) {
+  if (!["broken", "unclear"].includes(state) || !run?.reports) return state;
+  const report = run.reports.find(({ reader }) => step.startsWith(`[${reader}]`));
+  if (report?.class === "pass") return "passed";
+  if (report?.class !== "accessibility" || report.attempt !== run.run_attempt) return "unclear";
+  if (report.steps.includes(step)) return "broken";
+  return report.complete ? "passed" : "unclear";
+}
+
+/** The next step towards knowing what the lane says about `commit`, which has not passed; null when its runs are done. */
 function settle(commit) {
   if (commit.state === "running") return { action: "none", why: `the lane is still running on ${commit.sha}` };
   if (commit.state === "failed-once") return { action: "rerun", commit };
@@ -77,7 +92,7 @@ function settle(commit) {
 }
 
 /**
- * The next step, from main's commits oldest first, each `{ sha, state, run, landed }`:
+ * What to do next about one failed step, from main's commits oldest first, each `{ sha, state, run, landed }` with that step's state:
  * `{ action: "rerun", commit }`, `{ action: "check", commit }`, `{ action: "revert", commit, before }`,
  * `{ action: "stuck", commits, why }` when the runs can't say which of `commits` it was, or `{ action: "none", why }`.
  *
@@ -90,43 +105,60 @@ export function decide(commits, { reverted = -1 } = {}) {
   const at = commits.findIndex((commit, index) => index >= from && commit.state === "broken");
   if (at === -1) {
     const first = commits.slice(from).find((commit) => ["running", "failed-once"].includes(commit.state));
-    return (first && settle(first)) ?? { action: "none", why: "no commit since the last pass has failed the lane twice on an accessibility finding" };
+    if (first) return settle(first);
+    return { action: "none", why: "no commit since the last pass has failed the lane twice on an accessibility finding" };
   }
   // A revert undoes only the first break, so any commit after that one can be why the lane still fails.
   const suspects = commits.slice(reverted === -1 ? from : passed + 2, at + 1);
   const unjudged = (commit) => `its run on ${commit.sha} twice ended with no verdict on the components`;
-  if (passed === -1) return { action: "stuck", commits: suspects, why: "it has not passed on any commit before them that this looks back to" };
+  if (passed === -1) return { action: "stuck", commits: suspects, why: "it has not passed on any commit that this looks back to, so an older one may have broken it" };
   if (at > from) return settle(commits[at - 1]) ?? { action: "stuck", commits: suspects, why: unjudged(commits[at - 1]) };
   if (reverted !== -1) return { action: "stuck", commits: suspects, why: `it still fails on ${commits[at].sha}, the revert of the commit that broke it first` };
 
-  // A later commit may have fixed this break. The newest goes first, since a pass there ends the search at once.
+  // A later commit may have fixed this break, so a run that covers every commit up to the limit has to fail on it too.
   const broken = commits[at];
   const limit = Date.parse(broken.run?.updated_at) + GRACE;
-  const later = commits.slice(at + 1).filter((commit) => !(commit.landed > limit));
-  for (const commit of later.toReversed()) {
-    const step = settle(commit);
-    if (step) return step;
-  }
-  const unclear = later.find((commit) => commit.state === "unclear");
-  if (unclear) return { action: "stuck", commits: [broken, ...later], why: unjudged(unclear) };
-  return { action: "revert", commit: broken, before: commits[passed] };
+  const last = commits.findLastIndex((commit, index) => index === at || (index > at && !(commit.landed > limit)));
+  const covering = commits.slice(last);
+  if (covering.some((commit) => commit.state === "broken")) return { action: "revert", commit: broken, before: commits[passed] };
+  const next = covering.find((commit) => ["running", "failed-once"].includes(commit.state)) ?? covering.findLast((commit) => commit.state === "untested");
+  return next ? settle(next) : { action: "stuck", commits: commits.slice(at, last + 1), why: unjudged(commits[last]) };
 }
 
-/** The pull request among `pulls` that reverts `number`, by the words GitHub's revert and this workflow's put in its body. */
-export const revertOf = (pulls, number) => pulls.find((pull) => new RegExp(`\\breverts (?:[\\w.-]+/[\\w.-]+)?#${number}\\b`, "i").test(pull.body ?? ""));
+/** The pull requests among `pulls` that revert `number`, by the words GitHub's revert and this workflow's put in their bodies. */
+export const revertsOf = (pulls, number) => pulls.filter((pull) => new RegExp(`\\breverts (?:[\\w.-]+/[\\w.-]+)?#${number}\\b`, "i").test(pull.body ?? ""));
 
-/** Whether a report of `attempt` in the lane's downloaded artifacts has an accessibility finding: one an earlier attempt left says nothing. */
-export function hasFinding(folder, attempt) {
+/**
+ * The reports in the lane's downloaded artifacts, one for each screen reader: `{ reader, class, attempt, steps, complete }`.
+ * `steps` are the failed ones by reader, spec and test, without the line, which moves between commits. `complete` is
+ * whether every other step ran.
+ */
+export function reportsIn(folder) {
   return readdirSync(folder, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile() && entry.name === "sr-class.txt")
-    .map((entry) => readFileSync(join(entry.parentPath, entry.name), "utf8").split(/\r?\n/))
-    .some((lines) => lines.includes(`SR_ATTEMPT=${attempt}`) && lines.includes("SR_CLASS=accessibility"));
+    .map((entry) => {
+      const [, artifact] = entry.parentPath.slice(folder.length).split(/[\\/]/);
+      const text = readFileSync(join(entry.parentPath, entry.name), "utf8");
+      const log = join(entry.parentPath, "sr.log");
+      const lines = existsSync(log) ? readFileSync(log, "utf8").split(/\r?\n/) : [];
+      const steps = lines.map((line) => /^\s+(\[\w+\]) › (.+?):\d+:\d+ › (.+?)\s*$/.exec(line)).filter(Boolean).map(([, project, file, title]) => `${project} ${basename(file.replaceAll("\\", "/"))} › ${title}`);
+      const reader = artifact.split("-")[2];
+      return {
+        reader,
+        class: /^SR_CLASS=(.*)$/m.exec(text)?.[1].trim(),
+        attempt: Number(/^SR_ATTEMPT=(\d+)/m.exec(text)?.[1]),
+        // A failure the log doesn't name, or one that belongs to neither reader, is a step of its own.
+        steps: steps.length ? steps.map((step) => (step.startsWith(`[${reader}]`) ? step : `[${reader}] ${step}`)) : [`[${reader}] a step the log doesn't name`],
+        complete: steps.length > 0 && !lines.some((line) => /^\s+\d+ (did not run|interrupted)\b/.test(line)),
+      };
+    });
 }
 
 /**
  * Opens one issue for a person when the runs can't name the commit, or brings the open one up to date in place, so a
  * main that keeps failing adds no comment for each push. Once the lane has passed since that issue, the failure is a new
- * one and gets an issue of its own. Returns its URL.
+ * one and gets an issue of its own. With no pass in view, the open issue still names the older suspects, so it stays as it is.
+ * Returns its URL.
  */
 async function tellPerson({ gh, read, repo, trigger, passed, commits, why }) {
   const since = `The last commit it passed on: ${passed ?? "none that this looks back to"}`;
@@ -142,6 +174,7 @@ async function tellPerson({ gh, read, repo, trigger, passed, commits, why }) {
   const [open] = await read(["issue", "list", "--repo", repo, "--state", "open", "--label", stuckLabel, "--json", "url,number,body"]);
   const create = () => gh(["issue", "create", "--repo", repo, "--title", title, "--label", stuckLabel, "--body", body]).trim();
   if (!open) return create();
+  if (!passed) return open.url;
   if (!open.body.includes(since)) {
     const url = create();
     gh(["issue", "close", String(open.number), "--repo", repo, "--comment", `The lane has passed on main since. What fails now is ${url}.`]);
@@ -200,7 +233,7 @@ export async function run({ gh, git, repo, runId, sleep = (seconds) => delay(sec
   const history = shas.map((sha) => ({ sha, runs: [...runs.values()].filter((found) => testedSha(found) === sha) }));
   const passed = history.findLastIndex((commit) => stateOf(commit.runs).state === "passed");
 
-  /** A failed run, read again by its id, with how often it failed and whether its last attempt had a finding. */
+  /** A failed run, read again by its id, with how often it failed and what its reports say. */
   const detail = async (listed) => {
     if (listed.status !== "completed" || !failed(listed.conclusion)) return listed;
     const found = await api(`actions/runs/${listed.id}`);
@@ -213,7 +246,8 @@ export async function run({ gh, git, repo, runId, sleep = (seconds) => delay(sec
       const { artifacts } = await api(`actions/runs/${found.id}/artifacts?per_page=100`);
       const reports = artifacts.some((artifact) => artifact.name.startsWith("screen-reader-") && !artifact.expired);
       if (reports) gh(["run", "download", String(found.id), "--repo", repo, "--pattern", "screen-reader-*", "--dir", folder]);
-      return { ...found, failures, finding: hasFinding(folder, found.run_attempt) };
+      const read = reportsIn(folder);
+      return { ...found, failures, reports: read, finding: read.some((report) => report.class === "accessibility" && report.attempt === found.run_attempt) };
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }
@@ -227,23 +261,39 @@ export async function run({ gh, git, repo, runId, sleep = (seconds) => delay(sec
   log(`Since the last pass (${shas[passed] ?? `none in main's last ${shas.length} commits`}):`);
   for (const { sha, state, run: found } of commits.slice(passed + 1)) log(`- ${sha} ${state}${found ? ` ${found.html_url}` : ""}`);
 
-  let next = decide(commits);
-  let pr = null;
-  // The commit this comes down to if its break is still there: broken, with a pass right before it.
-  const broken = passed !== -1 && commits[passed + 1]?.state === "broken" ? commits[passed + 1] : null;
-  if (broken) {
+  /** What to do next about one step: decide's answer, with the pull request, once GitHub's list of reverts has been read too. */
+  const nextFor = async (step) => {
+    const states = commits.map((commit) => ({ ...commit, state: stateOfStep(commit, step) }));
+    const next = decide(states);
+    const last = states.findLastIndex((commit) => commit.state === "passed");
+    const broken = states[last + 1];
+    if (last === -1 || broken?.state !== "broken") return next;
     const merged = (await api(`commits/${broken.sha}/pulls`)).filter((pull) => pull.merged_at);
-    pr = (merged.find((pull) => pull.merge_commit_sha === broken.sha) ?? merged[0])?.number;
+    const pr = (merged.find((pull) => pull.merge_commit_sha === broken.sha) ?? merged[0])?.number;
+    if (!pr) return next.action === "revert" ? { action: "stuck", commits: [broken], why: "no merged pull request made this commit, so there is none to revert" } : next;
     const fields = ["--state", "all", "--limit", "100", "--json", "number,state,body,mergeCommit"];
-    const pulls = pr ? [...(await read(["pr", "list", "--repo", repo, "--label", "red-main-fix", ...fields])), ...(await read(["pr", "list", "--repo", repo, ...fields]))] : [];
-    const existing = pr && revertOf(pulls, pr);
-    const at = existing ? shas.indexOf(existing.mergeCommit?.oid) : -1;
-    if (existing) log(`::notice::#${existing.number} (${existing.state.toLowerCase()}) already reverts #${pr}.`);
-    if (at !== -1) next = decide(commits, { reverted: at });
-    else if (existing && existing.state !== "CLOSED") next = { action: "none", why: `#${existing.number} already reverts #${pr}` };
-    else if (existing && next.action === "revert") next = { action: "stuck", commits: [broken], why: `#${existing.number}, which reverts #${pr}, was closed without merging, and the break is still there` };
-    else if (!pr && next.action === "revert") next = { action: "stuck", commits: [broken], why: "no merged pull request made this commit, so there is none to revert" };
+    const reverts = revertsOf([...(await read(["pr", "list", "--repo", repo, "--label", "red-main-fix", ...fields])), ...(await read(["pr", "list", "--repo", repo, ...fields]))], pr);
+    const open = reverts.find((pull) => pull.state === "OPEN");
+    if (open) return { action: "none", why: `#${open.number} already reverts #${pr}` };
+    const done = reverts.filter((pull) => pull.state === "MERGED");
+    const at = Math.max(-1, ...done.map((pull) => shas.indexOf(pull.mergeCommit?.oid)));
+    if (at !== -1) return decide(states, { reverted: at });
+    if (done.length) return { action: "none", why: `#${done[0].number} already reverts #${pr}` };
+    if (reverts.length && next.action === "revert") return { action: "stuck", commits: [broken], why: `#${reverts[0].number}, which reverts #${pr}, was closed without merging, and the break is still there` };
+    return { ...next, pr };
+  };
+
+  const steps = new Set(commits.slice(passed + 1).filter(({ state }) => state === "broken").flatMap(({ run: { reports, run_attempt } }) => reports.filter((report) => report.class === "accessibility" && report.attempt === run_attempt).flatMap((report) => report.steps)));
+  const answers = [];
+  for (const step of steps) {
+    const answer = await nextFor(step);
+    log(`${step}: ${answer.action}${answer.why ? `, ${answer.why}` : ""}`);
+    answers.push(answer);
   }
+  // A step nobody can place must not keep a newer failure from its retry.
+  const retry = commits.slice(passed + 1).findLast(({ state }) => state === "failed-once");
+  const pick = (...actions) => answers.find(({ action }) => actions.includes(action));
+  let next = pick("revert") ?? pick("rerun", "check") ?? (pick("stuck") && retry ? settle(retry) : pick("stuck")) ?? answers[0] ?? decide(commits);
 
   // One a newer pass made pointless still holds its Mac, and its end starts this again.
   const going = [...runs.values()].find((found) => found.status !== "completed" && (found.event === "workflow_dispatch" || found.run_attempt > 1));
@@ -266,7 +316,7 @@ export async function run({ gh, git, repo, runId, sleep = (seconds) => delay(sec
     await until(`the lane's run on ${sha} to show`, 12, async () => (await list("workflow_dispatch")).some((found) => testedSha(found) === sha && !runs.has(found.id)));
     log(`::notice::The lane skipped ${sha} and fails on a later commit, so it runs there now, and its end decides.`);
   } else {
-    return { action: "revert", pr, sha: next.commit.sha, before: next.before.sha, url: next.commit.run.html_url };
+    return { action: "revert", pr: next.pr, sha: next.commit.sha, before: next.before.sha, url: next.commit.run.html_url };
   }
   return { action: next.action, sha: next.commit?.sha };
 }
