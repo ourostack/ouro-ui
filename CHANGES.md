@@ -1,0 +1,3 @@
+# Changes in this release
+
+- Changed: `a2ui-core` is [core's newer version](registry/ouro/lib/ouro/a2ui-core.ts "verify:testExists(test/a2ui.test.ts::A2UI files vendored from core > are byte for byte the files core.json pins, and every case core pinned is here)"). In core: [Add a row's swipe actions to an app's own screens](https://github.com/ourostack/ouro-ui-core/pull/375 "verify:testExists(test/a2ui.test.ts::A2UI files vendored from core > are byte for byte the files core.json pins, and every case core pinned is here)"); [Add a list of rows to an app's own screens](https://github.com/ourostack/ouro-ui-core/pull/373 "verify:testExists(test/a2ui.test.ts::A2UI files vendored from core > are byte for byte the files core.json pins, and every case core pinned is here)").
