@@ -1248,6 +1248,12 @@ describe("an agent on an ideas board", () => {
     expect(yours(ideas)).toEqual(["a scarf"]);
     expect(new Set(service.sent.map(({ id }) => id)).size).toBe(2);
 
+    // Two at once are one idea.
+    await ideas.agent.run({ action: "take-down", id: ideas.getSnapshot().page!.yours[0]!.id });
+    await lost();
+    await Promise.all([send(), send()]);
+    expect(yours(ideas)).toEqual(["a scarf"]);
+
     await ideas.agent.run({ action: "take-down", id: ideas.getSnapshot().page!.yours[0]!.id });
     await lost();
     // The new one's reply can be lost too, and then it's still one idea.

@@ -264,6 +264,8 @@ class Ideas {
   #draftId = "";
   // The same for what an agent sent: its words, and the id they went under.
   readonly #triedApart = new Map<string, { id: string; shown?: string }>();
+  // Its sends still going through, by their words.
+  readonly #sendingApart = new Map<string, Promise<string | undefined>>();
   // What the person was writing before they went to change another idea's words, the latest last.
   #waiting: Kept[] = [];
   #isOnPaper = false;
@@ -988,7 +990,7 @@ class Ideas {
     switch (call.action) {
       case "send":
         // It goes beside whatever the person is writing, and leaves that alone.
-        return this.#sendApart(call.words.trim());
+        return this.#sendOnce(call.words.trim());
       case "change-words":
         return this.#apart(call.id, async (id) => {
           this.#keep(await this.#mineFrom(this.options.store.changeWords(id, call.words.trim())));
@@ -1014,6 +1016,15 @@ class Ideas {
         break;
     }
     return this.problem(call);
+  }
+
+  // The same words sent again meanwhile are the same send.
+  #sendOnce(words: string): Promise<string | undefined> {
+    const going = this.#sendingApart.get(words);
+    if (going) return going;
+    const sending = this.#sendApart(words).finally(() => this.#sendingApart.delete(words));
+    this.#sendingApart.set(words, sending);
+    return sending;
   }
 
   // One that had no answer may have arrived, so the same words go again as the same idea, unless the page shows it.

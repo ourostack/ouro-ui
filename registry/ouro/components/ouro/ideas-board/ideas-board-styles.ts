@@ -1,4 +1,4 @@
-export { frameClass, handwritingClass, ideasBoardAx, matClass, paperClass, paperSentClass, pinClass, quietClass, sheetClass };
+export { frameClass, handwritingClass, ideasBoardAx, matClass, paperClass, paperSentClass, pinClass, quietClass, screenClass, sheetClass };
 
 import { defineComponentAx } from "@/registry/ouro/ax/component";
 
@@ -77,3 +77,7 @@ const ideasBoardAx = defineComponentAx({
     { id: "show", summary: "Go to a finished idea, where it is in the app.", effect: "private", agent: true },
   ],
 });
+
+/** What the question's drawing rests on. @internal */
+const screenClass =
+  "flex h-115 max-h-[70svh] items-center justify-center rounded-ouro-lg bg-muted p-3 *:text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]";

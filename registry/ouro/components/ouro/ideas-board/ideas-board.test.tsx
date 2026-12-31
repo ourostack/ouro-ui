@@ -476,6 +476,17 @@ describe("writing an idea", () => {
     expect(paper(host).value).toBe("something else");
   });
 
+  it("goes quietly when the page that takes its place takes focus", async () => {
+    const { host, rerender } = await board();
+    await act(async () => paper(host).focus());
+    const lost = vi.fn((event: ErrorEvent) => event.preventDefault());
+    window.addEventListener("error", lost);
+    await rerender(<input aria-label="Next" autoFocus />);
+    window.removeEventListener("error", lost);
+    expect(document.activeElement).toBe(host.querySelector("input"));
+    expect(lost).not.toHaveBeenCalled();
+  });
+
   it("takes the empty paper off a shut board once new words are sent", async () => {
     const { host, state, ideas } = await board({ yours: [mine({ state: "asked", canChange: true })] });
     state.isShut = true;
@@ -564,6 +575,30 @@ describe("the question's drawing", () => {
     await expect.poll(() => fetched).toContain("data:,here");
     expect(fetched).not.toContain("");
     expect(host.querySelector('[role="alert"]')).toBeNull();
+  });
+});
+
+describe("the question's answers", () => {
+  it("stay where they are while the drawing loads, when it's here, and when it can't be had", async () => {
+    const tall = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="900"/>')}`;
+    for (const found of [tall, ""]) {
+      const made = kitchen({ yours: [mine({ state: "asked", drawing: { screen: "whole", alone: "part", says: "A timer." } })] });
+      const { options } = made.ideas;
+      let settle!: (address: string) => void;
+      const ideas = createIdeas({ ...options, store: { ...options.store, picture: () => new Promise((resolve) => (settle = resolve)) } });
+      await act(() => ideas.refresh());
+      ideas.ask(ideas.getSnapshot().page!.yours[0]!.id);
+      const { host, rerender } = await render(<IdeasBoard ideas={ideas} />);
+      const top = () => button(host, "Yes, that!").getBoundingClientRect().top;
+      const before = top();
+      await act(async () => settle(found));
+      if (found) await expect.poll(() => host.querySelector("img")?.naturalHeight).toBe(900);
+      else await expect.poll(() => host.textContent).toContain("A timer.");
+      expect(top()).toBe(before);
+      const screen = host.querySelector('[data-slot="ideas-screen"]')!;
+      expect(screen.scrollHeight).toBeLessThanOrEqual(screen.clientHeight);
+      await rerender(null);
+    }
   });
 });
 

@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type ChangeEvent, type JSX, type KeyboardEvent, type ReactNode, type SVGProps } from "react";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
-import { frameClass, handwritingClass, matClass, paperClass, paperSentClass, pinClass, quietClass, sheetClass } from "@/registry/ouro/components/ouro/ideas-board/ideas-board-styles";
+import { frameClass, handwritingClass, matClass, paperClass, paperSentClass, pinClass, quietClass, screenClass, sheetClass } from "@/registry/ouro/components/ouro/ideas-board/ideas-board-styles";
 import { TextArea } from "@/registry/ouro/components/ouro/text-field/text-area";
 import { AFTER_ACTION_MS, announce } from "@/registry/ouro/lib/ouro/announce";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
@@ -196,7 +196,9 @@ export function Writer({ ideas, snap }: PartProps): JSX.Element {
   // so nothing moves from under it.
   const paper = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const isHere = (target: EventTarget | null) => paper.current!.contains(target as Node | null);
+    // Kept, because the page that takes the board's place can take focus while this still listens.
+    const own = paper.current!;
+    const isHere = (target: EventTarget | null) => own.contains(target as Node | null);
     const here = ({ target }: Event) => {
       if (isHere(target)) ideas.takePaper();
     };
@@ -324,7 +326,7 @@ export function MineRow({ ideas, snap, idea, offersNews }: PartProps & { idea: I
   const line = ideas.line(idea);
   const answer = ideas.answer(idea);
   const isOff = off(snap.busy.has(idea.id) || snap.isTakingBack);
-  // The question's drawing is fetched while its button is here, so it doesn't push the answers down as it opens.
+  // The question's drawing is fetched while its button is here, so it's there when the question opens.
   const ahead = idea.state === "asked" ? drawing?.screen : undefined;
   useEffect(() => {
     if (ahead === undefined) return;
@@ -525,7 +527,12 @@ export function Question({ ideas, snap, idea }: PartProps & { idea: IdeaMine }):
       <Paper>
         <p className={cn(handwritingClass, "m-0")}>{idea.words}</p>
       </Paper>
-      {drawing && <Drawing ideas={ideas} name={drawing.screen} says={drawing.says} className="mx-auto max-h-115 rounded-ouro-lg" />}
+      {drawing && (
+        // As tall before the drawing is here as after, so the answers under it never move.
+        <div data-slot="ideas-screen" className={screenClass}>
+          <Drawing ideas={ideas} name={drawing.screen} says={drawing.says} className="max-h-full min-w-0 rounded-ouro-md" />
+        </div>
+      )}
       {line && <p className="m-0 text-base wrap-break-word">{line}</p>}
       <div className="flex flex-col gap-2">
         <Button size="lg" fullWidth data-ouro-control="ideas-board" data-ouro-part="yes" data-ax-action="yes" {...isOff} onClick={() => void ideas.yes(idea.id)}>
