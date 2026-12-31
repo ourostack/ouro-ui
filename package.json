@@ -127,7 +127,9 @@
       "typed-rest-client>qs": "^6.16.1"
     },
     "patchedDependencies": {
-      "@base-ui/react@1.10.0": "patches/@base-ui__react@1.10.0.patch"
+      "@base-ui/react@1.10.0": "patches/@base-ui__react@1.10.0.patch",
+      "@guidepup/guidepup@0.35.0": "patches/@guidepup__guidepup@0.35.0.patch",
+      "@guidepup/playwright@0.19.1": "patches/@guidepup__playwright@0.19.1.patch"
     }
   }
 }
