@@ -7,9 +7,9 @@ import { Menu, MenuItem } from "@/registry/ouro/components/ouro/menu/menu";
 import { Select } from "@/registry/ouro/components/ouro/select/select";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import { Toolbar } from "@/registry/ouro/components/ouro/toolbar/toolbar";
-import { doneToNextStory } from "./next-story.tsx";
+import { doneToNextStory, handedOverOnPress, nextStory, pageHandedOver } from "./next-story.tsx";
 import { scanStoryViolations } from "./story-axe";
-import { cleanupStories } from "./stories.tsx";
+import { cleanupStories, runsEnded, storyRun } from "./stories.tsx";
 
 // The story scan reaches what a person's pointer reaches. Runs in Chromium and WebKit.
 
@@ -582,4 +582,44 @@ it("lists the tooltips to open once a closing list has left the page, since a mu
 
 it("leaves the next story alone once its scan's test has ended with an overlay open", async () => {
   expect(await doneToNextStory((Story) => scanStoryViolations("Menu/Playground", Story))).toEqual([]);
+});
+
+it("gives the page to the next test only once its axe scan has stopped", async () => {
+  expect(await handedOverOnPress((Story) => scanStoryViolations("Menu/Playground", Story))).toEqual([]);
+});
+
+it("leaves no story of its own when a scan's test ends as it parks the pointer", async () => {
+  expect(await pageHandedOver(async (end) => {
+    const scan = scanStoryViolations("Menu/Playground", () => <button type="button">First</button>);
+    end();
+    await scan;
+  })).toEqual([]);
+});
+
+it("leaves no story of its own when a scan's test ends between a page layout's two renders", async () => {
+  let shows = 0;
+  expect(await pageHandedOver((end) => scanStoryViolations("Menu/Playground", () => {
+    useEffect(() => {
+      if (++shows === 1) end();
+    }, []);
+    return <main>Page</main>;
+  }))).toEqual([]);
+});
+
+it("presses no key in the next story when a scan's test ends as the pointer leaves a tooltip's trigger", async () => {
+  let next: ReturnType<typeof nextStory> | undefined;
+  const Story = () => <div onPointerLeave={() => queueMicrotask(() => (next ??= nextStory()))}><Tooltip content="More"><button type="button">Info</button></Tooltip></div>;
+  try {
+    await scanStoryViolations("Menu/Playground", Story);
+    expect(next).toBeDefined();
+    expect((await next!.done()).filter((what) => what.startsWith("keydown"))).toEqual([]);
+  } finally {
+    await next?.done();
+  }
+});
+
+it("names a check that never stops, and waits for it no more", async () => {
+  void storyRun("the endless check", () => new Promise(() => {}));
+  await expect(runsEnded(50)).rejects.toThrow("the endless check");
+  await runsEnded(0);
 });

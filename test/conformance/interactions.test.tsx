@@ -6,7 +6,8 @@ import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { watchAnnouncements } from "@/registry/ouro/lib/ouro/testing/announcements";
 import { openPopupSelector } from "@/registry/ouro/lib/ouro/testing/popups";
 import { collectControls, controlRole } from "../controls.ts";
-import { accessibleName, cleanupStories, isVisible, renderStory, settle, storyTurn, type ConformanceParameters, type StoryEntry } from "../stories.tsx";
+import { accessibleName, cleanupStories, isVisible, renderStory, settle, storyRun, storyTurn, type ConformanceParameters, type StoryEntry } from "../stories.tsx";
+import { handedOverOnPress } from "../next-story.tsx";
 import { brokenFor, conformanceStories, describeElement, layOut } from "./harness.ts";
 
 // Focus and announcements after every action. Each story's controls are used one after another
@@ -326,9 +327,12 @@ function openerToPressAgain(openers: PopupOpener[], parent: PopupOpener | undefi
 }
 
 /** What the check finds for one story: each action after which focus was lost or a message was heard twice. */
-async function actionProblems({ Story, parameters }: StoryEntry): Promise<string[]> {
+function actionProblems(entry: StoryEntry): Promise<string[]> {
+  return storyRun(`the actions check of ${entry.id}`, (current) => actionProblemsInTurn(entry, current));
+}
+
+async function actionProblemsInTurn({ Story, parameters }: StoryEntry, current: () => boolean): Promise<string[]> {
   const declared: ConformanceParameters = parameters.conformance ?? {};
-  const current = storyTurn();
   const host = await renderStory(Story);
   layOut(host, parameters);
   await settle();
@@ -668,4 +672,8 @@ describe("actions prove they can fail", () => {
   it.each(brokenFor({ NotOfferedAgainForAReason: "", ThreeNotOfferedAgainForAReason: "", NotOfferedAgainPastTheLimit: "", NotOfferedAgainAfterOthers: "", NotOfferedAgainOnceConfirmed: "", NotOfferedAgainTurnedOff: "", NotOfferedAgainAfterTheSecond: "", NotOfferedAgainAfterTheSecondInDialog: "", NotOfferedAgainInDialogThatStays: "", NotOfferedAgainBesideItsNamesake: "", OneNotOfferedAgainForAReason: "", OneNotOfferedAgain: "" }))("and pass $id, whose menu or dialog may hold back a choice", async (entry) => {
     expect((await actionProblems(entry)).join("\n")).toBe("");
   });
+});
+
+it("gives the page to the next test only once its actions check has stopped", async () => {
+  expect(await handedOverOnPress((Story) => actionProblems({ id: "Test/EndsActions", parameters: {}, Story }))).toEqual([]);
 });

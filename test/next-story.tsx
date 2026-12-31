@@ -45,6 +45,33 @@ export function nextStory(): { done: () => Promise<string[]> } {
   };
 }
 
+/**
+ * Runs a check whose test ends when `end` is called, and says whether the page was then given to the next test while
+ * the check still ran, or with a story of the check's left on it. Empty when neither happened.
+ */
+export async function pageHandedOver(check: (end: () => void) => Promise<unknown>): Promise<string[]> {
+  let stopped = false;
+  let handed: Promise<string[]> | undefined;
+  const end = () => {
+    handed ??= cleanupStories().then(() => [
+      ...(stopped ? [] : ["the check was still running"]),
+      ...(document.querySelector("[data-story-host], [data-story-page]") ? ["a story of the check's was left"] : []),
+    ]);
+  };
+  try {
+    await check(end);
+  } finally {
+    stopped = true;
+    await handed;
+  }
+  if (!handed) throw new Error("the check never came to where its test ends");
+  return handed;
+}
+
+/** {@link pageHandedOver} for a check whose test ends as its menu's trigger is pressed. */
+export const handedOverOnPress = (check: (Story: ComponentType) => Promise<unknown>): Promise<string[]> =>
+  pageHandedOver((end) => check(() => <button type="button" aria-haspopup="menu" onClick={() => queueMicrotask(end)}>Open</button>));
+
 /** Runs a check on a story whose test ends as its menu's trigger is pressed, and resolves to what the run then did to the next one. */
 export async function doneToNextStory(check: (Story: ComponentType) => Promise<unknown>): Promise<string[]> {
   let next: ReturnType<typeof nextStory> | undefined;

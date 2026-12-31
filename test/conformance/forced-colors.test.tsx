@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { collectControls, controlRole } from "../controls.ts";
-import { cleanupStories, closeOverlay, isVisible, openOverlay, openPopup, overlayOpeners, renderStory, settle, storyTurn, type StoryEntry } from "../stories.tsx";
-import { doneToNextStory, nextStory } from "../next-story.tsx";
+import { cleanupStories, closeOverlay, isVisible, openListed, openPopup, overlayOpeners, renderStory, settle, storyRun, type StoryEntry } from "../stories.tsx";
+import { doneToNextStory, handedOverOnPress, nextStory } from "../next-story.tsx";
 import { brokenFor, conformanceStories, describeElement, layOut } from "./harness.ts";
 
 // Forced colours (Windows contrast themes; `forced-colors: active`). The browser replaces every
@@ -376,8 +376,11 @@ afterEach(async () => {
 });
 
 /** What the check finds for one story: each gap, closed and with each overlay open. */
-async function forcedColourProblems({ id, Story, parameters }: StoryEntry): Promise<string[]> {
-  const current = storyTurn();
+function forcedColourProblems(entry: StoryEntry): Promise<string[]> {
+  return storyRun(`the forced-colours check of ${entry.id}`, (current) => forcedColourProblemsInTurn(entry, current));
+}
+
+async function forcedColourProblemsInTurn({ id, Story, parameters }: StoryEntry, current: () => boolean): Promise<string[]> {
   const host = await renderStory(Story);
   layOut(host, parameters);
   await settle();
@@ -385,8 +388,8 @@ async function forcedColourProblems({ id, Story, parameters }: StoryEntry): Prom
   const found = await gaps(document.body, "closed", current);
   for (const opener of overlayOpeners(id, host, parameters)) {
     if (!current()) break;
-    const popup = await openOverlay(opener);
-    if (!current()) break;
+    const popup = await openListed(opener, () => overlayOpeners(id, host, parameters), current);
+    if (!popup || !current()) break;
     found.push(...(await gaps(popup, `with "${opener.name}" open`, current)));
     if (current() && openPopup()) await closeOverlay();
   }
@@ -439,4 +442,8 @@ it("moves no focus in the next story when its forced-colours test ends as a cont
   } finally {
     await next?.done();
   }
+});
+
+it("gives the page to the next test only once its forced-colours check has stopped", async () => {
+  expect(await handedOverOnPress((Story) => forcedColourProblems({ id: "Test/EndsForcedColours", parameters: {}, Story }))).toEqual([]);
 });

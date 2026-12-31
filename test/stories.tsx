@@ -205,6 +205,37 @@ export function storyTurn(): () => boolean {
   return () => cleared === mine;
 }
 
+/** The checks still running, by what each is called. */
+const running = new Map<Promise<void>, string>();
+/** A timer no test fakes: a check that runs out of time during a press leaves the page's own faked. */
+const startTimer = window.setTimeout.bind(window);
+
+/**
+ * Runs a check of one story in a turn of its own. `cleanupStories` waits for it to stop, so a check whose test ran out
+ * of time never meets the next test's story. A check that cleans up between stories itself would wait for itself: wrap
+ * its check of each story instead.
+ */
+export function storyRun<T>(name: string, check: (current: () => boolean) => Promise<T>): Promise<T> {
+  const run = check(storyTurn());
+  const ended = run.then(() => {}, () => {}).then(() => void running.delete(ended));
+  running.set(ended, name);
+  return run;
+}
+
+/** Resolves once no check is running. Throws, naming them, when some still are after `limit` ms, and waits for those no more. */
+export async function runsEnded(limit: number): Promise<void> {
+  const end = performance.now() + limit;
+  while (running.size > 0) {
+    const left = end - performance.now();
+    if (left <= 0) {
+      const names = [...running.values()].join(", ");
+      running.clear();
+      throw new Error(`still running ${limit} ms after its test ended, so it can reach the next test's story: ${names}`);
+    }
+    await Promise.race([Promise.all(running.keys()), new Promise((resolve) => startTimer(resolve, left))]);
+  }
+}
+
 /**
  * Switches the page between light and dark the way an app does with shadcn's
  * convention: the `.dark` class on `<html>`. `cleanupStories` switches back to light.
@@ -289,7 +320,7 @@ export async function renderStoryPage(Story: ComponentType): Promise<HTMLElement
   if (host.querySelector('main, [role="main"]')) {
     // A page layout renders the page's own main: render it on its own, as an app's page would.
     await act(async () => root.unmount());
-    roots.splice(roots.indexOf(root), 1);
+    if (roots.includes(root)) roots.splice(roots.indexOf(root), 1);
     main.remove();
     return renderStory(Story);
   }
@@ -297,12 +328,26 @@ export async function renderStoryPage(Story: ComponentType): Promise<HTMLElement
   return host;
 }
 
-/** Unmounts every rendered story and switches back to light. */
-export async function cleanupStories(): Promise<void> {
-  cleared++;
+async function clearPage(): Promise<void> {
   await act(async () => roots.splice(0).forEach((root) => root.unmount()));
   for (const node of mounted.splice(0)) node.remove();
   setScheme("light");
+}
+
+/**
+ * Unmounts every rendered story and switches back to light, once each check still running on them (`storyRun`) has
+ * stopped. The wait is shorter than a hook's 30 seconds, so a check that never stops is named.
+ */
+export async function cleanupStories(): Promise<void> {
+  cleared++;
+  await clearPage();
+  if (running.size === 0) return;
+  try {
+    await runsEnded(20_000);
+  } finally {
+    // A check stopped between rendering its story and its next look at the turn left that story here.
+    await clearPage();
+  }
 }
 
 /** Whether an element is rendered and visible (not `display: none` or `visibility: hidden`). */
@@ -558,6 +603,29 @@ export function overlayOpeners(
   });
   const shortcut = parameters.openShortcut;
   return [...triggers, ...plain, ...(shortcut ? [{ name: shortcut, open: () => userEvent.keyboard(shortcut) }] : [])];
+}
+
+/**
+ * Opens an overlay a check listed, and resolves to its popup, or to nothing once the turn is over. The page can replace
+ * an opener between the listing and the press (a rail re-partitions as fonts settle, a list draws its rows again): it
+ * is then found again by name, in a fresh `list`.
+ */
+export async function openListed(opener: Opener, list: () => Opener[], current: () => boolean): Promise<HTMLElement | undefined> {
+  for (let pressed = opener, until = Date.now() + waitOptions.timeout; current(); ) {
+    try {
+      return await openOverlay(pressed);
+    } catch (error) {
+      if (!current()) return undefined;
+      if (!(error instanceof OpenerGoneError) || Date.now() > until) throw error;
+      await vi.waitFor(() => {
+        if (!current()) return;
+        const again = list().find((candidate) => candidate.name === opener.name);
+        if (!again) throw new Error(`"${opener.name}" is no longer there to open`);
+        pressed = again;
+      }, waitOptions);
+    }
+  }
+  return undefined;
 }
 
 /** Resolves once every finite animation and transition in the document has finished, or the story it began on has gone. */

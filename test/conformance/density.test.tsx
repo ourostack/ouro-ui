@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { commands, page } from "vitest/browser";
-import { cleanupStories, closeOverlay, openOverlay, overlayOpeners, renderStory, settle, storyTurn } from "../stories.tsx";
+import { cleanupStories, closeOverlay, openListed, overlayOpeners, renderStory, settle, storyRun } from "../stories.tsx";
 import { brokenFor, conformanceStories, describeElement, layOut } from "./harness.ts";
-import { doneToNextStory, nextStory } from "../next-story.tsx";
+import { doneToNextStory, handedOverOnPress, nextStory } from "../next-story.tsx";
 import type { StoryEntry } from "../stories.tsx";
 
 // Density. An app sets its density with `--spacing`, and Ouro's fixed sizes (an icon, a thumb, a
@@ -72,8 +72,11 @@ afterEach(async () => {
 });
 
 /** What the check finds for one story: closed, and with each overlay open. */
-async function densityProblems({ id, Story, parameters }: StoryEntry): Promise<string[]> {
-  const current = storyTurn();
+function densityProblems(entry: StoryEntry): Promise<string[]> {
+  return storyRun(`the density check of ${entry.id}`, (current) => densityProblemsInTurn(entry, current));
+}
+
+async function densityProblemsInTurn({ id, Story, parameters }: StoryEntry, current: () => boolean): Promise<string[]> {
   const host = await renderStory(Story);
   layOut(host, parameters);
   await settle();
@@ -97,7 +100,7 @@ async function densityProblems({ id, Story, parameters }: StoryEntry): Promise<s
   await read("closed");
   for (const opener of overlayOpeners(id, host, parameters)) {
     if (!current()) break;
-    await openOverlay(opener);
+    await openListed(opener, () => overlayOpeners(id, host, parameters), current);
     await read(`with "${opener.name}" open`);
     if (current()) await closeOverlay();
   }
@@ -144,4 +147,8 @@ it("sets no --spacing on the next story when its test ends between two of them",
     first.disconnect();
     await next?.done();
   }
+});
+
+it("gives the page to the next test only once its density check has stopped", async () => {
+  expect(await handedOverOnPress((Story) => densityProblems({ id: "Test/EndsDensity", parameters: {}, Story }))).toEqual([]);
 });
