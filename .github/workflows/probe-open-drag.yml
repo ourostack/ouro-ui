@@ -1,7 +1,7 @@
 name: Probe drag hang
 on:
   push:
-    branches: ["probe/ouro700-open-drag"]
+    branches: ["probe/ouro700-open-drag-3"]
 permissions:
   contents: read
   packages: read
