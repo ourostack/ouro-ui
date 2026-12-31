@@ -284,6 +284,16 @@ describe("Composer rich mode", () => {
     await expect.poll(() => seen.at(-1)).toBe("**bold** _it_ ++under++ ~~gone~~ `code`!");
   });
 
+  it("draws text that is both bold and italic in both, whichever mark is outside: #7723", async () => {
+    const { editor } = await render(rich({ defaultValue: "**_ab_** _**cd**_ **ef**" }));
+    const drawn = [...editor.querySelectorAll("strong")].map((text) => [text.textContent, getComputedStyle(text).fontStyle, Number(getComputedStyle(text).fontWeight) >= 600]);
+    expect(drawn).toEqual([
+      ["ab", "italic", true],
+      ["cd", "italic", true],
+      ["ef", "normal", true],
+    ]);
+  });
+
   it.each([
     ["a link with underscores in its path", "see https://x.com/a_b_c", "see https://x.com/a_b_c!"],
     ["a star-spelled italic run", "Hi *there*", "Hi *there*!"],

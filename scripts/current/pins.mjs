@@ -1432,6 +1432,9 @@ async function unresolvedAxImports(entries, files, ctx) {
 /** The relative and `#ouro-ax/` imports a module names: `from "./x.ts"`, `import "#ouro-ax/x.ts"`, `import("./x.ts")`. */
 const relativeImports = (text) => [...text.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["']((?:\.{1,2}\/|#ouro-ax\/)[^"']+)["']/g)].map((match) => match[1]);
 
+/** The registry's own imports a module names: `from "@/registry/ouro/lib/ouro/x"`. */
+const registryImports = (text) => [...text.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["']@\/(registry\/ouro\/[^"']+)["']/g)].map((match) => match[1]);
+
 /** Ouro AX's package import, and the registry folder it names. */
 const AX_IMPORT = "#ouro-ax/";
 const AX_SOURCE = "registry/ouro/ax/";
@@ -1483,7 +1486,9 @@ const insertAt = (entries, sourcePath) => {
 
 /**
  * Adds to a lock source each file a vendored module imports by a relative path that the source does not list yet,
- * from the same commit, at the same place relative to its importer. Returns the entries added, in the lock's order.
+ * from the same commit, at the same place relative to its importer. An Ouro HX file imports others as `@/registry/ouro/...`,
+ * which only a vendored copy of the registry's own folders can resolve, so a source that keeps them gets those files too.
+ * Returns the entries added, in the lock's order.
  */
 function followImports(entries, files, read) {
   const listed = new Set(entries.map((entry) => entry.sourcePath));
@@ -1506,6 +1511,19 @@ function followImports(entries, files, read) {
       const next = { sourcePath, generatedPath, sha256: sha256(found) };
       entries.splice(insertAt(entries, sourcePath), 0, next);
       files[generatedPath] = found;
+      added.push(next);
+      queue.push(next);
+    }
+    if (!entry.generatedPath.endsWith(`/${entry.sourcePath}`)) continue;
+    const root = entry.generatedPath.slice(0, -entry.sourcePath.length);
+    for (const name of registryImports(bytes.toString("utf8"))) {
+      const sourcePath = [name, `${name}.ts`, `${name}.tsx`].find((path) => read(path));
+      if (!sourcePath || listed.has(sourcePath)) continue;
+      const found = read(sourcePath);
+      listed.add(sourcePath);
+      const next = { sourcePath, generatedPath: `${root}${sourcePath}`, sha256: sha256(found) };
+      entries.splice(insertAt(entries, sourcePath), 0, next);
+      files[next.generatedPath] = found;
       added.push(next);
       queue.push(next);
     }
