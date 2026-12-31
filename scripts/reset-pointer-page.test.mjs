@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { setImmediate, setTimeout } from "node:timers";
+import timers from "node:timers";
 import { resetPointer } from "../registry/ouro/lib/ouro/testing/commands.ts";
 
 const release = ["move", "left", "right", "middle"];
@@ -13,7 +13,8 @@ async function sentTo(t, { moves, draws }) {
   const record = (what) => void sent.push({ what, now });
   const session = { send: async (_method, { type }) => record(type) };
   const requestAnimationFrame = (callback) => {
-    if (draws) setTimeout(() => (record("frame"), callback()), 100);
+    // Off the module, because the held clock does not reach a setTimeout imported by name.
+    if (draws) timers.setTimeout(() => (record("frame"), callback()), 100);
   };
   const page = {
     context: () => ({ browser: () => ({ browserType: () => ({ name: () => "chromium" }) }), newCDPSession: async () => session }),
@@ -29,7 +30,7 @@ async function sentTo(t, { moves, draws }) {
   let done = false;
   const reset = resetPointer({ page, provider: { name: "playwright" } }).finally(() => (done = true));
   while (!done && now < 20_000) {
-    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => timers.setImmediate(resolve));
     if (done) break;
     t.mock.timers.tick(100);
     now += 100;
