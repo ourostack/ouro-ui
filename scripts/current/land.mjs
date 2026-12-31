@@ -19,6 +19,10 @@ const MINUTE = 60 * SECOND;
 const EVERY = 30 * SECOND;
 /** GitHub calls a pull request clean before its first check starts, so one with no check to see is given this long. */
 const FIRST_CHECK = 2 * MINUTE;
+/** One quick check can pass before another workflow's first check is listed, so no commit lands younger than this. */
+const YOUNGEST = MINUTE;
+/** A branch behind its base hides whether its checks passed. Where they can't be read either, they are given this long before the branch is updated. */
+const UNREAD = 30 * MINUTE;
 /** Between two jobs of one workflow a pull request can look clean too, so checks that can't be read must stay clean this long. */
 const SETTLED = MINUTE;
 /** After a refusal, or a look that needs more calls to repeat. */
@@ -37,6 +41,7 @@ function updateQuery(repos) {
   const parts = repos.map((repo, index) => {
     const [owner, name] = repo.split("/");
     return `r${index}: repository(owner: ${text(owner)}, name: ${text(name)}) {
+      defaultBranchRef { name }
       rules: object(expression: ${text(`HEAD:${RULES_PATH}`)}) { ... on Blob { text } }
       pullRequests(states: OPEN, headRefName: ${text(BRANCH)}, first: 5) { nodes {
         id number title body isDraft isInMergeQueue isCrossRepository mergeStateStatus headRefOid baseRefName
@@ -73,7 +78,7 @@ async function readUpdates(gh, repos) {
       const pr = found?.pullRequests.nodes.find((item) => !item.isCrossRepository);
       if (!pr) return;
       try {
-        out.push({ repo, pr, team: reviewTeam(JSON.parse(found.rules?.text ?? "null"), repo.split("/")[0]) });
+        out.push({ repo, pr, base: found.defaultBranchRef.name, team: reviewTeam(JSON.parse(found.rules?.text ?? "null"), repo.split("/")[0]) });
       } catch (error) {
         out.push({ repo, error });
       }
@@ -144,6 +149,20 @@ function mergeText(pr) {
   return at < 0 ? "" : message.slice(at).trim();
 }
 
+/** Brings an update behind its base up to date, which starts its checks again. */
+async function updateBranch(gh, repo, pr, armed) {
+  try {
+    await gh.put(`repos/${repo}/pulls/${pr.number}/update-branch`, { expected_head_sha: pr.headRefOid });
+    return { state: "waits", reason: "behind its base, so its branch was updated" };
+  } catch (error) {
+    // GitHub may refuse the app, which holds no `workflows` permission, when main's workflows changed. With auto-merge on,
+    // the organisation's own job updates the branch, and the next look turns it off until the new commit's checks pass.
+    if (armed) return { state: "waits", reason: "behind its base, with auto-merge on" };
+    const on = await autoMerge(gh, { node_id: pr.id, number: pr.number, title: pr.title }, mergeText(pr), pr.headRefOid);
+    return on.on ? { state: "waits", reason: "behind its base, with auto-merge on" } : { state: "refused", reason: error.message };
+  }
+}
+
 /** Lands a pull request whose checks have all passed, at that commit and no later one. */
 async function merge(gh, repo, pr) {
   const body = mergeText(pr);
@@ -170,7 +189,7 @@ async function merge(gh, repo, pr) {
  * One look at one open update: lands it when every check on it has passed, and otherwise leaves it open. `seen` keeps
  * what earlier looks learned. `explain` also reads a waiting update's checks, to tell one that failed from one still running.
  */
-export async function landUpdate(gh, publicGh, { repo, pr, team = null }, { now = Date.now(), seen = new Map(), explain = false } = {}) {
+export async function landUpdate(gh, publicGh, { repo, pr, base = pr.baseRefName, team = null }, { now = Date.now(), seen = new Map(), explain = false } = {}) {
   const left = (reason) => ({ state: "left", reason });
   if (pr.isInMergeQueue) return { state: "landing", reason: "in the merge queue" };
   const armed = Boolean(pr.autoMergeRequest);
@@ -180,6 +199,7 @@ export async function landUpdate(gh, publicGh, { repo, pr, team = null }, { now 
     if (armed && !(await disarm(gh, { node_id: pr.id }))) return { state: "refused", reason: `${reason}, and GitHub would not turn auto-merge off` };
     return { state, reason };
   };
+  if (pr.baseRefName !== base) return waits(`somebody pointed it at ${pr.baseRefName}`, "left");
   if (pr.isDraft) return waits("a draft", "left");
   if (team) return waits(`left to ${team}`, "left");
   if (pr.body.includes(PACKAGES_HOLD)) return waits("package update needed", "left");
@@ -200,7 +220,6 @@ export async function landUpdate(gh, publicGh, { repo, pr, team = null }, { now 
     if (explain && (await readChecks(gh, publicGh, repo, pr)) === "red") return waits("a check failed", "failed");
     return waits("its checks have not all passed");
   }
-  if (clean && armed) return { state: "landing", reason: "auto-merge is on" };
   if (known.rest > now) return known.result;
   const rest = (result, time = REST) => {
     known.rest = now + time;
@@ -211,15 +230,15 @@ export async function landUpdate(gh, publicGh, { repo, pr, team = null }, { now 
 
   const checks = await readChecks(gh, publicGh, repo, pr);
   if (!clean) {
-    // Behind a base that wants branches up to date: auto-merge on is what has the branch updated, and once its new
-    // checks start it is turned off again until they pass.
-    if (checks !== "green") return rest(await waits("behind its base"));
-    const turned = armed ? { state: "landing" } : await merge(gh, repo, pr);
-    return rest(turned.state === "landing" ? { state: "waits", reason: "behind its base, with auto-merge on" } : turned);
+    if (checks === "red") return rest(await waits("a check failed", "failed"));
+    // GitHub says only that it is behind, whatever its checks did, so a private repository's are given time instead.
+    if (checks === "running" || (checks !== "green" && now - committed < UNREAD)) return waits("behind its base, and its checks have not all passed");
+    return rest(await updateBranch(gh, repo, pr, armed));
   }
   if (checks === "running") return waits("its checks have not all passed");
   if (checks === "red") return rest(await waits("a check failed", "failed"));
-  if (checks !== "green" && (now - committed < FIRST_CHECK || now - known.cleanSince < SETTLED)) return waits("its checks may not have started");
+  if (now - committed < YOUNGEST || (checks !== "green" && (now - committed < FIRST_CHECK || now - known.cleanSince < SETTLED))) return waits("its checks may not have started");
+  if (armed) return { state: "landing", reason: "auto-merge is on" };
   const result = await merge(gh, repo, pr);
   return result.state === "refused" ? rest(result) : result;
 }

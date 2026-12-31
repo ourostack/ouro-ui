@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { execFile, spawnSync } from "node:child_process";
 import { lintMarkdown, lintPlain } from "../../registry/ouro/lib/ouro/claims-check.mjs";
 import { AGENTS_PATH, BAR, NEW_APP, SKILL, SKILL_PATH, withBar } from "./agents.mjs";
-import { armDependabot, BRANCH, body, createSources, GIT_OBJECT_SETTLE, keepCurrent, keepRepo, main, parseEarlyRepositories, publicView, repositoryWindowOffset, title, windowStart } from "./current.mjs";
+import { armDependabot, BRANCH, body, createSources, GIT_OBJECT_SETTLE, keepCurrent, keepRepo, main, parseEarlyRepositories, privateReason, publicView, repositoryWindowOffset, title, windowStart } from "./current.mjs";
 import { checkRulesSection, seedKnown } from "./known.mjs";
 import { appJwt, createGitHub, retryable } from "./github.mjs";
 import { UPDATERS, appleRequirement, findPins, isBehind, isCandidate, takes } from "./pins.mjs";
@@ -4155,4 +4155,11 @@ test("ciCensus reads the newest census a commit's runs uploaded, and none when n
   assert.equal(await sources.ciCensus(client, "o/r", "abc"), null);
   const failing = { get: async () => { throw Object.assign(new Error("no"), { status: 403 }); } };
   assert.equal(await createSources(failing).ciCensus(failing, "o/r", "abc"), null);
+});
+
+test("a private repository's failure never names it, in a clone address or at the end of a sentence", () => {
+  for (const said of ["Could not read https://github.com/acme/secret-app.git", "No access to acme/secret-app.", "secret-app is archived", "Moved to secret-app.git."]) {
+    const reason = privateReason(new Error(`PUT repos/acme/secret-app/pulls/1/merge: 403 ${JSON.stringify({ message: said })}`), "acme/secret-app");
+    assert.doesNotMatch(reason, /secret-app|acme/, said);
+  }
 });

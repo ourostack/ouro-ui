@@ -155,6 +155,16 @@ export function fakeRepo(files, { mergeMethods = ["SQUASH"], latestRelease = nul
       Object.assign(pr, { state: "closed", merged: input.merge_method, mergeCommit: { headline: input.commit_title, body: input.commit_message } });
       return ok({ merged: true });
     }
+    if ((match = /^repos\/o\/r\/pulls\/(\d+)\/update-branch$/.exec(path)) && method === "PUT") {
+      const pr = pulls[Number(match[1]) - 1];
+      if (merging.updateRefused) return { status: 403, headers: new Map(), text: async () => JSON.stringify({ message: "Resource not accessible by integration" }) };
+      if (input.expected_head_sha !== pr.head.sha) return { status: 422, headers: new Map(), text: async () => JSON.stringify({ message: "expected head sha didn't match current head ref." }) };
+      const sha = id();
+      commits.set(sha, { tree: commits.get(pr.head.sha).tree, parents: [pr.head.sha, refs.get("main")], message: `Merge branch 'main' into ${pr.head.ref}` });
+      refs.set(pr.head.ref, sha);
+      pr.head.sha = sha;
+      return ok({ message: "Updating pull request branch." }, 202);
+    }
     if ((match = /^repos\/o\/r\/pulls\/(\d+)$/.exec(path)) && method === "GET") return ok(pulls[Number(match[1]) - 1]);
     if ((match = /^repos\/o\/r\/pulls\/(\d+)$/.exec(path)) && method === "PATCH") {
       const pr = pulls[Number(match[1]) - 1];
@@ -188,14 +198,14 @@ export function fakeRepo(files, { mergeMethods = ["SQUASH"], latestRelease = nul
       const rules = trees.get(commits.get(refs.get("main")).tree).get(".github/ouro-current.json");
       const nodes = pulls.filter((pr) => pr.state === "open").map((pr) => ({
         id: pr.node_id, number: pr.number, title: pr.title, body: pr.body, isDraft: Boolean(pr.draft), isInMergeQueue: Boolean(pr.queued), isCrossRepository: false,
-        mergeStateStatus: merging.state, headRefOid: pr.head.sha, baseRefName: "main",
+        mergeStateStatus: merging.state, headRefOid: pr.head.sha, baseRefName: pr.base ?? "main",
         autoMergeRequest: pr.auto_merge ? { enabledBy: { login: pr.auto_merge.enabled_by?.login ?? "ouro-current" } } : null,
-        first: { nodes: [{ commit: { message: commits.get(pr.head.sha).message } }] },
+        first: { nodes: [{ commit: { message: updateMessage(pr.head.sha) } }] },
         last: { nodes: [{ commit: { committedDate: merging.committed } }] },
         timelineItems: { nodes: pr.turnedOff ? [pr.turnedOff] : [] },
         comments: { nodes: pr.comments ?? [] },
       }));
-      return ok({ data: { r0: { rules: rules ? { text: blobs.get(rules).toString() } : null, pullRequests: { nodes } } } });
+      return ok({ data: { r0: { defaultBranchRef: { name: "main" }, rules: rules ? { text: blobs.get(rules).toString() } : null, pullRequests: { nodes } } } });
     }
     if (path === "graphql" && input.query.includes("refUpdateRule")) return ok({ data: { repository: { ref: { refUpdateRule: null } } } });
     if (path === "graphql") {
@@ -220,6 +230,8 @@ export function fakeRepo(files, { mergeMethods = ["SQUASH"], latestRelease = nul
     }
     throw new Error(`fake GitHub has no ${method} ${path}`);
   };
+  /** The message of a branch's first own commit, below any merges of main into it. */
+  const updateMessage = (sha) => (commits.get(sha).parents.length > 1 ? updateMessage(commits.get(sha).parents[0]) : commits.get(sha).message);
   const fileAt = (ref, path) => blobs.get(trees.get(commits.get(refs.get(ref)).tree).get(path))?.toString();
   /** Every file on a branch, as a Map of path to bytes. */
   const filesAt = (ref) => new Map([...trees.get(commits.get(refs.get(ref)).tree)].map(([path, sha]) => [path, blobs.get(sha)]));

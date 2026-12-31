@@ -1254,7 +1254,7 @@ export function privateReason(error, fullName) {
     // not JSON: the body is the message
   }
   const route = path.replace(/^repos\/[^/]+\/[^/]+/, "repos/<repo>").split("/").slice(0, 3).join("/");
-  const word = (value) => new RegExp(`(?<![\\w.-])${value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w.-])`, "gi");
+  const word = (value) => new RegExp(`(?<![\\w.-])${value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:\\.git)?(?![\\w-]|\\.\\w)`, "gi");
   const hidden = text.replace(word(fullName), "<repo>").replace(word(name), "<repo>").replace(word(owner), "<owner>");
   return `${method} ${route}: ${status} ${hidden.slice(0, 200)}`;
 }

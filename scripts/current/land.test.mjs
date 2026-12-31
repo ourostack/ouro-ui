@@ -124,6 +124,7 @@ test("an update somebody holds is left alone: a draft, one a review team or a pa
     "taken out of the queue": (pr) => (pr.turnedOff = { reason: "manual", createdAt: "2026-12-31T00:01:00Z", actor: { login: "mona" } }),
     "turned on": (pr) => (pr.auto_merge = { merge_method: "squash", enabled_by: { login: "mona" } }),
     waiting: (pr) => (pr.comments = [said("**Waiting on** a look at the colours, because they moved", { id: 7 }), said("No longer waiting: that was another hold <!-- ouro-hold-ended: 6 -->", { id: 8 })]),
+    "another base": (pr) => (pr.base = "release"),
     review: () => {},
   };
   for (const [hold, set] of Object.entries(holds)) {
@@ -191,12 +192,66 @@ test("a private repository's update, whose checks cannot be read, lands once Git
   assert.deepEqual(log.filter((line) => /o\/r/.test(line)), []);
 });
 
-test("an update behind its base gets auto-merge, which has its branch updated, only when its checks passed", async () => {
-  for (const [checks, armed] of [[[passed], 1], [[passed, failed], 0]]) {
-    const { look, moves } = await opened({ state: "BEHIND", checks });
-    await look({ looks: 3 });
-    assert.equal(moves().length, armed);
-  }
+test("an update behind its base has its branch updated once its checks passed, and lands when the new commit's pass", async () => {
+  const red = await opened({ state: "BEHIND", checks: [passed, failed] });
+  await red.look({ looks: 3 });
+  assert.deepEqual(red.moves(), []);
+
+  const { repo, pr, world, look, moves } = await opened({ state: "BEHIND" });
+  await look({
+    looks: 6,
+    before: (count) => {
+      if (count === 2) Object.assign(world, { checks: [running] }) && (repo.merging.state = "BLOCKED");
+      if (count === 5) Object.assign(world, { checks: [passed] }) && (repo.merging.state = "CLEAN");
+    },
+  });
+  assert.deepEqual(moves().map((call) => call.split(" ")[0]), ["PUT", "arm", "PUT"]);
+  assert.equal(pr.merged, "squash");
+  assert.equal(pr.mergeCommit.body, "Ouro Current: Package.swift 0.6.0 to v0.9.0.");
+});
+
+test("a private update behind its base is updated half an hour after its push, since nobody can tell what its checks did", async () => {
+  const { repo, look, moves } = await opened({ state: "BEHIND", checks: null, isPrivate: true });
+  await look({ looks: 48 });
+  assert.deepEqual(moves(), []);
+  await look({
+    looks: 6,
+    before: () => {
+      if (moves().length) repo.merging.committed = "2026-12-31T00:30:00Z";
+    },
+  });
+  assert.equal(moves().length, 1);
+  assert.match(moves()[0], /update-branch/);
+});
+
+test("where GitHub refuses to update a branch, auto-merge has it updated and goes off again until the new commit's checks pass", async () => {
+  const { repo, world, look, moves } = await opened({ state: "BEHIND" });
+  repo.merging.updateRefused = true;
+  await look({ looks: 14 });
+  assert.deepEqual([...new Set(moves().map((call) => call.split(" ")[0]))], ["PUT", "arm"]);
+  assert.equal(moves().filter((call) => call.startsWith("arm")).length, 1);
+  repo.merging.state = "UNSTABLE";
+  world.checks = [passed, running];
+  await look();
+  assert.match(moves().at(-1), /^disarm/);
+});
+
+test("auto-merge Ouro Current turned on is turned off on a clean pull request whose own check failed", async () => {
+  const { repo, pr, look, moves } = await opened({ state: "CLEAN", checks: [passed, failed] });
+  repo.merging.queue = true;
+  pr.auto_merge = { merge_method: "squash" };
+  await look();
+  assert.equal(pr.auto_merge, null);
+  assert.deepEqual(moves().map((call) => call.split(" ")[0]), ["disarm"]);
+});
+
+test("one quick check that passed does not land an update pushed less than a minute ago", async () => {
+  const { repo, pr, look, moves } = await opened({ state: "CLEAN" });
+  repo.merging.committed = "2026-12-31T00:04:45Z";
+  await look();
+  assert.deepEqual(moves(), []);
+  await look({ looks: 3 });
+  assert.equal(pr.merged, "squash");
 });
 
 test("a repository that cannot be read is looked at again, and its failure is reported when it stays so", async () => {
