@@ -127,6 +127,14 @@ async function deskRelease(gh, now) {
     for (const candidate of commits) {
       const match = /^Release Desk (\d+\.\d+\.\d+)$/.exec(candidate.commit.message.split("\n")[0]);
       if (candidate.commit.author?.email === "41898282+github-actions[bot]@users.noreply.github.com" && match) {
+        const run = /\bReleased by https:\/\/github\.com\/ourostack\/desk\/actions\/runs\/(\d+)\./.exec(candidate.commit.message)?.[1];
+        if (!run) throw new Error(`Desk release ${candidate.sha} has no release run`);
+        const jobs = await listJobsAsync((path) => gh.get(path), `repos/${DESK.repo}/actions/runs/${run}`);
+        const push = jobs.find((job) => job.name === "Push the Desk release to main")?.steps?.find((step) => step.name === "Verify and push the release");
+        const published = Date.parse(push?.completed_at);
+        if (push?.conclusion !== "success" || !Number.isFinite(published)) throw new Error(`Desk release ${candidate.sha} has no confirmed push time`);
+        // GitHub reports whole seconds; a step ending in the boundary second may have pushed after it.
+        if (published >= Date.parse(until)) continue;
         commit = candidate;
         releaseVersion = match[1];
         break;
