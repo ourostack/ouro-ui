@@ -12,11 +12,12 @@ const REPO = "o/r";
  * pull request `n + 1`. `gh` and `git` answer the script as GitHub and Git would, a run started here ends at
  * once, and `starts` and `reruns` list what the script started.
  */
-function world(names, { breaks = () => false, finding = () => true, pulls = [], direct = false, dispatched = () => "completed" } = {}) {
+function world(names, { breaks = () => false, finding = () => true, pulls = [], direct = false, dispatched = () => "completed", landed = (index) => index } = {}) {
   const runs = [];
   const starts = [];
   const reruns = [];
   const issues = [];
+  const closed = [];
   const nameOf = (sha) => names.find((name) => shaOf(name) === sha);
   const add = (name, event, attempts, more = {}) => {
     const sha = shaOf(name);
@@ -24,7 +25,7 @@ function world(names, { breaks = () => false, finding = () => true, pulls = [], 
     runs.push(made);
     return made;
   };
-  const view = (one, attempt = one.attempts.length) => ({ id: one.id, event: one.event, status: one.status, head_branch: one.head_branch, path: one.path, head_sha: one.head_sha, display_title: one.display_title, html_url: `https://run/${one.id}`, run_attempt: attempt, conclusion: one.status === "completed" ? one.attempts[attempt - 1] : null });
+  const view = (one, attempt = one.attempts.length) => ({ id: one.id, event: one.event, status: one.status, head_branch: one.head_branch, path: one.path, head_sha: one.head_sha, display_title: one.display_title, html_url: `https://run/${one.id}`, run_attempt: attempt, updated_at: one.updated_at ?? "1970-01-01T01:00:00Z", conclusion: one.status === "completed" ? one.attempts[attempt - 1] : null });
   const verdict = (name) => (breaks(name) ? "failure" : "success");
   const gh = (args) => {
     const [command, sub] = args;
@@ -55,7 +56,8 @@ function world(names, { breaks = () => false, finding = () => true, pulls = [], 
     if (command === "label") return "";
     if (command === "issue") {
       const body = args.at(-1);
-      if (sub === "list") return JSON.stringify(issues.map((_, index) => ({ number: index + 1, url: `https://issue/${index + 1}` })));
+      if (sub === "list") return JSON.stringify(issues.map((text, index) => ({ number: index + 1, url: `https://issue/${index + 1}`, body: text })).filter((issue) => !closed.includes(issue.number)));
+      if (sub === "close") return void closed.push(Number(args[2]));
       if (sub === "create") return `https://issue/${issues.push(body)}\n`;
       issues[Number(args[2]) - 1] = body;
       return "";
@@ -75,7 +77,7 @@ function world(names, { breaks = () => false, finding = () => true, pulls = [], 
     if (path.includes("/artifacts")) return JSON.stringify({ artifacts: [{ name: "screen-reader-voiceover-macos-26", expired: false }] });
     return JSON.stringify(view(one, attempt ? Number(attempt) : undefined));
   };
-  const git = () => `${[...names].reverse().map(shaOf).join("\n")}\n`;
+  const git = () => `${names.map((name, index) => `${shaOf(name)} ${landed(index) * 60}`).reverse().join("\n")}\n`;
   const log = [];
   const once = (runId) => run({ gh, git, repo: REPO, runId: String(runId), sleep: async () => {}, log: (line) => log.push(line) });
   /** Decides for `runId`, then again for each run that starts, as each run's end does, until nothing more starts. */
@@ -87,7 +89,7 @@ function world(names, { breaks = () => false, finding = () => true, pulls = [], 
     }
     assert.fail("it never settled");
   };
-  return { add, once, settle, starts, reruns, issues, log };
+  return { add, once, settle, starts, reruns, issues, closed, log };
 }
 
 const letters = "abcdefghij".split("");
@@ -152,17 +154,80 @@ test("sr-revert: a break that a skipped commit fixed is never reverted, and the 
   }
 });
 
-test("sr-revert: a broken commit waits for the run after it, which may hold its fix, and no longer than that", () => {
+test("sr-revert: a broken commit is reverted only once every commit that could hold its fix is known to be broken", () => {
   const commits = (...states) => states.map((state, index) => ({ sha: String(index), state }));
   const step = (...states) => { const next = decide(commits(...states)); return [next.action, next.commit?.sha]; };
   assert.deepEqual(step("passed", "broken"), ["revert", "1"]);
-  assert.deepEqual(step("passed", "broken", "untested"), ["revert", "1"]);
-  assert.deepEqual(step("passed", "broken", "untested", "running"), ["none", undefined]);
-  assert.deepEqual(step("passed", "broken", "untested", "failed-once"), ["rerun", "3"]);
-  assert.deepEqual(step("passed", "broken", "untested", "broken"), ["check", "2"]);
-  assert.deepEqual(step("passed", "broken", "broken", "broken", "untested", "running"), ["revert", "1"], "a busy main always has a run going");
-  assert.deepEqual(step("passed", "broken", "unclear"), ["revert", "1"]);
-  assert.deepEqual(step("passed", "broken", "unclear", "broken"), ["stuck", undefined], "the fix may be in the commit nobody could judge");
+  assert.deepEqual(step("passed", "broken", "broken", "broken"), ["revert", "1"]);
+  assert.deepEqual(step("passed", "broken", "broken", "running"), ["none", undefined], "the next commit has b's break too, and the one after it may fix it");
+  assert.deepEqual(step("passed", "broken", "untested", "failed-once"), ["rerun", "3"], "the newest first, since a pass there ends it");
+  assert.deepEqual(step("passed", "broken", "broken", "untested", "broken"), ["check", "3"]);
+  assert.deepEqual(step("passed", "broken", "unclear"), ["stuck", undefined], "the fix may be in the commit nobody could judge");
+  assert.deepEqual(step("passed", "broken", "unclear", "running"), ["none", undefined]);
+  assert.deepEqual(step("passed", "broken", "unclear", "untested", "broken"), ["check", "3"]);
+});
+
+test("sr-revert: a fix that is running, skipped or without a verdict keeps its break from being reverted, and the next break is found", async () => {
+  const broken = new Set(["b", "c", "e"]);
+  const main = world(["a", "b", "c", "d"], { breaks: (name) => broken.has(name) });
+  main.add("a", "push", ["success"]);
+  main.add("b", "push", ["failure", "failure"]);
+  const c = main.add("c", "push", ["failure", "failure"]);
+  main.add("d", "push", ["success"], { status: "in_progress" });
+  assert.equal((await main.once(c.id)).action, "none");
+
+  const next = world(["a", "b", "c", "d", "e"], { breaks: (name) => broken.has(name) });
+  next.add("a", "push", ["success"]);
+  next.add("b", "push", ["failure", "failure"]);
+  next.add("c", "push", ["failure", "failure"]);
+  const result = await next.settle(next.add("e", "push", ["failure"]).id);
+  assert.deepEqual([result.action, result.sha, next.starts], ["revert", shaOf("e"), ["d"]]);
+
+  const infra = world(["a", "b", "c"], { breaks: (name) => name !== "a", finding: (name) => name === "b" });
+  infra.add("a", "push", ["success"]);
+  infra.add("b", "push", ["failure", "failure"]);
+  assert.equal((await infra.settle(infra.add("c", "push", ["failure"]).id)).action, "stuck");
+  assert.ok(infra.issues[0].includes(shaOf("b")) && infra.issues[0].includes(shaOf("c")));
+});
+
+test("sr-revert: a busy main, which always has a run going, still gets its break reverted", async () => {
+  // b's break is certain at minute 60. c landed within the hour after that, and d later.
+  const main = world(["a", "b", "c", "d"], { breaks: (name) => name !== "a", landed: (index) => [0, 1, 119, 121][index] });
+  main.add("a", "push", ["success"]);
+  main.add("b", "push", ["failure", "failure"]);
+  const c = main.add("c", "push", ["failure"]);
+  main.add("d", "push", ["failure"], { status: "in_progress" });
+  const result = await main.settle(c.id);
+  assert.deepEqual([result.action, result.sha, main.reruns], ["revert", shaOf("b"), ["c"]]);
+});
+
+test("sr-revert: the search starts no run while another of its runs is going, and goes on when that one ends", async () => {
+  const main = world(["a", "b", "c", "d", "e"], { breaks: (name) => name === "c" || name === "e" });
+  main.add("a", "push", ["success"]);
+  main.add("c", "push", ["failure", "failure"]);
+  const pointless = main.add("b", "workflow_dispatch", ["success"], { status: "in_progress" });
+  main.add("d", "push", ["success"]);
+  const e = main.add("e", "push", ["failure"]);
+  assert.equal((await main.once(e.id)).action, "none");
+  assert.deepEqual([main.starts, main.reruns], [[], []]);
+  pointless.status = "completed";
+  const result = await main.settle(pointless.id);
+  assert.deepEqual([result.action, result.sha, main.reruns], ["revert", shaOf("e"), ["e"]]);
+});
+
+test("sr-revert: a failure after a newer pass gets an issue of its own, and the old one is closed", async () => {
+  const main = world(["a", "b", "c", "d"], { breaks: (name) => name === "b" || name === "d", direct: true });
+  main.add("a", "push", ["success"]);
+  const b = main.add("b", "push", ["failure", "failure"]);
+  // Only b is on main yet: c and d land after its issue.
+  const early = world(["a", "b"], { breaks: (name) => name === "b", direct: true });
+  early.add("a", "push", ["success"]);
+  await early.once(early.add("b", "push", ["failure", "failure"]).id);
+  main.issues.push(early.issues[0]);
+  main.add("c", "push", ["success"]);
+  assert.equal((await main.once(b.id)).action, "none");
+  assert.equal((await main.once(main.add("d", "push", ["failure", "failure"]).id)).action, "stuck");
+  assert.deepEqual([main.issues.length, main.closed], [2, [1]]);
 });
 
 test("sr-revert: only the first of two broken commits is reverted", async () => {
@@ -183,7 +248,7 @@ test("sr-revert: when a skipped commit's own run says nothing, nothing is revert
     assert.equal((await main.settle(newest.id)).action, "stuck");
     assert.deepEqual(main.starts, ["b"], "it is asked once, not for ever");
     assert.equal(main.issues.length, 1);
-    assert.ok(main.issues[0].includes(shaOf("b")) && main.issues[0].includes(shaOf("c")) && !main.issues[0].includes(shaOf("a")));
+    assert.ok(main.issues[0].includes(shaOf("b")) && main.issues[0].includes(shaOf("c")) && !main.issues[0].includes(`- ${shaOf("a")}`));
   }
   const main = world(["a", "b", "c", "d"], { breaks: (name) => name !== "a", finding: (name) => name !== "b" });
   main.add("a", "push", ["success"]);
@@ -197,12 +262,13 @@ test("sr-revert: when a skipped commit's own run says nothing, nothing is revert
   assert.ok(main.issues[0].includes(`https://run/${again.id}`));
 });
 
-test("sr-revert: with a revert of the pull request already there, open or closed, it opens no second one", async () => {
+test("sr-revert: with a revert of the pull request already there it opens no second one, and one closed while the break is still there goes to a person", async () => {
   for (const [state, body, labelled] of [["OPEN", "This reverts #2 so the next release has the lane green again.", true], ["CLOSED", "Reverts o/r#2", true], ["OPEN", "Reverts o/r#2", false]]) {
     const main = world(["a", "b"], { breaks: (name) => name === "b", pulls: [{ number: 50, state, body, labelled }] });
     main.add("a", "push", ["success"]);
     const broke = main.add("b", "push", ["failure", "failure"]);
-    assert.equal((await main.once(broke.id)).action, "none", `${state} ${body}`);
+    assert.equal((await main.once(broke.id)).action, state === "OPEN" ? "none" : "stuck", `${state} ${body}`);
+    assert.equal(main.issues.length, state === "OPEN" ? 0 : 1);
   }
   const fixed = world(["a", "b", "c", "d"], { breaks: (name) => name === "b" || name === "d", pulls: [{ number: 50, state: "CLOSED", body: "Reverts o/r#2", labelled: true }] });
   fixed.add("a", "push", ["success"]);
@@ -223,7 +289,7 @@ test("sr-revert: once the revert is on main, a failure there is rerun, and a sec
   assert.equal((await main.settle(still.id)).action, "stuck");
   assert.deepEqual(main.reruns, ["d"]);
   assert.equal(main.issues.length, 1);
-  assert.equal(decide([{ sha: "d", state: "untested" }], { reverted: true }).action, "none");
+  assert.ok(main.issues[0].includes(shaOf("c")) && main.issues[0].includes(shaOf("d")) && !main.issues[0].includes(`- ${shaOf("b")}`), "c may have broken it too, and only b was undone");
 });
 
 test("sr-revert: a commit that breaks the lane after a revert is found and reverted, whichever commits were skipped", async () => {

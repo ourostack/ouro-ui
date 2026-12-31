@@ -8,8 +8,8 @@ name: Screen-reader revert
 # - After the retry, only an accessibility finding of the retry itself can lead to a revert: a report left by the first
 #   attempt says nothing about the second.
 # - A commit is reverted only once the lane has passed on the commit right before it, and only while its break is still
-#   there at the next commit with a run. The lane runs on each skipped commit that has to be known for that, one at a
-#   time, going back from the failure, and each run's end starts this again.
+#   there on every commit that landed up to an hour after it was certain. The lane runs on each skipped commit that has to
+#   be known for that, one at a time, and each run's end starts this again.
 # - When the runs can't say which commit it was, nothing is reverted and one `screen-reader-stuck` issue names the suspects.
 # - The revert is GitHub's own (revertPullRequest) of the pull request merged as the commit, opened by the Ouro
 #   Current app so its checks run, labelled red-main-fix and set to merge on green. One revert of it is enough.
