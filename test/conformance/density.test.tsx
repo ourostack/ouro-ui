@@ -98,9 +98,10 @@ async function densityProblemsInTurn({ id, Story, parameters }: StoryEntry, curr
     await settle();
   };
   await read("closed");
-  for (const opener of overlayOpeners(id, host, parameters)) {
+  const openers = overlayOpeners(id, host, parameters);
+  for (const opener of openers) {
     if (!current()) break;
-    await openListed(opener, () => overlayOpeners(id, host, parameters), current);
+    await openListed(opener, openers, () => overlayOpeners(id, host, parameters), current);
     await read(`with "${opener.name}" open`);
     if (current()) await closeOverlay();
   }
@@ -131,20 +132,21 @@ it("leaves the next story alone once its test has ended with an overlay open, at
   expect(await doneToNextStory((Story) => densityProblems({ id: "Test/EndsDensity", parameters: {}, Story }))).toEqual([]);
 });
 
-it("sets no --spacing on the next story when its test ends between two of them", async () => {
+it.each(["0.2rem", "0.15rem"])("sets no --spacing on the next story when its test ends with the page at %s", async (spacing) => {
   let next: ReturnType<typeof nextStory> | undefined;
-  const first = new MutationObserver(() => {
-    first.disconnect();
+  const reached = new MutationObserver(() => {
+    if (document.documentElement.style.getPropertyValue("--spacing") !== spacing) return;
+    reached.disconnect();
     setSpacing(null);
     next = nextStory();
   });
-  first.observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
+  reached.observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
   try {
     await densityProblems({ id: "Test/EndsBetweenSpacings", parameters: {}, Story: () => <button type="button">First</button> });
     expect(next).toBeDefined();
     expect(await next!.done()).toEqual([]);
   } finally {
-    first.disconnect();
+    reached.disconnect();
     await next?.done();
   }
 });

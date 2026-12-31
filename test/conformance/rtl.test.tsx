@@ -65,9 +65,10 @@ async function overflowProblemsInTurn({ id, Story, parameters }: StoryEntry, cur
   layOut(host, parameters);
   await settle();
   const found = horizontalOverflow().map((line) => `closed: ${line}`);
-  for (const opener of overlayOpeners(id, host, parameters)) {
+  const openers = overlayOpeners(id, host, parameters);
+  for (const opener of openers) {
     if (!current()) break;
-    await openListed(opener, () => overlayOpeners(id, host, parameters), current);
+    await openListed(opener, openers, () => overlayOpeners(id, host, parameters), current);
     if (!current()) break;
     found.push(...horizontalOverflow().map((line) => `with "${opener.name}" open: ${line}`));
     await closeOverlay();

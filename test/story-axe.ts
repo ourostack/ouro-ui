@@ -79,9 +79,10 @@ async function scanInTurn(id: string, Story: ComponentType, current: () => boole
   // with none is scanned once, and keeping would only cost it the page's paint snapshots.
   const keepPasses = overlayOpeners(id, host).length > 0 || passingOpeners(host, current).length > 0;
   record("closed", await scan(undefined, { keepPasses }));
-  for (const opener of overlayOpeners(id, host)) {
+  const openers = overlayOpeners(id, host);
+  for (const opener of openers) {
     if (!current()) return result();
-    await openListed(opener, () => overlayOpeners(id, host), current);
+    await openListed(opener, openers, () => overlayOpeners(id, host), current);
     if (!current()) return result();
     record(`with "${opener.name}" open`, [...(await scan(undefined, { keepPasses })), ...tintsOverLivePage()]);
     if (!current()) return result();

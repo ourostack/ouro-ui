@@ -358,7 +358,7 @@ async function gaps(root: ParentNode, state: string, current: () => boolean): Pr
     // a hover never does for a target it cannot land on. Move the pointer away, as a person does,
     // and go on once the submenu has closed.
     if (control.matches(subTrigger)) {
-      await commands.parkPointer();
+      await commands.pointerToCorner();
       await expect.poll(() => current() && control.getAttribute("aria-expanded")).not.toBe("true");
       await settle();
       if (!current()) return found;
@@ -386,9 +386,10 @@ async function forcedColourProblemsInTurn({ id, Story, parameters }: StoryEntry,
   await settle();
   if (!current()) return [];
   const found = await gaps(document.body, "closed", current);
-  for (const opener of overlayOpeners(id, host, parameters)) {
+  const openers = overlayOpeners(id, host, parameters);
+  for (const opener of openers) {
     if (!current()) break;
-    const popup = await openListed(opener, () => overlayOpeners(id, host, parameters), current);
+    const popup = await openListed(opener, openers, () => overlayOpeners(id, host, parameters), current);
     if (!popup || !current()) break;
     found.push(...(await gaps(popup, `with "${opener.name}" open`, current)));
     if (current() && openPopup()) await closeOverlay();

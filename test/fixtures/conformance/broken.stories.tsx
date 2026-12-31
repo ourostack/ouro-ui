@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { AFTER_ACTION_MS } from "@/registry/ouro/lib/ouro/announce";
+import { AFTER_ACTION_MS, announceIndependent } from "@/registry/ouro/lib/ouro/announce";
 
 // Stories that break the conformance matrix on purpose, one defect each, so each check proves it
 // can fail (test/conformance/*.test.tsx, "proves it can fail"). They are not Ouro components and
@@ -614,6 +614,23 @@ export const SameTextTwoRegions: Story = { render: () => <TwoRegions /> };
 
 /** Announcements: the same text in two live regions, once the person pauses after the press. */
 export const SameTextTwoRegionsLate: Story = { render: () => <TwoRegions afterMs={AFTER_ACTION_MS} /> };
+
+function OwnAnnouncer() {
+  const [saved, setSaved] = useState(false);
+  const save = () => {
+    setSaved(true);
+    announceIndependent("Saved");
+  };
+  return (
+    <div>
+      <button type="button" onClick={() => setTimeout(save, AFTER_ACTION_MS)}>Save</button>
+      <p role="status">{saved ? "Saved" : ""}</p>
+    </div>
+  );
+}
+
+/** Announcements: the same text once the person pauses, in a live region and in an announcer of the message's own, written a moment later. */
+export const SameTextOwnAnnouncerLate: Story = { render: () => <OwnAnnouncer /> };
 
 // One formatter per options, made in whatever locale the page had when it was first asked for,
 // as a library that caches `Intl.NumberFormat` at module level does.

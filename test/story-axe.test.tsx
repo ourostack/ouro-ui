@@ -9,7 +9,7 @@ import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import { Toolbar } from "@/registry/ouro/components/ouro/toolbar/toolbar";
 import { doneToNextStory, handedOverOnPress, nextStory, pageHandedOver } from "./next-story.tsx";
 import { scanStoryViolations } from "./story-axe";
-import { cleanupStories, runsEnded, storyRun } from "./stories.tsx";
+import { cleanupStories, renderStory, runsEnded, storyRun } from "./stories.tsx";
 
 // The story scan reaches what a person's pointer reaches. Runs in Chromium and WebKit.
 
@@ -588,20 +588,66 @@ it("gives the page to the next test only once its axe scan has stopped", async (
   expect(await handedOverOnPress((Story) => scanStoryViolations("Menu/Playground", Story))).toEqual([]);
 });
 
-it("leaves no story of its own when a scan's test ends as it parks the pointer", async () => {
-  expect(await pageHandedOver(async (end) => {
-    const scan = scanStoryViolations("Menu/Playground", () => <button type="button">First</button>);
+it("renders no story when a scan's test ends as it parks the pointer", async () => {
+  let renders = 0;
+  await pageHandedOver(async (end) => {
+    const scan = scanStoryViolations("Menu/Playground", () => <button type="button">{`Render ${++renders}`}</button>);
     end();
     await scan;
-  })).toEqual([]);
+  });
+  expect(renders).toBe(0);
+});
+
+it("clears away a story that a check renders after its test has ended", async () => {
+  expect(await pageHandedOver((end) => storyRun("a check that renders late", async () => {
+    end();
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await renderStory(() => <button type="button">Late</button>);
+  }))).toEqual([]);
+});
+
+/**
+ * Two menu buttons named "More", the page drawing the later ones listed in `redrawn` anew as the first menu closes, and
+ * the second's menu holding a button with no name.
+ */
+function TwoMores({ redrawn, extra = false }: { redrawn: number[]; extra?: boolean }) {
+  const [open, setOpen] = useState<number>();
+  const [version, setVersion] = useState(0);
+  return (
+    <div>
+      {[0, 1, ...(extra && version > 0 ? [2] : [])].map((at) => (
+        <div key={`${at}-${redrawn.includes(at) ? version : 0}`}>
+          <button type="button" aria-haspopup="dialog" aria-expanded={open === at} onClick={() => setOpen(at)}>More</button>
+          {open === at && (
+            <div role="dialog" aria-label={`Choices ${at}`} data-open="" onKeyDown={(event) => {
+              if (event.key !== "Escape") return;
+              setOpen(undefined);
+              setVersion(1);
+            }}>
+              <button type="button" ref={(button) => button?.focus()}>Close</button>
+              {at === 1 && <button type="button" />}
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+it.each([[[1]], [[0, 1]]])("opens each of two menus that share a name when the page draws %j anew between them", async (redrawn) => {
+  const { violations, phases } = await scanStoryViolations("Menu/Playground", () => <TwoMores redrawn={redrawn} />);
+  expect(phases).toEqual(["closed", 'with "More" open', 'with "More" open']);
+  expect(violations.map(({ rule }) => rule)).toContain("button-name");
+});
+
+it("fails rather than open another menu of the same name when it can't tell which one it listed", async () => {
+  await expect(scanStoryViolations("Menu/Playground", () => <TwoMores redrawn={[1]} extra />)).rejects.toThrow("2 had that name, now 3");
 });
 
 it("leaves no story of its own when a scan's test ends between a page layout's two renders", async () => {
-  let shows = 0;
   expect(await pageHandedOver((end) => scanStoryViolations("Menu/Playground", () => {
-    useEffect(() => {
-      if (++shows === 1) end();
-    }, []);
+    // As the first render leaves the page, once React has finished with it.
+    useEffect(() => () => queueMicrotask(end), []);
     return <main>Page</main>;
   }))).toEqual([]);
 });

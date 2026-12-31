@@ -190,7 +190,7 @@ export function stemSelected(stem: string): boolean {
  */
 export const selectedStories: StoryEntry[] = stories.filter((entry) => storySelected(entry.id));
 
-const roots: Root[] = [];
+const roots = new Set<Root>();
 const mounted: Element[] = [];
 
 /** How many times the stories on the page have been cleared away. */
@@ -271,7 +271,7 @@ export async function renderStory(Story: ComponentType): Promise<HTMLElement> {
   document.body.append(host);
   mounted.push(host);
   const root = createRoot(host);
-  roots.push(root);
+  roots.add(root);
   await act(async () => root.render(inPage(Story)));
   // A play function brings the story to the state it shows, as Storybook runs it after rendering.
   await (Story as ComposedStory).play?.({ canvasElement: host });
@@ -288,7 +288,7 @@ export function renderStoryFirstCommit(Story: ComponentType): HTMLElement {
   document.body.append(host);
   mounted.push(host);
   const root = createRoot(host);
-  roots.push(root);
+  roots.add(root);
   flushSync(() => root.render(inPage(Story)));
   return host;
 }
@@ -315,12 +315,12 @@ export async function renderStoryPage(Story: ComponentType): Promise<HTMLElement
   host.dataset["storyHost"] = "";
   main.append(host);
   const root = createRoot(host);
-  roots.push(root);
+  roots.add(root);
   await act(async () => root.render(inPage(Story)));
   if (host.querySelector('main, [role="main"]')) {
     // A page layout renders the page's own main: render it on its own, as an app's page would.
     await act(async () => root.unmount());
-    if (roots.includes(root)) roots.splice(roots.indexOf(root), 1);
+    roots.delete(root);
     main.remove();
     return renderStory(Story);
   }
@@ -329,7 +329,9 @@ export async function renderStoryPage(Story: ComponentType): Promise<HTMLElement
 }
 
 async function clearPage(): Promise<void> {
-  await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+  const going = [...roots];
+  roots.clear();
+  await act(async () => going.forEach((root) => root.unmount()));
   for (const node of mounted.splice(0)) node.remove();
   setScheme("light");
 }
@@ -608,9 +610,12 @@ export function overlayOpeners(
 /**
  * Opens an overlay a check listed, and resolves to its popup, or to nothing once the turn is over. The page can replace
  * an opener between the listing and the press (a rail re-partitions as fonts settle, a list draws its rows again): it
- * is then found again by name, in a fresh `list`.
+ * is then found again in a fresh `list`, by name and, among openers that share it, by which of them it was in `listed`.
+ * While there are more or fewer of that name than before, which one it was can't be told, so none is pressed in its place.
  */
-export async function openListed(opener: Opener, list: () => Opener[], current: () => boolean): Promise<HTMLElement | undefined> {
+export async function openListed(opener: Opener, listed: Opener[], list: () => Opener[], current: () => boolean): Promise<HTMLElement | undefined> {
+  const named = (openers: Opener[]) => openers.filter(({ name }) => name === opener.name);
+  const before = named(listed);
   for (let pressed = opener, until = Date.now() + waitOptions.timeout; current(); ) {
     try {
       return await openOverlay(pressed);
@@ -619,9 +624,10 @@ export async function openListed(opener: Opener, list: () => Opener[], current: 
       if (!(error instanceof OpenerGoneError) || Date.now() > until) throw error;
       await vi.waitFor(() => {
         if (!current()) return;
-        const again = list().find((candidate) => candidate.name === opener.name);
-        if (!again) throw new Error(`"${opener.name}" is no longer there to open`);
-        pressed = again;
+        const now = named(list());
+        if (now.length !== before.length) throw new Error(`"${opener.name}" is no longer there to open: ${before.length} had that name, now ${now.length}`);
+        const fresh = now.filter(({ trigger }) => !before.some((known) => known.trigger === trigger));
+        pressed = fresh.length === 1 ? fresh[0]! : now[before.indexOf(opener)]!;
       }, waitOptions);
     }
   }

@@ -178,16 +178,15 @@ async function lateMessagesWritten(): Promise<void> {
 }
 
 /**
- * Waits, up to a second, for the shared announcer to write what an action asked of it. It writes about 100 ms after
- * the call, and clears its text until then, so an empty announcer means a write still pending (or cancelled). A write
- * that came late, after the next action's watch began, was heard in both (#1431: "Loading" twice).
+ * Waits, up to a second, for the shared announcer, and any announcer a message has to itself, to write what an action
+ * asked of it. Each writes about 100 ms after the call, and is empty until then, so an empty announcer means a write
+ * still pending (or cancelled). A write that came late, after the next action's watch began, was heard in both (#1431: "Loading" twice).
  */
 async function announcerWritten(): Promise<void> {
   await lateMessagesWritten();
   const end = performance.now() + 1000;
   while (performance.now() < end) {
-    const region = document.querySelector("[data-ouro-announcer]");
-    if (!region || region.textContent !== "") return;
+    if ([...document.querySelectorAll("[data-ouro-announcer]")].every((region) => region.textContent !== "")) return;
     await new Promise((resolve) => requestAnimationFrame(resolve));
   }
 }
@@ -665,6 +664,7 @@ describe("actions prove they can fail", () => {
     LateAnswerDropsFocus: 'after using "Delete" (unmarked/?/button): focus fell to <body>',
     SameTextTwoRegions: '"Saved" was announced 2 times',
     SameTextTwoRegionsLate: '"Saved" was announced 2 times',
+    SameTextOwnAnnouncerLate: '"Saved" was announced 2 times',
   }))("on $id", async (entry) => {
     expect((await actionProblems(entry)).join("\n")).toContain(entry.expected);
   });
