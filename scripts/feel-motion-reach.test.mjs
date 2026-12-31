@@ -210,6 +210,23 @@ test("the motion sweep exercises an SVG control, a reopened Base UI menu's items
   assert.equal(attempt("ModalSmooth", "exercise", "normal").result.measures.motionSettleJumps, 0, run.output);
 });
 
+test("the motion sweep visits the bar each item's hover shows, whichever of its looks the bar first shows in", { timeout: 300_000 }, async () => {
+  // On any runner some of these delays end in a look after the hovers, some in a key's, some between two items' visits and
+  // some after the last item's: each item's bar is visited all the same, through its hover and never a fresh render.
+  const stories = ["HoverBar", "HoverBar100", "HoverBar200", "HoverBar300", "HoverBar1200", "HoverBarLate"];
+  const { run, attempt } = await sweep(stories);
+  for (const story of stories) {
+    for (const motion of ["normal", "reduced"]) {
+      const bar = attempt(story, "exercise", motion);
+      assert.deepEqual(bar.incomplete, [], `${story} ${motion}: ${run.output}`);
+      const dones = Object.entries(bar.controls).filter(([name]) => name.endsWith(">button:0"));
+      assert.equal(dones.length, 3, `${story} ${motion}: ${JSON.stringify(bar)}`);
+      assert.ok(dones.every(([, counts]) => counts.hover === 2 && counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1), `${story} ${motion}: ${JSON.stringify(bar.controls)}`);
+      assert.equal(bar.actions.reset, undefined, `${story} ${motion}: ${JSON.stringify(bar.actions)}`);
+    }
+  }
+});
+
 test("the motion sweep exercises a bar a hover shows, alike choices that close their popup, a menu's commands and a button each press pushes or carries down", { timeout: 300_000 }, async () => {
   const { run, attempt } = await sweep(["HoverBar", "ClosingChoices", "ClosingMenu", "ClosesItself", "GrowsAbove", "GrowsIn", "PlayNeverEnds", "CatalogueOpens"]);
   for (const motion of ["normal", "reduced"]) {
@@ -218,7 +235,7 @@ test("the motion sweep exercises a bar a hover shows, alike choices that close t
     const bar = attempt("HoverBar", "exercise", motion);
     assert.deepEqual(bar.incomplete, [], run.output);
     const dones = Object.entries(bar.controls).filter(([name]) => name.endsWith(">button:0"));
-    assert.ok(dones.length >= 1 && dones.every(([, counts]) => counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1), JSON.stringify(bar.controls));
+    assert.ok(dones.length === 3 && dones.every(([, counts]) => counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1), JSON.stringify(bar.controls));
     assert.equal(bar.actions.reset, undefined, JSON.stringify(bar.actions));
     // Alike choices that close their popup on their press: the first three are exercised in full, and the rest, each of
     // which would cost reopening the popup for every key, are pressed once, with skipped saying so.
