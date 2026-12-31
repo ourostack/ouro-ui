@@ -504,6 +504,8 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
   /** Queues what the fields say, before the app hears anything else. One the app still has by its turn is not sent again. */
   const sendAllTyped = useCallback(() => {
     for (const field of parts.typing.values()) {
+      // Another tab may have changed what's in a field nobody has typed in here.
+      if (!field.edit) continue;
       if (field.composing) finishWord(field);
       sendTyped(field);
     }
@@ -527,7 +529,7 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
     // The page may never run again after this.
     const hidden = () => { if (document.visibilityState === "hidden") sendAllTyped(); };
     document.addEventListener("visibilitychange", hidden);
-    // Stryker disable next-line ArrowFunction,StringLiteral: a screen that has gone has no fields left to send; this frees its memory.
+    // Stryker disable next-line ArrowFunction,StringLiteral: a listener left behind sends only typing that would go anyway, once; this frees its memory.
     return () => document.removeEventListener("visibilitychange", hidden);
   },
   // Stryker disable next-line ArrayDeclaration: it stays the same for good.

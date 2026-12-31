@@ -2630,6 +2630,14 @@ describe("OuroScreen's text field", () => {
     }
   });
 
+  it("says nothing for a field nobody typed in here, though it was typed in elsewhere", async () => {
+    const onEvent = vi.fn<OuroScreenProps["onEvent"]>(() => form({ text: "sam", edit: "1" }));
+    const { host, root } = await mount(<OuroScreen {...props(form(), onEvent)} />);
+    await act(async () => root.render(<OuroScreen {...props(form({ text: "sam", edit: "1" }), onEvent)} />));
+    await userEvent.click(host.querySelector<HTMLElement>("[data-ouro-screen-node=send]")!);
+    expect(said(onEvent)).toEqual(["press"]);
+  });
+
   it("says typing a press sent, and a word composed and dropped, no second time", async () => {
     // An app that never takes the text, so nothing but the screen keeps it from being said again.
     const onEvent = vi.fn<OuroScreenProps["onEvent"]>(() => form());
