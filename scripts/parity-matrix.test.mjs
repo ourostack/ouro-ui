@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { appleComponents, claimMatrix, componentMatrix, gapText, gather, gatherApple, pinnedDrift, PAGE, Unreadable, readData, renderMatrix, renderPage, kitClaims, windowsComponents, androidComponents, pieceNames } from "./parity-matrix.mjs";
+import { appleComponents, claimMatrix, componentMatrix, gapText, gather, gatherApple, pinnedDrift, PAGE, Unreadable, readData, renderMatrix, renderPage, kitClaims, windowsComponents, androidComponents, pieceNames, PIECES } from "./parity-matrix.mjs";
 
 const real = (path) => readFileSync(path, "utf8");
 /** GitHub's answer: a file's text as it is, any other value as JSON. */
@@ -53,7 +53,8 @@ test("the Android and Windows guides direct missing parts to their native kits a
 test("the hourly Apple release check reads GitHub again for the parity matrix, and a change to it runs that check", () => {
   const workflow = real(".github/workflows/apple-release.yml");
   assert.match(workflow, /node scripts\/parity-matrix\.mjs --live/);
-  for (const path of ["docs/platforms/parity.md", "scripts/parity-matrix.mjs"]) {
+  const pieceTests = PIECES.flatMap(({ cases }) => (cases ? [`test/${cases}.test.ts`] : []));
+  for (const path of ["docs/platforms/parity.md", "scripts/parity-matrix.mjs", ...pieceTests]) {
     assert.equal(workflow.split(`\n      - ${path}\n`).length - 1, 2, `${path} in the push and pull_request paths`);
     assert.ok(workflow.includes(`\n            ${path}\n`), `${path} in the sparse checkout`);
   }
