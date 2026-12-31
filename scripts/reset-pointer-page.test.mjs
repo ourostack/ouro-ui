@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { setImmediate, setTimeout } from "node:timers";
 import { resetPointer } from "../registry/ouro/lib/ouro/testing/commands.ts";
 
 const release = ["move", "left", "right", "middle"];
