@@ -504,8 +504,8 @@ export function keepEarlyInput(
 
 /**
  * Builds an inline script that keeps early input until its original control hydrates.
- *
  * Install `lib-early-input` using [Installing](https://ui.ouroboros.bot/docs/installing/#server-rendered-react-presses).
+ *
  * Put it in `<head>` before the app's React content, as a classic inline script, not async or a module.
  * If your Content Security Policy requires a nonce, pass that nonce to the script.
  * Render the same script and options on the server and client.
