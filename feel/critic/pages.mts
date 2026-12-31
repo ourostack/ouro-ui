@@ -62,9 +62,9 @@ First list every fact that more than one page speaks of, in any words: who can s
 
 Then report two kinds of fault:
 - "disagree": two statements that can't both be true.
-- "left-out": a page tells its reader part of a fact so that it reads as the whole, and another page gives a part that would change what that reader believes, decides or does.
+- "left-out": a page tells its reader the milder part of a fact about their privacy, safety or money, and another page has a worse part, of a kind they wouldn't guess from what they were told, so on finding it they'd feel it had been kept from them. A link to more doesn't put this right unless its words say what the worse part is.
 
-Leave out: a page that is only shorter than another, or says nothing about the subject; the same fact in other words; a round number beside an exact one; statements about different people, times, devices or places, where the words say which; examples, jokes, drawings' words and made-up names; a fault inside this list and not on the pages; and anything you'd need to look up. Most sites whose pages agree still differ in detail, and that is no fault. Such a site has no reports, and an empty list of them is a good answer.
+Leave out: a page that gives less detail than another, a shorter list, or a step, limit, exception or extra that another page adds, where the reader would only nod on reading it; a page that says nothing about the subject; the same fact in other words; a round or loose time or number beside an exact one; statements about different people, times, devices or places, where the words say which; examples, jokes, drawings' words and made-up names; a fault inside this list and not on the pages; and anything you'd need to look up. Most sites whose pages agree still differ in detail, and that is no fault. Such a site has no reports, and an empty list of them is a good answer.
 
 Answer with only a JSON array, no prose. Its first item is the list: {"facts": [{"fact": "<what it is about>", "said": [{"page": <number>, "says": "<in a few words>"}]}]}. Then one item for each separate fault, what costs a reader most first, with one item for one fact however many pages it is on: {"kind": "disagree" or "left-out", "title": "<short, naming the fact>", "quotes": [{"page": <number>, "quote": "<words copied exactly from that page, from one paragraph>"}, ...], "believes": "<what somebody who reads only that page wrongly believes, and why it matters to them>", "fix": "<what would make the pages agree>"}. Give at least two quotes, first the page that misleads, then what shows it.`;
 }
@@ -81,8 +81,9 @@ ${reports.map((r, i) => `${i + 1}. ${r.kind === "disagree" ? "Can't both be true
 
 A report stands only when all of these hold:
 1. Read where they stand, with the words around them, the quotes are about the same thing, for the same people, at the same time.
-2. For pages that can't both be true: no ordinary reading makes both so. For something left out: the page does speak of that very thing, an ordinary reader would take what it says for all there is to know, and nothing beside it on that page says there is more. A link somewhere else on the page doesn't put it right.
-3. Somebody who came to that page, and acted on it, would believe or do something they'd mind once they read the other: about their privacy, health, money or time, whether it works for them, what they have to do, or whether what the site says about itself is so. Wording that is loose and misleads nobody does not stand.
+2. For pages that can't both be true: no fair reading makes both so. If the site's owner could answer "both are true, and the other page gives the detail", it does not stand. Words such as "only", "never", "all" and "whole" are held to what they say.
+3. For something left out: the page does speak of that very thing, tells its milder part, and the other page's part is worse for the reader's privacy, safety or money, and of a kind they wouldn't guess from what they were told, so on finding it they'd feel it had been kept from them. A link beside it that promises more, or all of it, does not answer the report, because it doesn't say that what follows is worse. More detail of the same kind, a longer list, a step, a limit, an exception or an extra does not stand.
+4. Somebody who acted on the first page would mind once they read the other. Wording that is loose and misleads nobody does not stand.
 
 Answer with only a JSON array, no prose, one item for every report: [{"report": <number>, "stands": true or false, "why": "<one sentence, naming the words that decide it>"}].`;
 }
