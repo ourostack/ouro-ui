@@ -2,7 +2,7 @@
 // that several pages state differently, and mending one page can make another wrong. One call lists what more than one
 // page says and reports what can't all be so, or what one page leaves out; a fresh call then tries to prove each report
 // wrong. It reports and never gates a merge.
-import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Caller, caller, type Finding, type Model, runModel } from "./critic.mts";
@@ -30,8 +30,11 @@ export interface Disagreement {
   fix: string;
 }
 
+/** A finding whose every quoted line was on the site before the change being read carries `before`. */
+export type PagesFinding = Finding & { before?: true };
+
 export interface Compared {
-  findings: Finding[];
+  findings: PagesFinding[];
   /** Reports the second look proved wrong, and why. */
   setAside: { title: string; why: string }[];
   /** Reports whose quotes aren't on the pages they name. */
@@ -101,7 +104,7 @@ export function toReports(items: unknown[], pages: SitePage[]): { reports: Disag
 }
 
 /** Compares the pages' words, and keeps the reports a fresh call can't prove wrong. */
-export async function comparePages(all: SitePage[], { call, note }: { call: Caller["call"]; note?: string | undefined }): Promise<Compared> {
+export async function comparePages(all: SitePage[], { call, note, before = [] }: { call: Caller["call"]; note?: string | undefined; before?: SitePage[] }): Promise<Compared> {
   let bytes = 0;
   const pages = all.filter((p) => {
     const size = Buffer.byteLength(p.words);
@@ -121,6 +124,8 @@ export async function comparePages(all: SitePage[], { call, note }: { call: Call
   const second = await call(secondLook(pages, reports), [], "pages-second-look.txt", (items) => verdicts(items).every(Boolean));
   if ("error" in second) return { ...none, rejected, error: `the second look at ${reports.length} reports about the pages' words: ${second.error}` };
   const answers = verdicts(second.items);
+  const old = before.map((p) => plain(p.words));
+  const wasThere = (r: Disagreement) => r.quotes.every((q) => old.some((words) => words.includes(plain(q.quote))));
   const stands = (_: Disagreement, i: number) => answers[i]?.stands === true;
   return {
     findings: reports.filter(stands).map((r) => ({
@@ -135,6 +140,7 @@ export async function comparePages(all: SitePage[], { call, note }: { call: Call
       frame: r.quotes[0]?.page ?? 1,
       frames: [...new Set(r.quotes.map((q) => pages[q.page - 1]?.id ?? ""))],
       ...(r.fix ? { fix: r.fix } : {}),
+      ...(wasThere(r) ? { before: true as const } : {}),
     })),
     setAside: reports.flatMap((r, i) => (stands(r, i) ? [] : [{ title: r.title, why: answers[i]?.why ?? "" }])),
     rejected,
@@ -144,7 +150,16 @@ export async function comparePages(all: SitePage[], { call, note }: { call: Call
 
 const openPages: typeof readSite = async (...args) => (await import("./site.mts")).readSite(...args);
 
-const USAGE = `usage: node feel/critic/pages.mts <a website's addresses> [--out critic-pages] [--note text] [--model name] [--cmd shell] [--timeout seconds] [--tries n]
+/** Words an earlier `--only words` saved, so the job that asks the model need not run the site. */
+function savedWords(file: string): Awaited<ReturnType<typeof readSite>> {
+  const { pages, left } = JSON.parse(readFileSync(file, "utf8")) as { pages: unknown; left: unknown };
+  if (!Array.isArray(pages) || !Array.isArray(left) || !pages.every((p: Partial<SitePage> | null) => said(p?.id) && said(p?.address) && typeof p?.title === "string" && typeof p.words === "string")) throw new Error(`${file} doesn't hold a website's saved words`);
+  return { pages: pages as SitePage[], left: left as string[] };
+}
+
+const USAGE = `usage: node feel/critic/pages.mts <a website's addresses, or the words.json --only words saved> [--only words] [--before words.json] [--out critic-pages] [--note text] [--model name] [--cmd shell] [--timeout seconds] [--tries n]
+--only words saves the pages' words in <out>/words/words.json and asks no model.
+--before names the words saved from the site as it was: a finding whose every line was there already comes last, under its own heading, and words that didn't change aren't read again.
 exit: 0 the pages agree, 1 findings, 2 bad input, 3 no usable answer, or more words than fit in one look`;
 
 /** The command line: `node feel/critic/pages.mts`. Returns the exit code. */
@@ -154,33 +169,47 @@ export async function main(argv: string[], models: Model = runModel, read: typeo
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i] ?? "";
     if (!a.startsWith("--")) inputs.push(a);
-    else if (!["out", "note", "model", "cmd", "timeout", "tries"].includes(a.slice(2)) || argv[i + 1] === undefined || argv[i + 1]?.startsWith("--")) {
+    else if (!["out", "only", "before", "note", "model", "cmd", "timeout", "tries"].includes(a.slice(2)) || argv[i + 1] === undefined || argv[i + 1]?.startsWith("--")) {
       console.error(`${a} is no flag of this command, or needs a value.\n${USAGE}`);
       return 2;
     } else flags[a.slice(2)] = argv[++i] ?? "";
   }
   const timeoutS = Number(flags["timeout"] ?? 600);
   const attempts = Number(flags["tries"] ?? 3);
-  if (!inputs.length || !inputs.every((a) => /^https?:\/\//.test(a) && URL.canParse(a)) || !(timeoutS > 0) || !(Number.isInteger(attempts) && attempts > 0)) {
-    console.error(`Name a website's addresses to read.\n${USAGE}`);
+  const onlyWords = flags["only"] === "words";
+  const saved = !onlyWords && inputs.length === 1 && inputs[0]?.endsWith(".json") && existsSync(inputs[0]) ? inputs[0] : undefined;
+  if ((flags["only"] !== undefined && !onlyWords) || !inputs.length || (!saved && !inputs.every((a) => /^https?:\/\//.test(a) && URL.canParse(a))) || !(timeoutS > 0) || !(Number.isInteger(attempts) && attempts > 0)) {
+    console.error(`Name a website's addresses to read, or its saved words.\n${USAGE}`);
     return 2;
   }
   const out = flags["out"] ?? "critic-pages";
   mkdirSync(out, { recursive: true });
   for (const file of ["pages-report.json", "pages-summary.md"]) rmSync(join(out, file), { force: true });
   let site: Awaited<ReturnType<typeof readSite>>;
+  let before: SitePage[] = [];
   try {
-    site = await read(inputs, join(out, "words"));
+    if (flags["before"]) before = savedWords(flags["before"]).pages;
+    site = saved ? savedWords(saved) : await read(inputs, join(out, "words"));
   } catch (e) {
     console.error((e as Error).message);
     return 2;
   }
+  if (onlyWords) {
+    mkdirSync(join(out, "words"), { recursive: true });
+    writeFileSync(join(out, "words", "words.json"), `${JSON.stringify(site, null, 2)}\n`);
+    console.log(`saved the words of ${site.pages.length} pages in ${out}/words/words.json${site.left.length ? `; not read: ${site.left.join(", ")}` : ""}`);
+    return 0;
+  }
   const { call } = caller({ out, models, cmd: flags["cmd"], model: flags["model"], timeoutS, attempts });
-  const { findings, setAside, rejected, unread, error } = await comparePages(site.pages, { call, note: flags["note"] });
+  const sorted = (pages: SitePage[]) => JSON.stringify(pages.map((p) => plain(p.words)).sort());
+  const same = before.length > 0 && sorted(before) === sorted(site.pages);
+  const { findings, setAside, rejected, unread, error } = same ? { findings: [], setAside: [], rejected: 0, unread: [], error: undefined } : await comparePages(site.pages, { call, note: flags["note"], before });
   const left = [...site.left, ...unread];
-  writeFileSync(join(out, "pages-report.json"), `${JSON.stringify({ schema: "ouro-feel-pages/0", pages: site.pages.map((p) => p.address), left, findings, setAside, rejected, incomplete: Boolean(error), ...(error ? { error } : {}) }, null, 2)}\n`);
-  const headline = error ? `**Incomplete:** ${error}. This is not a clean review.` : findings.length ? "Read each as a question: the words on these pages can't all be so, or one page leaves out what another says." : "Nothing here can't all be so. That doesn't show that every page is right.";
-  writeFileSync(join(out, "pages-summary.md"), `${[`# The words of ${site.pages.length} pages, read against each other: ${findings.length} findings`, "", headline, "", ...findings.map((f) => `- **${f.title}.** ${f.measured}${f.fix ? ` Fix: ${f.fix}` : ""}`), ...(left.length ? ["", `Not read: ${left.join(", ")}`] : [])].join("\n")}\n`);
+  writeFileSync(join(out, "pages-report.json"), `${JSON.stringify({ schema: "ouro-feel-pages/0", pages: site.pages.map((p) => p.address), left, same, findings, setAside, rejected, incomplete: Boolean(error), ...(error ? { error } : {}) }, null, 2)}\n`);
+  const line = (f: PagesFinding) => `- **${f.title}.** ${f.measured}${f.fix ? ` Fix: ${f.fix}` : ""}`;
+  const was = findings.filter((f) => f.before);
+  const headline = error ? `**Incomplete:** ${error}. This is not a clean review.` : same ? "The words are the ones the site had before, so they weren't read again." : findings.length ? "Read each as a question: the words on these pages can't all be so, or one page leaves out what another says." : "Nothing here can't all be so. That doesn't show that every page is right.";
+  writeFileSync(join(out, "pages-summary.md"), `${[`# The words of ${site.pages.length} pages, read against each other: ${findings.length} findings`, "", headline, "", ...findings.filter((f) => !f.before).map(line), ...(was.length ? ["", "Already there before this change:", "", ...was.map(line)] : []), ...(left.length ? ["", `Not read: ${left.join(", ")}`] : [])].join("\n")}\n`);
   console.log(`${error ? "Incomplete, not a clean review: " : ""}${findings.length} findings from the words of ${site.pages.length} pages; wrote ${out}/pages-summary.md`);
   return error || unread.length ? 3 : findings.length ? 1 : 0;
 }

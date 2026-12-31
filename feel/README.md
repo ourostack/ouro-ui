@@ -272,6 +272,10 @@ The modal-body check ([`checks/modal-body.ts`](checks/modal-body.ts)) opens the 
 [^critic-look]: feel/critic/site.mts; test:scripts/feel-critic.test.mjs::the look at a website follows its own links, on a phone and a laptop, and takes a page's dark look only when it has one verify:testExists(scripts/feel-critic.test.mjs::the look at a website follows its own links, on a phone and a laptop, and takes a page's dark look only when it has one) verify:fileLine(feel/critic/site.mts, /most = 12/)
 [^critic-site]: test:scripts/feel-critic.test.mjs::a website's addresses are judged whole, in one look, by who arrives, and its faults keep the order the model gave them verify:testExists(scripts/feel-critic.test.mjs::a website's addresses are judged whole, in one look, by who arrives, and its faults keep the order the model gave them)
 [^critic-site-counts]: feel/critic/site-counts.json verify:fileLine(feel/critic/site-counts.json, /plant app": .0, 1, 1, 1, 0/) verify:fileLine(feel/critic/site-counts.json, /three fresh readers of those pages the same day found 15 things/)
+[^critic-pages]: test:scripts/feel-critic.test.mjs::a website's words are read against each other, a report stands only when a second look can't prove it wrong, and a quote no page has is dropped verify:testExists(scripts/feel-critic.test.mjs::a website's words are read against each other, a report stands only when a second look can't prove it wrong, and a quote no page has is dropped) verify:testExists(scripts/feel-critic.test.mjs::the critic run as a command reads a website's words too, with folded answers opened and hidden ones left out)
+[^critic-pages-command]: test:scripts/feel-critic.test.mjs::the command that reads only a website's words says what it found, and never calls a run clean that skipped the reading, lost its second look or left a page out, from the site or from its saved words verify:testExists(scripts/feel-critic.test.mjs::the command that reads only a website's words says what it found, and never calls a run clean that skipped the reading, lost its second look or left a page out, from the site or from its saved words)
+[^critic-pages-workflow]: .github/workflows/feel-pages.yml verify:testExists(scripts/feel-pages-workflow.test.mjs::pages against each other: the job that runs a pull request's code has no model key, the one with the key runs none of it, and none can block a merge) verify:testExists(scripts/feel-critic.test.mjs::the command that reads only a website's words says what it found, and never calls a run clean that skipped the reading, lost its second look or left a page out, from the site or from its saved words)
+[^critic-pages-counts]: feel/critic/site-counts.json verify:fileLine(feel/critic/site-counts.json, /read against each other/)
 [^critic-recall]: test:scripts/feel-critic.test.mjs::recall counts expectations a finding matches and says which it missed verify:testExists(scripts/feel-critic.test.mjs::recall counts expectations a finding matches and says which it missed)
 [^critic-reader]: test:scripts/feel-critic.test.mjs::a fresh reader sees each whole flow in order without the design context and its answers reach the report verify:testExists(scripts/feel-critic.test.mjs::a fresh reader sees each whole flow in order without the design context and its answers reach the report) verify:testExists(scripts/feel-critic.test.mjs::lines that are only true for now reach the report, its recall and the exit code) verify:testExists(scripts/feel-critic.test.mjs::an unanswered or malformed fresh reader pass makes the review incomplete) verify:testExists(scripts/feel-critic.test.mjs::reader observations have their own recall against expectations) verify:testExists(scripts/feel-critic.test.mjs::fictional slow and loading copy cases score the critic and reader separately with neutral role context) verify:testExists(scripts/feel-critic.test.mjs::a flow too long for the fresh reader is halved, and each half says which frames it read) verify:testExists(scripts/feel-critic.test.mjs::what stopped the fresh reader comes before the lines it worked out)
 [^critic-only]: test:scripts/feel-critic.test.mjs::--only reader asks the fresh reader alone, and never passes for a design review verify:testExists(scripts/feel-critic.test.mjs::--only reader asks the fresh reader alone, and never passes for a design review)
@@ -302,15 +306,46 @@ The measures and checks above judge what a probe can count. The critic ([`critic
 - **Its report says what it looked at.** `critic-report.json` names the input each source id (`s1`, `s2`) stands for, by its file or folder name, so the report reads without the command that made it; the model's prompts still name frames by id only.[^critic-sources]
 - **It follows the main job.** Give it the app's main job from opening it to done, one recording or one picture per step in a folder, named by number (`1.png`, `2.png`), and it questions a screen people only tap through: one they pass with nothing changed on it.[^critic-tapped] A long run goes to the model in parts, and each part says where in the run it sits.[^critic-where] A script can count the steps but can't pick that screen out, because a payment page also lets you straight through. The rule is core's [as few taps as the job needs](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/fewest-taps.md).
 - **It looks at a whole website as its visitors do.** Give it an address, or two that belong together, and it takes a picture of every page those addresses link to on their own hosts, up to 12, on a phone and on a laptop, and in dark mode on a phone when the page has one.[^critic-look] It asks the model once, with every picture, who turns up, what each of them came for and where each is let down, by the guide's [Judge a website](../docs/guides/design-craft.md#judge-a-website), and lists the faults worst first, marking the ones it was less sure of.[^critic-site] A page it found and didn't look at is named, and a page too long for the picture is marked as cut off. The fresh reader below, and its `--app`, `--purpose` and `--reader`, are for an app's recordings. It reports and the builder decides: on well-made sites it still reports up to two things in a run, so read each as a question, and a run that reports nothing doesn't show that nothing is wrong: on two real sites where it reported nothing, fresh readers found 15 things.[^critic-site-counts]
+- **It reads a website's pages against each other.** A look at pictures goes visitor by visitor, so it misses a fact two pages state differently.[^critic-pages-counts] The critic also reads all the site's words at once, lists what more than one page says, and reports two statements that can't both be true, or a page that leaves out what another says.[^critic-pages] It copies both lines, and a fresh call then tries to prove each report wrong; one with a line that is on no page is dropped.[^critic-pages] Words that didn't fit are named, and leave the run incomplete.[^critic-pages-command] To read only the words, use `critic/pages.mts`.
 - **A fresh reader reads the words.** For each input flow, a separate pass sees its frames in order and answers what happened, what was confusing, what could be deleted, what remains unanswered and which lines are only true for now.[^critic-reader] It receives the app name and purpose, not the critic's notes, references or design rules; its answers appear in the report, and a failed answer makes the review incomplete.[^critic-reader] Each reader's section of the summary lists first the confusing lines that stopped it: it would have acted on them wrongly, or still couldn't make sense of them after every frame it was given.[^critic-stopped] Fix those first; the ones it worked out come after.[^critic-stopped] A flow too long to read at once is halved.[^critic-reader] Keep `--app` to the app's name, `--purpose` to one line about what it is for, and `--reader` to neutral facts about who is using the app in this flow; do not put the expected problem there.[^critic-reader] If omitted, the reader is told the name or purpose is unspecified. With `--expect`, the reader's recall is scored separately from the design critic's.[^critic-reader] `--only reader` runs this pass alone, for a check that only needs the words read. It writes `reader-report.json` and `reader-summary.md`, which says the design wasn't reviewed, in place of the critic's files. It deletes any results already in its `--out` folder, a full review's included, and a full review deletes a reader-only run's, so give each its own folder.[^critic-only]
 - **It scores itself.** Given `--expect`, a file of `{ "id", "text" }` expectations, it asks the model which findings describe each one and reports recall, so a change to the rubric is measured, not hoped for.[^critic-recall]
 
 ```sh
 node feel/critic/critic.mts recording.mov --every 2 --out critic --app "Lantern" --purpose "organize errands" --expect expect.json
 node feel/critic/critic.mts https://example.com/ --out critic --timeout 600
+node feel/critic/pages.mts https://example.com/ --out critic-pages
 ```
 
 It frames a video with `ffmpeg`, and asks the model through the Copilot CLI, or through `--cmd`, a shell command that reads the prompt on stdin and the image paths from `OURO_FEEL_CRITIC_IMAGES`. A recording may show real data, so keep its output out of any repository: use made-up data for what you commit. The exit code says what happened: clean, findings, bad input or incomplete.
+
+To read a site's words on each pull request that changes it, call the shared workflow, replacing both instances of `<release-sha>` with the same commit SHA of an Ouro UI release that includes `feel-pages.yml`. `serve` builds and serves the site and returns once it answers; each address names the served site and the live one it stands for.
+
+```yaml
+name: Feel pages against each other
+on:
+  pull_request:
+    paths: ["site/**"]
+permissions:
+  contents: read
+  pull-requests: write
+concurrency:
+  group: feel-pages-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  pages:
+    uses: ourostack/ouro-ui/.github/workflows/feel-pages.yml@<release-sha>
+    with:
+      tools_ref: <release-sha>
+      serve: |
+        npm ci && npm run build
+        npx serve dist --listen 8787 > /tmp/site.log 2>&1 &
+        curl -sf -o /dev/null --retry 60 --retry-delay 1 --retry-all-errors http://127.0.0.1:8787/
+      addresses: http://127.0.0.1:8787=https://example.com
+    secrets:
+      COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+```
+
+It writes one comment on the pull request when the change brings in lines that don't agree, lists apart what the live site already said, and blocks nothing.[^critic-pages-workflow] It doesn't read again when the words are the live site's.[^critic-pages-command]
 
 To try the made-up words flow, render its SVGs to a temporary folder, then review that folder. These commands use `sips`, which comes with macOS, because Homebrew's `ffmpeg` can't read SVG. On Linux, use `rsvg-convert "$image" -o` with the same output path. Keep the expectation list out of the reader's context.
 

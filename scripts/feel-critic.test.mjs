@@ -919,7 +919,7 @@ test("a website's words are read against each other, a report stands only when a
   assert.match(summary, /Words not read: http:\/\/made\.up\/lost/);
 });
 
-test("the command that reads only a website's words says what it found, and never calls a run clean that skipped the reading, lost its second look or left a page out", async () => {
+test("the command that reads only a website's words says what it found, and never calls a run clean that skipped the reading, lost its second look or left a page out, from the site or from its saved words", async () => {
   const run = async (answers, words = ['Free.', 'It costs 4.']) => {
     const out = scratchDir('critic-pages-cli-');
     const code = await pagesMain(['http://made.up/', '--out', out, '--tries', '1'], async () => JSON.stringify(answers.shift() ?? 'no'), async () => ({ pages: words.map((w, i) => sitePage(i + 1, w)), left: [] }));
@@ -940,6 +940,27 @@ test("the command that reads only a website's words says what it found, and neve
   assert.equal(long.code, 3);
   assert.match(long.summary, /Not read: http:\/\/made\.up\/3/);
   assert.equal(await pagesMain(['recording.mov']), 2);
+  const out = scratchDir('critic-pages-saved-');
+  const never = () => assert.fail('neither the model nor the site is asked');
+  assert.equal(await pagesMain(['http://made.up/', '--only', 'words', '--out', out], never, async () => ({ pages: [sitePage(1, 'Free.'), sitePage(2, 'It costs 4.')], left: ['http://made.up/3'] })), 0);
+  const words = path.join(out, 'words', 'words.json');
+  const answers = [[facts, fault], [{ report: 1, stands: true, why: 'w' }]];
+  assert.equal(await pagesMain([words, '--out', out], async () => JSON.stringify(answers.shift()), never), 1);
+  assert.match(fs.readFileSync(path.join(out, 'pages-summary.md'), 'utf8'), /Fix: Say 4[^]*Not read: http:\/\/made\.up\/3/);
+  const old = path.join(out, 'before.json');
+  const since = async (before, answers) => {
+    fs.writeFileSync(old, JSON.stringify({ pages: before.map((w, i) => sitePage(i + 1, w)), left: [] }));
+    const code = await pagesMain([words, '--before', old, '--out', out], answers ? async () => JSON.stringify(answers.shift()) : never, never);
+    return { code, summary: fs.readFileSync(path.join(out, 'pages-summary.md'), 'utf8') };
+  };
+  const again = () => [[facts, fault], [{ report: 1, stands: true, why: 'w' }]];
+  assert.match((await since(['Free.', 'It costs 4. Bring a towel.'], again())).summary, /Already there before this change:\n\n- \*\*The price/);
+  assert.doesNotMatch((await since(['Free.', 'It costs 3.'], again())).summary, /Already there/);
+  const same = await since(['It costs 4.', 'Free.']);
+  assert.equal(same.code, 0);
+  assert.match(same.summary, /weren't read again/);
+  fs.writeFileSync(words, '{"pages": [{}], "left": []}');
+  assert.equal(await pagesMain([words, '--out', out], never, never), 2);
 });
 
 test("the critic run as a command reads a website's words too, with folded answers opened and hidden ones left out", async () => {
