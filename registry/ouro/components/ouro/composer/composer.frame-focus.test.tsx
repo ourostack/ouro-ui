@@ -140,6 +140,7 @@ describe("Composer frame focus ring", () => {
       const box = host.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]")!;
       expect(box.matches("textarea")).toBe(format === "plain");
       await expect.poll(() => document.activeElement === box, { message: "keeps focus" }).toBe(true);
+      expect(frame.getAttribute("data-ouro-composer-focused"), "the box focus started in").toBe("text");
       expect(getComputedStyle(frame).outlineStyle, "the frame once hydrated").toBe("solid");
       expect(getComputedStyle(frame).outlineWidth, "the frame once hydrated").toBe("2px");
       expect(getComputedStyle(frame).outlineColor, "the frame once hydrated").toBe("rgb(7, 8, 9)");
