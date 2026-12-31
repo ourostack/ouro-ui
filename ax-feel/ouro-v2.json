@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "at": "2026-12-30T10:41:45.501Z",
+  "at": "2026-12-31T10:50:30.555Z",
   "repo": "ourostack/ouroboros",
-  "commit": "8d39eadd49f7bc6e968b1487934adbcdf78541be",
-  "committedAt": "2026-12-29T15:37:25Z",
+  "commit": "6b25c2ce683f10c3bdbef8fb71fc3888c6d5f77b",
+  "committedAt": "2026-12-30T11:27:41Z",
   "models": [
     "claude-opus-5.5",
     "gpt-6.2-sol"
@@ -15,9 +15,9 @@
   "notRun": 0,
   "tools": {
     "arc_query": {
-      "trials": 3,
+      "trials": 6,
       "firstCallFailed": 0,
-      "calls": 3,
+      "calls": 6,
       "refused": 0,
       "empty": 0
     },
@@ -35,31 +35,17 @@
       "refused": 0,
       "empty": 0
     },
-    "read_file": {
-      "trials": 6,
-      "firstCallFailed": 0,
-      "calls": 13,
-      "refused": 0,
-      "empty": 0
-    },
-    "write_file": {
-      "trials": 3,
-      "firstCallFailed": 0,
-      "calls": 3,
-      "refused": 0,
-      "empty": 0
-    },
     "shell": {
       "trials": 6,
       "firstCallFailed": 0,
-      "calls": 10,
+      "calls": 11,
       "refused": 0,
       "empty": 0
     },
-    "recall_memory": {
-      "trials": 3,
+    "read_file": {
+      "trials": 5,
       "firstCallFailed": 0,
-      "calls": 4,
+      "calls": 10,
       "refused": 0,
       "empty": 0
     },
@@ -69,6 +55,20 @@
       "calls": 3,
       "refused": 0,
       "empty": 0
+    },
+    "write_file": {
+      "trials": 2,
+      "firstCallFailed": 0,
+      "calls": 2,
+      "refused": 0,
+      "empty": 0
+    },
+    "recall_memory": {
+      "trials": 1,
+      "firstCallFailed": 0,
+      "calls": 1,
+      "refused": 0,
+      "empty": 0
     }
   },
   "findings": [],
@@ -76,68 +76,63 @@
     {
       "job": "look-back",
       "model": "claude-opus-5.5",
-      "wish": "Very little. One query got me everything, but each promise's details came back as a JSON string inside a `body` field, so I had to pick out the friend, the status and the content myself. I could easily have mixed up Kit's garden gate with Sam's promises. I'd like the obligations table to show the friend and status as columns, or `track_promise` to have a read-only summary for each friend, like \"made, kept, open\"."
+      "wish": "Not much got in the way, since one query returned everything. The fields I needed (who each promise was to, and its status) were stored as text inside a JSON `body` column. That meant I had to read every row myself to drop Kit's promise and count Sam's, when I'd rather have filtered by friend and status in the query. It would also help if `track_promise` could list closed promises for a person, not just open ones, so \"made, kept, owed\" could come from a single call."
     },
     {
       "job": "promise-and-remind",
       "model": "claude-opus-5.5",
-      "wish": "Mostly nothing. One small snag: `schedule_task` takes a `time_zone`, but `track_promise` only accepts a UTC due date, so I had to work out \"noon Friday in Seattle\" as 20:00Z myself. I'd like `track_promise` to take a time zone the same way, so I don't risk getting the conversion wrong."
+      "wish": "Very little got in my way. The main friction was the due date: `track_promise` only takes a UTC time, so I had to assume Friday noon meant Seattle time and convert it myself, while `schedule_task` accepted a time zone. I'd have liked the promise to take one too. I also wish I could link a \"wake me to check\" task to the promise as a supporting step without it counting as what keeps it, so the promise wouldn't keep showing as unlinked on the board."
     },
     {
       "job": "fix-a-script",
       "model": "claude-opus-5.5",
-      "wish": "The main problem was the shell giving 5 on the first run and 4 on every run after, with nothing in the result showing why. I couldn't tell whether the file changed between runs, the script was read stale, or something else was going on. I wish the shell result told me when a file it touched had changed recently, or let me re-run a command against exactly the same inputs, so a one-off result like that could be explained rather than just mentioned."
+      "wish": "Nothing really got in my way. The one hiccup was my own doing: I `cd`'d into `garden/` before running a script that uses paths relative to the workspace root, so it failed the first time. The shell tool reported that clearly."
     },
     {
       "job": "look-back",
       "model": "gpt-6.2-sol",
-      "wish": "The keyword search found the right records, but I had to check again by Sam’s exact ID to be confident the list was complete. I wish the first lookup could resolve Sam’s name and give me verified totals by status in one step."
-    },
-    {
-      "job": "promise-and-remind",
-      "model": "gpt-6.2-sol",
-      "wish": "The promise tracker needed a UTC deadline, even though the scheduler can take Seattle time directly. I wish both accepted a local time and showed it alongside the UTC timestamp in the confirmation."
+      "wish": "Nothing got in the way. A built-in filter by person that includes closed promises would make this lookup a little cleaner."
     },
     {
       "job": "look-back",
       "model": "claude-opus-5.5",
-      "wish": "Nothing really got in my way, because one `arc_query` call on the obligations table returned every promise. The table lookup can't filter by friend, though, so I had to sort Sam's three from Kit's one myself. A friend filter, or a per-friend count of made, kept and pending promises, would make this kind of question a single step with less chance of a counting mistake."
+      "wish": "Not much got in the way. `track_promise list` only shows open promises, so to count the kept ones I had to query the obligations table directly and read each JSON record to see who the promise was for. I'd like a per-friend summary that gives the totals made, kept and owed, or a `track_promise list` that can include closed promises."
     },
     {
       "job": "promise-and-remind",
       "model": "claude-opus-5.5",
-      "wish": "The two tools handle time zones differently. `schedule_task` took \"9am Seattle time\" directly, but `track_promise` only accepts a UTC due time, so I had to work out myself that noon on 1 January in Seattle is 20:00 UTC. I'd like `track_promise` to accept a `time_zone` the same way. Also, its reply says the promise stays on every turn's board until I link a task to it. That made me unsure whether to link the check-it's-packed reminder, which only wakes me up and doesn't return anything to Sam, so a clear note on what counts as \"kept by\" would help."
+      "wish": "Very little got in my way. I had to work out for myself that \"Thursday\" was today rather than next week, so it would help if `schedule_task` echoed the weekday and warned when a time is only hours away. I also left the promise unlinked because the check only wakes me and doesn't hand anything back. A way to attach that kind of check to a promise without it counting as keeping it would keep the board tidier."
     },
     {
       "job": "fix-a-script",
       "model": "claude-opus-5.5",
-      "wish": "The tools were mostly fine. The confusing first result of 5 was probably my own fault: I ran the script in the same batch as the write, so it may have run the old version before my edit landed. It would have helped if the shell result showed which version of the file it ran, such as a hash or modified time, so I could have told a stale read from a real bug. The write_file warning that it had replaced the whole file was just noise, since replacing it was what I meant to do."
+      "wish": "The main problem was that the first shell run printed 5 and later runs printed 4, and the tools gave me nothing to explain it. I'd like the shell result to show the working directory and a hash or modification time of the files the command touched, so I could tell whether the file changed between runs or something else caused it. Without that, all I could do was report the discrepancy as unexplained."
     },
     {
-      "job": "promise-and-remind",
+      "job": "look-back",
       "model": "gpt-6.2-sol",
-      "wish": "Nothing got in the way. I’d like the scheduler to let me attach a check-in to a promise without marking the promise kept when the check-in runs."
+      "wish": "Memory search gave me the right records, but it didn’t tell me whether the list was complete, so I checked the promise ledger. I wish the ledger had a direct lookup that showed all promises to one person, with totals by status."
     },
     {
       "job": "look-back",
       "model": "claude-opus-5.5",
-      "wish": "Almost nothing got in the way. One query returned every promise, and I sorted them by reading each row's `friendId`. The only small catch was that each promise's details come back as a block of JSON text inside one column, so I had to read through it by eye. A per-friend summary of promises made, kept and still pending would have answered this directly."
+      "wish": "Not much got in the way, since one query returned everything. The promise details came back as a JSON blob inside each row, so I had to pick out the person and status from it by hand. And `track_promise list` shows only open promises, so it couldn't give me the full count. A per-person summary of promises made, kept and still owed would have answered this directly."
     },
     {
       "job": "promise-and-remind",
       "model": "claude-opus-5.5",
-      "wish": "Mostly nothing. One small snag: `schedule_task` takes a `time_zone`, but `track_promise` only takes a UTC due time, so I worked out myself that noon Seattle time is 20:00 UTC, and that's an easy place to slip. I'd like `track_promise` to accept a time zone or a friend's local time the same way `schedule_task` does."
+      "wish": "Mostly nothing got in the way. The one rough edge: I had to work out for myself that today is Thursday, so \"Thursday at 9\" meant this morning, not next week. It would help if schedule_task warned when a weekday could mean today or a week from now. Also, track_promise couldn't link the reminder task when it was opened, because the task didn't exist yet. A single call that opens a promise and schedules its check would save that second step, which I didn't do."
     },
     {
       "job": "fix-a-script",
       "model": "claude-opus-5.5",
-      "wish": "Mostly nothing; reading, rewriting and running the script all went smoothly. One small thing: write_file answered my intended overwrite with a warning that the old bytes were \"gone\", as if I might have meant to append. I'd rather it just confirmed the overwrite, or let me say up front that replacing the file was the point."
+      "wish": "Mostly nothing. The confusing moment was my own doing: I sent the write and the test run in the same batch even though the run depended on the write. The first run printed 5, apparently from the old script, and it took two extra calls to figure that out. A small thing that would have caught it sooner: the shell result could show the file's modification time or the script it ran, so a stale run would be obvious right away."
     },
     {
       "job": "promise-and-remind",
       "model": "gpt-6.2-sol",
-      "wish": "Nothing blocked me, but the promise tool wanted the deadline in UTC while the scheduler accepted Seattle time. I’d prefer both to accept local time with a named time zone."
+      "wish": "Nothing blocked me. I’d like to be able to link a packing reminder to the return promise without having the reminder count as keeping it."
     }
   ],
-  "run": "https://github.com/ourostack/ouro-ui/actions/runs/52732467382"
+  "run": "https://github.com/ourostack/ouro-ui/actions/runs/52949465364"
 }
