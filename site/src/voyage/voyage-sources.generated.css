@@ -28,6 +28,7 @@
 @source not "../../../registry/ouro/components/ouro/fluid-surface";
 @source not "../../../registry/ouro/components/ouro/form/edit-sheet.tsx";
 @source not "../../../registry/ouro/components/ouro/freshness";
+@source not "../../../registry/ouro/components/ouro/ideas-board";
 @source not "../../../registry/ouro/components/ouro/image-cropper";
 @source not "../../../registry/ouro/components/ouro/image-field";
 @source not "../../../registry/ouro/components/ouro/install-prompt";
@@ -112,6 +113,9 @@
 @source not "../../../registry/ouro/lib/ouro/fold-posture.ts";
 @source not "../../../registry/ouro/lib/ouro/fragment-focus-script.ts";
 @source not "../../../registry/ouro/lib/ouro/hero-preload-script.ts";
+@source not "../../../registry/ouro/lib/ouro/idea-photo.ts";
+@source not "../../../registry/ouro/lib/ouro/ideas-page.ts";
+@source not "../../../registry/ouro/lib/ouro/ideas.ts";
 @source not "../../../registry/ouro/lib/ouro/live-facts.ts";
 @source not "../../../registry/ouro/lib/ouro/mcp-app.ts";
 @source not "../../../registry/ouro/lib/ouro/measure-interaction.ts";
@@ -129,6 +133,7 @@
 @source not "../../../registry/ouro/lib/ouro/update-placement.ts";
 @source not "../../../registry/ouro/lib/ouro/use-counts.ts";
 @source not "../../../registry/ouro/lib/ouro/use-fold-posture.ts";
+@source not "../../../registry/ouro/lib/ouro/use-ideas.ts";
 @source not "../../../registry/ouro/lib/ouro/use-install-prompt.ts";
 @source not "../../../registry/ouro/lib/ouro/use-loading-visible.ts";
 @source not "../../../registry/ouro/lib/ouro/use-person.ts";
@@ -168,12 +173,13 @@
 @source not "../docs/claim-sources.tsx";
 @source not "../docs/demos";
 @source not "../docs/demos.tsx";
+@source not "../docs/ideas-demo.tsx";
+@source not "../docs/ideas-kitchen.ts";
 @source not "../docs/markdown-table.tsx";
 @source not "../docs/markdown.tsx";
 @source not "../docs/pages.ts";
 @source not "../docs/ship-components.json";
 @source not "../docs/ships.ts";
-@source not "../docs/sources.json";
 @source not "../docs/spoonjoy.json";
 @source not "../docs/spot-art.tsx";
 @source not "../docs/tray-art.tsx";

@@ -48,6 +48,7 @@
 @source not "../../../registry/ouro/components/ouro/form";
 @source not "../../../registry/ouro/components/ouro/freshness";
 @source not "../../../registry/ouro/components/ouro/hover-card";
+@source not "../../../registry/ouro/components/ouro/ideas-board";
 @source not "../../../registry/ouro/components/ouro/image-cropper";
 @source not "../../../registry/ouro/components/ouro/image-field";
 @source not "../../../registry/ouro/components/ouro/install-prompt";
@@ -144,6 +145,9 @@
 @source not "../../../registry/ouro/lib/ouro/glide-timing.ts";
 @source not "../../../registry/ouro/lib/ouro/halve.ts";
 @source not "../../../registry/ouro/lib/ouro/hero-preload-script.ts";
+@source not "../../../registry/ouro/lib/ouro/idea-photo.ts";
+@source not "../../../registry/ouro/lib/ouro/ideas-page.ts";
+@source not "../../../registry/ouro/lib/ouro/ideas.ts";
 @source not "../../../registry/ouro/lib/ouro/insert-text.ts";
 @source not "../../../registry/ouro/lib/ouro/intl-cache.ts";
 @source not "../../../registry/ouro/lib/ouro/keep-clear.ts";
@@ -177,6 +181,7 @@
 @source not "../../../registry/ouro/lib/ouro/use-drag.ts";
 @source not "../../../registry/ouro/lib/ouro/use-find-highlights.ts";
 @source not "../../../registry/ouro/lib/ouro/use-fold-posture.ts";
+@source not "../../../registry/ouro/lib/ouro/use-ideas.ts";
 @source not "../../../registry/ouro/lib/ouro/use-install-prompt.ts";
 @source not "../../../registry/ouro/lib/ouro/use-loading-visible.ts";
 @source not "../../../registry/ouro/lib/ouro/use-mounted-open.ts";
@@ -201,6 +206,8 @@
 @source not "call-surface.tsx";
 @source not "chat-demo.tsx";
 @source not "demos";
+@source not "ideas-demo.tsx";
+@source not "ideas-kitchen.ts";
 @source not "spot-art.tsx";
 @source not "tray-art.tsx";
 @source not "../early-input.ts";
