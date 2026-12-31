@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { navigateWithRetry, waitUntil } from "./navigation";
 import { nvdaFor, startNVDA, stopNVDA } from "./nvda";
 import { installVoiceOverStartRetry, voiceOverRunning } from "./start-retry";
-import { describeReadyFailure, firstMatch, type FocusMove, HINT_ONLY_PREFIX, hintOnlyMiss, MARK, missedPhrase, readRecords, saidInMiss, RECORD_END, RECORD_START, readyForAction, speechTimeline, speechVerdict, spokenAfter, withTimeline, WATCH_LIMIT_SECONDS, type WatchEnd } from "./phrases";
+import { describeReadyFailure, firstMatch, type FocusMove, HINT_ONLY_PREFIX, hintOnlyMiss, MARK, missedPhrase, namelessButton, namingOver, readRecords, saidInMiss, RECORD_END, RECORD_START, readyForAction, speechTimeline, speechVerdict, spokenAfter, withTimeline, WATCH_LIMIT_SECONDS, type WatchEnd } from "./phrases";
 
 // The screen-reader lane's fixtures (playwright.screen-reader.config.ts): VoiceOver on macOS and
 // NVDA on Windows, through Guidepup. VoiceOver starts for each test; NVDA once for each worker
@@ -237,16 +237,11 @@ return cursorName & " | " & cursorRole & " | " & cursorValue`;
 }
 
 /**
- * Watches VoiceOver's last phrase, the only speech it lets AppleScript read, every 20 ms from one
+ * Starts reading VoiceOver's last phrase, the only speech it lets AppleScript read, every 20 ms from one
  * osascript process (as Guidepup runs its own), until `stop()` ends it: its own limit,
- * WATCH_LIMIT_SECONDS, is longer than a whole test, so no check outlives it. It resolves once
- * VoiceOver is ready for the action (phrases.ts, `readyForAction`): quiet, then MARK as its last
- * phrase. What VoiceOver says after that is new, even the same words it said before. Guidepup's `capture` reads the last phrase again only after waiting
- * as long as it takes to say, so after a long hint it missed the short phrase that named the
- * focused control and read the next hint instead. `page`, when given, is read for its accessibility
- * tree if VoiceOver never gets ready (ourostack/ouro-ui#3156): the diagnostic a failure's message carries.
+ * WATCH_LIMIT_SECONDS, is longer than a whole test, so no check outlives it.
  */
-async function watchVoiceOver(page?: Page): Promise<VoiceOverWatch> {
+function startWatch(): VoiceOverWatch {
   const script = `set endAt to (current date) + ${WATCH_LIMIT_SECONDS}
 set previousText to missing value
 repeat while (current date) < endAt
@@ -302,7 +297,7 @@ end repeat`;
         resolve();
       };
     });
-  const watch: VoiceOverWatch = {
+  return {
     phrases: () => spokenAfter(records),
     records: () => records,
     stamps: () => stamps,
@@ -313,16 +308,28 @@ end repeat`;
       await exited;
     },
   };
+}
+
+/**
+ * Watches what VoiceOver says (`startWatch`) for one check. It resolves once
+ * VoiceOver is ready for the action (phrases.ts, `readyForAction`): quiet, then MARK as its last
+ * phrase. What VoiceOver says after that is new, even the same words it said before. Guidepup's `capture` reads the last phrase again only after waiting
+ * as long as it takes to say, so after a long hint it missed the short phrase that named the
+ * focused control and read the next hint instead. `page`, when given, is read for its accessibility
+ * tree if VoiceOver never gets ready (ourostack/ouro-ui#3156): the diagnostic a failure's message carries.
+ */
+async function watchVoiceOver(page?: Page): Promise<VoiceOverWatch> {
+  const watch = startWatch();
   // VoiceOver's cursor read right before each try says MARK: a failure's message carries all three, so a stale cursor
   // (on "main", say, the whole three tries) shows up without a repeat run (ourostack/ouro-ui#3156).
   const cursorTries: string[] = [];
-  const why = await readyForAction({ records, stamps, now: Date.now, ended: () => ended, next }, async () => {
+  const why = await readyForAction({ records: watch.records(), stamps: watch.stamps(), now: Date.now, ended: watch.ended, next: watch.next }, async () => {
     cursorTries.push(await readVOCursor());
     await run("/usr/bin/osascript", ["-e", `tell application "VoiceOver" to output "${MARK}"`]);
   });
   if (why === null) return watch;
   // Why, before stopping the watcher: stopping it ends osascript, which says nothing about why.
-  const read = records.map((record) => `"${record.trim()}"`).join(" | ") || "nothing";
+  const read = watch.records().map((record) => `"${record.trim()}"`).join(" | ") || "nothing";
   const axTree = await (page?.ariaSnapshot({ timeout: 5_000 }).catch((error: unknown) => `<could not capture: ${error instanceof Error ? error.message : String(error)}>`) ?? Promise.resolve(null));
   await watch.stop();
   throw new Error(describeReadyFailure({ why, read, cursorTries, axTree }));
@@ -467,6 +474,57 @@ async function focusMovesSince(page: Page | undefined, since: number): Promise<F
     console.log(`[sr] timeline: the focus moves were not read: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`);
     return [];
   }
+}
+
+/** One step of a walk: performs `action`, then waits until VoiceOver has finished naming what it came to. */
+export type WalkStep = (action: () => Promise<unknown>, what: string) => Promise<void>;
+
+/**
+ * Walks VoiceOver through a page under one watch of its speech, and fails if it ever met a button with no name. Each
+ * step ends once VoiceOver has named what it came to (phrases.ts, `namingOver`): unlike `said`, it does not wait for the
+ * usage hint after the name, which took two thirds of a step's time (ourostack/ouro-ui#7816). A phrase that comes after
+ * its step is still checked, with the next step or at the end.
+ */
+export async function walk(sr: ScreenReader, steps: (step: WalkStep) => Promise<void>): Promise<void> {
+  if (!isVoiceOver(sr)) throw new Error("walk() follows VoiceOver's cursor: skip the test where VoiceOver does not run");
+  const watch = startWatch();
+  let checked = 0;
+  const check = (what: string) => {
+    const said = watch.records().slice(checked);
+    checked = watch.records().length;
+    console.log(`[sr] ${what}: ${said.map((phrase) => `"${phrase.trim()}"`).join(" | ") || "nothing"}`);
+    expect(namelessButton(said), `${what}: a button with no name`).toBeUndefined();
+  };
+  const alive = () => {
+    const ended = watch.ended();
+    if (ended !== null) throw new Error(`[sr] infrastructure: VoiceOver's speech stopped being read (${ended.detail})`);
+  };
+  try {
+    // The watch's first record is what VoiceOver said before the walk.
+    for (const limit = Date.now() + 10_000; watch.records().length === 0; await watch.next(Math.min(limit, Date.now() + 250))) {
+      alive();
+      if (Date.now() >= limit) throw new Error("[sr] infrastructure: VoiceOver's speech could not be read: nothing within 10 s");
+    }
+    checked = watch.records().length;
+    await steps(async (action, what) => {
+      const from = watch.records().length;
+      await action();
+      const acted = Date.now();
+      while (!namingOver(watch.records().slice(from), watch.stamps().slice(from), { acted, now: Date.now() })) {
+        alive();
+        await watch.next(Date.now() + 100);
+      }
+      check(what);
+    });
+    check("after the walk");
+  } finally {
+    await watch.stop();
+  }
+}
+
+/** The text of the item VoiceOver's cursor is on now, read live: Guidepup's own reading is the item it last captured. */
+export async function cursorText(): Promise<string> {
+  return (await run("/usr/bin/osascript", ["-e", 'tell application "VoiceOver" to return text under cursor of vo cursor'])).stdout.trim();
 }
 
 /** Performs `action` and logs what the screen reader said, without asserting it. */
