@@ -119,10 +119,6 @@
     "status": 200,
     "checked": "2026-12-30"
   },
-  "https://github.com/ourostack/ouro-ui-core/blob/9b93ad9d938d6e5626630c9e0131c9a0b0be71cf/parity.json": {
-    "status": 200,
-    "checked": "2026-12-31"
-  },
   "https://developer.mozilla.org/en-US/docs/Web/API/BeforeInstallPromptEvent": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1239,6 +1235,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.18.13": {
+    "status": 200,
+    "checked": "2026-12-31"
+  },
   "https://github.com/ourostack/ouroboros/blob/9969ef6168c6d36eee8473ee91a5dce76e42a568/src/repertoire/deferred-tools.ts#L20-L27": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1342,10 +1342,6 @@
   "https://schema.org/softwareVersion": {
     "status": 200,
     "checked": "2026-12-28"
-  },
-  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.18.11": {
-    "status": 200,
-    "checked": "2026-12-31"
   },
   "https://support.apple.com/en-us/102650": {
     "status": 200,
@@ -1534,6 +1530,10 @@
   "https://www.w3.org/WAI/WCAG22/Understanding/label-in-name": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-core/blob/5972ba6defc4ca122b0d1f24d4b8332bc44753fe/parity.json": {
+    "status": 200,
+    "checked": "2026-12-31"
   },
   "https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html": {
     "status": 200,
