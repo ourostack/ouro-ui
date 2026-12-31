@@ -278,19 +278,39 @@ const stacked = {
 // come last in the page and stay on the words' line. Dense placement gives each the first free line of its own column, so
 // the actions go up beside the words, or, where a layout moves them into the words' column, under the content.
 // The last line holds no part: a tall media spans to it, and it takes that height and any a stretched row has to spare.
-// It would add a gap of its own, so the lines have none and the parts carry it as a margin.
+// It would add a gap of its own, so the grid has none and the parts carry it as margins.
 // Below 16rem (a phone's row at twice the text size), the content and the actions each take the whole row. The row is a
 // container for that, which tells a parent nothing of its contents' width. Its tracks still count, so the words have two:
-// one that asks for 19rem and can narrow to nothing, and one that takes the rest.
+// one that asks for 20rem and can narrow to nothing, and one that takes the rest.
+// The first would share the free space with the actions' column, so the actions ask for their own width: all of their
+// parts on one line, up to what the media beside the words leaves, as they get in a row without content.
 const contentRoot =
-  "@container/item grid-flow-row-dense grid-rows-[repeat(4,auto)_1fr] gap-y-0 [--ouro-item-words:minmax(0,19rem)_minmax(0,1fr)]";
+  "@container/item grid-flow-row-dense grid-rows-[repeat(4,auto)_1fr] gap-0 [--ouro-item-words:minmax(0,20rem)_minmax(0,1fr)]";
 const contentParts = {
-  media: "row-span-5 @max-[16rem]/item:row-span-1",
+  media: "row-span-5 me-4 @max-[16rem]/item:row-span-1",
   body: "col-span-2",
   content: "-col-end-1 mt-2 min-w-0 wrap-anywhere @max-[16rem]/item:col-span-full",
-  actions: "-col-start-2 -col-end-1 @max-[16rem]/item:col-span-full @max-[16rem]/item:mt-2 @max-[16rem]/item:justify-start",
-  stacked: { sm: "max-sm:mt-2", md: "max-md:mt-2" },
-  lifted: { always: "mb-2", sm: "max-sm:mb-2", md: "max-md:mb-2" },
+  actions:
+    "-col-start-2 -col-end-1 ms-4 w-max min-w-min max-w-[calc(100cqi-var(--ouro-item-beside))] " +
+    "@max-[16rem]/item:col-span-full @max-[16rem]/item:ms-0 @max-[16rem]/item:mt-2 @max-[16rem]/item:w-auto @max-[16rem]/item:max-w-none @max-[16rem]/item:justify-start",
+  stacked: {
+    sm: "max-sm:ms-0 max-sm:mt-2 max-sm:w-auto max-sm:max-w-none",
+    md: "max-md:ms-0 max-md:mt-2 max-md:w-auto max-md:max-w-none",
+  },
+  lifted: { always: "me-0 mb-2", sm: "max-sm:me-0 max-sm:mb-2", md: "max-md:me-0 max-md:mb-2" },
+} as const;
+// What the actions leave of the line: the media beside the words and the gaps.
+const besideNothing = "[--ouro-item-beside:--spacing(4)]";
+const beside = {
+  icon: "[--ouro-item-beside:calc(var(--ouro-size-10)+--spacing(8))]",
+  sm: "[--ouro-item-beside:calc(var(--ouro-size-10)+--spacing(8))]",
+  md: "[--ouro-item-beside:calc(var(--ouro-size-16)+--spacing(8))]",
+  lg: "[--ouro-item-beside:calc(var(--ouro-size-28)+--spacing(8))]",
+} as const;
+const besideLifted = {
+  always: besideNothing,
+  sm: "max-sm:[--ouro-item-beside:--spacing(4)]",
+  md: "max-md:[--ouro-item-beside:--spacing(4)]",
 } as const;
 
 // With href, the title's link stretches over the row (`stretchedLinkClass`) and every
@@ -517,7 +537,7 @@ export function Item(props: ItemProps): JSX.Element {
       "data-choosable": choosable ? "" : undefined,
       className: cn(
         "relative isolate grid min-w-0 list-none items-center gap-x-4 gap-y-2",
-        content ? contentRoot : wordsColumn,
+        content ? [contentRoot, media ? beside[mediaSize] : besideNothing, lifted && mediaAbove && besideLifted[mediaAbove]] : wordsColumn,
         columns[hasMedia][hasTrailing ? "actions" : "none"],
         lifted?.root[hasTrailing ? "actions" : "none"],
         stackLayouts.map((layout) => layout.root),
@@ -534,7 +554,7 @@ export function Item(props: ItemProps): JSX.Element {
       <div
         data-slot="item-media"
         aria-hidden={mediaSize === "icon" ? true : undefined}
-        className={cn("shrink-0", mediaSizes[mediaSize], content && contentParts.media, (description || content) && mediaAbove !== "always" && mediaWithDescription[mediaSize], lifted?.media, content && lifted && mediaAbove && contentParts.lifted[mediaAbove])}
+        className={cn("shrink-0", mediaSizes[mediaSize], content && contentParts.media, (description || content) && !(lifted && mediaAbove === "always") && mediaWithDescription[mediaSize], lifted?.media, content && lifted && mediaAbove && contentParts.lifted[mediaAbove])}
       >
         {media}
       </div>

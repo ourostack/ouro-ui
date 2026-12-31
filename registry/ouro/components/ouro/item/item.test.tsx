@@ -464,6 +464,46 @@ describe("Item with content", () => {
     expect(at(item, "media").top - item.getBoundingClientRect().top).toBeCloseTo(15, 0);
   });
 
+  it.each([undefined, "sm", "md", "always"] as const)("keeps an icon level with the title, with mediaAbove=%s", async (mediaAbove) => {
+    const long = "Braised in stock until they fall apart, then rested overnight and warmed through. ".repeat(8);
+    for (const width of [600, 1280]) {
+      await page.viewport(width, 844);
+      for (const parts of [{ description: long }, { content: tall }]) {
+        const { host, item } = await render(<Item title="Maya" media="🙂" mediaSize="icon" mediaAbove={mediaAbove} {...parts} />);
+        host.style.width = "358px";
+        expect(at(item, "media").top - item.getBoundingClientRect().top).toBeCloseTo(15, 0);
+      }
+      const { item } = await render(<Item title="Maya" media="🙂" mediaSize="icon" mediaAbove={mediaAbove} />);
+      expect(middle(at(item, "media"))).toBeCloseTo(middle(at(item, "body")), 0);
+    }
+  });
+
+  const two = <><Button style={{ width: 100 }}>React</Button><Button style={{ width: 100 }}>Reply</Button></>;
+  it.each([
+    ["no media", 320, { actions: two }],
+    ["a picture", 358, { actions: two, media: picture }],
+    ["an icon", 358, { actions: two, media: "🙂", mediaSize: "icon" }],
+    ["a medium picture", 358, { actions: two, media: picture, mediaSize: "md" }],
+    ["a large picture", 380, { actions: two, media: picture, mediaSize: "lg" }],
+    ["a picture above", 320, { actions: two, media: picture, mediaAbove: "always" }],
+    ["a chevron", 358, { actions: two, media: picture, href: "#maya", chevron: true }],
+    ["actions too wide for one line", 300, { actions: two, media: picture }],
+    ["words for actions", 300, { actions: "Added on the second of May, two years ago", media: picture }],
+  ] as const)("shares the title's line as a row without content does, with %s", async (_, width, layout) => {
+    const lines = [];
+    for (const content of [undefined, "Words"]) {
+      const { host, item } = await render(<Item title="Maya" content={content} {...(layout as object)} />);
+      host.style.width = `${width}px`;
+      const row = item.getBoundingClientRect();
+      const trailing = item.querySelector<HTMLElement>('[data-slot="item-trailing"], [data-slot="item-actions"]')!;
+      const boxes = [at(item, "body"), trailing.getBoundingClientRect(), ...[...trailing.querySelectorAll("button, svg")].map((part) => part.getBoundingClientRect())];
+      lines.push(boxes.map((box) => [box.left - row.left, box.width, box.height].map(Math.round)));
+      const buttons = [...trailing.querySelectorAll("button")].map((button) => button.getBoundingClientRect().top);
+      if (width > 300) expect(new Set(buttons).size).toBe(1);
+    }
+    expect(lines[1]).toEqual(lines[0]);
+  });
+
   it("keeps a chevron with the actions, level with the words", async () => {
     const { item } = await render(<Item href="#maya" title="Maya" description="6 minutes ago" content={tall} actions={<Button>React</Button>} chevron />);
     expect(middle(at(item, "trailing"))).toBeCloseTo(middle(at(item, "body")), 0);
