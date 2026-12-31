@@ -72,6 +72,32 @@ test("an update lands at the first look after its last check passes, once", asyn
   assert.deepEqual(log, ["o/r#1: waits: its checks have not all passed", "o/r#1: merged: every check passed"]);
 });
 
+test("an update that has waited over three hours is looked at once a run, and a newer one keeps the run going", async () => {
+  const { repo, pr, world } = await opened({ state: "BLOCKED", checks: [running] });
+  const looksFor = async (hours) => {
+    let clock = Date.parse(repo.merging.committed) + hours * 60 * MINUTE;
+    let looks = 1;
+    const started = clock;
+    await landAll([{ gh: repo.gh, repos: [{ full_name: "o/r", private: false }] }], repo.gh, {
+      now: () => clock,
+      sleep: async (time) => {
+        looks += 1;
+        clock += time;
+      },
+      log: () => {},
+    });
+    return { looks, minutes: (clock - started) / MINUTE };
+  };
+  const newer = await looksFor(1);
+  assert.ok(newer.looks > 1 && newer.minutes > 45 && newer.minutes <= 50, JSON.stringify(newer));
+  assert.deepEqual(await looksFor(4), { looks: 1, minutes: 0 });
+  assert.equal(pr.state, "open");
+  world.checks = [passed];
+  repo.merging.state = "CLEAN";
+  await looksFor(5);
+  assert.equal(pr.merged, "squash");
+});
+
 test("an update goes through the merge queue where the branch has one", async () => {
   const { repo, pr, look, moves, log } = await opened({ state: "CLEAN" });
   repo.merging.queue = true;
@@ -201,8 +227,9 @@ test("an update behind its base has its branch updated once its checks passed, a
   await look({
     looks: 6,
     before: (count) => {
-      if (count === 2) Object.assign(world, { checks: [running] }) && (repo.merging.state = "BLOCKED");
-      if (count === 5) Object.assign(world, { checks: [passed] }) && (repo.merging.state = "CLEAN");
+      if (count !== 2 && count !== 5) return;
+      world.checks = [count === 2 ? running : passed];
+      repo.merging.state = count === 2 ? "BLOCKED" : "CLEAN";
     },
   });
   assert.deepEqual(moves().map((call) => call.split(" ")[0]), ["PUT", "arm", "PUT"]);
