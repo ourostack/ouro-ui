@@ -66,6 +66,36 @@ cd my-app
 
 Then run [Once per app](#once-per-app), and wrap the app in [OuroProvider](../OuroProvider.md), which sends links through `next/link`. For dark mode, wrap it in [ColorSchemeProvider](../ColorSchemeProvider.md) too and put a [ColorSchemeToggle](../ColorSchemeToggle.md) in the header.
 
+### Server-rendered React presses
+
+Add `lib-early-input` to keep presses, text and pointer drags made before React hydrates. Add its inline script before the page's other React content:
+
+```sh
+npx shadcn@latest add ourostack/ouro-ui/lib-early-input#v1.3.1476
+```
+
+```tsx
+import { makeEarlyInputScript } from "@/lib/ouro/early-input";
+
+export function EarlyInput() {
+  return (
+    <script
+      dangerouslySetInnerHTML={{
+        __html: makeEarlyInputScript({
+          scope: "html",
+          mode: "fifo",
+          keepText: false,
+          keepPoints: false,
+          holdFormSends: true,
+        }),
+      }}
+    />
+  );
+}
+```
+
+`scope: "html"` suits React Router and whole-document React rendering. `scope: "#root"` suits an app that renders into one root. `mode: "fifo"` gives each press a turn in order; `mode: "last"` keeps only the last press. Text and pointer drags are opt-in, so apps that also need the site's behavior set `keepText: true` and `keepPoints: true`. A replay runs only while its exact control is still connected under the scope. If it was replaced, covered or answered, the script drops it rather than replaying another control or replaying twice.
+
 ## Once per app
 
 In an app with Tailwind CSS v4 and an `@/*` path alias, run shadcn's `init` once, with the Base UI base, then add the base tokens:

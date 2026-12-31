@@ -397,7 +397,7 @@ describe("keepEarlyInput", () => {
     expect(earlyInputScript).toContain(JSON.stringify(EARLY_FIELDS));
     expect(earlyInputScript).toContain(JSON.stringify(EARLY_SCOPE));
     expect(earlyInputScript).toContain(JSON.stringify(EARLY_POINTS));
-    expect(earlyInputScript).toContain(`,${EARLY_PATIENCE},${EARLY_ANSWER})`);
+    expect(earlyInputScript).toContain(`,${EARLY_PATIENCE},${EARLY_ANSWER},`);
     expect(earlyInputScript.startsWith("try{(function")).toBe(true);
   });
 });
