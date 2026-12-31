@@ -1,6 +1,6 @@
 "use client";
 
-import { Component, createRef, useCallback, useEffect, useId, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type JSX, type ReactNode } from "react";
+import { Component, createRef, useCallback, useEffect, useId, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type JSX, type MouseEvent, type ReactNode } from "react";
 import { Alert } from "@/registry/ouro/components/ouro/alert/alert";
 import { AspectRatio } from "@/registry/ouro/components/ouro/aspect-ratio/aspect-ratio";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
@@ -667,13 +667,8 @@ function Slot({ id, pen: { screen, parts }, children }: { id: string; pen: Pen; 
 }
 
 /** Keeps focus by id: a button the tree moves is a new element, and one it removes hands focus to the control now in its place. */
-function ScreenButton({ node: { id, props: p }, label, pen }: { node: ComposedNode; label: string | undefined; pen: Pen }): JSX.Element {
-  const { parts } = pen;
-  // Not `disabled`, which would take focus from the person whose press turned the button off.
-  const off = p.disabled === true;
-  // As Button draws `disabled`: its main action, solid and primary, has a token of its own.
-  const main = (p.variant ?? "solid") === "solid" && (p.tone ?? "primary") === "primary";
-  const keepFocus = useCallback((element: HTMLElement | null) => {
+function useKeptFocus(id: string, parts: Parts): (element: HTMLElement | null) => () => void {
+  return useCallback((element) => {
     // React calls a ref that returns a cleanup only with the element.
     const button = element!;
     if (parts.button === id && nothingFocused()) button.focus({ preventScroll: true });
@@ -684,6 +679,14 @@ function ScreenButton({ node: { id, props: p }, label, pen }: { node: ComposedNo
   },
   // Stryker disable next-line ArrayDeclaration: the id is this element's key, and a screen keeps its parts for good.
   [id, parts]);
+}
+
+function ScreenButton({ node: { id, props: p }, label, pen }: { node: ComposedNode; label: string | undefined; pen: Pen }): JSX.Element {
+  // Not `disabled`, which would take focus from the person whose press turned the button off.
+  const off = p.disabled === true;
+  // As Button draws `disabled`: its main action, solid and primary, has a token of its own.
+  const main = (p.variant ?? "solid") === "solid" && (p.tone ?? "primary") === "primary";
+  const keepFocus = useKeptFocus(id, pen.parts);
   return <Button ref={keepFocus} data-ouro-control="ouro-screen" data-ouro-part="button" data-ouro-screen-node={id} aria-label={label} tone={p.tone as ButtonProps["tone"]} variant={p.variant as ButtonProps["variant"]} size={p.size as ButtonProps["size"]} aria-disabled={off || undefined} data-disabled={off || undefined} className={off ? cn("cursor-not-allowed", main ? "opacity-(--ouro-action-disabled-opacity,0.5)" : "opacity-50") : undefined} loading={p.busy === true} onClick={off ? undefined : (event) => pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing)}>{p.label as string}</Button>;
 }
 
@@ -692,34 +695,26 @@ function loseButton(parts: Parts, id: string): void {
   forgetAfterCommit(parts);
 }
 
-function ScreenItem({ node, pen }: { node: ComposedNode; pen: Pen }): JSX.Element {
-  const { id, props: p } = node;
-  const { parts } = pen;
-  const keepFocus = useCallback((button: HTMLButtonElement | null) => {
-    if (!button) return;
-    if (parts.button === id && nothingFocused()) button.focus({ preventScroll: true });
-    return () => {
-      if (document.activeElement === button) loseButton(parts, id);
-      keepFocusNear(button);
-    };
-  }, [id, parts]);
+/** A row: its media and actions are the children those props name, and every other child is its content, in the tree's order. */
+function ScreenItem({ node: { id, props: p, children }, label, pen }: { node: ComposedNode; label: string | undefined; pen: Pen }): JSX.Element {
+  const keepFocus = useKeptFocus(id, pen.parts);
   const actions = (p.actions ?? []) as string[];
-  const media = node.children.find((child) => child.id === p.media);
-  const content = node.children.filter((child) => child.id !== p.media && !actions.includes(child.id));
-  const actionNodes = actions.map((action) => node.children.find((child) => child.id === action)!);
-  const item = {
-    title: p.title as string,
-    description: p.description as string | undefined,
-    variant: p.variant as ItemProps["variant"],
-    size: p.size as ItemProps["size"],
-    mediaSize: p.mediaSize as ItemProps["mediaSize"],
-    media: media && draw(media, pen),
-    content: content.length ? content.map((child) => draw(child, pen)) : undefined,
-    actions: actionNodes.length ? actionNodes.map((child) => draw(child, pen)) : undefined,
-  };
-  return p.pressable === true
-    ? <Item {...item} buttonRef={keepFocus} onSelect={(event) => pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing)} />
-    : <Item {...item} />;
+  const show = (child: ComposedNode) => draw(child, pen);
+  const content = children.filter((child) => child.id !== p.media && !actions.includes(child.id));
+  const press = (event: MouseEvent) => pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing);
+  return (
+    <Item
+      title={label === undefined ? p.title as string : <><span aria-hidden="true">{p.title as string}</span><span data-slot="ouro-screen-item-label" className="sr-only">{label}</span></>}
+      description={p.description as string | undefined}
+      variant={p.variant as ItemProps["variant"]}
+      size={p.size as ItemProps["size"]}
+      mediaSize={p.mediaSize as ItemProps["mediaSize"]}
+      media={children.filter((child) => child.id === p.media).map(show)[0]}
+      content={content.length > 0 && <Stack gap="sm" className="*:data-[slot=badge]:w-fit">{content.map(show)}</Stack>}
+      actions={actions.length > 0 && actions.map((action) => show(children.find((child) => child.id === action)!))}
+      {...(p.pressable === true && { onSelect: press, buttonRef: keepFocus })}
+    />
+  );
 }
 
 function drawPart(node: ComposedNode, pen: Pen): ReactNode {
@@ -764,7 +759,7 @@ function draw(node: ComposedNode, pen: Pen): ReactNode {
     case "Screen.Button":
       return <ScreenButton key={key} node={node} label={label} pen={pen} />;
     case "Screen.Item":
-      return <ScreenItem key={key} node={node} pen={pen} />;
+      return <ScreenItem key={key} node={node} label={label} pen={pen} />;
     default: {
       /* istanbul ignore next @preserve -- only the server calls it; the Next install test reads the server's HTML */
       // Stryker disable next-line ArrowFunction: only the server calls it; the Next install test reads the server's HTML.

@@ -53,6 +53,32 @@ describe("OuroScreen", () => {
     expect(host.querySelector('[data-slot="item-media"]')?.textContent).toContain("🙂");
   });
 
+  it("draws a row's content in the tree's order, and speaks the row by its @label", async () => {
+    const row = (props: Record<string, unknown>) => node("row", "Screen.Item", { title: "Maya", "@label": "Maya, 6 minutes ago", ...props }, [
+      node("one", "Badge", { text: "One" }),
+      node("two", "Badge", { text: "Two" }),
+    ]);
+    const { host, root } = await mount(<OuroScreen {...props(row({}))} />);
+    expect(page.getByRole("group", { name: "Maya, 6 minutes ago", exact: true }).elements()).toHaveLength(1);
+    expect(host.querySelector("button")).toBeNull();
+    const [one, two] = ["One", "Two"].map((text) => page.getByText(text, { exact: true }).element().getBoundingClientRect());
+    expect(Math.round(two!.top - one!.bottom)).toBe(8);
+    expect(two!.left).toBe(one!.left);
+    // Each badge is as wide as its words, not as the row.
+    const badge = host.querySelector('[data-slot="badge"]')!.getBoundingClientRect();
+    expect(badge.width).toBeLessThan(host.querySelector('[data-slot="item-content"]')!.getBoundingClientRect().width / 2);
+    await act(async () => root.render(<OuroScreen {...props(row({ pressable: true }))} />));
+    expect(page.getByRole("button", { name: "Maya, 6 minutes ago", exact: true }).elements()).toHaveLength(1);
+  });
+
+  it("draws a row of words alone with no empty places", async () => {
+    const { host } = await mount(<OuroScreen {...props(node("row", "Screen.Item", { title: "Maya", variant: "outline", size: "sm" }))} />);
+    expect([...host.querySelectorAll('[data-slot^="item"]')].map((part) => part.getAttribute("data-slot"))).toEqual(["item", "item-body", "item-title"]);
+    const style = getComputedStyle(host.querySelector('[data-slot="item"]')!);
+    expect(style.borderTopWidth).toBe("1px");
+    expect(style.paddingTop).toBe("8px");
+  });
+
   it("keeps focus on a row when the screen moves it", async () => {
     const tree = (move: boolean) => node("root", "Stack", {}, [
       node("left", "Stack", {}, move ? [] : [node("row", "Screen.Item", { title: "Maya", pressable: true })]),

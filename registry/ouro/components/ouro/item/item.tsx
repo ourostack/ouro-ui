@@ -60,7 +60,17 @@ export interface ItemOwnProps {
    * `href`, controls here stay their own tab stops, above the link.
    */
   actions?: ReactNode;
-  /** More beneath the description. Controls here remain independent of a pressable row. */
+  /**
+   * More under the description, lined up with the words: badges, a quote, a card, reactions. The
+   * actions stay level with the title and description, however tall the content. Controls here are
+   * their own tab stops, after the row and before its actions, and take their own presses; a press
+   * anywhere else in the content is the row's. In a row too narrow for its text size, the content
+   * takes the whole row and the actions go under it.
+   * @claim "Controls here are their own tab" registry/ouro/components/ouro/item/item.test.tsx verify:testExists(registry/ouro/components/ouro/item/item.test.tsx::Item with content > sends one press each from the row, a control in its content and an action, in that order of Tab)
+   * @claim "In a row too narrow for" registry/ouro/components/ouro/item/item.test.tsx verify:testExists(registry/ouro/components/ouro/item/item.test.tsx::Item with content > gives the content the whole row at a large text size, with the actions under it)
+   * @example
+   * <Item title="Maya" description="6 minutes ago" content={<Badge>New</Badge>} actions={<Button size="sm">React</Button>} />
+   */
   content?: ReactNode;
   /**
    * With `actions`: on a screen with a mouse the actions wait, transparent and keeping their
@@ -262,6 +272,18 @@ const stacked = {
   },
 } as const;
 
+// With content, three parts share the grid beside the media: the words, the content under them, and the actions, which
+// come last in the page and stay on the words' line. Dense placement gives each the first free line of its own column, so
+// the actions go up beside the words, or, where a layout moves them into the words' column, under the content.
+// Below 16rem (a phone's row at twice the text size), the content and the actions each take the whole row. The row is a
+// container for that, which has no width of its own to give a parent that asks, so it says one.
+const contentRoot = "@container/item grid-flow-row-dense grid-rows-[auto_1fr] [contain-intrinsic-inline-size:20rem]";
+const contentParts = {
+  media: "row-span-2 @max-[16rem]/item:row-span-1",
+  content: "-col-end-1 min-w-0 self-start wrap-anywhere @max-[16rem]/item:col-span-full",
+  actions: "-col-start-2 @max-[16rem]/item:col-span-full @max-[16rem]/item:justify-start",
+} as const;
+
 // With href, the title's link stretches over the row (`stretchedLinkClass`) and every
 // control in the row sits above it (`raiseControlsClass`), as in Card and Table.
 // A linked row is a full touch target on a coarse pointer, at either size.
@@ -285,15 +307,18 @@ const buttonReset = "m-0 cursor-pointer appearance-none border-0 bg-transparent 
 const above = {
   always: {
     root: { actions: "grid-cols-[minmax(0,1fr)_auto]", none: "grid-cols-[minmax(0,1fr)]" },
-    media: "col-span-full w-full h-auto aspect-[4/3] rounded-ouro-lg",
+    media: "col-span-full row-span-1 w-full h-auto aspect-[4/3] rounded-ouro-lg",
+    content: "col-start-1",
   },
   sm: {
     root: { actions: "max-sm:grid-cols-[minmax(0,1fr)_auto]", none: "max-sm:grid-cols-[minmax(0,1fr)]" },
-    media: "max-sm:col-span-full max-sm:w-full max-sm:h-auto max-sm:aspect-[4/3] max-sm:rounded-ouro-lg",
+    media: "max-sm:col-span-full max-sm:row-span-1 max-sm:w-full max-sm:h-auto max-sm:aspect-[4/3] max-sm:rounded-ouro-lg",
+    content: "col-start-2 max-sm:col-start-1",
   },
   md: {
     root: { actions: "max-md:grid-cols-[minmax(0,1fr)_auto]", none: "max-md:grid-cols-[minmax(0,1fr)]" },
-    media: "max-md:col-span-full max-md:w-full max-md:h-auto max-md:aspect-[4/3] max-md:rounded-ouro-lg",
+    media: "max-md:col-span-full max-md:row-span-1 max-md:w-full max-md:h-auto max-md:aspect-[4/3] max-md:rounded-ouro-lg",
+    content: "col-start-2 max-md:col-start-1",
   },
 } as const;
 
@@ -456,7 +481,6 @@ export function Item(props: ItemProps): JSX.Element {
   // Media above the text at some width: its own row there, and the stacked layout below
   // the smaller of the two breakpoints is the one without media.
   const lifted = media && mediaAbove && mediaSize !== "icon" ? above[mediaAbove] : undefined;
-  const separateContent = Boolean(content) && !lifted;
   const stackLayouts: { root: string; actions: string }[] = [];
   if (stackBelow && hasTrailing) {
     if (!lifted) stackLayouts.push(stacked[hasMedia][stackBelow]);
@@ -466,10 +490,14 @@ export function Item(props: ItemProps): JSX.Element {
       stackLayouts.push(stacked.none[mediaAbove === "sm" || stackBelow === "sm" ? "sm" : "md"]);
     }
   }
+  // A row that holds more than its words, and is no button or link, is a group its title names.
+  const grouped = Boolean(content) && !interactive && element === "div";
+  const trailingClass = cn("flex flex-wrap items-center justify-end gap-2", content && contentParts.actions, stackLayouts.map((layout) => layout.actions));
   return createElement(
     element,
     {
       "data-slot": "item",
+      ...(grouped && { role: "group", "aria-labelledby": rest["aria-label"] ? undefined : titleId }),
       ...rest,
       // A click anywhere on a linked row opens its link, wherever the app's layout leaves the link's layer.
       onClick: (event: MouseEvent<HTMLElement>) => (rest.onClick?.(event), followStretchedLink(event)),
@@ -478,16 +506,13 @@ export function Item(props: ItemProps): JSX.Element {
       "data-linked": interactive ? "" : undefined,
       "data-follows-link": interactive ? "" : undefined,
       "data-choosable": choosable ? "" : undefined,
-      role: rest.role ?? (!interactive && element === "div" ? "group" : undefined),
-      "aria-labelledby": rest["aria-labelledby"] ?? (!interactive && !rest["aria-label"] ? titleId : undefined),
       className: cn(
         "relative isolate grid min-w-0 list-none items-center gap-x-4 gap-y-2",
-        content && "@container/item",
+        content && contentRoot,
         columns[hasMedia][hasTrailing ? "actions" : "none"],
         lifted?.root[hasTrailing ? "actions" : "none"],
         stackLayouts.map((layout) => layout.root),
         interactive && [linkRoot, raiseControlsClass],
-        content && "[grid-template-rows:auto_auto]",
         variants[variant],
         sizes[size],
         choosable && variant === "plain" && choosableRoot,
@@ -500,14 +525,13 @@ export function Item(props: ItemProps): JSX.Element {
       <div
         data-slot="item-media"
         aria-hidden={mediaSize === "icon" ? true : undefined}
-        className={cn("shrink-0", mediaSizes[mediaSize], (description || content) && !lifted && mediaWithDescription[mediaSize], lifted?.media)}
+        className={cn("shrink-0", mediaSizes[mediaSize], content && contentParts.media, (description || content) && !lifted && mediaWithDescription[mediaSize], lifted?.media)}
       >
         {media}
       </div>
     ),
-    <div data-slot="item-body" className={cn("min-w-0 wrap-anywhere", content && !separateContent ? "row-span-2 grid grid-rows-subgrid" : "flex flex-col gap-0.5", separateContent && "row-start-1", content && hasTrailing && "@max-[20rem]/item:col-span-2")}>
-      <div className="flex min-w-0 flex-col gap-0.5">
-      <div id={titleId} data-slot="item-title" className={cn("text-base font-medium", choosable && selected ? "text-accent-foreground" : "text-foreground")}>
+    <div data-slot="item-body" className="flex min-w-0 flex-col gap-0.5 wrap-anywhere">
+      <div data-slot="item-title" id={grouped ? titleId : undefined} className={cn("text-base font-medium", choosable && selected ? "text-accent-foreground" : "text-foreground")}>
         {pressable ? (
           <button
             type="button"
@@ -550,12 +574,14 @@ export function Item(props: ItemProps): JSX.Element {
           {description}
         </div>
       )}
-      </div>
-      {content && !separateContent && <div data-slot="item-content">{content}</div>}
     </div>,
-    separateContent && <div data-slot="item-content" className={cn("row-start-2 min-w-0 @max-[20rem]/item:col-span-full @max-[20rem]/item:col-start-1", hasMedia === "media" ? "col-start-2" : "col-start-1")}>{content}</div>,
+    content && (
+      <div data-slot="item-content" className={cn(contentParts.content, lifted ? lifted.content : media ? "col-start-2" : "col-start-1")}>
+        {content}
+      </div>
+    ),
     showChevron ? (
-      <div data-slot="item-trailing" className={cn("flex flex-wrap items-center justify-end gap-2", content && ["row-start-1 @max-[20rem]/item:row-start-3 @max-[20rem]/item:justify-start", hasMedia === "media" ? "@max-[20rem]/item:col-start-2" : "@max-[20rem]/item:col-start-1"], content && stackBelow === "sm" && "max-sm:row-start-3", content && stackBelow === "md" && "max-md:row-start-3", stackLayouts.map((layout) => layout.actions))}>
+      <div data-slot="item-trailing" className={trailingClass}>
         {actions && (
           <div data-item-actions="" data-slot="item-actions" className={cn("flex flex-wrap items-center gap-2", reveal && revealActionsClass)}>
             {actions}
@@ -568,7 +594,7 @@ export function Item(props: ItemProps): JSX.Element {
         <div
           data-item-actions=""
           data-slot="item-actions"
-          className={cn("flex flex-wrap items-center justify-end gap-2", content && ["row-start-1 @max-[20rem]/item:row-start-3 @max-[20rem]/item:justify-start", hasMedia === "media" ? "@max-[20rem]/item:col-start-2" : "@max-[20rem]/item:col-start-1"], content && stackBelow === "sm" && "max-sm:row-start-3", content && stackBelow === "md" && "max-md:row-start-3", stackLayouts.map((layout) => layout.actions), reveal && revealActionsClass)}
+          className={cn(trailingClass, reveal && revealActionsClass)}
         >
           {actions}
         </div>

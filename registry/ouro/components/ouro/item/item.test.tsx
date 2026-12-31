@@ -48,60 +48,6 @@ function center(element: Element) {
 }
 
 describe("Item", () => {
-  it("keeps content and actions independent, with actions centered on the words", async () => {
-    const select = vi.fn();
-    const like = vi.fn();
-    const react = vi.fn();
-    const { item } = await render(<Item title="Maya" description="6 minutes ago" onSelect={select}
-      content={<><Button onClick={like}>Like</Button><div style={{ height: 100 }}>Details</div></>}
-      actions={<Button onClick={react}>React</Button>} />);
-    const row = page.getByRole("button", { name: "Maya" }).element();
-    const contentButton = page.getByRole("button", { name: "Like" }).element();
-    const action = page.getByRole("button", { name: "React" }).element();
-    row.focus();
-    await pressTab();
-    expect(document.activeElement).toBe(contentButton);
-    await pressTab();
-    expect(document.activeElement).toBe(action);
-    const title = item.querySelector('[data-slot="item-title"]')!.getBoundingClientRect();
-    const description = item.querySelector('[data-slot="item-description"]')!.getBoundingClientRect();
-    const actionRect = action.getBoundingClientRect();
-    expect(Math.abs((title.top + description.bottom) / 2 - (actionRect.top + actionRect.bottom) / 2)).toBeLessThanOrEqual(1);
-    await userEvent.click(contentButton);
-    await userEvent.click(action);
-    expect(like).toHaveBeenCalledOnce();
-    expect(react).toHaveBeenCalledOnce();
-    expect(select).not.toHaveBeenCalled();
-    const [x, y] = center(page.getByText("Details").element());
-    const hit = document.elementFromPoint(x, y) as HTMLElement;
-    expect(hit).toBe(row);
-    await act(async () => hit.click());
-    expect(select).toHaveBeenCalledOnce();
-  });
-
-  it("names a static row while its content and actions remain separate controls", async () => {
-    const { item } = await render(<Item title="Leo" description="2 hours ago" content={<Button>Like</Button>} actions={<Button>React</Button>} />);
-    expect(page.getByRole("group", { name: "Leo" }).element()).toBe(item);
-    expect([...item.querySelectorAll("button")].map((button) => button.textContent)).toEqual(["Like", "React"]);
-  });
-
-  it("puts content and actions below the words at a large text size", async () => {
-    const previous = document.documentElement.style.fontSize;
-    document.documentElement.style.fontSize = "32px";
-    try {
-      const { item } = await render(<Item title="Maya" description="6 minutes ago" media="🙂" mediaSize="icon"
-        content={<Button>Like</Button>} actions={<Button>React</Button>} />);
-      const description = item.querySelector('[data-slot="item-description"]')!.getBoundingClientRect();
-      const content = item.querySelector('[data-slot="item-content"]')!.getBoundingClientRect();
-      const actions = item.querySelector('[data-slot="item-actions"]')!.getBoundingClientRect();
-      expect(content.top).toBeGreaterThanOrEqual(description.bottom);
-      expect(actions.top).toBeGreaterThanOrEqual(content.bottom);
-      expect(content.left).toBe(item.getBoundingClientRect().left);
-    } finally {
-      document.documentElement.style.fontSize = previous;
-    }
-  });
-
   it("lays out media, title and description, and actions side by side", async () => {
     const { item } = await render(
       <Item
@@ -442,6 +388,133 @@ describe("Item", () => {
     expect(node).toBe(item);
     expect(getComputedStyle(item).marginTop).toBe("8px");
     expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+describe("Item with content", () => {
+  const picture = <img src={pixel} alt="" />;
+  const tall = <div style={{ height: 100 }}>Details</div>;
+  const at = (item: Element, part: string) => item.querySelector(`[data-slot="item-${part}"]`)!.getBoundingClientRect();
+  const middle = (box: DOMRect) => (box.top + box.bottom) / 2;
+
+  it("sends one press each from the row, a control in its content and an action, in that order of Tab", async () => {
+    const presses: string[] = [];
+    await render(<Item title="Maya" description="6 minutes ago" onSelect={() => presses.push("row")}
+      content={<><Button onClick={() => presses.push("like")}>Like</Button>{tall}</>}
+      actions={<Button onClick={() => presses.push("react")}>React</Button>} />);
+    const [row, like, react] = ["Maya", "Like", "React"].map((name) => page.getByRole("button", { name, exact: true }));
+    row!.element().focus();
+    await pressTab();
+    expect(document.activeElement).toBe(like!.element());
+    await pressTab();
+    expect(document.activeElement).toBe(react!.element());
+    await userEvent.click(like!);
+    await userEvent.click(react!);
+    expect(presses).toEqual(["like", "react"]);
+    const [x, y] = center(page.getByText("Details").element());
+    expect(document.elementFromPoint(x, y)).toBe(row!.element());
+    await userEvent.click(row!, { position: { x: 1, y: 1 } });
+    expect(presses).toEqual(["like", "react", "row"]);
+  });
+
+  it("is a group named by its title when static, unless the app names it or the row is another element", async () => {
+    const { item } = await render(<Item title="Leo" description="2 hours ago" content="Words" />);
+    expect(page.getByRole("group", { name: "Leo", exact: true }).element()).toBe(item);
+    const { item: named } = await render(<Item title="Leo" aria-label="Leo's row" content="Words" />);
+    expect(page.getByRole("group", { name: "Leo's row", exact: true }).element()).toBe(named);
+    for (const row of [<Item key="a" title="x" />, <Item key="b" as="article" title="x" content="Words" />, <Item key="c" title="x" content="Words" onSelect={() => {}} />, <Item key="d" title="x" content="Words" href="#x" />]) {
+      const { item: other } = await render(row);
+      expect(other.hasAttribute("role")).toBe(false);
+      expect(other.hasAttribute("aria-labelledby")).toBe(false);
+      expect(other.querySelector('[data-slot="item-title"]')!.id).toBe("");
+    }
+  });
+
+  it.each([
+    ["no media", undefined, "sm"],
+    ["an icon", "🙂", "icon"],
+    ["a picture taller than the words", picture, "lg"],
+  ] as const)("puts the content under the words, to the row's end, and the actions level with the words, with %s", async (_, media, mediaSize) => {
+    const { item } = await render(<Item title="Maya" description="6 minutes ago" media={media} mediaSize={mediaSize} content={tall} actions={<Button>React</Button>} />);
+    const [row, body, content, actions] = [item.getBoundingClientRect(), at(item, "body"), at(item, "content"), at(item, "actions")];
+    // The gap between the rows of the grid, and no more, however tall the media.
+    expect(content.top - Math.max(body.bottom, actions.bottom)).toBeCloseTo(8, 0);
+    expect(content.left).toBeCloseTo(body.left, 0);
+    expect(content.right).toBeCloseTo(row.right, 0);
+    expect(middle(actions)).toBeCloseTo(middle(body), 0);
+    expect(actions.left).toBeGreaterThanOrEqual(body.right);
+    expect(actions.right).toBeCloseTo(row.right, 0);
+    if (media) {
+      expect(at(item, "media").right).toBeLessThan(body.left);
+      expect(at(item, "media").top - row.top).toBeCloseTo(mediaSize === "icon" ? 15 : 12, 0);
+    }
+  });
+
+  it("lines a picture up with the title when the row has content and no description", async () => {
+    const { item } = await render(<Item title="Maya" media="🙂" mediaSize="icon" content={tall} />);
+    expect(at(item, "media").top - item.getBoundingClientRect().top).toBeCloseTo(15, 0);
+  });
+
+  it("keeps a chevron with the actions, level with the words", async () => {
+    const { item } = await render(<Item href="#maya" title="Maya" description="6 minutes ago" content={tall} actions={<Button>React</Button>} chevron />);
+    expect(middle(at(item, "trailing"))).toBeCloseTo(middle(at(item, "body")), 0);
+    expect(at(item, "chevron").left).toBeGreaterThan(at(item, "actions").right);
+    expect(at(item, "content").top).toBeGreaterThan(at(item, "trailing").bottom);
+  });
+
+  it.each(["always", "sm", "md"] as const)("keeps the content under the words with the media above, with mediaAbove=%s", async (mediaAbove) => {
+    await page.viewport(mediaAbove === "md" ? 700 : 600, 844);
+    const { item } = await render(<Item title="Maya" media={picture} mediaAbove={mediaAbove} content={tall} actions={<Button>React</Button>} />);
+    const above = () => {
+      const [media, body, content, actions] = ["media", "body", "content", "actions"].map((part) => at(item, part)) as [DOMRect, DOMRect, DOMRect, DOMRect];
+      expect(Math.min(body.top, actions.top) - media.bottom).toBeCloseTo(8, 0);
+      expect(middle(actions)).toBeCloseTo(middle(body), 0);
+      expect(content.top - Math.max(body.bottom, actions.bottom)).toBeCloseTo(8, 0);
+      expect(content.left).toBeCloseTo(media.left, 0);
+      expect(body.left).toBeCloseTo(media.left, 0);
+    };
+    above();
+    await page.viewport(1280, 800);
+    if (mediaAbove === "always") return above();
+    await expect.poll(() => at(item, "media").width).toBe(40);
+    expect(at(item, "content").left).toBeCloseTo(at(item, "body").left, 0);
+    expect(at(item, "body").left).toBeGreaterThan(at(item, "media").right);
+    expect(middle(at(item, "actions"))).toBeCloseTo(middle(at(item, "body")), 0);
+  });
+
+  it.each([undefined, picture])("puts the actions under the content below stackBelow", async (media) => {
+    await page.viewport(600, 844);
+    const { item } = await render(<Item title="Maya" media={media} content={tall} actions={<Button>React</Button>} stackBelow="sm" />);
+    expect(at(item, "actions").top - at(item, "content").bottom).toBeCloseTo(8, 0);
+    expect(at(item, "actions").left).toBeCloseTo(at(item, "body").left, 0);
+    expect(page.getByRole("button", { name: "React" }).element().getBoundingClientRect().left).toBeCloseTo(at(item, "body").left, 0);
+    await page.viewport(1280, 800);
+    await expect.poll(() => at(item, "actions").bottom < at(item, "content").top).toBe(true);
+  });
+
+  it("gives the content the whole row at a large text size, with the actions under it", async () => {
+    const { host, item } = await render(<Item title="Maya" description="6 minutes ago" media={picture} content={tall} actions={<Button>React</Button>} />);
+    const phone = 358;
+    host.style.width = `${phone}px`;
+    expect(at(item, "actions").bottom).toBeLessThan(at(item, "content").top);
+    const root = document.documentElement;
+    const size = root.style.fontSize;
+    root.style.fontSize = "32px";
+    try {
+      await expect.poll(() => at(item, "content").width).toBeCloseTo(phone, 0);
+      expect(at(item, "content").left).toBeCloseTo(at(item, "media").left, 0);
+      expect(at(item, "content").top).toBeGreaterThanOrEqual(Math.max(at(item, "media").bottom, at(item, "body").bottom));
+      expect(at(item, "body").left).toBeGreaterThan(at(item, "media").right);
+      expect(at(item, "actions").top).toBeGreaterThanOrEqual(at(item, "content").bottom);
+      expect(page.getByRole("button", { name: "React" }).element().getBoundingClientRect().left).toBeCloseTo(at(item, "content").left, 0);
+    } finally {
+      root.style.fontSize = size;
+    }
+  });
+
+  it("keeps a width in a parent that sizes its children to fit", async () => {
+    const { item } = await render(<div style={{ display: "flex" }}><Item title="Maya" content="Words" /></div>);
+    expect(item.getBoundingClientRect().width).toBe(320);
   });
 });
 

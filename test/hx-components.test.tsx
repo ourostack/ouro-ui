@@ -77,7 +77,7 @@ interface Case {
   id: string;
   props: Record<string, unknown>;
   slots?: Record<string, string>;
-  agent: { name?: string };
+  agent: { role?: string; name?: string };
   focusOrder?: Stop[];
 }
 interface Spec {
@@ -187,15 +187,23 @@ const renderers: Record<string, (c: Case) => ReactNode> = {
       <FieldControl />
     </Field>
   ),
-  item: (c) => (
-    <Item
-      title={String(c.props.title)}
-      description={String(c.props.description)}
-      mediaSize={c.props.mediaSize as "icon"}
-      actions={c.slots?.actions ? <Badge>{c.slots.actions}</Badge> : undefined}
-      {...(c.id === "pressable-with-badge" ? { onSelect: () => {} } : {})}
-    />
-  ),
+  item: (c) => {
+    // A slot core's focus order names holds a control; any other holds words.
+    const part = (slot: "content" | "actions") => {
+      const words = c.slots?.[slot];
+      return words && (c.focusOrder!.some((stop) => stop.slot === slot) ? <button type="button" data-slot={slot}>{words}</button> : <Badge>{words}</Badge>);
+    };
+    return (
+      <Item
+        title={String(c.props.title)}
+        description={String(c.props.description)}
+        mediaSize={c.props.mediaSize as "icon"}
+        content={part("content")}
+        actions={part("actions")}
+        {...(c.agent.role === "button" ? { onSelect: () => {} } : {})}
+      />
+    );
+  },
   "item-group": (c) => (
     <ItemGroup label={String(c.props.label)} empty={c.props.empty as string | undefined}>
       {c.slots?.items ? c.slots.items.split(", ").map((title) => <Item key={title} title={title} />) : undefined}
