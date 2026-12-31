@@ -662,8 +662,6 @@ class Ideas {
   async yes(id: string): Promise<void> {
     await this.#change(id, async () => {
       this.#keep(await this.#mineFrom(this.options.store.yes(id)));
-      const { screen } = this.#state;
-      if (screen.at === "question" && screen.id === id) this.#set({ screen: nothing });
     });
   }
 
