@@ -563,13 +563,19 @@ const BUDGETS: Budgets = Object.freeze({ inp: 200, "layout-shift": 0.1, "first-c
 // the measuring window only, across every live reading in this process, so unrelated work (loading, screenshots)
 // still runs side by side.
 let motionQueue: Promise<unknown> = Promise.resolve();
-/** Runs `task` once the readings before it are done. The next one waits for it, or only until `ended`, when its visit is over: a press that hung would hold the others while its tab is read. */
+/** Runs `task` once the readings before it are done. The next one waits for those and for it, or for it only until `ended`, when its visit is over: a press that hung would hold the others while its tab is read. A visit that is over starts no reading. */
 export const measureMotion = <T,>(task: () => Promise<T>, ended?: Promise<void>): Promise<T> => {
-  const run = motionQueue.then(task);
+  let over = false;
+  void ended?.then(() => (over = true));
+  const before = motionQueue;
+  const run = before.then(() => {
+    if (over) throw new Error("the visit is over");
+    return task();
+  });
   // allSettled's one callback runs whether run resolves or rejects, so the next measurement waits either way
   // without a second, rejection-only function that a passing suite would never call.
   const settled = Promise.allSettled([run]);
-  motionQueue = ended ? Promise.race([settled, ended]) : settled;
+  motionQueue = ended ? before.then(() => Promise.race([settled, ended])) : settled;
   return run;
 };
 const MAX_FORCED = 50;
@@ -856,16 +862,16 @@ async function rendererOf(tab: TracedTab): Promise<number | undefined> {
  * @claim "Whether the process that draws a tab is idle" scripts/check/check-corners.test.mts verify:testExists(scripts/check/check-corners.test.mts::ownCpu reads the process Chromium names for the tab, and calls it idle only when it's known to be while the tab answers nothing)
  */
 async function ownCpu(tab: TracedTab, browser: { newBrowserCDPSession?: () => Promise<FreezeCdp> }): Promise<{ idle: boolean; answered: boolean; said: string }> {
-  const unknown = { idle: false, answered: false, said: "its own process's CPU is unknown" };
   // A script that ended since the tab was last asked is no freeze, however quiet its process is now.
   let answered = false;
   const answer = () => {
     answered = true;
   };
+  const unknown = () => ({ idle: false, answered, said: "its own process's CPU is unknown" });
   tab.evaluate("1").then(answer, answer);
   const id = await traceTurns(() => rendererOf(tab));
   const cdp = id !== undefined && browser.newBrowserCDPSession ? await race<FreezeCdp | null>(browser.newBrowserCDPSession(), 1000, null) : null;
-  if (!cdp) return unknown;
+  if (!cdp) return unknown();
   const cpu = async () => {
     const info = (await race(cdp.send("SystemInfo.getProcessInfo"), 1000, null)) as { processInfo?: ProcessSample[] } | null;
     return info?.processInfo?.find((p) => p.id === id)?.cpuTime;
@@ -874,7 +880,7 @@ async function ownCpu(tab: TracedTab, browser: { newBrowserCDPSession?: () => Pr
     const before = await cpu();
     await new Promise((done) => setTimeout(done, 500));
     const after = await cpu();
-    if (before === undefined || after === undefined) return unknown;
+    if (before === undefined || after === undefined) return unknown();
     const used = after - before;
     return { idle: !answered && used < IDLE_CPU_S, answered, said: `its own process used ${used.toFixed(2)} s of CPU in 0.5 s${answered ? ", and it answered again" : ""}` };
   } finally {
@@ -939,8 +945,8 @@ async function diagnoseFreeze(
 
 /**
  * Diagnoses a visit that ran out of time from its open tabs and their last steps. It is waiting on a tab that
- * is stuck, if one is, or else on the one it last asked. It froze when every stuck tab gets no frame, or is silent
- * while its process is idle: a script of ours that hangs loops, and uses CPU (#5691).
+ * is stuck, if one is, or else on the one it last asked. It froze when every stuck tab gets no frame once it has loaded (a page
+ * waiting for a stylesheet draws none), or is silent while its process is idle: a script of ours that hangs loops, and uses CPU (#5691).
  * @claim "It froze when every stuck tab gets no frame" scripts/check/check-pages.test.mts verify:testExists(scripts/check/check-pages.test.mts::Ouro check > reads the tab that is stuck when it isn't the page's own: a walk whose press blocks is run again, and one whose press loops fails)
  */
 async function diagnoseVisit(tabs: Map<TracedTab, string>, browser: { newBrowserCDPSession?: () => Promise<FreezeCdp> }): Promise<{ froze: boolean; said: string; step?: string }> {
@@ -950,7 +956,11 @@ async function diagnoseVisit(tabs: Map<TracedTab, string>, browser: { newBrowser
   const read = await Promise.all(
     asked.map(async ({ tab, step }) => {
       const said = await diagnoseFreeze(tab as Pick<Page, "evaluate">, browser);
-      if (!said.startsWith("eval=unanswered")) return { froze: said.startsWith("eval=no-frame"), alive: said.startsWith("eval=frame"), said, step };
+      if (said.startsWith("eval=no-frame")) {
+        const loaded = (await race(tab.evaluate("document.readyState") as Promise<string>, 1000, "unanswered")) === "complete";
+        return { froze: loaded, alive: false, said: loaded ? said : `${said}, still loading`, step };
+      }
+      if (!said.startsWith("eval=unanswered")) return { froze: false, alive: said.startsWith("eval=frame"), said, step };
       const used = await ownCpu(tab, browser);
       return { froze: used.idle, alive: used.answered, said: `${said}, ${used.said}`, step };
     }),
@@ -1546,6 +1556,13 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     reading?: Promise<unknown>;
   }
   const attempts = new AsyncLocalStorage<Attempt>();
+  // What the tabs were doing when a page gave up loading, at Playwright's own limit, by the error it threw.
+  const loadingReads = new WeakMap<object, ReturnType<typeof diagnoseVisit>>();
+  const readTabs = (attempt: Attempt) => {
+    const reading = diagnoseVisit(new Map(attempt.tabs), cdpBrowser);
+    attempt.reading = Promise.all([attempt.reading, reading]);
+    return reading;
+  };
   const isOver = () => attempts.getStore()?.over === true;
   const track = (attempt: Attempt, context: BrowserContext) => {
     attempt.contexts.add(context);
@@ -1563,18 +1580,28 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         if (!diagnosing.has(page) && attempt.tabs.has(page)) step(typeof fn === "function" ? `${fn.name}` : "a script");
         return evaluate(fn, arg);
       };
+      const goto = page.goto.bind(page);
+      // Read here, because a tab with a context of its own is closed on the error's way out.
+      page.goto = async (url, options) => {
+        try {
+          return await goto(url, options);
+        } catch (problem) {
+          if (!attempt.over && /^page\.goto: Timeout/.test((problem as Error).message)) loadingReads.set(problem as object, readTabs(attempt));
+          throw problem;
+        }
+      };
       const close = page.close.bind(page);
       page.close = async (options) => {
-        attempt.tabs.delete(page);
         await attempt.reading;
+        attempt.tabs.delete(page);
         return close(options);
       };
       return page;
     };
     const close = context.close.bind(context);
     context.close = async (options) => {
-      for (const page of attempt.tabs.keys()) if (page.context() === context) attempt.tabs.delete(page);
       await attempt.reading;
+      for (const page of attempt.tabs.keys()) if (page.context() === context) attempt.tabs.delete(page);
       return close(options);
     };
   };
@@ -2403,13 +2430,12 @@ async function check(options: CheckOptions): Promise<CheckResult> {
                 // not-ready and goes on to the rest of the shard instead of aborting without a report (#5613).
                 let stopped: string | undefined;
                 let froze = false;
-                // A page still loading runs out of time at Playwright's own limit, before the page's.
-                let loading = false;
+                let loading: ReturnType<typeof diagnoseVisit> | undefined;
                 const outcome = await Promise.race([work, deadline]).catch((problem: unknown) => {
                   if (problem instanceof ConfigError) throw problem;
                   froze = compositorFrozen.has(problem as object);
                   stopped = (problem as Error).message.split("\n")[0];
-                  loading = /^page\.goto: Timeout/.test(stopped!);
+                  loading = loadingReads.get(problem as object);
                   return hung;
                 });
                 // What the page was last asked to do, so a page that hangs or throws is named with its step.
@@ -2420,9 +2446,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
                   current.end();
                 }
                 if (outcome === hung && (!stopped || loading)) {
-                  const reading = diagnoseVisit(new Map(current.tabs), cdpBrowser);
-                  current.reading = reading;
-                  const found = await reading;
+                  const found = await (loading ?? readTabs(current));
                   froze = found.froze;
                   step = found.step ?? step;
                   why ??= `no answer in ${pageDeadline / 1000} s`;

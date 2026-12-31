@@ -2269,7 +2269,7 @@ test("ownCpu reads the process Chromium names for the tab, and calls it idle onl
   assert.deepEqual(await read({ 1: 1 }, null), unknown);
   assert.deepEqual(await read({ 1: 1 }, { 2: 1 }), unknown, "its process went");
   assert.deepEqual(await read({ 1: 1 }, { 1: 1 }, { names: null }), unknown, "Chromium named no process");
-  assert.deepEqual(await ownCpu({ evaluate: async () => 1, context: () => ({}) }, {}), unknown);
+  assert.deepEqual(await ownCpu({ evaluate: async () => 1, context: () => ({}) }, {}), { ...unknown, answered: true }, "it answered, whatever its process does");
 });
 
 test("diagnoseVisit names stuck tabs one after another, and a tab that was only busy doesn't speak for a frozen one", async () => {
@@ -2316,6 +2316,10 @@ test("diagnoseVisit names stuck tabs one after another, and a tab that was only 
   assert.deepEqual([busy.froze, busy.step], [true, "frozen"], busy.said);
   const alone = await diagnoseVisit(new Map([[tab([undefined, "frame"]), "busy"]]), browser);
   assert.deepEqual([alone.froze, alone.step], [false, "busy"], alone.said);
+  for (const [state, froze] of [["complete", true], ["loading", false]] as const) {
+    const drawn = await diagnoseVisit(new Map([[tab(["no-frame", "no-frame", state]), "blank"]]), browser);
+    assert.equal(drawn.froze, froze, drawn.said);
+  }
 });
 
 test("measureMotion gives the next reading its turn once a hung one's visit is over", async () => {
@@ -2329,6 +2333,23 @@ test("measureMotion gives the next reading its turn once a hung one's visit is o
   end();
   await next;
   assert.deepEqual(read, ["next"]);
+});
+
+test("measureMotion keeps readings apart when a visit ends while its own reading waits, and never starts that one", async () => {
+  let end = () => {};
+  const ended = new Promise<void>((done) => (end = done));
+  let finish = () => {};
+  const read: string[] = [];
+  const running = measureMotion(() => new Promise<void>((done) => (finish = done)).then(() => void read.push("running")));
+  const waiting = measureMotion(async () => void read.push("waiting"), ended).catch((problem: Error) => problem.message);
+  const next = measureMotion(async () => void read.push("next"));
+  end();
+  await new Promise((done) => setTimeout(done, 20));
+  assert.deepEqual(read, []);
+  finish();
+  await Promise.all([running, next]);
+  assert.deepEqual(read, ["running", "next"]);
+  assert.equal(await waiting, "the visit is over");
 });
 
 test("diagnoseFreeze gives up on a trace the browser never hands over", async () => {
