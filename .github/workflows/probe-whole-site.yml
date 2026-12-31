@@ -1,99 +1,40 @@
-name: Probe whole-site critic
+name: Probe Poopalz live pictures
 on:
   push:
-    branches: [probe/whole-site-critic]
+    branches: [probe/poopalz-live-pictures]
 permissions:
   contents: read
-  actions: read
-concurrency:
-  group: probe-whole-site-${{ github.sha }}
 jobs:
-  list:
+  look:
     runs-on: ubuntu-latest
-    continue-on-error: true
-    outputs:
-      jobs: ${{ steps.l.outputs.jobs }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - id: l
-        run: echo "jobs=$(jq -c . probe/jobs.json)" >> "$GITHUB_OUTPUT"
-  camera:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     continue-on-error: true
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: arimendelow/critic-quiet-on-good-sites
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm i --frozen-lockfile
-      - uses: ./.github/actions/playwright-browsers
-        with:
-          browsers: chromium webkit
-      - name: The new test with the old camera, then the fixed one
-        run: |
-          t() { node --test --test-name-pattern='right edge|look at a website follows' scripts/feel-critic.test.mjs 2>&1 | grep -E '^(✔|✖|ℹ (pass|fail))|strip of|not ok|^ok|actual|expected' || true; }
-          cp feel/critic/site.mts /tmp/new.mts
-          { sed -i 's/<!doctype html><style>/<style>/' feel/critic/site.mts; echo "WRONG FIX"; t
-            sed -i 's/display:flex;width:max-content/display:inline-flex/; s/div{flex:none;/div{/' feel/critic/site.mts; echo "OLD"; t
-            git diff --stat; cp /tmp/new.mts feel/critic/site.mts; echo "NEW"; t; } | tee -a "$GITHUB_STEP_SUMMARY"
-  review:
-    needs: list
-    runs-on: ubuntu-latest
-    timeout-minutes: 180
-    continue-on-error: true
-    strategy:
-      fail-fast: false
-      max-parallel: 11
-      matrix:
-        job: ${{ fromJSON(needs.list.outputs.jobs) }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm i --frozen-lockfile
-      - uses: ./.github/actions/playwright-browsers
-        with:
-          browsers: chromium webkit
-      - run: npm i -g --no-audit --no-fund @github/copilot@1.0.129
-      - name: Pictures from an earlier run
-        if: matrix.job.reuse
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TARGET: ${{ matrix.job.target }}
-          REUSE: ${{ matrix.job.reuse }}
-        run: |
-          gh run download "$REUSE" -n "${TARGET//\//-}" -D saved
-          mkdir -p out && mv saved/look out/look
-      - name: Review
-        continue-on-error: true
-        env:
-          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
-          TARGET: ${{ matrix.job.target }}
-          ARM: ${{ matrix.job.arm }}
-          RUNS: ${{ matrix.job.runs }}
-        run: bash probe/run.sh "$TARGET" "$ARM" "$RUNS"
+      - run: |
+          mkdir -p w && cd w && npm init -y >/dev/null && npm i --no-audit --no-fund playwright@1.56.1 && npx playwright install --with-deps chromium
+          cat > a.mjs <<'J'
+          import { chromium } from "playwright";
+          const b = await chromium.launch();
+          const pages = { home: "https://poopalz.com/", android: "https://poopalz.com/android", org: "https://poopalz.org/" };
+          for (const [size, viewport] of Object.entries({ phone: { width: 390, height: 844 }, laptop: { width: 1280, height: 800 } }))
+            for (const colorScheme of ["light", "dark"]) {
+              const c = await b.newContext({ viewport, colorScheme, reducedMotion: "reduce" });
+              for (const [name, url] of Object.entries(pages)) {
+                const p = await c.newPage(); await p.goto(url);
+                for (const i of await p.locator("img").all()) await i.scrollIntoViewIfNeeded().catch(() => {});
+                await p.evaluate(() => Promise.all([...document.images].map((i) => i.decode().catch(() => {}))));
+                const o = `${name}-${size}-${colorScheme}`;
+                console.log(o, await p.evaluate(() => { const s = (q) => { const e = document.querySelector(q); if (!e) return null; const c = getComputedStyle(e); return [c.backgroundColor, c.color]; };
+                  return JSON.stringify({ go: s(".send .go"), wide: document.documentElement.scrollWidth, shots: [...document.querySelectorAll(".shot")].map((e) => [e.clientWidth, e.clientHeight, e.naturalWidth, e.naturalHeight]) }); }));
+                if (name === "home") await p.locator(".wheel").screenshot({ path: `${o}-wheel.png` });
+                await p.screenshot({ path: `${o}.png`, fullPage: true }); await p.close();
+              }
+            }
+          await b.close();
+          J
+          node a.mjs | tee -a "$GITHUB_STEP_SUMMARY"
       - if: always()
-        env:
-          TARGET: ${{ matrix.job.target }}
-          ARM: ${{ matrix.job.arm }}
-        id: name
-        run: echo "name=${TARGET//\//-}" >> "$GITHUB_OUTPUT"
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v4
         with:
-          name: ${{ steps.name.outputs.name }}
-          path: out/
-          if-no-files-found: ignore
+          name: live
+          path: w/*.png
