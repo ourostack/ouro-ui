@@ -193,6 +193,7 @@ export function fakeRepo(files, { mergeMethods = ["SQUASH"], latestRelease = nul
         first: { nodes: [{ commit: { message: commits.get(pr.head.sha).message } }] },
         last: { nodes: [{ commit: { committedDate: merging.committed } }] },
         timelineItems: { nodes: pr.turnedOff ? [pr.turnedOff] : [] },
+        comments: { nodes: pr.comments ?? [] },
       }));
       return ok({ data: { r0: { rules: rules ? { text: blobs.get(rules).toString() } : null, pullRequests: { nodes } } } });
     }

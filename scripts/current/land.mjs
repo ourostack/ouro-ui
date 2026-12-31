@@ -38,7 +38,7 @@ function updateQuery(repos) {
     const [owner, name] = repo.split("/");
     return `r${index}: repository(owner: ${text(owner)}, name: ${text(name)}) {
       rules: object(expression: ${text(`HEAD:${RULES_PATH}`)}) { ... on Blob { text } }
-      pullRequests(states: OPEN, headRefName: ${text(BRANCH)}, first: 10) { nodes {
+      pullRequests(states: OPEN, headRefName: ${text(BRANCH)}, first: 5) { nodes {
         id number title body isDraft isInMergeQueue isCrossRepository mergeStateStatus headRefOid baseRefName
         autoMergeRequest { enabledBy { login } }
         first: commits(first: 1) { nodes { commit { message } } }
@@ -47,6 +47,7 @@ function updateQuery(repos) {
           ... on RemovedFromMergeQueueEvent { createdAt reason actor { login } }
           ... on AutoMergeDisabledEvent { reasonCode actor { login } }
         } }
+        comments(last: 100) { nodes { url body authorAssociation author { login } } }
       } }
     }`;
   });
@@ -79,6 +80,27 @@ async function readUpdates(gh, repos) {
     });
   }
   return out;
+}
+
+/**
+ * The first "Waiting on …" comment nobody has ended, or null. `gh ouro-pr wait` holds a pull request with one, and it is
+ * the hold's only trace on an update, whose auto-merge is off already. Read as that command reads them (its `holds`).
+ */
+function standingWait(comments) {
+  let standing = [];
+  let named = false;
+  for (const { url, body, authorAssociation, author } of comments) {
+    if (!["OWNER", "MEMBER", "COLLABORATOR"].includes(authorAssociation) && author?.login !== "arimendelow") continue;
+    const said = body.split("\n")[0].replace(/\*\*|^[\s*_]+|\s+$/g, "");
+    if (/^waiting on/i.test(said)) standing.push({ id: url.split("-").at(-1), said });
+    else if (/^no longer waiting( on|:|$)/i.test(said)) {
+      const id = body.match(/<!-- ouro-hold-ended: (\d+) -->/)?.[1];
+      if (id) standing = standing.filter((hold) => hold.id !== id);
+      else if (standing.length === 1 && !named) standing = [];
+      named ||= Boolean(id);
+    }
+  }
+  return standing[0]?.said ?? null;
 }
 
 /** What an update's checks say, required or not: running, red, green, none, or unreadable when neither token may read them. */
@@ -161,6 +183,8 @@ export async function landUpdate(gh, publicGh, { repo, pr, team = null }, { now 
   if (pr.isDraft) return waits("a draft", "left");
   if (team) return waits(`left to ${team}`, "left");
   if (pr.body.includes(PACKAGES_HOLD)) return waits("package update needed", "left");
+  const held = standingWait(pr.comments.nodes);
+  if (held) return waits(held, "left");
   const [last] = pr.timelineItems.nodes;
   if (turnedOffBySomeone(last)) return left("someone turned auto-merge off");
 

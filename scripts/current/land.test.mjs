@@ -12,6 +12,8 @@ const passed = { __typename: "CheckRun", name: "test", status: "COMPLETED", conc
 const failed = { ...passed, name: "Ouro check", conclusion: "FAILURE" };
 const running = { ...passed, name: "Android", status: "IN_PROGRESS", conclusion: null };
 
+const said = (body, { id = 1, as = "MEMBER" } = {}) => ({ url: `https://github.com/o/r/pull/1#issuecomment-${id}`, body, authorAssociation: as, author: { login: "mona" } });
+
 /** A repository whose update is open, and `look()`, which looks at it every half minute until `until` (one look by default). */
 async function opened({ state, checks = [passed], files = {}, more = async () => false, ...options } = {}) {
   const world = { checks };
@@ -121,6 +123,7 @@ test("an update somebody holds is left alone: a draft, one a review team or a pa
     "turned off": (pr) => (pr.turnedOff = { reasonCode: "manually_disabled", actor: { login: "mona" } }),
     "taken out of the queue": (pr) => (pr.turnedOff = { reason: "manual", createdAt: "2026-12-31T00:01:00Z", actor: { login: "mona" } }),
     "turned on": (pr) => (pr.auto_merge = { merge_method: "squash", enabled_by: { login: "mona" } }),
+    waiting: (pr) => (pr.comments = [said("**Waiting on** a look at the colours, because they moved", { id: 7 }), said("No longer waiting: that was another hold <!-- ouro-hold-ended: 6 -->", { id: 8 })]),
     review: () => {},
   };
   for (const [hold, set] of Object.entries(holds)) {
@@ -130,6 +133,16 @@ test("an update somebody holds is left alone: a draft, one a review team or a pa
     await look();
     assert.equal(pr.state, "open", hold);
     assert.deepEqual(moves(), [], hold);
+  }
+});
+
+test("a Waiting on comment stops holding an update once it is ended, and one from somebody without write access never does", async () => {
+  const wait = said("Waiting on the colours, because they moved", { id: 7 });
+  for (const comments of [[wait, said("No longer waiting: they are right\n\n<!-- ouro-hold-ended: 7 -->")], [wait, said("No longer waiting on the colours")], [said("Waiting on me", { as: "NONE" })], [said("I am waiting on nothing")]]) {
+    const { pr, look } = await opened({ state: "CLEAN" });
+    pr.comments = comments;
+    await look();
+    assert.equal(pr.merged, "squash", comments.at(-1).body);
   }
 });
 
