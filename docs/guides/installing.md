@@ -100,6 +100,36 @@ To change a token afterwards, set it in a `:root` rule of your own, after Ouro's
 
 Ouro Current, which keeps an app's Ouro UI on the newest release, moves `ouro-base` out of your stylesheet into a file of its own on its first update: `ouro/ouro-base.css` beside the stylesheet, imported right after `@import "tailwindcss"`.[^import-file] Your own values stay in the stylesheet, after the import, so they win; what only copied an older `ouro-base` goes.[^import-file] After that, a release replaces the file whole, so an older copy of a rule doesn't outlive the release that changed it.[^import-file] Leave the file as it is and override in your stylesheet: Ouro Current leaves a file you edited alone and names it in its pull request.[^import-file]
 
+### Keyboard focus before app scripts load
+
+Add [inputModalityScript](../inputModalityScript.md) if a server-rendered page should show its first keyboard focus ring before the app scripts load. It adds no attributes to controls; a focus-moving key sets the existing root gate, so `autoFocus` and script-set focus stay quiet until then.[^input-modality]
+
+```sh
+npx shadcn@latest add ourostack/ouro-ui/lib-input-modality-script#v1.3.1476
+```
+
+In Vite, add a parser-blocking script before `</head>`:
+
+```ts
+import { inputModalityScript } from "./src/lib/ouro/input-modality-script.ts";
+
+const inputModality = {
+  name: "ouro-input-modality",
+  transformIndexHtml: () => [{ tag: "script", children: inputModalityScript(), injectTo: "head" as const }],
+};
+```
+
+In Next.js, put it in the root layout before the page markup. When React hydrates `<html>`, use `suppressHydrationWarning` there because the script can add the root gate before hydration:
+
+```tsx
+<html lang="en" suppressHydrationWarning>
+  <head><script dangerouslySetInnerHTML={{ __html: inputModalityScript() }} /></head>
+  <body>{children}</body>
+</html>
+```
+
+For a policy that blocks inline scripts, copy `ouro-input-modality.js` from [the static files](static-css.md#the-files) and load it first in `<head>` with no `async`, `defer` or `type="module"`.
+
 ### Focus on a page opened at a place
 
 Add [fragmentFocusScript](../fragmentFocusScript.md) once, too, first in `<body>`, so that Safari keeps a person's focus on a page whose address names a place on it (`/guide#install`).[^fragment-focus] Without it, Safari jumps back to that place and takes focus as later stylesheets load, once the page finished parsing, or a link to the place was followed, while a stylesheet was still loading, such as a route's CSS your script adds as the page starts (ourostack/ouro-ui#2224): an open menu closes, and a field loses the person mid-word. Other browsers don't, and the script leaves them alone. Ouro check names a page without it (`fragment-focus`).[^fragment-focus-rule]
@@ -258,6 +288,7 @@ build: {
 [^field-tokens]: registry/ouro/theme/ouro-base.css verify:testExists(scripts/install-check.test.mjs::an install whose stylesheet lacks the field border color or the radius scale fails) verify:testExists(scripts/install-check.test.mjs::an install whose --radius-ouro-lg does not read --ouro-radius-scale fails, so an app's own radius steps cannot stand in for Ouro's) verify:fileLine(registry/ouro/theme/ouro-base.css, /--radius-4xl/) verify:fileLine(registry/ouro/theme/ouro-base.css, /--radius-ouro-lg: calc/)
 [^theme-tokens]: test/theme-tokens.test.tsx verify:testExists(test/theme-tokens.test.tsx::standard shadow and font tokens > falls back to the inherited font for headings when the theme names none, and Kbd always keeps it) verify:fileLine(test/theme-tokens.test.tsx, /--shadow-lg/)
 [^provider-deps]: scripts/registry.mts verify:testExists(scripts/registry.test.mjs::a component that renders links brings OuroProvider, which only the app imports)
+[^input-modality]: registry/ouro/lib/ouro/input-modality-script.test.tsx verify:testExists(registry/ouro/lib/ouro/input-modality-script.test.tsx::shows keyboard focus from server markup before hydration, keeps it through hydration, and leaves startup focus quiet)
 [^v0.7.0]: https://github.com/ourostack/ouro-ui/releases/tag/v0.7.0 verify:urlOk(https://github.com/ourostack/ouro-ui/releases/tag/v0.7.0)
 [^caret-ranges]: registry.json; https://github.com/shadcn-ui/ui/blob/3502dbcde11d1eaf967a47ac375744dc336641f3/packages/registry/src/utils/updaters/update-dependencies.ts#L177-L206 verify:testExists(scripts/registry.test.mjs::npm dependencies are pinned to the ranges this repository tests) verify:fileLine(registry.json, /"@base-ui\/react@\^1\./) verify:urlOk(https://github.com/shadcn-ui/ui/blob/3502dbcde11d1eaf967a47ac375744dc336641f3/packages/registry/src/utils/updaters/update-dependencies.ts#L177-L206)
 [^tests-closure]: scripts/registry.mts verify:testExists(scripts/registry.test.mjs::a -tests item installs the tests of every item it installs: link-tests brings text-tests)
