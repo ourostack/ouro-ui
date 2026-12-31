@@ -25,7 +25,14 @@ await Promise.all(Array.from({ length: 4 }, async () => {
     };
     const out = `out/${job.arm}/${job.i}`; mkdirSync(out, { recursive: true });
     try {
-      const { report, findings } = await critique({ inputs: at, out, model: "claude-opus-5.5", timeoutS: 900, expect, models, look: async () => look });
+      const ask = () => critique({ inputs: at, out, model: "claude-opus-5.5", timeoutS: 900, expect, models, look: async () => look });
+      let { report, findings } = await ask();
+      // The account's hourly limit refuses the sign-in: wait for it, rather than count a run that never happened.
+      for (let n = 0; n < 6 && report.errors.some((e: { error: string }) => /rate limit|could not be validated/.test(e.error)); n++) {
+        console.log(`${job.arm} ${job.i}: refused, waiting`);
+        await new Promise((r) => setTimeout(r, 720000));
+        ({ report, findings } = await ask());
+      }
       say(`\n**${target} ${job.arm} ${job.i}**: ${report.recall ? `${report.recall.found}/${report.recall.expected}, missed ${report.recall.missed.map((m: { id: string }) => m.id).join(",")}` : "well made"}; ${report.findings} findings ${report.errors.map((e: { error: string }) => e.error).join("; ")}\n${findings.map((f) => `- ${f.confidence} ${f.title}`).join("\n")}`);
     } catch (e) { say(`\n**${target} ${job.arm} ${job.i}**: failed, ${(e as Error).message}`); }
   }

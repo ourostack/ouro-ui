@@ -47,7 +47,7 @@ jobs:
   review:
     needs: list
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 180
     continue-on-error: true
     strategy:
       fail-fast: false
