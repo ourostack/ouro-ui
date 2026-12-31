@@ -2834,6 +2834,20 @@ it("shares one round between list cards without markers, the boxes in them and r
     // Only a native squircle clips its contents to its curve.
     if (CSS.supports("corner-shape", "squircle")) expect(captures).toBe(4);
     hue.style.filter = "";
+    // The same goes for a shadow that a pseudo-element draws.
+    const shadow = document.createElement("style");
+    shadow.textContent = '#tinted::after { content:""; display:block; width:20px; height:10px; background:#a63; box-shadow:0 1px 2px #000; }';
+    root.append(shadow);
+    if (CSS.supports("corner-shape", "squircle")) {
+      expect(await scan()).toEqual([]);
+      expect(captures).toBe(4);
+    }
+    // Clipped one way only, the card lets it out the other.
+    root.querySelector<HTMLElement>("#tinted")!.style.overflow = "clip visible";
+    await scan();
+    expect(captures).toBeGreaterThan(4);
+    root.querySelector<HTMLElement>("#tinted")!.style.overflow = "";
+    shadow.remove();
     list.style.listStyle = "inside disc";
     await scan();
     expect(captures).toBeGreaterThan(4);
