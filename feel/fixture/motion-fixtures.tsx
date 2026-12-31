@@ -167,26 +167,56 @@ function ReducedTransform() {
 const visuallyHidden = { position: "absolute", width: 1, height: 1, padding: 0, margin: -1, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap", border: 0 } as const;
 
 /**
- * A list that opens at its end, whose Jump shows only while it is scrolled away from there, so scrolling to Oldest shows it
- * and no press or key does. With `once`, it shows for the first scroll away alone, on a fresh render too.
+ * A list that opens at its end, whose Jump shows only while it is scrolled away from there, so the sweep's scroll to Oldest
+ * shows it and no press or key does. `once` spends Jump the first time it shows, on every later render too. `hidden` leaves
+ * Oldest to the keyboard, with a button after the list; `ends` puts a button that takes itself away before the list and one
+ * at the list's end; `many` puts more controls before it than the sweep visits from one press.
  */
 let scrollShownSpent = false;
-function ScrollShown({ once = false }: { once?: boolean }) {
+function ScrollShown({ once = false, hidden = false, ends = false, many = false }: { once?: boolean; hidden?: boolean; ends?: boolean; many?: boolean }) {
   const scroller = useRef<HTMLDivElement>(null);
-  const [shown, setShown] = useState(false);
+  const [away, setAway] = useState(false);
+  const [there, setThere] = useState(true);
   const toEnd = () => scroller.current!.scrollTo({ top: scroller.current!.scrollHeight, behavior: "instant" });
   useEffect(toEnd, []);
   return (
     <div data-ouro="scrollshown">
-      <div ref={scroller} style={{ height: 200, overflowY: "auto" }} onScroll={({ currentTarget: list }) => {
-        const away = list.scrollHeight - list.clientHeight - list.scrollTop > 100;
-        if (shown && !away) scrollShownSpent = once;
-        setShown(away && !scrollShownSpent);
+      {ends && there ? <button type="button" data-ouro-control="scrollshown" data-ouro-part="leave" onClick={() => setThere(false)}>Leave</button> : null}
+      {many ? Array.from({ length: 110 }, (_, index) => <button key={index} type="button" data-ouro-control="scrollshown" data-ouro-part="many">{index}</button>) : null}
+      <div ref={scroller} style={{ height: 200, overflowY: "auto", position: "relative" }} onScroll={({ currentTarget: list }) => {
+        const now = list.scrollHeight - list.clientHeight - list.scrollTop > 100;
+        if (now && !away && once) {
+          if (scrollShownSpent) return;
+          scrollShownSpent = true;
+        }
+        setAway(now);
       }}>
-        <button type="button" data-ouro-control="scrollshown" data-ouro-part="oldest">Oldest</button>
+        <button type="button" data-ouro-control="scrollshown" data-ouro-part="oldest" style={hidden ? { position: "absolute", width: 1, height: 1, padding: 0, border: 0, margin: -1, overflow: "hidden", clipPath: "inset(50%)" } : undefined}>Oldest</button>
         <div style={{ height: 1200 }} />
+        {ends ? <button type="button" data-ouro-control="scrollshown" data-ouro-part="newest">Newest</button> : null}
       </div>
-      {shown ? <button type="button" data-ouro-control="scrollshown" data-ouro-part="jump" onClick={toEnd}>Jump</button> : null}
+      {away ? <button type="button" data-ouro-control="scrollshown" data-ouro-part="jump" onClick={toEnd}>Jump</button> : null}
+      {hidden ? <button type="button" data-ouro-control="scrollshown" data-ouro-part="after">After</button> : null}
+    </div>
+  );
+}
+
+/** Two alike Retry buttons, each shown for good by the scroll to its own row. */
+function ScrollShownAlike() {
+  const [shown, setShown] = useState<string[]>([]);
+  const show = (row: string) => setShown((rows) => (rows.includes(row) ? rows : [...rows, row]));
+  return (
+    <div data-ouro="scrollshown">
+      <div style={{ height: 200, overflowY: "auto" }} onScroll={({ currentTarget: list }) => {
+        if (list.scrollTop > 300) show("middle");
+        if (list.scrollTop > 1000) show("last");
+      }}>
+        <div style={{ height: 600 }} />
+        <button type="button" data-ouro-control="scrollshown" data-ouro-part="middle">Middle</button>
+        <div style={{ height: 900 }} />
+        <button type="button" data-ouro-control="scrollshown" data-ouro-part="last">Last</button>
+      </div>
+      {shown.map((row) => <button key={row} type="button" data-ouro-control="scrollshown" data-ouro-part="retry">Retry</button>)}
     </div>
   );
 }
@@ -3585,6 +3615,10 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/KeyShownUnderMenu": KeyShownUnderMenu,
   "feel-reach-fixture/ScrollShown": () => <ScrollShown />,
   "feel-reach-fixture/ScrollShownOnce": () => <ScrollShown once />,
+  "feel-reach-fixture/ScrollShownHidden": () => <ScrollShown hidden />,
+  "feel-reach-fixture/ScrollShownEnds": () => <ScrollShown ends />,
+  "feel-reach-fixture/ScrollShownMany": () => <ScrollShown many />,
+  "feel-reach-fixture/ScrollShownAlike": ScrollShownAlike,
   "feel-reach-fixture/TypedReveal": TypedReveal,
   "feel-reach-fixture/TypedElsewhere": TypedElsewhere,
   "feel-reach-fixture/Covered": Covered,

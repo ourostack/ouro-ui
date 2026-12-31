@@ -36,16 +36,22 @@ test("the motion sweep goes back to what a key showed through a key that opens n
   }
 });
 
-test("the motion sweep goes back to what its own scroll to a control showed, and names what a second scroll doesn't show", { timeout: 300_000 }, async () => {
-  const { run, attempt } = await sweep(["ScrollShown", "ScrollShownOnce"]);
-  for (const motion of ["normal", "reduced"]) {
-    const page = attempt("ScrollShown", "exercise", motion);
-    const [jump] = Object.entries(page.controls).filter(([name]) => name.includes("[scrollshown:jump]")).map(([, counts]) => counts);
-    assert.ok(jump?.hover >= 1 && jump?.click >= 1 && jump?.Tab >= 1 && jump?.Enter >= 1 && jump?.Space >= 1, `${JSON.stringify(page.controls)}\n${run.output}`);
-    assert.deepEqual(page.incomplete, [], run.output);
+test("the motion sweep goes back to what its own scroll to a control showed, and names what a second scroll doesn't show", { timeout: 600_000 }, async () => {
+  const stories = ["ScrollShown", "ScrollShownHidden", "ScrollShownEnds", "ScrollShownMany", "ScrollShownAlike"];
+  const { run, attempt } = await sweep([...stories, "ScrollShownOnce"]);
+  for (const story of stories) {
+    for (const motion of ["normal", "reduced"]) {
+      const page = attempt(story, "exercise", motion);
+      const shown = Object.entries(page.controls).filter(([name]) => /\[scrollshown:(jump|retry)\]/.test(name));
+      assert.equal(shown.length, story === "ScrollShownAlike" ? 2 : 1, `${story} ${motion}: ${JSON.stringify(page)}\n${run.output}`);
+      for (const [name, counts] of shown) {
+        for (const action of ["hover", "click", "Tab", "Enter", "Space"]) assert.ok(counts[action] >= 1, `${story} ${motion}: ${name} got no ${action}: ${JSON.stringify(counts)}`);
+      }
+      assert.deepEqual(page.incomplete, [], `${story} ${motion}`);
+    }
   }
   const once = attempt("ScrollShownOnce", "exercise", "normal");
-  assert.ok(once.incomplete.some((entry) => entry.includes("[scrollshown:jump]")), JSON.stringify(once.incomplete));
+  assert.ok(once.incomplete.some((entry) => entry.includes("[scrollshown:jump]: scrolling to ") && entry.includes("did not show it again")), JSON.stringify(once.incomplete));
 });
 
 test("the motion sweep waits for the tooltip a Tab's keyboard focus shows on its trigger, and visits it through that trigger, not the key", { timeout: 300_000 }, async () => {

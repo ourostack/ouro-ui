@@ -42,7 +42,7 @@ type Step = { target: string; selected?: string | null; key?: string; type?: str
 const shapeOf = (name: string) => name.replace(/~\d+(?=⇢|$)/g, "").replace(/(?::\d+|@[^>⇢]*)(?=(?:>|⇢|$))/g, "");
 /** The rows of long lists a control's name says it is in (`@<key>`), so a control in one row never answers for another's. */
 const rowsOf = (name: string) => (name.match(/@[^>⇢]*/g) ?? []).join(">");
-type Located = Target & { x: number; y: number; axis: "x" | "y"; reachable: boolean; concealed?: boolean; focused: boolean; focusedOn?: string; blocked?: string; absent?: string; otherLook?: boolean; unjudged?: string };
+type Located = Target & { x: number; y: number; axis: "x" | "y"; reachable: boolean; concealed?: boolean; focused: boolean; focusedOn?: string; blocked?: string; absent?: string; otherLook?: boolean; unjudged?: string; scrolled?: Target[] };
 type Finished = RunResult & { stillMoving?: string[] };
 /**
  * A catalogue: more than `CATALOGUE` controls that are one Ouro part in one shape inside one instance of a component
@@ -680,12 +680,14 @@ for (const engine of engines) {
             const drawnOut = async () => {
               if (prepared.drew) await call(service, "still");
             };
-            // What was on the page before a control's first hover or press that no step had listed, with the scroll that brought
-            // that control into view as the way back to it (a list's Jump to latest, which shows away from the newest message).
+            // Controls the sweep's own scroll to another control showed, with that scroll as the way back to them (a list's Jump
+            // to latest, which shows away from the newest message): visited last, unless something else led to them.
             const scrollShown = new Map<string, { item: Target; steps: Step[] }>();
-            const noteScrolled = (shown: Target[], target: string, ancestors: Step[]) => {
-              const steps: Step[] = [...ancestors, { target, scroll: true }];
-              for (const item of shown) if (!item.undrawn && !item.plain && !item.tipOf && !seen.has(item.target) && !queued.has(item.target) && !scrollShown.has(item.target)) scrollShown.set(item.target, { item, steps });
+            const locating = async (target: string, ...how: unknown[]): Promise<Located | undefined> => {
+              const at = await call<Located | undefined>(service, "locate", target, ...how);
+              const steps: Step[] = [...(ways.get(target) ?? []), { target, scroll: true }];
+              for (const item of at?.scrolled ?? []) if (!item.plain && !item.tipOf && !scrollShown.has(item.target)) scrollShown.set(item.target, { item, steps });
+              return at;
             };
             /**
              * Where to hover to show again a control a hover showed: the row its own name says it is in, when it names a
@@ -717,14 +719,14 @@ for (const engine of engines) {
               if (row) return "missing" in row ? undefined : row;
               const shower = hoverShownBy.get(name);
               if (shower === undefined) return undefined;
-              const way = await call<Located | undefined>(service, "locate", shower, false, false);
+              const way = await locating(shower, false, false);
               return way?.reachable ? { x: way.x, y: way.y } : undefined;
             }
             /** Whether focus can go to a control at all, natively or by its `tabIndex`. */
             const takesFocus = (item: Target) => !!item.native || (item.tabIndex ?? -1) >= 0;
             /** Looks for a control under its name, and for the same one once the sweep has acted on it. */
             const locateOwn = (target: string, focus: boolean, rest: boolean, opened = false, look: string | null = null) =>
-              call<Located | undefined>(service, "locate", target, focus, rest, opened, look, claimed.has(target));
+              locating(target, focus, rest, opened, look, claimed.has(target));
             /**
              * Finds a control and opens the way to it. With `rest`, a control the pointer will hover and press waits until
              * it has come to rest (the fixture's `rests`); a catalogue's control, pressed once at once, does not.
@@ -830,14 +832,14 @@ for (const engine of engines) {
                 const step = ancestors[index]!.target;
                 const shower = hoverShownBy.get(step);
                 if (shower === undefined || hoverNotShownAgain.has(step)) continue;
-                fromAt = await call<Located | undefined>(service, "locate", step, false);
+                fromAt = await locating(step, false);
                 if (!fromAt?.reachable) await page.mouse.move(0, 0);
                 const way = fromAt?.reachable ? undefined : await showerPoint(step);
                 if (way) {
                   await page.mouse.move(way.x, way.y);
                   // It may show a moment after the pointer arrives: up to 1.5 s.
                   const shownBy = performance.now() + 1500;
-                  while (!(fromAt = await call<Located | undefined>(service, "locate", step, false, true))?.reachable && performance.now() < shownBy) await paint(page);
+                  while (!(fromAt = await locating(step, false, true))?.reachable && performance.now() < shownBy) await paint(page);
                 }
                 if (fromAt?.reachable) from = index;
                 break;
@@ -849,8 +851,8 @@ for (const engine of engines) {
                 for (const [index, ancestor] of ancestors.entries()) {
                   if (index < start) continue;
                   // The control a hover brought back is pressed where it was found, while the hover still holds it.
-                  const opener = start > 0 && index === start ? fromAt : await call<Located | undefined>(service, "locate", ancestor.target, false);
-                  if (!opener?.reachable) {
+                  const opener = start > 0 && index === start ? fromAt : await locating(ancestor.target, false);
+                  if (!opener || (ancestor.scroll ? opener.absent : !opener.reachable)) {
                     failures.push({ opener: ancestor.target, stage: "opener", reason: why(opener) });
                     continue;
                   }
@@ -961,14 +963,14 @@ for (const engine of engines) {
              * it (the fixture's `hovered`), and if not, where it went.
              */
             async function restOn(target: string): Promise<Landing | undefined> {
-              let at = await call<Located | undefined>(service, "locate", target, false, true);
+              let at = await locating(target, false, true);
               if (!at?.reachable) return undefined;
               // A trigger whose own popup is open (a toolbar's More menu, left open by its three presses) keeps its tooltip
               // shut while that popup is open, so close the popup with Escape first before resting the pointer on the trigger.
               if (await call<boolean>(service, "popupOpen", target)) {
                 await page.keyboard.press("Escape");
                 await paint(page);
-                at = await call<Located | undefined>(service, "locate", target, false, true);
+                at = await locating(target, false, true);
                 if (!at?.reachable) return undefined;
               }
               await call(service, "blurFocus", target);
@@ -1096,7 +1098,7 @@ for (const engine of engines) {
                 const last = index === ancestors.length - 1;
                 if (last) beforeLast = await look();
                 if (step.scroll) {
-                  const scrolled = await call<Located | undefined>(service, "locate", step.target, false);
+                  const scrolled = await locating(step.target, false);
                   if (!scrolled || scrolled.absent) break;
                   await drawnOut();
                   await call(service, "appears", ancestors[index + 1]?.target ?? target);
@@ -1104,7 +1106,7 @@ for (const engine of engines) {
                 }
                 if (step.type) {
                   // A control typing revealed (a field's clear button, a composer's send) is reached by typing the same text.
-                  const typed = await call<Located | undefined>(service, "locate", step.target, true);
+                  const typed = await locating(step.target, true);
                   if (!typed || typed.absent) break;
                   // The text goes where it went when the control was found, or the replay types somewhere else and proves nothing.
                   const into = typed.focused ? step.target : typed.focusedOn;
@@ -1120,14 +1122,14 @@ for (const engine of engines) {
                 }
                 if (step.key) {
                   // A control a key revealed is reached by the same key on its opener, as a person's keyboard reaches it.
-                  const keyed = await call<Located | undefined>(service, "locate", step.target, true);
+                  const keyed = await locating(step.target, true);
                   if (!keyed || keyed.absent) break;
                   await page.keyboard.press(step.key);
                   await paint(page);
                   await drawnOut();
                   continue;
                 }
-                const opener = await call<Located | undefined>(service, "locate", step.target, false);
+                const opener = await locating(step.target, false);
                 if (!opener?.reachable) break;
                 const { after } = await press(step.target, opener, undefined, false, step.presses);
                 // What the press draws a frame at a time (the rows of a list it scrolled) is all there before the next look.
@@ -1137,7 +1139,7 @@ for (const engine of engines) {
                 // pressed once more to reach the state that revealed the target.
                 if (step.presses === undefined && after.present && (after.expanded === "false" || (step.selected != null && after.selected !== step.selected))) {
                   if (last) beforeLast = await look();
-                  const again = await call<Located | undefined>(service, "locate", step.target, false);
+                  const again = await locating(step.target, false);
                   if (again?.reachable) {
                     await page.mouse.click(again.x, again.y);
                     await paint(page);
@@ -1277,7 +1279,6 @@ for (const engine of engines) {
                       else attempt.incomplete.push(`${target.target}: not reachable by pointer: ${why(position)}`);
                     } else {
                       const shown = await look();
-                      noteScrolled(shown, target.target, ancestors);
                       const at = await call<{ x: number; y: number } | null>(service, "aim", target.target, position.x, position.y);
                       if (!at) {
                         if (alike) unreached = true;
@@ -1323,8 +1324,8 @@ for (const engine of engines) {
                 }
                 // The story's first look is a finite set, so each of its controls is visited however many controls the
                 // presses before it revealed (the rows a long conversation draws as its rows are pressed, before its Jump to
-                // latest): the cap ends only the visit of what one press revealed.
-                if (ancestors.length > 0 && (seen.size >= 100 || ancestors.length >= 20)) {
+                // latest), and so is each one a scroll showed: the cap ends only the visit of what one press revealed.
+                if (ancestors.length > 0 && ((seen.size >= 100 && !ancestors.at(-1)!.scroll) || ancestors.length >= 20)) {
                   attempt.incomplete.push("control discovery limit reached");
                   return;
                 }
@@ -1367,7 +1368,6 @@ for (const engine of engines) {
                     await page.mouse.move(away.x, away.y);
                     await paint(page);
                     const shown = await look();
-                    noteScrolled(shown, target.target, ancestors);
                     for (let i = 0; i < 2; i++) if (await hover(target.target, position, attempt, i + 1, away, ancestors)) count("hover", target.target);
                     const hovered = await look();
                     const expandedBefore = await call<string | null>(service, "expanded", target.target);
@@ -1726,38 +1726,61 @@ for (const engine of engines) {
               const { target, key } = keyed[0]!.at(-1)!;
               attempt.incomplete.push(`${item.target}: ${key ?? "typing"} on ${target} showed this tooltip${trigger === undefined ? "" : ` of ${trigger}`}, and nothing showed it again, so it was not visited${threw}`);
             }
-            while (keyedLater.length > 0 || keyedTips.length > 0) {
-              const later = keyedLater.shift();
-              if (later) {
-                if (!seen.has(later.item.target) && !queued.has(later.item.target)) await visit([later.item], later.steps);
-                continue;
+            const visitKeyed = async () => {
+              while (keyedLater.length > 0 || keyedTips.length > 0) {
+                const later = keyedLater.shift();
+                if (later) {
+                  if (!seen.has(later.item.target) && !queued.has(later.item.target)) await visit([later.item], later.steps);
+                  continue;
+                }
+                // The tooltips come after every other control a key showed, since the visit of one's control may show it.
+                const tip = keyedTips.shift()!;
+                // One whose control the page could not tell may be another's that says the same, so it is visited in any case.
+                if (!tip.tipOf.trigger || !tipsDone.some((done) => done.trigger && sameTip(done, tip.tipOf))) await visitTip(tip);
+                seen.add(tip.item.target);
               }
-              // The tooltips come after every other control a key showed, since the visit of one's control may show it.
-              const tip = keyedTips.shift()!;
-              // One whose control the page could not tell may be another's that says the same, so it is visited in any case.
-              if (!tip.tipOf.trigger || !tipsDone.some((done) => done.trigger && sameTip(done, tip.tipOf))) await visitTip(tip);
-              seen.add(tip.item.target);
-            }
-            // What a scroll showed and nothing else led to is visited by that scroll, when the last look would otherwise name it as
-            // never visited. Controls one scroll showed are one step, so a catalogue of them is capped as any other.
+            };
+            await visitKeyed();
+            // What a scroll showed and nothing else led to is visited by that scroll. One of a kind the sweep met another way is
+            // left to the last look, as any alike one is. Each scroll is tried once on a fresh render before anything it showed
+            // is visited, so one that shows it no more costs one wait, not one per key, and what it showed is named.
+            const metBefore = new Set(catalogues.values());
+            const scrollTried = new Set<string>();
+            let beforeScrolls: Target[] = [];
             for (;;) {
+              const left = [...scrollShown.values()].filter(({ item }) => !scrollTried.has(item.target) && !seen.has(item.target) && !queued.has(item.target) && !focusTipsLeft.has(item.target) &&
+                !(item.catalogue !== undefined && metBefore.has(item.catalogue)));
+              if (left.length === 0) break;
+              // The fresh renders below take away what is on the page only now, which the last look must still account for.
+              if (scrollTried.size === 0) beforeScrolls = await look();
+              const { steps } = left[0]!;
+              const shown: Target[] = [];
+              for (const { item, steps: way } of left) {
+                if (way !== steps) continue;
+                scrollTried.add(item.target);
+                // A kind of more than `CATALOGUE`, however many scrolls showed it, is sampled as one catalogue.
+                const kind = [...scrollShown.values()].filter((other) => item.catalogue !== undefined && other.item.catalogue === item.catalogue);
+                if (kind.length > CATALOGUE && kind.filter((other) => attempt.controls?.[other.item.target]?.click).length >= ALIKE) {
+                  (attempt.skipped ??= []).push(`${item.target}: alike to the ${ALIKE} of its kind already exercised in full, and shown only by a scroll, so not visited`);
+                } else shown.push(item);
+              }
+              if (shown.length === 0) continue;
+              await reset(shown[0]!.target, steps, false, false);
               const here = new Set((await look()).map((item) => item.target));
-              const met = new Set(catalogues.values());
-              const missed = [...scrollShown.values()].filter(({ item }) => (here.has(item.target) || looked.has(item.target)) && !seen.has(item.target) && !queued.has(item.target) &&
-                !focusTipsLeft.has(item.target) && !(item.catalogue !== undefined && met.has(item.catalogue)));
-              if (missed.length === 0) break;
-              const { steps } = missed[0]!;
-              await visit(missed.filter((other) => other.steps === steps).map(({ item }) => item), steps);
+              await visit(shown.filter((item) => here.has(item.target)), steps);
+              await visitKeyed();
+              for (const item of shown) if (!seen.has(item.target)) attempt.incomplete.push(`${item.target}: scrolling to ${steps.at(-1)!.target} showed it, and ${here.has(item.target) ? "the sweep stopped before it" : "did not show it again"}, so it was not visited`);
             }
             // A control the sweep never queued showed up after its last look, or between two looks and was gone by its last
             // (an alike one any look before a fresh render found): said, so it is no silent loss.
             const met = new Set(catalogues.values());
             const last = await look();
             const present = new Set(last.map((item) => item.target));
-            for (const item of [...last, ...[...looked.values()].filter((item) => !present.has(item.target))]) {
-              if (item.undrawn || seen.has(item.target) || queued.has(item.target) || focusTipsLeft.has(item.target)) continue;
+            const early = new Map(beforeScrolls.filter((item) => !present.has(item.target)).map((item) => [item.target, item]));
+            for (const item of [...last, ...early.values(), ...[...looked.values()].filter((item) => !present.has(item.target) && !early.has(item.target))]) {
+              if (item.undrawn || scrollTried.has(item.target) || seen.has(item.target) || queued.has(item.target) || focusTipsLeft.has(item.target)) continue;
               if (item.catalogue !== undefined && met.has(item.catalogue)) (attempt.skipped ??= []).push(`${item.target}: alike to the controls of its kind the sweep visited, drawn after their look (a row a key scrolled to), so not visited`);
-              else if (!present.has(item.target)) attempt.incomplete.push(`${item.target}: drawn between two of the sweep's looks and gone by its last, so never visited`);
+              else if (!present.has(item.target) && !early.has(item.target)) attempt.incomplete.push(`${item.target}: drawn between two of the sweep's looks and gone by its last, so never visited`);
               else attempt.incomplete.push(`${item.target}: appeared after the sweep's last step and was never visited`);
             }
             // What a key showed of a catalogue the page showed none of before the keys (a picker's Effort row, or a submenu's

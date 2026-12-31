@@ -882,11 +882,13 @@ const paintOnly = /^(opacity|color|fill|stroke|strokeDashoffset|boxShadow|textSh
  * Scrolls a control into view for the sweep's next step. A scroll that moved it cuts every settle under way short, as a new
  * press does: the sweep moved the page, and what a settle showed until then is not a whole settle.
  */
-function bringIntoView(element: Element): void {
+function bringIntoView(element: Element): boolean {
   const before = element.getBoundingClientRect();
   element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
   const after = element.getBoundingClientRect();
-  if (after.left !== before.left || after.top !== before.top) window.ouroFeel?.cutMotion();
+  const moved = after.left !== before.left || after.top !== before.top;
+  if (moved) window.ouroFeel?.cutMotion();
+  return moved;
 }
 
 /**
@@ -1590,14 +1592,16 @@ const calls = {
     const known = own ? ownLooks.get(target) : undefined;
     if (known ? known.element?.deref() !== element && !known.said.has(triggerLook(element)) : typeof look === "string" && triggerLook(element) !== look) return { target, absent: "what holds its name says something other than what the sweep last recorded for it", otherLook: true };
     if (known) watchOwn(target, element);
-    bringIntoView(element);
+    // What the scroll to it shows (a list's Jump to latest) is told from what was there, whatever comes of locating it.
+    const there = new Set<Element>(focus ? [] : controls());
+    let moved = bringIntoView(element);
     if (focus) element.focus();
     let before = element.getBoundingClientRect();
     await frame();
     let point = reachablePoint(element);
     for (let attempt = 0; !point && attempt < 3; attempt++) {
       await frame();
-      bringIntoView(element);
+      moved = bringIntoView(element) || moved;
       before = element.getBoundingClientRect();
       await frame();
       point = reachablePoint(element);
@@ -1605,7 +1609,7 @@ const calls = {
     // A popup the sweep just opened may still be sliding in (a sheet from the bottom): wait for it, up to 1.5s, and look again.
     if (!point && await settleRunning()) {
       await frame();
-      bringIntoView(element);
+      moved = bringIntoView(element) || moved;
       before = element.getBoundingClientRect();
       await frame();
       point = reachablePoint(element);
@@ -1627,7 +1631,7 @@ const calls = {
         // showed it, as a MessageList holds its reader's place) is brought into view again, as a person scrolls back to
         // it, and judged once it rests there.
         for (let again = 0; !moving && !point && outOfView(element) && again < 2; again++) {
-          bringIntoView(element);
+          moved = bringIntoView(element) || moved;
           await frame();
           moving = !(await rests(element));
           point = moving ? undefined : reachablePoint(element);
@@ -1641,7 +1645,7 @@ const calls = {
       await settledBox(element);
       concealed = visuallyHidden(element);
       if (!concealed && element.isConnected) {
-        bringIntoView(element);
+        moved = bringIntoView(element) || moved;
         await frame();
         point = reachablePoint(element);
       }
@@ -1654,6 +1658,7 @@ const calls = {
       focused: document.activeElement === element,
       // Where focus went instead, when the control handed it on (an OTP field to its first empty slot).
       ...(focus && document.activeElement !== element && document.activeElement && document.activeElement !== document.body ? { focusedOn: describe(document.activeElement) } : {}),
+      ...(moved && !focus ? { scrolled: controls().filter((control) => !there.has(control)).map(targetInfo) } : {}),
       axis: axisOf(element) };
   },
   beginGesture(name: string, target: string) {
