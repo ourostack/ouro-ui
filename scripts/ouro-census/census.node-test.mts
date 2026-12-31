@@ -8,6 +8,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { run, runWalkers } from "./census.mts";
+import { launchWalkers } from "./processes.mts";
 import { buildProductReport, renderText } from "./report.mts";
 import type { CensusReport } from "./types.mts";
 import type { Door, DoorCard } from "./types.mts";
@@ -157,19 +158,13 @@ test("a child that hangs fails after 10 seconds", async () => {
 });
 
 test("a child that hangs names the walker in progress and the stderr tail", async () => {
-  const dir = scratch();
-  try {
-    const { err, io } = capture();
-    // A longer budget than the other timeout tests: the child's "start" line must cross the pipe to this
-    // process before the kill, which a loaded runner can delay past 200ms.
-    const code = await run({ argv: args("config-fixture.json", baselineFile(dir, [])), io, root: here, childScript: join(fixtures, "child-hang.mts"), timeoutMs: 2000 });
-    equal(code, 1);
-    const message = err.join("\n");
-    ok(message.includes("ax-census: the walkers didn't finish within 2 seconds (fixture was running)"), message);
+  // The time limit starts once the walker has begun, however long a busy machine takes to start the child.
+  const launch: typeof launchWalkers = (...from) => ({ ...launchWalkers(...from), started: "child-hang: begun\n" });
+  await rejects(runWalkers({ config: join(fixtures, "config-fixture.json"), root: here, childScript: join(fixtures, "child-hang.mts"), launch, startMs: 60_000, timeoutMs: 200 }), ({ message }: Error) => {
+    ok(message.includes("ax-census: the walkers didn't finish within 0.2 seconds (fixture was running)"), message);
     ok(message.includes("ax-census: start fixture"), message);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+    return true;
+  });
 });
 
 test("a child whose grandchild holds its pipes still fails at the timeout", async () => {
