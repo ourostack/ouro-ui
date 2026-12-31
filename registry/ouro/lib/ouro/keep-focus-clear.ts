@@ -375,7 +375,7 @@ function keepFocusClear(viewport: HTMLElement): FocusClearHandle {
   // An open iPhone Duo reports a page's last growth on the visual viewport alone (#7780). A pinch or an on-screen keyboard
   // resizes that too, and `innerHeight` with it, while the page keeps its size: the stack is not measured against those.
   const pageSize = () => `${root.clientWidth}x${root.clientHeight}`;
-  let measured = "";
+  let measured = pageSize();
   let windowResized = false;
   const resized = () => {
     const size = pageSize();
@@ -402,7 +402,6 @@ function keepFocusClear(viewport: HTMLElement): FocusClearHandle {
   const edgeWatch = new MutationObserver(later);
   edgeWatch.observe(viewport, { attributes: true, attributeFilter: ["data-edge"] });
   refresh();
-  measured = pageSize();
   decide();
 
   return {

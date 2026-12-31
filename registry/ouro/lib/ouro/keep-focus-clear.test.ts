@@ -1386,6 +1386,15 @@ describe("keepFocusClear", () => {
       await frames(3);
       expect(toastReads.count).toBe(0);
       window.dispatchEvent(new Event("resize"));
+      await frames(3);
+      expect(toastReads.count).toBe(0);
+    });
+
+    it("lets go of the visual viewport when it is released", async () => {
+      setup();
+      await frames(4);
+      handle!.release();
+      const toastReads = countToastReads();
       await page.viewport(390, 760);
       window.visualViewport!.dispatchEvent(new Event("resize"));
       await frames(3);
