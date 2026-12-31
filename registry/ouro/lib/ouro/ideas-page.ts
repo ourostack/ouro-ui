@@ -225,11 +225,13 @@ function given(fields: Fields, key: string, kind: "string" | "boolean"): unknown
 
 function needed(fields: Fields, key: string): string {
   const value = given(fields, key, "string");
+  // Stryker disable next-line StringLiteral: nobody meets this error, because `readable` leaves out the part it is about.
   if (value === undefined) throw new TypeError(`The store left out "${key}".`);
   return value;
 }
 
 function listOf(fields: Fields, key: string): readonly unknown[] {
+  // Stryker disable next-line ArrayDeclaration: anything else in the list is no idea, so it would be left out.
   const value = fields[key] ?? [];
   if (!Array.isArray(value)) throw new TypeError(`The store gave "${key}" as something other than a list.`);
   return value;
@@ -237,9 +239,10 @@ function listOf(fields: Fields, key: string): readonly unknown[] {
 
 /** What `read` makes of some fields, or undefined when they can't be read: that part is left out, and the rest stays. */
 function readable<T>(value: unknown, read: (fields: Fields) => T): T | undefined {
-  if (!isFields(value)) return undefined;
   try {
-    return read(value);
+    // What isn't fields throws at the first one that is read.
+    return read(value as Fields);
+    // Stryker disable next-line BlockStatement: a function that returns nothing gives undefined too.
   } catch {
     return undefined;
   }
@@ -257,6 +260,7 @@ function readMine(value: unknown): IdeaMine | undefined {
   return readable(value, (fields) => {
     const from = needed(fields, "state");
     const state = mineStates.get(from);
+    // Stryker disable next-line StringLiteral: nobody meets this error, because `readable` leaves out the part it is about.
     if (!state) throw new TypeError(`"${from}" is not a state this version knows.`);
     return {
       id: needed(fields, "id"),
@@ -278,8 +282,10 @@ function readMine(value: unknown): IdeaMine | undefined {
 function readOther(value: unknown): IdeaOther | undefined {
   return readable(value, (fields) => {
     const place = needed(fields, "place");
+    // Stryker disable next-line StringLiteral: nobody meets this error, because `readable` leaves out the part it is about.
     if (!places.includes(place)) throw new TypeError(`"${place}" is not a place this version knows.`);
     const count = fields.count ?? 0;
+    // Stryker disable next-line StringLiteral: nobody meets this error, because `readable` leaves out the part it is about.
     if (!Number.isInteger(count)) throw new TypeError('The store gave "count" as something other than a whole number.');
     const wanted = given(fields, "wanted", "boolean") ?? false;
     return {
@@ -378,19 +384,17 @@ const oneLine = (words: string) => words.replace(/[\s\u0085]+/g, " ").trim();
 const guid = /(?<![A-Za-z0-9_-])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![A-Za-z0-9_-])/i;
 const hex = /(?<![A-Za-z0-9_#])(?=[0-9a-f]*[0-9])(?=[0-9a-f]*[a-f])[0-9a-f]{7,}(?![A-Za-z0-9_])/i;
 const token = /(?<![A-Za-z0-9_+/=-])[A-Za-z0-9+/_-]{20,}={0,2}(?![A-Za-z0-9_+/=-])/g;
-const kindOf = (letter: string) => [/[0-9]/, /[a-z]/, /[A-Z]/, /./].findIndex((kind) => kind.test(letter));
 
 /** Letters, capitals and digits mixed the way a random string mixes them, and not a path or a slug with a word in it. */
 function isRandom(run: string): boolean {
   if (![/[0-9]/, /[a-z]/, /[A-Z]/].every((kind) => kind.test(run))) return false;
   if (run.includes("/") && !/[+=]/.test(run)) return false;
-  if (/[-_]/.test(run) && run.split(/[-_]/).some((part) => /^[A-Za-z]{4,}$/.test(part))) return false;
-  const kinds = Array.from(run, kindOf);
-  const switches = kinds.filter((kind, at) => at > 0 && kind !== kinds[at - 1]).length;
-  return switches >= 6 && switches / run.length >= 0.3;
+  if (run.split(/[-_]/).some((part) => /^[A-Za-z]{4,}$/.test(part))) return false;
+  const switches = run.match(/[0-9]+|[a-z]+|[A-Z]+|[^0-9A-Za-z]+/g)!.length - 1;
+  return switches / run.length >= 0.3;
 }
 
-const hasMachineId = (words: string) => guid.test(words) || hex.test(words) || (words.match(token) ?? []).some(isRandom);
+const hasMachineId = (words: string) => guid.test(words) || hex.test(words) || [...words.matchAll(token)].some(([run]) => isRandom(run));
 
 /**
  * A button's name when several on the page share its title: "I want this: a shopping list". It is the title alone when
@@ -401,23 +405,29 @@ function nameFor(title: string, idea: { words?: string | undefined; line?: strin
   return about === "" || /\p{Cc}/u.test(about) || hasMachineId(about) ? title : `${title}: ${about}`;
 }
 
-/** The first of the person's own ideas that asks them something. */
-const askedIn = (page: IdeasPage) => page.yours.find((idea) => idea.state === "asked");
+/**
+ * The first of the person's own ideas that asks them something. One they have read and left gives way to news they
+ * haven't seen, or leaving it would hide every later answer.
+ */
+const askedIn = (page: IdeasPage) =>
+  page.yours.find((idea) => idea.state === "asked" && idea.unseen) ??
+  (page.yours.some((idea) => idea.unseen) || page.others.some((idea) => idea.wanted && idea.unseen) ? undefined : page.yours.find((idea) => idea.state === "asked"));
 
 /** The first finished idea they sent or wanted and haven't seen. */
 const arrivedIn = (page: IdeasPage) =>
   page.yours.find((idea) => idea.state === "in" && idea.unseen) ?? page.others.find((idea) => idea.place === "in" && idea.wanted && idea.unseen);
 
 /** The news the row says under "Got an idea?", with what it's about; undefined without news. */
-function newsFor(page: IdeasPage | undefined, drawings: boolean): { says: string; asked?: IdeaMine; arrived?: IdeaMine | IdeaOther } | undefined {
+function newsFor(page: IdeasPage | undefined, drawings: boolean): { says: string; asked?: IdeaMine; arrived?: IdeaMine | IdeaOther; told?: IdeaMine | IdeaOther } | undefined {
   if (!page) return undefined;
   const asked = askedIn(page);
   if (asked) return { says: drawings && asked.drawing ? "There's a drawing of your idea" : "There's an answer", asked };
   const arrived = arrivedIn(page);
   if (arrived) return { says: arrived.words === undefined ? "Something you wanted is in" : `It's in: ${oneLine(arrived.words)}`, arrived };
-  if (page.yours.some((idea) => idea.unseen)) return { says: "There's an answer" };
-  if (page.others.some((idea) => idea.wanted && idea.unseen)) return { says: "There's news on one you wanted" };
-  return undefined;
+  const mine = page.yours.find((idea) => idea.unseen);
+  if (mine) return { says: "There's an answer", told: mine };
+  const wanted = page.others.find((idea) => idea.wanted && idea.unseen);
+  return wanted && { says: "There's news on one you wanted", told: wanted };
 }
 
 // Words too common to find an idea by.
@@ -428,7 +438,7 @@ const common = new Set(
 function keys(words: string): string[] {
   // Capitals first, because ß becomes SS only that way.
   const folded = words.normalize("NFKD").replace(/\p{M}/gu, "").toUpperCase().toLowerCase();
-  return folded.split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 2 && !common.has(word));
+  return folded.split(/[^\p{L}\p{N}]/u).filter((word) => word.length > 2 && !common.has(word));
 }
 
 /** The board's sections, in order. */
@@ -453,7 +463,7 @@ const shownAtOnce = 12;
  *
  * @claim "A board of more than twelve is cut to its first twelve" registry/ouro/lib/ouro/ideas-page.test.ts verify:testExists(registry/ouro/lib/ouro/ideas-page.test.ts::the sections of an ideas board > cuts a crowded board to twelve and any you want, until your words find the rest)
  */
-function sectionsFor(page: IdeasPage, others: readonly IdeaOther[], draft: string): IdeasSections {
+function sectionsFor(page: Pick<IdeasPage, "yours">, others: readonly IdeaOther[], draft: string): IdeasSections {
   const all = {
     isNew: others.filter((idea) => idea.place === "in"),
     building: others.filter((idea) => idea.place === "building"),
@@ -463,7 +473,7 @@ function sectionsFor(page: IdeasPage, others: readonly IdeaOther[], draft: strin
   if (Object.values(all).every((ideas) => ideas.length <= shownAtOnce)) return { ...own, ...all, isCut: false };
   const wanted = keys(draft);
   const matches = (idea: IdeaOther) =>
-    keys(`${idea.words ?? ""} ${idea.line ?? ""}`).some((has) => wanted.some((want) => has.startsWith(want) || want.startsWith(has)));
+    keys([idea.words, idea.line].join(" ")).some((has) => wanted.some((want) => has.startsWith(want) || want.startsWith(has)));
   const found = new Set(Object.values(all).flat().filter(matches));
   let plain = 0;
   const keep = (idea: IdeaOther) => (found.size > 0 ? found.has(idea) : idea.wanted || idea.unseen || plain++ < shownAtOnce);

@@ -1,15 +1,15 @@
 {
   "repository": "ourostack/ouro-ui-core",
-  "coreTag": "v1.18.15",
+  "coreTag": "v1.18.29",
   "note": "Copied from the published core release's dist/hx files, byte for byte. Never edit them: take a new release and update this file.",
   "files": {
     "test/fixtures/ideas/ouro-ideas.mts": {
       "from": "dist/hx/ouro-ideas.mts",
-      "sha256": "17db48def3dd572d2adcfde2775e5ce6aa9d8f07c1e4950828fd823b94768de5"
+      "sha256": "dade56098acb7af3bf91871cb0a034674b81a4c0db109e77139b4c0f0d8faaee"
     },
     "test/fixtures/ideas/ideas.cases.json": {
       "from": "dist/hx/ideas.cases.json",
-      "sha256": "909d28816fe340ece25dcb897a343638ebadd6ee547e72af01c481d10a8f3278"
+      "sha256": "8588c2302808361ceb75d11ed11e0913eb767a67f56aac0fe921fc3bc0c4bdb2"
     }
   }
 }

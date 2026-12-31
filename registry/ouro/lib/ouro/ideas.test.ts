@@ -209,7 +209,7 @@ describe("an ideas board's page", () => {
   });
 
   it("leaves out the parts an app doesn't want", async () => {
-    const service = new Service({ yours: [hat({ drawing: { screen: "s", says: "a hat on it" } })], others: [gold], new: { id: "g", spot: "s", name: "it" } });
+    const service = new Service({ yours: [hat({ unseen: true, drawing: { screen: "s", says: "a hat on it" } })], others: [gold], new: { id: "g", spot: "s", name: "it" } });
     const ideas = await board(service, { parts: { board: false, drawings: false } });
     const idea = ideas.mine("q")!;
     expect(ideas.others).toEqual([]);
@@ -267,7 +267,7 @@ describe("an ideas board's page", () => {
 
 describe("getting around an ideas board", () => {
   it("asks the question first when the row is pressed", async () => {
-    const ideas = await board(new Service({ yours: [hat(), { ...brick }] }), { show: vi.fn() });
+    const ideas = await board(new Service({ yours: [hat({ unseen: true }), { ...brick }] }), { show: vi.fn() });
     expect(ideas.open()).toBe(true);
     expect(ideas.getSnapshot().screen).toEqual({ at: "question", id: "q" });
     expect(ideas.subject?.words).toBe("a hat");
@@ -352,16 +352,17 @@ describe("getting around an ideas board", () => {
       others: [{ ...gold, id: "c", place: "building", wanted: true, unseen: true }, { ...gold, unseen: true }],
     });
     const ideas = await board(service);
-    ideas.sawBoard();
-    ideas.sawBoard();
+    const all = ["a", "b", "c", "gold"];
+    ideas.saw(all);
+    ideas.saw(all);
     expect(service.seen).toEqual([{ id: "a", state: "kept" }, { id: "b", state: "deciding" }, { id: "c", state: "building" }, { id: "gold", state: "idea" }]);
     expect(ideas.hasUnseen).toBe(false);
     await ideas.refresh();
     service.down = true;
-    ideas.sawBoard();
+    ideas.saw(all);
     expect(ideas.hasUnseen).toBe(false);
     expect(ideas.getSnapshot().failure).toBeUndefined();
-    make(new Service()).sawBoard();
+    expect(() => make(new Service()).saw(all)).not.toThrow();
   });
 
   it("shows the dot only for news on what the person sent or wanted", async () => {
@@ -1161,7 +1162,7 @@ describe("an agent on an ideas board", () => {
   it("answers a question, shows a finished idea and takes everything back", async () => {
     const show = vi.fn();
     const service = new Service({
-      yours: [hat({ drawing: { screen: "s", says: "a hat on it" } }), { ...brick }],
+      yours: [hat({ unseen: true, drawing: { screen: "s", says: "a hat on it" } }), { ...brick }],
       others: [{ ...gold, place: "in", spot: "wheel.gold", wanted: true }, { ...gold, id: "n", place: "no" }],
     });
     const ideas = await board(service, { show });
@@ -1410,5 +1411,396 @@ describe("an agent on an ideas board", () => {
     const state = await ideas.agent.run({ action: "send", words: "a hat" });
     expect(state.others).toHaveLength(1);
     expect(state.yours).toHaveLength(1);
+  });
+});
+
+const idShape = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+describe("an ideas board before and between loads", () => {
+  it("has nothing on it and nothing under way before it loads", () => {
+    const ideas = make(new Service(), { show: vi.fn() });
+    expect(ideas.getSnapshot()).toEqual({
+      draft: "", photo: undefined, isAddingPicture: false, pictureFailed: false, sendFailure: undefined, page: undefined, screen: { at: "board" }, opensAt: undefined,
+      landing: undefined, failure: undefined, didNotLoad: false, isLoading: false, busy: new Set(), isSending: false, isTakingBack: false, justSent: undefined,
+      sentHere: new Set(), isPartial: false, canNotify: false,
+    });
+    expect(ideas.others).toEqual([]);
+    expect(ideas.sections).toEqual({ waiting: [], arrived: [], isNew: [], building: [], ideas: [], isCut: false });
+    expect(ideas.isOpen).toBe(true);
+    expect(ideas.mine("q")).toBeUndefined();
+    expect(ideas.newAt("wheel.gold")).toBeUndefined();
+    expect(ideas.agent.actions().map(({ id }) => id)).toEqual(["send"]);
+    expect(ideas.agent.read()).toMatchObject({ yours: [], others: [] });
+    ideas.leftNew({ id: "gold", spot: "wheel.gold", name: "the gold one" });
+    expect(ideas.getSnapshot().page).toBeUndefined();
+  });
+
+  it("tells whoever watches until they stop", async () => {
+    const ideas = make(new Service());
+    const watch = vi.fn();
+    const stop = ideas.subscribe(watch);
+    ideas.setDraft("a");
+    expect(watch).toHaveBeenCalledTimes(1);
+    stop();
+    ideas.setDraft("b");
+    expect(watch).toHaveBeenCalledTimes(1);
+  });
+
+  it("says when it is loading, and gives up after three pages that were each out of date", async () => {
+    const service = new Service();
+    const { load } = service.store;
+    let after = 3;
+    const ideas = make(service, {
+      store: {
+        ...service.store,
+        load: async () => {
+          const page = await load();
+          if (after-- > 0) await ideas.takeDown("elsewhere");
+          return page;
+        },
+      },
+    });
+    const loading: boolean[] = [];
+    ideas.subscribe(() => loading.push(ideas.getSnapshot().isLoading));
+    await ideas.refresh();
+    expect(service.calls.filter((call) => call === "load")).toHaveLength(3);
+    expect(ideas.getSnapshot()).toMatchObject({ page: undefined, didNotLoad: false, isLoading: false });
+    expect(loading[0]).toBe(true);
+    await ideas.refresh();
+    expect(ideas.getSnapshot().page).toBeDefined();
+  });
+
+  it("keeps the person at the words they are changing when the page is read again", async () => {
+    const ideas = await board(new Service({ yours: [hat()] }));
+    ideas.changeWords("q");
+    await ideas.refresh();
+    expect(ideas.getSnapshot().screen).toEqual({ at: "rewording", id: "q" });
+  });
+
+  it("reads the page once after two sends close together", async () => {
+    vi.useFakeTimers();
+    const service = new Service();
+    const ideas = await board(service, { readAfter: 1000 });
+    await write(ideas, "a hat");
+    await vi.advanceTimersByTimeAsync(600);
+    await write(ideas, "a coat");
+    await vi.advanceTimersByTimeAsync(600);
+    expect(service.calls.filter((call) => call === "load")).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(service.calls.filter((call) => call === "load")).toHaveLength(2);
+  });
+
+  it("still finds what the person sent when an agent's send never arrived", async () => {
+    const service = new Service();
+    const ideas = await board(service);
+    service.down = true;
+    await expect(ideas.agent.run({ action: "send", words: "a coat" })).rejects.toThrow("didn't send");
+    service.down = false;
+    service.losesReply = true;
+    await write(ideas, "a hat ");
+    ideas.setDraft("a hat ");
+    await ideas.refresh();
+    expect(ideas.getSnapshot().draft).toBe("");
+  });
+
+  it("says what comes next on an idea that arrived from a paper that was waiting, and starts the next one afresh", async () => {
+    const service = new Service({ yours: [hat()] });
+    const ideas = await board(service);
+    service.losesReply = true;
+    await write(ideas, "a coat");
+    ideas.setDraft("a coat and gloves");
+    ideas.changeWords("q");
+    await ideas.refresh();
+    const [coat] = ideas.getSnapshot().page!.yours;
+    expect(ideas.getSnapshot().sentHere).toEqual(new Set([coat!.id]));
+    ideas.backToBoard();
+    await ideas.send();
+    expect(service.sent).toHaveLength(2);
+    for (const { id } of service.sent) expect(id).toMatch(idShape);
+    service.losesReply = true;
+    await write(ideas, "a scarf");
+    ideas.setDraft("a long scarf");
+    await ideas.refresh();
+    await ideas.send();
+    expect(service.sent.map(({ id }) => idShape.test(id))).toEqual([true, true, true, true]);
+    expect(new Set(service.sent.map(({ id }) => id)).size).toBe(4);
+  });
+});
+
+describe("where an ideas board opens", () => {
+  it("opens at the news its row names, and at the top without any", async () => {
+    const opensAt = async (page: ConstructorParameters<typeof Service>[0], options: Partial<IdeasOptions> = {}) => {
+      const ideas = await board(new Service(page), options);
+      const opens = ideas.open();
+      return [opens, ideas.getSnapshot().opensAt, ideas.getSnapshot().screen.at];
+    };
+    expect(await opensAt({ yours: [hat({ state: "sent" })], others: [gold] })).toEqual([true, undefined, "board"]);
+    expect(await opensAt({ yours: [hat({ state: "sent" }), hat({ id: "n", state: "no", unseen: true })] })).toEqual([true, "n", "board"]);
+    expect(await opensAt({ others: [gold, { ...gold, id: "w", wanted: true, unseen: true }] })).toEqual([true, "w", "board"]);
+    expect(await opensAt({ yours: [brick] })).toEqual([true, "brick", "board"]);
+    expect(await opensAt({ yours: [{ ...brick }] }, { show: vi.fn() })).toEqual([false, undefined, "board"]);
+    expect(await opensAt({ yours: [hat({ unseen: true })] })).toEqual([true, undefined, "question"]);
+  });
+
+  it("opens at the news once", async () => {
+    const ideas = await board(new Service({ yours: [hat({ state: "no", unseen: true })] }));
+    ideas.open();
+    ideas.opened();
+    expect(ideas.getSnapshot().opensAt).toBeUndefined();
+  });
+
+  it("goes only to an idea that is in, in this version, and frames it until the person leaves that place", async () => {
+    const show = vi.fn();
+    const ideas = await board(
+      new Service({
+        yours: [brick, hat({ spot: "early" }), { ...brick, id: "later", update: true }],
+        others: [{ ...gold, spot: "early" }, { ...gold, id: "theirs", place: "in", spot: "wheel.gold" }, { ...gold, id: "newer", place: "in", spot: "wheel.gold", update: true }],
+      }),
+      { show },
+    );
+    expect(["brick", "q", "later", "gold", "theirs", "newer", "none"].map((id) => ideas.spot(id))).toEqual(["wheel.brick", undefined, undefined, undefined, "wheel.gold", undefined, undefined]);
+    ideas.show("brick");
+    ideas.left("elsewhere");
+    expect(ideas.getSnapshot().landing?.id).toBe("brick");
+    ideas.show("theirs");
+    expect(ideas.getSnapshot().landing).toBeUndefined();
+    expect(show.mock.calls).toEqual([["wheel.brick"], ["wheel.gold"]]);
+  });
+
+  it("keeps the new thing the person is at when another one is left, and forgets only the one they left", async () => {
+    const made = { id: "gold", spot: "wheel.gold", name: "the gold one" };
+    const other = { id: "silver", spot: "wheel.silver", name: "the silver one" };
+    const service = new Service({ new: made, yours: [hat()] });
+    const ideas = await board(service);
+    ideas.leftNew(other);
+    expect(ideas.newAt("wheel.gold")).toEqual(made);
+    ideas.met(made);
+    service.page = { ...service.page, new: undefined };
+    await ideas.refresh();
+    ideas.leftNew(other);
+    expect(ideas.newAt("wheel.gold")).toEqual(made);
+    service.page = { ...service.page, new: other };
+    await ideas.refresh();
+    ideas.leftNew(other);
+    expect(ideas.newAt("wheel.silver")).toBeUndefined();
+    expect(yours(ideas)).toEqual(["a hat"]);
+  });
+});
+
+describe("one thing at a time on an ideas board", () => {
+  it("says what went wrong only where it went wrong", async () => {
+    const service = new Service({ yours: [hat()], others: [gold] });
+    const ideas = await board(service);
+    service.down = true;
+    await ideas.want("gold", true);
+    expect([ideas.problem({ id: "gold" }), ideas.problem({ id: "q" }), ideas.problem("takeAllBack")]).toEqual([expect.any(String), undefined, undefined]);
+    await ideas.takeAllBack();
+    expect([ideas.problem({ id: "gold" }), ideas.problem("takeAllBack")]).toEqual([undefined, expect.any(String)]);
+  });
+
+  it("shows every idea while the person changes the words of one, whatever those words are", async () => {
+    const others = Array.from({ length: 13 }, (_, i) => ({ ...gold, id: `${i}`, words: i === 12 ? "a hat" : "a gold one" }));
+    const ideas = await board(new Service({ yours: [hat()], others }));
+    ideas.setDraft("a hat");
+    expect(ideas.sections.ideas).toHaveLength(1);
+    ideas.changeWords("q");
+    expect(ideas.sections.ideas).toHaveLength(12);
+  });
+
+  it("keeps the paper of an idea whose words are being changed, when it is cleared and left", async () => {
+    const ideas = await board(new Service({ yours: [hat()] }));
+    ideas.setDraft("before");
+    ideas.changeWords("q");
+    ideas.setDraft("");
+    ideas.takePaper();
+    ideas.leavePaper();
+    expect(ideas.getSnapshot()).toMatchObject({ draft: "", screen: { at: "rewording" } });
+  });
+
+  it("sends the words of a cleared paper under their first id when they are written again after the one that waited", async () => {
+    const service = new Service({ yours: [hat()] });
+    const ideas = await board(service);
+    ideas.setDraft("before");
+    ideas.changeWords("q");
+    service.refusal = "Too late.";
+    await write(ideas, "a coat");
+    service.down = true;
+    await ideas.send();
+    ideas.setDraft("");
+    ideas.leavePaper();
+    expect(ideas.getSnapshot().draft).toBe("before");
+    service.down = false;
+    await ideas.send();
+    await write(ideas, "a coat");
+    expect(service.sent.map(({ words }) => words)).toEqual(["a coat", "before", "a coat"]);
+    expect(service.sent[2]!.id).toBe(service.sent[0]!.id);
+  });
+
+  it("leaves the person at a question they opened while a send was being refused", async () => {
+    const service = new Service({ yours: [hat()] });
+    const ideas = await board(service);
+    ideas.setDraft("x".repeat(2001));
+    const sending = ideas.send();
+    ideas.ask("q");
+    await sending;
+    expect(ideas.getSnapshot().screen).toEqual({ at: "question", id: "q" });
+    expect(() => ideas.ask("none")).not.toThrow();
+    await write(ideas, "a coat");
+    expect(service.calls).not.toContain("changeWords");
+  });
+
+  it("forgets what was wanted and what an agent sent once everything is taken back, though the page can't be read", async () => {
+    const service = new Service({ others: [{ ...gold, wanted: true }, { ...gold, id: "b" }] });
+    const ideas = await board(service);
+    service.losesReply = true;
+    await expect(ideas.agent.run({ action: "send", words: "a hat" })).rejects.toThrow();
+    const { load } = service.store;
+    service.store.load = () => Promise.reject(new Error("offline"));
+    expect(await ideas.takeAllBack()).toBe(true);
+    expect(ideas.others.map(({ id, wanted }) => [id, wanted])).toEqual([["gold", false], ["b", false]]);
+    service.store.load = load;
+    await ideas.agent.run({ action: "send", words: "a hat" });
+    expect(new Set(service.sent.map(({ id }) => id)).size).toBe(2);
+  });
+
+  it("shows a want at once and changes nothing else about any idea", async () => {
+    const service = new Service({ others: [{ ...gold, line: "shiny", count: 3 }, { ...gold, id: "b", place: "building" }, { ...gold, id: "n", place: "no" }] });
+    const gate = hold();
+    const { want } = service.store;
+    service.store.want = async (id, wanted) => gate.held.then(() => want(id, wanted));
+    const ideas = await board(service);
+    await ideas.want("n", true);
+    expect(service.calls).toEqual(["load"]);
+    const wanting = ideas.want("gold", true);
+    expect(ideas.others).toMatchObject([{ id: "gold", words: "a gold one", line: "shiny", place: "idea", wanted: true, count: undefined }, { id: "b", wanted: false }, { id: "n", wanted: false }]);
+    const second = ideas.want("b", true);
+    expect(ideas.getSnapshot().busy).toEqual(new Set(["gold", "b"]));
+    service.store.want = want;
+    const taking = ideas.report("b");
+    gate.release();
+    await Promise.all([wanting, second, taking]);
+    expect(ideas.others.map(({ id, wanted }) => [id, wanted])).toEqual([["gold", true], ["b", true], ["n", false]]);
+    await expect(ideas.report("none")).resolves.toBeUndefined();
+  });
+
+  it("keeps one idea busy when another's change is over, and reads the page again only after a refusal", async () => {
+    const service = new Service({ others: [gold, { ...gold, id: "b" }] });
+    const gate = hold();
+    const { want } = service.store;
+    service.store.want = async (id, wanted) => (id === "gold" ? gate.held.then(() => want(id, wanted)) : want(id, wanted));
+    const ideas = await board(service);
+    const slow = ideas.want("gold", true);
+    await ideas.want("b", true);
+    expect(ideas.getSnapshot().busy).toEqual(new Set(["gold"]));
+    await ideas.agent.run({ action: "send", words: "a hat" });
+    expect(ideas.getSnapshot().busy).toEqual(new Set(["gold"]));
+    const quick = hold();
+    const { send } = service.store;
+    service.store.send = async (idea) => quick.held.then(() => send(idea));
+    const sending = ideas.agent.run({ action: "send", words: "a coat" });
+    expect(ideas.getSnapshot().busy.size).toBe(2);
+    expect(ideas.getSnapshot().busy).toContain("gold");
+    quick.release();
+    await sending;
+    gate.release();
+    await slow;
+    service.down = true;
+    await ideas.want("b", false);
+    expect(service.calls.filter((call) => call === "load")).toHaveLength(1);
+  });
+});
+
+describe("what an agent is offered on an ideas board", () => {
+  it("has a page with the idea alone when it sends before any load", async () => {
+    const service = new Service({ others: [gold] });
+    const ideas = make(service);
+    const pages: unknown[] = [];
+    ideas.subscribe(() => pages.push(ideas.getSnapshot().page));
+    await ideas.agent.run({ action: "send", words: "a hat" });
+    const first = pages.find((page) => (page as { yours: unknown[] } | undefined)?.yours.length);
+    expect(first).toEqual({ open: true, yours: [expect.objectContaining({ words: "a hat" })], others: [] });
+    expect(ideas.others).toHaveLength(1);
+  });
+
+  it("names each action, with every idea it works for", async () => {
+    const ideas = await board(
+      new Service({
+        yours: [hat(), hat({ id: "s", state: "sent" }), { ...brick }],
+        others: [gold, { ...gold, id: "b", place: "building" }, { ...gold, id: "i", place: "in", spot: "wheel.gold" }, { ...gold, id: "n", place: "no", answer: "Not now." }],
+      }),
+      { show: vi.fn() },
+    );
+    const all = ["gold", "b", "i", "n"];
+    expect(ideas.agent.actions()).toEqual([
+      { id: "send", title: "Send an idea, in the person's own words" },
+      { id: "want", title: "I want this, or not any more", ideas: ["gold", "b"] },
+      { id: "report", title: "Report this", ideas: all },
+      { id: "yes", title: "Yes, that!", ideas: ["q"] },
+      { id: "change-words", title: "Change my words, which replaces what was sent", ideas: ["q", "s"] },
+      { id: "take-down", title: "Take it down", ideas: ["q", "s"] },
+      { id: "show", title: "Show me where it is in the app", ideas: ["brick", "i"] },
+      { id: "take-all-back", title: "Take back my ideas: deletes everything they sent and wanted" },
+    ]);
+    expect(ideas.agent.read().others!.find(({ id }) => id === "n")).toEqual({ id: "n", words: "a gold one", line: undefined, drawing: undefined, place: "no", wanted: false, answer: "Not now.", says: undefined });
+  });
+
+  it("says why an action can't be done for an idea, whether or not it is offered at all", async () => {
+    const ideas = await board(new Service({ others: [gold] }));
+    const why = (action: string) => `"${action}" doesn't work for gold. Read the board again for the ideas it works for.`;
+    await expect(ideas.agent.run({ action: "yes", id: "gold" })).rejects.toThrow(why("yes"));
+    await expect(ideas.agent.run({ action: "send", id: "gold", words: "a hat" } as never)).rejects.toThrow(why("send"));
+  });
+
+  it("changes one idea's words, without the space around them, while the person changes another's", async () => {
+    const service = new Service({ yours: [hat(), hat({ id: "s", state: "sent" })] });
+    const ideas = await board(service);
+    ideas.changeWords("s");
+    await ideas.agent.run({ action: "change-words", id: "q", words: "  a coat " });
+    expect(ideas.mine("q")!.words).toBe("a coat");
+  });
+
+  it("sends nothing again when the page already shows an agent's send, and says what comes next on it", async () => {
+    const service = new Service();
+    const ideas = await board(service);
+    service.losesReply = true;
+    await expect(ideas.agent.run({ action: "send", words: "a hat" })).rejects.toThrow();
+    await ideas.refresh();
+    const [idea] = ideas.getSnapshot().page!.yours;
+    expect(ideas.getSnapshot().sentHere.has(idea!.id)).toBe(false);
+    await ideas.agent.run({ action: "send", words: "a hat" });
+    expect(service.calls.filter((call) => call === "send")).toHaveLength(1);
+    expect(ideas.getSnapshot().sentHere.has(idea!.id)).toBe(true);
+  });
+
+  it("reads the page again a little after an agent's send, and not at once", async () => {
+    vi.useFakeTimers();
+    const service = new Service();
+    const ideas = await board(service, { readAfter: 1000 });
+    await ideas.agent.run({ action: "send", words: "a hat" });
+    expect(service.calls).toEqual(["load", "send"]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(service.calls).toEqual(["load", "send", "load"]);
+  });
+
+  it("sends the same words once when they are sent again after the first idea was taken down while the board still loads", async () => {
+    const service = new Service();
+    const loads = [hold(), hold()];
+    let load = 0;
+    service.duringLoad = () => loads[load++]!.held;
+    const ideas = make(service);
+    const send = (words: string) => ideas.agent.run({ action: "send", words });
+    const first = send("a hat");
+    await vi.waitFor(() => expect(ideas.getSnapshot()).toMatchObject({ isLoading: true, busy: new Set() }));
+    await ideas.takeDown(ideas.getSnapshot().page!.yours[0]!.id);
+    const gate = hold();
+    const { send: post } = service.store;
+    service.store.send = async (idea) => gate.held.then(() => post(idea));
+    // The page read before the take-down is out of date, so the board waits for this send before it reads another.
+    const second = send("a hat");
+    loads[0]!.release();
+    const third = send("a hat");
+    gate.release();
+    await Promise.all([first, second, third]);
+    expect(yours(ideas)).toEqual(["a hat"]);
   });
 });

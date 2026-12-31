@@ -116,8 +116,8 @@ interface IdeasOptions {
   readAfter?: number | undefined;
 }
 
-type Screen = { at: "board" } | { at: "question"; id: string } | { at: "rewording"; id: string };
-type Failure = { of: "takeAllBack"; says: string } | { of: "idea"; id: string; says: string };
+type Screen = { at: "board"; id?: undefined } | { at: "question"; id: string } | { at: "rewording"; id: string };
+type Failure = { of: "takeAllBack"; id?: undefined; says: string } | { of: "idea"; id: string; says: string };
 
 /** What the person sees on one paper. It stays with that paper while they write on another. */
 interface Paper {
@@ -135,6 +135,8 @@ interface IdeasSnapshot extends Paper {
   readonly page: IdeasPage | undefined;
   /** What the board shows: itself, "Is this what you meant?", or an idea whose words are changing. */
   readonly screen: Screen;
+  /** The idea the board opens at, because the row named its news. */
+  readonly opensAt: string | undefined;
   /** The finished idea the person is being shown, where it is in the app. */
   readonly landing: { id: string; spot: string; words?: string | undefined; isYours: boolean; drawing?: IdeaDrawing | undefined } | undefined;
   readonly failure: Failure | undefined;
@@ -207,6 +209,7 @@ const initial: IdeasSnapshot = {
   ...blank,
   page: undefined,
   screen: nothing,
+  opensAt: undefined,
   landing: undefined,
   failure: undefined,
   didNotLoad: false,
@@ -261,8 +264,8 @@ class Ideas {
   readonly agent: IdeasAgent;
   #state = initial;
   readonly #listeners = new Set<() => void>();
-  // Counts changes the service has made, so a page read before one never undoes it.
-  #changes = 0;
+  // A new one for each change the service has made, so a page read before one never undoes it.
+  #changes = {};
   // The paper in use, whose words and picture are in the state.
   #key = Symbol();
   // Its Send that has no answer yet: it may have arrived.
@@ -342,23 +345,22 @@ class Ideas {
 
   /** Something they sent or wanted has news they haven't seen, which the row's dot shows. */
   get hasUnseen(): boolean {
-    return (this.#state.page?.yours ?? []).some((idea) => idea.unseen) || this.others.some((idea) => idea.wanted && idea.unseen);
+    return this.#state.page?.yours.some((idea) => idea.unseen) || this.others.some((idea) => idea.wanted && idea.unseen);
   }
 
   get sections(): IdeasSections {
     const { page, draft, screen } = this.#state;
-    return sectionsFor(page ?? { open: true, yours: [], others: [] }, this.others, screen.at === "rewording" ? "" : draft);
+    return sectionsFor(page ?? { yours: [] }, this.others, screen.at === "rewording" ? "" : draft);
   }
 
   /** One of the person's own ideas. */
-  mine(id: string): IdeaMine | undefined {
+  mine(id: string | undefined): IdeaMine | undefined {
     return this.#state.page?.yours.find((idea) => idea.id === id);
   }
 
   /** The idea the open screen is about: the one being asked about, or the one whose words are changing. */
   get subject(): IdeaMine | undefined {
-    const { screen } = this.#state;
-    return screen.at === "board" ? undefined : this.mine(screen.id);
+    return this.mine(this.#state.screen.id);
   }
 
   drawing(idea: IdeaMine | IdeaOther): IdeaDrawing | undefined {
@@ -382,7 +384,7 @@ class Ideas {
     if (of === "send") return sendFailure;
     if (!failure) return undefined;
     if (typeof of === "string") return failure.of === of ? failure.says : undefined;
-    return failure.of === "idea" && failure.id === of.id ? failure.says : undefined;
+    return failure.id === of.id ? failure.says : undefined;
   }
 
   /** Where a finished idea is in the app, when the app can go there. */
@@ -437,19 +439,21 @@ class Ideas {
   async #readPage(): Promise<void> {
     this.#set({ isLoading: true });
     let error = false;
-    try {
-      for (let tries = 0; tries < 3; tries++) {
-        await this.#quiet();
-        const changes = this.#changes;
-        const page = readPage(await this.options.store.load());
-        if (changes === this.#changes && this.#isQuiet) {
-          this.#set({ page, isPartial: false });
-          this.#foundTried();
-          break;
-        }
+    for (let tries = 0; tries < 3; tries++) {
+      await this.#quiet();
+      const changes = this.#changes;
+      let page: IdeasPage;
+      try {
+        page = readPage(await this.options.store.load());
+      } catch {
+        error = true;
+        break;
       }
-    } catch {
-      error = true;
+      if (changes === this.#changes && this.#isQuiet) {
+        this.#set({ page, isPartial: false });
+        this.#foundTried();
+        break;
+      }
     }
     this.#leaveMissing();
     this.#set({ isLoading: false, didNotLoad: error && this.needsLoad });
@@ -511,11 +515,12 @@ class Ideas {
   async #askable(): Promise<void> {
     let canNotify = false;
     try {
+      // Stryker disable next-line OptionalChaining: without `notify` it would throw instead, and end the same.
       canNotify = (await this.options.notify?.canAsk()) ?? false;
     } catch {
       // It can't be asked, so it isn't offered.
     }
-    if (canNotify !== this.#state.canNotify) this.#set({ canNotify });
+    this.#set({ canNotify });
   }
 
   /** Answers often come within seconds, so the page is read again a little after a Send. */
@@ -528,15 +533,23 @@ class Ideas {
 
   /**
    * What pressing the row does. It gives true when the board should open: a finished idea is shown where it is
-   * instead, and a question is asked first.
+   * instead, a question is asked first, and other news is where the board opens.
    */
   open(): boolean {
     if (this.#state.screen.at === "rewording") return true;
     const news = this.#news();
-    this.#set({ screen: news?.asked ? { at: "question", id: news.asked.id } : nothing });
-    if (!news?.arrived || !this.spot(news.arrived.id)) return true;
-    this.show(news.arrived.id);
-    return false;
+    const isElsewhere = news?.arrived !== undefined && this.spot(news.arrived.id) !== undefined;
+    this.#set({
+      screen: news?.asked ? { at: "question", id: news.asked.id } : nothing,
+      opensAt: isElsewhere ? undefined : (news?.arrived ?? news?.told)?.id,
+    });
+    if (isElsewhere) this.show(news.arrived!.id);
+    return !isElsewhere;
+  }
+
+  /** The board has opened at the news the row named. */
+  opened(): void {
+    this.#set({ opensAt: undefined });
   }
 
   /** Goes to a finished idea, where it is in the app. */
@@ -544,10 +557,9 @@ class Ideas {
     const spot = this.spot(id);
     if (!spot) return;
     const mine = this.mine(id);
-    const idea = mine ?? this.others.find((other) => other.id === id);
-    const isTheirs = mine !== undefined || (idea !== undefined && "wanted" in idea && idea.wanted);
-    this.#set({ landing: idea && isTheirs ? { id, spot, words: mine?.words, isYours: mine !== undefined, drawing: this.drawing(idea) } : undefined });
-    this.options.show?.(spot);
+    const idea = mine ?? this.others.find((other) => other.id === id && other.wanted);
+    this.#set({ landing: idea ? { id, spot, words: mine?.words, isYours: mine !== undefined, drawing: this.drawing(idea) } : undefined });
+    this.options.show!(spot);
     this.saw([id]);
   }
 
@@ -567,33 +579,24 @@ class Ideas {
     const { page } = this.#state;
     if (this.#meeting?.id === made.id) this.#meeting = undefined;
     if (page?.new?.id !== made.id) return;
-    this.#changes++;
+    this.#changes = {};
     this.#set({ page: { ...page, new: undefined } });
   }
 
   /** The person has seen the news on these ideas. */
   saw(ids: readonly string[]): void {
-    const fresh = this.#unseen().filter(({ id }) => ids.includes(id));
     const { page } = this.#state;
-    if (!page || fresh.length === 0) return;
+    if (!page) return;
+    const isFresh = (idea: IdeaMine | IdeaOther) => idea.unseen && ids.includes(idea.id);
+    const fresh = [
+      ...page.yours.filter(isFresh).map(({ id, given }) => ({ id, state: given })),
+      ...this.others.filter(isFresh).map(({ id, place }) => ({ id, state: place })),
+    ];
+    if (fresh.length === 0) return;
     const seen = <T extends IdeaMine | IdeaOther>(idea: T): T => (ids.includes(idea.id) ? { ...idea, unseen: false } : idea);
-    this.#changes++;
+    this.#changes = {};
     this.#set({ page: { ...page, yours: page.yours.map(seen), others: page.others.map(seen) } });
     this.#quietly(() => this.options.store.saw(fresh));
-  }
-
-  /** The person has seen the board. News their words are hiding stays news. */
-  sawBoard(): void {
-    const { isCut: _, ...shown } = this.sections;
-    this.saw(Object.values(shown).flat().map(({ id }) => id));
-  }
-
-  #unseen(): { id: string; state: string }[] {
-    const yours = this.#state.page?.yours ?? [];
-    return [
-      ...yours.filter((idea) => idea.unseen).map(({ id, given }) => ({ id, state: given })),
-      ...this.others.filter((idea) => idea.unseen).map(({ id, place }) => ({ id, state: place })),
-    ];
   }
 
   #news() {
@@ -663,10 +666,9 @@ class Ideas {
       if (wasOn && !this.isOpen) this.#set({});
       return;
     }
-    const cleared = this.#inUse;
+    // What the cleared one sent may have arrived, so it comes last instead of going.
+    this.#waiting.unshift(this.#inUse);
     this.#nextPaper();
-    // What it sent may have arrived, so it comes last instead of going.
-    if (cleared.tried) this.#waiting.unshift(cleared);
   }
 
   get #inUse(): Kept {
@@ -763,6 +765,7 @@ class Ideas {
 
   async #mineFrom(reply: Promise<IdeaMineInput>): Promise<IdeaMine> {
     const idea = readMine(await reply);
+    // Stryker disable next-line ConditionalExpression,StringLiteral: without an idea the next step throws too, and the person reads the same words.
     if (!idea) throw new TypeError("The store gave back no idea.");
     return idea;
   }
@@ -847,8 +850,8 @@ class Ideas {
       this.#replace(wanting(before, wanted));
       try {
         const reply = readOther(await this.options.store.want(id, wanted));
+        // Stryker disable next-line ConditionalExpression,StringLiteral: without an idea the next step throws too, and the person reads the same words.
         if (!reply) throw new TypeError("The store gave back no idea.");
-        this.#changes++;
         this.#replace(reply);
       } catch (error) {
         this.#replace(before);
@@ -876,6 +879,7 @@ class Ideas {
   /** Asks to send notifications, because the person pressed the button that offers it. */
   async askToNotify(): Promise<void> {
     try {
+      // Stryker disable next-line OptionalChaining: without `notify` it would throw instead, and end the same.
       await this.options.notify?.ask();
     } catch {
       // What it can do now is read below either way.
@@ -885,9 +889,11 @@ class Ideas {
 
   // ---- Changing the page
 
+  // Stryker disable next-line BlockStatement: whoever waits looks again each time, so without this they only look more often.
   async #nextChange(): Promise<void> {
     await new Promise<void>((resolve) => {
       const stop = this.subscribe(() => {
+        // Stryker disable next-line CallExpression: a listener left behind only resolves this again, which does nothing.
         stop();
         resolve();
       });
@@ -915,14 +921,14 @@ class Ideas {
 
   #yours(change: (yours: readonly IdeaMine[]) => readonly IdeaMine[]): void {
     const { page } = this.#state;
-    this.#changes++;
+    this.#changes = {};
     if (page) this.#set({ page: { ...page, yours: change(page.yours) } });
     this.#leaveMissing();
   }
 
   #theirs(change: (others: readonly IdeaOther[]) => readonly IdeaOther[]): void {
     const { page } = this.#state;
-    this.#changes++;
+    this.#changes = {};
     if (page) this.#set({ page: { ...page, others: change(page.others) } });
   }
 
@@ -965,7 +971,7 @@ class Ideas {
   #actions(): IdeasAgentAction[] {
     const yours = this.#state.page?.yours ?? [];
     const ids = (ideas: readonly { id: string }[]) => ideas.map(({ id }) => id);
-    const each: IdeasAgentAction[] = [
+    const each: (IdeasAgentAction & { ideas: string[] })[] = [
       { id: "want", title: "I want this, or not any more", ideas: ids(this.others.filter(({ place }) => place === "idea" || place === "building")) },
       { id: "report", title: ideasWords.report, ideas: ids(this.others.filter((idea) => idea.canReport)) },
       { id: "yes", title: ideasWords.yes, ideas: ids(yours.filter((idea) => idea.state === "asked")) },
@@ -975,7 +981,7 @@ class Ideas {
     ];
     return [
       ...(this.isOpen ? [{ id: "send", title: "Send an idea, in the person's own words" } as const] : []),
-      ...each.filter(({ ideas }) => ideas?.length),
+      ...each.filter(({ ideas }) => ideas.length > 0),
       ...(yours.length > 0 ? [{ id: "take-all-back", title: "Take back my ideas: deletes everything they sent and wanted" } as const] : []),
     ];
   }

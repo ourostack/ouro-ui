@@ -56,6 +56,7 @@ describe("reading an ideas page", () => {
     expect(readPage({ readBy: [] }).readBy).toEqual([]);
     expect(() => readPage("<!doctype html>")).toThrow("gave no page");
     expect(() => readPage([])).toThrow("gave no page");
+    expect(() => readPage(null)).toThrow("gave no page");
   });
 
   it("keeps nobody's name, whatever the service sent", () => {
@@ -161,6 +162,15 @@ describe("the words on an ideas board", () => {
       "broken since a1b2c3d",
       "my key is aB3dE5fG7hJ9kL1mN3pQ",
       "aB3dE5fG/7hJ9kL1mN3pQ==",
+      "fix 12345678-1234-1234-1234-123456789012 please",
+      "since abcdef1",
+      "since 1234abc",
+      "my key is aB3dE5fG7hJ9kL1mN3pQ please",
+      "aBcDeFgHiJkLmNoPqRs1",
+      "gggg1111GGGGhh22HHgg",
+      "gggg1111-GG22gg33333",
+      "a1B2c3D4e5-F6g7H8iJkL",
+      "a1B2c3D4e5-iJkLF6g7H8",
     ])
       expect(names(words), words).toBe(false);
     for (const words of [
@@ -172,24 +182,39 @@ describe("the words on an ideas board", () => {
       "open aB3dE5fG/7hJ9kL1mN3pQ",
       "read Recipe-a1-B2-c3-D4-e5-F6-g7",
       "aB3dE5fG7hJ9kL1mN3p",
+      "defaced",
+      "aBcDeFgHiJkLmNoPqRsT",
+      "A1B2C3D4E5F6G7H8J9K0",
+      "a1b2c3d4e5f6g7h8j9k0",
+      "ggggg1111GGGGhh22HHgg",
+      "g1----------G222222222",
     ])
       expect(names(words), words).toBe(true);
   });
 
   it("shows the service's own reason, and never the text of any other error", () => {
+    expect(new IdeasRefusal("No.").name).toBe("IdeasRefusal");
     expect(problemWords(new IdeasRefusal("That's too long."), "Try again.")).toBe("That's too long.");
     expect(problemWords(new Error("ECONNRESET"), "Try again.")).toBe("Try again.");
   });
 
   it("puts a question first in the news, then a finished idea, then any other answer", () => {
     const news = (yours: IdeaMine[], others: IdeaOther[] = [], drawings = true) => newsFor({ open: true, yours, others }, drawings)?.says;
-    const asked = mine({ id: "q", state: "asked", drawing });
+    const asked = mine({ id: "q", state: "asked", drawing, unseen: true });
+    const left = mine({ id: "l", state: "asked", drawing });
     const made = mine({ words: "put a brick\non the wheel", state: "in", unseen: true });
     expect(newsFor(undefined, true)).toBeUndefined();
     expect(news([])).toBeUndefined();
     expect(news([made, asked])).toBe("There's a drawing of your idea");
     expect(news([made, asked], [], false)).toBe("There's an answer");
     expect(news([made])).toBe("It's in: put a brick on the wheel");
+    // One they read and left gives way to news they haven't seen, and is asked again once there's none.
+    expect(news([left])).toBe("There's a drawing of your idea");
+    expect(news([left, asked])).toBe("There's a drawing of your idea");
+    expect(newsFor({ open: true, yours: [left, asked], others: [] }, true)?.asked).toBe(asked);
+    expect(news([left, made])).toBe("It's in: put a brick on the wheel");
+    expect(news([left], [other({ wanted: true, unseen: true })])).toBe("There's news on one you wanted");
+    expect(news([left], [other({ unseen: true }), other({ wanted: true })])).toBe("There's a drawing of your idea");
     expect(news([], [other({ place: "in", wanted: true, unseen: true })])).toBe("It's in: a hat");
     expect(news([], [other({ words: undefined, place: "in", wanted: true, unseen: true })])).toBe("Something you wanted is in");
     expect(news([made], [other({ place: "in", wanted: true, unseen: true })])).toBe("It's in: put a brick on the wheel");
@@ -222,12 +247,24 @@ describe("the sections of an ideas board", () => {
     expect(shown("unicorns").ideas.map(({ id }) => id)).toEqual(["30"]);
     expect(shown("unicorns").isCut).toBe(false);
     expect(shown("could you please").isCut).toBe(true);
+    expect(shown("spark").ideas.map(({ id }) => id)).toEqual(["30"]);
     expect(shown("unicorn", crowd.slice(0, 5))).toMatchObject({ isCut: false, ideas: crowd.slice(0, 5) });
   });
 
   it("finds words however they are written", () => {
     const crowd = Array.from({ length: 13 }, (_, i) => other({ id: `${i}`, words: i === 12 ? "Eine Straße für ELCHE" : `Number ${i}.` }));
     for (const draft of ["strasse", "STRASSE", "straße", "elche"]) expect(sectionsFor(page(), crowd, draft).ideas.map(({ id }) => id), draft).toEqual(["12"]);
+  });
+
+  it("finds nothing by a word too common or too short, though an idea has it", () => {
+    const crowd = Array.from({ length: 13 }, (_, i) => other({ id: `${i}`, words: "the ox" }));
+    for (const draft of ["the", "ox"]) expect(sectionsFor(page(), crowd, draft).isCut, draft).toBe(true);
+    expect(sectionsFor(page(), crowd.slice(1), "").isCut).toBe(false);
+  });
+
+  it("finds an idea by its line as well as its words", () => {
+    const crowd = Array.from({ length: 13 }, (_, i) => other({ id: `${i}`, line: i === 12 ? "timer" : undefined }));
+    expect(sectionsFor(page(), crowd, "timer").ideas.map(({ id }) => id)).toEqual(["12"]);
   });
 
   it("finds an idea with no words left by its line", () => {
