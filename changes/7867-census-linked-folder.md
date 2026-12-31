@@ -1,0 +1,1 @@
+- Fixed: [the Ouro AX census runs through a linked folder](scripts/linked-folder.test.mjs "verify:testExists(scripts/linked-folder.test.mjs::every shipped script that runs itself is started through a linked folder here)"). It printed nothing and reported success there, so a gate built on it passed without a check (#7867).

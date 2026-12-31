@@ -4,8 +4,8 @@
 // shallow, so the parent comes from the merge commit's own text rather than from history.
 // Usage, from the checked-out merge ref: node base.mts  (prints the commit, or fails if HEAD isn't a merge commit)
 import { execFileSync } from "node:child_process";
-import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { existsSync, realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 export function pullRequestBase(cwd: string): string {
   const head = execFileSync("git", ["cat-file", "commit", "HEAD"], { cwd, encoding: "utf8" });
@@ -16,7 +16,7 @@ export function pullRequestBase(cwd: string): string {
   return parents[0];
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   try {
     process.stdout.write(`${pullRequestBase(process.cwd())}\n`);
   } catch (error) {

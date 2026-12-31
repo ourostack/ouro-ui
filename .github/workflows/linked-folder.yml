@@ -10,6 +10,7 @@ on:
       - registry/ouro/images/*.ts
       - .github/actions/**
       - scripts/live-sites.mjs
+      - scripts/ouro-census/**
       - scripts/linked-folder.test.mjs
       - .github/workflows/linked-folder.yml
   workflow_dispatch:
