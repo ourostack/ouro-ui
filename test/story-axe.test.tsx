@@ -9,7 +9,7 @@ import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import { Toolbar } from "@/registry/ouro/components/ouro/toolbar/toolbar";
 import { doneToNextStory, handedOverOnPress, nextStory, pageHandedOver } from "./next-story.tsx";
 import { scanStoryViolations } from "./story-axe";
-import { cleanupStories, renderStory, runsEnded, storyRun } from "./stories.tsx";
+import { cleanupStories, endStories, renderStory, runsEnded, storyRun } from "./stories.tsx";
 
 // The story scan reaches what a person's pointer reaches. Runs in Chromium and WebKit.
 
@@ -680,6 +680,32 @@ it("presses no key in the next story when a scan's test ends as the pointer leav
     await next?.done();
   }
 });
+
+it("clears away a story whose render never ends, and draws the next one", async () => {
+  let stop = false;
+  // Each commit asks for another before React's `act` can end, so only clearing it away ends it.
+  const Endless = () => {
+    const [, again] = useState(0);
+    useEffect(() => queueMicrotask(() => {
+      if (!stop) again((count) => count + 1);
+    }));
+    return <p>Endless</p>;
+  };
+  let drawn = false;
+  const drawing = renderStory(Endless).then(() => (drawn = true));
+  await expect.poll(() => document.body.textContent).toContain("Endless");
+  try {
+    const clearing = endStories().then(() => "cleared");
+    expect(drawn).toBe(false);
+    expect(await Promise.race([clearing, new Promise((resolve) => setTimeout(() => resolve("stuck"), 12_000))])).toBe("cleared");
+    expect(document.body.textContent).not.toContain("Endless");
+  } finally {
+    stop = true;
+  }
+  await drawing;
+  const next = await renderStory(() => <button type="button">Drawn</button>);
+  expect(next.textContent).toBe("Drawn");
+}, 30_000);
 
 it("names a check that never stops, and waits for it no more", async () => {
   void storyRun("the endless check", () => new Promise(() => {}));
