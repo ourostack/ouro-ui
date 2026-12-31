@@ -1025,12 +1025,6 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     const mask = clipPath([{ width: prep.initial.width, height: prep.initial.height, corners, offsetX: 0, offsetY: 0 }]);
     return { index, prep, rect, clip, sourceRects, paintBounds, corners, mask, filtered, listed };
   };
-  // What is in view comes first, since scrolling to another surface can take it away: a popup leaves with its trigger, and a bar
-  // shown for the row under the pointer hides. Fixed ones, with what a popup's own scroller hides, come before the page's, which can
-  // still scroll a little to be read.
-  const isFixed = (el: Element | null): boolean => el !== null && (getComputedStyle(el).position === "fixed" || isFixed(el.parentElement));
-  const order = new Map(mine.map((el) => [el, Number(!isFixed(el)) * 2 + Number(!fullyVisible(el, el.getBoundingClientRect()))]));
-  mine.sort((a, b) => order.get(a)! - order.get(b)!);
   type Candidate = NonNullable<ReturnType<typeof batchCandidate>>;
   const done = new Uint8Array(mine.length);
   const forceSingle = new Uint8Array(mine.length);
@@ -1098,6 +1092,17 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       document.adoptedStyleSheets = document.adoptedStyleSheets.filter((sheet) => sheet !== everythingHit);
     }
   };
+  // What can be seen whole comes first, since scrolling to another surface can take it away: a popup leaves with its trigger, and a
+  // bar shown for the row under the pointer hides. One that is covered or cut off waits its turn, since that scroll can uncover it.
+  // Fixed ones, with what a popup's own scroller hides, come before the page's, which can still scroll a little to be read.
+  const isFixed = (el: Element | null): boolean => el !== null && (getComputedStyle(el).position === "fixed" || isFixed(el.parentElement));
+  const whole = [...mine.keys()].filter((index) => fullyVisible(mine[index]!, mine[index]!.getBoundingClientRect()));
+  const covered = obscured(whole);
+  const seen = new Set(whole.filter((index) => !covered.has(index)).map((index) => mine[index]!));
+  // Kept by position, which the sort changes.
+  prepared.clear();
+  const order = new Map(mine.map((el) => [el, Number(!isFixed(el)) * 2 + Number(!seen.has(el))]));
+  mine.sort((a, b) => order.get(a)! - order.get(b)!);
   // Only this signal unwinds a removed surface's probes without failing the scan.
   const surfaceDetached = new Error("The surface left the page");
   const initialWindowScroll = { x: scrollX, y: scrollY };

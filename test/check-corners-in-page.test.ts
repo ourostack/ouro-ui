@@ -4429,6 +4429,8 @@ it("never passes a surface in a shared round for lying under a bar or being cut 
     expect(await scan(`<div style="display:grid;height:400px"><div style="grid-area:1/1;overflow:auto;min-height:0">${space}${card("a", leak)}${space}</div><div style="grid-area:1/1;align-self:start;${bar}"></div></div>`)).toEqual(["div#a"]);
     // One in view that the middle would hide stays where it was.
     expect(await scan(`<div style="position:fixed;z-index:9;left:0;right:0;top:${innerHeight * 0.35}px;height:${innerHeight * 0.3}px;background:#fff"></div><div style="height:${innerHeight * 0.75}px"></div><div style="position:relative;width:100px">${card("a", leak)}<span style="position:absolute;right:-4px;top:-4px;width:12px;height:12px;background:#07c"></span></div>${space}`)).toEqual(["div#a"]);
+    // One in view under a bar waits for the tall card around it, whose scroll uncovers it.
+    expect(await scan(`<div style="position:fixed;inset:auto 0 0;${bar}"></div><div id="tall" style="position:relative;width:200px;height:${innerHeight * 1.5}px;background:#dde;${shape}"><div style="position:absolute;left:40px;top:${innerHeight - 100}px">${card("b", leak)}</div></div>`)).toEqual(["div#b"]);
     // A bar that appears once the page has scrolled.
     const appear = () => { root.querySelector<HTMLElement>("#late")!.style.display = scrollY > 10 ? "block" : "none"; };
     addEventListener("scroll", appear);
