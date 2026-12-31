@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 
 import { chromium, type Page } from "playwright";
-import { check, dealUnits, group, imagesReport, merge, pageClock, pageDeadlineOf, PAUSE_PAINT_ANIMATIONS, placeOf, RESUME_PAINT_ANIMATIONS, settle, turnsOf, UNSETTLED, type Finding, type Gate, type Report } from "../../registry/ouro/check/run.ts";
+import { check, dealUnits, group, imagesReport, merge, pageClock, pageDeadlineOf, PAUSE_PAINT_ANIMATIONS, placeOf, RESUME_PAINT_ANIMATIONS, settle, summary, turnsOf, UNSETTLED, type Finding, type Gate, type Report } from "../../registry/ouro/check/run.ts";
 
 import { serve } from "../../registry/ouro/check/serve.ts";
 import { axe, browser, dir, fixtures, page, quiet, run, scratch, site, two } from "./kit.mts";
@@ -60,6 +60,45 @@ describe("Ouro check", () => {
     const result = await check({ targets: [folder], out: dir("start"), sizes: [[390, 844], [844, 390], [768, 1024], [1440, 900]], themes: ["light", "dark"], chromium, axe, log: quiet });
     assert.equal(result.pages.length, 3);
     assert.deepEqual(result.findings.map((f) => `${f.rule} ${f.page} ${f.width} ${f.theme}: ${f.element}: ${f.detail}`), []);
+  });
+  test("doubles Chromium's default text size at one narrow light size, finding vanished content", async () => {
+    const folder = site("large-text", {
+      "broken.html": page('<img id="brand" alt="Brand" src="/picture-960.png" style="display:block;width:min(9rem,calc(100vw - 15rem));height:auto"><p style="position:absolute;left:12rem;top:80px;width:max-content;white-space:nowrap">Moving off screen</p><p>Repeated text</p><p id="second-repeat">Repeated text</p><script>if (parseFloat(getComputedStyle(document.documentElement).fontSize) > 20) document.getElementById("second-repeat").hidden = true;</script>', "<style>html{overflow-x:hidden}</style>"),
+      "fixed.html": page("<h1>Fixed</h1>", "<style>html{font-size:16px}</style>"),
+      "passing.html": page('<img id="brand" alt="Brand" src="/picture-960.png" style="display:block;width:clamp(5rem,calc(100vw - 15rem),9rem);height:auto">'),
+    });
+    copyFileSync(join(fixtures, "picture-960.png"), join(folder, "picture-960.png"));
+    const options = {
+      targets: [folder],
+      sizes: [[390, 844]] as [number, number][],
+      themes: ["light"],
+      largeText: true,
+      measured: false,
+      executablePath: browser,
+      chromium,
+      log: quiet,
+    };
+    const shardDirs = [dir("large-text-shard"), dir("large-text-shard")];
+    const shards = await Promise.all(shardDirs.map((out, index) => check({ ...options, out, shard: [index + 1, 2] })));
+    assert.deepEqual(shards.map((shard) => shard.textSize?.visits), [2, 1]);
+    const result = await merge({ dirs: shardDirs, out: dir("large-text-merged"), chromium, executablePath: browser });
+    const enlarged = result.findings.filter((finding) => finding.defaultFontSize === 32);
+    assert.equal(result.textSize?.visits, 3);
+    assert.equal(result.shots.filter((shot) => shot.defaultFontSize === 32).length, 3);
+    assert.ok(enlarged.some(({ page, rule, gated }) => page === "/broken.html" && rule === "off-screen" && !gated));
+    assert.ok(enlarged.some(({ page, rule, detail, gated }) => page === "/broken.html" && rule === "clipped-text" && detail.includes('visible content "Brand" disappeared') && !gated));
+    assert.ok(enlarged.some(({ page, rule, detail, gated }) => page === "/broken.html" && rule === "clipped-text" && detail.includes('visible content "Repeated text" disappeared') && !gated));
+    assert.deepEqual(enlarged.filter(({ page }) => page === "/passing.html"), []);
+    assert.deepEqual(result.findings.filter((finding) => finding.rule === "text-size-unapplied").map((finding) => finding.page), ["/fixed.html"]);
+    assert.match(summary(result), /3 extra 390×844 light visits; findings are reported without gating/);
+  });
+  test("reports when the Chromium-only text-size pass cannot run", async () => {
+    const folder = site("large-text-empty", {});
+    const webkit = await check({ targets: [folder], out: dir("large-text-webkit"), sizes: [[390, 844]], themes: ["light"], largeText: true, engine: "webkit", chromium, log: quiet });
+    assert.equal(webkit.textSize?.notRun, "Chromium is required");
+    const dark = await check({ targets: [folder], out: dir("large-text-dark"), sizes: [[390, 844]], themes: ["dark"], largeText: true, chromium, log: quiet });
+    assert.equal(dark.textSize?.notRun, "the light theme is not in this run");
+    assert.match(summary(webkit), /Chromium default font size 32px not run: Chromium is required/);
   });
   test("names a page by site and path across several sites, a URL by its host and path, and the home page home", async () => {
     const server = await serve(fixtures);

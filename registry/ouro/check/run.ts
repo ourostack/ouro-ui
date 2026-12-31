@@ -65,6 +65,7 @@ interface Finding {
   width: number;
   height: number;
   theme: string;
+  defaultFontSize?: number;
   rule: string;
   element: string;
   detail: string;
@@ -122,6 +123,7 @@ interface Shot {
   width: number;
   height: number;
   theme: string;
+  defaultFontSize?: number;
   count: number;
   // Whether the page said it was ready before readyTimeout ran out; false means it never reached first content, so
   // this visit's rules read whatever was on screen at the time, not a settled page.
@@ -157,6 +159,7 @@ interface Report {
   targets: string[];
   sizes: [number, number][];
   themes: string[];
+  textSize?: { defaultFontSize: number; width: number; height: number; visits: number; notRun?: string };
   shard?: string;
   pages: PageRef[];
   findings: Finding[];
@@ -258,6 +261,7 @@ interface CheckOptions {
   out: string;
   pages?: string;
   sizes?: [number, number][];
+  largeText?: boolean;
   themes?: string[];
   shard?: [number, number];
   before?: Finding[];
@@ -291,6 +295,36 @@ interface CheckOptions {
   calibration?: { baselineMs: number; factor: number };
   /** The findings of the repository the check runs in (repository-check.ts): reported once, in the first shard. */
   repository?: RepositoryIssue[];
+}
+
+interface VisibleContent {
+  rootFontSize: number;
+  items: { text: string; element: string }[];
+}
+
+function visibleContent(): VisibleContent {
+  const textOf = (el: Element) =>
+    (el.getAttribute("aria-label") || el.getAttribute("alt") || ("value" in el ? String((el as HTMLInputElement).value ?? "") : "") || (el as HTMLElement).innerText || el.textContent || "")
+      .trim()
+      .replace(/\s+/g, " ");
+  const candidates = [...document.querySelectorAll("h1,h2,h3,h4,h5,h6,p,li,dt,dd,figcaption,button,a[href],[role=button],[role=link],[role=tab],[role=heading],[aria-label],img[alt],input[type=button],input[type=submit]")];
+  const items: { text: string; element: string }[] = [];
+  for (const el of candidates) {
+    if (el.closest("[hidden],template,.sr-only,.visually-hidden,[aria-hidden=true]")) continue;
+    const rect = el.getBoundingClientRect();
+    if (rect.width < 1 || rect.height < 1 || rect.right <= 0 || rect.bottom <= 0 || rect.left >= innerWidth || rect.top >= innerHeight) continue;
+    let visible = true;
+    for (let parent: Element | null = el; parent && parent !== document.documentElement; parent = parent.parentElement) {
+      const style = getComputedStyle(parent);
+      if (style.display === "none" || style.visibility === "hidden" || Number(style.opacity) <= 0.05) {
+        visible = false;
+        break;
+      }
+    }
+    const text = textOf(el);
+    if (visible && text) items.push({ text, element: `${el.localName}${el.id ? `#${el.id}` : ""}` });
+  }
+  return { rootFontSize: Number.parseFloat(getComputedStyle(document.documentElement).fontSize), items };
 }
 
 interface MergeOptions {
@@ -338,6 +372,7 @@ const LABELS: Record<string, string> = {
   "broken-image": "broken picture",
   "http-error": "page did not load",
   "not-ready": "page not ready",
+  "text-size-unapplied": "larger text not applied",
   "layout-shift": "layout shift while loading",
   "first-content": "slow first content",
   "first-paint-swap": "swap after first paint",
@@ -500,6 +535,7 @@ const HINTS: Record<string, string> = {
   "console-error": "fix what threw or warned; a warning a library prints is fixed by using it as it asks",
   "failed-request": "point the request at an address that answers, or don't make it",
   "off-screen": "keep it inside the screen: let it wrap or shrink, or let its row scroll",
+  "text-size-unapplied": "let the browser's default text size reach the page, rather than fixing the root size in pixels",
   "edge-gutter": "put the page's content in Ouro's page column (PageShell, or class=\"ouro-page\" from ouro-plain.css), whose gutter clears the screen's edge and safe area, instead of a padding of your own",
   "duplicate-control": "show one; if both are needed, name each for what it does",
   "stray-scrollbar": "find what spills over by a few pixels (a margin, a border, a rounding) and fit it, or don't let the region scroll",
@@ -906,7 +942,7 @@ const lowerOfTwoLoads = (first: PageIssue, again: PageIssue | undefined): PageIs
   const best = Math.min(first.value!, again.value!);
   return { ...first, value: best, samples: [first.value!, again.value!], detail: `${best} ms to its largest content at best of two loads (${first.value} ms, then ${again.value} ms), over the budget of ${first.budget} ms` };
 };
-const keyOf = (f: Finding) => `${f.site}\u0000${f.page}\u0000${f.rule}\u0000${f.element}`;
+const keyOf = (f: Finding) => `${f.site}\u0000${f.page}\u0000${f.defaultFontSize ?? ""}\u0000${f.rule}\u0000${f.element}`;
 const spotOf = (f: Finding) => `${keyOf(f)}\u0000${f.width}x${f.height}\u0000${f.theme}`;
 const pageOf = (f: { site: string; page: string }) => `${f.site} ${f.page}`;
 // The sweep's order (size, then theme, then page), which a report keeps whichever page of the few checked at once
@@ -932,7 +968,7 @@ const oneLine = (text: string, most: number) => {
 function findingLines(findings: Finding[]): string[] {
   const first = (f: Finding) => (f.rule === "not-ready" ? 2 : 0) + Number(f.gated);
   const sorted = [...findings].sort((a, b) => first(b) - first(a));
-  const lines = sorted.slice(0, LINES).map((f) => `  ${f.gated ? "✗" : "·"} ${f.rule} · ${oneLine(f.element, 80)} · ${oneLine(f.detail, 240)}${f.gated ? "" : " (waived, known or only reported)"}`);
+  const lines = sorted.slice(0, LINES).map((f) => `  ${f.gated ? "✗" : "·"} ${f.rule} · ${oneLine(f.element, 80)} · ${oneLine(f.detail, 240)}${f.defaultFontSize ? ` (default font size ${f.defaultFontSize}px)` : ""}${f.gated ? "" : " (waived, known or only reported)"}`);
   const rest = sorted.slice(LINES);
   if (rest.length) {
     const rules = [...new Set(rest.map((f) => f.rule))].map((rule) => `${rule} ${rest.filter((f) => f.rule === rule).length}`);
@@ -945,7 +981,7 @@ function findingLines(findings: Finding[]): string[] {
 function tell(log: (line: string) => void, findings: Finding[]) {
   const places = new Map<string, Finding[]>();
   for (const f of findings) {
-    const place = f.site === "repository" || f.rule === "https" ? pageOf(f) : `${`${f.width}×${f.height}`.padEnd(9)} ${f.theme.padEnd(5)} ${pageOf(f)}`;
+    const place = f.site === "repository" || f.rule === "https" ? pageOf(f) : `${`${f.width}×${f.height}`.padEnd(9)} ${f.theme.padEnd(5)}${f.defaultFontSize ? ` default font size ${f.defaultFontSize}px` : ""} ${pageOf(f)}`;
     places.set(place, [...(places.get(place) ?? []), f]);
   }
   for (const [place, found] of places) for (const line of [`✗ ${place}: ${found.length}`, ...findingLines(found)]) log(line);
@@ -958,7 +994,7 @@ const fileName = (text: string) => {
   return name.length <= 80 ? name : `${name.slice(0, 60).replace(/-$/, "")}-${createHash("sha256").update(name).digest("hex").slice(0, 8)}`;
 };
 const caption = (f: Finding) =>
-  `${f.page} at ${f.width}×${f.height}@${f.dpr ?? dprAt(f.width)}x ${f.theme}: ${LABELS[f.rule] ?? f.rule}, ${f.element} (${f.detail})${HINTS[f.rule] ? `: ${HINTS[f.rule]}` : ""}`;
+  `${f.page} at ${f.width}×${f.height}@${f.dpr ?? dprAt(f.width)}x ${f.theme}${f.defaultFontSize ? `, default font size ${f.defaultFontSize}px` : ""}: ${LABELS[f.rule] ?? f.rule}, ${f.element} (${f.detail})${HINTS[f.rule] ? `: ${HINTS[f.rule]}` : ""}`;
 /**
  * The time-driven animations still running on the page, as a sentence for an error. Scroll-driven animations stay in
  * `"running"` at rest and are left out.
@@ -1381,7 +1417,19 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   const dealt = config.pageWeights ? new Map(dealUnits(triples, config.pageWeights, n).map((shardOf, i) => [`${triples[i]!.s}/${triples[i]!.h}/${triples[i]!.p}`, shardOf])) : undefined;
   const unit = (size: number, theme: number, page: number) => (dealt ? dealt.get(`${size}/${theme}/${page}`) === k - 1 : diagonal(size, theme, page));
   const swept = list.filter((_, p) => sizes.some((_, s) => themes.some((_, t) => unit(s, t, p))));
-  const report: Report = { targets: options.targets, sizes, themes, cornerChecks: true, ...(n > 1 ? { shard: `${k}/${n}` } : {}), pages: swept.map(({ site, page, name }) => ({ site, page, name })), findings: [], fixed: [], candidates: [], shots: [], allowances: [], waivers: waiversOf(config) };
+  const textBaseSize = sizes.length ? sizes.reduce((narrowest, size, index) => size[0] < sizes[narrowest]![0] ? index : narrowest, 0) : -1;
+  const textBaseTheme = themes.indexOf("light");
+  const textSize = options.largeText ? {
+    defaultFontSize: 32,
+    width: textBaseSize < 0 ? 0 : sizes[textBaseSize]![0],
+    height: textBaseSize < 0 ? 0 : sizes[textBaseSize]![1],
+    visits: 0,
+    ...(engine !== "chromium" ? { notRun: "Chromium is required" } : textBaseSize < 0 ? { notRun: "no screen sizes are in this run" } : textBaseTheme < 0 ? { notRun: "the light theme is not in this run" } : {}),
+  } : undefined;
+  const textTargets = options.largeText && engine === "chromium" && sizes.length > 0 && textBaseTheme >= 0
+    ? list.filter((_, p) => unit(textBaseSize, textBaseTheme, p))
+    : [];
+  const report: Report = { targets: options.targets, sizes, themes, ...(textSize ? { textSize } : {}), cornerChecks: true, ...(n > 1 ? { shard: `${k}/${n}` } : {}), pages: swept.map(({ site, page, name }) => ({ site, page, name })), findings: [], fixed: [], candidates: [], shots: [], allowances: [], waivers: waiversOf(config) };
   if (!swept.length) {
     await close();
     // A shard with nothing to sweep still writes its report, so a merge of every shard's folder works.
@@ -1426,8 +1474,8 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   // The tabs somebody clicked, tapped or pressed a key in, as the browser itself reports it (listenForPresses).
   const pressedIn = new WeakSet<Page>();
   // Pages are checked with reduced motion, so a screenshot holds still; the walk moves as most people see a page.
-  const contextFor = async (width: number, height: number, theme: string, motion: "reduce" | "no-preference" = "reduce") => {
-    const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: dprAt(width), colorScheme: theme as "light" | "dark", reducedMotion: motion });
+  const contextFor = async (width: number, height: number, theme: string, motion: "reduce" | "no-preference" = "reduce", on = browser) => {
+    const context = await on.newContext({ viewport: { width, height }, deviceScaleFactor: dprAt(width), colorScheme: theme as "light" | "dark", reducedMotion: motion });
     await context.addInitScript(listenForReady, ["ouro:ready", ...readyEvents]);
     await context.exposeBinding("__ouroPress", ({ page }) => void pressedIn.add(page));
     await context.addInitScript(listenForPresses);
@@ -1468,10 +1516,10 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   };
   const cdpBrowser = browser as unknown as { newBrowserCDPSession?: () => Promise<FreezeCdp> };
   // A finding, recorded, and photographed with its element outlined unless the page already has one of it or 40.
-  const record = async (page: Page, target: Target, issue: PageIssue, width: number, height: number, theme: string) => {
+  const record = async (page: Page, target: Target, issue: PageIssue, width: number, height: number, theme: string, defaultFontSize?: number) => {
     const { ref, rule, element, detail, value, budget, unit, samples, image, swap } = issue;
     const measured = value === undefined ? {} : { value, budget: budget!, unit: unit!, ...(samples ? { samples } : {}) };
-    const f: Finding = { site: target.site, page: target.page, width, height, theme, rule, element, detail, ...measured, gated: isGated(config, target.page, rule, detail, element, width), knownAs: knownKey({ rule, element, detail, width }), dpr: dprAt(width), ...(image ? { image: { ...image, ...placeOf(target, image.src) } } : {}), ...(swap ? { swap } : {}) };
+    const f: Finding = { site: target.site, page: target.page, width, height, theme, ...(defaultFontSize ? { defaultFontSize } : {}), rule, element, detail, ...measured, gated: defaultFontSize ? false : isGated(config, target.page, rule, detail, element, width), knownAs: knownKey({ rule, element, detail, width }), dpr: dprAt(width), ...(image ? { image: { ...image, ...placeOf(target, image.src) } } : {}), ...(swap ? { swap } : {}) };
     findings.push(f);
     const key = keyOf(f);
     if (pictured.has(key) || closeUps.get(target)! >= MAX_CLOSE_UPS) return;
@@ -1864,6 +1912,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   };
   // Each page's hero art in its light run, by page and size, for dark-art in its dark run.
   const lightArt = new Map<string, HeroArt | null>();
+  const textBaselines = new Map<Target, VisibleContent>();
   const checkPage = async (first: Page, target: Target, width: number, height: number, theme: string, clock = pageClock()) => {
     // A page whose renderer froze in its own paint scan is closed and replaced by a fresh load of the page.
     let page = first;
@@ -1893,6 +1942,11 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       try {
         // One still fading in is judged once it is drawn.
         await settle(page);
+        if (
+          textSize && engine === "chromium" && width === textSize.width && height === textSize.height && theme === "light" &&
+          !textBaselines.has(target) && await stillHere()
+        )
+          textBaselines.set(target, await page.evaluate(visibleContent));
         const made = issues.filter(({ rule }) => rule === "opens-unasked").map(({ ref }) => ref);
         const late = (await findFirstRun(made)).filter((issue) => issue.rule === "opens-unasked" && !issues.some(({ rule, element }) => rule === issue.rule && element === issue.element));
         const refs = late.map(({ ref }) => ref);
@@ -2290,6 +2344,100 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       }),
     );
 
+    if (textTargets.length && textSize) {
+      const textBrowser = await launch(chromium, executablePath, install, textSize.defaultFontSize);
+      try {
+        for (const target of textTargets) {
+          const width = textSize.width;
+          const height = textSize.height;
+          const theme = "light";
+          const baseline = textBaselines.get(target);
+          const file = `${target.name}-${width}x${height}-${theme}-default-font-size-${textSize.defaultFontSize}.jpg`;
+          const firstFinding = findings.length;
+          let ready = false;
+          let elements = 0;
+          let rules = 0;
+          let shotTaken = false;
+          log(`→ ${`${width}×${height}`.padEnd(9)} default font size ${textSize.defaultFontSize}px ${pageOf(target)}`);
+          const context = await contextFor(width, height, theme, "reduce", textBrowser);
+          let timer: NodeJS.Timeout | undefined;
+          const hung = Symbol("large-text-hung");
+          const deadline = pageDeadlineOf(pageClock(), pageDeadline, hung, (handle) => (timer = handle));
+          try {
+            const page = await context.newPage();
+            const work = async () => {
+              const reached = await reach(page, target);
+              ready = reached.ready;
+              if (stopped(target, reached.failed) || !ready) {
+                const detail = reached.failed ? `could not open the page: ${reached.failed}` : `no ready signal in ${readyTimeout / 1000} s`;
+                findings.push({ site: target.site, page: target.page, width, height, theme, defaultFontSize: textSize.defaultFontSize, rule: "not-ready", element: "the page", detail, gated: false, dpr: dprAt(width) });
+                return;
+              }
+              await settle(page);
+              const measured = await page.evaluate(visibleContent);
+              elements = await page.evaluate("document.querySelectorAll('*').length");
+              rules = 1;
+              if (!baseline || !Number.isFinite(measured.rootFontSize) || !Number.isFinite(baseline.rootFontSize) || Math.abs(measured.rootFontSize - baseline.rootFontSize * 2) > 0.5) {
+                const detail = baseline
+                  ? `Chromium's default font size produced a ${baseline.rootFontSize}px root, not twice the normal ${baseline.rootFontSize}px root`
+                  : `the normal ${width}x${height} light visit did not produce a ready content baseline`;
+                findings.push({ site: target.site, page: target.page, width, height, theme, defaultFontSize: textSize.defaultFontSize, rule: "text-size-unapplied", element: "the page's default text size", detail, gated: false, dpr: dprAt(width) });
+              } else {
+                rules = 4;
+                const sizeIssues = await page.evaluate(findSizeIssues, { measures: measuresFor(config, target.page) });
+                const layoutIssues = await page.evaluate(findLayoutIssues, {});
+                const issues = [...sizeIssues.filter(({ rule }) => rule === "clipped-text" || rule === "sideways-scroll"), ...layoutIssues.filter(({ rule }) => rule === "off-screen")];
+                for (const issue of issues) await record(page, target, issue, width, height, theme, textSize.defaultFontSize);
+                const visible = new Map<string, number>();
+                for (const item of measured.items) {
+                  const key = JSON.stringify([item.element, item.text]);
+                  visible.set(key, (visible.get(key) ?? 0) + 1);
+                }
+                for (const item of baseline.items) {
+                  const key = JSON.stringify([item.element, item.text]);
+                  const occurrences = visible.get(key) ?? 0;
+                  if (occurrences === 0) {
+                    findings.push({
+                      site: target.site,
+                      page: target.page,
+                      width,
+                      height,
+                      theme,
+                      defaultFontSize: textSize.defaultFontSize,
+                      rule: "clipped-text",
+                      element: item.element,
+                      detail: `visible content "${item.text.slice(0, 60)}${item.text.length > 60 ? "…" : ""}" disappeared`,
+                      gated: false,
+                      dpr: dprAt(width),
+                    });
+                  } else visible.set(key, occurrences - 1);
+                }
+              }
+              await page.evaluate("window.scrollTo(0, 0)");
+              await snap(page, { path: join(out, "sheets/shots", file), type: "jpeg", quality: 70, scale: "css" }, cdpBrowser);
+              shotTaken = true;
+            };
+            const result = await Promise.race([work(), deadline]).catch((problem: unknown) => problem);
+            if (result === hung || result instanceof Error) {
+              const detail = result === hung ? `did not finish its checks in ${pageDeadline / 1000} s` : `stopped while checking larger text: ${(result as Error).message.split("\n")[0]}`;
+              findings.push({ site: target.site, page: target.page, width, height, theme, defaultFontSize: textSize.defaultFontSize, rule: "not-ready", element: "the page", detail, gated: false, ...(result === hung ? { timedOut: true as const } : {}), dpr: dprAt(width) });
+            }
+          } finally {
+            clearTimeout(timer);
+            await context.close();
+          }
+          textSize.visits++;
+          const modeFindings = findings.slice(firstFinding);
+          const count = modeFindings.length;
+          if (shotTaken) shots.push({ site: target.site, page: target.page, file, width, height, theme, defaultFontSize: textSize.defaultFontSize, count, ready, elements, rules });
+          log(`${count ? "·" : "✓"} ${`${width}×${height}`.padEnd(9)} default font size ${textSize.defaultFontSize}px ${pageOf(target)}${count ? `: ${count}` : ""}`);
+          for (const line of findingLines(modeFindings)) log(line);
+        }
+      } finally {
+        await textBrowser.close();
+      }
+    }
+
     inSweepOrder(findings, sizes, themes, list);
     inSweepOrder(report.shots, sizes, themes, list);
 
@@ -2430,7 +2578,28 @@ async function merge({ dirs, out, config, chromium, executablePath, install, log
   const pages = new Map<string, PageRef>();
   for (const r of reports) for (const p of r.pages) pages.set(pageOf(p), p);
   const order = [...pages.keys()].sort();
-  const merged: Report = { targets: [...new Set(reports.flatMap((r) => r.targets))], sizes, themes, cornerChecks: reports.every((r) => r.cornerChecks === true), pages: order.map((key) => pages.get(key)!), findings: [], fixed: [], candidates: [], shots: [], allowances: [] };
+  const textReports = reports.flatMap((r) => r.textSize ? [r.textSize] : []);
+  const merged: Report = {
+    targets: [...new Set(reports.flatMap((r) => r.targets))],
+    sizes,
+    themes,
+    ...(textReports.length ? {
+      textSize: {
+        defaultFontSize: textReports[0]!.defaultFontSize,
+        width: textReports[0]!.width,
+        height: textReports[0]!.height,
+        visits: textReports.reduce((sum, r) => sum + r.visits, 0),
+        ...(textReports.find((r) => r.notRun)?.notRun ? { notRun: textReports.find((r) => r.notRun)!.notRun } : {}),
+      },
+    } : {}),
+    cornerChecks: reports.every((r) => r.cornerChecks === true),
+    pages: order.map((key) => pages.get(key)!),
+    findings: [],
+    fixed: [],
+    candidates: [],
+    shots: [],
+    allowances: [],
+  };
   const allowed = new Set<string>();
   for (const a of reports.flatMap((r) => r.allowances)) {
     const key = JSON.stringify([a.site, a.page, a.rules, a.element, a.reason]);
@@ -2443,9 +2612,9 @@ async function merge({ dirs, out, config, chromium, executablePath, install, log
   const rank = (f: Finding) => [sizes.findIndex(([w, h]) => w === f.width && h === f.height), themes.indexOf(f.theme), order.indexOf(pageOf(f))];
   const byRank = (a: Finding, b: Finding) => {
     const [x, y] = [rank(a), rank(b)];
-    return x[0]! - y[0]! || x[1]! - y[1]! || x[2]! - y[2]!;
+    return x[0]! - y[0]! || x[1]! - y[1]! || x[2]! - y[2]! || (a.defaultFontSize ?? 0) - (b.defaultFontSize ?? 0);
   };
-  const all = reports.flatMap((r) => r.findings.map((f) => ({ f: { ...f, gated: config ? isGated(config, f.page, f.rule, f.detail, f.element, f.width) : f.gated }, dir: r.dir })));
+  const all = reports.flatMap((r) => r.findings.map((f) => ({ f: { ...f, gated: f.defaultFontSize ? false : config ? isGated(config, f.page, f.rule, f.detail, f.element, f.width) : f.gated }, dir: r.dir })));
   all.sort((a, b) => byRank(a.f, b.f));
   const pictured = new Set<string>();
   const counts = new Map<string, number>();
@@ -2504,10 +2673,11 @@ function group(findings: Finding[]): (Finding & { sizes: string[] })[] {
 }
 
 // The Markdown report: a row per page with each rule's count, then every finding with the sizes it shows at.
-function summary({ findings, fixed, pages, sizes, themes, shard, allowances, waivers = [], cornerChecks, unjudged }: Report): string {
+function summary({ findings, fixed, pages, sizes, themes, shard, allowances, waivers = [], cornerChecks, unjudged, textSize }: Report): string {
   const rows = group(findings);
   const lines = [
     `### Ouro check: ${pages.length} page${pages.length === 1 ? "" : "s"} at ${sizes.length} size${sizes.length === 1 ? "" : "s"}, ${themes.join(" and ")}, density 2 (1 above 3072px wide)${shard ? `, shard ${shard}` : ""}`,
+    ...(textSize ? ["", textSize.notRun ? `Chromium default font size ${textSize.defaultFontSize}px not run: ${textSize.notRun}.` : `Chromium default font size ${textSize.defaultFontSize}px: ${textSize.visits} extra ${textSize.width}×${textSize.height} light visit${textSize.visits === 1 ? "" : "s"}; findings are reported without gating.`] : []),
     "",
     `| | Page | ${RULES.map((rule) => LABELS[rule]).join(" | ")} |`,
     `|---|---|${RULES.map(() => "---").join("|")}|`,
@@ -2603,6 +2773,7 @@ interface Args {
   out: string;
   pages?: string | undefined;
   sizes: [number, number][];
+  largeText: boolean;
   themes: string[];
   shard: [number, number];
   engine: Engine;
@@ -2641,7 +2812,8 @@ const REPORT_FLAGS: Readonly<Record<string, FlagSpec>> = Object.freeze({
 
 const CHECK_FLAGS: Readonly<Record<string, FlagSpec>> = Object.freeze({
   pages: { type: "string", placeholder: "<glob>", description: "Only the pages of the built folder that the glob matches, such as one section's pages." },
-  sizes: { type: "list", placeholder: "<WxH,…>", description: "The screen sizes (default: from a phone to a wide desktop, and short landscape screens)." },
+  sizes: { type: "list", placeholder: "<WxH,…>", description: "The screen sizes (default: from a phone to a wide desktop, and short landscape screens); with no custom sizes, also checks the narrowest in Chromium at default font size 32px." },
+  "large-text": { type: "boolean", description: "Also check each page at the narrowest selected size in Chromium with the default font size doubled to 32px." },
   themes: { type: "list", placeholder: "<light,dark>", description: "The colour schemes (default both)." },
   shard: { type: "string", placeholder: "<k/n>", description: "This job's share, the kth of n parallel jobs; merge their out folders after." },
   before: { type: "string", placeholder: "<report.json>", description: "An earlier report, to show a before and after of what was fixed since." },
@@ -2743,6 +2915,7 @@ function argsOf(cli: Cli, cmd: CommandDef, input: Input, context: Env): Args {
     out: text("out") ?? "ouro-check",
     pages: text("pages"),
     sizes: watching && input["sizes"] === undefined ? [[1280, 800]] : sizesOf(cli, cmd, input),
+    largeText: input["large-text"] === true,
     themes: watching && input["themes"] === undefined ? ["light"] : themesOf(cli, cmd, input),
     shard: shardOf(cli, cmd, input),
     engine: engineOf(cli, cmd, input),
@@ -2796,8 +2969,8 @@ const CHROMIUM_ARGS = [...CHROMIUM_KEYCHAIN_ARGS, "--disable-lcd-text"] as const
 
 // Chromium for the sweep. On a first run Playwright has none yet, so it is downloaded once and the check goes on,
 // rather than stopping and costing the person (or agent) a turn to run the download themselves.
-async function launch(chromium: BrowserType, executablePath: string | undefined, install: (() => Promise<void>) | undefined): Promise<Browser> {
-  const args = chromium.name?.() === "webkit" ? undefined : [...CHROMIUM_ARGS];
+async function launch(chromium: BrowserType, executablePath: string | undefined, install: (() => Promise<void>) | undefined, defaultFontSize?: number): Promise<Browser> {
+  const args = chromium.name?.() === "webkit" ? undefined : [...CHROMIUM_ARGS, ...(defaultFontSize ? [`--blink-settings=defaultFontSize=${defaultFontSize}`] : [])];
   const options = { headless: true, ...(args ? { args } : {}), ...(executablePath ? { executablePath } : {}) };
   try {
     return await chromium.launch(options);
@@ -2932,7 +3105,7 @@ async function runCheck(context: Env, cli: Cli, cmd: CommandDef, input: Input, j
   const browsers = createRequire(import.meta.url)(playwright) as { chromium: BrowserType; webkit: BrowserType };
   // Several pages are checked at once; Chromium would otherwise pause animation frames and timers of a page it counts as hidden.
   const keepAwake = ["--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "--disable-background-timer-throttling", ...CHROMIUM_ARGS];
-  const awake = Object.create(browsers.chromium, { launch: { value: (options: Parameters<BrowserType["launch"]>[0]) => browsers.chromium.launch({ ...options, args: keepAwake }) } }) as BrowserType;
+  const awake = Object.create(browsers.chromium, { launch: { value: (options: Parameters<BrowserType["launch"]>[0]) => browsers.chromium.launch({ ...options, args: [...keepAwake, ...(options?.args ?? []).filter((arg) => !keepAwake.includes(arg))] }) } }) as BrowserType;
   const chromium = args.engine === "chromium" ? awake : browsers.webkit;
   // A browser the app names is used as it is; otherwise a missing browser is downloaded on first run.
   const executable = env.BROWSER_EXECUTABLE ? { executablePath: env.BROWSER_EXECUTABLE } : { install: installer(playwright, cwd, log, args.engine) };
@@ -2984,6 +3157,7 @@ async function runCheck(context: Env, cli: Cli, cmd: CommandDef, input: Input, j
         ...executable,
         ...(repo ? { repository: repositoryIssues(repo, true, relative(cwd, configFile)) } : {}),
         ...(env.OURO_CHECK_RUNNER_BASELINE_MS ? { calibration: { baselineMs: Number(env.OURO_CHECK_RUNNER_BASELINE_MS), factor: RUNNER_CALIBRATION.factor } } : {}),
+        ...(!args.watching && (args.largeText || input["sizes"] === undefined) ? { largeText: true } : {}),
         log,
       };
       if (args.watching) return await watchChecks(args, options, log);
