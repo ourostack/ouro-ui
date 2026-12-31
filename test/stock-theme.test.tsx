@@ -2,6 +2,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import baseCss from "@/registry/ouro/theme/ouro-base.css?raw";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { pageCss } from "@/registry/ouro/lib/ouro/testing/page-css";
 import { Alert } from "@/registry/ouro/components/ouro/alert/alert";
 import { Avatar } from "@/registry/ouro/components/ouro/avatar/avatar";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
@@ -25,7 +26,7 @@ import { Table } from "@/registry/ouro/components/ouro/table/table";
 import { TabsIndicator, TabsList, TabsPanel, TabsRoot, TabsTab } from "@/registry/ouro/components/ouro/tabs/tabs-parts";
 import { ThreadRail } from "@/registry/ouro/components/ouro/thread-rail/thread-rail";
 import { ToggleGroup } from "@/registry/ouro/components/ouro/toggle/toggle-group";
-import { page } from "vitest/browser";
+import { commands, page } from "vitest/browser";
 import stockCss from "./shadcn-stock.css?raw";
 
 // Every Button tone and variant, every Text tone and Heading, every Badge tone and
@@ -176,6 +177,43 @@ async function render(css: string, surface: "background" | "popover") {
 for (const [name, css] of Object.entries(themes)) {
   for (const scheme of ["light", "dark"] as const) {
     describe(`${name} theme (${scheme})`, () => {
+      it.each(["more contrast", "less transparency"] as const)("keeps every glass Button tone readable with %s", async (preference) => {
+        document.documentElement.classList.toggle("dark", scheme === "dark");
+        const style = document.createElement("style");
+        style.textContent = css;
+        document.head.append(style);
+        mounted.push(style);
+        const host = document.createElement("div");
+        host.setAttribute("data-theme-probe", "");
+        document.body.append(host);
+        mounted.push(host);
+        const root = createRoot(host);
+        roots.push(root);
+        if (preference === "more contrast") await commands.emulateMedia({ contrast: "more" });
+        else {
+          // Playwright can't emulate this preference, so its rules apply to every page here.
+          const reduced = document.createElement("style");
+          const compiled = pageCss();
+          reduced.textContent = compiled.replace(/@media ?\(prefers-reduced-transparency: ?reduce\)/g, "@media all");
+          expect(reduced.textContent).not.toBe(compiled);
+          document.head.append(reduced);
+          mounted.push(reduced);
+        }
+        try {
+          await act(async () => root.render(<>{tones.map((tone) => (
+            <Button key={tone} variant="glass" tone={tone} data-probe={tone}>{tone}</Button>
+          ))}</>));
+          const measured = ratios(host);
+          expect(measured).toHaveLength(tones.length);
+          for (const button of host.querySelectorAll("[data-probe]")) expect(getComputedStyle(button).backdropFilter).toBe("none");
+          for (const [tone, value] of measured) {
+            expect.soft(value, tone).toBeGreaterThanOrEqual(4.5);
+          }
+        } finally {
+          await commands.emulateMedia({ contrast: "no-preference" });
+        }
+      });
+
       it("the off Switch's edge is a 1px hairline at 3:1 or more against the page", async () => {
         document.documentElement.classList.toggle("dark", scheme === "dark");
         const style = document.createElement("style");

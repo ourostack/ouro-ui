@@ -57,6 +57,15 @@ test("a core release that changes no copied file writes nothing, so it opens no 
   assert.deepEqual(await take(), { files: new Map(), problems: [], unread: [] });
 });
 
+test("a core release that changes Turn updates its test fixture and pin", async () => {
+  const { files, problems } = await take({ "dist/hx/turn.cases.json": '{"cases":[]}\n' });
+  assert.deepEqual(problems, []);
+  assert.equal(files.get("test/fixtures/turn/turn.cases.json").toString(), '{"cases":[]}\n');
+  const pin = JSON.parse(files.get("test/fixtures/turn/core.json"));
+  assert.equal(pin.coreTag, "v9.0.0");
+  assert.equal(pin.files["test/fixtures/turn/turn.cases.json"].sha256, sha256(files.get("test/fixtures/turn/turn.cases.json")));
+});
+
 test("a copy edited here, or one the core release no longer has, stops every file and is named", async () => {
   const edited = await take({ [FROM]: "{}" }, (path) => (path === SPEC ? Buffer.from("edited") : committed(path)));
   assert.equal(edited.files.size, 0);

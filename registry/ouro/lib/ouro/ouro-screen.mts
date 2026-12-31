@@ -40,6 +40,16 @@ export interface ScreenPart extends ComponentSpec {
   covers?: boolean;
   /** What a person does to it, or to anything in it, counts only while it is just as they saw it, as for a confirm question. A node's own `exact` prop asks for the same. */
   exact?: boolean;
+  /** Its `string` and `strings` props that say which of its children go in a place of their own, by id. The rest are its content. */
+  slots?: readonly string[];
+  /** Which of its slots only show things. Nothing a person can use goes in one. */
+  showsOnly?: readonly string[];
+  /** Which of its slots hold only a `Screen.Button` each, for a place that can draw nothing else, such as the platform's own menu. */
+  buttonsOnly?: readonly string[];
+  /** Exactly one of its children is its content; every other is in one of its slots. */
+  oneContent?: boolean;
+  /** Its other `string` props that a screen reader speaks, such as the name of a button the part draws itself. */
+  alsoSpoken?: readonly string[];
 }
 
 /** Ouro's own screen parts. One joins when web, Apple and Android all draw it; until then it is a preview. */
@@ -58,6 +68,50 @@ export const SCREEN_COMPONENTS: Readonly<Record<string, ScreenPart>> = Object.fr
     },
     events: { press: { description: "A person pressed it." } },
   },
+  "Screen.Item": {
+    description: "A row in a list: a title, a line under it, and what goes before, after and under the words.",
+    namedBy: "title",
+    slots: ["media", "actions"],
+    showsOnly: ["media"],
+    props: {
+      title: { description: "What the row is, such as a recipe's name.", required: true, type: { kind: "string" } },
+      description: { description: "A short line under the title.", type: { kind: "string" } },
+      variant: { description: "plain has no frame, for rows in a group; outline is a bordered box for a row on its own.", type: { kind: "enum", values: ["plain", "outline"], default: "plain" } },
+      size: { description: "Space above and below the words.", type: { kind: "enum", values: ["md", "sm"], default: "md" } },
+      mediaSize: { description: "icon is a muted tile for a symbol or one emoji, hidden from assistive technology; sm, md and lg are pictures.", type: { kind: "enum", values: ["icon", "sm", "md", "lg"], default: "sm" } },
+      pressable: { description: "Pressing the row opens something. Left out, it only shows things, and its actions can still be pressed.", type: { kind: "boolean", default: false } },
+      media: { description: "The id of the child that goes before the words. It only shows something.", type: { kind: "string" } },
+      actions: { description: "The ids of the children that go after the words, in order.", type: { kind: "strings" } },
+      children: { description: "Its media, its actions and its content. The content goes under the words, in this order; where the others are in the list changes nothing.", type: { kind: "children" } },
+    },
+    events: { press: { description: "A person pressed the row, not a control in it." } },
+  },
+  "Screen.ItemGroup": {
+    description: "A list of rows, with a label over it, lines between them and what to say when there are none.",
+    namedBy: "label",
+    props: {
+      label: { description: "The words over the list, which are also its spoken name. A list that shows none has an @label.", type: { kind: "string" } },
+      variant: { description: "divided draws a line between rows; plain draws none; outline puts the whole list in one bordered box.", type: { kind: "enum", values: ["divided", "plain", "outline"], default: "divided" } },
+      ordered: { description: "The order matters, so assistive technology says each row's place.", type: { kind: "boolean", default: false } },
+      empty: { description: "What to show in place of the list and its label when it has no rows, such as No recipes yet. Left out, a list with no rows shows only its label.", type: { kind: "string" } },
+      children: { description: "Its rows, in order. Each child is one row: a Screen.Item, or a part that holds one.", type: { kind: "children" } },
+    },
+  },
+  "Screen.SwipeActions": {
+    description: "A row with actions that a swipe shows. The same ones are always in a menu too, so a swipe is never the only way.",
+    namedBy: "label",
+    slots: ["leading", "trailing"],
+    buttonsOnly: ["leading", "trailing"],
+    oneContent: true,
+    alsoSpoken: ["actionsLabel"],
+    props: {
+      label: { description: "What the row is, such as a message's subject. It names the row and the button that opens the menu, and is only spoken, so it needs no @label.", required: true, type: { kind: "string" } },
+      actionsLabel: { description: "The name of the button that opens the menu, when Actions for and the label isn't right.", type: { kind: "string" } },
+      leading: { description: "The ids of the buttons a swipe toward the end shows, in order. A long swipe presses the first, or does nothing while that one is disabled or busy.", type: { kind: "strings" } },
+      trailing: { description: "The ids of the buttons a swipe toward the start shows, in order. A long swipe presses the first, or does nothing while that one is disabled or busy.", type: { kind: "strings" } },
+      children: { description: "One row, usually a Screen.Item, and the buttons. The menu lists the leading ones first. Of a button, the swipe and the menu use everything but variant and size, and one with no tone is primary, as anywhere. With no buttons there is no menu and nothing to swipe.", type: { kind: "children" } },
+    },
+  },
 });
 
 /** Why an app's own screen parts can't join its screens, or an empty list when they can. */
@@ -74,7 +128,7 @@ export function screenPartProblems(parts: unknown): string[] {
     const unknown = (o: Record<string, unknown>, known: string[], where: string): void => {
       for (const k of Object.keys(o)) if (!known.includes(k)) problems.push(`${where} has no ${k}; it holds ${known.join(", ")}.`);
     };
-    unknown(spec, ["description", "props", "events", "namedBy", "covers", "exact"], at);
+    unknown(spec, ["description", "props", "events", "namedBy", "covers", "exact", "slots", "showsOnly", "buttonsOnly", "oneContent", "alsoSpoken"], at);
     for (const key of ["disabled", "exact"]) {
       const prop = own(spec.props, key);
       const type = isObj(prop) && isObj(prop.type) ? prop.type : undefined;
@@ -85,9 +139,18 @@ export function screenPartProblems(parts: unknown): string[] {
       const prop = typeof key === "string" ? own(props, key) : undefined;
       return isObj(prop) && isObj(prop.type) ? prop.type.kind : undefined;
     };
-    for (const flag of ["covers", "exact"]) if (spec[flag] !== undefined && typeof spec[flag] !== "boolean") problems.push(`${at}: ${flag} is true or false.`);
+    for (const flag of ["covers", "exact", "oneContent"]) if (spec[flag] !== undefined && typeof spec[flag] !== "boolean") problems.push(`${at}: ${flag} is true or false.`);
     if (spec.namedBy !== undefined && kindOf(spec.namedBy) !== "string") problems.push(`${at}: namedBy is one of its string props.`);
     if (spec.namedBy === undefined && spec.covers === true) problems.push(`${at}: it covers the screen, so namedBy says which prop a screen reader speaks.`);
+    if (spec.slots !== undefined && !(Array.isArray(spec.slots) && spec.slots.every((s) => ["string", "strings"].includes(kindOf(s) as string)) && new Set(spec.slots).size === spec.slots.length && kindOf("children") === "children")) problems.push(`${at}: slots lists its string and strings props that name its children, each once, and it has a children prop.`);
+    if (Array.isArray(spec.slots) && spec.namedBy !== undefined && spec.slots.includes(spec.namedBy)) problems.push(`${at}: ${spec.namedBy} can't be both a slot and namedBy, or a screen reader would speak a child's id.`);
+    for (const kind of ["showsOnly", "buttonsOnly"]) {
+      const some = spec[kind];
+      if (some !== undefined && !(Array.isArray(some) && Array.isArray(spec.slots) && some.every((s) => (spec.slots as unknown[]).includes(s)))) problems.push(`${at}: ${kind} lists some of its slots.`);
+    }
+    if (Array.isArray(spec.showsOnly) && Array.isArray(spec.buttonsOnly) && spec.showsOnly.some((s) => (spec.buttonsOnly as unknown[]).includes(s))) problems.push(`${at}: a slot is in showsOnly or buttonsOnly, not both.`);
+    if (spec.oneContent === true && !Array.isArray(spec.slots)) problems.push(`${at}: oneContent is for a part with slots.`);
+    if (spec.alsoSpoken !== undefined && !(Array.isArray(spec.alsoSpoken) && spec.alsoSpoken.every((s) => kindOf(s) === "string" && s !== spec.namedBy && !(Array.isArray(spec.slots) && spec.slots.includes(s))))) problems.push(`${at}: alsoSpoken lists string props that are neither namedBy nor a slot.`);
     if (spec.events === undefined) continue;
     if (!isObj(spec.events)) {
       problems.push(`${at}: events is an object of { name: { description, value? } }.`);
@@ -137,6 +200,17 @@ export function screenCatalog(parts: Readonly<Record<string, ScreenPart>> = {}):
 // The tree
 // ---------------------------------------------------------------------------------------------------------------
 
+/** The id of the first node from here down that has events, or undefined. */
+function firstUsable(catalog: ScreenCatalog, node: unknown): string | undefined {
+  if (!isNode(node)) return undefined;
+  if (Object.keys(own(catalog.components, node.component)?.events ?? {}).length) return node.id;
+  for (const c of node.children) {
+    const found = firstUsable(catalog, c);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
 /**
  * Every problem in a screen's tree: what `validateTree` finds, an id used twice, and a part without a well-formed name.
  * An empty list means it renders.
@@ -164,6 +238,32 @@ export function screenTreeProblems(catalog: ScreenCatalog, tree: unknown): TreeP
         const fault = nameFault(words);
         if (fault) problems.push({ path: `${at}/props/${part.namedBy}`, message: `${part.namedBy} ${fault}` });
       } else if (words === undefined && !part.props[part.namedBy]!.required) problems.push({ path: `${at}/props/${part.namedBy}`, message: `${n.component} needs ${part.namedBy} or an @label: a screen reader speaks it.` });
+    }
+    for (const key of part?.alsoSpoken ?? []) {
+      const words = own(n.props, key);
+      const fault = typeof words === "string" ? nameFault(words) : undefined;
+      if (fault) problems.push({ path: `${at}/props/${key}`, message: `${key} ${fault}` });
+    }
+    // A child is in one place: a slot that names it, or the part's content.
+    const placed = new Set<unknown>();
+    const ids = n.children.map((c) => (isObj(c) ? c.id : undefined));
+    for (const slot of part?.slots ?? []) {
+      const given = own(n.props, slot);
+      for (const id of Array.isArray(given) ? given : [given]) {
+        // validateTree has said so when it isn't text.
+        if (typeof id !== "string") continue;
+        if (!ids.includes(id)) problems.push({ path: `${at}/props/${slot}`, message: `${slot} names ${JSON.stringify(id)}, which isn't one of its children. Fix: put it in children, or leave it out here.` });
+        else if (placed.has(id)) problems.push({ path: `${at}/props/${slot}`, message: `${slot} names ${JSON.stringify(id)}, which already has a place. Fix: name each child once.` });
+        placed.add(id);
+        const child = n.children.find((c) => isObj(c) && c.id === id);
+        const used = part!.showsOnly?.includes(slot) ? firstUsable(catalog, child) : undefined;
+        if (used !== undefined) problems.push({ path: `${at}/props/${slot}`, message: `${slot} only shows things, and ${JSON.stringify(used)} is something a person uses. Fix: put it in another place.` });
+        if (part!.buttonsOnly?.includes(slot) && isObj(child) && child.component !== "Screen.Button") problems.push({ path: `${at}/props/${slot}`, message: `${slot} holds only buttons, and ${JSON.stringify(id)} isn't a Screen.Button. Fix: make it one, or put it in another place.` });
+      }
+    }
+    if (part?.oneContent) {
+      const rest = ids.filter((id) => !placed.has(id)).length;
+      if (rest !== 1) problems.push({ path: `${at}/children`, message: `${n.component} holds one child besides those ${part.slots!.join(" and ")} name, and this has ${rest}. Fix: give it one, and name each of the others in its place.` });
     }
     // An event names one of these, so each is there once, as a child's id is.
     for (const e of Object.values(part?.events ?? {})) for (const f of Object.values(e.value ?? {})) {
@@ -280,6 +380,7 @@ export function screenEventProblems(catalog: ScreenCatalog, tree: ComposedNode, 
   if (!isTyping(part, event.event)) {
     if (node.props.disabled === true) return no("/id", `${JSON.stringify(event.id)} is disabled.`);
     if (node.component === "Screen.Button" && node.props.busy === true) return no("/id", `${JSON.stringify(event.id)} is busy.`);
+    if (node.component === "Screen.Item" && node.props.pressable !== true) return no("/id", `${JSON.stringify(event.id)} isn't pressable.`);
     const cover = topCover(catalog, tree);
     if (cover && !path.includes(cover)) return no("/id", `${JSON.stringify(event.id)} is behind ${JSON.stringify(cover.id)}.`);
     const isExact = (n: ComposedNode): boolean => own(catalog.components, n.component)?.exact === true || n.props.exact === true;
