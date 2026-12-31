@@ -1,4 +1,4 @@
-export { frameClass, handwritingClass, ideasBoardAx, matClass, paperClass, paperSentClass, pinClass, quietClass, screenClass };
+export { frameClass, handwritingClass, ideasBoardAx, matClass, paperClass, paperSentClass, pinClass, quietClass, screenClass, sheetClass };
 
 import { defineComponentAx } from "@/registry/ouro/ax/component";
 
@@ -15,7 +15,8 @@ const handwritingClass =
 /**
  * The paper an idea is written on. Paper is the same in light and dark, so it sets the colours of what is on it. The
  * sheet is drawn behind it, a little crooked, and only the sheet is, so the words, the buttons and the focus outline on
- * it stay sharp. The paper's own fill stays inside the padding, under the words. The margin is room for the sheet's
+ * it stay sharp. The paper's own fill stays inside the padding, under the words, its
+ * `::before` is the sheet's edge, and `sheetClass` the sheet's fill and shadow. The margin is room for the sheet's
  * tilted corners, so a long idea doesn't make the page scroll sideways.
  *
  * @internal
@@ -23,10 +24,13 @@ const handwritingClass =
 const paperClass =
   "relative isolate mx-1.5 box-border min-w-0 bg-[#fffdf6] bg-clip-content px-4 pt-5.5 pb-4 text-[#2c2c2c] " +
   "before:absolute before:inset-0 before:-z-10 before:box-border before:origin-top before:-rotate-[0.4deg] before:rounded-[3px] " +
-  "before:border before:border-solid before:border-[#e6dfcd] before:bg-[#fffdf6] before:shadow-(--shadow-lg) before:content-[''] " +
+  "before:border before:border-solid before:border-[#e6dfcd] before:content-[''] " +
   "origin-top motion-safe:transition-[rotate,scale] motion-safe:duration-(--ouro-duration-slow) motion-safe:ease-(--ouro-ease-out) " +
   "[--foreground:#2c2c2c] [--primary:#2c2c2c] [--primary-foreground:#fffdf6] [--muted:#f1ecdf] [--muted-foreground:#706a60] " +
   "[--accent:#f1ecdf] [--accent-foreground:#2c2c2c] [--secondary:#f1ecdf] [--secondary-foreground:#2c2c2c] [--destructive:#a8201a] [--ring:#2c2c2c]";
+
+/** The sheet's fill and shadow, under its edge and as crooked. @internal */
+const sheetClass = "absolute inset-0 -z-20 origin-top -rotate-[0.4deg] rounded-[3px] bg-[#fffdf6] shadow-(--shadow-lg)";
 
 /** A paper just sent, which swings in from its pin. @internal */
 const paperSentClass = "motion-safe:starting:-rotate-7 motion-safe:starting:scale-[1.06]";

@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type ChangeEvent, type JSX, type KeyboardEvent, type ReactNode, type SVGProps } from "react";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
-import { frameClass, handwritingClass, matClass, paperClass, paperSentClass, pinClass, quietClass, screenClass } from "@/registry/ouro/components/ouro/ideas-board/ideas-board-styles";
+import { frameClass, handwritingClass, matClass, paperClass, paperSentClass, pinClass, quietClass, screenClass, sheetClass } from "@/registry/ouro/components/ouro/ideas-board/ideas-board-styles";
 import { TextArea } from "@/registry/ouro/components/ouro/text-field/text-area";
 import { AFTER_ACTION_MS, announce } from "@/registry/ouro/lib/ouro/announce";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
@@ -128,6 +128,7 @@ export function Paper({ isSent = false, onSettled, className, children }: { isSe
         if (event.target === event.currentTarget) onSettled?.();
       }}
     >
+      <span aria-hidden="true" className={sheetClass} data-ouro-allow="clearance" data-ouro-allow-why="this is the sheet everything on the paper lies on, focus outlines too" />
       <span aria-hidden="true" className={pinClass} style={{ borderRadius: "50%" }} />
       {children}
     </div>
