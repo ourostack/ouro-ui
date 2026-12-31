@@ -971,19 +971,18 @@ describe("Menu items", () => {
     const [parent, child] = menus();
     expect(guardsIn(parent!)).toHaveLength(2);
     guardsAsOnApple();
-    // The parent menu holds items only (aria-required-children); the parent's own guards stay buttons for VoiceOver.
+    // The parent menu holds items only (aria-required-children).
     await expect.poll(() => guardsIn(parent!).map((guard) => [guard.getAttribute("role"), guard.getAttribute("aria-hidden")])).toEqual([
       [null, "true"],
       [null, "true"],
     ]);
     expect(describeFindings(await structureFindings())).toBe("");
-    expect(guardsIn(document.body).filter((guard) => !parent!.contains(guard)).map((guard) => guard.getAttribute("role"))).toContain("button");
     expect(child!.closest("[data-ouro='menu-portal']")).not.toBeNull();
     // Tab still stops on them: they keep their place in the focus order.
     expect(guardsIn(parent!).map((guard) => guard.getAttribute("tabindex"))).toEqual(["0", "0"]);
   });
 
-  it("hides the focus guards around a submenu's items from VoiceOver's cursor, and leaves the parent menu's as buttons", async () => {
+  it("hides the focus guards around a submenu's items and its parent menu's from VoiceOver's cursor, and Tab still stops on them", async () => {
     await render(
       <Menu trigger={<Button>Actions</Button>}>
         <MenuItem>Edit</MenuItem>
@@ -1003,11 +1002,12 @@ describe("Menu items", () => {
     expect(around(child!)).toHaveLength(2);
     expect(around(parent!)).toHaveLength(2);
     guardsAsOnApple();
-    await expect.poll(() => around(child!).map((guard) => [guard.getAttribute("role"), guard.getAttribute("aria-hidden"), guard.getAttribute("tabindex")])).toEqual([
-      [null, "true", "0"],
-      [null, "true", "0"],
-    ]);
-    expect(around(parent!).map((guard) => guard.getAttribute("role"))).toEqual(["button", "button"]);
+    for (const popup of [child!, parent!]) {
+      await expect.poll(() => around(popup).map((guard) => [guard.getAttribute("role"), guard.getAttribute("aria-hidden"), guard.getAttribute("tabindex")])).toEqual([
+        [null, "true", "0"],
+        [null, "true", "0"],
+      ]);
+    }
   });
 
   it("hides the focus guards around a menubar menu's items from VoiceOver's cursor, and Tab still stops on them", async () => {
@@ -1063,21 +1063,32 @@ describe("Menu items", () => {
     expect(document.getElementById(owner.getAttribute("aria-owns")!)!.contains(menus()[1]!)).toBe(true);
   });
 
-  it("leaves a dropdown's focus guards as WebKit on Apple platforms makes them, buttons that VoiceOver's cursor lands on", async () => {
+  it("hides a dropdown's focus guards from VoiceOver's cursor, around its items and beside its trigger, and leaves other popups' guards alone", async () => {
     await render(
-      <Menu trigger={<Button>Actions</Button>}>
-        <MenuItem>Edit</MenuItem>
-      </Menu>,
+      <>
+        <span data-testid="other" data-base-ui-focus-guard="" tabIndex={0} />
+        <Menu trigger={<Button>Actions</Button>}>
+          <MenuItem>Edit</MenuItem>
+        </Menu>
+      </>,
     );
-    await userEvent.click(trigger());
-    await settled();
-    const beside = guardsIn(document.body).filter((guard) => guard.getAttribute("data-type") === "outside");
-    expect(beside).toHaveLength(2);
-    guardsAsOnApple();
-    // Hidden ones change on the next microtask; these stay buttons after it.
-    await act(async () => {});
-    expect(beside.map((guard) => guard.getAttribute("role"))).toEqual(["button", "button"]);
-    expect(document.querySelector("[data-ouro-menu-guards]")).toBeNull();
+    // Opened twice, since each opening mounts the guards again.
+    for (let opening = 0; opening < 2; opening++) {
+      await userEvent.click(trigger());
+      await settled();
+      const own = guardsIn(document.body).filter((guard) => guard.getAttribute("data-testid") !== "other");
+      expect(own.filter((guard) => guard.getAttribute("data-type") === "outside")).toHaveLength(2);
+      expect(own).toHaveLength(4);
+      guardsAsOnApple();
+      await expect.poll(() => own.map((guard) => [guard.getAttribute("role"), guard.getAttribute("aria-hidden"), guard.getAttribute("tabindex")])).toEqual(
+        own.map(() => [null, "true", "0"]),
+      );
+      expect(document.querySelector('[data-testid="other"]')!.getAttribute("role")).toBe("button");
+      // Nothing is added around the trigger: an app's layout classes still reach it.
+      expect(document.querySelector("[data-ouro-menu-guards]")).toBeNull();
+      await userEvent.keyboard("{Escape}");
+      await expect.poll(() => menus().length).toBe(0);
+    }
   });
 
   it("renders every entry type from items", async () => {

@@ -484,6 +484,29 @@ function hideGuards(element: HTMLElement | null): () => void {
   return () => observer.disconnect();
 }
 
+/**
+ * Hides the Base UI focus guards of the menu in this positioner from screen readers as they take a role: the ones around
+ * its popup, and the ones beside its trigger, which sit in the app's own markup. Tab still stops on them.
+ */
+function hideOwnGuards(element: HTMLElement | null): () => void {
+  const positioner = element!;
+  const { id } = positioner.closest('[data-ouro="menu-portal"]')!;
+  // Beside the trigger, the element between the two guards owns this menu's portal.
+  const ownsMenu = (sibling: Element | null) => sibling?.getAttribute("aria-owns") === id;
+  const observer = new MutationObserver((records) => {
+    for (const { target } of records) {
+      const guard = target as Element;
+      if (!guard.matches("[data-base-ui-focus-guard][role]")) continue;
+      if (!positioner.contains(guard) && !ownsMenu(guard.previousElementSibling) && !ownsMenu(guard.nextElementSibling)) continue;
+      guard.removeAttribute("role");
+      guard.setAttribute("aria-hidden", "true");
+    }
+  });
+  observer.observe(positioner.ownerDocument, { subtree: true, attributeFilter: ["role"] });
+  // Stryker disable next-line ArrowFunction: once the positioner has left the page, no guard on it belongs to this menu.
+  return () => observer.disconnect();
+}
+
 /** The portal, positioner and popup of a menu or submenu, beside its trigger or as a phone sheet. */
 function MenuSurface({
   sheet,
@@ -545,12 +568,12 @@ function MenuSurface({
   // them. The group Base UI puts between them owns the popup (aria-owns), so a submenu is read right after its trigger.
   // A bar's menu has that group emptied: while the bar owned the popup, VoiceOver's cursor was left outside the page and
   // could not reach the items (issue #666).
-  // The guards inside a dropdown's popup are left as buttons, so VoiceOver's cursor still moves focus into and out of it,
-  // and so are those beside its trigger, which sits in no container that limits its children. The ones inside a submenu's
-  // popup or a bar menu's are hidden. Past a submenu's last item the cursor met one, said only "button", and was sent on
-  // through every guard to the page, which closed the parent menu too (issue #666). Before a bar menu's first item it met
-  // one that sent the focus to the menu's trigger, and VoiceOver's cursor was left outside the page (issue #7618). Without
-  // them, on a Mac, it stays among the menus' items, and Escape closes the menu.
+  // The guards around every menu's items are hidden too, and a dropdown's beside its trigger. Past a submenu's last item
+  // the cursor met one, said only "button", and was sent on through every guard to the page, which closed the parent menu
+  // too (issue #666). Before a bar menu's first item it met one that sent the focus to the menu's trigger, and VoiceOver's
+  // cursor was left outside the page (issue #7618). On macOS 15 VoiceOver's cursor is still on the trigger as a dropdown
+  // opens, and its first move met the guard beside the trigger, which closed the menu (issue #3839). Without them, on a
+  // Mac, it stays among the menus' items, and Escape closes the menu.
   const inMenu = useContext(MenuContext) !== null;
   const inBar = useContext(MenuBarContext);
   const inside = inMenu || inBar;
@@ -559,7 +582,7 @@ function MenuSurface({
       <PortalScope>
         {sheet && <BaseMenu.Backdrop data-slot="menu-overlay" data-ouro="menu-backdrop" className={menuBackdropClass} />}
         <Positioner
-          ref={inside ? hideGuards : undefined}
+          ref={inside ? hideGuards : hideOwnGuards}
           data-slot="menu-positioner"
           data-ouro="menu-positioner"
           className={sheet ? menuSheetPositionerClass : menuPositionerClass}
