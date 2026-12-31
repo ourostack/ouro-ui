@@ -1,0 +1,93 @@
+name: Probe ring
+on:
+  push:
+    branches: ["probe/ouro700-ring-3"]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  corners:
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        v: [off2, off3, off4, in2]
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199 # v1.66.1-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - name: Run
+        continue-on-error: true
+        shell: bash
+        run: |
+          set +e; mkdir -p /tmp/v
+          node ring-variant.mjs ${{ matrix.v }}; git diff --stat | tee /tmp/v/diff.txt
+          node feel/corners.mts --story composer/Basic --story queue-dock/InAConversation > /tmp/v/corners.txt 2>&1; echo "corners=$?" | tee -a /tmp/v/results.txt; tail -40 /tmp/v/corners.txt
+          cp -r .tmp/feel/corners /tmp/v/ || true
+          pnpm exec vitest run --project ouro-chromium --project ouro-webkit registry/ouro/components/ouro/composer/composer.frame-focus.test.tsx > /tmp/v/focus.txt 2>&1; echo "focus=$?" | tee -a /tmp/v/results.txt; tail -40 /tmp/v/focus.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        continue-on-error: true
+        with:
+          name: corners-${{ matrix.v }}
+          path: /tmp/v
+  size:
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        v: [main, off2, off4, in2]
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199 # v1.66.1-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - name: Run
+        continue-on-error: true
+        shell: bash
+        run: |
+          set +e; mkdir -p /tmp/v
+          node ring-variant.mjs ${{ matrix.v }}; git diff --stat | tee /tmp/v/diff.txt
+          pnpm site:build > /tmp/v/build.txt 2>&1; echo "build=$?" | tee -a /tmp/v/results.txt
+          node scripts/size-budget.mjs site/dist > /tmp/v/size.txt 2>&1; echo "size=$?" | tee -a /tmp/v/results.txt; grep CSS /tmp/v/size.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        continue-on-error: true
+        with:
+          name: size-${{ matrix.v }}
+          path: /tmp/v
