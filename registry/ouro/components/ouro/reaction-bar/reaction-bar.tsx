@@ -436,7 +436,7 @@ function giveFocusBack(bar: RefObject<HTMLDivElement | null>, gone: RefObject<Go
 /** The parts of a bar that glide. */
 const glideItems = (bar: Element) => [...bar.querySelectorAll<HTMLElement>(":scope > [data-glide]")];
 
-/** Ends the glides in `ours` still running on `items`, so each item is where the layout puts it. */
+/** Ends the glides in `ours` still running on `items`. */
 function endGlides(items: HTMLElement[], ours: WeakSet<Animation>): void {
   for (const item of items) for (const animation of item.getAnimations()) if (ours.has(animation)) animation.cancel();
 }
