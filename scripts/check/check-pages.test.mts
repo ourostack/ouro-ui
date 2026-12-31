@@ -129,7 +129,7 @@ describe("Ouro check", () => {
   });
 
   // /stuck runs `script` while it is stuck; `recovers` lets it load once the check says it is running it again.
-  const checkStuck = async (name: string, script: string, recovers: boolean) => {
+  const checkStuck = async (name: string, script: string, recovers: boolean, { onRerun, ...options }: { chromium?: typeof chromium; paintSlice?: number; onRerun?: () => void } = {}) => {
     const open: import("node:http").ServerResponse[] = [];
     let stuck = true;
     const server = createServer((request, response) => {
@@ -153,12 +153,15 @@ describe("Ouro check", () => {
         // Long enough for the second visit to finish on a busy machine.
         pageDeadline: recovers ? 15_000 : 5000,
         chromium,
+        ...options,
         log: (line) => {
           lines.push(line);
-          if (recovers && line.includes("running it again in a new context")) stuck = false;
+          if (!recovers || !line.includes("running it again in a new context")) return;
+          stuck = false;
+          onRerun?.();
         },
       });
-      return { lines, reruns: lines.filter((line) => line.includes("running it again in a new context")).length, notReady: result.findings.filter((f) => f.rule === "not-ready"), others: result.findings.filter((f) => f.rule === "broken-image") };
+      return { result, lines, reruns: lines.filter((line) => line.includes("running it again in a new context")).length, notReady: result.findings.filter((f) => f.rule === "not-ready"), others: result.findings.filter((f) => f.rule === "broken-image") };
     } finally {
       for (const response of open) response.destroy();
       server.closeAllConnections();
@@ -189,13 +192,55 @@ describe("Ouro check", () => {
     assert.deepEqual(notReady.map((f) => [f.detail.startsWith("did not finish its checks in 5 s, in "), f.gated, f.timedOut]), [[true, true, true]]);
   });
 
+  // Chromium whose first visit to a page never gets an answer from `step`, a function Ouro check runs in the page.
+  const neverAnswering = (step: string, answer: (arg: unknown, first: boolean) => Promise<unknown> | undefined) =>
+    Object.create(chromium, {
+      launch: {
+        value: async (opts: Parameters<typeof chromium.launch>[0]) => {
+          const launched = await launchBrowser(chromium, opts);
+          const newContext = launched.newContext.bind(launched);
+          let visits = 0;
+          launched.newContext = (async (...args: Parameters<typeof launched.newContext>) => {
+            const context = await newContext(...args);
+            const newPage = context.newPage.bind(context);
+            context.newPage = async () => {
+              const tab = await newPage();
+              const evaluate = tab.evaluate.bind(tab) as (fn: unknown, arg?: unknown) => Promise<unknown>;
+              tab.evaluate = ((fn: unknown, arg?: unknown) => (typeof fn === "function" && fn.name === step ? answer(arg, visits++ === 0) : undefined) ?? evaluate(fn, arg)) as typeof tab.evaluate;
+              return tab;
+            };
+            return context;
+          }) as typeof launched.newContext;
+          return launched;
+        },
+      },
+    }) as typeof chromium;
+  const noFrames = "window.requestAnimationFrame = () => 0;";
+
   test("runs a page out of time once more when its tab still answers but gets no frame, and drops what the first visit found", async () => {
-    // Frames stop once the checks have begun, so the first visit has found the broken picture by then.
-    const { lines, reruns, notReady, others } = await checkStuck("out-of-time-no-frame", "setTimeout(() => { window.requestAnimationFrame = () => 0; }, 0);", true);
+    // boxOf measures a finding for its picture once it's recorded, so the first visit has found the broken picture by then.
+    const stalled = neverAnswering("boxOf", (_arg, first) => (first ? new Promise(() => {}) : undefined));
+    const { lines, reruns, notReady, others } = await checkStuck("out-of-time-no-frame", `setTimeout(() => { ${noFrames} }, 0);`, true, { chromium: stalled });
     assert.equal(reruns, 1, lines.join("\n"));
-    assert.ok(lines.some((l) => l.includes("out of time in") && l.includes("(eval=no-frame")), lines.join("\n"));
+    assert.ok(lines.some((l) => l.includes("out of time in boxOf (eval=no-frame")), lines.join("\n"));
     assert.deepEqual(notReady, []);
     assert.equal(others.length, 1, "the picture is found once, not once a visit");
+  });
+
+  test("closes the paint scan's own tabs before it runs a page again, so a late answer in one adds no finding", async () => {
+    let rerun = () => {};
+    const again = new Promise<void>((done) => (rerun = done));
+    let scans = 0;
+    const late = neverAnswering("findSquirclePaint", (arg) => {
+      const { slice } = arg as { slice?: number[] };
+      if (!slice) return Promise.resolve([{ detail: "2" }]);
+      // The first visit's two slices: one never answers, the other only once the page is being run again.
+      if (++scans > 2) return Promise.resolve([]);
+      return slice[0] === 0 ? new Promise(() => {}) : again.then(() => [{ ref: "", rule: "squircle-paint", element: "page", detail: "a late answer" }]);
+    });
+    const { lines, reruns, result } = await checkStuck("out-of-time-slices", `setTimeout(() => { ${noFrames} }, 0);`, true, { chromium: late, paintSlice: 1, onRerun: () => rerun() });
+    assert.equal(reruns, 1, lines.join("\n"));
+    assert.deepEqual(result.findings.filter((f) => f.rule === "squircle-paint"), []);
   });
 
   test("an unjudged page still says what it had found before its time ran out", async () => {
