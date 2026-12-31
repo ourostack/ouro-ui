@@ -57,7 +57,7 @@ type Kept = { yours: IdeaMineInput[]; others: IdeaOtherInput[] };
 /** An app's own store, in memory: `calls` is every call it got, and `fails` what the next one throws. */
 function kitchen(start: IdeasPageInput = {}, options: Partial<IdeasOptions> = {}) {
   const calls: string[] = [];
-  const state: { fails: Error | undefined; held: Promise<void> | undefined; photo: Blob | undefined } = { fails: undefined, held: undefined, photo: undefined };
+  const state: { fails: Error | undefined; held: Promise<void> | undefined; photo: Blob | undefined; isShut: boolean } = { fails: undefined, held: undefined, photo: undefined, isShut: false };
   const kept = structuredClone({ yours: [], others: [], ...start }) as Kept;
   const call = async (name: string) => {
     calls.push(name);
@@ -70,7 +70,7 @@ function kitchen(start: IdeasPageInput = {}, options: Partial<IdeasOptions> = {}
   const store: IdeasStore = {
     load: async () => {
       await call("load");
-      return structuredClone(kept);
+      return structuredClone(state.isShut ? { ...kept, open: false } : kept);
     },
     send: async ({ id, words, photo }) => {
       await call("send");
@@ -440,7 +440,17 @@ describe("writing an idea", () => {
     expect(paper(host).value).toBe("something else");
     await refuse();
     await press(host, "Is this what you meant?: a timer on each step");
-    expect(ideas.getSnapshot().draft).toBe("something else");
+    await act(async () => ideas.backToBoard());
+    expect(paper(host).value).toBe("something else");
+    // On a shut board too, though the paper has nothing on it.
+    await refuse();
+    state.isShut = true;
+    await act(() => ideas.refresh());
+    await write(host, "");
+    expect(paper(host).value).toBe("");
+    expect(document.activeElement).toBe(paper(host));
+    await act(async () => (heading(host) as HTMLElement).click());
+    expect(paper(host).value).toBe("something else");
   });
 
   it("holds the paper still while the idea is on its way", async () => {

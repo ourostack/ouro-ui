@@ -200,7 +200,7 @@ function List({ ideas, level }: { ideas: Ideas; level: 2 | 3 }): JSX.Element {
   "use no memo";
   const snap = useIdeas(ideas);
   // Shutting never takes away what they've written.
-  const hasPaper = ideas.isOpen || !ideas.isClear;
+  const hasPaper = ideas.hasPaper;
   const { waiting, arrived, isNew, building, ideas: others, isCut } = ideas.sections;
   // One offer to tell them, on the first idea there's still something to hear about.
   const offered = snap.canNotify ? waiting.find((idea) => idea.state !== "no")?.id : undefined;

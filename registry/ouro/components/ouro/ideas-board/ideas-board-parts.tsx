@@ -188,7 +188,7 @@ export function Writer({ ideas, snap }: PartProps): JSX.Element {
     if (picked) void ideas.addPhoto(ideaPhoto(picked));
   }
 
-  // After the press, so nothing moves from under it. A screen that takes this one's place is somewhere else too.
+  // The person is on the paper while focus is. A press is heard once it's over, so nothing moves from under it.
   const paper = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const elsewhere = ({ target }: Event) => {
@@ -199,9 +199,11 @@ export function Writer({ ideas, snap }: PartProps): JSX.Element {
     return () => {
       document.removeEventListener("click", elsewhere);
       document.removeEventListener("keyup", elsewhere);
-      ideas.leavePaper();
     };
   }, [ideas]);
+  useEffect(() => {
+    if (!paper.current!.contains(document.activeElement)) ideas.leavePaper();
+  });
 
   function sendByKey(event: KeyboardEvent): void {
     if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
