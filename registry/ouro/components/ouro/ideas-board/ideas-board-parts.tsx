@@ -225,7 +225,7 @@ export function Writer({ ideas, snap }: PartProps): JSX.Element {
             startIcon={ArrowUp}
             loading={isSending}
             loadingLabel={ideasWords.sending}
-            aria-describedby={beforeSendId}
+            aria-describedby={isRewording || draft.trim() !== "" ? beforeSendId : undefined}
             {...off(!ideas.canSend)}
             onClick={() => void ideas.send()}
           >

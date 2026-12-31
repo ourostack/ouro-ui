@@ -287,7 +287,7 @@ export function IdeasSpot({ ideas, spot, children, name, className, ref }: Ideas
   );
   useEffect(() => {
     // The row and the board read the page too, and a place in the app needs it only to know what's new.
-    if (ideas?.needsLoad) void ideas.refresh();
+    if (ideas?.needsLoad && !ideas.getSnapshot().didNotLoad) void ideas.refresh();
   }, [ideas]);
   return (
     <div ref={ref} data-slot="ideas-spot" data-ouro="ideas-board" className={cn("flex min-w-0 flex-col items-center gap-3", className)}>
