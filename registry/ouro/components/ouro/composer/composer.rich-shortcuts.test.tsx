@@ -131,4 +131,31 @@ describe("Composer rich shortcuts", () => {
     await userEvent.keyboard("X");
     await expect.poll(() => seen.at(-1)).toBe("```\nXone\n```\n\ntwo");
   });
+
+  it("tells the page once of each key when a list shortcut leaves the Markdown as typed", async () => {
+    const seen: string[] = [];
+    let inputs = 0;
+    const editor = await render(rich({ defaultValue: "one", onValueChange: (value: string) => seen.push(value) }));
+    editor.addEventListener("input", () => (inputs += 1));
+    editor.focus();
+    await act(async () => {});
+    await act(async () => (editor as HTMLElement & { setSelectionRange: (start: number, end: number) => void }).setSelectionRange(0, 0));
+    await userEvent.keyboard("- ");
+    await expect.poll(() => editor.querySelector("ul > li")?.textContent).toBe("one");
+    await expect.poll(() => seen.at(-1)).toBe("- one");
+    expect(seen.filter((value) => value === "- one")).toHaveLength(1);
+    expect(inputs).toBe(2);
+  });
+
+  it("reports nothing when the app's own value ends in a character that can end a shortcut", async () => {
+    const seen: string[] = [];
+    const props = { onValueChange: (value: string) => void seen.push(value) };
+    const editor = await render(rich({ ...props, value: "x" }));
+    editor.focus();
+    await act(async () => {});
+    await act(async () => roots[0].render(rich({ ...props, value: "x_" })));
+    await expect.poll(() => editor.textContent).toBe("x_");
+    await act(async () => {});
+    expect(seen).toEqual([]);
+  });
 });
