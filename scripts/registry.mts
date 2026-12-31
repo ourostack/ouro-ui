@@ -52,6 +52,7 @@ import { axeMinimum } from "../registry/ouro/lib/ouro/testing/axe-version.ts";
 import { componentsDir, MANIFEST, readComponents } from "./components.mts";
 import { axDir, axMovesOut, checkDir, imagesDir, installsOutsideSrc } from "./install-folders.mts";
 import { INDEX_PATH, usagePath } from "./kit-pages.mts";
+import { repoOnly } from "./repo-only.mjs";
 import { treeFiles } from "./tree.mjs";
 
 const REPO = "ourostack/ouro-ui";
@@ -60,18 +61,12 @@ const DOCS_URL = "https://ui.ouroboros.bot/docs";
 /** Components, from each folder's component.json (scripts/components.mts): item name, folder, file stem, export name. */
 const components = readComponents();
 
-/** Registry files that test this repository itself and never ship. */
-const repoOnly = new Set(["registry/ouro/theme/theme.test.tsx", "registry/ouro/theme/corner-bridge-layer.test.tsx", "registry/ouro/theme/round-parts.test.tsx", "registry/ouro/theme/control-shape.test.tsx", "registry/ouro/theme/hover-tokens.test.tsx", "registry/ouro/theme/squircle-hosts.test.tsx", "registry/ouro/theme/plain-classes.touch.test.tsx", "registry/ouro/theme/focus-ring-scope.test.tsx", "registry/ouro/e2e/ouro-fixtures.ts", "registry/ouro/e2e/storybook.spec.ts"]);
-
 /**
  * Repository-only folders: the screen-reader lane's specs (playwright.screen-reader.config.ts) need VoiceOver or NVDA,
  * which no app's CI has, the MCP App host harness builds the view and starts the example server from this repository,
  * and the probes (playwright.probes.config.ts) measure on a schedule, not in an app's tests.
  */
 const repoOnlyDirs = ["registry/ouro/e2e/screen-reader/", "registry/ouro/e2e/mcp-app-host/", "registry/ouro/e2e/probes/"];
-// Exact upstream assets are kept beside the generated bundle, but only the bundle is installed.
-repoOnly.add("registry/ouro/lib/ouro/ouro-composed.mts");
-repoOnly.add("registry/ouro/lib/ouro/ouro-screen.mts");
 
 /** Packages every app already has. */
 const appPackages = new Set(["react", "react-dom"]);
@@ -576,7 +571,7 @@ export function itemForFile(path: string): string | null {
     );
     if (component) return devFile.test(file) ? `${component.name}-tests` : component.name;
   }
-  throw new Error(`${path}: no item ships this file. Add it to an item (or to repoOnly) in scripts/registry.mts.`);
+  throw new Error(`${path}: no item ships this file. Add it to an item (scripts/registry.mts), or to scripts/repo-only.mjs.`);
 }
 
 function fileEntry(path: string): RegistryFile {

@@ -159,6 +159,8 @@ jobs:
         run: |
           # Keep the committed copy if the hourly ledger is unavailable.
           node scripts/adoption/take-newest.mjs "https://api.github.com/repos/$REPO/contents/ledger.json?ref=adoption-data" site/src/adoption/ledger.json
+          # The parity page's order of parts to build comes from that ledger.
+          node scripts/part-needs.mjs --render
       - name: Build in Ouro Current's newest list
         if: steps.tip.outputs.current == 'true'
         env:
