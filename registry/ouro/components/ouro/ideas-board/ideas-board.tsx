@@ -12,6 +12,7 @@ import { UnreadDot } from "@/registry/ouro/components/ouro/unread-dot/unread-dot
 import { AFTER_ACTION_MS, announce } from "@/registry/ouro/lib/ouro/announce";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
+import { useFocusHandoff } from "@/registry/ouro/lib/ouro/focus-handoff";
 import type { Ideas } from "@/registry/ouro/lib/ouro/ideas";
 import { ideasWords } from "@/registry/ouro/lib/ouro/ideas-page";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
@@ -95,15 +96,15 @@ function Row({ ideas, onOpen, href, onClick, className, ref }: IdeasRowProps & {
 
 /** The props IdeasBoard adds to the `<section>` attributes it passes through. */
 export interface IdeasBoardOwnProps {
-  /** The app's board, made with `createIdeas`. While it is undefined there's no board, and nothing is called. */
+  /** The app's board, made with `createIdeas`. While it is undefined the board isn't there, and nothing is called. */
   ideas: Ideas | undefined;
-  /** The title's heading level: 1 when the board is the page, 2 under a page title of the app's own. @default 1 */
+  /** The title's heading level: the first when the board is the page, the second under a page title of the app's own. @default 1 */
   headingLevel?: 1 | 2 | (number & { "Use 1 when the board is the page, or 2 under the app's own title": never }) | undefined;
   /** Layout only: margins, width. Appearance classes warn in development. */
   className?: string | undefined;
   ref?: Ref<HTMLElement> | undefined;
 
-  /** Not a prop. The board is a page, never a popup: show it on a page of its own. */
+  /** Not a prop. The board is a page: show it on one of its own. */
   open?: { "Show <IdeasBoard ideas={ideas} /> on a page of its own": never };
   /** Not a prop. Where an idea goes is the store's `send`: `createIdeas({ store: { send, … } })`. */
   onSend?: { "Use createIdeas({ store: { send } })": never };
@@ -233,9 +234,11 @@ function List({ ideas, level }: { ideas: Ideas; level: 2 | 3 }): JSX.Element {
 }
 
 function Section({ title, level, children }: { title: string; level: 2 | 3; children: readonly JSX.Element[] }): JSX.Element | null {
+  // Its last idea takes the whole section with it, and focus with that.
+  const handoff = useFocusHandoff<HTMLDivElement>();
   if (children.length === 0) return null;
   return (
-    <div className="flex min-w-0 flex-col gap-4">
+    <div ref={handoff} className="flex min-w-0 flex-col gap-4">
       <SectionHeader title={title} level={level} divider={false} />
       <ul role="list" className="m-0 flex list-none flex-col gap-5 p-0">
         {children}

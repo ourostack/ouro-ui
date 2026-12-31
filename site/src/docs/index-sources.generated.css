@@ -86,6 +86,7 @@
 @source not "call-surface.tsx";
 @source not "chat-demo.tsx";
 @source not "demos/ideas-board.page-demo.tsx";
+@source not "demos/ideas-demo.tsx";
 @source not "demos/inspector.demo.tsx";
 @source not "demos/install-prompt.demo.tsx";
 @source not "demos/level-meter.demo.tsx";
@@ -102,7 +103,6 @@
 @source not "demos/timer.demo.tsx";
 @source not "demos/toaster.demo.tsx";
 @source not "demos/toolbar.page-demo.tsx";
-@source not "ideas-demo.tsx";
 @source not "markdown-table.tsx";
 @source not "spot-art.tsx";
 @source not "tray-art.tsx";

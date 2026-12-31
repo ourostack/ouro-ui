@@ -53,6 +53,7 @@ describe("reading an ideas page", () => {
     expect(readPage({})).toEqual({ open: true, yours: [], others: [], new: undefined, readBy: undefined });
     expect(readPage({ open: false, new: { id: "g", spot: "wheel" }, readBy: ["Cloudflare", 3] })).toMatchObject({ open: false, new: undefined, readBy: undefined });
     expect(readPage({ readBy: ["Cloudflare"] }).readBy).toEqual(["Cloudflare"]);
+    expect(readPage({ readBy: [] }).readBy).toEqual([]);
     expect(() => readPage("<!doctype html>")).toThrow("gave no page");
     expect(() => readPage([])).toThrow("gave no page");
   });
@@ -62,10 +63,37 @@ describe("reading an ideas page", () => {
     expect(JSON.stringify(read)).not.toContain("Eytan");
   });
 
-  it("leaves out somebody else's idea once its words, line and drawing are all gone", () => {
+  it("keeps somebody else's idea when its words are gone, even with nothing else left to show", () => {
     expect(readOther({ id: "a", words: null, place: "building", line: "The list would sort itself." })?.words).toBeUndefined();
     expect(readOther({ id: "a", place: "building", drawing })?.drawing).toEqual(drawing);
-    expect(readOther({ id: "a", place: "building", wanted: true })).toBeUndefined();
+    expect(readOther({ id: "a", place: "building", wanted: true })).toMatchObject({ id: "a", wanted: true, canReport: true });
+  });
+
+  it("leaves out an idea with a field of the wrong kind, and nothing else", () => {
+    const good = { id: "good", words: "a hat", state: "sent" };
+    const wrong = [{ id: 3 }, { words: 3 }, { answer: {} }, { line: 1 }, { spot: [] }, { unseen: "yes" }, { update: 1 }, { canChange: "no" }];
+    expect(readPage({ yours: [...wrong.map((field) => ({ ...good, ...field })), good] }).yours.map(({ id }) => id)).toEqual(["good"]);
+    const shared = { id: "good", words: "a hat", place: "idea" };
+    const odd = [{ words: 3 }, { answer: 1 }, { line: {} }, { spot: 1 }, { unseen: 1 }, { update: "" }, { wanted: "yes" }, { canReport: 0 }, { count: "3" }, { count: 1.5 }];
+    expect(readPage({ others: [...odd.map((field) => ({ ...shared, ...field })), shared] }).others.map(({ id }) => id)).toEqual(["good"]);
+  });
+
+  it("reads a field given as null as left out", () => {
+    expect(readMine({ id: "a", words: "a hat", state: "sent", answer: null, unseen: null, canChange: null, drawing: null })).toMatchObject({ answer: undefined, unseen: false, canChange: true, drawing: undefined });
+    expect(readOther({ id: "a", place: "idea", count: null, wanted: true, canReport: null })).toMatchObject({ count: undefined, canReport: true });
+    expect(readPage({ open: null, yours: null, others: null, new: null, readBy: null })).toEqual({ open: true, yours: [], others: [], new: undefined, readBy: undefined });
+  });
+
+  it("leaves out only the drawing when it can't be read", () => {
+    expect(mine({ drawing: { ...drawing, alone: 3 } as never })).toMatchObject({ id: "m", drawing: undefined });
+    expect(mine({ drawing: "a.png" as never })).toMatchObject({ id: "m", drawing: undefined });
+    expect(mine({ drawing: { screen: "a.png", says: "a brick" } }).drawing).toEqual({ screen: "a.png", alone: undefined, says: "a brick" });
+  });
+
+  it("refuses a page whose lists or switch are the wrong kind of thing", () => {
+    expect(() => readPage({ open: "yes" })).toThrow('"open" as something other than a boolean');
+    expect(() => readPage({ yours: {} })).toThrow('"yours" as something other than a list');
+    expect(() => readPage({ others: "none" })).toThrow('"others" as something other than a list');
   });
 
   it("reads an idea kept off the board as a no that says why, and hands back the state it was given", () => {
@@ -85,6 +113,7 @@ describe("the words on an ideas board", () => {
     expect(statusFor(other({ wanted: true, count: 2 }))).toBe("You and 2 others want this. We'll tell you when it's in the app.");
     expect(statusFor(other({ wanted: true, count: 1, place: "building" }))).toBe("You and 1 other want this. We'll tell you when it's in the app.");
     expect(statusFor(other({ wanted: true, count: 0 }))).toBe("We'll tell you when it's in the app.");
+    expect(statusFor(other({ wanted: true, count: 1200 }))).toMatch(/^You and 1,200 others want this\./);
   });
 
   it("says what became of somebody else's idea", () => {
@@ -109,7 +138,7 @@ describe("the words on an ideas board", () => {
     expect(says([])).toBe("Everyone can see your idea, without your name.");
     expect(says(["Anthropic"])).toBe("Everyone can see your idea, without your name. Anthropic's AI reads it first.");
     expect(says(["Cloudflare", "Anthropic"])).toBe("Everyone can see your idea, without your name. Cloudflare's and Anthropic's AI read it first.");
-    expect(says(["A", "B", "C"])).toMatch(/ A's, B's and C's AI read it first\.$/);
+    expect(says(["A", "B", "C"])).toMatch(/ A's, B's, and C's AI read it first\.$/);
     expect(says([], { board: false })).toBe("Only we see your idea.");
     expect(says([], { whoSees: "Your household can see it." })).toBe("Your household can see it.");
   });
@@ -118,8 +147,33 @@ describe("the words on an ideas board", () => {
     expect(nameFor("I want this", { words: "a shopping\n list" })).toBe("I want this: a shopping list");
     expect(nameFor("I want this", { line: "The list sorts itself." })).toBe("I want this: The list sorts itself.");
     expect(nameFor("I want this", { drawing })).toBe("I want this: a brick on the wheel");
-    expect(nameFor("I want this", { words: "🎉" })).toBe("I want this");
+    expect(nameFor("I want this", { words: "🎉" })).toBe("I want this: 🎉");
     expect(nameFor("I want this", {})).toBe("I want this");
+    expect(nameFor("I want this", { words: " \n " })).toBe("I want this");
+  });
+
+  it("leaves words that can't be read aloud off a button's name", () => {
+    const names = (words: string) => nameFor("I want this", { words }) !== "I want this";
+    for (const words of [
+      "a hat\u0007",
+      "fix 3f2504e0-4f89-11d3-9a0c-0305e82c3301",
+      "fix 3F2504E0-4F89-11D3-9A0C-0305E82C3301 please",
+      "broken since a1b2c3d",
+      "my key is aB3dE5fG7hJ9kL1mN3pQ",
+      "aB3dE5fG/7hJ9kL1mN3pQ==",
+    ])
+      expect(names(words), words).toBe(false);
+    for (const words of [
+      "facade and 1234567",
+      "colour it #a1b2c3d",
+      "call 0123456789012345678901",
+      "supercalifragilisticexpialidocious",
+      "Supercalifragilisticexpialidocious2",
+      "open aB3dE5fG/7hJ9kL1mN3pQ",
+      "read Recipe-a1-B2-c3-D4-e5-F6-g7",
+      "aB3dE5fG7hJ9kL1mN3p",
+    ])
+      expect(names(words), words).toBe(true);
   });
 
   it("shows the service's own reason, and never the text of any other error", () => {
@@ -136,7 +190,11 @@ describe("the words on an ideas board", () => {
     expect(news([made, asked])).toBe("There's a drawing of your idea");
     expect(news([made, asked], [], false)).toBe("There's an answer");
     expect(news([made])).toBe("It's in: put a brick on the wheel");
-    expect(news([], [other({ place: "in", wanted: true, unseen: true })])).toBe("Something you wanted is in");
+    expect(news([], [other({ place: "in", wanted: true, unseen: true })])).toBe("It's in: a hat");
+    expect(news([], [other({ words: undefined, place: "in", wanted: true, unseen: true })])).toBe("Something you wanted is in");
+    expect(news([made], [other({ place: "in", wanted: true, unseen: true })])).toBe("It's in: put a brick on the wheel");
+    expect(news([mine({ state: "yes", unseen: true })], [other({ place: "in", wanted: true, unseen: true })])).toBe("It's in: a hat");
+    expect(news([mine({ state: "in" })], [other({ place: "in", wanted: true })])).toBeUndefined();
     expect(news([mine({ state: "no", unseen: true })])).toBe("There's an answer");
     expect(news([], [other({ wanted: true, unseen: true })])).toBe("There's news on one you wanted");
     expect(news([], [other({ unseen: true })])).toBeUndefined();
@@ -165,6 +223,11 @@ describe("the sections of an ideas board", () => {
     expect(shown("unicorns").isCut).toBe(false);
     expect(shown("could you please").isCut).toBe(true);
     expect(shown("unicorn", crowd.slice(0, 5))).toMatchObject({ isCut: false, ideas: crowd.slice(0, 5) });
+  });
+
+  it("finds words however they are written", () => {
+    const crowd = Array.from({ length: 13 }, (_, i) => other({ id: `${i}`, words: i === 12 ? "Eine Straße für ELCHE" : `Number ${i}.` }));
+    for (const draft of ["strasse", "STRASSE", "straße", "elche"]) expect(sectionsFor(page(), crowd, draft).ideas.map(({ id }) => id), draft).toEqual(["12"]);
   });
 
   it("finds an idea with no words left by its line", () => {

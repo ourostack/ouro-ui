@@ -59,7 +59,11 @@ interface IdeaMine {
   canChange: boolean;
 }
 
-/** Somebody else's idea, as the board reads it. It never says whose it is. */
+/**
+ * Somebody else's idea, as the board reads it. It never says whose it is.
+ *
+ * @claim "It never says whose it is" registry/ouro/lib/ouro/ideas-page.test.ts verify:testExists(registry/ouro/lib/ouro/ideas-page.test.ts::reading an ideas page > keeps nobody's name, whatever the service sent)
+ */
 interface IdeaOther {
   id: string;
   words?: string | undefined;
@@ -76,14 +80,14 @@ interface IdeaOther {
   update: boolean;
 }
 
-/** The newest finished thing somebody else asked for, which this person hasn't met yet. */
+/** A finished thing somebody else asked for, which this person hasn't met yet. */
 interface IdeaNew {
   id: string;
   spot: string;
   name: string;
 }
 
-/** Everything on the board for one person. */
+/** The board as one person sees it. */
 interface IdeasPage {
   open: boolean;
   yours: readonly IdeaMine[];
@@ -136,7 +140,7 @@ interface IdeaOtherInput {
 
 /** The page a store's `load` gives. */
 interface IdeasPageInput {
-  /** False while the app takes no new ideas. */
+  /** False while sending is shut. */
   open?: boolean | undefined;
   yours?: readonly IdeaMineInput[] | undefined;
   others?: readonly IdeaOtherInput[] | undefined;
@@ -146,7 +150,7 @@ interface IdeasPageInput {
 }
 
 /**
- * What a store throws when its service said no and gave a reason to show. Any other error means the service may not
+ * What a store throws to refuse with a reason to show. Any other error means the service may not
  * have been reached, so the person is asked to try again.
  *
  * @example
@@ -161,7 +165,7 @@ class IdeasRefusal extends Error {
   }
 }
 
-/** The words every Ouro UI kit's board uses. */
+/** The board's words, which Ouro UI's kits share. */
 const ideasWords = {
   title: "Got an idea?",
   yourIdea: "Your idea",
@@ -199,6 +203,7 @@ const ideasWords = {
   takeBackNo: "Keep them",
   newer: "It's in the newest version. Update the app to get it.",
   isNew: "New",
+  anIdea: "An idea",
   tryAgain: "Try again",
   didNotLoad: "This didn't load. Check your connection.",
   didNotSend: "That didn't send. Check your connection and send it again.",
@@ -208,92 +213,120 @@ const ideasWords = {
 type Fields = Record<string, unknown>;
 
 const isFields = (value: unknown): value is Fields => typeof value === "object" && value !== null && !Array.isArray(value);
-const text = (value: unknown): string | undefined => (typeof value === "string" && value.trim() !== "" ? value : undefined);
-const list = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : []);
 
-function readDrawing(value: unknown): IdeaDrawing | undefined {
-  if (!isFields(value)) return undefined;
-  const screen = text(value.screen);
-  const says = text(value.says);
-  return screen && says ? { screen, alone: text(value.alone), says } : undefined;
+/** A field as it was given: undefined when it's left out or null. It throws when it holds another kind of thing. */
+function given(fields: Fields, key: string, kind: "string"): string | undefined;
+function given(fields: Fields, key: string, kind: "boolean"): boolean | undefined;
+function given(fields: Fields, key: string, kind: "string" | "boolean"): unknown {
+  const value = fields[key] ?? undefined;
+  if (value !== undefined && typeof value !== kind) throw new TypeError(`The store gave "${key}" as something other than a ${kind}.`);
+  return value;
 }
 
+function needed(fields: Fields, key: string): string {
+  const value = given(fields, key, "string");
+  if (value === undefined) throw new TypeError(`The store left out "${key}".`);
+  return value;
+}
+
+function listOf(fields: Fields, key: string): readonly unknown[] {
+  const value = fields[key] ?? [];
+  if (!Array.isArray(value)) throw new TypeError(`The store gave "${key}" as something other than a list.`);
+  return value;
+}
+
+/** What `read` makes of some fields, or undefined when they can't be read: that part is left out, and the rest stays. */
+function readable<T>(value: unknown, read: (fields: Fields) => T): T | undefined {
+  if (!isFields(value)) return undefined;
+  try {
+    return read(value);
+  } catch {
+    return undefined;
+  }
+}
+
+const readDrawing = (value: unknown): IdeaDrawing | undefined =>
+  readable(value, (fields) => ({ screen: needed(fields, "screen"), alone: given(fields, "alone", "string"), says: needed(fields, "says") }));
+
 // A state newer than this file has no words here, so its idea is left out rather than shown wrong.
-const mineStates: Readonly<Record<string, IdeaMineState>> = { sent: "sent", deciding: "sent", asked: "asked", yes: "yes", no: "no", kept: "no", in: "in" };
+const mineStates = new Map<string, IdeaMineState>([["sent", "sent"], ["deciding", "sent"], ["asked", "asked"], ["yes", "yes"], ["no", "no"], ["kept", "no"], ["in", "in"]]);
 const places: readonly string[] = ["idea", "building", "in", "no"] satisfies IdeaPlace[];
 
 /** One of the person's own ideas as a store gave it, or undefined when this version can't read it. */
 function readMine(value: unknown): IdeaMine | undefined {
-  if (!isFields(value)) return undefined;
-  const id = text(value.id);
-  const given = text(value.state);
-  const state = given !== undefined && Object.hasOwn(mineStates, given) ? mineStates[given] : undefined;
-  if (!id || !given || !state || typeof value.words !== "string") return undefined;
-  return {
-    id,
-    words: value.words,
-    state,
-    given,
-    answer: text(value.answer),
-    line: text(value.line),
-    drawing: readDrawing(value.drawing),
-    spot: text(value.spot),
-    unseen: value.unseen === true,
-    update: value.update === true,
-    canChange: typeof value.canChange === "boolean" ? value.canChange : state === "sent" || state === "asked",
-  };
+  return readable(value, (fields) => {
+    const from = needed(fields, "state");
+    const state = mineStates.get(from);
+    if (!state) throw new TypeError(`"${from}" is not a state this version knows.`);
+    return {
+      id: needed(fields, "id"),
+      words: needed(fields, "words"),
+      state,
+      given: from,
+      answer: given(fields, "answer", "string"),
+      line: given(fields, "line", "string"),
+      drawing: readDrawing(fields.drawing),
+      spot: given(fields, "spot", "string"),
+      unseen: given(fields, "unseen", "boolean") ?? false,
+      update: given(fields, "update", "boolean") ?? false,
+      canChange: given(fields, "canChange", "boolean") ?? (state === "sent" || state === "asked"),
+    };
+  });
 }
 
 /** Somebody else's idea as a store gave it, or undefined when this version can't read it. */
 function readOther(value: unknown): IdeaOther | undefined {
-  if (!isFields(value)) return undefined;
-  const id = text(value.id);
-  const place = text(value.place);
-  if (!id || !place || !places.includes(place)) return undefined;
-  const wanted = value.wanted === true;
-  const other: IdeaOther = {
-    id,
-    words: text(value.words),
-    place: place as IdeaPlace,
-    answer: text(value.answer),
-    line: text(value.line),
-    drawing: readDrawing(value.drawing),
-    wanted,
-    count: wanted && typeof value.count === "number" && value.count > 0 ? value.count : undefined,
-    canReport: value.canReport !== false,
-    spot: text(value.spot),
-    unseen: value.unseen === true,
-    update: value.update === true,
-  };
-  // Once its sender took it back, what's left is its line or its drawing. With neither there is nothing to show.
-  return other.words || other.line || other.drawing ? other : undefined;
+  return readable(value, (fields) => {
+    const place = needed(fields, "place");
+    if (!places.includes(place)) throw new TypeError(`"${place}" is not a place this version knows.`);
+    const count = fields.count ?? 0;
+    if (!Number.isInteger(count)) throw new TypeError('The store gave "count" as something other than a whole number.');
+    const wanted = given(fields, "wanted", "boolean") ?? false;
+    return {
+      id: needed(fields, "id"),
+      words: given(fields, "words", "string"),
+      place: place as IdeaPlace,
+      answer: given(fields, "answer", "string"),
+      line: given(fields, "line", "string"),
+      drawing: readDrawing(fields.drawing),
+      wanted,
+      count: wanted && (count as number) > 0 ? (count as number) : undefined,
+      canReport: given(fields, "canReport", "boolean") ?? true,
+      spot: given(fields, "spot", "string"),
+      unseen: given(fields, "unseen", "boolean") ?? false,
+      update: given(fields, "update", "boolean") ?? false,
+    };
+  });
 }
 
 /**
  * The page a store gave, with what this version can't read left out, so a newer service never empties the board.
  * It throws when the reply is no page at all.
+ *
+ * @claim "so a newer service never empties the board" registry/ouro/lib/ouro/ideas-page.test.ts verify:testExists(registry/ouro/lib/ouro/ideas-page.test.ts::reading an ideas page > leaves out what a newer service sends, and keeps the rest)
+ * @claim "It throws when the reply is no page at all" registry/ouro/lib/ouro/ideas-page.test.ts verify:testExists(registry/ouro/lib/ouro/ideas-page.test.ts::reading an ideas page > reads a page with nothing on it as open and empty, and refuses a reply that is no page)
  */
 function readPage(value: unknown): IdeasPage {
   if (!isFields(value)) throw new TypeError("The store's load() gave no page.");
-  const made = isFields(value.new) ? { id: text(value.new.id), spot: text(value.new.spot), name: text(value.new.name) } : undefined;
-  const readBy = Array.isArray(value.readBy) && value.readBy.every((name) => text(name) !== undefined) ? (value.readBy as string[]) : undefined;
+  const { readBy } = value;
   return {
-    open: value.open !== false,
-    yours: list(value.yours).flatMap((idea) => readMine(idea) ?? []),
-    others: list(value.others).flatMap((idea) => readOther(idea) ?? []),
-    new: made?.id && made.spot && made.name ? { id: made.id, spot: made.spot, name: made.name } : undefined,
-    readBy,
+    open: given(value, "open", "boolean") ?? true,
+    yours: listOf(value, "yours").flatMap((idea) => readMine(idea) ?? []),
+    others: listOf(value, "others").flatMap((idea) => readOther(idea) ?? []),
+    new: readable(value.new, (made) => ({ id: needed(made, "id"), spot: needed(made, "spot"), name: needed(made, "name") })),
+    readBy: Array.isArray(readBy) && readBy.every((name) => typeof name === "string") ? readBy : undefined,
   };
 }
 
-/** The words to show for a failure: the service's own when it said no, or `otherwise`. */
+/** The words to show for a failure: the service's own after a refusal, or `otherwise`. */
 function problemWords(error: unknown, otherwise: string): string {
   return error instanceof IdeasRefusal ? error.says : otherwise;
 }
 
 function listed(names: readonly string[]): string {
   const owned = names.map((name) => `${name}'s`);
-  return owned.length < 2 ? owned.join("") : `${owned.slice(0, -1).join(", ")} and ${owned[owned.length - 1]}`;
+  if (owned.length < 3) return owned.join(" and ");
+  return `${owned.slice(0, -1).join(", ")}, and ${owned[owned.length - 1]}`;
 }
 
 /** What the writer says before Send: who can see the idea, and whose AI reads it first. */
@@ -320,11 +353,15 @@ function comeBack(idea: IdeaMine, sent?: string): string | undefined {
 
 const canWant = (idea: IdeaOther) => idea.place === "idea" || idea.place === "building";
 
-/** How many want it with this person, and that they'll hear. Undefined until they want it: a count is never a reason to. */
+/**
+ * How many want it with this person, and that they'll hear. Undefined until they want it: a count is never a reason to.
+ *
+ * @claim "a count is never a reason to" registry/ouro/lib/ouro/ideas-page.test.ts verify:testExists(registry/ouro/lib/ouro/ideas-page.test.ts::the words on an ideas board > counts the others only for somebody who wants it, and never says nobody else does)
+ */
 function wantedCount(idea: IdeaOther): string | undefined {
   if (!idea.wanted || !canWant(idea)) return undefined;
   if (idea.count === undefined) return ideasWords.willTell;
-  return `You and ${idea.count} other${idea.count === 1 ? "" : "s"} want this. ${ideasWords.willTell}`;
+  return `You and ${idea.count.toLocaleString("en-US")} other${idea.count === 1 ? "" : "s"} want this. ${ideasWords.willTell}`;
 }
 
 /** The line under somebody else's idea. */
@@ -335,12 +372,33 @@ function statusFor(idea: IdeaOther): string | undefined {
   return idea.wanted ? ideasWords.wantedIn : undefined;
 }
 
-const oneLine = (words: string) => words.replace(/[\s\p{Cc}]+/gu, " ").trim();
+const oneLine = (words: string) => words.replace(/[\s\u0085]+/g, " ").trim();
 
-/** A button's name when several on the page share its title: "I want this: a shopping list for two". */
+// Ouro HX's accessible-name rule (ouro-ui-core, standard/hx/accessible-names.md): a name never holds a machine's id.
+const guid = /(?<![A-Za-z0-9_-])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![A-Za-z0-9_-])/i;
+const hex = /(?<![A-Za-z0-9_#])(?=[0-9a-f]*[0-9])(?=[0-9a-f]*[a-f])[0-9a-f]{7,}(?![A-Za-z0-9_])/i;
+const token = /(?<![A-Za-z0-9_+/=-])[A-Za-z0-9+/_-]{20,}={0,2}(?![A-Za-z0-9_+/=-])/g;
+const kindOf = (letter: string) => [/[0-9]/, /[a-z]/, /[A-Z]/, /./].findIndex((kind) => kind.test(letter));
+
+/** Letters, capitals and digits mixed the way a random string mixes them, and not a path or a slug with a word in it. */
+function isRandom(run: string): boolean {
+  if (![/[0-9]/, /[a-z]/, /[A-Z]/].every((kind) => kind.test(run))) return false;
+  if (run.includes("/") && !/[+=]/.test(run)) return false;
+  if (/[-_]/.test(run) && run.split(/[-_]/).some((part) => /^[A-Za-z]{4,}$/.test(part))) return false;
+  const kinds = Array.from(run, kindOf);
+  const switches = kinds.filter((kind, at) => at > 0 && kind !== kinds[at - 1]).length;
+  return switches >= 6 && switches / run.length >= 0.3;
+}
+
+const hasMachineId = (words: string) => guid.test(words) || hex.test(words) || (words.match(token) ?? []).some(isRandom);
+
+/**
+ * A button's name when several on the page share its title: "I want this: a shopping list". It is the title alone when
+ * the idea has nothing that can be read aloud in one line.
+ */
 function nameFor(title: string, idea: { words?: string | undefined; line?: string | undefined; drawing?: IdeaDrawing | undefined }): string {
   const about = oneLine(idea.words ?? idea.line ?? idea.drawing?.says ?? "");
-  return /[\p{L}\p{N}]/u.test(about) ? `${title}: ${about}` : title;
+  return about === "" || /\p{Cc}/u.test(about) || hasMachineId(about) ? title : `${title}: ${about}`;
 }
 
 /** The first of the person's own ideas that asks them something. */
@@ -350,13 +408,13 @@ const askedIn = (page: IdeasPage) => page.yours.find((idea) => idea.state === "a
 const arrivedIn = (page: IdeasPage) =>
   page.yours.find((idea) => idea.state === "in" && idea.unseen) ?? page.others.find((idea) => idea.place === "in" && idea.wanted && idea.unseen);
 
-/** The news the row says under "Got an idea?", with what it's about; undefined when there's none. */
+/** The news the row says under "Got an idea?", with what it's about; undefined without news. */
 function newsFor(page: IdeasPage | undefined, drawings: boolean): { says: string; asked?: IdeaMine; arrived?: IdeaMine | IdeaOther } | undefined {
   if (!page) return undefined;
   const asked = askedIn(page);
   if (asked) return { says: drawings && asked.drawing ? "There's a drawing of your idea" : "There's an answer", asked };
   const arrived = arrivedIn(page);
-  if (arrived) return { says: "state" in arrived ? `It's in: ${oneLine(arrived.words)}` : "Something you wanted is in", arrived };
+  if (arrived) return { says: arrived.words === undefined ? "Something you wanted is in" : `It's in: ${oneLine(arrived.words)}`, arrived };
   if (page.yours.some((idea) => idea.unseen)) return { says: "There's an answer" };
   if (page.others.some((idea) => idea.wanted && idea.unseen)) return { says: "There's news on one you wanted" };
   return undefined;
@@ -368,7 +426,8 @@ const common = new Set(
 );
 
 function keys(words: string): string[] {
-  const folded = words.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+  // Capitals first, because ß becomes SS only that way.
+  const folded = words.normalize("NFKD").replace(/\p{M}/gu, "").toUpperCase().toLowerCase();
   return folded.split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 2 && !common.has(word));
 }
 
@@ -391,6 +450,8 @@ const shownAtOnce = 12;
 /**
  * The board's sections for what the person is writing. A board of more than twelve is cut to its first twelve, plus
  * any they want or have news on, until their words find the rest.
+ *
+ * @claim "A board of more than twelve is cut to its first twelve" registry/ouro/lib/ouro/ideas-page.test.ts verify:testExists(registry/ouro/lib/ouro/ideas-page.test.ts::the sections of an ideas board > cuts a crowded board to twelve and any you want, until your words find the rest)
  */
 function sectionsFor(page: IdeasPage, others: readonly IdeaOther[], draft: string): IdeasSections {
   const all = {

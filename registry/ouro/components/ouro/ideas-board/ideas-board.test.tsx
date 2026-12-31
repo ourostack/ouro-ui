@@ -547,6 +547,14 @@ describe("the person's own ideas", () => {
     await expect.poll(() => host.contains(document.activeElement)).toBe(true);
   });
 
+  it("hands focus on when a section goes with its last idea", async () => {
+    const { host } = await board({ yours: [mine()], others: [{ id: "other", words: "a shopping list", place: "idea" }] });
+    button(host, "Take it down: a timer on each step").focus();
+    await press(host, "Take it down: a timer on each step");
+    expect(host.textContent).not.toContain("a timer on each step");
+    await expect.poll(() => host.contains(document.activeElement)).toBe(true);
+  });
+
   it("holds an idea's buttons while a change is on its way", async () => {
     let release!: () => void;
     const { host, state } = await board({ yours: [mine()] });
@@ -638,6 +646,12 @@ describe("other people's ideas", () => {
     expect(host.textContent).toContain("No, somebody comes last.");
     expect(host.textContent.split("No, somebody comes last.")).toHaveLength(2);
     expect([...host.querySelectorAll("button")].filter((each) => each.textContent === "I want this")).toHaveLength(1);
+  });
+
+  it("still shows an idea with nothing left to say about it", async () => {
+    const { host } = await board({ others: [{ id: "gone", place: "building", wanted: true, count: 2 }] });
+    expect(host.querySelector("li")!.textContent).toContain("An idea");
+    expect(host.querySelector("li")!.textContent).toContain("You and 2 others want this.");
   });
 
   it("keeps a drawing's words, once, when its sender took the idea back", async () => {

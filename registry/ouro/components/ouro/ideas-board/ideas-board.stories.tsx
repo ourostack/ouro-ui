@@ -158,19 +158,24 @@ export const Shut: Story = { render: () => <Board of={() => make({ open: false, 
 /** The ideas didn't load. What the person writes stays on the paper. */
 export const DidNotLoad: Story = { render: () => <Board of={() => make({}, { store: store({ open: true, yours: [], others: [] }, true) })} /> };
 
-function Rows() {
-  const [ideas] = useState(() => [make({}), make({ yours: [{ ...asked, unseen: true }] }), make({ yours: [arrived] })]);
+/** The row in an app's settings. */
+function Settings({ of }: { of: () => Ideas }) {
+  const [ideas] = useState(of);
   return (
     <Surface>
-      {ideas.map((each, i) => (
-        <IdeasRow key={i} ideas={each} onOpen={() => {}} />
-      ))}
+      <IdeasRow ideas={ideas} onOpen={() => {}} />
     </Surface>
   );
 }
 
-/** The row in settings: with nothing new, with a question, and with an idea that's in the app. */
-export const Row: Story = { parameters: { screenshot: { name: "ideas-board-row", forcedColors: true } }, render: () => <Rows /> };
+/** The row in settings, with a question waiting. */
+export const Row: Story = {
+  parameters: { screenshot: { name: "ideas-board-row", forcedColors: true } },
+  render: () => <Settings of={() => make({ yours: [{ ...asked, unseen: true }] })} />,
+};
+
+/** The row in settings when nothing has come back. */
+export const RowWithoutNews: Story = { render: () => <Settings of={() => make({})} /> };
 
 function Places() {
   const [ideas] = useState(() => {

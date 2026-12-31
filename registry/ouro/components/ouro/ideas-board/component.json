@@ -5,6 +5,7 @@
     "ideas-board": [
       {"part": "send", "role": "button", "portal": false},
       {"part": "picture", "role": "button", "portal": false},
+      {"part": "input", "role": "button", "portal": false},
       {"part": "leave-it", "role": "button", "portal": false},
       {"part": "again", "role": "button", "portal": false},
       {"part": "ask", "role": "button", "portal": false},

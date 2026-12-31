@@ -52,6 +52,9 @@ export function ChevronEnd(): JSX.Element {
 // A button that is off for a moment keeps focus: the board ignores the press itself.
 const off = (isOff: boolean) => (isOff ? { "aria-disabled": true, "data-disabled": "" } : {});
 
+// Paper looks the same in the dark, on purpose.
+const isPaper = { "data-ouro-allow": "dark-miss", "data-ouro-allow-why": "paper is the same in light and dark, and sets the colours of what is on it" };
+
 const takeFocus = (element: HTMLElement | null): void => element?.focus();
 
 interface PartProps {
@@ -80,7 +83,7 @@ export function Drawing({ ideas, name, says, isSaid = false, className }: { idea
   useEffect(() => {
     let isHere = true;
     const show = (found: string | null) => {
-      if (isHere) setAddress(found);
+      if (isHere) setAddress(found || null);
     };
     ideas.picture(name).then(show, () => show(null));
     return () => {
@@ -101,6 +104,7 @@ export function Paper({ isSent = false, onSettled, className, children }: { isSe
   return (
     <div
       data-slot="ideas-paper"
+      {...isPaper}
       className={cn(paperClass, isSent && paperSentClass, className)}
       onTransitionEnd={(event) => {
         // The buttons on the paper have transitions of their own.
@@ -177,7 +181,12 @@ export function Writer({ ideas, snap }: PartProps): JSX.Element {
   return (
     <div className="flex flex-col gap-4">
       <Paper>
-        <div className={cn(handwritingClass, "relative")}>
+        <div
+          className={cn(
+            handwritingClass,
+            "relative [&_textarea]:[font-family:inherit] [&_textarea]:text-[1.5rem] [&_textarea]:leading-[1.25] [&_textarea]:font-semibold [&_textarea]:caret-[#c8001e]",
+          )}
+        >
           {draft === "" && questions.length > 0 && <Questions questions={questions} isStill={isWriting || reduced} />}
           <TextArea
             label={ideasWords.yourIdea}
@@ -193,7 +202,6 @@ export function Writer({ ideas, snap }: PartProps): JSX.Element {
             onKeyDown={sendByKey}
             onFocus={() => setIsWriting(true)}
             onBlur={() => setIsWriting(false)}
-            className="[&_textarea]:text-[1.5rem] [&_textarea]:leading-[1.25] [&_textarea]:font-bold [&_textarea]:caret-[#c8001e]"
           />
         </div>
         {photo && !isRewording && <p className="m-0 mt-3 text-sm text-[#706a60]">{ideasWords.pictureAdded}</p>}
@@ -215,7 +223,17 @@ export function Writer({ ideas, snap }: PartProps): JSX.Element {
               >
                 {photo ? ideasWords.removePicture : ideasWords.addPicture}
               </Button>
-              <input ref={file} type="file" accept="image/*" hidden onChange={(event) => void addPicture(event)} />
+              <input
+                ref={file}
+                data-ouro-control="ideas-board"
+                data-ouro-part="input"
+                type="file"
+                accept="image/*"
+                aria-label={ideasWords.addPicture}
+                tabIndex={-1}
+                hidden
+                onChange={(event) => void addPicture(event)}
+              />
             </>
           )}
           <Button
@@ -349,13 +367,13 @@ export function OtherRow({ ideas, snap, idea }: PartProps & { idea: IdeaOther })
   const status = statusFor(idea);
   const isOff = off(snap.busy.has(idea.id) || snap.isTakingBack);
   const canWant = idea.place === "idea" || idea.place === "building";
-  // Its sender took it back and there's no line, so the drawing's words are the idea.
+  // Its sender took it back and there's no line, so the drawing's words are the idea, or there are none left.
   const isOnlyDrawing = !idea.words && !line;
   const says = (
     <>
       {idea.words && <span className="text-base">{idea.words}</span>}
       {line && <span className={quietClass}>{line}</span>}
-      {isOnlyDrawing && <span className="text-base">{idea.drawing?.says}</span>}
+      {isOnlyDrawing && <span className="text-base">{idea.drawing?.says || ideasWords.anIdea}</span>}
     </>
   );
 
@@ -377,7 +395,7 @@ export function OtherRow({ ideas, snap, idea }: PartProps & { idea: IdeaOther })
             aria-expanded={isOpen}
             aria-controls={noteId}
             onClick={() => setIsOpen(!isOpen)}
-            className="m-0 flex min-h-ouro-8 min-w-0 cursor-pointer items-start gap-2 rounded-ouro-md border-0 bg-transparent p-0 py-1 text-start text-foreground font-[inherit] outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid pointer-coarse:min-h-ouro-11"
+            className="m-0 flex min-h-ouro-8 min-w-0 cursor-pointer items-start gap-2 rounded-ouro-md border-0 border-solid bg-transparent p-0 py-1 text-start text-foreground font-[inherit] outline-ring forced-colors:border forced-colors:px-2 outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid pointer-coarse:min-h-ouro-11"
           >
             <span className="flex min-w-0 flex-col gap-0.5 wrap-break-word">{says}</span>
             <ChevronDown className={cn("mt-1 size-ouro-4 shrink-0 text-muted-foreground", isOpen && "rotate-180")} />
@@ -421,7 +439,7 @@ export function OtherRow({ ideas, snap, idea }: PartProps & { idea: IdeaOther })
         )}
       </div>
       {drawing && (
-        <div className="box-border max-w-full bg-[#fffdf6] p-2.5 text-[#2c2c2c]">
+        <div {...isPaper} className="box-border max-w-full bg-[#fffdf6] p-2.5 text-[#2c2c2c]">
           <Drawing ideas={ideas} name={drawing.alone ?? drawing.screen} says={drawing.says} isSaid={isOnlyDrawing} className="max-h-27.5" />
         </div>
       )}
@@ -508,7 +526,7 @@ export function TakeBack({ ideas, snap }: PartProps): JSX.Element {
   );
 }
 
-/** Runs `arrive` once `key` is set and `leave` once it goes. React's second run in development is no leaving. */
+/** Runs `arrive` once `key` is set and `leave` once it goes, which React's second run in development doesn't count as. */
 function usePresence(key: string | undefined, arrive: () => void, leave: () => void): void {
   const isHere = useRef(false);
   const latest = useRef({ arrive, leave });
@@ -530,7 +548,7 @@ function usePresence(key: string | undefined, arrive: () => void, leave: () => v
 }
 
 /**
- * What goes under a finished thing: the person's words in a frame, or one line about the newest thing in the app.
+ * What goes under a finished thing: the person's words in a frame, or one line about something new in the app.
  *
  * @internal
  */
@@ -544,7 +562,7 @@ export function SpotCaption({ ideas, spot }: { ideas: Ideas; spot: string }): JS
     return (
       <div data-slot="ideas-frame" className="flex max-w-full flex-col items-center gap-2.5 ouro-arrive">
         {here.isYours && here.words && ideas.has("frame") && (
-          <div className={frameClass}>
+          <div {...isPaper} className={frameClass}>
             <p className={cn(handwritingClass, matClass)}>{here.words}</p>
           </div>
         )}

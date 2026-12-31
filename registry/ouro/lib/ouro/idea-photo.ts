@@ -11,6 +11,7 @@ const longest = 1600;
  *
  * @example
  * ideas.setPhoto(await ideaPhoto(file));
+ * @claim "at most 1600 pixels on its long side" registry/ouro/lib/ouro/idea-photo.test.ts verify:testExists(registry/ouro/lib/ouro/idea-photo.test.ts::ideaPhoto > draws a picture again as a JPEG, at most 1600 pixels on its long side)
  */
 async function ideaPhoto(file: Blob): Promise<Blob> {
   const picture = await createImageBitmap(file);

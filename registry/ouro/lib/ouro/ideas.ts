@@ -43,13 +43,15 @@ export type {
  * What the app gives the board: where ideas are kept and how to reach it. The board calls nothing else, so with these
  * pointed at an app's own server, everything stays there.
  *
- * Every function must be safe to run twice, because a reply can be lost: sending the same id again gives back the idea
- * already sent. Throw an `IdeasRefusal` when the service said no and has a reason to show.
+ * Make them safe to run twice, because a reply can be lost: sending the same id again gives back the idea already sent.
+ * Throw an `IdeasRefusal` to refuse with a reason to show.
+ *
+ * @claim "The board calls nothing else" registry/ouro/components/ouro/ideas-board/ideas-board.test.tsx verify:testExists(registry/ouro/components/ouro/ideas-board/ideas-board.test.tsx::IdeasBoard > makes no request of its own and keeps nothing in the browser)
  */
 interface IdeasStore {
   /** The page for this person. */
   load(): Promise<IdeasPageInput>;
-  /** Sends an idea. `id` is made here, once for each idea. `photo` is a JPEG with its place, date and camera taken off. */
+  /** Sends an idea. `id` is made here, and stays the same when a send is tried again. `photo` is a JPEG with its place, date and camera taken off. */
   send(idea: { id: string; words: string; photo?: Blob | undefined }): Promise<IdeaMineInput>;
   /** "Yes, that!" to the question on one of theirs. */
   yes(id: string): Promise<IdeaMineInput>;
@@ -57,7 +59,7 @@ interface IdeasStore {
   changeWords(id: string, words: string): Promise<IdeaMineInput>;
   /** Takes one of theirs down. */
   takeDown(id: string): Promise<unknown>;
-  /** Deletes everything they sent and everything they said they want. */
+  /** Deletes what they sent and what they said they want. */
   takeAllBack(): Promise<unknown>;
   /** They want somebody else's idea, or don't any more. */
   want(id: string, wanted: boolean): Promise<IdeaOtherInput>;
@@ -69,7 +71,7 @@ interface IdeasStore {
   picture?: ((name: string) => string | Promise<string>) | undefined;
 }
 
-/** The parts of the board an app can leave out. Each is on unless it is false. */
+/** The parts of the board an app can leave out, by setting them to false. */
 interface IdeasParts {
   /** Other people's ideas. Without it, the board is only the person's own. */
   board?: boolean | undefined;
@@ -93,7 +95,7 @@ interface IdeasOptions {
   app: string;
   /** Questions the empty paper asks, one after another, in the app's own voice. */
   questions: readonly string[];
-  /** The companies whose AI reads an idea first, each named before Send. Empty when none does. */
+  /** The companies whose AI reads an idea first. The paper names them before Send. Leave it empty when only people read ideas. */
   readBy: readonly string[];
   /** Who can see an idea, when that isn't everybody on the board. */
   whoSees?: string | undefined;
@@ -104,14 +106,18 @@ interface IdeasOptions {
   /** Goes to a place in the app: the `spot` of a finished idea. Without it, "Show me" isn't offered. */
   show?: ((spot: string) => void) | undefined;
   notify?: IdeasNotify | undefined;
-  /** How long after a Send the board reads the page again, in milliseconds: 12 seconds unless an app sets it. */
+  /**
+   * How long after a Send the board reads the page again, in milliseconds: 12 seconds unless an app sets it.
+   *
+   * @claim "12 seconds unless an app sets it" registry/ouro/lib/ouro/ideas.ts verify:fileLine(registry/ouro/lib/ouro/ideas.ts, /readAfter \?\? 12_?000/)
+   */
   readAfter?: number | undefined;
 }
 
 type Screen = { at: "board" } | { at: "question"; id: string } | { at: "rewording"; id: string };
 type Failure = { of: "send" | "takeAllBack"; says: string } | { of: "idea"; id: string; says: string };
 
-/** Everything the screens read, replaced whole on each change. */
+/** What the screens read. A change replaces it whole. */
 interface IdeasSnapshot {
   readonly page: IdeasPage | undefined;
   /** What the board shows: itself, "Is this what you meant?", or an idea whose words are changing. */
@@ -269,7 +275,7 @@ class Ideas {
     return this.has("board") ? (this.#state.page?.others ?? []) : [];
   }
 
-  /** False while the app takes no new ideas. */
+  /** False while sending is shut. */
   get isOpen(): boolean {
     return this.#state.page?.open ?? true;
   }
@@ -319,7 +325,7 @@ class Ideas {
     return this.has("drawings") ? idea.drawing : undefined;
   }
 
-  /** An idea's one line, or what its drawing shows when the board has no drawings. */
+  /** An idea's one line, or what its drawing shows when the app leaves drawings out. */
   line(idea: IdeaMine | IdeaOther): string | undefined {
     return idea.line ?? (this.has("drawings") ? undefined : idea.drawing?.says);
   }
@@ -330,7 +336,7 @@ class Ideas {
     return comeBack(idea, here ? (this.options.sent ?? ideasWords.sent) : undefined);
   }
 
-  /** The words for what went wrong with one idea, a Send or taking everything back. */
+  /** The words for what went wrong with one idea, a Send or a take-back. */
   problem(of: "send" | "takeAllBack" | { id: string }): string | undefined {
     const { failure } = this.#state;
     if (!failure) return undefined;
@@ -367,7 +373,11 @@ class Ideas {
 
   // ---- Reading the page
 
-  /** Reads the page again. A page read while something was changing is read once more, so it never undoes it. */
+  /**
+   * Reads the page again. A page read while something was changing is read once more, so it never undoes it.
+   *
+   * @claim "so it never undoes it" registry/ouro/lib/ouro/ideas.test.ts verify:testExists(registry/ouro/lib/ouro/ideas.test.ts::an ideas board's page > never undoes a change with a page asked for before it)
+   */
   refresh(): Promise<void> {
     this.#reading ??= this.#readPage().finally(() => {
       this.#reading = undefined;
@@ -564,6 +574,9 @@ class Ideas {
   /**
    * Sends an idea, once. When an earlier Send had no answer it may have arrived, so the same words go again under the
    * same id, and new words change that idea instead of making a second one.
+   *
+   * @claim "new words change that idea instead of making a second one" registry/ouro/lib/ouro/ideas.test.ts verify:testExists(registry/ouro/lib/ouro/ideas.test.ts::sending an idea > changes the idea that may have arrived when the words are edited after a lost reply)
+   * @claim "the same words go again under the" registry/ouro/lib/ouro/ideas.test.ts verify:testExists(registry/ouro/lib/ouro/ideas.test.ts::sending an idea > keeps the words when it fails, and sends the same idea the next time)
    */
   async #deliver(words: string, photo: Blob | undefined): Promise<IdeaMine> {
     const { store } = this.options;
@@ -644,7 +657,7 @@ class Ideas {
     });
   }
 
-  /** Takes down everything they sent and everything they said they want. It gives true once that's done. */
+  /** Takes down what they sent and what they said they want. It gives true once that's done. */
   async takeAllBack(): Promise<boolean> {
     if (this.#state.isTakingBack) return false;
     this.#set({ isTakingBack: true, failure: undefined });
@@ -719,7 +732,11 @@ class Ideas {
     });
   }
 
-  /** One change to one idea: never two at once, and what went wrong is said on that idea. */
+  /**
+   * One change to one idea: never two at once, and what went wrong is said on that idea.
+   *
+   * @claim "never two at once" registry/ouro/lib/ouro/ideas.test.ts verify:testExists(registry/ouro/lib/ouro/ideas.test.ts::wanting, reporting and taking back > wants only what isn't in yet, and one change at a time)
+   */
   async #change(id: string, work: () => Promise<void>): Promise<void> {
     const { isTakingBack, busy } = this.#state;
     if (isTakingBack || busy.has(id)) return;

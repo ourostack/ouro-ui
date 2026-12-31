@@ -5,20 +5,21 @@ import { defineComponentAx } from "@/registry/ouro/ax/component";
 // The agent side and class strings for the idea board, apart from the components so their files export only components
 // (React Fast Refresh). Class strings are literal so the app's Tailwind finds them when it compiles.
 
-/** Text that supports the words above it. @internal */
+/** Quieter text, under the words it goes with. @internal */
 const quietClass = "m-0 text-sm text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] wrap-break-word";
 
-/** The person's own words, by hand. Every font here is one a device already has. @internal */
+/** The person's own words, by hand, in a font that comes with their device. @internal */
 const handwritingClass =
-  "[font-family:'Bradley_Hand',Noteworthy,'Chalkboard_SE','Comic_Sans_MS',cursive] text-[1.5rem] leading-[1.25] font-bold wrap-break-word whitespace-pre-wrap";
+  "[font-family:'Bradley_Hand',Noteworthy,'Chalkboard_SE','Comic_Sans_MS',cursive] text-[1.5rem] leading-[1.25] font-semibold wrap-break-word whitespace-pre-wrap";
 
 /**
- * The paper an idea is written on. Paper is the same in light and dark, so it sets the colours of what is on it.
+ * The paper an idea is written on. Paper is the same in light and dark, so it sets the colours of what is on it. The
+ * margin is room for its tilted corners, so a long idea doesn't make the page scroll sideways.
  *
  * @internal
  */
 const paperClass =
-  "relative box-border min-w-0 rounded-[3px] border border-solid border-[#e6dfcd] bg-[#fffdf6] px-4 pt-5.5 pb-4 text-[#2c2c2c] shadow-(--shadow-lg) " +
+  "relative mx-1.5 box-border min-w-0 rounded-[3px] border border-solid border-[#e6dfcd] bg-[#fffdf6] px-4 pt-5.5 pb-4 text-[#2c2c2c] shadow-(--shadow-lg) " +
   "origin-top -rotate-[0.4deg] motion-safe:transition-[rotate,scale] motion-safe:duration-(--ouro-duration-slow) motion-safe:ease-(--ouro-ease-out) " +
   "[--foreground:#2c2c2c] [--primary:#2c2c2c] [--primary-foreground:#fffdf6] [--muted:#f1ecdf] [--muted-foreground:#706a60] " +
   "[--accent:#f1ecdf] [--accent-foreground:#2c2c2c] [--secondary:#f1ecdf] [--secondary-foreground:#2c2c2c] [--destructive:#a8201a] [--ring:#2c2c2c]";
