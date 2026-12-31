@@ -119,6 +119,15 @@ test("there is one doc per component, plus parts", () => {
   }
 });
 
+test("the pre-hydration focus helper has a generated page and site address", () => {
+  const out = scratchDir("ouro-docs-input-modality-");
+  const result = run("--out", out);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(readFileSync(join(out, "docs/inputModalityScript.md"), "utf8"), /^# inputModalityScript$/m);
+  const pages = JSON.parse(readFileSync(join(out, "site/src/docs/pages.json"), "utf8"));
+  assert.ok(pages.some((page) => page.name === "input-modality-script" && page.markdown === "docs/inputModalityScript.md"));
+});
+
 test("a component doc has purpose, import, example, props, and use-instead guidance", () => {
   const button = doc("Button.md");
   assert.match(button, /^# Button\n\nA button, or a link styled as one\./m);

@@ -108,15 +108,18 @@ Add [inputModalityScript](../inputModalityScript.md) if a server-rendered page s
 npx shadcn@latest add ourostack/ouro-ui/lib-input-modality-script#v1.3.1476
 ```
 
-In Vite, add a parser-blocking script before `</head>`:
+In Vite, add a parser-blocking script before `</head>` in `vite.config.ts`:
 
 ```ts
 import { inputModalityScript } from "./src/lib/ouro/input-modality-script.ts";
+import { defineConfig } from "vite";
 
 const inputModality = {
   name: "ouro-input-modality",
   transformIndexHtml: () => [{ tag: "script", children: inputModalityScript(), injectTo: "head" as const }],
 };
+
+export default defineConfig({ plugins: [inputModality] });
 ```
 
 In Next.js, put it in the root layout before the page markup. When React hydrates `<html>`, use `suppressHydrationWarning` there because the script can add the root gate before hydration:

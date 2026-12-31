@@ -32,9 +32,9 @@ it("shows keyboard focus from server markup before hydration, keeps it through h
   const tree = createElement(
     "main",
     null,
-    createElement(Button, { autoFocus: true }, "Startup"),
+    createElement(Button, { autoFocus: true, children: "Startup" }),
     createElement(Button, null, "Save"),
-    createElement(Link, { href: "#field" }, "Name"),
+    createElement(Link, { href: "#field", children: "Name" }),
     createElement(TextField, { label: "Name", id: "field" }),
     createElement(Composer, { label: "Message", onSend: () => {} }),
   );
@@ -47,7 +47,7 @@ it("shows keyboard focus from server markup before hydration, keeps it through h
   document.body.append(frame);
   await loaded;
 
-  const view = frame.contentWindow!;
+  const view = frame.contentWindow! as Window & typeof globalThis;
   const doc = view.document;
   const container = doc.querySelector("#root")!;
   const [startup, save, link] = [...container.querySelectorAll("button, a")] as HTMLElement[];
@@ -100,4 +100,40 @@ it("shows keyboard focus from server markup before hydration, keeps it through h
     ({ target, attributeName }) => target === doc.documentElement && attributeName === "data-ouro-input-seen",
   );
   expect(laterWrites).toEqual([]);
+});
+
+it("keeps pointer focus quiet after a key before the runtime loads, then hands tracking to the runtime", async () => {
+  const tree = createElement(TextField, { label: "Name" });
+  const css = [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]).map((rule) => rule.cssText).join("\n");
+  frame = document.createElement("iframe");
+  frame.srcdoc = `<!doctype html><html><head><style>${css}</style><script>${inputModalityScript()}</script></head><body>${renderToString(tree)}</body></html>`;
+  const loaded = new Promise<void>((resolve) => frame!.addEventListener("load", () => resolve(), { once: true }));
+  document.body.append(frame);
+  await loaded;
+
+  const view = frame.contentWindow! as Window & typeof globalThis;
+  const doc = view.document;
+  const input = doc.querySelector("input")!;
+  const field = input.closest("[data-ouro-input-group]")!;
+  doc.dispatchEvent(new view.KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+  input.focus();
+  expect(ring(field)).toBe(true);
+
+  doc.dispatchEvent(new view.PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse" }));
+  expect(ring(field)).toBe(false);
+
+  const runtime = doc.createElement("script");
+  runtime.type = "module";
+  runtime.src = new URL("./last-input.ts", import.meta.url).href;
+  const runtimeLoaded = new Promise<void>((resolve, reject) => {
+    runtime.addEventListener("load", () => resolve(), { once: true });
+    runtime.addEventListener("error", () => reject(new Error("Could not load input tracker")), { once: true });
+  });
+  doc.head.append(runtime);
+  await runtimeLoaded;
+  doc.dispatchEvent(new view.KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+  expect(ring(field)).toBe(true);
+  doc.dispatchEvent(new view.PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse" }));
+  expect(ring(field)).toBe(false);
+  expect(input.hasAttribute("data-ouro-pressed-focus")).toBe(true);
 });
