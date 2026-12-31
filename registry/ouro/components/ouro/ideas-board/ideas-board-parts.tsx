@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type ChangeEvent, type JSX, type KeyboardEvent, type ReactNode, type SVGProps } from "react";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
-import { frameClass, handwritingClass, matClass, paperClass, paperSentClass, pinClass, quietClass } from "@/registry/ouro/components/ouro/ideas-board/ideas-board-styles";
+import { frameClass, handwritingClass, matClass, paperClass, paperSentClass, pinClass, quietClass, sheetClass } from "@/registry/ouro/components/ouro/ideas-board/ideas-board-styles";
 import { TextArea } from "@/registry/ouro/components/ouro/text-field/text-area";
 import { AFTER_ACTION_MS, announce } from "@/registry/ouro/lib/ouro/announce";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
@@ -127,6 +127,7 @@ export function Paper({ isSent = false, onSettled, className, children }: { isSe
         if (event.target === event.currentTarget) onSettled?.();
       }}
     >
+      <span aria-hidden="true" className={sheetClass} />
       <span aria-hidden="true" className={pinClass} style={{ borderRadius: "50%" }} />
       {children}
     </div>
@@ -148,6 +149,8 @@ function Questions({ questions, isStill }: { questions: readonly string[]; isSti
       key={question}
       aria-hidden="true"
       data-slot="ideas-question"
+      data-ouro-allow="overlap"
+      data-ouro-allow-why="this is the empty field's placeholder, and goes when the person writes"
       className={cn(
         handwritingClass,
         "pointer-events-none absolute inset-x-0 top-0 line-clamp-2 font-normal text-[#706a60] motion-safe:transition-opacity motion-safe:duration-(--ouro-duration-slow) motion-safe:starting:opacity-0",
@@ -158,7 +161,7 @@ function Questions({ questions, isStill }: { questions: readonly string[]; isSti
   );
 }
 
-// While sending is shut an empty paper goes, with the focus it held. That stays on the board, on its title when nothing
+// While sending is shut an empty paper goes, with any focus it still holds. That stays on the board, on its title when nothing
 // else there takes it.
 function inTheBoard(paper: HTMLElement): { within: HTMLElement; fallback: HTMLElement } {
   const board = paper.parentElement!;
@@ -188,21 +191,29 @@ export function Writer({ ideas, snap }: PartProps): JSX.Element {
     if (picked) void ideas.addPhoto(ideaPhoto(picked));
   }
 
-  // The person is on the paper while focus is. A press is heard once it's over, so nothing moves from under it.
+  // The person is on the paper from when they come to it until they press or type somewhere else. Focus alone can't say
+  // so: it's nowhere for a moment on its way from the words to a button here. A press elsewhere is heard once it's over,
+  // so nothing moves from under it.
   const paper = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    const isHere = (target: EventTarget | null) => paper.current!.contains(target as Node | null);
+    const here = ({ target }: Event) => {
+      if (isHere(target)) ideas.takePaper();
+    };
     const elsewhere = ({ target }: Event) => {
-      if (!paper.current!.contains(target as Node)) ideas.leavePaper();
+      if (!isHere(target)) ideas.leavePaper();
     };
-    document.addEventListener("click", elsewhere);
-    document.addEventListener("keyup", elsewhere);
-    return () => {
-      document.removeEventListener("click", elsewhere);
-      document.removeEventListener("keyup", elsewhere);
-    };
+    const heard = new AbortController();
+    const { signal } = heard;
+    // Heard on the way down, before a button here does what it does.
+    for (const type of ["focusin", "pointerdown", "click", "input"]) document.addEventListener(type, here, { capture: true, signal });
+    for (const type of ["click", "keyup"]) document.addEventListener(type, elsewhere, { signal });
+    if (isHere(document.activeElement)) ideas.takePaper();
+    else ideas.leavePaper();
+    return () => heard.abort();
   }, [ideas]);
   useEffect(() => {
-    if (!paper.current!.contains(document.activeElement)) ideas.leavePaper();
+    if (!ideas.isOnPaper) ideas.leavePaper();
   });
 
   function sendByKey(event: KeyboardEvent): void {
@@ -313,6 +324,17 @@ export function MineRow({ ideas, snap, idea, offersNews }: PartProps & { idea: I
   const line = ideas.line(idea);
   const answer = ideas.answer(idea);
   const isOff = off(snap.busy.has(idea.id) || snap.isTakingBack);
+  // The question's drawing is fetched while its button is here, so it doesn't push the answers down as it opens.
+  const ahead = idea.state === "asked" ? drawing?.screen : undefined;
+  useEffect(() => {
+    if (ahead === undefined) return;
+    ideas.picture(ahead).then(
+      (address) => {
+        if (address) new Image().src = address;
+      },
+      () => {},
+    );
+  }, [ideas, ahead]);
   return (
     <li ref={handoff} className="flex min-w-0 flex-col gap-2">
       <Paper isSent={snap.justSent === idea.id} onSettled={() => ideas.settled(idea.id)} className="mb-2">

@@ -266,6 +266,7 @@ class Ideas {
   readonly #triedApart = new Map<string, { id: string; shown?: string }>();
   // What the person was writing before they went to change another idea's words, the latest last.
   #waiting: Kept[] = [];
+  #isOnPaper = false;
   // The new thing the person is at now. The service leaves it off the page once it has been seen.
   #meeting: IdeaNew | undefined;
   // The read in progress, which everybody who asks meanwhile waits for.
@@ -620,13 +621,23 @@ class Ideas {
     this.#use(settle(this.#inUse));
   }
 
-  /** There is a paper to show: always while sending is open, and otherwise for as long as there is something on one. */
+  /** There is a paper to show: while sending is open, while there is something on one, or while the person is on it. */
   get hasPaper(): boolean {
-    return this.isOpen || !isBlank(this.#state) || this.#somethingWaits;
+    return this.isOpen || !isBlank(this.#state) || this.#somethingWaits || this.#isOnPaper;
   }
 
   get #somethingWaits(): boolean {
     return this.#waiting.some((paper) => !isBlank(paper));
+  }
+
+  /** Whether the person is on the paper: from `takePaper` until `leavePaper`, or until what was on it is sent. */
+  get isOnPaper(): boolean {
+    return this.#isOnPaper;
+  }
+
+  /** The person came to the paper. */
+  takePaper(): void {
+    this.#isOnPaper = true;
   }
 
   /**
@@ -636,7 +647,14 @@ class Ideas {
    * @claim "never happens while they are still on the paper" registry/ouro/components/ouro/ideas-board/ideas-board.test.tsx verify:testExists(registry/ouro/components/ouro/ideas-board/ideas-board.test.tsx::writing an idea > keeps a cleared paper clear while the person is on it, and brings back the one that waits when they leave)
    */
   leavePaper(): void {
-    if (this.#state.screen.at === "rewording" || !isBlank(this.#state) || !this.#somethingWaits) return;
+    const wasOn = this.#isOnPaper;
+    this.#isOnPaper = false;
+    if (this.#state.screen.at === "rewording" || !isBlank(this.#state)) return;
+    if (!this.#somethingWaits) {
+      // On a shut board the empty paper goes now.
+      if (wasOn && !this.isOpen) this.#set({});
+      return;
+    }
     const cleared = this.#inUse;
     this.#nextPaper();
     // What it sent may have arrived, so it comes last instead of going.
@@ -681,6 +699,7 @@ class Ideas {
         this.#keepNew(sent);
         this.#set({ justSent: sent.id });
       }
+      this.#isOnPaper = false;
       this.#nextPaper();
     } catch (error) {
       this.#set({ isSending: false, sendFailure: problemWords(error, ideasWords.didNotSend) });
@@ -769,6 +788,7 @@ class Ideas {
     const { screen, isSending } = this.#state;
     if (screen.at === "rewording") {
       if (isSending) return;
+      this.#isOnPaper = false;
       this.#nextPaper();
     }
     this.#set({ screen: nothing, failure: undefined });
@@ -1004,13 +1024,24 @@ class Ideas {
       return undefined;
     }
     const id = tried?.id ?? newId();
-    this.#triedApart.set(words, { id });
+    this.#triedApart.set(words, { ...tried, id });
+    const post = async (as: string) => this.#keepNew(await this.#mineFrom(this.options.store.send({ id: as, words })));
     return this.#apart(id, async () => {
       try {
-        this.#keepNew(await this.#mineFrom(this.options.store.send({ id, words })));
+        await post(id);
       } catch (error) {
-        if (error instanceof IdeasRefusal) this.#triedApart.delete(words);
-        throw error;
+        if (!(error instanceof IdeasRefusal)) throw error;
+        this.#triedApart.delete(words);
+        if (tried?.shown === undefined) throw error;
+        // The page showed that idea once and the service won't have it back: it was taken down somewhere else.
+        const next = newId();
+        this.#triedApart.set(words, { id: next });
+        try {
+          await post(next);
+        } catch (again) {
+          if (again instanceof IdeasRefusal) this.#triedApart.delete(words);
+          throw again;
+        }
       }
       this.#triedApart.delete(words);
     });

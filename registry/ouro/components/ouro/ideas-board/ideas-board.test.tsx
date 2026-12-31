@@ -297,7 +297,7 @@ describe("IdeasBoard", () => {
 });
 
 describe("a board that shuts while the person is writing", () => {
-  it("keeps the paper with their words and the reason, without Send, until they clear it", async () => {
+  it("keeps the paper with their words and the reason, without Send, until they clear and leave it", async () => {
     const start: IdeasPageInput = { yours: [mine({ state: "asked", canChange: true })] };
     const { ideas, state } = kitchen(start);
     const store = { ...ideas.options.store, load: async () => ({ ...start, open: false }) };
@@ -313,6 +313,10 @@ describe("a board that shuts while the person is writing", () => {
     expect(paper(host).value).toBe("two timers");
     expect(button(host, "Send").getAttribute("aria-disabled")).toBe("true");
     await write(host, "");
+    expect(paper(host).value).toBe("");
+    expect(document.activeElement).toBe(paper(host));
+    expect(button(host, "Send").getAttribute("aria-disabled")).toBe("true");
+    await act(async () => heading(host).dispatchEvent(new MouseEvent("click", { bubbles: true })));
     expect(paper(host)).toBeNull();
     expect(document.activeElement).toBe(button(host, "Is this what you meant?: a timer on each step"));
   });
@@ -324,6 +328,7 @@ describe("a board that shuts while the person is writing", () => {
     await expect.poll(() => host.textContent).toContain("this is shut for now");
     await act(async () => paper(host).focus());
     await write(host, "");
+    await act(async () => heading(host).dispatchEvent(new MouseEvent("click", { bubbles: true })));
     expect(paper(host)).toBeNull();
     expect(document.activeElement).toBe(host.querySelector("h1"));
   });
@@ -453,6 +458,36 @@ describe("writing an idea", () => {
     expect(paper(host).value).toBe("something else");
   });
 
+  it("keeps a cleared paper clear on the way from the words to the picture button", async () => {
+    const { host, state } = await board({ yours: [mine({ state: "asked", canChange: true })] });
+    await write(host, "something else");
+    await press(host, "Change my words: a timer on each step");
+    await write(host, "two timers");
+    state.fails = new IdeasRefusal("Too late.");
+    await press(host, "Send");
+    await write(host, "");
+    // Focus is nowhere for a moment, as it is between the two in every browser.
+    await act(async () => paper(host).blur());
+    expect(paper(host).value).toBe("");
+    vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => {});
+    await press(host, "Add a picture");
+    expect(paper(host).value).toBe("");
+    await act(async () => heading(host).dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    expect(paper(host).value).toBe("something else");
+  });
+
+  it("takes the empty paper off a shut board once new words are sent", async () => {
+    const { host, state, ideas } = await board({ yours: [mine({ state: "asked", canChange: true })] });
+    state.isShut = true;
+    await act(() => ideas.refresh());
+    expect(paper(host)).toBeNull();
+    await press(host, "Change my words: a timer on each step");
+    await write(host, "two timers");
+    await press(host, "Send");
+    expect(paper(host)).toBeNull();
+    expect(host.textContent).toContain("two timers");
+  });
+
   it("holds the paper still while the idea is on its way", async () => {
     let release!: () => void;
     const { host, state, calls } = await board();
@@ -510,6 +545,25 @@ describe("writing an idea", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("the question's drawing", () => {
+  it("is fetched once while its button is on the board, and one that can't be had says nothing there", async () => {
+    const asked = (id: string) => mine({ id, words: id, state: "asked", drawing: { screen: id, alone: "part", says: "A timer." } });
+    const made = kitchen({ yours: ["here", "nowhere", "lost"].map(asked) });
+    const picture = vi.fn(async (name: string) => {
+      if (name === "lost") throw new Error("offline");
+      return name === "here" ? "data:,here" : "";
+    });
+    const fetched: string[] = [];
+    vi.spyOn(HTMLImageElement.prototype, "src", "set").mockImplementation((address) => void fetched.push(address));
+    const { options } = made.ideas;
+    const { host } = await render(<IdeasBoard ideas={createIdeas({ ...options, store: { ...options.store, picture } })} />);
+    await expect.poll(() => picture.mock.calls.flat().filter((name) => name !== "part").sort()).toEqual(["here", "lost", "nowhere"]);
+    await expect.poll(() => fetched).toContain("data:,here");
+    expect(fetched).not.toContain("");
+    expect(host.querySelector('[role="alert"]')).toBeNull();
   });
 });
 

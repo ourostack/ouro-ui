@@ -1,4 +1,4 @@
-export { frameClass, handwritingClass, ideasBoardAx, matClass, paperClass, paperSentClass, pinClass, quietClass };
+export { frameClass, handwritingClass, ideasBoardAx, matClass, paperClass, paperSentClass, pinClass, quietClass, sheetClass };
 
 import { defineComponentAx } from "@/registry/ouro/ax/component";
 
@@ -13,16 +13,26 @@ const handwritingClass =
   "[font-family:'Bradley_Hand',Noteworthy,'Chalkboard_SE','Comic_Sans_MS',cursive] text-[1.5rem] leading-[1.25] font-semibold wrap-break-word whitespace-pre-wrap";
 
 /**
- * The paper an idea is written on. Paper is the same in light and dark, so it sets the colours of what is on it. The
- * margin is room for its tilted corners, so a long idea doesn't make the page scroll sideways.
+ * The paper an idea is written on. Paper is the same in light and dark, so it sets the colours of what is on it. Its own
+ * fill stays inside the padding, under the words, and the sheet behind it draws the edges. The margin is room for the
+ * sheet's tilted corners, so a long idea doesn't make the page scroll sideways.
  *
  * @internal
  */
 const paperClass =
-  "relative mx-1.5 box-border min-w-0 rounded-[3px] border border-solid border-[#e6dfcd] bg-[#fffdf6] px-4 pt-5.5 pb-4 text-[#2c2c2c] shadow-(--shadow-lg) " +
-  "origin-top -rotate-[0.4deg] motion-safe:transition-[rotate,scale] motion-safe:duration-(--ouro-duration-slow) motion-safe:ease-(--ouro-ease-out) " +
+  "relative isolate mx-1.5 box-border min-w-0 bg-[#fffdf6] bg-clip-content px-4 pt-5.5 pb-4 text-[#2c2c2c] " +
+  "origin-top motion-safe:transition-[rotate,scale] motion-safe:duration-(--ouro-duration-slow) motion-safe:ease-(--ouro-ease-out) " +
   "[--foreground:#2c2c2c] [--primary:#2c2c2c] [--primary-foreground:#fffdf6] [--muted:#f1ecdf] [--muted-foreground:#706a60] " +
   "[--accent:#f1ecdf] [--accent-foreground:#2c2c2c] [--secondary:#f1ecdf] [--secondary-foreground:#2c2c2c] [--destructive:#a8201a] [--ring:#2c2c2c]";
+
+/**
+ * The sheet itself, a little crooked. Only the sheet is, so the words, the buttons and the focus outline on it stay sharp.
+ *
+ * @internal
+ */
+const sheetClass =
+  "absolute inset-0 -z-10 origin-top -rotate-[0.4deg] rounded-[3px] bg-[#fffdf6] shadow-(--shadow-lg) " +
+  "before:absolute before:inset-0 before:box-border before:rounded-[3px] before:border before:border-solid before:border-[#e6dfcd] before:content-['']";
 
 /** A paper just sent, which swings in from its pin. @internal */
 const paperSentClass = "motion-safe:starting:-rotate-7 motion-safe:starting:scale-[1.06]";

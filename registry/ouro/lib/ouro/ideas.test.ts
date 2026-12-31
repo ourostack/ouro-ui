@@ -1227,6 +1227,90 @@ describe("an agent on an ideas board", () => {
     expect(new Set(ids).size).toBe(2);
   });
 
+  it("sends an agent's words as a new idea when the first was taken down on another device", async () => {
+    const service = new Service();
+    const ideas = await board(service);
+    const send = () => ideas.agent.run({ action: "send", words: "a scarf" });
+    const lost = async () => {
+      service.losesReply = true;
+      await expect(send()).rejects.toThrow("That didn't send.");
+      await ideas.refresh();
+      await service.store.takeDown(ideas.getSnapshot().page!.yours[0]!.id);
+      await ideas.refresh();
+      expect(yours(ideas)).toEqual([]);
+    };
+    await lost();
+    // One that never got there leaves it as it was.
+    service.down = true;
+    await expect(send()).rejects.toThrow("That didn't send.");
+    service.down = false;
+    await send();
+    expect(yours(ideas)).toEqual(["a scarf"]);
+    expect(new Set(service.sent.map(({ id }) => id)).size).toBe(2);
+
+    await ideas.agent.run({ action: "take-down", id: ideas.getSnapshot().page!.yours[0]!.id });
+    await lost();
+    // The new one's reply can be lost too, and then it's still one idea.
+    service.losesReply = true;
+    await expect(send()).rejects.toThrow("That didn't send.");
+    await send();
+    expect(yours(ideas)).toEqual(["a scarf"]);
+
+    await ideas.agent.run({ action: "take-down", id: ideas.getSnapshot().page!.yours[0]!.id });
+    await lost();
+    const tried: string[] = [];
+    service.store.send = async ({ id }) => {
+      tried.push(id);
+      throw new IdeasRefusal("Not now.");
+    };
+    await expect(send()).rejects.toThrow("Not now.");
+    expect(new Set(tried).size).toBe(2);
+    await expect(send()).rejects.toThrow("Not now.");
+    expect(new Set(tried).size).toBe(3);
+  });
+
+  it("keeps an empty paper on a shut board while the person is on it", async () => {
+    const service = new Service({ open: false });
+    const ideas = await board(service);
+    const heard = vi.fn();
+    ideas.subscribe(heard);
+    ideas.setDraft("a red hat");
+    ideas.takePaper();
+    ideas.setDraft("");
+    expect(ideas.isOnPaper).toBe(true);
+    expect(ideas.hasPaper).toBe(true);
+    expect(ideas.canSend).toBe(false);
+    heard.mockClear();
+    ideas.leavePaper();
+    expect(ideas.isOnPaper).toBe(false);
+    expect(ideas.hasPaper).toBe(false);
+    expect(heard).toHaveBeenCalledTimes(1);
+    ideas.leavePaper();
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the paper under the person when a page shows its send arrived, and lets it go after a send or on the way back", async () => {
+    const service = new Service({ yours: [hat()] });
+    const ideas = await board(service);
+    ideas.takePaper();
+    service.losesReply = true;
+    await write(ideas, "a red hat");
+    service.page.open = false;
+    await ideas.refresh();
+    expect(ideas.getSnapshot().draft).toBe("");
+    expect(ideas.hasPaper).toBe(true);
+    ideas.leavePaper();
+    expect(ideas.hasPaper).toBe(false);
+    ideas.changeWords("q");
+    ideas.takePaper();
+    ideas.backToBoard();
+    expect(ideas.hasPaper).toBe(false);
+    ideas.changeWords("q");
+    ideas.takePaper();
+    await write(ideas, "a blue hat");
+    expect(ideas.hasPaper).toBe(false);
+  });
+
   it("closes the question when an agent changes that idea or takes it down", async () => {
     for (const call of [{ action: "change-words", id: "q", words: "a scarf" }, { action: "take-down", id: "q" }] as const) {
       const ideas = await board(new Service({ yours: [hat()] }));
