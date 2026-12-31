@@ -15,7 +15,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   merge:
-    runs-on: ubuntu-latest
+    # Not ubuntu-latest: it waited 25 minutes behind pull requests there while a green update sat open (ourostack/.github#922).
+    runs-on: ubuntu-26.04
     timeout-minutes: 60
     permissions:
       contents: read

@@ -23,7 +23,8 @@ concurrency:
   queue: max # every waiting run is kept, so a later run never replaces one that names repositories
 jobs:
   current:
-    runs-on: ubuntu-latest
+    # Not ubuntu-latest: it waited 10 to 22 minutes behind pull requests there (ourostack/.github#922).
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
       contents: write # current.json on the adoption-data branch

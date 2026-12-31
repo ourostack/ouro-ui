@@ -787,9 +787,11 @@ const queueLabel = "ubuntu-26.04";
 const queueRunner = `\${{ github.event_name == 'merge_group' && '${queueLabel}' || 'ubuntu-24.04' }}`;
 const queueRunnerPlain = `\${{ github.event_name == 'merge_group' && '${queueLabel}' || 'ubuntu-latest' }}`;
 
-test("a merge group's jobs ask for a runner label no other run's jobs use, so the queue never waits behind pull requests (#7468)", () => {
+test("a merge group's jobs ask for a runner label no pull request's jobs use, so the queue never waits behind pull requests (#7468)", () => {
   // Its browsers' system packages need Ubuntu 24.04 (#4176).
   const fixedHost = ["form-answer-proof.yml form-answer"];
+  // They open updates and land the green ones, and neither runs twice at once (ourostack/.github#922).
+  const updates = new Set(["ouro-current.yml current", "ouro-current-merge.yml merge"]);
   let queued = 0;
   for (const { file, text } of workflows) {
     const [head, body] = text.split("\njobs:\n");
@@ -798,6 +800,11 @@ test("a merge group's jobs ask for a runner label no other run's jobs use, so th
       const runner = block.match(/^ {4}runs-on: (.+)$/m)?.[1];
       if (!runner) continue;
       const id = `${file} ${block.match(/^ {2}([\w-]+):/m)[1]}`;
+      if (updates.delete(id)) {
+        assert.equal(runner, queueLabel, `${id} waits behind pull requests`);
+        assert.doesNotMatch(head, /^ {2}pull_request(_target)?:/m, `${file} takes the merge queue's label for pull requests`);
+        continue;
+      }
       if (runner === queueRunner || runner === queueRunnerPlain) {
         queued += 1;
         continue;
@@ -810,6 +817,7 @@ test("a merge group's jobs ask for a runner label no other run's jobs use, so th
     }
   }
   assert.ok(queued > 0);
+  assert.deepEqual([...updates], [], "these jobs are gone");
 });
 
 test("CI's browser jobs run in the pinned Playwright image without a browser install", () => {

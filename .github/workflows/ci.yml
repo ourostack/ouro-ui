@@ -48,7 +48,7 @@ env:
 # mirror (OURO_SYSTEM_PACKAGES=image). The image has no zstd, so actions/cache there used gzip and
 # missed the caches the runner saved, Stryker's among them: the runner's own zstd is lent to it
 # (Ubuntu 26.04's runs on the image's 24.04 libraries). A merge group's jobs run on ubuntu-26.04, a
-# label nothing else here asks for, and every other run's on ubuntu-24.04 or ubuntu-latest, because jobs wait
+# label only Ouro Current's two workflows ask for beside them, and every other run's on ubuntu-24.04 or ubuntu-latest, because jobs wait
 # in one line per label. On 2026-12-28 groups that shared a label with pull requests waited 45 to 52 minutes
 # on ubuntu-24.04 and some were dropped, then a median of 24 on ubuntu-latest (#7468). Their pnpm store cache is
 # off, as the store's path differs there: pnpm i takes about 5 seconds from the network, and a
