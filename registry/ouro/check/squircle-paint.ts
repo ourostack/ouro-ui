@@ -890,6 +890,9 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
   const hasMarker = (el: Element, computed: CSSStyleDeclaration) =>
     computed.display === "list-item" &&
     (computed.listStyleType !== "none" || computed.listStyleImage !== "none" || !["none", "normal"].includes(getComputedStyle(el, "::marker").content));
+  // A surface that clips its contents on every side keeps in whatever they draw round themselves.
+  const clipsAll = (prep: Prepared) =>
+    prep.clippedContents && prep.style.display !== "inline" && prep.style.overflowX !== "visible" && prep.style.overflowY !== "visible";
   // Text can run out of the box it is in, and what a surface's own text draws out there is the surface's.
   const textRects = (source: Element) => [...source.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE && node.textContent!.trim()).flatMap((node) => {
     const range = document.createRange();
@@ -904,20 +907,19 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     const sources = [prep.el, ...prep.el.querySelectorAll("*")].filter(visible);
     const sourceRects = sources.flatMap((source) => [source.getBoundingClientRect(), ...textRects(source)]);
     // A custom element's text can sit in a shadow root this can't read, and a lone check owns all a list item draws outside it.
-    if (sources.some((source) => source.shadowRoot || source.localName.includes("-")) && sources.some((source) => getComputedStyle(source).display === "list-item")) return null;
-    // A surface that clips its contents on every side keeps in whatever they draw round themselves.
-    const clipsAll = prep.clippedContents && prep.style.display !== "inline" && prep.style.overflowX !== "visible" && prep.style.overflowY !== "visible";
+    const listed = sources.some((source) => getComputedStyle(source).display === "list-item");
+    if (listed && sources.some((source) => source.shadowRoot || source.localName.includes("-"))) return null;
+    const contained = clipsAll(prep);
     const reachesLate = (computed: CSSStyleDeclaration) => !["", "none"].includes(computed.filter) || !["", "none"].includes(computed.backdropFilter);
     let filtered = false;
     for (const source of sources) {
       const computed = getComputedStyle(source);
-      const contained = source !== prep.el && clipsAll;
-      if ((hasMarker(source, computed) || hasOutwardEffect(computed)) && !contained) return null;
+      if ((hasMarker(source, computed) || hasOutwardEffect(computed)) && (source === prep.el || !contained)) return null;
       filtered ||= reachesLate(computed);
       for (const pseudo of ["::before", "::after"]) {
         const pseudoStyle = getComputedStyle(source, pseudo);
         if (pseudoStyle.content === "none" || pseudoStyle.content === "normal") continue;
-        if (!prep.clipped || (hasOutwardEffect(pseudoStyle) && !clipsAll)) return null;
+        if (!prep.clipped || (hasOutwardEffect(pseudoStyle) && !contained)) return null;
         filtered ||= reachesLate(pseudoStyle);
       }
     }
@@ -930,45 +932,9 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     const clip = clipOf(rect);
     const corners = prep.initial.corners;
     const mask = clipPath([{ width: prep.initial.width, height: prep.initial.height, corners, offsetX: 0, offsetY: 0 }]);
-    return { index, prep, rect, clip, sourceRects, paintBounds, corners, mask, filtered };
+    return { index, prep, rect, clip, sourceRects, paintBounds, corners, mask, filtered, listed };
   };
   type Candidate = NonNullable<ReturnType<typeof batchCandidate>>;
-  const everythingHit = new CSSStyleSheet();
-  everythingHit.replaceSync("*, *::before, *::after { pointer-events: auto !important; }");
-  // The surfaces something else covers here, or whose paint the window or a scroller cuts off here, out to the margin a
-  // screenshot takes in. A lone check, or a scroll to the middle, sees those as well as they can be seen.
-  const obscured = (surfaces: HTMLElement[]) => {
-    document.adoptedStyleSheets = [...document.adoptedStyleSheets, everythingHit];
-    try {
-      return new Set(surfaces.filter((el) => {
-        const rect = el.getBoundingClientRect();
-        const shape = geometry(el);
-        if (!shape) return true;
-        const hits = (x: number, y: number) => el.contains(document.elementFromPoint(x, y));
-        const middleX = (rect.left + rect.right) / 2;
-        const middleY = (rect.top + rect.bottom) / 2;
-        // Just inside each corner's curve and each edge's middle.
-        if (!shape.corners.every((corner, index) => {
-          const x = corner.x * rect.width / shape.width * 0.3 + 1;
-          const y = corner.y * rect.height / shape.height * 0.3 + 1;
-          return hits(index === 0 || index === 3 ? rect.left + x : rect.right - x, index < 2 ? rect.top + y : rect.bottom - y);
-        }) || !hits(middleX, rect.top + 1) || !hits(middleX, rect.bottom - 1) || !hits(rect.left + 1, middleY) || !hits(rect.right - 1, middleY)) return true;
-        const style = getComputedStyle(el);
-        if (style.overflowX !== "visible" && style.overflowY !== "visible") return false;
-        return [el, ...el.querySelectorAll("*")].filter(visible).flatMap((source) => [source.getBoundingClientRect(), ...textRects(source)]).some((part) => {
-          const left = Math.max(part.left, rect.left - margin);
-          const top = Math.max(part.top, rect.top - margin);
-          const right = Math.min(part.right, rect.right + margin);
-          const bottom = Math.min(part.bottom, rect.bottom + margin);
-          if (right - left < 1 || bottom - top < 1) return false;
-          if (left >= rect.left - 0.5 && top >= rect.top - 0.5 && right <= rect.right + 0.5 && bottom <= rect.bottom + 0.5) return false;
-          return !fullyVisible(el, new DOMRect(left, top, right - left, bottom - top)) || !hits((left + right) / 2, (top + bottom) / 2);
-        });
-      }));
-    } finally {
-      document.adoptedStyleSheets = document.adoptedStyleSheets.filter((sheet) => sheet !== everythingHit);
-    }
-  };
   const done = new Uint8Array(mine.length);
   const forceSingle = new Uint8Array(mine.length);
   const prepared = new Map<number, Prepared | null>();
@@ -977,6 +943,48 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     if (!el.isConnected) return null;
     if (!prepared.has(index)) prepared.set(index, prepareSurface(el));
     return prepared.get(index)!;
+  };
+  const everythingHit = new CSSStyleSheet();
+  everythingHit.replaceSync("*, *::before, *::after { pointer-events: auto !important; }");
+  // The surfaces something else covers here, or whose paint the window or a scroller cuts off here, out to the margin a
+  // screenshot takes in. A lone check, or a scroll to the middle, sees those as well as they can be seen.
+  const obscured = (indexes: number[]) => {
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, everythingHit];
+    try {
+      return new Set(indexes.filter((index) => {
+        const el = mine[index]!;
+        const prep = getPrepared(index);
+        if (!prep) return false;
+        const rect = el.getBoundingClientRect();
+        const shape = prep.initial;
+        const hits = (x: number, y: number) => el.contains(document.elementFromPoint(x, y));
+        const middleX = (rect.left + rect.right) / 2;
+        const middleY = (rect.top + rect.bottom) / 2;
+        // Just inside each corner's curve and each edge's middle.
+        if (!shape.corners.every((corner, at) => {
+          const x = corner.x * rect.width / shape.width * 0.3 + 1;
+          const y = corner.y * rect.height / shape.height * 0.3 + 1;
+          return hits(at === 0 || at === 3 ? rect.left + x : rect.right - x, at < 2 ? rect.top + y : rect.bottom - y);
+        }) || !hits(middleX, rect.top + 1) || !hits(middleX, rect.bottom - 1) || !hits(rect.left + 1, middleY) || !hits(rect.right - 1, middleY)) return true;
+        if (clipsAll(prep)) return false;
+        return [el, ...el.querySelectorAll("*")].filter(visible).flatMap((source) => [source.getBoundingClientRect(), ...textRects(source)]).some((part) => {
+          const left = Math.max(part.left, rect.left - margin);
+          const top = Math.max(part.top, rect.top - margin);
+          const right = Math.min(part.right, rect.right + margin);
+          const bottom = Math.min(part.bottom, rect.bottom + margin);
+          // Each piece of it past one of the surface's edges.
+          return [
+            [left, top, right, Math.min(bottom, rect.top)],
+            [left, Math.max(top, rect.bottom), right, bottom],
+            [left, top, Math.min(right, rect.left), bottom],
+            [Math.max(left, rect.right), top, right, bottom],
+          ].some(([x, y, x2, y2]) => x2! - x! >= 1 && y2! - y! >= 1 &&
+            (!fullyVisible(el, new DOMRect(x!, y!, x2! - x!, y2! - y!)) || !hits((x! + x2!) / 2, (y! + y2!) / 2)));
+        });
+      }));
+    } finally {
+      document.adoptedStyleSheets = document.adoptedStyleSheets.filter((sheet) => sheet !== everythingHit);
+    }
   };
   // Only this signal unwinds a removed surface's probes without failing the scan.
   const surfaceDetached = new Error("The surface left the page");
@@ -1015,8 +1023,9 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       const currentRect = el.getBoundingClientRect();
       if (currentRect.height <= innerHeight && currentRect.width <= innerWidth) {
         const inView = fullyVisible(el, currentRect);
-        if (!inView || obscured([el]).size) {
+        if (!inView || obscured([position]).size) {
           const scrolledFrom = scrollState();
+          const before = ancestorScrollers.map((node) => ({ left: node.scrollLeft, top: node.scrollTop }));
           let settled = false;
           if (!inView && !forceSingle[position]) {
             // Near the top, so the surfaces after it come into view with it. One that can't share gains nothing there.
@@ -1027,12 +1036,24 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
             el.scrollIntoView({ block: "start", inline: "center", behavior: "instant" });
             restore(el, "scroll-margin-top", scrollMargin);
             restoreStyle(el, original, normalized);
-            settled = batchCandidate(position, single) !== null && !obscured([el]).size;
+            settled = batchCandidate(position, single) !== null && !obscured([position]).size;
           }
-          if (!settled) el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+          const centre = () => el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+          if (!settled) centre();
           if (scrollState() !== scrolledFrom) {
             prepared.clear();
             await nextFrame(2);
+            // The page may have answered the scroll, as with a bar that appears.
+            if (settled && obscured([position]).size) {
+              centre();
+              await nextFrame(2);
+            }
+            // The middle can be no better than where it was in view.
+            if (inView && obscured([position]).size) {
+              for (const [index, node] of ancestorScrollers.entries()) node.scrollTo({ ...before[index]!, behavior: "instant" });
+              await nextFrame(2);
+            }
+            prepared.clear();
             single = getPrepared(position);
             if (!single) continue;
           }
@@ -1042,12 +1063,12 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
           const group = [first];
           const turns: Candidate[][] = [[first]];
           const union: PaintClip = { ...first.clip };
-          const hidden = obscured(mine.filter((other, next) => next > position && !done[next] && !forceSingle[next] && inViewport(other.getBoundingClientRect())));
+          const hidden = obscured([...mine.keys()].filter((next) => next > position && !done[next] && !forceSingle[next] && inViewport(mine[next]!.getBoundingClientRect())));
           for (let next = position + 1; next < mine.length; next++) {
             if (done[next] || forceSingle[next]) continue;
             const otherEl = mine[next]!;
             const br = otherEl.getBoundingClientRect();
-            if (!inViewport(br) || hidden.has(otherEl)) continue;
+            if (!inViewport(br) || hidden.has(next)) continue;
             const otherPrep = getPrepared(next);
             if (!otherPrep) { done[next] = 1; continue; }
             const candidate = batchCandidate(next, otherPrep);
@@ -1092,9 +1113,10 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
               const batchRestored = await shoot(union, describe(el));
               for (const { entry, turn } of savedGroup) {
                 const batchMasked = maskedTurns[turn]!;
-                const ownPoint = (px: number, py: number) => entry.sourceRects.some((box) =>
-                  px >= box.left - 0.5 && px < box.right + 0.5 && py >= box.top - 0.5 && py < box.bottom + 0.5,
-                );
+                const within = (box: Box, px: number, py: number) => px >= box.left - 0.5 && px < box.right + 0.5 && py >= box.top - 0.5 && py < box.bottom + 0.5;
+                // A list item owns all that changes outside it, but for what another surface masked in this turn changes.
+                const ownPoint = (px: number, py: number) => entry.sourceRects.some((box) => within(box, px, py)) ||
+                  (entry.listed && !turns[turn]!.some((other) => other !== entry && within(other.paintBounds, px, py)));
                 const firstDiff = await differences(batchActual, batchMasked, batchMasked, null, null, [], undefined, null, [], union, entry.rect, entry.prep.initial.width, entry.prep.initial.height, entry.corners, entry.prep.initial.native, entry.prep.clipped, entry.prep.clippedContents, false, [], false, ownPoint, null, null, null, [], [], null, entry.clip);
                 // A distinct restored frame still needs validation even if every first comparison leaked.
                 const secondDiff = batchRestored === batchActual ? firstDiff :
