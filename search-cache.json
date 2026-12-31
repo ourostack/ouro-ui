@@ -165,8 +165,8 @@
   },
   "spoonjoy/spoonjoy-apple": {
     "OuroButton": {
-      "commit": "98fba918655be543a4cca0192289fefc99df691d",
-      "at": "2026-12-31T08:34:47.407Z",
+      "commit": "a7601be924c6bac53dcf2d7fe5a37b95814de430",
+      "at": "2026-12-31T12:27:10.603Z",
       "total": 8,
       "paths": [
         "Apps/Spoonjoy/Shared/Views/PendingCoverUploadBanner.swift",
@@ -180,28 +180,28 @@
       ]
     },
     "OuroToast": {
-      "commit": "98fba918655be543a4cca0192289fefc99df691d",
-      "at": "2026-12-31T08:34:53.496Z",
+      "commit": "a7601be924c6bac53dcf2d7fe5a37b95814de430",
+      "at": "2026-12-31T12:27:42.147Z",
       "total": 0,
       "paths": []
     },
     "OuroBanner": {
-      "commit": "98fba918655be543a4cca0192289fefc99df691d",
-      "at": "2026-12-31T08:35:00.050Z",
+      "commit": "a7601be924c6bac53dcf2d7fe5a37b95814de430",
+      "at": "2026-12-31T12:27:48.691Z",
       "total": 1,
       "paths": [
         "Apps/Spoonjoy/Shared/Views/PendingCoverUploadBanner.swift"
       ]
     },
     "OuroSheet": {
-      "commit": "98fba918655be543a4cca0192289fefc99df691d",
-      "at": "2026-12-31T08:37:37.776Z",
+      "commit": "a7601be924c6bac53dcf2d7fe5a37b95814de430",
+      "at": "2026-12-31T12:27:55.193Z",
       "total": 0,
       "paths": []
     },
     "OuroEmptyState": {
-      "commit": "98fba918655be543a4cca0192289fefc99df691d",
-      "at": "2026-12-31T08:37:44.360Z",
+      "commit": "a7601be924c6bac53dcf2d7fe5a37b95814de430",
+      "at": "2026-12-31T12:28:01.730Z",
       "total": 10,
       "paths": [
         "Apps/Spoonjoy/Shared/Views/RecipesView.swift",
@@ -217,8 +217,8 @@
       ]
     },
     "OuroHX": {
-      "commit": "98fba918655be543a4cca0192289fefc99df691d",
-      "at": "2026-12-31T08:37:57.469Z",
+      "commit": "a7601be924c6bac53dcf2d7fe5a37b95814de430",
+      "at": "2026-12-31T12:28:08.261Z",
       "total": 54,
       "paths": [
         "Package.swift",
@@ -278,8 +278,8 @@
       ]
     },
     "\"import OuroAX\"": {
-      "commit": "98fba918655be543a4cca0192289fefc99df691d",
-      "at": "2026-12-31T08:38:03.853Z",
+      "commit": "a7601be924c6bac53dcf2d7fe5a37b95814de430",
+      "at": "2026-12-31T12:28:14.720Z",
       "total": 1,
       "paths": [
         "Tests/SpoonjoyCoreTests/XrayExpectationTests.swift"
@@ -287,6 +287,17 @@
     }
   },
   "ourostack/anyhoo": {
+    "OuroButton": {
+      "commit": "ad0eb94beab93dcbe682617b7ad181baf7e0f208",
+      "at": "2026-12-31T12:37:01.973Z",
+      "total": 4,
+      "paths": [
+        "Gatefold/Design/OuroTheme+Gatefold.swift",
+        "Gatefold/Catalogs/CatalogViews.swift",
+        "Gatefold/Library/LibraryView.swift",
+        "scripts/app-store/test/gatefold_listing_test.rb"
+      ]
+    },
     "\"import OuroAX\"": {
       "commit": "ad0eb94beab93dcbe682617b7ad181baf7e0f208",
       "at": "2026-12-31T10:26:49.215Z",
