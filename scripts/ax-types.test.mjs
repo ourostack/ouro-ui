@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -15,6 +16,39 @@ test("CI type-checks every shipped Ouro AX source against newest @types/node", (
 
   const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
   assert.match(ci, /^ {6}- run: pnpm typecheck$/m);
-  assert.match(ci, /npm install --prefix "\$RUNNER_TEMP\/ouro-ax-node-types" --no-save --no-package-lock @types\/node@latest/);
+  assert.match(ci, /nodeTypes=\$\(npm view @types\/node dist-tags\.latest\)/);
+  assert.match(ci, /npm install --prefix "\$RUNNER_TEMP\/ouro-ax-node-types" --no-save --no-package-lock "@types\/node@\$nodeTypes"/);
   assert.match(ci, /node node_modules\/typescript7\/bin\/tsc --project tsconfig\.ax\.json --typeRoots "\$RUNNER_TEMP\/ouro-ax-node-types\/node_modules\/@types"/);
+});
+
+test("AX compiles without Node's PlatformPath export and rejects importing it again", () => {
+  const config = ts.readConfigFile(join(root, "tsconfig.ax.json"), ts.sys.readFile);
+  assert.equal(config.error, undefined);
+  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root);
+  assert.deepEqual(parsed.errors, []);
+  const options = { ...parsed.options, noUnusedLocals: true };
+  const xray = join(root, "registry/ouro/ax/xray.ts");
+  const compile = (reintroduce) => {
+    const host = ts.createCompilerHost(options);
+    const read = host.readFile;
+    let changed = false;
+    host.readFile = (file) => {
+      const source = read(file);
+      if (source === undefined) return source;
+      if (file.replaceAll("\\", "/").endsWith("/@types/node/path.d.ts")) {
+        changed = true;
+        return source.replaceAll("PlatformPath", "RemovedPlatformPath");
+      }
+      if (file === xray && reintroduce) return `${source}\nimport type { PlatformPath as ReintroducedPath } from "node:path";\n`;
+      return source;
+    };
+    const program = ts.createProgram(parsed.fileNames, options, host);
+    const diagnostics = ts.getPreEmitDiagnostics(program);
+    assert.ok(changed, "the compiler read the Node path declarations without PlatformPath");
+    return diagnostics;
+  };
+  const clean = compile(false);
+  assert.deepEqual(clean.map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n")), []);
+  const broken = compile(true);
+  assert.ok(broken.some((diagnostic) => diagnostic.file?.fileName === xray && diagnostic.code === 2305 && ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n").includes("PlatformPath")));
 });

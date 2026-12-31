@@ -667,7 +667,8 @@ jobs:
       - name: Type-check Ouro AX against newest @types/node
         run: |
           mkdir -p "$RUNNER_TEMP/ouro-ax-node-types"
-          npm install --prefix "$RUNNER_TEMP/ouro-ax-node-types" --no-save --no-package-lock @types/node@latest
+          nodeTypes=$(npm view @types/node dist-tags.latest)
+          npm install --prefix "$RUNNER_TEMP/ouro-ax-node-types" --no-save --no-package-lock "@types/node@$nodeTypes"
           node node_modules/typescript7/bin/tsc --project tsconfig.ax.json --typeRoots "$RUNNER_TEMP/ouro-ax-node-types/node_modules/@types"
       - run: pnpm lint
       # No picture fades into the page: every gradient mask in the registry and the site says
