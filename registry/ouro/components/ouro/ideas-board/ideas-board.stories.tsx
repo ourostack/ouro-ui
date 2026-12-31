@@ -6,10 +6,18 @@ import type { IdeaMineInput, IdeaOtherInput, IdeasPageInput } from "@/registry/o
 
 // Layout here uses inline styles and the theme's CSS variables (shadcn's names).
 
-const svg = (body: string) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 150 150" width="150" height="150">${body}</svg>`)}`;
-const pencil = svg('<g fill="none" stroke="#3b3b40" stroke-width="2"><circle cx="75" cy="75" r="67"/><circle cx="76" cy="74" r="66"/><circle cx="75" cy="75" r="48"/><path d="M75 75l17-28" stroke-width="4" stroke-linecap="round"/></g>');
+const svg = (body: string, width = 150, height = 150) =>
+  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">${body}</svg>`)}`;
+const dial = '<g fill="none" stroke="#3b3b40" stroke-width="2"><circle cx="75" cy="75" r="67"/><circle cx="76" cy="74" r="66"/><circle cx="75" cy="75" r="48"/><path d="M75 75l17-28" stroke-width="4" stroke-linecap="round"/></g>';
+const pencil = svg(dial);
+// The app's own page, with the timer pencilled on it.
+const recipe = svg(
+  `<rect width="320" height="340" fill="#fff"/><path d="M24 34h170" stroke="#3b3b40" stroke-width="11" stroke-linecap="round"/><path d="M24 68h150M24 94h210M24 120h130" stroke="#b9b9be" stroke-width="7" stroke-linecap="round"/><g transform="translate(85 156)">${dial}</g>`,
+  320,
+  340,
+);
 const red = svg('<circle cx="75" cy="75" r="67" fill="#cc3329"/><circle cx="75" cy="75" r="48" fill="#fffcf5"/><path d="M75 75l17-28" stroke="#3b3b40" stroke-width="4" stroke-linecap="round"/>');
-const drawing = { screen: pencil, alone: pencil, says: "A kitchen timer under the steps" };
+const drawing = { screen: recipe, alone: pencil, says: "A kitchen timer under the steps" };
 
 /** Where the ideas are kept: here, in memory. An app points these at its own server. */
 function store(start: IdeasPageInput, isDown = false): IdeasStore {
