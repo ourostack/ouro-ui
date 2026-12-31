@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, URL } from 'node:url';
 import { fileFindings } from '../feel/critic/truth-issues.mjs';
 import { scratchDir } from './scratch.mjs';
 
@@ -44,7 +44,7 @@ test('truth filing: incomplete and invalid reports never change issues', async (
   const input = report(finding('Saved.', 'src/send.ts:2'));
   await assert.rejects(fileFindings({ ...input, incomplete: true }, api), /incomplete/i);
   await assert.rejects(fileFindings({ ...input, causes: [{ ...input.causes[0], cases: [{ id: 99 }] }] }, api), /invalid/i);
-  const unchecked = structuredClone(input);
+  const unchecked = JSON.parse(JSON.stringify(input));
   unchecked.untrue[0].cases[0].unchecked = true;
   await assert.rejects(fileFindings(unchecked, api), /invalid/i);
   assert.equal(api.issues.length, 0);
@@ -73,6 +73,13 @@ test('truth filing: groups excess causes into one issue and treats model text as
   assert.equal(api.issues.length, 3);
 });
 
+test('truth filing: control characters are replaced without removing the surrounding words', async () => {
+  const api = fakeIssues();
+  await fileFindings(report(finding('Sent\u0000\u001f\u007f\u0085now.', 'src/send.ts:2')), api);
+  assert.match(api.issues[0].body, /Sent now\./);
+  assert.doesNotMatch(api.issues[0].body.replace(/\n/g, ''), /\p{Cc}/u);
+});
+
 test('truth filing: the command writes to the app repository and a second invocation files nothing', () => {
   const dir = scratchDir('truth-filing');
   const gh = path.join(dir, 'gh');
@@ -97,4 +104,12 @@ if (process.argv.includes('POST')) {
   assert.match(execFileSync(process.execPath, [command, input], { env, encoding: 'utf8' }), /Created 1 issues/);
   assert.match(execFileSync(process.execPath, [command, input], { env, encoding: 'utf8' }), /Created 0 issues; 1 already filed/);
   assert.equal(JSON.parse(fs.readFileSync(store, 'utf8')).length, 1);
+
+  const oversized = report(...Array.from({ length: 42 }, (_, i) => finding(`Long note ${i}: ${'x'.repeat(1000)}`, `src/${i}.ts:2`, i + 1)));
+  oversized.causes = [
+    ...oversized.causes.slice(0, 2),
+    { cause: 'The remaining notes wait.', cases: oversized.causes.slice(2).flatMap((cause) => cause.cases) },
+  ];
+  fs.writeFileSync(input, JSON.stringify(oversized));
+  assert.match(execFileSync(process.execPath, [command, input], { env, encoding: 'utf8' }), /^Incomplete: Created 2 issues; 0 already filed; 1 deferred\./);
 });

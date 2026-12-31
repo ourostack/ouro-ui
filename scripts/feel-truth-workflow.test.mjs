@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { URL } from 'node:url';
 
 const workflow = readFileSync(new URL('../.github/workflows/feel-truth.yml', import.meta.url), 'utf8');
 
@@ -15,7 +16,7 @@ test('truth automation: runs on default-branch pushes or a caller, never on a pu
 });
 
 test('truth automation: separates model access from issue writing and reports unfinished runs', () => {
-  const [review, filing] = workflow.split(/^  file:/m);
+  const [review, filing] = workflow.split(/^ {2}file:/m);
   assert.match(review, /contents: read/);
   assert.doesNotMatch(review, /issues: write/);
   assert.match(review, /COPILOT_GITHUB_TOKEN/);

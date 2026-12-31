@@ -8,7 +8,7 @@ const marker = (line) => {
   const quote = line.quote.replace(/\s+/g, ' ').trim();
   return `<!-- ouro-truth:${createHash('sha256').update(JSON.stringify([file, quote])).digest('hex')} -->`;
 };
-const text = (value) => String(value).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/@/g, '@\u200b').slice(0, 2000);
+const text = (value) => String(value).replace(/\p{Cc}+/gu, ' ').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/@/g, '@\u200b').slice(0, 2000);
 const nonempty = (value) => typeof value === 'string' && value.trim().length > 0;
 
 function prepare(report) {
