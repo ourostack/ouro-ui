@@ -1223,6 +1223,20 @@ const calls = {
   },
   /** The controls whose hover set something to happen within 1.5 s that the sweep left, or pressed, before it did, each with what tells its waits apart. */
   hoversCut: () => hoverWaits.cut(),
+  /** The controls whose hover set something the sweep saw happen, each with what tells those waits apart. */
+  hoversAnswered: () => hoverWaits.answered(),
+  /**
+   * What the card each control is in says and links to: the largest element that holds it and not the control whose hover
+   * shows it. Another row's card in the same place gives its controls the same names, and may even say the same on them.
+   */
+  cards: (pairs: [target: string, holder: string][]) => Object.fromEntries(pairs.map(([target, holder]) => {
+    const row = find(holder);
+    let card: Element | null | undefined = find(target);
+    while (card?.parentElement && card.parentElement !== document.body && !(row && card.parentElement.contains(row))) card = card.parentElement;
+    if (!card) return [target, ""];
+    const says = [card, ...card.querySelectorAll("[href], [src], [aria-label], [alt]")].map((element) => ["href", "src", "aria-label", "alt"].map((name) => element.getAttribute(name) ?? "").join("\0"));
+    return [target, hashOf([card.textContent ?? "", ...says].join("\0"))];
+  })),
   /** Whether something the pointer's hover set is still to happen. */
   hoverWaiting: () => hoverWaits.waiting(),
   /**

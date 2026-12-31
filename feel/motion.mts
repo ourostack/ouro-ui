@@ -707,8 +707,18 @@ for (const engine of engines) {
             let rendered = false;
             // Which controls of one kind (`shapeOf`) inside hovered controls were in one look together, each set of names once.
             const lookedTogether = new Map<string, Map<string, string[]>>();
+            // The controls being visited, from the first step in: the way to one, and it.
+            let path: string[] = [];
+            // What the card each hover-shown control is in said while it was visited, before its presses and after.
+            const cardsSaid = new Map<string, Set<string>>();
+            const cardsOf = (items: { target: string; holder: string }[]) => call<Record<string, string>>(service, "cards", items.map(({ target, holder }) => [target, holder]));
             const look = async () => {
               const found = await call<Target[]>(service, "targets");
+              const carded = found.flatMap(({ target }) => {
+                const holder = hoverShownBy.get(target);
+                return holder !== undefined && path.includes(holder) && !target.startsWith(`${holder}>`) ? [{ target, holder }] : [];
+              });
+              if (carded.length > 0) for (const [target, card] of Object.entries(await cardsOf(carded))) cardsSaid.set(target, (cardsSaid.get(target) ?? new Set<string>()).add(card));
               if (!rendered) for (const item of found) if (item.catalogue !== undefined && !item.undrawn) looked.set(item.target, item);
               const together = new Map<string, string[]>();
               for (const { target, undrawn, plain } of found) {
@@ -1293,6 +1303,14 @@ for (const engine of engines) {
               return unique.filter((item) => !before.has(item.target) || (hidden.has(item.target) && !item.undrawn) || (item.popup !== undefined && !popupsBefore.has(item.popup)));
             }
             async function visit(targets: Target[], ancestors: Step[]): Promise<void> {
+              const outer = path;
+              try {
+                await visitEach(targets, ancestors);
+              } finally {
+                path = outer;
+              }
+            }
+            async function visitEach(targets: Target[], ancestors: Step[]): Promise<void> {
               for (const item of targets) {
                 queued.add(item.target);
                 if (item.catalogue !== undefined) catalogues.set(item.target, item.catalogue);
@@ -1317,6 +1335,7 @@ for (const engine of engines) {
                 }
               }
               for (const [index, target] of targets.entries()) {
+                path = [...ancestors.map((step) => step.target), target.target];
                 if (seen.has(target.target)) {
                   // A control another one shows again (a sheet each of four buttons opens from its own side, with one
                   // close button) is the one already visited; `skipped` says so, without excusing a drop in its own counts.
@@ -1910,6 +1929,18 @@ for (const engine of engines) {
               const cutLeft = new Map<string, { reason: string; names: Set<string> }>();
               const cutNow = () => call<{ name: string; waits: string[] }[]>(service, "hoversCut");
               const waitsCut = async (holder: string) => (await cutNow()).find(({ name }) => name === holder)?.waits ?? [];
+              /**
+               * Names the controls `holder`'s hover showed late under names already visited, when the card they are in says or
+               * links to something it never did while they were visited: another row's card in the same place, or this row's own.
+               */
+              const sayUnlike = async (holder: string, known: Target[]) => {
+                const outside = known.filter((item) => looks.has(item.target) && !item.target.startsWith(`${holder}>`));
+                if (outside.length === 0) return;
+                const cards = await cardsOf(outside.map(({ target }) => ({ target, holder })));
+                const unlike = outside.filter(({ target, look }) => cardsSaid.has(target) ? !cardsSaid.get(target)!.has(cards[target]!) : looks.get(target) !== look);
+                for (const { target } of unlike) cardsSaid.get(target)?.add(cards[target]!);
+                if (unlike.length > 0) (attempt.skipped ??= []).push(`${unlike.map((item) => item.target).join(", ")}, as ${holder} shows late: under the name of one visited, but what holds it says or links to something else, so it was not exercised`);
+              };
               /** Notes the waits of `holder`, cut before, that a rest saw end when a control came in it. */
               const settle = async (holder: string, before: string[]) => {
                 if (before.length === 0) return;
@@ -1927,7 +1958,7 @@ for (const engine of engines) {
                */
               const restOnCut = async (): Promise<boolean> => {
                 const cut = (await cutNow())
-                  .filter(({ name, waits }) => hoveredAt.has(name) && !restedCut.has(name) && !restedIn(name) && waits.some((wait) => !setIn(settled, shapeOf(name)).has(wait)))
+                  .filter(({ name, waits }) => hoveredAt.has(name) && !restedCut.has(name) && !unhoverable.has(name) && waits.some((wait) => !setIn(settled, shapeOf(name)).has(wait)))
                   // The row before what is in it: the pointer comes into both at once, so either may hold the wait.
                   .sort((a, b) => a.name.length - b.name.length);
                 cutLeft.clear();
@@ -1954,8 +1985,10 @@ for (const engine of engines) {
                     while (await call<boolean>(service, "hoverWaiting") && performance.now() < deadline);
                     const showed = (await look()).filter((item) => !item.undrawn && !before.has(item.target));
                     const came = unmetIn(showed, true);
+                    await sayUnlike(holder, showed.filter((item) => !came.includes(item)));
                     if (came.length > 0) {
-                      if (came.some((item) => item.target.startsWith(`${holder}>`))) await settle(holder, waits);
+                      // `owing` looks in each row alike for what is in it, so a wait that showed a card as well stays open.
+                      if (showed.every((item) => item.target.startsWith(`${holder}>`))) await settle(holder, waits);
                       if (came.some((item) => !item.target.startsWith(`${holder}>`))) setIn(restedShown, family).add(holder);
                       await visitIn(holder, came);
                     } else if (showed.length > 0) {
@@ -1965,11 +1998,9 @@ for (const engine of engines) {
                       const rows = new Set(showed.map((item) => hoverShownBy.get(item.target)));
                       const [row] = rows;
                       if (rows.size === 1 && row !== undefined && holder.startsWith(`${row}>`)) {
-                        for (const wait of waits) if (setIn(settled, shapeOf(row)).has(wait)) setIn(settled, family).add(wait);
+                        const answeredInRows = (await call<{ name: string; waits: string[] }[]>(service, "hoversAnswered")).filter(({ name }) => shapeOf(name) === shapeOf(row)).flatMap((one) => one.waits);
+                        for (const wait of waits) if (setIn(settled, shapeOf(row)).has(wait) || answeredInRows.includes(wait)) setIn(settled, family).add(wait);
                       }
-                      // Another row's card in the same place has the name of the one visited, though what is in it may be this row's own.
-                      const unlike = showed.filter((item) => looks.has(item.target) && looks.get(item.target) !== item.look);
-                      if (unlike.length > 0) (attempt.skipped ??= []).push(`${unlike.map((item) => item.target).join(", ")}, as ${holder} shows late: under the name of one visited, but it says something else, so it was not exercised`);
                     } else {
                       vain.add(holder);
                       attempt.hoverWaits = (attempt.hoverWaits ?? 0) + 1;
@@ -2101,8 +2132,13 @@ for (const engine of engines) {
                 if (!inTime) attempt.hoverWaits = (attempt.hoverWaits ?? 0) + 1;
                 for (const item of came) hoverShownBy.set(item.target, holder);
                 const unmet = new Set(unmetIn(found));
-                const items = found.filter((item) => !seen.has(item.target) && !queued.has(item.target) && !tried.has(item.target) && (came.has(item) || (unmet.has(item) && hoveredHolder(item.target) === holder)));
-                if (came.size > 0) await settle(holder, cutBefore);
+                // What the row's wait showed somewhere else (a card) as this one looked for the control in the row.
+                const outside = cutBefore.length === 0 ? [] : found.filter((item) => !item.undrawn && !before.has(item.target) && !item.target.startsWith(`${holder}>`));
+                const cameOutside = new Set(unmetIn(outside, true));
+                await sayUnlike(holder, outside.filter((item) => !cameOutside.has(item)));
+                if (cameOutside.size > 0) setIn(restedShown, family).add(holder);
+                const items = found.filter((item) => !seen.has(item.target) && !queued.has(item.target) && !tried.has(item.target) && (came.has(item) || cameOutside.has(item) || (unmet.has(item) && hoveredHolder(item.target) === holder)));
+                if (came.size > 0 && outside.length === 0) await settle(holder, cutBefore);
                 if (items.length > 0) await visitIn(holder, items);
               }
             }

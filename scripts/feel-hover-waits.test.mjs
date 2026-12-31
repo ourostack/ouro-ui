@@ -19,14 +19,11 @@ async function onPage(t, run) {
     matches() {
       return !!page.over && this.contains(page.over);
     }
-    getAnimations() {
-      return page.animations.filter((animation) => this.contains(animation.effect.target));
-    }
   }
   const setTimer = (handler, delay = 0, ...args) => (due.push({ id: ++id, at: now + delay, handler, args }), id);
   const clearTimer = (gone) => void (due = due.filter((timer) => timer.id !== gone));
   const window = { addEventListener: (type, listener) => void (listeners[type] = listener) };
-  const globals = { window, Element, Node: Element, document: { timeline: { get currentTime() { return now; } } } };
+  const globals = { window, Element, Node: Element, document: { timeline: { get currentTime() { return now; } }, getAnimations: () => page.animations } };
   const before = Object.fromEntries(Object.keys(globals).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
   t.after(() => {
@@ -246,5 +243,84 @@ test("a timer a row sets as the pointer leaves it is not the next row's, unless 
     await page.wait(100);
     page.hover(undefined, { leave });
     assert.deepEqual(page.cut().sort(), ["row:0", "row:1"], "the same delay both ways");
+  });
+});
+
+test("a hover's timer is followed beside a story's own that ticks, though the story sets one as long elsewhere", async (t) => {
+  await onPage(t, async (page) => {
+    const tick = () => page.set(() => void Promise.resolve().then(tick), 40);
+    const show = () => page.set(nothing, 1400);
+    tick();
+    await page.wait(1000);
+    page.send("keydown");
+    page.handle("keydown", show);
+    await page.wait(200);
+    for (const [index, enter] of [show, () => void Promise.resolve().then(show)].entries()) {
+      const row = page.element(`row:${index}`);
+      page.hover(row, { enter });
+      await page.wait(100);
+      page.hover(undefined);
+      assert.deepEqual(page.cut(), [`row:${index}`]);
+      page.hover(row, { enter });
+      await page.wait(1500);
+      page.look();
+      page.hover(undefined);
+      assert.deepEqual(page.cut(), []);
+    }
+  });
+});
+
+test("a story's own timer is no hover's when its delay changes each time", async (t) => {
+  await onPage(t, async (page) => {
+    let turn = 0;
+    const type = () => page.set(() => void Promise.resolve().then(type), 30 + (turn++ * 37) % 71);
+    type();
+    await page.wait(1000);
+    for (const name of ["row:0", "row:1", "row:2", "row:3", "row:4"]) {
+      page.hover(page.element(name));
+      await page.wait(130);
+    }
+    page.hover(undefined);
+    assert.deepEqual(page.cut(), []);
+  });
+});
+
+test("a control's own timer is followed when the row it is in sets one as long as the pointer leaves", async (t) => {
+  for (const delay of [300, 301]) {
+    await onPage(t, async (page) => {
+      const row = page.element("row");
+      const more = page.element("more", row);
+      const leave = () => page.set(nothing, 300);
+      page.hover(row);
+      await page.wait(100);
+      page.hover(undefined, { leave });
+      await page.wait(400);
+      page.hover(row);
+      await page.wait(100);
+      page.hover(more, { enter: () => page.set(nothing, delay) });
+      await page.wait(100);
+      page.hover(undefined, { leave });
+      assert.deepEqual(page.cut(), ["more"], `${delay} ms`);
+    });
+  }
+});
+
+test("a delayed animation further out than the control's parent is followed, but not the one of the row the pointer left", async (t) => {
+  await onPage(t, async (page) => {
+    const list = page.element();
+    const [first, second] = [0, 1].map((index) => {
+      const row = page.element(undefined, list);
+      return { open: page.element(`open:${index}`, page.element(undefined, row)), bar: page.element(undefined, row) };
+    });
+    page.hover(first.open, { enter: () => page.transition(first.bar, 1400) });
+    await page.wait(100);
+    page.hover(undefined);
+    assert.deepEqual(page.cut(), ["open:0"]);
+    page.hover(first.open);
+    await page.wait(1500);
+    page.hover(second.open, { leave: () => page.transition(first.bar, 900) });
+    await page.wait(100);
+    page.hover(undefined);
+    assert.deepEqual(page.cut(), ["open:0"]);
   });
 });
