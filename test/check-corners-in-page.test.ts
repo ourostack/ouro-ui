@@ -2615,11 +2615,11 @@ it("places ::after text from the page when no box around it holds it", async () 
   }
 }, paintTimeout);
 
-it("reads a surface in view before a scroll to another can take it away", async () => {
+it.each([["alone", "", true], ["with a dot on its corner", "dot", true], ["with a dot on its corner, once, when it stays", "dot", false]] as const)("reads a surface in view before a scroll to another can take it away: %s", async (_, dot, leaves) => {
   const restore = forceSquircleFallback();
   const surface = (id: string, clip: string) => `<div id="${id}" class="rounded-ouro-xl" style="flex:none;width:120px;height:80px;background:white;${clip}"><div style="height:100%;background:rgb(200 0 0)"></div></div>`;
   const flow = document.createElement("div");
-  flow.innerHTML = `<div class="scroller" style="display:flex;flex-direction:column;gap:200px;width:160px;height:100px;overflow:auto">${surface("above", "")}${surface("last", "clip-path:none")}</div>`;
+  flow.innerHTML = `<div class="scroller" style="display:flex;flex-direction:column;gap:200px;width:160px;height:100px;overflow:auto">${surface("above", "")}<div style="position:relative;flex:none;width:120px">${surface("last", "clip-path:none")}${dot && '<span style="position:absolute;right:-4px;top:-4px;width:16px;height:16px;background:rgb(0 120 200)"></span>'}</div></div>`;
   document.body.append(flow);
   try {
     const scroller = flow.querySelector(".scroller")!;
@@ -2627,9 +2627,14 @@ it("reads a surface in view before a scroll to another can take it away", async 
     await expect.poll(() => scroller.scrollTop).toBeGreaterThan(0);
     // The scroll above has been heard before this listens.
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    scroller.addEventListener("scroll", () => flow.querySelector("#last")?.remove());
+    let scrolled = false;
+    scroller.addEventListener("scroll", () => {
+      scrolled = true;
+      if (leaves) flow.querySelector("#last")?.remove();
+    });
     expect((await findSquirclePaint()).map(({ element }) => element.split(".")[0])).toEqual(["div#last"]);
-    expect(flow.querySelector("#last")).toBeNull();
+    expect(scrolled).toBe(true);
+    expect(flow.querySelector("#last") === null).toBe(leaves);
   } finally {
     flow.remove();
     restore();
@@ -4429,7 +4434,7 @@ it("never passes a surface in a shared round for lying under a bar or being cut 
     expect(await scan(`<div style="display:grid;height:400px"><div style="grid-area:1/1;overflow:auto;min-height:0">${space}${card("a", leak)}${space}</div><div style="grid-area:1/1;align-self:start;${bar}"></div></div>`)).toEqual(["div#a"]);
     // One in view that the middle would hide stays where it was.
     expect(await scan(`<div style="position:fixed;z-index:9;left:0;right:0;top:${innerHeight * 0.35}px;height:${innerHeight * 0.3}px;background:#fff"></div><div style="height:${innerHeight * 0.75}px"></div><div style="position:relative;width:100px">${card("a", leak)}<span style="position:absolute;right:-4px;top:-4px;width:12px;height:12px;background:#07c"></span></div>${space}`)).toEqual(["div#a"]);
-    // One in view under a bar waits for the tall card around it, whose scroll uncovers it.
+    // One in view under a bar is looked at again after the tall card around it, whose scroll uncovers it.
     expect(await scan(`<div style="position:fixed;inset:auto 0 0;${bar}"></div><div id="tall" style="position:relative;width:200px;height:${innerHeight * 1.5}px;background:#dde;${shape}"><div style="position:absolute;left:40px;top:${innerHeight - 100}px">${card("b", leak)}</div></div>`)).toEqual(["div#b"]);
     // A bar that appears once the page has scrolled.
     const appear = () => { root.querySelector<HTMLElement>("#late")!.style.display = scrollY > 10 ? "block" : "none"; };

@@ -1026,8 +1026,6 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     return { index, prep, rect, clip, sourceRects, paintBounds, corners, mask, filtered, listed };
   };
   type Candidate = NonNullable<ReturnType<typeof batchCandidate>>;
-  const done = new Uint8Array(mine.length);
-  const forceSingle = new Uint8Array(mine.length);
   const prepared = new Map<number, Prepared | null>();
   const getPrepared = (index: number) => {
     const el = mine[index]!;
@@ -1092,17 +1090,26 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       document.adoptedStyleSheets = document.adoptedStyleSheets.filter((sheet) => sheet !== everythingHit);
     }
   };
-  // What can be seen whole comes first, since scrolling to another surface can take it away: a popup leaves with its trigger, and a
-  // bar shown for the row under the pointer hides. One that is covered or cut off waits its turn, since that scroll can uncover it.
-  // Fixed ones, with what a popup's own scroller hides, come before the page's, which can still scroll a little to be read.
+  // What is in view comes first, since scrolling to another surface can take it away: a popup leaves with its trigger, and a bar
+  // shown for the row under the pointer hides. One that is covered or cut off gets a second look where the page's order puts it, since
+  // a scroll by then can have uncovered it. Fixed ones, with what a popup's own scroller hides, come before the page's, which can
+  // still scroll a little to be read.
   const isFixed = (el: Element | null): boolean => el !== null && (getComputedStyle(el).position === "fixed" || isFixed(el.parentElement));
-  const whole = [...mine.keys()].filter((index) => fullyVisible(mine[index]!, mine[index]!.getBoundingClientRect()));
-  const covered = obscured(whole);
-  const seen = new Set(whole.filter((index) => !covered.has(index)).map((index) => mine[index]!));
-  // Kept by position, which the sort changes.
+  const inView = [...mine.keys()].filter((index) => fullyVisible(mine[index]!, mine[index]!.getBoundingClientRect()));
+  const covered = obscured(inView);
+  const looks = mine.flatMap((el, index) => {
+    const turn = isFixed(el) ? 0 : 2;
+    return [...(inView.includes(index) ? [{ el, turn }] : []), ...(!inView.includes(index) || covered.has(index) ? [{ el, turn: turn + 1 }] : [])];
+  });
+  mine.splice(0, mine.length, ...looks.sort((a, b) => a.turn - b.turn).map(({ el }) => el));
+  // Kept by position, which has just changed.
   prepared.clear();
-  const order = new Map(mine.map((el) => [el, Number(!isFixed(el)) * 2 + Number(!seen.has(el))]));
-  mine.sort((a, b) => order.get(a)! - order.get(b)!);
+  const done = new Uint8Array(mine.length);
+  const forceSingle = new Uint8Array(mine.length);
+  let scrolls = 0;
+  // How often the page had scrolled when each surface was looked at on its own turn.
+  const lookedAt = new Map<HTMLElement, number>();
+  const reported = new Set<HTMLElement>();
   // Only this signal unwinds a removed surface's probes without failing the scan.
   const surfaceDetached = new Error("The surface left the page");
   const initialWindowScroll = { x: scrollX, y: scrollY };
@@ -1128,6 +1135,8 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     for (let position = 0; position < mine.length; position++) {
       if (done[position]) continue;
       const el = mine[position]!;
+      if (reported.has(el) || lookedAt.get(el) === scrolls) { done[position] = 1; continue; }
+      lookedAt.set(el, scrolls);
       surfaceAt = `surface ${position + 1} of ${mine.length} (${describe(el)})`;
       surfaceStart = Date.now();
       steps = 0;
@@ -1143,6 +1152,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
           const scrolledFrom = scrollState();
           el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
           if (scrollState() !== scrolledFrom) {
+            scrolls++;
             prepared.clear();
             await nextFrame(2);
             single = getPrepared(position);
@@ -1159,7 +1169,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
             if (done[next] || forceSingle[next]) continue;
             const otherEl = mine[next]!;
             const br = otherEl.getBoundingClientRect();
-            if (!inViewport(br) || hidden.has(next)) continue;
+            if (!inViewport(br) || hidden.has(next) || group.some(({ prep }) => prep.el === otherEl)) continue;
             const otherPrep = getPrepared(next);
             if (!otherPrep) { done[next] = 1; continue; }
             const candidate = batchCandidate(next, otherPrep);
@@ -1287,6 +1297,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
             el.scrollIntoView({ block, inline, behavior: "instant" });
             // A scroll that moved nothing paints nothing new, so the frames it would wait for are skipped.
             if (scrollState() !== scrolledFrom) {
+              scrolls++;
               prepared.clear();
               await nextFrame(2);
               checkConnected();
@@ -2032,6 +2043,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     }
       done[position] = 1;
       if (found && el.isConnected) {
+        reported.add(el);
         const corner = ["top left", "top right", "bottom right", "bottom left"][found.corner]!;
         issues.push({ ref: ref(el), rule: "squircle-paint", element: describe(el), detail: `paint shows outside the ${corner} squircle corner at (${found.x}, ${found.y})` });
       }
