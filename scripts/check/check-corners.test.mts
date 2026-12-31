@@ -2329,6 +2329,10 @@ test("diagnoseVisit goes by whether a tab had loaded when it was first asked, no
   const late = { evaluate: async (script: string) => (script === "document.readyState" ? state : ((state = "complete"), "no-frame")), context: () => ({}) };
   const read = await diagnoseVisit(new Map([[late, "opening the page"]]), {});
   assert.deepEqual([read.froze, read.said], [false, "eval=no-frame, readyState=loading"]);
+  const busy = new Promise((done) => setTimeout(done, 1200));
+  const slow = { evaluate: async (script: string) => (await busy, script === "document.readyState" ? "complete" : "no-frame"), context: () => ({}) };
+  const blank = await diagnoseVisit(new Map([[slow, "measure"]]), {});
+  assert.deepEqual([blank.froze, blank.said], [true, "eval=no-frame, readyState=complete"], "busy when first asked, then blank");
 });
 
 test("shareReading hands everyone who asks during a reading that one, and reads again once it is done", async () => {

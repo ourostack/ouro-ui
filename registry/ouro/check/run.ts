@@ -951,16 +951,18 @@ async function diagnoseFreeze(
  * @claim "It froze when every stuck tab gets no frame" scripts/check/check-pages.test.mts verify:testExists(scripts/check/check-pages.test.mts::Ouro check > reads the tab that is stuck when it isn't the page's own: a walk whose press blocks is run again, and one whose press loops fails)
  */
 async function diagnoseVisit(tabs: Map<TracedTab, string>, browser: { newBrowserCDPSession?: () => Promise<FreezeCdp> }): Promise<{ froze: boolean; said: string; step?: string }> {
-  const ask = (tab: TracedTab, script: string) => race((tab.evaluate(script) as Promise<string>).catch(() => "gone"), 1000, "unanswered");
-  const answers = await Promise.all([...tabs].map(async ([tab, step]) => ({ tab, step, state: ask(tab, "document.readyState"), answer: await ask(tab, ASK_FRAME(500)) })));
+  const ask = (tab: TracedTab, script: string) => (tab.evaluate(script) as Promise<string>).catch(() => "gone");
+  const answers = await Promise.all([...tabs].map(async ([tab, step]) => ({ tab, step, state: ask(tab, "document.readyState"), answer: await race(ask(tab, ASK_FRAME(500)), 1000, "unanswered") })));
   const stuck = answers.filter(({ answer }) => answer === "no-frame" || answer === "unanswered");
   const asked = stuck.length ? stuck : answers.slice(-1);
   const read = await Promise.all(
     asked.map(async ({ tab, step, state }) => {
       const said = await diagnoseFreeze(tab as Pick<Page, "evaluate">, browser);
       if (said.startsWith("eval=no-frame")) {
-        const loaded = (await state) === "complete";
-        return { froze: loaded, alive: false, loading: !loaded, said: `${said}, readyState=${await state}`, step };
+        // A tab that was busy when first asked has answered by now, with the frame it didn't get.
+        const readyState = await race(state, 1000, "unanswered");
+        const loaded = readyState === "complete";
+        return { froze: loaded, alive: false, loading: !loaded, said: `${said}, readyState=${readyState}`, step };
       }
       if (!said.startsWith("eval=unanswered")) return { froze: false, alive: said.startsWith("eval=frame"), loading: false, said, step };
       const used = await ownCpu(tab, browser);

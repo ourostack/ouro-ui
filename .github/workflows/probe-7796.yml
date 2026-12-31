@@ -34,7 +34,7 @@ jobs:
           swaps = {
             "nothing": None,
             "loading-read": ("loadingReads.set(problem as object, readTabs(attempt));", "void 0;"),
-            "ready-state": ('(await state) === "complete";', '(await state) !== "";'),
+            "ready-state": ('readyState === "complete";', 'readyState !== "";'),
             "loading-apart": ("!froze && !loading", "!froze"),
             "shared-reading": ("(visit.reading ??= read()", "(visit.reading = read()"),
             "reading-chain": ("before.then(() => Promise.race([settled, ended]))", "Promise.race([settled, ended])"),
