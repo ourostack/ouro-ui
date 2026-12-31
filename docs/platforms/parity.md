@@ -16,7 +16,7 @@ An empty component cell is one of three things.[^gaps] "Not built yet" is work t
 
 - **Android:** [ourostack/ouro-ui-android v0.25.1](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.25.1 "verify:equals(scripts/parity-data/platforms.json#android.tag)=v0.25.1")
 
-- **Windows:** [ourostack/ouro-ui-windows v0.24.0](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.24.0 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.24.0")
+- **Windows:** [ourostack/ouro-ui-windows v0.26.0](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.26.0 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.26.0")
 
 Component names: Web has 156 of 163, Apple has 39 of 163, Android has 31 of 163, Windows has 35 of 163.[^matrix]
 
