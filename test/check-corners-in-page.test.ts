@@ -4478,17 +4478,42 @@ it("never passes a surface in a shared round for lying under a bar or being cut 
     const hidden = `width:140px;height:200px;overflow:auto">${space}${card("i", leak)}</div>`;
     expect(await scan(`<div id="pane" style="width:180px;height:300px;overflow:auto">${space}${space}${card("x")}</div><div id="popup" style="position:absolute;left:200px;top:20px;${hidden}`)).toEqual(["div#i"]);
     document.removeEventListener("scroll", followPane, true);
-    // One that slides back is read once it is there, and one still sliding after 3 s is left out.
-    for (const [ms, found] of [[600, ["div#i"]], [90_000, []]] as const) {
+    // One that slides back, at once or after a delay, is read once it is there, and one still sliding after 3 s is left out, though
+    // the end of its slide is so slow that it looks still. So is one that fades out where it is, and one whose top alone is cut off.
+    const below = `<div style="position:absolute;left:0;top:${innerHeight * 3}px">${card("z")}</div>`;
+    const away = `translateY(${innerHeight}px)`;
+    for (const [property, gone, back, found] of [
+      ["transform", away, "600ms linear", ["div#i"]],
+      ["transform", away, "100ms linear 600ms", ["div#i"]],
+      ["transform", away, "90s cubic-bezier(0, 1, 0, 1)", []],
+      ["opacity", "0", "0s", ["div#i"]],
+      ["transform", "translateY(-90px)", "0s", ["div#i"]],
+    ] as const) {
       const slide = () => {
         const tray = root.querySelector<HTMLElement>("#tray")!;
-        tray.style.transition = `transform ${scrollY > 10 ? 0 : ms}ms linear`;
-        tray.style.transform = scrollY > 10 ? `translateY(${innerHeight}px)` : "none";
+        tray.style.transition = scrollY > 10 ? "none" : `${property} ${back}`;
+        tray.style.setProperty(property, scrollY > 10 ? gone : property === "opacity" ? "1" : "none");
       };
       addEventListener("scroll", slide);
-      expect(await scan(`<div style="position:absolute;left:0;top:${innerHeight * 3}px">${card("z")}</div><div id="tray" style="position:fixed;left:200px;top:20px;${hidden}`)).toEqual(found);
+      const top = property === "transform" && gone !== away ? '<div style="position:absolute;left:0;top:0;width:100px;height:20px;background:#f40"></div>' : leak;
+      expect(await scan(`${below}<div id="tray" style="position:fixed;left:200px;top:20px;width:140px;height:100px;overflow:auto">${space}${card("i", top)}</div>`)).toEqual(found);
       removeEventListener("scroll", slide);
     }
+    // One that won't hold still before or after the page's own order, and is off the window in its turn, doesn't fail the scan.
+    let shots = 0;
+    addEventListener("scroll", follow);
+    captured = () => {
+      const surface = root.querySelector<HTMLElement>("#i")!;
+      const masked = surface.style.clipPath || surface.style.opacity === "0" || surface.hasAttribute("data-ouro-paint-solo");
+      (surface.firstElementChild as HTMLElement).style.visibility = scrollY === 0 && !masked && ++shots % 2 ? "hidden" : "visible";
+    };
+    for (const glass of ["", "backdrop-filter:blur(4px)"]) {
+      shots = 0;
+      expect(await scan(`${below}<div id="popup" style="position:fixed;left:200px;top:20px"><div id="i" style="position:relative;width:100px;height:60px;background:#eef4fa80;${shape};${glass}">${leak}</div></div>`)).toEqual([]);
+      expect(shots).toBeGreaterThan(4);
+    }
+    captured = () => {};
+    removeEventListener("scroll", follow);
     // A bar that appears once the page has scrolled.
     const appear = () => { root.querySelector<HTMLElement>("#late")!.style.display = scrollY > 10 ? "block" : "none"; };
     addEventListener("scroll", appear);

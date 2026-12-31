@@ -1092,7 +1092,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
   };
   // Every surface is read in the page's order, each scrolled to in turn. A scroll can take another surface away, as a popup leaves
   // with its trigger, so what is in view is read before that too, with nothing scrolled. And a popup that follows its trigger off
-  // the window comes back when the page does, so what was off the window in its turn is read once more at the end.
+  // the window comes back when the page does, so what had a corner off the window, or was hidden, in its turn is read once more at the end.
   const inView = [...mine.keys()].filter((index) => fullyVisible(mine[index]!, mine[index]!.getBoundingClientRect()));
   const settled = inView.length === mine.length && obscured(inView).size === 0;
   const early = settled ? [] : inView.map((index) => mine[index]!);
@@ -1126,14 +1126,16 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     if (moved) window.scrollTo({ left: initialWindowScroll.x, top: initialWindowScroll.y, behavior: "instant" });
     return moved;
   };
-  // Waits for a surface the way back may have set moving, for at most 3 s over all of them.
+  // Waits for a surface the way back may have set moving or fading, for at most 3 s over all of them.
   let restBy = 0;
+  const changing = (el: Element | null): boolean => el !== null && (changing(el.parentElement) || el.getAnimations().some((animation) =>
+    animation.playState === "running" && animation.timeline === document.timeline && animation.effect!.getComputedTiming().endTime !== Infinity));
   const atRest = async (el: HTMLElement) => {
     for (;;) {
       const before = el.getBoundingClientRect();
       await nextFrame(2);
       const now = el.getBoundingClientRect();
-      if (now.x === before.x && now.y === before.y && now.width === before.width && now.height === before.height) return true;
+      if (now.x === before.x && now.y === before.y && now.width === before.width && now.height === before.height && !changing(el)) return true;
       if (Date.now() > restBy) return false;
     }
   };
@@ -1309,7 +1311,9 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       };
       let showNested: (() => void) | undefined;
       let found: { corner: number; x: number; y: number } | null = null;
-      let onWindow = false;
+      const seen = new Set<number>();
+      // Only the page's own order can fail the scan: a read before or after it may meet a surface still arriving, and leaves it at that.
+      const unstable = () => inTurn ? new Error(`squircle-paint could not capture a stable corner on ${describe(el)}`) : surfaceDetached;
       const checkConnected = () => {
         if (!el.isConnected) throw surfaceDetached;
       };
@@ -1332,7 +1336,11 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
               checkConnected();
             }
             const r = el.getBoundingClientRect();
-            if (r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight) onWindow = true;
+            if (el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) {
+              for (const [corner, [x, y]] of ([[r.left, r.top], [r.right, r.top], [r.right, r.bottom], [r.left, r.bottom]] as const).entries()) {
+                if (x >= 0 && x <= innerWidth && y >= 0 && y <= innerHeight) seen.add(corner);
+              }
+            }
             const clip = clipOf(r);
             if (clip.width < 1 || clip.height < 1) continue;
             const active = layers.filter((layer) => layer.el === el || !(layer.el instanceof HTMLElement) || !covers(layer.el, r));
@@ -1391,7 +1399,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
                 if (stable) return current;
                 previous = current;
               }
-              throw new Error(`squircle-paint could not capture a stable corner on ${describe(el)}`);
+              throw unstable();
             };
           let effectBounds: { rect: DOMRect; pad: number }[] | undefined;
           let unboundedEffect = false;
@@ -2043,9 +2051,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
             if (differs) { found = differs; break; }
             if (!changed) break;
             checkConnected();
-            // The page's own order has judged the page, so one that won't hold still on the way back is left at that.
-            if (attempt === 1 && position >= lateFrom) throw surfaceDetached;
-            if (attempt === 1) throw new Error(`squircle-paint could not capture a stable corner on ${describe(el)}`);
+            if (attempt === 1) throw unstable();
           }
           if (found) break;
         }
@@ -2074,7 +2080,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       decoded.clear();
     }
       done[position] = 1;
-      if (inTurn && !onWindow && el.isConnected) mine.push(el);
+      if (inTurn && seen.size < 4 && el.isConnected) mine.push(el);
       // One reported before is still read in its turn, since a later one can need its scroll.
       if (found && el.isConnected && !reported.has(el)) {
         reported.add(el);
