@@ -40,7 +40,8 @@ const APPLE = "ourostack/ouro-ui-apple";
 const APPLE_FILES = /^Sources\/(?:OuroHX\/Components\/[^/]+|OuroA2UI\/(?:ComposedSurface|A2UISurface))\.swift$/;
 const KITS = { android: "ourostack/ouro-ui-android", windows: "ourostack/ouro-ui-windows" };
 /** Where a kit's component sources are, and how they become components. */
-const KIT_SOURCES = {
+export const KIT_SOURCES = {
+  apple: { files: APPLE_FILES, components: appleComponents },
   android: { files: /^ouro-hx\/src\/main\/kotlin\/.+\/Ouro\w+\.kt$/, components: androidComponents, specs: /^vendor\/core\/components\/[^/]+\.spec\.json$/ },
   windows: { files: /^src\/Ouro\.UI\.Windows\/[^/]+\.cs$/, components: windowsComponents, specs: /^vendor\/core\/components\/[^/]+\.spec\.json$/ },
 };
@@ -318,8 +319,8 @@ async function readFiles(get, repo, commit, pattern) {
 
 /** Apple's facts: its components at the release versions.json pins, which the scheduled check holds to GitHub. */
 export async function gatherApple({ fetch = globalThis.fetch, token, apple, wait, log }) {
-  const files = await readFiles(client(fetch, token, { wait, log }), APPLE, apple.commit, APPLE_FILES);
-  return { repo: APPLE, tag: apple.tag, commit: apple.commit, components: appleComponents(files) };
+  const files = await readFiles(client(fetch, token, { wait, log }), APPLE, apple.commit, KIT_SOURCES.apple.files);
+  return { repo: APPLE, tag: apple.tag, commit: apple.commit, components: KIT_SOURCES.apple.components(files) };
 }
 
 /**

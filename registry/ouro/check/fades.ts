@@ -1,7 +1,7 @@
 export { FADE_FIX, findFades, main, SCANNED, SKIPPED, scan, WASH_FIX };
 export type { Fade };
 
-import { realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { extname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -331,7 +331,7 @@ async function main(argv: string[], { cwd, env, log, error }: Env): Promise<numb
 }
 
 /* node:coverage disable */
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   process.exitCode = await main(process.argv.slice(2), { cwd: process.cwd(), env: process.env, log: console.log, error: console.error });
 }
 /* node:coverage enable */

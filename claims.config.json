@@ -147,6 +147,11 @@
       "reason": "core's A2UI module, vendored by scripts/core-bundle.mts from the ouro-ui-core release test/fixtures/a2ui/core.json pins; its claims are checked in ouro-ui-core, and an edit here fails test/a2ui.test.ts"
     },
     {
+      "match": "^registry/ouro/lib/ouro/app-host-core\\.ts$",
+      "mode": "input",
+      "reason": "core's app-host protocol, vendored by scripts/core-bundle.mts from the ouro-ui-core release test/fixtures/a2ui/core.json pins; its claims are checked in ouro-ui-core, and an edit here fails test/a2ui.test.ts"
+    },
+    {
       "match": "^registry/ouro/lib/ouro/ouro-(composed|screen)\\.mts$",
       "mode": "input",
       "reason": "core's composed and screen modules, vendored byte for byte from the ouro-ui-core release test/fixtures/a2ui/core.json pins; their claims are checked in ouro-ui-core, and an edit here fails test/a2ui.test.ts"

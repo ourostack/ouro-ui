@@ -180,7 +180,7 @@ test("a pull request runs the lane only when it changes the lane's own files, an
   for (const path of ["registry/ouro/components/ouro/button/button.tsx", "registry/ouro/lib/ouro/dev.ts", ".github/workflows/ci.yml", "README.md"]) assert.equal(selectPullRequestLane([path], repoWith()).lane, "none", path);
   // A spec selects itself; the harness, the configuration, the lane's workflows and scripts select every spec.
   assert.deepEqual(selectPullRequestLane([TEXT_FIELD], repoWith()).specs, [TEXT_FIELD]);
-  for (const path of ["registry/ouro/e2e/screen-reader/phrases.ts", "playwright.screen-reader.config.ts", ".github/workflows/screen-reader.yml", ".github/workflows/screen-reader-lane.yml", "scripts/sr-impact.mjs"]) assert.equal(selectPullRequestLane([path], repoWith()).lane, "all", path);
+  for (const path of ["registry/ouro/e2e/screen-reader/phrases.ts", "playwright.screen-reader.config.ts", ".github/workflows/screen-reader.yml", ".github/workflows/screen-reader-lane.yml", "scripts/sr-impact.mjs", "patches/@guidepup__guidepup@0.35.0.patch"]) assert.equal(selectPullRequestLane([path], repoWith()).lane, "all", path);
   // A lane file beside other changes is judged with them; a change it cannot read runs every spec.
   assert.equal(selectPullRequestLane([TEXT_FIELD, "registry/ouro/lib/ouro/dev.ts"], repoWith()).lane, "all");
   assert.equal(selectPullRequestLane([], repoWith()).lane, "all");

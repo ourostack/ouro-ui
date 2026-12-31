@@ -72,18 +72,19 @@ export const OneAgent: Story = {
 
 /** Two agents: the chip counts them, and the popover lists each with its Stop, plus Stop all. */
 export const TwoAgents: Story = {
-  parameters: { screenshot: { name: "agent-presence-open", open: true } },
+  parameters: { screenshot: { name: "agent-presence-open", open: true }, conformance: { notOfferedAgain: { "agent-presence/trigger 2 agents listening: inbox agent, research agent": "every agent has stopped, so the chip leaves with its list" } } },
   render: () => <Listening initial={[inbox, research]} />,
 };
 
 /** `compact`: the sparkle and a count, for a tight bar or a floating mini-window. Its name still says who. */
 export const Compact: Story = {
+  parameters: { conformance: { notOfferedAgain: { "agent-presence/trigger 2 agents listening: inbox agent, research agent": "every agent has stopped, so the chip leaves with its list" } } },
   render: () => <Listening initial={[inbox, research]} compact />,
 };
 
 /** `unread`: a dot says an agent left something for the person. The chip opens nothing by itself. */
 export const Unread: Story = {
-  parameters: { screenshot: { name: "agent-presence-unread" } },
+  parameters: { screenshot: { name: "agent-presence-unread" }, conformance: { notOfferedAgain: { "agent-presence/trigger 2 agents listening: inbox agent, research agent. Something new from your agents": "every agent has stopped, so the chip leaves with its list" } } },
   render: () => (
     <div
       style={{ display: "grid", gap: 16, justifyItems: "start" }}
@@ -97,5 +98,6 @@ export const Unread: Story = {
 
 /** No agent listening: AgentPresence renders nothing. Ask the inbox agent to listen to bring the chip back. */
 export const Empty: Story = {
+  parameters: { conformance: { notOfferedAgain: { "agent-presence/trigger inbox agent listening": "every agent has stopped, so the chip leaves with its list" } } },
   render: () => <Listening initial={[]} />,
 };
