@@ -37,6 +37,8 @@ async function onPage(t, run) {
     animations: [],
     element: (name, parent) => new Element(name, parent),
     set: (handler, delay) => window.setTimeout(handler, delay),
+    /** Runs `then` in `ms`, as the browser itself would: no timer of the page's. */
+    later: (then, ms) => setTimer(then, ms),
     clear: (timer) => window.clearTimeout(timer),
     send: (type, event = {}) => listeners[type]?.({ isTrusted: true, ...event }),
     /** Moves the pointer to `to`. As React does, the page's own handlers for both controls run on the first one's `pointerout`. */
@@ -192,10 +194,57 @@ test("a delayed fade that follows a timer is still to come once the timer ran an
 test("a rest is over once what the hover set has run, though a story's ticking goes on", async (t) => {
   await onPage(t, async (page) => {
     const tick = () => page.set(tick, 50);
-    page.hover(page.element("row"), { enter: () => { tick(); page.set(nothing, 1000); } });
+    tick();
+    page.hover(page.element("row"), { enter: () => page.set(nothing, 1000) });
     await page.wait(500);
     assert.equal(page.settled(), false);
     await page.wait(600);
     assert.equal(page.settled(), true);
   });
+});
+
+test("a rest goes on while a second timer like the first is still to come", async (t) => {
+  await onPage(t, async (page) => {
+    page.hover(page.element("row"), { enter: () => { const stage = () => page.set(nothing, 700); page.set(stage, 700); page.set(nothing, 700); } });
+    await page.wait(800);
+    assert.equal(page.settled(), false);
+    await page.wait(700);
+    assert.equal(page.settled(), true);
+  });
+});
+
+test("a reply is noted beside its comment when both set the same timer twice in a row and the pointer left the comment as its first ran", async (t) => {
+  await onPage(t, async (page) => {
+    const comment = page.element("comment");
+    const reply = page.element("reply", comment);
+    const enters = () => { let left = 2; const stage = () => { if (--left > 0) page.set(stage, 300); }; page.set(stage, 300); };
+    page.hover(comment, { enter: enters });
+    await page.wait(310);
+    page.hover(undefined);
+    page.hover(reply, { enter: () => { enters(); enters(); } });
+    await page.wait(100);
+    page.hover(undefined);
+    assert.deepEqual(page.cut(), ["comment", "reply"]);
+  });
+});
+
+test("a stage that starts late, after the hover, an animation or a timer, is still to come though the page was looked at before", async (t) => {
+  const stages = {
+    "a delay that starts 60 ms in": [(page, row) => page.set(() => page.transition(row, 1200), 60), 160, 160],
+    "a delayed animation after another": [(page, row) => { page.transition(row, 300); page.set(() => page.transition(row, 1000), 301); }, 400, 400],
+    "a timer set 60 ms after one ran": [(page) => page.set(() => page.later(() => page.set(nothing, 1000), 60), 200), 240, 320],
+  };
+  for (const [stage, [enter, look, leave]] of Object.entries(stages)) {
+    await t.test(stage, async (t) => {
+      await onPage(t, async (page) => {
+        const row = page.element("row");
+        page.hover(row, { enter: () => enter({ ...page, set: stage.startsWith("a timer") ? page.set : page.later }, row) });
+        await page.wait(look);
+        page.look();
+        await page.wait(leave - look);
+        page.hover(undefined);
+        assert.deepEqual(page.cut(), ["row"]);
+      });
+    });
+  }
 });

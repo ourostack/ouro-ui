@@ -1517,6 +1517,33 @@ function LateRows({ kind, rows }: { kind: "staged" | "fade" | "card" | "inside";
   );
 }
 
+/**
+ * One row whose More comes in two stages: after a delayed animation of 300 ms, by CSS a second later (`animated`), or by the
+ * same 700 ms timer twice, with a first stage that keeps the page busy for 150 ms.
+ */
+function LateTwoStages({ animated = false }: { animated?: boolean }) {
+  const [over, setOver] = useState(false);
+  const [stage, setStage] = useState(0);
+  useEffect(() => {
+    if (!over || animated || stage === 2) return;
+    const timer = setTimeout(() => setStage((now) => now + 1), 700);
+    return () => clearTimeout(timer);
+  }, [over, stage, animated]);
+  useLayoutEffect(() => {
+    if (animated || stage !== 1) return;
+    for (const start = performance.now(); performance.now() - start < 150;);
+  }, [animated, stage]);
+  return (
+    <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
+      <style>{"@keyframes late-first{to{outline-color:red}}@keyframes late-second{from{visibility:hidden}to{visibility:visible}}.late-first{animation:late-first 1ms .3s}.late-second{animation:late-second 1ms step-end 1s both}"}</style>
+      <li tabIndex={0} className={animated && over ? "late-first" : undefined} onAnimationEnd={(event) => { if (event.animationName === "late-first") setStage(2); }} onPointerEnter={() => setOver(true)} onPointerLeave={() => { setOver(false); setStage(0); }} style={{ height: 60, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        Row
+        {stage === 2 && <button type="button" className={animated ? "late-second" : undefined}>More</button>}
+      </li>
+    </ul>
+  );
+}
+
 /** A comment that holds a reply, each showing More 1.4 s after the pointer comes into it. */
 function LateNested({ reply = false }: { reply?: boolean }) {
   const [over, setOver] = useState(false);
@@ -3696,6 +3723,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/LateCardOne": () => <LateRows kind="card" rows={1} />,
   "feel-reach-fixture/LateInside": () => <LateRows kind="inside" rows={5} />,
   "feel-reach-fixture/LateCssRows": () => <LateCssRows />,
+  "feel-reach-fixture/LateAnimated": () => <LateTwoStages animated />,
+  "feel-reach-fixture/LateAlikeStages": () => <LateTwoStages />,
   "feel-reach-fixture/LateNested": () => <LateNested />,
   "feel-reach-fixture/LateNever": () => <LateNever />,
   "feel-reach-fixture/TickingKinds": () => <TickingKinds />,

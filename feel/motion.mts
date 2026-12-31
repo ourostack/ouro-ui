@@ -1933,7 +1933,7 @@ for (const engine of engines) {
                 const families = new Map<string, string[]>();
                 for (const name of await cutShort()) families.set(shapeOf(name), [...(families.get(shapeOf(name)) ?? []), name]);
                 for (const names of families.values()) {
-                  const reason = seen.size >= 100 ? full : restedAlike(names[0]!).length >= ALIKE ? `${ALIKE} alike were hovered again` : `${FRUITLESS} others hovered again showed nothing`;
+                  const reason = seen.size >= 100 ? full : restedAlike(names[0]!).length >= ALIKE ? `${ALIKE} alike were hovered again, or could not be` : `${FRUITLESS} others hovered again showed nothing`;
                   (attempt.skipped ??= []).push(`${names.join(", ")}: left before something the page had set to happen did, and not hovered again to see it: ${reason}`);
                 }
               };

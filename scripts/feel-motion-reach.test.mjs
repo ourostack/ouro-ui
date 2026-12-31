@@ -228,7 +228,7 @@ test("the motion sweep visits the bar each item's hover shows, whichever of its 
 });
 
 test("the motion sweep goes back to rows whose bars all come after its last look, a list of one included, and gives up on rows that show nothing", { timeout: 300_000 }, async () => {
-  const rows = { HoverBarLate1400: 3, HoverBarOne1400: 1, LateByEffect: 3, LateByEffectOne: 1, LateByCss: 3, LateTicking: 3, LateStaged: 3, LateStagedStrict: 1, LateFade: 3 };
+  const rows = { HoverBarLate1400: 3, HoverBarOne1400: 1, LateByEffect: 3, LateByEffectOne: 1, LateByCss: 3, LateTicking: 3, LateStaged: 3, LateStagedStrict: 1, LateFade: 3, LateAnimated: 1, LateAlikeStages: 1 };
   const { run, attempt } = await sweep([...Object.keys(rows), "LateInside", "LateCssRows", "LateCardOne", "LateNested", "LateNever", "TickingKinds", "LateNothing"]);
   const full = (counts) => counts?.hover === 2 && counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1;
   for (const motion of ["normal", "reduced"]) {
@@ -254,7 +254,7 @@ test("the motion sweep goes back to rows whose bars all come after its last look
     const said = (part) => (never.list.skipped ?? []).filter((entry) => entry.includes(part));
     assert.equal(never.list.hoverWaits, 3, never.said);
     assert.equal(said(": hovered again for 3 s, and something the page had set to happen was still to come").length, 3, never.said);
-    const others = said(": left before something the page had set to happen did, and not hovered again to see it: 3 alike were hovered again");
+    const others = said(": left before something the page had set to happen did, and not hovered again to see it: 3 alike were hovered again, or could not be");
     assert.equal(others.length === 1 && others[0].split(": left")[0].split(", ").length, 2, never.said);
     const ticking = check("TickingKinds");
     assert.equal(ticking.shown(/button:\d+$/), 10, ticking.said);
