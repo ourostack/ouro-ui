@@ -1,0 +1,383 @@
+import { JOB_ERRORS_BY_KIND, STORE_JOBS, type Job, type JobError, type Json } from "@/registry/ouro/lib/ouro/app-host-core";
+import type { stepAppHostModel } from "@/registry/ouro/lib/ouro/app-host-model";
+
+type Input = Parameters<typeof stepAppHostModel>[1];
+type InboxEntry = Extract<Input, { type: "inbox-arrived" }>["entry"];
+type Stored = Extract<Input, { type: "lock-acquired" }>["store"];
+type Answer = Extract<Input, { type: "job-result" }>["answer"];
+/** `order` keeps arrival order, which the ids don't. */
+type InboxRecord = InboxEntry & { order: number };
+type KeyRecord = { iv: Uint8Array<ArrayBuffer>; bytes: ArrayBuffer };
+
+const TIME_LIMITS: Record<string, number> = {
+  request: 30_000, "file-read": 10_000, "file-write": 30_000, "file-delete": 10_000, "setting-read": 10_000,
+  "setting-write": 10_000, "key-read": 10_000, "key-write": 10_000, random: 10_000, action: 30_000,
+};
+const APP_JOB_LIMIT = 30_000;
+/** setTimeout reads a longer delay as none. */
+export const LONGEST_TIMER = 2_147_483_647;
+const MOST_RANDOM_BYTES = 1_048_576;
+
+/**
+ * Why a job failed. An app's own handler throws one to choose the reason its brain hears.
+ *
+ * @internal
+ */
+export class JobFailure extends Error {
+  readonly reason: JobError;
+  constructor(reason: JobError) {
+    super(reason);
+    this.reason = reason;
+  }
+}
+
+const settled = (work: Promise<unknown>): Promise<void> => work.then(() => {}, () => {});
+
+function result<T>(request: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+function openDatabase(name: string): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const opening = indexedDB.open(`ouro-app:${name}`, 1);
+    opening.onupgradeneeded = () => opening.result.createObjectStore("data");
+    opening.onsuccess = () => resolve(opening.result);
+    opening.onerror = () => reject(opening.error);
+  });
+}
+
+/** Storing a view of a larger buffer would store the whole buffer. */
+const ownBytes = (bytes: Uint8Array): Uint8Array => bytes.byteLength === bytes.buffer.byteLength ? bytes : bytes.slice();
+
+/**
+ * One app's saved files, settings, keys and inbox, in one IndexedDB store with its revision.
+ *
+ * It takes no lock: the host model asks for a save only while it holds one.
+ *
+ * @internal
+ */
+export class BrowserStore {
+  private readonly name: string;
+  private opened: Promise<IDBDatabase> | null = null;
+  private closed = false;
+  // Keys are encrypted before they are stored, so without a queue a later write could land first.
+  private keys: Promise<void> = Promise.resolve();
+
+  constructor(name: string) {
+    this.name = name;
+  }
+
+  private database(): Promise<IDBDatabase> {
+    if (this.closed) return Promise.reject(new JobFailure("cancelled"));
+    if (this.opened) return this.opened;
+    const opened = openDatabase(this.name);
+    const forget = () => { if (this.opened === opened) this.opened = null; };
+    this.opened = opened;
+    // The browser closes a database whose data the person clears; the next use opens a new one.
+    opened.then((db) => { db.onclose = forget; }, forget);
+    return opened;
+  }
+
+  /** The transaction's completion, not the signal, says whether it happened. */
+  private async transact<T>(mode: IDBTransactionMode, work: (data: IDBObjectStore) => Promise<T>, signal?: AbortSignal): Promise<T> {
+    const db = await this.database();
+    signal?.throwIfAborted();
+    const transaction = db.transaction("data", mode, { durability: "strict" });
+    const ended = new Promise<void>((resolve, reject) => {
+      transaction.oncomplete = () => resolve();
+      transaction.onabort = () => reject(transaction.error ?? new JobFailure("cancelled"));
+    });
+    const abort = () => { try { transaction.abort(); } catch { /* It has ended. */ } };
+    signal?.addEventListener("abort", abort);
+    try {
+      const value = await work(transaction.objectStore("data"));
+      await ended;
+      return value;
+    } catch (error) {
+      abort();
+      await settled(ended);
+      throw error;
+    } finally {
+      signal?.removeEventListener("abort", abort);
+    }
+  }
+
+  /** What a host reads when the lock comes. A new version of the app clears the tries, so what stopped the old one gets another chance. */
+  read(appVersion: string): Promise<Stored> {
+    return this.transact("readwrite", async (data) => {
+      const [revision = 0, version, records] = await Promise.all([
+        result<number | undefined>(data.get("revision")), result<unknown>(data.get("inbox-version")), this.records(data),
+      ]);
+      if (version !== appVersion) {
+        for (const record of records) {
+          delete record.tries;
+          data.put(record, `inbox:${record.id}`);
+        }
+        data.put(appVersion, "inbox-version");
+      }
+      return { revision, unprovedStarts: 0, inbox: records.map(({ order: _order, ...entry }) => entry) };
+    });
+  }
+
+  /** The inbox alone, which a host without the lock may read. */
+  inbox(): Promise<InboxEntry[]> {
+    return this.transact("readonly", async (data) => (await this.records(data)).map(({ order: _order, ...entry }) => entry));
+  }
+
+  private async records(data: IDBObjectStore): Promise<InboxRecord[]> {
+    const records = await result<InboxRecord[]>(data.getAll(IDBKeyRange.bound("inbox:", "inbox;", false, true)));
+    return records.sort((a, b) => a.order - b.order);
+  }
+
+  /** Adds an entry, unless its id is there. It needs no lock. */
+  append(entry: InboxEntry): Promise<void> {
+    return this.transact("readwrite", async (data) => {
+      if (await result(data.getKey(`inbox:${entry.id}`)) !== undefined) return;
+      const order = await result<number | undefined>(data.get("inbox-order")) ?? 0;
+      data.put({ ...entry, order }, `inbox:${entry.id}`);
+      data.put(order + 1, "inbox-order");
+    });
+  }
+
+  /** Saves an entry's new `tries`, if the entry is still there. */
+  count(entry: InboxEntry): Promise<void> {
+    return this.transact("readwrite", async (data) => {
+      const record = await result<InboxRecord | undefined>(data.get(`inbox:${entry.id}`));
+      if (record) data.put({ ...entry, value: record.value, order: record.order }, `inbox:${entry.id}`);
+    });
+  }
+
+  remove(id: string): Promise<void> {
+    return this.transact("readwrite", async (data) => { data.delete(`inbox:${id}`); });
+  }
+
+  /** Does a job that reads or changes the store. A change and its revision land together or not at all. */
+  perform(job: Job, signal: AbortSignal): Promise<unknown> {
+    switch (job.kind) {
+      case "file-read": return this.get(`file:${job.input.path}`, signal);
+      case "file-write": return this.put(`file:${job.input.path}`, ownBytes(job.input.bytes), signal);
+      case "file-delete": return this.save(signal, async (data) => {
+        const key = `file:${job.input.path}`;
+        if (await result(data.getKey(key)) === undefined) throw new JobFailure("missing");
+        data.delete(key);
+      });
+      case "setting-read": return this.get(`setting:${job.input.key}`, signal);
+      case "setting-write": return this.put(`setting:${job.input.key}`, job.input.value, signal);
+      case "key-read": return this.inTurn(() => this.readKey(job.input.key, signal));
+      case "key-write": return this.inTurn(() => this.writeKey(job.input.key, ownBytes(job.input.bytes), signal));
+      default: return Promise.reject(new JobFailure("unsupported"));
+    }
+  }
+
+  private inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const turn = this.keys.then(work);
+    this.keys = settled(turn);
+    return turn;
+  }
+
+  private get(key: string, signal: AbortSignal): Promise<unknown> {
+    return this.transact("readonly", async (data) => {
+      const value = await result<unknown>(data.get(key));
+      if (value === undefined) throw new JobFailure("missing");
+      return value;
+    }, signal);
+  }
+
+  private save(signal: AbortSignal, change: (data: IDBObjectStore) => void | Promise<void>): Promise<null> {
+    return this.transact("readwrite", async (data) => {
+      await change(data);
+      data.put((await result<number | undefined>(data.get("revision")) ?? 0) + 1, "revision");
+      return null;
+    }, signal);
+  }
+
+  private put(key: string, value: unknown, signal: AbortSignal): Promise<null> {
+    return this.save(signal, (data) => { data.put(value, key); });
+  }
+
+  // The key's name is sealed in with it, so one key's bytes can't be passed off as another's.
+  private cipher(key: string, iv: Uint8Array<ArrayBuffer>): AesGcmParams {
+    return { name: "AES-GCM", iv, additionalData: new TextEncoder().encode(key) };
+  }
+
+  private async readKey(key: string, signal: AbortSignal): Promise<Uint8Array> {
+    const [record, master] = await this.transact("readonly", (data) => Promise.all([
+      result<KeyRecord | undefined>(data.get(`key:${key}`)), result<CryptoKey | undefined>(data.get("master")),
+    ]), signal);
+    if (!record) throw new JobFailure("missing");
+    if (!master) throw new JobFailure("damaged");
+    return new Uint8Array(await crypto.subtle.decrypt(this.cipher(key, record.iv), master, record.bytes));
+  }
+
+  private async writeKey(key: string, bytes: Uint8Array, signal: AbortSignal): Promise<null> {
+    const saved = await this.transact("readonly", (data) => result<CryptoKey | undefined>(data.get("master")), signal);
+    // The browser never gives out this key's bytes.
+    const master = saved ?? await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const record: KeyRecord = { iv, bytes: await crypto.subtle.encrypt(this.cipher(key, iv), master, bytes as Uint8Array<ArrayBuffer>) };
+    return this.save(signal, (data) => {
+      data.put(record, `key:${key}`);
+      if (!saved) data.put(master, "master");
+    });
+  }
+
+  async close(): Promise<void> {
+    this.closed = true;
+    await this.opened?.then((db) => db.close(), () => {});
+  }
+}
+
+/**
+ * One request for an app's lock. `release` lets the lock go, or takes the request back if it hasn't been met.
+ *
+ * @internal
+ */
+export class LockTicket {
+  /** Whether the lock came. False when `ifAvailable` found it taken, or the request was taken back. */
+  readonly granted: Promise<boolean>;
+  private readonly taking = new AbortController();
+  private readonly ended: Promise<void>;
+  private letGo!: () => void;
+
+  constructor(name: string, ifAvailable = false) {
+    const gate = new Promise<void>((resolve) => { this.letGo = resolve; });
+    let answer!: (granted: boolean) => void;
+    let fail!: (error: unknown) => void;
+    this.granted = new Promise((resolve, reject) => { answer = resolve; fail = reject; });
+    this.granted.catch(() => {});
+    // A browser refuses a signal together with ifAvailable, which is answered at once anyway.
+    const options: LockOptions = ifAvailable ? { ifAvailable } : { signal: this.taking.signal };
+    this.ended = navigator.locks.request(`ouro-app:${name}`, options, async (lock) => {
+      const met = lock !== null && !this.released;
+      answer(met);
+      if (met) await gate;
+    }).then(() => {}, (error: unknown) => { if (this.released) answer(false); else fail(error); });
+  }
+
+  get released(): boolean {
+    return this.taking.signal.aborted;
+  }
+
+  async release(): Promise<void> {
+    this.taking.abort();
+    this.letGo();
+    await this.ended;
+  }
+}
+
+/**
+ * What does an app's own job or declared action. Throw a `JobFailure` to choose the reason its brain hears.
+ *
+ * @internal
+ */
+export type JobHandler = (input: Json, signal: AbortSignal) => Json | Promise<Json>;
+
+const changesStore = (job: Job): boolean => (STORE_JOBS as readonly string[]).includes(job.kind);
+const DAMAGE = ["DataError", "EncodingError", "NotReadableError", "OperationError", "UnknownError"];
+
+function failure(job: Job, error: unknown): JobError {
+  const allowed: readonly JobError[] | undefined = Object.hasOwn(JOB_ERRORS_BY_KIND, job.kind)
+    ? JOB_ERRORS_BY_KIND[job.kind as keyof typeof JOB_ERRORS_BY_KIND] : undefined;
+  const name = error instanceof Error || error instanceof DOMException ? error.name : "";
+  const reason: JobError = error instanceof JobFailure ? error.reason
+    : name === "AbortError" ? "cancelled"
+    // fetch says the same for a server that refuses this page and for one it can't reach.
+    : job.kind === "request" && error instanceof TypeError && !navigator.onLine ? "offline"
+    : DAMAGE.includes(name) ? "damaged"
+    : "refused";
+  return !allowed || allowed.includes(reason) ? reason : "refused";
+}
+
+/**
+ * Runs the jobs a brain asks for. `generation` is one brain's lifetime: a new brain may use an old one's job ids.
+ *
+ * @internal
+ */
+export class BrowserJobs {
+  private readonly running = new Map<string, { job: Job; generation: number; stop: AbortController; timer: ReturnType<typeof setTimeout>; ended: Promise<void> }>();
+  private readonly options: {
+    store: BrowserStore;
+    actions?: Record<string, JobHandler>;
+    appJobs?: Record<`App.${string}`, JobHandler>;
+    timeLimits?: Record<string, number>;
+    answer(id: string, generation: number, answer: Answer): void;
+    /** The job ran past its limit. It goes on until `cancel`. */
+    timeUp(id: string, generation: number): void;
+    report(reason: string): void;
+  };
+
+  constructor(options: BrowserJobs["options"]) {
+    this.options = options;
+    for (const [kind, limit] of Object.entries(options.timeLimits ?? {})) {
+      if (!this.capabilities().includes(kind)) throw new RangeError(`No job of kind ${kind} to limit`);
+      if (!(limit > 0 && limit <= LONGEST_TIMER)) throw new RangeError(`The time limit for ${kind} must be from 1 to ${LONGEST_TIMER} milliseconds`);
+    }
+  }
+
+  capabilities(): string[] {
+    return [...Object.keys(JOB_ERRORS_BY_KIND), ...Object.keys(this.options.appJobs ?? {})];
+  }
+
+  start(job: Job, generation: number): void {
+    const key = `${generation}:${job.id}`;
+    const stop = new AbortController();
+    const end = (answer: Answer) => {
+      clearTimeout(this.running.get(key)?.timer);
+      this.running.delete(key);
+      if (!stop.signal.aborted) this.options.answer(job.id, generation, answer);
+    };
+    const ended = Promise.resolve().then(() => this.run(job, stop.signal)).then(
+      (value) => end({ ok: true, value }),
+      (error: unknown) => {
+        // An app's own code failed in a way it didn't name, which its brain can't be told.
+        const unexpected = (job.kind === "action" || job.kind.startsWith("App.")) && !(error instanceof JobFailure) && !stop.signal.aborted;
+        if (unexpected) this.options.report(`job ${job.id} (${job.kind}): ${String(error)}`);
+        end({ ok: false, error: failure(job, error) });
+      },
+    );
+    const limit = this.options.timeLimits?.[job.kind] ?? TIME_LIMITS[job.kind] ?? APP_JOB_LIMIT;
+    this.running.set(key, { job, generation, stop, ended, timer: setTimeout(() => this.options.timeUp(job.id, generation), limit) });
+  }
+
+  /** Stops a job without an answer. Once this resolves, one that changes the store can't change it any more. */
+  async cancel(id: string, generation: number): Promise<void> {
+    const running = this.running.get(`${generation}:${id}`);
+    if (!running) return;
+    clearTimeout(running.timer);
+    running.stop.abort();
+    // Nothing waits for another job: an app's own handler may never notice.
+    if (changesStore(running.job)) await running.ended;
+  }
+
+  /** Lets saves and `finish` jobs end, each within its time limit, and stops the others. The owner stops listening first. */
+  async end(): Promise<void> {
+    await Promise.all([...this.running.values()].map(({ job, generation, ended }) =>
+      job.finish || changesStore(job) ? ended : this.cancel(job.id, generation)));
+  }
+
+  private async run(job: Job, signal: AbortSignal): Promise<unknown> {
+    if (job.kind === "request") {
+      const { url, method, headers: sent, body, idempotencyKey } = job.input;
+      const headers = new Headers(sent);
+      if (idempotencyKey !== undefined) headers.set("Idempotency-Key", idempotencyKey);
+      const response = await fetch(url, { method, headers, signal, ...(body ? { body: body as Uint8Array<ArrayBuffer> } : {}) });
+      return { status: response.status, headers: Object.fromEntries(response.headers), body: new Uint8Array(await response.arrayBuffer()) };
+    }
+    if (job.kind === "random") {
+      if (job.input.count > MOST_RANDOM_BYTES) throw new JobFailure("refused");
+      const bytes = new Uint8Array(job.input.count);
+      // The browser gives at most this many at a time.
+      for (let from = 0; from < bytes.length; from += 65_536) crypto.getRandomValues(bytes.subarray(from, from + 65_536));
+      return bytes;
+    }
+    const handlers = job.kind === "action" ? this.options.actions : this.options.appJobs;
+    const name = job.kind === "action" ? job.input.name : job.kind;
+    if (job.kind !== "action" && !job.kind.startsWith("App.")) return this.options.store.perform(job, signal);
+    if (!handlers || !Object.hasOwn(handlers, name)) throw new JobFailure("unsupported");
+    const handler = (handlers as Record<string, JobHandler>)[name]!;
+    return handler(job.kind === "action" ? job.input.input : job.input as Json, signal);
+  }
+}
