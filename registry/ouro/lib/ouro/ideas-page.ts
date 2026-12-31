@@ -459,11 +459,12 @@ const shownAtOnce = 12;
 
 /**
  * The board's sections for what the person is writing. A board of more than twelve is cut to its first twelve, plus
- * any they want or have news on, until their words find the rest.
+ * any they want or have news on, until their words find the rest. `kept` are the ones that stay whatever comes of that:
+ * news they've just seen, and one they've just stopped wanting, never go from under them.
  *
  * @claim "A board of more than twelve is cut to its first twelve" registry/ouro/lib/ouro/ideas-page.test.ts verify:testExists(registry/ouro/lib/ouro/ideas-page.test.ts::the sections of an ideas board > cuts a crowded board to twelve and any you want, until your words find the rest)
  */
-function sectionsFor(page: Pick<IdeasPage, "yours">, others: readonly IdeaOther[], draft: string): IdeasSections {
+function sectionsFor(page: Pick<IdeasPage, "yours">, others: readonly IdeaOther[], draft: string, kept: ReadonlySet<string> = new Set()): IdeasSections {
   const all = {
     isNew: others.filter((idea) => idea.place === "in"),
     building: others.filter((idea) => idea.place === "building"),
@@ -476,7 +477,7 @@ function sectionsFor(page: Pick<IdeasPage, "yours">, others: readonly IdeaOther[
     keys([idea.words, idea.line].join(" ")).some((has) => wanted.some((want) => has.startsWith(want) || want.startsWith(has)));
   const found = new Set(Object.values(all).flat().filter(matches));
   let plain = 0;
-  const keep = (idea: IdeaOther) => (found.size > 0 ? found.has(idea) : idea.wanted || idea.unseen || plain++ < shownAtOnce);
+  const keep = (idea: IdeaOther) => (found.size > 0 ? found.has(idea) : idea.wanted || idea.unseen || kept.has(idea.id) || plain++ < shownAtOnce);
   const cut = (ideas: readonly IdeaOther[]) => {
     plain = 0;
     return ideas.filter(keep);

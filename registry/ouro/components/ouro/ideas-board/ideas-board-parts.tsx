@@ -58,9 +58,9 @@ const off = (isOff: boolean) => (isOff ? { "aria-disabled": true, "data-disabled
 // Paper looks the same in the dark, on purpose.
 const isPaper = { "data-ouro-allow": "dark-miss", "data-ouro-allow-why": "paper is the same in light and dark, and sets the colours of what is on it" };
 
-/** Tells the board the news on an idea has been seen, once its row has been on the screen. */
-function useSeen(row: RefObject<HTMLElement | null>, ideas: Ideas, news: string | undefined): void {
-  useEffect(() => (news === undefined ? undefined : whenInView(row.current!, () => ideas.saw([news]))), [row, ideas, news]);
+/** Tells the board the news on an idea has been seen, once what says it has been on the screen. */
+function useSeen(place: RefObject<HTMLElement | null>, ideas: Ideas, news: string | undefined): void {
+  useEffect(() => (news === undefined ? undefined : whenInView(place.current!, () => ideas.saw([news]))), [place, ideas, news]);
 }
 
 const takeFocus = (element: HTMLElement | null): void => element?.focus();
@@ -228,9 +228,13 @@ export function Writer({ ideas, snap }: PartProps): JSX.Element {
           data-slot="ideas-board-writing"
           className={cn(
             handwritingClass,
-            "[&_textarea]:[font-family:inherit] [&_textarea]:text-[1.5rem] [&_textarea]:leading-[1.25] [&_textarea]:font-semibold [&_textarea]:placeholder:font-normal [&_textarea]:caret-[#c8001e]",
+            "grid grid-cols-[minmax(0,1fr)] items-start *:[grid-area:1/1] [&_textarea]:[font-family:inherit] [&_textarea]:text-[1.5rem] [&_textarea]:leading-[1.25] [&_textarea]:font-semibold [&_textarea]:placeholder:font-normal [&_textarea]:caret-[#c8001e]",
           )}
         >
+          {/* Room for the longest question, so the paper stays as tall while they change and once the person writes. */}
+          {ideas.options.questions.map((asks) => (
+            <span key={asks} data-slot="ideas-board-question-room" aria-hidden className="invisible text-[1.5rem] leading-[1.25] wrap-break-word">{asks}</span>
+          ))}
           <TextArea
             label={ideasWords.yourIdea}
             hideLabel
@@ -527,18 +531,18 @@ export function Question({ ideas, snap, idea }: PartProps & { idea: IdeaMine }):
   const scroll = useKeyboardScrollable<HTMLDivElement>(true);
   // The question is asked with its drawing, so it hasn't been seen until that has.
   const [isShown, setIsShown] = useState(!drawing);
-  useEffect(() => {
-    if (isShown && idea.unseen) ideas.saw([idea.id]);
-  }, [ideas, isShown, idea.unseen, idea.id]);
+  const asked = useRef<HTMLDivElement>(null);
+  const screen = useMergedRef(scroll, asked);
+  useSeen(asked, ideas, isShown && idea.unseen ? idea.id : undefined);
   return (
-    <div data-slot="ideas-board-question" className="flex flex-col gap-5">
+    <div ref={drawing ? undefined : asked} data-slot="ideas-board-question" className="flex flex-col gap-5">
       <p data-slot="ideas-board-question-title" className="m-0 text-lg font-semibold wrap-break-word">{ideasWords.question}</p>
       <Paper>
         <p data-slot="ideas-board-words" className={cn(handwritingClass, "m-0")}>{idea.words}</p>
       </Paper>
       {drawing && (
         // As tall before the drawing is here as after, so the answers under it never move.
-        <div ref={scroll} data-slot="ideas-board-screen" className={screenClass}>
+        <div ref={screen} data-slot="ideas-board-screen" className={screenClass}>
           <Drawing ideas={ideas} name={drawing.screen} says={drawing.says} onShown={() => setIsShown(true)} className="max-h-full min-w-0 rounded-ouro-md" />
         </div>
       )}

@@ -56,7 +56,7 @@ describe("the idea board's demo", () => {
     }
     for (const side of behind) {
       await seeAs(side.who);
-      await expect.element(page.elementLocator(host).getByText(side.gets.split("\n")[0]!)).toBeVisible();
+      await expect.element(page.elementLocator(host).getByText(side.gets.split("\n")[0]!, { exact: false })).toBeVisible();
       expect(host.querySelector('[data-ouro="ideas-board"]')).toBeNull();
     }
   });

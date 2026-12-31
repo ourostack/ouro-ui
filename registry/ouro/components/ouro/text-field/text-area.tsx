@@ -361,7 +361,7 @@ export function TextArea(props: TextAreaProps): JSX.Element {
 
   // With autoGrow, the textarea renders with its bounds and, where the browser can, grows itself
   // (field-sizing), so its first frame already has its height and nothing is measured. Elsewhere
-  // (WebKit), fit before the paint, once per change of the text and when a prop that sets the
+  // (WebKit), fit before the paint, once per change of the text, or of the placeholder, and when a prop that sets the
   // height changes: an uncontrolled field as the person types, a controlled one once its value
   // arrives. A render that changes neither (a parent's, as a message arrives beside a composer)
   // measures nothing, since each fit reads the textarea's style and lays out the page. Without
@@ -411,7 +411,7 @@ export function TextArea(props: TextAreaProps): JSX.Element {
       clearFit(textarea);
       grew.current = false;
     }
-  }, [autoGrow, native, rows, maxRows, size, variant, watched]);
+  }, [autoGrow, native, rows, maxRows, size, variant, watched, rest.placeholder]);
   // The common case has no inline style, so this stays the same reference across keystrokes,
   // letting the memoized native textarea below bail out of commits; a custom style still applies.
   const autoGrowStyle = useMemo(() => (autoGrow ? autoGrowBounds(rows, maxRows) : undefined), [autoGrow, rows, maxRows]);

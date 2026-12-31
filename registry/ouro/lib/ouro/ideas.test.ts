@@ -366,6 +366,20 @@ describe("getting around an ideas board", () => {
     expect(() => make(new Service()).saw(all)).not.toThrow();
   });
 
+  it("keeps what they saw news on or pressed on a crowded board, until the row is pressed again", async () => {
+    const others = Array.from({ length: 16 }, (_, i) => ({ ...gold, id: `${i}`, unseen: i === 2 || i === 14, wanted: i === 15 }));
+    const ideas = await board(new Service({ others }));
+    const shown = () => ideas.sections.ideas.map(({ id }) => Number(id));
+    const first = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15];
+    expect(shown()).toEqual(first);
+    ideas.saw(["2", "14"]);
+    await ideas.want("15", false);
+    expect(ideas.others.at(-1)!.wanted).toBe(false);
+    expect(shown()).toEqual(first);
+    ideas.open();
+    expect(shown()).toEqual(first.slice(0, 12));
+  });
+
   it("shows the dot only for news on what the person sent or wanted", async () => {
     const of = async (page: ConstructorParameters<typeof Service>[0]) => (await board(new Service(page))).hasUnseen;
     expect(await of({ others: [{ ...gold, unseen: true }, { ...gold, id: "w", wanted: true }] })).toBe(false);

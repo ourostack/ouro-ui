@@ -278,6 +278,8 @@ class Ideas {
   // What the person was writing before they went to change another idea's words, the latest last.
   #waiting: Kept[] = [];
   #isOnPaper = false;
+  // Ideas a crowded board keeps for the rest of this visit: news the person has seen on it, and ones they pressed.
+  readonly #kept = new Set<string>();
   // The new thing the person is at now. The service leaves it off the page once it has been seen.
   #meeting: IdeaNew | undefined;
   // The read in progress, which everybody who asks meanwhile waits for.
@@ -350,7 +352,7 @@ class Ideas {
 
   get sections(): IdeasSections {
     const { page, draft, screen } = this.#state;
-    return sectionsFor(page ?? { yours: [] }, this.others, screen.at === "rewording" ? "" : draft);
+    return sectionsFor(page ?? { yours: [] }, this.others, screen.at === "rewording" ? "" : draft, this.#kept);
   }
 
   /** One of the person's own ideas. */
@@ -538,6 +540,7 @@ class Ideas {
   open(): boolean {
     if (this.#state.screen.at === "rewording") return true;
     const news = this.#news();
+    this.#kept.clear();
     const isElsewhere = news?.arrived !== undefined && this.spot(news.arrived.id) !== undefined;
     this.#set({
       screen: news?.asked ? { at: "question", id: news.asked.id } : nothing,
@@ -593,6 +596,7 @@ class Ideas {
       ...this.others.filter(isFresh).map(({ id, place }) => ({ id, state: place })),
     ];
     if (fresh.length === 0) return;
+    for (const { id } of fresh) this.#kept.add(id);
     const seen = <T extends IdeaMine | IdeaOther>(idea: T): T => (ids.includes(idea.id) ? { ...idea, unseen: false } : idea);
     this.#changes = {};
     this.#set({ page: { ...page, yours: page.yours.map(seen), others: page.others.map(seen) } });
@@ -846,6 +850,7 @@ class Ideas {
   async want(id: string, wanted: boolean): Promise<void> {
     const before = this.others.find((idea) => idea.id === id);
     if (!before || before.wanted === wanted || (before.place !== "idea" && before.place !== "building")) return;
+    this.#kept.add(id);
     await this.#change(id, async () => {
       this.#replace(wanting(before, wanted));
       try {

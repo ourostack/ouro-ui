@@ -613,6 +613,26 @@ describe("writing an idea", () => {
     }
   });
 
+  it("keeps the paper as tall while a longer question is asked, with room for all of it, and once they write", async () => {
+    vi.useFakeTimers();
+    try {
+      const long = "what did you want to do here the other day, and then couldn't, or could only do by going a long way round?";
+      const { host } = await board({}, { questions: ["one?", long] });
+      host.style.width = "320px";
+      const height = () => slot(host, "writing").getBoundingClientRect().height;
+      const before = height();
+      expect(before).toBeGreaterThan(3 * 30);
+      await act(async () => vi.advanceTimersByTime(4500));
+      expect(paper(host).placeholder).toBe(long);
+      expect(height()).toBe(before);
+      expect(paper(host).scrollHeight).toBeLessThanOrEqual(paper(host).clientHeight + 1);
+      await write(host, "a");
+      expect(height()).toBe(before);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps a lone question still, holds one while there are words, and shows none when the app has none", async () => {
     vi.useFakeTimers();
     try {
@@ -1302,6 +1322,7 @@ describe("what counts as seen", () => {
     const first = await render(<IdeasRow ideas={ideas} onOpen={() => {}} />);
     await act(async () => first.host.querySelector("button")!.click());
     expect(ideas.getSnapshot().opensAt).toBe("far");
+    await first.rerender(null);
     const { host } = await render(<IdeasBoard ideas={ideas} />);
     expect(ideas.getSnapshot().opensAt).toBeUndefined();
     const { top, bottom } = row(host, "far").getBoundingClientRect();
@@ -1349,7 +1370,38 @@ describe("what counts as seen", () => {
     expect(calls).toEqual(["load", "saw no"]);
     expect(ideas.hasUnseen).toBe(true);
     await press(host, "Is this what you meant?: a timer on each step");
-    expect(calls).toEqual(["load", "saw no", "saw mine"]);
+    await expect.poll(() => calls).toEqual(["load", "saw no", "saw mine"]);
+  });
+
+  it("keeps a row of a crowded board where it is once its news has been seen, until they next come", async () => {
+    const others = Array.from({ length: 14 }, (_, i) => other({ id: `n${i}`, words: `number ${i}`, unseen: i === 13 }));
+    const { host, ideas, calls } = await board({ others });
+    expect(row(host, "n12")).toBeNull();
+    await act(async () => row(host, "n13").scrollIntoView({ block: "center" }));
+    await expect.poll(() => calls).toEqual(["load", "saw n13"]);
+    expect(row(host, "n13")).not.toBeNull();
+    expect(row(host, "n12")).toBeNull();
+    await act(async () => void ideas.open());
+    expect(row(host, "n13")).toBeNull();
+  });
+
+  it("takes a question further down than they went as seen once they reach it", async () => {
+    for (const drawn of [undefined, drawing]) {
+      const { ideas, calls } = kitchen({ yours: [mine({ state: "asked", unseen: true, drawing: drawn })] });
+      await act(() => ideas.refresh());
+      ideas.ask("mine");
+      const { host } = await render(
+        <>
+          <div style={{ height: "200vh" }} />
+          <IdeasBoard ideas={ideas} headingLevel={2} />
+        </>,
+      );
+      if (drawn) await expect.poll(() => slot(host, "drawing-space")).toBeNull();
+      await placed(slot(host, "question"));
+      expect(calls).toEqual(["load"]);
+      await act(async () => slot(host, drawn ? "screen" : "question").scrollIntoView({ block: "center" }));
+      await expect.poll(() => calls).toEqual(["load", "saw mine"]);
+    }
   });
 
   it("goes back to the board when the idea it asks about is taken down elsewhere", async () => {
