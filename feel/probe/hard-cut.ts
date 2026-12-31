@@ -112,7 +112,8 @@ const cutDot = (print: Uint8ClampedArray, dot: number, ground = 255): [number, n
 };
 const cutApart = (a: readonly number[], b: readonly number[]) => Math.max(Math.abs(a[0]! - b[0]!), Math.abs(a[1]! - b[1]!), Math.abs(a[2]! - b[2]!));
 /** The grounds a drawing is compared on when what is behind it isn't one colour. */
-const CUT_GROUNDS: CutGround[] = [255, 0];
+const CUT_BLACK_WHITE = [255, 0];
+const CUT_GROUNDS: CutGround[] = CUT_BLACK_WHITE;
 const cutTone = (ground: CutGround, dot: number) => typeof ground === "number" ? ground : ground[dot]!;
 const cutDotsApart = (a: Uint8ClampedArray, b: Uint8ClampedArray, dot: number, grounds: CutGround[] = CUT_GROUNDS) => Math.max(...grounds.map((ground) => cutApart(cutDot(a, dot, cutTone(ground, dot)), cutDot(b, dot, cutTone(ground, dot)))));
 
@@ -170,15 +171,20 @@ function cutMarks(a: CutLook, b: CutLook): boolean {
   return changed < CUT_GRID * CUT_GRID / (went ? 2 : 4);
 }
 
-/** Whether a drawing that is clear but for one part shows that part in another place, as a highlight laid over a chart does. A part of one colour may take half of it, as a wide band does. */
+type CutPart = { dots: number[]; left: number; top: number; wide: number | undefined; tall: number | undefined; plain: boolean };
+const cutResized = (one: number | undefined, other: number | undefined) => one !== undefined && other !== undefined && Math.abs(one - other) > 1;
+/** Whether a drawing that is clear but for one part shows that part in another place, as a highlight laid over a chart does. A part of one colour may take half of it, as a wide band does, but keeps its width and height: a square is no disc that moved. */
 function cutMoved(a: Uint8ClampedArray, b: Uint8ClampedArray): boolean {
   const [one, other] = [a, b].map((print) => {
     const dots = Array.from({ length: CUT_GRID * CUT_GRID }, (_, dot) => dot).filter((dot) => print[dot * 4 + 3]! >= 25);
     const [across, along] = [dots.map((dot) => dot % CUT_GRID), dots.map((dot) => Math.floor(dot / CUT_GRID))];
-    return { dots, left: Math.min(...across), top: Math.min(...along), plain: dots.every((dot) => cutApart(cutDot(print, dot), cutDot(print, dots[0]!)) <= 24) };
-  }) as [{ dots: number[]; left: number; top: number; plain: boolean }, { dots: number[]; left: number; top: number; plain: boolean }];
+    const [left, top, right, bottom] = [Math.min(...across), Math.min(...along), Math.max(...across), Math.max(...along)];
+    // What reaches the drawing's edge may be cut off there, so its size is not known.
+    return { dots, left, top, wide: left === 0 || right === CUT_GRID - 1 ? undefined : right - left, tall: top === 0 || bottom === CUT_GRID - 1 ? undefined : bottom - top, plain: dots.every((dot) => cutApart(cutDot(print, dot), cutDot(print, dots[0]!)) <= 24) };
+  }) as [CutPart, CutPart];
   const most = Math.max(one.dots.length, other.dots.length);
   if (one.dots.length === 0 || other.dots.length === 0 || most > (one.plain && other.plain ? 0.55 : 0.3) * CUT_GRID * CUT_GRID) return false;
+  if (one.plain && other.plain && (cutResized(one.wide, other.wide) || cutResized(one.tall, other.tall))) return false;
   const [right, down] = [other.left - one.left, other.top - one.top];
   // A figure that changes where it stands has not moved.
   if (right === 0 && down === 0) return false;
@@ -287,6 +293,34 @@ function cutBlend(a: Uint8ClampedArray, middle: Uint8ClampedArray, b: Uint8Clamp
   if (changed === 0 || between.length < changed / 2) return false;
   const middling = between.sort((one, other) => one - other)[between.length >> 1]!;
   return between.filter((along) => Math.abs(along - middling) <= 0.08).length >= 0.75 * between.length;
+}
+
+/**
+ * Whether `middle` is a moment of a crossfade in one drawing, in which `a` fades out while `b` fades in over it. What is behind
+ * them shows through midway, so its dots stand off the way from one picture to the other. White and black grounds tell how clear
+ * it is there, which says how far along the fade is; one picture alone at that clearness is a dip, and fits less well.
+ */
+function cutCrossfade(a: Uint8ClampedArray, middle: Uint8ClampedArray, b: Uint8ClampedArray): boolean {
+  const dots = Array.from({ length: CUT_GRID * CUT_GRID }, (_, dot) => dot).filter((dot) => cutDotsApart(a, b, dot) > 24);
+  /** How far a dot stands from the crossfade at `share`, from `a` alone and from `b` alone. */
+  const off = (dot: number, share: number) => CUT_BLACK_WHITE.reduce(([both, first, second], ground) => {
+    const [from, at, to] = [cutDot(a, dot, ground), cutDot(middle, dot, ground), cutDot(b, dot, ground)];
+    const hides = b[dot * 4 + 3]! / 255;
+    const clear = share * (1 - share);
+    const blend = to.map((value, channel) => share * value + (1 - share) * (1 - share * hides) * from[channel]! + clear * hides * ground);
+    const alone = (print: number[]) => cutApart(at, print.map((value) => (1 - clear) * value + clear * ground));
+    return [Math.max(both, cutApart(at, blend)), Math.max(first, alone(from)), Math.max(second, alone(to))] as [number, number, number];
+  }, [0, 0, 0] as [number, number, number]);
+  const some = dots.filter((_, index) => index % Math.ceil(dots.length / 64) === 0);
+  let best = { share: 0, away: Infinity };
+  for (let share = 0.15; share <= 0.76; share += 0.02) {
+    const away = some.reduce((sum, dot) => sum + off(dot, share)[0], 0);
+    if (away < best.away) best = { share, away };
+  }
+  if (best.share === 0) return false;
+  const each = dots.map((dot) => off(dot, best.share));
+  const total = (index: 0 | 1 | 2) => each.reduce((sum, away) => sum + away[index], 0);
+  return each.filter(([both]) => both <= 8).length >= 0.8 * dots.length && total(0) < 0.5 * Math.min(total(1), total(2));
 }
 
 /** The dialog or popover on the browser's top layer that holds an element. */
@@ -1114,7 +1148,7 @@ export function createHardCuts({ visible, found, unsure }: {
       const grounds = groundsOf(after.element);
       // One that stood for a moment on the way was a picture of its own.
       const passing = steps.filter(({ look: { drift, stirred }, at }, index) => drift > 0 || (steps[index + 1]?.at ?? Infinity) - Math.max(at, stirred) < CUT_HELD_MS || index === steps.length - 1);
-      if (passing.some(({ look: { arrived, print } }) => [arrived, print].some((each) => each && each !== b && cutBlend(a, each, b, grounds)))) return;
+      if (passing.some(({ look: { arrived, print } }) => [arrived, print].some((each) => each && each !== b && (cutBlend(a, each, b, grounds) || cutCrossfade(a, each, b))))) return;
       // An outline or a badge that arrives over a picture leaves it standing.
       if (cutSolid(b) < CUT_SAME_PLACE && before.element.isConnected && looks.get(before.element) === before && opacityOf(before.element) >= 0.9) return;
     } else if (a && after.natural && (cutSolid(a, 25) < 0.02 || cutEven(a) || cutPlaceholder(a))) return;

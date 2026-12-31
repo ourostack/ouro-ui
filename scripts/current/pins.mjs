@@ -151,6 +151,43 @@ function editGradle(path, text, move) {
   return { text: out, found };
 }
 
+// Where a repository names an Ouro package, and the version beside it when there is one. A name in a comment is an old note.
+// A quoted string matches first and is kept, so a "//" or "#" inside one starts no comment.
+const COMMENTS = {
+  nuget: /()<!--[\s\S]*?-->/g,
+  gradle: /("""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|\/\*[\s\S]*?\*\/|(?:\/\/|#).*$/gm,
+};
+const GRADLE_NAMES = [
+  /(["'])bot\.ouro\.ui:(?<name>[A-Za-z0-9_.-]+)(?::(?<version>[^"']*))?\1(?:\s*,\s*version\s*=\s*"(?<beside>[^"]*)")?/g,
+  /\bgroup\s*[:=]\s*(["'])bot\.ouro\.ui\1\s*,\s*name\s*[:=]\s*(["'])(?<name>[A-Za-z0-9_.-]+)\2(?:\s*,\s*version\s*[:=]\s*(["'])(?<version>[^"']*)\4)?/g,
+  /\bname\s*[:=]\s*(["'])(?<name>[A-Za-z0-9_.-]+)\1\s*,\s*group\s*[:=]\s*(["'])bot\.ouro\.ui\3/g,
+];
+const MOVES = new RegExp(`^(?:${PLAIN_VERSION}$|\\$)`);
+
+export const isPackageFile = (path) => NUGET_FILE.test(path) || GRADLE_FILE.test(path);
+
+/** The Ouro packages the NuGet or Gradle files in `texts` name, without the ones a floating or ranged version leaves alone. */
+export function ouroPackages(kind, texts) {
+  // A name without a version takes the one another file gives it, so it counts unless that one floats.
+  const [named, fixed, floats] = [new Set(), new Set(), new Set()];
+  const add = (name, version) => (!version ? named : MOVES.test(version) ? fixed : floats).add(name.toLowerCase());
+  for (const [path, raw] of Object.entries(texts)) {
+    const text = raw.replace(COMMENTS[kind], (all, quoted) => quoted ?? "");
+    if (kind === "nuget" && NUGET_FILE.test(path)) {
+      for (const match of text.matchAll(NUGET_TAG)) {
+        const [whole, element, attributes, selfClosing] = match;
+        const id = /\b(?:Include|Update)\s*=\s*"([^"]+)"/.exec(attributes)?.[1].trim();
+        if (!id || !NUGET_ID.test(id)) continue;
+        const inner = selfClosing ? "" : text.slice(match.index + whole.length, text.indexOf(`</${element}>`, match.index));
+        add(id, (/\b(?:Version|VersionOverride)\s*=\s*"([^"]*)"/.exec(attributes) ?? /<Version>\s*([^<]*?)\s*<\/Version>/.exec(inner))?.[1]);
+      }
+    } else if (kind === "gradle" && GRADLE_FILE.test(path)) {
+      for (const form of GRADLE_NAMES) for (const { groups } of text.matchAll(form)) add(groups.name, groups.version ?? groups.beside);
+    }
+  }
+  return [...new Set([...fixed, ...[...named].filter((name) => !floats.has(name))])].sort();
+}
+
 const APPLE_REQUIREMENT = new RegExp(String.raw`\.package\(\s*url:\s*"${APPLE_URL}"\s*,\s*(exact:|from:|\.exact\(|\.upToNextMinor\(from:|\.upToNextMajor\(from:)\s*"([0-9][0-9.]*)"`);
 const APPLE_COMMIT = new RegExp(String.raw`\.package\(\s*url:\s*"${APPLE_URL}"\s*,\s*\.?revision(?::|\()\s*"([0-9a-f]{7,40})"`);
 const OUROSTACK_PACKAGE = /^https:\/\/github\.com\/(ourostack\/[^/]+?)(?:\.git)?$/;
@@ -167,6 +204,13 @@ export function appleRequirement(manifest) {
 }
 
 const parts = (version) => bare(version).split(".").map(Number);
+/** Whether version `a` comes before version `b`; never when either isn't plain numbers with dots. */
+export function isBefore(a, b) {
+  const [x, y] = [parts(a), parts(b)];
+  const at = Array.from({ length: Math.max(x.length, y.length) }).findIndex((_, i) => (x[i] ?? 0) !== (y[i] ?? 0));
+  return at >= 0 && (x[at] ?? 0) < (y[at] ?? 0);
+}
+
 /** Whether a requirement from appleRequirement takes a version, as SwiftPM reads it. */
 export function takes(requirement, version) {
   if (requirement.rule === "commit") return false;
@@ -259,9 +303,10 @@ export const isAppleCommit = (pin) => ["swiftpm", "swiftpm-resolved", "xcodegen"
  * Whether a pin is behind the release it follows. A vendored commit is behind unless it is the release's commit, and a
  * Desk lock says itself (`behind`), since a pin moved by hand can be past the release Ouro Current moves it to. A
  * core-provenance.json is behind while any tag in it is. A commit pin of Ouro UI for Apple says itself too: it is behind
- * once the release has that commit, since an older release would take the change it was pinned for back out.
+ * once the release has that commit, since an older release would take the change it was pinned for back out. A NuGet or
+ * Gradle pin is behind only a later release, since the one its registry serves can be older than the pin.
  */
-export const isBehind = (pin, release) => (pin.kind === "desk-lock" || isAppleCommit(pin) ? Boolean(pin.behind) : pin.kind === "core-provenance" ? pin.tags.some((tag) => bare(tag) !== bare(release.tag)) : pin.kind === "vendor-lock" ? pin.commit !== release.sha : bare(pin.current) !== bare(release.tag));
+export const isBehind = (pin, release) => (pin.kind === "desk-lock" || isAppleCommit(pin) ? Boolean(pin.behind) : pin.kind === "core-provenance" ? pin.tags.some((tag) => bare(tag) !== bare(release.tag)) : pin.kind === "vendor-lock" ? pin.commit !== release.sha : ["nuget", "gradle"].includes(pin.kind) ? isBefore(pin.current, release.tag) : bare(pin.current) !== bare(release.tag));
 
 // ---- Updaters: each takes the pin, the file's text, the release, and `ctx` (tarballs, assets, the consumer's files) ----
 
@@ -302,12 +347,15 @@ async function lockNotes(pin, ctx, release) {
   return notes;
 }
 
+/** Moves a version up to the release, and leaves a later one in the same file alone. */
+const upTo = (release) => (version) => (isBefore(version, release.tag) ? bare(release.tag) : version);
+
 async function updateNuget(pin, text, release, ctx) {
-  return { files: { [pin.file]: editNuget(text, () => bare(release.tag)).text }, notes: await lockNotes(pin, ctx, release) };
+  return { files: { [pin.file]: editNuget(text, upTo(release)).text }, notes: await lockNotes(pin, ctx, release) };
 }
 
 async function updateGradle(pin, text, release, ctx) {
-  return { files: { [pin.file]: editGradle(pin.file, text, () => bare(release.tag)).text }, notes: await lockNotes(pin, ctx, release) };
+  return { files: { [pin.file]: editGradle(pin.file, text, upTo(release)).text }, notes: await lockNotes(pin, ctx, release) };
 }
 
 /** The registry's files at a tag, each with the path it installs to (`@components/…`, `@lib/…`, `~/…`). */
@@ -1368,8 +1416,9 @@ async function updateVendorLock(pin, text, release, ctx) {
   // the old side is the commit the lock had.
   const checking = !asset && source.files.some((file) => CHECK_SOURCE.test(file.sourcePath));
   const brought = checking ? newCheckRules(await ctx.tarball(pin.follows, pin.commit), await ctx.tarball(pin.follows, release.tag), pin.current, release) : { rules: [], notes: [] };
-  // A vendored file that now imports a file beside it (`xray.ts` importing `./xray.kit.mts`) needs that file too: it is
-  // vendored beside it, and so is what it imports in turn.
+  // A vendored file that now imports a file beside it (`xray.ts` importing `./xray.kit.mts`) needs that file too, and
+  // so does one that opens a file beside it (`processes.mts` running `job.ps1`): it is vendored beside it, and so is what
+  // it imports or opens in turn.
   const added = asset ? [] : followImports(source.files, files, read);
   const axFix = asset || !ctx.consumerFile ? { files: {}, notes: [] } : await axImportFix(async (path) => (await ctx.consumerFile(path)) ?? undefined, source.files, files);
   Object.assign(files, axFix.files);
@@ -1387,7 +1436,7 @@ async function updateVendorLock(pin, text, release, ctx) {
   files[pin.file] = edited !== null && same(edited) ? edited : `${JSON.stringify(lock, null, 2)}\n`;
   const notes = [];
   if (moves.length) notes.push(`Follows the files ${REPOS[pin.follows]} renamed: ${moves.map((move) => `\`${move.from}\` is now \`${move.to}\``).join(", ")}${Object.keys(followed).length ? `, and so do the imports in ${list(Object.keys(followed))}` : ""}.`);
-  if (added.length) notes.push(`Vendors what the updated files now import: ${list(added.map((file) => file.generatedPath))}.`);
+  if (added.length) notes.push(`Vendors what the updated files now import or open: ${list(added.map((file) => file.generatedPath))}.`);
   notes.push(...axFix.notes);
   // The entry added above resolves the vendored files' `#ouro-ax/*`; otherwise the pull request says what is missing.
   if (Object.keys(axFix.files).length === 0) notes.push(...(await unresolvedAxImports(source.files, files, ctx)));
@@ -1431,6 +1480,22 @@ async function unresolvedAxImports(entries, files, ctx) {
 
 /** The relative and `#ouro-ax/` imports a module names: `from "./x.ts"`, `import "#ouro-ax/x.ts"`, `import("./x.ts")`. */
 const relativeImports = (text) => [...text.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["']((?:\.{1,2}\/|#ouro-ax\/)[^"']+)["']/g)].map((match) => match[1]);
+
+/** The registry's own imports a module names: `from "@/registry/ouro/lib/ouro/x"`. */
+const registryImports = (text) => [...text.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["']@\/(registry\/ouro\/[^"']+)["']/g)].map((match) => match[1]);
+
+/**
+ * The files in its own folder that a module opens by name: `join(HERE, "job.ps1")`, where `HERE` is the module's folder,
+ * `new URL("./job.ps1", import.meta.url)`, and the hooks in `register("./hooks.ts", import.meta.url)`. One in a folder above is left out: it can be the repository's own.
+ */
+const filesOpenedBeside = (text) => {
+  const folder = String.raw`(?:\w+\.)?dirname\(\s*(?:\w+\.)?fileURLToPath\(\s*import\.meta\.url\s*\)\s*\)|import\.meta\.dirname`;
+  const names = [...text.matchAll(new RegExp(String.raw`\b(?:const|let|var)\s+(\w+)\s*=\s*(?:${folder})\s*(?:[;\n]|$)`, "g"))].map((match) => match[1]);
+  const joins = new RegExp(String.raw`\b(?:join|resolve)\(\s*(?:${[folder, ...names.map((name) => String.raw`\b${name}\b`)].join("|")})((?:\s*,\s*(?:"[^"\n]+"|'[^'\n]+'))+)\s*,?\s*\)`, "g");
+  const joined = [...text.matchAll(joins)].map((match) => posix.join(...[...match[1].matchAll(/["']([^"']+)["']/g)].map((part) => part[1])));
+  const urls = [...text.matchAll(/\b(?:new URL|register)\(\s*["']([^"']+)["']\s*,\s*import\.meta\.url\s*,?\s*\)/g)].map((match) => posix.normalize(match[1]));
+  return [...joined, ...urls].filter((path) => !/^(?:\.\.?(?:\/|$)|\/|\w+:)/.test(path)).map((path) => `./${path}`);
+};
 
 /** Ouro AX's package import, and the registry folder it names. */
 const AX_IMPORT = "#ouro-ax/";
@@ -1482,8 +1547,10 @@ const insertAt = (entries, sourcePath) => {
 };
 
 /**
- * Adds to a lock source each file a vendored module imports by a relative path that the source does not list yet,
- * from the same commit, at the same place relative to its importer. Returns the entries added, in the lock's order.
+ * Adds to a lock source each file a vendored module imports by a relative path, or opens in its own folder by name,
+ * and that the source does not list yet, from the same commit, at the same place relative to its importer. An Ouro HX
+ * file imports others as `@/registry/ouro/...`, which only a vendored copy of the registry's own folders can resolve, so
+ * a source that keeps them gets those files too. Returns the entries added, in the lock's order.
  */
 function followImports(entries, files, read) {
   const listed = new Set(entries.map((entry) => entry.sourcePath));
@@ -1493,7 +1560,8 @@ function followImports(entries, files, read) {
     const entry = queue.shift();
     const bytes = files[entry.generatedPath];
     if (!bytes || !/\.[cm]?[jt]sx?$/.test(entry.sourcePath)) continue;
-    for (const spec of relativeImports(bytes.toString("utf8"))) {
+    const module = bytes.toString("utf8");
+    for (const spec of [...relativeImports(module), ...filesOpenedBeside(module)]) {
       // `#ouro-ax/x.ts` is Ouro AX's own `registry/ouro/ax/x.ts`, vendored beside the source's other Ouro AX files.
       const ax = spec.startsWith(AX_IMPORT) ? axFolderOf(entries) : null;
       if (spec.startsWith(AX_IMPORT) && !ax) continue;
@@ -1506,6 +1574,19 @@ function followImports(entries, files, read) {
       const next = { sourcePath, generatedPath, sha256: sha256(found) };
       entries.splice(insertAt(entries, sourcePath), 0, next);
       files[generatedPath] = found;
+      added.push(next);
+      queue.push(next);
+    }
+    if (!entry.generatedPath.endsWith(`/${entry.sourcePath}`)) continue;
+    const root = entry.generatedPath.slice(0, -entry.sourcePath.length);
+    for (const name of registryImports(bytes.toString("utf8"))) {
+      const sourcePath = [name, `${name}.ts`, `${name}.tsx`].find((path) => read(path));
+      if (!sourcePath || listed.has(sourcePath)) continue;
+      const found = read(sourcePath);
+      listed.add(sourcePath);
+      const next = { sourcePath, generatedPath: `${root}${sourcePath}`, sha256: sha256(found) };
+      entries.splice(insertAt(entries, sourcePath), 0, next);
+      files[next.generatedPath] = found;
       added.push(next);
       queue.push(next);
     }

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { copyFileSync, cpSync, existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 
 import { join } from "node:path";
@@ -129,7 +129,7 @@ describe("Ouro check", () => {
   });
 
   // /stuck runs `script` while it is stuck; `recovers` lets it load once the check says it is running it again.
-  const checkStuck = async (name: string, script: string, recovers: boolean, { onRerun, ...options }: { chromium?: typeof chromium; paintSlice?: number; onRerun?: () => void } = {}) => {
+  const checkStuck = async (name: string, script: string, recovers: boolean, { onRerun, ...options }: { chromium?: typeof chromium; paintSlice?: number; frozenAfter?: number; pageDeadline?: number; onRerun?: () => void } = {}) => {
     const open: import("node:http").ServerResponse[] = [];
     let stuck = true;
     const server = createServer((request, response) => {
@@ -192,8 +192,8 @@ describe("Ouro check", () => {
     assert.deepEqual(notReady.map((f) => [f.detail.startsWith("did not finish its checks in 5 s, in "), f.gated, f.timedOut]), [[true, true, true]]);
   });
 
-  // Chromium whose first visit to a page never gets an answer from `step`, a function Ouro check runs in the page.
-  const neverAnswering = (step: string, answer: (arg: unknown, first: boolean) => Promise<unknown> | undefined) =>
+  // Chromium that answers `step`, a function Ouro check runs in the page, with `answer`, and never answers `never`.
+  const neverAnswering = (step: string, answer: (arg: unknown, first: boolean) => Promise<unknown> | undefined, never?: string) =>
     Object.create(chromium, {
       launch: {
         value: async (opts: Parameters<typeof chromium.launch>[0]) => {
@@ -206,7 +206,7 @@ describe("Ouro check", () => {
             context.newPage = async () => {
               const tab = await newPage();
               const evaluate = tab.evaluate.bind(tab) as (fn: unknown, arg?: unknown) => Promise<unknown>;
-              tab.evaluate = ((fn: unknown, arg?: unknown) => (typeof fn === "function" && fn.name === step ? answer(arg, visits++ === 0) : undefined) ?? evaluate(fn, arg)) as typeof tab.evaluate;
+              tab.evaluate = ((fn: unknown, arg?: unknown) => (typeof fn !== "function" ? undefined : fn.name === never ? new Promise(() => {}) : fn.name === step ? answer(arg, visits++ === 0) : undefined) ?? evaluate(fn, arg)) as typeof tab.evaluate;
               return tab;
             };
             return context;
@@ -243,6 +243,18 @@ describe("Ouro check", () => {
     assert.deepEqual(result.findings.filter((f) => f.rule === "squircle-paint"), []);
   });
 
+  test("asks the tab that replaced a frozen one, not the closed one, when a page runs out of time", async () => {
+    let scans = 0;
+    const replaced = neverAnswering("findSquirclePaint", (arg) => {
+      if (!(arg as { slice?: number[] }).slice) return Promise.resolve([{ detail: "1" }]);
+      return ++scans === 1 ? new Promise(() => {}) : Promise.resolve([]);
+    }, "findTextIssues");
+    const { lines, reruns, notReady } = await checkStuck("out-of-time-replaced", "", false, { chromium: replaced, frozenAfter: 1000, pageDeadline: 15_000 });
+    assert.equal(reruns, 0, lines.join("\n"));
+    assert.ok(lines.some((l) => l.includes("out of time in findTextIssues (eval=frame")), lines.join("\n"));
+    assert.equal(notReady.length, 1);
+  });
+
   test("an unjudged page still says what it had found before its time ran out", async () => {
     const folder = site("starved-found", { "index.html": page(`<h1>Stuck</h1><img src="/gone.png" alt="Gone" width="20" height="20"><button type="button" aria-expanded="false" onclick="for (;;);">Open</button>`) });
     const lines: string[] = [];
@@ -265,6 +277,7 @@ describe("Ouro check", () => {
       assert.deepEqual(result.findings.filter((f) => f.rule === "not-ready"), []);
       assert.match(result.unjudged ?? "", /^runner slow \(calibration \d+ ms vs baseline 0\.0001 ms\)$/);
       assert.ok(lines.some((l) => l.startsWith("?") && l.includes("unjudged")), lines.join("\n"));
+      assert.ok(lines.some((l) => l.includes("/hang: out of time in opening the page (eval=frame")), lines.join("\n"));
     } finally {
       for (const response of open) response.destroy();
       server.closeAllConnections();
@@ -431,7 +444,9 @@ describe("Ouro check", () => {
     const dark = (findings: Finding[]) => findings.filter((f) => f.rule === "dark-art").map((f) => [f.page, f.theme, f.element, f.detail]);
     const result = await check({ targets: [folder], out: dir("night"), sizes: [[1440, 900]], themes: ["light", "dark"], config: { walk: false }, chromium, log: quiet });
     assert.deepEqual(dark(result.findings), [["/same.html", "dark", 'img "A meadow"', "the dark theme shows the light theme's picture, art.png"]]);
-    const darkFirst = await check({ targets: [folder], out: dir("night"), sizes: [[1440, 900]], themes: ["dark", "light"], config: { walk: false }, chromium, log: quiet });
+    // The dark run takes longer, so its light twin, which starts beside it, has its picture first.
+    writeFileSync(join(folder, "same.html"), readFileSync(join(folder, "same.html"), "utf8").replace("</style>", "@media (prefers-color-scheme: dark) { h1 { animation: hold 1.5s linear } } @keyframes hold { from { opacity: .9 } to { opacity: 1 } }</style>"));
+    const darkFirst = await check({ targets: [folder], pages: "same.html", out: dir("night"), sizes: [[1440, 900]], themes: ["dark", "light"], config: { walk: false }, chromium, log: quiet });
     assert.deepEqual(dark(darkFirst.findings), []);
   });
 
@@ -495,6 +510,29 @@ describe("Ouro check", () => {
     const slow390LightDone = events.findIndex((line) => /^[✓✗]\s+390×844\s+light.*a-slow\.html/.test(line));
     const fastNextStart = events.findIndex((line) => /^→\s+(?:390×844\s+dark|1440×900).*b-fast\.html/.test(line));
     assert.ok(fastNextStart >= 0 && fastNextStart < slow390LightDone, `expected b-fast to advance across barriers before a-slow finished 390 light:\n${events.join("\n")}`);
+  });
+
+  test("visits one page's sizes side by side, and still photographs a repeated finding at the first", async () => {
+    const prose = "Words that run on and on across the whole width of a wide screen, far past a hundred characters a line, and on.";
+    const folder = site("side-by-side", {
+      "index.html": page(`<p>${prose} ${prose}</p>`, "<style>main{max-width:none}@media (min-width:1400px){p{animation:hold 1.5s linear}}@keyframes hold{from{opacity:.9}to{opacity:1}}</style>"),
+    });
+    const events: string[] = [];
+    const out = dir("side-by-side");
+    const result = await check({ targets: [folder], out, sizes: [[1440, 900], [1280, 800]], themes: ["light"], config: { walk: false, measure: { "/**": "100 chars" } }, chromium, log: (line) => events.push(line) });
+    const at = (mark: string, size: string) => events.findIndex((line) => line.startsWith(mark) && line.includes(size));
+    assert.ok(at("→", "1280×800") >= 0 && at("→", "1280×800") < at("✗", "1440×900"), events.join("\n"));
+    const long = result.findings.filter((f) => f.rule === "long-lines");
+    assert.deepEqual(long.map((f) => [f.width, !!f.closeUp]), [[1440, true], [1280, false]]);
+    // The 1280 visit ends first and photographs it too: only the first in the report's order stays, under its own name.
+    assert.match(long[0]!.closeUp!, /^findings\/home-\d+\.png$/);
+    assert.deepEqual(readdirSync(join(out, "findings")).filter((file) => file.startsWith(".")), []);
+  });
+
+  test("finishes when a size is listed twice", async () => {
+    const folder = site("size-twice", { "index.html": page('<p style="width:60px;overflow:hidden;white-space:nowrap">A line cut off by its box</p>') });
+    const result = await check({ targets: [folder], out: dir("size-twice"), sizes: [[390, 844], [390, 844]], themes: ["light", "dark"], config: { walk: false }, chromium, log: quiet });
+    assert.equal(result.findings.filter((f) => f.rule === "clipped-text" && f.closeUp).length, 1);
   });
 
   test("leaves the page behind an open modal to the page's own run, and checks the modal", async () => {

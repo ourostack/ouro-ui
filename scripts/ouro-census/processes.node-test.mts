@@ -16,8 +16,8 @@ const fixtures = join(here, "fixtures");
 function alive(pid: number): boolean {
   try {
     process.kill(pid, 0);
-    // A container whose first process reaps nothing keeps an ended process's entry, as a zombie.
-    return process.platform !== "linux" || !/^State:\s+Z/m.test(readFileSync(`/proc/${pid}/status`, "utf8"));
+    // An ended process keeps its entry as a zombie (Z) until its parent collects it, and is dead (X) as that happens.
+    return process.platform !== "linux" || !/^State:\s+[ZX]/m.test(readFileSync(`/proc/${pid}/status`, "utf8"));
   } catch {
     return false;
   }
@@ -26,9 +26,18 @@ function alive(pid: number): boolean {
 /** The names in `pids` still running once each has had time to end. */
 async function survivors(pids: Record<string, number>): Promise<string[]> {
   const left = () => Object.keys(pids).filter((name) => alive(pids[name]!));
-  for (let i = 0; i < 100 && left().length > 0; i++) await sleep(100);
-  const names = left();
-  for (const name of names) process.kill(pids[name]!, "SIGKILL");
+  let names = left();
+  for (let i = 0; i < 100 && names.length > 0; i++) {
+    await sleep(100);
+    names = left();
+  }
+  for (const name of names) {
+    try {
+      process.kill(pids[name]!, "SIGKILL");
+    } catch {
+      // It ended after that last look.
+    }
+  }
   return names;
 }
 

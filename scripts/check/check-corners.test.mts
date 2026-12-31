@@ -2247,6 +2247,7 @@ test("cpuUntilClosed reads the renderer that goes when its tab is closed, and ca
   assert.deepEqual(await read({ 1: 1, 2: 3 }, { 1: 1.01, 2: 3.5 }, { 1: 1.01, 2: 3.5 }, null, { 2: 3.5 }), { idle: true, said: "its own process used 0.01 s of CPU in 0.5 s" });
   assert.deepEqual(await read({ 1: 1, 2: 3 }, { 1: 1, 2: 3.5 }, { 1: 1 }), { idle: false, said: "its own process used 0.50 s of CPU in 0.5 s" });
   assert.deepEqual(await read({ 1: 1, 2: 3 }, { 1: 1, 2: 3.5 }, {}), { idle: false, said: "its own process used 0.50 s of CPU in 0.5 s" }, "two went at once: the busier counts");
+  assert.deepEqual(await read({ 1: 1, 2: 3 }, { 1: 1, 2: 3.5 }, { 2: 3.5 }, {}), { idle: false, said: "its own process used 0.50 s of CPU in 0.5 s" }, "an idle one went just before: the busier still counts");
   assert.deepEqual(await read(null, { 1: 1 }, {}), unknown);
   assert.deepEqual(await read({ 1: 1 }, null, {}), unknown);
   assert.deepEqual(await read({ 1: 1 }, { 1: 1 }, { 1: 1 }), unknown, "the process never went");

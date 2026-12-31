@@ -4,7 +4,7 @@ export type { Budgets, CheckOptions, CheckResult, Finding, FreezeCdp, Gate, Imag
 import { AsyncLocalStorage } from "node:async_hooks";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFile, copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { appendFile, copyFile, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -809,7 +809,7 @@ const IDLE_CPU_S = 0.05;
 /**
  * Whether a tab's own renderer was idle in the half second before `close` closed its context, and the words for the log.
  * Chromium doesn't say which process draws a tab, so it is the one that goes when the tab does. When another tab's goes
- * in the same moment, the busier counts, so a doubt reads as a loop.
+ * within half a second of it, the busier counts, so a doubt reads as a loop.
  */
 async function cpuUntilClosed(browser: { newBrowserCDPSession?: () => Promise<FreezeCdp> }, close: () => Promise<void>): Promise<{ idle: boolean; said: string }> {
   const unknown = { idle: false, said: "its own process's CPU is unknown" };
@@ -825,10 +825,15 @@ async function cpuUntilClosed(browser: { newBrowserCDPSession?: () => Promise<Fr
     const after = await renderers();
     await race(close(), 5000, undefined);
     if (!before || !after) return unknown;
-    for (let tries = 0; tries < 20; tries++) {
+    const goneBy = async () => {
       const left = await renderers();
-      const gone = left ? [...after].filter(([id]) => before.has(id) && !left.has(id)) : [];
+      return left ? [...after].filter(([id]) => before.has(id) && !left.has(id)) : [];
+    };
+    for (let tries = 0; tries < 20; tries++) {
+      let gone = await goneBy();
       if (gone.length) {
+        await new Promise((done) => setTimeout(done, 500));
+        gone = [...gone, ...(await goneBy())];
         const used = Math.max(...gone.map(([id, cpu]) => cpu - before.get(id)!));
         return { idle: used < IDLE_CPU_S, said: `its own process used ${used.toFixed(2)} s of CPU in 0.5 s` };
       }
@@ -1444,9 +1449,13 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     throw Object.assign(new Error(`the measure for "${unreadable[0]}" names no CSS selector a browser reads; write a valid selector, or a page glob that starts with "/".`), { usage: true });
   }
   const { findings, shots, candidates } = report;
-  const pictured = new Set<string>();
-  const allowed = new Set<string>();
-  const closeUps = new Map(list.map((t) => [t, 0]));
+  // Every visit, in sweep order: the findings it met, those of them it photographed, and the opt-outs it read. One page's
+  // visits run side by side, so each keeps its own, and the report takes the first of each in sweep order at the end.
+  type Visit = { target: Target; width: number; height: number; theme: string; light: Visit | undefined; art?: HeroArt | null; done: boolean; met: Set<string>; pictured: Set<string>; allowances: Allowance[] };
+  const visits: Visit[] = [];
+  const visitAt = (target: Target, width: number, height: number, theme: string) =>
+    visits.findIndex((v) => v.target === target && v.width === width && v.height === height && v.theme === theme);
+  let photographs = 0;
   const axeAt = new Set(sizeKeys.some((key) => AXE_SIZES.includes(key)) ? AXE_SIZES : [sizeKeys[0], sizeKeys.at(-1)]);
   // The panel rules open the page's popups at the narrowest size too, in the first theme; the walk opens them at inp's.
   const [narrowest] = [...sizes].sort((a, b) => a[0] - b[0]);
@@ -1508,19 +1517,22 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     return opened;
   };
   const cdpBrowser = browser as unknown as { newBrowserCDPSession?: () => Promise<FreezeCdp> };
-  // A finding, recorded, and photographed with its element outlined unless the page already has one of it or 40.
+  // A finding, recorded, and photographed with its element outlined unless the page already has one of it or 40. keepCloseUps names the ones that stay.
   const record = async (page: Page, target: Target, issue: PageIssue, width: number, height: number, theme: string) => {
     const { ref, rule, element, detail, value, budget, unit, samples, image, swap } = issue;
     const measured = value === undefined ? {} : { value, budget: budget!, unit: unit!, ...(samples ? { samples } : {}) };
     const f: Finding = { site: target.site, page: target.page, width, height, theme, rule, element, detail, ...measured, gated: isGated(config, target.page, rule, detail, element, width), knownAs: knownKey({ rule, element, detail, width }), dpr: dprAt(width), ...(image ? { image: { ...image, ...placeOf(target, image.src) } } : {}), ...(swap ? { swap } : {}) };
     findings.push(f);
     const key = keyOf(f);
-    if (pictured.has(key) || closeUps.get(target)! >= MAX_CLOSE_UPS) return;
-    const next = closeUps.get(target)! + 1;
-    closeUps.set(target, next);
+    const at = visitAt(target, width, height, theme);
+    const { met, pictured } = visits[at]!;
+    if (met.has(key) || met.size >= MAX_CLOSE_UPS) return;
+    met.add(key);
+    // One an earlier visit has photographed is that visit's; one still under way may yet run again and not meet it.
+    if (visits.slice(0, at).some((v) => v.target === target && v.done && v.pictured.has(key))) return;
     const box = await page.evaluate(boxOf, { ref, width, height });
     await page.evaluate(outline, { ref, on: true });
-    const file = `findings/${target.name}-${next}.png`;
+    const file = `findings/.${++photographs}.png`;
     f.box = await shoot(page, join(out, raw(file)), box, cdpBrowser);
     f.closeUp = file;
     pictured.add(key);
@@ -1903,10 +1915,8 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       await context.close();
     }
   };
-  // Each page's hero art in its light run, by page and size, for dark-art in its dark run.
-  const lightArt = new Map<string, HeroArt | null>();
-  const checkPage = async (first: Page, target: Target, width: number, height: number, theme: string, clock = pageClock()) => {
-    // A page whose renderer froze in its own paint scan is closed and replaced by a fresh load of the page.
+  const checkPage = async (first: Page, target: Target, width: number, height: number, theme: string, clock = pageClock(), follow: (page: Page) => void = () => {}) => {
+    // A page whose renderer froze in its own paint scan is closed and replaced by a fresh load of the page, which `follow` is told of.
     let page = first;
     // The panel rules on the panels open now, each finding once a visit: a panel open at rest is judged as
     // the page loads, not again under each popup the runner opens.
@@ -2059,6 +2069,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
                   // The page's own renderer is frozen: the rest of its checks run on a fresh load of it.
                   const frozen = page;
                   page = await frozen.context().newPage();
+                  follow(page);
                   void Promise.allSettled([frozen.close()]);
                   await reach(page, target);
                 }
@@ -2117,11 +2128,11 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       const shownRefs = [...new Set(shown.map((issue) => issue.ref))];
       const behind = new Set([...(await page.evaluate(behindModal, shownRefs)), ...(await page.evaluate(veiled, shownRefs))]);
       issues.push(...shown.filter((issue) => !behind.has(issue.ref)));
-      // dark-art: light runs before dark at each size, so the dark run compares with the light run's hero art.
+      // dark-art: the dark run compares with the hero art of its light twin, which finished before it started.
       const art = await page.evaluate(readHeroArt, {});
-      const artKey = `${target.site}\u0000${target.page}\u0000${width}x${height}`;
-      if (theme === "light") lightArt.set(artKey, art);
-      else if (theme === "dark" && art?.darkPage && lightArt.get(artKey)?.src === art.src)
+      const visit = visits[visitAt(target, width, height, theme)]!;
+      visit.art = art;
+      if (visit.light && art?.darkPage && visit.light.art?.src === art.src)
         issues.push({ ref: art.ref, rule: "dark-art", element: art.element, detail: `the dark theme shows the light theme's picture, ${art.src.split("/").pop()}` });
       const corners = await page.evaluate(readCorners, await cornerShots(page, height));
       const cornerRefs = [...new Set(corners.map((issue) => issue.ref))];
@@ -2132,15 +2143,12 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         const ref = report.pages.find((p) => p.site === target.site && p.page === target.page);
         if (ref) ref.asks = await page.evaluate(listPersonSignals);
       }
-      for (const a of await page.evaluate(listAllowances, ALIASES)) {
-        const key = JSON.stringify([target.site, target.page, a.rules, a.element, a.reason]);
-        if (allowed.has(key)) continue;
-        allowed.add(key);
-        report.allowances.push({ site: target.site, page: target.page, ...a });
-      }
+      visit.allowances.push(...(await page.evaluate(listAllowances, ALIASES)));
     }
     for (const issue of issues) await record(page, target, issue, width, height, theme);
     const file = `${target.name}-${width}x${height}-${theme}.jpg`;
+    // A close-up scrolls the page's own scrollers to it, and which visits take one depends on which ends first.
+    await page.evaluate(resetScrollers);
     await page.evaluate("window.scrollTo(0, 0)");
     await snap(page, { path: join(out, "sheets/shots", file), type: "jpeg", quality: 70, scale: "css" }, cdpBrowser);
     // Pressed in a context of its own, so what a press saves (a theme, a dismissed banner) reaches no other page.
@@ -2216,35 +2224,38 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       tell(log, findings);
     }
     // One shared pool across every (size, theme, page) unit this shard owns, so different pages run across sizes with no
-    // per-size barriers. Visits of the same page chain in sweep order so per-page close-ups (pictured/closeUps) and
-    // light-before-dark comparisons (dark-art) stay deterministic and race-free.
-    type Step = { settled: boolean; promise: Promise<void> };
-    const tasks: { width: number; height: number; theme: string; target: Target; after: Step | undefined; finish: () => void }[] = [];
-    const lastForTarget = new Map<Target, Step>();
+    // per-size barriers and a heavy page's own visits fill the tabs the others leave idle. A dark visit starts once its light
+    // twin is done, since dark-art compares the two.
+    const tasks: { visit: Visit; before: Visit | undefined; end: Promise<void> | undefined; finish: () => void }[] = [];
     for (const [s, [width, height]] of sizes.entries()) {
+      const lights = new Map<Target, { visit: Visit; end: Promise<void> }>();
       for (const [t, theme] of themes.entries()) {
         for (const [p, target] of list.entries()) {
           if (!unit(s, t, p)) continue;
           let resolve!: () => void;
-          const step: Step = { settled: false, promise: new Promise<void>((done) => { resolve = done; }) };
+          const end = new Promise<void>((settle) => { resolve = settle; });
+          const twin = theme === "dark" ? lights.get(target) : undefined;
+          const visit: Visit = { target, width, height, theme, light: twin?.visit, done: false, met: new Set(), pictured: new Set(), allowances: [] };
           tasks.push({
-            width,
-            height,
-            theme,
-            target,
-            after: lastForTarget.get(target),
+            visit,
+            before: visits.findLast((v) => v.target === target),
+            end: twin?.end,
             finish: () => {
-              step.settled = true;
+              visit.done = true;
               resolve();
             },
           });
-          lastForTarget.set(target, step);
+          visits.push(visit);
+          if (theme === "light") lights.set(target, { visit, end });
         }
       }
     }
     const queue = [...tasks];
+    // First a page with no visit under way, then any whose light twin is done.
     const nextTask = () => {
-      const ready = queue.findIndex((task) => !task.after || task.after.settled);
+      const lit = (task: (typeof tasks)[number]) => !task.visit.light || task.visit.light.done;
+      const idle = queue.findIndex((task) => lit(task) && (!task.before || task.before.done));
+      const ready = idle >= 0 ? idle : queue.findIndex(lit);
       return ready >= 0 ? queue.splice(ready, 1)[0] : queue.shift();
     };
     // A few pages at once, each in a browser context of its own, so what one saves (an app's last view, a dismissed
@@ -2252,9 +2263,10 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     await Promise.all(
       Array.from({ length: Math.min(TABS, tasks.length) }, async () => {
         for (let next = nextTask(); next; next = nextTask()) {
-          const { width, height, theme, target, after, finish } = next;
+          const { visit, end, finish } = next;
+          const { target, width, height, theme } = visit;
           try {
-            if (after) await after.promise;
+            await end;
             log(`→ ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}`);
             const visitTag = `${target.site}\u0000${target.page}\u0000${width}x${height}\u0000${theme}`;
             // When a screenshot stalls with eval=no-frame (Chromium's compositor deadlocked while script still runs,
@@ -2263,7 +2275,6 @@ async function check(options: CheckOptions): Promise<CheckResult> {
             // A visit that runs out of time logs the same diagnosis, and a tab that answered nothing was frozen too when
             // its own process used no CPU: a script of ours that hangs loops, and uses it (#5691).
             for (let attempt = 1; ; attempt++) {
-              const prevCloseUps = closeUps.get(target)!;
               const contexts = new Set<BrowserContext>();
               const context = await visitContexts.run(contexts, () => contextFor(width, height, theme));
               const closeAll = () => Promise.allSettled([...contexts].map((one) => one.close()));
@@ -2272,18 +2283,23 @@ async function check(options: CheckOptions): Promise<CheckResult> {
               const clock = pageClock();
               const deadline = pageDeadlineOf(clock, pageDeadline, hung, (handle) => (timer = handle));
               try {
-                const tab = await context.newPage();
                 // What the page was last asked to do, so a page that hangs or throws is named with its step.
                 let doing = "opening the page";
-                stepOf.set(tab, (step) => {
-                  doing = step;
-                });
-                const evaluate = tab.evaluate.bind(tab) as (fn: unknown, arg?: unknown) => Promise<unknown>;
-                (tab as { evaluate: unknown }).evaluate = (fn: unknown, arg?: unknown) => {
-                  if (!diagnosing.has(tab)) doing = typeof fn === "function" ? `${fn.name}` : "a script";
-                  return evaluate(fn, arg);
+                // The tab the page is being checked in: a frozen one is replaced.
+                let tab!: Page;
+                const follow = (page: Page) => {
+                  tab = page;
+                  stepOf.set(page, (step) => {
+                    doing = step;
+                  });
+                  const evaluate = page.evaluate.bind(page) as (fn: unknown, arg?: unknown) => Promise<unknown>;
+                  (page as { evaluate: unknown }).evaluate = (fn: unknown, arg?: unknown) => {
+                    if (!diagnosing.has(page)) doing = typeof fn === "function" ? `${fn.name}` : "a script";
+                    return evaluate(fn, arg);
+                  };
                 };
-                const work = visitContexts.run(contexts, () => checkPage(tab, target, width, height, theme, clock));
+                follow(await context.newPage());
+                const work = visitContexts.run(contexts, () => checkPage(tab, target, width, height, theme, clock, follow));
                 void Promise.allSettled([work]);
                 // A step that throws (a screenshot that timed out, a page whose context died) fails that page as
                 // not-ready and goes on to the rest of the shard instead of aborting without a report (#5613).
@@ -2295,9 +2311,10 @@ async function check(options: CheckOptions): Promise<CheckResult> {
                   stopped = (problem as Error).message.split("\n")[0];
                   return hung;
                 });
-                const slowness = outcome === hung && !(froze && attempt === 1) ? await runnerSlowness() : null;
+                // Read before the diagnosis closes anything, which moves the visit on.
+                const step = doing;
                 let why = stopped;
-                if (outcome === hung && !stopped && !slowness) {
+                if (outcome === hung && !stopped) {
                   diagnosing.add(tab);
                   let diagnosis = await diagnoseFreeze(tab, cdpBrowser);
                   froze = diagnosis.startsWith("eval=no-frame");
@@ -2307,10 +2324,9 @@ async function check(options: CheckOptions): Promise<CheckResult> {
                     diagnosis += `, ${used.said}`;
                   }
                   why = `no answer in ${pageDeadline / 1000} s`;
-                  log(`  ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: out of time in ${doing} (${diagnosis}), with ${memoryFree()}`);
+                  log(`  ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: out of time in ${step} (${diagnosis}), with ${memoryFree()}`);
                 }
                 if (froze && attempt === 1) {
-                  const step = doing;
                   // A visit out of time is still going: closing its contexts ends it, so it adds nothing after the rollback.
                   await closeAll();
                   await race(work, 5000, undefined);
@@ -2318,13 +2334,15 @@ async function check(options: CheckOptions): Promise<CheckResult> {
                     const f = findings[i]!;
                     if (`${f.site}\u0000${f.page}\u0000${f.width}x${f.height}\u0000${f.theme}` === visitTag) {
                       findings.splice(i, 1);
-                      if (f.closeUp) pictured.delete(keyOf(f));
                     }
                   }
-                  closeUps.set(target, prevCloseUps);
+                  visit.met.clear();
+                  visit.pictured.clear();
+                  visit.allowances = [];
                   log(`  ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: compositor froze in ${step} (${why}); running it again in a new context`);
                   continue;
                 }
+                const slowness = outcome === hung ? await runnerSlowness() : null;
                 if (slowness) {
                   slowedBy = slowness;
                   log(`? ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: unjudged, ${slowness}`);
@@ -2333,8 +2351,8 @@ async function check(options: CheckOptions): Promise<CheckResult> {
                   const prefix = `${pageOf(target)} ${width}×${height} ${theme} slice `;
                   const where = [...paintMarks].filter(([key]) => key.startsWith(prefix)).map(([key, at]) => `${key.slice(prefix.length - 6)}: ${at}`);
                   const detail = stopped
-                    ? `stopped in ${doing}: ${stopped}`
-                    : `did not finish its checks in ${pageDeadline / 1000} s, in ${doing}${where.length ? ` (${where.join("; ")})` : ""}`;
+                    ? `stopped in ${step}: ${stopped}`
+                    : `did not finish its checks in ${pageDeadline / 1000} s, in ${step}${where.length ? ` (${where.join("; ")})` : ""}`;
                   findings.push({ site: target.site, page: target.page, width, height, theme, rule: "not-ready", element: "the page", detail, gated: isGated(config, target.page, "not-ready", detail), ...(stopped ? {} : { timedOut: true as const }), dpr: dprAt(width) });
                   tell(log, foundAt(target, width, height, theme));
                 }
@@ -2353,6 +2371,18 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     );
 
     inSweepOrder(findings, sizes, themes, list);
+    await keepCloseUps(out, findings, (f) => list.find((t) => t.site === f.site && t.page === f.page)!.name);
+    // What no finding kept: a repeat, or a photograph from a visit that ran again.
+    for (let n = 1; n <= photographs; n++) await rm(join(out, raw(`findings/.${n}.png`)), { force: true });
+    const allowed = new Set<string>();
+    for (const { target, allowances } of visits) {
+      for (const a of allowances) {
+        const key = JSON.stringify([target.site, target.page, a.rules, a.element, a.reason]);
+        if (allowed.has(key)) continue;
+        allowed.add(key);
+        report.allowances.push({ site: target.site, page: target.page, ...a });
+      }
+    }
     inSweepOrder(report.shots, sizes, themes, list);
 
     // Findings in the earlier report that this run swept the same spot of and did not find there: the same spot, at
@@ -2387,6 +2417,26 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   if (slowedBy) report.unjudged = slowedBy;
   await write(out, report);
   return { ...report, gated: findings.filter((f) => f.gated) };
+}
+
+// Each page's close-ups, named in the report's order: the first of each finding, up to 40.
+async function keepCloseUps(out: string, findings: Finding[], nameOf: (f: Finding) => string) {
+  const kept = new Set<string>();
+  const counts = new Map<string, number>();
+  for (const f of findings) {
+    const from = f.closeUp;
+    if (!from) continue;
+    const count = counts.get(pageOf(f)) ?? 0;
+    if (kept.has(keyOf(f)) || count >= MAX_CLOSE_UPS) {
+      delete f.closeUp;
+      delete f.box;
+      continue;
+    }
+    kept.add(keyOf(f));
+    counts.set(pageOf(f), count + 1);
+    f.closeUp = `findings/${nameOf(f)}-${count + 1}.png`;
+    await rename(join(out, raw(from)), join(out, raw(f.closeUp)));
+  }
 }
 
 // The composites: a captioned close-up per pictured finding, a captioned before and after per fixed finding, and a
