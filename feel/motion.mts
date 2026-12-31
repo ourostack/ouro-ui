@@ -16,20 +16,13 @@ import { serveWithProbe, type ProbeService } from "./service.mts";
 import { motionWorkers } from "./motion-workers.mts";
 import { layoutAllowances } from "./layout-allowed.mts";
 import { componentModesUnproven, modesUnproven, notApplicable, sweptModes, type MotionMode } from "./motion-modes.mts";
+import { sameTip, type TipOf } from "./motion-tips.mts";
 import type { RunResult } from "./probe/probe.ts";
 
 const measures = ["motionProperties", "motionDurations", "motionEasing", "motionKeyboard", "motionFrequent", "motionReduced", "motionGesture", "motionInterruption", "motionSettleJumps", "motionHardCuts"] as const;
 type Measure = (typeof measures)[number];
 /** What a tooltip says, and the control it is of when the page can tell: its name, what it says, whether it is held off, and whether a fresh page gave it that name. */
-type TipOf = { says: string; words: string; trigger?: { name: string; look: string; off: boolean; own: boolean } };
 type Target = { target: string; look: string; undrawn?: boolean; typing: boolean; arrows: boolean; gesture?: "range" | "drag"; menu: boolean; haspopup?: boolean; tooltip?: boolean; tooltipContent?: boolean; tipOf?: TipOf; plain?: boolean; native?: boolean; tabIndex?: number; catalogue?: string; kind?: string; command?: boolean; popup?: number; moved?: string };
-/**
- * Whether two looks saw one tooltip: the same words on the same control, in the same state. A control that kept its name
- * from a fresh page is the same one with new words (a reaction whose count changed); any other is only while it says the
- * same. One whose control the page could not tell is known by its words alone.
- */
-const sameTip = (a: TipOf, b: TipOf): boolean => a.says === b.says && (!a.trigger || !b.trigger ||
-  (a.trigger.name === b.trigger.name && a.trigger.off === b.trigger.off && ((a.trigger.own && b.trigger.own) || a.trigger.look === b.trigger.look)));
 /** Whether a press or a hover reached its control, and if not, where it went. */
 type Landing = { landed: boolean; wentTo?: string };
 /** Whether a hover reached its control, and if not, where it went and whether the control moved off the point. */
@@ -110,7 +103,7 @@ interface Attempt {
   incomplete: string[];
   skipped?: string[];
   /** What each tooltip the attempt visited says, by the control it is of, since two tooltips of one name add up under it. */
-  tips?: Record<string, string[]>;
+  tips?: Record<string, { words: string; tooltip: string; hovers: number }[]>;
   /** Failed in-place replay steps before a fresh render, without changing the attempt's verdict. */
   replayFailures?: { target: string; focus: boolean; steps: { opener: string; stage: "opener" | "target"; reason: string }[] }[];
   /** How long the attempt took, in milliseconds. */
@@ -604,6 +597,8 @@ for (const engine of engines) {
           const keyedLater: { item: Target; steps: Step[]; opens?: boolean }[] = [];
           // Tooltips the pointer or a key showed, with ways to show them again after the other controls have been visited.
           const keyedTips: { item: Target; tipOf: TipOf; ways: Step[][]; pointer?: string }[] = [];
+          const beforePress: { trigger: string; way: Step[] }[] = [];
+          const lookedBeforePress = new Set<string>();
           // The tooltips visited, or said not to be, each told from another under the same name (Edit's from Save's in its place).
           const tipsDone: TipOf[] = [];
           // The way to each control a step listed, where its tooltip is looked at.
@@ -646,9 +641,13 @@ for (const engine of engines) {
           const commandMenus = new Map<string, Set<string>>();
           // For each such kind, the `ALIKE` others the attempt presses once (`spread`); the rest are not pressed.
           const goneChosen = new Map<string, Set<string>>();
+          // The tooltip last found under each name, so a hover there counts for its words and no other's.
+          const tipShown = new Map<string, { hovers: number }>();
           const count = (name: string, target?: string) => {
             attempt.actions[name] = (attempt.actions[name] ?? 0) + 1;
             if (target === undefined) return;
+            const tip = tipShown.get(target);
+            if (tip && name === "hover") tip.hovers++;
             const on = ((attempt.controls ??= {})[target] ??= {});
             on[name] = (on[name] ?? 0) + 1;
           };
@@ -1176,29 +1175,12 @@ for (const engine of engines) {
                 if (item.kind !== undefined) kinds.set(item.target, item.kind);
               }
               const exercised = sample(targets);
-              // Look at each available trigger before any sibling press can change or replace its tooltip.
+              // Each tooltip trigger is looked at again once the other controls are done, on a fresh render no sibling press has
+              // changed. Looking now would move the pointer off what the page shows now (a message's action bar).
               for (const [index, target] of targets.entries()) {
-                if (!target.tooltip || target.undrawn || seen.has(target.target) || !exercised[index]) continue;
-                try {
-                  const position = await locate(target.target, ancestors, false);
-                  if (position?.concealed) continue;
-                  if (!position?.reachable) {
-                    attempt.incomplete.push(`${target.target}: its tooltip before a press was not reachable by pointer: ${why(position)}`);
-                    continue;
-                  }
-                  if (await call<boolean>(service, "popupOpen", target.target)) continue;
-                  const rested = await restOn(target.target);
-                  if (!rested?.landed) {
-                    attempt.incomplete.push(`${target.target}: its tooltip before a press was not reached by pointer`);
-                    continue;
-                  }
-                  const tips = (await look()).filter((item) => item.tipOf?.trigger?.name === target.target);
-                  if (tips.length === 0) attempt.incomplete.push(`${target.target}: no tooltip was reached before a press`);
-                  for (const item of tips) keepPointerTip(item, ancestors, target.target);
-                } catch (error) {
-                  if (controller.signal.aborted) throw error;
-                  attempt.incomplete.push(`${target.target}: its tooltip before a press was not reached: ${String(error)}`);
-                }
+                if (!target.tooltip || target.undrawn || seen.has(target.target) || !exercised[index] || lookedBeforePress.has(target.target)) continue;
+                lookedBeforePress.add(target.target);
+                beforePress.push({ trigger: target.target, way: ancestors });
               }
               // Alike controls met in an earlier step: the kinds this step's controls already have `ALIKE` of in full.
               const doneBefore = new Map(alikeDone);
@@ -1214,7 +1196,9 @@ for (const engine of engines) {
                 looks.set(target.target, target.look);
                 if (target.tipOf) {
                   tipsDone.push(target.tipOf);
-                  ((attempt.tips ??= {})[target.tipOf.trigger?.name ?? target.target] ??= []).push(target.tipOf.words);
+                  const tip = { words: target.tipOf.words, tooltip: target.target, hovers: 0 };
+                  tipShown.set(target.target, tip);
+                  ((attempt.tips ??= {})[target.tipOf.trigger?.name ?? target.target] ??= []).push(tip);
                 }
                 // One found in a panel hidden until found, which nothing before it opened, is left out: no one can operate it there.
                 if (target.undrawn && await call<boolean>(service, "undrawn", target.target)) {
@@ -1443,11 +1427,7 @@ for (const engine of engines) {
                     if (!item.tipOf || item.undrawn || focusTipsMissed.has(item.target) || focusTipsLeft.has(item.target)) return;
                     const known = keyedTips.find((other) => sameTip(other.tipOf, item.tipOf!));
                     if (!known) keyedTips.push({ item, tipOf: item.tipOf, ways: [[...ancestors, step]] });
-                    else {
-                      known.ways.push([...ancestors, step]);
-                      // Whose it is, from the look that could tell.
-                      if (!known.tipOf.trigger) Object.assign(known, { item, tipOf: item.tipOf });
-                    }
+                    else known.ways.push([...ancestors, step]);
                   };
                   // Ouro's tooltip content wrapper takes no key: no key reaches it in use, and its trigger's keys are exercised.
                   if (target.tooltipContent) (attempt.skipped ??= []).push(`${target.target}: takes no key: a tooltip's content, which no key reaches`);
@@ -1705,10 +1685,44 @@ for (const engine of engines) {
               const source = pointer === undefined ? `${step?.key ?? "typing"} on ${step?.target}` : `a pointer on ${pointer}`;
               attempt.incomplete.push(`${item.target}: ${source} showed this tooltip${trigger === undefined ? "" : ` of ${trigger}`}, and nothing showed it again, so it was not visited${threw}`);
             }
-            while (keyedLater.length > 0 || keyedTips.length > 0) {
+            async function lookBeforePress({ trigger, way }: { trigger: string; way: Step[] }): Promise<void> {
+              try {
+                claimed.delete(trigger);
+                await page.mouse.move(0, 0);
+                let at = await uncover(trigger, await reset(trigger, way, false, true), false, true);
+                // Out of reach on the fresh render (behind a menu the story opened itself): closing that presses no sibling.
+                if (!at?.reachable && !at?.concealed) {
+                  await page.keyboard.press("Escape");
+                  await paint(page);
+                  at = await locate(trigger, way, false);
+                }
+                if (at?.concealed) return;
+                if (!at?.reachable) {
+                  attempt.incomplete.push(`${trigger}: its tooltip before a press was not reachable by pointer: ${why(at)}`);
+                  return;
+                }
+                if (await call<boolean>(service, "popupOpen", trigger)) return;
+                if (!(await restOn(trigger))?.landed) {
+                  attempt.incomplete.push(`${trigger}: its tooltip before a press was not reached by pointer`);
+                  return;
+                }
+                const tips = (await look()).filter((item) => item.tipOf?.trigger?.name === trigger);
+                if (tips.length === 0) attempt.incomplete.push(`${trigger}: no tooltip was reached before a press`);
+                for (const item of tips) keepPointerTip(item, way, trigger);
+              } catch (error) {
+                if (controller.signal.aborted) throw error;
+                attempt.incomplete.push(`${trigger}: its tooltip before a press was not reached: ${String(error)}`);
+              }
+            }
+            while (keyedLater.length > 0 || beforePress.length > 0 || keyedTips.length > 0) {
               const later = keyedLater.shift();
               if (later) {
                 if (!seen.has(later.item.target) && !queued.has(later.item.target)) await visit([later.item], later.steps);
+                continue;
+              }
+              const unpressed = beforePress.shift();
+              if (unpressed) {
+                await lookBeforePress(unpressed);
                 continue;
               }
               // The tooltips come after the other controls, since a control's visit may show one.

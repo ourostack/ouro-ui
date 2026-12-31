@@ -243,6 +243,18 @@ it("keeps the link field at its words when the draft scrolls", async () => {
   await expect.poll(() => anchorGap(host, editor, "Lantern a").gap).toBeLessThanOrEqual(1);
 });
 
+it("keeps the link field at its words when they spill out of an ancestor that does not clip them", async () => {
+  const handle = createRef<ComposerEditor>();
+  const { editor, host } = await render(<Composer label="Reply" format="rich" editorRef={handle} defaultValue="A little light" onSend={() => {}} />);
+  host.style.height = "0px";
+  await act(async () => editor.focus());
+  (editor as Control).setSelectionRange(2, 8);
+  await act(async () => handle.current!.format("link"));
+  await expect.poll(() => document.querySelector("[data-ouro-composer-link]")).not.toBeNull();
+  expect(host.querySelector("[data-ouro-composer-link-selection]")).not.toBeNull();
+  await expect.poll(() => anchorGap(host, editor, "little").gap).toBeLessThanOrEqual(1);
+});
+
 it.each(["elsewhere on the page", "nowhere"])("opens the link field at the box when the page's selection is %s", async (place) => {
   const handle = createRef<ComposerEditor>();
   const { editor, host } = await render(<Composer label="Reply" format="rich" editorRef={handle} defaultValue="A little light" onSend={() => {}} />);

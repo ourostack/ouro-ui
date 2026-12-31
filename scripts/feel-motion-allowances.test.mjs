@@ -14,7 +14,7 @@ function fixture({ input = "sample", fault = "", stories = ["button/Example"] } 
   for (const folder of ["feel", "scripts", "node_modules/playwright", "registry/ouro/components/ouro/tooltip", "probe", "page"]) {
     mkdirSync(join(dir, folder), { recursive: true });
   }
-  for (const file of ["motion.mts", "motion-workers.mts", "motion-modes.mts"]) copyFileSync(`feel/${file}`, join(dir, "feel", file));
+  for (const file of ["motion.mts", "motion-workers.mts", "motion-modes.mts", "motion-tips.mts"]) copyFileSync(`feel/${file}`, join(dir, "feel", file));
   const tooltip = "registry/ouro/components/ouro/tooltip/tooltip.tsx";
   copyFileSync(tooltip, join(dir, tooltip));
   copyFileSync("scripts/chromium-launch.mjs", join(dir, "scripts/chromium-launch.mjs"));

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { sameTip } from "../feel/motion-tips.mts";
 import { test } from "node:test";
 import { sweep } from "./feel-reach-sweep.mjs";
 
@@ -186,12 +187,17 @@ test("the motion sweep opens and closes again only what opens a menu, and only h
   }
 });
 
-// A tooltip's own hovers: two when it is visited, and as many again for another under the same name.
 /** The tooltips an exercise should have visited, by the control each is of, that it did not, or whose control or tooltip no pointer rested on. */
 const tipsMissed = (exercise, expected) => Object.entries(expected).flatMap(([trigger, tips]) => {
-  const rested = (name) => (exercise.controls[name]?.hover ?? 0) > 0;
-  const hovered = rested(trigger) && Object.keys(exercise.controls).some((name) => name.startsWith(`${trigger}⇢`) && rested(name));
-  return tips.filter((words) => !hovered || !(exercise.tips?.[trigger] ?? []).includes(words)).map((words) => `${trigger}: ${words}`);
+  const rested = (exercise.controls[trigger]?.hover ?? 0) > 0;
+  return tips.filter((words) => !rested || !(exercise.tips?.[trigger] ?? []).some((tip) => tip.words === words && tip.hovers > 0))
+    .map((words) => `${trigger}: ${words}`);
+});
+
+test("a tooltip the pointer never rested on is missed, though another of the same control's was hovered", () => {
+  const tip = (words, hovers) => ({ words, tooltip: "button⇢div", hovers });
+  const exercise = { controls: { button: { hover: 2 }, "button⇢div": { hover: 2 } }, tips: { button: [tip("Mute", 2), tip("Unmute", 0)] } };
+  assert.deepEqual(tipsMissed(exercise, { button: ["Mute", "Unmute"] }), ["button: Unmute"]);
 });
 
 test("the motion sweep visits the tooltip a key shows on the control it moves focus to by resting the pointer on that control", { timeout: 300_000 }, async () => {
@@ -236,6 +242,27 @@ test("the motion sweep visits the tooltip a key shows and no other in its place,
     if (!never.incomplete.some((line) => /showed this tooltip of .*nothing showed it again, so it was not visited/.test(line))) missed.push({ story: "KeyTipNeverAgain", motion, incomplete: never.incomplete, tips: never.tips, skipped: never.skipped });
   }
   assert.equal(missed.length, 0, JSON.stringify(missed, null, 1));
+});
+
+test("a tooltip with no control to tell it by is never taken for a control's tooltip that says the same", () => {
+  const trigger = { name: "button", look: "a", off: false, own: true };
+  const owned = { says: "1", words: "Saved", trigger };
+  const ownerless = { says: "1", words: "Saved" };
+  assert.equal(sameTip(owned, ownerless), false);
+  assert.equal(sameTip(ownerless, owned), false);
+  assert.equal(sameTip(ownerless, { ...ownerless }), true);
+  assert.equal(sameTip(owned, { ...owned, trigger: { ...trigger, look: "b" } }), true);
+});
+
+test("the motion sweep presses each control of a bar the story showed before it rests on their tooltips", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["TipsBesideShownBar"], ["--story-timeout", "90"]);
+  for (const motion of ["normal", "reduced"]) {
+    const bar = attempt("TipsBesideShownBar", "exercise", motion);
+    assert.equal(bar.error, undefined, run.output);
+    assert.deepEqual(bar.incomplete, [], JSON.stringify(bar));
+    const pressed = Object.entries(bar.controls).filter(([name]) => !name.includes("⇢")).map(([, counts]) => counts.click);
+    assert.ok(pressed.length === 2 && pressed.every((clicks) => clicks > 0), JSON.stringify(bar.controls));
+  }
 });
 
 test("the motion sweep visits tooltips before and after a pointer press changes or replaces their trigger", { timeout: 300_000 }, async () => {

@@ -1834,6 +1834,24 @@ function KeyTurnsTip() {
   );
 }
 
+/** Two buttons with tooltips on a bar that the story opens with, which goes once the pointer leaves its row. */
+function TipsBesideShownBar() {
+  const [shown, setShown] = useState(true);
+  return (
+    <div style={{ padding: 48 }}>
+      <div style={{ padding: 24 }} onPointerLeave={() => setShown(false)}>
+        Message
+        {shown && (
+          <div style={{ display: "flex", gap: 48 }}>
+            <Tooltip content="Reply"><button type="button">R</button></Tooltip>
+            <Tooltip content="Share"><button type="button">S</button></Tooltip>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /** Edit and Save beside a button with a tooltip of its own, whose menu is open at first and lies over them. */
 function KeySwapsUnderMenu() {
   const [editing, setEditing] = useState(false);
@@ -3446,6 +3464,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/KeyRemovesOntoTip": KeyRemovesOntoTip,
   "feel-reach-fixture/KeySwapsOntoTip": KeySwapsOntoTip,
   "feel-reach-fixture/KeyTurnsTip": KeyTurnsTip,
+  "feel-reach-fixture/TipsBesideShownBar": TipsBesideShownBar,
   "feel-reach-fixture/KeySwapsUnderMenu": KeySwapsUnderMenu,
   "feel-reach-fixture/KeysShareTip": KeysShareTip,
   "feel-reach-fixture/KeyTipNeverAgain": KeyTipNeverAgain,
