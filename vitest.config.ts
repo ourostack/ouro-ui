@@ -5,6 +5,7 @@ import { configDefaults, defineConfig } from "vitest/config";
 import { fileURLToPath } from "node:url";
 import { writeMatrices } from "./scripts/control-matrix.mts";
 import { MotionReporter } from "./scripts/motion-reporter.mts";
+import { UnusedControlsReporter } from "./scripts/unused-controls-reporter.mts";
 import { shardArgument, TimedSequencer, TimingsReporter } from "./scripts/vitest-shards.mts";
 import { CoverageMaps, sharedInstrumenter } from "./scripts/shared-instrumenter.mts";
 import { WarmStories } from "./test/warm-stories.ts";
@@ -156,6 +157,7 @@ export default defineConfig({
       new CoverageMaps(),
       ...(browserShard ? [new WarmStories()] : []),
       ...(themes || conformance ? [] : [new MotionReporter()]),
+      ...(conformance ? [new UnusedControlsReporter()] : []),
       ...(shard && !themes && !conformance ? [new TimingsReporter(), new StallReporter(), ...(browserShard ? [headroom, new QuarantineReporter([headroom])] : [])] : []),
     ],
     coverage: {
