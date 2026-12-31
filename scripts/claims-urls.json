@@ -147,6 +147,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-core/blob/563662317331b50e48dfbeb4c84184a5879a99fe/parity.json": {
+    "status": 200,
+    "checked": "2026-12-31"
+  },
   "https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows": {
     "status": 200,
     "checked": "2026-12-14"
@@ -363,17 +367,9 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-core/blob/629c69651492bd949c7693d2971cd6ce6f394e77/parity.json": {
-    "status": 200,
-    "checked": "2026-12-30"
-  },
   "https://github.com/ourostack/ouro-ui-android/pull/94": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.18.7": {
-    "status": 200,
-    "checked": "2026-12-30"
   },
   "https://github.com/ourostack/ouro-ui-android/releases/latest": {
     "status": 200,
@@ -1454,6 +1450,10 @@
   "https://www.gutenberg.org/ebooks/164": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.18.10": {
+    "status": 200,
+    "checked": "2026-12-31"
   },
   "https://www.nngroup.com/articles/data-tables/": {
     "status": 200,
