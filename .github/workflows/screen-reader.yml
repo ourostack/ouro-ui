@@ -1,6 +1,8 @@
 name: Screen reader
+# A dispatched run's own commit is its branch's tip, so its name says which commit it tests; scripts/sr-revert.mjs reads it.
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('Screen reader at {0}', inputs.source_sha) || '' }}
 # Runs the screen-reader lane (screen-reader-lane.yml) on every push to main, nightly, and by dispatch;
-# release.yml tags a commit without waiting for it, and screen-reader-revert.yml reverts a commit whose push run fails here. This
+# release.yml tags a commit without waiting for it, and screen-reader-revert.yml finds and reverts the commit that broke it. This
 # file alone may write issues: its report job opens or updates one `screen-reader-infra` issue after an
 # infrastructure failure on a nightly run or a push to main (scripts/sr-classify.mjs), and its advisory job
 # one issue when the nightly run's advisory VoiceOver on macos-15 fails. ci.yml never calls
@@ -14,16 +16,19 @@ on:
   workflow_dispatch:
     inputs:
       source_sha:
-        description: "The commit to test: the full SHA of the dispatched branch's tip (release.yml passes its release commit)"
+        description: "The commit to test: the full SHA of the dispatched branch's tip, or of an earlier commit in its history"
         required: true
 permissions:
   contents: read
 concurrency:
-  group: screen-reader-${{ github.ref }}-${{ inputs.source_sha || github.sha }}
+  # Main's pushes take turns, so they hold one Mac between them and not one each (#7891). GitHub keeps only the newest
+  # push waiting and cancels the one it replaces before that starts, so the next run covers every commit up to its own.
+  # A rerun has a group of its own: in the shared one it would take the place of the newest push, or lose its own to it.
+  group: ${{ github.event_name != 'push' && format('screen-reader-{0}-{1}-{2}', github.event_name, github.ref, inputs.source_sha || github.sha) || github.run_attempt > 1 && format('screen-reader-rerun-{0}', github.run_id) || 'screen-reader-main' }}
   cancel-in-progress: false
 jobs:
   lane:
-    # The lane on the commit this run tests: the dispatched branch's tip, or the commit of a push or a nightly run.
+    # The lane on the commit this run tests: the commit a dispatch names, or the commit of a push or a nightly run.
     uses: ./.github/workflows/screen-reader-lane.yml
     with:
       source_sha: ${{ inputs.source_sha || github.sha }}
@@ -119,3 +124,23 @@ jobs:
           failed=$(gh api --paginate "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?per_page=30" --jq '.jobs[] | select((.name | test("macos-15")) and (.name | test("advisory"))) | select(.conclusion == "failure" or ([.steps[]? | .conclusion] | index("failure"))) | .id' | wc -l | tr -d " ")
           if [ "$failed" = 0 ]; then echo "The advisory VoiceOver on macos-15 passed."; exit 0; fi
           scripts/scheduled-failure.sh "$RUN_URL" "Screen-reader lane: the advisory VoiceOver on macOS 15 failed" "The nightly screen-reader lane's advisory VoiceOver on macOS 15 failed"
+  decide:
+    # A dispatched run on main may be screen-reader-revert.yml looking for the commit that broke the lane. GitHub starts no
+    # workflow_run workflow after a run that a workflow's own token dispatched, so this run hands its result back itself.
+    needs: [lane]
+    if: always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # start screen-reader-revert.yml
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # The lane's verdict is this run's, so a hand-off that fails only warns.
+          for wait in 10 30 0; do
+            if gh workflow run screen-reader-revert.yml --ref main -f run="$GITHUB_RUN_ID"; then exit 0; fi
+            sleep "$wait"
+          done
+          echo "::warning title=Screen-reader revert not started::Start it by hand: gh workflow run screen-reader-revert.yml --ref main -f run=$GITHUB_RUN_ID"

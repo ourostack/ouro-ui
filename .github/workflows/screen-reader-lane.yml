@@ -3,22 +3,22 @@ name: Screen reader lane
 # NVDA on Windows (Chromium), through Guidepup (playwright.screen-reader.config.ts, registry/ouro/e2e/screen-reader/).
 # Only a workflow_call starts it: screen-reader.yml calls it on every push to main, nightly, and by dispatch,
 # and ci.yml's screen-reader job calls it when its plan selects specs, which it does for no pull request today
-# (docs/guides/screen-reader-lane.md). It runs on a commit of main right after release.yml tags it, off the tag's path;
-# screen-reader-revert.yml reverts a commit it fails twice on.
+# (docs/guides/screen-reader-lane.md). It runs on main's commits off the tag's path, one push at a time, so a run covers
+# the commits skipped before it; screen-reader-revert.yml finds and reverts the one that broke it.
 # scripts/sr-classify.mjs sorts a failure into accessibility (an utterance missing or wrong: it blocks a release)
 # and infrastructure (the runner could not drive its screen reader: a release retries once, and a nightly run or a
 # push to main opens or updates one `screen-reader-infra` issue from screen-reader.yml's report job), and harness
 # (Playwright refused the lane's own command: no retry, no issue). Guidepup's setup rewrites VoiceOver and TCC
 # settings, which die with the ephemeral runner, so the lane runs only on GitHub's hosted runners, with read-only
 # contents and no secret. A fork's pull request never runs it: ci.yml calls it only for a pull request whose head
-# repository is this one. A dispatch needs write access and tests only the tip of the dispatched branch
-# (docs/guides/screen-reader-lane.md). This file writes nothing: a called workflow's jobs hold no more than the
+# repository is this one. A dispatch needs write access and tests only the dispatched branch's tip or
+# a commit in its history (docs/guides/screen-reader-lane.md). This file writes nothing: a called workflow's jobs hold no more than the
 # caller grants, and every caller grants contents: read (scripts/workflows.test.mjs).
 on:
   workflow_call:
     inputs:
       source_sha:
-        description: "The commit to test: its full SHA (screen-reader.yml passes the push's or dispatched branch's tip, ci.yml the pull request's head)"
+        description: "The commit to test: its full SHA (screen-reader.yml passes the push's commit or the one its dispatch names, ci.yml the pull request's head)"
         required: true
         type: string
       specs:
@@ -70,6 +70,7 @@ jobs:
       - id: guard
         name: Check the commit and the runner
         env:
+          GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           DISPATCHED_SHA: ${{ github.sha }}
           RUNNER_KIND: ${{ runner.environment }}
@@ -77,8 +78,11 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::source_sha must be a full 40-character commit SHA in lower case, not '$SOURCE_SHA'."; exit 1; }
-          # Only the dispatched branch's own tip: never another commit fetched by SHA, such as a fork's.
-          [ "$EVENT" != workflow_dispatch ] || [ "$SOURCE_SHA" = "$DISPATCHED_SHA" ] || { echo "::error::source_sha $SOURCE_SHA is not the tip of the dispatched branch ($DISPATCHED_SHA)."; exit 1; }
+          # Only the dispatched branch's own tip, or a commit in its history: never another commit fetched by SHA, such as a fork's.
+          if [ "$EVENT" = workflow_dispatch ] && [ "$SOURCE_SHA" != "$DISPATCHED_SHA" ]; then
+            ahead=$(gh api "repos/$REPO/compare/$SOURCE_SHA...$DISPATCHED_SHA" --jq .status) || ahead=unknown
+            [ "$ahead" = ahead ] || { echo "::error::source_sha $SOURCE_SHA is not the tip of the dispatched branch ($DISPATCHED_SHA), nor in its history ($ahead)."; exit 1; }
+          fi
           # A pull request runs the lane only from this repository: a fork's code is not this repository's branch.
           [ "$EVENT" != pull_request ] || [ "$HEAD_REPO" = "$REPO" ] || { echo "::error::A pull request from a fork ($HEAD_REPO) never runs the screen-reader lane."; exit 1; }
           [ -z "$HEAD_REPO" ] || [ "$HEAD_REPO" = "$REPO" ] || { echo "::error::The head repository $HEAD_REPO is not $REPO: the screen-reader lane never runs for a fork."; exit 1; }
@@ -169,14 +173,13 @@ jobs:
         run: |
           status=0
           node scripts/sr-classify.mjs "$RUNNER_TEMP/sr.log" "$EXIT" | tee "$RUNNER_TEMP/sr-class.txt" || status=$?
-          # A rerun whose runner dies uploads nothing, and the first attempt's report stays: screen-reader-revert.yml checks whose verdict it reads.
           echo "SR_ATTEMPT=$GITHUB_RUN_ATTEMPT" >> "$RUNNER_TEMP/sr-class.txt"
           class="$(sed -n 's/^SR_CLASS=//p' "$RUNNER_TEMP/sr-class.txt")"
           if [ "$status" != 0 ] && [ "$class" != accessibility ]; then
             echo "::error title=infra::Screen-reader lane: ${class:-no verdict}, not a finding about the components, so auto-revert leaves this commit."
           fi
           exit "$status"
-      # The classify step above is the job's verdict. The report is for reading a failure, and screen-reader-revert.yml reads its class. An upload
+      # The classify step above is the job's verdict. The report is for reading a failure. An upload
       # the runner cannot make (ENOTFOUND on GitHub's artifact service, #2254) is tried once more, then left as a warning.
       - id: upload
         if: always() && steps.classify.outcome != 'skipped'
@@ -199,3 +202,14 @@ jobs:
         with: *sr-report
       - if: always() && steps.upload-again.outcome == 'failure'
         run: echo "::warning title=Screen-reader report not uploaded::The runner could not upload the report twice (ourostack/ouro-ui#2254). The lane's verdict is the classify step's; the log above has the specs' output."
+      # The report above replaces the first attempt's on a rerun, and screen-reader-revert.yml asks whether the same step failed twice.
+      - if: always() && steps.classify.outcome != 'skipped' && !inputs.strict
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        continue-on-error: true
+        with:
+          name: sr-attempt-${{ matrix.project }}-${{ matrix.os }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/sr.log
+            ${{ runner.temp }}/sr-class.txt
+          if-no-files-found: ignore
+          retention-days: 14
