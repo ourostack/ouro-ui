@@ -345,6 +345,7 @@ describe("stories keep paint inside squircle corners", () => {
       for (const [width, height, scheme] of sizes) {
         const size = `${width}x${height} ${scheme}`;
         await page.viewport(width, height);
+        if (over()) return;
         setScheme(scheme);
         if (ouroCheck?.holdIntervals) vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
         found.push(...(await storyRun(`the paint reading of ${id} at ${size}`, (current) => cornersInTurn(entry, size, () => !over() && current()))));
