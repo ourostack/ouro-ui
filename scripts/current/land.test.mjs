@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
+import { generateKeyPairSync } from "node:crypto";
 import { test } from "node:test";
 import { BRANCH, PACKAGES_HOLD, keepRepo } from "./current.mjs";
 import { fakeRepo } from "./fake-github.mjs";
-import { landAll } from "./land.mjs";
+import { LOOKING, landAll, main } from "./land.mjs";
 
 const SWIFT = '.package(url: "https://github.com/ourostack/ouro-ui-apple.git", exact: "0.6.0")';
 const RELEASES = { apple: { tag: "v0.9.0", sha: "a".repeat(40) } };
@@ -89,13 +90,74 @@ test("an update that has waited over three hours is looked at once a run, and a 
     return { looks, minutes: (clock - started) / MINUTE };
   };
   const newer = await looksFor(1);
-  assert.ok(newer.looks > 1 && newer.minutes > 45 && newer.minutes <= 50, JSON.stringify(newer));
+  assert.ok(newer.looks > 1 && newer.minutes >= 119 && newer.minutes <= 121, JSON.stringify(newer));
   assert.deepEqual(await looksFor(4), { looks: 1, minutes: 0 });
   assert.equal(pr.state, "open");
   world.checks = [passed];
   repo.merging.state = "CLEAN";
   await looksFor(5);
   assert.equal(pr.merged, "squash");
+});
+
+/** Runs the whole lander beside `newer`, the newer runs GitHub lists at each minute, until it leaves or `until` minutes pass. */
+async function shift({ newer = () => [], until = 200, before = () => {} } = {}) {
+  const { repo, pr, world } = await opened({ state: "BLOCKED", checks: [running] });
+  let minute = 0;
+  let tokens = 0;
+  const asked = [];
+  const makeGitHub = ({ token, scheme }) => {
+    if (scheme) return { all: async () => { if (minute === 50) throw new Error("no answer"); return [{ id: 1 }]; }, post: async () => ({ token: `t${(tokens += 1)}` }) };
+    return {
+      ...repo.gh,
+      all: async () => [{ full_name: "o/r", private: false }],
+      graphql: (...args) => {
+        if (token) asked.push({ minute, token });
+        return repo.gh.graphql(...args);
+      },
+      get: async (path) => {
+        const [, id] = path.match(/^repos\/o\/home\/actions\/runs\/(\d+)\/jobs/) ?? [];
+        if (id) return { jobs: [{ steps: [{ name: LOOKING, status: newer(minute).find((run) => run.id === Number(id)).step }] }] };
+        if (path.startsWith("repos/o/home/actions/workflows/ouro-current-merge.yml/runs?event=workflow_run&status=in_progress")) return { workflow_runs: newer(minute) };
+        return repo.gh.get(path);
+      },
+    };
+  };
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs8", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
+  const env = { OURO_CURRENT_APP_ID: "1", OURO_CURRENT_PRIVATE_KEY: privateKey, GITHUB_REPOSITORY: "o/home", GITHUB_RUN_ID: "50" };
+  await main(env, {
+    makeGitHub,
+    now: () => PUSHED + (5 + minute) * MINUTE,
+    sleep: async (time) => {
+      minute += time / MINUTE;
+      if (minute >= until) throw new Error("still looking");
+      before(minute, { repo, world });
+    },
+    log: () => {},
+  }).catch((error) => {
+    if (error.message !== "still looking") throw error;
+  });
+  return { minute, pr, asked };
+}
+
+test("a run stays while a newer one waits for a machine or sets up, and leaves once the newer one is looking (#7772)", async () => {
+  const newer = (minute) => (minute < 10 ? [] : [{ id: 51, step: minute < 12 ? "queued" : "in_progress" }]);
+  assert.equal((await shift({ newer })).minute, 12);
+  assert.equal((await shift({ newer: () => [{ id: 49, step: "in_progress" }, { id: 50, step: "in_progress" }], until: 20 })).minute, 20, "an older run, or itself, takes over from nobody");
+});
+
+test("a run that nobody takes over from goes on past an hour with new tokens, and lands an update that passes then", async () => {
+  const { minute, pr, asked } = await shift({
+    before: (now, { repo, world }) => {
+      if (now !== 100) return;
+      world.checks = [passed];
+      repo.merging.state = "CLEAN";
+    },
+  });
+  assert.equal(pr.merged, "squash");
+  assert.ok(minute >= 100 && minute <= 101, String(minute));
+  const first = new Map();
+  for (const { minute: at, token } of asked) if (!first.has(token)) first.set(token, at);
+  assert.deepEqual([...first], [["t1", 0], ["t2", 50.5], ["t3", 100.5]], "GitHub does not answer at minute 50, so it asks again");
 });
 
 test("an update goes through the merge queue where the branch has one", async () => {

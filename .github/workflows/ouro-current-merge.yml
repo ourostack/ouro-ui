@@ -2,7 +2,8 @@ name: Ouro Current merge
 # Lands Ouro Current's update pull requests, each once every check on it has passed, required or not
 # (scripts/current/land.mjs, scripts/current/README.md). It starts beside each Ouro Current run and looks every half
 # minute until no recent update is waiting, so an update still lands as soon as its last check passes. Its own workflow,
-# because Ouro Current's runs go one at a time and a release's would wait behind this one.
+# because Ouro Current's runs go one at a time and a release's would wait behind this one. No concurrency group: a run
+# held by one isn't in line for a machine, which can take 20 minutes, so an older run leaves once a newer one is looking.
 on:
   workflow_run:
     workflows: [Ouro Current]
@@ -10,16 +11,13 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: ouro-current-merge
-  cancel-in-progress: false
 jobs:
   merge:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 330
     permissions:
       contents: read
-      actions: read # whether the Ouro Current run is still going
+      actions: read # whether the Ouro Current run is still going, and whether a newer run of this is looking
       issues: write # the issue for a repository it could not look at (scripts/scheduled-failure.sh)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

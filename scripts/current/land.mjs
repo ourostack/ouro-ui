@@ -29,8 +29,12 @@ const REST = 5 * MINUTE;
 const QUEUE_REST = 30 * MINUTE;
 /** An update waiting longer than this is looked at once each time Ouro Current runs. */
 const RECENT = 180 * MINUTE;
-/** An installation's token lasts an hour. */
-const LONGEST = 50 * MINUTE;
+/** An installation's token lasts an hour, so each is replaced before that. */
+const TOKENS = 50 * MINUTE;
+/** How often a run asks whether a newer one is looking. Two at once do no harm, so this only spares GitHub calls. */
+const HANDOVER = 2 * MINUTE;
+/** A job may run for six hours. Normally a newer run takes over long before this. */
+const LONGEST = 300 * MINUTE;
 const BATCH = 20;
 
 const text = (value) => JSON.stringify(value);
@@ -240,15 +244,26 @@ export async function landUpdate(gh, publicGh, { repo, pr, base = pr.baseRefName
 
 /**
  * Looks at every repository's update until none is waiting: `groups` is `[{ gh, repos: [{ full_name, private }] }]`,
- * and `more()` says whether another update may still open. Returns the repositories whose last look failed.
+ * `renew()` returns it with new tokens, `more()` says whether another update may still open, and `relieved()` whether a
+ * newer run is looking too. Returns the repositories whose last look failed.
  */
-export async function landAll(groups, publicGh, { more = async () => false, now = Date.now, sleep = wait, log = console.log, explain = false } = {}) {
+export async function landAll(groups, publicGh, { more = async () => false, relieved = async () => false, renew = async () => groups, now = Date.now, sleep = wait, log = console.log, explain = false } = {}) {
   const started = now();
+  let renewed = started;
+  let asked = started;
   const seen = new Map();
   const said = new Map();
   for (;;) {
     // Asked before the look, so an update that opened just before Ouro Current ended is still seen.
     const opening = await more();
+    if (now() - renewed >= TOKENS) {
+      try {
+        groups = await renew();
+        renewed = now();
+      } catch (error) {
+        log(`could not get new tokens (${error.status ?? "no answer"}; will try again)`);
+      }
+    }
     const failed = [];
     let waiting = false;
     for (const { gh, repos } of groups) {
@@ -272,25 +287,54 @@ export async function landAll(groups, publicGh, { more = async () => false, now 
       }
     }
     if ((!opening && !waiting && !failed.length) || now() - started + EVERY > LONGEST) return failed;
+    if (now() - asked >= HANDOVER) {
+      if (await relieved()) return failed;
+      asked = now();
+    }
     await sleep(EVERY);
   }
+}
+
+/** The step of ouro-current-merge.yml that runs this file. */
+export const LOOKING = "Land each update whose checks have all passed";
+
+/**
+ * Whether a newer run is already looking. One that is still in line for a machine, or setting up, doesn't count: an
+ * update could wait that long with nobody looking (#7772). Two that look at once do no harm, since a merge names its
+ * commit. A run started by hand doesn't count either, since it looks once and leaves.
+ */
+async function newerIsLooking(gh, repo, run) {
+  try {
+    const { workflow_runs: runs } = await gh.get(`repos/${repo}/actions/workflows/ouro-current-merge.yml/runs?event=workflow_run&status=in_progress&per_page=20`);
+    for (const { id } of runs.filter((item) => item.id > run)) {
+      const { jobs } = await gh.get(`repos/${repo}/actions/runs/${id}/jobs`);
+      if (jobs.some(({ steps = [] }) => steps.some(({ name, status }) => name === LOOKING && status === "in_progress"))) return true;
+    }
+  } catch {
+    // GitHub didn't answer, so this one stays.
+  }
+  return false;
 }
 
 export async function main(env = process.env, { makeGitHub = createGitHub, now = Date.now, sleep = wait, log = console.log } = {}) {
   if (!env.OURO_CURRENT_APP_ID || !env.OURO_CURRENT_PRIVATE_KEY) throw new Error("set OURO_CURRENT_APP_ID and OURO_CURRENT_PRIVATE_KEY (the app's ID and private key)");
   const app = () => makeGitHub({ token: appJwt(env.OURO_CURRENT_APP_ID, env.OURO_CURRENT_PRIVATE_KEY, now()), scheme: "Bearer" });
   const publicGh = makeGitHub({ token: env.GH_TOKEN ?? null });
-  const groups = [];
-  const failed = [];
-  for (const installation of await app().all("app/installations")) {
-    try {
-      const { token } = await app().post(`app/installations/${installation.id}/access_tokens`, {});
-      const gh = makeGitHub({ token });
-      groups.push({ gh, repos: (await gh.all("installation/repositories", "repositories")).filter((item) => !item.archived) });
-    } catch (error) {
-      failed.push(`could not read an installation (${error.status ?? "no answer"})`);
+  let failed;
+  const connect = async () => {
+    const groups = [];
+    failed = [];
+    for (const installation of await app().all("app/installations")) {
+      try {
+        const { token } = await app().post(`app/installations/${installation.id}/access_tokens`, {});
+        const gh = makeGitHub({ token });
+        groups.push({ gh, repos: (await gh.all("installation/repositories", "repositories")).filter((item) => !item.archived) });
+      } catch (error) {
+        failed.push(`could not read an installation (${error.status ?? "no answer"})`);
+      }
     }
-  }
+    return groups;
+  };
   const more = async () => {
     if (!env.CURRENT_RUN) return false;
     try {
@@ -299,7 +343,9 @@ export async function main(env = process.env, { makeGitHub = createGitHub, now =
       return true;
     }
   };
-  failed.push(...(await landAll(groups, publicGh, { more, now, sleep, log })));
+  const relieved = async () => Boolean(env.GITHUB_RUN_ID) && newerIsLooking(publicGh, env.GITHUB_REPOSITORY, Number(env.GITHUB_RUN_ID));
+  const unread = await landAll(await connect(), publicGh, { more, relieved, renew: connect, now, sleep, log });
+  failed.push(...unread);
   for (const line of failed) log(`Failed: ${line}`);
   return failed.length ? 1 : 0;
 }

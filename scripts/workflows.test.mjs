@@ -17,6 +17,7 @@ import { KITS } from "./kit-pin.mjs";
 import { entryProblems, expandInstallAliases, expiredWarning, failedPull, failedTests, hungTests, isExpired, judgeOwnRun, names, readJobLog, quarantineFile, record, retryPlan, staleWarning, stepBlock } from "./quarantine.mjs";
 import { scratchDir } from "./scratch.mjs";
 import { GH_REFUSED, sandboxEnv } from "./sandbox.mjs";
+import { LOOKING } from "./current/land.mjs";
 import { scriptTestFiles } from "./script-tests.mjs";
 import { WINDOW, dispatchTitle } from "./sr-revert.mjs";
 import { treeFiles } from "./tree.mjs";
@@ -6753,7 +6754,8 @@ test("Release starts the list of fixes to try, which waits for no event GITHUB_T
 test("Ouro Current merge starts beside each Ouro Current run, and never makes one wait", () => {
   const landing = workflow("ouro-current-merge.yml");
   assert.match(landing, /^ {2}workflow_run:\n {4}workflows: \[Ouro Current\]\n {4}types: \[requested\]$/m, "at the start, so an update lands as soon as its checks pass");
-  assert.match(landing, /^concurrency:\n {2}group: ouro-current-merge\n {2}cancel-in-progress: false$/m, "its own group: Ouro Current's runs go one at a time");
+  assert.doesNotMatch(landing, /^ *concurrency:/m, "a run held by a group isn't in line for a machine, so nobody would look until it had waited for one (#7772)");
+  assert.match(landing, new RegExp(`^ {6}- name: ${LOOKING}$`, "m"), "an older run leaves once a newer one is in this step");
   assert.match(landing, /ref: main\n/, "it holds the app's key, so it runs main's code only");
   assert.match(workflow("ouro-current.yml"), /^name: Ouro Current$/m);
 });
