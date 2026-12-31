@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import * as ts from "./ts71.mts";
-import { bundleCore } from "./core-bundle.mts";
+import { appHostModule, APP_HOST, APP_HOST_REFERENCE, build, bundleCore } from "./core-bundle.mts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -63,4 +63,24 @@ test("the released screen module may import the released name of the bundled com
   const screen = { path: "dist/composed/ouro-screen.mts", source: 'export const SCREEN_VERSION = 0;\nimport { VERSION } from "./ouro-composed.mts";\nexport const version = VERSION;\n' };
   assert.match(bundleCore([tree, screen], "// Banner."), /export const version = VERSION/);
   assert.throws(() => bundleCore([screen], ""), /imports \.\/ouro-composed\.mts, which is not bundled/);
+});
+
+test("appHostModule puts core's imports first, read from a2ui-core, then the banner and the rest as core wrote it", () => {
+  const source = '// What it is.\n\nimport { isObj, type Node } from "../composed/ouro-composed.mts";\nimport { VERSION } from "../composed/ouro-screen.mts";\n\nexport const check = (v: unknown): v is Node => isObj(v) && VERSION > 0;\n';
+  assert.equal(
+    appHostModule(source, "// Banner."),
+    'import { isObj, type Node } from "@/registry/ouro/lib/ouro/a2ui-core";\nimport { VERSION } from "@/registry/ouro/lib/ouro/a2ui-core";\n\n// Banner.\n\n// What it is.\n\nexport const check = (v: unknown): v is Node => isObj(v) && VERSION > 0;\n',
+  );
+  assert.throws(() => appHostModule('import { x } from "./other.mts";\n', ""), /imports \.\/other\.mts, which web has no copy of/);
+  assert.throws(() => appHostModule("export const x = 1;\n", ""), /no longer imports/);
+});
+
+test("the reference host imports web's copy of the protocol, and the protocol may not import the reference's modules", async () => {
+  const source = 'import { V } from "./app-host.mts";\nimport { isObj } from "./composed.mts";\nimport { S } from "./screen.mts";\n\nexport const all = [V, isObj, S];\n';
+  const core = { repository: "o/core", coreTag: "v1", note: "", files: { [APP_HOST_REFERENCE.path]: { from: APP_HOST_REFERENCE.from, sha256: "" } } };
+  const { files, pins } = await build(core, "v2", async () => source);
+  const text = files[APP_HOST_REFERENCE.path];
+  assert.match(text, /^import \{ V \} from "@\/registry\/ouro\/lib\/ouro\/app-host-core";\nimport \{ isObj \} from "@\/registry\/ouro\/lib\/ouro\/a2ui-core";\nimport \{ S \} from "@\/registry\/ouro\/lib\/ouro\/a2ui-core";\n\n\/\/ Vendored from o\/core v2: src\/app-host-reference\.mts,/);
+  assert.deepEqual(Object.keys(pins[APP_HOST_REFERENCE.path].bundled), [APP_HOST_REFERENCE.from]);
+  await assert.rejects(build({ ...core, files: { [APP_HOST.path]: { from: APP_HOST.from, sha256: "" } } }, "v2", async () => source), /imports \.\/app-host\.mts, which web has no copy of/);
 });

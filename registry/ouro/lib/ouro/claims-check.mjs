@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { parseClaimCheck, parseClaimSource } from "./claims.ts";
 
@@ -1526,6 +1526,8 @@ export async function main(argv, { root: defaultRoot = process.cwd(), hooks = {}
       // The Copilot app's self-reported scores sit between these markers; they are not the pull request's claims.
       body = body.replace(/<!-- copilot-assessment:v1 -->[\s\S]*?<!-- \/copilot-assessment -->\n?/, "");
       body = body.replace(/<!-- START COPILOT ORIGINAL PROMPT -->[\s\S]*?<!-- END COPILOT ORIGINAL PROMPT -->/g, (block) => block.replace(/[^\r\n]/g, " "));
+      // GitHub no longer writes the end marker. It quotes the prompt, so what's skipped then is its "Original prompt" section, as long as each line in it is quoted or empty.
+      body = body.replace(/<!-- START COPILOT ORIGINAL PROMPT -->\s*<details>\s*<summary>Original prompt<\/summary>[^\S\r\n]*(?:\r?\n(?:>.*|[^\S\r\n]*))*?\r?\n<\/details>/g, (block) => block.replace(/[^\r\n]/g, " "));
       const result = readMarkdown(body, { file: "pull request body", verbs });
       claims.push(...result.claims);
       failures.push(...result.findings);
@@ -1585,6 +1587,6 @@ export async function main(argv, { root: defaultRoot = process.cwd(), hooks = {}
   return 2;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   process.exitCode = await main(process.argv.slice(2));
 }

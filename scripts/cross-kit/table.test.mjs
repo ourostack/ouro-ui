@@ -28,6 +28,18 @@ test("a kit's log becomes per-case results, and the table shows - where a kit na
   assert.equal(caseTable(["a.json", "b.json"], { web, windows: win }), "| Case | web | windows |\n|---|---|---|\n| a.json | pass | pass |\n| b.json | - | FAIL |");
 });
 
+test("Windows' cases about names count from the test that waits for the name rule, and only a full check of a case counts", async () => {
+  const { parseCases } = await import("./table.mjs");
+  const named = "Ouro.Tests.A2UITests.Each_case_about_names_does_too_once_the_name_rule_is_at_its_release";
+  const log = [
+    `2026-12-31T04:36:16.0239703Z   Passed ${named}(name: "confirm-names.json") [1 ms]`,
+    `2026-12-31T04:36:16.0240815Z   Failed ${named}(name: "invalid-names.json") [1 ms]`,
+    '2026-12-31T04:36:16.0045025Z   Passed Ouro.Tests.A2UITests.Each_tree_a_case_gives_passes_the_tree_validator(name: "invalid-tree.json") [1 ms]',
+    `2026-12-31T04:36:16.0250000Z   Skipped ${named} [1 ms]`,
+  ].join("\n");
+  assert.deepEqual([...parseCases("windows", log)], [["confirm-names.json", true], ["invalid-names.json", false]]);
+});
+
 test("Android's component case lines become results keyed spec/case, and core's specs name the cases to look for", async () => {
   const { parseComponentCases, componentCaseNames } = await import("./table.mjs");
   const results = parseComponentCases("android", "| tab-bar/two-tabs | pass |\n| sidebar/collapsed-rail | FAIL |\n| a2ui.json | pass |");

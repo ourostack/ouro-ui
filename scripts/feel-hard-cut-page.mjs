@@ -58,9 +58,9 @@ after(async () => { await Promise.all(Object.values(browsers).map((browser) => b
  * One watch in each engine: `set` puts the first picture up, `change` runs once it has stood still, and the count is read once
  * the page has come to rest.
  */
-export async function watch(set, change, { reducedMotion = "no-preference", viewport = { width: 480, height: 480 }, tries = 3, again = (reason) => /without a frame/.test(reason), routes } = {}) {
+export async function watch(set, change, { reducedMotion = "no-preference", viewport = { width: 480, height: 480 }, tries = 3, again = (reason) => /without a frame|too slow to read/.test(reason), routes } = {}) {
   const results = {};
-  // A busy machine can leave a gap between frames, which the measure says it could not judge: that watch is taken again.
+  // A busy machine can leave a gap between frames, or read a drawing too slowly, and the measure says it could not judge: that watch is taken again.
   for (const engine of ["chromium", "webkit"]) for (let tried = 0; tried < tries; tried++) {
     const page = await browsers[engine].newPage({ viewport, reducedMotion });
     try {
@@ -140,3 +140,20 @@ export const nightSky = (size) => `const context = window.place.appendChild(Obje
     fill("#1d4ed8", 0, 0, 160, 80);
     fill("#facc15", 0, 80, 160, 80);
   };`;
+
+/** Two pictures in one canvas or SVG, and `mix`, which draws the first at one opacity and the second over it at another, on clear ground. */
+export const twoLayers = [
+  ["canvas", `const [first, second] = ["a", "b"].map((which) => window.paint(document.createElement("canvas"), which));
+    const context = window.place.appendChild(Object.assign(document.createElement("canvas"), { width: 160, height: 160 })).getContext("2d");
+    window.mix = (one, other) => {
+      context.clearRect(0, 0, 160, 160);
+      for (const [picture, opacity] of [[first, one], [second, other]]) {
+        context.globalAlpha = opacity;
+        context.drawImage(picture, 0, 0);
+      }
+    };
+    window.mix(1, 0);`],
+  ["drawing", `const inside = (which) => window.svg(which).replace(/<\\/?svg[^>]*>/g, "");
+    window.place.innerHTML = '<svg viewBox="0 0 160 160"><g>' + inside("a") + '</g><g opacity="0">' + inside("b") + '</g></svg>';
+    window.mix = (one, other) => [...document.querySelectorAll("#place g")].forEach((group, index) => group.setAttribute("opacity", [one, other][index]));`],
+];

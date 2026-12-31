@@ -1,0 +1,57 @@
+name: Page needs
+# Keeps an issue in the calling repository for each page its app has today and still has to draw from the app's shared
+# description, so agents take them side by side (scripts/page-needs.mjs says how it knows). The app keeps
+# pages/pages.json and calls this when its pages change:
+#
+#   on:
+#     push: { branches: [main], paths: ["App/**", "pages/**", "Packages/Pages/**"] }
+#     workflow_dispatch:
+#   permissions: { contents: read }
+#   jobs:
+#     pages:
+#       uses: ourostack/ouro-ui/.github/workflows/page-needs.yml@main
+#       permissions: { contents: read, issues: write }
+#
+# It writes with the calling repository's own token, and only for its default branch: on any other it says what it would
+# find and changes no issue. Runs don't overlap, so two can't both open an issue.
+on:
+  workflow_call:
+    inputs:
+      tool-ref: { description: "The commit of ouro-ui to run, to try a change to the tool", type: string, default: main }
+permissions:
+  contents: read
+jobs:
+  pages:
+    name: List the pages left to draw
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: page-needs-${{ github.repository }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: app
+          ref: ${{ github.ref }} # the branch as it is now, also when an old run is started again
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: ourostack/ouro-ui
+          ref: ${{ inputs.tool-ref }}
+          path: ouro-ui
+          sparse-checkout: |
+            /scripts
+            /.gitignore
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Keep the issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILE: ${{ github.ref_name == github.event.repository.default_branch && '--file' || '' }}
+        run: node ouro-ui/scripts/page-needs.mjs app $FILE

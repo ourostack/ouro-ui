@@ -41,11 +41,11 @@ export const everything = [
 ];
 
 /**
- * The lane's own files: its specs and harness, its Playwright configuration, its workflows and its scripts. A pull request
+ * The lane's own files: its specs and harness, its Playwright configuration, its workflows, its scripts and its patches to Guidepup. A pull request
  * that changes one runs the lane before it merges, as a spec main's lane has never run can only be proven there
  * (ourostack/ouro-ui#666); any other pull request waits for main's push run, as macOS and Windows runners are scarce.
  */
-export const laneFiles = /^(registry\/ouro\/e2e\/screen-reader\/|playwright\.screen-reader\.config\.ts$|\.github\/workflows\/screen-reader(-lane)?\.yml$|scripts\/sr-)/;
+export const laneFiles = /^(registry\/ouro\/e2e\/screen-reader\/|playwright\.screen-reader\.config\.ts$|\.github\/workflows\/screen-reader(-lane)?\.yml$|scripts\/sr-|patches\/@guidepup__)/;
 
 /** `selectLane` for a pull request: no lane unless the change touches a lane file (laneFiles), and every spec when nothing changed is known. */
 export function selectPullRequestLane(changed, repo) {
