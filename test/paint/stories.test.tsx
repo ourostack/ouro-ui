@@ -46,7 +46,11 @@ beforeEach(async () => {
   await commands.emulateMedia({ reducedMotion: "no-preference" });
 });
 
+/** How many tests here have ended: one that ran out of time keeps running, over the next one's story. */
+let testsEnded = 0;
+
 afterEach(async () => {
+  testsEnded++;
   vi.useRealTimers();
   await cleanupStories();
   await parkPointer();
@@ -330,9 +334,11 @@ describe("stories keep paint inside squircle corners", () => {
     return found;
   };
 
-  it.for(sliced(selectedStories, "paint"))(
+  it.each(sliced(selectedStories, "paint"))(
     "$id paints nothing outside its squircle corners, closed and with each overlay open",
-    async (entry, { signal }) => {
+    async (entry) => {
+      const mine = testsEnded;
+      const over = () => testsEnded !== mine;
       const { id, Story } = entry;
       const { ouroCheck } = (Story as ComposedStory).parameters ?? {};
       const found: PaintFinding[] = [];
@@ -341,13 +347,13 @@ describe("stories keep paint inside squircle corners", () => {
         await page.viewport(width, height);
         setScheme(scheme);
         if (ouroCheck?.holdIntervals) vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
-        found.push(...(await storyRun(`the paint reading of ${id} at ${size}`, (current) => cornersInTurn(entry, size, () => !signal.aborted && current()))));
+        found.push(...(await storyRun(`the paint reading of ${id} at ${size}`, (current) => cornersInTurn(entry, size, () => !over() && current()))));
         // A test that ran out of time has given the page to the next one.
-        if (signal.aborted) return;
+        if (over()) return;
         vi.useRealTimers();
         await cleanupStories();
         await parkPointer();
-        if (signal.aborted) return;
+        if (over()) return;
       }
       const own = knownFor(knownPaint, id, undefined, server.browser);
       const { unknown, stale } = sweepVerdict(found, own);
