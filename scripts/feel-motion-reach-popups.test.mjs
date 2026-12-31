@@ -251,3 +251,78 @@ test("the motion sweep visits the tooltip a key shows and no other in its place,
   }
   assert.equal(missed.length, 0, JSON.stringify(missed, null, 1));
 });
+
+test("the motion sweep takes the Dismiss button beside a popup for a control only while the popup is open", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["GlimpsedPopup", "OpenedCombobox", "ReopenedAtExit", "PanelReopened", "OnlyClosingPopup"]);
+  for (const motion of ["normal", "reduced"]) {
+    // First seen as its popup leaves, it is no control, and nor is what the popup holds; the Undo beside them, which works, is pressed.
+    const glimpsed = attempt("GlimpsedPopup", "exercise", motion);
+    assert.equal(glimpsed.error, undefined, run.output);
+    assert.deepEqual(glimpsed.incomplete, [], run.output);
+    assert.ok(Object.entries(glimpsed.controls).some(([name, actions]) => name.endsWith("[feel:undo]") && actions.click >= 1), JSON.stringify(glimpsed.controls));
+    assert.ok(!Object.keys(glimpsed.controls).some((name) => /\[feel:(popup-dismiss|choice)\](:\d+)?$/.test(name)), JSON.stringify(glimpsed.controls));
+    assert.ok(!(glimpsed.skipped ?? []).some((entry) => entry.includes("[feel:popup-dismiss]")), JSON.stringify(glimpsed.skipped));
+    // While the popup is open it is found, named from the input that owns the popup, and passed over as visually hidden.
+    const opened = attempt("OpenedCombobox", "exercise", motion);
+    assert.equal(opened.error, undefined, run.output);
+    assert.deepEqual(opened.incomplete, [], run.output);
+    assert.ok(opened.skipped.some((entry) => entry.includes("[combobox:input]⇢") && entry.includes("[combobox:popup-dismiss]: visually hidden")), JSON.stringify(opened.skipped));
+    // Opened again during its exit, a popup keeps the exit's mark for a frame. What it holds and its Dismiss button are found
+    // then too, while those of another popup on its way out are not, wherever that one sits.
+    const reopened = attempt("ReopenedAtExit", "exercise", motion);
+    assert.equal(reopened.error, undefined, run.output);
+    assert.deepEqual(reopened.incomplete, [], run.output);
+    assert.deepEqual(
+      reopened.skipped.flatMap((entry) => /^(\S*\[feel[\w-]*:popup-dismiss\]:\d+): visually hidden/.exec(entry)?.[1] ?? []).sort(),
+      [1, 3, 4].map((parent) => `div:0>div:0>div:${parent}>span[feel:popup-dismiss]:1`),
+      JSON.stringify(reopened.skipped),
+    );
+    assert.equal(Object.entries(reopened.controls).filter(([name, actions]) => /\[feel:choice\](:\d+)?$/.test(name) && actions.click >= 1).length, 3, JSON.stringify(reopened.controls));
+    assert.ok(!Object.keys(reopened.controls).some((name) => name.includes("[feel:leaving-choice]")), JSON.stringify(reopened.controls));
+    // A panel opened again during its exit, beside the one it replaces, has a link of its own, told from the leaving panel's
+    // in the same place, so both links are pressed and keyed.
+    const panels = attempt("PanelReopened", "exercise", motion);
+    assert.equal(panels.error, undefined, run.output);
+    assert.deepEqual(panels.incomplete, [], run.output);
+    const links = Object.entries(panels.controls).filter(([name]) => /^div:0>div:0>div:2>div:\d+>button:0(~\d+)?$/.test(name));
+    assert.equal(links.length, 2, JSON.stringify(panels.controls));
+    assert.ok(links.every(([, counts]) => counts.click >= 1 && counts.Tab >= 1 && counts.Enter >= 1 && counts.Space >= 1), JSON.stringify(panels.controls));
+    // The reopened panel counts as open beside the leaving one: a control after both is second, as it is once the other
+    // has gone, and the part that panel holds is a second of its kind. So a fresh page, where the panel opens alone with no
+    // mark, answers to the same names, and their keys are pressed there.
+    const closes = Object.entries(panels.controls).filter(([name]) => name.includes("[feel:close]"));
+    assert.deepEqual(closes.map(([name]) => name).sort(), ["div:0>div:0>div:2>button[feel:close]:1", "div:0>div:0>div:2>div:0>button[feel:close]:1"], JSON.stringify(panels.controls));
+    assert.ok(closes.every(([, counts]) => counts.click >= 1 && counts.Tab >= 1 && counts.Enter >= 1 && counts.Space >= 1), JSON.stringify(panels.controls));
+    // A page with nothing else to operate was not measured, and the report says the popup was closing.
+    const closing = attempt("OnlyClosingPopup", "exercise", motion);
+    assert.match(closing.incomplete.join("\n"), /no control the sweep can operate, though the page has 1: \S*\[feel:popup-dismiss\](:\d+)? \(in a closing popup\)$/);
+  }
+});
+
+test("the motion sweep names what is beside a leaving popup as if the popup had gone, and gives a leaving Dismiss button's name to no other", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["SwappedPopup", "LeavingNearby", "NoneLeaving"]);
+  const dismissed = (report) => (report.skipped ?? []).filter((entry) => /\[feel:popup-dismiss\](:\d+)?(~\d+)?: visually hidden/.test(entry));
+  for (const motion of ["normal", "reduced"]) {
+    // The popup that takes another's place holds a choice and a Dismiss button of its own, though the first one's are still
+    // in the page as they are found.
+    const swapped = attempt("SwappedPopup", "exercise", motion);
+    assert.equal(swapped.error, undefined, run.output);
+    assert.deepEqual(swapped.incomplete, [], run.output);
+    assert.equal(new Set(dismissed(swapped)).size, 2, JSON.stringify(swapped.skipped));
+    const choices = Object.entries(swapped.controls).filter(([name]) => name.includes("[feel:choice]"));
+    assert.equal(choices.length, 2, JSON.stringify(swapped.controls));
+    assert.ok(choices.every(([, counts]) => counts.click >= 1 && counts.Tab >= 1 && counts.Enter >= 1 && counts.Space >= 1), JSON.stringify(swapped.controls));
+    // Every control has the name it has on the page where nothing is leaving, and is pressed and keyed under it.
+    const nearby = attempt("LeavingNearby", "exercise", motion);
+    const none = attempt("NoneLeaving", "exercise", motion);
+    for (const report of [nearby, none]) {
+      assert.equal(report.error, undefined, run.output);
+      assert.deepEqual(report.incomplete, [], run.output);
+      assert.ok(Object.values(report.controls).every((counts) => counts.click >= 1 && counts.Tab >= 1 && counts.Enter >= 1 && counts.Space >= 1), JSON.stringify(report.controls));
+    }
+    assert.equal(Object.keys(none.controls).length, 8, JSON.stringify(none.controls));
+    assert.deepEqual(Object.keys(nearby.controls).sort(), Object.keys(none.controls).sort());
+    assert.equal(dismissed(none).length, 4, JSON.stringify(none.skipped));
+    assert.deepEqual(dismissed(nearby).sort(), dismissed(none).sort());
+  }
+});
