@@ -67,23 +67,35 @@ describe("Text", () => {
     expect(el.scrollWidth).toBeGreaterThan(el.clientWidth);
   });
 
-  it("fills each line before it starts the next: no text-wrap of its own, and the words as written", async () => {
-    const { host, el } = await render(<Text>Braise it all for three minutes.</Text>);
-    expect(getComputedStyle(el).textWrapStyle).toBe("auto");
-    expect(el.textContent).toBe("Braise it all for three minutes.");
-    // Narrowed until the last word no longer fits, that word wraps alone: nothing takes "three" down with it.
-    const text = el.firstChild as globalThis.Text;
-    const topOf = (word: string) => {
-      const range = document.createRange();
-      range.setStart(text, text.data.indexOf(word));
-      range.setEnd(text, text.data.indexOf(word) + word.length);
-      return range.getBoundingClientRect().top;
-    };
-    host.style.width = "max-content";
-    const full = Math.ceil(el.getBoundingClientRect().width);
-    host.style.width = `${full - 8}px`;
-    expect(topOf("minutes.")).toBeGreaterThan(topOf("three"));
-    expect(topOf("three")).toBe(topOf("Braise"));
+  it.skipIf(!CSS.supports("text-wrap-style", "pretty"))("fills each line before it starts the next: no text-wrap of its own, and the words as written", async () => {
+    const appStyle = document.createElement("style");
+    appStyle.textContent = "body { text-wrap-style: pretty; }";
+    document.head.append(appStyle);
+    try {
+      const { host, el } = await render(<Text>Braise it all for three minutes.</Text>);
+      const plain = host.appendChild(document.createElement("p"));
+      plain.textContent = el.textContent;
+      expect(getComputedStyle(el).textWrapStyle).toBe("pretty");
+      expect(getComputedStyle(el).textWrapStyle).toBe(getComputedStyle(plain).textWrapStyle);
+      host.style.textWrapStyle = "auto";
+      expect(getComputedStyle(el).textWrapStyle).toBe("auto");
+      expect(el.textContent).toBe("Braise it all for three minutes.");
+      // Narrowed until the last word no longer fits, that word wraps alone: nothing takes "three" down with it.
+      const text = el.firstChild as globalThis.Text;
+      const topOf = (word: string) => {
+        const range = document.createRange();
+        range.setStart(text, text.data.indexOf(word));
+        range.setEnd(text, text.data.indexOf(word) + word.length);
+        return range.getBoundingClientRect().top;
+      };
+      host.style.width = "max-content";
+      const full = Math.ceil(el.getBoundingClientRect().width);
+      host.style.width = `${full - 8}px`;
+      expect(topOf("minutes.")).toBeGreaterThan(topOf("three"));
+      expect(topOf("three")).toBe(topOf("Braise"));
+    } finally {
+      appStyle.remove();
+    }
   });
 
   it("clamps to a number of lines", async () => {

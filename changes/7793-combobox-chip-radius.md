@@ -1,0 +1,1 @@
+- Fixed: [Combobox chips keep square and agent Avatars inside their corners in themes with large radii](registry/ouro/components/ouro/combobox/combobox.test.tsx "verify:fileLine(registry/ouro/components/ouro/combobox/combobox.test.tsx, /caps the %s avatar chip corner in a mixed-avatar field/)").

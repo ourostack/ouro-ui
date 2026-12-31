@@ -23,18 +23,20 @@ export {
 // compiles. The one-line box reuses TextField's classes; these are what Combobox adds.
 
 /**
- * What the chips in one field share: their height, never less than an `xs` Avatar's at any `--spacing`, and their corner. A person's or a group's
- * `xs` Avatar in any of them sets the corner for the whole field, so its chips stay one set in every theme: it is the avatar's (44%
- * of its size) plus the space above it, which comes to half the chip's height less 6% of the avatar's size.
+ * What the chips in one field share: their height, never less than an `xs` Avatar's at any `--spacing`, and their base corner. A circle or
+ * group `xs` Avatar in any of them sets the field's shared corner, so plain and round/group chips stay one set: it is the avatar's (44%
+ * of its size) plus the space above it. Square and agent chips cap that corner at their 24% inner corner.
  *
  * @internal
  * @claim "never less than an `xs` Avatar's at any `--spacing`" registry/ouro/components/ouro/combobox/combobox.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.test.tsx::Combobox looks > keeps a chip without an avatar at least 24px tall at a compact --spacing, %s)
- * @claim "sets the corner for the whole field" registry/ouro/components/ouro/combobox/combobox.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.test.tsx::Combobox looks > draws one field's chips as one set, with and without an avatar, in a theme with a %s radius)
+ * @claim "sets the field's shared corner" registry/ouro/components/ouro/combobox/combobox.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.test.tsx::Combobox looks > draws one field's chips as one set, with and without an avatar, in a theme with a %s radius)
  * @claim "it is the avatar's (44% of its size)" registry/ouro/components/ouro/combobox/combobox.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.test.tsx::Combobox looks > rounds a chip's start to fit its avatar's corner, %s at a %s --spacing, %s)
+ * @claim "Square and agent chips cap that corner at their 24% inner corner" registry/ouro/components/ouro/combobox/combobox.test.tsx verify:fileLine(registry/ouro/components/ouro/combobox/combobox.test.tsx, /caps the %s avatar chip corner in a mixed-avatar field/)
  */
 const chipSetClass =
   "[--ouro-chip-h:max(calc(var(--spacing)*8),var(--ouro-size-6))] sm:pointer-fine:[--ouro-chip-h:max(calc(var(--spacing)*6),var(--ouro-size-6))] " +
-  "[--ouro-chip-r:var(--radius-ouro-sm)] has-[.size-ouro-6:is([data-shape=circle],[data-shape=group])]:[--ouro-chip-r:calc(var(--ouro-chip-h)/2-var(--ouro-size-6)*0.06)] ";
+  "[--ouro-chip-field-r:var(--radius-ouro-sm)] " +
+  "has-[.size-ouro-6:is([data-shape=circle],[data-shape=group])]:[--ouro-chip-field-r:calc(var(--ouro-chip-h)/2-var(--ouro-size-6)*0.06)] ";
 
 /**
  * The box with chips (`multiple`): Field's control look, but at least one control tall and
@@ -71,7 +73,9 @@ const chipsInputClass =
  * @internal
  */
 const chipClass =
-  "inline-flex h-(--ouro-chip-h) max-w-full min-w-0 items-center gap-1 rounded-(--ouro-chip-r) bg-secondary ps-2 text-sm text-secondary-foreground " +
+  "inline-flex h-(--ouro-chip-h) max-w-full min-w-0 items-center gap-1 rounded-(--ouro-chip-r) [--ouro-chip-r:var(--ouro-chip-field-r,var(--radius-ouro-sm))] " +
+  "has-[.size-ouro-6:is([data-shape=square],[data-shape=agent])]:[--ouro-chip-r:min(var(--ouro-chip-field-r,var(--radius-ouro-sm)),calc(var(--ouro-size-6)*0.24))] " +
+  "bg-secondary ps-2 text-sm text-secondary-foreground " +
   "outline-ring outline-offset-1 data-highlighted:outline-2 data-highlighted:outline-solid " +
   "[&>span]:truncate";
 

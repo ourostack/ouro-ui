@@ -367,15 +367,26 @@ describe("DatePicker", () => {
   });
 
   it("reuses the cached Intl.DateTimeFormat per locale across repeated formatDateInput calls", () => {
-    const spy = vi.spyOn(Intl, "DateTimeFormat");
+    const real = Intl.DateTimeFormat;
+    const counter = { calls: 0 };
+    Object.defineProperty(Intl, "DateTimeFormat", {
+      configurable: true,
+      writable: true,
+      value: new Proxy(real, {
+        construct(target, args) {
+          counter.calls += 1;
+          return Reflect.construct(target, args);
+        },
+      }),
+    });
     try {
       expect(formatDateInput("2026-10-11", "sv-SE")).toBe("2026-10-11");
       expect(formatDateInput("2026-10-12", "sv-SE")).toBe("2026-10-12");
-      expect(spy).toHaveBeenCalledTimes(1);
+      expect(counter.calls).toBe(1);
       expect(formatDateInput("2026-10-11", "fr-CA")).toBe("2026-10-11");
-      expect(spy).toHaveBeenCalledTimes(2);
+      expect(counter.calls).toBe(2);
     } finally {
-      spy.mockRestore();
+      Object.defineProperty(Intl, "DateTimeFormat", { configurable: true, writable: true, value: real });
     }
   });
 
