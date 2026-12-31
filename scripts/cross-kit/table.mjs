@@ -20,10 +20,10 @@ export function sameCases(coreDir, kitDir) {
   return { cases: core.size, same: core.size - differing.length, differing };
 }
 
-/** Each kit's CI log names every core case and its result; the readers below turn a log into Map(case file -> "pass" | "FAIL"). */
+/** Each kit's CI log names every core case and its result; the readers below turn a log into Map(case file -> "pass" | "FAIL"). Windows checks its cases about names in a test of their own, which waits when core's name rule is at another release than the cases. */
 const readers = {
   web: (log) => [...log.matchAll(/(✔|✖) core case (\S+\.json) resolves to its expect/g)].map((m) => [m[2], m[1] === "✔"]),
-  windows: (log) => [...log.matchAll(/\b(Passed|Failed) Ouro\.Tests\.A2UITests\.Each_case_resolves_to_its_expect\(name: "([^"]+\.json)"\)/g)].map((m) => [m[2], m[1] === "Passed"]),
+  windows: (log) => [...log.matchAll(/\b(Passed|Failed) Ouro\.Tests\.A2UITests\.(?:Each_case_resolves_to_its_expect|Each_case_about_names_does_too_once_the_name_rule_is_at_its_release)\(name: "([^"]+\.json)"\)/g)].map((m) => [m[2], m[1] === "Passed"]),
   apple: (log) => [...log.matchAll(/(◇|✘) Test case passing 1 argument name → "([^"]+\.json)" to resolvesToExpect\(_:\) (started|failed)/g)].map((m) => [m[2], m[3] === "started"]),
   android: (log) => [...log.matchAll(/\| (\S+\.json) \| (pass|FAIL) \|/g)].map((m) => [m[1], m[2] === "pass"]),
 };

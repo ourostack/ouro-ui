@@ -4,8 +4,8 @@ name: Release auto
 # change the newest release's notes lack, no release is running, and CI has finished on that commit,
 # it dispatches Release (release.yml) for the next patch version on that exact commit, so the suite
 # that tested the commit on main is the proof and nothing runs twice. Release judges CI's required
-# checks itself. The screen-reader lane is off the tag's path (Ari, 2026-11-19): it runs on the same
-# commit of main right after, and a release whose lane fails is followed by a released revert
+# checks itself. The screen-reader lane is off the tag's path (Ari, 2026-11-19): it runs on that
+# commit of main or a later one right after, and a release whose lane fails is followed by a released revert
 # (screen-reader-revert.yml). If several commits land while a release runs, the release that follows takes the
 # commit whose runs finished last, which is the newest to finish. A failed release starts nothing by
 # itself: the next push's green runs do, once the cause is fixed. It adds no gate and relaxes none.

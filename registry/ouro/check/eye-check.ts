@@ -101,7 +101,9 @@ function findEyeIssues({ heavyBytes = 300_000, heavyPixels = 4, usedShare = 0.6 
   // them and the screen's sides. A picture that is hidden from screen readers, or yet to arrive, still fills its place.
   const PICTURES = "img, svg, canvas, video, iframe";
   const CONTROLS = "input, select, textarea, button, table, pre";
-  const partsOf = (el: Element, media: string) => {
+  // With `drawings`, what a picture drawn in HTML paints counts too: one hidden from screen readers and from every press, such
+  // as a component shown small beside its name. One placed out of the flow is a layer, such as a tint behind the words.
+  const partsOf = (el: Element, media: string, drawings = false) => {
     // A picture turned or scaled in place keeps the room it was laid out with.
     const boxes = [...el.querySelectorAll<HTMLElement>(media)].map((part) => {
       const box = part.getBoundingClientRect();
@@ -115,6 +117,11 @@ function findEyeIssues({ heavyBytes = 300_000, heavyPixels = 4, usedShare = 0.6 
       if (/^[ \t\r\n\f]*$/.test(node.textContent!)) continue;
       range.selectNodeContents(node);
       for (const box of range.getClientRects()) boxes.push({ part: node.parentElement!, box });
+    }
+    if (drawings) {
+      const placed = (n: Element): boolean => n !== el && (/absolute|fixed/.test(getComputedStyle(n).position) || placed(n.parentElement!));
+      const pictures = [...el.querySelectorAll("[aria-hidden=true][inert]")].filter((picture) => !placed(picture));
+      for (const part of pictures.flatMap((picture) => [picture, ...picture.querySelectorAll("*")])) if (!part.matches(media) && paints(part)) boxes.push({ part, box: part.getBoundingClientRect() });
     }
     return boxes.flatMap(({ part, box }) => {
       if (!part.checkVisibility(part.matches(PICTURES) ? {} : { visibilityProperty: true, opacityProperty: true })) return [];
@@ -131,7 +138,7 @@ function findEyeIssues({ heavyBytes = 300_000, heavyPixels = 4, usedShare = 0.6 
   const around = (boxes: ReturnType<typeof partsOf>) => ({ left: Math.min(...boxes.map((b) => b.left)), right: Math.max(...boxes.map((b) => b.right)), top: Math.min(...boxes.map((b) => b.top)), bottom: Math.max(...boxes.map((b) => b.bottom)) });
 
   for (const list of document.body.querySelectorAll("ul, ol, dl, [role=list], [role=listbox], [role=group]")) {
-    const rows = [...list.children].filter(drawn).map((el) => ({ el, ink: around(partsOf(el, PICTURES)) })).filter(({ ink }) => ink.bottom > ink.top);
+    const rows = [...list.children].filter(drawn).map((el) => ({ el, ink: around(partsOf(el, PICTURES, true)) })).filter(({ ink }) => ink.bottom > ink.top);
     if (rows.length < 4 || rows.some(({ el, ink }, i) => el.tagName !== rows[0]!.el.tagName || (i > 0 && ink.top < rows[i - 1]!.ink.bottom))) continue;
     // A divider between two groups of rows parts them further on purpose.
     const gaps = rows.slice(1).map(({ el, ink }, i) => ({ el, gap: ink.top - rows[i]!.ink.bottom })).filter(({ el }, i) => el.previousElementSibling === rows[i]!.el);
