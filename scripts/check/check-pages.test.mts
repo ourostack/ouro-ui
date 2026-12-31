@@ -100,6 +100,27 @@ describe("Ouro check", () => {
     assert.equal(dark.textSize?.notRun, "the light theme is not in this run");
     assert.match(summary(webkit), /Chromium default font size 32px not run: Chromium is required/);
   });
+  test("does not call content that reflows below the fold disappeared", async () => {
+    const folder = site("large-text-reflow", {
+      "index.html": page('<div style="height:calc(740px + 3rem)"></div><p>Still reachable by scrolling</p>'),
+    });
+    const result = await check({ targets: [folder], out: dir("large-text-reflow"), sizes: [[390, 844]], themes: ["light"], largeText: true, measured: false, executablePath: browser, chromium, log: quiet });
+    assert.ok(!result.findings.some(({ defaultFontSize, detail }) => defaultFontSize === 32 && detail.includes('visible content "Still reachable by scrolling" disappeared')));
+  });
+  test("finds content that disappears below the fold with larger text", async () => {
+    const folder = site("large-text-below-fold", {
+      "index.html": page('<div style="height:1000px"></div><p id="lost">Below the fold</p><script>if (parseFloat(getComputedStyle(document.documentElement).fontSize) > 20) document.getElementById("lost").hidden = true;</script>'),
+    });
+    const result = await check({ targets: [folder], out: dir("large-text-below-fold"), sizes: [[390, 844]], themes: ["light"], largeText: true, measured: false, executablePath: browser, chromium, log: quiet });
+    assert.ok(result.findings.some(({ defaultFontSize, detail }) => defaultFontSize === 32 && detail.includes('visible content "Below the fold" disappeared')));
+  });
+  test("checks content even when the root text size is fixed", async () => {
+    const folder = site("large-text-fixed-root", {
+      "index.html": page('<button id="sized" style="font-size:medium">Size</button><p id="lost">Lost content</p><script>if (parseFloat(getComputedStyle(document.getElementById("sized")).fontSize) > 20) document.getElementById("lost").hidden = true;</script>', "<style>html{font-size:16px}</style>"),
+    });
+    const result = await check({ targets: [folder], out: dir("large-text-fixed-root"), sizes: [[390, 844]], themes: ["light"], largeText: true, measured: false, executablePath: browser, chromium, log: quiet });
+    assert.ok(result.findings.some(({ defaultFontSize, detail }) => defaultFontSize === 32 && detail.includes('visible content "Lost content" disappeared')));
+  });
   test("names a page by site and path across several sites, a URL by its host and path, and the home page home", async () => {
     const server = await serve(fixtures);
     try {

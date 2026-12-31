@@ -312,7 +312,7 @@ function visibleContent(): VisibleContent {
   for (const el of candidates) {
     if (el.closest("[hidden],template,.sr-only,.visually-hidden,[aria-hidden=true]")) continue;
     const rect = el.getBoundingClientRect();
-    if (rect.width < 1 || rect.height < 1 || rect.right <= 0 || rect.bottom <= 0 || rect.left >= innerWidth || rect.top >= innerHeight) continue;
+    if (rect.width < 1 || rect.height < 1 || rect.right <= 0 || rect.bottom <= 0 || rect.left >= innerWidth) continue;
     let visible = true;
     for (let parent: Element | null = el; parent && parent !== document.documentElement; parent = parent.parentElement) {
       const style = getComputedStyle(parent);
@@ -2385,15 +2385,16 @@ async function check(options: CheckOptions): Promise<CheckResult> {
               rules = 1;
               if (!baseline || !Number.isFinite(measured.rootFontSize) || !Number.isFinite(baseline.rootFontSize) || Math.abs(measured.rootFontSize - baseline.rootFontSize * 2) > 0.5) {
                 const detail = baseline
-                  ? `Chromium's default font size produced a ${baseline.rootFontSize}px root, not twice the normal ${baseline.rootFontSize}px root`
+                  ? `Chromium's default font size produced a ${measured.rootFontSize}px root, not twice the normal ${baseline.rootFontSize}px root`
                   : `the normal ${width}x${height} light visit did not produce a ready content baseline`;
                 findings.push({ site: target.site, page: target.page, width, height, theme, defaultFontSize: textSize.defaultFontSize, rule: "text-size-unapplied", element: "the page's default text size", detail, gated: false, dpr: dprAt(width) });
-              } else {
-                rules = 4;
-                const sizeIssues = await page.evaluate(findSizeIssues, { measures: measuresFor(config, target.page) });
-                const layoutIssues = await page.evaluate(findLayoutIssues, {});
-                const issues = [...sizeIssues.filter(({ rule }) => rule === "clipped-text" || rule === "sideways-scroll"), ...layoutIssues.filter(({ rule }) => rule === "off-screen")];
-                for (const issue of issues) await record(page, target, issue, width, height, theme, textSize.defaultFontSize);
+              }
+              rules = 4;
+              const sizeIssues = await page.evaluate(findSizeIssues, { measures: measuresFor(config, target.page) });
+              const layoutIssues = await page.evaluate(findLayoutIssues, {});
+              const issues = [...sizeIssues.filter(({ rule }) => rule === "clipped-text" || rule === "sideways-scroll"), ...layoutIssues.filter(({ rule }) => rule === "off-screen")];
+              for (const issue of issues) await record(page, target, issue, width, height, theme, textSize.defaultFontSize);
+              if (baseline) {
                 const visible = new Map<string, number>();
                 for (const item of measured.items) {
                   const key = JSON.stringify([item.element, item.text]);
@@ -2547,7 +2548,7 @@ async function compose(browser: Browser, out: string, report: Report): Promise<F
     for (const ref of report.pages) {
       const tiles = report.shots
         .filter((s) => s.site === ref.site && s.page === ref.page)
-        .map((s) => `<figure><img src="${src(`sheets/shots/${s.file}`)}" style="height:260px"><figcaption>${s.width}×${s.height}@${dprAt(s.width)}x ${s.theme}${s.count ? ` · <b>${s.count} finding${s.count > 1 ? "s" : ""}</b>` : " · ✓"}</figcaption></figure>`)
+        .map((s) => `<figure><img src="${src(`sheets/shots/${s.file}`)}" style="height:260px"><figcaption>${s.width}×${s.height}@${dprAt(s.width)}x ${s.theme}${s.defaultFontSize ? `, default font size ${s.defaultFontSize}px` : ""}${s.count ? ` · <b>${s.count} finding${s.count > 1 ? "s" : ""}</b>` : " · ✓"}</figcaption></figure>`)
         .join("");
       await render(`<h1>${escape(pageOf(ref))} at every size${report.shard ? ` in shard ${report.shard}` : ""}</h1><div class="row" style="max-width:2900px">${tiles}</div>`, `sheets/${ref.name}`);
     }
@@ -2703,7 +2704,7 @@ function group(findings: Finding[]): (Finding & { sizes: string[] })[] {
   for (const f of findings) {
     const row = rows.get(keyOf(f)) ?? { ...f, sizes: [] };
     if (!row.closeUp && f.closeUp) row.closeUp = f.closeUp;
-    const size = `${f.width}×${f.height} ${f.theme}`;
+    const size = `${f.width}×${f.height} ${f.theme}${f.defaultFontSize ? `, default font size ${f.defaultFontSize}px` : ""}`;
     if (!row.sizes.includes(size)) row.sizes.push(size);
     rows.set(keyOf(f), row);
   }

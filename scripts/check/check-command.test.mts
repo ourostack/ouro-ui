@@ -518,6 +518,13 @@ module.exports = {
     assert.doesNotMatch(summary({ targets: [], sizes: two, themes: ["light"], pages: [], findings: [], fixed: [], candidates: [], shots: [], allowances: [] }), /Every finding/);
   });
 
+  test("the summary distinguishes enlarged-text findings from the ordinary visit", () => {
+    const f: Finding = { site: "s", page: "/a.html", width: 390, height: 844, theme: "light", rule: "overlap", element: "p", detail: "over", gated: false };
+    const text = summary({ targets: [], sizes: [[390, 844]], themes: ["light"], pages: [{ site: "s", page: "/a.html", name: "a" }], findings: [f, { ...f, defaultFontSize: 32 }], fixed: [], candidates: [], shots: [], allowances: [] });
+    assert.match(text, /\| 390×844 light, default font size 32px \|/);
+    assert.match(text, /\| 390×844 light \|/);
+  });
+
   test("the summary lists what the config lets pass, with each reason, what it covered here and where to start over", () => {
     const f = { site: "s", page: "/a.html", width: 390, height: 844, theme: "light", rule: "off-theme", element: "p", detail: "red", gated: false };
     const base = { targets: [], sizes: [[390, 844]] as [number, number][], themes: ["light"], pages: [{ site: "s", page: "/a.html", name: "a" }], findings: [f], fixed: [], candidates: [], shots: [], allowances: [] };
