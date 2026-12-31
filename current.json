@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-30T23:33:40.512Z",
+  "generatedAt": "2026-12-31T00:07:13.000Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -9,8 +9,8 @@
     },
     "core": {
       "name": "Ouro UI core",
-      "tag": "v1.18.8",
-      "url": "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.18.8"
+      "tag": "v1.18.9",
+      "url": "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.18.9"
     },
     "apple": {
       "name": "Ouro UI for Apple",
@@ -67,7 +67,7 @@
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
           "current": "v1.18.7",
-          "latest": "v1.18.8",
+          "latest": "v1.18.9",
           "behind": true
         }
       ],
@@ -75,14 +75,14 @@
     },
     {
       "repo": "ourostack/apple-distribution-kit",
-      "state": "current",
+      "state": "scheduled",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
           "current": "v1.18.8",
-          "latest": "v1.18.8",
-          "behind": false
+          "latest": "v1.18.9",
+          "behind": true
         },
         {
           "file": "upstream-sources.lock.json",
@@ -97,7 +97,7 @@
     },
     {
       "repo": "ourostack/desk",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -110,7 +110,7 @@
           "file": "plugins/desk/mcp/src/lib/ouro-actions/dist-manifest.json",
           "follows": "core",
           "current": "v1.18.7",
-          "latest": "v1.18.8",
+          "latest": "v1.18.9",
           "behind": true
         },
         {
@@ -130,7 +130,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 4502,
+        "url": "https://github.com/ourostack/desk/pull/4502"
+      }
     },
     {
       "repo": "ourostack/drift",
@@ -194,7 +197,7 @@
           "follows": "core",
           "current": "commit 629c696",
           "label": "the 30 Dec build",
-          "latest": "v1.18.8",
+          "latest": "v1.18.9",
           "behind": true
         }
       ],
@@ -208,7 +211,7 @@
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
           "current": "v1.18.7",
-          "latest": "v1.18.8",
+          "latest": "v1.18.9",
           "behind": true
         },
         {
@@ -230,7 +233,7 @@
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
           "current": "v1.18.7",
-          "latest": "v1.18.8",
+          "latest": "v1.18.9",
           "behind": true
         },
         {
@@ -259,7 +262,7 @@
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
           "current": "v1.18.7",
-          "latest": "v1.18.8",
+          "latest": "v1.18.9",
           "behind": true
         },
         {
@@ -340,7 +343,7 @@
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
           "current": "v1.18.3",
-          "latest": "v1.18.8",
+          "latest": "v1.18.9",
           "behind": true
         }
       ],
@@ -357,7 +360,7 @@
           "file": "core-provenance.json",
           "follows": "core",
           "current": "v1.18.7",
-          "latest": "v1.18.8",
+          "latest": "v1.18.9",
           "behind": true
         }
       ],
@@ -368,17 +371,20 @@
     },
     {
       "repo": "ourostack/ouro-ui-apple",
-      "state": "current",
+      "state": "pr",
       "pins": [
         {
           "file": "core-provenance.json",
           "follows": "core",
           "current": "v1.18.8",
-          "latest": "v1.18.8",
-          "behind": false
+          "latest": "v1.18.9",
+          "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 900,
+        "url": "https://github.com/ourostack/ouro-ui-apple/pull/900"
+      }
     },
     {
       "repo": "ourostack/ouro-ui-windows",
@@ -388,7 +394,7 @@
           "file": "core-provenance.json",
           "follows": "core",
           "current": "v1.18.0",
-          "latest": "v1.18.8",
+          "latest": "v1.18.9",
           "behind": true
         }
       ],
@@ -405,7 +411,7 @@
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
           "current": "v1.18.7",
-          "latest": "v1.18.8",
+          "latest": "v1.18.9",
           "behind": true
         },
         {
@@ -421,7 +427,7 @@
           "follows": "core",
           "current": "commit 629c696",
           "label": "the 30 Dec build",
-          "latest": "v1.18.8",
+          "latest": "v1.18.9",
           "behind": true
         }
       ],
@@ -456,7 +462,7 @@
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
           "current": "v1.17.26",
-          "latest": "v1.18.8",
+          "latest": "v1.18.9",
           "behind": true
         },
         {
@@ -506,7 +512,7 @@
     },
     {
       "repo": "ourostack/poopalz",
-      "state": "pr",
+      "state": "skipped",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -518,9 +524,9 @@
         {
           "file": "pages/android/app/build.gradle.kts",
           "follows": "android",
-          "current": "0.23.7",
+          "current": "0.24.1",
           "latest": "v0.24.1",
-          "behind": true
+          "behind": false
         },
         {
           "file": "project.yml",
@@ -530,10 +536,7 @@
           "behind": false
         }
       ],
-      "pr": {
-        "number": 517,
-        "url": "https://github.com/ourostack/poopalz/pull/517"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/shepherd",
@@ -543,7 +546,7 @@
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
           "current": "v1.18.7",
-          "latest": "v1.18.8",
+          "latest": "v1.18.9",
           "behind": true
         },
         {
@@ -607,7 +610,7 @@
           "file": "vendor/ouro-ui-core/pin.json",
           "follows": "core",
           "current": "v1.18.7",
-          "latest": "v1.18.8",
+          "latest": "v1.18.9",
           "behind": true
         }
       ],
