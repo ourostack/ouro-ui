@@ -2836,6 +2836,20 @@ it("shares one round between list cards without markers, the boxes well inside t
   }
 }, paintTimeout);
 
+it("still finds a nested leak its card's lower layer matches, and text that runs out of a list card", async () => {
+  const shape = (radius: number) => `border-radius:${radius}px;corner-shape:squircle;--sq-tl:${radius}px;--sq-tr:${radius}px;--sq-br:${radius}px;--sq-bl:${radius}px`;
+  const root = render(`<div id="outer" style="position:relative;width:200px;height:140px;padding:24px;box-sizing:border-box;background:#fff;${shape(16)}">
+    <div style="position:absolute;inset:10px;z-index:-1;background:#f40"></div>
+    <div id="inner" style="position:relative;height:100%;background:#d8e6f5;${shape(12)}"><div style="position:absolute;inset:0;background:#f40"></div></div>
+  </div>`);
+  expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div#inner");
+  root.innerHTML = `<ul style="list-style:none;margin:0;padding:12px">
+    <li id="a" style="width:100px;height:80px;margin-bottom:20px;background:#eef4fa;${shape(16)}"><div style="white-space:nowrap;color:#000;font:16px/16px monospace">A label that runs past the card</div></li>
+    <li id="b" style="width:100px;height:80px;background:#eef4fa;${shape(16)}"></li>
+  </ul>`;
+  expect((await findSquirclePaint()).map((issue) => issue.element)).toEqual(["li#a"]);
+}, paintTimeout);
+
 it.each(["first", "last", "unbatched"])("checks a leaking row that moves when the %s list neighbour disappears", async (removed) => {
   const root = render(`<style>
     .row { position:relative; width:140px; height:80px; margin-bottom:40px; background:#579; border-radius:24px; corner-shape:squircle; }

@@ -908,13 +908,24 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     if (prep.style.display === "inline" && [...prep.el.getClientRects()].filter((part) => part.width >= 2 && part.height >= 2).length > 1) return null;
     const sources = [prep.el, ...prep.el.querySelectorAll("*")].filter(visible);
     const sourceRects = sources.map((source) => source.getBoundingClientRect());
+    let filtered = false;
+    let spills = false;
+    // The mask makes the surface a stacking context, which can move or blend these layers over a surface nested in it.
+    let restacks = false;
+    const restacking = (computed: CSSStyleDeclaration) => !["auto", "0"].includes(computed.zIndex) || computed.mixBlendMode !== "normal";
     for (const source of sources) {
       const computed = getComputedStyle(source);
       if (hasMarker(source, computed) || hasOutwardEffect(computed)) return null;
+      filtered ||= !["", "none"].includes(computed.filter);
+      // A lone check owns whatever a list item's contents draw outside it, so a batch sends that paint there.
+      spills ||= computed.display === "list-item";
+      restacks ||= source !== prep.el && restacking(computed);
       for (const pseudo of ["::before", "::after"]) {
         const pseudoStyle = getComputedStyle(source, pseudo);
         if (pseudoStyle.content === "none" || pseudoStyle.content === "normal") continue;
         if (!prep.clipped || hasOutwardEffect(pseudoStyle)) return null;
+        filtered ||= !["", "none"].includes(pseudoStyle.filter);
+        restacks ||= restacking(pseudoStyle);
       }
     }
     const paintBounds: Box = {
@@ -926,7 +937,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     const clip = clipOf(rect);
     const corners = prep.initial.corners;
     const mask = clipPath([{ width: prep.initial.width, height: prep.initial.height, corners, offsetX: 0, offsetY: 0 }]);
-    return { index, prep, rect, clip, sourceRects, paintBounds, corners, mask };
+    return { index, prep, rect, clip, sourceRects, paintBounds, corners, mask, filtered, spills, restacks };
   };
   type Candidate = NonNullable<ReturnType<typeof batchCandidate>>;
   const done = new Uint8Array(mine.length);
@@ -996,7 +1007,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
               if (!inViewport(br)) continue;
               const approx: Box = { left: br.left - 2, top: br.top - 2, right: br.right + 2, bottom: br.bottom + 2 };
               const apart = (existing: Candidate, box: Box) =>
-                !overlaps(box, existing.paintBounds) || (existing.prep.el.contains(otherEl) && clearOfCorners(existing, box));
+                !overlaps(box, existing.paintBounds) || (!existing.restacks && existing.prep.el.contains(otherEl) && clearOfCorners(existing, box));
               if (!group.every((existing) => apart(existing, approx))) continue;
               const otherPrep = getPrepared(next);
               if (!otherPrep) { done[next] = 1; continue; }
@@ -1026,12 +1037,14 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
                 for (const item of savedGroup) item.entry.prep.el.style.setProperty("transition", "none", "important");
                 const batchActual = await shoot(union, describe(el));
                 for (const item of savedGroup) item.entry.prep.el.style.setProperty("clip-path", item.entry.mask, "important");
+                // A filtered layer can reach the screen a frame late.
+                if (group.some((entry) => entry.filtered)) await nextFrame(2);
                 const batchMasked = await shoot(union, describe(el));
                 for (const item of savedGroup) restore(item.entry.prep.el, "clip-path", item.clipPath);
                 await nextFrame(2);
                 const batchRestored = await shoot(union, describe(el));
                 for (const entry of group) {
-                  const ownPoint = (px: number, py: number) => entry.sourceRects.some((box) =>
+                  const ownPoint = (px: number, py: number) => entry.spills || entry.sourceRects.some((box) =>
                     px >= box.left - 0.5 && px < box.right + 0.5 && py >= box.top - 0.5 && py < box.bottom + 0.5,
                   );
                   const firstDiff = await differences(batchActual, batchMasked, batchMasked, null, null, [], undefined, null, [], union, entry.rect, entry.prep.initial.width, entry.prep.initial.height, entry.corners, entry.prep.initial.native, entry.prep.clipped, entry.prep.clippedContents, false, [], false, ownPoint, null, null, null, [], [], null, entry.clip);
