@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-31T21:05:40.375Z",
+  "generatedAt": "2026-12-31T21:18:09.667Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -514,7 +514,7 @@
     },
     {
       "repo": "ourostack/poopalz",
-      "state": "pr",
+      "state": "scheduled",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -526,9 +526,9 @@
         {
           "file": "pages/android/app/build.gradle.kts",
           "follows": "android",
-          "current": "0.26.0",
+          "current": "0.27.0",
           "latest": "v0.27.0",
-          "behind": true
+          "behind": false
         },
         {
           "file": "pages/iphone/project.yml",
@@ -547,10 +547,7 @@
           "behind": true
         }
       ],
-      "pr": {
-        "number": 663,
-        "url": "https://github.com/ourostack/poopalz/pull/663"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/shepherd",
