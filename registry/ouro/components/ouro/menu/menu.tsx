@@ -548,7 +548,7 @@ function MenuSurface({
   open?: boolean | undefined;
   /** An anchored menu's focus on closing. */
   finalFocus?: (() => HTMLElement | boolean) | undefined;
-  /** The trigger of a menu that is no submenu: a dropdown's has focus guards of its own. */
+  /** Set for every menu but a submenu: a dropdown's trigger has focus guards of its own. Other menus leave the ref empty. */
   trigger?: RefObject<HTMLElement | null> | undefined;
   /** See {@link MenuBaseProps.collisionBoundary} and {@link MenuBaseProps.collisionPadding}. */
   collisionBoundary?: MenuBaseProps["collisionBoundary"];
@@ -856,6 +856,7 @@ export function Menu(props: MenuProps): JSX.Element {
           label={ariaLabel}
           open={isShown}
           finalFocus={finalFocus}
+          trigger={triggerRef}
           collisionBoundary={collisionBoundary}
           collisionPadding={collisionPadding}
         >
@@ -882,7 +883,7 @@ export function Menu(props: MenuProps): JSX.Element {
           onTouchEnd={pressing(false)}
           onTouchCancel={pressing(false)}
         />
-        <MenuSurface sheet={false} context className={className}>
+        <MenuSurface sheet={false} context trigger={triggerRef} className={className}>
           {body}
         </MenuSurface>
       </ContextMenu.Root>

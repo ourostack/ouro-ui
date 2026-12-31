@@ -1120,6 +1120,19 @@ describe("Menu items", () => {
     }
   });
 
+  it("hides an anchored menu's focus guards, around its items and where the app renders it", async () => {
+    await render(
+      <Menu anchor={{ x: 20, y: 20 }} open onOpenChange={() => {}} aria-label="Actions">
+        <MenuItem>Edit</MenuItem>
+      </Menu>,
+    );
+    await expect.poll(() => guardsIn(document.body)).toHaveLength(4);
+    guardsAsOnApple();
+    await expect
+      .poll(() => guardsIn(document.body).map((guard) => [guard.getAttribute("role"), guard.getAttribute("aria-hidden"), guard.getAttribute("tabindex")]))
+      .toEqual(Array.from({ length: 4 }, () => [null, "true", "0"]));
+  });
+
   it("hides the focus guards beside a dropdown's trigger in a dialog that another menu holds", async () => {
     triggerGuardsAsOnApple();
     await render(
