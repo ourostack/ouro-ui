@@ -1526,6 +1526,8 @@ export async function main(argv, { root: defaultRoot = process.cwd(), hooks = {}
       // The Copilot app's self-reported scores sit between these markers; they are not the pull request's claims.
       body = body.replace(/<!-- copilot-assessment:v1 -->[\s\S]*?<!-- \/copilot-assessment -->\n?/, "");
       body = body.replace(/<!-- START COPILOT ORIGINAL PROMPT -->[\s\S]*?<!-- END COPILOT ORIGINAL PROMPT -->/g, (block) => block.replace(/[^\r\n]/g, " "));
+      // GitHub no longer writes the end marker. It quotes the prompt, so what's skipped then is its "Original prompt" section, as long as each line in it is quoted or empty.
+      body = body.replace(/<!-- START COPILOT ORIGINAL PROMPT -->\s*<details>\s*<summary>Original prompt<\/summary>[^\S\r\n]*(?:\r?\n(?:>.*|[^\S\r\n]*))*?\r?\n<\/details>/g, (block) => block.replace(/[^\r\n]/g, " "));
       const result = readMarkdown(body, { file: "pull request body", verbs });
       claims.push(...result.claims);
       failures.push(...result.findings);
