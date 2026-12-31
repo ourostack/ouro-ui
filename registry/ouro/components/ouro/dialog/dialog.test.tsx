@@ -1202,6 +1202,28 @@ describe("centered dialog", () => {
     }
   });
 
+  it("rechecks popup scrolling when a dialog header grows and shrinks", async () => {
+    await page.viewport(800, 400);
+    document.documentElement.style.fontSize = "200%";
+    try {
+      const element = await openUncontrolled({
+        presentation: "dialog",
+        children: <p>Short content</p>,
+        footer: <Button>Save changes</Button>,
+      });
+      await expect.poll(() => element.hasAttribute("data-ouro-scroll-all")).toBe(false);
+      const header = element.querySelector<HTMLElement>("[data-ouro-dialog-header]")!;
+      const extra = document.createElement("div");
+      extra.style.height = "200px";
+      header.append(extra);
+      await expect.poll(() => element.hasAttribute("data-ouro-scroll-all")).toBe(true);
+      extra.remove();
+      await expect.poll(() => element.hasAttribute("data-ouro-scroll-all")).toBe(false);
+    } finally {
+      document.documentElement.style.fontSize = "";
+    }
+  });
+
   it("leaves a fitting dialog's popup unclipped", async () => {
     const element = await openUncontrolled({ footer: <Button>Save changes</Button> });
     await nextFrame();
