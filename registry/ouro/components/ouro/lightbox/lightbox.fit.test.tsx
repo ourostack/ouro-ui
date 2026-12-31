@@ -141,12 +141,12 @@ afterEach(async () => {
 });
 
 describe("Lightbox fit", () => {
-  it.each([["removed", false], ["disabled", false], ["disabled", true]] as const)("hands independently %s caption controls to the scroller without pulling focus back (early focus drop: %s)", async (change, earlyDrop) => {
-    let update: (value: boolean) => void = () => {};
+  it("leaves focus with the dialog when a caption control is blurred before it removes itself", async () => {
+    let remove = () => {};
     function Caption() {
-      const [changed, setChanged] = useState(false);
-      useLayoutEffect(() => { update = setChanged; }, []);
-      return change === "removed" && changed ? null : <button disabled={changed}>Caption action</button>;
+      const [removed, setRemoved] = useState(false);
+      useLayoutEffect(() => { remove = () => setRemoved(true); }, []);
+      return removed ? null : <button>Caption action</button>;
     }
     const draw = appPage();
     await draw(<Lightbox label="Photos" images={[{ ...images[0]!, caption: <Caption /> }, images[1]!]} open onOpenChange={() => {}} fit />);
@@ -154,55 +154,11 @@ describe("Lightbox fit", () => {
     await openingOver();
     const button = popup()!.querySelector<HTMLButtonElement>("figcaption button")!;
     button.focus();
-    const restore = earlyDrop ? dropFocusOnDisable() : () => {};
-    try {
-      await act(async () => update(true));
-    } finally {
-      restore();
-    }
-    expect(document.activeElement).toBe(popup()!.querySelector("[data-ouro-carousel-viewport]"));
-    await act(async () => update(false));
-    const close = headerButton("close");
-    close.focus();
-    await act(async () => update(true));
-    expect(document.activeElement).toBe(close);
-    await act(async () => update(false));
-    const outside = document.createElement("button");
-    document.body.append(outside);
-    mounted.push(outside);
-    outside.focus();
-    await act(async () => update(true));
-    expect(document.activeElement).toBe(outside);
-  });
-
-  it("keeps the focused caption control through a focusout notification before it actually blurs", async () => {
-    const draw = appPage();
-    await draw(<Lightbox label="Photos" images={[{ ...images[0]!, caption: <button>Caption action</button> }, images[1]!]} open onOpenChange={() => {}} fit />);
-    await settled();
-    await openingOver();
-    const button = popup()!.querySelector<HTMLButtonElement>("figcaption button")!;
-    button.focus();
-    button.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
-    await Promise.resolve();
-    button.remove();
-    await expect.poll(() => document.activeElement).toBe(popup()!.querySelector("[data-ouro-carousel-viewport]"));
-  });
-
-  it("disconnects the focus observer when the viewer unmounts", async () => {
-    const observe = vi.spyOn(MutationObserver.prototype, "observe");
-    const draw = appPage();
-    await draw(<Lightbox label="Photos" images={images} open onOpenChange={() => {}} fit />);
-    const dialog = popup()!;
-    const index = observe.mock.calls.findIndex(
-      ([target, options]) => target === dialog && options?.attributeFilter?.length === 1 && options.attributeFilter[0] === "disabled",
-    );
-    expect(index).toBeGreaterThanOrEqual(0);
-    const focusObserver = observe.mock.contexts[index] as MutationObserver;
-    const disconnect = vi.spyOn(focusObserver, "disconnect");
-    const root = roots.at(-1)!;
-    await act(async () => root.unmount());
-    roots.splice(roots.indexOf(root), 1);
-    expect(disconnect).toHaveBeenCalledOnce();
+    await act(async () => {
+      button.blur();
+      flushSync(remove);
+    });
+    expect(document.activeElement).toBe(popup());
   });
 
   it.each([["button", 0], ["keyboard", 0], ["button", 1], ["keyboard", 1]] as const)(

@@ -796,41 +796,6 @@ function LightboxViewer({
     const inHeader = had.matches('[data-ouro-control="lightbox"]:not([data-ouro-part="zoom-view"])');
     header.current!.parentElement!.querySelector<HTMLElement>(inHeader ? "[data-ouro-lightbox-header] button:enabled" : "[data-ouro-carousel-viewport]")!.focus();
   });
-  useLayoutEffect(() => {
-    const viewer = header.current!.parentElement!;
-    let last: Element | null = viewer.contains(document.activeElement) ? document.activeElement : null;
-    const onFocus = (event: FocusEvent) => {
-      if (event.target === viewer && event.relatedTarget === null && last && (!last.isConnected || last.matches(":disabled"))) {
-        const inHeader = last.matches('[data-ouro-control="lightbox"]:not([data-ouro-part="zoom-view"])');
-        last = null;
-        viewer.querySelector<HTMLElement>(inHeader ? "[data-ouro-lightbox-header] button:enabled" : "[data-ouro-carousel-viewport]")?.focus();
-        return;
-      }
-      last = viewer.contains(event.target as Node) ? event.target as Element : null;
-    };
-    const onBlur = (event: FocusEvent) => {
-      const target = event.target as Element;
-      queueMicrotask(() => {
-        if (last === target && target.isConnected && !target.matches(":disabled") && document.activeElement !== target) last = null;
-      });
-    };
-    const observer = new MutationObserver(() => {
-      const had = last;
-      if (!had || (document.activeElement !== had && document.activeElement !== document.body)) return;
-      if (had.isConnected && !had.matches(":disabled")) return;
-      last = null;
-      const inHeader = had.matches('[data-ouro-control="lightbox"]:not([data-ouro-part="zoom-view"])');
-      viewer.querySelector<HTMLElement>(inHeader ? "[data-ouro-lightbox-header] button:enabled" : "[data-ouro-carousel-viewport]")?.focus();
-    });
-    document.addEventListener("focusin", onFocus, true);
-    document.addEventListener("focusout", onBlur, true);
-    observer.observe(viewer, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled"] });
-    return () => {
-      observer.disconnect();
-      document.removeEventListener("focusin", onFocus, true);
-      document.removeEventListener("focusout", onBlur, true);
-    };
-  }, []);
   // The dialog chooses the scroller as it opens and focuses it a frame later. When the app's index starts the carousel
   // again in between, that scroller is gone, so the new one takes focus from what opened the viewer. After that frame,
   // focus outside the viewer is left alone, even on what opened it.
