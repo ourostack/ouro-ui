@@ -4969,9 +4969,11 @@ jobs:
     # recorded in their ci-timings), or past a ceiling (15 minutes, or 1.5 times main's), fails when
     # the run's earlier attempt or the pull request's previous full run was past it too, warns when
     # that was not, and with neither fails asking for all jobs to be run again; otherwise it warns
-    # (scripts/ci-budget.mjs, judge). A job that no ci.yml job name matches fails a pull request. It
-    # also records the wall time a developer waits, queues included, with its median over the latest
-    # runs, and the runner time the run took from the shared pool. A required check (ruleset
+    # (scripts/ci-budget.mjs, judge). The screen-reader lane has its own budget, and past it each
+    # screen reader's job is held to main's own time for it, when every spec ran (judgeLane). A job that
+    # no ci.yml job name matches fails a pull request. It also records the wall
+    # time a developer waits, queues included, with its median over the latest runs, and the runner
+    # time the run took from the shared pool. A required check (ruleset
     # 24881709) that fails only a pull request: on a merge group or a push it only warns, so it
     # never bounces a queue entry.
     needs: [plan, ci, quarantined-files, fresh-main, themes, conformance, mutation, visual, registry, e2e, theme-install, latency, lighthouse, install-gate, install, install-latest, install-upgrade, install-current, install-github]
@@ -5070,6 +5072,7 @@ jobs:
           FULL: ${{ needs.plan.outputs.full != 'false' && needs.plan.outputs.browser != 'false' && needs.plan.outputs.design != 'false' && needs.plan.outputs.design_pages == '' && needs.plan.outputs.feel_gate != 'false' && needs.plan.outputs.feel_gate_stories == '' && needs.plan.outputs.installs != 'skip' && needs.plan.outputs.heavy != 'skip' && needs.plan.outputs.check_node != 'false' }}
           FALLBACK: ${{ needs.ci.outputs.fallback == 'true' }}
           HEAD_REF: ${{ github.head_ref }}
+          SCREEN_READER_SPECS: ${{ needs.plan.outputs.screen_reader_specs }}
         run: |
           timings="$(mktemp -d "$RUNNER_TEMP/ci-budget.XXXXXX")/ci-timings.json"
           status=0
