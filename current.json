@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-31T15:20:19.460Z",
+  "generatedAt": "2026-12-31T15:36:16.301Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -97,7 +97,7 @@
     },
     {
       "repo": "ourostack/desk",
-      "state": "pr",
+      "state": "skipped",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -130,10 +130,7 @@
           "behind": true
         }
       ],
-      "pr": {
-        "number": 4577,
-        "url": "https://github.com/ourostack/desk/pull/4577"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/drift",
@@ -165,20 +162,17 @@
     },
     {
       "repo": "ourostack/factory",
-      "state": "pr",
+      "state": "scheduled",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1491",
+          "current": "v1.3.1492",
           "latest": "v1.3.1493",
           "behind": true
         }
       ],
-      "pr": {
-        "number": 2178,
-        "url": "https://github.com/ourostack/factory/pull/2178"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/flow-review",
@@ -410,7 +404,7 @@
     },
     {
       "repo": "ourostack/ouro-work-substrate",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -436,7 +430,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1239,
+        "url": "https://github.com/ourostack/ouro-work-substrate/pull/1239"
+      }
     },
     {
       "repo": "ourostack/ouroboros",
@@ -608,27 +605,24 @@
     },
     {
       "repo": "spoonjoy/spoonjoy-v2",
-      "state": "pr",
+      "state": "scheduled",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1460",
+          "current": "v1.3.1490",
           "latest": "v1.3.1493",
           "behind": true
         },
         {
           "file": "vendor/ouro-ui-core/pin.json",
           "follows": "core",
-          "current": "v1.18.7",
+          "current": "v1.18.28",
           "latest": "v1.18.29",
           "behind": true
         }
       ],
-      "pr": {
-        "number": 1848,
-        "url": "https://github.com/spoonjoy/spoonjoy-v2/pull/1848"
-      }
+      "pr": null
     }
   ]
 }
