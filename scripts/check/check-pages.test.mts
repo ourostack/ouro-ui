@@ -318,7 +318,7 @@ describe("Ouro check", () => {
     assert.deepEqual(dark(result.findings), [["/same.html", "dark", 'img "A meadow"', "the dark theme shows the light theme's picture, art.png"]]);
     // The dark run takes longer, so its light twin, which starts beside it, has its picture first.
     writeFileSync(join(folder, "same.html"), readFileSync(join(folder, "same.html"), "utf8").replace("</style>", "@media (prefers-color-scheme: dark) { h1 { animation: hold 1.5s linear } } @keyframes hold { from { opacity: .9 } to { opacity: 1 } }</style>"));
-    const darkFirst = await check({ targets: [folder], out: dir("night"), sizes: [[1440, 900]], themes: ["dark", "light"], config: { walk: false }, chromium, log: quiet });
+    const darkFirst = await check({ targets: [folder], pages: "same.html", out: dir("night"), sizes: [[1440, 900]], themes: ["dark", "light"], config: { walk: false }, chromium, log: quiet });
     assert.deepEqual(dark(darkFirst.findings), []);
   });
 
