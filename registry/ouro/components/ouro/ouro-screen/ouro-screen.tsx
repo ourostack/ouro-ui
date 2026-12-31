@@ -148,11 +148,11 @@ interface Typing {
   /** An id may move on to another kind of part, which isn't this field. */
   component: string;
   text: string;
-  /** Goes up with each edit, from the one the first tree gave. */
+  /** Goes up as the person types, from the one the first tree gave. */
   edit: number;
-  /** The newest edit on its way to the app. */
+  /** The edit last sent to the app. */
   sent: number;
-  /** The newest edit the app has taken. */
+  /** The edit the app last took. */
   heard: number;
   composing: boolean;
   focused: boolean;
@@ -493,7 +493,7 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
     field.sent = edit;
     enqueue({ message: { id, event: "change", value: { text, edit } }, drawn, refused: false, typed: field });
   }, [enqueue]);
-  /** Queues what each field says, before the app hears anything else. One the app still has by its turn is not sent again. */
+  /** Queues what the fields say, before the app hears anything else. One the app still has by its turn is not sent again. */
   const sendAllTyped = useCallback(() => {
     for (const field of parts.typing.values()) {
       if (!field.edit) continue;
@@ -788,7 +788,7 @@ const typingPause = 400;
 const textOf = (node: ComposedNode) => (node.props.text ?? "") as string;
 const editOf = (node: ComposedNode) => Number(node.props.edit ?? 0);
 
-/** What a field shows: the tree's text when it answers the newest edit, and otherwise what the person typed. */
+/** What a field shows: the tree's text when it answers the last edit, and otherwise what the person typed. */
 const shownIn = (field: Typing | undefined, node: ComposedNode) => !field || (!field.composing && editOf(node) === field.edit) ? textOf(node) : field.text;
 
 /** Losing focus is what makes a browser finish a half-composed word. */
@@ -798,7 +798,7 @@ function finishWord(field: Typing): void {
   field.composing = false;
 }
 
-/** Shows typing at once and numbers each edit, so no tree has to keep up with it and an answer to older typing never replaces newer. */
+/** Shows typing at once and numbers the edits, so the app can answer late without undoing what was typed since. */
 function ScreenTextField({ node, label, pen: { drawing, send, sendTyped, parts } }: { node: ComposedNode; label: string | undefined; pen: Pen }): JSX.Element {
   const { id, props: p } = node;
   const { typing } = parts;
@@ -836,13 +836,8 @@ function ScreenTextField({ node, label, pen: { drawing, send, sendTyped, parts }
       return;
     }
     // The tree moved the field while a word was half composed, which ended it without an event.
-    const ended = field.element !== element && field.composing;
-    if (ended) field.composing = false;
+    if (field.element !== element && field.composing) compose(false);
     Object.assign(field, { text: shownIn(field, node), tree: drawing.tree, element });
-    if (ended) {
-      rest(field);
-      redraw();
-    }
     // A browser takes focus from a field that is disabled without saying so. It comes back with the field.
     if (field.focused && p.disabled !== true && nothingFocused()) element.focus({ preventScroll: true });
   });
