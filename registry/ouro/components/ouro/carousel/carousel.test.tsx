@@ -158,6 +158,22 @@ describe("Carousel structure", () => {
     expect(document.activeElement).toBe(link);
   });
 
+  it("keeps focus in the outer carousel when its pager is removed and a hidden slide contains another pager", async () => {
+    const deck = (pager: boolean) => (
+      <Carousel label="Outer" pagerHref={pager ? (index) => `#outer-${index}` : undefined}>
+        <div>First</div>
+        <Carousel label="Inner" pagerHref={(index) => `#inner-${index}`}>{photos(2)}</Carousel>
+        <div>Last</div>
+      </Carousel>
+    );
+    const screen = await render(deck(true));
+    const outer = screen.carousel;
+    const controls = outer.querySelector<HTMLElement>(":scope > [data-ouro-carousel-buttons]")!;
+    controls.querySelectorAll<HTMLAnchorElement>('[data-ouro-part="page"]')[2]!.focus();
+    await screen.rerender(deck(false));
+    expect(document.activeElement).toBe(outer);
+  });
+
   it("is a named carousel region of slides named by their position", async () => {
     const { carousel, slides } = await render(<Carousel label="Recipe photos">{photos(3)}</Carousel>);
     expect(carousel.tagName).toBe("SECTION");

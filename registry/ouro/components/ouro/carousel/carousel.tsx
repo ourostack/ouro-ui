@@ -413,7 +413,7 @@ export function Carousel(props: CarouselProps): JSX.Element {
     const next = nextRef.current!;
     const button = had === previous ? next : had === next ? previous : undefined;
     if (had.matches('[data-ouro-control="carousel"][data-ouro-part="page"]') && !rootRef.current!.contains(had)) {
-      const pages = rootRef.current!.querySelectorAll<HTMLElement>('[data-ouro-control="carousel"][data-ouro-part="page"]');
+      const pages = previous.parentElement!.querySelectorAll<HTMLElement>('[data-ouro-control="carousel"][data-ouro-part="page"]');
       (lastIndex === 0 ? rootRef.current! : pages[pages.length - 1] ?? rootRef.current!).focus();
     } else if (lastIndex === 0 && previous.parentElement!.contains(had)) rootRef.current!.focus();
     else if (button && (had as HTMLButtonElement).disabled) button.focus();
