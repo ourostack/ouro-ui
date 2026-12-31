@@ -1,0 +1,201 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { BRANCH, PACKAGES_HOLD, keepRepo } from "./current.mjs";
+import { fakeRepo } from "./fake-github.mjs";
+import { landAll } from "./land.mjs";
+
+const SWIFT = '.package(url: "https://github.com/ourostack/ouro-ui-apple.git", exact: "0.6.0")';
+const RELEASES = { apple: { tag: "v0.9.0", sha: "a".repeat(40) } };
+const MINUTE = 60_000;
+const PUSHED = Date.parse("2026-12-31T00:00:00Z");
+const passed = { __typename: "CheckRun", name: "test", status: "COMPLETED", conclusion: "SUCCESS" };
+const failed = { ...passed, name: "Ouro check", conclusion: "FAILURE" };
+const running = { ...passed, name: "Android", status: "IN_PROGRESS", conclusion: null };
+
+/** A repository whose update is open, and `look()`, which looks at it every half minute until `until` (one look by default). */
+async function opened({ state, checks = [passed], files = {}, more = async () => false, ...options } = {}) {
+  const world = { checks };
+  const repo = fakeRepo({ "Package.swift": SWIFT, ...files }, { checks: () => world.checks, ...options });
+  await keepRepo(repo.gh, "o/r", RELEASES, {});
+  repo.merging.state = state;
+  repo.calls.length = 0;
+  let clock = PUSHED + 5 * MINUTE;
+  const log = [];
+  const look = async ({ looks = 1, before = () => {}, explain = false } = {}) => {
+    let count = 0;
+    before(1);
+    const failures = await landAll([{ gh: repo.gh, repos: [{ full_name: "o/r", private: Boolean(options.isPrivate) }] }], repo.gh, {
+      more: async () => (count += 1) < looks || more(),
+      now: () => clock,
+      sleep: async (time) => {
+        clock += time;
+        if (count >= looks) throw new Error("looked enough");
+        before(count + 1);
+      },
+      log: (line) => log.push(line),
+      explain,
+    }).catch((error) => {
+      if (error.message !== "looked enough") throw error;
+      return [];
+    });
+    return failures;
+  };
+  return { repo, pr: repo.pulls[0], world, look, log, moves: () => repo.calls.filter((call) => /^(arm|disarm) |^PUT /.test(call)) };
+}
+
+test("an update whose own check failed stays open though nothing requires that check, and one still running holds it (#7772)", async () => {
+  for (const check of [failed, running]) {
+    // GitHub calls it unstable while an optional check fails or runs, and may call it clean before it has noticed.
+    for (const state of ["UNSTABLE", "BLOCKED", "UNKNOWN", "CLEAN"]) {
+      const { pr, look, moves } = await opened({ state, checks: [passed, check] });
+      await look({ looks: 4 });
+      assert.equal(pr.state, "open");
+      assert.deepEqual(moves(), [], `${check.name} on a ${state} pull request`);
+    }
+  }
+});
+
+test("an update lands at the first look after its last check passes, once", async () => {
+  const { repo, pr, world, look, moves, log } = await opened({ state: "UNSTABLE", checks: [passed, running] });
+  await look({
+    looks: 5,
+    before: (count) => {
+      if (count !== 3) return;
+      repo.merging.state = "CLEAN";
+      world.checks = [passed];
+    },
+  });
+  assert.equal(pr.merged, "squash");
+  assert.deepEqual(moves().map((call) => call.split(" ")[0]), ["arm", "PUT"]);
+  assert.deepEqual(log, ["o/r#1: waits: its checks have not all passed", "o/r#1: merged: every check passed"]);
+});
+
+test("an update goes through the merge queue where the branch has one", async () => {
+  const { repo, pr, look, moves, log } = await opened({ state: "CLEAN" });
+  repo.merging.queue = true;
+  await look({ looks: 3 });
+  assert.equal(pr.queued, true);
+  assert.deepEqual(moves(), [`arm 1 at ${repo.refs.get(BRANCH)}`]);
+  assert.equal(log.at(-1), "o/r#1: landing: in the merge queue");
+});
+
+test("a landed update's merge commit names what it moved and credits no bot, merged directly or by the queue", async () => {
+  for (const queue of [false, true]) {
+    const { repo, pr, look } = await opened({ state: "CLEAN" });
+    repo.merging.queue = queue;
+    await look();
+    assert.deepEqual(pr.mergeCommit, { headline: "Update to Ouro UI for Apple v0.9.0 (#1)", body: "Ouro Current: Package.swift 0.6.0 to v0.9.0." });
+  }
+});
+
+test("landing falls back to a merge method the repository allows", async () => {
+  const { pr, look } = await opened({ state: "CLEAN", mergeMethods: ["MERGE"] });
+  await look();
+  assert.equal(pr.merged, "merge");
+});
+
+test("an update whose branch requires nothing is left for a person to merge", async () => {
+  const { repo, pr, look, log } = await opened({ state: "CLEAN" });
+  repo.merging.requires = false;
+  await look();
+  assert.equal(pr.state, "open");
+  assert.match(log.at(-1), /main requires no check, so a person merges it/);
+});
+
+test("auto-merge an earlier run left on is turned off while a check fails or runs, and on again once all pass", async () => {
+  const { repo, pr, world, look, moves } = await opened({ state: "UNSTABLE", checks: [passed, failed] });
+  repo.merging.queue = true;
+  pr.auto_merge = { merge_method: "squash" };
+  await look({ looks: 2 });
+  assert.equal(pr.auto_merge, null);
+  repo.merging.state = "CLEAN";
+  world.checks = [passed];
+  await look();
+  assert.deepEqual(moves().map((call) => call.split(" ")[0]), ["disarm", "arm"]);
+});
+
+test("an update somebody holds is left alone: a draft, one a review team or a package update keeps, or one whose auto-merge somebody set", async () => {
+  const holds = {
+    draft: (pr) => (pr.draft = true),
+    packages: (pr) => (pr.body += `\n${PACKAGES_HOLD}`),
+    "turned off": (pr) => (pr.turnedOff = { reasonCode: "manually_disabled", actor: { login: "mona" } }),
+    "taken out of the queue": (pr) => (pr.turnedOff = { reason: "manual", createdAt: "2026-12-31T00:01:00Z", actor: { login: "mona" } }),
+    "turned on": (pr) => (pr.auto_merge = { merge_method: "squash", enabled_by: { login: "mona" } }),
+    review: () => {},
+  };
+  for (const [hold, set] of Object.entries(holds)) {
+    const files = hold === "review" ? { ".github/ouro-current.json": JSON.stringify({ review: { team: "design-system" } }) } : {};
+    const { pr, look, moves } = await opened({ state: "CLEAN", files });
+    set(pr);
+    await look();
+    assert.equal(pr.state, "open", hold);
+    assert.deepEqual(moves(), [], hold);
+  }
+});
+
+test("an update whose auto-merge Ouro Current or GitHub turned off still lands (#7213)", async () => {
+  for (const turnedOff of [{ reasonCode: "manually_disabled", actor: { login: "ouro-current" } }, { reasonCode: "merge_error", actor: { login: "mona" } }]) {
+    const { pr, look } = await opened({ state: "CLEAN" });
+    Object.assign(pr, { turnedOff });
+    await look();
+    assert.equal(pr.merged, "squash");
+  }
+});
+
+test("an update the merge queue threw out goes back half an hour later, not at once", async () => {
+  const { repo, pr, look, moves } = await opened({ state: "CLEAN" });
+  repo.merging.queue = true;
+  pr.turnedOff = { reason: "failed_checks", createdAt: "2026-12-31T00:04:00Z", actor: { login: "github-merge-queue" } };
+  await look({ looks: 20 });
+  assert.deepEqual(moves(), []);
+  await look({ looks: 50 });
+  assert.equal(moves().length, 1);
+});
+
+test("a clean update waits while its checks may not have started: none listed yet, or a workflow still running", async () => {
+  const none = await opened({ state: "CLEAN", checks: [] });
+  none.repo.merging.committed = "2026-12-31T00:04:30Z";
+  await none.look();
+  assert.deepEqual(none.moves(), []);
+  await none.look({ looks: 6 });
+  assert.equal(none.pr.merged, "squash", "a repository with no checks on the update is not held for ever");
+
+  const later = await opened({ state: "CLEAN" });
+  later.repo.merging.running = true;
+  await later.look({ looks: 6 });
+  assert.deepEqual(later.moves(), []);
+});
+
+test("a private repository's update, whose checks cannot be read, lands once GitHub has called it clean for a minute, and the log never names it", async () => {
+  const { repo, pr, look, log, moves } = await opened({ state: "UNSTABLE", checks: null, isPrivate: true });
+  await look({ looks: 3 });
+  assert.deepEqual(moves(), []);
+  repo.merging.state = "CLEAN";
+  await look();
+  assert.deepEqual(moves(), [], "clean between two jobs is not enough");
+  await look({ looks: 4 });
+  assert.equal(pr.merged, "squash");
+  assert.deepEqual(log.filter((line) => /o\/r/.test(line)), []);
+});
+
+test("an update behind its base gets auto-merge, which has its branch updated, only when its checks passed", async () => {
+  for (const [checks, armed] of [[[passed], 1], [[passed, failed], 0]]) {
+    const { look, moves } = await opened({ state: "BEHIND", checks });
+    await look({ looks: 3 });
+    assert.equal(moves().length, armed);
+  }
+});
+
+test("a repository that cannot be read is looked at again, and its failure is reported when it stays so", async () => {
+  const { repo, look, log } = await opened({ state: "CLEAN" });
+  const { graphql } = repo.gh;
+  const lines = [];
+  const gh = { ...repo.gh, graphql: async () => { throw new Error("Something went wrong"); } };
+  let clock = PUSHED;
+  const failures = await landAll([{ gh, repos: [{ full_name: "o/r", private: false }] }], repo.gh, { now: () => clock, sleep: async (time) => (clock += time), log: (line) => lines.push(line) });
+  assert.deepEqual(failures, ["o/r: Something went wrong"]);
+  assert.equal(lines.length, 1);
+  repo.gh.graphql = graphql;
+  assert.deepEqual(await look(), []);
+  assert.match(log.at(-1), /merged/);
+});

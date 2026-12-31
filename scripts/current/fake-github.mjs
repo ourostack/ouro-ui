@@ -39,6 +39,9 @@ export function tarball(files) {
 // ---- A GitHub in memory: one repository, its refs, commits, trees, blobs and pull requests ----------------
 
 export function fakeRepo(files, { mergeMethods = ["SQUASH"], latestRelease = null, tags = [], name = "o/r", owner = "o", queued = () => false, dispatch = 204, review = 201, disarmFails = false, lostCreate = false, checks = null, isPrivate = false, refusal = "Resource not accessible by integration" } = {}) {
+  // What land.mjs meets, for a test to set: what GitHub says of the pull request, whether its base has a merge queue or
+  // requires a check, its unfinished runs, and when its last commit was made.
+  const merging = { state: null, queue: false, requires: true, running: false, committed: "2026-12-31T00:00:00Z" };
   let next = 1;
   const id = () => `${(next++).toString(16).padStart(40, "0")}`;
   const blobs = new Map();
@@ -143,6 +146,15 @@ export function fakeRepo(files, { mergeMethods = ["SQUASH"], latestRelease = nul
       if (lostCreate && pulls.length === 1) return { status: 502, headers: new Map(), text: async () => "Bad Gateway" };
       return ok(pr, 201);
     }
+    if (path === "repos/o/r/rules/branches/main?per_page=100") return ok(merging.requires ? [{ type: "required_status_checks", parameters: {} }] : []);
+    if (path.startsWith("repos/o/r/actions/runs?head_sha=")) return ok({ workflow_runs: [{ status: merging.running ? "in_progress" : "completed" }] });
+    if ((match = /^repos\/o\/r\/pulls\/(\d+)\/merge$/.exec(path)) && method === "PUT") {
+      const pr = pulls[Number(match[1]) - 1];
+      if (input.sha !== pr.head.sha) return { status: 409, headers: new Map(), text: async () => JSON.stringify({ message: "Head branch was modified. Review and try the merge again." }) };
+      if (!mergeMethods.includes(input.merge_method.toUpperCase())) return { status: 405, headers: new Map(), text: async () => JSON.stringify({ message: `${input.merge_method} merges are not allowed on this repository.` }) };
+      Object.assign(pr, { state: "closed", merged: input.merge_method, mergeCommit: { headline: input.commit_title, body: input.commit_message } });
+      return ok({ merged: true });
+    }
     if ((match = /^repos\/o\/r\/pulls\/(\d+)$/.exec(path)) && method === "GET") return ok(pulls[Number(match[1]) - 1]);
     if ((match = /^repos\/o\/r\/pulls\/(\d+)$/.exec(path)) && method === "PATCH") {
       const pr = pulls[Number(match[1]) - 1];
@@ -172,6 +184,19 @@ export function fakeRepo(files, { mergeMethods = ["SQUASH"], latestRelease = nul
       if (!nodes) return ok({ errors: [{ message: refusal }] });
       return ok({ data: { repository: { object: { parents: { nodes: (commits.get(input.variables.oid)?.parents ?? []).slice(0, 1).map((oid) => ({ oid })) }, statusCheckRollup: { contexts: { pageInfo: { hasNextPage: false, endCursor: null }, nodes } } } } } });
     }
+    if (path === "graphql" && input.query.includes("mergeStateStatus")) {
+      const rules = trees.get(commits.get(refs.get("main")).tree).get(".github/ouro-current.json");
+      const nodes = pulls.filter((pr) => pr.state === "open").map((pr) => ({
+        id: pr.node_id, number: pr.number, title: pr.title, body: pr.body, isDraft: Boolean(pr.draft), isInMergeQueue: Boolean(pr.queued), isCrossRepository: false,
+        mergeStateStatus: merging.state, headRefOid: pr.head.sha, baseRefName: "main",
+        autoMergeRequest: pr.auto_merge ? { enabledBy: { login: pr.auto_merge.enabled_by?.login ?? "ouro-current" } } : null,
+        first: { nodes: [{ commit: { message: commits.get(pr.head.sha).message } }] },
+        last: { nodes: [{ commit: { committedDate: merging.committed } }] },
+        timelineItems: { nodes: pr.turnedOff ? [pr.turnedOff] : [] },
+      }));
+      return ok({ data: { r0: { rules: rules ? { text: blobs.get(rules).toString() } : null, pullRequests: { nodes } } } });
+    }
+    if (path === "graphql" && input.query.includes("refUpdateRule")) return ok({ data: { repository: { ref: { refUpdateRule: null } } } });
     if (path === "graphql") {
       const pr = pulls.find((item) => item.node_id === input.variables.id);
       if (input.query.includes("disablePullRequestAutoMerge")) {
@@ -185,7 +210,9 @@ export function fakeRepo(files, { mergeMethods = ["SQUASH"], latestRelease = nul
       if (input.query.includes("timelineItems")) return ok({ data: { node: { timelineItems: { nodes: pr.turnedOff ? [pr.turnedOff] : [] } } } });
       calls.push(`arm ${pr.number} at ${refs.get(BRANCH)}`);
       if (!mergeMethods.includes(input.variables.method)) return ok({ errors: [{ message: `Merge method ${input.variables.method.toLowerCase()} merging is not allowed on this repository` }] });
+      if (merging.state === "CLEAN" && !merging.queue) return ok({ errors: [{ message: "Pull request Pull request is in clean status" }] });
       pr.autoMerge = input.variables.method;
+      pr.queued = merging.state === "CLEAN";
       pr.auto_merge = { merge_method: input.variables.method.toLowerCase() };
       pr.mergeCommit = { headline: input.variables.headline, body: input.variables.body };
       return ok({ data: { enablePullRequestAutoMerge: { clientMutationId: null } } });
@@ -195,7 +222,7 @@ export function fakeRepo(files, { mergeMethods = ["SQUASH"], latestRelease = nul
   const fileAt = (ref, path) => blobs.get(trees.get(commits.get(refs.get(ref)).tree).get(path))?.toString();
   /** Every file on a branch, as a Map of path to bytes. */
   const filesAt = (ref) => new Map([...trees.get(commits.get(refs.get(ref)).tree)].map(([path, sha]) => [path, blobs.get(sha)]));
-  return { fetch, gh: createGitHub({ token: "t", fetch, sleep: async () => {} }), commitTree: (sha) => commits.get(sha).tree, refs, pulls, calls, fileAt, filesAt, setMain: (changes) => {
+  return { fetch, gh: createGitHub({ token: "t", fetch, sleep: async () => {} }), commitTree: (sha) => commits.get(sha).tree, refs, pulls, merging, calls, fileAt, filesAt, setMain: (changes) => {
     const base = new Map(trees.get(commits.get(refs.get("main")).tree));
     for (const [path, text] of Object.entries(changes)) base.set(path, blob(text));
     const sha = id();

@@ -302,7 +302,7 @@ test("Ouro HX moves a dependency and its npm lock with the installed item, keepi
   assert.deepEqual(resolved.packages[""].dependencies, updated.dependencies);
   assert.equal(updated.version, "1.0.1");
   assert.equal(resolved.version, updated.version);
-  assert.equal(result.pr.autoMerge, true);
+  assert.equal(result.pr.note, "it lands once every check has passed");
 });
 
 test("Ouro HX checks the app's pnpm importer, not another copy of the package, and verifies the new resolution", async () => {
@@ -335,7 +335,7 @@ test("Ouro HX checks the app's pnpm importer, not another copy of the package, a
   assert.equal(repo.fileAt(BRANCH, "web/package.json"), JSON.stringify(manifest));
   assert.equal(repo.fileAt(BRANCH, "web/pnpm-lock.yaml"), lock("1.9.0"));
   assert.match(repo.pulls[0].body, /pnpm add -D @base-ui\/react@\^1\.10\.0/);
-  assert.doesNotMatch(repo.pulls[0].body, /merges itself/);
+  assert.doesNotMatch(repo.pulls[0].body, /Ouro Current merges this pull request/);
   assert.deepEqual(lintMarkdown(repo.pulls[0].body, { file: "pull request body" }), []);
 });
 
@@ -346,7 +346,7 @@ test("Ouro HX leaves a compatible locked package alone and names the repair when
     const result = await keepRepo(repo.gh, "o/r", RELEASES, { tarball, exec: async () => { throw Object.assign(new Error("private log"), { code: 1 }); } });
     assert.equal(repo.fileAt(BRANCH, "package-lock.json"), lock(version));
     assert.equal(JSON.parse(repo.fileAt(BRANCH, "package.json")).dependencies["@base-ui/react"], "^1.9.0");
-    assert.equal(result.pr.autoMerge, version === "1.11.0");
+    assert.equal(result.pr.note, version === "1.11.0" ? "it lands once every check has passed" : "package update needed");
     assert.doesNotMatch(repo.pulls[0].body, /private log|recharts/);
     if (version === "1.9.0") assert.match(repo.pulls[0].body, /npm install @base-ui\/react@\^1\.10\.0/);
     else assert.doesNotMatch(repo.pulls[0].body, /@base-ui/);
@@ -386,7 +386,7 @@ test("Ouro HX checks the minimum of installed test tooling without downgrading a
       "package-lock.json": JSON.stringify({ packages: { "node_modules/@base-ui/react": { version: "1.10.0" }, "node_modules/vitest": { version } } }),
     }, "", { devDependencies: ["vitest"], meta: { requires: { vitest: ">=4.1.11" } } });
     const result = await keepRepo(repo.gh, "o/r", RELEASES, { tarball, exec: async () => {} });
-    assert.equal(result.pr.autoMerge, version === "5.0.0");
+    assert.equal(result.pr.note, version === "5.0.0" ? "it lands once every check has passed" : "package update needed");
     if (version === "4.0.0") assert.match(repo.pulls[0].body, /npm install -D vitest@\^4\.1\.11/);
   }
 });
@@ -2283,10 +2283,9 @@ test("commit-only web locks keep their update and follow-up work when core also 
     const sources = { ...webSources(history), webCompare: async (base, head) => ({ status: base === head ? "identical" : "diverged", ahead_by: base === head ? 0 : 10 }), assetFile: async () => Buffer.from("css v2") };
     const first = await keepRepo(repo.gh, "o/r", releases, sources, { now: () => at });
     assert.equal(first.pr.pushed, true);
-    repo.pulls[0].autoMerge = null;
     const second = await keepRepo(repo.gh, "o/r", releases, sources, { now: () => at });
     assert.equal(second.pr.pushed, false);
-    assert.equal(repo.pulls[0].autoMerge, "SQUASH", "normal follow-up rearms the update");
+    assert.equal(second.pr.note, "it lands once every check has passed", "the update still goes on by itself");
     assert.equal(JSON.parse(repo.fileAt(BRANCH, webFile)).sources[0].commit, history[1].sha);
     if (withCore) assert.equal(JSON.parse(repo.fileAt(BRANCH, coreFile)).tag, RELEASES.core.tag);
   }
@@ -2668,7 +2667,8 @@ test("one pull request per repository: opened once, left alone when nothing chan
   const first = await keepRepo(repo.gh, "o/r", RELEASES, {});
   assert.equal(first.state, "pr");
   assert.equal(first.pr.title, "Update to Ouro UI for Apple v0.9.0");
-  assert.equal(first.pr.autoMerge, true);
+  assert.deepEqual([first.pr.autoMerge, first.pr.note], [false, "it lands once every check has passed"]);
+  assert.ok(!repo.calls.some((call) => call.startsWith("arm ")), "land.mjs lands it, once every check has passed (#7772)");
   assert.equal(repo.fileAt(BRANCH, "Package.swift"), SWIFT.replace("0.6.0", "0.9.0"));
   assert.equal(repo.fileAt("main", "Package.swift"), SWIFT, "the default branch is never written");
   const pushes = repo.calls.filter((call) => call.startsWith("POST repos/o/r/git/commits")).length;
@@ -2874,18 +2874,17 @@ test("an update pull request in a merge queue is left as it is, not failed, and 
   assert.equal(repo.fileAt(BRANCH, "Package.swift"), SWIFT.replace("0.6.0", "0.10.0"));
 });
 
-test("a push to an update pull request with auto-merge on turns it off first and on again after, so a merge queue cannot take the pull request before its checks start", async () => {
+test("a push to an update pull request with auto-merge on turns it off first and leaves it off, so nothing takes the pull request before its new checks have passed", async () => {
   const repo = fakeRepo({ "Package.swift": SWIFT });
   await keepRepo(repo.gh, "o/r", RELEASES, {});
   const before = repo.refs.get(BRANCH);
-  assert.ok(repo.pulls[0].auto_merge, "the first run turns auto-merge on");
+  repo.pulls[0].auto_merge = { merge_method: "squash" };
   const newer = { ...RELEASES, apple: { ...RELEASES.apple, tag: "v0.10.0", sha: "f".repeat(40) } };
   const start = repo.calls.length;
   const again = await keepRepo(repo.gh, "o/r", newer, {});
-  assert.equal(again.pr.autoMerge, true);
-  const after = repo.refs.get(BRANCH);
+  assert.deepEqual([again.pr.autoMerge, again.pr.note], [false, "it lands once every check has passed"]);
   const steps = repo.calls.slice(start).filter((call) => /^(disarm|arm) |^PATCH repos\/o\/r\/git\/refs/.test(call));
-  assert.deepEqual(steps, [`disarm 1 at ${before}`, `PATCH repos/o/r/git/refs/heads/${BRANCH}`, `arm 1 at ${after}`]);
+  assert.deepEqual(steps, [`disarm 1 at ${before}`, `PATCH repos/o/r/git/refs/heads/${BRANCH}`]);
   // Nothing to push: auto-merge is left as it is.
   const quiet = repo.calls.length;
   await keepRepo(repo.gh, "o/r", newer, {});
@@ -2897,7 +2896,7 @@ test("an update pull request whose auto-merge somebody turned off stays off, thr
   for (const turnedOff of [{ reasonCode: "manually_disabled", actor: { login: "mona" } }, { reason: "manual", actor: { login: "mona" } }]) {
     const repo = fakeRepo({ "Package.swift": SWIFT });
     await keepRepo(repo.gh, "o/r", RELEASES, {});
-    assert.match(repo.pulls[0].body, /merges itself when they pass/);
+    assert.match(repo.pulls[0].body, /Ouro Current merges this pull request once every one of them has passed/);
     Object.assign(repo.pulls[0], { auto_merge: null, turnedOff });
     const start = repo.calls.length;
     for (const [releases, pushed] of [[RELEASES, false], [newer, true], [newer, false]]) {
@@ -2910,16 +2909,7 @@ test("an update pull request whose auto-merge somebody turned off stays off, thr
     // Turned back on: the next release goes round as before.
     repo.pulls[0].auto_merge = { merge_method: "squash" };
     assert.equal((await keepRepo(repo.gh, "o/r", RELEASES, {})).pr.autoMerge, true);
-    assert.match(repo.pulls[0].body, /merges itself when they pass/);
-  }
-});
-
-test("an update pull request gets auto-merge back when Ouro Current itself turned it off, or GitHub did (#7213)", async () => {
-  for (const turnedOff of [{ reasonCode: "manually_disabled", actor: { login: "ouro-current" } }, { reasonCode: "merge_error", actor: { login: "mona" } }]) {
-    const repo = fakeRepo({ "Package.swift": SWIFT });
-    await keepRepo(repo.gh, "o/r", RELEASES, {});
-    Object.assign(repo.pulls[0], { auto_merge: null, turnedOff });
-    assert.equal((await keepRepo(repo.gh, "o/r", RELEASES, {})).pr.autoMerge, true);
+    assert.match(repo.pulls[0].body, /Ouro Current merges this pull request once every one of them has passed/);
   }
 });
 
@@ -3009,18 +2999,18 @@ test("an update refused because main's workflows changed under it is built again
     const kept = await keepRepo(gh, "o/r", newer, {});
     assert.equal(kept.state, "pr");
     assert.equal(kept.pr.pushed, true);
-    assert.equal(kept.pr.autoMerge, true, "auto-merge is on again after the second push");
+    assert.equal(kept.pr.note, "it lands once every check has passed");
     assert.equal(writes.length, 2);
     assert.equal(repo.fileAt(BRANCH, CHECKS), "name: New\n");
     assert.equal(repo.fileAt(BRANCH, "Package.swift"), SWIFT.replace("0.6.0", "0.10.0"));
     assert.equal(repo.pulls.length, 1);
-    assert.ok(repo.pulls[0].autoMerge);
   }
 });
 
-test("a refused update whose pull request someone else then pushed to leaves their commit there, with auto-merge on", async () => {
+test("a refused update whose pull request someone else then pushed to leaves their commit there", async () => {
   const repo = fakeRepo({ "Package.swift": SWIFT, ".github/workflows/checks.yml": "name: Old\n" });
   await keepRepo(repo.gh, "o/r", RELEASES, {});
+  repo.pulls[0].auto_merge = { merge_method: "squash" };
   let theirs;
   const { gh, writes } = refusingOldWorkflows(repo, () => {
     repo.setMain({ ".github/workflows/checks.yml": "name: New\n", "fix.txt": "theirs" });
@@ -3033,7 +3023,6 @@ test("a refused update whose pull request someone else then pushed to leaves the
   assert.equal(writes.length, 1);
   assert.equal(repo.refs.get(BRANCH), theirs);
   assert.equal(repo.calls.filter((call) => call.startsWith("disarm ")).length, 1);
-  assert.ok(repo.pulls[0].autoMerge, "auto-merge, turned off before the refused push, is on again");
 });
 
 test("a refused update fails the repository when main has not moved, or moves under every try", async () => {
@@ -3091,13 +3080,6 @@ test("a repository that caught up on its own has its stale pull request closed",
   assert.equal(repo.pulls[0].state, "closed");
 });
 
-test("auto-merge falls back to a merge method the repository allows", async () => {
-  const repo = fakeRepo({ "Package.swift": SWIFT }, { mergeMethods: ["MERGE"] });
-  const result = await keepRepo(repo.gh, "o/r", RELEASES, {});
-  assert.equal(result.pr.autoMerge, true);
-  assert.equal(repo.pulls[0].autoMerge, "MERGE");
-});
-
 test("a repository that names a review team gets its update with auto-merge off and that team asked to review (#2296)", async () => {
   const rules = JSON.stringify({ review: { team: "design-system" } });
   const repo = fakeRepo({ "Package.swift": SWIFT, ".github/ouro-current.json": rules });
@@ -3126,12 +3108,12 @@ test("a repository that names a review team gets its update with auto-merge off 
 test("a repository that adds a review team has its armed update pull request disarmed, and not armed again (#2296)", async () => {
   const repo = fakeRepo({ "Package.swift": SWIFT });
   await keepRepo(repo.gh, "o/r", RELEASES, {});
-  assert.ok(repo.pulls[0].auto_merge, "armed while the repository asks for no review");
+  repo.pulls[0].auto_merge = { merge_method: "squash" };
   repo.setMain({ ".github/ouro-current.json": JSON.stringify({ review: { team: "o/design-system" } }) });
   const result = await keepRepo(repo.gh, "o/r", RELEASES, {});
   assert.equal(result.pr.autoMerge, false);
   assert.equal(repo.pulls[0].auto_merge, null);
-  assert.equal(repo.calls.filter((call) => call.startsWith("arm ")).length, 1);
+  assert.equal(repo.calls.filter((call) => call.startsWith("arm ")).length, 0);
   assert.deepEqual(repo.pulls[0].requested_teams, [{ slug: "design-system" }]);
 });
 
@@ -3344,15 +3326,6 @@ test("--with-token opens the update with GH_TOKEN, only for the repositories nam
   await assert.rejects(main(["--with-token"], {}), /--with-token needs --only/);
   await assert.rejects(main(["--with-token", "--only", "org/app", "--dry-run"], { GH_TOKEN: "t" }), /is not --dry-run/);
   await assert.rejects(main(["--with-token", "--only", "org/app"], {}), /--with-token needs GH_TOKEN/);
-});
-
-test("auto-merge names the merge commit itself, so GitHub adds no Co-authored-by trailer for the bot", async () => {
-  const repo = fakeRepo({ "Package.swift": SWIFT });
-  const result = await keepRepo(repo.gh, "o/r", RELEASES, {});
-  const { headline, body } = repo.pulls[0].mergeCommit;
-  assert.equal(headline, `${result.pr.title} (#${result.pr.number})`);
-  assert.equal(body, "Ouro Current: Package.swift 0.6.0 to v0.9.0.");
-  assert.doesNotMatch(`${headline}\n${body}`, /co-authored-by|\[bot\]/i);
 });
 
 test("an Ouro check rule an update brings in has the findings the pull request's checks reported recorded as known, the run after, and kept while the next checks run", async () => {
