@@ -548,8 +548,8 @@ function MenuSurface({
   open?: boolean | undefined;
   /** An anchored menu's focus on closing. */
   finalFocus?: (() => HTMLElement | boolean) | undefined;
-  /** Set for every menu but a submenu: a dropdown's trigger has focus guards of its own. Other menus leave the ref empty. */
-  trigger?: RefObject<HTMLElement | null> | undefined;
+  /** The button that opens a dropdown, which has focus guards of its own. Other menus leave the ref empty. */
+  trigger: RefObject<HTMLElement | null>;
   /** See {@link MenuBaseProps.collisionBoundary} and {@link MenuBaseProps.collisionPadding}. */
   collisionBoundary?: MenuBaseProps["collisionBoundary"];
   collisionPadding?: MenuBaseProps["collisionPadding"];
@@ -582,11 +582,10 @@ function MenuSurface({
   const inMenu = useContext(MenuContext) !== null;
   const inBar = useContext(MenuBarContext);
   const inside = inMenu || inBar;
-  // A dropdown in a dialog that a menu holds is inside that menu, but has a trigger with guards of its own.
   const hidePositionerGuards = useCallback(
-    (element: HTMLElement | null) => (trigger === undefined || inBar ? hideGuards(element) : hideOwnGuards(element!, trigger)),
-    // Stryker disable next-line ArrayDeclaration: a mounted menu keeps its trigger's ref and its place in or out of a bar.
-    [trigger, inBar],
+    (element: HTMLElement | null) => hideOwnGuards(element!, trigger),
+    // Stryker disable next-line ArrayDeclaration: a mounted menu keeps its trigger's ref.
+    [trigger],
   );
   const surface = (
     <BaseMenu.Portal data-slot="menu-portal" {...portal} data-ouro="menu-portal" className={floatingPortalClass}>
@@ -1371,6 +1370,8 @@ export interface MenuSubProps {
  */
 export function MenuSub({ label, icon, children, disabled, backLabel = "Back" }: MenuSubProps): JSX.Element {
   const { sheet } = useMenuPart("MenuSub");
+  // Its item's guards are in the parent menu, which hides them.
+  const noTrigger = useRef<HTMLElement | null>(null);
   // Owned here, so the Back item can close only this submenu.
   const [open, setOpen] = useState(false);
   // Once the submenu closes other than by the pointer leaving (the left arrow, Escape, a press), a pointer resting on its item
@@ -1420,7 +1421,7 @@ export function MenuSub({ label, icon, children, disabled, backLabel = "Back" }:
         </span>
         <ChevronIcon />
       </BaseMenu.SubmenuTrigger>
-      <MenuSurface sheet={sheet} context={false}>
+      <MenuSurface sheet={sheet} context={false} trigger={noTrigger}>
         {sheet && (
           <BaseMenu.Item data-slot="menu-sub-back" data-ouro-menu-back="" data-ouro-control="menu" data-ouro-part="back" className={menuItemClass} closeOnClick={false} onClick={() => setOpen(false)}>
             <ChevronIcon back />
