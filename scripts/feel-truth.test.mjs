@@ -46,10 +46,28 @@ test('words against code: a line the model never answered for is asked for again
   };
   assert.equal(await main([code, '--out', path.join(dir, 'out'), '--tries', '2'], models), 3);
   assert.equal(traces, 2);
-  assert.match(fs.readFileSync(path.join(dir, 'out/truth-summary.md'), 'utf8'), /1 of 2 lines can be untrue[^]*Incomplete.*following src\/send\.ts:3:/);
+  assert.match(fs.readFileSync(path.join(dir, 'out/truth-summary.md'), 'utf8'), /Incomplete: possible findings in 1 of 2 listed lines so far[^]*Incomplete.*following src\/send\.ts:3:/);
   assert.equal(await main([code, '--out', path.join(dir, 'out2'), '--tries', '1'], async () => 'I could not say.'), 3);
   assert.equal(await main([code, '--out', path.join(dir, 'out3'), '--tries', '1'], async () => JSON.stringify([{ ...sent, quote: 'Never written.' }])), 3);
   assert.equal(await main([code, '--out', path.join(dir, 'out4'), '--tries', '1'], async () => '[]'), 3);
+});
+
+test('words against code: incomplete output starts with its status, even when no findings were returned', async (t) => {
+  const { dir, code } = app();
+  const log = t.mock.method(console, 'log', () => {});
+  t.mock.method(console, 'error', () => {});
+  for (const [name, models] of [
+    ['listing', async () => '[]'],
+    ['tracing', replies([])],
+  ]) {
+    const out = path.join(dir, name);
+    assert.equal(await main([code, '--out', out, '--tries', '1'], models), 3);
+    const firstLine = fs.readFileSync(path.join(out, 'truth-summary.md'), 'utf8').split('\n')[0];
+    assert.match(firstLine, /^# Words against code: Incomplete\b/);
+    assert.match(log.mock.calls.at(-1).arguments[0], /^Incomplete\b/);
+    assert.doesNotMatch(firstLine, /0 of \d+ lines can be untrue/);
+    assert.doesNotMatch(log.mock.calls.at(-1).arguments[0], /0 of \d+ lines can be untrue/);
+  }
 });
 
 test('words against code: a second look, told to prove each case wrong, sets aside the ones that fall, and one left unanswered stays with the run incomplete', async () => {

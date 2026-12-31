@@ -1,0 +1,1 @@
+- Ouro Feel's critic says less about a website that serves its visitors well. It reports a fault only when it can say what it costs somebody who turns up, and leaves out what would only be nicer.

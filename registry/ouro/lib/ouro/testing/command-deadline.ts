@@ -4,12 +4,49 @@ interface Deadline {
 }
 
 interface RunnerState {
-  runner?: { _deadline?: Deadline | undefined };
+  /** Vitest 5 keeps the running test's deadline; Vitest 4 only when it started and its timeout. */
+  runner?: { _deadline?: Deadline | undefined; _currentTaskStartTime?: number | undefined; _currentTaskTimeout?: number | undefined };
   commands: { triggerCommand: (command: string, args: unknown[], error?: Error) => Promise<unknown> };
 }
 
 /** The commands `userEvent` sends (`ensureAwaited` in @vitest/browser), which Vitest does not register with the deadline. */
 const USER_EVENT_COMMANDS = new Set(["__vitest_keyboard", "__vitest_type", "__vitest_tab", "__vitest_cleanup"]);
+
+/** The commands that wait for an element before they use the mouse or a finger on it, and where each takes its options. */
+const WAITING_COMMANDS = new Map([
+  ["__vitest_click", 1],
+  ["__vitest_dblClick", 1],
+  ["__vitest_tripleClick", 1],
+  ["__vitest_hover", 1],
+  ["__vitest_dragAndDrop", 2],
+  ["tap", 1],
+]);
+
+/** The page's own clock, taken before a test can fake it: the one Vitest 4 times a test by. */
+const now = performance.now.bind(performance);
+
+/** Milliseconds the running test has left, a little short of its timeout, or undefined where none is timed. */
+function timeLeft(runner: RunnerState["runner"]): number | undefined {
+  if (runner?._deadline) return runner._deadline.derive();
+  const { _currentTaskStartTime: started, _currentTaskTimeout: timeout } = runner ?? {};
+  if (!started || !timeout || timeout === Number.POSITIVE_INFINITY) return undefined;
+  return Math.max(1, Math.floor(started + timeout - now()) - 100);
+}
+
+/** Playwright's own limit on an action, when the app's Vitest config sets one. */
+function actionTimeout(): number | undefined {
+  const worker = (globalThis as { __vitest_worker__?: { config?: { browser?: { providerOptions?: { actionTimeout?: number } } } } }).__vitest_worker__;
+  return worker?.config?.browser?.providerOptions?.actionTimeout;
+}
+
+/** A waiting command's arguments, with its timeout no longer than its test has left. To Playwright, 0 is no limit. */
+function endWithTest(args: unknown[], at: number, left: number): unknown[] {
+  const options = args[at] as { timeout?: number } | undefined;
+  const asked = options?.timeout ?? actionTimeout();
+  const capped = [...args];
+  capped[at] = { ...options, timeout: asked ? Math.min(asked, left) : left };
+  return capped;
+}
 
 /** The command as a timeout names it: its verb, and its first string argument (the text typed) when it has one. */
 export function describeCommand(command: string, args: unknown[]): string {
@@ -25,6 +62,11 @@ export function describeCommand(command: string, args: unknown[]): string {
  * made while a deadline runs is tracked with it. Where no test deadline is running, it does nothing.
  * @claim "Wraps the browser runner's command entry point, which Vitest reads on every call, so a `userEvent` command made while a deadline runs is tracked with it." registry/ouro/lib/ouro/testing/command-deadline.test.ts verify:testExists(registry/ouro/lib/ouro/testing/command-deadline.test.ts::trackUserEventCommands > registers a userEvent command with the running test's deadline, named with its text)
  * @claim "Where no test deadline is running, it does nothing." registry/ouro/lib/ouro/testing/command-deadline.test.ts verify:testExists(registry/ouro/lib/ouro/testing/command-deadline.test.ts::trackUserEventCommands > does nothing when no test deadline is running)
+ *
+ * It also ends an action that waits for its element (a click, a hover, a wheel, a drag and drop, `commands.tap`) before its
+ * test times out, whatever `timeout` it was given: Playwright would otherwise go on waiting, and act in the next test.
+ * @claim "It also ends an action that waits for its element" registry/ouro/lib/ouro/testing/command-deadline.test.ts verify:testExists(registry/ouro/lib/ouro/testing/command-deadline.test.ts::trackUserEventCommands > gives a waiting action no longer than its test has left) verify:testExists(registry/ouro/lib/ouro/testing/command-deadline.test.ts::trackUserEventCommands > sends a wheel only once a hover that ends with the test has found the element) verify:testExists(registry/ouro/lib/ouro/testing/command-deadline.test.ts::trackUserEventCommands > works out the time left from the test's start on Vitest 4)
+ * @claim "Playwright would otherwise go on waiting" registry/ouro/lib/ouro/testing/commands.test.ts verify:testExists(registry/ouro/lib/ouro/testing/commands.test.ts::a click left waiting by a timed-out test never lands in the next one)
  */
 export function trackUserEventCommands(state: RunnerState | undefined = (globalThis as { __vitest_browser_runner__?: RunnerState }).__vitest_browser_runner__): void {
   const commands = state?.commands;
@@ -34,7 +76,12 @@ export function trackUserEventCommands(state: RunnerState | undefined = (globalT
       const value: unknown = Reflect.get(target, key, receiver);
       if (key !== "triggerCommand" || typeof value !== "function") return value;
       return (command: string, args: unknown[], error?: Error) => {
-        const promise = value.call(target, command, args, error) as Promise<unknown>;
+        const send = (name: string, sent: unknown[]) => value.call(target, name, sent, error) as Promise<unknown>;
+        const left = timeLeft(state.runner);
+        // Vitest hovers before it turns the wheel, and gives that hover no timeout. This one finds the element first.
+        if (command === "__vitest_wheel" && left !== undefined) return send("__vitest_hover", endWithTest([args[0]], 1, left)).then(() => send(command, args));
+        const at = WAITING_COMMANDS.get(command);
+        const promise = send(command, at === undefined || left === undefined ? args : endWithTest(args, at, left));
         const deadline = state.runner?._deadline;
         if (!USER_EVENT_COMMANDS.has(command) || !deadline) return promise;
         return deadline.track(describeCommand(command, args), promise, deadline.derive(), error);

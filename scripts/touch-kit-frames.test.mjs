@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import { performance } from "node:perf_hooks";
 import { mock, test } from "node:test";
 import { clearTimeout, setTimeout } from "node:timers";
-import { DRAG_SLOW_MS, drag, touchDrag, touchStep } from "../registry/ouro/lib/ouro/testing/commands.ts";
+import { DRAG_SLOW_MS, drag, resetPointer, touchDrag, touchStep } from "../registry/ouro/lib/ouro/testing/commands.ts";
 
 // The touch kit's frame logic against a stand-in Chromium page, where Playwright lists a frame
 // exactly when the test says. In a real browser the delay before Playwright lists a new frame in
@@ -746,6 +746,19 @@ test("a touch Chromium never acknowledges is refused at the time limit, saying s
     await assert.rejects(start(), /^Error: touchStep: Chromium had not acknowledged the touchStart at \(100, 350\) within 5000ms\b/);
     assert.ok(performance.now() - started < 8000);
     assert.deepEqual(sent.map(({ type }) => type), ["touchStart"]);
+  } finally {
+    stop();
+  }
+});
+
+test("a touch drag still waiting for its frame when its test ends sends no touch", async () => {
+  const { ctx, sent, drag, stop } = stage();
+  Object.assign(ctx.page, { evaluate: async () => {}, mouse: { move: async () => {}, up: async () => {} } });
+  try {
+    const dragged = assert.rejects(drag(), /^Error: touchDrag: the test that ran this ended before it finished, so the rest of its input was not sent\./);
+    await resetPointer(ctx);
+    await dragged;
+    assert.deepEqual(sent.filter(({ type }) => type.startsWith("touch")), []);
   } finally {
     stop();
   }

@@ -143,7 +143,7 @@ export async function startCli({ command, real, broken, listed, help, worked = [
     async call(_name, { command: script }, shown = (value) => value) {
       const { text, code, folder } = await shell(String(script ?? ""));
       const ended = code === null ? `[No answer in ${timeoutMs / 1000} seconds, so it was stopped]` : code === 0 ? "" : `[Ended with exit code ${code}]`;
-      const runs = shown(runsIn(folder, code === null)).map((run) => ({ name: nameOf(run.args), args: run.args, text: [run.out, run.err].filter(Boolean).join("\n"), run: true, ...readRun(run, { command, named, worked, nothing, lists }) }));
+      const runs = shown(runsIn(folder, code === null)).map((run) => ({ name: nameOf(run.args), args: run.args, text: [run.out, run.err].filter(Boolean).join("\n"), said: [run.out, run.err], run: true, ...readRun(run, { command, named, worked, nothing, lists }) }));
       return { isError: false, text: [middleOut(text).trimEnd(), ended].filter(Boolean).join("\n") || "[It printed nothing]", runs };
     },
     async close() {

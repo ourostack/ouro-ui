@@ -47,18 +47,18 @@ export const emulateLocale: BrowserCommand<[EmulateLocaleOptions]> = async (ctx,
  * hover, which first checks that its target takes the pointer, never moves the pointer that
  * would close it.
  */
-export const parkPointer: BrowserCommand<[]> = async (ctx) => {
+export const pointerToCorner: BrowserCommand<[]> = async (ctx) => {
   const box = await ctx.iframe.owner().boundingBox();
-  if (!box) throw new Error("parkPointer: the test page's frame is not visible");
+  if (!box) throw new Error("pointerToCorner: the test page's frame is not visible");
   // Inside the frame, so the page sees the pointer leave and arrive.
   await ctx.page.mouse.move(box.x + 1, box.y + 1);
 };
 
-export const conformanceCommands = { emulateLocale, parkPointer };
+export const conformanceCommands = { emulateLocale, pointerToCorner };
 
 declare module "vitest/browser" {
   interface BrowserCommands {
     emulateLocale: (options: EmulateLocaleOptions) => Promise<void>;
-    parkPointer: () => Promise<void>;
+    pointerToCorner: () => Promise<void>;
   }
 }

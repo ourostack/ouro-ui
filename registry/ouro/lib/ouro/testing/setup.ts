@@ -13,7 +13,7 @@ import { trackUserEventCommands } from "./command-deadline.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false;
 
-// A userEvent command that never answers fails its test naming the command (command-deadline.ts).
+// A userEvent command that never answers fails its test naming the command, and a click that waits ends with its test (command-deadline.ts).
 trackUserEventCommands();
 
 // What the page's own performance timeline reported (long tasks and animation frames, slow input
@@ -66,7 +66,6 @@ let environmentBeforeTest: Awaited<ReturnType<typeof commands.snapshotEnvironmen
 let testStartedAt = 0;
 beforeEach(async (context) => {
   testStartedAt = performance.now();
-  await commands.invalidatePointerCommands();
   // One round trip reads both snapshots, rather than doubling this hook's dispatch per test.
   environmentBeforeTest = await commands.snapshotEnvironment({ ...testIdentity(context.task), timeout: context.task.timeout });
   await leaveEvent();

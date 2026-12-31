@@ -13,7 +13,84 @@ interface Commands {
   triggerCommand: (command: string, args: unknown[], error?: Error) => Promise<unknown>;
 }
 
+/** The browser runner as Vitest keeps it while a test runs, wrapped by the test kit, and the commands it was sent. */
+function wrapped(runner: { _deadline?: ReturnType<typeof deadlineOf>; _currentTaskStartTime?: number; _currentTaskTimeout?: number }) {
+  const sent: [string, unknown[]][] = [];
+  const commands: Commands = {
+    triggerCommand: async (command, args) => {
+      sent.push([command, args]);
+    },
+  };
+  const state = { runner, commands };
+  trackUserEventCommands(state);
+  return { sent, trigger: (command: string, args: unknown[]) => state.commands.triggerCommand(command, args) };
+}
+
 describe("trackUserEventCommands", () => {
+  it("gives a waiting action no longer than its test has left", async () => {
+    const { sent, trigger } = wrapped({ _deadline: deadlineOf() });
+    const long = { position: { x: 1, y: 2 }, timeout: 60_000 };
+    await trigger("__vitest_click", ["a", long]);
+    await trigger("__vitest_hover", ["a", { timeout: 0 }]);
+    await trigger("__vitest_dblClick", ["a", { timeout: 300 }]);
+    await trigger("__vitest_dragAndDrop", ["a", "b", { timeout: 60_000 }]);
+    await trigger("tap", ["a"]);
+    expect(sent).toEqual([
+      ["__vitest_click", ["a", { position: { x: 1, y: 2 }, timeout: 14_000 }]],
+      ["__vitest_hover", ["a", { timeout: 14_000 }]],
+      ["__vitest_dblClick", ["a", { timeout: 300 }]],
+      ["__vitest_dragAndDrop", ["a", "b", { timeout: 14_000 }]],
+      ["tap", ["a", { timeout: 14_000 }]],
+    ]);
+    expect(long.timeout).toBe(60_000);
+  });
+
+  it("holds an app's own action timeout to the time its test has left", async () => {
+    const worker = (globalThis as unknown as { __vitest_worker__: { config: { browser: { providerOptions?: { actionTimeout?: number } } } } }).__vitest_worker__;
+    const { browser } = worker.config;
+    const before = browser.providerOptions;
+    const { sent, trigger } = wrapped({ _deadline: deadlineOf() });
+    try {
+      for (const actionTimeout of [60_000, 2000]) {
+        browser.providerOptions = { ...before, actionTimeout };
+        await trigger("__vitest_click", ["a", undefined]);
+      }
+    } finally {
+      browser.providerOptions = before;
+    }
+    expect(sent.map(([, args]) => args[1])).toEqual([{ timeout: 14_000 }, { timeout: 2000 }]);
+  });
+
+  it("sends a wheel only once a hover that ends with the test has found the element", async () => {
+    const { sent, trigger } = wrapped({ _deadline: deadlineOf() });
+    const turn = { delta: { y: 100 } };
+    await trigger("__vitest_wheel", ["a", turn]);
+    expect(sent).toEqual([
+      ["__vitest_hover", ["a", { timeout: 14_000 }]],
+      ["__vitest_wheel", ["a", turn]],
+    ]);
+  });
+
+  it("works out the time left from the test's start on Vitest 4", async () => {
+    const { sent, trigger } = wrapped({ _currentTaskStartTime: performance.now() - 1000, _currentTaskTimeout: 5000 });
+    await trigger("__vitest_click", ["a", { timeout: 60_000 }]);
+    const { timeout } = sent[0]?.[1][1] as { timeout: number };
+    expect(timeout).toBeGreaterThan(0);
+    expect(timeout).toBeLessThanOrEqual(3900);
+  });
+
+  it("leaves an action alone where no test is timed", async () => {
+    for (const runner of [{}, { _currentTaskStartTime: 1, _currentTaskTimeout: 0 }]) {
+      const { sent, trigger } = wrapped(runner);
+      await trigger("__vitest_click", ["a", { timeout: 60_000 }]);
+      await trigger("__vitest_wheel", ["a", {}]);
+      expect(sent).toEqual([
+        ["__vitest_click", ["a", { timeout: 60_000 }]],
+        ["__vitest_wheel", ["a", {}]],
+      ]);
+    }
+  });
+
   it("registers a userEvent command with the running test's deadline, named with its text", () => {
     const track = vi.fn<Track>((_name, promise) => promise);
     const answer = Promise.resolve("done");
