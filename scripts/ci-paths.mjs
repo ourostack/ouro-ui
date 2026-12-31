@@ -119,6 +119,7 @@ export const scoped = [
   },
   hxSpecTests,
   { pattern: /^test\/same-screen\//, tiers: ["browser"], components: false, reason: "core's list journey screen and its reader, which only test/same-screen.test.tsx imports" },
+  { pattern: /^test\/app-host-walk\.ts$/, tiers: ["browser"], components: true, reason: "the made-up host inputs, which only app-host-model.test.ts imports" },
   { pattern: /^test\/__screenshots__\//, tiers: ["heavy"], components: false, reason: "a screenshot baseline, which only the visual job reads" },
   { pattern: /^\.github\/workflows\/(?!ci\.yml$|screens\.yml$)/, tiers: [], components: false, reason: "another workflow, which runs on its own trigger" },
 ];
@@ -137,6 +138,7 @@ export const runsAll = {
     "sandbox.mjs", "scratch.mjs", "shard.d.mts", "shared-instrumenter.mts", "size-gate.d.mts", "size-gate.mjs", "source-rules.mjs", "sr-classify.mjs", "sr-impact.mjs",
     "sr-lane-timings.mjs", "sr-permission-prompts.mjs", "sr-yield.mjs", "stale-pages.mjs", "stall-reporter-default.mts", "stall-reporter.mts", "story-costs.mjs", "subset-coverage.mjs", "subset-watchdog-budget.mjs", "sweeps-compare.mjs", "sweeps-retake.mjs",
     "test-impact.mjs", "ts71.mts", "timings-node-reporter.mjs", "timings-playwright-reporter.mjs", "tree.d.mts", "tree.mjs", "upkeep/", "vendored.d.mts", "vendored.mjs", "waivers.mjs",
+    "repo-only.mjs",
     "write-atomic.d.mts", "write-atomic.mjs",
   ],
   test: [
