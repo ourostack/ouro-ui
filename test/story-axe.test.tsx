@@ -644,19 +644,14 @@ it("fails rather than open another menu of the same name when it can't tell whic
   await expect(scanStoryViolations("Menu/Playground", () => <TwoMores redrawn={[1]} extra />)).rejects.toThrow("2 had that name, now 3");
 });
 
-it("leaves no story of its own when a scan's test ends between a page layout's two renders", async () => {
-  // The page is cleared while the scan's own unmount is still being flushed, and React says so.
-  const error = vi.spyOn(console, "error").mockImplementation(() => {});
-  try {
-    expect(await pageHandedOver((end) => scanStoryViolations("Menu/Playground", () => {
-      // As the first render leaves the page, once React has finished with it.
-      useEffect(() => () => queueMicrotask(end), []);
-      return <main>Page</main>;
-    }))).toEqual([]);
-    expect(error.mock.calls.map(String).filter((line) => !line.includes("overlapping act() calls"))).toEqual([]);
-  } finally {
-    error.mockRestore();
-  }
+it("leaves no story of its own, and the next one drawn, when a scan's test ends between a page layout's two renders", async () => {
+  expect(await pageHandedOver((end) => scanStoryViolations("Menu/Playground", () => {
+    // As the first render leaves the page, while React is still finishing with it.
+    useEffect(() => () => queueMicrotask(end), []);
+    return <main>Page</main>;
+  }))).toEqual([]);
+  const next = await renderStory(() => <button type="button">Drawn</button>);
+  expect(next.textContent).toBe("Drawn");
 });
 
 it("presses no key in the next story when a scan's test ends as the pointer leaves a tooltip's trigger", async () => {

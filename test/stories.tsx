@@ -257,6 +257,17 @@ const pageMain = {
   },
 };
 
+let lastAct: Promise<void> = Promise.resolve();
+/**
+ * `act`, once the one before it has ended. A page cleared while a check was still rendering would overlap that render's
+ * `act`, and React then draws nothing more in the file.
+ */
+function actInTurn(callback: () => unknown): Promise<void> {
+  const turn = lastAct.then(() => act(callback));
+  lastAct = turn.catch(() => {});
+  return turn;
+}
+
 /** A story inside the OuroProvider an app wraps its pages in. */
 const inPage = (Story: ComponentType) => (
   <OuroProvider portalContainer={pageMain}>
@@ -272,7 +283,7 @@ export async function renderStory(Story: ComponentType): Promise<HTMLElement> {
   mounted.push(host);
   const root = createRoot(host);
   roots.add(root);
-  await act(async () => root.render(inPage(Story)));
+  await actInTurn(async () => root.render(inPage(Story)));
   // A play function brings the story to the state it shows, as Storybook runs it after rendering.
   await (Story as ComposedStory).play?.({ canvasElement: host });
   return host;
@@ -316,10 +327,10 @@ export async function renderStoryPage(Story: ComponentType): Promise<HTMLElement
   main.append(host);
   const root = createRoot(host);
   roots.add(root);
-  await act(async () => root.render(inPage(Story)));
+  await actInTurn(async () => root.render(inPage(Story)));
   if (host.querySelector('main, [role="main"]')) {
     // A page layout renders the page's own main: render it on its own, as an app's page would.
-    await act(async () => root.unmount());
+    await actInTurn(async () => root.unmount());
     roots.delete(root);
     main.remove();
     return renderStory(Story);
@@ -331,7 +342,7 @@ export async function renderStoryPage(Story: ComponentType): Promise<HTMLElement
 async function clearPage(): Promise<void> {
   const going = [...roots];
   roots.clear();
-  await act(async () => going.forEach((root) => root.unmount()));
+  await actInTurn(async () => going.forEach((root) => root.unmount()));
   for (const node of mounted.splice(0)) node.remove();
   setScheme("light");
 }
@@ -545,7 +556,7 @@ async function clickExactly(element: HTMLElement): Promise<void> {
         channel.port1.close();
         channel.port2.close();
         try {
-          await act(async () => {
+          await actInTurn(async () => {
             if (vi.isFakeTimers()) vi.advanceTimersByTime(0);
           });
         } finally {
