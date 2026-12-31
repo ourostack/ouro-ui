@@ -476,6 +476,7 @@ const FEEL_SOURCES = [
   "feel/probe/chrome/index.ts",
   // The settle-jump measure reads Ouro's own spring, so its thresholds follow the spring's defaults.
   "registry/ouro/lib/ouro/spring.ts",
+  "feel/probe/hard-cut.ts",
   "feel/probe/motion.ts",
   "feel/probe/probe.ts",
 ];
@@ -570,7 +571,7 @@ export function itemForFile(path: string): string | null {
     );
     if (component) return devFile.test(file) ? `${component.name}-tests` : component.name;
   }
-  throw new Error(`${path}: no item ships this file. Add it to an item (or to repoOnly) in scripts/registry.mts.`);
+  throw new Error(`${path}: no item ships this file. Add it to an item (scripts/registry.mts), or to scripts/repo-only.mjs.`);
 }
 
 function fileEntry(path: string): RegistryFile {

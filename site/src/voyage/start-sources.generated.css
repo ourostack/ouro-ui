@@ -66,6 +66,7 @@
 @source not "../../../registry/ouro/components/ouro/read-receipt";
 @source not "../../../registry/ouro/components/ouro/relative-time";
 @source not "../../../registry/ouro/components/ouro/resizable";
+@source not "../../../registry/ouro/components/ouro/ring";
 @source not "../../../registry/ouro/components/ouro/ring-card";
 @source not "../../../registry/ouro/components/ouro/route-progress";
 @source not "../../../registry/ouro/components/ouro/section-header";
@@ -128,6 +129,7 @@
 @source not "../../../registry/ouro/lib/ouro/squircle-corners.ts";
 @source not "../../../registry/ouro/lib/ouro/status-row.tsx";
 @source not "../../../registry/ouro/lib/ouro/testing";
+@source not "../../../registry/ouro/lib/ouro/turn.ts";
 @source not "../../../registry/ouro/lib/ouro/update-placement.ts";
 @source not "../../../registry/ouro/lib/ouro/use-counts.ts";
 @source not "../../../registry/ouro/lib/ouro/use-fold-posture.ts";

@@ -1,4 +1,4 @@
-import { createElement, createRef, useLayoutEffect, useState, type ComponentType, type ReactNode } from "react";
+import { createElement, createRef, useLayoutEffect, useState, type ComponentType, type CSSProperties, type ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
@@ -215,6 +215,56 @@ describe("MessageList", () => {
     } finally {
       await commands.emulateMedia({ forcedColors: "none" });
     }
+  });
+
+  it("rounds its fill and its focus ring with the list, with no frame to clip it", async () => {
+    const { list, scroller } = await render(<MessageList label="Notes" style={{ height: 300, borderRadius: 21 }}>{posts(14)}</MessageList>);
+    expect(getComputedStyle(list.querySelector("[data-ouro-message-list-focus-ring]")!).borderTopLeftRadius).toBe("21px");
+    // The scroller draws the fill and clips the messages, so its own corner is what rounds them.
+    const { borderTopLeftRadius, borderBottomRightRadius, overflowY } = getComputedStyle(scroller);
+    expect([borderTopLeftRadius, borderBottomRightRadius, overflowY]).toEqual(["21px", "21px", "auto"]);
+    const [box, inner] = [list, scroller].map((el) => el.getBoundingClientRect());
+    expect([inner!.top - box!.top, inner!.left - box!.left, box!.right - inner!.right, box!.bottom - inner!.bottom]).toEqual([0, 0, 0, 0]);
+  });
+
+  it.each(["round", "squircle"])("shows its whole focus ring in a %s frame that clips it at the list's own radius", async (shape) => {
+    const { host, list, scroller } = await render(
+      <>
+        <button type="button">Before</button>
+        <div data-frame="" style={{ borderRadius: 40, overflow: "hidden", cornerShape: shape } as CSSProperties}>
+          <MessageList label="Notes" style={{ height: 300, borderRadius: 40 }}>
+            <p>{"A long note. ".repeat(300)}</p>
+          </MessageList>
+        </div>
+      </>,
+    );
+    await expect.poll(() => scroller.getAttribute("tabindex")).toBe("0");
+    page.getByRole("button", { name: "Before" }).element().focus();
+    await pressTab();
+    expect(document.activeElement).toBe(scroller);
+    await act(async () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const probe = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+    probe.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--ring");
+    probe.fillRect(0, 0, 1, 1);
+    const ring = [...probe.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+    const image = new Image();
+    image.src = `data:image/png;base64,${await page.screenshot({ save: false, element: host.querySelector("[data-frame]")!, animations: "disabled" })}`;
+    await image.decode();
+    const shot = document.createElement("canvas");
+    shot.width = image.naturalWidth;
+    shot.height = image.naturalHeight;
+    const context = shot.getContext("2d", { willReadFrequently: true })!;
+    context.drawImage(image, 0, 0);
+    const scale = image.naturalWidth / list.getBoundingClientRect().width;
+    // Walks each corner's diagonal inwards: a ring cut by the frame shows nowhere on it.
+    const { width, height } = shot;
+    const met = ([[1, 1], [-1, 1], [-1, -1], [1, -1]] as const).map(([dx, dy]) =>
+      Array.from({ length: Math.round(20 * scale) }, (_, step) => {
+        const pixel = [...context.getImageData(dx > 0 ? step : width - 1 - step, dy > 0 ? step : height - 1 - step, 1, 1).data.slice(0, 3)];
+        return pixel.every((value, index) => Math.abs(value - ring[index]!) <= 24);
+      }).some(Boolean),
+    );
+    expect(met).toEqual([true, true, true, true]);
   });
 
   it("draws its focus ring whole over content that sticks to an edge, and leaves the pointer to the content", async () => {

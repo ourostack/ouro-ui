@@ -9,17 +9,19 @@ test("physicalEntries lists one exemption per file and class, with its reason", 
   ]);
 });
 
-test("storyEntries reads each focusExit control and clientOnly from a story file's conformance parameters, by story", () => {
+test("storyEntries reads each focusExit and notOfferedAgain control and clientOnly from a story file's conformance parameters, by story", () => {
   const text = `
     const meta = { parameters: { conformance: { clientOnly: "portals on its first render" } } };
     export default meta;
     export const Docs: Story = { parameters: { conformance: { focusExit: { "link/root Docs": "opens the docs", "unmarked/? Out": "" } } } };
     export const Plain: Story = { parameters: { conformance: { announces: { Save: "Saved" } } } };
+    export const Once: Story = { parameters: { conformance: { notOfferedAgain: { "menu/trigger Choose": "a choice is final" } } } };
   `;
   assert.deepEqual(storyEntries("registry/ouro/components/ouro/side-nav/side-nav.stories.tsx", text), [
     { key: "clientOnly SideNav", mention: "SideNav", reason: "portals on its first render" },
     { key: "focusExit SideNav/Docs link/root Docs", mention: "link/root Docs", reason: "opens the docs" },
     { key: "focusExit SideNav/Docs unmarked/? Out", mention: "unmarked/? Out", reason: "" },
+    { key: "notOfferedAgain SideNav/Once menu/trigger Choose", mention: "menu/trigger Choose", reason: "a choice is final" },
   ]);
 });
 
@@ -49,6 +51,8 @@ test("storyShapeProblems fails every conformance parameter it cannot read as a l
     "parameters shorthand": `const parameters = {}; export const A: Story = { parameters };`,
     "computed key": "export const A: Story = { parameters: { conformance: { focusExit: { [key]: \"x\" } } } };",
     "reason variable": `export const A: Story = { parameters: { conformance: { focusExit: { "link/root Docs": reason } } } };`,
+    "choices variable": `export const A: Story = { parameters: { conformance: { notOfferedAgain: choices } } };`,
+    "choice reason variable": `export const A: Story = { parameters: { conformance: { notOfferedAgain: { "menu/trigger Choose": reason } } } };`,
     "clientOnly variable": `export const A: Story = { parameters: { conformance: { clientOnly: reason } } };`,
     "template reason": "export const A: Story = { parameters: { conformance: { clientOnly: `portals ${why}` } } };",
     "assigned later": `export const A: Story = {}; A.parameters = { conformance: { clientOnly: "x" } };`,

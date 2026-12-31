@@ -751,6 +751,16 @@ describe("app host model boundaries", () => {
     }
   });
 
+  it("still checks the start message when the errand beside it is good", () => {
+    const errand = { id: "push-1", value: { change: "push", value: {} } };
+    const host = newAppHostModel(protocol);
+    const result = stepAppHostModel(host, {
+      type: "open", platform: "web", now: 1, lock: "busy", errand, start: { ...start, seed: "not bytes" },
+    } as unknown as Input, protocol);
+    expect(result.host).toEqual(host);
+    expect(result.effects.map((effect) => effect.type)).toEqual(["report"]);
+  });
+
   it("refuses an inbox value that has no JSON text", () => {
     const silent = { ...protocol, stringifyJson: () => undefined as unknown as string };
     expect(reason(newAppHostModel(protocol), { type: "inbox-arrived", now: 1, entry: { id: "a", value: null } }, silent)).toBe("entry.value: expected JSON");
