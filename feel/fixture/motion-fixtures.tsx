@@ -1518,15 +1518,15 @@ function LateRows({ kind, rows }: { kind: "staged" | "fade" | "card" | "inside";
 }
 
 /**
- * One row whose More comes in two stages: after a delayed animation of 300 ms, by CSS a second later (`animated`), or by the
- * same 700 ms timer twice, with a first stage that keeps the page busy for 150 ms.
+ * One row whose More comes in two stages, both inside the 1.5 s a hover may take: after a delayed animation of 300 ms, by CSS
+ * 800 ms later (`animated`), or by the same 500 ms timer twice, with a first stage that keeps the page busy for 150 ms.
  */
 function LateTwoStages({ animated = false }: { animated?: boolean }) {
   const [over, setOver] = useState(false);
   const [stage, setStage] = useState(0);
   useEffect(() => {
     if (!over || animated || stage === 2) return;
-    const timer = setTimeout(() => setStage((now) => now + 1), 700);
+    const timer = setTimeout(() => setStage((now) => now + 1), 500);
     return () => clearTimeout(timer);
   }, [over, stage, animated]);
   useLayoutEffect(() => {
@@ -1535,7 +1535,7 @@ function LateTwoStages({ animated = false }: { animated?: boolean }) {
   }, [animated, stage]);
   return (
     <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
-      <style>{"@keyframes late-first{to{outline-color:red}}@keyframes late-second{from{visibility:hidden}to{visibility:visible}}.late-first{animation:late-first 1ms .3s}.late-second{animation:late-second 1ms step-end 1s both}"}</style>
+      <style>{"@keyframes late-first{to{outline-color:red}}@keyframes late-second{from{visibility:hidden}to{visibility:visible}}.late-first{animation:late-first 1ms .3s}.late-second{animation:late-second 1ms .8s both}"}</style>
       <li tabIndex={0} className={animated && over ? "late-first" : undefined} onAnimationEnd={(event) => { if (event.animationName === "late-first") setStage(2); }} onPointerEnter={() => setOver(true)} onPointerLeave={() => { setOver(false); setStage(0); }} style={{ height: 60, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         Row
         {stage === 2 && <button type="button" className={animated ? "late-second" : undefined}>More</button>}
