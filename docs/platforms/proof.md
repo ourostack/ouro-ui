@@ -4,7 +4,7 @@ Where the platforms' promises have been run, and where they haven't. A promise r
 
 | Platform | Where its checks run | Not run on a device |
 | --- | --- | --- |
-| Web | Real browsers in CI, and the screen readers VoiceOver on macOS and NVDA on Windows on every released commit, with a failing one reverted.[^web] | A phone's or a tablet's own browser, and other screen readers.[^web] |
+| Web | Real browsers in CI, and the screen readers VoiceOver on macOS and NVDA on Windows after every release, on its commit or a later one, with the change that breaks them reverted.[^web] | A phone's or a tablet's own browser, and other screen readers.[^web] |
 | Apple | GitHub's macOS runners, with the SwiftUI package built and tested there.[^apple] | A run on an iPhone, an iPad or a Mac that someone owns is not recorded here. |
 | Windows | GitHub's `windows-latest` runner, which is Windows Server. CI installs the signed package there and fails unless Windows itself registered both agent doors, the app's URI scheme and the MCP execution alias, with the registered action and tool lists matching the generated ones.[^windows] | A Windows client machine: the runner lacks the App Actions runtime and the On-device Agent Registry, so CI shows Windows registered the package's doors but not that Windows lists them to agents.[^windows] |
 | Android | Emulators in GitHub's CI.[^android] | A real phone or tablet. Firebase Test Lab's no-cost plan offers real devices, but it needs a Google Cloud project and a credential an owner must create, so a device run is still to come.[^firebase][^open] |

@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { jobGraph } from "./ci-budget.mjs";
-import { runnerFailure } from "./quarantine.mjs";
+import { readJobLog, runnerFailure } from "./quarantine.mjs";
 import { comment, entryState, marker, otherFailures, pullOf } from "./queue-requeue.mjs";
 import { scratchDir } from "./scratch.mjs";
 
@@ -44,7 +44,36 @@ test("a merge group's run failed for its runner when the slow shard and its gate
   // A script shard prints other runners' failures as its fixtures, and a job that never started has no log.
   const fixtures = job(9, "scripts (2/3)", "cancelled", { log: lines("  ✘  1 [site-latency] › a.spec.ts:1:3 › depth (1.2s)", "✔ a failing spec is reported (3.1ms)") });
   assert.deepEqual(runnerFailure(run(design(slow), gate(), fixtures, install({ steps: 0, log: "" }))).problems, []);
+  const uploads = { ...pull, failedSteps: [...pull.failedSteps, "Run ./.github/actions/upload-artifact"] };
+  assert.deepEqual(runnerFailure(run(uploads)).jobs.map((one) => one.why), ["its container image could not be pulled"]);
   assert.deepEqual(runnerFailure(run(shutdown, pull)).jobs.map((one) => one.why), ["its container image could not be pulled", "GitHub shut its runner down"]);
+});
+
+test("a browser shard whose container image could not be downloaded failed for its runner, though its log names no test", async () => {
+  // As GitHub reported it in #7774: the uploads run whatever happened, and fail without the checkout.
+  const upload = "Run ./.github/actions/upload-artifact";
+  const shard = { ...job(10, "browser (10/12)", "failure", { failedSteps: ["Initialize containers", upload, upload, upload] }), log: undefined };
+  const cut = lines("##[warning]Docker pull failed with exit code 1, back off 2.137 seconds before retry.");
+  const whole = lines("##[warning]Docker pull failed with exit code 1, back off 9.597 seconds before retry.", "##[error]Docker pull failed with exit code 1", "##[error]Can't find 'action.yml', 'action.yaml' or 'Dockerfile' under '/home/runner/work/ouro-ui/ouro-ui/.github/actions/upload-artifact'.");
+  const opts = { tries: 3, delayMs: 0, log: () => {}, sleep: async () => {} };
+  for (const name of ["design (5/28)", "browser (10/12)"]) {
+    const reads = [cut, whole];
+    shard.log = await readJobLog({ ...shard, name }, () => reads.shift(), opts);
+    assert.equal(shard.log, whole, name);
+    assert.equal(runnerFailure(run({ ...shard, name }, gate(name.split(" ")[0]))).runner, true, name);
+  }
+  const verdict = runnerFailure(run(shard, gate("browser")));
+  assert.deepEqual(verdict.problems, []);
+  assert.equal(verdict.runner, true);
+  assert.deepEqual(verdict.jobs.map((one) => [one.job, one.why]), [["browser (10/12)", "its container image could not be pulled"]]);
+  // A download that recovered, before the container could not be created, is no failed download.
+  const create = `${cut}\n${lines("##[error]Exit code 125 returned from process: file name '/usr/bin/docker', arguments 'create'.")}`;
+  for (const name of ["browser (10/12)", "design (5/28)"]) assert.equal(runnerFailure(run({ ...shard, name, log: create }, gate(name.split(" ")[0]))).runner, false);
+  // Any other job's whole log is read once, whatever it failed at.
+  assert.equal(await readJobLog({ ...shard, name: "design (5/28)" }, () => create, { ...opts, tries: 1 }), create);
+  // The same words in a shard that failed at another step are no failed download.
+  const tests = { ...shard, failedSteps: ["Run tests"] };
+  assert.equal(await readJobLog(tests, () => whole, { tries: 1, log: () => {} }), "");
 });
 
 test("a merge group's run failed for its runner when GitHub lost a job's machine, unless something else failed too", () => {

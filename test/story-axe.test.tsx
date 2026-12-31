@@ -7,8 +7,9 @@ import { Menu, MenuItem } from "@/registry/ouro/components/ouro/menu/menu";
 import { Select } from "@/registry/ouro/components/ouro/select/select";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import { Toolbar } from "@/registry/ouro/components/ouro/toolbar/toolbar";
+import { doneToNextStory, handedOverOnPress, nextStory, pageHandedOver } from "./next-story.tsx";
 import { scanStoryViolations } from "./story-axe";
-import { cleanupStories } from "./stories.tsx";
+import { cleanupStories, closeOverlay, endStories, openListed, openPopup, overlayOpeners, pressOpener, renderStory, runsEnded, storyRun } from "./stories.tsx";
 
 // The story scan reaches what a person's pointer reaches. Runs in Chromium and WebKit.
 
@@ -577,4 +578,218 @@ it("lists the tooltips to open once a closing list has left the page, since a mu
   const { phases, text } = await scanStoryViolations("Combobox/SearchWithChips", Closing);
   expect(phases).toEqual(["closed", 'with "Herbs" open']);
   expect(text).toBe("");
+});
+
+it("leaves the next story alone once its scan's test has ended with an overlay open", async () => {
+  expect(await doneToNextStory((Story) => scanStoryViolations("Menu/Playground", Story))).toEqual([]);
+});
+
+it("gives the page to the next test only once its axe scan has stopped", async () => {
+  expect(await handedOverOnPress((Story) => scanStoryViolations("Menu/Playground", Story))).toEqual([]);
+});
+
+it("waits for a popup no more once its story is cleaned up, since nothing can open then", async () => {
+  await renderStory(() => <button type="button" aria-haspopup="menu">Open</button>);
+  const lookups = vi.spyOn(document, "querySelector");
+  try {
+    const pressed = expect(pressOpener({ name: "Open", open: async () => { lookups.mockClear(); } })).rejects.toThrow('the story was cleaned up while "Open" was opening');
+    // It has looked for a popup and found none, so it is waiting for one.
+    await expect.poll(() => lookups.mock.calls.length).toBeGreaterThan(0);
+    await cleanupStories();
+    await pressed;
+  } finally {
+    lookups.mockRestore();
+  }
+});
+
+it("stops hovering a tooltip's trigger once its scan's test has ended, and keeps what it had scanned", async () => {
+  const originalHover = userEvent.hover;
+  let phases: string[] | undefined;
+  const handed = await pageHandedOver(async (end) => {
+    const hover = vi.spyOn(userEvent, "hover").mockImplementation(async (...args) => {
+      const [target, options] = args;
+      if (options?.force || !(target instanceof HTMLButtonElement)) return originalHover.apply(userEvent, args);
+      end();
+      throw new Error("the trigger has gone");
+    });
+    try {
+      ({ phases } = await scanStoryViolations("Tooltip/Playground", () => <Tooltip content="Help"><button type="button">Help</button></Tooltip>));
+    } finally {
+      hover.mockRestore();
+    }
+  });
+  expect(handed).toEqual([]);
+  expect(phases).toEqual(["closed"]);
+});
+
+it("stops waiting for a tooltip's trigger that left once its scan's test has ended", async () => {
+  const Leaves = () => {
+    const [there, setThere] = useState(true);
+    useEffect(() => { leave = () => flushSync(() => setThere(false)); }, []);
+    return there ? <Tooltip content="Help"><button type="button">Help</button></Tooltip> : <p>No help</p>;
+  };
+  let leave = () => {};
+  let looks = 0;
+  let phases: string[] | undefined;
+  const handed = await pageHandedOver(async (end) => {
+    const hover = vi.spyOn(userEvent, "hover").mockImplementation(async (target) => {
+      if (target instanceof HTMLButtonElement) {
+        leave();
+        throw new Error("the trigger has gone");
+      }
+      // The scan points at the story to bring the trigger back, each time it finds it gone.
+      if (++looks === 2) end();
+    });
+    try {
+      ({ phases } = await scanStoryViolations("Tooltip/Playground", Leaves));
+    } finally {
+      hover.mockRestore();
+    }
+  });
+  expect(looks).toBe(2);
+  expect(handed).toEqual([]);
+  expect(phases).toEqual(["closed"]);
+});
+
+it("renders no story when a scan's test ends as it parks the pointer", async () => {
+  let renders = 0;
+  await pageHandedOver(async (end) => {
+    const scan = scanStoryViolations("Menu/Playground", () => <button type="button">{`Render ${++renders}`}</button>);
+    end();
+    await scan;
+  });
+  expect(renders).toBe(0);
+});
+
+it("clears away a story that a check renders after its test has ended", async () => {
+  expect(await pageHandedOver((end) => storyRun("a check that renders late", async () => {
+    end();
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await renderStory(() => <button type="button">Late</button>);
+  }))).toEqual([]);
+});
+
+/**
+ * Two menu buttons named "More", the page drawing the later ones listed in `redrawn` anew as the first menu closes, and
+ * the second's menu holding a button with no name.
+ */
+function TwoMores({ redrawn, extra = false }: { redrawn: number[]; extra?: boolean }) {
+  const [open, setOpen] = useState<number>();
+  const [version, setVersion] = useState(0);
+  return (
+    <div>
+      {[0, 1, ...(extra && version > 0 ? [2] : [])].map((at) => (
+        <div key={`${at}-${redrawn.includes(at) ? version : 0}`}>
+          <button type="button" aria-haspopup="dialog" aria-expanded={open === at} onClick={() => setOpen(at)}>More</button>
+          {open === at && (
+            <div role="dialog" aria-label={`Choices ${at}`} data-open="" onKeyDown={(event) => {
+              if (event.key !== "Escape") return;
+              setOpen(undefined);
+              setVersion(1);
+            }}>
+              <button type="button" ref={(button) => button?.focus()}>Close</button>
+              {at === 1 && <button type="button" />}
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+it.each([[[1]], [[0, 1]]])("opens each of two menus that share a name when the page draws %j anew between them", async (redrawn) => {
+  const { violations, phases } = await scanStoryViolations("Menu/Playground", () => <TwoMores redrawn={redrawn} />);
+  expect(phases).toEqual(["closed", 'with "More" open', 'with "More" open']);
+  expect(violations.map(({ rule }) => rule)).toContain("button-name");
+});
+
+it("fails rather than open another menu of the same name when it can't tell which one it listed", async () => {
+  const host = await renderStory(() => <TwoMores redrawn={[1]} extra />);
+  const list = () => overlayOpeners("Menu/Playground", host);
+  const listed = list();
+  await openListed(listed[0]!, listed, list, () => true);
+  await closeOverlay();
+  // The third stays, so how long it may take to go decides nothing, and nor does a press slower than that.
+  await expect(openListed(listed[1]!, listed, list, () => true, { timeout: 1, interval: 20 })).rejects.toThrow("2 had that name, now 3");
+  expect(openPopup()).toBeNull();
+});
+
+it("leaves no story of its own, and the next one drawn, when a scan's test ends between a page layout's two renders", async () => {
+  let mounts = 0;
+  let unmounts = 0;
+  expect(await pageHandedOver((end) => scanStoryViolations("Menu/Playground", () => {
+    useEffect(() => {
+      mounts++;
+      return () => {
+        unmounts++;
+        // As the first render leaves the page, while React is still finishing with it.
+        queueMicrotask(end);
+      };
+    }, []);
+    return <main>Page</main>;
+  }))).toEqual([]);
+  expect({ mounts, unmounts }).toEqual({ mounts: 2, unmounts: 2 });
+  const next = await renderStory(() => <button type="button">Drawn</button>);
+  expect(next.textContent).toBe("Drawn");
+});
+
+it("presses no key in the next story when a scan's test ends as the pointer leaves a tooltip's trigger", async () => {
+  let next: ReturnType<typeof nextStory> | undefined;
+  // As wide as its button, so the pointer leaves it: a page-wide one would still be under it.
+  const Story = () => (
+    <div style={{ inlineSize: "fit-content" }} onPointerLeave={() => queueMicrotask(() => (next ??= nextStory()))}>
+      <Tooltip content="More"><button type="button">Info</button></Tooltip>
+    </div>
+  );
+  try {
+    const { phases } = await scanStoryViolations("Menu/Playground", Story);
+    expect(phases).toEqual(["closed", 'with the tooltip of "Info" open']);
+    expect(next).toBeDefined();
+    expect((await next!.done()).filter((what) => what.startsWith("keydown"))).toEqual([]);
+  } finally {
+    await next?.done();
+  }
+});
+
+it("clears away a story whose render never ends after 5 s, and draws the next one", async () => {
+  let stop = false;
+  let commits = 0;
+  // Each commit asks for another before React's `act` can end, so only clearing it away ends it.
+  const Endless = () => {
+    const [, again] = useState(0);
+    useEffect(() => {
+      commits++;
+      queueMicrotask(() => {
+        if (!stop) again((count) => count + 1);
+      });
+    });
+    return <p>Endless</p>;
+  };
+  const drawing = renderStory(Endless);
+  await expect.poll(() => document.body.textContent).toContain("Endless");
+  try {
+    // The wait's own clock, held, so the test sees the page before and after the 5 s without waiting them out.
+    const waits: { ms: number; end: () => void }[] = [];
+    let ended = false;
+    const clearing = endStories(undefined, (end, ms) => void waits.push({ ms, end })).then(() => (ended = true));
+    await expect.poll(() => waits.map(({ ms }) => ms)).toEqual([5_000]);
+    const before = commits;
+    await expect.poll(() => commits).toBeGreaterThan(before + 20);
+    expect(document.body.textContent).toContain("Endless");
+    waits[0]!.end();
+    await expect.poll(() => ended).toBe(true);
+    await clearing;
+    expect(document.body.textContent).not.toContain("Endless");
+  } finally {
+    stop = true;
+  }
+  await drawing;
+  const next = await renderStory(() => <button type="button">Drawn</button>);
+  expect(next.textContent).toBe("Drawn");
+});
+
+it("names a check that never stops, and waits for it no more", async () => {
+  void storyRun("the endless check", () => new Promise(() => {}));
+  await expect(runsEnded(50)).rejects.toThrow("the endless check");
+  await runsEnded(0);
 });

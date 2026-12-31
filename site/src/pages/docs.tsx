@@ -20,7 +20,7 @@ import { componentPrompt, guidePrompt } from "../docs/agent-prompt";
 import { siteGroups, type SiteGroup } from "../../../scripts/catalog-groups.mts";
 import { loadMarkdown, markdown } from "../docs/content";
 import { docsItems, GITHUB, installedPaths, itemFiles, itemMarkdown, partsSection, type DocsItem } from "../docs/items";
-import { Markdown, parse, prose, type Block } from "../docs/markdown";
+import { Markdown, parse, inline, type Block } from "../docs/markdown";
 import { docsPages, exportPages, guidePages, pageMarkdown, publishedName, repositoryLink, type DocsPage } from "../docs/pages";
 import { href, routeFor } from "../routes";
 import { latestRelease } from "../latest-release";
@@ -41,7 +41,7 @@ if (import.meta.env.DEV) void import("../styles.css");
 /** A page's first words, under its scene: what it is for, in one paragraph. */
 function Lead({ children }: { children: ReactNode }): JSX.Element {
   return (
-    <Text size="lg" tone="muted" className="mb-10 max-w-[40rem] text-pretty" data-ouro-measure="">
+    <Text size="lg" tone="muted" className="mb-10">
       {children}
     </Text>
   );
@@ -112,7 +112,7 @@ export function DocsComponent({ item }: { item: DocsItem }): JSX.Element {
   const { purpose, importLine, body } = pageBlocks(item);
   return (
     <DocsShell current={`/docs/${item.name}/`} opener={{ scene: groupScene(item.group), eyebrow: item.group, title: item.title }}>
-      <Lead>{prose(purpose)}</Lead>
+      <Lead>{inline(purpose)}</Lead>
       <DemoStage name={item.name} title={item.title} />
       {Object.hasOwn(tries, item.name) && (
         <Text size="sm" tone="muted" align="center" className="mt-3" data-site-try="">
@@ -323,7 +323,7 @@ export function DocsPageView({ page }: { page: DocsPage }): JSX.Element {
       current={`/docs/${page.name}/`}
       opener={{ scene: sceneFor(page), eyebrow: page.group, title: page.kind === "platform" ? <PlatformTitle title={page.title} /> : page.title, tall: page.kind === "platform" }}
     >
-      <Lead>{prose(lead.text, link)}</Lead>
+      <Lead>{inline(lead.text, link)}</Lead>
       {/* A guide an agent can act on hands it the task first, as a component page does under Install. */}
       {prompt !== undefined && (
         <div className="mb-10">
@@ -351,9 +351,12 @@ export function DocsPageView({ page }: { page: DocsPage }): JSX.Element {
   );
 }
 
-/** The index's way into each page: open rows under hairlines, two across from 640px, never a box. */
-function DoorList({ children }: { children: ReactNode }): JSX.Element {
-  return <ul className="m-0 grid list-none gap-x-10 p-0 sm:grid-cols-2">{children}</ul>;
+/**
+ * The index's way into each page: open rows under hairlines, never a box. Rows of words go two across from 640px. Rows
+ * with a preview go as many across as the list has room for a preview beside the longest name, whatever the screen's width.
+ */
+function DoorList({ previews = false, children }: { previews?: boolean; children: ReactNode }): JSX.Element {
+  return <ul className={`m-0 grid list-none gap-x-10 p-0 ${previews ? "grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))]" : "sm:grid-cols-2"}`}>{children}</ul>;
 }
 
 /**
@@ -366,7 +369,7 @@ function Door({ to, title, preview, children }: { to: string; title: string; pre
     return (
       <li className="relative flex items-center gap-4 border-t border-border/70 py-4">
         {preview}
-        <a data-test-harness="" href={href(to)} className="group grid min-w-0 flex-1 gap-1 rounded-ouro-sm no-underline outline-ring after:absolute after:inset-0 focus-visible:outline-2 focus-visible:outline-offset-4">
+        <a data-test-harness="" href={href(to)} className="group grid min-w-0 flex-1 gap-1 rounded-ouro-sm no-underline [overflow-wrap:anywhere] outline-ring after:absolute after:inset-0 focus-visible:outline-2 focus-visible:outline-offset-4">
           <span className="font-medium text-foreground transition-colors group-hover:text-primary">
             {title}{" "}
             <span aria-hidden="true" className="text-primary opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 pointer-coarse:opacity-100">
@@ -412,12 +415,12 @@ export function DocsIndex(): JSX.Element {
           <Heading level={2} size="md" id={groupId(group)} className="mb-2">
             {group}
           </Heading>
-          <DoorList>
+          <DoorList previews>
             {docsItems
               .filter((item) => item.group === group)
               .map((item) => (
                 <Door key={item.name} to={`/docs/${item.name}/`} title={item.title} preview={<CatalogPreview name={item.name} />}>
-                  {prose(item.summary)}
+                  {inline(item.summary)}
                 </Door>
               ))}
           </DoorList>
@@ -427,7 +430,7 @@ export function DocsIndex(): JSX.Element {
         <Heading level={2} size="md" id="group-more" className="mb-4">
           Parts and app setup
         </Heading>
-        <Text size="sm" tone="muted" className="mb-4 max-w-[40rem]" data-ouro-measure="">
+        <Text size="sm" tone="muted" className="mb-4">
           Pages for the exports that install with another component, or with the helpers in <InlineCode>lib/ouro</InlineCode>.
         </Text>
         <ul className="m-0 flex list-none flex-wrap gap-x-5 gap-y-2 p-0">
@@ -449,7 +452,7 @@ export function DocsIndex(): JSX.Element {
         <DoorList>
           {guidePages.map((page) => (
             <Door key={page.name} to={`/docs/${page.name}/`} title={page.title}>
-              {prose(page.summary)}
+              {inline(page.summary)}
             </Door>
           ))}
           <Door to="/docs/switching-from-shadcn/" title="Switching from shadcn">

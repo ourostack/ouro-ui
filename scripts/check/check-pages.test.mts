@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { copyFileSync, cpSync, existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 
 import { join } from "node:path";
@@ -316,7 +316,9 @@ describe("Ouro check", () => {
     const dark = (findings: Finding[]) => findings.filter((f) => f.rule === "dark-art").map((f) => [f.page, f.theme, f.element, f.detail]);
     const result = await check({ targets: [folder], out: dir("night"), sizes: [[1440, 900]], themes: ["light", "dark"], config: { walk: false }, chromium, log: quiet });
     assert.deepEqual(dark(result.findings), [["/same.html", "dark", 'img "A meadow"', "the dark theme shows the light theme's picture, art.png"]]);
-    const darkFirst = await check({ targets: [folder], out: dir("night"), sizes: [[1440, 900]], themes: ["dark", "light"], config: { walk: false }, chromium, log: quiet });
+    // The dark run takes longer, so its light twin, which starts beside it, has its picture first.
+    writeFileSync(join(folder, "same.html"), readFileSync(join(folder, "same.html"), "utf8").replace("</style>", "@media (prefers-color-scheme: dark) { h1 { animation: hold 1.5s linear } } @keyframes hold { from { opacity: .9 } to { opacity: 1 } }</style>"));
+    const darkFirst = await check({ targets: [folder], pages: "same.html", out: dir("night"), sizes: [[1440, 900]], themes: ["dark", "light"], config: { walk: false }, chromium, log: quiet });
     assert.deepEqual(dark(darkFirst.findings), []);
   });
 
@@ -380,6 +382,29 @@ describe("Ouro check", () => {
     const slow390LightDone = events.findIndex((line) => /^[✓✗]\s+390×844\s+light.*a-slow\.html/.test(line));
     const fastNextStart = events.findIndex((line) => /^→\s+(?:390×844\s+dark|1440×900).*b-fast\.html/.test(line));
     assert.ok(fastNextStart >= 0 && fastNextStart < slow390LightDone, `expected b-fast to advance across barriers before a-slow finished 390 light:\n${events.join("\n")}`);
+  });
+
+  test("visits one page's sizes side by side, and still photographs a repeated finding at the first", async () => {
+    const prose = "Words that run on and on across the whole width of a wide screen, far past a hundred characters a line, and on.";
+    const folder = site("side-by-side", {
+      "index.html": page(`<p>${prose} ${prose}</p>`, "<style>main{max-width:none}@media (min-width:1400px){p{animation:hold 1.5s linear}}@keyframes hold{from{opacity:.9}to{opacity:1}}</style>"),
+    });
+    const events: string[] = [];
+    const out = dir("side-by-side");
+    const result = await check({ targets: [folder], out, sizes: [[1440, 900], [1280, 800]], themes: ["light"], config: { walk: false, measure: { "/**": "100 chars" } }, chromium, log: (line) => events.push(line) });
+    const at = (mark: string, size: string) => events.findIndex((line) => line.startsWith(mark) && line.includes(size));
+    assert.ok(at("→", "1280×800") >= 0 && at("→", "1280×800") < at("✗", "1440×900"), events.join("\n"));
+    const long = result.findings.filter((f) => f.rule === "long-lines");
+    assert.deepEqual(long.map((f) => [f.width, !!f.closeUp]), [[1440, true], [1280, false]]);
+    // The 1280 visit ends first and photographs it too: only the first in the report's order stays, under its own name.
+    assert.match(long[0]!.closeUp!, /^findings\/home-\d+\.png$/);
+    assert.deepEqual(readdirSync(join(out, "findings")).filter((file) => file.startsWith(".")), []);
+  });
+
+  test("finishes when a size is listed twice", async () => {
+    const folder = site("size-twice", { "index.html": page('<p style="width:60px;overflow:hidden;white-space:nowrap">A line cut off by its box</p>') });
+    const result = await check({ targets: [folder], out: dir("size-twice"), sizes: [[390, 844], [390, 844]], themes: ["light", "dark"], config: { walk: false }, chromium, log: quiet });
+    assert.equal(result.findings.filter((f) => f.rule === "clipped-text" && f.closeUp).length, 1);
   });
 
   test("leaves the page behind an open modal to the page's own run, and checks the modal", async () => {
@@ -659,10 +684,10 @@ describe("Ouro check", () => {
       assert.deepEqual(waived.gated.map((f) => f.rule), ["edge-gutter"]);
       const reason = "Asked for on purpose, to check the site's own 404 page.";
       assert.deepEqual(waived.waivers, [{ pages: "/nope", rule: "http-error", reason }]);
-      const known = { known: { "lone-word": ["a"], overlap: ["a", "b"] } };
+      const known = { known: { "early-break": ["a"], overlap: ["a", "b"] } };
       assert.deepEqual((await merge({ dirs: [out, out], out: dir("own-404-merged"), chromium })).waivers, waived.waivers);
       assert.deepEqual((await merge({ dirs: [out], out: dir("own-404-known"), config: known, chromium })).waivers, [
-        { pages: "**", rule: "lone-word", reason: "1 known finding still to fix" },
+        { pages: "**", rule: "early-break", reason: "1 known finding still to fix" },
         { pages: "**", rule: "overlap", reason: "2 known findings still to fix" },
       ]);
       const older = JSON.parse(readFileSync(join(out, "report.json"), "utf8")) as Report;

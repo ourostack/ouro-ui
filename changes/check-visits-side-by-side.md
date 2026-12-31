@@ -1,0 +1,1 @@
+- Changed: Ouro check [visits one page's sizes and themes side by side](scripts/check/check-pages.test.mts "verify:testExists(scripts/check/check-pages.test.mts::Ouro check > visits one page's sizes side by side, and still photographs a repeated finding at the first)"), so one heavy page no longer holds up the whole run while its other tabs sit idle.

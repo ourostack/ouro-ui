@@ -1,3 +1,4 @@
+import { performance } from 'node:perf_hooks';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -5,6 +6,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { fileURLToPath, URL } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import sharp from 'sharp';
 import { collectFrames, batchFrames, parseItems, toFindings, recall, settle, mergeGroups, critique, principles, promptFor, sitePrompt, splitReference, groupByPlace, whereInRun, CLASSES as RUBRIC, main } from '../feel/critic/critic.mts';
 import { lookAtSite } from '../feel/critic/site.mts';
 import { scratchDir } from './scratch.mjs';
@@ -337,6 +339,35 @@ test('an unreadable matching answer is asked for again, and never scored as a mi
   assert.match(never.errors[0].error, /^matching expectations: .* \(after 2 tries\)$/);
 });
 
+test('a failed model command is tried again after a pause, and its whole error is reported', async () => {
+  const dir = scratchDir('critic-command-error');
+  const frames = path.join(dir, 'frames');
+  fs.mkdirSync(frames);
+  fs.writeFileSync(path.join(frames, '1.png'), '');
+  const cmd = `echo "Error: rate limited for ghs_abc123" >&2; echo "  Run 'gh auth login'" >&2; exit 1`;
+  const { report } = await critique({ inputs: [frames], out: path.join(dir, 'failed'), cmd, attempts: 1 });
+  assert.match(report.errors[0].error, /exited 1: Error: rate limited for ghs_… Run 'gh auth login' \(after 1 tries\)$/);
+
+  const asked = [];
+  const models = async () => {
+    asked.push(performance.now());
+    if (asked.length < 3) throw new Error('signed out');
+    return '[]';
+  };
+  await critique({ inputs: [frames], out: path.join(dir, 'paused'), models, attempts: 3, pauseMs: 40 });
+  assert.ok(asked[1] - asked[0] >= 39, 'waits before the second try');
+  assert.ok(asked[2] - asked[1] >= 79, 'and twice as long before the third');
+
+  const failed = [];
+  await critique({ inputs: [frames], out: path.join(dir, 'down'), models: async () => {
+    failed.push(performance.now());
+    throw new Error('signed out');
+  }, attempts: 2, pauseMs: 1000 });
+  assert.equal(failed.length, 4, 'the critic asks twice, then the reader does');
+  assert.ok(failed[1] - failed[0] >= 999);
+  assert.ok(failed[3] - failed[2] < 1000, 'no wait once a request has used all its tries');
+});
+
 test('the reader retries a bad answer and the CLI reports its observations', async () => {
   const dir = scratchDir('critic-reader-cli');
   const frames = path.join(dir, 'frames');
@@ -473,6 +504,17 @@ test('findings that cite a frame not shown, or an unknown class, are dropped and
   assert.equal(findings[1].suggestedClass, 'new-thing');
 });
 
+test("a class its detector guards in part stays unguarded for the rest: a picture's cut names the check, a dialog's doesn't", () => {
+  const known = RUBRIC.classes.find((c) => c.id === 'missing-motion');
+  assert.equal(known?.detector, 'motionHardCuts');
+  assert.ok(promptFor([frame('s1-f001')]).includes(`When ${known.detects}, add "detected": true`));
+  const { findings } = toFindings([
+    { class: 'missing-motion', frames: ['s1-f001'], observation: 'the cover becomes another', detected: true },
+    { class: 'missing-motion', frames: ['s1-f001'], observation: 'the dialog opens at once' },
+  ], [frame('s1-f001')]);
+  assert.deepEqual(findings.map((f) => f.detector), ['motionHardCuts', undefined]);
+});
+
 test('recall counts expectations a finding matches and says which it missed', () => {
   const findings = [{ class: 'missing-separator', title: 'no divider', measured: 'the panes share one surface', step: 's1-f001' }, { class: 'clipping', title: 'c', measured: 'z', step: 's1-f002' }];
   const r = recall(findings, [{ id: 'sep', text: 'separator' }, { id: 'boot', text: 'boot' }], [{ id: 'sep', findings: [1, 9], note: 'same' }, { id: 'boot', findings: [] }]);
@@ -556,7 +598,7 @@ process.stdout.write('[{"class":"missing-separator","title":"No divider at ' + i
   const lines = fs.readFileSync(path.join(out, 'critic-findings.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   assert.ok(lines.every((l) => l.check === 'critic' && l.pass === false && fs.existsSync(path.join(out, l.evidence))));
   assert.ok(fs.readFileSync(path.join(out, 'critic-summary.md'), 'utf8').includes('Recall'));
-  const bad = await critique({ inputs: [video], out: path.join(dir, 'bad'), everyMs: 1000, cmd: 'exit 1', concurrency: 1 });
+  const bad = await critique({ inputs: [video], out: path.join(dir, 'bad'), everyMs: 1000, cmd: 'exit 1', concurrency: 1, pauseMs: 0 });
   assert.equal(bad.report.incomplete, true);
   assert.match(fs.readFileSync(path.join(dir, 'bad/critic-summary.md'), 'utf8'), /not a clean review/);
 });
@@ -566,7 +608,7 @@ test('the CLI exits 2 with no input and 3 for an unanswered review', { skip: !ha
   const dir = scratchDir('critic-cli-');
   const video = path.join(dir, 'v.mp4');
   spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=160x100:rate=5:duration=2', '-pix_fmt', 'yuv420p', video]);
-  assert.equal(await main([video, '--out', path.join(dir, 'o'), '--cmd', 'exit 1']), 3);
+  assert.equal(await main([video, '--out', path.join(dir, 'o'), '--cmd', 'exit 1', '--tries', '1']), 3);
 });
 
 test('a batch size that cannot advance, or a flag with no value, is bad input', async () => {
@@ -595,7 +637,7 @@ test('a batch the model fails once is tried again instead of dropped', { skip: !
     const id = images[0].match(/([^/]+)\.jpg$/)[1];
     return `[{"class":"missing-separator","title":"No divider","frames":["${id}"],"observation":"x","confidence":0.8}]`;
   };
-  const { report, findings } = await critique({ inputs: [video], out: path.join(dir, 'out'), everyMs: 1000, concurrency: 1, attempts: 2, models });
+  const { report, findings } = await critique({ inputs: [video], out: path.join(dir, 'out'), everyMs: 1000, concurrency: 1, attempts: 2, pauseMs: 0, models });
   assert.equal(report.incomplete, false);
   assert.equal(findings.length, 1);
   assert.ok(calls >= 2);
@@ -819,7 +861,7 @@ test("a website's addresses are judged whole, in one look, by who arrives, and i
   assert.match(seen[0].prompt, /Prices → http:\/\/made\.up\/prices/);
   assert.match(seen[0].prompt, /not pictured, so don't say what is on them: http:\/\/made\.up\/old/);
   assert.match(seen[0].prompt, /looks the same in dark mode/);
-  assert.match(seen[0].prompt, /A site that serves its visitors well has no findings/);
+  assert.match(seen[0].prompt, /Such a site has no findings, and an empty list of them is a good answer/);
   assert.deepEqual(findings.map((f) => f.title), ['No hours on the home page', 'No price on the home page', 'No way back'], 'a fault the reader was less sure of is kept, and a hunch is not');
   assert.equal(report.visitors[0].who, 'A swimmer');
   assert.match(seen[0].prompt, /p1-laptop: http:\/\/made\.up\/, "Home", on a laptop, cut off before its end/);
@@ -880,6 +922,33 @@ test("the look at a website follows its own links, on a phone and a laptop, and 
     const two = await lookAtSite([`${at}/three`, `${at.replace('127.0.0.1', 'localhost')}/three`], path.join(scratchDir('critic-look-two-'), 'frames'));
     assert.deepEqual(two.pictures.map((p) => p.id), ['p1-phone', 'p1-laptop', 'p2-phone', 'p2-laptop'], 'two addresses that belong together are looked at in one go');
     await assert.rejects(lookAtSite(['http://127.0.0.1:1/'], path.join(scratchDir('critic-look-none-'), 'frames')), /could not open/);
+  } finally {
+    server.close();
+  }
+});
+
+test("a long page's picture keeps its right edge and its full height, on a phone and a laptop", async () => {
+  const body = '<!doctype html><meta name="viewport" content="width=device-width"><title>T</title><style>body{margin:0;height:20000px;border-right:4px solid #f00;box-sizing:border-box}</style>Long';
+  const server = http.createServer((_, res) => res.writeHead(200, { 'content-type': 'text/html' }).end(body));
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  try {
+    const { pictures } = await lookAtSite([`http://127.0.0.1:${server.address().port}/`], path.join(scratchDir('critic-look-edge-'), 'frames'));
+    assert.deepEqual(pictures.map((p) => p.cut), [true, true]);
+    for (const { device, file } of pictures) {
+      const { data, info } = await sharp(file).raw().toBuffer({ resolveWithObject: true });
+      const last = 1624 - 24;
+      assert.equal(info.height, 1624, `the ${device} picture is a whole strip tall, inside its margin`);
+      const row = last * info.width * info.channels;
+      let edges = 0;
+      let red = false;
+      for (let x = 0; x < info.width; x++) {
+        const [r, g, b] = data.subarray(row + x * info.channels);
+        const now = r > 200 && g < 60 && b < 60;
+        if (now && !red) edges++;
+        red = now;
+      }
+      assert.equal(edges, { phone: 5, laptop: 2 }[device], `each strip of the ${device} picture shows the page's right edge`);
+    }
   } finally {
     server.close();
   }

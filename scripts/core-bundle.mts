@@ -1,5 +1,5 @@
 // Core's A2UI module, vendored as one file. Core (ourostack/ouro-ui-core) splits it into src/composed.mts (Ouro's own
-// composed-UI tree), src/mcp-app.mts and src/a2ui.mts, which import each other with relative `.mts` paths. An app
+// composed-UI tree), its adapters, Ouro Fluid and the released screen module, which import each other with relative `.mts` paths. An app
 // that adds a registry item must not need `allowImportingTsExtensions`, so web ships them joined into one file
 // with no relative imports: each module's text in order, with the imports and re-exports between them taken out.
 // Nothing else changes, so every line is still core's.
@@ -41,6 +41,7 @@ const relative = (node: ts.Statement): boolean =>
 export function bundleCore(modules: Module[], banner: string): string {
   const seen = new Map<string, string>();
   const given = new Set(modules.map((module) => module.path.split("/").at(-1)));
+  if (given.has("composed.mts")) given.add("ouro-composed.mts");
   const parts = modules.map((module, index) => {
     const file = ts.createSourceFile(module.path, module.source, ts.ScriptKind.TS);
     for (const name of declared(file)) {
@@ -72,6 +73,34 @@ export function bundleCore(modules: Module[], banner: string): string {
   return parts.map((part) => part.replace(/\n+$/, "\n")).join("\n");
 }
 
+/** Core's app-host protocol, kept apart from a2ui-core.ts so an app with no host doesn't carry it. */
+export const APP_HOST = { path: "registry/ouro/lib/ouro/app-host-core.ts", from: "dist/hx/ouro-app-host.mts" };
+
+/** Core's reference host, which the app-host model's test compares it with. No app gets it. */
+export const APP_HOST_REFERENCE = { path: "test/fixtures/a2ui/app-host-reference.ts", from: "src/app-host-reference.mts" };
+
+const A2UI_CORE = "@/registry/ouro/lib/ouro/a2ui-core";
+const APP_HOST_IMPORTS: Record<string, string> = { "ouro-composed.mts": A2UI_CORE, "ouro-screen.mts": A2UI_CORE };
+const REFERENCE_IMPORTS: Record<string, string> = { "app-host.mts": "@/registry/ouro/lib/ouro/app-host-core", "composed.mts": A2UI_CORE, "screen.mts": A2UI_CORE };
+
+/**
+ * One of core's app-host modules: its imports first, read from web's copies (`from`) instead of core's own files, then the
+ * banner, then the rest as core wrote it. Throws when it imports a file `from` does not name.
+ */
+export function appHostModule(source: string, banner: string, from: Record<string, string> = APP_HOST_IMPORTS): string {
+  const file = ts.createSourceFile("ouro-app-host.mts", source, ts.ScriptKind.TS);
+  const imports = file.statements.filter(relative);
+  if (!imports.length) throw new Error("ouro-app-host.mts no longer imports core's composed and screen modules.");
+  const lines = imports.map((statement) => {
+    const specifier = (statement as ts.ImportDeclaration).moduleSpecifier as ts.StringLiteral;
+    const here = from[specifier.text.split("/").at(-1)!];
+    if (!here) throw new Error(`ouro-app-host.mts imports ${specifier.text}, which web has no copy of.`);
+    return source.slice(statement.getStart(), statement.getEnd()).replace(specifier.text, here);
+  });
+  const rest = [...imports].reverse().reduce((text, statement) => text.slice(0, statement.getStart()) + text.slice(statement.getEnd() + 1), source);
+  return `${lines.join("\n")}\n\n${banner}\n\n${rest.replace(/\n{3,}/g, "\n\n")}`;
+}
+
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 
 export type Pin = { from: string; sha256: string; bundled?: Record<string, string> };
@@ -81,14 +110,22 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const corePath = join(root, "test/fixtures/a2ui/core.json");
 
 async function fetchCore(repository: string, tag: string, path: string): Promise<string> {
-  const url = `https://raw.githubusercontent.com/${repository}/${tag}/${path}`;
+  const url = path.startsWith("dist/")
+    ? `https://github.com/${repository}/releases/download/${tag}/${path.split("/").at(-1)}`
+    : `https://raw.githubusercontent.com/${repository}/${tag}/${path}`;
   const response = await fetch(url);
   if (!response.ok) throw new Error(`${url}: ${response.status}`);
   return response.text();
 }
 
-/** The modules a bundled file joins, in order: core's composed tree, its MCP Apps helpers, the A2UI adapter, then Ouro Fluid. */
-export const A2UI_MODULES = ["src/composed.mts", "src/mcp-app.mts", "src/a2ui.mts", "src/fluid.mts"];
+/** The modules a bundled file joins, in dependency order, including core's released screen contract. */
+export const A2UI_MODULES = ["src/composed.mts", "src/mcp-app.mts", "src/a2ui.mts", "src/fluid.mts", "dist/composed/ouro-screen.mts"];
+
+const appHostBanner = (repository: string, tag: string, from: string) =>
+  [
+    `// Vendored from ${repository} ${tag}: ${from}, with its imports read from web's copies by scripts/core-bundle.mts.`,
+    "// Never edit it: run `node scripts/core-bundle.mts --update <tag>`.",
+  ].join("\n");
 
 const bannerFor = (repository: string, tag: string) =>
   [
@@ -105,10 +142,19 @@ export async function build(core: Core, tag: string, fetchFile: (path: string) =
       const modules = await Promise.all(A2UI_MODULES.map(async (from) => ({ path: from, source: await fetchFile(from) })));
       files[path] = bundleCore(modules, bannerFor(core.repository, tag));
       pins[path] = { from: "src/a2ui.mts", bundled: Object.fromEntries(modules.map((module) => [module.path, sha256(module.source)])), sha256: sha256(files[path]) };
+    } else if (path === APP_HOST.path || path === APP_HOST_REFERENCE.path) {
+      const source = await fetchFile(pin.from);
+      files[path] = appHostModule(source, appHostBanner(core.repository, tag, pin.from), path === APP_HOST.path ? APP_HOST_IMPORTS : REFERENCE_IMPORTS);
+      pins[path] = { from: pin.from, bundled: { [pin.from]: sha256(source) }, sha256: sha256(files[path]) };
     } else {
       files[path] = await fetchFile(pin.from);
       pins[path] = { from: pin.from, sha256: sha256(files[path]) };
     }
+  }
+  const bundle = pins["registry/ouro/lib/ouro/a2ui-core.ts"]?.bundled;
+  const released = pins["registry/ouro/lib/ouro/ouro-composed.mts"];
+  if (bundle && released && bundle["src/composed.mts"] !== released.sha256) {
+    throw new Error("Core's released ouro-composed.mts differs from src/composed.mts; reconcile the bundled module before updating.");
   }
   return { files, pins };
 }

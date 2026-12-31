@@ -4,6 +4,7 @@ import { commands } from "vitest/browser";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { ButtonGroup } from "@/registry/ouro/components/ouro/button-group/button-group";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { contrastRatio } from "@/registry/ouro/lib/ouro/testing/color";
 
 let root: Root | undefined;
 let host: HTMLElement | undefined;
@@ -80,6 +81,31 @@ describe("ButtonGroup glass", () => {
       expect(getComputedStyle(group).backdropFilter).toBe("none");
       expect(getComputedStyle(group).backgroundColor).toMatch(/^rgb\(/);
     } finally {
+      await commands.emulateMedia({ contrast: "no-preference" });
+    }
+  });
+
+  it("keeps its glass Button text readable on the group surface in light and dark", async () => {
+    const wasDark = document.documentElement.classList.contains("dark");
+    await commands.emulateMedia({ contrast: "more" });
+    try {
+      const { group } = await mount();
+      await act(async () => root!.render(
+        <ButtonGroup label="History" glass>
+          <Button variant="glass" tone="secondary">Back</Button>
+          <Button variant="glass" tone="secondary">Forward</Button>
+        </ButtonGroup>,
+      ));
+      const buttons = [...group.querySelectorAll<HTMLElement>('[data-ouro="button"]')];
+      for (const dark of [false, true]) {
+        document.documentElement.classList.toggle("dark", dark);
+        const groupStyle = getComputedStyle(group);
+        const buttonStyle = getComputedStyle(buttons[0]!);
+        expect(buttonStyle.backgroundColor).toBe("rgba(0, 0, 0, 0)");
+        expect(contrastRatio(buttonStyle.color, groupStyle.backgroundColor), dark ? "dark" : "light").toBeGreaterThanOrEqual(4.5);
+      }
+    } finally {
+      document.documentElement.classList.toggle("dark", wasDark);
       await commands.emulateMedia({ contrast: "no-preference" });
     }
   });

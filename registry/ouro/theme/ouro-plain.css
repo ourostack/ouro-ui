@@ -86,7 +86,6 @@
     font-family: var(--font-heading, inherit);
     font-weight: var(--ouro-heading-weight, 600);
     letter-spacing: -0.02em;
-    text-wrap: balance;
   }
   /* A heading fits its column: the screen's, or a narrower box's that sets container-type: inline-size. In a narrow box it stays larger than an h2. */
   .ouro-site :where(h1) {
@@ -109,9 +108,6 @@
   }
   .ouro-site :where(* + h3) {
     margin-top: 2rem;
-  }
-  .ouro-site :where(p, li, dd, td, figcaption, blockquote) {
-    text-wrap: pretty;
   }
   .ouro-site :where(ul, ol) {
     padding-inline-start: 1.25em;

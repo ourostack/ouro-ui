@@ -3,13 +3,13 @@ export type { Budgets, CheckOptions, CheckResult, Finding, FreezeCdp, Gate, Imag
 
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFile, copyFile, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { appendFile, copyFile, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { availableParallelism, freemem, tmpdir } from "node:os";
 import type { Browser, BrowserType, Page, Request } from "playwright";
-import { findCornerIssues, type CornerOptions } from "./corner-check.ts";
+import { findCornerIssues, findFocusRingIssues, type CornerOptions } from "./corner-check.ts";
 import { findDesignIssues, listCornerMedia, mediaDrawn, readCorners, shownCorners, type CornerReading } from "./design-check.ts";
 import { findImageFades } from "./fade-check.ts";
 import { findHiddenAnimations, findOffPivot } from "./animation-check.ts";
@@ -40,7 +40,6 @@ import { findEyeIssues, findIconIssues, toggleMoved, togglePlace, toggleStill, w
 import { findFirstRunIssues, listenForPresses, type FirstRunOptions } from "./first-run-check.ts";
 import { quietPipes, runCli, defineCli, defineCommand, parse, toArgv, type Cli, type CommandDef, type FlagSpec, type Input, BASE_EXIT_CODES, defineExitCodes, FINDINGS_EXIT_CODE, DEFAULT_OUTCOME_EXITS, outcome, type Outcome, AxError, commandLine, didYouMean, isAxError } from "./run.kit.mts";
 import { findWrapIssues, readHeroArt, type HeroArt } from "./wrap-check.ts";
-import { holdLastWords } from "./hold-words.ts";
 import { repositoryIssues, repositoryOf, type RepositoryIssue } from "./repository-check.ts";
 
 // A capture that has not returned by then fails by name, so one surface cannot hold a page.
@@ -54,7 +53,6 @@ const PAINT_CAPTURE_MS = 10_000;
 //        [--themes light,dark] [--before <old report.json>] [--config ouro-check.json] [--no-axe]
 //        [--no-measured] [--engine chromium|webkit|wkwebview] [--ready-event <name>] [--shard k/n] [--images-report <file.json>] [--handoff]
 //   node scripts/ouro/check/check.ts watch <url | built folder>… [--watch <folder>…] [--every <seconds>] [--times <n>] [--sizes WxH,…] [--themes light,dark]
-//   node scripts/ouro/check/check.ts hold-words <built folder | file.html>…
 //   node scripts/ouro/check/check.ts merge <out folder>… [--out <folder>] [--config ouro-check.json] [--images-report <file.json>] [--handoff]
 //
 // Exits as every Ouro tool does (EXIT): 0 ok, 1 error (the check could not run), 2 usage, 3 findings. Playwright comes
@@ -348,6 +346,7 @@ const LABELS: Record<string, string> = {
   "cramped-heading": "cramped heading",
   "nested-frame": "frame in a frame",
   "corners-nest": "corners do not nest",
+  "ring-nest": "focus ring cut off",
   "squircle-paint": "paint outside a squircle",
   "hard-corner": "hard corner in a rounded theme",
   "doubled-line": "line drawn twice",
@@ -420,7 +419,7 @@ const LABELS: Record<string, string> = {
   "signed-out-empty": "empty while signed out",
   "opens-unasked": "opens by itself",
   "closes-on-answer": "closes on an answer",
-  "lone-word": "lone last word",
+  "early-break": "lines ended early",
   "tall-heading": "tall heading",
   "one-word-line": "one-word line",
   "hard-break": "hard break in a heading",
@@ -460,6 +459,7 @@ const HINTS: Record<string, string> = {
   "cramped-heading": "give the heading room: more space above it than between it and what follows",
   "nested-frame": "drop the inner border and use a step between theme surface tokens; for mismatched corners, make the inner radius the outer one less the inset",
   "corners-nest": "make each inner corner a squircle with the outer radius less its inset",
+  "ring-nest": "give the control room for its ring inside the box that clips it, or draw the ring inside the control with a negative outline-offset",
   "squircle-paint": "clip every painted layer to the squircle's corner curve",
   "hard-corner": "round it on the theme's radius steps (rounded-ouro-*), and give the theme a --radius whose steps draw rounded corners",
   "doubled-line": "keep one line: drop the inner divider where a frame or another divider already separates, or give the two room apart",
@@ -534,10 +534,10 @@ const HINTS: Record<string, string> = {
   "closes-on-answer": "keep the page or dialog as it is while it has another question to ask, and close it or move on from the control that says it finishes, such as Send or Save; where closing is the point, opt it out with data-ouro-allow and say so in data-ouro-allow-why",
   "opens-unasked": "open it from the control that asks for it, and put the words on the page at the moment a person would ask; where the page's own address names the dialog, opt it out with data-ouro-allow and say so in data-ouro-allow-why",
   "signed-out-empty": "signed out, replace the empty state with the way in: say the person is signed out and offer Sign in",
-  "lone-word": "balance a heading or centred text (text-wrap: balance); in prose, hold the last two words together with a no-break space, as Ouro HX's text does and `ouro-check hold-words <folder>` does for a folder of HTML, since Chromium's text-wrap: pretty leaves a long word alone",
+  "early-break": "let the text flow: a line ends where the next word doesn't fit, and nowhere sooner, in prose and in headings",
   "tall-heading": "say it in fewer words, or draw it a step smaller on this screen",
-  "one-word-line": "balance it (text-wrap: balance), and give it the column's full width",
-  "hard-break": "take out the <br> or the block-level line spans, and let text-wrap: balance break it",
+  "one-word-line": "give it the column's full width, and take out what holds its words apart (a <br>, a no-break space, a max-width)",
+  "hard-break": "take out the <br> or the block-level line spans, and let the heading wrap where its column ends",
   "popup-first-frame": "place the popup where it settles from its first frame: position: fixed for a popup measured against the viewport, and no layer further down the page between the popup and its anchor",
   "empty-panel": "size the panel to what it holds, or lay its content out across it: a wide panel with its links in one narrow column is mostly empty",
   "wrapped-short-line": "give the column room for its words (a wider column, or fewer columns), or say it shorter",
@@ -545,7 +545,7 @@ const HINTS: Record<string, string> = {
   "panel-off-screen": "cap the panel's height at the screen's (max-height: 100dvh less its offset) and let its inside scroll (overflow-y: auto)",
   "panel-clip": "let the box grow with its words, or let it scroll; cut words short on purpose only with an ellipsis or a line clamp",
   "fragment-focus": "add fragmentFocusScript() (the item lib-fragment-focus-script) as an inline script first in <body>, after every stylesheet",
-  "narrow-heading": "take off the max-width, and let the heading span its column and balance",
+  "narrow-heading": "take off the max-width, and let the heading fill its column",
   "dark-art": "give the picture a night twin for the dark theme, as Hero's picture={{ light, dark }} does",
   https: "answer http:// with a 301 to https://, and send Strict-Transport-Security with max-age of a year or more",
 };
@@ -1044,8 +1044,8 @@ const REPORTED = ["for-now"];
 // the same words of everything it finds.
 const DRAWN = new Set([
   "blank-row", "clearance", "corners-nest", "count-badge", "doubled-line", "edge-gutter", "hard-corner", "idle-card", "moves-under-press", "near-miss", "nested-frame", "narrow-text", "off-centre-ink", "off-centre-text",
-  "off-pivot", "person-shape", "squircle-missing", "squircle-paint", "linked-card-dead-zone", "popup-first-frame", "empty-panel", "panel-clip", "panel-off-screen",
-  "still-toggle", "uneven-rows", "unused-width", "wrapped-short-line", "backtrack", "dropped-frames", "jump", "off-curve", "opacity-step", "overshoot", "text-rewrap",
+  "off-pivot", "person-shape", "ring-nest", "squircle-missing", "squircle-paint", "linked-card-dead-zone", "popup-first-frame", "empty-panel", "panel-clip", "panel-off-screen",
+  "still-toggle", "uneven-rows", "unused-width", "wrapped-short-line", "backtrack", "dropped-frames", "early-break", "jump", "off-curve", "opacity-step", "overshoot", "text-rewrap",
 ]);
 // The measures the window's width moves in a finding whose other words say which one it is: a picture's drawn size, a
 // stretched box's room on each side of its words, and how many characters a page shows. With its drawn size in the key,
@@ -1406,9 +1406,13 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     throw Object.assign(new Error(`the measure for "${unreadable[0]}" names no CSS selector a browser reads; write a valid selector, or a page glob that starts with "/".`), { usage: true });
   }
   const { findings, shots, candidates } = report;
-  const pictured = new Set<string>();
-  const allowed = new Set<string>();
-  const closeUps = new Map(list.map((t) => [t, 0]));
+  // Every visit, in sweep order: the findings it met, those of them it photographed, and the opt-outs it read. One page's
+  // visits run side by side, so each keeps its own, and the report takes the first of each in sweep order at the end.
+  type Visit = { target: Target; width: number; height: number; theme: string; light: Visit | undefined; art?: HeroArt | null; done: boolean; met: Set<string>; pictured: Set<string>; allowances: Allowance[] };
+  const visits: Visit[] = [];
+  const visitAt = (target: Target, width: number, height: number, theme: string) =>
+    visits.findIndex((v) => v.target === target && v.width === width && v.height === height && v.theme === theme);
+  let photographs = 0;
   const axeAt = new Set(sizeKeys.some((key) => AXE_SIZES.includes(key)) ? AXE_SIZES : [sizeKeys[0], sizeKeys.at(-1)]);
   // The panel rules open the page's popups at the narrowest size too, in the first theme; the walk opens them at inp's.
   const [narrowest] = [...sizes].sort((a, b) => a[0] - b[0]);
@@ -1467,19 +1471,22 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     return opened;
   };
   const cdpBrowser = browser as unknown as { newBrowserCDPSession?: () => Promise<FreezeCdp> };
-  // A finding, recorded, and photographed with its element outlined unless the page already has one of it or 40.
+  // A finding, recorded, and photographed with its element outlined unless the page already has one of it or 40. keepCloseUps names the ones that stay.
   const record = async (page: Page, target: Target, issue: PageIssue, width: number, height: number, theme: string) => {
     const { ref, rule, element, detail, value, budget, unit, samples, image, swap } = issue;
     const measured = value === undefined ? {} : { value, budget: budget!, unit: unit!, ...(samples ? { samples } : {}) };
     const f: Finding = { site: target.site, page: target.page, width, height, theme, rule, element, detail, ...measured, gated: isGated(config, target.page, rule, detail, element, width), knownAs: knownKey({ rule, element, detail, width }), dpr: dprAt(width), ...(image ? { image: { ...image, ...placeOf(target, image.src) } } : {}), ...(swap ? { swap } : {}) };
     findings.push(f);
     const key = keyOf(f);
-    if (pictured.has(key) || closeUps.get(target)! >= MAX_CLOSE_UPS) return;
-    const next = closeUps.get(target)! + 1;
-    closeUps.set(target, next);
+    const at = visitAt(target, width, height, theme);
+    const { met, pictured } = visits[at]!;
+    if (met.has(key) || met.size >= MAX_CLOSE_UPS) return;
+    met.add(key);
+    // One an earlier visit has photographed is that visit's; one still under way may yet run again and not meet it.
+    if (visits.slice(0, at).some((v) => v.target === target && v.done && v.pictured.has(key))) return;
     const box = await page.evaluate(boxOf, { ref, width, height });
     await page.evaluate(outline, { ref, on: true });
-    const file = `findings/${target.name}-${next}.png`;
+    const file = `findings/.${++photographs}.png`;
     f.box = await shoot(page, join(out, raw(file)), box, cdpBrowser);
     f.closeUp = file;
     pictured.add(key);
@@ -1862,8 +1869,6 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       await context.close();
     }
   };
-  // Each page's hero art in its light run, by page and size, for dark-art in its dark run.
-  const lightArt = new Map<string, HeroArt | null>();
   const checkPage = async (first: Page, target: Target, width: number, height: number, theme: string, clock = pageClock()) => {
     // A page whose renderer froze in its own paint scan is closed and replaced by a fresh load of the page.
     let page = first;
@@ -1919,8 +1924,8 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       elements = await page.evaluate(`document.querySelectorAll("*").length`);
       // The rules that run at every page, size and theme below: overlap, size, image-fades, design, text, layout,
       // theme, interaction, decision, wrap, panel, first-run, dead-zones, dark-art, image corners, hidden-animation, off-pivot,
-      // eye, corner and clearance checks (21), plus the ones that run only sometimes.
-      rulesRun = 21 + (config.corners === "rounded" ? 1 : 0) + (measured ? 1 : 0) + (axe && axeAt.has(`${width}x${height}`) ? 1 : 0) + (inpAt === `${width}x${height} ${theme}` ? 3 : 0);
+      // eye, corner, focus-ring and clearance checks (22), plus the ones that run only sometimes.
+      rulesRun = 22 + (config.corners === "rounded" ? 1 : 0) + (measured ? 1 : 0) + (axe && axeAt.has(`${width}x${height}`) ? 1 : 0) + (inpAt === `${width}x${height} ${theme}` ? 3 : 0);
       issues.push(...await page.evaluate(findHiddenAnimations), ...await page.evaluate(findOffPivot));
       // The loading measures first, before any rule scrolls: a script's scroll doesn't end largest-contentful-paint as a
       // person's does, so a picture far down that a later rule scrolls to would otherwise read as the first content.
@@ -2070,16 +2075,17 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       shown.push(...(await findFirstRun()));
       loadedAt = await page.evaluate("performance.timeOrigin");
       shown.push(...(await page.evaluate(findEyeIssues, {})));
+      shown.push(...(await page.evaluate(findFocusRingIssues)));
       // Last, as it scrolls the window to each linked card to hit-test it, and puts the scroll back.
       shown.push(...(await page.evaluate(findDeadZones)));
       const shownRefs = [...new Set(shown.map((issue) => issue.ref))];
       const behind = new Set([...(await page.evaluate(behindModal, shownRefs)), ...(await page.evaluate(veiled, shownRefs))]);
       issues.push(...shown.filter((issue) => !behind.has(issue.ref)));
-      // dark-art: light runs before dark at each size, so the dark run compares with the light run's hero art.
+      // dark-art: the dark run compares with the hero art of its light twin, which finished before it started.
       const art = await page.evaluate(readHeroArt, {});
-      const artKey = `${target.site}\u0000${target.page}\u0000${width}x${height}`;
-      if (theme === "light") lightArt.set(artKey, art);
-      else if (theme === "dark" && art?.darkPage && lightArt.get(artKey)?.src === art.src)
+      const visit = visits[visitAt(target, width, height, theme)]!;
+      visit.art = art;
+      if (visit.light && art?.darkPage && visit.light.art?.src === art.src)
         issues.push({ ref: art.ref, rule: "dark-art", element: art.element, detail: `the dark theme shows the light theme's picture, ${art.src.split("/").pop()}` });
       const corners = await page.evaluate(readCorners, await cornerShots(page, height));
       const cornerRefs = [...new Set(corners.map((issue) => issue.ref))];
@@ -2090,15 +2096,12 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         const ref = report.pages.find((p) => p.site === target.site && p.page === target.page);
         if (ref) ref.asks = await page.evaluate(listPersonSignals);
       }
-      for (const a of await page.evaluate(listAllowances, ALIASES)) {
-        const key = JSON.stringify([target.site, target.page, a.rules, a.element, a.reason]);
-        if (allowed.has(key)) continue;
-        allowed.add(key);
-        report.allowances.push({ site: target.site, page: target.page, ...a });
-      }
+      visit.allowances.push(...(await page.evaluate(listAllowances, ALIASES)));
     }
     for (const issue of issues) await record(page, target, issue, width, height, theme);
     const file = `${target.name}-${width}x${height}-${theme}.jpg`;
+    // A close-up scrolls the page's own scrollers to it, and which visits take one depends on which ends first.
+    await page.evaluate(resetScrollers);
     await page.evaluate("window.scrollTo(0, 0)");
     await snap(page, { path: join(out, "sheets/shots", file), type: "jpeg", quality: 70, scale: "css" }, cdpBrowser);
     // Pressed in a context of its own, so what a press saves (a theme, a dismissed banner) reaches no other page.
@@ -2174,35 +2177,38 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       tell(log, findings);
     }
     // One shared pool across every (size, theme, page) unit this shard owns, so different pages run across sizes with no
-    // per-size barriers. Visits of the same page chain in sweep order so per-page close-ups (pictured/closeUps) and
-    // light-before-dark comparisons (dark-art) stay deterministic and race-free.
-    type Step = { settled: boolean; promise: Promise<void> };
-    const tasks: { width: number; height: number; theme: string; target: Target; after: Step | undefined; finish: () => void }[] = [];
-    const lastForTarget = new Map<Target, Step>();
+    // per-size barriers and a heavy page's own visits fill the tabs the others leave idle. A dark visit starts once its light
+    // twin is done, since dark-art compares the two.
+    const tasks: { visit: Visit; before: Visit | undefined; end: Promise<void> | undefined; finish: () => void }[] = [];
     for (const [s, [width, height]] of sizes.entries()) {
+      const lights = new Map<Target, { visit: Visit; end: Promise<void> }>();
       for (const [t, theme] of themes.entries()) {
         for (const [p, target] of list.entries()) {
           if (!unit(s, t, p)) continue;
           let resolve!: () => void;
-          const step: Step = { settled: false, promise: new Promise<void>((done) => { resolve = done; }) };
+          const end = new Promise<void>((settle) => { resolve = settle; });
+          const twin = theme === "dark" ? lights.get(target) : undefined;
+          const visit: Visit = { target, width, height, theme, light: twin?.visit, done: false, met: new Set(), pictured: new Set(), allowances: [] };
           tasks.push({
-            width,
-            height,
-            theme,
-            target,
-            after: lastForTarget.get(target),
+            visit,
+            before: visits.findLast((v) => v.target === target),
+            end: twin?.end,
             finish: () => {
-              step.settled = true;
+              visit.done = true;
               resolve();
             },
           });
-          lastForTarget.set(target, step);
+          visits.push(visit);
+          if (theme === "light") lights.set(target, { visit, end });
         }
       }
     }
     const queue = [...tasks];
+    // First a page with no visit under way, then any whose light twin is done.
     const nextTask = () => {
-      const ready = queue.findIndex((task) => !task.after || task.after.settled);
+      const lit = (task: (typeof tasks)[number]) => !task.visit.light || task.visit.light.done;
+      const idle = queue.findIndex((task) => lit(task) && (!task.before || task.before.done));
+      const ready = idle >= 0 ? idle : queue.findIndex(lit);
       return ready >= 0 ? queue.splice(ready, 1)[0] : queue.shift();
     };
     // A few pages at once, each in a browser context of its own, so what one saves (an app's last view, a dismissed
@@ -2210,16 +2216,16 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     await Promise.all(
       Array.from({ length: Math.min(TABS, tasks.length) }, async () => {
         for (let next = nextTask(); next; next = nextTask()) {
-          const { width, height, theme, target, after, finish } = next;
+          const { visit, end, finish } = next;
+          const { target, width, height, theme } = visit;
           try {
-            if (after) await after.promise;
+            await end;
             log(`→ ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}`);
             const visitTag = `${target.site}\u0000${target.page}\u0000${width}x${height}\u0000${theme}`;
             // When a screenshot stalls with eval=no-frame (Chromium's compositor deadlocked while script still runs,
             // #3785 / #5601), discard the partial visit, close the deadlocked context and run the visit once more in a
             // fresh context; any live-frame stall (eval=frame), hung script (eval=unanswered) or second freeze fails.
             for (let attempt = 1; ; attempt++) {
-              const prevCloseUps = closeUps.get(target)!;
               const context = await contextFor(width, height, theme);
               let timer: NodeJS.Timeout | undefined;
               const hung = Symbol("hung");
@@ -2254,10 +2260,11 @@ async function check(options: CheckOptions): Promise<CheckResult> {
                     const f = findings[i]!;
                     if (`${f.site}\u0000${f.page}\u0000${f.width}x${f.height}\u0000${f.theme}` === visitTag) {
                       findings.splice(i, 1);
-                      if (f.closeUp) pictured.delete(keyOf(f));
                     }
                   }
-                  closeUps.set(target, prevCloseUps);
+                  visit.met.clear();
+                  visit.pictured.clear();
+                  visit.allowances = [];
                   log(`  ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: compositor froze in ${doing} (${stopped}); running it again in a new context`);
                   continue;
                 }
@@ -2290,6 +2297,18 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     );
 
     inSweepOrder(findings, sizes, themes, list);
+    await keepCloseUps(out, findings, (f) => list.find((t) => t.site === f.site && t.page === f.page)!.name);
+    // What no finding kept: a repeat, or a photograph from a visit that ran again.
+    for (let n = 1; n <= photographs; n++) await rm(join(out, raw(`findings/.${n}.png`)), { force: true });
+    const allowed = new Set<string>();
+    for (const { target, allowances } of visits) {
+      for (const a of allowances) {
+        const key = JSON.stringify([target.site, target.page, a.rules, a.element, a.reason]);
+        if (allowed.has(key)) continue;
+        allowed.add(key);
+        report.allowances.push({ site: target.site, page: target.page, ...a });
+      }
+    }
     inSweepOrder(report.shots, sizes, themes, list);
 
     // Findings in the earlier report that this run swept the same spot of and did not find there: the same spot, at
@@ -2324,6 +2343,26 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   if (slowedBy) report.unjudged = slowedBy;
   await write(out, report);
   return { ...report, gated: findings.filter((f) => f.gated) };
+}
+
+// Each page's close-ups, named in the report's order: the first of each finding, up to 40.
+async function keepCloseUps(out: string, findings: Finding[], nameOf: (f: Finding) => string) {
+  const kept = new Set<string>();
+  const counts = new Map<string, number>();
+  for (const f of findings) {
+    const from = f.closeUp;
+    if (!from) continue;
+    const count = counts.get(pageOf(f)) ?? 0;
+    if (kept.has(keyOf(f)) || count >= MAX_CLOSE_UPS) {
+      delete f.closeUp;
+      delete f.box;
+      continue;
+    }
+    kept.add(keyOf(f));
+    counts.set(pageOf(f), count + 1);
+    f.closeUp = `findings/${nameOf(f)}-${count + 1}.png`;
+    await rename(join(out, raw(from)), join(out, raw(f.closeUp)));
+  }
 }
 
 // The composites: a captioned close-up per pictured finding, a captioned before and after per fixed finding, and a
@@ -2619,7 +2658,7 @@ interface Args {
 }
 
 const ABOUT = [
-  "ouro-check: checks every page at every screen size, light and dark, for overlap, sideways scroll, clipped text, broken, blurry and stretched pictures and videos, pictures that fade into the page, pages that fail to load or draw, serious accessibility problems, and design problems: a banner where content belongs, a cramped heading, a frame inside a frame, mismatched nested corners and paint beyond squircle curves, a recording's own corner inside its frame, too many text sizes, weights or shadows, running text drawn too large to read, grey text on colour and a heading larger than the one above it; text that leaks a value (undefined, NaN, [object Object], an id, a translation key, TODO) or shows a time no one should read (Invalid Date, 1 January 1970, a raw timestamp); errors and warnings in the console and requests to the page's own server that fail; content the screen cuts off, the same control twice in view and a region that scrolls by a few pixels; a control that shows no keyboard focus and a light surface left on a dark page; a disabled control with no reason given; a linked card that a click on some spot of opens nothing, and a card whose revealed part moves the page; a first run's dead ends: a blank screen with no progress, a dialog that can be put away onto a blank or signed-out page, and an empty state shown while signed out; text that wraps by accident (a lone last word, a tall h1, a one-word line in big text, a heading broken by hand or held narrow) and hero art with no night twin; long lines only where ouro-check.json declares a measure; and narrow text, prose held by a max-width to under three quarters of a column at least 900px wide.",
+  "ouro-check: checks every page at every screen size, light and dark, for overlap, sideways scroll, clipped text, broken, blurry and stretched pictures and videos, pictures that fade into the page, pages that fail to load or draw, serious accessibility problems, and design problems: a banner where content belongs, a cramped heading, a frame inside a frame, mismatched nested corners and paint beyond squircle curves, a recording's own corner inside its frame, too many text sizes, weights or shadows, running text drawn too large to read, grey text on colour and a heading larger than the one above it; text that leaks a value (undefined, NaN, [object Object], an id, a translation key, TODO) or shows a time no one should read (Invalid Date, 1 January 1970, a raw timestamp); errors and warnings in the console and requests to the page's own server that fail; content the screen cuts off, the same control twice in view and a region that scrolls by a few pixels; a control that shows no keyboard focus and a light surface left on a dark page; a disabled control with no reason given; a linked card that a click on some spot of opens nothing, and a card whose revealed part moves the page; a first run's dead ends: a blank screen with no progress, a dialog that can be put away onto a blank or signed-out page, and an empty state shown while signed out; lines made to end before they are full (text-wrap: pretty or balance, a no-break space between ordinary words, a held phrase, a break inside a sentence); text that wraps by accident (a tall h1, a one-word line in big text, a heading broken by hand or held narrow) and hero art with no night twin; long lines only where ouro-check.json declares a measure; and narrow text, prose held by a max-width to under three quarters of a column at least 900px wide, or a page column under three fifths of the window with nothing beside it.",
   "It also finds content cut off mid-surface, panes without a surface step, and endless animations running on invisible elements.",
   "Run from a repository's root, it also reads the repository: an iPhone app with no iPhone Duo layout or whose Ouro Feel tests never call look(), and an app, site, email, command-line tool or MCP server that no ouro-check.json records a walk of. The repository command runs those rules alone, with no browser.",
   "A site on the web must move http:// to https:// and ask for HSTS. It measures layout shift, first content, the presses the app lists and jank as it walks each page (hovering cards, opening popups, scrolling and panning) against their budgets, and finds a control the first frames draw that a later frame swaps for another, with no input. It writes report.json, summary.md (with --handoff, handoff.md too), a contact sheet per page and a captioned close-up per finding. merge joins the out folders of a sharded run into one.",
@@ -3059,44 +3098,6 @@ async function runRepository(context: Env, cli: Cli, cmd: CommandDef, input: Inp
   return outcome({ action: cmd.name, state: gated ? "needs-human" : "done", summary: lines.join("\n") });
 }
 
-// The hold-words command: writes a no-break space between the last two words of each block of text in a folder's HTML, for
-// pages no component draws. It says how many it held in how many files; a second run holds none.
-async function runHoldWords(context: Env, cli: Cli, cmd: CommandDef, input: Input): Promise<Outcome> {
-  const files = new Set<string>();
-  for (const target of input["target"] as string[]) {
-    const path = resolve(context.cwd, target);
-    const found = await stat(path).catch(() => null);
-    if (!found) throw refusal("not-a-target", target, "is not a folder or a file", `name a folder of HTML: ${commandLine([cli.name, cmd.name, "<folder>"])}`);
-    if (found.isFile()) files.add(path);
-    else
-      for (const entry of await readdir(path, { recursive: true, withFileTypes: true })) {
-        const file = join(entry.parentPath, entry.name);
-        if (entry.isFile() && file.endsWith(".html") && !/(^|[/\\])(node_modules|\.git)[/\\]/.test(relative(path, file))) files.add(file);
-      }
-  }
-  // A page in another encoding would lose the characters UTF-8 can't read, so it is left alone and named.
-  const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-  const unread: string[] = [];
-  let held = 0;
-  let changed = 0;
-  for (const file of files) {
-    let html: string;
-    try {
-      html = utf8.decode(await readFile(file));
-    } catch {
-      unread.push(relative(context.cwd, file));
-      continue;
-    }
-    const next = holdLastWords(html);
-    if (next === html) continue;
-    await writeFile(file, next);
-    changed++;
-    held += next.split("&nbsp;").length - html.split("&nbsp;").length;
-  }
-  const left = unread.length ? ` Left alone, not UTF-8: ${unread.join(", ")}.` : "";
-  return outcome({ action: cmd.name, state: "done", summary: `Held the last two words together in ${held} block(s) of ${changed} file(s), of ${files.size} read.${left}` });
-}
-
 // Watch: the fast rules and the config's decisions, headless, again and again; each run prints only the findings it
 // opened and closed. The pictures of a run go to a scratch folder that is removed, so the person's windows are never touched.
 async function watchChecks(args: Args, options: CheckOptions, log: (line: string) => void): Promise<Outcome> {
@@ -3161,14 +3162,15 @@ function checkTool(context: Env): Cli {
     output: "each finding with its fix; an outcome: state needs-human when gated findings remain (exit 3), else done",
     run: (input) => runRepository(context, cli, repositoryCommand, input),
   });
+  // Retired: a site's build may still call it, so it still answers, and changes nothing.
   const holdWordsCommand: CommandDef<Outcome> = defineCommand<Outcome>({
     name: "hold-words",
-    summary: "Writes a no-break space between the last two words of each paragraph, list item, caption and quote in a folder's HTML, so none ends on one word alone.",
+    summary: "Retired: it changes nothing. It used to hold each text's last two words together, which ends the line before them early. Take it out of your build.",
     effect: "private",
     examples: ["ouro-check hold-words public"],
-    args: [{ name: "target", description: "A folder of HTML, or an .html file, to change in place. Not for pages React hydrates: Ouro HX's text does it there.", required: true, rest: "list", missing: "Name a folder of HTML." }],
-    output: "an outcome: state done; its summary counts the blocks and files changed",
-    run: (input) => runHoldWords(context, cli, holdWordsCommand, input),
+    args: [{ name: "target", description: "Read by nothing.", rest: "list" }],
+    output: "an outcome: state done",
+    run: () => Promise.resolve(outcome({ action: "hold-words", state: "done", summary: "hold-words is retired and changed nothing: held words end a line early, and text should fill its lines. Take this step out of your build, and take out the &nbsp; it wrote." })),
   });
   const cli: Cli = defineCli({
     name: "ouro-check",

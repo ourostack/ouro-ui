@@ -452,9 +452,9 @@ function CallDemo(): JSX.Element {
   }
 
   return (
-    <div className="grid w-full grid-cols-1 gap-3" data-site-call-demo="">
+    <div className="-mx-1 box-border grid w-[calc(100%+0.5rem)] grid-cols-1 gap-3 px-1" data-site-call-demo="">
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
-        <div className="min-w-0 overflow-x-auto">
+        <div className="-m-1 min-w-0 overflow-x-auto p-1">
           <SegmentedControl
             label="State"
             fullWidth
@@ -469,7 +469,7 @@ function CallDemo(): JSX.Element {
             ]}
           />
         </div>
-        <div className="min-w-0 overflow-x-auto">
+        <div className="-m-1 min-w-0 overflow-x-auto p-1">
           <SegmentedControl
             label="Others in the call"
             value={String(others)}
@@ -541,7 +541,7 @@ export function CallWindow({ people, lines, controls }) {
 export default function CallDemoPage(): JSX.Element {
   return (
     <DocsShell current="/docs/call-demo/" opener={{ scene: "ouroboros-skills", eyebrow: "Guides", title: "A call window" }}>
-      <Text size="lg" tone="muted" className="mb-10 max-w-2xl text-pretty" data-ouro-measure="">
+      <Text size="lg" tone="muted" className="mb-10">
         The call components together, with made-up people and placeholder pictures: a tile grid that grows as people join, speaking, muted and camera-off
         tiles, captions, the control bar, your own camera picture in a corner (it tucks into a small camera button when it would cover someone, and the button brings it back), a timer, and the lobby, joining and waiting states. The State and Others in the call switchers above the window, the moving speaker, captions
         and microphone level, the Design review header, the made-up half-hour timer and the invite link are the demo's own script; an app supplies the real ones.

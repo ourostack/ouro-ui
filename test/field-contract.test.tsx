@@ -2,10 +2,24 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { DatePicker } from "@/registry/ouro/components/ouro/calendar/date-picker";
+import { Checkbox } from "@/registry/ouro/components/ouro/checkbox/checkbox";
+import { CheckboxGroup } from "@/registry/ouro/components/ouro/checkbox/checkbox-group";
+import { ChoiceCard } from "@/registry/ouro/components/ouro/choice-card/choice-card";
 import { ColorField } from "@/registry/ouro/components/ouro/color-field/color-field";
+import { Combobox } from "@/registry/ouro/components/ouro/combobox/combobox";
+import { Field } from "@/registry/ouro/components/ouro/field/field";
+import { FieldControl } from "@/registry/ouro/components/ouro/field/field-parts";
 import { FileField } from "@/registry/ouro/components/ouro/file-field/file-field";
 import { Form, type FormErrors } from "@/registry/ouro/components/ouro/form/form";
+import { ImageField } from "@/registry/ouro/components/ouro/image-field/image-field";
+import { NumberField } from "@/registry/ouro/components/ouro/number-field/number-field";
 import { OtpField } from "@/registry/ouro/components/ouro/otp-field/otp-field";
+import { RadioGroup } from "@/registry/ouro/components/ouro/radio-group/radio-group";
+import { NativeSelect } from "@/registry/ouro/components/ouro/select/native-select";
+import { Select } from "@/registry/ouro/components/ouro/select/select";
+import { Slider } from "@/registry/ouro/components/ouro/slider/slider";
+import { Switch } from "@/registry/ouro/components/ouro/switch/switch";
 import { TextArea } from "@/registry/ouro/components/ouro/text-field/text-area";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
@@ -149,5 +163,36 @@ describe("constraints still block under display-only errors", () => {
     await userEvent.click(save());
     await act(async () => {});
     expect(sent).toHaveBeenCalledTimes(0);
+  });
+});
+
+// A floating Toolbar leaves what is in a field its own size, and it knows a field by the `group/field` class on its root. scripts/error-fields.test.mjs
+// fails when a component that takes an `error` has no entry here.
+const choices = [{ value: "a", label: "A" }];
+const fields: Record<string, ReactNode> = {
+  DatePicker: <DatePicker label="X" name="x" />,
+  Checkbox: <Checkbox label="X" name="x" />,
+  CheckboxGroup: <CheckboxGroup legend="X" name="x" options={choices} />,
+  ChoiceCard: <ChoiceCard legend="X" name="x" items={choices} />,
+  ColorField: <ColorField label="X" name="x" />,
+  Combobox: <Combobox label="X" name="x" items={["A"]} />,
+  Field: <Field label="X" name="x"><FieldControl /></Field>,
+  FileField: <FileField label="X" name="x" />,
+  ImageField: <ImageField label="X" name="x" />,
+  NumberField: <NumberField label="X" name="x" />,
+  OtpField: <OtpField label="X" name="x" length={4} />,
+  RadioGroup: <RadioGroup legend="X" name="x" options={choices} />,
+  NativeSelect: <NativeSelect label="X" name="x" options={choices} />,
+  Select: <Select label="X" name="x" options={choices} />,
+  Slider: <Slider label="X" name="x" defaultValue={50} />,
+  Switch: <Switch label="X" name="x" />,
+  TextArea: <TextArea label="X" name="x" />,
+  TextField: <TextField label="X" name="x" />,
+};
+
+describe("the group/field class on a field's root", () => {
+  it.each(Object.entries(fields))("is on %s", async (_name, node) => {
+    const host = await render(node);
+    expect(host.querySelector("[data-ouro]")!.classList.contains("group/field")).toBe(true);
   });
 });

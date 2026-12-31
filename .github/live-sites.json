@@ -1,13 +1,14 @@
 {
   "sites": [
-    { "url": "https://poopalz.org/", "repo": "ourostack/poopalz", "config": "sites/org/ouro-check.json" },
-    { "url": "https://poopalz.com/", "repo": "ourostack/poopalz", "config": "sites/com/ouro-check.json" },
-    { "url": "https://ouroboros.bot/", "repo": "ourostack/ouroboros-website", "zone": "ouroboros.bot" },
-    { "url": "https://ui.ouroboros.bot/", "repo": "ourostack/ouro-ui", "config": ".github/ouro-check.json", "zone": "ouroboros.bot" },
-    { "url": "https://mendelow.me/", "repo": "arimendelow/mendelow.me" },
-    { "url": "https://theonlywaytocook.com/", "repo": "ourostack/theonlywaytocook" },
+    { "url": "https://poopalz.org/", "repo": "ourostack/poopalz", "config": "sites/org/ouro-check.json", "zone": "poopalz.org", "since": "2026-12-23" },
+    { "url": "https://poopalz.com/", "repo": "ourostack/poopalz", "config": "sites/com/ouro-check.json", "zone": "poopalz.com", "since": "2026-12-23" },
+    { "url": "https://ouroboros.bot/", "repo": "ourostack/ouroboros-website", "zone": "ouroboros.bot", "since": "2026-12-23" },
+    { "url": "https://ui.ouroboros.bot/", "repo": "ourostack/ouro-ui", "config": ".github/ouro-check.json", "zone": "ouroboros.bot", "since": "2026-12-23" },
+    { "url": "https://mendelow.me/", "repo": "arimendelow/mendelow.me", "zone": "mendelow.me", "since": "2026-12-23" },
+    { "url": "https://spoonjoy.app/", "repo": "spoonjoy/spoonjoy-v2", "zone": "spoonjoy.app", "since": "2026-12-27" },
+    { "url": "https://theonlywaytocook.com/", "repo": "ourostack/theonlywaytocook", "zone": "theonlywaytocook.com", "since": "2026-12-23" },
     { "url": "https://ourostack.github.io/factory/", "repo": "ourostack/factory" },
-    { "url": "https://mendelow.me/anyhoo/", "repo": "ourostack/anyhoo" },
-    { "url": "https://mendelow.me/drift/", "repo": "ourostack/drift" }
+    { "url": "https://mendelow.me/anyhoo/", "repo": "ourostack/anyhoo", "zone": "mendelow.me", "since": "2026-12-28" },
+    { "url": "https://mendelow.me/drift/", "repo": "ourostack/drift", "zone": "mendelow.me", "since": "2026-12-28" }
   ]
 }
