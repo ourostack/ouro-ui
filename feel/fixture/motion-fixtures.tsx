@@ -1518,17 +1518,17 @@ function LateRows({ kind, rows }: { kind: "staged" | "fade" | "card" | "inside";
 }
 
 /**
- * One row whose More comes in two stages, both inside the 1.5 s a hover may take: after a delayed animation of 300 ms, by CSS
- * 800 ms later (`animated`), or by the same 500 ms timer twice, with a first stage that keeps the page busy for 150 ms.
+ * One row whose More comes in two stages: after a delayed animation of 300 ms, by CSS 800 ms later (`animated`), or by the same
+ * timer of `every` ms twice, with a first stage that keeps the page busy for 150 ms. Two of 900 ms pass the 1.5 s a hover may take.
  */
-function LateTwoStages({ animated = false }: { animated?: boolean }) {
+function LateTwoStages({ animated = false, every = 500 }: { animated?: boolean; every?: number }) {
   const [over, setOver] = useState(false);
   const [stage, setStage] = useState(0);
   useEffect(() => {
     if (!over || animated || stage === 2) return;
-    const timer = setTimeout(() => setStage((now) => now + 1), 500);
+    const timer = setTimeout(() => setStage((now) => now + 1), every);
     return () => clearTimeout(timer);
-  }, [over, stage, animated]);
+  }, [over, stage, animated, every]);
   useLayoutEffect(() => {
     if (animated || stage !== 1) return;
     for (const start = performance.now(); performance.now() - start < 150;);
@@ -3724,6 +3724,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/LateInside": () => <LateRows kind="inside" rows={5} />,
   "feel-reach-fixture/LateCssRows": () => <LateCssRows />,
   "feel-reach-fixture/LateAnimated": () => <LateTwoStages animated />,
+  "feel-reach-fixture/LatePastLimit": () => <LateTwoStages every={900} />,
   "feel-reach-fixture/LateAlikeStages": () => <LateTwoStages />,
   "feel-reach-fixture/LateNested": () => <LateNested />,
   "feel-reach-fixture/LateNever": () => <LateNever />,

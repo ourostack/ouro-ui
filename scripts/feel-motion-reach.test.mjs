@@ -229,7 +229,7 @@ test("the motion sweep visits the bar each item's hover shows, whichever of its 
 
 test("the motion sweep goes back to rows whose bars all come after its last look, a list of one included, and gives up on rows that show nothing", { timeout: 300_000 }, async () => {
   const rows = { HoverBarLate1400: 3, HoverBarOne1400: 1, LateByEffect: 3, LateByEffectOne: 1, LateByCss: 3, LateTicking: 3, LateStaged: 3, LateStagedStrict: 1, LateFade: 3, LateAnimated: 1, LateAlikeStages: 1 };
-  const { run, attempt } = await sweep([...Object.keys(rows), "LateInside", "LateCssRows", "LateCardOne", "LateNested", "LateNever", "TickingKinds", "LateNothing"]);
+  const { run, attempt } = await sweep([...Object.keys(rows), "LateInside", "LateCssRows", "LateCardOne", "LateNested", "LatePastLimit", "LateNever", "TickingKinds", "LateNothing"]);
   const full = (counts) => counts?.hover === 2 && counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1;
   for (const motion of ["normal", "reduced"]) {
     const check = (story) => {
@@ -250,6 +250,11 @@ test("the motion sweep goes back to rows whose bars all come after its last look
     assert.equal(card.shown(/>a:\d+$/), 1, card.said);
     const nested = check("LateNested");
     assert.equal(nested.shown(/>button:\d+$/), 2, nested.said);
+    // Its button comes past 1.5 s: only a rest that goes on while something is still to come finds it.
+    const past = check("LatePastLimit");
+    const [button, counts] = Object.entries(past.list.controls).find(([name]) => name.endsWith(">button:0")) ?? [];
+    assert.ok(counts?.hover >= 1 && counts.click >= 1, past.said);
+    assert.ok(counts.hover === 2 || past.list.skipped?.some((entry) => entry.startsWith(`${button}: its hover 2 went to `)), past.said);
     const never = check("LateNever");
     const said = (part) => (never.list.skipped ?? []).filter((entry) => entry.includes(part));
     assert.equal(never.list.hoverWaits, 3, never.said);
