@@ -44,6 +44,8 @@ test("a merge group's run failed for its runner when the slow shard and its gate
   // A script shard prints other runners' failures as its fixtures, and a job that never started has no log.
   const fixtures = job(9, "scripts (2/3)", "cancelled", { log: lines("  ✘  1 [site-latency] › a.spec.ts:1:3 › depth (1.2s)", "✔ a failing spec is reported (3.1ms)") });
   assert.deepEqual(runnerFailure(run(design(slow), gate(), fixtures, install({ steps: 0, log: "" }))).problems, []);
+  const uploads = { ...pull, failedSteps: [...pull.failedSteps, "Run ./.github/actions/upload-artifact"] };
+  assert.deepEqual(runnerFailure(run(uploads)).jobs.map((one) => one.why), ["its container image could not be pulled"]);
   assert.deepEqual(runnerFailure(run(shutdown, pull)).jobs.map((one) => one.why), ["its container image could not be pulled", "GitHub shut its runner down"]);
 });
 

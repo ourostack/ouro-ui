@@ -114,7 +114,7 @@ export const timeoutRate = 0.007;
  */
 export const hangRates = Object.freeze({ "registry/ouro/components/ouro/message/message-list.tsx": 0.3 });
 
-/** Stryker's timeout for a mutant, in seconds, from the net time of the tests it runs: its default timeoutFactor (1.5) and scripts/mutation.mjs's timeoutMS. */
+/** How long a mutant that hangs takes, in seconds, from the net time of the tests it runs: Stryker's default timeoutFactor (1.5) and `HANG_MS` (scripts/mutation.mjs), without the grace the runner keeps for its browser. */
 export const strykerTimeout = (netSeconds) => 1.5 * netSeconds + 10;
 
 /**
@@ -349,6 +349,22 @@ export function scopeReport(report, changes, excluded = {}, excludedNodes = {}, 
     if (mutants.length > 0) files[path] = { ...file, mutants };
   }
   return { ...report, files };
+}
+
+/** The outcomes that settle a mutant: a test failed or hung on it, none did, or it was left out. */
+const settled = new Set(["Killed", "Timeout", "Survived", "NoCoverage", "Ignored"]);
+
+/**
+ * Whether a mutant's run ended without a verdict, as when its browser was lost. The runner says why it
+ * calls a mutant timed out; a timeout without a reason is Stryker's own limit, which passes whether or
+ * not a page had the mutant.
+ */
+export const isUnjudged = ({ status, statusReason }) => !settled.has(status) || (status === "Timeout" && !statusReason);
+
+/** The report without its unjudged mutants: Stryker reuses every kept status, and the next run must judge these. */
+export function dropUnjudged(report) {
+  const files = Object.entries(report.files ?? {}).map(([path, file]) => [path, { ...file, mutants: file.mutants.filter((mutant) => !isUnjudged(mutant)) }]);
+  return { ...report, files: Object.fromEntries(files.filter(([, file]) => file.mutants.length > 0)) };
 }
 
 const digest = (text) => createHash("sha256").update(text).digest("hex");
