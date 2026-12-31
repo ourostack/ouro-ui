@@ -975,6 +975,7 @@ function registerFastMarkdownShortcuts(editor: LexicalEditor, reading: Transform
         run();
       },
       // Lexical tells its listeners of an update that changes nothing only when it has an onUpdate to call.
+      // Stryker disable next-line ArrowFunction: only that it is there matters, not what it returns.
       { onUpdate: () => {} },
     );
   };
@@ -1974,13 +1975,15 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
             picturesReport.current(pictures);
           }
         }
+        const waited = unreported;
+        unreported = null;
         if (attaching || tags.has(synced) || markdown === held.current) return;
         if (shortcutPending) {
           unreported = { markdown, hadInput: tags.has(hadInput) };
           return;
         }
-        const announced = tags.has(hadInput) || (unreported?.hadInput && unreported.markdown === markdown);
-        unreported = null;
+        // The browser's own input event stands for the typed text, not for what a shortcut made of it.
+        const announced = tags.has(hadInput) || (waited?.hadInput && waited.markdown === markdown);
         held.current = markdown;
         report.current(markdown);
         if (!announced) rootRef.current!.dispatchEvent(new InputEvent("input", { bubbles: true }));

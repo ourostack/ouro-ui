@@ -111,4 +111,24 @@ describe("Composer rich shortcuts", () => {
     await expect.poll(() => editor.textContent).toBe("a - b");
     expect(editor.querySelector("ul")).toBeNull();
   });
+
+  it("keeps the caret in the code when a fence and a space are typed in front of words, and reports each key once", async () => {
+    const seen: string[] = [];
+    const inputs: boolean[] = [];
+    const editor = await render(rich({ defaultValue: "one\ntwo", onValueChange: (value: string) => seen.push(value) }));
+    editor.addEventListener("input", () => inputs.push(editor.querySelector("code") !== null));
+    editor.focus();
+    await act(async () => {});
+    await act(async () => (editor as HTMLElement & { setSelectionRange: (start: number, end: number) => void }).setSelectionRange(0, 0));
+    // A backtick may end a shortcut, so the box waits to see; these end none, and each is still reported, with one input event.
+    await userEvent.keyboard("``");
+    await expect.poll(() => seen).toEqual(["\\`one\ntwo", "\\`\\`one\ntwo"]);
+    expect(inputs).toEqual([false, false]);
+    await userEvent.keyboard("` ");
+    await expect.poll(() => seen.slice(2)).toEqual(["\\`\\`\\`one\ntwo", "```\none\n```\n\ntwo"]);
+    // The code block came after the browser's event for the space, so the page hears of it too.
+    expect(inputs.at(-1)).toBe(true);
+    await userEvent.keyboard("X");
+    await expect.poll(() => seen.at(-1)).toBe("```\nXone\n```\n\ntwo");
+  });
 });
