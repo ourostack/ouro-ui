@@ -344,6 +344,7 @@ const filledRoot =
   "not-forced-colors:ouro-fill not-forced-colors:[@media(hover:hover)]:pointer-fine:has-[>[data-slot=item-body]_[data-stretched-link]:hover:not(:active)]:[--ouro-fill-row:var(--ouro-fill-hover)] " +
   // A control's own border and a line inside it: 2px in all.
   "not-forced-colors:[@media(hover:hover)]:pointer-fine:[&_:is(a,button).state-layer:not(:disabled,[data-disabled],[aria-disabled=true]):hover]:[--ouro-bd:currentColor] not-forced-colors:[@media(hover:hover)]:pointer-fine:[&_:is(a,button).state-layer:not(:disabled,[data-disabled],[aria-disabled=true]):hover]:[box-shadow:inset_0_0_0_1px_currentColor] " +
+  "not-forced-colors:[@media(hover:hover)]:pointer-fine:[&_[data-ouro=card]:has([data-card-link]:hover)]:[box-shadow:inset_0_0_0_2px_currentColor] " +
   "px-4 pointer-fine:[:has(+[data-ouro-swipe-actions-menu])>&]:pe-[calc(var(--ouro-size-8)+--spacing(6))] " +
   "[:has(+[data-ouro-swipe-actions-menu]_:focus-visible)>&]:pe-[calc(var(--ouro-size-11)+--spacing(4))]";
 const filledVariants = { plain: "rounded-none", outline: "border-0 forced-colors:border" } as const;
