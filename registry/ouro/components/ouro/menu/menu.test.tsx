@@ -737,6 +737,10 @@ describe("Menu items", () => {
     await expect.poll(() => document.activeElement?.textContent).toBe("Copy link");
     const [parent, child] = menus();
     expect(child!.getBoundingClientRect().left).toBeGreaterThanOrEqual(parent!.getBoundingClientRect().right - 8);
+    const item = parent!.querySelector("[data-ouro-part=submenu-trigger]")!;
+    const place = child!.closest("[data-ouro=menu-positioner]")!;
+    // Beside its item with a gap, not flush against it as a menu at the pointer is.
+    await expect.poll(() => place.getBoundingClientRect().left - item.getBoundingClientRect().right).toBeCloseTo(4, 0);
     // The Back item is for the phone sheet only.
     expect(child!.querySelector("[data-ouro-menu-back]")).toBeNull();
     await userEvent.keyboard("{ArrowLeft}");
