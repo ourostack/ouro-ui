@@ -1131,21 +1131,54 @@ describe("centered dialog", () => {
       const element = await openUncontrolled({
         title: "Review this recipe and all of its associated notes, ingredients, instructions, revisions, and shared copies",
         presentation: "dialog",
-        children: <p>Read the complete recipe before continuing.</p>,
-        footer: <Button>Save changes</Button>,
+        children: <><p>Read the complete recipe before continuing.</p><Button>Review details</Button></>,
+        footer: <div><p>Review the final notes and check the shared copies before saving your changes.</p><Button>Save changes</Button></div>,
       });
+
       const body = element.querySelector<HTMLElement>("[data-ouro-dialog-content]")!;
       body.scrollIntoView({ block: "nearest" });
       expect(body.getBoundingClientRect().height).toBeGreaterThan(32);
       const save = page.getByRole("button", { name: "Save changes" }).element();
-      save.scrollIntoView({ block: "nearest" });
-      expect(save.getBoundingClientRect().bottom).toBeLessThanOrEqual(innerHeight);
+      element.scrollTop = 0;
+      page.getByRole("button", { name: "Review details" }).element().focus({ preventScroll: true });
+      await pressTab();
+      expect(document.activeElement).toBe(save);
+      await expect.poll(() => save.getBoundingClientRect().bottom <= element.getBoundingClientRect().bottom).toBe(true);
       const title = element.querySelector<HTMLElement>("[data-slot=dialog-title]")!;
       title.scrollIntoView({ block: "start" });
       expect(title.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
     } finally {
       document.documentElement.style.fontSize = "";
     }
+  });
+
+  it("returns to the inner body scroller when the window grows", async () => {
+    await page.viewport(800, 320);
+    document.documentElement.style.fontSize = "200%";
+    try {
+      const element = await openUncontrolled({
+        title: "Review this recipe and all of its associated notes, ingredients, instructions, revisions, and shared copies",
+        presentation: "dialog",
+        children: <div style={{ height: 2000 }}>Recipe details</div>,
+        footer: <Button>Save changes</Button>,
+      });
+      await expect.poll(() => element.hasAttribute("data-ouro-scroll-all")).toBe(true);
+      document.documentElement.style.fontSize = "";
+      await page.viewport(1280, 800);
+      await expect.poll(() => element.hasAttribute("data-ouro-scroll-all")).toBe(false);
+      const body = element.querySelector<HTMLElement>("[data-ouro-dialog-content]")!;
+      expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+      expect(getComputedStyle(element).overflowY).toBe("visible");
+    } finally {
+      document.documentElement.style.fontSize = "";
+    }
+  });
+
+  it("leaves a fitting dialog's popup unclipped", async () => {
+    const element = await openUncontrolled({ footer: <Button>Save changes</Button> });
+    await nextFrame();
+    expect(element.hasAttribute("data-ouro-scroll-all")).toBe(false);
+    expect(getComputedStyle(element).overflowY).toBe("visible");
   });
 
   it("marks the popup and backdrop with data-ouro, and the portal isolates its stacking", async () => {

@@ -1,11 +1,12 @@
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { useState, type ReactNode } from "react";
 import { commands, userEvent } from "vitest/browser";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Sheet } from "@/registry/ouro/components/ouro/sheet/sheet";
 import { Dialog } from "@/registry/ouro/components/ouro/dialog/dialog";
+import { ConfirmDialog } from "@/registry/ouro/components/ouro/dialog/confirm-dialog";
 import { pressTint } from "@/registry/ouro/lib/ouro/testing/press";
 import { rotate } from "@/registry/ouro/lib/ouro/testing/rotate";
 
@@ -16,6 +17,7 @@ const nodes: Element[] = [];
 afterEach(async () => {
   await act(() => root?.unmount());
   for (const node of nodes.splice(0)) node.remove();
+  document.documentElement.style.fontSize = "";
   await rotate(390, 844);
 });
 
@@ -48,6 +50,40 @@ const form = (
     Name <input aria-label="Name" />
   </label>
 );
+
+describe("short centered dialogs with enlarged text", () => {
+  it.each(["confirm", "dialog"] as const)("scrolls the %s question and actions by touch", async (kind) => {
+    await rotate(800, 320);
+    document.documentElement.style.fontSize = "200%";
+    const action = vi.fn();
+    const title = "Review this recipe and all of its associated notes, ingredients, instructions, revisions, and shared copies before continuing";
+    await mount(kind === "confirm"
+      ? <ConfirmDialog title={title} description="This action cannot be undone. Check every detail before continuing." confirmLabel="Continue" onConfirm={action} trigger={<Button>Open</Button>} />
+      : <Dialog title={title} presentation="dialog" trigger={<Button>Open</Button>} footer={<div><p>Review the final notes and check the shared copies before saving your changes.</p><Button onClick={action}>Continue</Button></div>}><p>Read the complete recipe before continuing.</p></Dialog>);
+    await commands.tap(TRIGGER);
+    const element = await opened();
+    const swipe = async (down: boolean) => {
+      const bounds = element.getBoundingClientRect();
+      const x = bounds.left + 20;
+      const start = down ? bounds.top + 30 : bounds.bottom - 30;
+      const end = down ? bounds.bottom - 30 : bounds.top + 30;
+      await commands.touchStep({ type: "touchStart", x, y: start });
+      try {
+        await commands.touchStep({ type: "touchMove", x, y: end });
+      } finally {
+        await commands.touchStep({ type: "touchEnd" });
+      }
+    };
+    for (let i = 0; i < 5; i++) await swipe(true);
+    await expect.poll(() => element.scrollTop).toBe(0);
+    expect(element.querySelector<HTMLElement>("[data-slot=dialog-title]")!.getBoundingClientRect().top).toBeGreaterThanOrEqual(element.getBoundingClientRect().top);
+    for (let i = 0; i < 5; i++) await swipe(false);
+    const button = element.querySelector<HTMLElement>('[data-ouro-part="confirm"]') ?? Array.from(element.querySelectorAll("button")).find((item) => item.textContent === "Continue")!;
+    await expect.poll(() => button.getBoundingClientRect().bottom <= element.getBoundingClientRect().bottom).toBe(true);
+    await commands.tap(kind === "confirm" ? '[data-ouro-part="confirm"]' : '[data-slot="dialog-footer"] button');
+    expect(action).toHaveBeenCalledOnce();
+  });
+});
 
 /** What has focus, as a short label: "popup", "input", or the element's tag. */
 function focusOf(popupElement: HTMLElement): string {

@@ -291,6 +291,7 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
         <DialogViewport>
           <DialogPopupUnchecked
             size="sm"
+            scrollFallback
             initialFocus={cancelRef}
             {...(finalFocus
               ? { finalFocus: () => (confirmed.current ? (finalFocus.current ?? true) : true) }
