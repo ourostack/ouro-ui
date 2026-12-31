@@ -136,9 +136,13 @@ export function keepEarlyInput(
     if (mode === "last") {
       // A native send still needs an earlier choice in its own form, even in last-press mode.
       const form = formOf(control);
-      pending = holdFormSends && control.matches('button:not([type="button"]):not([type="reset"]),input[type="submit"]') && form
-        ? pending.filter((one) => formOf(one.control) === form && one.control.matches(choice))
-        : [];
+      const dependency = (one: Press) => !!(holdFormSends && control.matches('button:not([type="button"]):not([type="reset"]),input[type="submit"]') &&
+        form && formOf(one.control) === form && one.control.matches(choice));
+      pending = pending.filter(dependency);
+      for (const one of scheduled) if (!dependency(one)) {
+        scheduled.delete(one);
+        restore(one);
+      }
     } else {
       const counts = control.matches('[data-ouro-part="increment"],[data-ouro-part="decrement"]');
       if (!counts) pending = pending.filter((one) => one.control !== control && !sameRadio(one.control, control));
@@ -173,14 +177,13 @@ export function keepEarlyInput(
     kept.replays += 1;
     replaying = true;
     try {
-      // React may have set the field back to its own value, or, hydrating, left the reader's text in the field with
-      // its own state still empty. Either way the page hears the text as typed: the field's own setter clears what
-      // React last knew of it, the element's sets the text, and an input event follows, which React reads as a change.
+      // Invalidate React's tracker separately from the native setter: even clearing a field must trigger onChange.
       const prototype = kept.field.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype :
         kept.field.tagName === "SELECT" ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
       const setter = Object.getOwnPropertyDescriptor(prototype, "value")!.set!;
-      kept.field.value = "";
       setter.call(kept.field, kept.value);
+      const tracker = (kept.field as typeof kept.field & { _valueTracker?: { setValue: (value: string) => void } })._valueTracker;
+      tracker?.setValue(`${kept.value}\0`);
       kept.field.dispatchEvent(new Event("input", { bubbles: true }));
       kept.field.dispatchEvent(new Event("change", { bubbles: true }));
     } finally {

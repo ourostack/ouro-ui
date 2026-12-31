@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createElement } from "react";
+import { createElement, useState, type ChangeEvent, type FormEvent } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { EARLY_ANSWER, EARLY_CONTROLS, EARLY_FIELDS, EARLY_PATIENCE, EARLY_POINTS, keepEarlyInput, earlyInputScript, makeEarlyInputScript, type EarlyInputOptions, type EarlyInputWindow } from "./early-input";
@@ -37,6 +37,62 @@ const frames = async (count = 8) => {
 };
 
 describe("early-input", () => {
+  it.each(["#root", "html"])("applies an early cleared controlled field before sending its form under %s", async (scope) => {
+    const frame = document.createElement("iframe");
+    document.body.append(frame);
+    roots.push(frame);
+    const owner = frame.contentWindow!;
+    const doc = owner.document;
+    const sent: string[] = [];
+    function Form() {
+      const [value, setValue] = useState("initial");
+      return createElement("form", { method: "post", onSubmit: (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); sent.push(value); } },
+        createElement("input", { value, onChange: (event: ChangeEvent<HTMLInputElement>) => setValue(event.currentTarget.value) }),
+        createElement("output", null, value || "empty"));
+    }
+    const form = createElement(Form);
+    const tree = scope === "html"
+      ? createElement("html", { lang: "en" }, createElement("head"), createElement("body", null, form))
+      : createElement("div", { id: "root" }, form);
+    doc.open(); doc.write(`<!doctype html>${renderToString(tree)}`); doc.close();
+    cleanups.push(keepEarlyInput(owner, EARLY_CONTROLS, EARLY_POINTS, EARLY_FIELDS, scope, EARLY_PATIENCE, EARLY_ANSWER));
+    const field = doc.querySelector("input")!;
+    field.value = "";
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    doc.querySelector("form")!.requestSubmit();
+    expect(sent).toEqual([]);
+    const root = hydrateRoot(scope === "html" ? doc : doc.querySelector("#root")!, scope === "html" ? tree : form);
+    cleanups.push(() => root.unmount());
+    await expect.poll(() => sent).toEqual([""]);
+    expect(doc.querySelector("output")!.textContent).toBe("empty");
+    expect(field.value).toBe("");
+  });
+
+  it("supersedes a last-mode press after its ready frame but before its replay task", async () => {
+    const { host, heard } = page('<button data-name="first">First</button><button data-name="second">Second</button>', "#root", "last");
+    const [first, second] = [...host.querySelectorAll("button")] as [HTMLButtonElement, HTMLButtonElement];
+    first.click();
+    hydrate(first);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      second.click();
+      hydrate(second);
+    }));
+    await expect.poll(() => heard).toEqual(["second"]);
+  });
+
+  it("preserves a same-form choice already scheduled when a last-mode send replaces it", async () => {
+    const { host, heard } = page('<form method="post"><button type="button" role="checkbox" data-name="choice">Choice</button><button type="submit" data-name="send">Send</button></form>', "#root", "last");
+    host.querySelector("form")!.addEventListener("submit", (event) => event.preventDefault());
+    const [choice, send] = [...host.querySelectorAll("button")] as [HTMLButtonElement, HTMLButtonElement];
+    choice.click();
+    hydrate(choice);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      send.click();
+      hydrate(send);
+    }));
+    await expect.poll(() => heard).toEqual(["choice", "send"]);
+  });
+
   it("installs only one coordinator and removes its listeners on cleanup", async () => {
     const { host, window, heard } = page('<button data-name="once">Once</button>');
     const stop = keepEarlyInput(window, EARLY_CONTROLS, EARLY_POINTS, EARLY_FIELDS, "#root", EARLY_PATIENCE, EARLY_ANSWER);
