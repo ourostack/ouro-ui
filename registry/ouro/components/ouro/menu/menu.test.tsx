@@ -1063,31 +1063,58 @@ describe("Menu items", () => {
     expect(document.getElementById(owner.getAttribute("aria-owns")!)!.contains(menus()[1]!)).toBe(true);
   });
 
+  /**
+   * Gives the guards around a trigger their role as they are made: on Apple platforms they have it before the menu's
+   * positioner mounts. The other guards name their place in `data-type`.
+   */
+  function triggerGuardsAsOnApple() {
+    const setAttribute = Element.prototype.setAttribute;
+    return vi.spyOn(Element.prototype, "setAttribute").mockImplementation(function (this: Element, name: string, value: string) {
+      setAttribute.call(this, name, value);
+      if (name !== "data-base-ui-focus-guard" || this.hasAttribute("data-type")) return;
+      setAttribute.call(this, "role", "button");
+      this.removeAttribute("aria-hidden");
+    });
+  }
+
   it("hides a dropdown's focus guards from VoiceOver's cursor, around its items and beside its trigger, and leaves other popups' guards alone", async () => {
-    await render(
+    const early = triggerGuardsAsOnApple();
+    const menu = (open: boolean) => (
       <>
-        <span data-testid="other" data-base-ui-focus-guard="" tabIndex={0} />
-        <Menu trigger={<Button>Actions</Button>}>
+        <span data-testid="other" data-type="inside" data-base-ui-focus-guard="" tabIndex={0} />
+        <p>Recipe</p>
+        <Menu trigger={<Button>Actions</Button>} open={open} onOpenChange={() => {}}>
           <MenuItem>Edit</MenuItem>
         </Menu>
-      </>,
+      </>
     );
-    // Opened twice, since each opening mounts the guards again.
-    for (let opening = 0; opening < 2; opening++) {
-      await userEvent.click(trigger());
-      await settled();
-      const own = guardsIn(document.body).filter((guard) => guard.getAttribute("data-testid") !== "other");
-      expect(own.filter((guard) => guard.getAttribute("data-type") === "outside")).toHaveLength(2);
-      expect(own).toHaveLength(4);
+    const own = () => guardsIn(document.body).filter((guard) => guard.getAttribute("data-testid") !== "other");
+    const expectHidden = async () => {
+      await expect.poll(own).toHaveLength(6);
+      expect(own()).toContain(trigger().previousElementSibling);
+      expect(own()).toContain(trigger().nextElementSibling);
+      await expect
+        .poll(() => own().map((guard) => [guard.getAttribute("role"), guard.getAttribute("aria-hidden"), guard.getAttribute("tabindex")]))
+        .toEqual(own().map(() => [null, "true", "0"]));
+    };
+    const r = await render(menu(true));
+    await expectHidden();
+    early.mockRestore();
+    guardsAsOnApple();
+    await expectHidden();
+    expect(document.querySelector('[data-testid="other"]')!.getAttribute("role")).toBe("button");
+    // Nothing is added around the trigger, so an app's layout still reaches it.
+    expect(document.querySelector("[data-ouro-menu-guards]")).toBeNull();
+    // Opened again at once, while it closes, and then after it has closed: the trigger's guards are new ones each time.
+    for (const closed of [false, true]) {
+      const before = trigger().previousElementSibling;
+      await r.rerender(menu(false));
+      if (closed) await expect.poll(() => document.querySelector('[data-ouro="menu-positioner"]')).toBeNull();
+      await r.rerender(menu(true));
+      await expect.poll(own).toHaveLength(6);
+      expect(trigger().previousElementSibling).not.toBe(before);
       guardsAsOnApple();
-      await expect.poll(() => own.map((guard) => [guard.getAttribute("role"), guard.getAttribute("aria-hidden"), guard.getAttribute("tabindex")])).toEqual(
-        own.map(() => [null, "true", "0"]),
-      );
-      expect(document.querySelector('[data-testid="other"]')!.getAttribute("role")).toBe("button");
-      // Nothing is added around the trigger: an app's layout classes still reach it.
-      expect(document.querySelector("[data-ouro-menu-guards]")).toBeNull();
-      await userEvent.keyboard("{Escape}");
-      await expect.poll(() => menus().length).toBe(0);
+      await expectHidden();
     }
   });
 

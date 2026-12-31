@@ -17,6 +17,7 @@ import {
   type ReactElement,
   type MouseEvent,
   type ReactNode,
+  type RefObject,
   type TouchEvent,
 } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
@@ -485,25 +486,26 @@ function hideGuards(element: HTMLElement | null): () => void {
 }
 
 /**
- * Hides the Base UI focus guards of the menu in this positioner from screen readers as they take a role: the ones around
- * its popup, and the ones beside its trigger, which sit in the app's own markup. Tab still stops on them.
+ * Hides the Base UI focus guards of the menu in this positioner from screen readers as they take a role: the pair around
+ * its popup, the pair around its trigger, and the pair around the element that owns its portal. The last two sit in the
+ * app's own markup. Tab still stops on them.
  */
-function hideOwnGuards(element: HTMLElement | null): () => void {
-  const positioner = element!;
+function hideOwnGuards(positioner: HTMLElement, trigger: RefObject<HTMLElement | null> | undefined): () => void {
   const { id } = positioner.closest('[data-ouro="menu-portal"]')!;
-  // Beside the trigger, the element between the two guards owns this menu's portal.
-  const ownsMenu = (sibling: Element | null) => sibling?.getAttribute("aria-owns") === id;
+  const guards = (sibling: Element | null) => sibling !== null && (sibling === trigger?.current || sibling.getAttribute("aria-owns") === id);
+  const hide = (element: Element) => {
+    if (!element.matches("[data-base-ui-focus-guard][role]")) return;
+    if (!positioner.contains(element) && !guards(element.previousElementSibling) && !guards(element.nextElementSibling)) return;
+    element.removeAttribute("role");
+    element.setAttribute("aria-hidden", "true");
+  };
+  // The trigger's guards mount as the menu opens, before the positioner, so they can have their role by now.
+  positioner.ownerDocument.querySelectorAll("[data-base-ui-focus-guard]").forEach(hide);
   const observer = new MutationObserver((records) => {
-    for (const { target } of records) {
-      const guard = target as Element;
-      if (!guard.matches("[data-base-ui-focus-guard][role]")) continue;
-      if (!positioner.contains(guard) && !ownsMenu(guard.previousElementSibling) && !ownsMenu(guard.nextElementSibling)) continue;
-      guard.removeAttribute("role");
-      guard.setAttribute("aria-hidden", "true");
-    }
+    for (const { target } of records) hide(target as Element);
   });
   observer.observe(positioner.ownerDocument, { subtree: true, attributeFilter: ["role"] });
-  // Stryker disable next-line ArrowFunction: once the positioner has left the page, no guard on it belongs to this menu.
+  // Stryker disable next-line ArrowFunction: once the positioner has left the page, its menu has no guards left to hide.
   return () => observer.disconnect();
 }
 
@@ -522,6 +524,7 @@ function MenuSurface({
   label,
   open,
   finalFocus,
+  trigger,
   collisionBoundary,
   collisionPadding = 8,
 }: {
@@ -545,6 +548,8 @@ function MenuSurface({
   open?: boolean | undefined;
   /** An anchored menu's focus on closing. */
   finalFocus?: (() => HTMLElement | boolean) | undefined;
+  /** A dropdown's trigger, which has focus guards of its own. */
+  trigger?: RefObject<HTMLElement | null> | undefined;
   /** See {@link MenuBaseProps.collisionBoundary} and {@link MenuBaseProps.collisionPadding}. */
   collisionBoundary?: MenuBaseProps["collisionBoundary"];
   collisionPadding?: MenuBaseProps["collisionPadding"];
@@ -568,21 +573,22 @@ function MenuSurface({
   // them. The group Base UI puts between them owns the popup (aria-owns), so a submenu is read right after its trigger.
   // A bar's menu has that group emptied: while the bar owned the popup, VoiceOver's cursor was left outside the page and
   // could not reach the items (issue #666).
-  // The guards around every menu's items are hidden too, and a dropdown's beside its trigger. Past a submenu's last item
+  // The guards around every menu's items are hidden too, and a dropdown's four beside its trigger. Past a submenu's last item
   // the cursor met one, said only "button", and was sent on through every guard to the page, which closed the parent menu
   // too (issue #666). Before a bar menu's first item it met one that sent the focus to the menu's trigger, and VoiceOver's
   // cursor was left outside the page (issue #7618). On macOS 15 VoiceOver's cursor is still on the trigger as a dropdown
-  // opens, and its first move met the guard beside the trigger, which closed the menu (issue #3839). Without them, on a
+  // opens, and its first move closed the menu: either guard around the trigger does that (issue #3839). Without them, on a
   // Mac, it stays among the menus' items, and Escape closes the menu.
   const inMenu = useContext(MenuContext) !== null;
   const inBar = useContext(MenuBarContext);
   const inside = inMenu || inBar;
+  const hidePositionerGuards = useCallback((element: HTMLElement | null) => (inside ? hideGuards(element) : hideOwnGuards(element!, trigger)), [inside, trigger]);
   const surface = (
     <BaseMenu.Portal data-slot="menu-portal" {...portal} data-ouro="menu-portal" className={floatingPortalClass}>
       <PortalScope>
         {sheet && <BaseMenu.Backdrop data-slot="menu-overlay" data-ouro="menu-backdrop" className={menuBackdropClass} />}
         <Positioner
-          ref={inside ? hideGuards : hideOwnGuards}
+          ref={hidePositionerGuards}
           data-slot="menu-positioner"
           data-ouro="menu-positioner"
           className={sheet ? menuSheetPositionerClass : menuPositionerClass}
@@ -897,6 +903,7 @@ export function Menu(props: MenuProps): JSX.Element {
         className={className}
         closeLabel={closeLabel}
         finalFocus={backToTrigger}
+        trigger={triggerRef}
         collisionBoundary={collisionBoundary}
           collisionPadding={collisionPadding}
       >
