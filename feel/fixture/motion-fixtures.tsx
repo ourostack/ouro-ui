@@ -1449,6 +1449,31 @@ function HoverBar({ delay = 600, late = false, items = 3, actions, shared = fals
 }
 
 /**
+ * Rows whose bar shows late with no timer set in the hover's own events: by an effect that follows the hover (`effect`), or
+ * by CSS alone. With `nothing`, each row's timer shows no control, as a row that only counts how long it was read.
+ */
+function QuietLateRows({ by, rows = 3 }: { by: "effect" | "css" | "nothing"; rows?: number }) {
+  const [over, setOver] = useState<number | null>(null);
+  const [shown, setShown] = useState<number | null>(null);
+  useEffect(() => {
+    if (over === null || by === "css") return;
+    const timer = setTimeout(() => setShown(over), 1400);
+    return () => clearTimeout(timer);
+  }, [over, by]);
+  return (
+    <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
+      <style>{".quiet-late>button{visibility:hidden}.quiet-late:hover>button{visibility:visible;transition:visibility 0s 1.4s}"}</style>
+      {Array.from({ length: rows }, (_, row) => (
+        <li key={row} tabIndex={0} className={by === "css" ? "quiet-late" : undefined} onPointerEnter={() => setOver(row)} onPointerLeave={() => { setOver(null); setShown(null); }} style={{ height: 60, position: "relative" }}>
+          Row {row}
+          {(by === "css" || (by === "effect" && shown === row)) && <button type="button" style={{ position: "absolute", insetInlineEnd: 8, top: 8 }}>Done</button>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
  * Three items whose bar shows `delay` ms after the pointer comes in, unless it comes into another item first. With `leaves`,
  * the bar has Mark read, which leaves for good on its press, and Reply, which hides the bar until the pointer comes in
  * again. Otherwise it has Done, which hides nothing, and the list ends with Load more. `crowd` adds that many alike buttons;
@@ -3541,6 +3566,12 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/HoverBar300": () => <HoverBar delay={300} />,
   "feel-reach-fixture/HoverBar1200": () => <HoverBar delay={1200} />,
   "feel-reach-fixture/HoverBarLate": () => <HoverBar delay={150} late />,
+  "feel-reach-fixture/HoverBarLate1400": () => <HoverBar delay={1400} late />,
+  "feel-reach-fixture/HoverBarOne1400": () => <HoverBar delay={1400} late items={1} />,
+  "feel-reach-fixture/LateByEffect": () => <QuietLateRows by="effect" />,
+  "feel-reach-fixture/LateByEffectOne": () => <QuietLateRows by="effect" rows={1} />,
+  "feel-reach-fixture/LateByCss": () => <QuietLateRows by="css" />,
+  "feel-reach-fixture/LateNothing": () => <QuietLateRows by="nothing" rows={5} />,
   "feel-reach-fixture/HoverBarActions": () => <HoverBar delay={1200} actions={3} />,
   "feel-reach-fixture/HoverBarActionsLate": () => <HoverBar delay={150} late actions={3} />,
   "feel-reach-fixture/HoverBarActionsShared": () => <HoverBar delay={1200} actions={3} shared />,

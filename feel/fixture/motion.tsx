@@ -7,7 +7,8 @@ import { lastInput } from "@/registry/ouro/lib/ouro/last-input";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
 import type { RunResult } from "../probe/probe";
 import { fixtures } from "./motion-fixtures";
-import { holdableSetInterval } from "./timers";
+import { followHoverWaits } from "./hover-waits";
+import { holdableSetInterval, type TimerFunction } from "./timers";
 
 setProjectAnnotations([]);
 const modules = import.meta.glob<Parameters<typeof composeStories>[0]>("../../registry/**/*.stories.tsx", { eager: true });
@@ -41,7 +42,14 @@ let holding = false;
 // The story's own timers, so a change a story timed itself that lands as the sweep hovers is not put down to the hover; the
 // sweep's own waits keep the timer taken before.
 const setTimeoutNative = window.setTimeout.bind(window);
+const clearTimeoutNative = window.clearTimeout.bind(window);
 window.ouroFeel?.watchTimers();
+const hoverWaits = followHoverWaits({
+  nameOf: (element) => named.get(element)?.name,
+  setTimer: window.setTimeout.bind(window) as TimerFunction,
+  clearTimer: clearTimeoutNative,
+  frame: () => frame(),
+});
 window.setInterval = holdableSetInterval(window.setInterval.bind(window), () => holding) as typeof window.setInterval;
 const selector = "[data-ouro-control], button, a[href], summary, input:not([type=hidden]), select, textarea, [contenteditable=true], [tabindex], [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option], [role=slider], [role=spinbutton], [role=combobox], [role=separator], [role=treeitem], [role=scrollbar], [role=textbox], [role=searchbox], [data-feel-drag]";
 
@@ -1159,6 +1167,7 @@ const calls = {
   async prepare(name: string) {
     watching?.stop();
     ownLooks.clear();
+    hoverWaits.start();
     const playError = await mount(name);
     const feel = window.ouroFeel;
     if (!feel) throw new Error("Ouro Feel's probe did not load.");
@@ -1200,14 +1209,22 @@ const calls = {
     const feel = window.ouroFeel;
     if (!feel) throw new Error("Ouro Feel's probe did not load.");
     holding = false;
+    hoverWaits.stop();
     feel.watchMotion({ case: name, frequent: true, allowed: window.ouroFeelLayoutAllowed });
   },
   /**
    * The controls a person can operate now, and those in a panel hidden until found, marked `undrawn`: found now, as the
    * page holds them, they are visited in their turn once what opens their panel has shown them.
    */
-  targets: () => [...document.querySelectorAll(selector)].filter((element): element is Control => operable(element) || (undrawn(element) && (element instanceof HTMLElement || element instanceof SVGElement)))
-    .map((element) => ({ ...targetInfo(element), ...(operable(element) ? {} : { undrawn: true }) })),
+  targets: () => {
+    hoverWaits.looked();
+    return [...document.querySelectorAll(selector)].filter((element): element is Control => operable(element) || (undrawn(element) && (element instanceof HTMLElement || element instanceof SVGElement)))
+      .map((element) => ({ ...targetInfo(element), ...(operable(element) ? {} : { undrawn: true }) }));
+  },
+  /** The controls whose hover set something to happen within 1.5 s that the sweep left, or pressed, before it did. */
+  hoversCut: () => hoverWaits.cut(),
+  /** Whether something the pointer's hover set is still to happen. */
+  hoverWaiting: () => hoverWaits.waiting(),
   /**
    * Takes focus off a control that holds it, so what a resting pointer shows on it is the pointer's alone; focus anywhere
    * else (a menu the control is in) stays.

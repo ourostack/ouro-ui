@@ -227,6 +227,24 @@ test("the motion sweep visits the bar each item's hover shows, whichever of its 
   }
 });
 
+test("the motion sweep goes back to rows whose bars all come after its last look, a list of one included, and gives up on rows that show nothing", { timeout: 300_000 }, async () => {
+  const rows = { HoverBarLate1400: 3, HoverBarOne1400: 1, LateByEffect: 3, LateByEffectOne: 1, LateByCss: 3 };
+  const { run, attempt } = await sweep([...Object.keys(rows), "LateNothing"]);
+  for (const motion of ["normal", "reduced"]) {
+    for (const [story, count] of Object.entries(rows)) {
+      const list = attempt(story, "exercise", motion);
+      assert.deepEqual(list.incomplete, [], `${story} ${motion}: ${run.output}`);
+      const dones = Object.entries(list.controls).filter(([name]) => name.endsWith(">button:0"));
+      assert.equal(dones.length, count, `${story} ${motion}: ${JSON.stringify(list)}`);
+      assert.ok(dones.every(([, counts]) => counts.hover === 2 && counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1), `${story} ${motion}: ${JSON.stringify(list)}`);
+    }
+    const nothing = attempt("LateNothing", "exercise", motion);
+    assert.deepEqual(nothing.incomplete, [], run.output);
+    assert.equal(nothing.hoverWaits, 3, `${motion}: ${JSON.stringify(nothing)}`);
+    assert.ok(nothing.skipped.some((entry) => /li:3, .*li:4: left before what the hover set to happen did/.test(entry)), `${motion}: ${JSON.stringify(nothing.skipped)}`);
+  }
+});
+
 test("the motion sweep exercises or names every control a late hover may show, and hovers only what may show it", { timeout: 300_000 }, async () => {
   const { run, attempt } = await sweep(["HoverBarActions", "HoverBarActionsLate", "HoverBarActionsShared", "HoverBarGap", "HoverBarFive", "HoverPane", "Notices", "NoticesFocusable"]);
   const full = (counts) => counts?.hover === 2 && counts.click >= 1 && counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1;

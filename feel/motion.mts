@@ -102,7 +102,7 @@ interface Attempt {
   skipped?: string[];
   /** Failed in-place replay steps before a fresh render, without changing the attempt's verdict. */
   replayFailures?: { target: string; focus: boolean; steps: { opener: string; stage: "opener" | "target"; reason: string }[] }[];
-  /** How many waits for a control a hover may show ended without it, each up to 1.5 s. */
+  /** How many waits for a control a hover may show ended without it, each up to 1.5 s, or 3 s on a runner slow to draw. */
   hoverWaits?: number;
   /** How long the attempt took, in milliseconds. */
   ms?: number;
@@ -1752,7 +1752,8 @@ for (const engine of engines) {
              * A row is judged by how many controls of the kind its own hover showed, at whatever place in it: one a press or a
              * key may have put there (an Undo) moves the bar beside it and never stands in for it, so that row is hovered too.
              * What a press or a key may have shown is only a guess while no hover is known to show its kind: alike controls are
-             * hovered for it until `ALIKE` show none. `skipped` names, from where the sweep ends, each control left out this way,
+             * hovered for it until `ALIKE` show none. Where no look saw what a hover shows, the page's own timers and delayed
+             * animations tell which hovers the sweep cut short, and it rests on those (`restOnCut`). `skipped` names, from where the sweep ends, each control left out this way,
              * and says a guess once, naming only what was seen. Returns the last look and the names left out.
              */
             async function visitLate(): Promise<{ last: Target[]; left: Set<string> }> {
@@ -1898,6 +1899,63 @@ for (const engine of engines) {
                   await paint(page);
                 }
               };
+              // The controls rested on for what the sweep left before their hover showed it, those whose rest showed something and
+              // those whose rest showed nothing, by family, and the families the limits stopped, each with why and the controls left.
+              const restedCut = new Set<string>();
+              const restedShown = new Map<string, Set<string>>();
+              const restedNone = new Map<string, Set<string>>();
+              const cutLeft = new Map<string, { reason: string; names: Set<string> }>();
+              /**
+               * Rests on the next control whose hover set something to happen that the sweep left too soon to see (each row of a list
+               * whose bars all show after a row's visit), until it has happened, and visits what came. A family whose hovers are known
+               * to show something in them is left to `owing`. Once `ALIKE` of a family showed something elsewhere (a card), or nothing, the rest are named. Whether it rested on one.
+               */
+              const restOnCut = async (): Promise<boolean> => {
+                const known = new Set(kindsShown().filter((kind) => kind.places.length > 0).map(({ family }) => family));
+                const cut = (await call<string[]>(service, "hoversCut"))
+                  .filter((name) => hoveredAt.has(name) && !restedCut.has(name) && !restedIn(name) && !known.has(shapeOf(name)))
+                  // The row before what is in it: the row's own hover answers for a wait both started.
+                  .sort((a, b) => a.length - b.length);
+                cutLeft.clear();
+                for (const holder of cut) {
+                  const family = shapeOf(holder);
+                  const vain = setIn(restedNone, family);
+                  const reason = seen.size >= 100 ? full : vain.size >= ALIKE ? `${ALIKE} alike to it showed nothing when hovered for as long as that takes`
+                    : setIn(restedShown, family).size >= ALIKE ? `alike to ${ALIKE} hovered again, with what each showed visited` : undefined;
+                  if (reason === undefined) {
+                    restedCut.add(holder);
+                    await page.mouse.move(0, 0);
+                    const at = await locate(holder, hoveredAt.get(holder)!, false);
+                    if (!at?.reachable) {
+                      vain.add(holder);
+                      (attempt.skipped ??= []).push(`${holder}: the sweep left it before what its hover set to happen did, and could not hover it again: ${why(at)}`);
+                      return true;
+                    }
+                    const before = new Set((await look()).map((item) => item.target));
+                    await page.mouse.move(at.x, at.y);
+                    // What it waits for is known to come within 1.5 s of the hover; the rest is a slow runner's, drawing it.
+                    const deadline = performance.now() + 3000;
+                    do await paint(page);
+                    while (await call<boolean>(service, "hoverWaiting") && performance.now() < deadline);
+                    const came = unmetIn(await look()).filter((item) => !before.has(item.target));
+                    if (came.length > 0) {
+                      setIn(restedShown, family).add(holder);
+                      await visitIn(holder, came);
+                    } else {
+                      vain.add(holder);
+                      attempt.hoverWaits = (attempt.hoverWaits ?? 0) + 1;
+                    }
+                    return true;
+                  }
+                  const left = cutLeft.get(family) ?? { reason, names: new Set<string>() };
+                  cutLeft.set(family, left);
+                  left.names.add(holder);
+                }
+                for (const { reason, names } of cutLeft.values()) {
+                  (attempt.skipped ??= []).push(`${[...names].join(", ")}: left before what the hover set to happen did, and not hovered again, so a control it shows late would be missed: ${reason}`);
+                }
+                return false;
+              };
               /** Says what was left out, from what the sweep knows at its end, and never of one the last look still shows. */
               const sayLeft = (now: Target[]) => {
                 const present = new Set(now.map((item) => item.target));
@@ -1951,6 +2009,7 @@ for (const engine of engines) {
                 }
                 const next = owing();
                 if (!next) {
+                  if (await restOnCut()) continue;
                   sayLeft(now);
                   return { last: now, left: leftOut };
                 }
