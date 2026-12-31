@@ -2,12 +2,13 @@ import { test } from "node:test";
 import { deepEqual, equal, ok, rejects } from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { run, runWalkers } from "./census.mts";
+import { launchWalkers } from "./processes.mts";
 import { buildProductReport, renderText } from "./report.mts";
 import type { CensusReport } from "./types.mts";
 import type { Door, DoorCard } from "./types.mts";
@@ -98,12 +99,22 @@ test("the child runs with an empty HOME and no credentials", async () => {
     ok(!existsSync(home), "the parent removes the child's HOME afterwards");
     equal(errors.find((e) => e.startsWith("TMPDIR=")), `TMPDIR=${home}`);
     equal(errors.find((e) => e.startsWith("CREDENTIALS=")), "CREDENTIALS=");
-    // macOS adds __CF_USER_TEXT_ENCODING to every process it starts, and node --experimental-test-coverage adds NODE_V8_COVERAGE.
-    const names = errors.find((e) => e.startsWith("NAMES="))!.slice(6).split(",").filter((n) => !n.startsWith("__CF_") && n !== "NODE_V8_COVERAGE");
+    // macOS adds __CF_USER_TEXT_ENCODING to every process it starts, node --experimental-test-coverage adds NODE_V8_COVERAGE, and on Windows node passes on the variables libuv says every program there needs.
+    const windows = process.platform === "win32" ? ["HOMEDRIVE", "HOMEPATH", "LOGONSERVER", "SYSTEMDRIVE", "SYSTEMROOT", "TEMP", "USERDOMAIN", "USERNAME", "USERPROFILE", "WINDIR"] : [];
+    const names = errors.find((e) => e.startsWith("NAMES="))!.slice(6).split(",").filter((n) => !n.startsWith("__CF_") && n !== "NODE_V8_COVERAGE" && !windows.includes(n.toUpperCase()));
     deepEqual(names, ["HOME", "PATH", "TMPDIR"]);
   } finally {
     delete process.env.AX_CENSUS_TEST_TOKEN;
   }
+});
+
+test("a home that can't be removed leaves the census its own result", async () => {
+  const { doors, errors } = await runWalkers({ config: join(fixtures, "config-fixture.json"), root: here, childScript: join(fixtures, "child-locked-home.mts") });
+  const home = String(errors[0]);
+  if (existsSync(join(home, "locked"))) chmodSync(join(home, "locked"), 0o755);
+  rmSync(home, { recursive: true, force: true });
+  deepEqual(doors, []);
+  ok(home.includes("ax-census-home-"), home);
 });
 
 test("a child that crashes fails the census and writes no report", async () => {
@@ -147,19 +158,13 @@ test("a child that hangs fails after 10 seconds", async () => {
 });
 
 test("a child that hangs names the walker in progress and the stderr tail", async () => {
-  const dir = scratch();
-  try {
-    const { err, io } = capture();
-    // A longer budget than the other timeout tests: the child's "start" line must cross the pipe to this
-    // process before the kill, which a loaded runner can delay past 200ms.
-    const code = await run({ argv: args("config-fixture.json", baselineFile(dir, [])), io, root: here, childScript: join(fixtures, "child-hang.mts"), timeoutMs: 2000 });
-    equal(code, 1);
-    const message = err.join("\n");
-    ok(message.includes("ax-census: the walkers didn't finish within 2 seconds (fixture was running)"), message);
+  // The time limit starts once the walker has begun, so the time a busy machine takes to start the child, up to startMs, isn't counted.
+  const launch: typeof launchWalkers = (...from) => ({ ...launchWalkers(...from), started: "child-hang: begun\n" });
+  await rejects(runWalkers({ config: join(fixtures, "config-fixture.json"), root: here, childScript: join(fixtures, "child-hang.mts"), launch, startMs: 60_000, timeoutMs: 200 }), ({ message }: Error) => {
+    ok(message.includes("ax-census: the walkers didn't finish within 0.2 seconds (fixture was running)"), message);
     ok(message.includes("ax-census: start fixture"), message);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+    return true;
+  });
 });
 
 test("a child whose grandchild holds its pipes still fails at the timeout", async () => {
@@ -169,7 +174,8 @@ test("a child whose grandchild holds its pipes still fails at the timeout", asyn
     const started = Date.now();
     const code = await run({ argv: args("config-fixture.json", baselineFile(dir, [])), io, root: here, childScript: join(fixtures, "child-grandchild.mts"), timeoutMs: 500 });
     equal(code, 1);
-    ok(Date.now() - started < 5000, `took ${Date.now() - started} ms`);
+    // The time to start PowerShell on Windows comes on top.
+    ok(Date.now() - started < (process.platform === "win32" ? 15_000 : 5000), `took ${Date.now() - started} ms`);
     ok(err.join("\n").includes("ax-census: the walkers didn't finish within 0.5 seconds"), err.join("\n"));
   } finally {
     rmSync(dir, { recursive: true, force: true });

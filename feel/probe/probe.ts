@@ -133,6 +133,10 @@ export interface OuroFeel {
    * short, as a new press cuts one, and is not judged as a whole settle. One that starts after is judged in full.
    */
   cutMotion(): void;
+  /** Whether the motion watch is still judging a picture that changed, which it does for up to about a second after the change. */
+  judgingMotion(): boolean;
+  /** Tells the motion watch that the test is about to draw the page afresh, so the pictures it changes are not the app's cuts. */
+  forgetMotion(): void;
   /** Tells the probe that input it cannot see (a scripted scroll) moved the list by `px`, down positive, so that move is no jump. */
   inputMoved(px: number): void;
   /**
@@ -955,11 +959,17 @@ function install(): OuroFeel {
     version: 1,
     watchMotion(options) {
       motionWatch?.stop();
-      motionWatch = createMotionProbe(options);
+      motionWatch = createMotionProbe(options, quietly);
       motionCase = options.case;
     },
     cutMotion() {
       motionWatch?.cut();
+    },
+    judgingMotion() {
+      return motionWatch?.judging() ?? false;
+    },
+    forgetMotion() {
+      motionWatch?.forget();
     },
     stopMotion(settled) {
       if (!motionWatch) throw new Error("Ouro Feel: call watchMotion before stopMotion.");
@@ -1041,7 +1051,7 @@ function install(): OuroFeel {
     async rest(frameCount = 30, timeoutMs = 15_000) {
       const deadline = performance.now() + timeoutMs;
       quietFrames = 0;
-      while (quietFrames < frameCount) {
+      while (quietFrames < frameCount || feel.judgingMotion()) {
         if (performance.now() > deadline) return false;
         await feel.painted();
       }

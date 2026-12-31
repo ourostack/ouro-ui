@@ -235,6 +235,16 @@ describe("home page", () => {
     expect(heights).toEqual(heights.map(() => chip));
   });
 
+  it("leaves the header's theme chip wordmark the same space above, below and before it on a fine pointer", async () => {
+    await page.viewport(1280, 800);
+    const host = await renderPage("/docs/density/");
+    const trigger = host.querySelector<HTMLElement>(".site-theme-picker [data-ouro-part='trigger']")!;
+    const wordmark = [...trigger.querySelectorAll("[data-slot='theme-picker-wordmark']")].find((item) => item.getBoundingClientRect().width > 0)!;
+    const outer = trigger.getBoundingClientRect();
+    const inner = wordmark.getBoundingClientRect();
+    expect([inner.top - outer.top, outer.bottom - inner.bottom, inner.left - outer.left].map((gap) => Math.round(gap * 10) / 10)).toEqual([4, 4, 4]);
+  });
+
   it("keeps the chosen look's wordmark on the header's theme chip while another look is previewed", async () => {
     await page.viewport(1280, 800);
     const host = await renderPage("/docs/density/");
@@ -1579,6 +1589,17 @@ describe("head tags", () => {
       expect(image, route.path).toMatch(/content="https:\/\/ui\.ouroboros\.bot\/og\/[a-z-]+\.jpg"/);
       expect(headTags(route, true), route.path).toContain(image!.replace('<meta property="og:image"', '<meta name="twitter:image"'));
     }
+  });
+
+  it("describe each component's page by what the component is, then how to install it", () => {
+    for (const item of docsItems) {
+      const { description } = routes.find((route) => route.path === `/docs/${item.name}/`)!;
+      expect(description.startsWith(`${item.summary.replaceAll("`", "")} Install ${item.title} with `), item.name).toBe(true);
+    }
+    const described = (name: string) => routes.find((route) => route.path === `/docs/${name}/`)!.description;
+    expect(described("a2ui-surface")).toMatch(/^An A2UI renderer for React/);
+    expect(described("ouro-mcp-app")).toMatch(/^An MCP Apps view for React/);
+    expect(described("composed-ui")).toMatch(/generative UI.*A2UI.*MCP Apps/);
   });
 
   it("pin each docs route's install command to the newest release", () => {

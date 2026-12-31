@@ -8,6 +8,7 @@ import { catalogueIndex } from "@/registry/ouro/components/ouro/emoji/emoji-styl
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
+import { useFocusHandoff } from "@/registry/ouro/lib/ouro/focus-handoff";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { useReducedMotion } from "@/registry/ouro/lib/ouro/use-reduced-motion";
 import { useOptimisticAction } from "@/registry/ouro/lib/ouro/use-optimistic-action";
@@ -166,7 +167,8 @@ export type ReactionBarProps = Omit<HTMLAttributes<HTMLDivElement>, keyof Reacti
  * count ("Like, 3"), with a tooltip of its name, or of who reacted (`tooltip`, which screen
  * readers hear as its description). Without `onReact` the reactions are read-only, and with nothing to show
  * it renders nothing. `onMore` adds an "Add reaction" button at the end, with a tooltip,
- * that opens the app's own picker.
+ * that opens the app's own picker. When the app drops a reaction as it is pressed, keyboard focus
+ * moves to the next button in the bar, or to the one before it when none follows.
  *
  * With `catalogue`, reactions go by emoji id and show the catalogue's images, as `EmojiPicker`
  * with the same catalogue chooses them.
@@ -188,6 +190,7 @@ export type ReactionBarProps = Omit<HTMLAttributes<HTMLDivElement>, keyof Reacti
  * @claim "Without `onReact` the reactions are" registry/ouro/components/ouro/reaction-bar/reaction-bar.test.tsx verify:testExists(registry/ouro/components/ouro/reaction-bar/reaction-bar.test.tsx::ReactionBar > is read-only without onReact, and says which reaction is yours)
  * @claim "Without `onReact` the reactions are" registry/ouro/components/ouro/reaction-bar/reaction-bar.test.tsx verify:testExists(registry/ouro/components/ouro/reaction-bar/reaction-bar.test.tsx::ReactionBar > renders nothing with nothing to show)
  * @claim "`onMore` adds an" registry/ouro/components/ouro/reaction-bar/reaction-bar.test.tsx verify:testExists(registry/ouro/components/ouro/reaction-bar/reaction-bar.test.tsx::ReactionBar > adds an Add reaction button with onMore, last, that opens the app's picker)
+ * @claim "moves to the next button in the bar" registry/ouro/components/ouro/reaction-bar/reaction-bar.test.tsx verify:testExists(registry/ouro/components/ouro/reaction-bar/reaction-bar.test.tsx::ReactionBar > hands focus to the next button when a press removes a reaction, or to the one before when none follows)
  */
 export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
   const {
@@ -214,7 +217,9 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
   } = props;
   const id = useId();
   const bar = useRef<HTMLDivElement | null>(null);
-  const mergedRef = useMergedRef(ref, bar);
+  // A reaction nobody has left goes as it is pressed, and the bar goes with its last one: each hands focus on.
+  const mergedRef = useMergedRef(useMergedRef(ref, bar), useFocusHandoff<HTMLDivElement>());
+  const handoff = useFocusHandoff<HTMLButtonElement & HTMLSpanElement>();
   const reduced = useReducedMotion();
   useGlide(bar, reduced);
   const given: readonly (Reaction | CatalogueReaction)[] = reactions ?? [];
@@ -287,6 +292,7 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
         return onReact ? (
           <Tooltip key={reaction.key} content={reasoned ?? reaction.tooltip ?? reaction.label}>
             <Badge
+              ref={handoff}
               data-ouro-control="reaction-bar"
               data-ouro-part={counted ? "reaction" : "quick"}
               data-glide={slot}
