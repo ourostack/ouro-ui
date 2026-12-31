@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { copyFileSync, cpSync, existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 
 import { join } from "node:path";
@@ -391,7 +391,17 @@ describe("Ouro check", () => {
     const result = await check({ targets: [folder], out: dir("side-by-side"), sizes: [[1440, 900], [1280, 800]], themes: ["light"], config: { walk: false, measure: { "/**": "100 chars" } }, chromium, log: (line) => events.push(line) });
     const at = (mark: string, size: string) => events.findIndex((line) => line.startsWith(mark) && line.includes(size));
     assert.ok(at("→", "1280×800") >= 0 && at("→", "1280×800") < at("✗", "1440×900"), events.join("\n"));
-    assert.deepEqual(result.findings.filter((f) => f.rule === "long-lines").map((f) => [f.width, !!f.closeUp]), [[1440, true], [1280, false]]);
+    const long = result.findings.filter((f) => f.rule === "long-lines");
+    assert.deepEqual(long.map((f) => [f.width, !!f.closeUp]), [[1440, true], [1280, false]]);
+    // The 1280 visit ends first and photographs it too: only the first in the report's order stays, under its own name.
+    assert.match(long[0]!.closeUp!, /^findings\/index-\d+\.png$/);
+    assert.deepEqual(readdirSync(join(dir("side-by-side"), "findings")).filter((file) => file.startsWith(".")), []);
+  });
+
+  test("finishes when a size is listed twice", async () => {
+    const folder = site("size-twice", { "index.html": page('<p style="width:60px;overflow:hidden;white-space:nowrap">A line cut off by its box</p>') });
+    const result = await check({ targets: [folder], out: dir("size-twice"), sizes: [[390, 844], [390, 844]], themes: ["light", "dark"], config: { walk: false }, chromium, log: quiet });
+    assert.equal(result.findings.filter((f) => f.rule === "clipped-text" && f.closeUp).length, 1);
   });
 
   test("leaves the page behind an open modal to the page's own run, and checks the modal", async () => {
