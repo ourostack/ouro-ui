@@ -1,0 +1,44 @@
+name: Probe reach tests
+on:
+  push:
+    branches: ["probe/sweep-jump-6755"]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  reach:
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    timeout-minutes: 60
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199 # v1.66.1-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - name: Types
+        continue-on-error: true
+        run: pnpm typecheck > types.txt 2>&1 || echo FAILED >> types.txt; tail -40 types.txt | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Reach tests
+        continue-on-error: true
+        run: node --test scripts/feel-motion-reach-*.test.mjs > reach.txt 2>&1 || echo FAILED >> reach.txt; tail -150 reach.txt | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reach
+          path: |
+            types.txt
+            reach.txt
