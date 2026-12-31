@@ -1,0 +1,25 @@
+{
+  "order": 2880,
+  "components": ["ideas-board"],
+  "controls": {
+    "ideas-board": [
+      {"part": "send", "role": "button", "portal": false},
+      {"part": "picture", "role": "button", "portal": false},
+      {"part": "leave-it", "role": "button", "portal": false},
+      {"part": "again", "role": "button", "portal": false},
+      {"part": "ask", "role": "button", "portal": false},
+      {"part": "yes", "role": "button", "portal": false},
+      {"part": "see-others", "role": "button", "portal": false},
+      {"part": "change-words", "role": "button", "portal": false},
+      {"part": "take-down", "role": "button", "portal": false},
+      {"part": "tell-me", "role": "button", "portal": false},
+      {"part": "show", "role": "button", "portal": false},
+      {"part": "more", "role": "button", "portal": false},
+      {"part": "want", "role": "button", "portal": false},
+      {"part": "report", "role": "button", "portal": false},
+      {"part": "take-back", "role": "button", "portal": false},
+      {"part": "take-back-yes", "role": "button", "portal": false},
+      {"part": "take-back-no", "role": "button", "portal": false}
+    ]
+  }
+}

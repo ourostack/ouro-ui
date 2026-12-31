@@ -1,0 +1,883 @@
+import {
+  beforeSend,
+  comeBack,
+  IdeasRefusal,
+  ideasWords,
+  newsFor,
+  problemWords,
+  readMine,
+  readOther,
+  readPage,
+  sectionsFor,
+  statusFor,
+  wantedCount,
+  type IdeaDrawing,
+  type IdeaMine,
+  type IdeaMineInput,
+  type IdeaMineState,
+  type IdeaNew,
+  type IdeaOther,
+  type IdeaOtherInput,
+  type IdeaPlace,
+  type IdeasPage,
+  type IdeasPageInput,
+  type IdeasSections,
+} from "@/registry/ouro/lib/ouro/ideas-page";
+
+export { createIdeas, IdeasRefusal };
+export type {
+  Ideas,
+  IdeasAgent,
+  IdeasAgentAction,
+  IdeasAgentCall,
+  IdeasAgentIdea,
+  IdeasAgentState,
+  IdeasNotify,
+  IdeasOptions,
+  IdeasParts,
+  IdeasSnapshot,
+  IdeasStore,
+};
+
+/**
+ * What the app gives the board: where ideas are kept and how to reach it. The board calls nothing else, so with these
+ * pointed at an app's own server, everything stays there.
+ *
+ * Every function must be safe to run twice, because a reply can be lost: sending the same id again gives back the idea
+ * already sent. Throw an `IdeasRefusal` when the service said no and has a reason to show.
+ */
+interface IdeasStore {
+  /** The page for this person. */
+  load(): Promise<IdeasPageInput>;
+  /** Sends an idea. `id` is made here, once for each idea. `photo` is a JPEG with its place, date and camera taken off. */
+  send(idea: { id: string; words: string; photo?: Blob | undefined }): Promise<IdeaMineInput>;
+  /** "Yes, that!" to the question on one of theirs. */
+  yes(id: string): Promise<IdeaMineInput>;
+  /** Replaces the words of one of theirs, which then goes round again. */
+  changeWords(id: string, words: string): Promise<IdeaMineInput>;
+  /** Takes one of theirs down. */
+  takeDown(id: string): Promise<unknown>;
+  /** Deletes everything they sent and everything they said they want. */
+  takeAllBack(): Promise<unknown>;
+  /** They want somebody else's idea, or don't any more. */
+  want(id: string, wanted: boolean): Promise<IdeaOtherInput>;
+  /** Hides somebody else's idea from them and tells whoever runs the board. */
+  report(id: string): Promise<unknown>;
+  /** They have seen the news on these. `state` is the one that was on the screen, as `load` gave it. */
+  saw(ideas: readonly { id: string; state: string }[]): Promise<unknown>;
+  /** The address to show a drawing from. Left out, a drawing's own `screen` and `alone` are the addresses. */
+  picture?: ((name: string) => string | Promise<string>) | undefined;
+}
+
+/** The parts of the board an app can leave out. Each is on unless it is false. */
+interface IdeasParts {
+  /** Other people's ideas. Without it, the board is only the person's own. */
+  board?: boolean | undefined;
+  /** Drawings of an idea. */
+  drawings?: boolean | undefined;
+  /** The frame around a finished idea, where it is in the app. */
+  frame?: boolean | undefined;
+}
+
+/** How the app asks to send notifications, when it can. */
+interface IdeasNotify {
+  /** Whether there is still something to ask. */
+  canAsk(): boolean | Promise<boolean>;
+  /** Asks. It runs only when the person presses "Tell me on this device". */
+  ask(): unknown;
+}
+
+/** What `createIdeas` takes. */
+interface IdeasOptions {
+  /** The app's name, as people know it. */
+  app: string;
+  /** Questions the empty paper asks, one after another, in the app's own voice. */
+  questions: readonly string[];
+  /** The companies whose AI reads an idea first, each named before Send. Empty when none does. */
+  readBy: readonly string[];
+  /** Who can see an idea, when that isn't everybody on the board. */
+  whoSees?: string | undefined;
+  /** What to say right after Send, when answers take longer than a few minutes. */
+  sent?: string | undefined;
+  store: IdeasStore;
+  parts?: IdeasParts | undefined;
+  /** Goes to a place in the app: the `spot` of a finished idea. Without it, "Show me" isn't offered. */
+  show?: ((spot: string) => void) | undefined;
+  notify?: IdeasNotify | undefined;
+  /** How long after a Send the board reads the page again, in milliseconds: 12 seconds unless an app sets it. */
+  readAfter?: number | undefined;
+}
+
+type Screen = { at: "board" } | { at: "question"; id: string } | { at: "rewording"; id: string };
+type Failure = { of: "send" | "takeAllBack"; says: string } | { of: "idea"; id: string; says: string };
+
+/** Everything the screens read, replaced whole on each change. */
+interface IdeasSnapshot {
+  readonly page: IdeasPage | undefined;
+  /** What the board shows: itself, "Is this what you meant?", or an idea whose words are changing. */
+  readonly screen: Screen;
+  /** The finished idea the person is being shown, where it is in the app. */
+  readonly landing: { id: string; spot: string; words?: string | undefined; isYours: boolean; drawing?: IdeaDrawing | undefined } | undefined;
+  readonly failure: Failure | undefined;
+  readonly didNotLoad: boolean;
+  readonly isLoading: boolean;
+  /** Ideas with a change on its way. */
+  readonly busy: ReadonlySet<string>;
+  readonly isSending: boolean;
+  readonly isTakingBack: boolean;
+  readonly isAddingPicture: boolean;
+  readonly draft: string;
+  readonly photo: Blob | undefined;
+  /** The idea just sent, which swings onto the board. */
+  readonly justSent: string | undefined;
+  /** The ideas sent since the app opened. */
+  readonly sentHere: ReadonlySet<string>;
+  /** The page holds only what was sent here, because it hasn't loaded. */
+  readonly isPartial: boolean;
+  readonly canNotify: boolean;
+}
+
+/** An idea as an agent reads it. */
+interface IdeasAgentIdea {
+  id: string;
+  words?: string | undefined;
+  answer?: string | undefined;
+  line?: string | undefined;
+  /** What its drawing shows. */
+  drawing?: string | undefined;
+}
+
+/** What an agent reads: the same things the person sees. */
+interface IdeasAgentState {
+  open: boolean;
+  /** Who can see an idea and whose AI reads it, which the person is told before Send. */
+  beforeSend: string;
+  yours: (IdeasAgentIdea & { state: IdeaMineState })[];
+  others?: (IdeasAgentIdea & { place: IdeaPlace; wanted: boolean; says?: string | undefined })[] | undefined;
+  news?: string | undefined;
+  problem?: string | undefined;
+}
+
+/** One thing an agent can do now, and the ideas it works for. */
+interface IdeasAgentAction {
+  id: IdeasAgentCall["action"];
+  title: string;
+  ideas?: string[] | undefined;
+}
+
+/** A call an agent makes. */
+type IdeasAgentCall =
+  | { action: "send"; words: string }
+  | { action: "want"; id: string; on: boolean }
+  | { action: "report" | "yes" | "take-down" | "show"; id: string }
+  | { action: "change-words"; id: string; words: string }
+  | { action: "take-all-back" };
+
+/**
+ * The board's door for an agent: what it can read, what it can do now, and a way to do it. An app binds these to its
+ * own command line, server or WebMCP tools.
+ */
+interface IdeasAgent {
+  read(): IdeasAgentState;
+  actions(): IdeasAgentAction[];
+  /** Does one thing, as the person would. It throws with the reason, in words, when it can't. */
+  run(call: IdeasAgentCall): Promise<IdeasAgentState>;
+}
+
+const nothing = { at: "board" } as const satisfies Screen;
+
+const initial: IdeasSnapshot = {
+  page: undefined,
+  screen: nothing,
+  landing: undefined,
+  failure: undefined,
+  didNotLoad: false,
+  isLoading: false,
+  busy: new Set(),
+  isSending: false,
+  isTakingBack: false,
+  isAddingPicture: false,
+  draft: "",
+  photo: undefined,
+  justSent: undefined,
+  sentHere: new Set(),
+  isPartial: false,
+  canNotify: false,
+};
+
+// crypto.randomUUID exists only on secure pages, and an app on its own network may have none.
+function newId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  const hex = Array.from(bytes, (byte, i) => (i === 6 ? (byte & 15) | 64 : i === 8 ? (byte & 63) | 128 : byte).toString(16).padStart(2, "0")).join("");
+  return hex.replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-");
+}
+
+interface Tried {
+  idea: { id: string; words: string; photo: Blob | undefined };
+  /** Its words were changed after it may have arrived, so the service may hold either. */
+  isChanged: boolean;
+}
+
+/**
+ * The state behind "Got an idea?". Make one with `createIdeas`, once, and give it to `IdeasRow`, `IdeasBoard` and
+ * `IdeasSpot`.
+ */
+class Ideas {
+  readonly options: IdeasOptions;
+  readonly agent: IdeasAgent;
+  #state = initial;
+  readonly #listeners = new Set<() => void>();
+  // Counts changes the service has made, so a page read before one never undoes it.
+  #changes = 0;
+  // The Send with no answer yet: it may have arrived.
+  #tried: Tried | undefined;
+  #draftId = "";
+  // What the person was writing before they went to change another idea's words.
+  #kept = "";
+  // The read in progress, which everybody who asks meanwhile waits for.
+  #reading: Promise<void> | undefined;
+  #timer: ReturnType<typeof setTimeout> | undefined;
+  readonly #pictures = new Map<string, Promise<string>>();
+
+  constructor(options: IdeasOptions) {
+    this.options = options;
+    this.agent = { read: () => this.#read(), actions: () => this.#actions(), run: (call) => this.#run(call) };
+  }
+
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.#listeners.add(listener);
+    return () => {
+      this.#listeners.delete(listener);
+    };
+  };
+  readonly getSnapshot = (): IdeasSnapshot => this.#state;
+  readonly getServerSnapshot = (): IdeasSnapshot => initial;
+
+  #set(patch: Partial<IdeasSnapshot>): void {
+    this.#state = { ...this.#state, ...patch };
+    for (const listener of [...this.#listeners]) listener();
+  }
+
+  // ---- What the screens show
+
+  has(part: keyof IdeasParts): boolean {
+    return this.options.parts?.[part] !== false;
+  }
+
+  /** Other people's ideas, when the board has them. */
+  get others(): readonly IdeaOther[] {
+    return this.has("board") ? (this.#state.page?.others ?? []) : [];
+  }
+
+  /** False while the app takes no new ideas. */
+  get isOpen(): boolean {
+    return this.#state.page?.open ?? true;
+  }
+
+  /** The page hasn't loaded in full. */
+  get needsLoad(): boolean {
+    return this.#state.page === undefined || this.#state.isPartial;
+  }
+
+  get canSend(): boolean {
+    const { draft, isSending, isAddingPicture, screen } = this.#state;
+    return draft.trim() !== "" && !isSending && !isAddingPicture && (screen.at === "rewording" || this.isOpen);
+  }
+
+  get beforeSend(): string {
+    const { whoSees, readBy } = this.options;
+    return beforeSend({ whoSees, board: this.has("board"), readBy: this.#state.page?.readBy ?? readBy });
+  }
+
+  /** What the row says under "Got an idea?". */
+  get news(): string | undefined {
+    return this.#news()?.says;
+  }
+
+  /** Something hasn't been seen, which the row's dot shows. */
+  get hasUnseen(): boolean {
+    return this.#unseen().length > 0;
+  }
+
+  get sections(): IdeasSections {
+    const { page, draft, screen } = this.#state;
+    return sectionsFor(page ?? { open: true, yours: [], others: [] }, this.others, screen.at === "rewording" ? "" : draft);
+  }
+
+  /** One of the person's own ideas. */
+  mine(id: string): IdeaMine | undefined {
+    return this.#state.page?.yours.find((idea) => idea.id === id);
+  }
+
+  /** The idea the open screen is about: the one being asked about, or the one whose words are changing. */
+  get subject(): IdeaMine | undefined {
+    const { screen } = this.#state;
+    return screen.at === "board" ? undefined : this.mine(screen.id);
+  }
+
+  drawing(idea: IdeaMine | IdeaOther): IdeaDrawing | undefined {
+    return this.has("drawings") ? idea.drawing : undefined;
+  }
+
+  /** An idea's one line, or what its drawing shows when the board has no drawings. */
+  line(idea: IdeaMine | IdeaOther): string | undefined {
+    return idea.line ?? (this.has("drawings") ? undefined : idea.drawing?.says);
+  }
+
+  /** What came back on one of theirs. */
+  answer(idea: IdeaMine): string | undefined {
+    const here = this.#state.sentHere.has(idea.id) && this.isOpen;
+    return comeBack(idea, here ? (this.options.sent ?? ideasWords.sent) : undefined);
+  }
+
+  /** The words for what went wrong with one idea, a Send or taking everything back. */
+  problem(of: "send" | "takeAllBack" | { id: string }): string | undefined {
+    const { failure } = this.#state;
+    if (!failure) return undefined;
+    if (typeof of === "string") return failure.of === of ? failure.says : undefined;
+    return failure.of === "idea" && failure.id === of.id ? failure.says : undefined;
+  }
+
+  /** Where a finished idea is in the app, when the app can go there. */
+  spot(id: string): string | undefined {
+    if (!this.options.show) return undefined;
+    const mine = this.mine(id);
+    if (mine) return mine.state === "in" && !mine.update ? mine.spot : undefined;
+    const other = this.others.find((idea) => idea.id === id);
+    return other?.place === "in" && !other.update ? other.spot : undefined;
+  }
+
+  /** The new thing somebody else asked for, when it is at this spot. */
+  newAt(spot: string): IdeaNew | undefined {
+    const made = this.has("board") ? this.#state.page?.new : undefined;
+    return made?.spot === spot ? made : undefined;
+  }
+
+  /** The address of a drawing's picture. */
+  picture(name: string): Promise<string> {
+    const known = this.#pictures.get(name);
+    if (known) return known;
+    const { store } = this.options;
+    const found = (async () => (store.picture ? store.picture(name) : name))();
+    this.#pictures.set(name, found);
+    // One that failed can be tried again.
+    found.catch(() => this.#pictures.delete(name));
+    return found;
+  }
+
+  // ---- Reading the page
+
+  /** Reads the page again. A page read while something was changing is read once more, so it never undoes it. */
+  refresh(): Promise<void> {
+    this.#reading ??= this.#readPage().finally(() => {
+      this.#reading = undefined;
+    });
+    return this.#reading;
+  }
+
+  async #readPage(): Promise<void> {
+    this.#set({ isLoading: true });
+    let error = false;
+    try {
+      for (let tries = 0; tries < 3; tries++) {
+        await this.#quiet();
+        const changes = this.#changes;
+        const page = readPage(await this.options.store.load());
+        if (changes === this.#changes && this.#isQuiet) {
+          this.#set({ page, isPartial: false });
+          break;
+        }
+      }
+    } catch {
+      error = true;
+    }
+    this.#leaveMissing();
+    this.#set({ isLoading: false, didNotLoad: error && this.needsLoad });
+    await this.#askable();
+  }
+
+  get #isQuiet(): boolean {
+    const { busy, isSending, isTakingBack } = this.#state;
+    return busy.size === 0 && !isSending && !isTakingBack;
+  }
+
+  async #quiet(): Promise<void> {
+    while (!this.#isQuiet) await this.#nextChange();
+  }
+
+  // A question about an idea that has moved on, or gone, has nothing left to ask.
+  #leaveMissing(): void {
+    const { screen } = this.#state;
+    if (screen.at === "question" && this.subject?.state !== "asked") this.#set({ screen: nothing });
+  }
+
+  async #askable(): Promise<void> {
+    let canNotify = false;
+    try {
+      canNotify = (await this.options.notify?.canAsk()) ?? false;
+    } catch {
+      // It can't be asked, so it isn't offered.
+    }
+    if (canNotify !== this.#state.canNotify) this.#set({ canNotify });
+  }
+
+  /** Answers often come within seconds, so the page is read again a little after a Send. */
+  #readLater(): void {
+    clearTimeout(this.#timer);
+    this.#timer = setTimeout(() => void this.refresh(), this.options.readAfter ?? 12_000);
+  }
+
+  // ---- Getting around
+
+  /**
+   * What pressing the row does. It gives true when the board should open: a finished idea is shown where it is
+   * instead, and a question is asked first.
+   */
+  open(): boolean {
+    if (this.#state.screen.at === "rewording") return true;
+    const news = this.#news();
+    this.#set({ screen: news?.asked ? { at: "question", id: news.asked.id } : nothing });
+    if (!news?.arrived || !this.spot(news.arrived.id)) return true;
+    this.show(news.arrived.id);
+    return false;
+  }
+
+  /** Goes to a finished idea, where it is in the app. */
+  show(id: string): void {
+    const spot = this.spot(id);
+    if (!spot) return;
+    const mine = this.mine(id);
+    const idea = mine ?? this.others.find((other) => other.id === id);
+    const isTheirs = mine !== undefined || (idea !== undefined && "wanted" in idea && idea.wanted);
+    this.#set({ landing: idea && isTheirs ? { id, spot, words: mine?.words, isYours: mine !== undefined, drawing: this.drawing(idea) } : undefined });
+    this.options.show?.(spot);
+    this.saw([id]);
+  }
+
+  /** The person left the place a finished idea is. */
+  left(spot: string): void {
+    if (this.#state.landing?.spot === spot) this.#set({ landing: undefined });
+  }
+
+  /** The person met the new thing somebody else asked for. */
+  met(made: IdeaNew): void {
+    this.#quietly(() => this.options.store.saw([{ id: made.id, state: "in" }]));
+  }
+
+  /** The person left the new thing, so its caption doesn't come back. */
+  leftNew(made: IdeaNew): void {
+    const { page } = this.#state;
+    if (page?.new?.id !== made.id) return;
+    this.#changes++;
+    this.#set({ page: { ...page, new: undefined } });
+  }
+
+  /** The person has seen the news on these ideas. */
+  saw(ids: readonly string[]): void {
+    const fresh = this.#unseen().filter(({ id }) => ids.includes(id));
+    const { page } = this.#state;
+    if (!page || fresh.length === 0) return;
+    const seen = <T extends IdeaMine | IdeaOther>(idea: T): T => (ids.includes(idea.id) ? { ...idea, unseen: false } : idea);
+    this.#changes++;
+    this.#set({ page: { ...page, yours: page.yours.map(seen), others: page.others.map(seen) } });
+    this.#quietly(() => this.options.store.saw(fresh));
+  }
+
+  /** The person has seen the whole board. */
+  sawBoard(): void {
+    this.saw(this.#unseen().map(({ id }) => id));
+  }
+
+  #unseen(): { id: string; state: string }[] {
+    const yours = this.#state.page?.yours ?? [];
+    return [
+      ...yours.filter((idea) => idea.unseen).map(({ id, given }) => ({ id, state: given })),
+      ...this.others.filter((idea) => idea.wanted && idea.unseen).map(({ id, place }) => ({ id, state: place })),
+    ];
+  }
+
+  #news() {
+    const { page } = this.#state;
+    return newsFor(page && { ...page, others: this.others }, this.has("drawings"));
+  }
+
+  // The service hears of it again next time, so nobody is told it failed.
+  #quietly(work: () => Promise<unknown>): void {
+    void (async () => work())().catch(() => {});
+  }
+
+  // ---- Writing
+
+  setDraft(draft: string): void {
+    this.#set({ draft });
+  }
+
+  setPhoto(photo: Blob | undefined): void {
+    this.#set({ photo });
+  }
+
+  setAddingPicture(isAddingPicture: boolean): void {
+    this.#set({ isAddingPicture });
+  }
+
+  /** The paper that swung onto the board has settled. */
+  settled(id: string): void {
+    if (this.#state.justSent === id) this.#set({ justSent: undefined });
+  }
+
+  /** Sends what the person wrote, or the new words for the idea they're changing. */
+  async send(): Promise<void> {
+    if (!this.canSend) return;
+    const { screen, draft, photo } = this.#state;
+    const words = draft.trim();
+    const isAgain = screen.at !== "rewording" && this.#tried !== undefined;
+    this.#set({ isSending: true, failure: undefined });
+    try {
+      if (screen.at === "rewording") {
+        this.#keep(await this.#mineFrom(this.options.store.changeWords(screen.id, words)));
+        this.#set({ draft: this.#kept, screen: nothing, justSent: screen.id });
+        this.#kept = "";
+      } else {
+        const sent = await this.#deliver(words, photo);
+        this.#keepNew(sent);
+        this.#tried = undefined;
+        this.#draftId = "";
+        this.#set({ draft: "", photo: undefined, justSent: sent.id });
+      }
+    } catch (error) {
+      this.#set({ isSending: false, failure: { of: "send", says: problemWords(error, ideasWords.didNotSend) } });
+      if (!(error instanceof IdeasRefusal)) return;
+      // The old idea can't take these words. What they were writing before comes back, and with nothing to come back
+      // the words stay on the paper, ready to send as a new idea.
+      if (screen.at === "rewording") {
+        this.#set({ screen: nothing, ...(this.#kept ? { draft: this.#kept } : {}) });
+        this.#kept = "";
+      }
+      await this.refresh();
+      return;
+    }
+    this.#set({ isSending: false });
+    this.#readLater();
+    if (this.#state.isPartial || isAgain) await this.refresh();
+  }
+
+  /**
+   * Sends an idea, once. When an earlier Send had no answer it may have arrived, so the same words go again under the
+   * same id, and new words change that idea instead of making a second one.
+   */
+  async #deliver(words: string, photo: Blob | undefined): Promise<IdeaMine> {
+    const { store } = this.options;
+    const earlier = this.#tried;
+    const post = (idea: Tried["idea"]) => this.#mineFrom(store.send(idea.photo ? idea : { id: idea.id, words: idea.words }));
+    if (earlier) {
+      try {
+        if (earlier.idea.photo !== photo) await store.takeDown(earlier.idea.id);
+        else if (earlier.idea.words === words && !earlier.isChanged) return await post(earlier.idea);
+        else {
+          earlier.isChanged = true;
+          return await this.#mineFrom(store.changeWords(earlier.idea.id, words));
+        }
+      } catch (error) {
+        // The service doesn't have it, or won't change it, so these words are an idea of their own.
+        if (!(error instanceof IdeasRefusal)) throw error;
+      }
+      this.#draftId = "";
+    }
+    this.#draftId ||= newId();
+    const idea = { id: this.#draftId, words, photo };
+    this.#tried = { idea, isChanged: false };
+    try {
+      return await post(idea);
+    } catch (error) {
+      // It was refused, so it never arrived. An earlier one still may have.
+      if (error instanceof IdeasRefusal) this.#tried = earlier;
+      throw error;
+    }
+  }
+
+  async #mineFrom(reply: Promise<IdeaMineInput>): Promise<IdeaMine> {
+    const idea = readMine(await reply);
+    if (!idea) throw new TypeError("The store gave back no idea.");
+    return idea;
+  }
+
+  // ---- Their own ideas
+
+  /** "Is this what you meant?" for one of theirs. */
+  ask(id: string): void {
+    if (this.#state.screen.at !== "rewording" && this.mine(id)?.state === "asked") this.#set({ screen: { at: "question", id } });
+  }
+
+  /** "Yes, that!" */
+  async yes(id: string): Promise<void> {
+    await this.#change(id, async () => {
+      this.#keep(await this.#mineFrom(this.options.store.yes(id)));
+      const { screen } = this.#state;
+      if (screen.at === "question" && screen.id === id) this.#set({ screen: nothing });
+    });
+  }
+
+  /** Puts one of theirs back on the paper, to change its words. */
+  changeWords(id: string): void {
+    const { screen, isSending, busy, draft } = this.#state;
+    const idea = this.mine(id);
+    if (!idea?.canChange || screen.at === "rewording" || isSending || busy.has(id)) return;
+    this.#kept = draft;
+    this.#set({ draft: idea.words, screen: { at: "rewording", id }, failure: undefined });
+  }
+
+  /** Back to the board, with whatever they were writing before. */
+  backToBoard(): void {
+    const { screen, isSending } = this.#state;
+    if (screen.at === "rewording") {
+      if (isSending) return;
+      this.#set({ draft: this.#kept });
+      this.#kept = "";
+    }
+    this.#set({ screen: nothing, failure: undefined });
+  }
+
+  async takeDown(id: string): Promise<void> {
+    await this.#change(id, async () => {
+      await this.options.store.takeDown(id);
+      this.#yours((yours) => yours.filter((idea) => idea.id !== id));
+    });
+  }
+
+  /** Takes down everything they sent and everything they said they want. It gives true once that's done. */
+  async takeAllBack(): Promise<boolean> {
+    if (this.#state.isTakingBack) return false;
+    this.#set({ isTakingBack: true, failure: undefined });
+    let done = false;
+    try {
+      while (this.#state.busy.size > 0 || this.#state.isSending) await this.#nextChange();
+      await this.options.store.takeAllBack();
+      this.#yours(() => []);
+      this.#theirs((others) => others.map((idea) => (idea.wanted ? wanting(idea, false) : idea)));
+      done = true;
+    } catch (error) {
+      this.#set({ failure: { of: "takeAllBack", says: problemWords(error, ideasWords.didNotGoThrough) } });
+    }
+    this.#set({ isTakingBack: false });
+    await this.refresh();
+    return done;
+  }
+
+  // ---- Other people's ideas
+
+  async want(id: string, wanted: boolean): Promise<void> {
+    const before = this.others.find((idea) => idea.id === id);
+    if (!before || before.wanted === wanted || (before.place !== "idea" && before.place !== "building")) return;
+    await this.#change(id, async () => {
+      this.#replace(wanting(before, wanted));
+      try {
+        const reply = readOther(await this.options.store.want(id, wanted));
+        if (!reply) throw new TypeError("The store gave back no idea.");
+        this.#changes++;
+        this.#replace(reply);
+      } catch (error) {
+        this.#replace(before);
+        throw error;
+      }
+    });
+  }
+
+  /** Hides somebody else's idea at once, and says so to whoever runs the board. */
+  async report(id: string): Promise<void> {
+    const at = this.others.findIndex((idea) => idea.id === id);
+    const reported = this.others[at];
+    if (!reported?.canReport) return;
+    await this.#change(id, async () => {
+      this.#theirs((others) => others.filter((idea) => idea.id !== id));
+      try {
+        await this.options.store.report(id);
+      } catch (error) {
+        this.#theirs((others) => [...others.slice(0, at), reported, ...others.slice(at)]);
+        throw error;
+      }
+    });
+  }
+
+  /** Asks to send notifications, because the person pressed the button that offers it. */
+  async askToNotify(): Promise<void> {
+    try {
+      await this.options.notify?.ask();
+    } catch {
+      // What it can do now is read below either way.
+    }
+    await this.#askable();
+  }
+
+  // ---- Changing the page
+
+  async #nextChange(): Promise<void> {
+    await new Promise<void>((resolve) => {
+      const stop = this.subscribe(() => {
+        stop();
+        resolve();
+      });
+    });
+  }
+
+  /** One change to one idea: never two at once, and what went wrong is said on that idea. */
+  async #change(id: string, work: () => Promise<void>): Promise<void> {
+    const { isTakingBack, busy } = this.#state;
+    if (isTakingBack || busy.has(id)) return;
+    this.#set({ busy: new Set([...busy, id]), ...(this.problem({ id }) ? { failure: undefined } : {}) });
+    const over = () => new Set([...this.#state.busy].filter((other) => other !== id));
+    try {
+      await work();
+      this.#set({ busy: over() });
+    } catch (error) {
+      this.#set({ busy: over(), failure: { of: "idea", id, says: problemWords(error, ideasWords.didNotGoThrough) } });
+      if (error instanceof IdeasRefusal) await this.refresh();
+    }
+  }
+
+  #yours(change: (yours: readonly IdeaMine[]) => readonly IdeaMine[]): void {
+    const { page } = this.#state;
+    this.#changes++;
+    if (page) this.#set({ page: { ...page, yours: change(page.yours) } });
+  }
+
+  #theirs(change: (others: readonly IdeaOther[]) => readonly IdeaOther[]): void {
+    const { page } = this.#state;
+    this.#changes++;
+    if (page) this.#set({ page: { ...page, others: change(page.others) } });
+  }
+
+  #replace(idea: IdeaOther): void {
+    this.#theirs((others) => others.map((other) => (other.id === idea.id ? idea : other)));
+  }
+
+  #keep(idea: IdeaMine): void {
+    this.#yours((yours) => (yours.some(({ id }) => id === idea.id) ? yours.map((own) => (own.id === idea.id ? idea : own)) : [idea, ...yours]));
+  }
+
+  #keepNew(idea: IdeaMine): void {
+    const { page, sentHere } = this.#state;
+    this.#set({ sentHere: new Set([...sentHere, idea.id]), ...(page ? {} : { page: { open: true, yours: [], others: [] }, isPartial: true }) });
+    this.#keep(idea);
+  }
+
+  // ---- For an agent
+
+  #read(): IdeasAgentState {
+    const { page, failure, didNotLoad } = this.#state;
+    const about = (idea: IdeaMine | IdeaOther): IdeasAgentIdea => ({
+      id: idea.id,
+      words: idea.words,
+      line: this.line(idea),
+      drawing: this.drawing(idea)?.says,
+    });
+    return {
+      open: this.isOpen,
+      beforeSend: this.beforeSend,
+      yours: (page?.yours ?? []).map((idea) => ({ ...about(idea), state: idea.state, answer: this.answer(idea) })),
+      others: this.has("board")
+        ? this.others.map((idea) => ({ ...about(idea), place: idea.place, wanted: idea.wanted, answer: idea.answer, says: wantedCount(idea) ?? (idea.place === "in" ? statusFor(idea) : undefined) }))
+        : undefined,
+      news: this.news,
+      problem: failure?.says ?? (didNotLoad ? ideasWords.didNotLoad : undefined),
+    };
+  }
+
+  #actions(): IdeasAgentAction[] {
+    const yours = this.#state.page?.yours ?? [];
+    const ids = (ideas: readonly { id: string }[]) => ideas.map(({ id }) => id);
+    const each: IdeasAgentAction[] = [
+      { id: "want", title: "I want this, or not any more", ideas: ids(this.others.filter(({ place }) => place === "idea" || place === "building")) },
+      { id: "report", title: ideasWords.report, ideas: ids(this.others.filter((idea) => idea.canReport)) },
+      { id: "yes", title: ideasWords.yes, ideas: ids(yours.filter((idea) => idea.state === "asked")) },
+      { id: "change-words", title: "Change my words, which replaces what was sent", ideas: ids(yours.filter((idea) => idea.canChange)) },
+      { id: "take-down", title: ideasWords.takeDown, ideas: ids(yours.filter((idea) => idea.state !== "in")) },
+      { id: "show", title: "Show me where it is in the app", ideas: ids([...yours, ...this.others]).filter((id) => this.spot(id) !== undefined) },
+    ];
+    return [
+      ...(this.isOpen ? [{ id: "send", title: "Send an idea, in the person's own words" } as const] : []),
+      ...each.filter(({ ideas }) => ideas?.length),
+      ...(yours.length > 0 ? [{ id: "take-all-back", title: "Take back my ideas: deletes everything they sent and wanted" } as const] : []),
+    ];
+  }
+
+  async #run(call: IdeasAgentCall): Promise<IdeasAgentState> {
+    const offered = this.#actions().find(({ id }) => id === call.action);
+    if ("id" in call) {
+      if (!offered?.ideas?.includes(call.id)) throw new Error(`"${call.action}" doesn't work for ${call.id}. Read the board again for the ideas it works for.`);
+      const { busy, isTakingBack, screen } = this.#state;
+      if (busy.has(call.id) || isTakingBack) throw new Error(`Something is still going through for ${call.id}. Try again when it's done.`);
+      if (screen.at === "rewording" && screen.id === call.id) throw new Error("The person is changing those words themselves.");
+    } else if (!offered) throw new Error(`"${call.action}" isn't offered now. Read the board again for what is.`);
+    if ("words" in call && call.words.trim() === "") throw new Error("There are no words to send.");
+    const failed = await this.#act(call);
+    if (failed) throw new Error(failed);
+    return this.#read();
+  }
+
+  async #act(call: IdeasAgentCall): Promise<string | undefined> {
+    switch (call.action) {
+      case "send":
+        // It goes beside whatever the person is writing, and leaves that alone.
+        return this.#apart(newId(), async (id) => {
+          this.#keepNew(await this.#mineFrom(this.options.store.send({ id, words: call.words.trim() })));
+        });
+      case "change-words":
+        return this.#apart(call.id, async (id) => {
+          this.#keep(await this.#mineFrom(this.options.store.changeWords(id, call.words.trim())));
+        });
+      case "take-all-back":
+        await this.takeAllBack();
+        return this.problem("takeAllBack");
+      case "show":
+        this.show(call.id);
+        return undefined;
+      case "want":
+        await this.want(call.id, call.on);
+        break;
+      case "report":
+        await this.report(call.id);
+        break;
+      case "yes":
+        await this.yes(call.id);
+        break;
+      case "take-down":
+        await this.takeDown(call.id);
+        break;
+    }
+    return this.problem(call);
+  }
+
+  async #apart(id: string, work: (id: string) => Promise<void>): Promise<string | undefined> {
+    this.#set({ busy: new Set([...this.#state.busy, id]) });
+    let failed: string | undefined;
+    try {
+      await work(id);
+      this.#readLater();
+    } catch (error) {
+      failed = problemWords(error, ideasWords.didNotSend);
+    }
+    this.#set({ busy: new Set([...this.#state.busy].filter((other) => other !== id)) });
+    if (failed === undefined && this.#state.isPartial) await this.refresh();
+    return failed;
+  }
+}
+
+const wanting = (idea: IdeaOther, wanted: boolean): IdeaOther => ({ ...idea, wanted, count: undefined });
+
+/**
+ * Sets up "Got an idea?" for an app: its words, where ideas are kept, and what to do with a finished one. Make it once,
+ * outside a component, and give it to `IdeasRow`, `IdeasBoard` and `IdeasSpot`. It calls nothing until one of them is on
+ * the page, and then only the functions in `store`.
+ *
+ * @example
+ * const ideas = createIdeas({
+ *   app: "Weeknights",
+ *   questions: ["what do you keep having to look up?", "what bugs you every single time?"],
+ *   readBy: [],
+ *   store: ideaStore, // load, send, yes, changeWords, takeDown, takeAllBack, want, report, saw
+ *   show: (spot) => router.navigate(placeFor(spot)),
+ * });
+ */
+function createIdeas(options: IdeasOptions): Ideas {
+  return new Ideas(options);
+}
