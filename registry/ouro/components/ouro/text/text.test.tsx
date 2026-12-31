@@ -69,8 +69,13 @@ describe("Text", () => {
 
   it("fills each line before it starts the next: no text-wrap of its own, and the words as written", async () => {
     const { host, el } = await render(<Text>Braise it all for three minutes.</Text>);
-    expect(getComputedStyle(el).textWrapStyle).toBe("auto");
     expect(el.textContent).toBe("Braise it all for three minutes.");
+    const plain = host.appendChild(document.createElement("p"));
+    // The app's choice reaches it as it does a plain paragraph. "auto" comes last, for the lines measured below.
+    for (const appWrap of ["balance", "auto"]) {
+      host.style.setProperty("text-wrap-style", appWrap);
+      expect(getComputedStyle(el).textWrapStyle).toBe(getComputedStyle(plain).textWrapStyle);
+    }
     // Narrowed until the last word no longer fits, that word wraps alone: nothing takes "three" down with it.
     const text = el.firstChild as globalThis.Text;
     const topOf = (word: string) => {

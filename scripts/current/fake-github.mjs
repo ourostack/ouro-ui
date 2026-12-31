@@ -50,6 +50,7 @@ export function fakeRepo(files, { mergeMethods = ["SQUASH"], latestRelease = nul
   const refs = new Map();
   const pulls = [];
   const calls = [];
+  const comments = [];
   const blob = (content) => {
     const sha = sha256(content).slice(0, 40);
     blobs.set(sha, Buffer.from(content));
@@ -184,7 +185,10 @@ export function fakeRepo(files, { mergeMethods = ["SQUASH"], latestRelease = nul
       return ok(pr, 201);
     }
     if (/^repos\/o\/r\/pulls\/\d+\/reviews$/.test(path) && method === "GET") return ok([]);
-    if (/^repos\/o\/r\/issues\/\d+\/comments$/.test(path)) return ok({}, 201);
+    if (/^repos\/o\/r\/issues\/\d+\/comments$/.test(path)) {
+      comments.push(input.body);
+      return ok({}, 201);
+    }
     if (path === "graphql" && input.query.includes("statusCheckRollup")) {
       // `checks(sha)` lists a commit's checks; without it, or when it gives none, this token may not read them. The two
       // refusals are GitHub's own, met by queries this file once let through.
@@ -235,7 +239,7 @@ export function fakeRepo(files, { mergeMethods = ["SQUASH"], latestRelease = nul
   const fileAt = (ref, path) => blobs.get(trees.get(commits.get(refs.get(ref)).tree).get(path))?.toString();
   /** Every file on a branch, as a Map of path to bytes. */
   const filesAt = (ref) => new Map([...trees.get(commits.get(refs.get(ref)).tree)].map(([path, sha]) => [path, blobs.get(sha)]));
-  return { fetch, gh: createGitHub({ token: "t", fetch, sleep: async () => {} }), commitTree: (sha) => commits.get(sha).tree, refs, pulls, merging, calls, fileAt, filesAt, setMain: (changes) => {
+  return { fetch, gh: createGitHub({ token: "t", fetch, sleep: async () => {} }), commitTree: (sha) => commits.get(sha).tree, refs, pulls, merging, calls, comments, fileAt, filesAt, setMain: (changes) => {
     const base = new Map(trees.get(commits.get(refs.get("main")).tree));
     for (const [path, text] of Object.entries(changes)) base.set(path, blob(text));
     const sha = id();

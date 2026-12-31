@@ -191,3 +191,45 @@ interface VagueFailuresOptions {
   allow?: readonly FailureCopyAllow[];
 }
 ```
+
+### `WordsForPerson`
+
+Ready-made words an agent is handed to say to the person.
+
+```ts
+interface WordsForPerson {
+  match: string;
+  where: string;
+  text: string;
+  allowed: FailureCopyAllow | null;
+}
+```
+
+### `wordsForPersonIn`
+
+Where a message hands the agent a ready-made sentence for the person, or null. The agent does its own talking: a tool gives it what happened, what was tried and what it can do next, and it tells the person in its own words. Asking it to tell them, with no sentence to repeat, passes, and so do a quoted name or command of up to three words and an order not to do it.
+
+```ts
+function wordsForPersonIn(text: string): string | null
+```
+
+Example:
+
+```ts
+wordsForPersonIn('Not sent. Tell the user: "Your note could not be sent right now."'); // 'Tell the user: "Your note could not be sent right now."'
+wordsForPersonIn("Not sent: the mail service is offline. Tell them, or try again with notes send n1."); // null
+```
+
+### `wordsForPersonsIn`
+
+Every ready-made sentence for the person in a value, read as `vagueFailuresIn` reads it: with `messagesOnly`, only the fields that speak to the agent, never the person's data. In an answer with a `status`, its own `message`, `note`, `hint` and `…_note` speak to the agent too; what happened while it waited (`events`) doesn't. A finding an allow-list entry lets through carries the entry, for words that have to be exact, such as a consent somebody agrees to.
+
+```ts
+function wordsForPersonsIn(value: unknown, options?: VagueFailuresOptions): WordsForPerson[]
+```
+
+Example:
+
+```ts
+wordsForPersonsIn({ error: { message: 'Reply to the user "We are looking into it now."' } }, { messagesOnly: true })[0]!.where; // "error.message"
+```
