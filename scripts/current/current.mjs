@@ -767,14 +767,20 @@ function servedRelease(versions, newest) {
   return tag === newest.tag ? newest : { ...newest, tag, url: `https://github.com/${newest.repo}/releases/tag/${tag}` };
 }
 
-/** Whether a pull request's branch has one of the waiting pins at a later version than the default branch does. */
-function bringsMore(waits, pins, branchPins) {
+/**
+ * Whether a pull request's branch moves one of the waiting pins forward from what the default branch has: to a later
+ * version, or from a commit to a release that has it, which `appleHas` answers.
+ */
+async function bringsMore(waits, pins, branchPins, appleHas) {
   const inFile = (among, { kind, file }) => among.filter((pin) => pin.kind === kind && pin.file === file);
-  return branchPins.some((there) => {
+  for (const there of branchPins) {
     // A file's pins are found in order, so each is compared with the same one. One whose file is gone is compared with any.
     const here = inFile(pins, there)[inFile(branchPins, there).indexOf(there)];
-    return waits.some((pin) => pin.follows === there.follows && (!here || here === pin) && isBefore(pin.current, there.current));
-  });
+    for (const pin of waits.filter((pin) => pin.follows === there.follows && (!here || here === pin))) {
+      if (pin.commit ? !there.commit && (await appleHas(`v${bare(there.current)}`, pin.commit)) : isBefore(pin.current, there.current)) return true;
+    }
+  }
+  return false;
 }
 
 /** One repository: current, or updated through the bot's one pull request. */
@@ -832,15 +838,16 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
   }
   // A release without a commit an app pins would take that commit's change back out. One such commit holds every pin of
   // Ouro UI for Apple here, since the pins of one app must agree and several can share a file.
-  const unreleased = [];
-  for (const commit of new Set(pins.filter(isAppleCommit).map((pin) => pin.commit))) {
+  const appleHas = async (tag, commit) => {
     try {
-      if (await sources.releaseHolds("apple", releases.apple.tag, commit)) continue;
+      return await sources.releaseHolds("apple", tag, commit);
     } catch (error) {
-      if (error.status !== 404) throw error; // GitHub has no such commit, so no release has it either
+      if (error.status !== 404) throw error;
+      return false; // GitHub has no such commit, so no release has it either
     }
-    unreleased.push(commit);
-  }
+  };
+  const unreleased = [];
+  for (const commit of new Set(pins.filter(isAppleCommit).map((pin) => pin.commit))) if (!(await appleHas(releases.apple.tag, commit))) unreleased.push(commit);
   for (const pin of pins) if (isAppleCommit(pin)) pin.behind = !unreleased.includes(pin.commit);
   let consumer = null;
   const ctx = {
@@ -1015,7 +1022,7 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
     // The pull request itself may be what brought the base up to date. Close it even while releases wait for their window.
     if (existingPr && (await gh.get(`repos/${repo}/pulls/${existingPr.number}`)).state === "open") {
       const waits = pins.filter((pin) => (pin.follows === "apple" ? appleNote : REGISTRIES[pin.kind]) && isBehind(pin, releases[pin.follows]));
-      if (waits.length && bringsMore(waits, pins, (await readPins(gh, repo, existingPr.head.sha)).pins)) return { ...result, state: "skipped", reason: waitNotes.join(" "), pr: leftOpen };
+      if (waits.length && (await bringsMore(waits, pins, (await readPins(gh, repo, existingPr.head.sha)).pins, appleHas))) return { ...result, state: "skipped", reason: waitNotes.join(" "), pr: leftOpen };
       const why = unreleased.length ? "This pull request is no longer needed." : waiting.length || waitNotes.length ? "This repository already has everything this pull request brings, so it is no longer needed." : "This repository is already on the newest releases, so this pull request is no longer needed.";
       const later = waiting.length ? [`${waiting.map((follows) => `${NAMES[follows]} ${releases[follows].tag}`).join(" and ")} ${waiting.length > 1 ? "come" : "comes"} in a new one at the next update window.`] : [];
       await gh.post(`repos/${repo}/issues/${existingPr.number}/comments`, { body: [why, ...later, ...waitNotes].join(" ") });

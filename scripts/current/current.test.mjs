@@ -2850,18 +2850,28 @@ test("an open update is closed only when it brings nothing the default branch la
   assert.deepEqual(repo.comments, [`${everything} Ouro UI core v0.15.0 comes in a new one at the next update window. ${note}`]);
 });
 
+const appleDependency = (requirement) => `.package(url: "https://github.com/ourostack/ouro-ui-apple.git", ${requirement}),`;
+/** A Package.resolved with the app shell at one of two revisions, "1" taking only 0.6.x of Ouro UI for Apple and "2" any later 0.x. */
+const resolvedWithShell = (shell, state = { revision: "a".repeat(40), version: "0.6.0" }) => JSON.stringify({ pins: [
+  { identity: "ouro-native-apple-app-shell", location: "https://github.com/ourostack/ouro-native-apple-app-shell.git", state: { branch: "main", revision: shell.repeat(40) } },
+  { identity: "ouro-ui-apple", location: "https://github.com/ourostack/ouro-ui-apple.git", state },
+] });
+/** One run of Ouro Current where GitHub also has the app shell's manifests. */
+const runWithShell = (repo, releases, sources) => {
+  const shells = { 1: appleDependency('.upToNextMinor(from: "0.6.0")'), 2: appleDependency('from: "0.6.0"') };
+  const fetch = async (url, init) => {
+    const shell = /ouro-native-apple-app-shell\/contents\/Package\.swift\?ref=(\d)/.exec(url)?.[1];
+    return shell ? { status: 200, headers: new Map(), text: async () => JSON.stringify({ content: Buffer.from(shells[shell]).toString("base64") }) } : repo.fetch(url, init);
+  };
+  return keepRepo(createGitHub({ token: "t", fetch, sleep: async () => {} }), "o/r", releases, sources);
+};
+
 test("a run that moves nothing names the pull request it leaves open", async () => {
-  const apple = (requirement) => `.package(url: "https://github.com/ourostack/ouro-ui-apple.git", ${requirement}),`;
-  const resolved = (shell) => JSON.stringify({ pins: [
-    { identity: "ouro-native-apple-app-shell", location: "https://github.com/ourostack/ouro-native-apple-app-shell.git", state: { branch: "main", revision: shell.repeat(40) } },
-    { identity: "ouro-ui-apple", location: "https://github.com/ourostack/ouro-ui-apple.git", state: { revision: "a".repeat(40), version: "0.6.0" } },
-  ] });
-  const shells = { 1: apple('.upToNextMinor(from: "0.6.0")'), 2: apple('from: "0.6.0"') };
   const app = squircleFixture({ build: { "vite.config.ts": VITE_CONFIG } });
   const cases = {
     "a package the app resolves stops taking the release": {
-      files: { "Package.swift": SWIFT, "Package.resolved": resolved("2") },
-      change: { "Package.resolved": resolved("1") },
+      files: { "Package.swift": SWIFT, "Package.resolved": resolvedWithShell("2") },
+      change: { "Package.resolved": resolvedWithShell("1") },
       why: /ouro-native-apple-app-shell at 1111111/,
     },
     "the app's build can't draw the release any more": {
@@ -2873,11 +2883,7 @@ test("a run that moves nothing names the pull request it leaves open", async () 
   };
   for (const [what, { files, change, sources = {}, why }] of Object.entries(cases)) {
     const repo = fakeRepo(files);
-    const fetch = async (url, init) => {
-      const shell = /ouro-native-apple-app-shell\/contents\/Package\.swift\?ref=(\d)/.exec(url)?.[1];
-      return shell ? { status: 200, headers: new Map(), text: async () => JSON.stringify({ content: Buffer.from(shells[shell]).toString("base64") }) } : repo.fetch(url, init);
-    };
-    const run = () => keepRepo(createGitHub({ token: "t", fetch, sleep: async () => {} }), "o/r", RELEASES, sources);
+    const run = () => runWithShell(repo, RELEASES, sources);
     const opened = await run();
     assert.equal(opened.state, "pr", what);
     repo.setMain(change);
@@ -2895,6 +2901,43 @@ test("a run that moves nothing names the pull request it leaves open", async () 
     assert.match(closed.reason, why, what);
     assert.deepEqual(repo.comments, [`This repository already has everything this pull request brings, so it is no longer needed. ${closed.reason}`], what);
   }
+});
+
+test("while Ouro UI for Apple is held, an open update that moves its pin forward from a commit or a version stays open, and closes once that has landed", async () => {
+  const LATER = "9".repeat(40);
+  // v0.6.0 has COMMIT, and LATER came after it.
+  const sources = { releaseHolds: async (follows, tag, commit) => (follows === "apple" && commit === COMMIT ? ["v0.6.0", "v0.7.0"].includes(tag) : tag === "v0.7.0") };
+  const at = (tag) => ({ ...RELEASES, apple: { ...RELEASES.apple, tag } });
+  const pinned = (requirement, state) => ({ "Package.swift": appleDependency(requirement), "Package.resolved": resolvedWithShell("1", state) });
+  const byCommit = pinned(`revision: "${COMMIT}"`, { revision: COMMIT });
+  const { file, text } = NATIVE.windows;
+  for (const [what, files, others] of [
+    ["a commit", byCommit, {}],
+    ["a version", pinned('exact: "0.5.0"', { revision: "a".repeat(40), version: "0.5.0" }), {}],
+    ["a commit, beside a Windows move that lands first", { ...byCommit, [file]: text("0.11.0") }, { [file]: text("0.12.0") }],
+  ]) {
+    const repo = fakeRepo(files);
+    const opened = await runWithShell(repo, at("v0.6.0"), sources);
+    assert.equal(opened.state, "pr", what);
+    const brought = Object.fromEntries(["Package.swift", "Package.resolved"].map((path) => [path, repo.fileAt(BRANCH, path)]));
+    assert.match(brought["Package.swift"], /"0\.6\.0"/, what);
+    repo.setMain(others);
+    const kept = await runWithShell(repo, at("v0.7.0"), sources);
+    assert.deepEqual([kept.state, kept.pr?.url, repo.pulls[0].state, repo.comments], ["skipped", opened.pr.url, "open", []], what);
+    assert.match(kept.reason, /ouro-native-apple-app-shell at 1111111/, what);
+
+    repo.setMain(brought);
+    const closed = await runWithShell(repo, at("v0.7.0"), sources);
+    assert.deepEqual([closed.state, closed.pr, repo.pulls[0].state], ["skipped", null, "closed"], what);
+    assert.deepEqual(repo.comments, [`This repository already has everything this pull request brings, so it is no longer needed. ${closed.reason}`], what);
+  }
+
+  // The default branch pins a commit newer than the update's release, so the update would move it back.
+  const repo = fakeRepo(byCommit);
+  await runWithShell(repo, at("v0.6.0"), sources);
+  repo.setMain(pinned(`revision: "${LATER}"`, { revision: LATER }));
+  assert.equal((await runWithShell(repo, at("v0.7.0"), sources)).pr, null);
+  assert.equal(repo.pulls[0].state, "closed");
 });
 
 test("a registry's versions are the ones it has of every package, none without one of them, and unread when an answer can't be used", async () => {
