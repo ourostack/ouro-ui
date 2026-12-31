@@ -119,6 +119,10 @@
     "status": 200,
     "checked": "2026-12-30"
   },
+  "https://github.com/ourostack/ouro-ui-core/blob/9b93ad9d938d6e5626630c9e0131c9a0b0be71cf/parity.json": {
+    "status": 200,
+    "checked": "2026-12-31"
+  },
   "https://developer.mozilla.org/en-US/docs/Web/API/BeforeInstallPromptEvent": {
     "status": 200,
     "checked": "2026-12-14"
@@ -146,10 +150,6 @@
   "https://docs.github.com/en/actions/managing-workflow-runs-and-deployments/managing-workflow-runs/disabling-and-enabling-a-workflow": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-core/blob/563662317331b50e48dfbeb4c84184a5879a99fe/parity.json": {
-    "status": 200,
-    "checked": "2026-12-31"
   },
   "https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows": {
     "status": 200,
@@ -1343,6 +1343,10 @@
     "status": 200,
     "checked": "2026-12-28"
   },
+  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.18.11": {
+    "status": 200,
+    "checked": "2026-12-31"
+  },
   "https://github.com/ourostack/ouro-ui-android/blob/2ca28e5ab65115965f473082205b20478fd00af1/core-provenance.json": {
     "status": 200,
     "checked": "2026-12-30"
@@ -1450,10 +1454,6 @@
   "https://www.gutenberg.org/ebooks/164": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.18.10": {
-    "status": 200,
-    "checked": "2026-12-31"
   },
   "https://www.nngroup.com/articles/data-tables/": {
     "status": 200,
