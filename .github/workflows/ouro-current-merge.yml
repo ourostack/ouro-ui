@@ -1,0 +1,55 @@
+name: Ouro Current merge
+# Lands Ouro Current's update pull requests, each once every check on it has passed, required or not
+# (scripts/current/land.mjs, scripts/current/README.md). It starts beside each Ouro Current run and looks every half
+# minute until no recent update is waiting, so an update still lands as soon as its last check passes. Its own workflow,
+# because Ouro Current's runs go one at a time and a release's would wait behind this one.
+on:
+  workflow_run:
+    workflows: [Ouro Current]
+    types: [requested]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ouro-current-merge
+  cancel-in-progress: false
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read # whether the Ouro Current run is still going
+      issues: write # the issue for a repository it could not look at (scripts/scheduled-failure.sh)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Land each update whose checks have all passed
+        env:
+          OURO_CURRENT_APP_ID: ${{ vars.OURO_CURRENT_APP_ID }}
+          OURO_CURRENT_PRIVATE_KEY: ${{ secrets.OURO_CURRENT_PRIVATE_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          CURRENT_RUN: ${{ github.event.workflow_run.id }}
+        run: node scripts/current/land.mjs
+      - name: Report a repository it could not look at
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          QUIET_HOURS: 6
+        run: scripts/scheduled-failure.sh "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" "Ouro Current could not land an update" "Ouro Current could not look at an update pull request, so it stays open; the run's log names each repository and why (a private one is not named)"
+      - name: Close the issue once every update could be looked at
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          title="Ouro Current could not land an update"
+          number=$(gh issue list --state open --search "in:title \"$title\"" --json number,title --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+          [ -z "$number" ] || gh issue close "$number" --comment "Every update was looked at in ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}."
