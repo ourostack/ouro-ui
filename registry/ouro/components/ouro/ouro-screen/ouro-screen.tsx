@@ -1,6 +1,6 @@
 "use client";
 
-import { Component, createRef, useCallback, useEffect, useId, useInsertionEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ComponentType, type JSX, type ReactNode } from "react";
+import { Component, createRef, useCallback, useEffect, useId, useInsertionEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ComponentType, type FocusEvent, type JSX, type ReactNode } from "react";
 import { Alert } from "@/registry/ouro/components/ouro/alert/alert";
 import { AspectRatio } from "@/registry/ouro/components/ouro/aspect-ratio/aspect-ratio";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
@@ -140,6 +140,8 @@ interface Parts {
   selection: Selected | null;
   button: string | null;
   caret: [number | null, number | null] | null;
+  /** Which of a code's boxes had focus. */
+  box: number;
   typing: Map<string, Typing>;
 }
 
@@ -149,14 +151,16 @@ interface Typing {
   /** An id may move on to another kind of part, which isn't this field. */
   component: string;
   text: string;
-  /** Goes up with each edit, from the one the first tree gave. */
+  /** Goes up as the person types, from the one the first tree gave. */
   edit: number;
-  /** The newest edit on its way to the app. */
+  /** The edit last sent to the app. */
   sent: number;
-  /** The newest edit the app has taken. */
+  /** The edit the app last took. */
   heard: number;
   composing: boolean;
   focused: boolean;
+  /** Which of a code's boxes last had focus. */
+  box: number;
   /** The last tree that held the field, which its last change is checked against. */
   tree: ComposedNode;
   /** The input, or what holds a code's six. */
@@ -488,14 +492,14 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
     renew(drawing.tree);
     tell(found);
   });
-  const [parts] = useState<Parts>(() => ({ kept: new Map(), around: new Map(), saved: new Set(), own: { offsets: new WeakMap(), selection: null, observer: null }, focus: null, selection: null, button: null, caret: null, typing: new Map() }));
+  const [parts] = useState<Parts>(() => ({ kept: new Map(), around: new Map(), saved: new Set(), own: { offsets: new WeakMap(), selection: null, observer: null }, focus: null, selection: null, button: null, caret: null, box: -1, typing: new Map() }));
   const sendTyped = useCallback((field: Typing) => {
     const { id, text, edit, tree: drawn } = field;
     clearTimeout(field.pause);
     field.sent = edit;
     enqueue({ message: { id, event: "change", value: { text, edit } }, drawn, refused: false, typed: field });
   }, [enqueue]);
-  /** Queues what each field says, before the app hears anything else. One the app still has by its turn is not sent again. */
+  /** Queues what the fields say, before the app hears anything else. One the app still has by its turn is not sent again. */
   const sendAllTyped = useCallback(() => {
     for (const field of parts.typing.values()) {
       if (!field.edit) continue;
@@ -754,9 +758,9 @@ function useKeptFocus(id: string, parts: Parts): (element: HTMLElement | null) =
     // React calls a ref that returns a cleanup only with the element.
     const control = element!;
     if (parts.button === id && nothingFocused()) {
-      focusOn(control);
+      focusOn(control, parts.box);
       // The id may have moved on to a control with no caret.
-      if (parts.caret && caretInField()) (control as HTMLInputElement).setSelectionRange(...parts.caret);
+      if (parts.caret && document.activeElement === control && caretInField()) (control as HTMLInputElement).setSelectionRange(...parts.caret);
     }
     return () => {
       if (control.contains(document.activeElement)) loseControl(parts, id, control);
@@ -777,11 +781,19 @@ function ScreenButton({ node: { id, props: p }, label, pen }: { node: ComposedNo
   return <Button ref={keepFocus} data-ouro-control="ouro-screen" data-ouro-part="button" data-ouro-screen-node={id} aria-label={label} tone={p.tone as ButtonProps["tone"]} variant={p.variant as ButtonProps["variant"]} size={p.size as ButtonProps["size"]} aria-disabled={off || undefined} data-disabled={off || undefined} className={off ? cn("cursor-not-allowed", main ? "opacity-(--ouro-action-disabled-opacity,0.5)" : "opacity-50") : undefined} loading={p.busy === true} onClick={off ? undefined : (event) => pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing)}>{p.label as string}</Button>;
 }
 
-/** A code's boxes take focus one at a time: the one a Tab key would reach. */
-const focusOn = (control: HTMLElement) => (control.querySelector<HTMLElement>('[data-ouro-otp-slot][tabindex="0"]') ?? control).focus({ preventScroll: true });
+const boxesIn = (control: HTMLElement) => [...control.querySelectorAll<HTMLInputElement>("[data-ouro-otp-slot]")];
+
+/** A code takes focus in one of its boxes: the one that had it, or the first empty one when the code is shorter now. */
+function focusOn(control: HTMLElement, box: number): void {
+  const boxes = boxesIn(control);
+  const end = boxes.findIndex(({ value }) => value === "");
+  const last = end === -1 ? boxes.length - 1 : end;
+  (boxes[box === -1 ? last : Math.min(box, last)] ?? control).focus({ preventScroll: true });
+}
 
 function loseControl(parts: Parts, id: string, control: HTMLElement): void {
   parts.button = id;
+  parts.box = boxesIn(control).indexOf(document.activeElement as HTMLInputElement);
   // An email field has no caret to read, so its is null.
   if (control instanceof HTMLInputElement && control.selectionStart !== null) parts.caret = [control.selectionStart, control.selectionEnd];
   forgetAfterCommit(parts);
@@ -793,7 +805,7 @@ const typingPause = 400;
 const textOf = (node: ComposedNode) => (node.props.text ?? "") as string;
 const editOf = (node: ComposedNode) => Number(node.props.edit ?? 0);
 
-/** What a field shows: the tree's text when it answers the newest edit, and otherwise what the person typed. */
+/** What a field shows: the tree's text when it answers the last edit, and otherwise what the person typed. */
 const shownIn = (field: Typing | undefined, node: ComposedNode) => !field || (!field.composing && editOf(node) === field.edit) ? textOf(node) : field.text;
 
 /** Losing focus is what makes a browser finish a half-composed word. */
@@ -803,7 +815,7 @@ function finishWord(field: Typing): void {
   field.composing = false;
 }
 
-/** Shows typing at once and numbers each edit, so no tree has to keep up with it and an answer to older typing never replaces newer. */
+/** Shows typing at once and numbers the edits, so the app can answer late without undoing what was typed since. */
 function useTyped<Control extends HTMLElement>(node: ComposedNode, { drawing, sendTyped, parts }: Pen, { valueIn, full }: {
   /** What the control says in the page. */
   valueIn: (control: Control) => string;
@@ -841,28 +853,26 @@ function useTyped<Control extends HTMLElement>(node: ComposedNode, { drawing, se
     const element = control.current!;
     const field = typing.get(key);
     if (!field) {
-      typing.set(key, { id, component: node.component, text: textOf(node), edit: editOf(node), sent: editOf(node), heard: editOf(node), composing: false, focused: element.contains(document.activeElement), tree: drawing.tree, element, pause: undefined });
+      typing.set(key, { id, component: node.component, text: textOf(node), edit: editOf(node), sent: editOf(node), heard: editOf(node), composing: false, focused: element.contains(document.activeElement), box: boxesIn(element).indexOf(document.activeElement as HTMLInputElement), tree: drawing.tree, element, pause: undefined });
       // Typed in the server's HTML before the page started.
       if (fromServer && valueIn(element) !== textOf(node)) type(valueIn(element));
       return;
     }
     // The tree moved the field while a word was half composed, which ended it without an event.
-    const ended = field.element !== element && field.composing;
-    if (ended) field.composing = false;
+    if (field.element !== element && field.composing) compose(false);
     Object.assign(field, { text: shownIn(field, node), tree: drawing.tree, element });
-    if (ended) {
-      rest(field);
-      redraw();
-    }
     // A browser takes focus from a field that is disabled without saying so. It comes back with the field.
-    if (field.focused && p.disabled !== true && nothingFocused()) focusOn(element);
+    if (field.focused && p.disabled !== true && nothingFocused()) focusOn(element, field.box);
   });
   return {
     ref,
     value: shownIn(typing.get(key), node),
     type,
     compose,
-    onFocus: () => { const field = typing.get(key); if (field) field.focused = true; },
+    onFocus: ({ target, currentTarget }: FocusEvent<HTMLElement>) => {
+      const field = typing.get(key);
+      if (field) Object.assign(field, { focused: true, box: boxesIn(currentTarget).indexOf(target as HTMLInputElement) });
+    },
     onBlur: ({ target }: { target: EventTarget }) => { if (!(target as HTMLInputElement).disabled) typing.get(key)!.focused = false; },
   };
 }
@@ -903,12 +913,15 @@ function ScreenTextField({ node, label, pen }: { node: ComposedNode; label: stri
 
 const isFullCode = (text: string) => text.length === 6;
 /** A phone may put the whole code in the first box. */
-const codeIn = (boxes: HTMLElement) => [...boxes.querySelectorAll<HTMLInputElement>("[data-ouro-otp-slot]")].map((box) => box.value).join("").replace(/\D/g, "").slice(0, 6);
+const codeIn = (boxes: HTMLElement) => boxesIn(boxes).map((box) => box.value).join("").replace(/\D/g, "").slice(0, 6);
 
 function ScreenOtpField({ node, label, pen }: { node: ComposedNode; label: string | undefined; pen: Pen }): JSX.Element {
   const { id, props: p } = node;
   const { ref, value, type, onFocus, onBlur } = useTyped<HTMLDivElement>(node, pen, { valueIn: codeIn, full: isFullCode });
-  return <div ref={ref} data-slot="ouro-screen-otp-field" data-ouro-screen-node={id} role={label === undefined ? undefined : "group"} aria-label={label} onFocus={onFocus} onBlur={onBlur}>
+  return <div ref={ref} data-slot="ouro-screen-otp-field" data-ouro-screen-node={id} role={label === undefined ? undefined : "group"} aria-label={label} onFocus={onFocus} onBlur={onBlur}
+    // A form around the screen is not what Return is for.
+    onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }}
+  >
     <OtpField
       label={p.label as string}
       hideLabel={p.hideLabel === true}

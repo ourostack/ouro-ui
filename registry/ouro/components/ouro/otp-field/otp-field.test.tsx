@@ -163,6 +163,20 @@ describe("OtpField", () => {
     expect(onValueComplete).toHaveBeenCalledWith("123456");
   });
 
+  it.each(["654321", null])("takes a whole code a keyboard's suggestion writes into any slot in place of the old one: event data %s", async (data) => {
+    const onValueChange = vi.fn();
+    const onValueComplete = vi.fn();
+    const { slots } = await render(<OtpField label="Code" defaultValue="12" onValueChange={onValueChange} onValueComplete={onValueComplete} />);
+    await act(async () => slots[2]!.focus());
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(slots[2], "654321");
+      slots[2]!.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data }));
+    });
+    expect(valueOf(slots)).toBe("654321");
+    expect(onValueChange.mock.calls).toEqual([["654321"]]);
+    expect(onValueComplete.mock.calls).toEqual([["654321"]]);
+  });
+
   it("steps back across slots with Backspace from an empty slot", async () => {
     const { slots } = await render(<OtpField label="Code" />);
     await userEvent.click(slots[0]!);

@@ -2596,7 +2596,7 @@ describe("OuroScreen's code field", () => {
     const { host } = await mount(<OuroScreen {...props(form({ "@label": "Six-digit code for Maya", text: "123", description: "We texted it.", error: "That code has expired.", required: true, disabled: true }))} />);
     expect(codeOf(host)).toBe("123");
     expect(boxes(host)).toHaveLength(6);
-    expect(boxes(host).every((box) => box.disabled)).toBe(true);
+    expect(boxes(host).every((box) => box.disabled && box.required && box.getAttribute("aria-invalid") === "true")).toBe(true);
     expect(host.querySelector("[data-ouro-screen-node=code]")!.matches('[role=group][aria-label="Six-digit code for Maya"]')).toBe(true);
     for (const words of ["Six-digit code", "We texted it.", "That code has expired."]) expect(host.textContent).toContain(words);
   });
@@ -2643,6 +2643,34 @@ describe("OuroScreen's code field", () => {
     await show(card({ text: "", edit: "2", error: "Try again." }));
     expect(codeOf(host)).toBe("");
     expect(document.activeElement).toBe(boxes(host)[0]);
+  });
+
+  it("goes back to the box someone was correcting when the tree moves the field or turns it off for a moment", async () => {
+    const card = (props: ComposedNode["props"] = {}) => node("root", "Stack", {}, [node("card", "Card", {}, [field({ text: "12345", ...props })])]);
+    const { host, root } = await mount(<OuroScreen {...props(form({ text: "12345" }))} />);
+    const show = (tree: ComposedNode) => act(async () => root.render(<OuroScreen {...props(tree)} />));
+    await act(async () => boxes(host)[2]!.focus());
+    await show(card());
+    expect(document.activeElement).toBe(boxes(host)[2]);
+    await show(card({ disabled: true }));
+    await act(async () => { await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))); });
+    await show(card());
+    expect(document.activeElement).toBe(boxes(host)[2]);
+  });
+
+  it("takes focus from a text field whose id it takes over", async () => {
+    const { host, root } = await mount(<OuroScreen {...props(node("root", "Stack", {}, [node("code", "Screen.TextField", { label: "Phone number", text: "555" })]))} />);
+    await act(async () => host.querySelector<HTMLInputElement>("input[data-ouro-screen-node=code]")!.focus());
+    await act(async () => root.render(<OuroScreen {...props(form())} />));
+    expect(document.activeElement).toBe(boxes(host)[0]);
+  });
+
+  it("keeps Return from sending a form around the screen", async () => {
+    const onSubmit = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
+    const { host } = await mount(<form onSubmit={onSubmit}><OuroScreen {...props(form())} /><button>Save</button></form>);
+    await act(async () => boxes(host)[0]!.focus());
+    await userEvent.keyboard("1{Enter}");
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 
   it("keeps a code put in the server's page before it started", async () => {
