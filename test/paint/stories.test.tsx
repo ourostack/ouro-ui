@@ -8,7 +8,7 @@ import { knownFor, knownPaint, sweepVerdict } from "../check-known.ts";
 import { sliced } from "../slice.ts";
 import { forceSquircleFallback } from "../squircle-fallback.ts";
 import { parkPointer, visitStoryOverlays } from "../story-axe.ts";
-import { cleanupStories, renderStoryPage, selectedStories, setScheme, settle, stories, type ComposedStory } from "../stories.tsx";
+import { cleanupStories, renderStoryPage, selectedStories, setScheme, settle, stories, storyRun, type ComposedStory, type StoryEntry } from "../stories.tsx";
 
 // Ouro check's squircle-paint rule over every story, closed and with each overlay open, with the corner-shape fallback forced on
 // (Playwright's browsers draw corner-shape themselves, and the Safari people have does not): nothing a component paints may show
@@ -314,27 +314,40 @@ describe("stories keep paint inside squircle corners", () => {
     for (const { story, rule } of knownPaint) expect(ids, `${story} (${rule})`).toContain(story);
   });
 
-  it.each(sliced(selectedStories, "paint"))(
+  /** Reads one story's corners at one size, closed and with each overlay open, until its story is cleaned up. */
+  const cornersInTurn = async ({ id, Story }: StoryEntry, size: string, current: () => boolean): Promise<PaintFinding[]> => {
+    const found: PaintFinding[] = [];
+    const host = await renderStoryPage(Story);
+    if (!current()) return found;
+    if ((Story as ComposedStory).parameters?.layout !== "fullscreen") host.parentElement!.style.padding = "1rem";
+    await settle();
+    await decodeImages();
+    if (!current()) return found;
+    found.push(...(await paintFindings("closed", size)));
+    await visitStoryOverlays(id, host, async (phase, _, popups) => {
+      found.push(...(await whileOpen(phase, popups, () => paintFindings(phase, size))));
+    }, current);
+    return found;
+  };
+
+  it.for(sliced(selectedStories, "paint"))(
     "$id paints nothing outside its squircle corners, closed and with each overlay open",
-    async ({ id, Story }) => {
-      const { layout, ouroCheck } = (Story as ComposedStory).parameters ?? {};
+    async (entry, { signal }) => {
+      const { id, Story } = entry;
+      const { ouroCheck } = (Story as ComposedStory).parameters ?? {};
       const found: PaintFinding[] = [];
       for (const [width, height, scheme] of sizes) {
         const size = `${width}x${height} ${scheme}`;
         await page.viewport(width, height);
         setScheme(scheme);
         if (ouroCheck?.holdIntervals) vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
-        const host = await renderStoryPage(Story);
-        if (layout !== "fullscreen") host.parentElement!.style.padding = "1rem";
-        await settle();
-        await decodeImages();
-        found.push(...(await paintFindings("closed", size)));
-        await visitStoryOverlays(id, host, async (phase, _, popups) => {
-          found.push(...(await whileOpen(phase, popups, () => paintFindings(phase, size))));
-        });
+        found.push(...(await storyRun(`the paint reading of ${id} at ${size}`, (current) => cornersInTurn(entry, size, () => !signal.aborted && current()))));
+        // A test that ran out of time has given the page to the next one.
+        if (signal.aborted) return;
         vi.useRealTimers();
         await cleanupStories();
         await parkPointer();
+        if (signal.aborted) return;
       }
       const own = knownFor(knownPaint, id, undefined, server.browser);
       const { unknown, stale } = sweepVerdict(found, own);
