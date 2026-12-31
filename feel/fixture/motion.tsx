@@ -170,6 +170,12 @@ function shownDisabled(element: Element): boolean {
   return rect.width > 0 && rect.height > 0 && !element.closest("[inert], [aria-hidden=true], [data-ending-style]") && style.visibility !== "hidden" && style.display !== "none" && element.checkVisibility();
 }
 
+/** Whether a control holds its own menu, popover or dialog open, as Tooltip judges it: such a control's tooltip stays shut. */
+function ownPopupOpen(element: Element): boolean {
+  const haspopup = element.getAttribute("aria-haspopup");
+  return element.getAttribute("aria-expanded") === "true" && haspopup !== null && haspopup !== "false";
+}
+
 /**
  * The control that owns a panel: one whose `aria-controls` names the panel, or the control the panel's
  * `aria-labelledby` names (its trigger). A menu, a tab's panel or a navigation menu's popup is drawn in a spot another
@@ -177,8 +183,9 @@ function shownDisabled(element: Element): boolean {
  */
 function ownerOf(node: Element): Element | undefined {
   // A tooltip in the body is its open trigger's, one held off with a reason too: tooltips different triggers draw in the same spot are told apart.
+  // A trigger whose own menu or popover is open says so in the same words, and keeps its tooltip shut meanwhile.
   if (node.parentElement === document.body && node.querySelector('[data-ouro="tooltip"]')) {
-    const open = [...document.querySelectorAll("[data-base-ui-tooltip-trigger][data-popup-open]")].filter((trigger) => !node.contains(trigger));
+    const open = [...document.querySelectorAll("[data-base-ui-tooltip-trigger][data-popup-open]")].filter((trigger) => !node.contains(trigger) && !ownPopupOpen(trigger));
     const [only] = open;
     if (open.length === 1 && only && only.matches(selector) && (operable(only) || heldOff(only))) return only;
   }
@@ -961,6 +968,16 @@ function popupOf(element: Element): number | undefined {
   return popups.get(node);
 }
 
+/** What a tooltip says, and the control it is of when that can be told: its name, what it says, whether it is held off, and whether a fresh page gave it that name. */
+function tipOf(tip: Element) {
+  const owner = portalOwner(tip);
+  const says = hashOf(`${triggerLook(tip)}\0${tip.textContent ?? ""}`);
+  const words = (tip.textContent ?? "").trim();
+  if (!owner?.hasAttribute("data-base-ui-tooltip-trigger")) return { says, words };
+  const name = describe(owner);
+  return { says, words, trigger: { name, look: triggerLook(owner), off: heldOff(owner), own: atFirst.get(name)?.element.deref() === owner } };
+}
+
 function targetInfo(element: Control) {
   const role = element.getAttribute("role") ?? "";
   const input = element instanceof HTMLInputElement ? element.type : "";
@@ -993,7 +1010,7 @@ function targetInfo(element: Control) {
   const popup = popupOf(element);
   const command = role.startsWith("menuitem");
   const alike = catalogue(element);
-  return { target: name, look: triggerLook(element), typing, arrows, gesture, menu, haspopup, ...(tooltip ? { tooltip } : {}), ...(tooltipContent ? { tooltipContent } : {}), ...(command ? { command } : {}), ...(plain ? { plain } : {}), native: element.matches(nativelyFocusable), tabIndex: element.tabIndex, catalogue: alike?.catalogue, ...(alike ? { kind: alike.kind } : {}), ...(popup === undefined ? {} : { popup }), ...(now !== name && !name.startsWith(`${now}~`) ? { moved: now } : {}) };
+  return { target: name, look: triggerLook(element), typing, arrows, gesture, menu, haspopup, ...(tooltip ? { tooltip } : {}), ...(tooltipContent ? { tooltipContent, tipOf: tipOf(element) } : {}), ...(command ? { command } : {}), ...(plain ? { plain } : {}), native: element.matches(nativelyFocusable), tabIndex: element.tabIndex, catalogue: alike?.catalogue, ...(alike ? { kind: alike.kind } : {}), ...(popup === undefined ? {} : { popup }), ...(now !== name && !name.startsWith(`${now}~`) ? { moved: now } : {}) };
 }
 
 declare global {
@@ -1101,8 +1118,7 @@ function watchOwn(target: string, element: Element): void {
 function tipFocused(): HTMLElement | undefined {
   const element = document.activeElement;
   if (!(element instanceof HTMLElement) || !element.hasAttribute("data-base-ui-tooltip-trigger") || !heldOff(element) || !element.matches(":focus-visible")) return undefined;
-  const haspopup = element.getAttribute("aria-haspopup");
-  if (element.getAttribute("aria-expanded") === "true" && haspopup !== null && haspopup !== "false") return undefined;
+  if (ownPopupOpen(element)) return undefined;
   return lastInput() === "touch" ? undefined : element;
 }
 const openTips = () => [...document.querySelectorAll('div[data-ouro="tooltip"][data-slot="tooltip-content"]')].filter((tip) => operable(tip));
@@ -1472,8 +1488,7 @@ const calls = {
   /** Whether a control currently holds its own popup open (both `aria-expanded="true"` and an `aria-haspopup` value). */
   popupOpen: (target: string) => {
     const element = find(target);
-    const haspopup = element?.getAttribute("aria-haspopup");
-    return element?.getAttribute("aria-expanded") === "true" && haspopup !== null && haspopup !== undefined && haspopup !== "false";
+    return !!element && ownPopupOpen(element);
   },
   /** Elements a person could operate that the sweep cannot (an element of another kind, a popup's closing contents). */
   unoperated: () => [...document.querySelectorAll(selector)].filter((element) => present(element) && !operable(element) && !undrawn(element))

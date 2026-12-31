@@ -2,6 +2,12 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentType
 import { Menu as BaseUiMenu } from "@base-ui/react/menu";
 import { createPortal, flushSync } from "react-dom";
 import { spring, type SpringHandle } from "@/registry/ouro/lib/ouro/spring";
+import { Button } from "@/registry/ouro/components/ouro/button/button";
+import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
+import { Message } from "@/registry/ouro/components/ouro/message/message";
+import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
+import { ReactionBar, type Reaction } from "@/registry/ouro/components/ouro/reaction-bar/reaction-bar";
+import { ThreadRail } from "@/registry/ouro/components/ouro/thread-rail/thread-rail";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 
 // A list that holds its rows hidden while its code loads, then shows them while its opening scroll is still owed, then
@@ -1735,6 +1741,141 @@ function TooltipGroup() {
 }
 
 /**
+ * A thread its opener's press shows, which takes focus: Tab from the rail lands on Close and shows Close's tooltip, which
+ * is Close's and not the rail's. Close's one press takes the rail away, tooltip and all.
+ */
+function KeyOpensOntoTip() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div style={{ display: "flex", height: 520, overflow: "hidden" }}>
+      <div style={{ flex: 1, minWidth: 0, padding: 16 }}>
+        <Button variant="outline" aria-expanded={open} onClick={() => setOpen(true)}>Show thread</Button>
+      </div>
+      {open && (
+        <ThreadRail label="Thread" title="Replies" detail="Design reviews" meta="2 replies" onClose={() => setOpen(false)} className="w-96 max-w-[65%]">
+          <MessageList label="Replies" className="min-h-0 flex-1">
+            <Message role="user" name="Ana Lind">The engine notes are attached.</Message>
+            <Message role="user" name="Fen">Shipped the settings page this morning.</Message>
+          </MessageList>
+          <Composer label="Reply in thread" onSend={() => {}} />
+        </ThreadRail>
+      )}
+    </div>
+  );
+}
+
+const quickReactions = [
+  { key: "like", label: "Like", emoji: "👍" },
+  { key: "heart", label: "Heart", emoji: "❤️" },
+  { key: "laugh", label: "Laugh", emoji: "😄" },
+];
+
+/** A message's reactions: a key on one adds or takes it away and moves focus on, onto a control whose tooltip then shows. */
+function KeyReactsOntoTip() {
+  const [reactions, setReactions] = useState<Reaction[]>([{ key: "like", label: "Like", emoji: "👍", count: 2, mine: true, tooltip: "You and Jo Rivera" }]);
+  const react = (key: string) => setReactions((now) => {
+    const found = now.find((reaction) => reaction.key === key);
+    const option = quickReactions.find((other) => other.key === key)!;
+    if (!found) return [...now, { ...option, count: 1, mine: true, tooltip: "You" }];
+    return now.map((reaction) => (reaction === found ? { ...reaction, count: reaction.count + (reaction.mine ? -1 : 1), mine: !reaction.mine } : reaction)).filter((reaction) => reaction.count > 0);
+  });
+  return <div style={{ padding: 48 }}><ReactionBar reactions={reactions} quick={quickReactions} onReact={react} /></div>;
+}
+
+/**
+ * Reactions with tooltips, each taken away by its press, which moves focus onto the next, as a message's do: a key's press
+ * shows the next one's tooltip, and the next one keeps the name it had with the first still there.
+ */
+function KeyRemovesOntoTip() {
+  const [left, setLeft] = useState(["Like", "Love", "Laugh"]);
+  const row = useRef<HTMLDivElement>(null);
+  const next = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (next.current !== undefined) row.current?.querySelectorAll("button")[Math.min(next.current, left.length - 1)]?.focus();
+    next.current = undefined;
+  }, [left]);
+  return (
+    <div ref={row} style={{ display: "flex", gap: 48, padding: 48 }}>
+      {left.map((name, index) => (
+        <Tooltip key={name} content={`You chose ${name}`}>
+          <button type="button" onClick={() => { next.current = index; setLeft(left.filter((other) => other !== name)); }}>{name}</button>
+        </Tooltip>
+      ))}
+    </div>
+  );
+}
+
+/** A button a press puts another in the place of, which takes focus: one name for two controls, each with its own tooltip. */
+function SwappedButton({ swapped, onSwap, before = "Edit", after = "Save", says = "Save your changes" }: { swapped: boolean; onSwap?: () => void; before?: string; after?: string; says?: string }) {
+  const second = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (swapped) second.current?.focus();
+  }, [swapped]);
+  return swapped
+    ? <Tooltip key="after" content={says}><button type="button" ref={second}>{after}</button></Tooltip>
+    : <Tooltip key="before" content={`${before} the title`}><button type="button" onClick={onSwap}>{before}</button></Tooltip>;
+}
+
+/** Edit, whose press puts Save in its place: Save's tooltip shows under the name Edit's had, and is another tooltip. */
+function KeySwapsOntoTip() {
+  const [editing, setEditing] = useState(false);
+  return <div style={{ padding: 48 }}><SwappedButton swapped={editing} onSwap={() => setEditing(true)} /></div>;
+}
+
+/** A key on one button turns the sound off and moves focus to the sound's own button, whose tooltip then says "Unmute", not "Mute". */
+function KeyTurnsTip() {
+  const [muted, setMuted] = useState(false);
+  const sound = useRef<HTMLButtonElement>(null);
+  return (
+    <div style={{ display: "flex", gap: 48, padding: 48 }}>
+      <button type="button" onClick={() => { setMuted(true); sound.current?.focus(); }}>Quiet</button>
+      <Tooltip content={muted ? "Unmute" : "Mute"}><button type="button" ref={sound}>Sound</button></Tooltip>
+    </div>
+  );
+}
+
+/** Edit and Save beside a button with a tooltip of its own, whose menu is open at first and lies over them. */
+function KeySwapsUnderMenu() {
+  const [editing, setEditing] = useState(false);
+  return (
+    <div style={{ display: "flex", gap: 8, padding: 48 }}>
+      <BaseUiMenu.Root defaultOpen modal={false}>
+        <BaseUiMenu.Trigger render={<Tooltip content="More actions"><button type="button">More</button></Tooltip>} />
+        <BaseUiMenu.Portal>
+          <BaseUiMenu.Positioner side="right" sideOffset={4}>
+            <BaseUiMenu.Popup className="feel-menu-popup">
+              <BaseUiMenu.Item closeOnClick={false}>Rename</BaseUiMenu.Item>
+            </BaseUiMenu.Popup>
+          </BaseUiMenu.Positioner>
+        </BaseUiMenu.Portal>
+      </BaseUiMenu.Root>
+      <SwappedButton swapped={editing} onSwap={() => setEditing(true)} />
+    </div>
+  );
+}
+
+/** Two buttons whose keys both show Save's tooltip: Peek's leaves a layer over Save that no pointer gets past, and Edit's does not. A press while Save shows puts View back, so a key shows Save whatever the pointer's presses left. */
+function KeysShareTip() {
+  const [by, setBy] = useState<"peek" | "edit">();
+  return (
+    <div style={{ display: "flex", gap: 48, padding: 48 }}>
+      <div style={{ position: "relative" }}>
+        <SwappedButton swapped={by !== undefined} before="View" />
+        {by === "peek" && <div style={{ position: "absolute", inset: 0, background: "color-mix(in oklab, var(--background) 50%, transparent)" }} />}
+      </div>
+      <button type="button" onClick={() => setBy(by ? undefined : "peek")}>Peek</button>
+      <button type="button" onClick={() => setBy(by ? undefined : "edit")}>Edit</button>
+    </div>
+  );
+}
+
+/** Edit and Save, with a tooltip on Save that never says the same twice, so nothing can show the one a key showed again. */
+function KeyTipNeverAgain() {
+  const [says, setSays] = useState<string>();
+  return <div style={{ padding: 48 }}><SwappedButton swapped={says !== undefined} {...(says === undefined ? {} : { says })} onSwap={() => setSays(`Draft ${crypto.getRandomValues(new Uint32Array(1))[0]}`)} /></div>;
+}
+
+/**
  * One button with a tooltip and none beside it, so the tooltip opens only after its whole delay: the sweep's two quick
  * hovers end before it shows, as they do on a slow runner, and only a resting pointer shows it to visit.
  */
@@ -3318,6 +3459,14 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/SlideIn": SlideIn,
   "feel-reach-fixture/ReopenSlide": ReopenSlide,
   "feel-reach-fixture/TooltipGroup": TooltipGroup,
+  "feel-reach-fixture/KeyOpensOntoTip": KeyOpensOntoTip,
+  "feel-reach-fixture/KeyReactsOntoTip": KeyReactsOntoTip,
+  "feel-reach-fixture/KeyRemovesOntoTip": KeyRemovesOntoTip,
+  "feel-reach-fixture/KeySwapsOntoTip": KeySwapsOntoTip,
+  "feel-reach-fixture/KeyTurnsTip": KeyTurnsTip,
+  "feel-reach-fixture/KeySwapsUnderMenu": KeySwapsUnderMenu,
+  "feel-reach-fixture/KeysShareTip": KeysShareTip,
+  "feel-reach-fixture/KeyTipNeverAgain": KeyTipNeverAgain,
   "feel-reach-fixture/TooltipOnMenuTrigger": TooltipOnMenuTrigger,
   "feel-reach-fixture/TipTakesPlace": TipTakesPlace,
   "feel-reach-fixture/CappedTipTakesPlace": CappedTipTakesPlace,

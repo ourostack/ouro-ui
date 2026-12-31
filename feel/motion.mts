@@ -20,7 +20,16 @@ import type { RunResult } from "./probe/probe.ts";
 
 const measures = ["motionProperties", "motionDurations", "motionEasing", "motionKeyboard", "motionFrequent", "motionReduced", "motionGesture", "motionInterruption", "motionSettleJumps", "motionHardCuts"] as const;
 type Measure = (typeof measures)[number];
-type Target = { target: string; look: string; undrawn?: boolean; typing: boolean; arrows: boolean; gesture?: "range" | "drag"; menu: boolean; haspopup?: boolean; tooltip?: boolean; tooltipContent?: boolean; plain?: boolean; native?: boolean; tabIndex?: number; catalogue?: string; kind?: string; command?: boolean; popup?: number; moved?: string };
+/** What a tooltip says, and the control it is of when the page can tell: its name, what it says, whether it is held off, and whether a fresh page gave it that name. */
+type TipOf = { says: string; words: string; trigger?: { name: string; look: string; off: boolean; own: boolean } };
+type Target = { target: string; look: string; undrawn?: boolean; typing: boolean; arrows: boolean; gesture?: "range" | "drag"; menu: boolean; haspopup?: boolean; tooltip?: boolean; tooltipContent?: boolean; tipOf?: TipOf; plain?: boolean; native?: boolean; tabIndex?: number; catalogue?: string; kind?: string; command?: boolean; popup?: number; moved?: string };
+/**
+ * Whether two looks saw one tooltip: the same words on the same control, in the same state. A control that kept its name
+ * from a fresh page is the same one with new words (a reaction whose count changed); any other is only while it says the
+ * same. One whose control the page could not tell is known by its words alone.
+ */
+const sameTip = (a: TipOf, b: TipOf): boolean => a.says === b.says && (!a.trigger || !b.trigger ||
+  (a.trigger.name === b.trigger.name && a.trigger.off === b.trigger.off && ((a.trigger.own && b.trigger.own) || a.trigger.look === b.trigger.look)));
 /** Whether a press or a hover reached its control, and if not, where it went. */
 type Landing = { landed: boolean; wentTo?: string };
 /** Whether a hover reached its control, and if not, where it went and whether the control moved off the point. */
@@ -101,6 +110,8 @@ interface Attempt {
   controls?: Record<string, Record<string, number>>;
   incomplete: string[];
   skipped?: string[];
+  /** What each tooltip the attempt visited says, by the control it is of, since two tooltips of one name add up under it. */
+  tips?: Record<string, string[]>;
   /** Failed in-place replay steps before a fresh render, without changing the attempt's verdict. */
   replayFailures?: { target: string; focus: boolean; steps: { opener: string; stage: "opener" | "target"; reason: string }[] }[];
   /** How long the attempt took, in milliseconds. */
@@ -592,6 +603,13 @@ for (const engine of engines) {
           const queued = new Set<string>();
           // Controls only a key revealed, with the steps that reveal them, left until every other path has had its turn.
           const keyedLater: { item: Target; steps: Step[]; opens?: boolean }[] = [];
+          // The tooltips a key left showing, each with every way a key showed it, looked at once all else has been visited: a
+          // key that moves focus onto a control shows that control's tooltip, which the control's own visit may show too.
+          const keyedTips: { item: Target; tipOf: TipOf; ways: Step[][] }[] = [];
+          // The tooltips visited, or said not to be, each told from another under the same name (Edit's from Save's in its place).
+          const tipsDone: TipOf[] = [];
+          // The way to each control a step listed, where its tooltip is looked at.
+          const ways = new Map<string, Step[]>();
           // The popups an Escape left open in this exercise.
           const escapeLeftOpen = new Set<string>();
           // Each control's catalogue (if any), so reset() can still match an Ouro part even when only one of its kind
@@ -1169,6 +1187,7 @@ for (const engine of engines) {
             async function visit(targets: Target[], ancestors: Step[]): Promise<void> {
               for (const item of targets) {
                 queued.add(item.target);
+                if (!ways.has(item.target)) ways.set(item.target, ancestors);
                 if (item.catalogue !== undefined) catalogues.set(item.target, item.catalogue);
                 if (item.kind !== undefined) kinds.set(item.target, item.kind);
               }
@@ -1185,6 +1204,10 @@ for (const engine of engines) {
                   continue;
                 }
                 looks.set(target.target, target.look);
+                if (target.tipOf) {
+                  tipsDone.push(target.tipOf);
+                  ((attempt.tips ??= {})[target.tipOf.trigger?.name ?? target.target] ??= []).push(target.tipOf.words);
+                }
                 // One found in a panel hidden until found, which nothing before it opened, is left out: no one can operate it there.
                 if (target.undrawn && await call<boolean>(service, "undrawn", target.target)) {
                   seen.add(target.target);
@@ -1406,6 +1429,17 @@ for (const engine of engines) {
                   const keyCatalogues = new Map<string, Map<string, Set<string>>>();
                   const typeRevealed = new Map<string, Target>();
                   let typedInto: string | undefined;
+                  /** Keeps a tooltip a key left showing, with the way to it, for its control's visit or a look of its own. */
+                  const keepTip = (item: Target, step: Step) => {
+                    if (!item.tipOf || item.undrawn || focusTipsMissed.has(item.target) || focusTipsLeft.has(item.target)) return;
+                    const known = keyedTips.find((other) => sameTip(other.tipOf, item.tipOf!));
+                    if (!known) keyedTips.push({ item, tipOf: item.tipOf, ways: [[...ancestors, step]] });
+                    else {
+                      known.ways.push([...ancestors, step]);
+                      // Whose it is, from the look that could tell.
+                      if (!known.tipOf.trigger) Object.assign(known, { item, tipOf: item.tipOf });
+                    }
+                  };
                   // Ouro's tooltip content wrapper takes no key: no key reaches it in use, and its trigger's keys are exercised.
                   if (target.tooltipContent) (attempt.skipped ??= []).push(`${target.target}: takes no key: a tooltip's content, which no key reaches`);
                   const keysOf = (item: Target) => item.tooltipContent ? [] : ["Tab", ...(item.arrows ? ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"] : []), "Enter", "Space"];
@@ -1542,7 +1576,8 @@ for (const engine of engines) {
                         keyCatalogues.set(item.catalogue, members);
                       }
                       if (item.target === tip?.tip && focusShownBy.get(item.target)?.trigger === tip.trigger && !seen.has(item.target) && !queued.has(item.target) && !focusShown.some((other) => other.target === item.target)) focusShown.push(item);
-                      else if (!focusShownBy.has(item.target) && !focusTipsMissed.has(item.target) && !focusTipsLeft.has(item.target) && !beforeKeys.has(item.target) && !item.undrawn && !moreOfAKind(item, lookedNow) && !shapesBeforeKeys.has(shape(item.target)) && (!keyRevealed.has(item.target) || keyRevealed.get(item.target)!.before)) keyRevealed.set(item.target, { item, key, opens: !!(current.menu || current.haspopup) });
+                      else if (item.tipOf) keepTip(item, { target: target.target, key });
+                      else if (!focusTipsMissed.has(item.target) && !focusTipsLeft.has(item.target) && !beforeKeys.has(item.target) && !item.undrawn && !moreOfAKind(item, lookedNow) && !shapesBeforeKeys.has(shape(item.target)) && (!keyRevealed.has(item.target) || keyRevealed.get(item.target)!.before)) keyRevealed.set(item.target, { item, key, opens: !!(current.menu || current.haspopup) });
                     }
                   }
                   if (current.typing) {
@@ -1555,7 +1590,10 @@ for (const engine of engines) {
                       // A control the text revealed is visited through typing on this field, as one a key revealed is.
                       // A control is new to this field's text unless the sweep already visited its kind (a row of a list).
                       const metTyped = new Set(catalogues.values());
-                      for (const item of await look()) if (!focusTipsMissed.has(item.target) && !focusTipsLeft.has(item.target) && !beforeKeys.has(item.target) && !item.undrawn && !(item.catalogue !== undefined && metTyped.has(item.catalogue)) && !shapesBeforeKeys.has(shape(item.target)) && (!keyRevealed.has(item.target) || keyRevealed.get(item.target)!.before)) {
+                      const typedLook = await look();
+                      const typedStep = { target: target.target, type: "a", ...(typedInto && typedInto !== target.target ? { typedInto } : {}) };
+                      for (const item of typedLook) if (item.tipOf) keepTip(item, typedStep);
+                      else if (!beforeKeys.has(item.target) && !item.undrawn && !(item.catalogue !== undefined && metTyped.has(item.catalogue)) && !shapesBeforeKeys.has(shape(item.target)) && (!keyRevealed.has(item.target) || keyRevealed.get(item.target)!.before)) {
                         keyRevealed.delete(item.target);
                         typeRevealed.set(item.target, item);
                       }
@@ -1604,9 +1642,72 @@ for (const engine of engines) {
               if (missed.length > 0) attempt.incomplete.push(`no control the sweep can operate, though the page has ${missed.length}: ${missed.slice(0, 5).join("; ")}`);
             }
             await visit(first, []);
-            for (let index = 0; index < keyedLater.length; index++) {
-              const { item, steps } = keyedLater[index]!;
-              if (!seen.has(item.target) && !queued.has(item.target)) await visit([item], steps);
+            /**
+             * Visits a tooltip a key left showing, once the page shows it again: first with the pointer resting on its control,
+             * found by its own way on a fresh render, then found by each way a key showed it; then by the key alone, for a control
+             * the pointer cannot rest on. Only that tooltip is taken (`sameTip`), so another in its place, or under its name, never
+             * answers for it. One nothing shows again is incomplete.
+             */
+            async function visitTip({ item, tipOf, ways: keyed }: (typeof keyedTips)[number]): Promise<void> {
+              const showing = async () => (await look()).find((shown) => shown.tipOf && sameTip(shown.tipOf, tipOf));
+              // What was known under the name was of another tooltip, whose visit is over; the counts of both add up under it.
+              const free = (name: string) => {
+                for (const names of [seen, queued, claimed, focusShownBy, restedOn, hoverShownBy]) names.delete(name);
+              };
+              const trigger = tipOf.trigger?.name;
+              const own = trigger === undefined ? undefined : ways.get(trigger);
+              let threw = "";
+              const attempted = async (show: () => Promise<boolean>): Promise<boolean> => {
+                try {
+                  return await show();
+                } catch (error) {
+                  if (controller.signal.aborted) throw error;
+                  threw = `: ${String(error)}`;
+                  return false;
+                }
+              };
+              if (trigger !== undefined) for (const way of [...(own ? [own] : []), ...keyed]) {
+                const visited = await attempted(async () => {
+                  // The control under this name may say something other than it did when the sweep acted on it.
+                  claimed.delete(trigger);
+                  const at = await uncover(trigger, await reset(trigger, way, false, true), false, true);
+                  if (!at?.reachable || !(await restOn(trigger))?.landed) return false;
+                  const tip = await showing();
+                  if (!tip) return false;
+                  count("hover", trigger);
+                  free(tip.target);
+                  restedOn.set(tip.target, trigger);
+                  await visit([tip], [...way, { target: trigger }]);
+                  return true;
+                });
+                if (visited) return;
+              }
+              for (const way of keyed) {
+                const visited = await attempted(async () => {
+                  free(item.target);
+                  await reset(item.target, way, false, true);
+                  const tip = await showing();
+                  if (!tip) return false;
+                  free(tip.target);
+                  await visit([tip], way);
+                  return true;
+                });
+                if (visited) return;
+              }
+              tipsDone.push(tipOf);
+              const { target, key } = keyed[0]!.at(-1)!;
+              attempt.incomplete.push(`${item.target}: ${key ?? "typing"} on ${target} showed this tooltip${trigger === undefined ? "" : ` of ${trigger}`}, and nothing showed it again, so it was not visited${threw}`);
+            }
+            while (keyedLater.length > 0 || keyedTips.length > 0) {
+              const later = keyedLater.shift();
+              if (later) {
+                if (!seen.has(later.item.target) && !queued.has(later.item.target)) await visit([later.item], later.steps);
+                continue;
+              }
+              // The tooltips come after every other control a key showed, since the visit of one's control may show it.
+              const tip = keyedTips.shift()!;
+              if (!tipsDone.some((done) => sameTip(done, tip.tipOf))) await visitTip(tip);
+              seen.add(tip.item.target);
             }
             // A control the sweep never queued showed up after its last look, or between two looks and was gone by its last
             // (an alike one any look before a fresh render found): said, so it is no silent loss.
