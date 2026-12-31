@@ -707,11 +707,19 @@ function ScreenItem({ node, pen }: { node: ComposedNode; pen: Pen }): JSX.Elemen
   const media = node.children.find((child) => child.id === p.media);
   const content = node.children.filter((child) => child.id !== p.media && !actions.includes(child.id));
   const actionNodes = actions.map((action) => node.children.find((child) => child.id === action)!);
-  return <Item title={p.title as string} description={p.description as string | undefined}
-    variant={p.variant as ItemProps["variant"]} size={p.size as ItemProps["size"]} mediaSize={p.mediaSize as ItemProps["mediaSize"]}
-    media={media && draw(media, pen)} content={content.length ? content.map((child) => draw(child, pen)) : undefined}
-    actions={actionNodes.length ? actionNodes.map((child) => draw(child, pen)) : undefined}
-    {...(p.pressable === true ? { buttonRef: keepFocus, onSelect: (event) => pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing) } : {})} />;
+  const item = {
+    title: p.title as string,
+    description: p.description as string | undefined,
+    variant: p.variant as ItemProps["variant"],
+    size: p.size as ItemProps["size"],
+    mediaSize: p.mediaSize as ItemProps["mediaSize"],
+    media: media && draw(media, pen),
+    content: content.length ? content.map((child) => draw(child, pen)) : undefined,
+    actions: actionNodes.length ? actionNodes.map((child) => draw(child, pen)) : undefined,
+  };
+  return p.pressable === true
+    ? <Item {...item} buttonRef={keepFocus} onSelect={(event) => pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing)} />
+    : <Item {...item} />;
 }
 
 function drawPart(node: ComposedNode, pen: Pen): ReactNode {
