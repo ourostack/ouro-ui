@@ -114,12 +114,10 @@ describe("Ouro check", () => {
     try {
       const result = await check({ targets: [`${origin}/hang`, `${origin}/fine`], out: dir("hung"), sizes: [[390, 844]], themes: ["light"], pageDeadline: 5000, chromium, log: (line) => lines.push(line) });
       const hung = result.findings.filter((f) => f.page === "/hang");
-      assert.equal(hung.length, 1);
-      assert.match(hung[0]!.detail, /^did not finish its checks in 5 s, in opening the page .*eval=frame/);
-      assert.equal(hung[0]!.timedOut, true);
+      assert.deepEqual(hung.map((f) => [f.rule, f.detail, f.timedOut]), [["not-ready", "did not finish its checks in 5 s, in opening the page", true]]);
       assert.ok(lines.some((l) => l.startsWith("→") && l.includes("/hang")), lines.join("\n"));
       const failed = lines.findIndex((l) => l.startsWith("✗") && l.endsWith("/hang: 1"));
-      assert.match(lines[failed + 1]!, /not-ready · the page · did not finish its checks in 5 s, in opening the page .*eval=frame/, lines.join("\n"));
+      assert.equal(lines[failed + 1], "  ✗ not-ready · the page · did not finish its checks in 5 s, in opening the page", lines.join("\n"));
       assert.ok(lines.some((l) => l.startsWith("→") && l.includes("/fine")), "the next page started");
       assert.ok(lines.some((l) => l.startsWith("✓") && l.includes("/fine")), lines.join("\n"));
       assert.deepEqual(result.findings.filter((f) => f.page === "/hang").length, 1);
@@ -130,101 +128,119 @@ describe("Ouro check", () => {
     }
   });
 
-  for (const scenario of [
-    { name: "missing frames", state: "no-frame", cpu: 0.5, freezes: 1, visits: 2 },
-    { name: "an idle unanswered renderer", state: "unanswered", cpu: 0, freezes: 1, visits: 2 },
-    { name: "a looping script", state: "unanswered", cpu: 0.5, freezes: 1, visits: 1 },
-    { name: "a second freeze", state: "no-frame", cpu: 0, freezes: 2, visits: 2 },
-    { name: "unavailable CPU samples", state: "unanswered", cpu: null, freezes: 1, visits: 1 },
-  ]) {
-    test(`a page deadline diagnoses ${scenario.name}`, async () => {
-      const folder = site(`deadline-${scenario.name.replaceAll(" ", "-")}`, { "index.html": page("<h1>Page</h1>") });
-      let visits = 0;
-      const lines: string[] = [];
-      const freezingChromium = Object.create(chromium, {
-        launch: {
-          value: async (opts: Parameters<typeof chromium.launch>[0]) => {
-            const launched = await launchBrowser(chromium, opts);
-            launched.newBrowserCDPSession = (async () => {
-              let sample = 0;
-              return {
-                send: async (method: string) => {
-                  if (method === "SystemInfo.getProcessInfo") {
-                    if (scenario.cpu === null) return {};
-                    return { processInfo: [{ type: "renderer", id: 1, cpuTime: sample++ ? scenario.cpu : 0 }, { type: "GPU", id: 2, cpuTime: 0 }] };
-                  }
-                  throw new Error("tracing unavailable");
-                },
-                detach: async () => {},
-              };
-            }) as unknown as typeof launched.newBrowserCDPSession;
-            const newContext = launched.newContext.bind(launched);
-            launched.newContext = (async (...args: Parameters<typeof launched.newContext>) => {
-              const context = await newContext(...args);
-              const newPage = context.newPage.bind(context);
-              context.newPage = (async () => {
-                const tab = await newPage();
-                let visit = 0;
-                const evaluate = tab.evaluate.bind(tab) as (fn: unknown, arg?: unknown) => Promise<unknown>;
-                tab.evaluate = ((fn: unknown, arg?: unknown) => {
-                  if (typeof fn === "function" && fn.name === "findEyeIssues") {
-                    visit = ++visits;
-                    if (visit <= scenario.freezes) return new Promise(() => {});
-                  }
-                  if (visit > 0 && visit <= scenario.freezes && typeof fn === "string" && fn.includes("no-frame")) {
-                    return scenario.state === "unanswered" ? new Promise(() => {}) : Promise.resolve(scenario.state);
-                  }
-                  return evaluate(fn, arg);
-                }) as typeof tab.evaluate;
-                return tab;
-              }) as typeof context.newPage;
-              return context;
-            }) as typeof launched.newContext;
-            return launched;
-          },
-        },
-      }) as typeof chromium;
-      const result = await check({ targets: [folder], out: dir(`deadline-${scenario.name.replaceAll(" ", "-")}-out`), sizes: [[390, 844]], themes: ["light"], pageDeadline: 3000, measured: false, config: { skipPaint: { "/": "test" } }, chromium: freezingChromium, log: (line) => lines.push(line) });
-      assert.equal(visits, scenario.visits);
-      assert.ok(lines.some((line) => line.includes(`eval=${scenario.state}`) && (scenario.cpu === null || line.includes(`renderer:${scenario.cpu.toFixed(2)}s`))), lines.join("\n"));
-      const notReady = result.findings.filter((f) => f.rule === "not-ready");
-      assert.equal(notReady.length, scenario.visits <= scenario.freezes ? 1 : 0);
-      if (notReady.length) {
-        assert.equal(notReady[0]!.gated, true);
-        assert.equal(notReady[0]!.timedOut, true);
-        assert.match(notReady[0]!.detail, /findEyeIssues.*eval=/);
+  // /stuck runs `script` while it is stuck; `recovers` lets it load once the check says it is running it again.
+  const checkStuck = async (name: string, script: string, recovers: boolean, { onRerun, ...options }: { chromium?: typeof chromium; paintSlice?: number; onRerun?: () => void } = {}) => {
+    const open: import("node:http").ServerResponse[] = [];
+    let stuck = true;
+    const server = createServer((request, response) => {
+      if (request.url === "/never") {
+        open.push(response);
+        return;
       }
+      response.setHeader("content-type", "text/html");
+      response.end(page(`<h1>Stuck</h1><img src="data:," alt="Gone" width="20" height="20">${stuck ? `<script>${script}</script>` : ""}`));
     });
-  }
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const lines: string[] = [];
+    try {
+      const result = await check({
+        targets: [`http://127.0.0.1:${(server.address() as import("node:net").AddressInfo).port}/stuck`],
+        out: dir(name),
+        sizes: [[390, 844]],
+        themes: ["light"],
+        axe: false,
+        measured: false,
+        // Long enough for the second visit to finish on a busy machine.
+        pageDeadline: recovers ? 15_000 : 5000,
+        chromium,
+        ...options,
+        log: (line) => {
+          lines.push(line);
+          if (!recovers || !line.includes("running it again in a new context")) return;
+          stuck = false;
+          onRerun?.();
+        },
+      });
+      return { result, lines, reruns: lines.filter((line) => line.includes("running it again in a new context")).length, notReady: result.findings.filter((f) => f.rule === "not-ready"), others: result.findings.filter((f) => f.rule === "broken-image") };
+    } finally {
+      for (const response of open) response.destroy();
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  };
+  // Blocks the page's main thread without using CPU, as a frozen browser does.
+  const blocked = `const r = new XMLHttpRequest(); r.open("GET", "/never", false); r.send();`;
 
-  test("a page deadline fails a real script loop without retrying", async () => {
-    const folder = site("deadline-real-loop", { "index.html": page("<h1>Page</h1>") });
-    const loopingChromium = Object.create(chromium, {
+  test("runs a page out of time once more when its tab answers nothing and its own process uses no CPU", async () => {
+    const { lines, reruns, notReady, others } = await checkStuck("out-of-time-idle", blocked, true);
+    assert.equal(reruns, 1, lines.join("\n"));
+    assert.ok(lines.some((l) => /\/stuck: out of time in .+ \(eval=unanswered.*, its own process used 0\.0\d s of CPU in 0\.5 s\), with \d+ MB of memory free$/.test(l)), lines.join("\n"));
+    assert.deepEqual(notReady, []);
+    assert.equal(others.length, 1, "the second visit was judged");
+  });
+
+  test("fails a page out of time the first time when its own script loops, and logs the CPU it used", async () => {
+    const { lines, reruns, notReady } = await checkStuck("out-of-time-loop", "for (;;);", false);
+    assert.equal(reruns, 0, lines.join("\n"));
+    assert.ok(lines.some((l) => /\/stuck: out of time in .+ \(eval=unanswered.*, its own process used \d\.\d\d s of CPU in 0\.5 s\)/.test(l)), lines.join("\n"));
+    assert.deepEqual(notReady.map((f) => [f.gated, f.timedOut]), [[true, true]]);
+  });
+
+  test("fails a page that is out of time and frozen on its second visit too", async () => {
+    const { lines, reruns, notReady } = await checkStuck("out-of-time-twice", blocked, false);
+    assert.equal(reruns, 1, lines.join("\n"));
+    assert.deepEqual(notReady.map((f) => [f.detail.startsWith("did not finish its checks in 5 s, in "), f.gated, f.timedOut]), [[true, true, true]]);
+  });
+
+  // Chromium whose first visit to a page never gets an answer from `step`, a function Ouro check runs in the page.
+  const neverAnswering = (step: string, answer: (arg: unknown, first: boolean) => Promise<unknown> | undefined) =>
+    Object.create(chromium, {
       launch: {
         value: async (opts: Parameters<typeof chromium.launch>[0]) => {
           const launched = await launchBrowser(chromium, opts);
           const newContext = launched.newContext.bind(launched);
+          let visits = 0;
           launched.newContext = (async (...args: Parameters<typeof launched.newContext>) => {
             const context = await newContext(...args);
             const newPage = context.newPage.bind(context);
-            context.newPage = (async () => {
+            context.newPage = async () => {
               const tab = await newPage();
               const evaluate = tab.evaluate.bind(tab) as (fn: unknown, arg?: unknown) => Promise<unknown>;
-              tab.evaluate = ((fn: unknown, arg?: unknown) =>
-                typeof fn === "function" && fn.name === "findEyeIssues" ? evaluate("for (;;) {}") : evaluate(fn, arg)) as typeof tab.evaluate;
+              tab.evaluate = ((fn: unknown, arg?: unknown) => (typeof fn === "function" && fn.name === step ? answer(arg, visits++ === 0) : undefined) ?? evaluate(fn, arg)) as typeof tab.evaluate;
               return tab;
-            }) as typeof context.newPage;
+            };
             return context;
           }) as typeof launched.newContext;
           return launched;
         },
       },
     }) as typeof chromium;
-    const lines: string[] = [];
-    const result = await check({ targets: [folder], out: dir("deadline-real-loop-out"), sizes: [[390, 844]], themes: ["light"], pageDeadline: 5000, measured: false, config: { skipPaint: { "/": "test" } }, chromium: loopingChromium, log: (line) => lines.push(line) });
-    assert.equal(result.findings.filter((f) => f.rule === "not-ready").length, 1, lines.join("\n"));
-    assert.ok(lines.some((line) => /eval=unanswered.*renderer:(?!0\.00)\d+\.\d+s/.test(line)), lines.join("\n"));
-    assert.ok(lines.every((line) => !line.includes("running it again in a new context")), lines.join("\n"));
+  const noFrames = "window.requestAnimationFrame = () => 0;";
+
+  test("runs a page out of time once more when its tab still answers but gets no frame, and drops what the first visit found", async () => {
+    // boxOf measures a finding for its picture once it's recorded, so the first visit has found the broken picture by then.
+    const stalled = neverAnswering("boxOf", (_arg, first) => (first ? new Promise(() => {}) : undefined));
+    const { lines, reruns, notReady, others } = await checkStuck("out-of-time-no-frame", `setTimeout(() => { ${noFrames} }, 0);`, true, { chromium: stalled });
+    assert.equal(reruns, 1, lines.join("\n"));
+    assert.ok(lines.some((l) => l.includes("out of time in boxOf (eval=no-frame")), lines.join("\n"));
+    assert.deepEqual(notReady, []);
+    assert.equal(others.length, 1, "the picture is found once, not once a visit");
+  });
+
+  test("closes the paint scan's own tabs before it runs a page again, so a late answer in one adds no finding", async () => {
+    let rerun = () => {};
+    const again = new Promise<void>((done) => (rerun = done));
+    let scans = 0;
+    const late = neverAnswering("findSquirclePaint", (arg) => {
+      const { slice } = arg as { slice?: number[] };
+      if (!slice) return Promise.resolve([{ detail: "2" }]);
+      // The first visit's two slices: one never answers, the other only once the page is being run again.
+      if (++scans > 2) return Promise.resolve([]);
+      return slice[0] === 0 ? new Promise(() => {}) : again.then(() => [{ ref: "", rule: "squircle-paint", element: "page", detail: "a late answer" }]);
+    });
+    const { lines, reruns, result } = await checkStuck("out-of-time-slices", `setTimeout(() => { ${noFrames} }, 0);`, true, { chromium: late, paintSlice: 1, onRerun: () => rerun() });
+    assert.equal(reruns, 1, lines.join("\n"));
+    assert.deepEqual(result.findings.filter((f) => f.rule === "squircle-paint"), []);
   });
 
   test("an unjudged page still says what it had found before its time ran out", async () => {
@@ -248,7 +264,7 @@ describe("Ouro check", () => {
       const result = await check({ targets: [`${origin}/hang`], out: dir("hung-starved"), sizes: [[390, 844]], themes: ["light"], pageDeadline: 3000, calibration: { baselineMs: 0.0001, factor: 1 }, chromium, log: (line) => lines.push(line) });
       assert.deepEqual(result.findings.filter((f) => f.rule === "not-ready"), []);
       assert.match(result.unjudged ?? "", /^runner slow \(calibration \d+ ms vs baseline 0\.0001 ms\)$/);
-      assert.ok(lines.some((l) => l.startsWith("?") && l.includes("unjudged") && l.includes("eval=")), lines.join("\n"));
+      assert.ok(lines.some((l) => l.startsWith("?") && l.includes("unjudged")), lines.join("\n"));
     } finally {
       for (const response of open) response.destroy();
       server.closeAllConnections();
