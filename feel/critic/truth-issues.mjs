@@ -10,6 +10,7 @@ const marker = (line) => {
 };
 const text = (value) => String(value).replace(/\p{Cc}+/gu, ' ').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/@/g, '@\u200b').slice(0, 2000);
 const nonempty = (value) => typeof value === 'string' && value.trim().length > 0;
+const BODY_LIMIT = 60000;
 
 function prepare(report) {
   if (report?.schema !== 'ouro-feel-truth/0' || report.incomplete !== false || !Array.isArray(report.causes) || !Array.isArray(report.untrue)) throw new Error('Incomplete or invalid truth report; no issues filed.');
@@ -22,7 +23,7 @@ function prepare(report) {
     }
   }
   const used = new Set();
-  return report.causes.map((cause) => {
+  const causes = report.causes.map((cause) => {
     if (!nonempty(cause.cause) || !Array.isArray(cause.cases) || !cause.cases.length) throw new Error('Invalid truth report; no issues filed.');
     const entries = cause.cases.map((entry) => {
       const item = cases.get(entry.id);
@@ -45,6 +46,8 @@ function prepare(report) {
       body: `Ouro Feel found a possible mismatch. Try the steps before treating it as a confirmed defect.\n\n${details.map((item) => item.description).join('\n')}\n\n${markers.join('\n')}`,
     };
   });
+  if ([...cases].some(([id, { found }]) => found.everyday === true && !used.has(id))) throw new Error('Invalid truth report; no issues filed.');
+  return causes;
 }
 
 export async function fileFindings(report, api, limit = 3) {
@@ -53,16 +56,22 @@ export async function fileFindings(report, api, limit = 3) {
   const overflow = [];
   let created = 0, existing = 0, deferred = 0;
   for (const cause of causes) {
-    const match = issues.find((issue) => cause.markers.some((key) => (issue.body ?? '').includes(key)));
+    const matches = issues.filter((issue) => cause.markers.some((key) => (issue.body ?? '').includes(key)));
+    const [match] = matches;
     if (match) {
-      const missing = cause.markers.filter((key) => !(match.body ?? '').includes(key));
-      if (missing.length) {
-        const details = cause.details.filter((item) => missing.includes(item.marker)).map((item) => item.description);
-        const body = `${match.body ?? ''}\n\n${details.join('\n')}\n\n${missing.join('\n')}`;
+      const elsewhere = matches.slice(1);
+      const missing = cause.markers.filter((key) => !matches.some((issue) => (issue.body ?? '').includes(key)));
+      const details = cause.details.filter((item) => !(match.body ?? '').includes(item.description) && !elsewhere.some((issue) => (issue.body ?? '').includes(item.marker))).map((item) => item.description);
+      const related = elsewhere.map((issue) => `Related finding for this cause: #${issue.number}.`).filter((line) => !(match.body ?? '').includes(line));
+      if (missing.length || details.length || related.length) {
+        const body = `${match.body ?? ''}\n\n${[...details, ...related, ...missing].join('\n')}`;
+        if (body.length > BODY_LIMIT) { deferred++; continue; }
         await api.updateIssue(match.number, body);
         match.body = body;
       }
       existing++;
+    } else if (cause.body.length > BODY_LIMIT) {
+      deferred++;
     } else if (created >= limit - 1) {
       overflow.push(cause);
     } else {
@@ -74,7 +83,7 @@ export async function fileFindings(report, api, limit = 3) {
     let body = 'Ouro Feel found possible mismatches. Try each case before treating it as a confirmed defect.\n';
     for (const cause of overflow) {
       const section = `\n### ${cause.cause}\n\n${cause.details.map((item) => item.description).join('\n')}\n\n${cause.markers.join('\n')}\n`;
-      if (body.length + section.length > 60000) deferred++;
+      if (body.length + section.length > BODY_LIMIT) deferred++;
       else body += section;
     }
     if (body.includes('<!-- ouro-truth:')) {
@@ -85,11 +94,17 @@ export async function fileFindings(report, api, limit = 3) {
   return { created, existing, deferred };
 }
 
-function github(repo) {
+export function github(repo, request = (args, input) => execFileSync('gh', ['api', ...args], { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, ...(input ? { input: JSON.stringify(input) } : {}) })) {
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error('GITHUB_REPOSITORY must name the app repository.');
-  const request = (args, input) => execFileSync('gh', ['api', ...args], { encoding: 'utf8', ...(input ? { input: JSON.stringify(input) } : {}) });
   return {
-    async listIssues() { return JSON.parse(request(['--paginate', '--slurp', `repos/${repo}/issues?state=all&per_page=100`])).flat(); },
+    async listIssues() {
+      const issues = [];
+      for (let page = 1; ; page++) {
+        const items = JSON.parse(request([`repos/${repo}/issues?state=all&per_page=100&page=${page}`]));
+        issues.push(...items.filter((issue) => !issue.pull_request));
+        if (items.length < 100) return issues;
+      }
+    },
     async createIssue(issue) { return JSON.parse(request(['--method', 'POST', `repos/${repo}/issues`, '--input', '-'], issue)); },
     async updateIssue(number, body) { request(['--method', 'PATCH', `repos/${repo}/issues/${number}`, '--input', '-'], { body }); },
   };
