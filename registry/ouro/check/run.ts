@@ -1408,7 +1408,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   const { findings, shots, candidates } = report;
   // Every visit, in sweep order: the findings it met, those of them it photographed, and the opt-outs it read. One page's
   // visits run side by side, so each keeps its own, and the report takes the first of each in sweep order at the end.
-  type Visit = { target: Target; width: number; height: number; theme: string; done: boolean; met: Set<string>; pictured: Set<string>; allowances: Allowance[] };
+  type Visit = { target: Target; width: number; height: number; theme: string; light: Visit | undefined; art?: HeroArt | null; done: boolean; met: Set<string>; pictured: Set<string>; allowances: Allowance[] };
   const visits: Visit[] = [];
   const visitAt = (target: Target, width: number, height: number, theme: string) =>
     visits.findIndex((v) => v.target === target && v.width === width && v.height === height && v.theme === theme);
@@ -1869,8 +1869,6 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       await context.close();
     }
   };
-  // Each page's hero art in its light run, by page and size, for dark-art in its dark run.
-  const lightArt = new Map<string, HeroArt | null>();
   const checkPage = async (first: Page, target: Target, width: number, height: number, theme: string, clock = pageClock()) => {
     // A page whose renderer froze in its own paint scan is closed and replaced by a fresh load of the page.
     let page = first;
@@ -2083,11 +2081,11 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       const shownRefs = [...new Set(shown.map((issue) => issue.ref))];
       const behind = new Set([...(await page.evaluate(behindModal, shownRefs)), ...(await page.evaluate(veiled, shownRefs))]);
       issues.push(...shown.filter((issue) => !behind.has(issue.ref)));
-      // dark-art: light runs before dark at each size, so the dark run compares with the light run's hero art.
+      // dark-art: the dark run compares with the hero art of its light twin, which finished before it started.
       const art = await page.evaluate(readHeroArt, {});
-      const artKey = `${target.site}\u0000${target.page}\u0000${width}x${height}`;
-      if (theme === "light") lightArt.set(artKey, art);
-      else if (theme === "dark" && art?.darkPage && lightArt.get(artKey)?.src === art.src)
+      const visit = visits[visitAt(target, width, height, theme)]!;
+      visit.art = art;
+      if (visit.light && art?.darkPage && visit.light.art?.src === art.src)
         issues.push({ ref: art.ref, rule: "dark-art", element: art.element, detail: `the dark theme shows the light theme's picture, ${art.src.split("/").pop()}` });
       const corners = await page.evaluate(readCorners, await cornerShots(page, height));
       const cornerRefs = [...new Set(corners.map((issue) => issue.ref))];
@@ -2098,10 +2096,12 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         const ref = report.pages.find((p) => p.site === target.site && p.page === target.page);
         if (ref) ref.asks = await page.evaluate(listPersonSignals);
       }
-      visits[visitAt(target, width, height, theme)]!.allowances.push(...(await page.evaluate(listAllowances, ALIASES)));
+      visit.allowances.push(...(await page.evaluate(listAllowances, ALIASES)));
     }
     for (const issue of issues) await record(page, target, issue, width, height, theme);
     const file = `${target.name}-${width}x${height}-${theme}.jpg`;
+    // A close-up scrolls the page's own scrollers to it, and which visits take one depends on which ends first.
+    await page.evaluate(resetScrollers);
     await page.evaluate("window.scrollTo(0, 0)");
     await snap(page, { path: join(out, "sheets/shots", file), type: "jpeg", quality: 70, scale: "css" }, cdpBrowser);
     // Pressed in a context of its own, so what a press saves (a theme, a dismissed banner) reaches no other page.
@@ -2179,7 +2179,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     // One shared pool across every (size, theme, page) unit this shard owns, so different pages run across sizes with no
     // per-size barriers and a heavy page's own visits fill the tabs the others leave idle. A dark visit starts once its light
     // twin is done, since dark-art compares the two.
-    const tasks: { visit: Visit; before: Visit | undefined; light: { visit: Visit; end: Promise<void> } | undefined; finish: () => void }[] = [];
+    const tasks: { visit: Visit; before: Visit | undefined; end: Promise<void> | undefined; finish: () => void }[] = [];
     for (const [s, [width, height]] of sizes.entries()) {
       const lights = new Map<Target, { visit: Visit; end: Promise<void> }>();
       for (const [t, theme] of themes.entries()) {
@@ -2187,11 +2187,12 @@ async function check(options: CheckOptions): Promise<CheckResult> {
           if (!unit(s, t, p)) continue;
           let resolve!: () => void;
           const end = new Promise<void>((settle) => { resolve = settle; });
-          const visit: Visit = { target, width, height, theme, done: false, met: new Set(), pictured: new Set(), allowances: [] };
+          const twin = theme === "dark" ? lights.get(target) : undefined;
+          const visit: Visit = { target, width, height, theme, light: twin?.visit, done: false, met: new Set(), pictured: new Set(), allowances: [] };
           tasks.push({
             visit,
             before: visits.findLast((v) => v.target === target),
-            light: theme === "dark" ? lights.get(target) : undefined,
+            end: twin?.end,
             finish: () => {
               visit.done = true;
               resolve();
@@ -2205,7 +2206,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     const queue = [...tasks];
     // First a page with no visit under way, then any whose light twin is done.
     const nextTask = () => {
-      const lit = (task: (typeof tasks)[number]) => !task.light || task.light.visit.done;
+      const lit = (task: (typeof tasks)[number]) => !task.visit.light || task.visit.light.done;
       const idle = queue.findIndex((task) => lit(task) && (!task.before || task.before.done));
       const ready = idle >= 0 ? idle : queue.findIndex(lit);
       return ready >= 0 ? queue.splice(ready, 1)[0] : queue.shift();
@@ -2215,10 +2216,10 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     await Promise.all(
       Array.from({ length: Math.min(TABS, tasks.length) }, async () => {
         for (let next = nextTask(); next; next = nextTask()) {
-          const { visit, light, finish } = next;
+          const { visit, end, finish } = next;
           const { target, width, height, theme } = visit;
           try {
-            await light?.end;
+            await end;
             log(`→ ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}`);
             const visitTag = `${target.site}\u0000${target.page}\u0000${width}x${height}\u0000${theme}`;
             // When a screenshot stalls with eval=no-frame (Chromium's compositor deadlocked while script still runs,
