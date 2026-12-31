@@ -111,6 +111,10 @@ function onActionReport(sink: ActionReportSink): () => void {
  * @group App setup
  */
 function startActionReport<const Name extends string>(name: Name & FixedName<Name>, saw: ActionTry = {}): (outcome: ActionOutcome) => void {
+  return begin(name, saw);
+}
+
+function begin(name: string, saw: ActionTry): (outcome: ActionOutcome) => void {
   const action = nameOf(name, "action");
   const tried = saw.experiment === undefined ? {} : { experiment: nameOf(saw.experiment, "experiment"), version: nameOf(saw.version, "version") };
   const from = pressedAt();
@@ -153,7 +157,7 @@ function reportAction<const Name extends string, Result>(
   run: () => Result,
   options: ActionTry & { worked?: (result: Awaited<Result>) => boolean } = {},
 ): Reported<Result> {
-  const finish = startActionReport(name, options);
+  const finish = begin(name, options);
   const ended = (result: unknown) => {
     let worked = result !== false && (result as { ok?: unknown } | null | undefined)?.ok !== false;
     try {

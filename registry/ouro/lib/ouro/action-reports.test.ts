@@ -143,11 +143,10 @@ describe("action reports", () => {
 
   it("leaves a rejection nobody handles for the page's error reporting, once", async () => {
     plugIn();
-    const unhandled = vi.fn((event: PromiseRejectionEvent) => {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-    });
-    window.addEventListener("unhandledrejection", unhandled, { capture: true });
+    const unhandled = vi.fn((event: PromiseRejectionEvent) => event.preventDefault());
+    // Vitest prints an unhandled rejection that a page listener also sees.
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    window.addEventListener("unhandledrejection", unhandled);
     try {
       reportAction("recipe-save", () => Promise.reject(new Error("handled"))).catch(() => {});
       void reportAction("recipe-save", () => {
@@ -158,7 +157,7 @@ describe("action reports", () => {
       void reportAction("recipe-save", () => Promise.reject(new Error("nobody's")));
       await expect.poll(() => unhandled.mock.calls.map(([event]) => (event.reason as Error).message)).toEqual(["handled only inside", "nobody's"]);
     } finally {
-      window.removeEventListener("unhandledrejection", unhandled, { capture: true });
+      window.removeEventListener("unhandledrejection", unhandled);
     }
   });
 
