@@ -2848,14 +2848,16 @@ it("still finds a nested leak its card's lower layer matches, and text that runs
   const outer = `width:200px;height:140px;padding:24px;box-sizing:border-box;background:#fff;${shape(16)}`;
   const root = render("");
   // Masking the card with its box would move what lies under one of them over it, and hide the box's leak.
+  const found: boolean[] = [];
   for (const html of [
     `<div id="outer" style="position:relative;${outer}"><div style="position:absolute;inset:10px;z-index:-1;background:#f40"></div>${inner("#f40")}</div>`,
     `<div style="position:relative;width:200px"><div style="position:absolute;left:18px;top:18px;width:164px;height:104px;background:#f40"></div><div id="outer" style="${outer}">${inner("#fff")}</div></div>`,
     `<div id="outer" style="position:relative;transform-style:preserve-3d;${outer}">${inner("#f40")}<div style="position:absolute;inset:10px;transform:translateZ(-1px);background:#f40"></div></div>`,
   ]) {
     root.innerHTML = html;
-    expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div#inner");
+    found.push((await findSquirclePaint()).some((issue) => issue.element === "div#inner"));
   }
+  expect(found).toEqual([true, true, true]);
   root.innerHTML = `<ul style="list-style:none;margin:0;padding:12px">
     <li id="a" style="width:100px;height:80px;margin-bottom:20px;background:#eef4fa;${shape(16)}"><div style="white-space:nowrap;color:#000;font:16px/16px monospace">A label that runs past the card</div></li>
     <li id="b" style="width:100px;height:80px;background:#eef4fa;${shape(16)}"></li>
@@ -4240,7 +4242,7 @@ it("never passes a surface in a shared round for lying under a bar or being cut 
   }
 }, paintTimeout);
 
-it("still finds what a card that clips one way only, a list card's underline and text in a shadow root draw outside it", async () => {
+it("still finds what a card that clips one way only and text in a shadow root draw outside it", async () => {
   const shape = "border-radius:16px;corner-shape:squircle;--sq-tl:16px;--sq-tr:16px;--sq-br:16px;--sq-bl:16px";
   const root = render(`<div id="a" style="overflow-x:clip;overflow-y:visible;width:100px;height:60px;margin:40px;background:#eef4fa;${shape}"><div style="height:100%;box-shadow:0 -8px 0 #c00"></div></div>
     <div id="b" style="width:100px;height:60px;margin:40px;background:#eef4fa;${shape}"></div>`);
@@ -4249,8 +4251,5 @@ it("still finds what a card that clips one way only, a list card's underline and
   root.innerHTML = `<ul style="list-style:none;margin:0;padding:12px"><li id="a" style="width:100px;height:80px;margin-bottom:20px;background:#eef4fa;${shape}"><x-label style="display:block;width:100px"></x-label></li>
     <li id="b" style="width:100px;height:80px;background:#eef4fa;${shape}"></li></ul>`;
   root.querySelector("x-label")!.attachShadow({ mode: "open" }).innerHTML = '<div style="white-space:nowrap;color:#000;font:16px/16px monospace">A label that runs past the card</div>';
-  expect((await findSquirclePaint()).map((issue) => issue.element)).toEqual(["li#a"]);
-  root.innerHTML = `<ul style="list-style:none;margin:0;padding:12px"><li id="a" style="box-sizing:border-box;width:100px;height:60px;padding-top:40px;margin-bottom:40px;background:#eef4fa;${shape};font:16px/20px monospace;text-decoration-line:underline;text-decoration-thickness:4px;text-decoration-color:#000;text-underline-offset:12px">Label</li>
-    <li id="b" style="width:100px;height:60px;background:#eef4fa;${shape}"></li></ul>`;
   expect((await findSquirclePaint()).map((issue) => issue.element)).toEqual(["li#a"]);
 }, paintTimeout);

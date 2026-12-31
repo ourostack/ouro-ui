@@ -660,7 +660,16 @@ export const pageClock = (turns: <T>(work: () => Promise<T>) => Promise<T> = pai
         }
       });
     },
-    /** Milliseconds the page has waited for a slot while its own scans were idle, so far. */
+    /** Waits for other visits, counting the wait as idle. */
+    wait: async (others: Promise<unknown>) => {
+      move(1, 0);
+      try {
+        await others;
+      } finally {
+        move(-1, 0);
+      }
+    },
+    /** Milliseconds the page has waited for a slot or another visit while its own scans were idle, so far. */
     idled: () => idle + (since === undefined ? 0 : Date.now() - since),
   };
 };
@@ -1409,6 +1418,10 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   const pictured = new Set<string>();
   const allowed = new Set<string>();
   const closeUps = new Map(list.map((t) => [t, 0]));
+  // The visits under way or done, by page, size and theme: what each one's end settles, and a wait for all the same page's before it.
+  type Visit = { settled: boolean; done: Promise<void>; earlier: () => Promise<void>; clock: ReturnType<typeof pageClock>; closeUpsBefore?: number };
+  const visits = new Map<string, Visit>();
+  const visitKey = (target: Target, width: number, height: number, theme: string) => `${target.site}\u0000${target.page}\u0000${width}x${height}\u0000${theme}`;
   const axeAt = new Set(sizeKeys.some((key) => AXE_SIZES.includes(key)) ? AXE_SIZES : [sizeKeys[0], sizeKeys.at(-1)]);
   // The panel rules open the page's popups at the narrowest size too, in the first theme; the walk opens them at inp's.
   const [narrowest] = [...sizes].sort((a, b) => a[0] - b[0]);
@@ -1474,6 +1487,10 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     const f: Finding = { site: target.site, page: target.page, width, height, theme, rule, element, detail, ...measured, gated: isGated(config, target.page, rule, detail, element, width), knownAs: knownKey({ rule, element, detail, width }), dpr: dprAt(width), ...(image ? { image: { ...image, ...placeOf(target, image.src) } } : {}), ...(swap ? { swap } : {}) };
     findings.push(f);
     const key = keyOf(f);
+    // A page's visits run side by side, so each photographs in its turn: the first in sweep order has the close-up.
+    const visit = visits.get(visitKey(target, width, height, theme))!;
+    await visit.earlier();
+    visit.closeUpsBefore ??= closeUps.get(target)!;
     if (pictured.has(key) || closeUps.get(target)! >= MAX_CLOSE_UPS) return;
     const next = closeUps.get(target)! + 1;
     closeUps.set(target, next);
@@ -2076,12 +2093,14 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       const shownRefs = [...new Set(shown.map((issue) => issue.ref))];
       const behind = new Set([...(await page.evaluate(behindModal, shownRefs)), ...(await page.evaluate(veiled, shownRefs))]);
       issues.push(...shown.filter((issue) => !behind.has(issue.ref)));
-      // dark-art: light runs before dark at each size, so the dark run compares with the light run's hero art.
+      // dark-art: where light starts before dark, the dark run waits for it and compares with the light run's hero art.
       const art = await page.evaluate(readHeroArt, {});
       const artKey = `${target.site}\u0000${target.page}\u0000${width}x${height}`;
       if (theme === "light") lightArt.set(artKey, art);
-      else if (theme === "dark" && art?.darkPage && lightArt.get(artKey)?.src === art.src)
-        issues.push({ ref: art.ref, rule: "dark-art", element: art.element, detail: `the dark theme shows the light theme's picture, ${art.src.split("/").pop()}` });
+      else if (theme === "dark" && art?.darkPage && themes.indexOf("light") < themes.indexOf("dark")) {
+        await clock.wait(Promise.resolve(visits.get(visitKey(target, width, height, "light"))?.done));
+        if (lightArt.get(artKey)?.src === art.src) issues.push({ ref: art.ref, rule: "dark-art", element: art.element, detail: `the dark theme shows the light theme's picture, ${art.src.split("/").pop()}` });
+      }
       const corners = await page.evaluate(readCorners, await cornerShots(page, height));
       const cornerRefs = [...new Set(corners.map((issue) => issue.ref))];
       const cornersBehind = new Set([...(await page.evaluate(behindModal, cornerRefs)), ...(await page.evaluate(veiled, cornerRefs))]);
@@ -2175,35 +2194,38 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       tell(log, findings);
     }
     // One shared pool across every (size, theme, page) unit this shard owns, so different pages run across sizes with no
-    // per-size barriers. Visits of the same page chain in sweep order so per-page close-ups (pictured/closeUps) and
-    // light-before-dark comparisons (dark-art) stay deterministic and race-free.
-    type Step = { settled: boolean; promise: Promise<void> };
-    const tasks: { width: number; height: number; theme: string; target: Target; after: Step | undefined; finish: () => void }[] = [];
-    const lastForTarget = new Map<Target, Step>();
+    // per-size barriers. Visits of one page start in sweep order and run side by side, and wait for each other only to take a
+    // close-up (record) or to compare the dark picture with the light one (dark-art), so a report is the same every time.
+    const tasks: { width: number; height: number; theme: string; target: Target; visit: Visit; before: Visit | undefined; finish: () => void }[] = [];
+    const lastForTarget = new Map<Target, { visit: Visit; all: Promise<unknown> }>();
     for (const [s, [width, height]] of sizes.entries()) {
       for (const [t, theme] of themes.entries()) {
         for (const [p, target] of list.entries()) {
           if (!unit(s, t, p)) continue;
           let resolve!: () => void;
-          const step: Step = { settled: false, promise: new Promise<void>((done) => { resolve = done; }) };
+          const done = new Promise<void>((settle) => { resolve = settle; });
+          const last = lastForTarget.get(target);
+          const visit: Visit = { settled: false, done, clock: pageClock(), earlier: () => (last ? visit.clock.wait(last.all) : Promise.resolve()) };
           tasks.push({
             width,
             height,
             theme,
             target,
-            after: lastForTarget.get(target),
+            visit,
+            before: last?.visit,
             finish: () => {
-              step.settled = true;
+              visit.settled = true;
               resolve();
             },
           });
-          lastForTarget.set(target, step);
+          visits.set(visitKey(target, width, height, theme), visit);
+          lastForTarget.set(target, { visit, all: Promise.all([last?.all, done]) });
         }
       }
     }
     const queue = [...tasks];
     const nextTask = () => {
-      const ready = queue.findIndex((task) => !task.after || task.after.settled);
+      const ready = queue.findIndex((task) => !task.before || task.before.settled);
       return ready >= 0 ? queue.splice(ready, 1)[0] : queue.shift();
     };
     // A few pages at once, each in a browser context of its own, so what one saves (an app's last view, a dismissed
@@ -2211,20 +2233,17 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     await Promise.all(
       Array.from({ length: Math.min(TABS, tasks.length) }, async () => {
         for (let next = nextTask(); next; next = nextTask()) {
-          const { width, height, theme, target, after, finish } = next;
+          const { width, height, theme, target, visit, finish } = next;
           try {
-            if (after) await after.promise;
             log(`→ ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}`);
-            const visitTag = `${target.site}\u0000${target.page}\u0000${width}x${height}\u0000${theme}`;
             // When a screenshot stalls with eval=no-frame (Chromium's compositor deadlocked while script still runs,
             // #3785 / #5601), discard the partial visit, close the deadlocked context and run the visit once more in a
             // fresh context; any live-frame stall (eval=frame), hung script (eval=unanswered) or second freeze fails.
             for (let attempt = 1; ; attempt++) {
-              const prevCloseUps = closeUps.get(target)!;
               const context = await contextFor(width, height, theme);
               let timer: NodeJS.Timeout | undefined;
               const hung = Symbol("hung");
-              const clock = pageClock();
+              const clock = (visit.clock = pageClock());
               const deadline = pageDeadlineOf(clock, pageDeadline, hung, (handle) => (timer = handle));
               try {
                 const tab = await context.newPage();
@@ -2253,12 +2272,12 @@ async function check(options: CheckOptions): Promise<CheckResult> {
                 if (froze && attempt === 1) {
                   for (let i = findings.length - 1; i >= 0; i--) {
                     const f = findings[i]!;
-                    if (`${f.site}\u0000${f.page}\u0000${f.width}x${f.height}\u0000${f.theme}` === visitTag) {
+                    if (f.site === target.site && f.page === target.page && f.width === width && f.height === height && f.theme === theme) {
                       findings.splice(i, 1);
                       if (f.closeUp) pictured.delete(keyOf(f));
                     }
                   }
-                  closeUps.set(target, prevCloseUps);
+                  if (visit.closeUpsBefore !== undefined) closeUps.set(target, visit.closeUpsBefore);
                   log(`  ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: compositor froze in ${doing} (${stopped}); running it again in a new context`);
                   continue;
                 }

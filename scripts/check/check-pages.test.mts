@@ -382,6 +382,18 @@ describe("Ouro check", () => {
     assert.ok(fastNextStart >= 0 && fastNextStart < slow390LightDone, `expected b-fast to advance across barriers before a-slow finished 390 light:\n${events.join("\n")}`);
   });
 
+  test("visits one page's sizes side by side, and still photographs a repeated finding at the first", async () => {
+    const prose = "Words that run on and on across the whole width of a wide screen, far past a hundred characters a line, and on.";
+    const folder = site("side-by-side", {
+      "index.html": page(`<p>${prose} ${prose}</p>`, "<style>main{max-width:none}@media (min-width:1400px){p{animation:hold 1.5s linear}}@keyframes hold{from{opacity:.9}to{opacity:1}}</style>"),
+    });
+    const events: string[] = [];
+    const result = await check({ targets: [folder], out: dir("side-by-side"), sizes: [[1440, 900], [1280, 800]], themes: ["light"], config: { walk: false, measure: { "/**": "100 chars" } }, chromium, log: (line) => events.push(line) });
+    const at = (mark: string, size: string) => events.findIndex((line) => line.startsWith(mark) && line.includes(size));
+    assert.ok(at("→", "1280×800") >= 0 && at("→", "1280×800") < at("✗", "1440×900"), events.join("\n"));
+    assert.deepEqual(result.findings.filter((f) => f.rule === "long-lines").map((f) => [f.width, !!f.closeUp]), [[1440, true], [1280, false]]);
+  });
+
   test("leaves the page behind an open modal to the page's own run, and checks the modal", async () => {
     // An app's two cases: a conversation's preview cut off by its box behind an open
     // sheet, and a heading close under a picture behind an open dialog. A line cut off inside the modal is still found.
