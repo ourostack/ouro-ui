@@ -699,8 +699,9 @@ class Ideas {
     this.#set({ isSending: true, failure: undefined, sendFailure: undefined });
     try {
       if (screen.at === "rewording") {
-        this.#keep(await this.#mineFrom(this.options.store.changeWords(screen.id, words)));
+        const changed = await this.#mineFrom(this.options.store.changeWords(screen.id, words));
         this.#forgetApart(screen.id);
+        this.#keep(changed);
         this.#set({ screen: nothing, justSent: screen.id });
       } else {
         const sent = await this.#deliver(words, photo);
@@ -805,12 +806,13 @@ class Ideas {
   async takeDown(id: string): Promise<void> {
     await this.#change(id, async () => {
       await this.options.store.takeDown(id);
-      this.#yours((yours) => yours.filter((idea) => idea.id !== id));
       this.#forgetApart(id);
+      this.#yours((yours) => yours.filter((idea) => idea.id !== id));
     });
   }
 
-  // The person moved on from what an agent sent, so the same words from now on are a new idea.
+  // The person moved on from what an agent sent, so the same words from now on are a new idea. This comes before the
+  // page changes, because whoever watches the page may send them as soon as it does.
   #forgetApart(id: string): void {
     for (const sends of [this.#triedApart, this.#sendingApart]) for (const [words, apart] of sends) if (apart.id === id) sends.delete(words);
   }
@@ -1000,8 +1002,9 @@ class Ideas {
         return this.#sendOnce(call.words.trim());
       case "change-words":
         return this.#apart(call.id, async (id) => {
-          this.#keep(await this.#mineFrom(this.options.store.changeWords(id, call.words.trim())));
+          const changed = await this.#mineFrom(this.options.store.changeWords(id, call.words.trim()));
           this.#forgetApart(id);
+          this.#keep(changed);
         });
       case "take-all-back":
         await this.takeAllBack();

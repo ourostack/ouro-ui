@@ -581,7 +581,7 @@ describe("the question's drawing", () => {
 describe("the question's answers", () => {
   it("stay where they are while the drawing loads, when it's here, and when it can't be had", async () => {
     const tall = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="900"/>')}`;
-    const long = "A timer under each step, with a bell. ".repeat(80).trim();
+    const long = `${"A timer under each step, with a bell. ".repeat(80)}https://example.com/${"a-long-address-".repeat(40)}`;
     for (const [found, says] of [[tall, "A timer."], ["", "A timer."], ["", long]] as const) {
       const made = kitchen({ yours: [mine({ state: "asked", drawing: { screen: "whole", alone: "part", says } })] });
       const { options } = made.ideas;
@@ -600,6 +600,7 @@ describe("the question's answers", () => {
       if (says === long) {
         // All of it can be read, by keyboard too, from its first line.
         await expect.poll(() => screen.getAttribute("tabindex")).toBe("0");
+        expect(screen.scrollWidth).toBeLessThanOrEqual(screen.clientWidth);
         expect(screen.querySelector("p")!.getBoundingClientRect().top).toBeGreaterThanOrEqual(screen.getBoundingClientRect().top);
       } else expect(screen.scrollHeight).toBeLessThanOrEqual(screen.clientHeight);
       await rerender(null);

@@ -1228,6 +1228,14 @@ describe("an agent on an ideas board", () => {
   });
 
   it.each([
+    [
+      "changed by the person",
+      async (ideas: Ideas) => {
+        ideas.changeWords(ideas.getSnapshot().page!.yours[0]!.id);
+        await write(ideas, "a hat");
+      },
+      ["a scarf", "a hat"],
+    ],
     ["taken down", (ideas: Ideas) => ideas.agent.run({ action: "take-down", id: ideas.getSnapshot().page!.yours[0]!.id }), ["a scarf"]],
     ["taken back with the rest", (ideas: Ideas) => ideas.agent.run({ action: "take-all-back" }), ["a scarf"]],
     ["changed", (ideas: Ideas) => ideas.agent.run({ action: "change-words", id: ideas.getSnapshot().page!.yours[0]!.id, words: "a hat" }), ["a scarf", "a hat"]],
@@ -1243,13 +1251,19 @@ describe("an agent on an ideas board", () => {
     const send = () => ideas.agent.run({ action: "send", words: "a scarf" });
     const first = send();
     await expect.poll(() => ideas.getSnapshot().busy.size === 0 && yours(ideas).length).toBe(1);
+    // It's sent again from the very update that shows the first one gone.
+    const again: Promise<unknown>[] = [];
+    const stop = ideas.subscribe(() => {
+      if (again.length > 0 || ideas.getSnapshot().isTakingBack || yours(ideas).includes("a scarf")) return;
+      again.push(Promise.resolve());
+      again.push(send(), send());
+    });
     const changed = change(ideas);
-    await expect.poll(() => yours(ideas)).not.toEqual(["a scarf"]);
-    await expect.poll(() => ideas.getSnapshot().busy.size === 0 && !ideas.getSnapshot().isTakingBack).toBe(true);
-    const again = [send(), send()];
     await expect.poll(() => service.sent.length).toBe(2);
     release();
-    await Promise.all([first, changed, ...again]);
+    await Promise.all([first, changed]);
+    await Promise.all(again);
+    stop();
     expect(service.sent).toHaveLength(2);
     expect(yours(ideas)).toEqual(left);
     expect(service.page.yours.map(({ words }) => words)).toEqual(left);
