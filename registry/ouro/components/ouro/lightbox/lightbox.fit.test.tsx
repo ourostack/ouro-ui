@@ -238,6 +238,34 @@ describe("Lightbox fit", () => {
     }
   });
 
+  it.each([["button", 0], ["keyboard", 0], ["button", 1], ["keyboard", 1]] as const)(
+    "reverses a real fitted scroll by %s from image %i",
+    async (input, start) => {
+      await commands.emulateMedia({ reducedMotion: "no-preference" });
+      const draw = appPage();
+      await draw(<Lightbox label="Photos" images={images} open index={start} onOpenChange={() => {}} fit />);
+      await settled();
+      const dialog = popup()!;
+      const viewport = dialog.querySelector<HTMLElement>("[data-ouro-carousel-viewport]")!;
+      const outward = start === 0 ? "next" : "previous";
+      const back = start === 0 ? "previous" : "next";
+      const key = start === 0 ? "ArrowLeft" : "ArrowRight";
+      const reversed = new Promise<void>((resolve) => {
+        viewport.addEventListener("scroll", () => {
+          flushSync(() => {
+            if (input === "button") headerButton(back).click();
+            else viewport.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+          });
+          resolve();
+        }, { once: true });
+      });
+      await act(async () => headerButton(outward).click());
+      await reversed;
+      await expect.poll(() => dialog.querySelector("[data-ouro-lightbox-position]")!.textContent).toBe(start === 0 ? "1 of 2" : "2 of 2");
+      await expect.poll(() => Math.abs(viewport.scrollLeft - (start === 0 ? 0 : viewport.scrollWidth - viewport.clientWidth))).toBeLessThan(1);
+    },
+  );
+
   it.each([0, 1])("ignores arrow keys in a looping fitted viewer with %s images", async (count) => {
     const changed = vi.fn();
     const draw = appPage();
