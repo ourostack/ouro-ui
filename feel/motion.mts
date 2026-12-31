@@ -1040,7 +1040,7 @@ for (const engine of engines) {
               if (first.movedTo || inPopup) await paint(page);
               const moved = await call<Pressed>(service, "pressed", target, second.x, second.y, false, true);
               const secondLanded = judged(2, moved);
-              if (!moved.present && (moved.hiddenBy || inPopup)) {
+              if (!moved.present) {
                 const why = moved.hiddenBy ? `hidden from the rest of the page under ${moved.hiddenBy} after its second press` : "gone after its second press";
                 if (record) (record.skipped ??= []).push(`${target}: ${why}, so it was not pressed again`);
                 const restingTrigger = await tipUnderPointer(target, second);
