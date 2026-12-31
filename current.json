@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-31T21:32:28.925Z",
+  "generatedAt": "2026-12-31T22:02:07.993Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -608,7 +608,7 @@
     },
     {
       "repo": "spoonjoy/spoonjoy-v2",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -625,7 +625,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1894,
+        "url": "https://github.com/spoonjoy/spoonjoy-v2/pull/1894"
+      }
     }
   ]
 }
