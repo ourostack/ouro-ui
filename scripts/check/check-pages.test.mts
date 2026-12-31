@@ -128,6 +128,13 @@ describe("Ouro check", () => {
     const result = await check({ targets: [folder], out: dir("large-text-partial-root"), sizes: [[390, 844]], themes: ["light"], largeText: true, measured: false, executablePath: browser, chromium, log: quiet });
     assert.ok(result.findings.some(({ rule, detail }) => rule === "text-size-unapplied" && detail.includes("26px root, not twice the normal 18px root")));
   });
+  test("finds disappearing text in generic containers", async () => {
+    const folder = site("large-text-generic", {
+      "index.html": page('<div id="lost">Container text</div><script>if (parseFloat(getComputedStyle(document.documentElement).fontSize) > 20) document.getElementById("lost").hidden = true;</script>'),
+    });
+    const result = await check({ targets: [folder], out: dir("large-text-generic"), sizes: [[390, 844]], themes: ["light"], largeText: true, measured: false, executablePath: browser, chromium, log: quiet });
+    assert.ok(result.findings.some(({ defaultFontSize, detail }) => defaultFontSize === 32 && detail.includes('visible content "Container text" disappeared')));
+  });
   test("names a page by site and path across several sites, a URL by its host and path, and the home page home", async () => {
     const server = await serve(fixtures);
     try {

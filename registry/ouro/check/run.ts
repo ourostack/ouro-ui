@@ -307,10 +307,15 @@ function visibleContent(): VisibleContent {
     (el.getAttribute("aria-label") || el.getAttribute("alt") || ("value" in el ? String((el as HTMLInputElement).value ?? "") : "") || (el as HTMLElement).innerText || el.textContent || "")
       .trim()
       .replace(/\s+/g, " ");
-  const candidates = [...document.querySelectorAll("h1,h2,h3,h4,h5,h6,p,li,dt,dd,figcaption,button,a[href],[role=button],[role=link],[role=tab],[role=heading],[aria-label],img[alt],input[type=button],input[type=submit]")];
+  const named = "h1,h2,h3,h4,h5,h6,p,li,dt,dd,figcaption,button,a[href],[role=button],[role=link],[role=tab],[role=heading],[aria-label],img[alt],input[type=button],input[type=submit]";
+  const candidates = [...document.body.querySelectorAll("*")];
   const items: { text: string; element: string }[] = [];
   for (const el of candidates) {
-    if (el.closest("[hidden],template,.sr-only,.visually-hidden,[aria-hidden=true]")) continue;
+    if (el.closest("[hidden],template,script,style,noscript,.sr-only,.visually-hidden,[aria-hidden=true]")) continue;
+    const text = el.matches(named)
+      ? textOf(el)
+      : [...el.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent).join(" ").trim().replace(/\s+/g, " ");
+    if (!text) continue;
     const rect = el.getBoundingClientRect();
     if (rect.width < 1 || rect.height < 1 || rect.right <= 0 || rect.bottom <= 0 || rect.left >= innerWidth) continue;
     let visible = true;
@@ -321,8 +326,7 @@ function visibleContent(): VisibleContent {
         break;
       }
     }
-    const text = textOf(el);
-    if (visible && text) items.push({ text, element: `${el.localName}${el.id ? `#${el.id}` : ""}` });
+    if (visible) items.push({ text, element: `${el.localName}${el.id ? `#${el.id}` : ""}` });
   }
   return { rootFontSize: Number.parseFloat(getComputedStyle(document.documentElement).fontSize), items };
 }
