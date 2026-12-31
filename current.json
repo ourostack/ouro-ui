@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-31T23:43:39.862Z",
+  "generatedAt": "2026-12-31T23:58:28.542Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -97,7 +97,7 @@
     },
     {
       "repo": "ourostack/desk",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -130,7 +130,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 4674,
+        "url": "https://github.com/ourostack/desk/pull/4674"
+      }
     },
     {
       "repo": "ourostack/drift",
