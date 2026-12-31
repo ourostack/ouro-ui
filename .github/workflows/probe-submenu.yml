@@ -11,9 +11,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-15, part: 1, rounds: 7, variants: "base noexpanded nocontrols noowns noguards bare late150 viamenu again2f again600 noanim" }
-          - { os: macos-15, part: 2, rounds: 7, variants: "base noexpanded nocontrols noowns noguards bare late150 viamenu again2f again600 noanim" }
-          - { os: macos-15, part: 3, rounds: 7, variants: "base noexpanded nocontrols noowns noguards bare late150 viamenu again2f again600 noanim" }
+          - { os: macos-15, part: 1, rounds: 6, variants: "base item menu slow slow+item slow+menu fast fast+item fast+menu" }
+          - { os: macos-15, part: 2, rounds: 6, variants: "base item menu slow slow+item slow+menu fast fast+item fast+menu" }
+          - { os: macos-15, part: 3, rounds: 6, variants: "base item menu slow slow+item slow+menu fast fast+item fast+menu" }
+          - { os: macos-26, part: 1, rounds: 3, variants: "base item menu slow slow+item slow+menu fast fast+item fast+menu" }
     name: "probe (${{ matrix.os }} ${{ matrix.part }})"
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120

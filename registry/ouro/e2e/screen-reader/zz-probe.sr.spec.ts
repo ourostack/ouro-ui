@@ -8,43 +8,27 @@ test.setTimeout(100 * 60_000);
 /** Candidate changes, in place before the menu opens, so a dropped attribute never reaches the page. */
 async function apply(page: Page, variant: string): Promise<void> {
   await page.evaluate((v) => {
-    const drop = new Set<string>();
-    if (v === "noexpanded" || v === "bare") drop.add("aria-expanded");
-    if (v === "nocontrols" || v === "bare") drop.add("aria-controls");
-    if (v === "noowns" || v === "bare") drop.add("aria-owns");
-    const set = Element.prototype.setAttribute;
-    Element.prototype.setAttribute = function (name, value) {
-      if (!drop.has(name)) set.call(this, name, value);
-    };
-    const css: string[] = [];
-    if (v === "noguards" || v === "bare") css.push("[data-base-ui-focus-guard]{display:none!important}");
-    if (v === "noanim") css.push("*,*::before,*::after{transition:none!important;animation:none!important}");
-    const sheet = document.createElement("style");
-    sheet.textContent = css.join("");
-    document.head.append(sheet);
-    const real = HTMLElement.prototype.focus;
-    const seen = new WeakSet<Element>();
-    HTMLElement.prototype.focus = function (o) {
-      const menu = this.closest<HTMLElement>('[data-ouro="menu"]');
-      if (!menu || seen.has(menu)) return real.call(this, o);
-      seen.add(menu);
-      if (v === "late150") {
-        setTimeout(() => real.call(this, o), 150);
-        return;
-      }
-      if (v === "viamenu") {
-        real.call(menu, o);
-        setTimeout(() => real.call(this, o), 150);
-        return;
-      }
-      real.call(this, o);
-      const again = () => {
-        real.call(menu, o);
-        real.call(this, o);
+    if (v.includes("slow")) {
+      // Every frame's work comes 150 ms late, as on a busy machine.
+      const raf = window.requestAnimationFrame.bind(window);
+      const waiting = new Map<number, ReturnType<typeof setTimeout>>();
+      let last = 0;
+      window.requestAnimationFrame = (callback) => {
+        const id = ++last;
+        waiting.set(id, setTimeout(() => raf((now) => { if (waiting.delete(id)) callback(now); }), 150));
+        return id;
       };
-      if (v === "again2f") requestAnimationFrame(() => requestAnimationFrame(again));
-      if (v === "again600") setTimeout(again, 600);
-    };
+      window.cancelAnimationFrame = (id) => { clearTimeout(waiting.get(id)); waiting.delete(id); };
+    }
+    if (v.includes("menu") || v.includes("item")) {
+      const seen = new WeakSet<Element>();
+      new MutationObserver(() => {
+        const menu = document.querySelector<HTMLElement>('[data-ouro="menu"]');
+        if (!menu || seen.has(menu)) return;
+        seen.add(menu);
+        (v.includes("menu") ? menu : menu.querySelector<HTMLElement>("[role=menuitem]"))?.focus({ preventScroll: true });
+      }).observe(document.body, { subtree: true, childList: true });
+    }
   }, variant);
 }
 
@@ -62,7 +46,8 @@ test("probe", async ({ page, sr }) => {
         await expect(trigger).toBeVisible();
         await apply(page, variant);
         await walk(sr, async (step) => {
-          await step(() => trigger.focus(), `${id} trigger`);
+          if (variant.includes("fast")) await trigger.focus();
+          else await step(() => trigger.focus(), `${id} trigger`);
           await step(async () => {
             await page.keyboard.press("Enter");
             await expect(page.getByRole("menuitem", { name: /^Edit/ })).toBeFocused();
