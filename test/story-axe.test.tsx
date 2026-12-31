@@ -9,7 +9,7 @@ import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import { Toolbar } from "@/registry/ouro/components/ouro/toolbar/toolbar";
 import { doneToNextStory, handedOverOnPress, nextStory, pageHandedOver } from "./next-story.tsx";
 import { scanStoryViolations } from "./story-axe";
-import { cleanupStories, endStories, renderStory, runsEnded, storyRun } from "./stories.tsx";
+import { cleanupStories, closeOverlay, endStories, openListed, openPopup, overlayOpeners, pressOpener, renderStory, runsEnded, storyRun } from "./stories.tsx";
 
 // The story scan reaches what a person's pointer reaches. Runs in Chromium and WebKit.
 
@@ -588,6 +588,11 @@ it("gives the page to the next test only once its axe scan has stopped", async (
   expect(await handedOverOnPress((Story) => scanStoryViolations("Menu/Playground", Story))).toEqual([]);
 });
 
+it("waits for a popup no more once its story is cleaned up, since nothing can open then", async () => {
+  await renderStory(() => <button type="button" aria-haspopup="menu">Open</button>);
+  await expect(pressOpener({ name: "Open", open: cleanupStories })).rejects.toThrow('the story was cleaned up while "Open" was opening');
+});
+
 it("renders no story when a scan's test ends as it parks the pointer", async () => {
   let renders = 0;
   await pageHandedOver(async (end) => {
@@ -641,7 +646,14 @@ it.each([[[1]], [[0, 1]]])("opens each of two menus that share a name when the p
 });
 
 it("fails rather than open another menu of the same name when it can't tell which one it listed", async () => {
-  await expect(scanStoryViolations("Menu/Playground", () => <TwoMores redrawn={[1]} extra />)).rejects.toThrow("2 had that name, now 3");
+  const host = await renderStory(() => <TwoMores redrawn={[1]} extra />);
+  const list = () => overlayOpeners("Menu/Playground", host);
+  const listed = list();
+  await openListed(listed[0]!, listed, list, () => true);
+  await closeOverlay();
+  // The third stays, so how long it may take to go decides nothing.
+  await expect(openListed(listed[1]!, listed, list, () => true, { timeout: 200, interval: 20 })).rejects.toThrow("2 had that name, now 3");
+  expect(openPopup()).toBeNull();
 });
 
 it("leaves no story of its own, and the next one drawn, when a scan's test ends between a page layout's two renders", async () => {

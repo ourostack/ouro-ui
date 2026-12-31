@@ -633,12 +633,13 @@ export function overlayOpeners(
  * Opens an overlay a check listed, and resolves to its popup, or to nothing once the turn is over. The page can replace
  * an opener between the listing and the press (a rail re-partitions as fonts settle, a list draws its rows again): it
  * is then found again in a fresh `list`, by name and, among openers that share it, by which of them it was in `listed`.
- * While there are more or fewer of that name than before, which one it was can't be told, so none is pressed in its place.
+ * While there are more or fewer of that name than before, which one it was can't be told, so none is pressed in its
+ * place, and it fails when that lasts as long as `wait` allows.
  */
-export async function openListed(opener: Opener, listed: Opener[], list: () => Opener[], current: () => boolean): Promise<HTMLElement | undefined> {
+export async function openListed(opener: Opener, listed: Opener[], list: () => Opener[], current: () => boolean, wait = waitOptions): Promise<HTMLElement | undefined> {
   const named = (openers: Opener[]) => openers.filter(({ name }) => name === opener.name);
   const before = named(listed);
-  for (let pressed = opener, until = Date.now() + waitOptions.timeout; current(); ) {
+  for (let pressed = opener, until = Date.now() + wait.timeout; current(); ) {
     try {
       return await openOverlay(pressed);
     } catch (error) {
@@ -650,7 +651,7 @@ export async function openListed(opener: Opener, listed: Opener[], list: () => O
         if (now.length !== before.length) throw new Error(`"${opener.name}" is no longer there to open: ${before.length} had that name, now ${now.length}`);
         const fresh = now.filter(({ trigger }) => !before.some((known) => known.trigger === trigger));
         pressed = fresh.length === 1 ? fresh[0]! : now[before.indexOf(opener)]!;
-      }, waitOptions);
+      }, wait);
     }
   }
   return undefined;
@@ -743,8 +744,12 @@ export async function openOverlay(opener: Opener): Promise<HTMLElement> {
   return popup;
 }
 
-/** Uses an opener and waits for its popup to show, still opening; a failed press carries what it did. */
+/**
+ * Uses an opener and waits for its popup to show, still opening; a failed press carries what it did. Fails at once when
+ * its story is cleaned up meanwhile, since nothing can open then and `cleanupStories` waits for the check to stop.
+ */
 export async function pressOpener(opener: Opener): Promise<HTMLElement> {
+  const current = storyTurn();
   // What the press did, kept quietly and written into the error only when no overlay opens (#5654, a WebKit press that
   // sometimes opens nothing): the events it sent, how the opener, focus and the page stood, and what is drawn as a popup.
   const log: string[] = [];
@@ -794,8 +799,9 @@ export async function pressOpener(opener: Opener): Promise<HTMLElement> {
   try {
     await opener.open();
     await vi.waitFor(() => {
-      if (!openPopup()) throw new Error(`opening "${opener.name}" opened no overlay`);
+      if (current() && !openPopup()) throw new Error(`opening "${opener.name}" opened no overlay`);
     }, waitOptions);
+    if (!current()) throw new Error(`the story was cleaned up while "${opener.name}" was opening`);
   } catch (error) {
     // Any failure of the press carries what it did: Playwright's own timeout too, which its call log alone does not explain.
     if (error instanceof Error) error.message += `\n${dump()}`;
