@@ -113,22 +113,79 @@ function escapeMarkText(text: string): string {
   });
 }
 
-// Finds a backslash this library put in front of a `* _ ~` that could not have meant a mark, and takes it back off, so a URL, a handle or a product name comes back the way it was typed.
+// Stands for a backslash of a link's words, written out as two, until the escapes below are settled. Unicode keeps this code point for a program's own use, so no font or text holds it.
+const WRITTEN_BACKSLASH = "\uFDD0";
+
+// Finds a backslash this library put in front of a mark that could not have meant a mark, and takes it back off, so a URL, a handle or a product name comes back the way it was typed.
 function unescapeSafeMarkText(markdown: string): string {
-  return markdown.replaceAll(/\\([*_~])/g, (whole, char: string, index: number) => {
-    if (char === "_") {
-      const before = markdown[index - 1];
-      const after = markdown[index + 2];
-      return before !== undefined && after !== undefined && /\w/.test(before) && /\w/.test(after) ? char : whole;
+  return markdown
+    .replaceAll(/\\([*_~`])/g, (whole, char: string, index: number) => {
+      const until = markdown.slice(0, index);
+      if (until.endsWith(WRITTEN_BACKSLASH)) {
+        // Without its escape, a mark after a written-out backslash is live, which is safe only while its line has no other to pair with.
+        const line = until.slice(until.lastIndexOf("\n") + 1) + markdown.slice(index).split("\n", 1)[0]!;
+        // An underscore with a letter after it closes nothing, so a line of only those has no pair.
+        return line.split(char).length > 2 && (char !== "_" || /_(?!\w)/.test(line.replace(CARET, ""))) ? whole : char;
+      }
+      if (char === "`") return whole;
+      if (char === "_") {
+        const before = markdown[index - 1];
+        const after = markdown[index + 2];
+        return before !== undefined && after !== undefined && /\w/.test(before) && /\w/.test(after) ? char : whole;
+      }
+      const escapedBefore = until.endsWith(`\\${char}`);
+      const escapedAfter = markdown.slice(index + 2).startsWith(`\\${char}`);
+      return escapedBefore || escapedAfter ? whole : char;
+    })
+    .replaceAll(WRITTEN_BACKSLASH, "\\\\");
+}
+
+// Whether each bracket in a link's words has its partner there, so none of them reads as the bracket that ends the words. One in code never does.
+function $bracketsPair(link: LinkNode): boolean {
+  let open = 0;
+  for (const node of link.getChildren()) {
+    if ($isTextNode(node) && node.hasFormat("code")) continue;
+    for (const char of node.getTextContent()) {
+      if (char === "[") open += 1;
+      else if (char === "]" && (open -= 1) < 0) return false;
     }
-    const escapedBefore = markdown.slice(0, index).endsWith(`\\${char}`);
-    const escapedAfter = markdown.slice(index + 2).startsWith(`\\${char}`);
-    return escapedBefore || escapedAfter ? whole : char;
+  }
+  return open === 0;
+}
+
+// A link's words as Markdown reads them. A backslash before punctuation, or at the end where a closing mark or bracket follows, would escape what comes next, so one there has every backslash in the words go out doubled, which reads as the same words. A bracket without its partner is escaped, and so is a parenthesis straight after a bracket where the reader would take the two for the end of the words. A caret mark is no part of the words, so it changes none of this.
+function $linkWords(node: TextNode): string {
+  const text = node.getTextContent();
+  const link = node.getParent();
+  if (!$isLinkNode(link)) return text;
+  let words = /\\(?:[!-/:-@[-`{-~]|$)/.test(text.replace(CARET, "")) ? text.replaceAll("\\", WRITTEN_BACKSLASH) : text;
+  if (!$bracketsPair(link)) words = words.replaceAll(/[[\]]/g, "\\$&");
+  return $endsEarly(link) ? words.replaceAll(/(\]\uE000?)\(/g, "$1\\(") : words;
+}
+
+// Whether a bracket and parenthesis in a link's words would read as the end of them. The library's own pattern says, given the rest of the line; a mark after the words goes around the text without its outer spaces, as the library writes it, except code and the marks written here, which hold them.
+function $endsEarly(link: LinkNode): boolean {
+  const words = link.getTextContent().replace(CARET, "").replaceAll("\\", "\\\\");
+  const url = link.getURL().replaceAll(/[()\\]/g, "") + (link.getTitle() ? ' "title"' : "");
+  const after = link.getNextSiblings().map((next) => {
+    const text = next.getTextContent().replace(CARET, "");
+    if ($isLinkNode(next)) return `[${text}](url)`;
+    if (!$isTextNode(next) || next.getFormat() === 0) return text;
+    return next.hasFormat("code") || $ownMark(next) ? `*${text}*` : text.replace(/\S(?:[^]*\S)?/, "*$&*");
   });
+  const line = `${words}](${url})${after.join("").split("\n", 1)[0]!}`;
+  return [...words.matchAll(/\]\(/g)].some(({ index }) => LINK.importRegExp!.exec(`[x${line.slice(index)}`)?.[1] === "x");
 }
 
 // Remembers which literal mark (star or underscore) a run of italic or bold text was typed with, so writing it back out gives the same mark rather than the array's other default.
 const markState = createState("composerMark", { parse: (value: unknown) => (value === "star" || value === "underscore" ? value : null) });
+
+// The mark written here rather than by the library: a star around italic, or underscores around bold, when the text was typed with it.
+function $ownMark(node: TextNode): "*" | "__" | null {
+  const mark = $getState(node, markState);
+  if (mark === "star" && node.hasFormat("italic") && !node.hasFormat("bold")) return "*";
+  return mark === "underscore" && node.hasFormat("bold") && !node.hasFormat("italic") ? "__" : null;
+}
 
 // Private-use markers a text node's content carries, right after import, to say which literal mark it was spelled with. Lexical's own delimiter scan only knows the array's one tag per format (star for bold, underscore for italic), so a star-spelled run of italic or an underscore-spelled run of bold is rewritten to the array's tag with one of these in front before that scan ever runs, and read back off, into state, once it has.
 const STAR_ITALIC_MARKER = "\uE000";
@@ -211,8 +268,8 @@ const keepItemLines = (list: ElementTransformer): ElementTransformer => ({
 const ITALIC_STAR_MARK: TextMatchTransformer = {
   dependencies: [],
   export: (node) => {
-    if (!$isTextNode(node) || $getState(node, markState) !== "star" || !node.hasFormat("italic") || node.hasFormat("bold")) return null;
-    return `*${escapeMarkText(node.getTextContent())}*`;
+    if (!$isTextNode(node) || $ownMark(node) !== "*") return null;
+    return `*${escapeMarkText($linkWords(node))}*`;
   },
   regExp: /(?!)/,
   type: "text-match",
@@ -222,9 +279,17 @@ const ITALIC_STAR_MARK: TextMatchTransformer = {
 const BOLD_UNDERSCORE_MARK: TextMatchTransformer = {
   dependencies: [],
   export: (node) => {
-    if (!$isTextNode(node) || $getState(node, markState) !== "underscore" || !node.hasFormat("bold") || node.hasFormat("italic")) return null;
-    return `__${escapeMarkText(node.getTextContent())}__`;
+    if (!$isTextNode(node) || $ownMark(node) !== "__") return null;
+    return `__${escapeMarkText($linkWords(node))}__`;
   },
+  regExp: /(?!)/,
+  type: "text-match",
+};
+
+// Writes text through `$linkWords`, which changes only a link's words; code in one keeps its backslashes as they are.
+const LINK_WORDS: TextMatchTransformer = {
+  dependencies: [],
+  export: (node, _exportChildren, exportFormat) => ($isTextNode(node) && !node.hasFormat("code") ? exportFormat(node, $linkWords(node)) : null),
   regExp: /(?!)/,
   type: "text-match",
 };
@@ -451,7 +516,7 @@ const MARKED_CODE: typeof CODE = {
   },
 };
 
-const transformers: Transformer[] = [keepItemLines(UNORDERED_LIST), keepItemLines(ORDERED_LIST), QUOTE, MARKED_CODE, BOLD_STAR, ITALIC_UNDERSCORE, UNDERLINE, STRIKETHROUGH, INLINE_CODE, MENTION, PICTURE, LINK, ITALIC_STAR_MARK, BOLD_UNDERSCORE_MARK];
+const transformers: Transformer[] = [keepItemLines(UNORDERED_LIST), keepItemLines(ORDERED_LIST), QUOTE, MARKED_CODE, BOLD_STAR, ITALIC_UNDERSCORE, UNDERLINE, STRIKETHROUGH, INLINE_CODE, MENTION, PICTURE, LINK, ITALIC_STAR_MARK, BOLD_UNDERSCORE_MARK, LINK_WORDS];
 
 const markCommands: Record<Exclude<ComposerFormat, "bullets" | "numbers" | "quote" | "codeBlock" | "link">, TextFormatType> = { bold: "bold", italic: "italic", underline: "underline", strike: "strikethrough", code: "code" };
 
