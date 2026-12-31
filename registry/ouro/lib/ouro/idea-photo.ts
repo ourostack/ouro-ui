@@ -26,6 +26,9 @@ async function ideaPhoto(file: Blob): Promise<Blob> {
   context.drawImage(picture, 0, 0, canvas.width, canvas.height);
   picture.close();
   return new Promise((resolve, reject) => {
-    canvas.toBlob((photo) => (photo ? resolve(photo) : /* istanbul ignore next @preserve -- a canvas this size always encodes */ reject(new Error("The picture didn't encode."))), "image/jpeg", 0.8);
+    const done = (photo: Blob | null) =>
+      // Stryker disable next-line StringLiteral: a canvas this size always encodes, so nobody meets this error.
+      photo ? resolve(photo) : /* istanbul ignore next @preserve -- a canvas this size always encodes */ reject(new Error("The picture didn't encode."));
+    canvas.toBlob(done, "image/jpeg", 0.8);
   });
 }

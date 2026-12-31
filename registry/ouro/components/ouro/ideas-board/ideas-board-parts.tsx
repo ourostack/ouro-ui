@@ -182,7 +182,7 @@ export function Writer({ ideas, snap }: PartProps): JSX.Element {
   const question = useQuestion(ideas.options.questions, draft !== "" || isWriting || reduced);
 
   function addPicture({ currentTarget }: ChangeEvent<HTMLInputElement>): void {
-    const picked = currentTarget.files?.[0];
+    const picked = currentTarget.files![0];
     // Emptied, so picking the same file again is a change.
     currentTarget.value = "";
     if (picked) void ideas.addPhoto(ideaPhoto(picked));
@@ -317,7 +317,7 @@ export function Writer({ ideas, snap }: PartProps): JSX.Element {
  *
  * @internal
  */
-export function MineRow({ ideas, snap, idea, offersNews }: PartProps & { idea: IdeaMine; offersNews: boolean }): JSX.Element {
+export function MineRow({ ideas, snap, idea, offersNews }: PartProps & { idea: IdeaMine; offersNews?: boolean }): JSX.Element {
   "use no memo";
   const handoff = useFocusHandoff<HTMLLIElement>();
   const row = useRef<HTMLLIElement>(null);
@@ -443,8 +443,7 @@ export function OtherRow({ ideas, snap, idea }: PartProps & { idea: IdeaOther })
 
   function want(): void {
     void ideas.want(idea.id, !idea.wanted).then(() => {
-      const now = ideas.others.find(({ id }) => id === idea.id);
-      const count = now && !ideas.problem(idea) ? wantedCount(now) : undefined;
+      const [count] = ideas.problem(idea) ? [] : ideas.others.filter(({ id }) => id === idea.id).map(wantedCount);
       if (count) announce(count, { delayMs: AFTER_ACTION_MS });
     });
   }
@@ -569,13 +568,13 @@ export function Question({ ideas, snap, idea }: PartProps & { idea: IdeaMine }):
  */
 export function TakeBack({ ideas, snap }: PartProps): JSX.Element {
   "use no memo";
-  const [step, setStep] = useState<"offer" | "asking" | "kept">("offer");
+  const [isAsking, setIsAsking] = useState(false);
   const handoff = useFocusHandoff<HTMLDivElement>();
   const saysId = useId();
   const isOff = off(snap.isTakingBack);
-  if (step !== "asking")
+  if (!isAsking)
     return (
-      <Button ref={step === "kept" ? takeFocus : undefined} size="sm" variant="plain" data-ouro-control="ideas-board" data-ouro-part="take-back" onClick={() => setStep("asking")} className="self-start">
+      <Button size="sm" variant="plain" data-ouro-control="ideas-board" data-ouro-part="take-back" onClick={() => setIsAsking(true)} className="self-start">
         {ideasWords.takeBack}
       </Button>
     );
@@ -590,12 +589,12 @@ export function TakeBack({ ideas, snap }: PartProps): JSX.Element {
           data-ouro-part="take-back-yes"
           data-ax-action="take-all-back"
           {...isOff}
-          onClick={() => void ideas.takeAllBack().then((isDone) => isDone && setStep("offer"))}
+          onClick={() => void ideas.takeAllBack()}
         >
           {ideasWords.takeBackYes}
         </Button>
         {/* Focus lands on the button that changes nothing, so a second press never deletes. */}
-        <Button ref={takeFocus} size="sm" variant="plain" data-ouro-control="ideas-board" data-ouro-part="take-back-no" {...isOff} onClick={() => snap.isTakingBack || setStep("kept")}>
+        <Button ref={takeFocus} size="sm" variant="plain" data-ouro-control="ideas-board" data-ouro-part="take-back-no" {...isOff} onClick={() => snap.isTakingBack || setIsAsking(false)}>
           {ideasWords.takeBackNo}
         </Button>
       </div>
@@ -606,14 +605,14 @@ export function TakeBack({ ideas, snap }: PartProps): JSX.Element {
 
 /** Runs `arrive` once `key` is set and `leave` once it goes, which React's second run in development doesn't count as. */
 function usePresence(key: string | undefined, arrive: () => void, leave: () => void): void {
-  const isHere = useRef(false);
-  const latest = useRef({ arrive, leave });
+  const isHere = useRef<boolean>(undefined);
+  const latest = useRef<{ arrive: () => void; leave: () => void }>(undefined);
   useEffect(() => {
     latest.current = { arrive, leave };
   });
   useEffect(() => {
     if (key === undefined) return;
-    const { arrive: arriving, leave: leaving } = latest.current;
+    const { arrive: arriving, leave: leaving } = latest.current!;
     isHere.current = true;
     arriving();
     return () => {
@@ -640,7 +639,7 @@ export function SpotCaption({ ideas, spot }: { ideas: Ideas; spot: string }): JS
   if (here)
     return (
       <div data-slot="ideas-board-frame" className="flex max-w-full flex-col items-center gap-2.5 ouro-arrive">
-        {here.isYours && here.words && ideas.has("frame") && (
+        {here.words && ideas.has("frame") && (
           <div data-slot="ideas-board-wood" {...isPaper} className={frameClass}>
             <p data-slot="ideas-board-mat" className={cn(handwritingClass, matClass)}>{here.words}</p>
           </div>

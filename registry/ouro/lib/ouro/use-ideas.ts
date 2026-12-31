@@ -21,4 +21,5 @@ export function useIdeas(ideas: Ideas | undefined): IdeasSnapshot | undefined {
 }
 
 const nothing = () => undefined;
+// Stryker disable next-line ArrowFunction: React takes nothing to call for an answer that never changes.
 const never = () => nothing;

@@ -182,14 +182,13 @@ function Board({ ideas, headingLevel: levelProp = 1, className, ref, open, onSen
     if (reduced) ideas.settled(sent.id);
   }, [ideas, justSent, reduced]);
 
-  const subject = ideas.subject;
   return (
     <section data-slot="ideas-board" aria-labelledby={titleId} {...rest} ref={useMergedRef(ref, root)} data-ouro="ideas-board" className={cn("flex min-w-0 flex-col gap-7 text-foreground", className)}>
       <Heading data-slot="ideas-board-title" ref={title} id={titleId} level={headingLevel} size="xl" tabIndex={-1} className="outline-none">
         {screen.at === "board" ? ideasWords.title : ideasWords.yourIdea}
       </Heading>
-      {screen.at === "question" && subject ? (
-        <Question key={subject.id} ideas={ideas} snap={snap} idea={subject} />
+      {screen.at === "question" ? (
+        <Question key={screen.id} ideas={ideas} snap={snap} idea={ideas.subject!} />
       ) : screen.at === "rewording" ? (
         <Writer ideas={ideas} snap={snap} />
       ) : (
@@ -227,7 +226,7 @@ function List({ ideas, level }: { ideas: Ideas; level: 2 | 3 }): JSX.Element {
       </Section>
       <Section title={`New in ${ideas.options.app}`} level={level}>
         {[
-          ...arrived.map((idea) => <MineRow key={idea.id} ideas={ideas} snap={snap} idea={idea} offersNews={false} />),
+          ...arrived.map((idea) => <MineRow key={idea.id} ideas={ideas} snap={snap} idea={idea} />),
           ...isNew.map((idea) => <OtherRow key={idea.id} ideas={ideas} snap={snap} idea={idea} />),
         ]}
       </Section>

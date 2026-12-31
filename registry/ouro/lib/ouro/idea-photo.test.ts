@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ideaPhoto } from "@/registry/ouro/lib/ouro/idea-photo";
 
 async function picture(width: number, height: number, color?: string): Promise<Blob> {
@@ -48,6 +48,16 @@ describe("ideaPhoto", () => {
     expect(await photo.text()).toContain("GPS 51.5");
     const clean = await (await ideaPhoto(photo)).text();
     expect(clean).not.toMatch(/Exif|GPS|Canon/);
+  });
+
+  it("lets go of the picture it opened", async () => {
+    const closed = vi.spyOn(ImageBitmap.prototype, "close");
+    try {
+      await ideaPhoto(await picture(20, 20, "blue"));
+      expect(closed).toHaveBeenCalledTimes(1);
+    } finally {
+      closed.mockRestore();
+    }
   });
 
   it("rejects a file that is no picture", async () => {

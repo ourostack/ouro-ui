@@ -117,7 +117,17 @@ const button = (host: Element, name: string) => {
 const press = (host: Element, name: string) => act(async () => button(host, name).click());
 const paper = (host: Element) => host.querySelector("textarea")!;
 const write = (host: Element, words: string) => userEvent.fill(paper(host), words);
-const heading = (host: Element) => host.querySelector("h1, h2")!;
+const heading = (host: Element) => host.querySelector<HTMLElement>("h1, h2")!;
+const slot = (host: Element, name: string) => host.querySelector<HTMLElement>(`[data-slot="ideas-board-${name}"]`)!;
+const row = (host: Element, id: string) => host.querySelector<HTMLElement>(`[data-idea="${id}"]`)!;
+/** The browser has told every observer older than this one where `element` is. */
+const placed = (element: Element) =>
+  new Promise<void>((resolve) => {
+    new IntersectionObserver((_, observer) => {
+      observer.disconnect();
+      resolve();
+    }).observe(element);
+  });
 
 async function board(start?: IdeasPageInput, options?: Partial<IdeasOptions>) {
   const made = kitchen(start, options);
@@ -188,8 +198,20 @@ describe("IdeasRow", () => {
     await render(<IdeasRow ideas={kitchen().ideas} onOpen={() => {}} className="bg-red-500" {...props} />);
     const messages = warn.mock.calls.map(String);
     expect(messages).toContainEqual(expect.stringContaining('[ouro-ui] IdeasRow: href is not a prop. Fix: <IdeasRow onOpen={() => navigate("/ideas")} />.'));
-    expect(messages).toContainEqual(expect.stringContaining("IdeasRow: onClick is not a prop"));
-    expect(messages).toContainEqual(expect.stringContaining('remove "bg-red-500"; the board takes its look from the theme'));
+    expect(messages).toContainEqual(expect.stringContaining('IdeasRow: onClick is not a prop. Fix: <IdeasRow onOpen={() => navigate("/ideas")} />.'));
+    expect(messages).toContainEqual(expect.stringMatching(/IdeasRow: "bg-red-500" .*remove "bg-red-500"; the board takes its look from the theme/));
+  });
+
+  it("draws a lightbulb and a chevron, and asks another board for its own news", async () => {
+    const { host, rerender } = await render(<IdeasRow ideas={kitchen().ideas} onOpen={() => {}} />);
+    const paths = [...host.querySelectorAll("path")].map((path) => path.getAttribute("d"));
+    expect(paths[0]).toMatch(/^M9 18h6M10 21\.5h4/);
+    expect(slot(host, "chevron").querySelector("path")!.getAttribute("d")).toBe("m9 6 6 6-6 6");
+    expect(warn).not.toHaveBeenCalled();
+    const next = kitchen({ yours: [mine({ state: "no", unseen: true })] });
+    await rerender(<IdeasRow ideas={next.ideas} onOpen={() => {}} />);
+    expect(next.calls).toEqual(["load"]);
+    expect(host.textContent).toContain("There's an answer");
   });
 });
 
@@ -242,9 +264,9 @@ describe("IdeasBoard", () => {
     expect(host.querySelector("h1")).not.toBeNull();
     const messages = warn.mock.calls.map(String);
     expect(messages).toContainEqual(expect.stringContaining("IdeasBoard: headingLevel={4} is not a level; use 1 or 2. Fix: <IdeasBoard ideas={ideas} headingLevel={2} />."));
-    expect(messages).toContainEqual(expect.stringContaining("open is not a prop, because the board is a page and never a popup"));
+    expect(messages).toContainEqual(expect.stringContaining("open is not a prop, because the board is a page and never a popup. Fix: <IdeasBoard ideas={ideas} />."));
     expect(messages).toContainEqual(expect.stringContaining("onSend is not a prop. Fix: createIdeas({ store: { send } })."));
-    expect(messages).toContainEqual(expect.stringContaining('remove "text-red-500"'));
+    expect(messages).toContainEqual(expect.stringMatching(/IdeasBoard: "text-red-500" .*remove "text-red-500"/));
   });
 
   it("shows just the paper to the only person there, and a spinner until the ideas load", async () => {
@@ -407,6 +429,60 @@ describe("writing an idea", () => {
     await write(host, "another");
     await act(() => userEvent.keyboard("{Meta>}{Enter}{/Meta}"));
     expect(calls).toEqual(["load", "send", "send"]);
+    // What the browser would still do with the key: nothing once it has sent, and a line of its own otherwise.
+    const pressed = (key: string, metaKey: boolean) => paper(host).dispatchEvent(new KeyboardEvent("keydown", { key, metaKey, bubbles: true, cancelable: true }));
+    await act(async () => expect([pressed("Enter", true), pressed("Enter", false), pressed("b", true)]).toEqual([false, true, true]));
+  });
+
+  it("says nothing about who'll see it while there are only spaces", async () => {
+    const { host } = await board();
+    await write(host, "   ");
+    expect(slot(host, "before-send")).toBeNull();
+    expect(button(host, "Send").hasAttribute("aria-describedby")).toBe(false);
+  });
+
+  it("knows the person is on the paper from anything they do there, and from nothing they do elsewhere", async () => {
+    const { host, ideas, rerender } = await board();
+    // A part that keeps an event to itself doesn't hide it from the board.
+    const words = paper(host);
+    for (const type of ["focusin", "pointerdown", "click", "input"]) {
+      ideas.leavePaper();
+      words.addEventListener(type, (event) => event.stopPropagation(), { once: true });
+      await act(async () => void words.dispatchEvent(new Event(type, { bubbles: true })));
+      expect(ideas.isOnPaper, type).toBe(true);
+    }
+    ideas.leavePaper();
+    await act(async () => void heading(host).dispatchEvent(new Event("pointerdown", { bubbles: true })));
+    expect(ideas.isOnPaper).toBe(false);
+    ideas.takePaper();
+    await rerender(null);
+    await rerender(<IdeasBoard ideas={ideas} />);
+    expect(ideas.isOnPaper).toBe(false);
+    await rerender(null);
+    ideas.takePaper();
+    document.body.click();
+    expect(ideas.isOnPaper).toBe(true);
+  });
+
+  it("brings back the paper that waits once the one that didn't seem to send turns out to have arrived", async () => {
+    const made = kitchen({ yours: [mine({ state: "asked", canChange: true })] });
+    const { options } = made.ideas;
+    const lost: IdeasStore["send"] = async (idea) => {
+      await options.store.send(idea);
+      throw new Error("offline");
+    };
+    const ideas = createIdeas({ ...options, store: { ...options.store, send: lost } });
+    const { host } = await render(<IdeasBoard ideas={ideas} />);
+    await write(host, "something else");
+    await press(host, "Change my words: a timer on each step");
+    await write(host, "two timers");
+    made.state.fails = new IdeasRefusal("Too late.");
+    await press(host, "Send");
+    await act(async () => heading(host).click());
+    expect(paper(host).value).toBe("two timers");
+    await act(() => ideas.send());
+    await act(() => ideas.refresh());
+    expect(paper(host).value).toBe("something else");
   });
 
   it("keeps the words when they didn't send, and says why", async () => {
@@ -774,12 +850,13 @@ describe("the person's own ideas", () => {
 
   it("holds an idea's buttons while a change is on its way", async () => {
     let release!: () => void;
-    const { host, state } = await board({ yours: [mine()] });
+    const { host, state } = await board({ yours: [mine(), mine({ id: "next", words: "next" })] });
     state.held = new Promise((resolve) => (release = resolve));
     await press(host, "Take it down: a timer on each step");
     expect(button(host, "Take it down: a timer on each step").getAttribute("aria-disabled")).toBe("true");
+    expect(button(host, "Take it down: next").hasAttribute("aria-disabled")).toBe(false);
     await act(async () => release());
-    expect(host.querySelector("li")).toBeNull();
+    expect(row(host, "mine")).toBeNull();
   });
 
   it("goes to a finished idea from its row", async () => {
@@ -821,10 +898,14 @@ describe("the person's own ideas", () => {
     await press(host, "Send");
     const sent = host.querySelector('li [data-slot="ideas-board-paper"]')!;
     const id = ideas.getSnapshot().page!.yours[0]!.id;
+    const swinging = sent.className;
     await act(async () => ideas.settled("another"));
     await act(async () => void sent.querySelector("p")!.dispatchEvent(new TransitionEvent("transitionend", { bubbles: true })));
+    expect(ideas.getSnapshot().justSent).toBe(id);
+    expect(sent.className).toBe(swinging);
     await act(async () => void sent.dispatchEvent(new TransitionEvent("transitionend", { bubbles: true })));
     expect(ideas.getSnapshot().justSent).toBeUndefined();
+    expect(sent.className).not.toBe(swinging);
     expect(ideas.mine(id)).toBeDefined();
     await commands.emulateMedia({ reducedMotion: "reduce" });
     const still = await board();
@@ -957,6 +1038,7 @@ describe("other people's ideas", () => {
 describe("taking everything back", () => {
   it("says what it does, with focus on the button that changes nothing, then does it", async () => {
     const { host, ideas, calls } = await board({ yours: [mine()] });
+    expect(document.activeElement).toBe(document.body);
     await press(host, "Take back my ideas");
     const group = host.querySelector('[role="group"]')!;
     expect(document.getElementById(group.getAttribute("aria-describedby")!)!.textContent).toBe("This takes down everything you've sent, and everything you said you want.");
@@ -983,12 +1065,13 @@ describe("taking everything back", () => {
 
   it("can't be called off once it has started", async () => {
     let release!: () => void;
-    const { host, state } = await board({ yours: [mine()] });
+    const { host, state } = await board({ yours: [mine()], others: [other()] });
     await press(host, "Take back my ideas");
     state.held = new Promise((resolve) => (release = resolve));
     await act(async () => host.querySelector<HTMLButtonElement>('[data-ouro-part="take-back-yes"]')!.click());
     const no = host.querySelector<HTMLButtonElement>('[data-ouro-part="take-back-no"]')!;
     expect(no.getAttribute("aria-disabled")).toBe("true");
+    for (const name of ["Take it down: a timer on each step", "I want this: halve a recipe"]) expect(button(host, name).getAttribute("aria-disabled")).toBe("true");
     await act(async () => no.click());
     expect(host.querySelector('[role="group"]')).not.toBeNull();
     await act(async () => release());
@@ -1134,7 +1217,7 @@ describe("IdeasSpot", () => {
     expect(made.calls).toEqual(["load"]);
     const messages = warn.mock.calls.map(String);
     expect(messages).toContainEqual(expect.stringContaining('IdeasSpot: name is not a prop. Fix: <IdeasSpot spot="recipe.timer">.'));
-    expect(messages).toContainEqual(expect.stringContaining('remove "bg-red-500"'));
+    expect(messages).toContainEqual(expect.stringMatching(/IdeasSpot: "bg-red-500" .*remove "bg-red-500"/));
   });
 });
 
@@ -1196,5 +1279,282 @@ describe("IdeasBoard for an agent", () => {
     const { host, ideas } = await board();
     await act(async () => void (await ideas.agent.run({ action: "send", words: "from the agent" })));
     expect(host.querySelector("ul")!.textContent).toContain("from the agent");
+  });
+});
+
+describe("what counts as seen", () => {
+  const crowd = Array.from({ length: 15 }, (_, i) => mine({ id: `m${i}`, words: `number ${i}` }));
+  const far = mine({ id: "far", words: "far down", state: "no", answer: "Too loud.", unseen: true });
+
+  it("leaves news further down than they went as news", async () => {
+    const { host, ideas, calls } = await board({ yours: [mine({ id: "top", state: "no", unseen: true }), ...crowd, far] });
+    await expect.poll(() => calls).toEqual(["load", "saw top"]);
+    await placed(row(host, "far"));
+    expect(calls).toEqual(["load", "saw top"]);
+    expect(ideas.hasUnseen).toBe(true);
+    await act(async () => row(host, "far").scrollIntoView());
+    await expect.poll(() => calls).toEqual(["load", "saw top", "saw far"]);
+    expect(ideas.hasUnseen).toBe(false);
+  });
+
+  it("opens where the news the row names is, once", async () => {
+    const { ideas, calls } = kitchen({ yours: [...crowd, far, ...crowd.map((idea) => ({ ...idea, id: `${idea.id}-more` }))] });
+    const first = await render(<IdeasRow ideas={ideas} onOpen={() => {}} />);
+    await act(async () => first.host.querySelector("button")!.click());
+    expect(ideas.getSnapshot().opensAt).toBe("far");
+    const { host } = await render(<IdeasBoard ideas={ideas} />);
+    expect(ideas.getSnapshot().opensAt).toBeUndefined();
+    const { top, bottom } = row(host, "far").getBoundingClientRect();
+    expect(Math.abs((top + bottom) / 2 - window.innerHeight / 2)).toBeLessThan(2);
+    await expect.poll(() => calls).toContain("saw far");
+  });
+
+  it("opens at the top when what the person wrote hides the news the row names", async () => {
+    const noodles = Array.from({ length: 13 }, (_, i) => other({ id: `n${i}`, words: `noodles number ${i}` }));
+    const { ideas } = kitchen({ others: [...noodles, other({ id: "no", words: "a jukebox", place: "no", wanted: true, unseen: true })] });
+    await act(() => ideas.refresh());
+    ideas.setDraft("noodles");
+    expect(ideas.open()).toBe(true);
+    expect(ideas.getSnapshot().opensAt).toBe("no");
+    const { host } = await render(<IdeasBoard ideas={ideas} />);
+    expect(row(host, "no")).toBeNull();
+    expect(ideas.getSnapshot().opensAt).toBeUndefined();
+    expect(ideas.hasUnseen).toBe(true);
+  });
+
+  it("tells of news that comes while its row is already there", async () => {
+    const made = kitchen();
+    let start: IdeasPageInput = { yours: [mine()], others: [other({ wanted: true })] };
+    const { options } = made.ideas;
+    const ideas = createIdeas({ ...options, store: { ...options.store, load: async () => start } });
+    const { host } = await render(<IdeasBoard ideas={ideas} />);
+    await placed(row(host, "other"));
+    expect(made.calls).toEqual([]);
+    start = { yours: [mine({ state: "no", unseen: true })], others: [other({ wanted: true, place: "building", unseen: true })] };
+    await act(() => ideas.refresh());
+    await expect.poll(() => [...made.calls].sort()).toEqual(["saw mine", "saw other"]);
+  });
+
+  it("stops waiting for a row that has gone", async () => {
+    const { rerender } = await board({ yours: [...crowd, far] });
+    const stopped = vi.spyOn(IntersectionObserver.prototype, "disconnect");
+    await rerender(null);
+    expect(stopped).toHaveBeenCalled();
+  });
+
+  it("takes a question as seen on its own screen, and not from its row", async () => {
+    const { host, ideas, calls } = await board({ yours: [mine({ state: "asked", unseen: true }), mine({ id: "no", state: "no", unseen: true })] });
+    await expect.poll(() => calls).toEqual(["load", "saw no"]);
+    await placed(row(host, "mine"));
+    expect(calls).toEqual(["load", "saw no"]);
+    expect(ideas.hasUnseen).toBe(true);
+    await press(host, "Is this what you meant?: a timer on each step");
+    expect(calls).toEqual(["load", "saw no", "saw mine"]);
+  });
+
+  it("goes back to the board when the idea it asks about is taken down elsewhere", async () => {
+    const { host, ideas } = await board({ yours: [mine({ state: "asked" })] });
+    await press(host, "Is this what you meant?: a timer on each step");
+    await act(() => ideas.takeDown("mine"));
+    expect(slot(host, "question")).toBeNull();
+    expect(paper(host)).not.toBeNull();
+  });
+
+  it("takes a question with a drawing as seen once the drawing, or its words, can be", async () => {
+    for (const found of [drawing.screen, ""]) {
+      const made = kitchen({ yours: [mine({ state: "asked", unseen: true, drawing })] });
+      const { options } = made.ideas;
+      let settle!: (address: string) => void;
+      const picture = () => new Promise<string>((resolve) => (settle = resolve));
+      const ideas = createIdeas({ ...options, store: { ...options.store, picture } });
+      await act(() => ideas.refresh());
+      ideas.ask("mine");
+      const { host } = await render(<IdeasBoard ideas={ideas} />);
+      expect(slot(host, "drawing-space")).not.toBeNull();
+      expect(ideas.hasUnseen).toBe(true);
+      await act(async () => settle(found));
+      await expect.poll(() => made.calls.filter((call) => call.startsWith("saw"))).toEqual(["saw mine"]);
+    }
+  });
+});
+
+describe("what the board draws", () => {
+  const icon = (host: Element) => host.querySelector("path")?.getAttribute("d");
+
+  it("gives each button its icon and weight, and turns the chevron of what's open", async () => {
+    const { host } = await board(
+      { yours: [mine({ state: "in", spot: "mine" })], others: [other(), other({ id: "wanted", words: "a chart", wanted: true }), other({ id: "in", words: "a bell", place: "in", spot: "bell" })] },
+      { show: () => {} },
+    );
+    expect(icon(button(host, "Send"))).toBe("M12 19V5M5 12l7-7 7 7");
+    expect(icon(button(host, "I want this: a chart"))).toBe("m5 12.5 4.5 4.5L19 7.5");
+    expect(icon(button(host, "I want this: halve a recipe"))).toBeUndefined();
+    const weights = ["I want this: a chart", "I want this: halve a recipe", "Show me: a timer on each step", "Show me: a bell"].map((name) => button(host, name).getAttribute("data-variant"));
+    expect(weights).toEqual(["solid", "soft", "solid", "soft"]);
+    const more = button(host, "halve a recipe");
+    expect(icon(more)).toBe("m6 9 6 6 6-6");
+    const chevron = slot(more, "more-icon");
+    expect(chevron.classList.contains("rotate-180")).toBe(false);
+    await act(async () => more.click());
+    expect(chevron.classList.contains("rotate-180")).toBe(true);
+  });
+
+  it("leaves no empty line where an idea has nothing to say", async () => {
+    const { host } = await board({
+      yours: [mine(), mine({ id: "asked", state: "asked" }), mine({ id: "in", state: "in" })],
+      others: [other(), other({ id: "line", words: null, line: "It would sort itself." }), other({ id: "none", words: null, canReport: false }), other({ id: "building", place: "building" })],
+    });
+    const empty = () => [...host.querySelectorAll('p[data-slot^="ideas-board-"], [data-slot^="ideas-board-other-"]')].filter((each) => each.textContent === "");
+    expect(empty()).toEqual([]);
+    expect(row(host, "building").textContent).toContain("Report this");
+    await press(host, "Is this what you meant?: a timer on each step");
+    expect(empty()).toEqual([]);
+  });
+
+  it("puts a long button under an idea being built, and a short one beside the rest", async () => {
+    const { host } = await board({ others: [other(), other({ id: "building", place: "building" })] });
+    const isUnder = (id: string) => slot(row(host, id), "other-head").classList.contains("flex-col");
+    expect([isUnder("building"), isUnder("other")]).toEqual([true, false]);
+    expect(slot(row(host, "other"), "other-head").classList.contains("justify-between")).toBe(true);
+  });
+
+  it("says why paper stays light in the dark, and holds it with a round pin", async () => {
+    const { host } = await board();
+    const sheet = slot(host, "paper");
+    expect(sheet.getAttribute("data-ouro-allow")).toBe("dark-miss");
+    expect(sheet.getAttribute("data-ouro-allow-why")).toBe("paper is the same in light and dark, and sets the colours of what is on it");
+    expect(slot(host, "pin").style.borderRadius).toBe("50%");
+    // Nothing waits for the empty paper to settle.
+    await act(async () => void sheet.dispatchEvent(new TransitionEvent("transitionend", { bubbles: true })));
+    expect(paper(host)).not.toBeNull();
+  });
+
+  it("draws no rule under a section's title", async () => {
+    const { host } = await board({ others: [other()] });
+    expect(host.querySelector('[data-ouro="section-header"]')!.classList.contains("border-b")).toBe(false);
+  });
+
+  it("keeps the last drawing asked for, whichever comes first", async () => {
+    const answers = new Map<string, (address: string) => void>();
+    const { options } = kitchen().ideas;
+    let alone = "first";
+    const store: IdeasStore = {
+      ...options.store,
+      load: async () => ({ others: [other({ drawing: { ...drawing, alone } })] }),
+      picture: (name) => new Promise((resolve) => void answers.set(name, resolve)),
+    };
+    const ideas = createIdeas({ ...options, store });
+    const { host } = await render(<IdeasBoard ideas={ideas} />);
+    alone = "second";
+    await act(() => ideas.refresh());
+    await act(async () => answers.get("second")!(`${dot}#second`));
+    await act(async () => answers.get("first")!(`${dot}#first`));
+    expect(slot(host, "drawing").getAttribute("src")).toBe(`${dot}#second`);
+  });
+
+  it("fetches ahead only the drawing of a question, and the new one when it changes", async () => {
+    let screen: string | undefined = "first";
+    const { options } = kitchen().ideas;
+    const picture = vi.fn(() => dot);
+    const load = async (): Promise<IdeasPageInput> => ({
+      yours: [
+        mine({ id: "asked", state: "asked", ...(screen ? { drawing: { screen, says: "A timer." } } : {}) }),
+        mine({ id: "sent", drawing: { screen: "sent", says: "A bell." } }),
+      ],
+    });
+    const ideas = createIdeas({ ...options, store: { ...options.store, load, picture } });
+    await render(<IdeasBoard ideas={ideas} />);
+    screen = "second";
+    await act(() => ideas.refresh());
+    screen = undefined;
+    await act(() => ideas.refresh());
+    expect(picture.mock.calls).toEqual([["first"], ["second"]]);
+  });
+});
+
+describe("a board among other things", () => {
+  it("takes no focus as it opens, and its title and file field are out of the tab order", async () => {
+    const { host } = await board({ yours: [mine()] });
+    expect(document.activeElement).toBe(document.body);
+    expect(heading(host).tabIndex).toBe(-1);
+    expect(host.querySelector<HTMLInputElement>('input[type="file"]')!.tabIndex).toBe(-1);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("offers nothing more to hear about once every answer is in", async () => {
+    const { host } = await board({ yours: [mine({ state: "no" })] }, { notify: { canAsk: () => true, ask: () => {} } });
+    expect(host.textContent).toContain("We're not doing this one.");
+    expect(host.textContent).not.toContain("Tell me on this device");
+  });
+
+  it("says how to find the rest only when some are left out and there's paper to write on", async () => {
+    const many = Array.from({ length: 14 }, (_, i) => other({ id: `many-${i}`, words: `number ${i}` }));
+    const shut = await board({ open: false, others: many });
+    expect(slot(shut.host, "find-rest")).toBeNull();
+    const short = await board({ others: [other()] });
+    expect(slot(short.host, "find-rest")).toBeNull();
+  });
+
+  it("lets a button's own words finish before it says what came of the press", async () => {
+    vi.useFakeTimers();
+    try {
+      const { host, state } = await board({ others: [other({ id: "first", words: "a chart" }), other()] });
+      const heard = (words: string) => said.filter((each) => each.includes(words)).length;
+      const says = async (name: string, words: string) => {
+        said.length = 0;
+        await press(host, name);
+        await act(async () => vi.advanceTimersByTime(1400));
+        expect(heard(words), words).toBe(0);
+        await act(async () => vi.advanceTimersByTime(200));
+        expect(heard(words), words).toBe(1);
+      };
+      await says("I want this: halve a recipe", "You and 2 others want this.");
+      state.fails = new Error("offline");
+      await says("I want this: halve a recipe", "That didn't go through.");
+      expect(heard("others want this")).toBe(0);
+      await write(host, "a timer");
+      await says("Send", "Sent.");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("a drawing colouring in", () => {
+  it("stays pencil for a moment, then gives way, and doesn't come back once they've left", async () => {
+    const { ideas } = kitchen({ yours: [{ ...finished, drawing }] }, { show: () => {} });
+    await act(() => ideas.refresh());
+    const { host } = await render(<IdeasSpot ideas={ideas} spot="recipe.timer">Timer</IdeasSpot>);
+    const thing = slot(host, "thing");
+    expect(thing.className).toBe("");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      for (const isStaying of [true, false]) {
+        await act(async () => ideas.show("mine"));
+        await expect.poll(() => slot(host, "pencil")).not.toBeNull();
+        await act(async () => vi.advanceTimersByTime(899));
+        expect(slot(host, "pencil").classList.contains("opacity-0")).toBe(false);
+        expect(thing.classList.contains("opacity-0")).toBe(true);
+        if (isStaying) {
+          await act(async () => vi.advanceTimersByTime(1));
+          expect(slot(host, "pencil").classList.contains("opacity-0")).toBe(true);
+          expect(thing.classList.contains("transition-opacity")).toBe(true);
+        }
+        await act(async () => ideas.left("recipe.timer"));
+        await act(async () => vi.advanceTimersByTime(900));
+        expect(slot(host, "pencil")).toBeNull();
+        expect(thing.className).toBe("");
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("asks another board for what's new at its place", async () => {
+    const { rerender } = await render(<IdeasSpot ideas={kitchen().ideas} spot="recipe.timer">Timer</IdeasSpot>);
+    expect(warn).not.toHaveBeenCalled();
+    const next = kitchen();
+    await rerender(<IdeasSpot ideas={next.ideas} spot="recipe.timer">Timer</IdeasSpot>);
+    expect(next.calls).toEqual(["load"]);
   });
 });
