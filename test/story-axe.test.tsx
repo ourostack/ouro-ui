@@ -622,6 +622,35 @@ it("stops hovering a tooltip's trigger once its scan's test has ended, and keeps
   expect(phases).toEqual(["closed"]);
 });
 
+it("stops waiting for a tooltip's trigger that left once its scan's test has ended", async () => {
+  const Leaves = () => {
+    const [there, setThere] = useState(true);
+    leave = () => flushSync(() => setThere(false));
+    return there ? <Tooltip content="Help"><button type="button">Help</button></Tooltip> : <p>No help</p>;
+  };
+  let leave = () => {};
+  let looks = 0;
+  let phases: string[] | undefined;
+  const handed = await pageHandedOver(async (end) => {
+    const hover = vi.spyOn(userEvent, "hover").mockImplementation(async (target) => {
+      if (target instanceof HTMLButtonElement) {
+        leave();
+        throw new Error("the trigger has gone");
+      }
+      // The scan points at the story to bring the trigger back, each time it finds it gone.
+      if (++looks === 2) end();
+    });
+    try {
+      ({ phases } = await scanStoryViolations("Tooltip/Playground", Leaves));
+    } finally {
+      hover.mockRestore();
+    }
+  });
+  expect(looks).toBe(2);
+  expect(handed).toEqual([]);
+  expect(phases).toEqual(["closed"]);
+});
+
 it("renders no story when a scan's test ends as it parks the pointer", async () => {
   let renders = 0;
   await pageHandedOver(async (end) => {
