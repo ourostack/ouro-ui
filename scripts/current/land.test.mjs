@@ -210,30 +210,17 @@ test("an update behind its base has its branch updated once its checks passed, a
   assert.equal(pr.mergeCommit.body, "Ouro Current: Package.swift 0.6.0 to v0.9.0.");
 });
 
-test("a private update behind its base is updated half an hour after its push, since nobody can tell what its checks did", async () => {
-  const { repo, look, moves } = await opened({ state: "BEHIND", checks: null, isPrivate: true });
-  await look({ looks: 48 });
-  assert.deepEqual(moves(), []);
-  await look({
-    looks: 6,
-    before: () => {
-      if (moves().length) repo.merging.committed = "2026-12-31T00:30:00Z";
-    },
-  });
-  assert.equal(moves().length, 1);
-  assert.match(moves()[0], /update-branch/);
-});
+test("an update behind its base is left for Ouro Current's next run where its checks can't be read or GitHub refuses, never with auto-merge on", async () => {
+  const unread = await opened({ state: "BEHIND", checks: null, isPrivate: true });
+  await unread.look({ looks: 80 });
+  assert.deepEqual(unread.moves(), []);
 
-test("where GitHub refuses to update a branch, auto-merge has it updated and goes off again until the new commit's checks pass", async () => {
-  const { repo, world, look, moves } = await opened({ state: "BEHIND" });
-  repo.merging.updateRefused = true;
-  await look({ looks: 14 });
-  assert.deepEqual([...new Set(moves().map((call) => call.split(" ")[0]))], ["PUT", "arm"]);
-  assert.equal(moves().filter((call) => call.startsWith("arm")).length, 1);
-  repo.merging.state = "UNSTABLE";
-  world.checks = [passed, running];
-  await look();
-  assert.match(moves().at(-1), /^disarm/);
+  const refused = await opened({ state: "BEHIND" });
+  refused.repo.merging.updateRefused = true;
+  refused.pr.auto_merge = { merge_method: "squash" };
+  await refused.look({ looks: 4 });
+  assert.deepEqual(refused.moves().map((call) => call.split(" ")[0]), ["PUT", "disarm"]);
+  assert.match(refused.log.at(-1), /next run builds it on the newest one/);
 });
 
 test("auto-merge Ouro Current turned on is turned off on a clean pull request whose own check failed", async () => {

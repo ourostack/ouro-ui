@@ -21,8 +21,6 @@ const EVERY = 30 * SECOND;
 const FIRST_CHECK = 2 * MINUTE;
 /** One quick check can pass before another workflow's first check is listed, so no commit lands younger than this. */
 const YOUNGEST = MINUTE;
-/** A branch behind its base hides whether its checks passed. Where they can't be read either, they are given this long before the branch is updated. */
-const UNREAD = 30 * MINUTE;
 /** Between two jobs of one workflow a pull request can look clean too, so checks that can't be read must stay clean this long. */
 const SETTLED = MINUTE;
 /** After a refusal, or a look that needs more calls to repeat. */
@@ -150,16 +148,13 @@ function mergeText(pr) {
 }
 
 /** Brings an update behind its base up to date, which starts its checks again. */
-async function updateBranch(gh, repo, pr, armed) {
+async function updateBranch(gh, repo, pr) {
   try {
     await gh.put(`repos/${repo}/pulls/${pr.number}/update-branch`, { expected_head_sha: pr.headRefOid });
-    return { state: "waits", reason: "behind its base, so its branch was updated" };
-  } catch (error) {
-    // GitHub may refuse the app, which holds no `workflows` permission, when main's workflows changed. With auto-merge on,
-    // the organisation's own job updates the branch, and the next look turns it off until the new commit's checks pass.
-    if (armed) return { state: "waits", reason: "behind its base, with auto-merge on" };
-    const on = await autoMerge(gh, { node_id: pr.id, number: pr.number, title: pr.title }, mergeText(pr), pr.headRefOid);
-    return on.on ? { state: "waits", reason: "behind its base, with auto-merge on" } : { state: "refused", reason: error.message };
+    return "behind its base, so its branch was updated";
+  } catch {
+    // GitHub refuses the app when main's workflows changed, since it holds no `workflows` permission.
+    return "behind its base, so Ouro Current's next run builds it on the newest one";
   }
 }
 
@@ -220,7 +215,7 @@ export async function landUpdate(gh, publicGh, { repo, pr, base = pr.baseRefName
     if (explain && (await readChecks(gh, publicGh, repo, pr)) === "red") return waits("a check failed", "failed");
     return waits("its checks have not all passed");
   }
-  if (known.rest > now) return known.result;
+  if (known.rest > now && !armed) return known.result;
   const rest = (result, time = REST) => {
     known.rest = now + time;
     known.result = result;
@@ -231,9 +226,9 @@ export async function landUpdate(gh, publicGh, { repo, pr, base = pr.baseRefName
   const checks = await readChecks(gh, publicGh, repo, pr);
   if (!clean) {
     if (checks === "red") return rest(await waits("a check failed", "failed"));
-    // GitHub says only that it is behind, whatever its checks did, so a private repository's are given time instead.
-    if (checks === "running" || (checks !== "green" && now - committed < UNREAD)) return waits("behind its base, and its checks have not all passed");
-    return rest(await updateBranch(gh, repo, pr, armed));
+    if (checks === "running") return waits("behind its base, and its checks have not all passed");
+    // Where the checks can't be read, being behind hides whether they passed. Ouro Current's next run builds it on the newest base.
+    return rest(await waits(checks === "green" ? await updateBranch(gh, repo, pr) : "behind its base"));
   }
   if (checks === "running") return waits("its checks have not all passed");
   if (checks === "red") return rest(await waits("a check failed", "failed"));
