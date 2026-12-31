@@ -219,7 +219,7 @@ export function Writer({ ideas, snap }: PartProps): JSX.Element {
                   if (photo) ideas.setPhoto(undefined);
                   else file.current!.click();
                 }}
-                className="me-auto"
+                className="-ms-(--ouro-button-px) me-auto"
               >
                 {photo ? ideasWords.removePicture : ideasWords.addPicture}
               </Button>
