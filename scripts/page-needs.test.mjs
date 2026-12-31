@@ -54,8 +54,8 @@ test("joined views are one piece, a page with a reason is none, and a name the a
   assert.deepEqual(needs.map((need) => [need.title, need.views.map(({ view }) => view)]), [["The log", ["LogPage"]], ["Details", ["Details"]]]);
   assert.equal(wrong.length, 3);
   assert.match(wrong.join(" "), /OldPage.*NeverSheet.*LostPage/);
-  const { title, body } = issueFor(needs[0], { ...joined, why: "Sam asked for it." }, REPO);
-  assert.match(body, /^<!-- ouro-page: LogPage -->.*\n.*\n\nSam asked for it\.\n\n/);
+  const { title, body } = issueFor(needs[0], { ...joined, why: "Noor asked for it." }, REPO);
+  assert.match(body, /^<!-- ouro-page: LogPage -->.*\n.*\n\nNoor asked for it\.\n\n/);
   assert.equal(title, 'Draw "The log" from the shared pages, on iPhone and web');
   assert.match(body, /blob\/main\/App\/Log\.swift/);
   assert.match(body, /It stays on the phone\./);
@@ -95,7 +95,7 @@ test("a page split in two keeps its issue and gets a second, and two joined keep
 test("what a person adds to an issue stays, and one they rewrote is theirs", () => {
   const old = textOf(need("A")).body;
   const fresh = textOf({ ...need("A"), note: "New." }).body;
-  assert.equal(withText(`${old}\n\nSam: mind the fold.`, fresh), `${fresh}\n\nSam: mind the fold.`);
+  assert.equal(withText(`${old}\n\nNoor: mind the fold.`, fresh), `${fresh}\n\nNoor: mind the fold.`);
   const rewritten = `${marker("A")}\nOnly the top half.`;
   const theirs = plan([need("A")], [filed(1, need("A"), { body: rewritten })]);
   assert.deepEqual([theirs.create, theirs.update, theirs.close], [[], [], []]);

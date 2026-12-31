@@ -12,7 +12,7 @@
 //     "shared": "Packages/Pages/Sources",   the shared description, in Swift
 //     "platforms": { "web": ["pages/web/press"], "Android": ["pages/android/press"] },   what presses each platform's pages
 //     "guide": "pages/README.md",           how to add a page, linked from each issue
-//     "why": "Sam asked for the web app.",  who wants it, first in each issue; optional
+//     "why": "Noor asked for the web app.",  who wants it, first in each issue; optional
 //     "pages": { "The log": { "views": ["LogPage", "EarlierSheet"], "file": "Log.swift", "note": "It stays on the phone." } },
 //     "notPages": { "RootView": "chooses between the pages" }
 //   }
