@@ -64,6 +64,7 @@ function openDatabase(name: string): Promise<IDBDatabase> {
 }
 
 /** Storing a view of a larger buffer would store the whole buffer. */
+// Stryker disable next-line ConditionalExpression: a copy of a whole buffer stores the same bytes, only slower
 const ownBytes = (bytes: Uint8Array): Uint8Array => bytes.byteLength === bytes.buffer.byteLength ? bytes : bytes.slice();
 
 /**
@@ -75,8 +76,8 @@ export class BrowserStore {
   private readonly name: string;
   private opened: Promise<IDBDatabase> | null = null;
   private closed = false;
-  /** The transactions that may still change the store, by the signal that stops them. */
-  private readonly changing = new Map<AbortSignal, Promise<void>>();
+  /** Each stoppable job's last transaction, by the signal that stops it. */
+  private readonly changing = new WeakMap<AbortSignal, Promise<void>>();
   // Keys are encrypted before they are stored, so without a queue a later write could land first.
   private keys: Promise<void> = Promise.resolve();
 
@@ -88,7 +89,7 @@ export class BrowserStore {
     if (this.closed) return Promise.reject(new JobFailure("cancelled"));
     if (this.opened) return this.opened;
     const opened = openDatabase(this.name);
-    const forget = () => { if (this.opened === opened) this.opened = null; };
+    const forget = () => { this.opened = null; };
     this.opened = opened;
     // The browser closes a database whose data the person clears; the next use opens a new one.
     opened.then((db) => { db.onclose = forget; }, forget);
@@ -106,7 +107,7 @@ export class BrowserStore {
     });
     const abort = () => { try { transaction.abort(); } catch { /* It has ended. */ } };
     signal?.addEventListener("abort", abort);
-    if (signal && mode === "readwrite") this.changing.set(signal, settled(ended));
+    if (signal) this.changing.set(signal, settled(ended));
     try {
       const value = await work(transaction.objectStore("data"));
       await ended;
@@ -115,9 +116,6 @@ export class BrowserStore {
       abort();
       await settled(ended);
       throw error;
-    } finally {
-      signal?.removeEventListener("abort", abort);
-      if (signal) this.changing.delete(signal);
     }
   }
 
@@ -276,13 +274,12 @@ export class LockTicket {
     let answer!: (granted: boolean) => void;
     let fail!: (error: unknown) => void;
     this.granted = new Promise((resolve, reject) => { answer = resolve; fail = reject; });
-    this.granted.catch(() => {});
     // A browser refuses a signal together with ifAvailable, which is answered at once anyway.
     const options: LockOptions = ifAvailable ? { ifAvailable } : { signal: this.taking.signal };
     this.ended = navigator.locks.request(`ouro-app:${name}`, options, async (lock) => {
       const met = lock !== null && !this.released;
       answer(met);
-      if (met) await gate;
+      await gate;
     }).then(() => {}, (error: unknown) => { if (this.released) answer(false); else fail(error); });
   }
 
@@ -357,7 +354,7 @@ export class BrowserJobs {
     const end = (answer: Answer) => {
       // A stopped job may end long after, when another one has its id.
       if (stop.signal.aborted) return;
-      clearTimeout(this.running.get(key)?.timer);
+      clearTimeout(timer);
       this.running.delete(key);
       this.options.answer(job.id, generation, answer);
     };

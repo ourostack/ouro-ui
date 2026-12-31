@@ -9,17 +9,18 @@ export type Brain = (message: Message) => Reply | Promise<Reply>;
 
 /** Answers packets with a brain. A job's kind is kept for its answer, because the kind says where the answer holds bytes. */
 function answerPackets(brain: Brain): (packet: AppHostPacket) => Promise<AppHostPacket> {
-  const kinds = new Map<string, string>();
+  // The host refuses a job whose id or kind is no text, so here they can be anything.
+  const kinds = new Map<unknown, string>();
   return async (packet) => {
-    const { type, id = "" } = JSON.parse(packet.json) as { type: string; id?: string };
-    const message = unpackAppHostMessage(packet, type === "answer" ? kinds.get(id) : undefined) as Message;
+    const { id } = JSON.parse(packet.json) as { id?: string };
+    const message = unpackAppHostMessage(packet, kinds.get(id)) as Message;
     if (message.type === "answer") kinds.delete(message.id);
     const reply = await brain(message);
     // The host checks a reply part by part and keeps the good ones, so a bad part can't stop the reply here.
     const { jobs } = (reply ?? {}) as { jobs?: unknown };
-    if (Array.isArray(jobs)) for (const job of jobs as ({ id?: unknown; kind?: unknown } | null)[]) {
+    if (Array.isArray(jobs)) for (const job of jobs as ({ id: unknown; kind: string } | null)[]) {
       // The host refuses a second job with an id that is waiting for its answer.
-      if (typeof job?.id === "string" && typeof job.kind === "string" && !kinds.has(job.id)) kinds.set(job.id, job.kind);
+      if (job && !kinds.has(job.id)) kinds.set(job.id, job.kind);
     }
     return packAppHost(reply);
   };

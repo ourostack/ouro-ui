@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BrowserJobs, BrowserStore, JobFailure, LockTicket } from "./app-host-browser";
+import { BrowserJobs, BrowserStore, JobFailure, LockTicket, LONGEST_TIMER } from "./app-host-browser";
 import type { Job, JobInputs } from "./app-host-core";
 
 type Answers = ConstructorParameters<typeof BrowserJobs>[0]["answer"];
 const cleanups: (() => unknown)[] = [];
 afterEach(async () => {
+  vi.useRealTimers();
   for (const clean of cleanups.splice(0).reverse()) await clean();
   vi.restoreAllMocks();
 });
@@ -30,13 +31,16 @@ function openStore(name: string): BrowserStore {
 const live = new AbortController().signal;
 const job = <K extends keyof JobInputs>(kind: K, input: JobInputs[K], id = "a"): Job => ({ id, kind, input }) as Job;
 const write = (path: string, ...bytes: number[]): Job => job("file-write", { path, bytes: new Uint8Array(bytes) });
-/** Everything the browser keeps for an app, as another program would find it. */
-async function rawRecords(name: string): Promise<Map<string, unknown>> {
-  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+function rawDatabase(name: string): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
     const request = indexedDB.open(`ouro-app:${name}`);
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
+}
+/** Everything the browser keeps for an app, as another program would find it. */
+async function rawRecords(name: string): Promise<Map<string, unknown>> {
+  const db = await rawDatabase(name);
   const data = db.transaction("data").objectStore("data");
   const [keys, values] = await Promise.all([data.getAllKeys(), data.getAll()].map((request) => new Promise<unknown[]>((resolve, reject) => {
     request.onsuccess = () => resolve(request.result as unknown[]);
@@ -45,6 +49,8 @@ async function rawRecords(name: string): Promise<Map<string, unknown>> {
   db.close();
   return new Map(keys!.map((key, index) => [String(key), values![index]]));
 }
+
+const fakeTimers = () => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 
 describe("an app's browser store", () => {
   it("gives back what was saved after the app is opened again, and counts each save once", async () => {
@@ -150,6 +156,85 @@ describe("an app's browser store", () => {
     expect(await store.inbox()).toEqual([]);
   });
 
+  /** An opening that the test ends. */
+  function heldOpening() {
+    const close = vi.fn();
+    const request = { result: { close }, error: new DOMException("no room", "UnknownError") } as unknown as IDBOpenDBRequest;
+    vi.spyOn(indexedDB, "open").mockReturnValueOnce(request);
+    return { request, close };
+  }
+
+  it("gives up on a store that doesn't open in ten seconds, and closes one that opens later", async () => {
+    fakeTimers();
+    const { request, close } = heldOpening();
+    const store = openStore(appName());
+    let ended = false;
+    const failed = expect(store.inbox().finally(() => { ended = true; })).rejects.toThrow("The browser didn't open the app's store");
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(ended).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await failed;
+    expect(close).not.toHaveBeenCalled();
+    request.onsuccess!(new Event("success"));
+    expect(close).toHaveBeenCalledOnce();
+    expect(await store.inbox()).toEqual([]);
+  });
+
+  it("says why its store didn't open, and leaves no timer behind either way", async () => {
+    fakeTimers();
+    const { request } = heldOpening();
+    const store = openStore(appName());
+    const failed = expect(store.inbox()).rejects.toThrow("no room");
+    request.onerror!(new Event("error"));
+    await failed;
+    expect(vi.getTimerCount()).toBe(0);
+    await store.inbox();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("opens again after the browser closed it, as it does when a person clears its data", async () => {
+    const store = openStore(appName());
+    const opening = vi.spyOn(indexedDB, "open");
+    await store.inbox();
+    const db = (opening.mock.results[0]!.value as IDBOpenDBRequest).result;
+    db.close();
+    db.onclose!(new Event("close"));
+    expect(await store.inbox()).toEqual([]);
+    expect(opening).toHaveBeenCalledTimes(2);
+  });
+
+  it("undoes a save when a later part of it fails, and says why", async () => {
+    const store = openStore(appName());
+    await store.read("1");
+    vi.spyOn(IDBObjectStore.prototype, "get").mockImplementationOnce(() => {
+      const request = { error: new DOMException("bad disk", "UnknownError") } as unknown as IDBRequest<unknown>;
+      queueMicrotask(() => { request.onerror!(new Event("error")); });
+      return request;
+    });
+    await expect(store.perform(write("list", 1), live)).rejects.toThrow("bad disk");
+    await expect(store.perform(job("file-read", { path: "list" }), live)).rejects.toMatchObject({ reason: "missing" });
+    expect((await store.read("1")).revision).toBe(0);
+  });
+
+  it("asks the browser to have a save on the disk before it says it's done", async () => {
+    const store = openStore(appName());
+    const opened = vi.spyOn(IDBDatabase.prototype, "transaction");
+    await store.perform(write("list", 1), live);
+    expect(opened).toHaveBeenLastCalledWith("data", "readwrite", { durability: "strict" });
+  });
+
+  it("calls a key damaged when what it was locked with is gone", async () => {
+    const name = appName();
+    const store = openStore(name);
+    await store.perform(job("key-write", { key: "token", bytes: new Uint8Array([1]) }), live);
+    const db = await rawDatabase(name);
+    const change = db.transaction("data", "readwrite");
+    change.objectStore("data").delete("master");
+    await new Promise((resolve) => { change.oncomplete = resolve; });
+    db.close();
+    await expect(store.perform(job("key-read", { key: "token" }), live)).rejects.toMatchObject({ reason: "damaged" });
+  });
+
   it("stays closed", async () => {
     const store = openStore(appName());
     await store.inbox();
@@ -171,6 +256,25 @@ describe("an app's lock", () => {
     const third = new LockTicket(name, true);
     expect(await third.granted).toBe(true);
     await third.release();
+  });
+
+  it("is held until it's let go, and is no other app's", async () => {
+    const name = appName();
+    const held = async () => ((await navigator.locks.query()).held ?? []).filter((lock) => lock.name === `ouro-app:${name}`).length;
+    const ticket = new LockTicket(name, true);
+    const other = new LockTicket(appName(), true);
+    expect(await Promise.all([ticket.granted, other.granted])).toEqual([true, true]);
+    await other.release();
+    expect(await held()).toBe(1);
+    await ticket.release();
+    expect(await held()).toBe(0);
+  });
+
+  it("says why the browser refused it", async () => {
+    vi.spyOn(navigator.locks, "request").mockRejectedValue(new DOMException("not on this page", "SecurityError"));
+    const ticket = new LockTicket(appName());
+    await expect(ticket.granted).rejects.toThrow("not on this page");
+    await ticket.release();
   });
 
   it("can be asked for and taken back, which leaves nothing waiting", async () => {
@@ -241,19 +345,78 @@ describe("an app's jobs", () => {
   it("tells the brain only the reasons core lists, and reports an app's own mistake", async () => {
     const { jobs, answers, reports } = setUp({
       actions: { gone: () => { throw new JobFailure("missing"); }, broken: () => { throw new Error("oops"); } },
-      appJobs: { "App.known": () => "yes" },
+      appJobs: { "App.known": () => "yes", "App.broken": () => { throw new Error("oh no"); } },
     });
     jobs.start(job("action", { name: "gone", input: null }, "gone"), 1);
     jobs.start(job("action", { name: "broken", input: null }, "broken"), 1);
     jobs.start(job("action", { name: "toString", input: null }, "none"), 1);
     jobs.start({ id: "app", kind: "App.known", input: null }, 1);
     await expect.poll(() => answers).toHaveLength(4);
+    jobs.start({ id: "bad", kind: "App.broken", input: null }, 1);
+    await expect.poll(() => answers[4]).toMatchObject(["bad", 1, { ok: false }]);
     expect(answers).toEqual(expect.arrayContaining([
       ["gone", 1, { ok: false, error: "missing" }], ["broken", 1, { ok: false, error: "refused" }],
       ["none", 1, { ok: false, error: "unsupported" }], ["app", 1, { ok: true, value: "yes" }],
     ]));
-    expect(reports).toEqual(["job broken (action): Error: oops"]);
+    expect(reports).toEqual(["job broken (action): Error: oops", "job bad (App.broken): Error: oh no"]);
     expect(jobs.capabilities()).toEqual(expect.arrayContaining(["file-write", "App.known"]));
+  });
+
+  it.each(["DataError", "EncodingError", "NotReadableError", "OperationError", "UnknownError"])("calls a file damaged when the browser says %s", async (name) => {
+    const { jobs, store, answers, reports } = setUp();
+    vi.spyOn(store, "perform").mockRejectedValue(new DOMException("no", name));
+    jobs.start(job("file-read", { path: "list" }), 1);
+    await expect.poll(() => answers).toEqual([["a", 1, { ok: false, error: "damaged" }]]);
+    // Only a mistake in the app's own code is worth a report.
+    expect(reports).toEqual([]);
+  });
+
+  it.each([[job("random", { count: 1 }), 10_000], [job("action", { name: "go", input: null }), 30_000], [{ id: "a", kind: "App.go", input: null } as Job, 30_000]])("gives a job its time: %o", async (one, limit) => {
+    const { jobs, answers } = setUp({ actions: { go: () => null }, appJobs: { "App.go": () => null } });
+    const timer = vi.spyOn(globalThis, "setTimeout");
+    jobs.start(one, 1);
+    expect(timer).toHaveBeenCalledWith(expect.any(Function), limit);
+    await expect.poll(() => answers).toHaveLength(1);
+  });
+
+  it("forgets a job that was stopped or has answered", async () => {
+    fakeTimers();
+    const signals: AbortSignal[] = [];
+    const { jobs, store, answers, late } = setUp({
+      actions: { stuck: (_input, signal) => { signals.push(signal); return new Promise(() => {}); }, quick: (_input, signal) => { signals.push(signal); return null; } },
+      timeLimits: { action: 5 },
+    });
+    jobs.start(job("action", { name: "stuck", input: null }), 1);
+    await jobs.cancel("a", 1);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(late).toEqual([]);
+    jobs.start(job("action", { name: "quick", input: null }, "b"), 1);
+    await store.read("1");
+    expect(answers).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(0);
+    const abort = vi.spyOn(AbortController.prototype, "abort");
+    await jobs.cancel("b", 1);
+    await jobs.cancel("never started", 1);
+    await jobs.end();
+    expect(abort).not.toHaveBeenCalled();
+    expect(signals.map((signal) => signal.aborted)).toEqual([true, false]);
+  });
+
+  it("can stop a new job that took an id while the old one was still being stopped", async () => {
+    const signals: AbortSignal[] = [];
+    const { jobs, store } = setUp({ actions: { ask: (_input, signal) => { signals.push(signal); return new Promise(() => {}); } } });
+    let goOn!: () => void;
+    vi.spyOn(store, "stopped").mockReturnValueOnce(new Promise((resolve) => { goOn = resolve; }));
+    const ask = job("action", { name: "ask", input: null });
+    jobs.start(ask, 1);
+    await expect.poll(() => signals).toHaveLength(1);
+    const stopping = jobs.cancel("a", 1);
+    jobs.start(ask, 1);
+    await expect.poll(() => signals).toHaveLength(2);
+    goOn();
+    await stopping;
+    await jobs.cancel("a", 1);
+    expect(signals[1]!.aborted).toBe(true);
   });
 
   it("says when a job is late, stops it when told, and answers nothing after that", async () => {
@@ -352,6 +515,8 @@ describe("an app's jobs", () => {
 
   it("refuses a time limit for a job it can't do, or one the browser would read as none", () => {
     expect(() => setUp({ timeLimits: { reqest: 5 } })).toThrow("No job of kind reqest");
-    expect(() => setUp({ timeLimits: { request: 2 ** 31 } })).toThrow("time limit for request");
+    expect(() => setUp({ timeLimits: { request: LONGEST_TIMER + 1 } })).toThrow("time limit for request");
+    expect(() => setUp({ timeLimits: { request: 0 } })).toThrow("time limit for request");
+    expect(() => setUp({ timeLimits: { request: LONGEST_TIMER } })).not.toThrow();
   });
 });

@@ -169,6 +169,18 @@ describe("a browser app host", () => {
     expect(reports()).toEqual(["a reply with no message in flight"]);
   });
 
+  it("goes on after the page fails to show something", async () => {
+    const shown: unknown[] = [];
+    const { host, got } = tab(appName(), () => ({ v: 2, say: "hello" }), false, { present: (effect) => {
+      shown.push(effect);
+      if (effect.type === "say") throw new Error("the page broke");
+    } });
+    await host.open();
+    host.device({ change: "network", value: "offline" });
+    await expect.poll(() => got.map((message) => message.type)).toEqual(["start", "device"]);
+    expect(shown).toContainEqual({ type: "report", reason: "say: Error: the page broke" });
+  });
+
   it("keeps the good parts of a reply when its jobs are broken", async () => {
     const { host, words, reports } = tab(appName(), () => ({ v: 2, say: "still here", jobs: [null, 7] }) as unknown as NormalReply);
     await host.open();
@@ -282,6 +294,7 @@ describe("an app open in several tabs", () => {
     await first.host.open();
     const second = tab(name, nothing);
     await second.host.open({ link: "https://example.test/b" });
+    // It doesn't wait for the inbox to take the link.
     expect(second.pages()).toEqual(["store-in-use"]);
     await expect.poll(() => first.got.at(-1)).toMatchObject({ type: "answer", id: "keep", result: { ok: true } });
     expect(first.got.filter((message) => message.type === "errand")).toMatchObject([{ value: { link: "https://example.test/b" } }]);
@@ -329,6 +342,21 @@ describe("an app open in several tabs", () => {
     await first.host.close();
     await expect.poll(() => second.got.map((message) => message.type)).toEqual(["start", "errand"]);
     expect(second.got[1]).toMatchObject({ value: { link: "https://example.test/d" } });
+  });
+
+  it("shows a tab its page at once, while the link it was opened for is still being kept", async () => {
+    const name = appName();
+    const first = tab(name, nothing);
+    await first.host.open();
+    const append = BrowserStore.prototype.append;
+    let goOn!: () => void;
+    const held = new Promise<void>((resolve) => { goOn = resolve; });
+    vi.spyOn(BrowserStore.prototype, "append").mockImplementation(async function (this: BrowserStore, entry) { await held; return append.call(this, entry); });
+    const second = tab(name, nothing);
+    await second.host.open({ link: "https://example.test/slow" });
+    expect(second.pages()).toEqual(["store-in-use"]);
+    goOn();
+    await expect.poll(() => first.got.at(-1)).toMatchObject({ type: "errand", value: { link: "https://example.test/slow" } });
   });
 
   it("tells the running tab about a link that was kept, though the next one was refused", async () => {
@@ -437,7 +465,7 @@ describe("an app open in several tabs", () => {
     vi.spyOn(Date, "now").mockImplementation(() => clock() - 60_000);
     // Input goes on in the tab that has to let go, and must not put it off either.
     const typing = setInterval(() => first.host.back(), 50);
-    let took = 0;
+    let took: number;
     try {
       await expect.poll(() => second.got.map((message) => message.type)).toContain("start");
       took = performance.now() - from;

@@ -18,6 +18,11 @@ const CLOSE_MS = 10_000;
 const TAKEOVER_MS = 2_000;
 const KEEP_AGAIN_MS = 5_000;
 
+/** What the host does itself, each after the one before it has ended. The app's page shows everything else. */
+const IN_TURN: readonly string[] = [
+  "lock", "lock-came", "look-in-inbox", "keep-again", "inbox", "start-job", "cancel-job", "drop-brain", "send", "ask-takeover",
+];
+
 const isAsk = (data: unknown): data is Ask => {
   const { at, by } = (data ?? {}) as Partial<Ask>;
   return Number.isFinite(at) && typeof by === "string";
@@ -124,7 +129,7 @@ export class BrowserAppHost {
         const store = await this.holding(this.store.read(this.options.appVersion));
         this.opened({ ...common, now: Date.now(), lock: "acquired", store, ...(link === null ? {} : { keepAs }) });
       } else {
-        this.ticket = null;
+        await this.release();
         this.opened({ ...common, now: Date.now(), lock: "busy", ...(link === null ? {} : { errand: { id: keepAs, value: { link } } }) });
       }
     } catch (error) {
@@ -256,8 +261,18 @@ export class BrowserAppHost {
 
   private add(...work: Work[]): void {
     if (this.ended) return;
-    this.queue.push(...work);
+    this.queue.push(...work.filter((one) => IN_TURN.includes(one.type)));
+    // The rest is shown now, or a person would look at an empty page for as long as the store takes to answer.
+    for (const one of work) if (!IN_TURN.includes(one.type)) this.show(one as Effect);
     void this.work();
+  }
+
+  private show(effect: Effect): void {
+    try {
+      this.options.present(effect);
+    } catch (error) {
+      this.report(`${effect.type}: ${String(error)}`);
+    }
   }
 
   /** Does the work in order, and at once while nothing has to be waited for. */
@@ -307,7 +322,6 @@ export class BrowserAppHost {
       case "send": return this.send(work as unknown as { message: Message; generation: number });
       // No request of its own is left when a later one came first, and then that one stands.
       case "ask-takeover": return this.asked ? this.tabs.postMessage(this.asked) : undefined;
-      default: return this.options.present(work);
     }
   }
 
