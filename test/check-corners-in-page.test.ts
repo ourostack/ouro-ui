@@ -2787,7 +2787,7 @@ it.each(["before preparation", "during isolation", "during capture"])("drops a r
   }
 }, paintTimeout);
 
-it("shares one round between list cards without markers, the boxes well inside them and recoloured pictures", async () => {
+it("shares one round between list cards without markers, the boxes in them and recoloured pictures", async () => {
   const shape = (radius: number) => `border-radius:${radius}px;corner-shape:squircle;--sq-tl:${radius}px;--sq-tr:${radius}px;--sq-br:${radius}px;--sq-bl:${radius}px`;
   const root = render(`<style>
     #list { display:flex; gap:12px; margin:0; padding:12px; list-style:none; }
@@ -2808,7 +2808,8 @@ it("shares one round between list cards without markers, the boxes well inside t
   };
   try {
     expect(await scan()).toEqual([]);
-    expect(captures).toBe(3);
+    // The cards are masked together, then the box in one of them: four shots, where each alone would take three.
+    expect(captures).toBe(4);
 
     for (const [id, name] of [["card", "li#card"], ["well", "div#well.well"], ["tinted", "li#tinted"]] as const) {
       const leak = document.createElement("div");
@@ -2818,19 +2819,23 @@ it("shares one round between list cards without markers, the boxes well inside t
       leak.remove();
     }
 
-    // A box in its card's corners, a filter that spreads, and a marker each need a round of their own.
-    list.style.setProperty("--inset", "0px");
+    // A box in its card's corners shares too.
+    list.style.setProperty("--inset", "2px");
     expect(await scan()).toEqual([]);
-    expect(captures).toBeGreaterThan(3);
+    expect(captures).toBe(4);
     list.style.removeProperty("--inset");
+    // A filter that spreads needs a round of its own, unless the card clips it; so does a marker.
     const hue = root.querySelector<HTMLElement>(".hue")!;
-    hue.style.filter = "blur(1px)";
+    hue.style.filter = "drop-shadow(1px 1px 1px #000)";
     await scan();
-    expect(captures).toBeGreaterThan(3);
+    expect(captures).toBeGreaterThan(4);
+    root.querySelector<HTMLElement>("#tinted")!.style.overflow = "hidden";
+    expect(await scan()).toEqual([]);
+    expect(captures).toBe(4);
     hue.style.filter = "";
     list.style.listStyle = "inside disc";
     await scan();
-    expect(captures).toBeGreaterThan(3);
+    expect(captures).toBeGreaterThan(4);
   } finally {
     state.__ouroPaintCapture = capture;
   }
@@ -2838,11 +2843,18 @@ it("shares one round between list cards without markers, the boxes well inside t
 
 it("still finds a nested leak its card's lower layer matches, and text that runs out of a list card", async () => {
   const shape = (radius: number) => `border-radius:${radius}px;corner-shape:squircle;--sq-tl:${radius}px;--sq-tr:${radius}px;--sq-br:${radius}px;--sq-bl:${radius}px`;
-  const root = render(`<div id="outer" style="position:relative;width:200px;height:140px;padding:24px;box-sizing:border-box;background:#fff;${shape(16)}">
-    <div style="position:absolute;inset:10px;z-index:-1;background:#f40"></div>
-    <div id="inner" style="position:relative;height:100%;background:#d8e6f5;${shape(12)}"><div style="position:absolute;inset:0;background:#f40"></div></div>
-  </div>`);
-  expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div#inner");
+  const inner = (style: string) => `<div id="inner" style="position:relative;height:100%;background:#d8e6f5;${shape(12)}"><div style="position:absolute;inset:0;background:${style}"></div></div>`;
+  const outer = `width:200px;height:140px;padding:24px;box-sizing:border-box;background:#fff;${shape(16)}`;
+  const root = render("");
+  // Masking the card with its box would move what lies under one of them over it, and hide the box's leak.
+  for (const html of [
+    `<div id="outer" style="position:relative;${outer}"><div style="position:absolute;inset:10px;z-index:-1;background:#f40"></div>${inner("#f40")}</div>`,
+    `<div style="position:relative;width:200px"><div style="position:absolute;left:18px;top:18px;width:164px;height:104px;background:#f40"></div><div id="outer" style="${outer}">${inner("#fff")}</div></div>`,
+    `<div id="outer" style="position:relative;transform-style:preserve-3d;${outer}">${inner("#f40")}<div style="position:absolute;inset:10px;transform:translateZ(-1px);background:#f40"></div></div>`,
+  ]) {
+    root.innerHTML = html;
+    expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div#inner");
+  }
   root.innerHTML = `<ul style="list-style:none;margin:0;padding:12px">
     <li id="a" style="width:100px;height:80px;margin-bottom:20px;background:#eef4fa;${shape(16)}"><div style="white-space:nowrap;color:#000;font:16px/16px monospace">A label that runs past the card</div></li>
     <li id="b" style="width:100px;height:80px;background:#eef4fa;${shape(16)}"></li>
@@ -4168,3 +4180,16 @@ describe("a bar fixed over a rounded panel", () => {
     expect(places()).toEqual(at);
   });
 });
+
+it("finds a leak on a surface a pinned bar would cover at the window's top, and brings its neighbours into view with it", async () => {
+  const shape = "border-radius:16px;corner-shape:squircle;--sq-tl:16px;--sq-tr:16px;--sq-br:16px;--sq-bl:16px";
+  const card = (id: string) => `<div id="${id}" style="position:relative;width:100px;height:60px;margin-bottom:20px;background:#eef4fa;${shape}"></div>`;
+  const root = render(`<div id="bar" style="position:fixed;z-index:9;inset:0 0 auto;height:120px;background:#fff"></div><div style="height:200vh"></div>${card("a")}${card("b")}<div style="height:200vh"></div>`);
+  const leak = document.createElement("div");
+  leak.style.cssText = "position:absolute;inset:0;background:#f40";
+  root.querySelector("#a")!.append(leak);
+  expect((await findSquirclePaint()).map((issue) => issue.element)).toEqual(["div#a"]);
+  root.querySelector("#bar")!.remove();
+  root.querySelector("#b")!.append(leak);
+  expect((await findSquirclePaint()).map((issue) => issue.element)).toEqual(["div#b"]);
+}, paintTimeout);

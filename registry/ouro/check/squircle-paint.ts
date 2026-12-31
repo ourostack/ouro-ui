@@ -890,42 +890,31 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
   const hasMarker = (el: Element, computed: CSSStyleDeclaration) =>
     computed.display === "list-item" &&
     (computed.listStyleType !== "none" || computed.listStyleImage !== "none" || !["none", "normal"].includes(getComputedStyle(el, "::marker").content));
-  // Whether a box lies inside the surface clear of its corners, so neither one's mask reaches paint the other is judged on.
-  // A round corner lies inside a squircle of the same radius, so the round one serves for both.
-  const clearOfCorners = ({ rect, prep, corners }: { rect: DOMRect; prep: Prepared; corners: Corner[] }, box: Box) =>
-    box.left >= rect.left && box.top >= rect.top && box.right <= rect.right && box.bottom <= rect.bottom &&
-    corners.every((corner, index) => {
-      const x = corner.x * prep.scaleX;
-      const y = corner.y * prep.scaleY;
-      const inX = index === 0 || index === 3 ? box.left - rect.left : rect.right - box.right;
-      const inY = index < 2 ? box.top - rect.top : rect.bottom - box.bottom;
-      return inX >= x || inY >= y || ((x - inX) / x) ** 2 + ((y - inY) / y) ** 2 <= 1;
-    });
   const batchCandidate = (index: number, prep: Prepared) => {
     if (prep.nested.length > 0 || prep.siblings.length > 0 || prep.outlines.length > 0 || prep.ownEffects || prep.ownBorderImage) return null;
     const rect = prep.el.getBoundingClientRect();
     if (!fullyVisible(prep.el, rect)) return null;
     if (prep.style.display === "inline" && [...prep.el.getClientRects()].filter((part) => part.width >= 2 && part.height >= 2).length > 1) return null;
     const sources = [prep.el, ...prep.el.querySelectorAll("*")].filter(visible);
-    const sourceRects = sources.map((source) => source.getBoundingClientRect());
+    // Text can run out of the box it is in, and what a surface's own text draws out there is the surface's.
+    const textRects = (source: Element) => [...source.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE && node.textContent!.trim()).flatMap((node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return [...range.getClientRects()];
+    });
+    const sourceRects = sources.flatMap((source) => [source.getBoundingClientRect(), ...textRects(source)]);
     let filtered = false;
-    let spills = false;
-    // The mask makes the surface a stacking context, which can move or blend these layers over a surface nested in it.
-    let restacks = false;
-    const restacking = (computed: CSSStyleDeclaration) => !["auto", "0"].includes(computed.zIndex) || computed.mixBlendMode !== "normal";
     for (const source of sources) {
       const computed = getComputedStyle(source);
-      if (hasMarker(source, computed) || hasOutwardEffect(computed)) return null;
+      // A surface that clips its contents keeps in whatever they draw round themselves.
+      const contained = source !== prep.el && prep.clippedContents;
+      if ((hasMarker(source, computed) || hasOutwardEffect(computed)) && !contained) return null;
       filtered ||= !["", "none"].includes(computed.filter);
-      // A lone check owns whatever a list item's contents draw outside it, so a batch sends that paint there.
-      spills ||= computed.display === "list-item";
-      restacks ||= source !== prep.el && restacking(computed);
       for (const pseudo of ["::before", "::after"]) {
         const pseudoStyle = getComputedStyle(source, pseudo);
         if (pseudoStyle.content === "none" || pseudoStyle.content === "normal") continue;
-        if (!prep.clipped || hasOutwardEffect(pseudoStyle)) return null;
+        if (!prep.clipped || (hasOutwardEffect(pseudoStyle) && !prep.clippedContents)) return null;
         filtered ||= !["", "none"].includes(pseudoStyle.filter);
-        restacks ||= restacking(pseudoStyle);
       }
     }
     const paintBounds: Box = {
@@ -937,9 +926,15 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     const clip = clipOf(rect);
     const corners = prep.initial.corners;
     const mask = clipPath([{ width: prep.initial.width, height: prep.initial.height, corners, offsetX: 0, offsetY: 0 }]);
-    return { index, prep, rect, clip, sourceRects, paintBounds, corners, mask, filtered, spills, restacks };
+    return { index, prep, rect, clip, sourceRects, paintBounds, corners, mask, filtered };
   };
   type Candidate = NonNullable<ReturnType<typeof batchCandidate>>;
+  // Whatever stays put while the page scrolls can cover a surface brought to the window's edge.
+  const pinned = [...document.querySelectorAll<HTMLElement>("body *")].filter((el) => ["fixed", "sticky"].includes(getComputedStyle(el).position) && visible(el));
+  const covered = (el: HTMLElement) => {
+    const rect = el.getBoundingClientRect();
+    return pinned.some((other) => !other.contains(el) && !el.contains(other) && overlaps(other.getBoundingClientRect(), rect));
+  };
   const done = new Uint8Array(mine.length);
   const forceSingle = new Uint8Array(mine.length);
   const prepared = new Map<number, Prepared | null>();
@@ -982,13 +977,16 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       if (!single) { done[position] = 1; continue; }
       const ancestorScrollers = recordScrollers(el);
       const scrollState = () => ancestorScrollers.map((node) => `${node.scrollLeft},${node.scrollTop}`).join(";") + `;${scrollX},${scrollY}`;
-      // Batch plain surfaces currently visible together that are disjoint, or nested clear of each other's corners; any difference or frame drift falls back to a lone check.
+      // Batch the plain surfaces in view: every one shares the unmasked shots, and those whose paint could meet, as a card and the box in it, are masked in turns. Any difference or frame drift falls back to a lone check.
       if (!forceSingle[position]) {
         const currentRect = el.getBoundingClientRect();
         if (currentRect.height <= innerHeight && currentRect.width <= innerWidth) {
           if (!fullyVisible(el, currentRect)) {
             const scrolledFrom = scrollState();
-            el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+            // Near the top, so the surfaces after it come into view with it.
+            el.scrollIntoView({ block: "start", inline: "center", behavior: "instant" });
+            scrollBy({ top: -margin, behavior: "instant" });
+            if (!fullyVisible(el, el.getBoundingClientRect()) || covered(el)) el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
             if (scrollState() !== scrolledFrom) {
               prepared.clear();
               await nextFrame(2);
@@ -999,20 +997,20 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
           const first = batchCandidate(position, single);
           if (first) {
             const group = [first];
+            const turns: Candidate[][] = [[first]];
             const union: PaintClip = { ...first.clip };
             for (let next = position + 1; next < mine.length; next++) {
               if (done[next] || forceSingle[next]) continue;
               const otherEl = mine[next]!;
               const br = otherEl.getBoundingClientRect();
               if (!inViewport(br)) continue;
-              const approx: Box = { left: br.left - 2, top: br.top - 2, right: br.right + 2, bottom: br.bottom + 2 };
-              const apart = (existing: Candidate, box: Box) =>
-                !overlaps(box, existing.paintBounds) || (!existing.restacks && existing.prep.el.contains(otherEl) && clearOfCorners(existing, box));
-              if (!group.every((existing) => apart(existing, approx))) continue;
               const otherPrep = getPrepared(next);
               if (!otherPrep) { done[next] = 1; continue; }
               const candidate = batchCandidate(next, otherPrep);
-              if (!candidate || !group.every((existing) => apart(existing, candidate.paintBounds))) continue;
+              if (!candidate) continue;
+              const turn = turns.find((entries) => entries.every((existing) => !overlaps(candidate.paintBounds, existing.paintBounds)));
+              if (turn) turn.push(candidate);
+              else turns.push([candidate]);
               const ux = Math.min(union.x, candidate.clip.x);
               const uy = Math.min(union.y, candidate.clip.y);
               const ur = Math.max(union.x + union.width, candidate.clip.x + candidate.clip.width);
@@ -1026,25 +1024,31 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
               union.pageY = visualViewport!.pageTop + uy;
             }
             if (group.length >= 2) {
-              const savedGroup = group.map((entry) => ({
+              const savedGroup = turns.flatMap((entries, turn) => entries.map((entry) => ({
                 entry,
+                turn,
                 originalStyle: entry.prep.el.getAttribute("style"),
                 normalizedStyle: entry.prep.el.style.cssText,
                 clipPath: save(entry.prep.el, "clip-path"),
                 transition: save(entry.prep.el, "transition"),
-              }));
+              })));
               try {
                 for (const item of savedGroup) item.entry.prep.el.style.setProperty("transition", "none", "important");
                 const batchActual = await shoot(union, describe(el));
-                for (const item of savedGroup) item.entry.prep.el.style.setProperty("clip-path", item.entry.mask, "important");
-                // A filtered layer can reach the screen a frame late.
-                if (group.some((entry) => entry.filtered)) await nextFrame(2);
-                const batchMasked = await shoot(union, describe(el));
-                for (const item of savedGroup) restore(item.entry.prep.el, "clip-path", item.clipPath);
+                const maskedTurns: string[] = [];
+                for (const [turn, entries] of turns.entries()) {
+                  const items = savedGroup.filter((item) => item.turn === turn);
+                  for (const item of items) item.entry.prep.el.style.setProperty("clip-path", item.entry.mask, "important");
+                  // A filtered layer, or one the turn before masked, can reach the screen a frame late.
+                  if (turn > 0 || entries.some((entry) => entry.filtered)) await nextFrame(2);
+                  maskedTurns.push(await shoot(union, describe(el)));
+                  for (const item of items) restore(item.entry.prep.el, "clip-path", item.clipPath);
+                }
                 await nextFrame(2);
                 const batchRestored = await shoot(union, describe(el));
-                for (const entry of group) {
-                  const ownPoint = (px: number, py: number) => entry.spills || entry.sourceRects.some((box) =>
+                for (const { entry, turn } of savedGroup) {
+                  const batchMasked = maskedTurns[turn]!;
+                  const ownPoint = (px: number, py: number) => entry.sourceRects.some((box) =>
                     px >= box.left - 0.5 && px < box.right + 0.5 && py >= box.top - 0.5 && py < box.bottom + 0.5,
                   );
                   const firstDiff = await differences(batchActual, batchMasked, batchMasked, null, null, [], undefined, null, [], union, entry.rect, entry.prep.initial.width, entry.prep.initial.height, entry.corners, entry.prep.initial.native, entry.prep.clipped, entry.prep.clippedContents, false, [], false, ownPoint, null, null, null, [], [], null, entry.clip);
