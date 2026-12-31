@@ -1091,12 +1091,24 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     }
   };
   // Scrolling to one surface can take another away: a popup leaves with its trigger, and a bar shown for the row under the pointer
-  // hides. So when a scroll is coming, what is in view is read early, then what an open popup's own scroller hides. A scroll can also
-  // uncover a surface, so the page then goes back to where it was and every surface is read in the page's order.
+  // hides. So when a scroll is coming, what is in view is read early, then what the scroller of an open popup or panel hides. A scroll
+  // can also uncover a surface, so the page then goes back to where it was and every surface is read in the page's order.
   const isFixed = (el: Element | null): boolean => el !== null && (getComputedStyle(el).position === "fixed" || isFixed(el.parentElement));
+  // Whether the page can stay where it is while this one is scrolled to.
+  const inOpenPopup = (el: Element): boolean => {
+    for (let node = el.parentElement; node; node = node.parentElement) {
+      const { overflowX, overflowY } = getComputedStyle(node);
+      if (!/auto|scroll/.test(overflowX + overflowY)) continue;
+      if (isFixed(node)) return true;
+      if (!fullyVisible(node, node.getBoundingClientRect())) return false;
+      for (let box: Element | null = node; box; box = box.parentElement) if (getComputedStyle(box).position === "absolute") return true;
+      return false;
+    }
+    return isFixed(el);
+  };
   const inView = [...mine.keys()].filter((index) => fullyVisible(mine[index]!, mine[index]!.getBoundingClientRect()));
   const early = inView.length === mine.length && obscured(inView).size === 0 ? [] : mine
-    .map((el, index) => ({ el, turn: inView.includes(index) ? Number(!isFixed(el)) : isFixed(el) ? 2 : 3 }))
+    .map((el, index) => ({ el, turn: inView.includes(index) ? Number(!isFixed(el)) : inOpenPopup(el) ? 2 : 3 }))
     .filter(({ turn }) => turn < 3)
     .sort((a, b) => a.turn - b.turn)
     .map(({ el }) => el);
@@ -1146,7 +1158,6 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       }
       if (done[position]) continue;
       const el = mine[position]!;
-      if (reported.has(el)) { done[position] = 1; continue; }
       surfaceAt = `surface ${position + 1} of ${mine.length} (${describe(el)})`;
       surfaceStart = Date.now();
       steps = 0;
@@ -1175,9 +1186,9 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
           const union: PaintClip = { ...first.clip };
           // A surface read early is read again later, so a round never reaches past the early ones.
           const end = position < early.length ? early.length : mine.length;
-          const hidden = obscured([...mine.keys()].filter((next) => next > position && next < end && !reported.has(mine[next]!) && !done[next] && !forceSingle[next] && inViewport(mine[next]!.getBoundingClientRect())));
+          const hidden = obscured([...mine.keys()].filter((next) => next > position && next < end && !done[next] && !forceSingle[next] && inViewport(mine[next]!.getBoundingClientRect())));
           for (let next = position + 1; next < end; next++) {
-            if (done[next] || forceSingle[next] || reported.has(mine[next]!)) continue;
+            if (done[next] || forceSingle[next]) continue;
             const otherEl = mine[next]!;
             const br = otherEl.getBoundingClientRect();
             if (!inViewport(br) || hidden.has(next)) continue;
@@ -2052,7 +2063,8 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       decoded.clear();
     }
       done[position] = 1;
-      if (found && el.isConnected) {
+      // One reported early is still read in its turn, since a later one can need its scroll.
+      if (found && el.isConnected && !reported.has(el)) {
         reported.add(el);
         const corner = ["top left", "top right", "bottom right", "bottom left"][found.corner]!;
         issues.push({ ref: ref(el), rule: "squircle-paint", element: describe(el), detail: `paint shows outside the ${corner} squircle corner at (${found.x}, ${found.y})` });

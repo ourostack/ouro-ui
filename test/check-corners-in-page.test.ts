@@ -4442,16 +4442,28 @@ it("never passes a surface in a shared round for lying under a bar or being cut 
     const at = (id: string, left: number, top: number, of: string) => `<div style="position:absolute;left:${left}px;top:${top}px">${card(id, of)}</div>`;
     const bars = `<div style="position:fixed;z-index:9;inset:0 0 auto;${bar}"></div><div style="position:fixed;z-index:9;inset:auto 0 0;${bar}"></div>`;
     const start = innerHeight;
-    root.innerHTML = `${bars}<div style="position:relative;height:${innerHeight * 4}px">${at("z", 20, start - innerHeight * 0.4, "")}${at("a", 20, start + innerHeight * 0.25, "")}${at("b", 200, start + 10, leak)}</div>`;
-    scrollTo(0, start);
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    expect((await findSquirclePaint()).map(({ element }) => element.split(".")[0])).toEqual(["div#b"]);
-    expect(scrollY).toBe(start);
+    for (const [of, leaks] of [["", ["div#b"]], [leak, ["div#a", "div#b"]]] as const) {
+      root.innerHTML = `${bars}<div style="position:relative;height:${innerHeight * 4}px">${at("z", 20, start - innerHeight * 0.4, "")}${at("a", 20, start + innerHeight * 0.25, of)}${at("b", 200, start + 10, leak)}</div>`;
+      scrollTo(0, start);
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      expect((await findSquirclePaint()).map(({ element }) => element)).toEqual(leaks);
+      expect(scrollY).toBe(start);
+    }
     scrollTo(0, 0);
     // So is one whose cover goes while a later surface is read, with nothing scrolled.
     captured = ({ x }) => { if (x > 200) root.querySelector("#toast")?.remove(); };
     expect(await scan(`<div id="toast" style="position:fixed;z-index:9;left:0;top:0;width:200px;height:300px;background:#fff"></div>${at("b", 20, 40, leak)}${at("c", 300, 40, "")}<div style="position:absolute;left:390px;top:30px;width:20px;height:20px;background:#07c"></div>`)).toEqual(["div#b"]);
     captured = () => {};
+    // A fixed panel's scroll closes an open menu, so what the menu's scroller hides is read first.
+    const closeMenu = (event: Event) => { if ((event.target as Element).id === "panel") root.querySelector("#menu")?.remove(); };
+    document.addEventListener("scroll", closeMenu, true);
+    expect(await scan(`<div id="menu" style="position:absolute;left:0;top:0;width:140px;height:200px;overflow:auto">${space}${card("i", leak)}</div><div id="panel" style="position:fixed;left:200px;top:0;width:140px;height:200px;overflow:auto">${space}${card("p")}</div>`)).toEqual(["div#i"]);
+    document.removeEventListener("scroll", closeMenu, true);
+    // A panel goes back to where it was, so one that the page's scroll uncovers there is read there: the panel's middle is covered.
+    const cover = () => { root.querySelector<HTMLElement>("#cover")!.style.display = scrollY > 10 ? "none" : "block"; };
+    addEventListener("scroll", cover);
+    expect(await scan(`<div style="height:${innerHeight * 2}px"></div>${card("z")}${space}<div id="panel" style="position:fixed;left:200px;top:0;width:140px;height:400px;overflow:auto"><div style="height:20px"></div>${card("b", leak)}${space}${card("p")}</div><div style="position:fixed;z-index:9;left:200px;top:140px;width:140px;height:120px;background:#fff"></div><div id="cover" style="position:fixed;z-index:9;left:200px;top:0;width:140px;height:120px;background:#fff"></div>`)).toEqual(["div#b"]);
+    removeEventListener("scroll", cover);
     // A bar that appears once the page has scrolled.
     const appear = () => { root.querySelector<HTMLElement>("#late")!.style.display = scrollY > 10 ? "block" : "none"; };
     addEventListener("scroll", appear);
