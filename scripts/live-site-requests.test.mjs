@@ -195,6 +195,9 @@ test("a flood is reported when the look itself could not run, and what the open 
   report(SITE, [], RUN, again.gh, [flood]);
   assert.deepEqual(again.calls.map((call) => call[1]), ["edit"], "and a look that works calls nothing new");
   assert.match(open.calls[0].at(-1), /`node` \| 50,000/);
+  const held = fakeGh([{ number: 7, title: titleOf(SITE), state: "OPEN", body: "", labels: [{ name: "on-hold" }] }]);
+  report(SITE, null, RUN, held.gh, [flood]);
+  assert.deepEqual(held.calls[0], ["issue", "edit", "7", "--remove-label", "on-hold"], "a flood is news, so its issue is offered again");
   const first = fakeGh([]);
   assert.match(report(SITE, null, RUN, first.gh, [flood]), /the check could not run/);
   assert.equal(first.calls.at(-1)[1], "create");
