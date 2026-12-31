@@ -103,7 +103,8 @@ jobs:
             opened=0
             GH_TOKEN="$OPEN_TOKEN" bash scripts/open-pin-pr.sh "$BRANCH" "$title" "$body" || opened=$?
             # 75: the maintainer's API quotas are spent, so the next scheduled run opens it (#7248).
-            [ "$opened" != 75 ] || exit 0
+            # 76: a secondary limit paused it; the next scheduled run opens it.
+            [ "$opened" != 75 ] && [ "$opened" != 76 ] || exit 0
             [ "$opened" = 0 ] || exit "$opened"
             number=$(gh pr view "$BRANCH" --json number --jq .number)
           fi
