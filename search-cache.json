@@ -1,8 +1,8 @@
 {
   "spoonjoy/spoonjoy-v2": {
     "components/ouro/": {
-      "commit": "a7967d8ab281508d6ab7086d5727c8d8a9a9997b",
-      "at": "2026-12-31T10:18:01.807Z",
+      "commit": "ae19db1edd545ccbe3494cb3a7c0f8edf356c960",
+      "at": "2026-12-31T11:21:19.581Z",
       "total": 740,
       "paths": [
         "app/components/ouro/inspector/inspector.stories.tsx",
@@ -108,8 +108,8 @@
       ]
     },
     "\"ouro-ui-core\"": {
-      "commit": "a7967d8ab281508d6ab7086d5727c8d8a9a9997b",
-      "at": "2026-12-31T10:18:14.664Z",
+      "commit": "ae19db1edd545ccbe3494cb3a7c0f8edf356c960",
+      "at": "2026-12-31T11:21:25.978Z",
       "total": 17,
       "paths": [
         "README.md",
@@ -132,8 +132,8 @@
       ]
     },
     "defineCommand": {
-      "commit": "a7967d8ab281508d6ab7086d5727c8d8a9a9997b",
-      "at": "2026-12-31T10:18:21.140Z",
+      "commit": "ae19db1edd545ccbe3494cb3a7c0f8edf356c960",
+      "at": "2026-12-31T11:21:32.499Z",
       "total": 5,
       "paths": [
         "app/lib/ouro/ax/ax-command.ts",
@@ -144,8 +144,8 @@
       ]
     },
     "bindAx": {
-      "commit": "a7967d8ab281508d6ab7086d5727c8d8a9a9997b",
-      "at": "2026-12-31T10:18:27.641Z",
+      "commit": "ae19db1edd545ccbe3494cb3a7c0f8edf356c960",
+      "at": "2026-12-31T11:21:38.947Z",
       "total": 4,
       "paths": [
         "app/lib/ouro/ax/component.ts",
@@ -155,8 +155,8 @@
       ]
     },
     "ax-mcp": {
-      "commit": "a7967d8ab281508d6ab7086d5727c8d8a9a9997b",
-      "at": "2026-12-31T10:18:34.309Z",
+      "commit": "ae19db1edd545ccbe3494cb3a7c0f8edf356c960",
+      "at": "2026-12-31T11:21:45.471Z",
       "total": 1,
       "paths": [
         "app/lib/ouro/ax/ax-claims.ts"
@@ -286,90 +286,12 @@
       ]
     }
   },
-  "ourostack/ouro-md": {
-    "OuroButton": {
-      "commit": "9638292374ff13c485f481d9ee92f1720cab7963",
-      "at": "2026-12-31T10:18:47.579Z",
-      "total": 1,
-      "paths": [
-        "Sources/OuroMD/Sidebar.swift"
-      ]
-    },
-    "OuroToast": {
-      "commit": "9638292374ff13c485f481d9ee92f1720cab7963",
-      "at": "2026-12-31T10:18:53.706Z",
-      "total": 0,
-      "paths": []
-    },
-    "OuroBanner": {
-      "commit": "9638292374ff13c485f481d9ee92f1720cab7963",
-      "at": "2026-12-31T10:19:00.244Z",
-      "total": 1,
-      "paths": [
-        "Sources/OuroMD/Sidebar.swift"
-      ]
-    },
-    "OuroSheet": {
-      "commit": "9638292374ff13c485f481d9ee92f1720cab7963",
-      "at": "2026-12-31T10:19:06.624Z",
-      "total": 0,
-      "paths": []
-    },
-    "OuroEmptyState": {
-      "commit": "9638292374ff13c485f481d9ee92f1720cab7963",
-      "at": "2026-12-31T10:19:13.164Z",
-      "total": 1,
-      "paths": [
-        "Sources/OuroMD/Sidebar.swift"
-      ]
-    },
-    "OuroHX": {
-      "commit": "9638292374ff13c485f481d9ee92f1720cab7963",
-      "at": "2026-12-31T10:21:00.557Z",
-      "total": 7,
-      "paths": [
-        "Package.swift",
-        "Sources/OuroMD/Themes.swift",
-        "Sources/OuroMD/Sidebar.swift",
-        "Sources/OuroMD/EditorWebView.swift",
-        "Sources/OuroMD/ChangeHighlightTest.swift",
-        "Tests/OuroMDTests/EditorWebViewTests.swift",
-        "Tests/OuroMDTests/NativeAccessibilityPreferenceTests.swift"
-      ]
-    },
-    "\"import OuroAX\"": {
-      "commit": "9638292374ff13c485f481d9ee92f1720cab7963",
-      "at": "2026-12-31T09:25:25.803Z",
-      "total": 6,
-      "paths": [
-        "Sources/OuroMD/DocumentActionHandlers.swift",
-        "Sources/OuroMD/DocumentActions.swift",
-        "Sources/OuroMD/DocumentActionCommands.swift",
-        "Sources/OuroMD/MCPServer.swift",
-        "Sources/OuroMD/DocumentIntents.swift",
-        "Tests/OuroMDTests/DocumentIntentsTests.swift"
-      ]
-    }
-  },
   "ourostack/anyhoo": {
     "\"import OuroAX\"": {
       "commit": "ad0eb94beab93dcbe682617b7ad181baf7e0f208",
       "at": "2026-12-31T10:26:49.215Z",
       "total": 0,
       "paths": []
-    }
-  },
-  "ourostack/ouroboros": {
-    "components/ouro/": {
-      "commit": "d3139ce30d789ddef1bdec8702c9a842bdf9f875",
-      "at": "2026-12-31T10:30:04.481Z",
-      "total": 4,
-      "paths": [
-        "deploy/eval/u/build/kit-config.mjs",
-        "deploy/eval/u/results/k1-package.json",
-        "deploy/eval/u/results/ouro-baseline-summary.json",
-        "deploy/eval/u/results/ouro-rewrite.json"
-      ]
     }
   },
   "ourostack/factory": {
