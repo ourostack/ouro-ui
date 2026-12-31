@@ -1368,8 +1368,9 @@ async function updateVendorLock(pin, text, release, ctx) {
   // the old side is the commit the lock had.
   const checking = !asset && source.files.some((file) => CHECK_SOURCE.test(file.sourcePath));
   const brought = checking ? newCheckRules(await ctx.tarball(pin.follows, pin.commit), await ctx.tarball(pin.follows, release.tag), pin.current, release) : { rules: [], notes: [] };
-  // A vendored file that now imports a file beside it (`xray.ts` importing `./xray.kit.mts`) needs that file too: it is
-  // vendored beside it, and so is what it imports in turn.
+  // A vendored file that now imports a file beside it (`xray.ts` importing `./xray.kit.mts`) needs that file too, and
+  // so does one that opens a file beside it (`processes.mts` running `job.ps1`): it is vendored beside it, and so is what
+  // it imports or opens in turn.
   const added = asset ? [] : followImports(source.files, files, read);
   const axFix = asset || !ctx.consumerFile ? { files: {}, notes: [] } : await axImportFix(async (path) => (await ctx.consumerFile(path)) ?? undefined, source.files, files);
   Object.assign(files, axFix.files);
@@ -1387,7 +1388,7 @@ async function updateVendorLock(pin, text, release, ctx) {
   files[pin.file] = edited !== null && same(edited) ? edited : `${JSON.stringify(lock, null, 2)}\n`;
   const notes = [];
   if (moves.length) notes.push(`Follows the files ${REPOS[pin.follows]} renamed: ${moves.map((move) => `\`${move.from}\` is now \`${move.to}\``).join(", ")}${Object.keys(followed).length ? `, and so do the imports in ${list(Object.keys(followed))}` : ""}.`);
-  if (added.length) notes.push(`Vendors what the updated files now import: ${list(added.map((file) => file.generatedPath))}.`);
+  if (added.length) notes.push(`Vendors what the updated files now import or open: ${list(added.map((file) => file.generatedPath))}.`);
   notes.push(...axFix.notes);
   // The entry added above resolves the vendored files' `#ouro-ax/*`; otherwise the pull request says what is missing.
   if (Object.keys(axFix.files).length === 0) notes.push(...(await unresolvedAxImports(source.files, files, ctx)));
@@ -1431,6 +1432,19 @@ async function unresolvedAxImports(entries, files, ctx) {
 
 /** The relative and `#ouro-ax/` imports a module names: `from "./x.ts"`, `import "#ouro-ax/x.ts"`, `import("./x.ts")`. */
 const relativeImports = (text) => [...text.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["']((?:\.{1,2}\/|#ouro-ax\/)[^"']+)["']/g)].map((match) => match[1]);
+
+/**
+ * The files in its own folder that a module opens by name: `join(HERE, "job.ps1")`, where `HERE` is the module's folder,
+ * and `new URL("./job.ps1", import.meta.url)`. One in a folder above is left out: it can be the repository's own.
+ */
+const filesOpenedBeside = (text) => {
+  const folder = String.raw`(?:\w+\.)?dirname\(\s*(?:\w+\.)?fileURLToPath\(\s*import\.meta\.url\s*\)\s*\)|import\.meta\.dirname`;
+  const names = [...text.matchAll(new RegExp(String.raw`\b(?:const|let|var)\s+(\w+)\s*=\s*(?:${folder})`, "g"))].map((match) => match[1]);
+  const joins = new RegExp(String.raw`\b(?:join|resolve)\(\s*(?:${[folder, ...names.map((name) => String.raw`\b${name}\b`)].join("|")})((?:\s*,\s*(?:"[^"\n]+"|'[^'\n]+'))+)\s*,?\s*\)`, "g");
+  const joined = [...text.matchAll(joins)].map((match) => posix.join(...[...match[1].matchAll(/["']([^"']+)["']/g)].map((part) => part[1])));
+  const urls = [...text.matchAll(/\bnew URL\(\s*["']([^"']+)["']\s*,\s*import\.meta\.url\s*,?\s*\)/g)].map((match) => posix.normalize(match[1]));
+  return [...joined, ...urls].filter((path) => !/^(?:\.\.?(?:\/|$)|\/|\w+:)/.test(path)).map((path) => `./${path}`);
+};
 
 /** Ouro AX's package import, and the registry folder it names. */
 const AX_IMPORT = "#ouro-ax/";
@@ -1482,7 +1496,8 @@ const insertAt = (entries, sourcePath) => {
 };
 
 /**
- * Adds to a lock source each file a vendored module imports by a relative path that the source does not list yet,
+ * Adds to a lock source each file a vendored module imports by a relative path, or opens in its own folder by name,
+ * and that the source does not list yet,
  * from the same commit, at the same place relative to its importer. Returns the entries added, in the lock's order.
  */
 function followImports(entries, files, read) {
@@ -1493,7 +1508,8 @@ function followImports(entries, files, read) {
     const entry = queue.shift();
     const bytes = files[entry.generatedPath];
     if (!bytes || !/\.[cm]?[jt]sx?$/.test(entry.sourcePath)) continue;
-    for (const spec of relativeImports(bytes.toString("utf8"))) {
+    const module = bytes.toString("utf8");
+    for (const spec of [...relativeImports(module), ...filesOpenedBeside(module)]) {
       // `#ouro-ax/x.ts` is Ouro AX's own `registry/ouro/ax/x.ts`, vendored beside the source's other Ouro AX files.
       const ax = spec.startsWith(AX_IMPORT) ? axFolderOf(entries) : null;
       if (spec.startsWith(AX_IMPORT) && !ax) continue;
