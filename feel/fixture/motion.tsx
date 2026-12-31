@@ -380,6 +380,8 @@ const stateOf = (element: Element) => ownState.map((name) =>
  * close it) is told from what was already there. The elements each press went to are collected as it is made.
  */
 let armed: { element: Element; state: string; box: DOMRect } | undefined;
+/** The control `arm` was asked for when it was not in the page. */
+let armedFor: string | undefined;
 let beforeFirst = new WeakSet<Element>();
 // What each press went to, and whether it reached the control, judged as it is made, before the page answers it (a copy
 // button that swaps its icon removes what the press went to).
@@ -388,7 +390,12 @@ for (const type of ["pointerdown", "click"]) {
   window.addEventListener(type, (event) => {
     const on = event.composedPath()[0];
     const { clientX: x, clientY: y } = event as MouseEvent;
-    if (armed && event.isTrusted && on instanceof Element) pressedOn.push({ on, reached: reaches(armed.element, on) || !beforeFirst.has(on), x, y });
+    if (!event.isTrusted || !(on instanceof Element)) return;
+    if (armed) pressedOn.push({ on, reached: reaches(armed.element, on) || !beforeFirst.has(on), x, y });
+    else if (armedFor !== undefined) {
+      const come = find(armedFor);
+      pressedOn.push({ on, reached: !!come && reaches(come, on), x, y });
+    }
   }, true);
 }
 /**
@@ -400,17 +407,20 @@ function arm(target: string, first: boolean): void {
   if (first) beforeFirst = new WeakSet(document.querySelectorAll("*"));
   pressedOn.length = 0;
   armed = element?.isConnected ? { element, state: stateOf(element), box: element.getBoundingClientRect() } : undefined;
+  armedFor = armed ? undefined : target;
 }
 /**
  * Whether the press since `arm` reached its control: it went to the control, its label, what holds the control and no
  * other control, or what the control's first press brought, or it changed what the control says about itself. Otherwise,
- * where it went.
+ * where it went, and whether the control was already gone when the press was aimed (`absent`) and had not come back for it.
  */
-function received(): { landed: boolean; wentTo?: string } {
+function received(): { landed: boolean; wentTo?: string; absent?: boolean } {
   const was = armed;
+  const wasFor = armedFor;
   armed = undefined;
+  armedFor = undefined;
   const presses = pressedOn.splice(0);
-  if (!was) return { landed: true };
+  if (!was) return wasFor === undefined || presses.some(({ reached }) => reached) ? { landed: true } : { landed: false, wentTo: whereWent(presses[0]?.on), absent: true };
   if (presses.some(({ reached }) => reached) || stateOf(was.element) !== was.state) return { landed: true };
   const first = presses[0];
   return { landed: false, wentTo: `${whereWent(first?.on)}${first ? missed(was.element, first.x, first.y, first.on) : ""}` };

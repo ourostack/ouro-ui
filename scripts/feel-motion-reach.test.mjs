@@ -251,13 +251,18 @@ test("the motion sweep goes back to rows whose bars all come after its last look
     const nested = check("LateNested");
     assert.equal(nested.shown(/>button:\d+$/), 2, nested.said);
     // Its button comes past 1.5 s: only a rest that goes on while something is still to come finds it. A later hover waits
-    // 1.5 s at most, so what it can't reach again is named.
+    // 1.5 s at most, so each hover, press and key that can't reach it again is named, and none is counted.
     const past = attempt("LatePastLimit", "exercise", motion);
     const pastSaid = `LatePastLimit ${motion}: ${JSON.stringify(past)}`;
-    const [button, counts] = Object.entries(past.controls).find(([name]) => name.endsWith(">button:0")) ?? [];
-    assert.ok(counts?.click >= 1, pastSaid);
+    const button = [...Object.keys(past.controls), ...past.incomplete.map((entry) => entry.split(": ")[0])].find((name) => name.endsWith(">button:0"));
+    assert.ok(button, pastSaid);
+    const counts = past.controls[button] ?? {};
+    const missed = (what) => (past.skipped ?? []).filter((entry) => entry.startsWith(`${button}: ${what}`)).length;
+    assert.ok((counts.hover ?? 0) + missed("its hover 1 went to ") + missed("its hover 2 went to ") >= 2, pastSaid);
+    assert.ok(counts.click >= 1 || missed("its press 1 went to ") === 1, pastSaid);
+    // No press takes this button away, so one said to be gone after a press was never there for it.
+    assert.equal(missed("gone after "), 0, pastSaid);
     for (const key of ["Tab", "Enter", "Space"]) assert.ok(counts[key] === 1 || past.incomplete.includes(`${button}: gone before ${key}`), pastSaid);
-    assert.ok(counts.hover === 2 || past.skipped?.some((entry) => entry.startsWith(`${button}: its hover 2 went to `)), pastSaid);
     assert.ok(past.incomplete.every((entry) => entry.startsWith(`${button}: gone before `)), pastSaid);
     const never = check("LateNever");
     const said = (part) => (never.list.skipped ?? []).filter((entry) => entry.includes(part));
