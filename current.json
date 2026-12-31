@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-31T11:38:44.443Z",
+  "generatedAt": "2026-12-31T11:52:52.080Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -371,14 +371,14 @@
     },
     {
       "repo": "ourostack/ouro-ui-apple",
-      "state": "pr",
+      "state": "scheduled",
       "pins": [
         {
           "file": "core-provenance.json",
           "follows": "core",
-          "current": "v1.18.24",
+          "current": "v1.18.25",
           "latest": "v1.18.25",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
@@ -389,10 +389,7 @@
           "behind": true
         }
       ],
-      "pr": {
-        "number": 955,
-        "url": "https://github.com/ourostack/ouro-ui-apple/pull/955"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-ui-windows",
