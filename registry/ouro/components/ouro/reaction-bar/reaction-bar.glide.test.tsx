@@ -5,6 +5,7 @@ import { commands, userEvent } from "vitest/browser";
 import { ReactionBar } from "@/registry/ouro/components/ouro/reaction-bar/reaction-bar";
 import type { EmojiCatalogue } from "@/registry/ouro/components/ouro/emoji/emoji";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 
 // ReactionBar's reactions glide when a change moves them, so a count that arrives never makes a neighbour jump or overlap it.
 
@@ -197,6 +198,27 @@ describe("ReactionBar glide", () => {
     await userEvent.keyboard("a");
     await act(async () => host!.querySelector<HTMLElement>('[data-ouro-part="quick"]')!.click());
     expect(buttons().flatMap(glides).length).toBeGreaterThan(0);
+  });
+
+  it("ends a glide still running when a key brings focus into the bar, and lets it run when a press does", async () => {
+    const buttons = await mount(false, { "--ouro-duration-base": "5s" });
+    const field = document.createElement("input");
+    host!.before(field);
+    try {
+      await act(async () => field.focus());
+      await act(async () => host!.querySelector<HTMLElement>('[data-ouro-part="quick"]')!.click());
+      const gliding = buttons().flatMap(glides).length;
+      expect(gliding).toBeGreaterThan(0);
+      document.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse", bubbles: true }));
+      await act(async () => buttons()[1]!.focus());
+      expect(buttons().flatMap(glides)).toHaveLength(gliding);
+      await act(async () => field.focus());
+      await pressTab();
+      await expect.poll(() => document.activeElement).toBe(buttons()[0]);
+      expect(buttons().flatMap(glides)).toHaveLength(0);
+    } finally {
+      field.remove();
+    }
   });
 
   it("takes the new places at once under reduced motion", async () => {

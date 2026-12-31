@@ -60,15 +60,15 @@ export interface FocusHandoffOptions {
  * or when the element's parent left too: when a whole region goes (a route change), the app
  * decides where focus lands. A list item that held only the element (a list's row in its `<li>`)
  * may go with it: the search then starts where the item stood. When its neighbours leave too, the
- * search starts after the nearest one still there. After a tap it passes over text fields, which
- * would bring up the phone's keyboard, unless the person was typing in the element that goes.
+ * search starts after the nearest one still there. After a tap it passes over text fields, `fallback`
+ * included, which would bring up the phone's keyboard, unless the person was typing in the element that goes.
  *
  * Internal: Ouro UI components use it; apps don't need to.
  *
  * @claim "it moves to what now stands where the element stood" registry/ouro/lib/ouro/focus-handoff.test.tsx verify:testExists(registry/ouro/lib/ouro/focus-handoff.test.tsx::handOffFocus > moves focus to the next control where the element stood) verify:testExists(registry/ouro/lib/ouro/focus-handoff.test.tsx::handOffFocus > moves focus to the last control before it when nothing follows) verify:testExists(registry/ouro/lib/ouro/focus-handoff.test.tsx::handOffFocus > looks one level up when the parent holds no other control, after the part that held the element)
  * @claim "it moves to what now stands where the element stood" registry/ouro/lib/ouro/focus-handoff.test.tsx verify:testExists(registry/ouro/lib/ouro/focus-handoff.test.tsx::handOffFocus > climbs no higher than `within`, then focuses `fallback`, or leaves focus on the page)
  * @claim "the search starts after the nearest one still there" registry/ouro/lib/ouro/focus-handoff.test.tsx verify:testExists(registry/ouro/lib/ouro/focus-handoff.test.tsx::handOffFocus > starts after the nearest neighbour still there when the ones before the element leave with it)
- * @claim "After a tap it passes over text fields" registry/ouro/lib/ouro/focus-handoff.test.tsx verify:testExists(registry/ouro/lib/ouro/focus-handoff.test.tsx::handOffFocus > passes over a text field after a tap by %s, and takes it after a mouse press or a key) verify:testExists(registry/ouro/lib/ouro/focus-handoff.test.tsx::handOffFocus > moves from one text field to the next after a tap, since the keyboard is already up)
+ * @claim "After a tap it passes over text fields" registry/ouro/lib/ouro/focus-handoff.test.tsx verify:testExists(registry/ouro/lib/ouro/focus-handoff.test.tsx::handOffFocus > passes over a text field after a tap by %s, and takes it after a mouse press or a key) verify:testExists(registry/ouro/lib/ouro/focus-handoff.test.tsx::handOffFocus > leaves a text field that is the `fallback` alone after a tap, and takes it after a key) verify:testExists(registry/ouro/lib/ouro/focus-handoff.test.tsx::handOffFocus > moves from one text field to the next after a tap, since the keyboard is already up)
  */
 export function handOffFocus(root: Element, { within, fallback }: FocusHandoffOptions = {}): void {
   const document = root.ownerDocument;
@@ -84,6 +84,7 @@ export function handOffFocus(root: Element, { within, fallback }: FocusHandoffOp
   // A finger or a pen types on the on-screen keyboard. A text field that had focus already has it up.
   const tapped = lastPress() === "touch" || lastPress() === "pen";
   const quiet = tapped && !takesTyping(document.activeElement);
+  const takes = (candidate: HTMLElement) => reachable(candidate) && !(quiet && takesTyping(candidate));
   queueMicrotask(() => {
     const active = document.activeElement;
     if (active !== null && active !== document.body && active.isConnected) return;
@@ -92,7 +93,7 @@ export function handOffFocus(root: Element, { within, fallback }: FocusHandoffOp
     const { parent, before } = place;
     let child: Element | null = null;
     for (let scope: Element | null = parent; scope !== null && scope !== top; child = scope, scope = scope.parentElement) {
-      const candidates = [...scope.querySelectorAll<HTMLElement>(tabbable)].filter((candidate) => reachable(candidate) && !(quiet && takesTyping(candidate)));
+      const candidates = [...scope.querySelectorAll<HTMLElement>(tabbable)].filter(takes);
       if (candidates.length === 0) continue;
       // In the parent, after the nearest sibling before the element that is still there (from the
       // start when none is); higher up, after the child that held it.
@@ -101,7 +102,7 @@ export function handOffFocus(root: Element, { within, fallback }: FocusHandoffOp
       target.focus();
       return;
     }
-    if (fallback?.isConnected && reachable(fallback)) fallback.focus();
+    if (fallback?.isConnected && takes(fallback)) fallback.focus();
   });
 }
 

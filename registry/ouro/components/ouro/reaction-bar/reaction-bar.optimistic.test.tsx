@@ -76,8 +76,11 @@ describe("ReactionBar optimistic with a refused removal", () => {
   /** A bar whose app answers each press when the test says so, and drops the reaction from its own list only when it accepts. */
   async function refusing(start = three) {
     const answers: { accept: () => void; refuse: () => void }[] = [];
+    // The app's own list changing by itself, with no press on the page.
+    let change!: (list: Reaction[]) => void;
     function Answering() {
       const [list, setList] = useState(start);
+      change = setList;
       return (
         <div>
           <ReactionBar
@@ -96,9 +99,6 @@ describe("ReactionBar optimistic with a refused removal", () => {
             }
           />
           <button type="button">Reply</button>
-          <button type="button" onClick={() => setList(start)}>
-            Restore
-          </button>
         </div>
       );
     }
@@ -114,7 +114,7 @@ describe("ReactionBar optimistic with a refused removal", () => {
       await act(async () => named(name)!.click());
       expect(named(name)).toBeUndefined();
     };
-    return { host, named, press, answers };
+    return { host, named, press, answers, change };
   }
 
   it("gives focus back to the reaction that is still there", async () => {
@@ -144,12 +144,42 @@ describe("ReactionBar optimistic with a refused removal", () => {
     expect(document.activeElement).toBe(named("Reply"));
   });
 
+  it.each([["keydown"], ["pointerdown"], ["click"], ["input"]])("leaves focus alone after a %s, since the person has gone on", async (type) => {
+    const { host, named, press, answers } = await refusing();
+    await press("Laugh");
+    host.dispatchEvent(new Event(type, { bubbles: true }));
+    await act(async () => answers[0]!.refuse());
+    expect(named("Laugh")).toBeDefined();
+    expect(document.activeElement).toBe(named("Heart"));
+  });
+
+  it("waits for the app's own answer when someone else adds the reaction first", async () => {
+    const { named, press, answers, change } = await refusing();
+    await press("Laugh");
+    await act(async () => change(three.map((reaction) => (reaction.key === "Laugh" ? { ...reaction, count: 2 } : reaction))));
+    expect(named("Laugh")!.textContent).toContain("1");
+    expect(document.activeElement).toBe(named("Heart"));
+    await act(async () => answers[0]!.refuse());
+    expect(document.activeElement).toBe(named("Laugh"));
+  });
+
+  it("leaves focus alone when another reaction's change is the one refused", async () => {
+    const { named, press, answers, change } = await refusing();
+    await press("Like");
+    await press("Laugh");
+    expect(document.activeElement).toBe(named("Heart"));
+    await act(async () => change(three.map((reaction) => (reaction.key === "Laugh" ? { ...reaction, count: 2 } : reaction))));
+    await act(async () => answers[0]!.refuse());
+    expect(named("Like")).toBeDefined();
+    expect(document.activeElement).toBe(named("Heart"));
+  });
+
   it("leaves focus alone when a reaction the app did remove comes back later", async () => {
-    const { named, press, answers } = await refusing();
+    const { named, press, answers, change } = await refusing();
     await press("Laugh");
     await act(async () => answers[0]!.accept());
     expect(document.activeElement).toBe(named("Heart"));
-    await act(async () => named("Restore")!.click());
+    await act(async () => change(three));
     expect(named("Laugh")).toBeDefined();
     expect(document.activeElement).toBe(named("Heart"));
   });

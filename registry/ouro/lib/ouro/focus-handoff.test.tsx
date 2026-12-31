@@ -126,6 +126,19 @@ describe("handOffFocus", () => {
     expect(document.activeElement).toBe(host.querySelector("#next"));
   });
 
+  it("leaves a text field that is the `fallback` alone after a tap, and takes it after a key", async () => {
+    for (const [tapped, lands] of [[true, "BODY"], [false, "INPUT"]] as const) {
+      const host = page('<input><section id="region"><p id="gone"><button>gone</button></p></section>');
+      press("touch");
+      if (!tapped) document.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      button(host, "gone").focus();
+      handOffFocus(host.querySelector("#gone")!, { within: host.querySelector("#region"), fallback: host.querySelector("input") });
+      host.querySelector("#gone")!.remove();
+      await Promise.resolve();
+      expect(document.activeElement!.tagName).toBe(lands);
+    }
+  });
+
   it("skips controls that are hidden, inert or disabled", async () => {
     const host = page('<div><p id="gone"><button>gone</button></p><button hidden>hidden</button><div inert><button>inert</button></div><button disabled>disabled</button><button>next</button></div>');
     await remove(host.querySelector("#gone")!, button(host, "gone"));

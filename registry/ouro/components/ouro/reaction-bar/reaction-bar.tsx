@@ -170,7 +170,8 @@ export type ReactionBarProps = Omit<HTMLAttributes<HTMLDivElement>, keyof Reacti
  * it renders nothing. `onMore` adds an "Add reaction" button at the end, with a tooltip,
  * that opens the app's own picker. When the app drops a reaction as it is pressed, keyboard focus
  * moves to the next button in the bar, or to the one before it when none follows. With `optimistic`,
- * a reaction that comes back because the app refused to remove it takes focus back, unless focus has moved since.
+ * a reaction that comes back because the app refused to remove it takes focus back, unless the person has
+ * pressed or typed anything, or focus has moved, since.
  *
  * With `catalogue`, reactions go by emoji id and show the catalogue's images, as `EmojiPicker`
  * with the same catalogue chooses them.
@@ -193,7 +194,7 @@ export type ReactionBarProps = Omit<HTMLAttributes<HTMLDivElement>, keyof Reacti
  * @claim "Without `onReact` the reactions are" registry/ouro/components/ouro/reaction-bar/reaction-bar.test.tsx verify:testExists(registry/ouro/components/ouro/reaction-bar/reaction-bar.test.tsx::ReactionBar > renders nothing with nothing to show)
  * @claim "`onMore` adds an" registry/ouro/components/ouro/reaction-bar/reaction-bar.test.tsx verify:testExists(registry/ouro/components/ouro/reaction-bar/reaction-bar.test.tsx::ReactionBar > adds an Add reaction button with onMore, last, that opens the app's picker)
  * @claim "moves to the next button in the bar" registry/ouro/components/ouro/reaction-bar/reaction-bar.test.tsx verify:testExists(registry/ouro/components/ouro/reaction-bar/reaction-bar.test.tsx::ReactionBar > hands focus to the next button when a press removes a reaction, or to the one before when none follows)
- * @claim "a reaction that comes back because" registry/ouro/components/ouro/reaction-bar/reaction-bar.optimistic.test.tsx verify:testExists(registry/ouro/components/ouro/reaction-bar/reaction-bar.optimistic.test.tsx::ReactionBar optimistic with a refused removal > gives focus back to the reaction that is still there) verify:testExists(registry/ouro/components/ouro/reaction-bar/reaction-bar.optimistic.test.tsx::ReactionBar optimistic with a refused removal > leaves focus where the person has moved it since)
+ * @claim "a reaction that comes back because" registry/ouro/components/ouro/reaction-bar/reaction-bar.optimistic.test.tsx verify:testExists(registry/ouro/components/ouro/reaction-bar/reaction-bar.optimistic.test.tsx::ReactionBar optimistic with a refused removal > gives focus back to the reaction that is still there) verify:testExists(registry/ouro/components/ouro/reaction-bar/reaction-bar.optimistic.test.tsx::ReactionBar optimistic with a refused removal > leaves focus where the person has moved it since) verify:testExists(registry/ouro/components/ouro/reaction-bar/reaction-bar.optimistic.test.tsx::ReactionBar optimistic with a refused removal > leaves focus alone after a %s, since the person has gone on)
  */
 export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
   const {
@@ -231,8 +232,9 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
         const focused = element.contains(document.activeElement);
         leave();
         if (!focused) return;
-        const left: Gone = { slot: element.dataset.glide!, to: undefined };
+        const left: Gone = { slot: element.dataset.glide!, to: undefined, refused: false };
         gone.current = left;
+        forgetOnInput(gone);
         // After the hand-off's own microtask, so this reads where it put focus.
         queueMicrotask(() => {
           left.to = document.activeElement;
@@ -247,7 +249,14 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
   const base = (catalogue ? given.map((reaction) => fromCatalogue(reaction, catalogue)) : given) as readonly Reaction[];
   const settled = useOptimisticAction<readonly Reaction[]>(base, { describe: describeError });
   const shown = optimistic ? settled.value : base;
-  useReturnedFocus(bar, gone, settled.pending);
+  // After every draw, since the reaction may be drawn again before or after its refusal is known here.
+  useLayoutEffect(() => giveFocusBack(bar, gone));
+  const show = async (reaction: Partial<Reaction> & ReactionOption, slot: string, event: MouseEvent<HTMLElement>) => {
+    const kept = await settled.run((list) => toggled(list, reaction, !reaction.mine), () => Promise.resolve(onReact!(reaction.key, event)));
+    if (kept || gone.current?.slot !== slot) return;
+    gone.current.refused = true;
+    giveFocusBack(bar, gone);
+  };
   const quickOptions = (quick ?? []).flatMap((option) =>
     typeof option !== "string" ? [option] : catalogue && catalogueIndex(catalogue).byId.has(option) ? [fromCatalogue({ key: option }, catalogue)] : [],
   );
@@ -323,7 +332,7 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
               aria-describedby={[described, reasoned && reasonId].filter(Boolean).join(" ") || undefined}
               {...softOff}
               disabled={reasoned ? undefined : disabled}
-              onClick={(event) => (reasoned ? undefined : optimistic ? void settled.run((list) => toggled(list, reaction, !reaction.mine), () => Promise.resolve(onReact(reaction.key, event))) : onReact(reaction.key, event))}
+              onClick={(event) => (reasoned ? undefined : optimistic ? void show(reaction, slot, event) : onReact(reaction.key, event))}
             >
               {emoji}
               {name}
@@ -398,52 +407,69 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
   );
 }
 
-/** A reaction that left while it had focus: its `data-glide` name, and what has focus since, `undefined` until the hand-off has run. */
+/** A reaction that left while it had focus: its `data-glide` name, what has focus since (`undefined` until the hand-off has run), and whether the app refused to remove it. */
 interface Gone {
   slot: string;
   to: Element | null | undefined;
+  refused: boolean;
 }
 
-/** Gives focus back to a reaction that left with it, when the app refuses to remove it and focus is still where the hand-off put it. */
-function useReturnedFocus(bar: RefObject<HTMLDivElement | null>, gone: RefObject<Gone | undefined>, pending: boolean): void {
-  useLayoutEffect(() => {
-    const left = gone.current;
-    if (!left) return;
-    const back = [...(bar.current?.children ?? [])].find((item): item is HTMLElement => (item as HTMLElement).dataset.glide === left.slot);
-    // While the app has yet to answer, the reaction may still come back.
-    if (!back && pending) return;
+/** Forgets a reaction that left with focus at the person's next press, key or input: they have gone on, so focus stays with them. */
+function forgetOnInput(gone: RefObject<Gone | undefined>): void {
+  const heard = new AbortController();
+  const forget = () => {
+    heard.abort();
     gone.current = undefined;
-    // The person may have scrolled on while the app was answering.
-    if (back && document.activeElement === left.to) back.focus({ preventScroll: true });
-  });
+  };
+  for (const type of ["keydown", "pointerdown", "click", "input"]) document.addEventListener(type, forget, { capture: true, signal: heard.signal });
+}
+
+/** Gives focus back to a reaction that left with it, once the app has refused to remove it and it is drawn again, if focus is still where the hand-off put it. */
+function giveFocusBack(bar: RefObject<HTMLDivElement | null>, gone: RefObject<Gone | undefined>): void {
+  const left = gone.current;
+  if (!left?.refused || document.activeElement !== left.to) return;
+  const back = [...(bar.current?.children ?? [])].find((item): item is HTMLElement => (item as HTMLElement).dataset.glide === left.slot);
+  // The person may have scrolled on while the app was answering.
+  back?.focus({ preventScroll: true });
+}
+
+/** The parts of a bar that glide. */
+const glideItems = (bar: Element) => [...bar.querySelectorAll<HTMLElement>(":scope > [data-glide]")];
+
+/** Ends the glides in `ours` still running on `items`, so each item is where the layout puts it. */
+function endGlides(items: HTMLElement[], ours: WeakSet<Animation>): void {
+  for (const item of items) for (const animation of item.getAnimations()) if (ours.has(animation)) animation.cancel();
 }
 
 /**
  * Eases the reaction buttons' boxes from their old size and place to their new ones when the bar changes. With
  * reduced motion the buttons take their new place at once, as they do while the keyboard has focus in the bar,
- * so the focus ring is never on a button still on its way.
+ * and a key that brings focus into the bar ends a glide still running: the focus ring stays on a button that is where it looks.
  */
 function useGlide(bar: RefObject<HTMLDivElement | null>, reduced: boolean, gone: RefObject<Gone | undefined>): void {
   type Box = { left: number; top: number; width: number; part: string | undefined };
   const last = useRef(new Map<string, Box>());
   const ours = useRef(new WeakSet<Animation>());
   const drawn = useRef(false);
+  const land = useCallback((event: FocusEvent) => {
+    if (lastPress() === "keyboard") endGlides(glideItems(event.currentTarget as Element), ours.current);
+  }, []);
   const readBoxes = (items: HTMLElement[]) => new Map(items.map((item) => [item.dataset.glide!, { left: item.offsetLeft, top: item.offsetTop, width: Number.parseFloat(getComputedStyle(item).width), part: item.dataset.ouroPart }] as [string, Box]));
   useLayoutEffect(() => {
     const own = bar.current;
     if (!own) return;
-    const items = [...own.querySelectorAll<HTMLElement>(":scope > [data-glide]")];
+    const items = glideItems(own);
     // The first draw reads no layout: the boxes are read after paint, and a change before then takes its place at once.
     if (!drawn.current) {
       const frame = requestAnimationFrame(() => {
         drawn.current = true;
-        last.current = readBoxes([...own.querySelectorAll<HTMLElement>(":scope > [data-glide]")]);
+        last.current = readBoxes(glideItems(own));
       });
       // Stryker disable next-line ArrowFunction: a frame left running reads the same boxes the cancelled one would have
       return () => cancelAnimationFrame(frame);
     }
     // A glide still running is put down first, so each box is read where the layout puts it; offset sizes ignore a press's scale.
-    for (const item of items) for (const animation of item.getAnimations()) if (ours.current.has(animation)) animation.cancel();
+    endGlides(items, ours.current);
     const { duration, easing } = glideTiming(getComputedStyle(own));
     const before = last.current;
     const next = readBoxes(items);
@@ -451,6 +477,8 @@ function useGlide(bar: RefObject<HTMLDivElement | null>, reduced: boolean, gone:
     // A focused reaction that left in this change hands its focus on once the change is drawn.
     const held = own.contains(document.activeElement) || (gone.current !== undefined && gone.current.to === undefined);
     if (reduced || (held && lastPress() === "keyboard")) return;
+    // The same listener each time, so the bar keeps one.
+    own.addEventListener("focusin", land);
     const run = (item: HTMLElement, frames: Keyframe[]) => ours.current.add(item.animate(frames, { duration, easing }));
     const staying = items.flatMap((item) => {
       const old = before.get(item.dataset.glide!);
