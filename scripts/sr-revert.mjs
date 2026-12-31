@@ -5,13 +5,16 @@
 // the lane said about each, and does the one next thing that brings the answer closer:
 //
 //   - rerun a commit that has failed only once, since a failure can be the runner's;
-//   - run the lane on a commit it skipped, halfway between the last pass and the first failure;
-//   - name the pull request to revert, once the commit right before the broken one has passed;
-//   - or nothing: a run it needs is still going, a revert exists already, or the runs can't say which commit it was.
+//   - run the lane on a commit it skipped, going back from a failure one commit at a time. Going back by halves would be
+//     quicker, but a skipped commit can fix an earlier break, and then halves lead to that one and not to today's;
+//   - name the pull request to revert, once the commit right before the broken one has passed and every commit up to the
+//     next one with a run is broken too;
+//   - open an issue for a person, when the runs can't say which commit it was;
+//   - or nothing: a run it needs is still going, or a revert exists already.
 //
 // Each run it starts comes back here when it ends, so it never waits for one.
 //
-//   node scripts/sr-revert.mjs   in GitHub Actions: GH_REPO, RUN_ID, and GH_TOKEN with actions: write
+//   node scripts/sr-revert.mjs   in GitHub Actions: GH_REPO, RUN_ID, and GH_TOKEN with actions: write and issues: write
 import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,6 +23,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 const lane = "screen-reader.yml";
+const stuckLabel = "screen-reader-stuck";
 
 /** How many of main's commits it looks back over, and how many of the lane's runs it lists. */
 export const WINDOW = 100;
@@ -59,44 +63,50 @@ export function stateOf(runs) {
   );
 }
 
-/**
- * The next step, from main's commits oldest first, each `{ sha, state, run }`:
- * `{ action: "rerun", commit }`, `{ action: "check", commit }`, `{ action: "revert", commit, before }`,
- * `{ action: "stuck", commits }` when the runs can't say which of `commits` it was, or `{ action: "none", why }`.
- */
-export function decide(commits) {
-  const passed = commits.findLastIndex((commit) => commit.state === "passed");
-  const since = commits.slice(passed + 1);
-  const broken = since.findIndex((commit) => commit.state === "broken");
-  // With no broken commit, every commit since the last pass is a suspect; with one, only those before it are.
-  const suspects = broken === -1 ? since : since.slice(0, broken);
-  const once = suspects.findIndex((commit) => commit.state === "failed-once");
-  const running = suspects.findIndex((commit) => commit.state === "running");
-  if (broken === -1) {
-    if (once === -1) return { action: "none", why: "no commit since the last pass has failed the lane twice on an accessibility finding" };
-    if (running !== -1 && running < once) return { action: "none", why: `the lane is still running on ${suspects[running].sha}, an earlier commit` };
-    return { action: "rerun", commit: suspects[once] };
-  }
-  if (passed === -1) return { action: "stuck", commits: since.slice(0, broken + 1) };
-  if (running !== -1) return { action: "none", why: `the lane is still running on ${suspects[running].sha}, before the first commit that failed twice` };
-  if (once !== -1) return { action: "rerun", commit: suspects[once] };
-  const untested = suspects.filter((commit) => commit.state === "untested");
-  if (untested.length > 0) return { action: "check", commit: untested[Math.floor((untested.length - 1) / 2)] };
-  if (suspects.length > 0) return { action: "stuck", commits: since.slice(0, broken + 1) };
-  return { action: "revert", commit: since[broken], before: commits[passed] };
+/** The next step towards knowing what the lane says about `commit`, which has not passed; null when it is broken, and so known. */
+function settle(commit) {
+  if (commit.state === "running") return { action: "none", why: `the lane is still running on ${commit.sha}` };
+  if (commit.state === "failed-once") return { action: "rerun", commit };
+  if (commit.state === "untested") return { action: "check", commit };
+  return null;
 }
 
 /**
- * The next step once the broken commit's revert is on main, as `commits[at]`, and no commit has passed since.
- * Every commit before the revert failed for the reason it took out, so none of them can say what else is wrong.
+ * The next step, from main's commits oldest first, each `{ sha, state, run }`:
+ * `{ action: "rerun", commit }`, `{ action: "check", commit }`, `{ action: "revert", commit, before }`,
+ * `{ action: "stuck", commits, why }` when the runs can't say which of `commits` it was, or `{ action: "none", why }`.
+ *
+ * `reverted` says that the first of `commits` is the revert of an earlier break, so it needs no pass before it: a later
+ * commit is judged from it, and when the lane fails on the revert itself, nothing here can say why.
  */
-export function afterRevert(commits, at) {
-  const since = commits.slice(at);
-  const broken = since.find((commit) => commit.state === "broken");
-  if (broken) return { action: "stuck", commits: [broken] };
-  const once = since.find((commit) => ["failed-once", "running"].includes(commit.state));
-  if (once?.state === "failed-once") return { action: "rerun", commit: once };
-  return { action: "none", why: "its revert is on main, and the lane has yet to run on it" };
+export function decide(commits, { reverted = false } = {}) {
+  const passed = commits.findLastIndex((commit) => commit.state === "passed");
+  const since = commits.slice(passed + 1);
+  const at = since.findIndex((commit) => commit.state === "broken");
+  if (at === -1) {
+    const first = since.find((commit) => ["running", "failed-once"].includes(commit.state));
+    return (first && settle(first)) ?? { action: "none", why: "no commit since the last pass has failed the lane twice on an accessibility finding" };
+  }
+  const broken = since[at];
+  if (passed === -1 && !reverted) return { action: "stuck", commits: since.slice(0, at + 1), why: "it has not passed on any commit before them that this looks back to" };
+  if (at > 0) return settle(since[at - 1]) ?? { action: "stuck", commits: since.slice(0, at + 1), why: `its run on ${since[at - 1].sha} twice ended with no verdict on the components` };
+  if (passed === -1) return { action: "stuck", commits: [broken], why: "it fails on the revert of the commit that broke it" };
+
+  // A later commit may have fixed this break and been skipped, so the next commit with a run has to be broken too,
+  // and so does every commit between them. It looks no further than that one, or a busy main would never be judged.
+  const later = since.slice(1);
+  const next = later.findIndex((commit) => commit.state !== "untested");
+  if (next !== -1) {
+    const step = settle(later[next]);
+    if (step) return step;
+    if (later[next].state === "unclear") {
+      const failing = later.findIndex((commit) => commit.state === "broken");
+      if (failing !== -1) return { action: "stuck", commits: since.slice(0, failing + 2), why: `its run on ${later[next].sha} twice ended with no verdict on the components` };
+    } else if (next > 0) {
+      return settle(later[next - 1]);
+    }
+  }
+  return { action: "revert", commit: broken, before: commits[passed] };
 }
 
 /** The pull request among `pulls` that reverts `number`, by the words GitHub's revert and this workflow's put in its body. */
@@ -111,8 +121,27 @@ export function hasFinding(folder, attempt) {
 }
 
 /**
+ * Opens one issue for a person when the runs can't name the commit, or brings the open one up to date in place, so a
+ * main that keeps failing adds no comment for each push. Returns its URL.
+ */
+async function tellPerson({ gh, read, repo, trigger, commits, why }) {
+  const title = "Screen-reader lane: main is failing and no commit could be named";
+  const body = [
+    `The screen-reader lane fails on main, and its runs can't say which commit broke it: ${why}. Nothing was reverted.`,
+    `It is one of these commits, oldest first:\n${commits.map((commit) => `- ${commit.sha}${commit.run ? ` (${commit.state}: ${commit.run.html_url})` : ""}`).join("\n")}`,
+    `The newest run judged: ${trigger.html_url}`,
+    "Find the commit from the runs' reports and revert or fix it (docs/guides/screen-reader-lane.md), then close this issue once the lane passes on main.",
+  ].join("\n\n");
+  gh(["label", "create", stuckLabel, "--repo", repo, "--force", "--color", "D93F0B", "--description", "The screen-reader lane fails on main and a person has to find the commit"]);
+  const [open] = await read(["issue", "list", "--repo", repo, "--state", "open", "--label", stuckLabel, "--json", "url,number"]);
+  if (!open) return gh(["issue", "create", "--repo", repo, "--title", title, "--label", stuckLabel, "--body", body]).trim();
+  gh(["issue", "edit", String(open.number), "--repo", repo, "--body", body]);
+  return open.url;
+}
+
+/**
  * Reads the runs, decides and acts. `gh` and `git` run a command with an argument list and return its output,
- * or throw. Returns `{ action, pr, sha }`, with a pull request only for a revert, and throws when a person has to look.
+ * or throw. Returns `{ action, pr, sha }`, with a pull request only for a revert, and throws when GitHub doesn't answer.
  */
 export async function run({ gh, git, repo, runId, sleep = (seconds) => delay(seconds * 1000), log = console.log }) {
   const read = async (args) => {
@@ -187,25 +216,26 @@ export async function run({ gh, git, repo, runId, sleep = (seconds) => delay(sec
 
   let next = decide(commits);
   let pr = null;
-  if (next.action === "revert") {
-    const { sha } = next.commit;
-    const merged = (await api(`commits/${sha}/pulls`)).filter((pull) => pull.merged_at);
-    pr = (merged.find((pull) => pull.merge_commit_sha === sha) ?? merged[0])?.number;
-    if (!pr) throw new Error(`The lane failed twice on ${sha}, after passing on ${next.before.sha}, but no merged pull request made ${sha}; revert it by hand.`);
+  // The commit this comes down to if its break is still there: broken, with a pass right before it.
+  const broken = passed !== -1 && commits[passed + 1]?.state === "broken" ? commits[passed + 1] : null;
+  if (broken) {
+    const merged = (await api(`commits/${broken.sha}/pulls`)).filter((pull) => pull.merged_at);
+    pr = (merged.find((pull) => pull.merge_commit_sha === broken.sha) ?? merged[0])?.number;
     const fields = ["--state", "all", "--limit", "100", "--json", "number,state,body,mergeCommit"];
-    const pulls = [...(await read(["pr", "list", "--repo", repo, "--label", "red-main-fix", ...fields])), ...(await read(["pr", "list", "--repo", repo, ...fields]))];
-    const existing = revertOf(pulls, pr);
-    if (existing) {
-      log(`::notice::#${existing.number} (${existing.state.toLowerCase()}) already reverts #${pr}.`);
-      const at = shas.indexOf(existing.mergeCommit?.oid);
-      next = at === -1 ? { action: "none", why: `#${existing.number} already reverts #${pr}` } : afterRevert(commits, at);
-    }
+    const pulls = pr ? [...(await read(["pr", "list", "--repo", repo, "--label", "red-main-fix", ...fields])), ...(await read(["pr", "list", "--repo", repo, ...fields]))] : [];
+    const existing = pr && revertOf(pulls, pr);
+    const at = existing ? shas.indexOf(existing.mergeCommit?.oid) : -1;
+    if (existing) log(`::notice::#${existing.number} (${existing.state.toLowerCase()}) already reverts #${pr}.`);
+    if (at !== -1) next = decide(commits.slice(at), { reverted: true });
+    else if (existing && next.action === "revert") next = { action: "none", why: `#${existing.number} already reverts #${pr}` };
+    else if (!pr && next.action === "revert") next = { action: "stuck", commits: [broken], why: "no merged pull request made this commit, so there is none to revert" };
   }
 
   if (next.action === "none") {
     log(`::notice::Nothing to revert now: ${next.why}.`);
   } else if (next.action === "stuck") {
-    log(`::warning::The lane's runs can't say which commit broke it, so nothing is reverted. It is one of ${next.commits.map((commit) => commit.sha).join(", ")}, or a commit between the last pass and them; look by hand.`);
+    const url = await tellPerson({ gh, read, repo, trigger, ...next });
+    log(`::warning::The lane's runs can't say which commit broke it, so nothing is reverted: ${url}`);
   } else if (next.action === "rerun") {
     const { sha, run: once } = next.commit;
     gh(["run", "rerun", String(once.id), "--repo", repo, "--failed"]);
@@ -216,7 +246,7 @@ export async function run({ gh, git, repo, runId, sleep = (seconds) => delay(sec
     gh(["workflow", "run", lane, "--repo", repo, "--ref", "main", "-f", `source_sha=${sha}`]);
     // The next decision has to see this run, or it would start another for the same commit.
     await until(`the lane's run on ${sha} to show`, 12, async () => (await list("workflow_dispatch")).some((found) => testedSha(found) === sha && !runs.has(found.id)));
-    log(`::notice::The lane skipped ${sha} and a later commit broke it, so it runs there now, and its end decides.`);
+    log(`::notice::The lane skipped ${sha} and fails on a later commit, so it runs there now, and its end decides.`);
   } else {
     return { action: "revert", pr, sha: next.commit.sha, before: next.before.sha, url: next.commit.run.html_url };
   }

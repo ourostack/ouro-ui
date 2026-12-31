@@ -7,8 +7,10 @@ name: Screen-reader revert
 # - A first failure reruns the failed jobs once, whatever its cause, and only a second failure counts.
 # - After the retry, only an accessibility finding of the retry itself can lead to a revert: a report left by the first
 #   attempt says nothing about the second.
-# - Only the first red commit is reverted, and only once the lane has passed on the commit right before it. When commits
-#   between the two were skipped, the lane runs on the middle one first, and its end starts this again.
+# - A commit is reverted only once the lane has passed on the commit right before it, and only while its break is still
+#   there at the next commit with a run. The lane runs on each skipped commit that has to be known for that, one at a
+#   time, going back from the failure, and each run's end starts this again.
+# - When the runs can't say which commit it was, nothing is reverted and one `screen-reader-stuck` issue names the suspects.
 # - The revert is GitHub's own (revertPullRequest) of the pull request merged as the commit, opened by the Ouro
 #   Current app so its checks run, labelled red-main-fix and set to merge on green. One revert of it is enough.
 # Decisions take turns, since two at once could start the same run or the same revert. The job that decides runs main's
@@ -39,6 +41,7 @@ jobs:
     permissions:
       actions: write # read the lane's runs and artifacts, rerun its failed jobs once and run it on a skipped commit
       contents: read
+      issues: write # the one issue for a person, when the runs can't name the commit
       pull-requests: read
     outputs:
       pr: ${{ steps.decide.outputs.pr }}
