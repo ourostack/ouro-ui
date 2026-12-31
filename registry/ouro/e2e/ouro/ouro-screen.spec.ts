@@ -24,3 +24,15 @@ test("an app's part keeps its text, its caret and the focus when it moves to ano
   await page.keyboard.type("six");
   await expect(note).toHaveValue("Buy six lemons");
 });
+
+for (const how of ["a press", "Return"]) {
+  test(`an app has all of the words typed just before ${how}`, async ({ page }) => {
+    await openStory(page, "display-ouroscreen--text-field-in-tree");
+    const screen = page.locator('[data-ouro="ouro-screen"]');
+    await screen.getByRole("textbox", { name: "Email or phone number" }).click();
+    await page.keyboard.type("sam@example.com");
+    if (how === "Return") await page.keyboard.press("Enter");
+    else await screen.getByRole("button", { name: "Send code" }).click();
+    await expect(screen.getByText("We sent a code to sam@example.com.")).toBeVisible();
+  });
+}

@@ -1,0 +1,1 @@
+- New: `OuroScreen` draws core's `Screen.TextField`: typing shows at once, an answer to older typing never replaces newer, and the app has every word before the press, Return or closed page that follows it.

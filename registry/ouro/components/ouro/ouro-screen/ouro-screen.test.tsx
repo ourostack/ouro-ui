@@ -2326,7 +2326,7 @@ describe("OuroScreen's text field", () => {
   it("sends what was typed before a press and before Return, and again until the tree has it", async () => {
     const tree = form();
     let latest = tree;
-    const onEvent = vi.fn((_: ScreenEventMessage) => latest);
+    const onEvent = vi.fn<OuroScreenProps["onEvent"]>(() => latest);
     const { host, root } = await mount(<OuroScreen {...props(tree, onEvent)} />);
     await typeInto(inputIn(host), "sam");
     await userEvent.click(host.querySelector<HTMLElement>("[data-ouro-screen-node=send]")!);
@@ -2345,7 +2345,7 @@ describe("OuroScreen's text field", () => {
 
   it("leaves a form around the screen alone when Return is pressed, and sends one submit while it is held", async () => {
     const submitted = vi.fn((event: Event) => event.preventDefault());
-    const onEvent = vi.fn((_: ScreenEventMessage) => form());
+    const onEvent = vi.fn<OuroScreenProps["onEvent"]>(() => form());
     const { host } = await mount(<form><OuroScreen {...props(form(), onEvent)} /></form>);
     host.addEventListener("submit", submitted);
     const press = (init: KeyboardEventInit) => act(async () => { inputIn(host).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...init })); });
@@ -2361,7 +2361,7 @@ describe("OuroScreen's text field", () => {
 
   it("sends the last words once when the tree drops the field before they went", async () => {
     const without = node("root", "Stack", {}, [send]);
-    const onEvent = vi.fn((_: ScreenEventMessage) => without);
+    const onEvent = vi.fn<OuroScreenProps["onEvent"]>(() => without);
     const { host, root } = await mount(<OuroScreen {...props(form(), onEvent)} />);
     await typeInto(inputIn(host), "sam");
     await act(async () => root.render(<OuroScreen {...props(without, onEvent)} />));
@@ -2371,7 +2371,7 @@ describe("OuroScreen's text field", () => {
   });
 
   it("sends the last words when the whole screen goes, and nothing when none were typed", async () => {
-    const onEvent = vi.fn((_: ScreenEventMessage) => form());
+    const onEvent = vi.fn<OuroScreenProps["onEvent"]>(() => form());
     const first = await mount(<OuroScreen {...props(form(), onEvent)} />);
     await typeInto(inputIn(first.host), "sam");
     await act(async () => first.root.render(null));
@@ -2383,8 +2383,24 @@ describe("OuroScreen's text field", () => {
     expect(onEvent).toHaveBeenCalledOnce();
   });
 
+  it("sends what was typed inside something exact that changed while the words waited their turn", async () => {
+    const first = Promise.withResolvers<ComposedNode>();
+    const exact = (label: string) => node("root", "Stack", {}, [node("box", "App.Exact", { label }, [field()]), send]);
+    const exactCatalog = screenCatalog({ "App.Exact": { description: "A box.", namedBy: "label", exact: true, props: { label: { description: "Its name.", required: true, type: { kind: "string" } }, children: { description: "What it holds.", type: { kind: "children" } } } } });
+    const onEvent = vi.fn<OuroScreenProps["onEvent"]>(() => exact("Two")).mockReturnValueOnce(first.promise);
+    const screen = (tree: ComposedNode) => <OuroScreen {...props(tree, onEvent)} catalog={exactCatalog} components={{ "App.Exact": ({ children }) => <div>{children}</div> }} />;
+    const { host, root } = await mount(screen(exact("One")));
+    await userEvent.click(host.querySelector<HTMLElement>("[data-ouro-screen-node=send]")!);
+    await typeInto(inputIn(host), "sam");
+    await pause();
+    await act(async () => root.render(screen(exact("Two"))));
+    await act(async () => first.resolve(exact("Two")));
+    await settle();
+    expect(said(onEvent)).toEqual(["press", { text: "sam", edit: 1 }]);
+  });
+
   it("sends the words when the page is hidden", async () => {
-    const onEvent = vi.fn((_: ScreenEventMessage) => form({ text: "sam", edit: "1" }));
+    const onEvent = vi.fn<OuroScreenProps["onEvent"]>(() => form({ text: "sam", edit: "1" }));
     const { host } = await mount(<OuroScreen {...props(form(), onEvent)} />);
     await typeInto(inputIn(host), "sam");
     const visibility = vi.spyOn(document, "visibilityState", "get");
@@ -2401,7 +2417,7 @@ describe("OuroScreen's text field", () => {
   });
 
   it("keeps a half-composed word whole while a tree arrives, and looks at that tree when the word is finished", async () => {
-    const onEvent = vi.fn((_: ScreenEventMessage) => form({ text: "x", edit: "0" }));
+    const onEvent = vi.fn<OuroScreenProps["onEvent"]>(() => form({ text: "x", edit: "0" }));
     const { host, root } = await mount(<OuroScreen {...props(form(), onEvent)} />);
     const compose = (kind: string) => act(async () => { inputIn(host).dispatchEvent(new CompositionEvent(kind, { bubbles: true })); });
     await compose("compositionstart");
@@ -2422,7 +2438,7 @@ describe("OuroScreen's text field", () => {
   });
 
   it("finishes a half-composed word before a press that didn't move focus", async () => {
-    const onEvent = vi.fn((_: ScreenEventMessage) => form());
+    const onEvent = vi.fn<OuroScreenProps["onEvent"]>(() => form());
     const { host } = await mount(<OuroScreen {...props(form(), onEvent)} />);
     const input = inputIn(host);
     await act(async () => { input.focus(); input.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true })); });
@@ -2434,7 +2450,7 @@ describe("OuroScreen's text field", () => {
   });
 
   it("keeps the text, focus and caret when the tree moves the field", async () => {
-    const onEvent = vi.fn((_: ScreenEventMessage) => moved);
+    const onEvent = vi.fn<OuroScreenProps["onEvent"]>(() => moved);
     const moved = node("root", "Stack", {}, [node("card", "Card", {}, [field()]), send]);
     const { host, root } = await mount(<OuroScreen {...props(form(), onEvent)} />);
     const before = inputIn(host);
@@ -2450,7 +2466,7 @@ describe("OuroScreen's text field", () => {
   });
 
   it("gives focus back to a field the app disabled while it checked it", async () => {
-    const onEvent = vi.fn((_: ScreenEventMessage) => form());
+    const onEvent = vi.fn<OuroScreenProps["onEvent"]>(() => form());
     const { host, root } = await mount(<OuroScreen {...props(form(), onEvent)} />);
     await act(async () => inputIn(host).focus());
     await act(async () => root.render(<OuroScreen {...props(form({ disabled: true }), onEvent)} />));
@@ -2473,7 +2489,7 @@ describe("OuroScreen's text field", () => {
   });
 
   it("keeps what was typed in the server's page before it started", async () => {
-    const onEvent = vi.fn((_: ScreenEventMessage) => form());
+    const onEvent = vi.fn<OuroScreenProps["onEvent"]>(() => form());
     const host = document.createElement("div");
     host.innerHTML = renderToString(<OuroScreen {...props(form(), onEvent)} />);
     document.body.append(host);
