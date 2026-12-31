@@ -4013,6 +4013,9 @@ test("the budget job waits on every other job, reads the run's jobs and nothing 
   // Whether ci ran the full suite as a fallback, which is not judged, and the branch whose previous full run confirms a regression.
   assert.match(block, /^ {10}FALLBACK: \$\{\{ needs\.ci\.outputs\.fallback == 'true' \}\}$/m);
   assert.match(block, /^ {10}HEAD_REF: \$\{\{ github\.head_ref \}\}$/m);
+  // The specs the lane ran, the same output the lane is called with: only a run of every spec is compared with main's.
+  assert.match(block, /^ {10}SCREEN_READER_SPECS: \$\{\{ needs\.plan\.outputs\.screen_reader_specs \}\}$/m);
+  assert.match(jobs["screen-reader"], /^ {6}specs: \$\{\{ needs\.plan\.outputs\.screen_reader_specs \}\}$/m);
   assert.match(block, /^ {4}permissions:\n {6}actions: read\n {6}contents: read\n/m);
   const needs = block.match(/^ {4}needs: \[([^\]]*)\]$/m)[1].split(",").map((need) => need.trim());
   // Every job no other job needs: the ends of the run's chains, but fail-fast, which watches this
