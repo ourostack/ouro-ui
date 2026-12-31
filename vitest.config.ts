@@ -43,7 +43,7 @@ const conformanceTests = "test/conformance/**";
 const mutation = process.env["OURO_MUTATION"] === "1";
 // Each of its runners has a Vite cache of its own (scripts/mutation/vite-cache.mjs).
 const mutationCache = mutation ? process.env["OURO_MUTATION_VITE_CACHE"] : undefined;
-const ouroMutant: BrowserCommand<[]> = ({ testPath }) => (globalThis as { __ouroMutant?: (file?: string) => string }).__ouroMutant?.(testPath) ?? null;
+const ouroMutant: BrowserCommand<[]> = ({ testPath, page }) => (globalThis as { __ouroMutant?: (file?: string, page?: unknown) => string }).__ouroMutant?.(testPath, page) ?? null;
 // CI's browser test shards (`vitest run --shard=<index>/<count>`, scripts/vitest-shards.mts): each
 // measures part of the coverage, so the thresholds apply where CI merges them
 // (scripts/coverage-merge.mjs), and the sliced suites read the shard (test/slice.ts).

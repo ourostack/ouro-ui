@@ -1,11 +1,13 @@
 /* global performance, setImmediate, setTimeout */
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { EventEmitter } from "node:events";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, matchesGlob } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { scratchDir } from "./scratch.mjs";
+import { copyTree } from "./tree.mjs";
 import { changedLines, conclude, keptReport, strykerOptions, dryRunMinutes, runtimeIdentity, inScope, mutationRunners, HANG_UNIT_MUTANTS, HEAVY_TEST_SECONDS, SHARD_TARGET_SECONDS, nodeUnits, shardUnits, spanningMutants, splitRange, unitChanges, unitExclusions, unitMutateRanges, unitNodeExclusions, unitOwnedNodes, countDisables, describeSurvivor, disableProblems, estimateMutants, mutateRanges, mutates, parseShard, pinKill, pinMutationLine, runtimeSource, survivors, testFilesFor, verdict } from "./mutation.mjs";
 import { parse } from "@babel/parser";
 import traverse from "@babel/traverse";
@@ -419,13 +421,13 @@ test("a mutant no page asked for in time is an error before Stryker's own limit,
   // The connection error comes after the limit, as Vitest's 60 s does.
   let connect;
   const late = new Promise((resolve) => (connect = () => resolve({ unhandledErrors: [neverOpened] })));
-  const unopened = stubbedRunner(() => late, { limits: { grace: 1_000, margin: 900 } });
+  const unopened = stubbedRunner(() => late, { limits: { grace: 10_000, margin: 9_900 } });
   const started = performance.now();
-  await assert.rejects(unopened.mutantRun(1_000), /No page asked for it before its time ran out/);
-  assert.ok(performance.now() - started < 1_000, "answers before the limit Stryker also times");
+  await assert.rejects(unopened.mutantRun(10_000), /No page asked for it before its time ran out/);
+  assert.ok(performance.now() - started < 10_000, "answers before the limit Stryker also times");
   assert.match(unopened.warnings.join(), /No page asked/);
   // The unfinished run must not hold up the next mutant: a runner that throws is restarted.
-  await assert.rejects(unopened.mutantRun(1_000), /has not ended/);
+  await assert.rejects(unopened.mutantRun(10_000), /has not ended/);
   assert.equal(unopened.calls(), 1);
   connect();
 
@@ -458,6 +460,48 @@ test("only the time a page has the mutant on counts against it, across projects 
   const started = performance.now();
   assert.equal((await adds.mutantRun(5_100)).status, MutantRunStatus.Timeout);
   assert.ok(performance.now() - started < 2_000);
+});
+
+test("a page lost with the mutant on stops the clock, however long the others stay busy, and the mutant is never called hung", async () => {
+  const own = [testFile(), testFile("/repo/two.test.tsx")];
+  for (const event of ["crash", "close"]) {
+    const page = new EventEmitter();
+    // 100 ms with the mutant on is a hang. The second page is busy for longer, and Vitest waits for it.
+    const beside = stubbedRunner(async () => {
+      globalThis.__ouroMutant("/repo/one.test.tsx", page);
+      globalThis.__ouroMutant("/repo/two.test.tsx", new EventEmitter());
+      page.emit(event);
+      await wait(200);
+      beside.end("/repo/two.test.tsx");
+      return { unhandledErrors: [wrapped(lost)] };
+    }, { own, limits: { grace: 5_000 } });
+    await assert.rejects(beside.mutantRun(5_100), /without a verdict.+connection was closed/, event);
+    assert.equal(page.listenerCount("crash") + page.listenerCount("close"), 0, "stops listening");
+  }
+  // A file that starts after the loss does not start the clock again.
+  const later = stubbedRunner(async () => {
+    const page = new EventEmitter();
+    globalThis.__ouroMutant("/repo/one.test.tsx", page);
+    page.emit("close");
+    later.end("/repo/one.test.tsx");
+    give("/repo/two.test.tsx");
+    await wait(200);
+    return { unhandledErrors: [wrapped(lost)] };
+  }, { own, limits: { grace: 5_000 } });
+  await assert.rejects(later.mutantRun(5_100), /without a verdict/);
+});
+
+test("a page that stays open with the mutant on is still called hung, and one that closed after its file ended is not lost", async () => {
+  const page = new EventEmitter();
+  const own = [testFile(), testFile("/repo/two.test.tsx")];
+  const runner = stubbedRunner(() => {
+    globalThis.__ouroMutant("/repo/one.test.tsx", page);
+    runner.end("/repo/one.test.tsx");
+    page.emit("close");
+    globalThis.__ouroMutant("/repo/two.test.tsx", new EventEmitter());
+    return new Promise(() => {});
+  }, { own, limits: { grace: 5_000 } });
+  assert.equal((await runner.mutantRun(5_100)).status, MutantRunStatus.Timeout);
 });
 
 test("a new runner's first mutant has longer, since its pages wait for modules built for the first time", async () => {
@@ -596,6 +640,47 @@ test("the command fails on a mutant with no verdict or a survivor, keeps the res
   assert.equal(kept, 6);
   await assert.rejects(exit([], { run: async () => { throw new Error("the unmutated tests failed"); } }), /unmutated/);
   assert.equal(kept, 7);
+});
+
+test("the mutation command exits with what its mutants' verdicts say", () => {
+  // A small repository with one changed line, whose Stryker only says how the line's mutant ended.
+  const repo = scratchDir("mutation-command-");
+  const here = dirname(fileURLToPath(import.meta.url));
+  mkdirSync(join(repo, "scripts"));
+  for (const file of readdirSync(here)) if (/\.(mjs|json)$/.test(file) && !file.includes(".test.")) copyFileSync(join(here, file), join(repo, "scripts", file));
+  copyTree(join(here, "mutation"), join(repo, "scripts/mutation"));
+  for (const file of ["package.json", ".gitignore"]) copyFileSync(join(here, "..", file), join(repo, file));
+  mkdirSync(join(repo, ".github"));
+  writeFileSync(join(repo, ".github/quarantine.json"), "[]");
+  symlinkSync(join(here, "../node_modules"), join(repo, "node_modules"));
+  const lib = join(repo, "registry/ouro/lib/ouro");
+  mkdirSync(lib, { recursive: true });
+  for (const dir of ["components/ouro", "theme"]) mkdirSync(join(repo, "registry/ouro", dir), { recursive: true });
+  writeFileSync(join(lib, "one.ts"), "export const one = () => false;\n");
+  writeFileSync(join(lib, "one.test.ts"), 'import { one } from "@/registry/ouro/lib/ouro/one";\none();\n');
+  const git = (...args) => assert.equal(spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd: repo }).status, 0);
+  git("init", "-q");
+  git("add", "registry");
+  git("commit", "-q", "-m", "base");
+  writeFileSync(join(lib, "one.ts"), "export const one = () => true;\n");
+  const stryker = `export class Stryker {
+    async runMutationTest() {
+      return [{ fileName: "registry/ouro/lib/ouro/one.ts", mutatorName: "BooleanLiteral", replacement: "false", location: { start: { line: 1, column: 25 }, end: { line: 1, column: 29 } }, ...JSON.parse(process.env.ENDED) }];
+    }
+  }`;
+  const hook = `import { registerHooks } from "node:module";
+  registerHooks({ resolve: (name, context, next) => (name === "@stryker-mutator/core" ? { url: ${JSON.stringify(`data:text/javascript,${encodeURIComponent(stryker)}`)}, shortCircuit: true } : next(name, context)) });`;
+  const exit = (ended) => spawnSync(process.execPath, ["--import", `data:text/javascript,${encodeURIComponent(hook)}`, "scripts/mutation.mjs", "HEAD"], { cwd: repo, encoding: "utf8", env: { ...process.env, ENDED: JSON.stringify(ended) } });
+  for (const [ended, status, says] of [
+    [{ status: "Killed" }, 0, /Every one of 1 mutants/],
+    [{ status: "RuntimeError", statusReason: "the browser was lost" }, 1, /were not judged[^]+the browser was lost/],
+    [{ status: "Timeout" }, 1, /were not judged/],
+    [{ status: "Survived" }, 1, /failed no test/],
+  ]) {
+    const run = exit(ended);
+    assert.match(run.stdout + run.stderr, says);
+    assert.equal(run.status, status, ended.status);
+  }
 });
 
 test("a mutant with no verdict fails the run with its reason, and is neither a survivor nor counted as caught", () => {

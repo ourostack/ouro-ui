@@ -119,11 +119,16 @@ const runnerLimits = { grace: GRACE_MS, margin: 2_000, cold: 20_000 };
 /**
  * Which test files of the running batch were given the mutant (`reached`), and for how long a page
  * has had it on. Only that time counts against the mutant: `hung` resolves when it reaches `limit`.
+ * Once a page of the batch crashed or closed with it on, the clock stays stopped: Vitest reports a lost
+ * page only after the others have ended, and that wait is not the mutant's. A dropped connection alone
+ * is not taken for a lost page, since a page in an endless loop can drop it too.
  */
 class MutantWatch {
   reached = new Set();
   #holding = new Set();
   #spent = 0;
+  #lost = false;
+  #forget = new Map();
 
   constructor(limit) {
     this.limit = limit;
@@ -139,10 +144,24 @@ class MutantWatch {
     this.stop();
     this.reached.clear();
     this.#holding.clear();
+    this.#lost = false;
   }
 
-  give(file) {
-    if (!this.held) {
+  /** `page` is the Playwright page the file runs in. */
+  give(file, page) {
+    if (page && !this.#forget.has(file)) {
+      const lose = () => {
+        this.stop();
+        this.#lost = true;
+      };
+      page.on("crash", lose);
+      page.on("close", lose);
+      this.#forget.set(file, () => {
+        page.off("crash", lose);
+        page.off("close", lose);
+      });
+    }
+    if (!this.held && !this.#lost) {
       this.since = Date.now();
       this.timer = timers.setTimeout(this.expire, Math.max(0, this.limit - this.#spent));
     }
@@ -151,7 +170,15 @@ class MutantWatch {
   }
 
   end(file) {
+    this.#forget.get(file)?.();
+    this.#forget.delete(file);
     if (this.#holding.delete(file) && !this.held) this.stop();
+  }
+
+  /** Stops listening to the pages, which close after a run that ended well too. */
+  release() {
+    for (const forget of this.#forget.values()) forget();
+    this.#forget.clear();
   }
 
   /** Stops the clock, without forgetting which pages have the mutant. */
@@ -322,6 +349,7 @@ export class VitestBrowserRunner {
           outcome = await Promise.race([this.vitest.runTestSpecifications(batch, false), timedOut, ...(watch ? [watch.hung] : [])]);
         } finally {
           watch?.stop();
+          watch?.release();
           if (workers && config) config.maxWorkers = wide;
         }
         if (outcome === "timeout" || outcome === "hung") return { [outcome]: true };
@@ -437,8 +465,8 @@ export class VitestBrowserRunner {
   async judge(activeMutant, limit, deadline, workers) {
     const watch = new MutantWatch(limit);
     this.watch = watch;
-    globalThis.__ouroMutant = (file) => {
-      watch.give(file);
+    globalThis.__ouroMutant = (file, page) => {
+      watch.give(file, page);
       return activeMutant.id;
     };
     const what = `Mutant ${activeMutant.id} in ${activeMutant.fileName}`;
