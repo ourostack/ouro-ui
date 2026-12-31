@@ -4479,13 +4479,14 @@ it("never passes a surface in a shared round for lying under a bar or being cut 
     expect(await scan(`<div id="pane" style="width:180px;height:300px;overflow:auto">${space}${space}${card("x")}</div><div id="popup" style="position:absolute;left:200px;top:20px;${hidden}`)).toEqual(["div#i"]);
     document.removeEventListener("scroll", followPane, true);
     // One that slides back, at once or after a delay, is read once it is there, and one still sliding after 3 s is left out, though
-    // the end of its slide is so slow that it looks still. So is one that fades out where it is, and one whose top alone is cut off.
+    // the end of its slide is so slow that it looks still. One that jumps back with a countdown running on it is read, as are two that fade out where they are, and one whose top alone is cut off.
     const below = `<div style="position:absolute;left:0;top:${innerHeight * 3}px">${card("z")}</div>`;
     const away = `translateY(${innerHeight}px)`;
     for (const [property, gone, back, found] of [
       ["transform", away, "600ms linear", ["div#i"]],
       ["transform", away, "100ms linear 600ms", ["div#i"]],
       ["transform", away, "90s cubic-bezier(0, 1, 0, 1)", []],
+      ["transform", away, "0s", ["div#i"]],
       ["opacity", "0", "0s", ["div#i"]],
       ["transform", "translateY(-90px)", "0s", ["div#i"]],
     ] as const) {
@@ -4496,7 +4497,7 @@ it("never passes a surface in a shared round for lying under a bar or being cut 
       };
       addEventListener("scroll", slide);
       const top = property === "transform" && gone !== away ? '<div style="position:absolute;left:0;top:0;width:100px;height:20px;background:#f40"></div>' : leak;
-      expect(await scan(`${below}<div id="tray" style="position:fixed;left:200px;top:20px;width:140px;height:100px;overflow:auto">${space}${card("i", top)}</div>`)).toEqual(found);
+      expect(await scan(`${below}<div id="tray" style="position:fixed;left:200px;top:20px;width:140px;height:${property === "opacity" ? 200 : 100}px;overflow:auto${back === "0s" ? ";animation:ouro-test-countdown 60s linear" : ""}">${space}${property === "opacity" ? card("h") : ""}${card("i", top)}</div><style>@keyframes ouro-test-countdown { to { --left: 0 } }</style>`)).toEqual(found);
       removeEventListener("scroll", slide);
     }
     // One that won't hold still before or after the page's own order, and is off the window in its turn, doesn't fail the scan.

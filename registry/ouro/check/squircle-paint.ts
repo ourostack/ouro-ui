@@ -990,10 +990,11 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     range.selectNodeContents(node);
     return [...range.getClientRects()];
   });
+  const shown = (el: HTMLElement) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
   const batchCandidate = (index: number, prep: Prepared) => {
     if (prep.nested.length > 0 || prep.siblings.length > 0 || prep.outlines.length > 0 || prep.ownEffects || prep.ownBorderImage) return null;
     const rect = prep.el.getBoundingClientRect();
-    if (!fullyVisible(prep.el, rect)) return null;
+    if (!fullyVisible(prep.el, rect) || !shown(prep.el)) return null;
     if (prep.style.display === "inline" && [...prep.el.getClientRects()].filter((part) => part.width >= 2 && part.height >= 2).length > 1) return null;
     const sources = [prep.el, ...prep.el.querySelectorAll("*")].filter(visible);
     const sourceRects = sources.flatMap((source) => [source.getBoundingClientRect(), ...textRects(source)]);
@@ -1135,8 +1136,9 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       const before = el.getBoundingClientRect();
       await nextFrame(2);
       const now = el.getBoundingClientRect();
-      if (now.x === before.x && now.y === before.y && now.width === before.width && now.height === before.height && !changing(el)) return true;
-      if (Date.now() > restBy) return false;
+      const still = now.x === before.x && now.y === before.y && now.width === before.width && now.height === before.height;
+      // An animation that outlasts the wait may change nothing here, as a countdown does.
+      if (still && !changing(el) || Date.now() > restBy) return still;
     }
   };
   let threw = true;
@@ -1202,7 +1204,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
             const br = otherEl.getBoundingClientRect();
             if (!inViewport(br) || hidden.has(next)) continue;
             const otherPrep = getPrepared(next);
-            if (!otherPrep) { done[next] = 1; continue; }
+            if (!otherPrep) continue;
             const candidate = batchCandidate(next, otherPrep);
             if (!candidate) continue;
             const turn = turns.find((entries) => entries.every((existing) => !overlaps(candidate.paintBounds, existing.paintBounds)));
@@ -1336,7 +1338,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
               checkConnected();
             }
             const r = el.getBoundingClientRect();
-            if (el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) {
+            if (shown(el)) {
               for (const [corner, [x, y]] of ([[r.left, r.top], [r.right, r.top], [r.right, r.bottom], [r.left, r.bottom]] as const).entries()) {
                 if (x >= 0 && x <= innerWidth && y >= 0 && y <= innerHeight) seen.add(corner);
               }
