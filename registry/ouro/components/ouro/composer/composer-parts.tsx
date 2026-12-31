@@ -884,9 +884,10 @@ function endsMarkdownShortcut({ anchor }: RangeSelection, triggers: ReadonlySet<
 
 /**
  * Registers the Markdown shortcuts so a plain letter does not run their second editor update: they run only after a character that can finish one.
+ * `onPending` is told true when one is about to run, and false as it does.
  * @internal
  */
-function registerFastMarkdownShortcuts(editor: LexicalEditor, reading: Transformer[]): () => void {
+function registerFastMarkdownShortcuts(editor: LexicalEditor, reading: Transformer[], onPending: (pending: boolean) => void): () => void {
   // A text-match transformer with no trigger adds undefined, which no typed character is.
   const triggers = new Set<string | undefined>();
   const blockStarts: RegExp[] = [];
@@ -901,7 +902,20 @@ function registerFastMarkdownShortcuts(editor: LexicalEditor, reading: Transform
     });
   // registerMarkdownShortcuts reads only methods off the editor it is given (hasNode, isComposing, update and the two
   // register functions), each bound to the editor itself so the shortcuts' updates run on it.
-  const gated = new Proxy(editor, { get: (target, prop) => (prop === "registerUpdateListener" ? listen : Reflect.get(target, prop).bind(target)) });
+  const update: LexicalEditor["update"] = (run) => {
+    onPending(true);
+    editor.update(
+      () => {
+        onPending(false);
+        run();
+      },
+      // Lexical tells its listeners of an update that changes nothing only when it has an onUpdate to call.
+      { onUpdate: () => {} },
+    );
+  };
+  const gated = new Proxy(editor, {
+    get: (target, prop) => (prop === "registerUpdateListener" ? listen : prop === "update" ? update : Reflect.get(target, prop).bind(target)),
+  });
   return registerMarkdownShortcuts(gated, reading);
 }
 
@@ -1728,12 +1742,16 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
     };
     // Stryker disable next-line BooleanLiteral: nothing reports before the root is attached, as the first state carries the synced tag, so the start value is never read
     let attaching = false;
+    // A typed character that starts a Markdown shortcut is reported once, with what the shortcut makes of it. Reported on its
+    // own first, it could come back as the value after the shortcut had run, and the box would read it in and lose the caret.
+    let shortcutPending = false;
+    let unreported: { markdown: string; hadInput: boolean } | null = null;
     const stops = [
       registerRichText(editor),
       editor.registerNodeTransform(CodeNode, (code) => $movePicturesOut(code, (picture) => $getNodeByKey(picture.getKey(), editor.getEditorState()) === null)),
       registerHistory(editor, createEmptyHistoryState(), 300),
       registerList(editor),
-      registerFastMarkdownShortcuts(editor, reading),
+      registerFastMarkdownShortcuts(editor, reading, (pending) => void (shortcutPending = pending)),
       // A selectionchange gives the caret the format of the text it sits in, unless it comes within 200 ms of the editor placing the caret with a format of its own. A loaded page reports it later, and the plain caret a typed-out **bold** leaves at the bold's end turned bold, taking the next words with it (ourostack/ouro-ui#6054). So a selectionchange that leaves the selection where it was keeps its format, however late it comes.
       editor.registerCommand(
         SELECTION_CHANGE_COMMAND,
@@ -1880,7 +1898,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
       editor.registerUpdateListener(({ tags, dirtyElements, dirtyLeaves }) => {
         revealCaret();
         // Stryker disable next-line ConditionalExpression,BooleanLiteral: a move of the caret alone leaves the Markdown as held, the empty state as shown and the pictures as reported, so the lines below end with the same page whether or not they run; the guard only spares their work.
-        if (!dirtyElements.size && !dirtyLeaves.size) return;
+        if (!dirtyElements.size && !dirtyLeaves.size && !unreported) return;
         const markdown = readMarkdown();
         showEmpty.current(markdown === "");
         if (picturesReport.current) {
@@ -1892,9 +1910,15 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
           }
         }
         if (attaching || tags.has(synced) || markdown === held.current) return;
+        if (shortcutPending) {
+          unreported = { markdown, hadInput: tags.has(hadInput) };
+          return;
+        }
+        const announced = tags.has(hadInput) || (unreported?.hadInput && unreported.markdown === markdown);
+        unreported = null;
         held.current = markdown;
         report.current(markdown);
-        if (!tags.has(hadInput)) rootRef.current!.dispatchEvent(new InputEvent("input", { bubbles: true }));
+        if (!announced) rootRef.current!.dispatchEvent(new InputEvent("input", { bubbles: true }));
       }),
     ];
     editor.update(

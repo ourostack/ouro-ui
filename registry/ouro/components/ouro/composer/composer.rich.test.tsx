@@ -1126,8 +1126,10 @@ describe("Composer rich mode", () => {
   it("sends code as it was written when its opening line has a backtick after the language", async () => {
     const onSend = vi.fn();
     const { send } = await renderFocused(rich({ defaultValue: "```js title=`x`\na\n- b\n```\nx\n> q", onSend }));
+    // A draft nobody has touched is sent as it came, so a letter makes the box write it out itself.
+    await userEvent.keyboard("!");
     await userEvent.click(send);
-    expect(onSend.mock.calls[0]![0]).toBe("```js title=`x`\na\n- b\n```\n\nx\n\n> q");
+    expect(onSend.mock.calls[0]![0]).toBe("```js title=`x`\na\n- b\n```\n\nx\n\n> q!");
   });
 
   it.each(["a\n```\nb", "a\n```js\nb\n```\nc\nd", "a\n`````\nb"])("sends the fence lines of %j as code when they become a code block", async (code) => {
