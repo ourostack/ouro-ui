@@ -498,11 +498,12 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
     clearTimeout(field.pause);
     field.sent = edit;
     enqueue({ message: { id, event: "change", value: { text, edit } }, drawn, refused: false, typed: field });
-  }, [enqueue]);
+  },
+  // Stryker disable next-line ArrayDeclaration: enqueue stays the same for good.
+  [enqueue]);
   /** Queues what the fields say, before the app hears anything else. One the app still has by its turn is not sent again. */
   const sendAllTyped = useCallback(() => {
     for (const field of parts.typing.values()) {
-      if (!field.edit) continue;
       if (field.composing) finishWord(field);
       sendTyped(field);
     }
@@ -519,14 +520,18 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
   // Stryker disable next-line ArrayDeclaration: both stay the same for good.
   [sendTyped, parts]);
   useLayoutEffect(() => {
-    if (drawing) sendUnsent((field) => !fieldIn(drawing.tree, field));
+    // With a field to look for, something has been drawn.
+    sendUnsent((field) => !fieldIn(drawing!.tree, field));
   }, [drawing, sendUnsent]);
   useEffect(() => {
     // The page may never run again after this.
     const hidden = () => { if (document.visibilityState === "hidden") sendAllTyped(); };
     document.addEventListener("visibilitychange", hidden);
+    // Stryker disable next-line ArrowFunction,StringLiteral: a screen that has gone has no fields left to send; this frees its memory.
     return () => document.removeEventListener("visibilitychange", hidden);
-  }, [sendAllTyped]);
+  },
+  // Stryker disable next-line ArrayDeclaration: it stays the same for good.
+  [sendAllTyped]);
   // An insertion effect, because the others also clean up when a Suspense boundary only hides the screen.
   useInsertionEffect(() => {
     gone.current = false;
@@ -822,11 +827,12 @@ function useTyped<Control extends HTMLElement>(node: ComposedNode, { drawing, se
   /** Whether the field is full, so the app hears it at once. */
   full?: (text: string) => boolean;
 }) {
-  const { id, props: p } = node;
+  const { id } = node;
   const { typing } = parts;
   const key = `${node.component} ${id}`;
   const live = useLive();
   const [fromServer] = useState(!live);
+  // Stryker disable next-line ArithmeticOperator: any other number draws again.
   const [, redraw] = useReducer((times: number) => times + 1, 0);
   const control = useRef<Control>(null);
   const ref = useMergedRef(useKeptFocus(id, parts), control);
@@ -842,8 +848,11 @@ function useTyped<Control extends HTMLElement>(node: ComposedNode, { drawing, se
     else rest(field);
     redraw();
   };
-  const compose = (composing: boolean) => {
+  const compose = (composing: boolean, became?: string) => {
     const field = typing.get(key)!;
+    // Firefox says what the word became only after it ends, and drawing the old text first would lose it.
+    const text = became ?? field.text;
+    if (text !== field.text) type(text);
     field.composing = composing;
     rest(field);
     // A tree that came while the word was half composed is looked at again.
@@ -862,7 +871,7 @@ function useTyped<Control extends HTMLElement>(node: ComposedNode, { drawing, se
     if (field.element !== element && field.composing) compose(false);
     Object.assign(field, { text: shownIn(field, node), tree: drawing.tree, element });
     // A browser takes focus from a field that is disabled without saying so. It comes back with the field.
-    if (field.focused && p.disabled !== true && nothingFocused()) focusOn(element, field.box);
+    if (field.focused && nothingFocused()) focusOn(element, field.box);
   });
   return {
     ref,
@@ -898,7 +907,7 @@ function ScreenTextField({ node, label, pen }: { node: ComposedNode; label: stri
     value={value}
     onChange={(event) => type(event.currentTarget.value)}
     onCompositionStart={() => compose(true)}
-    onCompositionEnd={() => compose(false)}
+    onCompositionEnd={(event) => compose(false, event.currentTarget.value)}
     onFocus={onFocus}
     onBlur={onBlur}
     onKeyDown={(event) => {
