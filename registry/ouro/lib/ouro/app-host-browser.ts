@@ -96,9 +96,8 @@ function openDatabase(name: string): Promise<IDBDatabase> {
 async function settled<T>(tx: IDBTransaction, signal: AbortSignal | undefined, work: (data: IDBObjectStore) => Promise<T>): Promise<T> {
   const finished = new Promise<void>((resolve, reject) => {
     tx.oncomplete = () => resolve();
-    tx.onabort = () => reject(tx.error ?? failed("cancelled"));
+    tx.onabort = () => reject(tx.error);
   });
-  finished.catch(() => {});
   const abort = () => { try { tx.abort(); } catch { /* It has committed or stopped already. */ } };
   signal?.addEventListener("abort", abort);
   try {
@@ -215,7 +214,7 @@ export class BrowserStore {
     await this.idle();
     const { opened } = this;
     this.opened = null;
-    (await opened?.catch(() => null))?.close();
+    (await opened)?.close();
   }
 
   private track<T>(work: Promise<T>): Promise<T> {
@@ -435,8 +434,10 @@ async function request(input: Extract<Job, { kind: "request" }>["input"], signal
 }
 
 function randomBytes(count: number): Uint8Array {
+  // Stryker disable next-line StringLiteral: a reason nobody knows is told as refused too.
   if (count > MAX_RANDOM_BYTES) throw failed("refused");
   const bytes = new Uint8Array(count);
+  // Stryker disable next-line EqualityOperator: one more turn at the end fills no bytes.
   for (let offset = 0; offset < count; offset += RANDOM_CHUNK) crypto.getRandomValues(bytes.subarray(offset, offset + RANDOM_CHUNK));
   return bytes;
 }

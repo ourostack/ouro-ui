@@ -315,6 +315,7 @@ export class BrowserAppHost {
   }
 
   private report(reason: string, error?: unknown): void {
+    if (this.isDisposed()) return;
     if (error !== undefined) this.tellError(error);
     this.options.present({ type: "report", reason });
   }
@@ -348,7 +349,7 @@ export class BrowserAppHost {
   }
 
   private wait(effect: Effect): void {
-    if (this.letGo || this.isDisposed()) return;
+    if (this.isDisposed()) return;
     const waiting: LockWait = { effect, controller: new AbortController() };
     this.waiting = waiting;
     this.busyTimer ??= setTimeout(() => this.apply({ type: "lock-busy", now: Date.now() }), BUSY_AFTER_MS);
@@ -360,8 +361,7 @@ export class BrowserAppHost {
   }
 
   private async take(waiting: LockWait, letGo: () => Promise<void>): Promise<void> {
-    if (this.waiting === waiting) this.waiting = null;
-    if (this.isDisposed() || waiting.effect !== this.lastLock) return letGo();
+    if (waiting.effect !== this.lastLock) return letGo();
     this.hold(letGo);
     this.stopBusyTimer();
     const store = await this.readState();
@@ -376,7 +376,6 @@ export class BrowserAppHost {
 
   private async release(): Promise<void> {
     this.waiting?.controller.abort();
-    this.waiting = null;
     if (this.model.lock !== "waiting") this.stopBusyTimer();
     await this.unlock();
   }
@@ -397,7 +396,7 @@ export class BrowserAppHost {
 
   private async readState() {
     const { state, unreadable } = await this.store.readState(this.options.appVersion);
-    if (unreadable && !this.isDisposed()) this.report(`${unreadable} inbox entries could not be read`);
+    if (unreadable) this.report(`${unreadable} inbox entries could not be read`);
     return state;
   }
 
@@ -410,12 +409,12 @@ export class BrowserAppHost {
           // A tab that is closing says so too: another has to do its errand.
           this.channel.postMessage("inbox");
         } else if (action === "count") {
-          await this.store.countTries(entry.id, entry.tries ?? 0);
+          await this.store.countTries(entry.id, entry.tries!);
         } else {
           await this.store.deleteEntry(entry.id);
         }
       } catch (error) {
-        if (!this.isDisposed()) this.report(`The inbox could not ${action} an entry`, error);
+        this.report(`The inbox could not ${action} an entry`, error);
       } finally {
         if (action === "delete") this.deleting.delete(entry.id);
       }
@@ -428,7 +427,7 @@ export class BrowserAppHost {
     this.scanAsked = true;
     this.enqueue(async () => {
       this.scanAsked = false;
-      if (!this.letGo || this.isDisposed()) return;
+      if (!this.letGo) return;
       let inbox: InboxEntry[];
       try {
         ({ inbox } = await this.readState());
@@ -456,7 +455,6 @@ export class BrowserAppHost {
   }
 
   private brainFailed(generation: number, error: unknown): void {
-    if (this.isDisposed()) return;
     this.report("The brain failed", error);
     this.apply({ type: "brain-fault", generation, now: Date.now(), start: this.freshStart() });
   }

@@ -15,6 +15,13 @@ function newStore(name = `test-${crypto.randomUUID()}`) {
   return { name, store, revision: async () => (await store.readState("1")).state.revision };
 }
 
+/** Lets everything that is ready to run, run. Fake timers don't hold it. */
+const turn = () => new Promise<void>((resolve) => {
+  const { port1, port2 } = new MessageChannel();
+  port1.onmessage = () => { port1.close(); resolve(); };
+  port2.postMessage(null);
+});
+
 /** Reads or changes what is stored without going through the store. */
 async function raw<T>(name: string, work: (data: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   const opening = indexedDB.open(`ouro-app:${name}`);
@@ -173,6 +180,30 @@ describe("browser store", () => {
     expect(await revision()).toBe(1);
   });
 
+  it("leaves the old file whole when a save fails after it wrote", async () => {
+    const { store, revision } = newStore();
+    await store.perform(write("a", 1), live);
+    const real = IDBObjectStore.prototype.put;
+    let puts = 0;
+    vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (this: IDBObjectStore, ...args) {
+      if (puts++ === 1) throw new Error("no room");
+      return real.apply(this, args);
+    });
+    await expect(store.perform(write("a", 2), live)).rejects.toThrow("no room");
+    expect(await store.perform(read("a"), live)).toEqual(bytes(1));
+    expect(await revision()).toBe(1);
+  });
+
+  it("closes its connection", async () => {
+    const closed = vi.spyOn(IDBDatabase.prototype, "close");
+    const { store } = newStore();
+    await store.close();
+    expect(closed).not.toHaveBeenCalled();
+    await store.readState("1");
+    await store.close();
+    expect(closed).toHaveBeenCalledTimes(1);
+  });
+
   it("refuses to save over a revision it can't read", async () => {
     const { name, store } = newStore();
     await store.readState("1");
@@ -277,7 +308,9 @@ describe("browser store's inbox", () => {
     await store.countTries("a", 2);
     await store.countTries("gone", 2);
     await store.append({ id: "c", value: 3, tries: 1 });
-    expect((await store.readState("1")).state.inbox).toEqual([{ id: "a", value: 1, tries: 2 }, { id: "b", value: 2 }, { id: "c", value: 3, tries: 1 }]);
+    const counted = await store.readState("1");
+    expect(counted.state.inbox).toEqual([{ id: "a", value: 1, tries: 2 }, { id: "b", value: 2 }, { id: "c", value: 3, tries: 1 }]);
+    expect(counted.unreadable).toBe(0);
     const cleared = [{ id: "a", value: 1 }, { id: "b", value: 2 }, { id: "c", value: 3 }];
     expect((await store.readState("2")).state.inbox).toEqual(cleared);
     expect((await store.readState("2")).state.inbox).toEqual(cleared);
@@ -301,6 +334,8 @@ describe("store lock", () => {
     const name = crypto.randomUUID();
     const letGo = await holdStoreLock(name);
     expect(await holdStoreLock(name)).toBeNull();
+    const letOtherGo = await holdStoreLock(crypto.randomUUID());
+    await letOtherGo!();
     const next = holdStoreLock(name, new AbortController().signal);
     await letGo!();
     const letNextGo = await next;
@@ -433,7 +468,7 @@ describe("browser jobs", () => {
       expect(answers).toEqual([["j", 1, error("timed-out")]]);
       expect(given!.aborted).toBe(true);
       finish("late");
-      await Promise.resolve();
+      await turn();
       expect(answers.length).toBe(1);
     }
     expect(vi.getTimerCount()).toBe(0);

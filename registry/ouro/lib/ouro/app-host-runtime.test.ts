@@ -39,6 +39,30 @@ const locksOf = async (name: string) => {
   return { held: mine(held), pending: mine(pending) };
 };
 
+/** Lets everything that is ready to run, run. Fake timers don't hold it. */
+const turn = () => new Promise<void>((resolve) => {
+  const { port1, port2 } = new MessageChannel();
+  port1.onmessage = () => { port1.close(); resolve(); };
+  port2.postMessage(null);
+});
+
+/** Work a test ends when it is ready to. */
+function held<T = void>() {
+  let end!: (value: T) => void;
+  let fail!: (error: unknown) => void;
+  const promise = new Promise<T>((resolve, reject) => { end = resolve; fail = reject; });
+  return { promise, end, fail };
+}
+
+/** Holds up the next read of the inbox until `gate` ends. */
+function holdRead(gate: Promise<void>) {
+  const real = BrowserStore.prototype.readState;
+  return vi.spyOn(BrowserStore.prototype, "readState").mockImplementationOnce(async function (this: BrowserStore, version) {
+    await gate;
+    return real.call(this, version);
+  });
+}
+
 /** Holds the page's clock. Storage and locks go on by themselves. */
 const holdClock = () => { vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date", "performance"] }); };
 
@@ -131,6 +155,61 @@ describe("a host in one tab", () => {
     expect(tab.toldTypes()).toEqual(["start"]);
     vi.advanceTimersByTime(1_100);
     await expect.poll(tab.toldTypes).toEqual(["start", "wake"]);
+  });
+
+  it.each([
+    ["a moment ago", 10, 50],
+    ["long ago", 5_000, 1_000],
+  ])("wakes its brain soon when the time it named was %s", async (_when, ago, after) => {
+    holdClock();
+    const tab = newTab({ says: (message) => message.type === "start" ? { wakeAt: Date.now() - ago } : {} });
+    await tab.host.open();
+    await expect.poll(tab.types).toEqual(["draw"]);
+    vi.advanceTimersByTime(after - 1);
+    await turn();
+    expect(tab.toldTypes()).toEqual(["start"]);
+    vi.advanceTimersByTime(1);
+    await expect.poll(tab.toldTypes).toEqual(["start", "wake"]);
+  });
+
+  it("waits for a slow brain that has the store when it closes", async () => {
+    holdClock();
+    const last = held<Says>();
+    const tab = newTab({ says: (message) => message.type === "life" ? last.promise : {} });
+    await tab.host.open();
+    await expect.poll(tab.types).toEqual(["draw"]);
+    const closing = tab.host.close();
+    await expect.poll(tab.toldTypes).toEqual(["start", "closing"]);
+    vi.advanceTimersByTime(1_500);
+    await turn();
+    last.end({ jobs: [{ id: "last", kind: "file-write", finish: true, input: { path: "a", bytes: new Uint8Array([4]) } }] });
+    await closing;
+    const store = new BrowserStore(tab.name);
+    cleanups.push(() => store.close());
+    expect(await store.perform({ id: "r", kind: "file-read", input: { path: "a" } }, new AbortController().signal)).toEqual(new Uint8Array([4]));
+  });
+
+  it("starts no brain when it is disposed while it opens", async () => {
+    const tab = newTab();
+    const opened = tab.host.open();
+    await tab.host.dispose();
+    await opened;
+    await turn();
+    expect(tab.told).toEqual([]);
+    expect(tab.seen).toEqual([]);
+    expect(await locksOf(tab.name)).toEqual({ held: 0, pending: 0 });
+  });
+
+  it("leaves no timer when the page disposes it as it draws", async () => {
+    holdClock();
+    let disposing: Promise<void> | undefined;
+    let dispose = (): Promise<void> => Promise.resolve();
+    const { host } = newTab({ present: () => { disposing = dispose(); } });
+    dispose = () => host.dispose();
+    await host.open();
+    await expect.poll(() => disposing).toBeDefined();
+    await disposing;
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("lets the last save land before it closes, and the lock go after", async () => {
@@ -281,6 +360,34 @@ describe("a brain that fails", () => {
     expect(tab.told.at(-1)).toMatchObject({ type: "start", device: device() });
   });
 
+  it("is stopped after ten seconds of silence when it had asked to be woken much later", async () => {
+    holdClock();
+    const tab = newTab({
+      says: (message, told) => message.type === "device" ? new Promise(() => {}) : told.length === 1 ? { wakeAt: Date.now() + 90_000 } : {},
+    });
+    await tab.host.open();
+    await expect.poll(tab.types).toEqual(["draw"]);
+    vi.advanceTimersByTime(5_000);
+    tab.host.device({ change: "network", value: "offline" });
+    await expect.poll(tab.toldTypes).toEqual(["start", "device"]);
+    vi.advanceTimersByTime(10_100);
+    await expect.poll(() => tab.toldTypes().filter((type) => type === "start").length).toBe(2);
+  });
+
+  it("is not heard once another has taken over from it", async () => {
+    holdClock();
+    const silent = held<Says>();
+    const tab = newTab({ says: (_message, told) => told.length === 1 ? silent.promise : {} });
+    await tab.host.open();
+    await expect.poll(tab.toldTypes).toEqual(["start"]);
+    vi.advanceTimersByTime(10_100);
+    await expect.poll(tab.types).toEqual(["draw"]);
+    silent.fail(new Error("too late"));
+    await turn();
+    expect(tab.types()).toEqual(["draw"]);
+    expect(tab.toldTypes()).toEqual(["start", "start"]);
+  });
+
   it("is not blamed for time the browser held the page up", async () => {
     holdClock();
     const tab = newTab({ says: () => new Promise(() => {}) });
@@ -420,7 +527,8 @@ describe("two tabs of one app", () => {
     expect(values(tab.told)).toEqual(wanted);
   });
 
-  it("keeps count of an errand its brain stopped at", async () => {
+  it("keeps count of an errand its brain stopped at, and tries it again once the new brain has run a minute", async () => {
+    holdClock();
     const name = `test-${crypto.randomUUID()}`;
     const store = new BrowserStore(name);
     cleanups.push(() => store.close());
@@ -428,8 +536,11 @@ describe("two tabs of one app", () => {
     let stops = 0;
     const tab = newTab({ name, says: (message) => { if (message.type === "errand" && stops++ === 0) throw new Error("too hard"); return {}; } });
     await tab.host.open();
-    await expect.poll(() => values(tab.told)).toEqual([1, 1]);
     await expect.poll(() => inboxOf(name)).toEqual([{ id: "hard", value: 1, tries: 1 }]);
+    await expect.poll(tab.types).toContain("draw");
+    expect(values(tab.told)).toEqual([1]);
+    vi.advanceTimersByTime(61_000);
+    await expect.poll(() => values(tab.told)).toEqual([1, 1]);
   });
 
   it("finds an errand nobody told it of, and looks again after it could not", async () => {
@@ -529,6 +640,120 @@ describe("two tabs of one app", () => {
     await tab.host.dispose();
     await expect.poll(() => locksOf(name)).toEqual({ held: 0, pending: 0 });
     expect(tab.told).toEqual([]);
+  });
+
+  /** A tab that has given up the store and gone to the back. */
+  async function tabInBack(options: Partial<Options> = {}) {
+    const tab = newTab(options);
+    await tab.host.open();
+    await expect.poll(tab.types).toEqual(["draw"]);
+    tab.host.life("background");
+    await expect.poll(() => locksOf(tab.name)).toEqual({ held: 0, pending: 0 });
+    return tab;
+  }
+
+  it("lets go of a store the browser gives it after it called that off", async () => {
+    const tab = await tabInBack();
+    const late = held();
+    const granted = vi.fn();
+    const real = navigator.locks.request.bind(navigator.locks) as (name: string, given: LockGrantedCallback<unknown>) => Promise<unknown>;
+    const asked = vi.spyOn(navigator.locks, "request").mockImplementationOnce((async (name: string, _options: LockOptions, given: LockGrantedCallback<unknown>) => {
+      await late.promise;
+      return real(name, (lock) => { granted(); return given(lock); });
+    }) as never);
+    tab.host.life("foreground");
+    await expect.poll(() => asked.mock.calls.length).toBe(1);
+    tab.host.life("background");
+    late.end();
+    await expect.poll(() => granted.mock.calls.length).toBe(1);
+    await expect.poll(() => locksOf(tab.name)).toEqual({ held: 0, pending: 0 });
+    expect(tab.toldTypes()).toEqual(["start", "background"]);
+  });
+
+  it("tells its brain nothing when it goes to the back while it reads the inbox", async () => {
+    const tab = await tabInBack();
+    const gate = held();
+    const reading = holdRead(gate.promise);
+    tab.host.life("foreground");
+    await expect.poll(() => reading.mock.calls.length).toBe(1);
+    tab.host.life("background");
+    gate.end();
+    await expect.poll(() => locksOf(tab.name)).toEqual({ held: 0, pending: 0 });
+    expect(tab.toldTypes()).toEqual(["start", "background"]);
+    expect(tab.types()).toEqual(["draw"]);
+  });
+
+  it("does not wait for the store once it is disposed", async () => {
+    const tab = await tabInBack();
+    const letGo = await holdStoreLock(tab.name);
+    tab.host.life("foreground");
+    await tab.host.dispose();
+    expect(await locksOf(tab.name)).toEqual({ held: 1, pending: 0 });
+    await letGo!();
+  });
+
+  it("falls back when it gets the store and can't read it", async () => {
+    const errors: unknown[] = [];
+    const tab = await tabInBack({ onError: (error) => { errors.push(error); } });
+    const failure = new Error("no store");
+    vi.spyOn(BrowserStore.prototype, "readState").mockRejectedValueOnce(failure);
+    tab.host.life("foreground");
+    await expect.poll(() => tab.seen.slice(1)).toEqual([{ type: "report", reason: "The host failed" }, { type: "fallback", reason: "brain-stopped" }]);
+    expect(errors).toEqual([failure]);
+    await expect.poll(() => locksOf(tab.name)).toEqual({ held: 0, pending: 0 });
+  });
+
+  it("says nothing of a store it can't read once it is disposed", async () => {
+    const errors: unknown[] = [];
+    const tab = await tabInBack({ onError: (error) => { errors.push(error); } });
+    const gate = held();
+    const reading = holdRead(gate.promise);
+    tab.host.life("foreground");
+    await expect.poll(() => reading.mock.calls.length).toBe(1);
+    const disposing = tab.host.dispose();
+    gate.fail(new Error("no store"));
+    await disposing;
+    expect(tab.types()).toEqual(["draw"]);
+    expect(errors).toEqual([]);
+    expect(await locksOf(tab.name)).toEqual({ held: 0, pending: 0 });
+  });
+
+  it("says nothing of an errand it can't leave once it is disposed", async () => {
+    const name = `test-${crypto.randomUUID()}`;
+    const letGo = await holdStoreLock(name);
+    const gate = held();
+    const leaving = vi.spyOn(BrowserStore.prototype, "append").mockReturnValueOnce(gate.promise);
+    const errors: unknown[] = [];
+    const tab = newTab({ name, onError: (error) => { errors.push(error); } });
+    await tab.host.open({ link: "/b" });
+    await expect.poll(() => leaving.mock.calls.length).toBe(1);
+    const disposing = tab.host.dispose();
+    gate.fail(new Error("full"));
+    await disposing;
+    expect(tab.types()).toEqual(["fallback", "offer-takeover"]);
+    expect(errors).toEqual([]);
+    await letGo!();
+  });
+
+  it("does not read the inbox after it has let the store go", async () => {
+    const tab = newTab();
+    await tab.host.open();
+    await expect.poll(tab.types).toEqual(["draw"]);
+    const gate = held();
+    const idling = vi.spyOn(BrowserStore.prototype, "idle").mockReturnValueOnce(gate.promise);
+    const reading = vi.spyOn(BrowserStore.prototype, "readState");
+    tab.host.life("background");
+    await expect.poll(() => idling.mock.calls.length).toBe(1);
+    const channel = new BroadcastChannel(lockName(tab.name));
+    const other = new BroadcastChannel(lockName(tab.name));
+    cleanups.push(() => { channel.close(); other.close(); });
+    let heard = false;
+    other.onmessage = () => { heard = true; };
+    channel.postMessage("inbox");
+    await expect.poll(() => heard).toBe(true);
+    gate.end();
+    await tab.host.dispose();
+    expect(reading).not.toHaveBeenCalled();
   });
 
   it("closes within a second when another tab keeps the store", async () => {

@@ -429,7 +429,7 @@ function loadStore(host: AppHostModel, store: { revision: number; unprovedStarts
       !isQueuedCall(item) || host.inbox.some((entry) => entry.id === item.keepAs && errandAvailable(entry)));
   }
   if (host.platform === "phone") host.unprovedStarts = store.unprovedStarts;
-  if (host.loadedRevision !== null && host.loadedRevision !== store.revision) {
+  if (host.loadedRevision !== store.revision) {
     const closingNow = closing(host);
     forgetBrain(host, effects, protocol);
     if (closingNow) finishWithoutBrain(host, effects, protocol);
@@ -565,7 +565,7 @@ function settle(host: AppHostModel, now: Timestamp, effects: Effect[], protocol:
 }
 
 function haltJob(host: AppHostModel, item: RunningJob, effects: Effect[], answerAt: Timestamp | null, protocol: AppHostProtocol): void {
-  if (item.status === "ended" || item.status === "delivered") return;
+  if (item.status === "ended") return;
   if (item.status !== "waiting") effects.push({ type: "cancel-job", id: item.job.id, generation: item.generation });
   else {
     host.queue = host.queue.filter((waiting) => said(waiting, "id") !== item.job.id);
@@ -646,7 +646,7 @@ function takeReply(host: AppHostModel, raw: unknown, now: Timestamp, effects: Ef
     if (reply.tree) {
       const prior = host.tree;
       host.lastWords = Object.fromEntries(Object.entries(host.lastWords)
-        .filter(([id]) => !containsNode(reply.tree, id) || (prior !== null && containsNode(prior, id))));
+        .filter(([id]) => !containsNode(reply.tree, id) || containsNode(prior, id)));
       host.tree = clone(reply.tree);
       if (!host.inUsePage) effects.push({ type: "draw", tree: clone(reply.tree) });
     }

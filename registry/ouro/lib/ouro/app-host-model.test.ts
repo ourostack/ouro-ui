@@ -578,6 +578,15 @@ describe("app host model boundaries", () => {
     expect(sent.effects.filter((effect) => effect.type === "inbox")).toEqual([]);
   });
 
+  it("can't do a job outside the app's own names, even one the page says it can do", () => {
+    const able = { ...start, capabilities: ["Zap", "App.Zap"] };
+    const asked = reply(opened({ start: able } as object), 2, { jobs: [{ id: "a", kind: "Zap", input: null }, { id: "b", kind: "App.Zap", input: null }] });
+    expect(asked.effects).toEqual([
+      { type: "start-job", job: { id: "b", kind: "App.Zap", input: null }, generation: 1 },
+      { type: "send", generation: 1, message: { v: 2, now: 2, type: "answer", id: "a", result: { ok: false, error: "unsupported" } } },
+    ]);
+  });
+
   it("goes behind the tab where somebody tapped when it was already waiting", () => {
     const waiting = opened({ lock: "busy", store: undefined } as object);
     expect(waiting.lock).toBe("waiting");
@@ -681,6 +690,9 @@ describe("app host model boundaries", () => {
     ["an unknown lock state", { ...opening, lock: "lost" }, "open: invalid platform or lock state"],
     ["no store", { ...opening, store: undefined }, "store: expected an object"],
     ["an inbox entry that is no object", { ...opening, store: { ...emptyStore, inbox: [1] } }, "store.inbox[0]: expected an inbox entry object"],
+    ["an inbox entry of nothing in the store", { ...opening, store: { ...emptyStore, inbox: [null] } }, "store.inbox[0]: expected an inbox entry object"],
+    ["two inbox entries with ids of spaces", { ...opening, store: { ...emptyStore, inbox: [{ id: " ", value: null }, { id: " ", value: null }] } }, "store.inbox[0].id: expected a non-empty string; store.inbox[1].id: expected a non-empty string"],
+    ["two inbox entries with empty ids", { ...opening, store: { ...emptyStore, inbox: [{ id: "", value: null }, { id: "", value: null }] } }, "store.inbox[0].id: expected a non-empty string; store.inbox[1].id: expected a non-empty string"],
     ["an inbox entry whose id is a number", { ...opening, store: { ...emptyStore, inbox: [{ id: 1, value: null }] } }, "store.inbox[0].id: expected a non-empty string"],
     ["an inbox entry with a field too many", { ...opening, store: { ...emptyStore, inbox: [{ id: "a", value: null, more: 1 }] } }, "store.inbox[0].more: unexpected field"],
     ["an inbox entry with half a try", { ...opening, store: { ...emptyStore, inbox: [{ id: "a", value: null, tries: 0.5 }] } }, `store.inbox[0].tries: ${count}`],
