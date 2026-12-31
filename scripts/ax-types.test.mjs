@@ -30,6 +30,7 @@ test("AX compiles without Node's PlatformPath export and rejects importing it ag
   const xray = join(root, "registry/ouro/ax/xray.ts");
   const axTest = join(root, "registry/ouro/ax/exit-codes.test.mts");
   const fixture = join(root, "registry/ouro/ax/fixtures/notes.mts");
+  const declarations = join(root, "registry/ouro/ax/ax-moved.d.ts");
   assert.ok(parsed.fileNames.includes(axTest), "shipped AX tests are checked too");
   assert.ok(parsed.fileNames.includes(fixture), "shipped AX fixtures are checked too");
   const compile = (reintroduce) => {
@@ -53,7 +54,7 @@ test("AX compiles without Node's PlatformPath export and rejects importing it ag
   };
   const clean = compile(undefined);
   assert.deepEqual(clean.map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n")), []);
-  for (const file of [xray, axTest, fixture]) {
+  for (const file of [xray, axTest, fixture, declarations]) {
     const broken = compile(file);
     assert.ok(broken.some((diagnostic) => diagnostic.file?.fileName === file && diagnostic.code === 2305 && ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n").includes("PlatformPath")));
   }
