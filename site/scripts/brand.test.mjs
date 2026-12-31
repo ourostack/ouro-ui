@@ -12,7 +12,7 @@ import { FAMILY_CANONICAL, familyDriftAction, familySourceUnavailable, fetchFami
 // approved artwork, listed with their checksums in provenance.json. A file that is not listed, or
 // whose bytes changed (recoloured, re-exported, redrawn), fails. The storybook brand's scenes and
 // icons (site/public/brand/storybook/) are held the same way to their own provenance.json, a subset
-// of ourostack/.github's brand/provenance.json.
+// of ourostack/brand's brand/provenance.json.
 
 const dir = join(dirname(fileURLToPath(import.meta.url)), "../public/brand");
 const provenance = JSON.parse(readFileSync(join(dir, "provenance.json"), "utf8"));
@@ -58,7 +58,7 @@ test("the rich render is square at each size and keeps its transparency", () => 
 const storybook = join(dir, "storybook");
 const story = JSON.parse(readFileSync(join(storybook, "provenance.json"), "utf8"));
 // A WebP's width and height. A lossy one ("VP8 ") holds them, 14 bits each, after its frame's start code; a lossless one
-// ("VP8L", as ourostack/.github ships a header refinished in place) holds width - 1 and height - 1, 14 bits each, after
+// ("VP8L", as ourostack/brand ships a header refinished in place) holds width - 1 and height - 1, 14 bits each, after
 // its 0x2f signature byte.
 const webpSize = (webp, file) => {
   const chunk = webp.toString("latin1", 12, 16);
@@ -89,7 +89,7 @@ const storyFiles = (folder = "") =>
   });
 
 test("every storybook file is listed in its provenance.json, byte-identical to the canonical brand", () => {
-  assert.match(story.origin, /^ourostack\/\.github@[0-9a-f]{40}:brand\/$/);
+  assert.match(story.origin, /^ourostack\/brand@[0-9a-f]{40}:brand\/$/);
   assert.deepEqual(story.files.map((entry) => entry.file).sort(), storyFiles().sort());
   for (const entry of story.files) {
     assert.match(entry.sha256, /^[0-9a-f]{64}$/, entry.file);
@@ -133,7 +133,7 @@ test("every link-preview card is a 1200x630 JPEG", async () => {
   }
 });
 
-// The family's links (site/src/family.json): a byte-for-byte copy of ourostack/.github's brand/family.json, the one list
+// The family's links (site/src/family.json): a byte-for-byte copy of ourostack/brand's brand/family.json, the one list
 // every Ouro site's family bar and footer show. The shared list may grow without requiring unrelated pull requests to
 // update a frozen copy of its entries.
 const familyCopy = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/family.json"), "utf8");
@@ -191,7 +191,7 @@ test("the family links are byte-identical to the canonical brand/family.json, wh
   assert.equal(response.status, 200, `${response.url || FAMILY_CANONICAL} answered ${response.status}`);
   const canonical = await response.text();
   if (familyCopy === canonical) return;
-  const message = "site/src/family.json differs from ourostack/.github's brand/family.json: copy it again, byte for byte";
+  const message = "site/src/family.json differs from ourostack/brand's brand/family.json: copy it again, byte for byte";
   if (action === "warn") {
     console.warn(`::warning title=Brand data drift::${message}`);
     return;

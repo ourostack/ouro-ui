@@ -41,7 +41,7 @@ jobs:
             exit 0
           fi
           if ! curl --fail --silent --show-error --location --connect-timeout 5 --max-time 15 \
-            https://raw.githubusercontent.com/ourostack/.github/main/brand/family.json \
+            https://raw.githubusercontent.com/ourostack/brand/main/brand/family.json \
             --output "$RUNNER_TEMP/family-canonical.json"; then
             echo "::warning::Could not read the canonical family copy; the scheduled brand sync will check it."
             exit 0

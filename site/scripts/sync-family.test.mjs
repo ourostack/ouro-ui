@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { scratchDir } from "../../scripts/scratch.mjs";
 import { promisify } from "node:util";
 
-// sync-family.mjs is what sync-brand.yml runs when ourostack/.github's brand/family.json changes. A local server
+// sync-family.mjs is what sync-brand.yml runs when ourostack/brand's brand/family.json changes. A local server
 // stands in for raw.githubusercontent.com, serving the canonical bytes this test chooses.
 const run = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));

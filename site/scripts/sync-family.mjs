@@ -1,4 +1,4 @@
-// Brings site/src/family.json up to ourostack/.github main's brand/family.json, byte for byte.
+// Brings site/src/family.json up to ourostack/brand main's brand/family.json, byte for byte.
 //
 //   node site/scripts/sync-family.mjs [ref]      # default main; --out <file> writes there instead
 //
@@ -13,8 +13,8 @@ const argv = process.argv.slice(2);
 const outIndex = argv.indexOf("--out");
 const ref = argv.find((a, i) => !a.startsWith("--") && argv[i - 1] !== "--out") ?? "main";
 const out = outIndex >= 0 ? argv[outIndex + 1] : join(dirname(fileURLToPath(import.meta.url)), "..", "src", "family.json");
-const rawBase = process.env.BRAND_RAW_BASE ?? "https://raw.githubusercontent.com/ourostack/.github";
-const apiBase = process.env.BRAND_API_BASE ?? "https://api.github.com/repos/ourostack/.github";
+const rawBase = process.env.BRAND_RAW_BASE ?? "https://raw.githubusercontent.com/ourostack/brand";
+const apiBase = process.env.BRAND_API_BASE ?? "https://api.github.com/repos/ourostack/brand";
 
 const get = async (url, init) => {
   for (let attempt = 0; ; attempt++) {
@@ -36,4 +36,4 @@ const canonical = await get(`${rawBase}/${commit}/brand/family.json`);
 const before = readFileSync(out);
 const changed = !before.equals(canonical);
 if (changed) writeFileSync(out, canonical);
-console.log(`family.json ${changed ? "synced" : "unchanged"} from ourostack/.github@${commit}`);
+console.log(`family.json ${changed ? "synced" : "unchanged"} from ourostack/brand@${commit}`);

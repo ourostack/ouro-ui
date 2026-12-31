@@ -1,6 +1,6 @@
 // The painting Chapter I's plan becomes at the launch (chapter-one.tsx, `Plan`): the opener scene, the Nautilus
 // surfaced in profile with her bow to the right, as the plan draws her, cropped to the plan's 3:1 band. Nothing is
-// painted here: the crop comes from the scene files ourostack/.github's art pipeline made (site/public/brand/storybook,
+// painted here: the crop comes from the scene files ourostack/brand's art pipeline made (site/public/brand/storybook,
 // synced byte for byte), by day and at night.
 //
 //   node site/scripts/plan-ship.mts   writes site/public/plan-ship/: each scheme at each width as AVIF and WebP, and

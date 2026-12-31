@@ -1,5 +1,5 @@
 /**
- * The storybook world (ourostack/.github, brand/): Ouro's meadow at dawn, each product's friends in a
+ * The storybook world (ourostack/brand, brand/): Ouro's meadow at dawn, each product's friends in a
  * scene of their own, and the same scene at night for dark mode. site/public/brand/storybook/ holds byte-for-byte copies of the scenes this site
  * shows, listed with their checksums in its provenance.json (site/scripts/brand.test.mjs holds them
  * to it). Which page opens on which scene, and which card its link preview shows, is decided here.
@@ -46,7 +46,7 @@ export interface Scene {
   height: 576 | 512 | 1024;
   /**
    * The phone crop's height at 768px wide: each crop is cut to hold the whole of its scene's friends,
-   * so its shape is its own (ourostack/.github brand/AGENTS.md), and the picture follows it.
+   * so its shape is its own (ourostack/brand brand/AGENTS.md), and the picture follows it.
    */
   phoneHeight: number;
   /**

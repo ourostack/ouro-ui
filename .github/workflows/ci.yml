@@ -1940,7 +1940,7 @@ jobs:
           ref=$(node -p 'JSON.parse(require("fs").readFileSync("site/public/brand/storybook/provenance.json", "utf8")).origin.match(/@(\w+)/)[1]')
           for wait in 5 20 0; do
             rm -rf .brand
-            git clone -q --filter=blob:none --sparse --no-checkout https://github.com/ourostack/.github .brand && git -C .brand sparse-checkout set brand/tools && git -C .brand checkout -q "$ref" && break
+            git clone -q --filter=blob:none --sparse --no-checkout https://github.com/ourostack/brand .brand && git -C .brand sparse-checkout set brand/tools && git -C .brand checkout -q "$ref" && break
             sleep "$wait"
           done
           node --input-type=module -e '

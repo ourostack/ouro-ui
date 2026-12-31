@@ -55,7 +55,7 @@ function Layer({ className, children }: { className?: string; children: ReactNod
 /** A length in the glass's 480 units as a share of the glass, for the HTML layers over the water. */
 const onGlass = (units: number) => `${((units * 100) / 480).toFixed(4)}%`;
 
-/** The porthole's paintings (ourostack/.github brand/stage/, served byte for byte from the site's brand folder). */
+/** The porthole's paintings (ourostack/brand brand/stage/, served byte for byte from the site's brand folder). */
 const ART = (file: string) => href(`${STORYBOOK}stage/${file}`);
 /** A sprite: its served file and its proportions, so its box is drawn before it arrives. */
 interface Sprite {

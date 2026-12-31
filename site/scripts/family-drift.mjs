@@ -1,8 +1,8 @@
 import { setTimeout as delay } from "node:timers/promises";
 
-export const FAMILY_CANONICAL = "https://raw.githubusercontent.com/ourostack/.github/main/brand/family.json";
+export const FAMILY_CANONICAL = "https://raw.githubusercontent.com/ourostack/brand/main/brand/family.json";
 /** The same file on the same branch from GitHub's API, for when the raw host is down (#7156). */
-export const FAMILY_SECOND_ROUTE = "https://api.github.com/repos/ourostack/.github/contents/brand/family.json?ref=main";
+export const FAMILY_SECOND_ROUTE = "https://api.github.com/repos/ourostack/brand/contents/brand/family.json?ref=main";
 
 export function familySourceUnavailable(status) {
   return status === 429 || status >= 500;

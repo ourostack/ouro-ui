@@ -118,7 +118,7 @@ async function readFrom(answers, options = {}) {
 }
 
 test("strict family verification reads the same file through GitHub's API after two server errors from the raw host (#7156)", async () => {
-  assert.equal(FAMILY_SECOND_ROUTE, "https://api.github.com/repos/ourostack/.github/contents/brand/family.json?ref=main");
+  assert.equal(FAMILY_SECOND_ROUTE, "https://api.github.com/repos/ourostack/brand/contents/brand/family.json?ref=main");
   // The matching bytes, changed bytes, a missing file, a used-up rate limit, throttling and an outage all reach the caller.
   for (const [status, body] of [[200, "family\n"], [200, "changed\n"], [404, "gone"], [403, "rate limit"], [429, "busy"], [503, "down"]]) {
     const { response, requests, waits, urls } = await readFrom([[503], [502, "", { "retry-after": "12" }], [status, body]]);

@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { scratchDir } from "../../scripts/scratch.mjs";
 import { promisify } from "node:util";
 
-// sync-storybook.mjs is what sync-brand.yml runs when ourostack/.github's brand art changes. A local server stands in
+// sync-storybook.mjs is what sync-brand.yml runs when ourostack/brand's brand art changes. A local server stands in
 // for raw.githubusercontent.com, serving this site's own copy as "brand/" with a canonical provenance.json built from it.
 const run = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -77,7 +77,7 @@ test("a redrawn file is copied over and the served provenance follows it, with t
   assert.equal(sha(readFileSync(join(out, target.file))), sha(redrawn));
   const after = JSON.parse(readFileSync(join(out, "provenance.json"), "utf8"));
   assert.equal(after.files.find((e) => e.file === target.file).sha256, sha(redrawn));
-  assert.equal(after.origin, `ourostack/.github@${COMMIT}:brand/`);
+  assert.equal(after.origin, `ourostack/brand@${COMMIT}:brand/`);
 });
 
 test("a file whose bytes differ from the canonical provenance fails the sync instead of shipping", async () => {
