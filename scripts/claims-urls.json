@@ -355,10 +355,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-windows/blob/65eb72f5a57c6aa97486e12ea8c4d9b4ab3ccc40/core-provenance.json": {
-    "status": 200,
-    "checked": "2026-12-30"
-  },
   "https://github.com/ourostack/ouro-ui-android/issues/3": {
     "status": 200,
     "checked": "2026-12-14"
@@ -403,13 +399,13 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-windows/blob/65eb72f5a57c6aa97486e12ea8c4d9b4ab3ccc40/.github/workflows/ci.yml#L37-L48": {
-    "status": 200,
-    "checked": "2026-12-30"
-  },
   "https://github.com/BuilderIO/agent-native/blob/b4920576a8dc2c6889dde389e9565cba5fe5c996/README.md": {
     "status": 200,
     "checked": "2026-12-28"
+  },
+  "https://github.com/ourostack/ouro-ui-windows/blob/bb2268f98faea3e113f215edf298cede1b9162cd/.github/workflows/ci.yml#L37-L48": {
+    "status": 200,
+    "checked": "2026-12-31"
   },
   "https://github.com/ourostack/ouro-ui-apple/blob/29d041d01bbba2088fb8990a42d617bb31745eaa/README.md#whats-in-the-box": {
     "status": 200,
@@ -486,6 +482,10 @@
   "https://github.com/ourostack/ouro-ui-apple/blob/c9a84aff2ec71b92981d70595df3158f7ba2c4d0/Package.swift#L1-L9": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-windows/blob/bb2268f98faea3e113f215edf298cede1b9162cd/core-provenance.json": {
+    "status": 200,
+    "checked": "2026-12-31"
   },
   "https://github.com/ourostack/ouro-ui-apple/blob/c9a84aff2ec71b92981d70595df3158f7ba2c4d0/README.md#L7": {
     "status": 200,
@@ -1159,10 +1159,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.24.0": {
-    "status": 200,
-    "checked": "2026-12-30"
-  },
   "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.17": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1570,6 +1566,10 @@
   "https://github.com/ourostack/ouro-ui-android/blob/1f8c02a30aff9b421a63e1c2337d889320ee08ab/ouro-hx/src/main/kotlin/bot/ouro/ui/hx/OuroPageHeader.kt": {
     "status": 200,
     "checked": "2026-12-29"
+  },
+  "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.26.0": {
+    "status": 200,
+    "checked": "2026-12-31"
   },
   "https://github.com/ourostack/ouro-ui-android/blob/1f8c02a30aff9b421a63e1c2337d889320ee08ab/ouro-hx/src/main/kotlin/bot/ouro/ui/hx/OuroUpdateSurface.kt": {
     "status": 200,
