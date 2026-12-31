@@ -1173,6 +1173,8 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       steps = 0;
       mark(surfaceAt);
       if (position >= lateFrom && !(await atRest(el))) continue;
+      // What an earlier round saw of it may be from before it showed.
+      if (position >= lateFrom) prepared.delete(position);
       const inTurn = position >= early.length && position < lateFrom;
       let single = getPrepared(position);
       if (!single) {

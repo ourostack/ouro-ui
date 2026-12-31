@@ -4513,8 +4513,11 @@ it("never passes a surface in a shared round for lying under a bar or being cut 
     addEventListener("scroll", stagger);
     const faded = (id: string, left: number) => `<div style="position:fixed;left:${left}px;top:20px">${card(id, leak.replace("<div", "<div hidden"))}</div>`;
     expect(await scan(`${below}${faded("h", 130)}${faded("i", 260)}`)).toEqual(["div#h", "div#i"]);
+    // So is one whose fill is a child's.
+    const filled = faded("i", 260).replace("background:#eef4fa;", "");
+    expect(await scan(`${below}${faded("h", 130)}${filled}`)).toEqual(["div#h", "div#i"]);
     removeEventListener("scroll", stagger);
-    // A bar that is hidden after a scroll is settled in the round before it. Its own shots, the only ones that start at it, would never match.
+    // A bar that is hidden after a scroll is settled in the round before it. Its own shots, the only ones that start at it, never match.
     let turns = 0;
     const hide = () => { if (scrollY > 10) root.classList.add("scrolled"); };
     addEventListener("scroll", hide);
@@ -4523,7 +4526,8 @@ it("never passes a surface in a shared round for lying under a bar or being cut 
       const masked = surface.style.clipPath || surface.style.opacity === "0" || surface.hasAttribute("data-ouro-paint-solo");
       if (root.classList.contains("scrolled") && x > 110 && !masked) root.classList.toggle("showing", ++turns % 2 === 1);
     };
-    expect(await scan(`${below}<div id="b" style="position:fixed;left:200px;top:20px;width:100px;height:60px;background:#07c8;${shape};backdrop-filter:blur(4px)"></div><style>.scrolled:not(.showing) #b { opacity: 0 }</style>`)).toEqual([]);
+    expect(await scan(`${below}<div id="b" style="position:fixed;left:200px;top:20px;width:100px;height:60px;background:#07c8;${shape}">${leak}</div><style>.scrolled:not(.showing) #b { opacity: 0 } :not(.showing) > #b > div { visibility: hidden }</style>`)).toEqual([]);
+    expect(turns).toBeGreaterThan(1);
     root.classList.remove("scrolled", "showing");
     captured = () => {};
     removeEventListener("scroll", hide);
