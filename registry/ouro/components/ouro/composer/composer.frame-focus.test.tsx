@@ -3,6 +3,7 @@ import { renderToString } from "react-dom/server";
 import { userEvent } from "vitest/browser";
 import { afterEach, describe, expect, it } from "vitest";
 import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
+import { lastPress } from "@/registry/ouro/lib/ouro/last-input";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { pageCss } from "@/registry/ouro/lib/ouro/testing/page-css";
 
@@ -92,17 +93,21 @@ describe("Composer frame focus ring", () => {
   });
 
   it.each([
-    { format: "plain", invalid: false, seen: true },
-    { format: "plain", invalid: false, seen: false },
-    { format: "rich", invalid: false, seen: true },
-    { format: "rich", invalid: false, seen: false },
-    { format: "rich", invalid: true, seen: false },
-  ] as const)("draws one ring, in the app's colour, on a server-rendered text box before it hydrates and on its frame after: %o", async ({ format, invalid, seen }) => {
+    { format: "plain", invalid: false, input: "tracked" },
+    { format: "plain", invalid: false, input: "none" },
+    { format: "plain", invalid: true, input: "none" },
+    { format: "plain", invalid: false, input: "press" },
+    { format: "rich", invalid: false, input: "tracked" },
+    { format: "rich", invalid: false, input: "none" },
+    { format: "rich", invalid: true, input: "none" },
+    { format: "rich", invalid: false, input: "press" },
+    { format: "rich", invalid: true, input: "press" },
+  ] as const)("draws one ring, in the app's colour, on a server-rendered text box before it hydrates and on its frame after: %o", async ({ format, invalid, input }) => {
     const root = document.documentElement;
     const was = root.hasAttribute("data-ouro-input-seen");
     try {
       // Without the attribute, focus came by a key or press before the scripts that track them had loaded.
-      root.toggleAttribute("data-ouro-input-seen", seen);
+      root.toggleAttribute("data-ouro-input-seen", input === "tracked");
       const composer = <Composer label="Message" format={format} aria-invalid={invalid || undefined} onSend={() => {}} />;
       const host = document.createElement("div");
       host.style.setProperty("--ouro-composer-focus-stroke", "rgb(7, 8, 9)");
@@ -113,6 +118,13 @@ describe("Composer frame focus ring", () => {
       const served = host.querySelector("textarea")!;
       expect(getComputedStyle(served).outlineStyle, "at rest").toBe("none");
       served.focus();
+      if (input === "press") {
+        // The scripts have loaded and this composer has yet to hydrate when the person presses the box again.
+        served.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse" }));
+        expect(lastPress()).toBe("mouse");
+        expect(root.hasAttribute("data-ouro-input-seen")).toBe(true);
+        expect(frame.hasAttribute("data-ouro-pressed-within")).toBe(true);
+      }
       expect(getComputedStyle(served).outlineStyle, "before hydration").toBe("solid");
       expect(getComputedStyle(served).outlineWidth, "before hydration").toBe("2px");
       expect(getComputedStyle(served).outlineColor, "before hydration").toBe("rgb(7, 8, 9)");
@@ -134,6 +146,8 @@ describe("Composer frame focus ring", () => {
         expect(frame.getAttribute("data-ouro-composer-focused")).toBe("editor");
       }
     } finally {
+      // An arrow key puts the keyboard back in charge, as it was before the press.
+      if (input === "press") document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" }));
       root.toggleAttribute("data-ouro-input-seen", was);
     }
   });
