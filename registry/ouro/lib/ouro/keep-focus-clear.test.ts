@@ -1364,6 +1364,7 @@ describe("keepFocusClear", () => {
       vi.stubGlobal("visualViewport", null);
       try {
         setup();
+        await frames(4);
         const toastReads = countToastReads();
         window.dispatchEvent(new Event("resize"));
         await expect.poll(() => toastReads.count).toBe(2);

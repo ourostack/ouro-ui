@@ -214,6 +214,9 @@ describe("keepClear", () => {
       await page.viewport(390, 844);
       await expect.poll(() => above(join)).toBe(8);
       release();
+      window.dispatchEvent(new Event("resize"));
+      // The keeper would measure at the end of a frame, so look after a few.
+      for (let i = 0; i < 3; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
       expect(bottom()).toBe(24);
     } finally {
       vi.unstubAllGlobals();
@@ -258,7 +261,7 @@ describe("keepClear", () => {
     const wide = control("right: auto; left: 16px");
     await page.viewport(390, 844);
     window.visualViewport!.dispatchEvent(new Event("resize"));
-    await new Promise((resolve) => requestAnimationFrame(resolve));
+    for (let i = 0; i < 3; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
     expect(bottom()).toBe(24);
     expect(above(wide)).toBeLessThan(8);
   });
