@@ -237,3 +237,19 @@ test("the motion sweep visits the tooltip a key shows and no other in its place,
   }
   assert.equal(missed.length, 0, JSON.stringify(missed, null, 1));
 });
+
+test("the motion sweep visits tooltips before and after a pointer press changes or replaces their trigger", { timeout: 300_000 }, async () => {
+  const expected = {
+    KeySwapsOntoTip: { "div:0>div:0>button:0": ["Edit the title", "Save your changes"] },
+    KeyTurnsTip: { "div:0>div:0>button:1": ["Mute", "Unmute"] },
+  };
+  const { run, attempt } = await sweep(Object.keys(expected), ["--story-timeout", "90"]);
+  for (const motion of ["normal", "reduced"]) {
+    for (const [story, tips] of Object.entries(expected)) {
+      const exercise = attempt(story, "exercise", motion);
+      assert.equal(exercise.error, undefined, run.output);
+      assert.deepEqual(tipsMissed(exercise, tips), [], JSON.stringify({ story, motion, tips: exercise.tips, incomplete: exercise.incomplete }));
+      assert.deepEqual(exercise.incomplete, [], JSON.stringify({ story, motion, incomplete: exercise.incomplete }));
+    }
+  }
+});
