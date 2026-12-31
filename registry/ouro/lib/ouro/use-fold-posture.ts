@@ -5,7 +5,7 @@ import type { OuroFoldHinge, OuroFoldPosture, OuroFoldRegion, OuroFoldRules } fr
 import { resolveFoldPosture } from "@/registry/ouro/lib/ouro/fold-posture";
 
 export type { OuroFoldHostInput };
-export { FOLD_INPUT_EVENT, foldInputFromSegments, isFoldHostInput, useFoldHostInput, useFoldPosture, useViewportSegments };
+export { FOLD_INPUT_EVENT, foldInputFromSegments, isFoldHostInput, useFoldHostInput, useFoldPosture, useViewportSegments, useViewportSize };
 
 /** What a native host (Apple's `OuroFoldReader`, Android's WindowManager) reports about the fold. */
 type OuroFoldHostInput = { hinge: OuroFoldHinge; regions: OuroFoldRegion[] };
@@ -76,6 +76,15 @@ function readViewportSegments(): readonly OuroViewportSegment[] | undefined {
   return lastReadSegments;
 }
 
+function subscribeResize(onChange: () => void) {
+  window.addEventListener("resize", onChange);
+  window.visualViewport?.addEventListener("resize", onChange);
+  return () => {
+    window.removeEventListener("resize", onChange);
+    window.visualViewport?.removeEventListener("resize", onChange);
+  };
+}
+
 function subscribeViewportSegments(onChange: () => void) {
   // Stryker disable next-line ConditionalExpression,StringLiteral: every test runs in a browser-like environment
   // with window defined; only a real server, which has no window to subscribe on, takes this branch.
@@ -86,12 +95,10 @@ function subscribeViewportSegments(onChange: () => void) {
   // shortens the segments without resizing the window: the visual viewport's resize reports that.
   const lists = segmentQueries.map((query) => window.matchMedia(query));
   for (const list of lists) list.addEventListener("change", onChange);
-  window.addEventListener("resize", onChange);
-  window.visualViewport?.addEventListener("resize", onChange);
+  const stopResize = subscribeResize(onChange);
   return () => {
     for (const list of lists) list.removeEventListener("change", onChange);
-    window.removeEventListener("resize", onChange);
-    window.visualViewport?.removeEventListener("resize", onChange);
+    stopResize();
   };
 }
 
@@ -199,17 +206,47 @@ function useFoldHostInput(): OuroFoldHostInput | null {
   );
 }
 
+const unzoomed: Partial<Record<string, number>> = {};
+
+/** The page's own side. WebKit shrinks `innerWidth` and `innerHeight` as a person zooms in, so a zoomed page keeps the side it had, until its root element says the page itself changed. */
+function readPageSide(side: "Width" | "Height"): number {
+  const root = document.documentElement[`client${side}`];
+  const key = `${side} ${root}`;
+  if ((window.visualViewport?.scale ?? 1) === 1) unzoomed[key] = window[`inner${side}`];
+  return unzoomed[key] ?? root;
+}
+
+/**
+ * The page's own size, for a {@link useFoldPosture} container that fills it. Use it rather than reading the size on
+ * `window`'s `resize`: an app's web view can start the page short of the screen's edges and then grow it, and that event
+ * can come before the page reads its new size. This listens to the visual viewport's `resize` as well. Zooming in leaves
+ * the size alone. Reads 0 by 0 on the server.
+ *
+ * @claim "that event can come before the page reads its new size" evidence/7739-duo-page-size.json verify:equals(evidence/7739-duo-page-size.json#shutLaunch.atWindowResize)=382x644 verify:equals(evidence/7739-duo-page-size.json#shutLaunch.atEnd)=466x678
+ * @claim "listens to the visual viewport's `resize` as well" registry/ouro/lib/ouro/use-fold-posture.test.tsx verify:testExists(registry/ouro/lib/ouro/use-fold-posture.test.tsx::useViewportSize > follows a page that grows with a resize on the %s alone, until it unmounts)
+ * @claim "Zooming in leaves the size alone" registry/ouro/lib/ouro/use-fold-posture.test.tsx verify:testExists(registry/ouro/lib/ouro/use-fold-posture.test.tsx::useViewportSize > keeps its size while a person zooms in, and follows a page that changes meanwhile)
+ * @claim "Reads 0 by 0 on the server" registry/ouro/lib/ouro/use-fold-posture.test.tsx verify:testExists(registry/ouro/lib/ouro/use-fold-posture.test.tsx::useViewportSize > reads 0 by 0 on the server)
+ *
+ * @example
+ * const posture = useFoldPosture(useViewportSize());
+ */
+function useViewportSize(): { width: number; height: number } {
+  const width = useSyncExternalStore(subscribeResize, () => readPageSide("Width"), () => 0);
+  const height = useSyncExternalStore(subscribeResize, () => readPageSide("Height"), () => 0);
+  return useMemo(() => ({ width, height }), [width, height]);
+}
+
 /**
  * Resolves a container's fold posture from its `size` and whatever fold input is available, calling
  * {@link resolveFoldPosture} again as that input changes. Reads `window.viewport.segments` first, where the
  * browser reports one; otherwise falls back to whatever a native host has reported over {@link FOLD_INPUT_EVENT}.
  * Reads as `{ kind: "single" }` until either reports a fold: a plain browser tab, with no segments and outside a
- * host bridge, stays in that posture.
+ * host bridge, stays in that posture. For a container that fills the page, pass {@link useViewportSize}'s size.
  *
  * @claim "a plain browser tab, with no segments and outside a host bridge, stays in that posture" registry/ouro/lib/ouro/use-fold-posture.test.tsx verify:testExists(registry/ouro/lib/ouro/use-fold-posture.test.tsx::useFoldPosture > resolves to single with no host input)
  *
  * @example
- * const posture = useFoldPosture({ width: 600, height: 800 });
+ * const posture = useFoldPosture(useViewportSize());
  */
 function useFoldPosture(size: { width: number; height: number }, rules?: OuroFoldRules): OuroFoldPosture {
   const segments = useViewportSegments();

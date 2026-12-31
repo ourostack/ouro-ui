@@ -1,4 +1,5 @@
 import { createRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   foldInputFromSegments,
@@ -6,6 +7,7 @@ import {
   useFoldHostInput,
   useFoldPosture,
   useViewportSegments,
+  useViewportSize,
   FOLD_INPUT_EVENT,
 } from "@/registry/ouro/lib/ouro/use-fold-posture";
 import type { OuroFoldRules } from "@/registry/ouro/lib/ouro/fold-posture";
@@ -58,6 +60,11 @@ function HostInputProbe() {
 function SegmentsProbe() {
   const segments = useViewportSegments();
   return <span data-testid="probe">{segments === undefined ? "none" : JSON.stringify(segments)}</span>;
+}
+
+function SizeProbe() {
+  const { width, height } = useViewportSize();
+  return <span data-testid="probe">{`${width}x${height}`}</span>;
 }
 
 function reportFoldInput(detail: unknown) {
@@ -618,6 +625,76 @@ describe("useViewportSegments", () => {
     expect(remove).toHaveBeenCalledWith("resize", listener);
     add.mockRestore();
     remove.mockRestore();
+  });
+});
+
+describe("useViewportSize", () => {
+  async function mounted() {
+    const container = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(container);
+    await act(async () => root.render(<SizeProbe />));
+    return { container, unmount: () => act(async () => root.unmount()) };
+  }
+
+  it.each([
+    ["window", () => window],
+    ["visual viewport", () => window.visualViewport!],
+  ] as const)("follows a page that grows with a resize on the %s alone, until it unmounts", async (_name, target) => {
+    vi.stubGlobal("innerWidth", 867);
+    vi.stubGlobal("innerHeight", 635);
+    const remove = vi.spyOn(target(), "removeEventListener");
+    const { container, unmount } = await mounted();
+    expect(container.textContent).toBe("867x635");
+    vi.stubGlobal("innerWidth", 951);
+    vi.stubGlobal("innerHeight", 669);
+    await act(async () => void target().dispatchEvent(new Event("resize")));
+    expect(container.textContent).toBe("951x669");
+    await unmount();
+    expect(remove.mock.calls.filter(([type]) => type === "resize")).toHaveLength(2);
+    remove.mockRestore();
+  });
+
+  it("keeps its size while a person zooms in, and follows a page that changes meanwhile", async () => {
+    const root = document.documentElement;
+    const size = (width: number, height: number, scale: number) => {
+      vi.stubGlobal("innerWidth", Math.round(width / scale));
+      vi.stubGlobal("innerHeight", Math.round(height / scale));
+      Object.defineProperties(root, { clientWidth: { configurable: true, value: width }, clientHeight: { configurable: true, value: height } });
+      Object.defineProperty(window.visualViewport!, "scale", { configurable: true, value: scale });
+    };
+    const resize = () => act(async () => void window.visualViewport!.dispatchEvent(new Event("resize")));
+    try {
+      size(951, 669, 1);
+      const { container, unmount } = await mounted();
+      size(951, 669, 2);
+      await resize();
+      expect(container.textContent).toBe("951x669");
+      size(669, 951, 2);
+      await resize();
+      expect(container.textContent).toBe("669x951");
+      size(669, 951, 1);
+      await resize();
+      expect(container.textContent).toBe("669x951");
+      await unmount();
+    } finally {
+      Reflect.deleteProperty(root, "clientWidth");
+      Reflect.deleteProperty(root, "clientHeight");
+      Reflect.deleteProperty(window.visualViewport!, "scale");
+    }
+  });
+
+  it("follows the window, and unmounts, where the browser has no visual viewport", async () => {
+    vi.stubGlobal("visualViewport", null);
+    vi.stubGlobal("innerHeight", 635);
+    const { container, unmount } = await mounted();
+    vi.stubGlobal("innerHeight", 669);
+    await act(reportResize);
+    expect(container.textContent).toBe(`${window.innerWidth}x669`);
+    await unmount();
+  });
+
+  it("reads 0 by 0 on the server", () => {
+    expect(renderToString(<SizeProbe />)).toContain(">0x0<");
   });
 });
 
