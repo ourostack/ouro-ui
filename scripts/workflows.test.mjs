@@ -804,7 +804,7 @@ test("a merge group's jobs ask for a runner label no other run's jobs use, so th
       assert.ok(!runner.includes(queueLabel), `${id} takes the merge queue's label: ${runner}`);
       const condition = block.match(/^ {4}if: (.+)$/m)?.[1] ?? "";
       const topLevel = condition.replace(/\([^()]*\)/g, "").replace(/\([^()]*\)/g, "");
-      const never = /^(?:\$\{\{ (?:!cancelled\(\) && )?github\.event_name == 'pull_request'(?: && | \}\}$)|github\.ref == 'refs\/heads\/main' && )/.test(condition);
+      const never = /^(?:\$\{\{ (?:!cancelled\(\) && )?github\.event_name == 'pull_request'(?: && | \}\}$)|github\.ref == 'refs\/heads\/main' && |failure\(\) && github\.event_name == 'push'$|github\.event_name != 'merge_group'(?: && |$))/.test(condition);
       assert.ok(!inQueue || (never && !topLevel.includes("||")) || /^windows-[\w.-]+$/.test(runner) || fixedHost.includes(id), `${id} waits behind pull requests in a merge group: ${runner}`);
     }
   }
@@ -1644,13 +1644,18 @@ test("the WKWebView sweep's corners step reports gaps without failing on them an
   assert.match(feel, /node feel\/corners\.mts --engine wkwebview --report-only /);
 });
 
-test("Feel corners gates a pull request by impact, stays off the merge queue that does not wait for it, and on a push to main a failure opens or comments on one issue", () => {
+test("Feel corners gates a pull request by impact, reports in the merge queue without measuring again, and on a push to main a failure opens or comments on one issue", () => {
   const corners = workflow("feel-corners.yml");
   const on = corners.split(/^on:\n/m)[1].split(/\n(?=\S)/)[0];
-  assert.deepEqual([...on.matchAll(/^ {2}(\w+):/gm)].map((match) => match[1]), ["pull_request", "push", "workflow_dispatch"]);
+  assert.deepEqual([...on.matchAll(/^ {2}(\w+):/gm)].map((match) => match[1]), ["pull_request", "merge_group", "push", "workflow_dispatch"]);
   assert.match(on, /^ {2}push:\n {4}branches: \[main\]$/m);
   assert.doesNotMatch(corners, /continue-on-error/);
-  assert.doesNotMatch(corners, /Checked on the pull request/);
+  assert.match(corners, /^ {4}name: Feel corners plan\n {4}if: github\.event_name != 'merge_group'$/m);
+  assert.match(corners, /^ {4}if: github\.event_name != 'merge_group' && needs\.plan\.outputs\.run == 'true'$/m);
+  const script = corners.split(/^ {6}- name: Every scale passed, or the plan skipped them\n/m)[1].split(/^ {8}run: \|\n/m)[1].split(/\n(?! {10})/)[0].replace(/^ {10}/gm, "");
+  const gate = (event) => spawnSync("bash", ["-e", "-c", script], { encoding: "utf8", env: { ...process.env, EVENT: event, RUN: "", PLAN: "skipped", CORNERS: "skipped" } }).status;
+  assert.equal(gate("merge_group"), 0);
+  assert.equal(gate("pull_request"), 1);
   assert.match(corners, /- if: github\.event_name != 'workflow_dispatch'\n {8}uses: actions\/checkout/);
   const report = corners.split(/^ {2}report:\n/m)[1];
   assert.match(report, /^ {4}if: failure\(\) && github\.event_name == 'push'$/m);
