@@ -37,7 +37,7 @@ describe("the idea board's demo", () => {
       asked: ["recipe", "There's a drawing of your idea"],
       arrived: ["recipe", "It's in: a timer on each step so i stop burning the garlic"],
       wants: ["board", "You and 2 others want this. We'll tell you when it's in the app."],
-      wanted: ["recipe", "Something you wanted is in"],
+      wanted: ["recipe", "It's in: can the steps have a timer"],
       reads: ["board", "read the steps out loud, my hands are always covered in flour"],
       meets: ["recipe", "New: the timer"],
       no: ["board", "No. The heart already keeps the ones you like, and stars wouldn't help you pick dinner."],
@@ -52,11 +52,11 @@ describe("the idea board's demo", () => {
       await seeAs(side.who);
       const [at, words] = said[side.id]!;
       if (at === "board") await openBoard();
-      await expect.element(page.getByText(words).first(), { message: side.who }).toBeVisible();
+      await expect.element(page.elementLocator(host).getByText(words).first(), { message: side.who }).toBeVisible();
     }
     for (const side of behind) {
       await seeAs(side.who);
-      await expect.element(page.getByText(side.gets.split("\n")[0]!)).toBeVisible();
+      await expect.element(page.elementLocator(host).getByText(side.gets.split("\n")[0]!)).toBeVisible();
       expect(host.querySelector('[data-ouro="ideas-board"]')).toBeNull();
     }
   });
@@ -71,7 +71,7 @@ describe("the idea board's demo", () => {
       await userEvent.keyboard("a bigger font for the steps");
       await act(async () => page.getByRole("button", { name: "Send" }).element().focus());
       await userEvent.keyboard("{Enter}");
-      await expect.element(page.getByText("a bigger font for the steps")).toBeVisible();
+      await expect.element(page.elementLocator(host).getByText("a bigger font for the steps")).toBeVisible();
       await act(async () => page.getByRole("button", { name: "Garlic noodles" }).element().focus());
       await userEvent.keyboard("{Enter}");
       await expect.element(page.getByRole("heading", { name: "Garlic noodles" })).toHaveFocus();
@@ -84,7 +84,7 @@ describe("the idea board's demo", () => {
   it("takes the person whose idea is in straight to it, with their words under it", async () => {
     await seeAs("Their idea is in");
     await openBoard();
-    await expect.element(page.getByText("Your idea")).toBeVisible();
+    await expect.element(page.elementLocator(host).getByText("Your idea")).toBeVisible();
     await expect.element(page.getByRole("heading", { name: "Got an idea?" })).not.toBeInTheDocument();
   });
 

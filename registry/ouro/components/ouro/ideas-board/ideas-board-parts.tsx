@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ChangeEvent, type JSX, type KeyboardEvent, type ReactNode, type SVGProps } from "react";
+import { useEffect, useId, useRef, useState, type ChangeEvent, type JSX, type KeyboardEvent, type ReactNode, type RefObject, type SVGProps } from "react";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
-import { frameClass, handwritingClass, matClass, paperClass, paperSentClass, pinClass, quietClass, screenClass, sheetClass } from "@/registry/ouro/components/ouro/ideas-board/ideas-board-styles";
+import { frameClass, handwritingClass, matClass, onPaperClass, paperClass, paperSentClass, pinClass, quietClass, screenClass, sheetClass } from "@/registry/ouro/components/ouro/ideas-board/ideas-board-styles";
 import { TextArea } from "@/registry/ouro/components/ouro/text-field/text-area";
 import { AFTER_ACTION_MS, announce } from "@/registry/ouro/lib/ouro/announce";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
@@ -10,6 +10,7 @@ import { useFocusHandoff } from "@/registry/ouro/lib/ouro/focus-handoff";
 import { ideaPhoto } from "@/registry/ouro/lib/ouro/idea-photo";
 import type { Ideas, IdeasSnapshot } from "@/registry/ouro/lib/ouro/ideas";
 import { ideasWords, nameFor, statusFor, wantedCount, type IdeaMine, type IdeaOther } from "@/registry/ouro/lib/ouro/ideas-page";
+import { whenInView } from "@/registry/ouro/lib/ouro/in-view";
 import { NativeButton } from "@/registry/ouro/lib/ouro/native-button";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { useKeyboardScrollable } from "@/registry/ouro/lib/ouro/use-keyboard-scrollable";
@@ -48,7 +49,7 @@ export function Lightbulb(props: IconProps): JSX.Element {
  * @internal
  */
 export function ChevronEnd(): JSX.Element {
-  return <Icon className="size-ouro-4 shrink-0 text-muted-foreground rtl:-scale-x-100"><path d="m9 6 6 6-6 6" /></Icon>;
+  return <Icon data-slot="ideas-board-chevron" className="size-ouro-4 shrink-0 text-muted-foreground rtl:-scale-x-100"><path d="m9 6 6 6-6 6" /></Icon>;
 }
 
 // A button that is off for a moment keeps focus: the board ignores the press itself.
@@ -56,6 +57,11 @@ const off = (isOff: boolean) => (isOff ? { "aria-disabled": true, "data-disabled
 
 // Paper looks the same in the dark, on purpose.
 const isPaper = { "data-ouro-allow": "dark-miss", "data-ouro-allow-why": "paper is the same in light and dark, and sets the colours of what is on it" };
+
+/** Tells the board the news on an idea has been seen, once its row has been on the screen. */
+function useSeen(row: RefObject<HTMLElement | null>, ideas: Ideas, news: string | undefined): void {
+  useEffect(() => (news === undefined ? undefined : whenInView(row.current!, () => ideas.saw([news]))), [row, ideas, news]);
+}
 
 const takeFocus = (element: HTMLElement | null): void => element?.focus();
 
@@ -73,16 +79,16 @@ interface PartProps {
  */
 export function Problem({ says }: { says: string | undefined }): JSX.Element | null {
   useEffect(() => (says ? announce(says, { delayMs: AFTER_ACTION_MS }) : undefined), [says]);
-  return says ? <p className="m-0 text-sm text-destructive wrap-break-word">{says}</p> : null;
+  return says ? <p data-slot="ideas-board-problem" className="m-0 text-sm text-destructive wrap-break-word">{says}</p> : null;
 }
 
 /**
  * A drawing. While it loads, and if it can't, its words stand in for it. `isSaid` is for one whose words are already
- * beside it.
+ * beside it. `onShown` runs once the drawing, or its words, can be seen.
  *
  * @internal
  */
-export function Drawing({ ideas, name, says, isSaid = false, className }: { ideas: Ideas; name: string; says: string; isSaid?: boolean; className?: string }): JSX.Element | null {
+export function Drawing({ ideas, name, says, isSaid = false, onShown, className }: { ideas: Ideas; name: string; says: string; isSaid?: boolean; onShown?: () => void; className?: string }): JSX.Element | null {
   const [address, setAddress] = useState<string | null>();
   const [isAgain, setIsAgain] = useState(false);
   useEffect(() => {
@@ -95,13 +101,18 @@ export function Drawing({ ideas, name, says, isSaid = false, className }: { idea
       isHere = false;
     };
   }, [ideas, name, isAgain]);
-  if (address === null) return isSaid ? null : <p className={quietClass}>{says}</p>;
-  if (address === undefined) return <div {...(isSaid ? {} : { role: "img", "aria-label": says })} className="h-20" />;
+  useEffect(() => {
+    if (address === null) onShown?.();
+  });
+  if (address === null) return isSaid ? null : <p data-slot="ideas-board-drawing-words" className={quietClass}>{says}</p>;
+  if (address === undefined) return <div data-slot="ideas-board-drawing-space" {...(isSaid ? {} : { role: "img", "aria-label": says })} className="h-20" />;
   return (
     <img
+      data-slot="ideas-board-drawing"
       src={address}
       alt={isSaid ? "" : says}
       className={cn("block max-w-full object-contain", className)}
+      onLoad={onShown}
       onError={() => {
         // Its address may have run out, so it's asked for once more.
         ideas.forgetPicture(name);
@@ -120,7 +131,7 @@ export function Drawing({ ideas, name, says, isSaid = false, className }: { idea
 export function Paper({ isSent = false, onSettled, className, children }: { isSent?: boolean; onSettled?: () => void; className?: string; children: ReactNode }): JSX.Element {
   return (
     <div
-      data-slot="ideas-paper"
+      data-slot="ideas-board-paper"
       {...isPaper}
       className={cn(paperClass, isSent && paperSentClass, className)}
       onTransitionEnd={(event) => {
@@ -128,15 +139,15 @@ export function Paper({ isSent = false, onSettled, className, children }: { isSe
         if (event.target === event.currentTarget) onSettled?.();
       }}
     >
-      <span aria-hidden="true" className={sheetClass} data-ouro-allow="clearance" data-ouro-allow-why="this is the sheet everything on the paper lies on, focus outlines too" />
-      <span aria-hidden="true" className={pinClass} style={{ borderRadius: "50%" }} />
-      {children}
+      <span data-slot="ideas-board-sheet" aria-hidden="true" className={sheetClass} data-ouro-allow="clearance" data-ouro-allow-why="this is the sheet everything on the paper lies on, focus outlines too" />
+      <div data-slot="ideas-board-on-paper" className={onPaperClass}>{children}</div>
+      <span data-slot="ideas-board-pin" aria-hidden="true" className={pinClass} style={{ borderRadius: "50%" }} />
     </div>
   );
 }
 
-/** The app's questions on the empty paper, one after another, until the person starts. */
-function Questions({ questions, isStill }: { questions: readonly string[]; isStill: boolean }): JSX.Element {
+/** The app's questions for the empty paper, one after another, until the person starts. */
+function useQuestion(questions: readonly string[], isStill: boolean): string | undefined {
   const [at, setAt] = useState(0);
   const count = questions.length;
   useEffect(() => {
@@ -144,22 +155,7 @@ function Questions({ questions, isStill }: { questions: readonly string[]; isSti
     const timer = setInterval(() => setAt((now) => now + 1), 4500);
     return () => clearInterval(timer);
   }, [isStill, count]);
-  const question = questions[at % count];
-  return (
-    <span
-      key={question}
-      aria-hidden="true"
-      data-slot="ideas-question"
-      data-ouro-allow="overlap"
-      data-ouro-allow-why="this is the empty field's placeholder, and goes when the person writes"
-      className={cn(
-        handwritingClass,
-        "pointer-events-none absolute inset-x-0 top-0 line-clamp-2 font-normal text-[#706a60] motion-safe:transition-opacity motion-safe:duration-(--ouro-duration-slow) motion-safe:starting:opacity-0",
-      )}
-    >
-      {question}
-    </span>
-  );
+  return questions[at % count];
 }
 
 // While sending is shut an empty paper goes, with any focus it still holds. That stays on the board, on its title when nothing
@@ -183,7 +179,7 @@ export function Writer({ ideas, snap }: PartProps): JSX.Element {
   const handoff = useFocusHandoff<HTMLDivElement>(inTheBoard);
   const beforeSendId = useId();
   const reduced = useReducedMotion();
-  const { questions } = ideas.options;
+  const question = useQuestion(ideas.options.questions, draft !== "" || isWriting || reduced);
 
   function addPicture({ currentTarget }: ChangeEvent<HTMLInputElement>): void {
     const picked = currentTarget.files?.[0];
@@ -226,15 +222,15 @@ export function Writer({ ideas, snap }: PartProps): JSX.Element {
   }
 
   return (
-    <div ref={useMergedRef(handoff, paper)} className="flex flex-col gap-4">
+    <div data-slot="ideas-board-writer" ref={useMergedRef(handoff, paper)} className="flex flex-col gap-4">
       <Paper>
         <div
+          data-slot="ideas-board-writing"
           className={cn(
             handwritingClass,
-            "relative [&_textarea]:[font-family:inherit] [&_textarea]:text-[1.5rem] [&_textarea]:leading-[1.25] [&_textarea]:font-semibold [&_textarea]:caret-[#c8001e]",
+            "[&_textarea]:[font-family:inherit] [&_textarea]:text-[1.5rem] [&_textarea]:leading-[1.25] [&_textarea]:font-semibold [&_textarea]:placeholder:font-normal [&_textarea]:caret-[#c8001e]",
           )}
         >
-          {draft === "" && questions.length > 0 && <Questions questions={questions} isStill={isWriting || reduced} />}
           <TextArea
             label={ideasWords.yourIdea}
             hideLabel
@@ -243,6 +239,7 @@ export function Writer({ ideas, snap }: PartProps): JSX.Element {
             rows={2}
             maxRows={8}
             autoGrow
+            placeholder={question}
             value={draft}
             onValueChange={(words) => ideas.setDraft(words)}
             readOnly={isSending}
@@ -251,8 +248,8 @@ export function Writer({ ideas, snap }: PartProps): JSX.Element {
             onBlur={() => setIsWriting(false)}
           />
         </div>
-        {photo && !isRewording && <p className="m-0 mt-3 text-sm text-[#706a60]">{ideasWords.pictureAdded}</p>}
-        <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+        {photo && !isRewording && <p data-slot="ideas-board-picture-added" className="m-0 mt-3 text-sm text-[#706a60]">{ideasWords.pictureAdded}</p>}
+        <div data-slot="ideas-board-writer-actions" className="mt-3 flex flex-wrap items-center justify-end gap-2">
           {!isRewording && (
             <>
               <Button
@@ -303,13 +300,13 @@ export function Writer({ ideas, snap }: PartProps): JSX.Element {
       <Problem says={ideas.problem("send")} />
       {isRewording ? (
         <>
-          <p id={beforeSendId} className={quietClass}>{ideasWords.replaces}</p>
+          <p data-slot="ideas-board-before-send" id={beforeSendId} className={quietClass}>{ideasWords.replaces}</p>
           <Button variant="plain" data-ouro-control="ideas-board" data-ouro-part="leave-it" {...off(isSending)} onClick={() => ideas.backToBoard()} className="self-start">
             {ideasWords.leaveIt}
           </Button>
         </>
       ) : (
-        draft.trim() !== "" && <p id={beforeSendId} className={quietClass}>{ideas.beforeSend}</p>
+        draft.trim() !== "" && <p data-slot="ideas-board-before-send" id={beforeSendId} className={quietClass}>{ideas.beforeSend}</p>
       )}
     </div>
   );
@@ -323,6 +320,9 @@ export function Writer({ ideas, snap }: PartProps): JSX.Element {
 export function MineRow({ ideas, snap, idea, offersNews }: PartProps & { idea: IdeaMine; offersNews: boolean }): JSX.Element {
   "use no memo";
   const handoff = useFocusHandoff<HTMLLIElement>();
+  const row = useRef<HTMLLIElement>(null);
+  // A question's news is the question itself, which this row only leads to.
+  useSeen(row, ideas, idea.unseen && idea.state !== "asked" ? idea.id : undefined);
   const drawing = ideas.drawing(idea);
   const line = ideas.line(idea);
   const answer = ideas.answer(idea);
@@ -339,14 +339,14 @@ export function MineRow({ ideas, snap, idea, offersNews }: PartProps & { idea: I
     );
   }, [ideas, ahead]);
   return (
-    <li ref={handoff} className="flex min-w-0 flex-col gap-2">
+    <li data-slot="ideas-board-mine" ref={useMergedRef(handoff, row)} data-idea={idea.id} className="flex min-w-0 flex-col gap-2">
       <Paper isSent={snap.justSent === idea.id} onSettled={() => ideas.settled(idea.id)} className="mb-2">
-        <p className={cn(handwritingClass, "m-0")}>{idea.words}</p>
+        <p data-slot="ideas-board-words" className={cn(handwritingClass, "m-0")}>{idea.words}</p>
         {drawing?.alone && <Drawing ideas={ideas} name={drawing.alone} says={drawing.says} className="mt-3 max-h-35" />}
       </Paper>
-      {line && <p className={quietClass}>{line}</p>}
-      {answer && <p className="m-0 text-base wrap-break-word">{answer}</p>}
-      <div className="flex flex-wrap items-center gap-2 empty:hidden">
+      {line && <p data-slot="ideas-board-line" className={quietClass}>{line}</p>}
+      {answer && <p data-slot="ideas-board-answer" className="m-0 text-base wrap-break-word">{answer}</p>}
+      <div data-slot="ideas-board-mine-actions" className="flex flex-wrap items-center gap-2 empty:hidden">
         {idea.state === "asked" && (
           <Button size="sm" data-ouro-control="ideas-board" data-ouro-part="ask" aria-label={nameFor(ideasWords.meant, idea)} {...isOff} onClick={() => ideas.ask(idea.id)}>
             {ideasWords.meant}
@@ -420,6 +420,8 @@ function ShowMe({ ideas, idea }: { ideas: Ideas; idea: IdeaMine | IdeaOther }): 
 export function OtherRow({ ideas, snap, idea }: PartProps & { idea: IdeaOther }): JSX.Element {
   "use no memo";
   const handoff = useFocusHandoff<HTMLLIElement>();
+  const row = useRef<HTMLLIElement>(null);
+  useSeen(row, ideas, idea.unseen ? idea.id : undefined);
   const [isOpen, setIsOpen] = useState(false);
   const noteId = useId();
   const drawing = ideas.drawing(idea);
@@ -433,9 +435,9 @@ export function OtherRow({ ideas, snap, idea }: PartProps & { idea: IdeaOther })
   const isOnlyDrawing = !idea.words && !line;
   const says = (
     <>
-      {idea.words && <span className="text-base">{idea.words}</span>}
-      {line && <span className={quietClass}>{line}</span>}
-      {isOnlyDrawing && <span className="text-base">{idea.drawing?.says || ideasWords.anIdea}</span>}
+      {idea.words && <span data-slot="ideas-board-other-words" className="text-base">{idea.words}</span>}
+      {line && <span data-slot="ideas-board-other-line" className={quietClass}>{line}</span>}
+      {isOnlyDrawing && <span data-slot="ideas-board-other-words" className="text-base">{idea.drawing?.says || ideasWords.anIdea}</span>}
     </>
   );
 
@@ -448,10 +450,11 @@ export function OtherRow({ ideas, snap, idea }: PartProps & { idea: IdeaOther })
   }
 
   return (
-    <li ref={handoff} className="flex min-w-0 flex-col items-start gap-2">
-      <div className={cn("flex w-full min-w-0 gap-2", idea.place === "building" ? "flex-col items-start" : "items-start justify-between")}>
+    <li data-slot="ideas-board-other" ref={useMergedRef(handoff, row)} data-idea={idea.id} className="flex min-w-0 flex-col items-start gap-2">
+      <div data-slot="ideas-board-other-head" className={cn("flex w-full min-w-0 gap-2", idea.place === "building" ? "flex-col items-start" : "items-start justify-between")}>
         {note || idea.canReport ? (
           <NativeButton
+            data-slot="ideas-board-more"
             data-ouro-control="ideas-board"
             data-ouro-part="more"
             aria-expanded={isOpen}
@@ -459,11 +462,11 @@ export function OtherRow({ ideas, snap, idea }: PartProps & { idea: IdeaOther })
             onClick={() => setIsOpen(!isOpen)}
             className="m-0 flex min-h-ouro-8 min-w-0 cursor-pointer items-start gap-2 rounded-ouro-md border-0 border-solid bg-transparent p-0 py-1 text-start text-foreground font-[inherit] outline-ring forced-colors:border forced-colors:px-2 outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid pointer-coarse:min-h-ouro-11"
           >
-            <span className="flex min-w-0 flex-col gap-0.5 wrap-break-word">{says}</span>
-            <ChevronDown className={cn("mt-1 size-ouro-4 shrink-0 text-muted-foreground", isOpen && "rotate-180")} />
+            <span data-slot="ideas-board-says" className="flex min-w-0 flex-col gap-0.5 wrap-break-word">{says}</span>
+            <ChevronDown data-slot="ideas-board-more-icon" className={cn("mt-1 size-ouro-4 shrink-0 text-muted-foreground", isOpen && "rotate-180")} />
           </NativeButton>
         ) : (
-          <div className="flex min-w-0 flex-col gap-0.5 py-1 wrap-break-word">{says}</div>
+          <div data-slot="ideas-board-says" className="flex min-w-0 flex-col gap-0.5 py-1 wrap-break-word">{says}</div>
         )}
         {canWant && (
           <Button
@@ -483,8 +486,8 @@ export function OtherRow({ ideas, snap, idea }: PartProps & { idea: IdeaOther })
           </Button>
         )}
       </div>
-      <div id={noteId} hidden={!isOpen} className={isOpen ? "flex flex-col items-start gap-2" : undefined}>
-        {note && <p className={quietClass}>{note}</p>}
+      <div data-slot="ideas-board-behind" id={noteId} hidden={!isOpen} className={isOpen ? "flex flex-col items-start gap-2" : undefined}>
+        {note && <p data-slot="ideas-board-note" className={quietClass}>{note}</p>}
         {idea.canReport && (
           <Button
             size="sm"
@@ -501,11 +504,11 @@ export function OtherRow({ ideas, snap, idea }: PartProps & { idea: IdeaOther })
         )}
       </div>
       {drawing?.alone && (
-        <div {...isPaper} className="box-border max-w-full bg-[#fffdf6] p-2.5 text-[#2c2c2c]">
+        <div data-slot="ideas-board-drawing-paper" {...isPaper} className="box-border max-w-full bg-[#fffdf6] p-2.5 text-[#2c2c2c]">
           <Drawing ideas={ideas} name={drawing.alone} says={drawing.says} isSaid={isOnlyDrawing} className="max-h-27.5" />
         </div>
       )}
-      {status && <p className={quietClass}>{status}</p>}
+      {status && <p data-slot="ideas-board-status" className={quietClass}>{status}</p>}
       <ShowMe ideas={ideas} idea={idea} />
       <Problem says={ideas.problem(idea)} />
     </li>
@@ -523,20 +526,25 @@ export function Question({ ideas, snap, idea }: PartProps & { idea: IdeaMine }):
   const line = ideas.line(idea);
   const isOff = off(snap.busy.has(idea.id));
   const scroll = useKeyboardScrollable<HTMLDivElement>(true);
+  // The question is asked with its drawing, so it hasn't been seen until that has.
+  const [isShown, setIsShown] = useState(!drawing);
+  useEffect(() => {
+    if (isShown && idea.unseen) ideas.saw([idea.id]);
+  }, [ideas, isShown, idea.unseen, idea.id]);
   return (
-    <div className="flex flex-col gap-5">
-      <p className="m-0 text-lg font-semibold wrap-break-word">{ideasWords.question}</p>
+    <div data-slot="ideas-board-question" className="flex flex-col gap-5">
+      <p data-slot="ideas-board-question-title" className="m-0 text-lg font-semibold wrap-break-word">{ideasWords.question}</p>
       <Paper>
-        <p className={cn(handwritingClass, "m-0")}>{idea.words}</p>
+        <p data-slot="ideas-board-words" className={cn(handwritingClass, "m-0")}>{idea.words}</p>
       </Paper>
       {drawing && (
         // As tall before the drawing is here as after, so the answers under it never move.
-        <div ref={scroll} data-slot="ideas-screen" className={screenClass}>
-          <Drawing ideas={ideas} name={drawing.screen} says={drawing.says} className="max-h-full min-w-0 rounded-ouro-md" />
+        <div ref={scroll} data-slot="ideas-board-screen" className={screenClass}>
+          <Drawing ideas={ideas} name={drawing.screen} says={drawing.says} onShown={() => setIsShown(true)} className="max-h-full min-w-0 rounded-ouro-md" />
         </div>
       )}
-      {line && <p className="m-0 text-base wrap-break-word">{line}</p>}
-      <div className="flex flex-col gap-2">
+      {line && <p data-slot="ideas-board-question-line" className="m-0 text-base wrap-break-word">{line}</p>}
+      <div data-slot="ideas-board-question-actions" className="flex flex-col gap-2">
         <Button size="lg" fullWidth data-ouro-control="ideas-board" data-ouro-part="yes" data-ax-action="yes" {...isOff} onClick={() => void ideas.yes(idea.id)}>
           {ideasWords.yes}
         </Button>
@@ -572,9 +580,9 @@ export function TakeBack({ ideas, snap }: PartProps): JSX.Element {
       </Button>
     );
   return (
-    <div ref={handoff} role="group" aria-label={ideasWords.takeBack} aria-describedby={saysId} className="flex flex-col items-start gap-2">
-      <p id={saysId} className="m-0 text-base">{ideasWords.takeBackSays}</p>
-      <div className="flex flex-wrap gap-2">
+    <div data-slot="ideas-board-take-back" ref={handoff} role="group" aria-label={ideasWords.takeBack} aria-describedby={saysId} className="flex flex-col items-start gap-2">
+      <p data-slot="ideas-board-take-back-says" id={saysId} className="m-0 text-base">{ideasWords.takeBackSays}</p>
+      <div data-slot="ideas-board-take-back-actions" className="flex flex-wrap gap-2">
         <Button
           size="sm"
           tone="destructive"
@@ -631,16 +639,16 @@ export function SpotCaption({ ideas, spot }: { ideas: Ideas; spot: string }): JS
   usePresence(made?.id, () => ideas.met(made!), () => ideas.leftNew(made!));
   if (here)
     return (
-      <div data-slot="ideas-frame" className="flex max-w-full flex-col items-center gap-2.5 ouro-arrive">
+      <div data-slot="ideas-board-frame" className="flex max-w-full flex-col items-center gap-2.5 ouro-arrive">
         {here.isYours && here.words && ideas.has("frame") && (
-          <div {...isPaper} className={frameClass}>
-            <p className={cn(handwritingClass, matClass)}>{here.words}</p>
+          <div data-slot="ideas-board-wood" {...isPaper} className={frameClass}>
+            <p data-slot="ideas-board-mat" className={cn(handwritingClass, matClass)}>{here.words}</p>
           </div>
         )}
-        <p className="m-0 text-base font-semibold">{here.isYours ? ideasWords.yourIdea : ideasWords.wantedIn}</p>
+        <p data-slot="ideas-board-caption" className="m-0 text-base font-semibold">{here.isYours ? ideasWords.yourIdea : ideasWords.wantedIn}</p>
       </div>
     );
-  return made ? <p className={quietClass}>{`${ideasWords.isNew}: ${made.name}`}</p> : null;
+  return made ? <p data-slot="ideas-board-new" className={quietClass}>{`${ideasWords.isNew}: ${made.name}`}</p> : null;
 }
 
 /**
@@ -681,10 +689,11 @@ export function ColouringIn({ ideas, spot, children }: { ideas: Ideas | undefine
   }, [ideas, alone, reduced]);
   const isPencil = pencil?.isIn === false;
   return (
-    <div className="relative max-w-full">
-      <div data-slot="ideas-thing" className={cn(pencil && "transition-opacity duration-900 ease-(--ouro-ease-in-out)", isPencil && "opacity-0 duration-0")}>{children}</div>
+    <div data-slot="ideas-board-place" className="relative max-w-full">
+      <div data-slot="ideas-board-thing" className={cn(pencil && "transition-opacity duration-900 ease-(--ouro-ease-in-out)", isPencil && "opacity-0 duration-0")}>{children}</div>
       {pencil && (
         <img
+          data-slot="ideas-board-pencil"
           src={pencil.address}
           alt=""
           className={cn("pointer-events-none absolute inset-0 size-full object-contain transition-opacity duration-900 ease-(--ouro-ease-in-out)", !isPencil && "opacity-0")}

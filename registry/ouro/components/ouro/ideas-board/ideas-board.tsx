@@ -83,7 +83,7 @@ function Row({ ideas, onOpen, href, onClick, className, ref }: IdeasRowProps & {
       title={ideasWords.title}
       description={ideas.news}
       actions={
-        <span className="pointer-events-none flex items-center gap-2">
+        <span data-slot="ideas-board-row-end" className="pointer-events-none flex items-center gap-2">
           {ideas.hasUnseen && <UnreadDot label={ideasWords.isNew} />}
           <ChevronEnd />
         </span>
@@ -149,7 +149,7 @@ function Board({ ideas, headingLevel: levelProp = 1, className, ref, open, onSen
       : /* istanbul ignore next @preserve -- production only */ undefined,
   );
   const snap = useIdeas(ideas);
-  const { screen, page, isLoading, justSent, draft } = snap;
+  const { screen, justSent, opensAt } = snap;
   const root = useRef<HTMLElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
@@ -157,9 +157,12 @@ function Board({ ideas, headingLevel: levelProp = 1, className, ref, open, onSen
 
   useEffect(() => void ideas.refresh(), [ideas]);
 
+  // The row named news further down, so that's where the board opens.
   useEffect(() => {
-    if (screen.at === "board" && page && !isLoading) ideas.sawBoard();
-  }, [ideas, screen.at, page, isLoading, draft]);
+    if (opensAt === undefined) return;
+    root.current!.querySelector(`[data-idea="${CSS.escape(opensAt)}"]`)?.scrollIntoView({ block: "center" });
+    ideas.opened();
+  }, [ideas, opensAt]);
 
   // Another screen takes the place of the one that held focus, so its start does, unless the person is elsewhere in the app.
   const shown = useRef(screen.at);
@@ -182,11 +185,11 @@ function Board({ ideas, headingLevel: levelProp = 1, className, ref, open, onSen
   const subject = ideas.subject;
   return (
     <section data-slot="ideas-board" aria-labelledby={titleId} {...rest} ref={useMergedRef(ref, root)} data-ouro="ideas-board" className={cn("flex min-w-0 flex-col gap-7 text-foreground", className)}>
-      <Heading ref={title} id={titleId} level={headingLevel} size="xl" tabIndex={-1} className="outline-none">
+      <Heading data-slot="ideas-board-title" ref={title} id={titleId} level={headingLevel} size="xl" tabIndex={-1} className="outline-none">
         {screen.at === "board" ? ideasWords.title : ideasWords.yourIdea}
       </Heading>
       {screen.at === "question" && subject ? (
-        <Question ideas={ideas} snap={snap} idea={subject} />
+        <Question key={subject.id} ideas={ideas} snap={snap} idea={subject} />
       ) : screen.at === "rewording" ? (
         <Writer ideas={ideas} snap={snap} />
       ) : (
@@ -206,11 +209,11 @@ function List({ ideas, level }: { ideas: Ideas; level: 2 | 3 }): JSX.Element {
   const offered = snap.canNotify ? waiting.find((idea) => idea.state !== "no")?.id : undefined;
   return (
     <>
-      {!ideas.isOpen && <p className="m-0 text-base">{ideasWords.shut}</p>}
+      {!ideas.isOpen && <p data-slot="ideas-board-shut" className="m-0 text-base">{ideasWords.shut}</p>}
       {hasPaper && <Writer ideas={ideas} snap={snap} />}
       {/* A Send that didn't go says so by itself, and sending again loads the page too. */}
       {snap.didNotLoad && !snap.isSending && !snap.sendFailure ? (
-        <div className="flex flex-col items-start gap-2">
+        <div data-slot="ideas-board-did-not-load" className="flex flex-col items-start gap-2">
           <Problem says={ideasWords.didNotLoad} />
           <Button variant="soft" data-ouro-control="ideas-board" data-ouro-part="again" loading={snap.isLoading} onClick={() => void ideas.refresh()}>
             {ideasWords.tryAgain}
@@ -234,7 +237,7 @@ function List({ ideas, level }: { ideas: Ideas; level: 2 | 3 }): JSX.Element {
       <Section title={ideasWords.ideas} level={level}>
         {others.map((idea) => <OtherRow key={idea.id} ideas={ideas} snap={snap} idea={idea} />)}
       </Section>
-      {isCut && hasPaper && <p className={quietClass}>{ideasWords.findRest}</p>}
+      {isCut && hasPaper && <p data-slot="ideas-board-find-rest" className={quietClass}>{ideasWords.findRest}</p>}
       {waiting.length + arrived.length > 0 && <TakeBack ideas={ideas} snap={snap} />}
     </>
   );
@@ -245,9 +248,9 @@ function Section({ title, level, children }: { title: string; level: 2 | 3; chil
   const handoff = useFocusHandoff<HTMLDivElement>();
   if (children.length === 0) return null;
   return (
-    <div ref={handoff} className="flex min-w-0 flex-col gap-4">
+    <div data-slot="ideas-board-section" ref={handoff} className="flex min-w-0 flex-col gap-4">
       <SectionHeader title={title} level={level} divider={false} />
-      <ul role="list" className="m-0 flex list-none flex-col gap-5 p-0">
+      <ul data-slot="ideas-board-list" role="list" className="m-0 flex list-none flex-col gap-5 p-0">
         {children}
       </ul>
     </div>
@@ -300,7 +303,7 @@ export function IdeasSpot({ ideas, spot, children, name, className, ref }: Ideas
     if (ideas?.needsLoad && !ideas.getSnapshot().didNotLoad) void ideas.refresh();
   }, [ideas]);
   return (
-    <div ref={ref} data-slot="ideas-spot" data-ouro="ideas-board" className={cn("flex min-w-0 flex-col items-center gap-3", className)}>
+    <div ref={ref} data-slot="ideas-board-spot" data-ouro="ideas-board" className={cn("flex min-w-0 flex-col items-center gap-3", className)}>
       <ColouringIn ideas={ideas} spot={spot}>{children}</ColouringIn>
       {ideas && <SpotCaption ideas={ideas} spot={spot} />}
     </div>

@@ -19,7 +19,8 @@ class Service {
   readonly #gone = new Set<string>();
 
   constructor(page: Partial<Page> = {}) {
-    this.page = { yours: [], others: [], ...page };
+    // Its own copy, because the service changes it.
+    this.page = structuredClone({ yours: [], others: [], ...page });
   }
 
   split(id: string, parts: string[]): void {

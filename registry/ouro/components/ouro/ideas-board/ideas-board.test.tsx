@@ -157,7 +157,7 @@ describe("IdeasRow", () => {
     expect(host.textContent).toContain("There's an answer");
     expect(host.querySelector('[data-ouro="unread-dot"]')).not.toBeNull();
     await render(<IdeasBoard ideas={ideas} />);
-    expect(host.textContent).not.toContain("There's an answer");
+    await expect.poll(() => host.textContent).not.toContain("There's an answer");
     expect(host.querySelector('[data-ouro="unread-dot"]')).toBeNull();
   });
 
@@ -368,7 +368,7 @@ describe("what a busy board says", () => {
     expect(calls).toEqual(["load"]);
     await write(host, "");
     expect(host.textContent).toContain("Too loud.");
-    expect(ideas.hasUnseen).toBe(false);
+    await expect.poll(() => ideas.hasUnseen).toBe(false);
     expect(calls).toEqual(["load", "saw no"]);
   });
 });
@@ -520,7 +520,7 @@ describe("writing an idea", () => {
     vi.useFakeTimers();
     try {
       const { host } = await board({}, { questions: ["one?", "two?"] });
-      const asks = () => host.querySelector('[data-slot="ideas-question"]')?.textContent;
+      const asks = () => paper(host).placeholder;
       expect(asks()).toBe("one?");
       await act(async () => vi.advanceTimersByTime(4500));
       expect(asks()).toBe("two?");
@@ -537,13 +537,20 @@ describe("writing an idea", () => {
     }
   });
 
-  it("keeps a lone question still, and shows none when the app has none or there are words", async () => {
-    const one = await board();
-    expect(one.host.querySelector('[data-slot="ideas-question"]')!.getAttribute("aria-hidden")).toBe("true");
-    await write(one.host, "a");
-    expect(one.host.querySelector('[data-slot="ideas-question"]')).toBeNull();
+  it("keeps a lone question still, holds one while there are words, and shows none when the app has none", async () => {
+    vi.useFakeTimers();
+    try {
+      const one = await board();
+      const several = await board({}, { questions: ["one?", "two?"] });
+      await write(several.host, "a");
+      await act(async () => vi.advanceTimersByTime(9000 + 4500));
+      expect(paper(one.host).placeholder).toBe("what bugs you?");
+      expect(paper(several.host).placeholder).toBe("one?");
+    } finally {
+      vi.useRealTimers();
+    }
     const none = await board({}, { questions: [] });
-    expect(none.host.querySelector('[data-slot="ideas-question"]')).toBeNull();
+    expect(paper(none.host).placeholder).toBe("");
   });
 
   it("keeps the first question under reduced motion", async () => {
@@ -552,7 +559,7 @@ describe("writing an idea", () => {
     try {
       const { host } = await board({}, { questions: ["one?", "two?"] });
       await act(async () => vi.advanceTimersByTime(9000 + 4500));
-      expect(host.querySelector('[data-slot="ideas-question"]')!.textContent).toBe("one?");
+      expect(paper(host).placeholder).toBe("one?");
     } finally {
       vi.useRealTimers();
     }
@@ -596,7 +603,7 @@ describe("the question's answers", () => {
       if (found) await expect.poll(() => host.querySelector("img")?.naturalHeight).toBe(900);
       else await expect.poll(() => host.textContent).toContain(says);
       expect(top()).toBe(before);
-      const screen = host.querySelector('[data-slot="ideas-screen"]')!;
+      const screen = host.querySelector('[data-slot="ideas-board-screen"]')!;
       if (says === long) {
         // All of it can be read, by keyboard too, from its first line.
         await expect.poll(() => screen.getAttribute("tabindex")).toBe("0");
@@ -812,7 +819,7 @@ describe("the person's own ideas", () => {
     const { host, ideas } = await board();
     await write(host, "a timer");
     await press(host, "Send");
-    const sent = host.querySelector('li [data-slot="ideas-paper"]')!;
+    const sent = host.querySelector('li [data-slot="ideas-board-paper"]')!;
     const id = ideas.getSnapshot().page!.yours[0]!.id;
     await act(async () => ideas.settled("another"));
     await act(async () => void sent.querySelector("p")!.dispatchEvent(new TransitionEvent("transitionend", { bubbles: true })));
@@ -1001,7 +1008,7 @@ describe("IdeasSpot", () => {
     await act(() => ideas.refresh());
     ideas.show("mine");
     const { host, rerender } = await render(<StrictMode><Place ideas={ideas} /></StrictMode>);
-    expect(host.querySelector('[data-slot="ideas-frame"]')!.textContent).toBe("a timer on each stepYour idea");
+    expect(host.querySelector('[data-slot="ideas-board-frame"]')!.textContent).toBe("a timer on each stepYour idea");
     expect(host.querySelector("b")).not.toBeNull();
     await rerender(null);
     await rerender(<StrictMode><Place ideas={ideas} /></StrictMode>);
@@ -1062,7 +1069,7 @@ describe("IdeasSpot", () => {
     await act(() => ideas.refresh());
     const { host } = await render(<Place ideas={ideas} />);
     const thing = host.querySelector("b");
-    const wrap = host.querySelector('[data-slot="ideas-thing"]')!;
+    const wrap = host.querySelector('[data-slot="ideas-board-thing"]')!;
     await act(async () => ideas.show("mine"));
     await expect.poll(() => host.querySelector("img")?.getAttribute("src")).toBe(drawing.alone);
     expect(wrap.classList.contains("opacity-0")).toBe(true);
@@ -1090,7 +1097,7 @@ describe("IdeasSpot", () => {
     const { host } = await render(<Place ideas={lost.ideas} />);
     await expect.poll(() => asked.mock.calls.length).toBe(2);
     expect(host.querySelector("img")).toBeNull();
-    expect(host.querySelector('[data-slot="ideas-thing"]')!.classList.contains("opacity-0")).toBe(false);
+    expect(host.querySelector('[data-slot="ideas-board-thing"]')!.classList.contains("opacity-0")).toBe(false);
   });
 
   it("asks for its drawing once more when the address it had has run out", async () => {
@@ -1116,7 +1123,7 @@ describe("IdeasSpot", () => {
     await expect.poll(() => decoded.mock.results.length).toBe(1);
     await act(async () => void (await decoded.mock.results[0]!.value));
     expect(host.querySelector("img")).toBeNull();
-    expect(host.querySelector('[data-slot="ideas-thing"]')!.classList.contains("opacity-0")).toBe(false);
+    expect(host.querySelector('[data-slot="ideas-board-thing"]')!.classList.contains("opacity-0")).toBe(false);
   });
 
   it("asks once for the ideas, and names the fix for a name prop", async () => {
