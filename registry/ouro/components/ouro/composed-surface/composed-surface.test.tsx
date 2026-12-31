@@ -87,6 +87,43 @@ afterEach(async () => {
 });
 
 describe("ComposedSurface", () => {
+  it.each(["Stack", "Card"])("keeps an image visible inside nested columns in a composed %s", async (component) => {
+    const host = await render(<ComposedSurface {...props({
+      tree: node("root", component, {}, [
+        node("outer", "Stack", {}, [
+          node("inner", "Stack", {}, [
+            node("photo", "Image", { url: "data:image/gif;base64,R0lGODlhAQABAAAAACw=", description: "Photo", aspect: "square" }),
+            node("badge", "Badge", { text: "Saved", tone: "neutral" }),
+          ]),
+        ]),
+      ]),
+    })} />);
+    host.style.width = "300px";
+    const stacks = [...host.querySelectorAll<HTMLElement>('[data-ouro="stack"]')];
+    const width = stacks[0]!.getBoundingClientRect().width;
+    expect(width).toBeGreaterThan(200);
+    for (const stack of stacks) expect(stack.getBoundingClientRect().width).toBeCloseTo(width);
+    const photo = host.querySelector('[data-ouro="aspect-ratio"]')!.getBoundingClientRect();
+    expect(photo.width).toBeCloseTo(width);
+    expect(photo.height).toBeCloseTo(width);
+    expect(host.querySelector('[data-ouro="badge"]')!.getBoundingClientRect().width).toBeLessThan(width);
+  });
+
+  it("keeps a composed column inside a row sized to its content", async () => {
+    const host = await render(<ComposedSurface {...props({
+      tree: node("root", "Stack", { direction: "horizontal" }, [
+        node("column", "Stack", {}, [node("badge", "Badge", { text: "Saved", tone: "neutral" })]),
+        node("other", "Badge", { text: "Beside", tone: "neutral" }),
+      ]),
+    })} />);
+    host.style.width = "300px";
+    const column = host.querySelector('[data-ouro="stack"]')!.getBoundingClientRect();
+    const badge = host.querySelector('[data-ouro="badge"]')!.getBoundingClientRect();
+    expect(column.width).toBeCloseTo(badge.width);
+    expect(column.width).toBeLessThan(150);
+    expect(host.querySelector('[data-ouro="row"]')!.lastElementChild!.getBoundingClientRect().top).toBeCloseTo(column.top);
+  });
+
   it.each(["Stack", "Card"])("aligns composed %s children without stretching ordinary content", async (component) => {
     const children = [
       node("badge", "Badge", { text: "Saved", tone: "neutral" }),

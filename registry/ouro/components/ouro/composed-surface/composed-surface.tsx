@@ -226,7 +226,7 @@ export function ComposedTree({ tree, data, origin, onPress, onHandoff, component
 
 const NO_COMPONENTS: Readonly<Record<string, ComposedRenderer>> = {};
 
-const COLUMN_CHILDREN = "[&>[data-ouro=card]]:w-full [&>[data-ouro=aspect-ratio]]:w-full [&>[data-ouro=alert]]:w-full [&>[data-ouro=separator]]:w-full [&>[data-ouro=checkbox]]:w-full [&>[data-ouro=select]]:w-full [&>[data-ouro$=-field]]:w-full [&>[data-ouro=text-area]]:w-full";
+const COLUMN_CHILDREN = "[&>[data-ouro=stack]]:self-stretch [&>[data-ouro=card]]:w-full [&>[data-ouro=aspect-ratio]]:w-full [&>[data-ouro=alert]]:w-full [&>[data-ouro=separator]]:w-full [&>[data-ouro=checkbox]]:w-full [&>[data-ouro=select]]:w-full [&>[data-ouro$=-field]]:w-full [&>[data-ouro=text-area]]:w-full";
 
 /** The names in the tree that are neither HX's nor drawn by one of the app's renderers. */
 function unrendered(node: ComposedNode, renderers: Readonly<Record<string, ComposedRenderer>>, found = new Set<string>()): string[] {
