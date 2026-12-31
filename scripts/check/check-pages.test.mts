@@ -388,14 +388,15 @@ describe("Ouro check", () => {
       "index.html": page(`<p>${prose} ${prose}</p>`, "<style>main{max-width:none}@media (min-width:1400px){p{animation:hold 1.5s linear}}@keyframes hold{from{opacity:.9}to{opacity:1}}</style>"),
     });
     const events: string[] = [];
-    const result = await check({ targets: [folder], out: dir("side-by-side"), sizes: [[1440, 900], [1280, 800]], themes: ["light"], config: { walk: false, measure: { "/**": "100 chars" } }, chromium, log: (line) => events.push(line) });
+    const out = dir("side-by-side");
+    const result = await check({ targets: [folder], out, sizes: [[1440, 900], [1280, 800]], themes: ["light"], config: { walk: false, measure: { "/**": "100 chars" } }, chromium, log: (line) => events.push(line) });
     const at = (mark: string, size: string) => events.findIndex((line) => line.startsWith(mark) && line.includes(size));
     assert.ok(at("→", "1280×800") >= 0 && at("→", "1280×800") < at("✗", "1440×900"), events.join("\n"));
     const long = result.findings.filter((f) => f.rule === "long-lines");
     assert.deepEqual(long.map((f) => [f.width, !!f.closeUp]), [[1440, true], [1280, false]]);
     // The 1280 visit ends first and photographs it too: only the first in the report's order stays, under its own name.
     assert.match(long[0]!.closeUp!, /^findings\/index-\d+\.png$/);
-    assert.deepEqual(readdirSync(join(dir("side-by-side"), "findings")).filter((file) => file.startsWith(".")), []);
+    assert.deepEqual(readdirSync(join(out, "findings")).filter((file) => file.startsWith(".")), []);
   });
 
   test("finishes when a size is listed twice", async () => {
