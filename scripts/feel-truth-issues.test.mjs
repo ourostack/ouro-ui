@@ -92,11 +92,16 @@ const fs = require('node:fs');
 const issues = JSON.parse(fs.readFileSync(process.env.TEST_ISSUES, 'utf8'));
 if (!process.argv.some((arg) => arg.startsWith('repos/example/app/issues'))) process.exit(1);
 if (process.argv.includes('POST')) {
-  const issue = JSON.parse(fs.readFileSync(0, 'utf8'));
-  issue.number = issues.length + 1;
-  issues.push(issue);
-  fs.writeFileSync(process.env.TEST_ISSUES, JSON.stringify(issues));
-  console.log(JSON.stringify(issue));
+  let input = '';
+  process.stdin.setEncoding('utf8');
+  process.stdin.on('data', (chunk) => { input += chunk; });
+  process.stdin.on('end', () => {
+    const issue = JSON.parse(input);
+    issue.number = issues.length + 1;
+    issues.push(issue);
+    fs.writeFileSync(process.env.TEST_ISSUES, JSON.stringify(issues));
+    console.log(JSON.stringify(issue));
+  });
 } else console.log(JSON.stringify([issues]));
 `, { mode: 0o755 });
   const command = fileURLToPath(new URL('../feel/critic/truth-issues.mjs', import.meta.url));

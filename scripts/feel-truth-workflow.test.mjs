@@ -32,3 +32,11 @@ test('truth automation: separates model access from issue writing and reports un
   assert.match(review, /truth-report\.json/);
   assert.doesNotMatch(review, /path:.*raw/);
 });
+
+test('truth automation: the model client install uses the trusted tools checkout cutoff', () => {
+  const install = workflow.split('      - name: Install the model client\n')[1].split('      - name: Review app words\n')[0];
+  assert.match(install, /PATH="\$GITHUB_WORKSPACE\/tools\/scripts\/npm-cutoff:\$PATH"/);
+  assert.match(install, /npm_config_fetch_retries=5/);
+  assert.match(install, /npm_config_before=.*date -u -d '1 day ago'/);
+  assert.match(install, /OURO_NPM_BEFORE_FILE=.*\$RUNNER_TEMP\/npm-before/);
+});
