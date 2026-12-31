@@ -3,14 +3,16 @@ import type { TimerFunction } from "./timers";
 /** The longest a hover may take to show what it shows, and still be waited for. */
 export const HOVER_MS = 1500;
 
-/** Something the page set to happen while the pointer was on a control: whether it has, and been drawn. */
-type Wait = { ended: () => boolean };
-type Hover = { name: string; element: Element; waits: Set<Wait> };
+/** Something the page set to happen while the pointer was on a control: whether it has, and been drawn, and what set it. */
+type Wait = { ended: () => boolean; made: string };
+/** `outer` names the controls around this one that the pointer came into in the same move. */
+type Hover = { name: string; element: Element; outer: string[]; waits: Set<Wait> };
 
 /**
  * Notes each control the pointer left, or a press or key interrupted, while something the page had set to happen since the
  * pointer came in was still to come: a timer or a delayed animation of up to 1.5 s. What it would have shown was not seen.
- * Whose timer it is isn't asked, so a story that ticks on its own is noted as well.
+ * Whose timer it is isn't asked, so a story that ticks on its own is noted as well. The one exception is a pointer that goes
+ * straight to a button in a row: what the row set the same way when the pointer came into it alone is the row's, not the button's.
  *
  * `nameOf` gives the name of a control the sweep knows, and nothing for any other element.
  */
@@ -20,7 +22,9 @@ export function followHoverWaits({ nameOf, setTimer, clearTimer, frame }: {
   clearTimer: (id?: number) => void;
   frame: () => Promise<unknown>;
 }) {
-  const cut = new Set<string>();
+  const cut = new Map<string, { made: string; outer: string[] }[]>();
+  // What each control set when the pointer came into it alone.
+  const sets = new Map<string, Set<string>>();
   // The controls whose every wait was seen to end once with the pointer there.
   const seen = new Set<string>();
   const timers = new Map<number, { hover: Hover; wait: Wait }>();
@@ -29,8 +33,14 @@ export function followHoverWaits({ nameOf, setTimer, clearTimer, frame }: {
   let following = false;
 
   const leave = (hovers: Hover[]) => {
-    for (const { name, waits } of hovers) if (waits.size > 0 && !seen.has(name)) cut.add(name);
+    for (const { name, outer, waits } of hovers) {
+      if (waits.size > 0 && !seen.has(name)) cut.set(name, [...(cut.get(name) ?? []), ...[...waits].map(({ made }) => ({ made, outer }))]);
+    }
     on = on.filter((hover) => !hovers.includes(hover));
+  };
+  const add = (hover: Hover, wait: Wait) => {
+    hover.waits.add(wait);
+    if (hover.outer.length === 0) sets.set(hover.name, (sets.get(hover.name) ?? new Set()).add(wait.made));
   };
   const readAnimations = (hover: Hover, since: number) => {
     for (const animation of document.getAnimations()) {
@@ -39,12 +49,13 @@ export function followHoverWaits({ nameOf, setTimer, clearTimer, frame }: {
       if (!timing || delay <= 0 || delay > HOVER_MS || timing.iterations === Infinity || animation.playState !== "running") continue;
       if (animation.startTime !== null && Number(animation.startTime) < since) continue;
       const end = Math.min(Number(timing.endTime), delay + HOVER_MS);
-      hover.waits.add({ ended: () => animation.playState !== "running" || Number(animation.currentTime ?? 0) >= end });
+      const target = (animation.effect as KeyframeEffect).target;
+      add(hover, { made: `${delay} ${target?.localName} ${target?.getAttribute("class")}`, ended: () => animation.playState !== "running" || Number(animation.currentTime ?? 0) >= end });
     }
   };
   /** Reads the delayed animations two frames in: by the time the pointer leaves, CSS has already cancelled them. */
-  const enter = async (element: Element, name: string) => {
-    const hover: Hover = { name, element, waits: new Set() };
+  const enter = async (element: Element, name: string, outer: string[]) => {
+    const hover: Hover = { name, element, outer, waits: new Set() };
     const since = Number(document.timeline.currentTime ?? 0);
     on.push(hover);
     reading = { hover, since };
@@ -60,8 +71,8 @@ export function followHoverWaits({ nameOf, setTimer, clearTimer, frame }: {
     const hover = on.at(-1);
     if (typeof handler !== "function" || !following || !hover || (timeout ?? 0) > HOVER_MS) return setTimer(handler, timeout, ...args);
     let ended = false;
-    const wait: Wait = { ended: () => ended };
-    hover.waits.add(wait);
+    const wait: Wait = { made: `${timeout} ${handler}`, ended: () => ended };
+    add(hover, wait);
     const id = setTimer(function (this: unknown, ...given: unknown[]) {
       timers.delete(id);
       // Two frames on, what it changed is drawn, and an effect that follows the change has set its own timer.
@@ -82,7 +93,13 @@ export function followHoverWaits({ nameOf, setTimer, clearTimer, frame }: {
     let element = to instanceof Element ? to : null;
     while (element && nameOf(element) === undefined) element = element.parentElement;
     leave(on.filter((hover) => !element || !hover.element.contains(element)));
-    if (element && !on.some((hover) => hover.element === element)) void enter(element, nameOf(element)!);
+    if (!element || on.some((hover) => hover.element === element)) return;
+    const outer: string[] = [];
+    for (let around = element.parentElement; around; around = around.parentElement) {
+      const name = nameOf(around);
+      if (name !== undefined && !on.some((hover) => hover.element === around)) outer.push(name);
+    }
+    void enter(element, nameOf(element)!, outer);
   };
   // Before the page's own handlers, which clear a timer because the pointer left. React runs its onPointerEnter on the
   // pointerout of what the pointer left, so a hover starts there; pointerover starts one from outside the page.
@@ -100,6 +117,7 @@ export function followHoverWaits({ nameOf, setTimer, clearTimer, frame }: {
     /** Starts afresh, for a story about to be drawn. */
     start() {
       cut.clear();
+      sets.clear();
       seen.clear();
       on = [];
       following = true;
@@ -117,6 +135,6 @@ export function followHoverWaits({ nameOf, setTimer, clearTimer, frame }: {
         cut.delete(name);
       }
     },
-    cut: () => [...cut],
+    cut: () => [...cut].filter(([, waits]) => waits.some(({ made, outer }) => !outer.some((name) => sets.get(name)?.has(made)))).map(([name]) => name),
   };
 }

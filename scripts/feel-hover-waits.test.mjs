@@ -12,6 +12,8 @@ async function onPage(t, run) {
     constructor(name, parentElement = null) {
       Object.assign(this, { name, parentElement });
     }
+    get localName() { return this.name; }
+    getAttribute() { return null; }
     contains(other) {
       for (let at = other; at; at = at.parentElement) if (at === this) return true;
       return false;
@@ -138,5 +140,24 @@ test("the pointer stays on a row when it goes to a button inside it", async (t) 
     page.look();
     page.hover(undefined);
     assert.deepEqual(page.cut(), []);
+  });
+});
+
+test("a pointer that goes straight to a button notes the row's own timer as the row's, and still notes the button's", async (t) => {
+  await onPage(t, async (page) => {
+    const row = page.element("row");
+    const [reply, edit] = [page.element("reply", row), page.element("edit", row)];
+    const rowSets = () => page.set(nothing, 1000);
+    page.hover(row, { enter: rowSets });
+    await page.wait(100);
+    page.hover(undefined);
+    page.hover(reply, { enter: rowSets });
+    await page.wait(100);
+    page.hover(undefined);
+    assert.deepEqual(page.cut(), ["row"]);
+    page.hover(edit, { enter: () => { rowSets(); page.set(nothing, 600); } });
+    await page.wait(100);
+    page.hover(undefined);
+    assert.deepEqual(page.cut(), ["row", "edit"]);
   });
 });

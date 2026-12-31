@@ -1789,10 +1789,11 @@ for (const engine of engines) {
               };
               // More of a catalogue the sweep visited is left to its sample, unless a hover showed one like it: that is
               // another row's bar, not a row a key scrolled to.
-              const unmetIn = (now: Target[]) => {
+              // A plain popup is left to the hover that rests on what shows it, so only a caller that has just rested asks for one.
+              const unmetIn = (now: Target[], rested = false) => {
                 const metCatalogues = new Set(catalogues.values());
                 const bars = new Set([...hoverShownBy.keys()].map(shapeOf));
-                return now.filter((item) => !item.undrawn && !item.plain && !seen.has(item.target) && !queued.has(item.target) && !tried.has(item.target) &&
+                return now.filter((item) => !item.undrawn && (rested || !item.plain) && !seen.has(item.target) && !queued.has(item.target) && !tried.has(item.target) &&
                   !focusTipsLeft.has(item.target) && !focusTipsMissed.has(item.target) && !(item.catalogue !== undefined && metCatalogues.has(item.catalogue) && !bars.has(shapeOf(item.target))));
               };
               const visitIn = async (holder: string, items: Target[]) => {
@@ -1917,7 +1918,7 @@ for (const engine of engines) {
                 const before = new Set((await look()).map((item) => item.target));
                 await page.mouse.move(at.x, at.y);
                 await call(service, "hoverRest");
-                const came = unmetIn(await look()).filter((item) => !before.has(item.target));
+                const came = unmetIn(await look(), true).filter((item) => !before.has(item.target));
                 if (came.length === 0) attempt.hoverWaits = (attempt.hoverWaits ?? 0) + 1;
                 else await visitIn(holder, came);
               };

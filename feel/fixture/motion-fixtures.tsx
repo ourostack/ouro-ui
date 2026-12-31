@@ -1484,7 +1484,7 @@ function QuietLateRows({ by, rows = 3, ticks = false }: { by: "effect" | "css" |
 
 /**
  * Rows whose hover shows More late: by a 200 ms timer whose change an effect follows with one of 1.2 s (`staged`), or by
- * CSS that also fades it in (`fade`). With `card`, each row shows a link in the body instead; with `inside`, each row holds
+ * CSS that also fades it in (`fade`). With `card`, each row shows a link in the body instead, there while the pointer is on the row or the link; with `inside`, each row holds
  * a button the pointer may come in through, and only the row sets a timer.
  */
 function LateRows({ kind, rows }: { kind: "staged" | "fade" | "card" | "inside"; rows: number }) {
@@ -1510,9 +1510,9 @@ function LateRows({ kind, rows }: { kind: "staged" | "fade" | "card" | "inside";
           Row {row}
           {kind === "inside" && <button type="button">Open {row}</button>}
           {(kind === "fade" || (shown === row && kind !== "card")) && <button type="button">More</button>}
+          {shown === row && kind === "card" && createPortal(<div id="late-card" style={{ position: "fixed", insetInlineEnd: 0, bottom: 0 }}><a href="#late">About {row}</a></div>, document.body)}
         </li>
       ))}
-      {shown !== null && kind === "card" && createPortal(<div id="late-card" style={{ position: "fixed", insetInlineEnd: 0, bottom: 0 }}><a href="#late">About {shown}</a></div>, document.body)}
     </ul>
   );
 }
