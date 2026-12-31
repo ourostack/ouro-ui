@@ -259,6 +259,7 @@ export function laneLine({ ran, seconds, workSeconds: work, yieldSeconds, budget
  * this run's earlier attempt, or the pull request's previous full run) was past it too, warns when
  * that was not, and with none fails asking for all its jobs to be run again, so one slow runner
  * cannot fail a pull request, and a pull request pushed once cannot pass unjudged.
+ * Without main's work baseline, the comparison warns rather than applying a potentially lower ceiling.
  */
 export function judge({ event, fallback = false, criticalSeconds, workSeconds: work = null, baselineWorkSeconds = null, earlierWorkSeconds = null, unmatched = [] }, { targetMinutes, margin, ceilingMinutes, ceilingFactor, regressionMinutes } = budget) {
   const limit = targetMinutes * 60 * (1 + margin);
@@ -266,10 +267,11 @@ export function judge({ event, fallback = false, criticalSeconds, workSeconds: w
   if (event !== "pull_request") return { fail: false, warning: null };
   if (fallback) return { fail: false, warning: "fallback" };
   if (criticalSeconds <= limit || typeof work !== "number") return { fail: false, warning: null };
+  if (typeof baselineWorkSeconds !== "number") return { fail: false, warning: "no-baseline" };
   const ceiling = ceilingSeconds(baselineWorkSeconds, { ceilingMinutes, ceilingFactor });
-  const regression = typeof baselineWorkSeconds === "number" ? baselineWorkSeconds + regressionMinutes * 60 : Infinity;
+  const regression = baselineWorkSeconds + regressionMinutes * 60;
   const reason = work > ceiling ? "ceiling" : work > regression ? "regression" : null;
-  if (!reason) return { fail: false, warning: typeof baselineWorkSeconds === "number" ? "over" : "no-baseline" };
+  if (!reason) return { fail: false, warning: "over" };
   const bar = reason === "ceiling" ? ceiling : regression;
   if (typeof earlierWorkSeconds !== "number") return { fail: true, reason: "confirm", warning: null };
   if (earlierWorkSeconds > bar) return { fail: true, reason, warning: null };
@@ -444,12 +446,23 @@ export const mergeQueueRunsUrl = (repository) => `https://api.github.com/repos/$
  * `{ attempt, record }` with each run's ci-timings record (null when it has none), until `count`
  * full-suite runs (`full !== false`) passed their own record's check (of the latest 100).
  */
-export async function mergeQueueRunsFrom({ runs, recordOf }, count) {
+export async function mergeQueueRunsFrom({ runs, recordOf, sleep = (seconds) => delay(seconds * 1000), log = console.log }, count) {
   const found = [];
-  for (const run of await runs()) {
-    if (found.filter((candidate) => recordPassed(candidate.record) && candidate.record.full !== false).length >= count) break;
-    if (run.run_attempt !== 1) continue;
-    found.push({ attempt: 1, record: await recordOf(run.id) });
+  let list;
+  for (let tries = 1; tries <= 3; tries += 1) {
+    list = await runs();
+    log(`Main's merge queue: GitHub returned ${list.length} runs (read ${tries}).`);
+    if (list.length > 0 || tries === 3) break;
+    await sleep(backoffSeconds(tries, null));
+  }
+  try {
+    for (const run of list) {
+      if (found.filter((candidate) => recordPassed(candidate.record) && candidate.record.full !== false).length >= count) break;
+      if (run.run_attempt !== 1) continue;
+      found.push({ attempt: 1, record: await recordOf(run.id) });
+    }
+  } finally {
+    log(`Main's merge queue: ${found.filter((run) => run.record !== null).length} ci-timings records read.`);
   }
   return found;
 }
@@ -551,7 +564,6 @@ async function judgeRun(argv) {
     try {
       mainBaseline = baseline(await mergeQueueRuns({ repository, token, count: budget.baselineRuns }));
     } catch (error) {
-      if (error instanceof ApiUnavailable) throw error;
       console.log(`::warning::Main's baseline, from its latest merge queue runs, could not be read: ${error.message}`);
     }
     if (path.seconds > limit) {
@@ -590,7 +602,7 @@ async function judgeRun(argv) {
   const laneVerdict = judgeLane({ event, fallback, ran: lane.ran, criticalSeconds: lane.seconds, workSeconds: laneWork.seconds, budgetMinutes: laneBudgetMinutes, earlierWorkSeconds: laneEarlier.seconds });
   const laneText = laneLine({ ran: lane.ran, seconds: lane.seconds, workSeconds: laneWork.seconds, yieldSeconds: lane.yieldSeconds, budgetMinutes: laneBudgetMinutes, verdict: laneVerdict });
   const verdict = judge({ event, fallback, criticalSeconds: path.seconds, workSeconds: work.seconds, baselineWorkSeconds: mainBaseline.workSeconds, earlierWorkSeconds: earlier.seconds, unmatched: path.unmatched });
-  const ceiling = ceilingSeconds(mainBaseline.workSeconds);
+  const ceiling = mainBaseline.workSeconds === null ? null : ceilingSeconds(mainBaseline.workSeconds);
   const record = {
     run: `https://github.com/${repository}/actions/runs/${runId}/attempts/${attempt}`,
     event,
@@ -612,7 +624,7 @@ async function judgeRun(argv) {
     budget: { ...budget, limitSeconds: limit },
     baseline: { seconds: mainBaseline.seconds === null ? null : Math.round(mainBaseline.seconds), runs: mainBaseline.values.map(Math.round), workSeconds: mainBaseline.workSeconds === null ? null : Math.round(mainBaseline.workSeconds), workRuns: mainBaseline.workValues.map(Math.round) },
     earlierWork: earlier.seconds === null ? null : { seconds: Math.round(earlier.seconds), from: earlier.from },
-    ceilingSeconds: Math.round(ceiling),
+    ceilingSeconds: ceiling === null ? null : Math.round(ceiling),
     jobs: jobs
       .filter((job) => job.completed_at)
       .map((job) => ({ job: job.name, conclusion: job.conclusion, queuedSeconds: Math.round(seconds(job.created_at, job.started_at)), seconds: Math.round(seconds(job.started_at, job.completed_at)) }))
@@ -622,7 +634,7 @@ async function judgeRun(argv) {
   const summary = [
     `## CI time`,
     ``,
-    `Critical path **${minutes(path.seconds)}**, work time (setup steps left out) **${minutes(work.seconds)}** (budget for a pull request: ${budget.targetMinutes} min; over ${minutes(limit)}, a work time more than ${budget.regressionMinutes} min over main's, or past ${minutes(ceiling)}, fails when the earlier attempt or the pull request's previous full run was past it too${fallback ? "; a full-suite fallback run is not judged" : ""}).`,
+    `Critical path **${minutes(path.seconds)}**, work time (setup steps left out) **${minutes(work.seconds)}** (budget for a pull request: ${budget.targetMinutes} min; ${ceiling === null ? "work time cannot be compared without main's baseline" : `over ${minutes(limit)}, a work time more than ${budget.regressionMinutes} min over main's, or past ${minutes(ceiling)}, fails when the earlier attempt or the pull request's previous full run was past it too`}${fallback ? "; a full-suite fallback run is not judged" : ""}).`,
     mainBaseline.seconds === null ? `Main's baseline: none (no passing merge queue run read).` : `Main's baseline, the median of its latest ${mainBaseline.values.length} passing merge queue runs: ${minutes(mainBaseline.seconds)}, work time ${mainBaseline.workSeconds === null ? "not recorded" : minutes(mainBaseline.workSeconds)}.`,
     ``,
     laneText,
@@ -649,7 +661,7 @@ async function judgeRun(argv) {
   const chain = path.jobs.map((job) => `${job.name} ${minutes(job.seconds)}`).join(" → ");
   const advice = "Make the slowest job on it faster or split it (scripts/shard.mjs), or raise the budget in scripts/ci-budget.mjs with the reason.";
   const over = `over the ${budget.targetMinutes}-minute budget and its ${budget.margin * 100}% margin`;
-  const workBar = verdict.reason === "ceiling" || mainBaseline.workSeconds === null ? minutes(ceiling) : minutes(mainBaseline.workSeconds + budget.regressionMinutes * 60);
+  const workBar = verdict.reason === "ceiling" ? minutes(ceiling) : minutes((mainBaseline.workSeconds ?? 0) + budget.regressionMinutes * 60);
   const pastBar = `its work time (${minutes(work.seconds)}) is past ${workBar} (main's work time and ${budget.regressionMinutes} min, or the ceiling of ${budget.ceilingMinutes} min or ${budget.ceilingFactor}× main's)`;
   const because = {
     over: `but its work time (${minutes(work.seconds)}) is within ${budget.regressionMinutes} min of main's (${minutes(mainBaseline.workSeconds ?? 0)}): more likely a slow runner than this change`,

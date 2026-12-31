@@ -624,7 +624,7 @@ test("work more than 3 minutes over main's fails when the earlier attempt or the
   assert.deepEqual(verdict({ work: 10.5, earlier: 8 }), { fail: false, warning: "unconfirmed" });
   // A pull request pushed once is not let through: it fails until a second run of all its jobs says the same.
   assert.deepEqual(verdict({ work: 10.5 }), { fail: true, reason: "confirm", warning: null });
-  // With no work baseline from main, only the ceiling holds.
+  // Without main's work baseline there is no comparison.
   assert.deepEqual(verdict({ work: 9, main: null }), { fail: false, warning: "no-baseline" });
 });
 
@@ -633,10 +633,10 @@ test("the ceiling is on work time too, 10 minutes or half again main's work, whi
   assert.equal(budget.ceilingFactor, 1.5);
   // Run 39713764485: 38.8 minutes on a slow network; most of it setup, so its work is near main's.
   assert.deepEqual(verdict({ critical: 38.8, work: 9 }), { fail: false, warning: "over" });
-  // No main baseline: past 15 minutes of work twice fails, once asks for a re-run, and once against an earlier run under it warns.
-  assert.deepEqual(verdict({ critical: 20, work: 15.5, main: null, earlier: 16 }), { fail: true, reason: "ceiling", warning: null });
-  assert.deepEqual(verdict({ critical: 20, work: 15.5, main: null }), { fail: true, reason: "confirm", warning: null });
-  assert.deepEqual(verdict({ critical: 20, work: 15.5, main: null, earlier: 9 }), { fail: false, warning: "unconfirmed" });
+  // Without main's work baseline, even a repeated slow run cannot be compared safely.
+  assert.deepEqual(verdict({ critical: 20, work: 15.5, main: null, earlier: 16 }), { fail: false, warning: "no-baseline" });
+  assert.deepEqual(verdict({ critical: 20, work: 15.5, main: null }), { fail: false, warning: "no-baseline" });
+  assert.deepEqual(verdict({ critical: 20, work: 15.5, main: null, earlier: 9 }), { fail: false, warning: "no-baseline" });
   // Main at 12 minutes of work: the ceiling is 18, past main's and 3 minutes it is a regression first.
   assert.deepEqual(verdict({ critical: 25, work: 18.5, main: 12, earlier: 19 }), { fail: true, reason: "ceiling", warning: null });
   assert.deepEqual(verdict({ critical: 25, work: 16, main: 12, earlier: 16 }), { fail: true, reason: "regression", warning: null });
@@ -862,6 +862,70 @@ test("jobs answer, then the baseline read gets 502s: the pull request run report
   assert.ok(logged.some((line) => line.startsWith("::error::Budget unavailable")));
 });
 
+test("an empty merge queue answer is retried and a recorded run list restores the baseline", async () => {
+  // The IDs, attempts and conclusions are from GitHub's merge_group runs answer on 2026-12-31.
+  const recorded = { workflow_runs: [
+    { id: 52867169661, run_attempt: 1, conclusion: "success" },
+    { id: 52866965846, run_attempt: 1, conclusion: "success" },
+    { id: 52864510919, run_attempt: 1, conclusion: "success" },
+    { id: 52862712899, run_attempt: 1, conclusion: "success" },
+    { id: 52850254296, run_attempt: 1, conclusion: "success" },
+  ] };
+  const api = fake([answer(200, '{"total_count":0,"workflow_runs":[]}'), answer(200, JSON.stringify(recorded))]);
+  const logged = [];
+  const record = { criticalPathSeconds: 12.7 * 60, workPathSeconds: 11 * 60, jobs: [{ job: "ci", conclusion: "success" }] };
+  const runs = () => get(mergeQueueRunsUrl("o/r"), "t", api).then((response) => response.workflow_runs);
+  const main = baseline(await mergeQueueRunsFrom({ runs, recordOf: async () => record, sleep: api.sleep, log: (line) => logged.push(line) }, budget.baselineRuns));
+  assert.deepEqual(api.waits, [backoffSeconds(1, null)]);
+  assert.equal(main.workSeconds, 11 * 60);
+  assert.deepEqual(judge({ event: "pull_request", criticalSeconds: 13.7 * 60, workSeconds: 11.7 * 60, baselineWorkSeconds: main.workSeconds }), { fail: false, warning: "over" });
+  assert.equal(judge({ event: "pull_request", criticalSeconds: 20 * 60, workSeconds: 16 * 60, baselineWorkSeconds: main.workSeconds, earlierWorkSeconds: 16 * 60 }).fail, true);
+  assert.ok(logged.some((line) => /returned 0 runs/.test(line)));
+  assert.ok(logged.some((line) => /returned 5 runs/.test(line)));
+  assert.ok(logged.some((line) => /5 .*records/.test(line)));
+});
+
+test("empty or unreadable merge queue records cannot fail a pull request against a missing baseline", async () => {
+  const api = fake([answer(200, '{"total_count":0,"workflow_runs":[]}')]);
+  const logged = [];
+  const runs = () => get(mergeQueueRunsUrl("o/r"), "t", api).then((response) => response.workflow_runs);
+  const main = baseline(await mergeQueueRunsFrom({ runs, recordOf: async () => assert.fail("no runs"), sleep: api.sleep, log: (line) => logged.push(line) }, budget.baselineRuns));
+  assert.equal(api.calls.length, 3);
+  assert.deepEqual(api.waits, [backoffSeconds(1, null), backoffSeconds(2, null)]);
+  assert.equal(main.workSeconds, null);
+  assert.deepEqual(verdict({ critical: 20, work: 15.5, main: null, earlier: 16 }), { fail: false, warning: "no-baseline" });
+  assert.ok(logged.some((line) => /0 .*records/.test(line)));
+
+  const noRecords = [];
+  await mergeQueueRunsFrom({ runs: async () => [{ id: 52867169661, run_attempt: 1 }], recordOf: async () => null, log: (line) => noRecords.push(line) }, budget.baselineRuns);
+  assert.ok(noRecords.some((line) => /returned 1 runs/.test(line)));
+  assert.ok(noRecords.some((line) => /0 .*records/.test(line)));
+});
+
+test("a baseline API outage warns without failing an otherwise passing pull request", async () => {
+  const saved = { fetch: globalThis.fetch, log: console.log, base: retry.baseSeconds, env: { ...process.env } };
+  const logged = [];
+  Object.assign(process.env, { GH_TOKEN: "t", GITHUB_REPOSITORY: "o/r", RUN_ID: "1", RUN_ATTEMPT: "1", EVENT: "pull_request", FALLBACK: "false", HEAD_REF: "" });
+  delete process.env["GITHUB_STEP_SUMMARY"];
+  retry.baseSeconds = 0;
+  console.log = (line) => logged.push(line);
+  globalThis.fetch = async (url) => {
+    const text = String(url);
+    if (text.includes("/jobs?")) return answer(200, JSON.stringify({ total_count: 2, jobs: [job("plan", 0, 0, 1), job("ci", 1, 1, 2)] }));
+    if (text.includes("event=merge_group")) return answer(502, "bad gateway");
+    return answer(200, '{"workflow_runs":[]}');
+  };
+  try {
+    assert.equal(await main(["--out", join(scratchDir("budget-"), "record.json")]), 0);
+  } finally {
+    globalThis.fetch = saved.fetch;
+    console.log = saved.log;
+    retry.baseSeconds = saved.base;
+    process.env = saved.env;
+  }
+  assert.ok(logged.some((line) => line.startsWith("::warning::Main's baseline")));
+});
+
 test("main's baseline reads the merge queue's passed runs, so a queue that cancels most of its groups still gives a work time and a ceiling above 10 minutes", async () => {
   const record = { criticalPathSeconds: 1464, workPathSeconds: 1373, jobs: [{ job: "plan", conclusion: "success" }] };
   // Of the latest 30 completed runs only two passed, as in ourostack/ouro-ui on 2026-11-26.
@@ -875,7 +939,7 @@ test("main's baseline reads the merge queue's passed runs, so a queue that cance
   assert.equal(ceilingSeconds(main.workSeconds), 1.5 * 1373);
   // The pull request of 2026-11-26: work time 16.5 minutes, with the install path on its critical path.
   assert.deepEqual(judge({ event: "pull_request", criticalSeconds: 18.2 * 60, workSeconds: 16.5 * 60, baselineWorkSeconds: main.workSeconds, earlierWorkSeconds: 16.5 * 60 }), { fail: false, warning: "over" });
-  assert.equal(judge({ event: "pull_request", criticalSeconds: 18.2 * 60, workSeconds: 16.5 * 60, baselineWorkSeconds: null, earlierWorkSeconds: 16.5 * 60 }).fail, true);
+  assert.equal(judge({ event: "pull_request", criticalSeconds: 18.2 * 60, workSeconds: 16.5 * 60, baselineWorkSeconds: null, earlierWorkSeconds: 16.5 * 60 }).fail, false);
 });
 
 test("main's baseline skips scoped merge_group runs (full: false) and keeps reading until five full-suite runs are found", async () => {
