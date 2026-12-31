@@ -1,0 +1,1 @@
+- Ouro Feel's critic sees the whole width of a long page. It used to be shown long pages with their right edge cut off, and could report that the site ran off the screen when it didn't.
