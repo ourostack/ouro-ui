@@ -602,9 +602,8 @@ for (const engine of engines) {
           const queued = new Set<string>();
           // Controls only a key revealed, with the steps that reveal them, left until every other path has had its turn.
           const keyedLater: { item: Target; steps: Step[]; opens?: boolean }[] = [];
-          // The tooltips a key left showing, each with every way a key showed it, looked at once all else has been visited: a
-          // key that moves focus onto a control shows that control's tooltip, which the control's own visit may show too.
-          const keyedTips: { item: Target; tipOf: TipOf; ways: Step[][] }[] = [];
+          // Tooltips the pointer or a key showed, with ways to show them again after the other controls have been visited.
+          const keyedTips: { item: Target; tipOf: TipOf; ways: Step[][]; pointer?: string }[] = [];
           // The tooltips visited, or said not to be, each told from another under the same name (Edit's from Save's in its place).
           const tipsDone: TipOf[] = [];
           // The way to each control a step listed, where its tooltip is looked at.
@@ -1163,6 +1162,12 @@ for (const engine of engines) {
                 .filter((item, index, all) => all.findIndex((other) => other.target === item.target) === index);
               return unique.filter((item) => !before.has(item.target) || (hidden.has(item.target) && !item.undrawn) || (item.popup !== undefined && !popupsBefore.has(item.popup)));
             }
+            const keepPointerTip = (item: Target, way: Step[], trigger: string) => {
+              if (!item.tipOf || item.undrawn) return;
+              const known = keyedTips.find((other) => sameTip(other.tipOf, item.tipOf!));
+              if (!known) keyedTips.push({ item, tipOf: item.tipOf, ways: [way], pointer: trigger });
+              else known.ways.push(way);
+            };
             async function visit(targets: Target[], ancestors: Step[]): Promise<void> {
               for (const item of targets) {
                 queued.add(item.target);
@@ -1171,6 +1176,30 @@ for (const engine of engines) {
                 if (item.kind !== undefined) kinds.set(item.target, item.kind);
               }
               const exercised = sample(targets);
+              // Look at each available trigger before any sibling press can change or replace its tooltip.
+              for (const [index, target] of targets.entries()) {
+                if (!target.tooltip || target.undrawn || seen.has(target.target) || !exercised[index]) continue;
+                try {
+                  const position = await locate(target.target, ancestors, false);
+                  if (position?.concealed) continue;
+                  if (!position?.reachable) {
+                    attempt.incomplete.push(`${target.target}: its tooltip before a press was not reachable by pointer: ${why(position)}`);
+                    continue;
+                  }
+                  if (await call<boolean>(service, "popupOpen", target.target)) continue;
+                  const rested = await restOn(target.target);
+                  if (!rested?.landed) {
+                    attempt.incomplete.push(`${target.target}: its tooltip before a press was not reached by pointer`);
+                    continue;
+                  }
+                  const tips = (await look()).filter((item) => item.tipOf?.trigger?.name === target.target);
+                  if (tips.length === 0) attempt.incomplete.push(`${target.target}: no tooltip was reached before a press`);
+                  for (const item of tips) keepPointerTip(item, ancestors, target.target);
+                } catch (error) {
+                  if (controller.signal.aborted) throw error;
+                  attempt.incomplete.push(`${target.target}: its tooltip before a press was not reached: ${String(error)}`);
+                }
+              }
               // Alike controls met in an earlier step: the kinds this step's controls already have `ALIKE` of in full.
               const doneBefore = new Map(alikeDone);
               const parent = ancestors.at(-1)?.target;
@@ -1350,6 +1379,9 @@ for (const engine of engines) {
                     if (restedNow && restedNow.landed) count("hover", target.target);
                     else if (restedNow) (attempt.skipped ??= []).push(`${target.target}: its resting hover went to ${restedNow.wentTo}, not to it, so it is not counted`);
                     const after = await look();
+                    for (const item of [...pressedAwayTargets, ...after]) {
+                      if (item.tipOf) keepPointerTip(item, [...ancestors, { target: target.target }], target.target);
+                    }
                     for (const name of await call<string[]>(service, "closing")) {
                       const note = `${name}: in a popup on its way out, so not visited`;
                       if (!seen.has(name) && !(attempt.skipped ?? []).includes(note)) (attempt.skipped ??= []).push(note);
@@ -1617,12 +1649,12 @@ for (const engine of engines) {
             }
             await visit(first, []);
             /**
-             * Visits a tooltip a key left showing, once the page shows it again: first with the pointer resting on its control,
+             * Visits a tooltip the pointer or a key showed, once the page shows it again: first with the pointer resting on its control,
              * found by its own way on a fresh render, then found by each way a key showed it; then by the key alone, for a control
              * the pointer cannot rest on. Only that tooltip is taken (`sameTip`), so another in its place, or under its name, never
              * answers for it. One nothing shows again is incomplete.
              */
-            async function visitTip({ item, tipOf, ways: keyed }: (typeof keyedTips)[number]): Promise<void> {
+            async function visitTip({ item, tipOf, ways: keyed, pointer }: (typeof keyedTips)[number]): Promise<void> {
               const showing = async () => (await look()).find((shown) => shown.tipOf && sameTip(shown.tipOf, tipOf));
               // What was known under the name was of another tooltip, whose visit is over; the counts of both add up under it.
               const free = (name: string) => {
@@ -1669,8 +1701,9 @@ for (const engine of engines) {
                 if (visited) return;
               }
               tipsDone.push(tipOf);
-              const { target, key } = keyed[0]!.at(-1)!;
-              attempt.incomplete.push(`${item.target}: ${key ?? "typing"} on ${target} showed this tooltip${trigger === undefined ? "" : ` of ${trigger}`}, and nothing showed it again, so it was not visited${threw}`);
+              const step = keyed[0]!.at(-1);
+              const source = pointer === undefined ? `${step?.key ?? "typing"} on ${step?.target}` : `a pointer on ${pointer}`;
+              attempt.incomplete.push(`${item.target}: ${source} showed this tooltip${trigger === undefined ? "" : ` of ${trigger}`}, and nothing showed it again, so it was not visited${threw}`);
             }
             while (keyedLater.length > 0 || keyedTips.length > 0) {
               const later = keyedLater.shift();
@@ -1678,7 +1711,7 @@ for (const engine of engines) {
                 if (!seen.has(later.item.target) && !queued.has(later.item.target)) await visit([later.item], later.steps);
                 continue;
               }
-              // The tooltips come after every other control a key showed, since the visit of one's control may show it.
+              // The tooltips come after the other controls, since a control's visit may show one.
               const tip = keyedTips.shift()!;
               if (!tipsDone.some((done) => sameTip(done, tip.tipOf))) await visitTip(tip);
               seen.add(tip.item.target);
