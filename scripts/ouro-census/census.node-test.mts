@@ -158,7 +158,7 @@ test("a child that hangs fails after 10 seconds", async () => {
 });
 
 test("a child that hangs names the walker in progress and the stderr tail", async () => {
-  // The time limit starts once the walker has begun, however long a busy machine takes to start the child.
+  // The time limit starts once the walker has begun, so the time a busy machine takes to start the child, up to startMs, isn't counted.
   const launch: typeof launchWalkers = (...from) => ({ ...launchWalkers(...from), started: "child-hang: begun\n" });
   await rejects(runWalkers({ config: join(fixtures, "config-fixture.json"), root: here, childScript: join(fixtures, "child-hang.mts"), launch, startMs: 60_000, timeoutMs: 200 }), ({ message }: Error) => {
     ok(message.includes("ax-census: the walkers didn't finish within 0.2 seconds (fixture was running)"), message);

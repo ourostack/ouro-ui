@@ -13,9 +13,9 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 // NODE_TEST_CONTEXT would make the child report to this runner instead of printing its report.
 const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => name !== "NODE_TEST_CONTEXT"));
 
-/** The failed tests in a TAP report, each with its error, then the report's end, which has the counts and the coverage. */
+/** The failed tests in a TAP report, each to the end of its error (the "..." indented as its "---" is, not one inside the error), then the report's end, which has the counts and the coverage. */
 function failures(tap) {
-  return [...(tap.match(/^ *not ok [^]*?^ *\.\.\.$/gm) ?? []), tap.slice(-6000)].join("\n");
+  return [...(tap.match(/^ *not ok .*\n( *)---\n[^]*?^\1\.\.\.$/gm) ?? []), tap.slice(-6000)].join("\n");
 }
 
 test("the census type-checks on its own", () => {
