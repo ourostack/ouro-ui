@@ -1,8 +1,4 @@
 {
-  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.18.29": {
-    "status": 200,
-    "checked": "2026-12-31"
-  },
   "https://base-ui.com/react/components/accordion": {
     "status": 200,
     "checked": "2026-12-14"
@@ -342,10 +338,6 @@
   "https://github.com/BuilderIO/agent-native/blob/b4920576a8dc2c6889dde389e9565cba5fe5c996/packages/core/docs/content/actions-package-why.mdx": {
     "status": 200,
     "checked": "2026-12-28"
-  },
-  "https://github.com/ourostack/ouro-ui-core/blob/e558d49a123dd4b803a9ece2b415ba9b8a661350/parity.json": {
-    "status": 200,
-    "checked": "2026-12-31"
   },
   "https://github.com/ourostack/ouro-ui-android/blob/e38acea984aa202707f6a0c8ea9c6fd889aabf1f/README.md#L85-L104": {
     "status": 200,
@@ -1330,6 +1322,14 @@
   "https://nodejs.org/api/typescript.html#type-stripping": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.18.32": {
+    "status": 200,
+    "checked": "2026-12-31"
+  },
+  "https://github.com/ourostack/ouro-ui-core/blob/750900daab3c98a5ff2b8590e5fa90988d8062fa/parity.json": {
+    "status": 200,
+    "checked": "2026-12-31"
   },
   "https://react.dev/blog/2024/12/05/react-19#cleanup-functions-for-refs": {
     "status": 200,
