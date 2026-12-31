@@ -2787,6 +2787,55 @@ it.each(["before preparation", "during isolation", "during capture"])("drops a r
   }
 }, paintTimeout);
 
+it("shares one round between list cards without markers, the boxes well inside them and recoloured pictures", async () => {
+  const shape = (radius: number) => `border-radius:${radius}px;corner-shape:squircle;--sq-tl:${radius}px;--sq-tr:${radius}px;--sq-br:${radius}px;--sq-bl:${radius}px`;
+  const root = render(`<style>
+    #list { display:flex; gap:12px; margin:0; padding:12px; list-style:none; }
+    #list > li { position:relative; box-sizing:border-box; width:100px; height:80px; padding:var(--inset, 12px); background:#eef4fa; ${shape(16)}; }
+    #list .well { position:relative; height:100%; background:#d8e6f5; ${shape(12)}; }
+    #list .hue { width:20px; height:10px; background:#a63; filter:hue-rotate(170deg) saturate(1.6); }
+  </style><ul id="list"><li id="card"><div id="well" class="well"></div></li><li id="tinted"><div class="hue"></div></li><li id="plain"></li></ul>`);
+  const list = root.querySelector<HTMLElement>("#list")!;
+  const capture = state.__ouroPaintCapture!;
+  let captures = 0;
+  state.__ouroPaintCapture = (clip) => {
+    captures++;
+    return capture(clip);
+  };
+  const scan = async () => {
+    captures = 0;
+    return (await findSquirclePaint()).map((issue) => issue.element);
+  };
+  try {
+    expect(await scan()).toEqual([]);
+    expect(captures).toBe(3);
+
+    for (const [id, name] of [["card", "li#card"], ["well", "div#well.well"], ["tinted", "li#tinted"]] as const) {
+      const leak = document.createElement("div");
+      leak.style.cssText = "position:absolute;inset:0;background:#f40";
+      root.querySelector(`#${id}`)!.prepend(leak);
+      expect(await scan()).toEqual([name]);
+      leak.remove();
+    }
+
+    // A box in its card's corners, a filter that spreads, and a marker each need a round of their own.
+    list.style.setProperty("--inset", "0px");
+    expect(await scan()).toEqual([]);
+    expect(captures).toBeGreaterThan(3);
+    list.style.removeProperty("--inset");
+    const hue = root.querySelector<HTMLElement>(".hue")!;
+    hue.style.filter = "blur(1px)";
+    await scan();
+    expect(captures).toBeGreaterThan(3);
+    hue.style.filter = "";
+    list.style.listStyle = "inside disc";
+    await scan();
+    expect(captures).toBeGreaterThan(3);
+  } finally {
+    state.__ouroPaintCapture = capture;
+  }
+}, paintTimeout);
+
 it.each(["first", "last", "unbatched"])("checks a leaking row that moves when the %s list neighbour disappears", async (removed) => {
   const root = render(`<style>
     .row { position:relative; width:140px; height:80px; margin-bottom:40px; background:#579; border-radius:24px; corner-shape:squircle; }

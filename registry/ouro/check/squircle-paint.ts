@@ -877,13 +877,30 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     }
     return true;
   };
+  // A filter that only recolours paints nothing outside its element's own pixels.
+  const colorOnly = /^(?:(?:brightness|contrast|grayscale|hue-rotate|invert|opacity|saturate|sepia)\([^()]*\)\s*)+$/i;
   const hasOutwardEffect = (computed: CSSStyleDeclaration) =>
-    !["", "none"].includes(computed.filter) ||
+    (!["", "none"].includes(computed.filter) && !colorOnly.test(computed.filter)) ||
     !["", "none"].includes(computed.backdropFilter) ||
     computed.boxShadow !== "none" ||
     computed.outlineStyle !== "none" ||
     !["", "none"].includes(computed.textShadow) ||
     computed.borderImageOutset.split(/\s+/).some((value) => parseFloat(value) > 0);
+  // A list item's marker can sit outside its box, unless its style draws none.
+  const hasMarker = (el: Element, computed: CSSStyleDeclaration) =>
+    computed.display === "list-item" &&
+    (computed.listStyleType !== "none" || computed.listStyleImage !== "none" || !["none", "normal"].includes(getComputedStyle(el, "::marker").content));
+  // Whether a box lies inside the surface clear of its corners, so neither one's mask reaches paint the other is judged on.
+  // A round corner lies inside a squircle of the same radius, so the round one serves for both.
+  const clearOfCorners = ({ rect, prep, corners }: { rect: DOMRect; prep: Prepared; corners: Corner[] }, box: Box) =>
+    box.left >= rect.left && box.top >= rect.top && box.right <= rect.right && box.bottom <= rect.bottom &&
+    corners.every((corner, index) => {
+      const x = corner.x * prep.scaleX;
+      const y = corner.y * prep.scaleY;
+      const inX = index === 0 || index === 3 ? box.left - rect.left : rect.right - box.right;
+      const inY = index < 2 ? box.top - rect.top : rect.bottom - box.bottom;
+      return inX >= x || inY >= y || ((x - inX) / x) ** 2 + ((y - inY) / y) ** 2 <= 1;
+    });
   const batchCandidate = (index: number, prep: Prepared) => {
     if (prep.nested.length > 0 || prep.siblings.length > 0 || prep.outlines.length > 0 || prep.ownEffects || prep.ownBorderImage) return null;
     const rect = prep.el.getBoundingClientRect();
@@ -893,7 +910,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     const sourceRects = sources.map((source) => source.getBoundingClientRect());
     for (const source of sources) {
       const computed = getComputedStyle(source);
-      if (computed.display === "list-item" || hasOutwardEffect(computed)) return null;
+      if (hasMarker(source, computed) || hasOutwardEffect(computed)) return null;
       for (const pseudo of ["::before", "::after"]) {
         const pseudoStyle = getComputedStyle(source, pseudo);
         if (pseudoStyle.content === "none" || pseudoStyle.content === "normal") continue;
@@ -911,6 +928,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     const mask = clipPath([{ width: prep.initial.width, height: prep.initial.height, corners, offsetX: 0, offsetY: 0 }]);
     return { index, prep, rect, clip, sourceRects, paintBounds, corners, mask };
   };
+  type Candidate = NonNullable<ReturnType<typeof batchCandidate>>;
   const done = new Uint8Array(mine.length);
   const forceSingle = new Uint8Array(mine.length);
   const prepared = new Map<number, Prepared | null>();
@@ -953,7 +971,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       if (!single) { done[position] = 1; continue; }
       const ancestorScrollers = recordScrollers(el);
       const scrollState = () => ancestorScrollers.map((node) => `${node.scrollLeft},${node.scrollTop}`).join(";") + `;${scrollX},${scrollY}`;
-      // Batch disjoint plain surfaces currently visible together; any difference or frame drift falls back to a lone check.
+      // Batch plain surfaces currently visible together that are disjoint, or nested clear of each other's corners; any difference or frame drift falls back to a lone check.
       if (!forceSingle[position]) {
         const currentRect = el.getBoundingClientRect();
         if (currentRect.height <= innerHeight && currentRect.width <= innerWidth) {
@@ -977,11 +995,13 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
               const br = otherEl.getBoundingClientRect();
               if (!inViewport(br)) continue;
               const approx: Box = { left: br.left - 2, top: br.top - 2, right: br.right + 2, bottom: br.bottom + 2 };
-              if (group.some((existing) => existing.prep.el.contains(otherEl) || otherEl.contains(existing.prep.el) || overlaps(approx, existing.paintBounds))) continue;
+              const apart = (existing: Candidate, box: Box) =>
+                !overlaps(box, existing.paintBounds) || (existing.prep.el.contains(otherEl) && clearOfCorners(existing, box));
+              if (!group.every((existing) => apart(existing, approx))) continue;
               const otherPrep = getPrepared(next);
               if (!otherPrep) { done[next] = 1; continue; }
               const candidate = batchCandidate(next, otherPrep);
-              if (!candidate || group.some((existing) => overlaps(candidate.paintBounds, existing.paintBounds))) continue;
+              if (!candidate || !group.every((existing) => apart(existing, candidate.paintBounds))) continue;
               const ux = Math.min(union.x, candidate.clip.x);
               const uy = Math.min(union.y, candidate.clip.y);
               const ur = Math.max(union.x + union.width, candidate.clip.x + candidate.clip.width);
@@ -1170,7 +1190,6 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
             })) return true;
             const unbounded = (computed: CSSStyleDeclaration) => {
               const filter = computed.filter || "none";
-              const colorOnly = /^(?:(?:brightness|contrast|grayscale|hue-rotate|invert|opacity|saturate|sepia)\([^()]*\)\s*)+$/i;
               return (filter !== "none" && !colorOnly.test(filter)) || (computed.textShadow || "none") !== "none" ||
                 computed.borderImageOutset.split(/\s+/).some((value) => parseFloat(value) > 0);
             };
