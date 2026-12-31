@@ -275,7 +275,7 @@ describe("Ouro check", () => {
       if (!(arg as { slice?: number[] }).slice) return Promise.resolve([{ detail: "2" }]);
       if (context !== 2) return Promise.resolve([]);
       const evaluate = tab.evaluate.bind(tab) as (fn: unknown, arg?: unknown) => Promise<unknown>;
-      let giveUp = (_problem: Error) => {};
+      let giveUp: (problem: Error) => void = () => {};
       tab.evaluate = ((fn: unknown, given?: unknown) => {
         if (fn === "1") giveUp(new Error("the step gave up"));
         if (typeof fn !== "function" || fn.name !== "behindModal") return evaluate(fn, given);

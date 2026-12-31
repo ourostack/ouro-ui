@@ -814,7 +814,7 @@ interface TracedTab {
   context(): { newCDPSession?: (tab: never) => Promise<unknown> };
 }
 
-/** Chromium takes one trace at a time, so stuck tabs are named one after another, and each has its own time for it. */
+/** Chromium takes one trace at a time, so stuck tabs are named one after another, with time of their own. */
 const traceTurns = turnsOf(1);
 
 /** The process that draws `tab`, which Chromium names at the start of a trace of that tab, whatever its script is doing. */
