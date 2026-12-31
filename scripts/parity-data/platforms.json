@@ -165,8 +165,8 @@
   },
   "android": {
     "repo": "ourostack/ouro-ui-android",
-    "tag": "v0.25.0",
-    "commit": "c8241dbb28a1a73b85bf7fe2224f160cdcc34a1c",
+    "tag": "v0.25.1",
+    "commit": "cbc3277ca9d4456bce776381adffc6d2eb43a015",
     "components": [
       {
         "name": "OuroBadge",
@@ -310,8 +310,8 @@
   },
   "windows": {
     "repo": "ourostack/ouro-ui-windows",
-    "tag": "v0.24.0",
-    "commit": "65eb72f5a57c6aa97486e12ea8c4d9b4ab3ccc40",
+    "tag": "v0.26.0",
+    "commit": "bb2268f98faea3e113f215edf298cede1b9162cd",
     "components": [
       {
         "name": "OuroBadge",

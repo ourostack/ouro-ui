@@ -89,7 +89,7 @@ export function CurrentPage({ initial = SNAPSHOT, live = true }: { initial?: Cur
           <div className="site-lede current-lede">
             <p>
               Install the Ouro Current GitHub App on a repository. When a new Ouro UI release lands, for the web, Apple, Windows or Android, or for Ouro UI core, that repository gets one pull request,{" "}
-              <strong>“Update to Ouro UI vX”</strong>, with auto-merge on. Your own checks decide whether it lands.
+              <strong>“Update to Ouro UI vX”</strong>. Your own checks decide whether it lands.
             </p>
           </div>
           <div className="current-actions">
@@ -146,13 +146,14 @@ export function CurrentPage({ initial = SNAPSHOT, live = true }: { initial?: Cur
               <h3 className="current-h3">It keeps one pull request</h3>
               <p>
                 {claim("One branch, ouro-current/update, and one pull request per repository, updated in place when a newer release comes.", { source: { test: "scripts/current/current.test.mjs::one pull request per repository: opened once, left alone when nothing changed, and updated in place" }, verify: { testExists: "scripts/current/current.test.mjs::one pull request per repository: opened once, left alone when nothing changed, and updated in place" } })}{" "}
-                {claim("Auto-merge is on, squash where the repository allows it, else a merge commit.", { source: { test: "scripts/current/current.test.mjs::auto-merge falls back to a merge method the repository allows" }, verify: { testExists: "scripts/current/current.test.mjs::auto-merge falls back to a merge method the repository allows" } })}
+                {claim("It merges once your checks pass, the ones your repository doesn't require included, and one that fails keeps it open.", { source: { test: "scripts/current/land.test.mjs::an update whose own check failed stays open though nothing requires that check, and one still running holds it (#7772)" }, verify: { testExists: "scripts/current/land.test.mjs::an update whose own check failed stays open though nothing requires that check, and one still running holds it (#7772)" } })}{" "}
+                {claim("Where your branch requires nothing to merge, you merge it.", { source: { test: "scripts/current/land.test.mjs::an update whose branch requires nothing is left for a person to merge" }, verify: { testExists: "scripts/current/land.test.mjs::an update whose branch requires nothing is left for a person to merge" } })}
               </p>
             </li>
           </ol>
           <h3 className="current-h3 current-never-title">What it leaves alone</h3>
           <ul className="current-never">
-            <li>{claim("It never writes to your default branch and never merges anything itself.", { source: { test: "scripts/current/current.test.mjs::one pull request per repository: opened once, left alone when nothing changed, and updated in place" }, verify: { testExists: "scripts/current/current.test.mjs::one pull request per repository: opened once, left alone when nothing changed, and updated in place" } })}</li>
+            <li>{claim("It never merges an update you hold: a draft, or one a review team decides.", { source: { test: "scripts/current/land.test.mjs::an update somebody holds is left alone: a draft, one a review team or a package update keeps, or one whose auto-merge somebody set" }, verify: { testExists: "scripts/current/land.test.mjs::an update somebody holds is left alone: a draft, one a review team or a package update keeps, or one whose auto-merge somebody set" } })}</li>
             <li>{claim("It never overwrites a file you edited; it names that file in the pull request instead.", { source: { test: "scripts/current/current.test.mjs::Ouro HX takes the new tag's source as the CLI would write it, adds files its items gained, and leaves an edited file alone" }, verify: { testExists: "scripts/current/current.test.mjs::Ouro HX takes the new tag's source as the CLI would write it, adds files its items gained, and leaves an edited file alone" } })}</li>
             <li>{claim("It never names a private repository in public, here or in its run's log.", { source: { test: "scripts/current/current.test.mjs::every installation runs, a failing repository is reported while the rest go on, and a private one is never named in public" }, verify: { testExists: "scripts/current/current.test.mjs::every installation runs, a failing repository is reported while the rest go on, and a private one is never named in public" } })}</li>
           </ul>
