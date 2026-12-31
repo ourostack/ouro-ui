@@ -1868,13 +1868,23 @@ test("a core manifest a lock vendors is the lock's, a repository never follows i
 });
 
 test("a Desk pin moves to the newest release as of the last midnight or noon UTC, stays there between them, and never moves back", async () => {
-  // Desk's release branch, oldest first: one release the evening before, one before noon and one after.
-  const at = (hour) => new Date(Date.UTC(2026, 11, 23, hour)).toISOString();
-  const desk = [-2, 11, 13].map((hour, n) => ({ sha: String(n).padStart(40, "0"), at: at(hour), version: `3.2.${n}` }));
+  const at = (hour) => new Date(Date.UTC(2026, 11, 23) + hour * 60 * 60 * 1000).toISOString();
+  const desk = [-2, 10, 11, 11.5, 13].map((hour, n) => ({
+    sha: String(n).padStart(40, "0"),
+    at: at(hour),
+    version: `3.2.${n === 1 ? 0 : n === 3 ? 2 : n}`,
+    commit: {
+      message: n === 1 || n === 3 ? "An ordinary merge" : `Release Desk 3.2.${n}`,
+      author: { email: n === 1 || n === 3 ? "contributor@example.test" : "41898282+github-actions[bot]@users.noreply.github.com" },
+    },
+  }));
   const publicGh = {
     get: async (path) => {
-      const until = /^repos\/ourostack\/desk\/commits\?sha=release&until=([^&]+)&per_page=1$/.exec(path)?.[1];
-      if (until) return desk.filter((release) => release.at <= until).slice(-1);
+      const [, until, perPage, page] = /^repos\/ourostack\/desk\/commits\?sha=release&until=([^&]+)&per_page=(\d+)(?:&page=(\d+))?$/.exec(path) ?? [];
+      if (until) {
+        const commits = desk.filter((commit) => commit.at <= until).reverse();
+        return commits.slice(((Number(page) || 1) - 1) * Number(perPage), (Number(page) || 1) * Number(perPage));
+      }
       const [, from, to] = /compare\/(\d+)\.\.\.(\d+)\?/.exec(path) ?? [];
       if (from) return { ahead_by: Math.max(0, desk.findIndex((r) => r.sha === to) - desk.findIndex((r) => r.sha === from)) };
       const sha = /\?ref=(\d+)$/.exec(path)[1];
@@ -1889,14 +1899,45 @@ test("a Desk pin moves to the newest release as of the last midnight or noon UTC
   const repo = fakeRepo({ [file]: JSON.stringify(lock(0)), ".github/ouro-current.json": JSON.stringify({ changelog: { path: "changes/{versionSlug}.md", text: "Update to {releases}.\n" } }) });
   assert.equal((await keep(repo, 11)).state, "current", "the 11:00 release waits for noon");
   assert.equal((await keep(repo, 14)).state, "pr");
-  assert.equal(repo.pulls[0].title, "Update to Desk v3.2.1");
-  assert.equal(repo.fileAt(BRANCH, file), `${JSON.stringify(lock(1), null, 2)}\n`);
-  assert.equal(repo.fileAt(BRANCH, "changes/3-2-1.md"), "Update to Desk v3.2.1.\n");
+  assert.equal(repo.pulls[0].title, "Update to Desk v3.2.2");
+  assert.equal(repo.fileAt(BRANCH, file), `${JSON.stringify(lock(2), null, 2)}\n`);
+  assert.equal(repo.fileAt(BRANCH, "changes/3-2-2.md"), "Update to Desk v3.2.2.\n");
   assert.deepEqual(lintMarkdown(repo.pulls[0].body, { file: "pull request body" }), []);
   assert.equal((await keep(repo, 23)).pr.pushed, false, "the 13:00 release waits for midnight");
 
-  assert.equal((await keep(fakeRepo({ [file]: JSON.stringify(lock(2)) }), 14)).state, "current", "a pin moved by hand past noon's release stays");
+  assert.equal((await keep(fakeRepo({ [file]: JSON.stringify(lock(4)) }), 14)).state, "current", "a pin moved by hand past noon's release stays");
+  assert.equal((await keep(fakeRepo({ [file]: JSON.stringify(lock(1)) }), 14)).state, "pr", "an older non-release with the same version still advances");
   assert.deepEqual(findPins(file, JSON.stringify({ ...lock(0), repository: "someone/desk" })), []);
+});
+
+test("Desk release selection scans past merges, checks the release identity and fails closed on a version mismatch", async () => {
+  const bot = "41898282+github-actions[bot]@users.noreply.github.com";
+  const candidate = (message, email = bot) => ({ sha: "a".repeat(40), commit: { message, author: { email } } });
+  const release = candidate("Release Desk 3.2.1639\n\nRelease notes");
+  const pages = [
+    [candidate("Release Desk 3.2.1641", "contributor@example.test"), candidate("Release Desk 3.2.1640-rc.1"), ...Array.from({ length: 98 }, () => candidate("An ordinary merge"))],
+    [release],
+  ];
+  let version = "3.2.1639";
+  const requests = [];
+  const gh = { get: async (path) => {
+    requests.push(path);
+    const page = /&per_page=100&page=(\d+)$/.exec(path)?.[1];
+    if (page) return pages[Number(page) - 1] ?? [];
+    if (path.includes("/contents/plugins?")) return [{ path: "plugins/desk", sha: "tree" }];
+    return { content: Buffer.from(JSON.stringify({ version })).toString("base64") };
+  } };
+  const sources = createSources(gh);
+  const now = new Date("2026-12-31T14:00:00Z");
+  assert.deepEqual(await sources.deskRelease(now), {
+    repo: "ourostack/desk", name: "Desk", tag: "v3.2.1639", sha: release.sha, tree: "tree",
+    url: `https://github.com/ourostack/desk/blob/${release.sha}/plugins/desk/CHANGELOG.md`,
+  });
+  assert.equal(requests.filter((path) => path.includes("/commits?")).length, 2);
+  version = "3.2.1610";
+  await assert.rejects(sources.deskRelease(now), /says 3\.2\.1639, but plugin\.json says 3\.2\.1610/);
+  pages[1] = [];
+  await assert.rejects(sources.deskRelease(now), /No Desk release found/);
 });
 
 const webReleaseEntry = (tag, published_at, flags = {}) => ({
