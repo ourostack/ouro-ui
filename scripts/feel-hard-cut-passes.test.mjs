@@ -1,7 +1,7 @@
 /* global document, PointerEvent, window */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { closeTones, nightSky, passes, twoTones, watch } from "./feel-hard-cut-page.mjs";
+import { closeTones, nightSky, passes, twoLayers, twoTones, watch } from "./feel-hard-cut-page.mjs";
 
 describe("a picture that changes over time, or at once as it should, passes", () => {
   test("a short fade between two pictures", () => passes(() => {
@@ -76,6 +76,34 @@ describe("a picture that changes over time, or at once as it should, passes", ()
       }
     })()`));
   }
+  for (const [kind, put] of twoLayers) for (const [curve, ease] of [["exponential", "1 - 2 ** (-10 * part)"], ["quintic", "1 - (1 - part) ** 5"]]) {
+    test(`a ${kind} whose old picture fades out while the new one fades in over it, on a fast ${curve} curve`, () => passes(put, `(async () => {
+      for (let frame = 1; frame <= 6; frame++) {
+        const part = frame / 6;
+        const share = part === 1 ? 1 : ${ease};
+        window.mix(1 - share, share);
+        await window.frames(1);
+      }
+    })()`));
+  }
+  test("a night scene whose light comes up evenly after a cut, which looks like a fade", () => passes(() => {
+    const context = window.place.appendChild(Object.assign(document.createElement("canvas"), { width: 160, height: 160 })).getContext("2d");
+    window.light = (share) => {
+      for (const [colour, top] of [[[191, 219, 254], 0], [[134, 239, 100], 80]]) {
+        context.fillStyle = `rgb(${colour.map((value) => Math.round(value * share)).join(" ")})`;
+        context.fillRect(0, top, 160, 80);
+      }
+    };
+    window.light(0.35);
+  }, async () => {
+    for (let frame = 0; frame <= 6; frame++) {
+      window.light(0.7 + frame / 20);
+      await window.frames(1);
+    }
+  }));
+  test("a pale drawing over a dark strip between the points looked at behind it", () => passes(() => {
+    window.place.innerHTML = `<style>#place, #place > svg { width: 340px; height: 340px }</style><div style="position: absolute; top: 62px; width: 340px; height: 102px; background: #111"></div><svg viewBox="0 0 340 340" style="position: absolute; inset: 0"><path d="M20 65H160V160H20z" fill="#fff"/></svg>`;
+  }, () => { document.querySelector("path").setAttribute("d", "M150 160H320L240 65z"); }));
   test("the whole page changing colour", () => passes(() => { window.place.innerHTML = window.svg("a"); }, () => {
     document.body.style.background = "#111";
     window.place.innerHTML = window.svg("b");
