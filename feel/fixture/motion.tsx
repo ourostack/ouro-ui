@@ -1012,6 +1012,14 @@ function tipOf(tip: Element) {
   return { says, words, trigger: { name, look: triggerLook(owner), off: heldOff(owner), own: atFirst.get(name)?.element.deref() === owner } };
 }
 
+// Each control, numbered as the sweep first meets it, so one that only changed what it says is told from one put in its place.
+const nodes = new WeakMap<Element, number>();
+let nodeCount = 0;
+function nodeOf(element: Element): number {
+  if (!nodes.has(element)) nodes.set(element, ++nodeCount);
+  return nodes.get(element)!;
+}
+
 function targetInfo(element: Control) {
   const role = element.getAttribute("role") ?? "";
   const input = element instanceof HTMLInputElement ? element.type : "";
@@ -1044,7 +1052,7 @@ function targetInfo(element: Control) {
   const popup = popupOf(element);
   const command = role.startsWith("menuitem");
   const alike = catalogue(element);
-  return { target: name, look: triggerLook(element), typing, arrows, gesture, menu, haspopup, ...(tooltip ? { tooltip } : {}), ...(tooltipContent ? { tooltipContent, tipOf: tipOf(element) } : {}), ...(command ? { command } : {}), ...(plain ? { plain } : {}), native: element.matches(nativelyFocusable), tabIndex: element.tabIndex, catalogue: alike?.catalogue, ...(alike ? { kind: alike.kind } : {}), ...(popup === undefined ? {} : { popup }), ...(now !== name && !name.startsWith(`${now}~`) ? { moved: now } : {}) };
+  return { target: name, look: triggerLook(element), node: nodeOf(element), typing, arrows, gesture, menu, haspopup, ...(tooltip ? { tooltip } : {}), ...(tooltipContent ? { tooltipContent, tipOf: tipOf(element) } : {}), ...(command ? { command } : {}), ...(plain ? { plain } : {}), native: element.matches(nativelyFocusable), tabIndex: element.tabIndex, catalogue: alike?.catalogue, ...(alike ? { kind: alike.kind } : {}), ...(popup === undefined ? {} : { popup }), ...(now !== name && !name.startsWith(`${now}~`) ? { moved: now } : {}) };
 }
 
 declare global {
