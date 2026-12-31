@@ -1,0 +1,1 @@
+- New: [Ouro check's `uneven-lines` finds a link, or another box of plain words, that pushes the lines of its sentence apart, such as one made 44px tall for a finger](test/check-eye-in-page.test.ts "verify:testExists(test/check-eye-in-page.test.ts::findEyeIssues: uneven-lines > finds a link made tall in a sentence, and says how far its line is from the next)").

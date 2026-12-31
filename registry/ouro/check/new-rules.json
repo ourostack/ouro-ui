@@ -299,5 +299,9 @@
   {
     "rule": "early-break",
     "summary": "Text whose lines are made to end before they are full: text-wrap: pretty or balance, a no-break space between ordinary words, a phrase held on one line, or a <br> or a typed new line inside a sentence. The fix is to take it out and let the text flow."
+  },
+  {
+    "rule": "uneven-lines",
+    "summary": "A box of plain words inside a sentence, such as a link made 44px tall, that pushes its line further from the next than the sentence's own lines are. Let it be as tall as the words around it, and grow its touch area with a pseudo-element."
   }
 ]

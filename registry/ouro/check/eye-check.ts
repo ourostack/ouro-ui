@@ -24,6 +24,8 @@ import type { PageIssue } from "./size-check.ts";
 //                      animation on it or in its label, and no script moving a part of it. The browser's own passes.
 //   uneven-rows        rows of one list with different room between them: the words of one sit well nearer the next, or well
 //                      further from it, than the list's other rows do, as when a height is set and a second line fills it.
+//   uneven-lines       a box of plain words in a sentence, such as a link made 44px tall, that pushes its line further from
+//                      the next than the sentence's own lines are. One line, or a box with a fill or a frame, passes.
 //   unused-width       on a wide screen, a section whose words and pictures stop short of `usedShare` of the width the page's
 //                      other parts fill, with nothing beside them. An article's column and a centred section pass.
 //   idle-card          two or more boxes side by side or stacked, each framed or raised, that hold words and nothing to
@@ -146,6 +148,67 @@ function findEyeIssues({ heavyBytes = 300_000, heavyPixels = 4, usedShare = 0.6 
     const usual = gaps.map(({ gap }) => gap).sort((a, b) => a - b)[Math.floor(gaps.length / 2)]!;
     const odd = gaps.filter(({ gap }) => Math.abs(gap - usual) > Math.max(6, usual * 0.4));
     if (odd.length) add(odd[0]!.el, "uneven-rows", `${Math.round(odd[0]!.gap)}px from the row above it, where this list's rows are ${Math.round(usual)}px apart${odd.length > 1 ? ` (and ${odd.length - 1} more)` : ""}: give every row the same padding above and below, not a set height`);
+  }
+
+  // The block whose lines a piece of text stands in. A box in a line belongs to that line, and what is taken out of the
+  // flow, or floated, stands in none.
+  const inLine = (el: Element) => /^inline-(block|flex|grid)$/.test(getComputedStyle(el).display);
+  const blockOf = (el: Element) => {
+    let block: Element | null = null;
+    for (let n: Element | null = el; n && n !== document.documentElement; n = n.parentElement) {
+      const { display, position, float } = getComputedStyle(n);
+      if (inLine(n)) block = null;
+      if (!block && (/absolute|fixed/.test(position) || float !== "none")) return null;
+      if (!block && !/^(inline|contents)/.test(display)) block = n;
+    }
+    return block;
+  };
+  const pushed = new Set<Element>();
+  for (const box of document.body.querySelectorAll("a, button, span, strong, em, b, i, code, time, label, abbr")) {
+    if (!inLine(box) || !box.textContent!.trim() || !drawn(box) || paints(box) || box.querySelector(`${PICTURES}, ${CONTROLS}`)) continue;
+    const block = blockOf(box);
+    if (!block || pushed.has(block) || !/^(block|list-item|flow-root|table-cell)$/.test(getComputedStyle(block).display)) continue;
+    const texts: { box: DOMRect; mine: boolean }[] = [];
+    let own = "";
+    let height = 0;
+    const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const parent = node.parentElement!;
+      if (!node.textContent!.trim() || !parent.checkVisibility() || blockOf(parent) !== block) continue;
+      range.selectNodeContents(node);
+      const rects = [...range.getClientRects()].filter((rect) => rect.width > 1);
+      if (parent === block) {
+        own += ` ${node.textContent}`;
+        height = Math.max(height, ...rects.map((rect) => rect.height));
+      }
+      texts.push(...rects.map((rect) => ({ box: rect, mine: box.contains(parent) })));
+    }
+    // Links in a row with only a dot or a comma between them are a menu, so its lines may stand apart.
+    if ((own.match(/\p{L}+/gu) ?? []).length < 2) continue;
+    const { lineHeight } = getComputedStyle(block);
+    const line = parseFloat(lineHeight) || height;
+    const edge = box.getBoundingClientRect();
+    if (edge.height <= line + 4) continue;
+    const lines: { middle: number; tallest: number; mine: boolean }[] = [];
+    for (const { box: rect, mine } of texts.sort((a, b) => a.box.top + a.box.bottom - b.box.top - b.box.bottom)) {
+      const middle = (rect.top + rect.bottom) / 2;
+      const last = lines.at(-1);
+      if (!last || middle - last.middle > line / 2) lines.push({ middle, tallest: rect.height, mine });
+      else {
+        if (rect.height > last.tallest) [last.middle, last.tallest] = [middle, rect.height];
+        last.mine ||= mine;
+      }
+    }
+    const far = lines.slice(1).flatMap(({ middle, mine }, i) => {
+      const above = lines[i]!;
+      // An empty line between two others parts them on purpose, so the box has to be what fills the room.
+      const room = mine ? edge.top - above.middle : middle - edge.bottom;
+      return mine !== above.mine && middle - above.middle > Math.max(line * 1.25, line + 4) && room < line ? [middle - above.middle] : [];
+    });
+    if (!far.length) continue;
+    pushed.add(block);
+    add(box, "uneven-lines", `${Math.round(Math.max(...far))}px between its line and the next, where this text sets its lines ${Math.round(line)}px apart: let it be as tall as the words around it, and grow its touch area with a pseudo-element placed over it`);
   }
 
   if (innerWidth >= 1200) {

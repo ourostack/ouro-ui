@@ -296,6 +296,46 @@ describe("findEyeIssues: uneven-rows", () => {
   });
 });
 
+describe("findEyeIssues: uneven-lines", () => {
+  const text = (box: string, { block = "", before = "Take the drawing, or the picture, and put", after = "on the page you are making, with room on every side of it." } = {}) => `<p style="font:16px/24px sans-serif;margin:0;width:200px;${block}">${before} ${box} ${after}</p>`;
+  const tallLink = `<a href="#x" style="display:inline-flex;align-items:center;min-height:44px">the logo</a>`;
+
+  it("finds a link made tall in a sentence, and says how far its line is from the next", () => {
+    for (const html of [text(tallLink), text(tallLink.replace("the logo", "<span>the logo</span>")), text(tallLink, { block: "line-height:normal" }), text(tallLink, { before: "", after: "is the one to use on a light page" })]) {
+      const host = render(html);
+      const [found, ...rest] = of("uneven-lines");
+      expect(rest, html).toEqual([]);
+      expect(found!.element, html).toBe('a "the logo"');
+      expect(found!.detail, html).toMatch(/^\d+px between its line and the next, where this text sets its lines \d+px apart: let it be as tall/);
+      host.remove();
+    }
+  });
+
+  it("reports a paragraph once, however many of its links are tall", () => {
+    render(text(`${tallLink} and ${tallLink}`));
+    expect(of("uneven-lines")).toHaveLength(1);
+  });
+
+  it("passes a link as tall as its words, one whose margins give the height back, one line, a chip, a menu, an empty line and what is out of the flow", () => {
+    for (const html of [
+      text(`<a href="#x">the logo</a>`),
+      text(`<a href="#x" style="display:inline-block">the logo</a>`),
+      text(tallLink.replace("min-height:44px", "min-height:44px;margin:-10px 0")),
+      text(tallLink, { block: "width:1200px" }),
+      text(tallLink.replace("min-height:44px", "min-height:44px;background:#eee")),
+      text(`${tallLink} · ${tallLink} · ${tallLink}`, { before: "", after: "" }),
+      text(`<a href="#x" style="display:inline-block;height:30px;margin:-3px 0">the logo</a>`, { before: "Take the drawing.<br><br>", after: "" }),
+      text(tallLink, { block: "display:flex;flex-wrap:wrap" }),
+      text(`<span style="float:left">${tallLink}</span>`),
+      text(tallLink.replace("the logo", `<svg width="40" height="40"></svg>the logo`)),
+    ]) {
+      const host = render(html);
+      expect(of("uneven-lines"), html).toEqual([]);
+      host.remove();
+    }
+  });
+});
+
 describe("findEyeIssues: unused-width", () => {
   const words = "Small tools for people who cook, write and sail, and for the agents who help them. Each one starts with something that annoyed me for a week.";
   const layout = (section: string, beside = "") => `<header style="display:flex;justify-content:space-between"><b>Workshop</b><b>Contact</b></header><main>${section}${beside}</main>`;

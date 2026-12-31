@@ -411,6 +411,7 @@ const LABELS: Record<string, string> = {
   "bad-icon": "broken or badly drawn icon",
   "moves-under-press": "moves when pressed",
   "still-toggle": "checkbox with no motion",
+  "uneven-lines": "uneven lines",
   "uneven-rows": "uneven rows",
   "unused-width": "unused width",
   "idle-card": "boxes with nothing to press",
@@ -525,6 +526,7 @@ const HINTS: Record<string, string> = {
   "bad-icon": "publish a square file for each icon the page links; a home-screen icon is opaque to its corners, with a margin round its art",
   "moves-under-press": "keep room for what the press adds (a count, a message) before it is pressed, or add it below the control",
   "still-toggle": "let the mark fade or draw in over --ouro-duration-fast, as Ouro's Checkbox and Switch do",
+  "uneven-lines": "let the words in a sentence share one height, and grow a link's touch area with a pseudo-element placed over it",
   "uneven-rows": "give every row the same padding above and below, and let its words set its height",
   "unused-width": "set the heading or a picture beside the words, use columns, or widen the layout; don't only stretch the prose",
   "idle-card": "take off the border and shadow and part the items with space, or make each box a link to what it names",
@@ -1045,7 +1047,7 @@ const REPORTED = ["for-now"];
 const DRAWN = new Set([
   "blank-row", "clearance", "corners-nest", "count-badge", "doubled-line", "edge-gutter", "hard-corner", "idle-card", "moves-under-press", "near-miss", "nested-frame", "narrow-text", "off-centre-ink", "off-centre-text",
   "off-pivot", "person-shape", "ring-nest", "squircle-missing", "squircle-paint", "linked-card-dead-zone", "popup-first-frame", "empty-panel", "panel-clip", "panel-off-screen",
-  "still-toggle", "uneven-rows", "unused-width", "wrapped-short-line", "backtrack", "dropped-frames", "early-break", "jump", "off-curve", "opacity-step", "overshoot", "text-rewrap",
+  "still-toggle", "uneven-lines", "uneven-rows", "unused-width", "wrapped-short-line", "backtrack", "dropped-frames", "early-break", "jump", "off-curve", "opacity-step", "overshoot", "text-rewrap",
 ]);
 // The measures the window's width moves in a finding whose other words say which one it is: a picture's drawn size, a
 // stretched box's room on each side of its words, and how many characters a page shows. With its drawn size in the key,
@@ -1065,6 +1067,7 @@ const OFFSETS: Record<string, [RegExp, "more" | "less"]> = {
   "off-centre-text": [/([\d.]+)px (?:high|low)/g, "more"],
   "panel-clip": [/^cuts ([\d.]+)px/g, "more"],
   "panel-off-screen": [/^its content runs ([\d.]+)px/g, "more"],
+  "uneven-lines": [/^([\d.]+)px between its line and the next, where this text sets its lines ([\d.]+)px/g, "more"],
   "uneven-rows": [/^([\d.]+)px from the row above it, where this list's rows are ([\d.]+)px/g, "more"],
   "unused-width": [/^uses ([\d.]+)px/g, "less"],
 };
