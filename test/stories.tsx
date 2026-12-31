@@ -257,15 +257,23 @@ const pageMain = {
   },
 };
 
-let lastAct: Promise<void> = Promise.resolve();
+let lastAct: Promise<unknown> | undefined;
 /**
  * `act`, once the one before it has ended. A page cleared while a check was still rendering would overlap that render's
- * `act`, and React then draws nothing more in the file.
+ * `act`, and React then draws nothing more in the file. A render still going after 5 s is overlapped all the same, since
+ * only the clearing can end one that never would.
  */
-function actInTurn(callback: () => unknown): Promise<void> {
-  const turn = lastAct.then(() => act(callback));
-  lastAct = turn.catch(() => {});
-  return turn;
+async function actInTurn(callback: () => unknown): Promise<void> {
+  const before = lastAct;
+  const turn = (async () => {
+    if (before) await Promise.race([before, new Promise((resolve) => startTimer(resolve, 5_000))]);
+    await act(callback);
+  })();
+  const ended = turn.catch(() => {}).then(() => {
+    if (lastAct === ended) lastAct = undefined;
+  });
+  lastAct = ended;
+  await turn;
 }
 
 /** A story inside the OuroProvider an app wraps its pages in. */

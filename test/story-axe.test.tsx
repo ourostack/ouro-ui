@@ -645,11 +645,20 @@ it("fails rather than open another menu of the same name when it can't tell whic
 });
 
 it("leaves no story of its own, and the next one drawn, when a scan's test ends between a page layout's two renders", async () => {
+  let mounts = 0;
+  let unmounts = 0;
   expect(await pageHandedOver((end) => scanStoryViolations("Menu/Playground", () => {
-    // As the first render leaves the page, while React is still finishing with it.
-    useEffect(() => () => queueMicrotask(end), []);
+    useEffect(() => {
+      mounts++;
+      return () => {
+        unmounts++;
+        // As the first render leaves the page, while React is still finishing with it.
+        queueMicrotask(end);
+      };
+    }, []);
     return <main>Page</main>;
   }))).toEqual([]);
+  expect({ mounts, unmounts }).toEqual({ mounts: 2, unmounts: 2 });
   const next = await renderStory(() => <button type="button">Drawn</button>);
   expect(next.textContent).toBe("Drawn");
 });
