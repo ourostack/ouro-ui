@@ -69,6 +69,92 @@ afterEach(async () => {
   for (const node of nodes.splice(0)) node.remove();
 });
 
+describe("ReactionBar optimistic with a refused removal", () => {
+  const emoji = { emoji: "👍", count: 1, mine: true };
+  const three: Reaction[] = ["Like", "Laugh", "Heart"].map((label) => ({ key: label, label, ...emoji }));
+
+  /** A bar whose app answers each press when the test says so, and drops the reaction from its own list only when it accepts. */
+  async function refusing(start = three) {
+    const answers: { accept: () => void; refuse: () => void }[] = [];
+    function Answering() {
+      const [list, setList] = useState(start);
+      return (
+        <div>
+          <ReactionBar
+            reactions={list}
+            optimistic
+            onReact={(key) =>
+              new Promise<void>((resolve, reject) => {
+                answers.push({
+                  accept: () => {
+                    setList((current) => current.filter((reaction) => reaction.key !== key));
+                    resolve();
+                  },
+                  refuse: () => reject(new Error("Not now")),
+                });
+              })
+            }
+          />
+          <button type="button">Reply</button>
+          <button type="button" onClick={() => setList(start)}>
+            Restore
+          </button>
+        </div>
+      );
+    }
+    const host = document.createElement("div");
+    document.body.append(host);
+    nodes.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    await act(async () => root.render(<Answering />));
+    const named = (name: string) => [...host.querySelectorAll("button")].find((button) => button.textContent!.includes(name));
+    const press = async (name: string) => {
+      named(name)!.focus();
+      await act(async () => named(name)!.click());
+      expect(named(name)).toBeUndefined();
+    };
+    return { host, named, press, answers };
+  }
+
+  it("gives focus back to the reaction that is still there", async () => {
+    const { host, named, press, answers } = await refusing();
+    await press("Laugh");
+    expect(document.activeElement).toBe(named("Heart"));
+    await act(async () => answers[0]!.refuse());
+    expect(document.activeElement).toBe(named("Laugh"));
+    expect(host.querySelector('[role="status"]')!.textContent).toBe("Not now");
+  });
+
+  it("gives focus back when the whole bar went with its last reaction", async () => {
+    const { host, named, press, answers } = await refusing(three.slice(0, 1));
+    await press("Like");
+    expect(host.querySelector('[data-ouro="reaction-bar"]')).toBeNull();
+    expect(document.activeElement).toBe(named("Reply"));
+    await act(async () => answers[0]!.refuse());
+    expect(document.activeElement).toBe(named("Like"));
+  });
+
+  it("leaves focus where the person has moved it since", async () => {
+    const { named, press, answers } = await refusing();
+    await press("Laugh");
+    named("Reply")!.focus();
+    await act(async () => answers[0]!.refuse());
+    expect(named("Laugh")).toBeDefined();
+    expect(document.activeElement).toBe(named("Reply"));
+  });
+
+  it("leaves focus alone when a reaction the app did remove comes back later", async () => {
+    const { named, press, answers } = await refusing();
+    await press("Laugh");
+    await act(async () => answers[0]!.accept());
+    expect(document.activeElement).toBe(named("Heart"));
+    await act(async () => named("Restore")!.click());
+    expect(named("Laugh")).toBeDefined();
+    expect(document.activeElement).toBe(named("Heart"));
+  });
+});
+
 describe("ReactionBar optimistic with an app that updates first", () => {
   it("keeps the new reaction while the promise waits, though the app's list already has it", async () => {
     function Early() {

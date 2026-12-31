@@ -177,6 +177,48 @@ describe("ReactionBar", () => {
     await expect.element(page.getByRole("button", { name: "Like, 3" })).toHaveFocus();
   });
 
+  it("hands focus to the nearest reaction left when a press removes several", async () => {
+    const four: Reaction[] = ["Like", "Laugh", "Heart", "Party"].map((label) => ({ key: label, label, emoji: "🎉", count: 1 }));
+    function Several({ gone }: { gone: string[] }) {
+      const [list, setList] = useState(four);
+      return <ReactionBar reactions={list} onReact={() => setList((current) => current.filter((reaction) => !gone.includes(reaction.key)))} />;
+    }
+    const { rerender } = await render(<Several key="after" gone={["Laugh", "Heart"]} />);
+    await pressed("Heart, 1");
+    await expect.element(page.getByRole("button", { name: "Party, 1" })).toHaveFocus();
+    await rerender(<Several key="before" gone={["Heart", "Party"]} />);
+    await pressed("Heart, 1");
+    await expect.element(page.getByRole("button", { name: "Laugh, 1" })).toHaveFocus();
+  });
+
+  it("hands focus on after a mouse press, to a text field after the bar too", async () => {
+    // WebKit takes focus from a button as it is clicked, so there is none to hand on.
+    let held = false;
+    function Message() {
+      const [list, setList] = useState<Reaction[]>(reactions);
+      const drop = (key: string, event: MouseEvent<HTMLElement>) => {
+        held = event.currentTarget === document.activeElement;
+        setList((current) => current.filter((reaction) => reaction.key !== key));
+      };
+      return (
+        <div>
+          <ReactionBar reactions={list} onReact={drop} />
+          <input aria-label="Reply" />
+        </div>
+      );
+    }
+    await render(<Message />);
+    const click = async (name: string) => {
+      const reaction = page.getByRole("button", { name });
+      await userEvent.click(reaction);
+      await expect.element(reaction).not.toBeInTheDocument();
+    };
+    await click("Like, 3");
+    expect(document.activeElement).toBe(held ? page.getByRole("button", { name: "Laugh, 1" }).element() : document.body);
+    await click("Laugh, 1");
+    expect(document.activeElement).toBe(held ? page.getByRole("textbox", { name: "Reply" }).element() : document.body);
+  });
+
   it("hands focus on past the bar when it goes with its last reaction", async () => {
     const { host } = await render(<Leaving />);
     await pressed("Like, 3");

@@ -4,6 +4,7 @@ import { useSyncExternalStore, type JSX, type ReactNode, type Ref } from "react"
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { currentHref } from "@/registry/ouro/lib/ouro/current-path";
+import { takesTyping } from "@/registry/ouro/lib/ouro/focus-handoff";
 import { RouterLink } from "@/registry/ouro/lib/ouro/router-link";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import {
@@ -88,21 +89,6 @@ const example = '<TabBar label="Main" items={[{ label: "Recipes", href: "/recipe
  * @claim "How much of the screen a" registry/ouro/components/ouro/tab-bar/tab-bar.touch.test.tsx verify:testExists(registry/ouro/components/ouro/tab-bar/tab-bar.touch.test.tsx::TabBar and the on-screen keyboard > slides away while the keyboard shrinks the visual viewport, even with no field focused, but not for a zoom)
  */
 const KEYBOARD = 150;
-/**
- * Input types that bring up no on-screen keyboard.
- *
- * @claim "Input types that bring up no" registry/ouro/components/ouro/tab-bar/tab-bar.test.tsx verify:testExists(registry/ouro/components/ouro/tab-bar/tab-bar.test.tsx::TabBar > stays in place when a field takes focus under a fine pointer, which brings up no on-screen keyboard)
- */
-const keyless = new Set(["button", "checkbox", "color", "file", "hidden", "image", "radio", "range", "reset", "submit"]);
-
-/** Whether the focused element takes typing: a text field, a text area or an editable region. */
-function typing(): boolean {
-  const field = document.activeElement;
-  if (field instanceof HTMLTextAreaElement) return !field.readOnly;
-  if (field instanceof HTMLInputElement) return !field.readOnly && !keyless.has(field.type);
-  return field instanceof HTMLElement && field.isContentEditable;
-}
-
 /** The tallest the layout viewport has been at its current width; a turn of the phone starts again. */
 let layout = { width: 0, height: 0 };
 
@@ -119,7 +105,7 @@ let layout = { width: 0, height: 0 };
  */
 function keyboardUp(): boolean {
   const viewport = window.visualViewport;
-  const field = matchMedia("(pointer: coarse)").matches && typing();
+  const field = matchMedia("(pointer: coarse)").matches && takesTyping(document.activeElement);
   if (viewport === null) return field;
   if (innerHeight - viewport.height * viewport.scale > KEYBOARD) return true;
   if (innerWidth === layout.width) layout.height = Math.max(layout.height, innerHeight);

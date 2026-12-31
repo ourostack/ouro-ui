@@ -1,7 +1,7 @@
 "use client";
 
 import { glideTiming, moveFrames, widthFrames } from "@/registry/ouro/lib/ouro/glide-timing";
-import { useId, useLayoutEffect, useRef, type HTMLAttributes, type JSX, type MouseEvent, type ReactNode, type Ref, type RefObject, type SVGProps } from "react";
+import { useCallback, useId, useLayoutEffect, useRef, type HTMLAttributes, type JSX, type MouseEvent, type ReactNode, type Ref, type RefObject, type SVGProps } from "react";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
 import { Emoji, type EmojiCatalogue } from "@/registry/ouro/components/ouro/emoji/emoji";
 import { catalogueIndex } from "@/registry/ouro/components/ouro/emoji/emoji-styles";
@@ -9,6 +9,7 @@ import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { useFocusHandoff } from "@/registry/ouro/lib/ouro/focus-handoff";
+import { lastPress } from "@/registry/ouro/lib/ouro/last-input";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { useReducedMotion } from "@/registry/ouro/lib/ouro/use-reduced-motion";
 import { useOptimisticAction } from "@/registry/ouro/lib/ouro/use-optimistic-action";
@@ -168,7 +169,8 @@ export type ReactionBarProps = Omit<HTMLAttributes<HTMLDivElement>, keyof Reacti
  * readers hear as its description). Without `onReact` the reactions are read-only, and with nothing to show
  * it renders nothing. `onMore` adds an "Add reaction" button at the end, with a tooltip,
  * that opens the app's own picker. When the app drops a reaction as it is pressed, keyboard focus
- * moves to the next button in the bar, or to the one before it when none follows.
+ * moves to the next button in the bar, or to the one before it when none follows. With `optimistic`,
+ * a reaction that comes back because the app refused to remove it takes focus back, unless focus has moved since.
  *
  * With `catalogue`, reactions go by emoji id and show the catalogue's images, as `EmojiPicker`
  * with the same catalogue chooses them.
@@ -191,6 +193,7 @@ export type ReactionBarProps = Omit<HTMLAttributes<HTMLDivElement>, keyof Reacti
  * @claim "Without `onReact` the reactions are" registry/ouro/components/ouro/reaction-bar/reaction-bar.test.tsx verify:testExists(registry/ouro/components/ouro/reaction-bar/reaction-bar.test.tsx::ReactionBar > renders nothing with nothing to show)
  * @claim "`onMore` adds an" registry/ouro/components/ouro/reaction-bar/reaction-bar.test.tsx verify:testExists(registry/ouro/components/ouro/reaction-bar/reaction-bar.test.tsx::ReactionBar > adds an Add reaction button with onMore, last, that opens the app's picker)
  * @claim "moves to the next button in the bar" registry/ouro/components/ouro/reaction-bar/reaction-bar.test.tsx verify:testExists(registry/ouro/components/ouro/reaction-bar/reaction-bar.test.tsx::ReactionBar > hands focus to the next button when a press removes a reaction, or to the one before when none follows)
+ * @claim "a reaction that comes back because" registry/ouro/components/ouro/reaction-bar/reaction-bar.optimistic.test.tsx verify:testExists(registry/ouro/components/ouro/reaction-bar/reaction-bar.optimistic.test.tsx::ReactionBar optimistic with a refused removal > gives focus back to the reaction that is still there) verify:testExists(registry/ouro/components/ouro/reaction-bar/reaction-bar.optimistic.test.tsx::ReactionBar optimistic with a refused removal > leaves focus where the person has moved it since)
  */
 export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
   const {
@@ -220,12 +223,31 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
   // A reaction nobody has left goes as it is pressed, and the bar goes with its last one: each hands focus on.
   const mergedRef = useMergedRef(useMergedRef(ref, bar), useFocusHandoff<HTMLDivElement>());
   const handoff = useFocusHandoff<HTMLButtonElement & HTMLSpanElement>();
+  const gone = useRef<Gone | undefined>(undefined);
+  const reactionRef = useCallback(
+    (element: HTMLButtonElement & HTMLSpanElement) => {
+      const leave = handoff(element) as () => void;
+      return () => {
+        const focused = element.contains(document.activeElement);
+        leave();
+        if (!focused) return;
+        const left: Gone = { slot: element.dataset.glide!, to: undefined };
+        gone.current = left;
+        // After the hand-off's own microtask, so this reads where it put focus.
+        queueMicrotask(() => {
+          left.to = document.activeElement;
+        });
+      };
+    },
+    [handoff],
+  );
   const reduced = useReducedMotion();
-  useGlide(bar, reduced);
+  useGlide(bar, reduced, gone);
   const given: readonly (Reaction | CatalogueReaction)[] = reactions ?? [];
   const base = (catalogue ? given.map((reaction) => fromCatalogue(reaction, catalogue)) : given) as readonly Reaction[];
   const settled = useOptimisticAction<readonly Reaction[]>(base, { describe: describeError });
   const shown = optimistic ? settled.value : base;
+  useReturnedFocus(bar, gone, settled.pending);
   const quickOptions = (quick ?? []).flatMap((option) =>
     typeof option !== "string" ? [option] : catalogue && catalogueIndex(catalogue).byId.has(option) ? [fromCatalogue({ key: option }, catalogue)] : [],
   );
@@ -292,7 +314,7 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
         return onReact ? (
           <Tooltip key={reaction.key} content={reasoned ?? reaction.tooltip ?? reaction.label}>
             <Badge
-              ref={handoff}
+              ref={reactionRef}
               data-ouro-control="reaction-bar"
               data-ouro-part={counted ? "reaction" : "quick"}
               data-glide={slot}
@@ -376,11 +398,32 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
   );
 }
 
+/** A reaction that left while it had focus: its `data-glide` name, and what has focus since, `undefined` until the hand-off has run. */
+interface Gone {
+  slot: string;
+  to: Element | null | undefined;
+}
+
+/** Gives focus back to a reaction that left with it, when the app refuses to remove it and focus is still where the hand-off put it. */
+function useReturnedFocus(bar: RefObject<HTMLDivElement | null>, gone: RefObject<Gone | undefined>, pending: boolean): void {
+  useLayoutEffect(() => {
+    const left = gone.current;
+    if (!left) return;
+    const back = [...(bar.current?.children ?? [])].find((item): item is HTMLElement => (item as HTMLElement).dataset.glide === left.slot);
+    // While the app has yet to answer, the reaction may still come back.
+    if (!back && pending) return;
+    gone.current = undefined;
+    // The person may have scrolled on while the app was answering.
+    if (back && document.activeElement === left.to) back.focus({ preventScroll: true });
+  });
+}
+
 /**
  * Eases the reaction buttons' boxes from their old size and place to their new ones when the bar changes. With
- * reduced motion the buttons take their new place at once.
+ * reduced motion the buttons take their new place at once, as they do while the keyboard has focus in the bar,
+ * so the focus ring is never on a button still on its way.
  */
-function useGlide(bar: RefObject<HTMLDivElement | null>, reduced: boolean): void {
+function useGlide(bar: RefObject<HTMLDivElement | null>, reduced: boolean, gone: RefObject<Gone | undefined>): void {
   type Box = { left: number; top: number; width: number; part: string | undefined };
   const last = useRef(new Map<string, Box>());
   const ours = useRef(new WeakSet<Animation>());
@@ -405,7 +448,9 @@ function useGlide(bar: RefObject<HTMLDivElement | null>, reduced: boolean): void
     const before = last.current;
     const next = readBoxes(items);
     last.current = next;
-    if (reduced) return;
+    // A focused reaction that left in this change hands its focus on once the change is drawn.
+    const held = own.contains(document.activeElement) || (gone.current !== undefined && gone.current.to === undefined);
+    if (reduced || (held && lastPress() === "keyboard")) return;
     const run = (item: HTMLElement, frames: Keyframe[]) => ours.current.add(item.animate(frames, { duration, easing }));
     const staying = items.flatMap((item) => {
       const old = before.get(item.dataset.glide!);
