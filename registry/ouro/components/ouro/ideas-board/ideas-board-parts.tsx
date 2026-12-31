@@ -12,6 +12,7 @@ import type { Ideas, IdeasSnapshot } from "@/registry/ouro/lib/ouro/ideas";
 import { ideasWords, nameFor, statusFor, wantedCount, type IdeaMine, type IdeaOther } from "@/registry/ouro/lib/ouro/ideas-page";
 import { NativeButton } from "@/registry/ouro/lib/ouro/native-button";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
+import { useKeyboardScrollable } from "@/registry/ouro/lib/ouro/use-keyboard-scrollable";
 import { useIdeas } from "@/registry/ouro/lib/ouro/use-ideas";
 import { useReducedMotion } from "@/registry/ouro/lib/ouro/use-reduced-motion";
 
@@ -521,6 +522,7 @@ export function Question({ ideas, snap, idea }: PartProps & { idea: IdeaMine }):
   const drawing = ideas.drawing(idea);
   const line = ideas.line(idea);
   const isOff = off(snap.busy.has(idea.id));
+  const scroll = useKeyboardScrollable<HTMLDivElement>(true);
   return (
     <div className="flex flex-col gap-5">
       <p className="m-0 text-lg font-semibold wrap-break-word">{ideasWords.question}</p>
@@ -529,7 +531,7 @@ export function Question({ ideas, snap, idea }: PartProps & { idea: IdeaMine }):
       </Paper>
       {drawing && (
         // As tall before the drawing is here as after, so the answers under it never move.
-        <div data-slot="ideas-screen" className={screenClass}>
+        <div ref={scroll} data-slot="ideas-screen" className={screenClass}>
           <Drawing ideas={ideas} name={drawing.screen} says={drawing.says} className="max-h-full min-w-0 rounded-ouro-md" />
         </div>
       )}

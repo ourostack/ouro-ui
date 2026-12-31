@@ -241,6 +241,12 @@ interface Kept extends Paper {
   draftId: string;
 }
 
+/** An agent's send: the id it went under last, and what everybody who sent the same meanwhile waits for. */
+interface SendingApart {
+  id: string | undefined;
+  over: Promise<string | undefined>;
+}
+
 const isBlank = ({ draft, photo, isAddingPicture }: Paper) => draft === "" && !photo && !isAddingPicture;
 /** The reason words didn't send goes with the words. */
 const withReason = <P extends Paper>(paper: P): P => (isBlank(paper) ? { ...paper, sendFailure: undefined } : paper);
@@ -264,8 +270,8 @@ class Ideas {
   #draftId = "";
   // The same for what an agent sent: its words, and the id they went under.
   readonly #triedApart = new Map<string, { id: string; shown?: string }>();
-  // Its sends still going through, by their words.
-  readonly #sendingApart = new Map<string, Promise<string | undefined>>();
+  // Its sends still going through, by their words, with the id each went under last.
+  readonly #sendingApart = new Map<string, SendingApart>();
   // What the person was writing before they went to change another idea's words, the latest last.
   #waiting: Kept[] = [];
   #isOnPaper = false;
@@ -806,7 +812,7 @@ class Ideas {
 
   // The person moved on from what an agent sent, so the same words from now on are a new idea.
   #forgetApart(id: string): void {
-    for (const [words, apart] of this.#triedApart) if (apart.id === id) this.#triedApart.delete(words);
+    for (const sends of [this.#triedApart, this.#sendingApart]) for (const [words, apart] of sends) if (apart.id === id) sends.delete(words);
   }
 
   /** Takes down what they sent and what they said they want. It gives true once that's done. */
@@ -819,6 +825,7 @@ class Ideas {
       await this.options.store.takeAllBack();
       this.#yours(() => []);
       this.#triedApart.clear();
+      this.#sendingApart.clear();
       this.#theirs((others) => others.map((idea) => (idea.wanted ? wanting(idea, false) : idea)));
       done = true;
     } catch (error) {
@@ -1018,17 +1025,25 @@ class Ideas {
     return this.problem(call);
   }
 
-  // The same words sent again meanwhile are the same send.
+  // The same words sent again meanwhile are the same send. It's noted before it starts, because starting tells everybody
+  // who watches the board, and one of them may send the same.
   #sendOnce(words: string): Promise<string | undefined> {
     const going = this.#sendingApart.get(words);
-    if (going) return going;
-    const sending = this.#sendApart(words).finally(() => this.#sendingApart.delete(words));
-    this.#sendingApart.set(words, sending);
-    return sending;
+    if (going) return going.over;
+    let start!: (sending: Promise<string | undefined>) => void;
+    const own: SendingApart = { id: undefined, over: new Promise((resolve) => (start = resolve)) };
+    this.#sendingApart.set(words, own);
+    start(
+      this.#sendApart(words, own).finally(() => {
+        // Once its idea was taken down or changed, a later send of the same words may be in its place.
+        if (this.#sendingApart.get(words) === own) this.#sendingApart.delete(words);
+      }),
+    );
+    return own.over;
   }
 
   // One that had no answer may have arrived, so the same words go again as the same idea, unless the page shows it.
-  async #sendApart(words: string): Promise<string | undefined> {
+  async #sendApart(words: string, own: SendingApart): Promise<string | undefined> {
     const tried = this.#triedApart.get(words);
     if (tried && this.mine(tried.id)) {
       this.#sentFromHere(tried.id);
@@ -1036,7 +1051,10 @@ class Ideas {
     }
     const id = tried?.id ?? newId();
     this.#triedApart.set(words, { ...tried, id });
-    const post = async (as: string) => this.#keepNew(await this.#mineFrom(this.options.store.send({ id: as, words })));
+    const post = async (as: string) => {
+      own.id = as;
+      this.#keepNew(await this.#mineFrom(this.options.store.send({ id: as, words })));
+    };
     return this.#apart(id, async () => {
       try {
         await post(id);

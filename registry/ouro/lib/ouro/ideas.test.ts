@@ -1227,6 +1227,34 @@ describe("an agent on an ideas board", () => {
     expect(new Set(ids).size).toBe(2);
   });
 
+  it.each([
+    ["taken down", (ideas: Ideas) => ideas.agent.run({ action: "take-down", id: ideas.getSnapshot().page!.yours[0]!.id }), ["a scarf"]],
+    ["taken back with the rest", (ideas: Ideas) => ideas.agent.run({ action: "take-all-back" }), ["a scarf"]],
+    ["changed", (ideas: Ideas) => ideas.agent.run({ action: "change-words", id: ideas.getSnapshot().page!.yours[0]!.id, words: "a hat" }), ["a scarf", "a hat"]],
+  ] as const)("sends an agent's words as a new idea when the first was %s before its own send was over", async (_, change, left) => {
+    const service = new Service();
+    const ideas = make(service);
+    service.down = true;
+    await ideas.refresh();
+    service.down = false;
+    // The first is on the board, and its send waits for the page that never loaded.
+    const { held, release } = hold();
+    service.duringLoad = () => held;
+    const send = () => ideas.agent.run({ action: "send", words: "a scarf" });
+    const first = send();
+    await expect.poll(() => ideas.getSnapshot().busy.size === 0 && yours(ideas).length).toBe(1);
+    const changed = change(ideas);
+    await expect.poll(() => yours(ideas)).not.toEqual(["a scarf"]);
+    await expect.poll(() => ideas.getSnapshot().busy.size === 0 && !ideas.getSnapshot().isTakingBack).toBe(true);
+    const again = [send(), send()];
+    await expect.poll(() => service.sent.length).toBe(2);
+    release();
+    await Promise.all([first, changed, ...again]);
+    expect(service.sent).toHaveLength(2);
+    expect(yours(ideas)).toEqual(left);
+    expect(service.page.yours.map(({ words }) => words)).toEqual(left);
+  });
+
   it("sends an agent's words as a new idea when the first was taken down on another device", async () => {
     const service = new Service();
     const ideas = await board(service);
@@ -1252,6 +1280,19 @@ describe("an agent on an ideas board", () => {
     await ideas.agent.run({ action: "take-down", id: ideas.getSnapshot().page!.yours[0]!.id });
     await lost();
     await Promise.all([send(), send()]);
+    expect(yours(ideas)).toEqual(["a scarf"]);
+
+    // So are two when the first one's start sets off the second.
+    await ideas.agent.run({ action: "take-down", id: ideas.getSnapshot().page!.yours[0]!.id });
+    await lost();
+    let second: Promise<unknown> | undefined;
+    const stop = ideas.subscribe(() => {
+      if (ideas.getSnapshot().busy.size > 0) second ??= send();
+    });
+    await send();
+    await second;
+    stop();
+    expect(second).toBeDefined();
     expect(yours(ideas)).toEqual(["a scarf"]);
 
     await ideas.agent.run({ action: "take-down", id: ideas.getSnapshot().page!.yours[0]!.id });

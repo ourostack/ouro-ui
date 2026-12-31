@@ -581,8 +581,9 @@ describe("the question's drawing", () => {
 describe("the question's answers", () => {
   it("stay where they are while the drawing loads, when it's here, and when it can't be had", async () => {
     const tall = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="900"/>')}`;
-    for (const found of [tall, ""]) {
-      const made = kitchen({ yours: [mine({ state: "asked", drawing: { screen: "whole", alone: "part", says: "A timer." } })] });
+    const long = "A timer under each step, with a bell. ".repeat(80).trim();
+    for (const [found, says] of [[tall, "A timer."], ["", "A timer."], ["", long]] as const) {
+      const made = kitchen({ yours: [mine({ state: "asked", drawing: { screen: "whole", alone: "part", says } })] });
       const { options } = made.ideas;
       let settle!: (address: string) => void;
       const ideas = createIdeas({ ...options, store: { ...options.store, picture: () => new Promise((resolve) => (settle = resolve)) } });
@@ -593,10 +594,14 @@ describe("the question's answers", () => {
       const before = top();
       await act(async () => settle(found));
       if (found) await expect.poll(() => host.querySelector("img")?.naturalHeight).toBe(900);
-      else await expect.poll(() => host.textContent).toContain("A timer.");
+      else await expect.poll(() => host.textContent).toContain(says);
       expect(top()).toBe(before);
       const screen = host.querySelector('[data-slot="ideas-screen"]')!;
-      expect(screen.scrollHeight).toBeLessThanOrEqual(screen.clientHeight);
+      if (says === long) {
+        // All of it can be read, by keyboard too, from its first line.
+        await expect.poll(() => screen.getAttribute("tabindex")).toBe("0");
+        expect(screen.querySelector("p")!.getBoundingClientRect().top).toBeGreaterThanOrEqual(screen.getBoundingClientRect().top);
+      } else expect(screen.scrollHeight).toBeLessThanOrEqual(screen.clientHeight);
       await rerender(null);
     }
   });
