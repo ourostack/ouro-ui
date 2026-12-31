@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { URL } from "node:url";
+import { fileURLToPath, URL } from "node:url";
+import tailwindcss from "@tailwindcss/vite";
 import { chromium, webkit } from "playwright";
 import postcss from "postcss";
 import { build } from "vite";
@@ -491,39 +492,44 @@ test("squircle corners: a calc() radius past half a short box's height clamps on
   }
 });
 
-test("squircle corners: AppWindow and Message fallback corners keep their measured radii", async () => {
-  const appWindow = readFileSync(new URL("../registry/ouro/components/ouro/app-window/app-window.tsx", import.meta.url), "utf8");
-  const message = readFileSync(new URL("../registry/ouro/components/ouro/message/message.tsx", import.meta.url), "utf8");
-  assert.ok(appWindow.includes("not-supports-[corner-shape:squircle]:[--sq-h:100%] not-supports-[corner-shape:squircle]:[--sq-m:100%]!"));
-  assert.ok(message.includes("not-supports-[corner-shape:squircle]:[--ouro-jr:min(var(--ouro-message-joined-radius,var(--radius-ouro-xl)),var(--sq-m,100%)_*_7_/_9)]"));
-  const css = (await run(`
-    .bar{width:200px;height:44px;background:blue}
-    .bar-corners{border-radius:24.2px 24.2px 0 0;--sq-h:100%;--sq-m:100%}
-    .bubble{width:200px;height:40px;background:blue;border-radius:24px 24px 0 var(--ouro-jr);--sq-m:20px;--ouro-jr:min(24px,var(--sq-m,100%)*7/9)}
-  `)).replaceAll("(corner-shape: squircle)", "(ouro-check-native-shape: squircle)");
+// The classes a component ships, compiled as an app compiles them: Tailwind, ouro-base and the plugin, in a browser without corner-shape.
+const fallbackClasses = async (classes) => {
+  const id = fileURLToPath(new URL("../squircle-classes.css", import.meta.url));
+  const css = `@import "tailwindcss" source(none);@import "./registry/ouro/theme/ouro-base.css";@source inline(${JSON.stringify(classes)});`;
+  const result = await build({
+    configFile: false,
+    logLevel: "silent",
+    css: { postcss: { plugins: [squircleCorners()] } },
+    plugins: [tailwindcss(), { name: "probe-css", enforce: "pre", resolveId: (source) => (source === id ? id : null), load: (source) => (source === id ? css : null) }],
+    build: { write: false, rollupOptions: { input: id } },
+  });
+  const sheet = String([result].flat()[0].output.find((file) => file.fileName.endsWith(".css")).source);
+  return sheet.replace(/\(corner-shape:\s*squircle\)/g, "(ouro-check-native-shape: squircle)");
+};
+
+test("squircle corners: AppWindow's bar and Message's joined corner draw the radius CSS would, at ouro-theme's radius and at a larger one", async () => {
+  const source = (file) => readFileSync(new URL(`../registry/ouro/components/ouro/${file}`, import.meta.url), "utf8");
+  const bar = source("app-window/app-window.tsx").match(/data-slot="app-window-bar" className="([^"]+)"/)[1];
+  const bubble = source("message/message.tsx").match(/const bubbles = \{\s*user: "([^"]+)"/)[1];
+  const css = await fallbackClasses(`${bar} ${bubble}`);
   for (const engine of [chromium, webkit]) {
     const browser = await launchBrowser(engine, { headless: true });
     try {
-      const page = await browser.newPage();
-      await page.setContent(`<style>body{margin:0;background:white}${css}</style><div id="bar" class="bar bar-corners"></div><div id="bubble" class="bubble"></div>`);
-      const pixel = async (id, x, y) => page.evaluate(async ({ base64, x, y }) => {
-        const image = new globalThis.Image();
-        image.src = `data:image/png;base64,${base64}`;
-        await image.decode();
-        const canvas = globalThis.document.createElement("canvas");
-        canvas.width = image.naturalWidth;
-        canvas.height = image.naturalHeight;
-        const context = canvas.getContext("2d");
-        context.drawImage(image, 0, 0);
-        return [...context.getImageData(x, y, 1, 1).data];
-      }, { base64: (await page.locator(`#${id}`).screenshot()).toString("base64"), x, y });
-      const blue = ([r, g, b]) => b > 200 && r < 40 && g < 40;
-      const lifted = await pixel("bar", 8, 1);
-      await page.locator("#bar").evaluate((element) => element.style.setProperty("--sq-h", "50%"));
-      const capped = await pixel("bar", 8, 1);
-      assert.ok(lifted[0] > capped[0], `${engine.name()}: the 24.2px AppWindow corner clears more than the 22px height cap`);
-      assert.ok(blue(await pixel("bubble", 10, 39)), `${engine.name()}: the 15.6px Message join fills by 10px`);
-      assert.ok(blue(await pixel("bubble", 17, 39)), `${engine.name()}: the Message join fills by 17px`);
+      const page = await browser.newPage({ viewport: { width: 400, height: 600 } });
+      const box = (id, style) => `<div data-probe id="${id}" class="${bar}" style="width:300px;margin:8px;background:blue;border-radius:0!important;${style}"></div>`;
+      const message = (id, style) => `<div class="group/message" data-continued style="${style}"><div class="${bubble}" style="--sq-m:20px"><i id="${id}" style="display:block;width:var(--ouro-jr)"></i></div></div>`;
+      // A tall box has room for its corners, so it shows what the radius looks like: the bar has to match its top corner.
+      // Only the clips are compared: the boxes drop the border layer and the rounding the plugin draws under each clip, whose edges blend differently.
+      await page.setContent(`<style>${css}:root{--radius:1.125rem}[data-probe]::before{display:none!important}</style>${box("bar", "")}${box("tall", "height:200px")}${box("huge", "--radius-ouro-xl:201px")}${box("full", "height:200px;--radius-ouro-xl:45px")}${message("default", "")}${message("override", "--ouro-message-joined-radius:999px")}`);
+      const corner = async (id) => {
+        const { x, y } = await page.locator(`#${id}`).boundingBox();
+        return page.screenshot({ clip: { x, y, width: 80, height: 20 } });
+      };
+      assert.ok((await corner("bar")).equals(await corner("tall")), `${engine.name()}: the bar's 24.2px corner under ouro-theme is not capped at half its 44px`);
+      assert.ok((await corner("huge")).equals(await corner("full")), `${engine.name()}: a radius past the bar's height draws a 44px corner, as wide as it is tall`);
+      const width = (id) => page.locator(`#${id}`).evaluate((element) => Number.parseFloat(globalThis.getComputedStyle(element).width));
+      assert.ok(Math.abs((await width("default")) - (20 * 7) / 9) < 0.1, `${engine.name()}: the default joined corner is 7/9 of the 20px cap`);
+      assert.ok(Math.abs((await page.locator("#override").evaluate((element) => Number.parseFloat(globalThis.getComputedStyle(element.parentElement).getPropertyValue("--ouro-jr")))) - 999) < 0.1, `${engine.name()}: an app's --ouro-message-joined-radius is kept as written`);
     } finally {
       await browser.close();
     }
@@ -597,8 +603,8 @@ test("squircle corners: in the fallback a round class after a squircle class dra
         canvas.height = image.naturalHeight;
         const ctx = canvas.getContext("2d");
         ctx.drawImage(image, 0, 0);
-        const rect = document.getElementById("compare").getBoundingClientRect();
-        return [...ctx.getImageData(Math.round(rect.x), Math.round(rect.y + scrollY), Math.round(rect.width), Math.round(rect.height)).data];
+        const rect = globalThis.document.getElementById("compare").getBoundingClientRect();
+        return [...ctx.getImageData(Math.round(rect.x), Math.round(rect.y + globalThis.scrollY), Math.round(rect.width), Math.round(rect.height)).data];
       }, (await page.screenshot({ fullPage: true })).toString("base64"));
       const own = await pixels();
       await page.locator("#compare").evaluate((el) => {
