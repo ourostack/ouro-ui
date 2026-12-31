@@ -56,7 +56,7 @@ interface IdeasStore {
   send(idea: { id: string; words: string; photo?: Blob | undefined }): Promise<IdeaMineInput>;
   /** "Yes, that!" to the question on one of theirs. */
   yes(id: string): Promise<IdeaMineInput>;
-  /** Replaces the words of one of theirs, which then goes round again. Refuse when `id` hasn't arrived, and the board sends the words as a new idea. */
+  /** Replaces the words of one of theirs, which then goes round again. Refuse when `id` hasn't arrived. The board then takes that one down, so it can't come late, and sends the words as a new idea. */
   changeWords(id: string, words: string): Promise<IdeaMineInput>;
   /** Takes one of theirs down. When `id` hasn't arrived yet, answer as usual, and refuse it if it comes later. */
   takeDown(id: string): Promise<unknown>;
@@ -661,8 +661,8 @@ class Ideas {
     this.#set({ isSending: true, failure: undefined, sendFailure: undefined });
     try {
       if (screen.at === "rewording") {
-        this.#forgetApart(screen.id);
         this.#keep(await this.#mineFrom(this.options.store.changeWords(screen.id, words)));
+        this.#forgetApart(screen.id);
         this.#set({ screen: nothing, justSent: screen.id });
       } else {
         const sent = await this.#deliver(words, photo);
@@ -701,7 +701,14 @@ class Ideas {
         else if (earlier.idea.words === words && !earlier.isChanged) return await post(earlier.idea);
         else {
           earlier.isChanged = true;
-          return await this.#mineFrom(store.changeWords(earlier.idea.id, words));
+          try {
+            return await this.#mineFrom(store.changeWords(earlier.idea.id, words));
+          } catch (error) {
+            if (!(error instanceof IdeasRefusal)) throw error;
+            // One that is only late would turn up beside these words, so it's called off.
+            const { yours } = readPage(await store.load());
+            if (!yours.some((idea) => idea.id === earlier.idea.id)) await store.takeDown(earlier.idea.id);
+          }
         }
       } catch (error) {
         // The service doesn't have it, or won't change it, so these words are an idea of their own.
@@ -959,8 +966,8 @@ class Ideas {
         return this.#sendApart(call.words.trim());
       case "change-words":
         return this.#apart(call.id, async (id) => {
-          this.#forgetApart(id);
           this.#keep(await this.#mineFrom(this.options.store.changeWords(id, call.words.trim())));
+          this.#forgetApart(id);
         });
       case "take-all-back":
         await this.takeAllBack();

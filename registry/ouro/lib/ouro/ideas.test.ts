@@ -770,6 +770,61 @@ describe("changing the words of an idea", () => {
     expect(ideas.getSnapshot().draft).toBe("something else");
   });
 
+  it("sends one idea when the words are edited while the first send is only late", async () => {
+    const service = new Service();
+    const ideas = await board(service);
+    const { send } = service.store;
+    let late: (() => Promise<unknown>) | undefined;
+    service.store.send = async (idea) => {
+      service.store.send = send;
+      late = () => send(idea);
+      throw new Error("no answer");
+    };
+    await write(ideas, "a hat");
+    // The service can't be reached for the page either, so the words wait.
+    const { load } = service.store;
+    service.store.load = async () => {
+      service.store.load = load;
+      throw new Error("offline");
+    };
+    await write(ideas, "a cap");
+    expect(ideas.getSnapshot()).toMatchObject({ draft: "a cap", sendFailure: "That didn't send. Check your connection and send it again." });
+    await ideas.send();
+    await expect(late!()).rejects.toThrow("You took that one back.");
+    await ideas.refresh();
+    expect(yours(ideas)).toEqual(["a cap"]);
+  });
+
+  it("leaves the first idea when it did arrive and its words can't change any more", async () => {
+    const service = new Service();
+    const ideas = await board(service);
+    service.losesReply = true;
+    await write(ideas, "a hat");
+    service.refusal = "Too late.";
+    await write(ideas, "a cap");
+    expect(yours(ideas)).toEqual(["a cap", "a hat"]);
+    expect(service.calls).not.toContain("takeDown");
+  });
+
+  it("changes nothing when an agent tries a send again that arrived, after a change to it was refused", async () => {
+    for (const by of ["agent", "person"]) {
+      const service = new Service();
+      const ideas = await board(service);
+      service.losesReply = true;
+      await expect(ideas.agent.run({ action: "send", words: "a hat" })).rejects.toThrow("That didn't send.");
+      await ideas.refresh();
+      const { id } = ideas.getSnapshot().page!.yours[0]!;
+      service.refusal = "Too late.";
+      if (by === "agent") await expect(ideas.agent.run({ action: "change-words", id, words: "a cap" })).rejects.toThrow("Too late.");
+      else {
+        ideas.changeWords(id);
+        await write(ideas, "a cap");
+      }
+      await ideas.agent.run({ action: "send", words: "a hat" });
+      expect(yours(ideas), by).toEqual(["a hat"]);
+    }
+  });
+
   it("sends an idea once when its words were cleared after a lost reply and written again", async () => {
     const service = new Service();
     const ideas = await board(service);
