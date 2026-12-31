@@ -67,6 +67,7 @@ export function ReactionRing({ label, closeLabel = "Close", open = false, disabl
   const popup = useRef<HTMLDivElement>(null);
   const lastFocused = useRef<string | null>(null);
   const active = shown && !disabled;
+  if (disabled && shown) setShown(false);
 
   const measure = useCallback(() => {
     const button = trigger.current;
@@ -112,12 +113,6 @@ export function ReactionRing({ label, closeLabel = "Close", open = false, disabl
     };
   }, [active, measure]);
 
-  useLayoutEffect(() => {
-    if (disabled && shown) {
-      setShown(false);
-    }
-  }, [disabled, shown]);
-
   const focusFirst = useCallback(() => {
     const root = popup.current;
     return root?.querySelector<HTMLButtonElement>('[data-reaction-mine="true"] button:not(:disabled)') ??
@@ -140,6 +135,7 @@ export function ReactionRing({ label, closeLabel = "Close", open = false, disabl
         ref={trigger}
         type="button"
         data-ouro="reaction-ring"
+        data-slot="reaction-ring-trigger"
         data-ouro-control="reaction-ring"
         data-ouro-part="trigger"
         aria-label={label}
@@ -149,10 +145,11 @@ export function ReactionRing({ label, closeLabel = "Close", open = false, disabl
         <TouchTarget />
         <Face />
       </Dialog.Trigger>
-      <Dialog.Portal data-ouro="reaction-ring-portal" className="relative isolate z-(--ouro-layer)">
-        <Dialog.Backdrop data-ring-backdrop className="fixed inset-0" />
+      <Dialog.Portal data-ouro="reaction-ring-portal" data-slot="reaction-ring-portal" className="relative isolate z-(--ouro-layer)">
+        <Dialog.Backdrop data-ring-backdrop data-slot="reaction-ring-backdrop" className="fixed inset-0" />
         <Dialog.Popup
           ref={popup}
+          data-slot="reaction-ring-popup"
           aria-label={label}
           initialFocus={() => focusFirst()}
           finalFocus={() => disabled && trigger.current ? nextControl(trigger.current) : trigger.current}
@@ -163,21 +160,23 @@ export function ReactionRing({ label, closeLabel = "Close", open = false, disabl
           className="pointer-events-none fixed inset-0 outline-none"
         >
           <div
+            data-slot="reaction-ring-surface"
             data-presentation={placement.panel ? "panel" : "disc"}
             className={placement.panel
-              ? "pointer-events-auto fixed start-1/2 top-1/2 box-border flex max-h-[calc(100dvh-2rem)] w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 flex-wrap items-center justify-center overflow-auto rounded-ouro-xl border border-solid border-border bg-popover p-2 text-popover-foreground shadow-(--shadow-lg)"
+              ? "pointer-events-auto fixed left-1/2 top-1/2 box-border flex max-h-[calc(100dvh-2rem)] w-max max-w-[calc(100vw-2rem)] -translate-1/2 flex-wrap items-center justify-center overflow-auto rounded-ouro-xl border border-solid border-border bg-popover p-2 text-popover-foreground shadow-(--shadow-lg)"
               : "pointer-events-auto fixed box-border size-[14em] rounded-full border border-solid border-border bg-popover text-popover-foreground shadow-(--shadow-lg)"}
             style={placement.panel ? undefined : { left: placement.left, top: placement.top }}
           >
-            {!placement.panel && <div aria-hidden="true" inert className="pointer-events-none absolute start-1/2 top-1/2 flex size-[2.75em] -translate-x-1/2 -translate-y-1/2 items-center justify-center">{centre}</div>}
+            {!placement.panel && <div data-slot="reaction-ring-centre" aria-hidden="true" inert className="pointer-events-none absolute left-1/2 top-1/2 flex size-[2.75em] -translate-1/2 items-center justify-center">{centre}</div>}
             {reactions.map((reaction, index) => {
               const point = place(index, reactions.length);
               return (
                 <div
                   key={reaction.id}
+                  data-slot="reaction-ring-reaction"
                   data-reaction-id={reaction.id}
                   data-reaction-mine={reaction.mine ? "true" : "false"}
-                  className={placement.panel ? undefined : "absolute -translate-x-1/2 -translate-y-1/2"}
+                  className={placement.panel ? undefined : "absolute -translate-1/2"}
                   style={placement.panel ? undefined : { left: `calc(50% + ${point.x * 5.125}em)`, top: `calc(50% + ${point.y * 5.125}em)` }}
                 >
                   <Reaction {...reaction} onPress={(event) => { setShown(false); onPress?.(reaction.id, event); }} />
@@ -186,7 +185,7 @@ export function ReactionRing({ label, closeLabel = "Close", open = false, disabl
             })}
             {placement.panel && <Close label={closeLabel} onPress={() => setShown(false)} />}
           </div>
-          {!placement.panel && <div className="pointer-events-auto fixed" style={{ left: placement.triggerLeft, top: placement.triggerTop }}><Close label={closeLabel} onPress={() => setShown(false)} /></div>}
+          {!placement.panel && <div data-slot="reaction-ring-close-position" className="pointer-events-auto fixed" style={{ left: placement.triggerLeft, top: placement.triggerTop }}><Close label={closeLabel} onPress={() => setShown(false)} /></div>}
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
@@ -199,7 +198,7 @@ function Face(): JSX.Element {
 
 function Close({ label, onPress }: { label: string; onPress: () => void }): JSX.Element {
   return (
-    <button type="button" data-ring-close data-ouro-control="reaction-ring" data-ouro-part="close" aria-label={label} onClick={onPress} className="press relative box-border inline-flex size-[44px] shrink-0 items-center justify-center rounded-full border border-solid border-border bg-popover p-0 text-popover-foreground outline-ring outline-offset-2 focus-visible:outline-2 motion-safe:active:scale-(--ouro-press-scale)">
+    <button type="button" data-slot="reaction-ring-close" data-ring-close data-ouro-control="reaction-ring" data-ouro-part="close" aria-label={label} onClick={onPress} className="press relative box-border inline-flex size-[44px] shrink-0 items-center justify-center rounded-full border border-solid border-border bg-popover p-0 text-popover-foreground outline-ring outline-offset-2 focus-visible:outline-2 motion-safe:active:scale-(--ouro-press-scale)">
       <TouchTarget />
       <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
     </button>

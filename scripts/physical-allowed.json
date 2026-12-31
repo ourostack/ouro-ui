@@ -2,6 +2,9 @@
   "registry/ouro/lib/ouro/touch-target.tsx": {
     "left-1/2": "centres the target with -translate-1/2, which lands in the same place in either direction"
   },
+  "registry/ouro/components/ouro/reaction-ring/reaction-ring.tsx": {
+    "left-1/2": "centres the panel and artwork with -translate-1/2 in either text direction"
+  },
   "registry/ouro/components/ouro/time-grid/time-grid.tsx": {
     "right-2": "an hour label is left to right itself, so its own direction cannot place it: the gutter's edge on the screen's right is set here, and reversed by the rtl: classes beside it",
     "rtl:right-auto": "releases the right edge the label takes in a left-to-right page, so the left edge below it places the label in a right-to-left page",

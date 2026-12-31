@@ -36,6 +36,7 @@ export function Reaction({ label, emoji, mine = false, disabled, onPress, ref }:
       ref={ref}
       type="button"
       data-ouro="reaction"
+      data-slot="reaction"
       data-ouro-control="reaction"
       data-ouro-part="root"
       aria-label={label}
@@ -46,7 +47,7 @@ export function Reaction({ label, emoji, mine = false, disabled, onPress, ref }:
       style={{ backgroundColor: mine ? "var(--accent)" : "transparent" }}
     >
       <TouchTarget />
-      <span aria-hidden="true" className="text-[1.875em] leading-none">{emoji}</span>
+      <span data-slot="reaction-emoji" aria-hidden="true" className="text-[1.875em] leading-none">{emoji}</span>
     </button>
   );
 }

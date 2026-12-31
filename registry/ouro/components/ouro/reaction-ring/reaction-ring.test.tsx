@@ -97,6 +97,18 @@ describe("ReactionRing", () => {
     await expect.element(page.getByRole("button", { name: "Next" })).toHaveFocus();
     await rerender(view(false));
     expect(document.querySelector('[role="dialog"]')).toBeNull();
+    await page.getByRole("button", { name: "React" }).click();
+    await expect.element(page.getByRole("dialog", { name: "React" })).toBeVisible();
+  });
+
+  it("starts closed when disabled even if open was requested", async () => {
+    const view = (disabled: boolean) => <ReactionRing label="React" reactions={items} open disabled={disabled} />;
+    const rerender = await render(view(true));
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    await rerender(view(false));
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    await page.getByRole("button", { name: "React" }).click();
+    await expect.element(page.getByRole("dialog", { name: "React" })).toBeVisible();
   });
 
   it("moves focus when the focused reaction disappears or becomes disabled", async () => {
@@ -128,6 +140,24 @@ describe("ReactionRing", () => {
     expect(rect.height).toBe(62.5);
     expect(document.querySelector('[data-presentation="disc"]')!.getBoundingClientRect().width).toBe(280);
     expect(host.querySelector("button")!.getBoundingClientRect().width).toBe(44);
+  });
+
+  it("centres the artwork and fallback panel in a right-to-left page", async () => {
+    const previous = document.documentElement.dir;
+    document.documentElement.dir = "rtl";
+    try {
+      await page.viewport(900, 700);
+      const many = Array.from({ length: 11 }, (_, i) => ({ id: String(i), label: `Choice ${i}`, emoji: "🔥" }));
+      const rerender = await render(<ReactionRing label="React" centre="Art" reactions={items} open />);
+      const disc = document.querySelector('[data-presentation="disc"]')!.getBoundingClientRect();
+      const centre = document.querySelector('[data-slot="reaction-ring-centre"]')!.getBoundingClientRect();
+      expect(Math.abs((disc.left + disc.right) / 2 - (centre.left + centre.right) / 2)).toBeLessThan(1);
+      await rerender(<ReactionRing label="React" reactions={many} open />);
+      const panel = document.querySelector('[data-presentation="panel"]')!.getBoundingClientRect();
+      expect(Math.abs((panel.left + panel.right) / 2 - document.documentElement.clientWidth / 2)).toBeLessThan(1);
+    } finally {
+      document.documentElement.dir = previous;
+    }
   });
 
   it("focuses close when there are no enabled reactions and hands focus backward when disabled at the end", async () => {
