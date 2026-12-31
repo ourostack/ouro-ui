@@ -63,22 +63,22 @@ test("Menu's submenu opens from the keyboard on its first item, and the left arr
 test.describe("VoiceOver's cursor in an open menu", () => {
   test.skip(process.platform !== "darwin", "NVDA has no cursor that moves apart from the focus in a menu");
 
-  /** Moves VoiceOver's cursor one item, and fails if all it met was a button with no name. */
-  async function move(sr: ScreenReader, way: "next" | "previous", what: string): Promise<void> {
+  /** Moves VoiceOver's cursor on once, and fails if all it met was a button with no name. */
+  async function move(sr: ScreenReader, what: string): Promise<void> {
     // Not through said(): its capture and the move wait in one queue, so the move would never start.
-    await sr[way]({ capture: true });
+    await sr.next({ capture: true });
     const phrase = await sr.lastSpokenPhrase();
     console.log(`[sr] ${what}: "${phrase}"`);
     expect(withoutHints(phrase), `${what}: a button with no name`).not.toMatch(/(?:^|\.\s+)(?:no action available )?button\.?(?:\s|$)/i);
   }
 
-  /** Moves the cursor on until `name` has the focus: how many stops lie between depends on where VoiceOver's cursor rests as a submenu opens. */
-  async function moveOnTo(page: Page, sr: ScreenReader, name: string, limit: number): Promise<void> {
+  /** Moves the cursor on until `name` has the focus, with a menu open at every step: VoiceOver can stop on the menu or a group on the way. */
+  async function moveOnTo(page: Page, sr: ScreenReader, name: RegExp, limit: number): Promise<void> {
     const item = page.getByRole("menuitem", { name });
     for (let step = 1; step <= limit; step++) {
-      await move(sr, "next", `as the cursor moves on towards ${name}, step ${step}`);
-      expect(await page.getByRole("menu").count(), `open menus on the way to ${name}`).toBeGreaterThan(0);
-      if (await item.evaluate((element) => element === document.activeElement)) return;
+      await move(sr, `as the cursor moves on towards ${name.source}, step ${step}`);
+      expect(await page.getByRole("menu").count(), `open menus on the way to ${name.source}`).toBeGreaterThan(0);
+      if (await item.and(page.locator(":focus")).count()) return;
     }
     await expect(item).toBeFocused();
   }
@@ -89,10 +89,9 @@ test.describe("VoiceOver's cursor in an open menu", () => {
     await trigger.focus();
     await page.keyboard.press("Enter");
     await expect(page.getByRole("menuitem", { name: /^Edit/ })).toBeFocused();
-    for (const name of [/^Duplicate/, /^Print/]) {
-      await move(sr, "next", `as the cursor moves on to ${name.source.slice(1)}`);
-      await expect(page.getByRole("menuitem", { name })).toBeFocused();
-    }
+    // The cursor moves at once, without waiting for VoiceOver's speech, as a person can.
+    await moveOnTo(page, sr, /^Duplicate/, 3);
+    await moveOnTo(page, sr, /^Print/, 3);
     await page.keyboard.press("Escape");
     await expect(page.getByRole("menu")).toBeHidden();
     await expect(trigger).toBeFocused();
@@ -114,12 +113,12 @@ test.describe("VoiceOver's cursor in an open menu", () => {
     await expect(share).toBeFocused();
     await said(sr, () => page.keyboard.press("ArrowRight"), "as Share opens");
     await expect(page.getByRole("menuitem", { name: "Copy link" })).toBeFocused();
-    // The cursor is still outside the submenu as it opens: moving back takes it to Share.
-    await move(sr, "previous", "as the cursor goes into Share");
-    await moveOnTo(page, sr, "Email", 6);
+    // By the arrow key, as VoiceOver's cursor can still be outside a submenu that has just opened on macOS 15 (ourostack/ouro-ui#7825).
+    await heard(sr, () => page.keyboard.press("ArrowDown"), (phrase) => inOneSentence(phrase, /\bemail\b/i), '"Email", the last item');
+    await expect(page.getByRole("menuitem", { name: "Email" })).toBeFocused();
     // From here VoiceOver goes on to Delete in the parent menu, or round to Copy link again: both are items, and it varies by run.
     for (let step = 1; step <= 4; step++) {
-      await move(sr, "next", `as the cursor moves on past Email, step ${step}`);
+      await move(sr, `as the cursor moves on past Email, step ${step}`);
       expect(await page.evaluate(() => document.activeElement?.closest("[role=menu]") !== null), `the focus is in an open menu, step ${step}`).toBe(true);
     }
   });
