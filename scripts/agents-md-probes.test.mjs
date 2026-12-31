@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { URL } from "node:url";
 
 test("probe guidance uses a build and gives release build and preview commands", () => {
   const text = readFileSync(new URL("../AGENTS.md", import.meta.url), "utf8");
