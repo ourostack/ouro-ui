@@ -1396,7 +1396,7 @@ describe("what counts as seen", () => {
           <IdeasBoard ideas={ideas} headingLevel={2} />
         </>,
       );
-      if (drawn) await expect.poll(() => slot(host, "drawing-space")).toBeNull();
+      if (drawn) await expect.poll(() => slot(host, "screen")?.querySelector("img")?.complete).toBe(true);
       await placed(slot(host, "question"));
       expect(calls).toEqual(["load"]);
       await act(async () => slot(host, drawn ? "screen" : "question").scrollIntoView({ block: "center" }));
@@ -1421,11 +1421,12 @@ describe("what counts as seen", () => {
       const ideas = createIdeas({ ...options, store: { ...options.store, picture } });
       await act(() => ideas.refresh());
       ideas.ask("mine");
-      const { host } = await render(<IdeasBoard ideas={ideas} />);
+      const { host, rerender } = await render(<IdeasBoard ideas={ideas} />);
       expect(slot(host, "drawing-space")).not.toBeNull();
       expect(ideas.hasUnseen).toBe(true);
       await act(async () => settle(found));
       await expect.poll(() => made.calls.filter((call) => call.startsWith("saw"))).toEqual(["saw mine"]);
+      await rerender(null);
     }
   });
 });
