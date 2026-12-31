@@ -7,12 +7,23 @@ type Input = Parameters<typeof stepAppHostModel>[1];
 type Effect = ReturnType<typeof stepAppHostModel>["effects"][number];
 type Start = Extract<Input, { type: "brain-fault" }>["start"];
 type Entry = Extract<Input, { type: "inbox-arrived" }>["entry"];
-type Work = Effect | { type: "lock-came"; ticket: LockTicket } | { type: "look-in-inbox" };
+type Work = Effect | { type: "lock-came"; ticket: LockTicket } | { type: "look-in-inbox" | "keep-again" };
+/** When somebody asked to carry on in a tab, and which tab. */
+type Ask = { at: number; by: string };
 
 /** How often a busy brain is checked. A check that comes later than twice this counts as twice this: the page slept. */
 const CHECK_MS = 1_000;
 const BUSY_MS = 1_000;
 const CLOSE_MS = 10_000;
+const TAKEOVER_MS = 2_000;
+const KEEP_AGAIN_MS = 5_000;
+
+const isAsk = (data: unknown): data is Ask => {
+  const { at, by } = (data ?? {}) as Partial<Ask>;
+  return Number.isFinite(at) && typeof by === "string";
+};
+const isBefore = (one: Ask, other: Ask): boolean => one.at < other.at || (one.at === other.at && one.by < other.by);
+const appended = (work: Work): Entry | null => work.type === "inbox" && work.action === "append" ? work.entry as Entry : null;
 
 /**
  * What a `BrowserAppHost` needs from its app.
@@ -59,6 +70,18 @@ export class BrowserAppHost {
   private brain: { port: BrainPort; generation: number } | null = null;
   private busyTimer: ReturnType<typeof setTimeout> | undefined;
   private clockTimer: ReturnType<typeof setTimeout> | undefined;
+  /** When that timer goes off, by `performance.now()`. */
+  private clockAt = Infinity;
+  /** When another tab may have the lock, by `performance.now()`, which nobody can set back. */
+  private takeoverDue: number | null = null;
+  private readonly tabId: string = crypto.randomUUID();
+  /** This tab's own request to carry on, until it has the lock or a later one comes. */
+  private asked: Ask | null = null;
+  private lastAskAt = 0;
+  /** What the inbox didn't take. It's tried again, because nothing else holds it. */
+  private unkept: Entry[] = [];
+  private keepTimer: ReturnType<typeof setTimeout> | undefined;
+  private doing: Promise<void> | void = undefined;
   /** When the message in flight was sent, or the last clock after that. Null until it has gone. */
   private countedFrom: number | null = null;
   private idle: (() => void)[] = [];
@@ -81,8 +104,8 @@ export class BrowserAppHost {
     });
     this.tabs = new BroadcastChannel(`ouro-app:${options.name}`);
     this.tabs.onmessage = (event: MessageEvent<unknown>) => {
-      if (event.data === "takeover") this.apply({ type: "takeover-asked", now: Date.now() });
       if (event.data === "inbox") this.add({ type: "look-in-inbox" });
+      else if (isAsk(event.data)) this.heardAsk(event.data);
     };
   }
 
@@ -154,17 +177,22 @@ export class BrowserAppHost {
     await this.dispose();
   }
 
-  /** Ends the app without telling it. Only a save or a `finish` job that is running goes on, until it ends. */
+  /** Ends the app without telling it. A save or a `finish` job that is running goes on until it ends or is late, and a link that waits for the inbox is kept there. */
   dispose(): Promise<void> {
     this.ended ??= (async () => {
       clearTimeout(this.busyTimer);
       clearTimeout(this.clockTimer);
-      this.queue.length = 0;
-      this.tabs.close();
+      clearTimeout(this.keepTimer);
+      const waiting = this.queue.splice(0).flatMap((work) => appended(work) ?? []);
       this.dropBrain();
       await this.jobs.end();
       await this.ticket?.release();
-      await this.store.close();
+      // An inbox needs no lock, so another tab doesn't wait for this.
+      await Promise.resolve(this.doing).catch(() => {});
+      this.unkept.push(...waiting);
+      await this.keepAgain().catch(() => {});
+      this.tabs.close();
+      this.store.close();
       this.idle.forEach((tell) => tell());
     })();
     return this.ended;
@@ -186,8 +214,23 @@ export class BrowserAppHost {
     const { host, effects } = stepAppHostModel(this.model, input, this.options.protocol);
     this.model = host;
     if (effects.some((effect) => effect.type === "send")) this.countedFrom = null;
+    if (host.takeoverAskedAt === null) this.takeoverDue = null;
+    else this.takeoverDue ??= performance.now() + TAKEOVER_MS;
+    if (host.lock === "held") this.asked = null;
+    if (effects.some((effect) => effect.type === "ask-takeover")) {
+      this.lastAskAt = Math.max(Date.now(), this.lastAskAt + 1);
+      this.asked = { at: this.lastAskAt, by: this.tabId };
+    }
     this.add(...effects);
     this.setClock();
+  }
+
+  /** The last tap wins. Two tabs can ask before either hears the other, so the one with the earlier tap gives way. */
+  private heardAsk(ask: Ask): void {
+    this.lastAskAt = Math.max(this.lastAskAt, ask.at);
+    if (this.asked && isBefore(ask, this.asked)) return;
+    this.asked = null;
+    this.apply({ type: "takeover-asked", now: Date.now() });
   }
 
   private add(...work: Work[]): void {
@@ -202,8 +245,8 @@ export class BrowserAppHost {
     this.working = true;
     for (let next = this.queue.shift(); next; next = this.queue.shift()) {
       try {
-        const waiting = this.perform(next);
-        if (waiting) await waiting;
+        this.doing = this.perform(next);
+        if (this.doing) await this.doing;
       } catch (error) {
         if (next.type === "lock-came") this.fail(error);
         else this.report(`${next.type}: ${String(error)}`);
@@ -233,16 +276,26 @@ export class BrowserAppHost {
   private perform(work: Work): Promise<void> | void {
     switch (work.type) {
       case "lock": return work.action === "release" ? this.release() : this.ask(work.action === "acquire");
-      case "lock-came": return this.lockCame((work as { ticket: LockTicket }).ticket);
+      case "lock-came": return this.lockCame((work as unknown as { ticket: LockTicket }).ticket);
       case "look-in-inbox": return this.lookInInbox();
-      case "inbox": return this.changeInbox(work as { action: string; entry: Entry });
-      case "start-job": return this.jobs.start((work as unknown as { job: Job }).job, (work as { generation: number }).generation);
-      case "cancel-job": return this.jobs.cancel((work as { id: string }).id, (work as { generation: number }).generation);
+      case "keep-again": return this.keepAgain().finally(() => this.keepLater());
+      case "inbox": return this.changeInbox(work as unknown as { action: string; entry: Entry });
+      case "start-job": return this.startJob(work as unknown as { job: Job; generation: number });
+      case "cancel-job": return this.cancelJob(work as unknown as { id: string; generation: number });
       case "drop-brain": return this.dropBrain();
-      case "send": return this.send(work as { message: Message; generation: number });
-      case "ask-takeover": return this.tabs.postMessage("takeover");
+      case "send": return this.send(work as unknown as { message: Message; generation: number });
+      // No request of its own is left when a later one came first, and then that one stands.
+      case "ask-takeover": return this.asked ? this.tabs.postMessage(this.asked) : undefined;
       default: return this.options.present(work);
     }
+  }
+
+  private startJob({ job, generation }: { job: Job; generation: number }): void {
+    this.jobs.start(job, generation);
+  }
+
+  private cancelJob({ id, generation }: { id: string; generation: number }): Promise<void> {
+    return this.jobs.cancel(id, generation);
   }
 
   private ask(saysBusy: boolean): void {
@@ -262,6 +315,8 @@ export class BrowserAppHost {
     if (ticket !== this.ticket) return;
     clearTimeout(this.busyTimer);
     this.busyTimer = undefined;
+    // Before the read, so the brain gets it with the rest. If it still can't be kept, the app stops instead of losing it.
+    await this.keepAgain();
     const store = await this.store.read(this.options.appVersion);
     // While it was reading, the model may have taken its request back: that waits in the queue, and this lock goes with it.
     if (this.queue.some((next) => next.type === "lock" && next.action === "release")) return;
@@ -282,8 +337,28 @@ export class BrowserAppHost {
   private async changeInbox({ action, entry }: { action: string; entry: Entry }): Promise<void> {
     if (action === "count") return this.store.count(entry);
     if (action === "delete") return this.store.remove(entry.id);
-    await this.store.append(entry);
-    if (!this.ended) this.tabs.postMessage("inbox");
+    this.unkept.push(entry);
+    try {
+      await this.keepAgain();
+    } finally {
+      this.keepLater();
+    }
+  }
+
+  /** Puts in the inbox what it hasn't taken yet, oldest first. */
+  private async keepAgain(): Promise<void> {
+    if (!this.unkept.length) return;
+    while (this.unkept.length) {
+      await this.store.append(this.unkept[0]!);
+      this.unkept.shift();
+    }
+    this.tabs.postMessage("inbox");
+  }
+
+  private keepLater(): void {
+    if (this.ended || !this.unkept.length) return;
+    clearTimeout(this.keepTimer);
+    this.keepTimer = setTimeout(() => this.add({ type: "keep-again" }), KEEP_AGAIN_MS);
   }
 
   private async lookInInbox(): Promise<void> {
@@ -312,6 +387,9 @@ export class BrowserAppHost {
     this.brain = { port, generation };
     port.addEventListener("message", (event) => {
       let reply: unknown = null;
+      if (this.brain?.port !== port) return;
+      // The model may have a message that waits its turn here, and this can't be the answer to it.
+      if (this.countedFrom === null) return this.report("a reply with no message in flight");
       try { reply = unpackAppHostReply((event as MessageEvent<AppHostPacket>).data); } catch { /* The model reports what isn't a reply. */ }
       this.apply({ type: "reply", generation, now: Date.now(), reply });
     });
@@ -334,25 +412,37 @@ export class BrowserAppHost {
     this.brain = null;
   }
 
-  /** Arranges the next clock the model needs. */
+  /** Arranges the next clock the model needs. Each limit counts from its own start, so input that keeps coming can't put one off. */
   private setClock(): void {
-    clearTimeout(this.clockTimer);
-    const { active, wakeAt, startedAt, takeoverAskedAt, lock, loadedRevision } = this.model;
+    const { active, wakeAt, startedAt, lock, loadedRevision } = this.model;
     const now = Date.now();
-    const waits: number[] = [];
-    if (active && this.countedFrom !== null) waits.push(CHECK_MS);
-    if (wakeAt !== null) waits.push(Number(wakeAt) - now);
-    if (takeoverAskedAt !== null) waits.push(Number(takeoverAskedAt) + 2_000 - now);
+    const time = performance.now();
+    const dues: number[] = [];
+    if (active && this.countedFrom !== null) dues.push(this.countedFrom + CHECK_MS);
+    if (this.takeoverDue !== null) dues.push(this.takeoverDue);
+    if (wakeAt !== null) dues.push(time + Number(wakeAt) - now);
     // At other times a clock can't prove a start, so arranging one would only repeat it.
-    if (startedAt !== null && lock === "held" && loadedRevision !== null && active?.type !== "start") waits.push(Number(startedAt) + 60_000 - now);
-    if (!waits.length || this.ended) return;
-    const wait = Math.min(Math.max(0, Math.min(...waits)), LONGEST_TIMER);
-    this.clockTimer = setTimeout(() => {
-      const time = performance.now();
-      // A check that comes much later than arranged means the page slept, and only time it was running counts.
-      const ran = this.countedFrom === null ? 0 : Math.floor(Math.min(time - this.countedFrom, wait + CHECK_MS));
-      if (this.countedFrom !== null) this.countedFrom = time;
-      this.apply({ type: "clock", now: Date.now(), ran, start: this.start() });
-    }, wait);
+    if (startedAt !== null && lock === "held" && loadedRevision !== null && active?.type !== "start") dues.push(time + Number(startedAt) + 60_000 - now);
+    const due = this.ended ? Infinity : Math.min(Infinity, ...dues);
+    // One that goes off in time stays, even when it's early: input could otherwise keep a clock that is due from ever going off.
+    if (this.clockTimer !== undefined && due !== Infinity && this.clockAt <= due + 1) return;
+    clearTimeout(this.clockTimer);
+    this.clockTimer = undefined;
+    this.clockAt = due;
+    if (due === Infinity) return;
+    this.clockTimer = setTimeout(() => this.clock(), Math.min(Math.max(0, Math.ceil(due - time)), LONGEST_TIMER));
+  }
+
+  private clock(): void {
+    this.clockTimer = undefined;
+    const time = performance.now();
+    // A check that comes much later than arranged means the page slept, and only time it was running counts.
+    const ran = this.countedFrom === null ? 0 : Math.floor(Math.min(time - this.countedFrom, 2 * CHECK_MS));
+    if (this.countedFrom !== null) this.countedFrom = time;
+    const { takeoverAskedAt } = this.model;
+    // If the device's clock was set back meanwhile, the time it would have shown without that.
+    const now = this.takeoverDue !== null && time >= this.takeoverDue ? Math.max(Date.now(), Number(takeoverAskedAt) + TAKEOVER_MS) : Date.now();
+    this.apply({ type: "clock", now, ran, start: this.start() });
+    this.setClock();
   }
 }

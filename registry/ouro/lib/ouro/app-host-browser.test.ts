@@ -3,7 +3,7 @@ import { BrowserJobs, BrowserStore, JobFailure, LockTicket } from "./app-host-br
 import type { Job, JobInputs } from "./app-host-core";
 
 type Answers = ConstructorParameters<typeof BrowserJobs>[0]["answer"];
-const cleanups: (() => Promise<unknown>)[] = [];
+const cleanups: (() => unknown)[] = [];
 afterEach(async () => {
   for (const clean of cleanups.splice(0).reverse()) await clean();
   vi.restoreAllMocks();
@@ -53,7 +53,7 @@ describe("an app's browser store", () => {
     await first.perform(write("list", 1, 2, 3), live);
     await first.perform(job("setting-write", { key: "theme", value: { dark: true, at: 9007199254740993n } }), live);
     await first.perform(job("key-write", { key: "token", bytes: new Uint8Array([7, 8]) }), live);
-    await first.close();
+    first.close();
     const again = openStore(name);
     expect(await again.perform(job("file-read", { path: "list" }), live)).toEqual(new Uint8Array([1, 2, 3]));
     expect(await again.perform(job("setting-read", { key: "theme" }), live)).toEqual({ dark: true, at: 9007199254740993n });
@@ -77,13 +77,18 @@ describe("an app's browser store", () => {
     expect((await store.read("1")).revision).toBe(2);
   });
 
-  it("keeps the old file and the old revision when a save is stopped", async () => {
+  it.each(["before its transaction", "in its transaction"])("keeps the old file and the old revision when a save is stopped %s", async (when) => {
     const store = openStore(appName());
     await store.perform(write("list", 1), live);
     const stop = new AbortController();
+    const put = vi.spyOn(IDBObjectStore.prototype, "put");
     const saving = store.perform(write("list", 2), stop.signal);
+    const failed = expect(saving).rejects.toThrow();
+    // A microtask each: the save writes the file in one of these, and nothing it asked for can have ended yet.
+    if (when === "in its transaction") for (let turn = 0; turn < 50 && !put.mock.calls.length; turn += 1) await Promise.resolve();
+    expect(put.mock.calls.length > 0).toBe(when === "in its transaction");
     stop.abort();
-    await expect(saving).rejects.toThrow();
+    await failed;
     expect(await store.perform(job("file-read", { path: "list" }), live)).toEqual(new Uint8Array([1]));
     expect((await store.read("1")).revision).toBe(1);
   });
@@ -266,14 +271,57 @@ describe("an app's jobs", () => {
     expect(answers).toEqual([]);
   });
 
-  it("changes nothing once a save's cancel has ended", async () => {
+  it("changes nothing once a save's cancel has ended, even one with its transaction open", async () => {
     const { jobs, store, answers } = setUp();
+    await store.read("1");
+    const put = vi.spyOn(IDBObjectStore.prototype, "put");
     jobs.start(write("list", 1), 1);
+    for (let turn = 0; turn < 50 && !put.mock.calls.length; turn += 1) await Promise.resolve();
+    expect(put).toHaveBeenCalled();
     await jobs.cancel("a", 1);
     const before = await store.read("1");
     await expect(store.perform(job("file-read", { path: "list" }), live)).rejects.toMatchObject({ reason: "missing" });
     expect(before.revision).toBe(0);
     expect(answers).toEqual([]);
+  });
+
+  it("doesn't wait for a key to be encrypted when its write is cancelled, and never stores it", async () => {
+    const { jobs, store } = setUp();
+    let finish!: () => void;
+    const encrypt = crypto.subtle.encrypt.bind(crypto.subtle);
+    const held = new Promise<void>((resolve) => { finish = resolve; });
+    const encrypting = vi.spyOn(crypto.subtle, "encrypt").mockImplementation(async (...given) => { await held; return encrypt(...given); });
+    jobs.start(job("key-write", { key: "token", bytes: new Uint8Array([1]) }), 1);
+    await expect.poll(() => encrypting.mock.calls).toHaveLength(1);
+    await jobs.cancel("a", 1);
+    finish();
+    // Keys take turns, so this read comes after the write has given up.
+    await expect(store.perform(job("key-read", { key: "token" }), live)).rejects.toMatchObject({ reason: "missing" });
+    expect((await store.read("1")).revision).toBe(0);
+  });
+
+  it("ends without a finish job that ignores its time limit", async () => {
+    const { store } = setUp();
+    const jobs = new BrowserJobs({
+      store, actions: { stuck: () => new Promise(() => {}) }, timeLimits: { action: 5 },
+      answer: () => {}, report: () => {}, timeUp: (id, generation) => { void jobs.cancel(id, generation); },
+    });
+    jobs.start({ ...job("action", { name: "stuck", input: null }), finish: true }, 1);
+    await jobs.end();
+  });
+
+  it("keeps a new job's answer when a cancelled one with its id ends late", async () => {
+    const waiting: ((value: string) => void)[] = [];
+    const { jobs, answers } = setUp({ actions: { ask: () => new Promise<string>((resolve) => { waiting.push(resolve); }) } });
+    const ask = job("action", { name: "ask", input: null });
+    jobs.start(ask, 1);
+    await expect.poll(() => waiting).toHaveLength(1);
+    await jobs.cancel("a", 1);
+    jobs.start(ask, 1);
+    await expect.poll(() => waiting).toHaveLength(2);
+    waiting[0]!("old");
+    waiting[1]!("new");
+    await expect.poll(() => answers).toEqual([["a", 1, { ok: true, value: "new" }]]);
   });
 
   it("lets a save and a finish job end, and stops the rest", async () => {

@@ -6,6 +6,7 @@ import {
   type Message, type NormalReply,
 } from "./app-host-core";
 import type { AppHostProtocol } from "./app-host-model";
+import { BrowserStore } from "./app-host-browser";
 import { BrowserAppHost, type BrowserAppHostOptions } from "./app-host-runtime";
 
 const protocol = {
@@ -42,10 +43,24 @@ function tab(name: string, brain: Brain | BrowserAppHostOptions["brain"], isPort
   hosts.push(host);
   const words = () => shown.filter((effect) => effect.type === "say").map((effect) => effect.words);
   const pages = () => shown.filter((effect) => effect.type === "fallback").map((effect) => effect.reason);
-  return { host, shown, got, words, pages };
+  const reports = () => shown.filter((effect) => effect.type === "report").map((effect) => String(effect.reason));
+  return { host, shown, got, words, pages, reports };
 }
 const nothing: Brain = () => ({ v: 2 });
 const save = (id: string, value: number): NormalReply => ({ v: 2, jobs: [{ id, kind: "setting-write", input: { key: "k", value } }] });
+const readBack: Brain = (message) => message.type === "start"
+  ? { v: 2, jobs: [{ id: "read", kind: "setting-read", input: { key: "k" } }] } : { v: 2 };
+/** Counts the Workers a host ends. */
+function countedWorker() {
+  const ended: Worker[] = [];
+  const make = () => {
+    const made = worker();
+    const terminate = made.terminate.bind(made);
+    made.terminate = () => { ended.push(made); terminate(); };
+    return made;
+  };
+  return { make, ended };
+}
 const locksOf = async (name: string) => {
   const { held = [], pending = [] } = await navigator.locks.query();
   return [held, pending].map((locks) => locks.filter((lock) => lock.name === `ouro-app:${name}`).length);
@@ -57,6 +72,7 @@ describe("a browser app host with its brain in a Worker", () => {
     const first = tab(name, worker, true);
     await first.host.open();
     await expect.poll(first.words).toEqual(["open missing 0"]);
+    expect(first.shown.filter((effect) => effect.type === "draw")).toHaveLength(1);
     first.host.device({ change: "language", value: "add" });
     first.host.device({ change: "language", value: "add" });
     await expect.poll(first.words).toEqual(["open missing 0", "save-1 ok 2", "save-2 ok 2"]);
@@ -68,21 +84,31 @@ describe("a browser app host with its brain in a Worker", () => {
   });
 
   it("starts a new brain after one breaks", async () => {
-    const { host, words, shown } = tab(appName(), worker, true);
+    const { make, ended } = countedWorker();
+    const { host, words, reports } = tab(appName(), make, true);
     await host.open();
     await expect.poll(words).toHaveLength(1);
     host.device({ change: "language", value: "throw" });
     await expect.poll(words).toHaveLength(2);
-    expect(shown.some((effect) => effect.type === "report" && String(effect.reason).includes("the brain broke"))).toBe(true);
+    expect(reports().some((reason) => reason.includes("the brain broke"))).toBe(true);
+    expect(ended).toHaveLength(1);
   });
 
   // real clock: the host gives a hung brain ten seconds, and only a real Worker can hang without holding up the page.
-  it("ends a brain that hangs, and starts another", { timeout: 40_000 }, async () => {
-    const { host, words } = tab(appName(), worker, true);
+  it("ends a brain that hangs, and starts another, while a person goes on pressing", { timeout: 40_000 }, async () => {
+    const { make, ended } = countedWorker();
+    const { host, words } = tab(appName(), make, true);
     await host.open();
     await expect.poll(words).toHaveLength(1);
     host.device({ change: "language", value: "hang" });
-    await expect.poll(words, { timeout: 30_000 }).toHaveLength(2);
+    // Input that comes more often than the brain is checked must not put the check off.
+    const pressing = setInterval(() => host.back(), 100);
+    try {
+      await expect.poll(words, { timeout: 30_000 }).toHaveLength(2);
+    } finally {
+      clearInterval(pressing);
+    }
+    expect(ended).toHaveLength(1);
   });
 });
 
@@ -118,12 +144,57 @@ describe("a browser app host", () => {
     expect(Number(got[1]!.now)).toBeGreaterThanOrEqual(Number(got[0]!.now) + 50);
   });
 
+  it("takes one reply for a message, and doesn't use a second one for the next", async () => {
+    let answer!: (event: Event) => void;
+    const sent: string[] = [];
+    const port = {
+      addEventListener: (type: string, listener: (event: Event) => void) => { if (type === "message") answer = listener; },
+      postMessage: (packet: { json: string }) => { sent.push((JSON.parse(packet.json) as { type: string }).type); },
+      terminate: () => {},
+    } as unknown as ReturnType<BrowserAppHostOptions["brain"]>;
+    const { host, words, reports } = tab(appName(), () => port, true, { actions: { ask: () => new Promise(() => {}) } });
+    const reply = (value: object) => answer(new MessageEvent("message", { data: { json: JSON.stringify({ v: 2, ...value }), bytes: [] } }));
+    await host.open();
+    await expect.poll(() => sent).toEqual(["start"]);
+    reply({ jobs: [{ id: "ask", kind: "action", input: { name: "ask", input: null } }] });
+    host.device({ change: "network", value: "offline" });
+    expect(sent).toEqual(["start", "device"]);
+    reply({ cancel: ["ask"] });
+    // The next message is decided, but the host is still stopping the job, so this can't be its answer.
+    expect(sent).toHaveLength(2);
+    reply({ say: "too many" });
+    await expect.poll(() => sent).toEqual(["start", "device", "answer"]);
+    reply({ say: "done" });
+    expect(words()).toEqual(["done"]);
+    expect(reports()).toEqual(["a reply with no message in flight"]);
+  });
+
+  it("keeps the good parts of a reply when its jobs are broken", async () => {
+    const { host, words, reports } = tab(appName(), () => ({ v: 2, say: "still here", jobs: [null, 7] }) as unknown as NormalReply);
+    await host.open();
+    await expect.poll(words).toEqual(["still here"]);
+    expect(reports()).toHaveLength(2);
+  });
+
+  it("gives an answer its bytes when a second job took the first one's id", async () => {
+    const { host, got } = tab(appName(), (message) => message.type === "start" ? { v: 2, jobs: [
+      { id: "same", kind: "random", input: { count: 3 } }, { id: "same", kind: "setting-read", input: { key: "k" } },
+    ] } : { v: 2 });
+    await host.open();
+    await expect.poll(() => got[1]).toMatchObject({ type: "answer", result: { ok: true, value: expect.any(Uint8Array) as unknown } });
+  });
+
   it("answers a job that runs past its limit, once", async () => {
+    const late: (() => void)[] = [];
     const { host, got } = tab(appName(), (message) => message.type === "start"
       ? { v: 2, jobs: [{ id: "slow", kind: "action", input: { name: "slow", input: null } }] } : { v: 2 },
-      false, { actions: { slow: () => new Promise(() => {}) }, timeLimits: { action: 5 } });
+      false, { actions: { slow: () => new Promise((resolve) => { late.push(() => resolve("late")); }) }, timeLimits: { action: 5 } });
     await host.open();
     await expect.poll(() => got[1]).toMatchObject({ type: "answer", id: "slow", result: { ok: false, error: "timed-out" } });
+    late[0]!();
+    host.device({ change: "network", value: "offline" });
+    await expect.poll(() => got.at(-1)!.type).toBe("device");
+    expect(got.filter((message) => message.type === "answer")).toHaveLength(1);
   });
 
   it("shows its own page after a brain that fails to start twice", async () => {
@@ -132,6 +203,12 @@ describe("a browser app host", () => {
     await host.open();
     await expect.poll(pages).toEqual(["bad-starts"]);
     await expect.poll(() => locksOf(name)).toEqual([0, 0]);
+  });
+
+  it("shows its own page for a brain that speaks another version", async () => {
+    const { host, pages } = tab(appName(), () => ({ v: 1 }) as unknown as NormalReply);
+    await host.open();
+    await expect.poll(pages).toEqual(["version"]);
   });
 
   it("shows its own page when the store can't be read", async () => {
@@ -170,6 +247,25 @@ describe("a browser app host", () => {
     await expect.poll(() => again.got[1]).toMatchObject({ result: { ok: true, value: 6 } });
   });
 
+  it("leaves nothing behind after it is opened and closed 50 times", { timeout: 60_000 }, async () => {
+    const name = appName();
+    const { make, ended } = countedWorker();
+    for (let turn = 0; turn < 50; turn += 1) {
+      const { host, words } = tab(name, make, true);
+      await host.open();
+      await expect.poll(words).toHaveLength(1);
+      await host.close();
+    }
+    expect(ended).toHaveLength(50);
+    expect(await locksOf(name)).toEqual([0, 0]);
+    // A store that was left open would block this.
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.deleteDatabase(`ouro-app:${name}`);
+      request.onsuccess = () => resolve();
+      request.onblocked = () => reject(new Error("The store is still open"));
+    });
+  });
+
   it("leaves no lock behind when it is ended while it opens", async () => {
     const name = appName();
     const { host, got } = tab(name, nothing);
@@ -184,13 +280,75 @@ describe("a browser app host", () => {
 describe("an app open in several tabs", () => {
   it("runs in the first, and gives it what the second was opened for", async () => {
     const name = appName();
-    const first = tab(name, (message) => message.type === "errand" ? { v: 2, errandsDone: [message.id] } : { v: 2 });
+    const first = tab(name, (message) => message.type === "errand" ? { ...save("keep", 3), errandsDone: [message.id] } : { v: 2 });
     await first.host.open();
     const second = tab(name, nothing);
     await second.host.open({ link: "https://example.test/b" });
     expect(second.pages()).toEqual(["store-in-use"]);
-    await expect.poll(() => first.got.at(-1)).toMatchObject({ type: "errand", value: { link: "https://example.test/b" } });
+    await expect.poll(() => first.got.at(-1)).toMatchObject({ type: "answer", id: "keep", result: { ok: true } });
+    expect(first.got.filter((message) => message.type === "errand")).toMatchObject([{ value: { link: "https://example.test/b" } }]);
     expect(second.got).toEqual([]);
+    await second.host.close();
+    // The save landed, so the next start doesn't get the errand again.
+    await first.host.close();
+    const next = tab(name, readBack);
+    await next.host.open();
+    await expect.poll(() => next.got.map((message) => message.type)).toEqual(["start", "answer"]);
+    expect(next.got[1]).toMatchObject({ result: { ok: true, value: 3 } });
+  });
+
+  it("gives an errand again when the save it was done in failed", async () => {
+    const name = appName();
+    const first = tab(name, (message) => message.type === "errand" ? { ...save("keep", 3), errandsDone: [message.id] } : { v: 2 });
+    await first.host.open();
+    await expect.poll(() => first.got).toHaveLength(1);
+    const put = IDBObjectStore.prototype.put;
+    const refusing = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (this: IDBObjectStore, value: unknown, key?: IDBValidKey) {
+      if (key === "setting:k") throw new DOMException("full", "QuotaExceededError");
+      return put.call(this, value, key);
+    });
+    const second = tab(name, nothing);
+    await second.host.open({ link: "https://example.test/c" });
+    await expect.poll(() => first.got.at(-1)).toMatchObject({ type: "answer", id: "keep", result: { ok: false } });
+    refusing.mockRestore();
+    await second.host.close();
+    await first.host.close();
+    const next = tab(name, nothing);
+    await next.host.open();
+    await expect.poll(() => next.got.map((message) => message.type)).toEqual(["start", "errand"]);
+    expect(next.got[1]).toMatchObject({ value: { link: "https://example.test/c" } });
+  });
+
+  it("keeps a link the inbox refused at first, and gives it to the tab once it runs", async () => {
+    const name = appName();
+    const first = tab(name, nothing);
+    await first.host.open();
+    const refusing = vi.spyOn(BrowserStore.prototype, "append").mockRejectedValue(new DOMException("full", "QuotaExceededError"));
+    const second = tab(name, nothing);
+    await second.host.open({ link: "https://example.test/d" });
+    await expect.poll(second.reports).toHaveLength(1);
+    refusing.mockRestore();
+    await first.host.close();
+    await expect.poll(() => second.got.map((message) => message.type)).toEqual(["start", "errand"]);
+    expect(second.got[1]).toMatchObject({ value: { link: "https://example.test/d" } });
+  });
+
+  it("goes to the tab with the last tap when two are tapped before either hears the other", async () => {
+    const name = appName();
+    const first = tab(name, nothing);
+    await first.host.open();
+    await expect.poll(() => first.got).toHaveLength(1);
+    const early = tab(name, nothing);
+    await early.host.open();
+    const last = tab(name, nothing);
+    await last.host.open();
+    // Both in one task, so neither has heard the other.
+    early.host.carryOn();
+    const tapped = Date.now();
+    while (Date.now() === tapped);
+    last.host.carryOn();
+    await expect.poll(() => last.got.map((message) => message.type)).toContain("start");
+    expect(early.got).toEqual([]);
   });
 
   it("carries on in the tab where somebody asked, ahead of one that waited longer", async () => {
@@ -201,16 +359,18 @@ describe("an app open in several tabs", () => {
     await expect.poll(() => first.got).toHaveLength(1);
     const waiting = tab(name, nothing);
     await waiting.host.open();
-    const asked = tab(name, (message) => message.type === "start"
-      ? { v: 2, jobs: [{ id: "read", kind: "setting-read", input: { key: "k" } }] } : { v: 2 });
+    const asked = tab(name, readBack);
     await asked.host.open();
     asked.host.carryOn();
     // The first tab's save landed before the asked one read it.
     await expect.poll(() => asked.got[1]).toMatchObject({ type: "answer", result: { ok: true, value: 9 } });
     expect(first.pages()).toEqual(["store-in-use"]);
     expect(waiting.got).toEqual([]);
-    // One tab has the lock and the other two wait.
+    // The first tab is in the back, so it asks for nothing until somebody returns to it, and then it waits its turn.
+    expect(await locksOf(name)).toEqual([1, 1]);
+    first.host.life("foreground");
     await expect.poll(() => locksOf(name)).toEqual([1, 2]);
+    expect(asked.pages()).toEqual(["store-in-use"]);
   });
 
   it("carries on within its limit when the other tab's brain won't answer", async () => {
@@ -220,8 +380,23 @@ describe("an app open in several tabs", () => {
     await expect.poll(() => first.got).toHaveLength(1);
     const second = tab(name, nothing);
     await second.host.open();
+    const clock = Date.now.bind(Date);
     second.host.carryOn();
-    await expect.poll(() => second.got.map((message) => message.type)).toContain("start");
+    await expect.poll(() => first.got.at(-1)!.type).toBe("life");
+    const from = performance.now();
+    // Somebody sets the device's clock back by a minute, which must not add to the two seconds.
+    vi.spyOn(Date, "now").mockImplementation(() => clock() - 60_000);
+    // Input goes on in the tab that has to let go, and must not put it off either.
+    const typing = setInterval(() => first.host.back(), 50);
+    let took = 0;
+    try {
+      await expect.poll(() => second.got.map((message) => message.type)).toContain("start");
+      took = performance.now() - from;
+    } finally {
+      clearInterval(typing);
+    }
+    // Two seconds, and room for a busy machine; without the limit it would be ten, when the brain counts as stopped.
+    expect(took).toBeLessThan(8_000);
     expect(first.pages()).toEqual(["store-in-use"]);
   });
 
@@ -241,7 +416,13 @@ describe("an app open in several tabs", () => {
     await host.open();
     await expect.poll(() => got).toHaveLength(1);
     host.life("background");
+    host.device({ change: "link", value: "https://example.test/e" });
     host.timeUp();
     await expect.poll(() => locksOf(name)).toEqual([0, 0]);
+    // The system may end the page now, so the link it held is in the inbox.
+    const next = tab(name, nothing);
+    await next.host.open();
+    await expect.poll(() => next.got.map((message) => message.type)).toEqual(["start", "errand"]);
+    expect(next.got[1]).toMatchObject({ value: { link: "https://example.test/e" } });
   });
 });

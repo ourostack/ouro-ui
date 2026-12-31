@@ -5,12 +5,12 @@ import { serveBrain } from "@/registry/ouro/lib/ouro/app-host-brain";
 let list: number[] = [];
 let saves = 0;
 
-const screen = (text: string): NormalReply["tree"] => ({
-  id: "root", component: "Column", properties: {}, children: [
-    { id: "text", component: "Text", properties: { text }, children: [] },
-    { id: "add", component: "Button", properties: { label: "Add" }, children: [] },
+const screen = (text: string): NonNullable<NormalReply["tree"]> => ({
+  id: "root", component: "Stack", props: {}, children: [
+    { id: "text", component: "Text", props: { text }, children: [] },
+    { id: "add", component: "Screen.Button", props: { label: "Add" }, children: [] },
   ],
-}) as unknown as NormalReply["tree"];
+});
 
 serveBrain((message) => {
   if (message.type === "start") return { v: 2, tree: screen("opening"), jobs: [{ id: "open", kind: "file-read", input: { path: "list" } }] };

@@ -17,6 +17,7 @@ const APP_JOB_LIMIT = 30_000;
 /** setTimeout reads a longer delay as none. */
 export const LONGEST_TIMER = 2_147_483_647;
 const MOST_RANDOM_BYTES = 1_048_576;
+const OPEN_MS = 10_000;
 
 /**
  * Why a job failed. An app's own handler throws one to choose the reason its brain hears.
@@ -43,9 +44,22 @@ function result<T>(request: IDBRequest<T>): Promise<T> {
 function openDatabase(name: string): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const opening = indexedDB.open(`ouro-app:${name}`, 1);
+    let late = false;
+    // An open that another page blocks says nothing, and the app would wait on it with no page to show.
+    const timer = setTimeout(() => {
+      late = true;
+      reject(new Error("The browser didn't open the app's store"));
+    }, OPEN_MS);
     opening.onupgradeneeded = () => opening.result.createObjectStore("data");
-    opening.onsuccess = () => resolve(opening.result);
-    opening.onerror = () => reject(opening.error);
+    opening.onsuccess = () => {
+      clearTimeout(timer);
+      if (late) opening.result.close();
+      else resolve(opening.result);
+    };
+    opening.onerror = () => {
+      clearTimeout(timer);
+      reject(opening.error);
+    };
   });
 }
 
@@ -63,6 +77,8 @@ export class BrowserStore {
   private readonly name: string;
   private opened: Promise<IDBDatabase> | null = null;
   private closed = false;
+  /** The transactions that may still change the store, by the signal that stops them. */
+  private readonly changing = new Map<AbortSignal, Promise<void>>();
   // Keys are encrypted before they are stored, so without a queue a later write could land first.
   private keys: Promise<void> = Promise.resolve();
 
@@ -92,6 +108,7 @@ export class BrowserStore {
     });
     const abort = () => { try { transaction.abort(); } catch { /* It has ended. */ } };
     signal?.addEventListener("abort", abort);
+    if (signal && mode === "readwrite") this.changing.set(signal, settled(ended));
     try {
       const value = await work(transaction.objectStore("data"));
       await ended;
@@ -102,6 +119,7 @@ export class BrowserStore {
       throw error;
     } finally {
       signal?.removeEventListener("abort", abort);
+      if (signal) this.changing.delete(signal);
     }
   }
 
@@ -152,6 +170,14 @@ export class BrowserStore {
 
   remove(id: string): Promise<void> {
     return this.transact("readwrite", async (data) => { data.delete(`inbox:${id}`); });
+  }
+
+  /**
+   * Ends once a job whose signal has aborted can't change the store. Only an open transaction has to be waited for: the
+   * signal is read again before one is opened.
+   */
+  async stopped(signal: AbortSignal): Promise<void> {
+    await this.changing.get(signal);
   }
 
   /** Does a job that reads or changes the store. A change and its revision land together or not at all. */
@@ -224,9 +250,10 @@ export class BrowserStore {
     });
   }
 
-  async close(): Promise<void> {
+  /** Closes the store once its open transactions have ended. One that is still opening is closed when it comes. */
+  close(): void {
     this.closed = true;
-    await this.opened?.then((db) => db.close(), () => {});
+    void this.opened?.then((db) => db.close(), () => {});
   }
 }
 
@@ -297,7 +324,8 @@ function failure(job: Job, error: unknown): JobError {
  * @internal
  */
 export class BrowserJobs {
-  private readonly running = new Map<string, { job: Job; generation: number; stop: AbortController; timer: ReturnType<typeof setTimeout>; ended: Promise<void> }>();
+  /** `over` resolves when the job has ended, or has been stopped and can't change the store. */
+  private readonly running = new Map<string, { job: Job; generation: number; stop: AbortController; timer: ReturnType<typeof setTimeout>; over: Promise<void> }>();
   private readonly options: {
     store: BrowserStore;
     actions?: Record<string, JobHandler>;
@@ -325,10 +353,15 @@ export class BrowserJobs {
     const key = `${generation}:${job.id}`;
     const stop = new AbortController();
     const end = (answer: Answer) => {
+      // A stopped job may end long after, when another one has its id.
+      if (stop.signal.aborted) return;
       clearTimeout(this.running.get(key)?.timer);
       this.running.delete(key);
-      if (!stop.signal.aborted) this.options.answer(job.id, generation, answer);
+      this.options.answer(job.id, generation, answer);
     };
+    const stopped = new Promise<void>((resolve) => {
+      stop.signal.addEventListener("abort", () => { void this.options.store.stopped(stop.signal).then(resolve); });
+    });
     const ended = Promise.resolve().then(() => this.run(job, stop.signal)).then(
       (value) => end({ ok: true, value }),
       (error: unknown) => {
@@ -339,23 +372,25 @@ export class BrowserJobs {
       },
     );
     const limit = this.options.timeLimits?.[job.kind] ?? TIME_LIMITS[job.kind] ?? APP_JOB_LIMIT;
-    this.running.set(key, { job, generation, stop, ended, timer: setTimeout(() => this.options.timeUp(job.id, generation), limit) });
+    const timer = setTimeout(() => this.options.timeUp(job.id, generation), limit);
+    this.running.set(key, { job, generation, stop, timer, over: Promise.race([ended, stopped]) });
   }
 
-  /** Stops a job without an answer. Once this resolves, one that changes the store can't change it any more. */
+  /** Stops a job without an answer. Once this resolves the job can't change the store. An app's own handler may never notice, and isn't waited for. */
   async cancel(id: string, generation: number): Promise<void> {
-    const running = this.running.get(`${generation}:${id}`);
+    const key = `${generation}:${id}`;
+    const running = this.running.get(key);
     if (!running) return;
     clearTimeout(running.timer);
     running.stop.abort();
-    // Nothing waits for another job: an app's own handler may never notice.
-    if (changesStore(running.job)) await running.ended;
+    await running.over;
+    if (this.running.get(key) === running) this.running.delete(key);
   }
 
-  /** Lets saves and `finish` jobs end, each within its time limit, and stops the others. The owner stops listening first. */
+  /** Lets saves and `finish` jobs end, and stops the others. The owner stops listening first, and still cancels one that is late. */
   async end(): Promise<void> {
-    await Promise.all([...this.running.values()].map(({ job, generation, ended }) =>
-      job.finish || changesStore(job) ? ended : this.cancel(job.id, generation)));
+    await Promise.all([...this.running.values()].map(({ job, generation, over }) =>
+      job.finish || changesStore(job) ? over : this.cancel(job.id, generation)));
   }
 
   private async run(job: Job, signal: AbortSignal): Promise<unknown> {
