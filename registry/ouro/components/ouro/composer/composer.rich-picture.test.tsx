@@ -558,7 +558,7 @@ describe("Composer pictures", () => {
     const editor = screen.container.querySelector<HTMLElement & { __lexicalEditor: LexicalEditor }>("[data-ouro-composer-editor]")!;
     await act(async () => editor.focus());
     await act(async () => editor.__lexicalEditor.update(() => {
-      const block = $getRoot().getChildAtIndex<ElementNode>(Math.max(line, 0))!;
+      const block = $getRoot().getChildAtIndex(Math.max(line, 0)) as ElementNode;
       if (line < 0) block.selectEnd();
       else block.select(0, 0);
     }, { discrete: true }));

@@ -1102,7 +1102,7 @@ function $movePicturesOut(code: ElementNode, isAdded: (picture: PictureNode) => 
   if (added.length === 0) return;
   // A draft that is read back in has a blank line between the code and its pictures.
   let line: ElementNode | undefined;
-  for (let next = code.getNextSibling<ElementNode>(); next && $isParagraphNode(next) && ($isBlank(next) || $isPictureLine(next)); next = next.getNextSibling<ElementNode>()) {
+  for (let next: LexicalNode | null = code.getNextSibling(); next && $isParagraphNode(next) && ($isBlank(next) || $isPictureLine(next)); next = next.getNextSibling()) {
     if ($isPictureLine(next)) line = next;
   }
   if (line) line.append(...added);
