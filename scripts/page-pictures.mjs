@@ -30,6 +30,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readd
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { listJobs } from "./run-jobs.mjs";
 
 export const BRANCH = "pages-side-by-side";
 const TODAY = "Today's app";
@@ -201,7 +202,7 @@ function recentRuns(repo, workflow, branch, platforms, held) {
   const runs = [];
   // Only this repository's own pushes: a fork's pull request can come from a branch with the same name.
   for (const { id, head_sha: sha } of api(repo, `/actions/workflows/${workflow}/runs?branch=${branch}&event=push&per_page=30`).workflow_runs) {
-    runs.push({ id, sha, jobs: api(repo, `/actions/runs/${id}/jobs?filter=all&per_page=100`).jobs, artifacts: api(repo, `/actions/runs/${id}/artifacts?per_page=100`).artifacts });
+    runs.push({ id, sha, jobs: listJobs((path) => api(repo, path), `/actions/runs/${id}`, "filter=all&"), artifacts: api(repo, `/actions/runs/${id}/artifacts?per_page=100`).artifacts });
     const { found } = newest(platforms, runs, held);
     if (platforms.every((platform) => found[platform] || held[platform]?.run >= id)) break;
   }
