@@ -22,7 +22,7 @@ const measures = ["motionProperties", "motionDurations", "motionEasing", "motion
 type Measure = (typeof measures)[number];
 /** What a tooltip says, and the control it is of when the page can tell: its name, what it says, whether it is held off, and whether a fresh page gave it that name. */
 type TipOf = { says: string; words: string; trigger?: { name: string; look: string; off: boolean; own: boolean } };
-type Target = { target: string; look: string; undrawn?: boolean; typing: boolean; arrows: boolean; gesture?: "range" | "drag"; menu: boolean; haspopup?: boolean; tooltip?: boolean; tooltipContent?: boolean; tipOf?: TipOf; plain?: boolean; native?: boolean; tabIndex?: number; catalogue?: string; kind?: string; command?: boolean; popup?: number; moved?: string };
+type Target = { target: string; look: string; node: number; undrawn?: boolean; typing: boolean; arrows: boolean; gesture?: "range" | "drag"; menu: boolean; haspopup?: boolean; tooltip?: boolean; tooltipContent?: boolean; tipOf?: TipOf; plain?: boolean; native?: boolean; tabIndex?: number; catalogue?: string; kind?: string; command?: boolean; popup?: number; moved?: string };
 /**
  * Whether two looks saw one tooltip: the same words on the same control, in the same state. A control that kept its name
  * from a fresh page is the same one with new words (a reaction whose count changed); any other is only while it says the
@@ -893,9 +893,9 @@ for (const engine of engines) {
              * its label or what the control's first press brought, or it changed what the control says about itself (the
              * fixture's `received`); `skipped` says where any other went. Returns how many presses it made, how many
              * reached the control, whether one that reached it reversed the one before, and the control's state after them.
-             * `times` stops after that many presses. `firstShowed` holds what was on the page after the first of them, and what each said.
+             * `times` stops after that many presses. `firstShowed` holds what was on the page after the first of them, by name.
              */
-            async function press(target: string, from: { x: number; y: number }, record: Attempt | undefined, pointed = false, times: 1 | 2 | 3 = 3): Promise<{ presses: number; landed: number; reversed: boolean; after: Pressed; between: Target[]; firstShowed: Map<string, string>; restingTrigger?: string | undefined }> {
+            async function press(target: string, from: { x: number; y: number }, record: Attempt | undefined, pointed = false, times: 1 | 2 | 3 = 3): Promise<{ presses: number; landed: number; reversed: boolean; after: Pressed; between: Target[]; firstShowed: Map<string, Target>; restingTrigger?: string | undefined }> {
               // Judged with the pointer where the press goes, as a person's is, so what it shows there (a stack of toasts
               // fanned out under it) is as the press finds it.
               if (!pointed) await page.mouse.move(from.x, from.y);
@@ -914,7 +914,7 @@ for (const engine of engines) {
               // Read at once, so the reversal follows the press as closely as a person's double press would.
               const first = await call<Pressed>(service, "pressed", target, at.x, at.y, false, true);
               const firstLanded = judged(1, first);
-              const firstShowed = new Map(first.targets.map((item) => [item.target, item.look]));
+              const firstShowed = new Map(first.targets.map((item) => [item.target, item]));
               if (!first.present) {
                 const why = first.hiddenBy ? `hidden from the rest of the page under ${first.hiddenBy} after its first press` : "gone after its first press";
                 if (record) (record.skipped ??= []).push(`${target}: ${why}, so it was not pressed again`);
@@ -1173,15 +1173,18 @@ for (const engine of engines) {
              * Visits what a press revealed. What only its first press showed, or only its second, is gone after all three (a
              * page a Previous button passed on its way), so that control is reached again with that many. A trigger that
              * says it is expanded, or a choice that says it is selected, goes back to a state, not a page, so `reset`
-             * replays its usual three. A page's control that says something else than the one the page before had under its
-             * name may be another, which that name no longer finds, so it is said to be missed.
+             * replays its usual three. Another control, saying something else, under the name one had on the page before is not
+             * found by that name, so it is said to be missed.
              */
-            async function visitRevealed(revealed: Target[], ancestors: Step[], opener: Step, state: Pressed, between: Target[], passed: Set<string>, firstShowed: Map<string, string>): Promise<void> {
+            async function visitRevealed(revealed: Target[], ancestors: Step[], opener: Step, state: Pressed, between: Target[], passed: Set<string>, firstShowed: Map<string, Target>): Promise<void> {
               const pages = state.expanded === null && state.selected === null;
               const byPresses = (presses: 1 | 2) => pages ? revealed.filter((item) => passed.has(item.target) && firstShowed.has(item.target) === (presses === 1)) : [];
               const steps = [byPresses(1), byPresses(2)] as const;
-              const another = new Set(between.filter((item) => pages && item.catalogue === undefined && passed.has(item.target) && firstShowed.has(item.target) && firstShowed.get(item.target) !== item.look).map((item) => item.target));
-              for (const name of another) attempt.incomplete.push(`${name}: what the second press on ${opener.target} showed under this name says something other than what its first press showed there, so it may be another control, which was not visited`);
+              const another = new Set(between.filter((item) => {
+                const before = firstShowed.get(item.target);
+                return pages && item.catalogue === undefined && passed.has(item.target) && before && before.node !== item.node && before.look !== item.look;
+              }).map((item) => item.target));
+              for (const name of another) attempt.incomplete.push(`${name}: what the second press on ${opener.target} showed under this name is another control than its first press showed there, and it was not visited`);
               const stayed = revealed.filter((item) => !steps.some((step) => step.includes(item)));
               if (stayed.length > 0) await visit(stayed, [...ancestors, opener]);
               if (steps[0].length > 0) await visit(steps[0], [...ancestors, { ...opener, presses: 1 }]);
@@ -1437,8 +1440,13 @@ for (const engine of engines) {
                   /** Keeps a tooltip a key left showing, with the way to it, for its control's visit or a look of its own. */
                   const keepTip = (item: Target, step: Step) => {
                     if (!item.tipOf || item.undrawn || focusTipsMissed.has(item.target) || focusTipsLeft.has(item.target)) return;
-                    // One whose control the page cannot tell may be any control's, so only the same step's own is the same one.
-                    const known = keyedTips.find((other) => sameTip(other.tipOf, item.tipOf!) && (other.tipOf.trigger && item.tipOf!.trigger ? true : !other.tipOf.trigger && !item.tipOf!.trigger && other.ways[0]!.at(-1)!.target === step.target));
+                    // One whose control the page cannot tell may be any control's, so only one the same key showed on the same control is the same one.
+                    const known = keyedTips.find((other) => {
+                      if (!sameTip(other.tipOf, item.tipOf!)) return false;
+                      if (other.tipOf.trigger && item.tipOf!.trigger) return true;
+                      const shownBy = other.ways[0]!.at(-1)!;
+                      return !other.tipOf.trigger && !item.tipOf!.trigger && shownBy.target === step.target && shownBy.key === step.key && shownBy.type === step.type;
+                    });
                     if (!known) keyedTips.push({ item, tipOf: item.tipOf, ways: [[...ancestors, step]] });
                     else known.ways.push([...ancestors, step]);
                   };

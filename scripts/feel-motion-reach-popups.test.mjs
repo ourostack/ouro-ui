@@ -200,12 +200,15 @@ test("the motion sweep reaches what was on the page only between a control's pre
   }
 });
 
-test("the motion sweep says a control may be missed when a press puts it where the press before showed another", { timeout: 300_000 }, async () => {
-  const { run, attempt } = await sweep(["PassedInOnePlace"]);
+test("the motion sweep says a control is missed when a press puts it where the press before showed another, and not when one only says something else", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["PassedInOnePlace", "PassedAndRenamed"]);
   for (const motion of ["normal", "reduced"]) {
     const page = attempt("PassedInOnePlace", "exercise", motion);
     assert.equal(page.error, undefined, run.output);
-    assert.match(page.incomplete.join("\n"), /may be another control, which was not visited/, JSON.stringify(page));
+    assert.match(page.incomplete.join("\n"), /is another control than its first press showed there, and it was not visited/, JSON.stringify(page));
+    const renamed = attempt("PassedAndRenamed", "exercise", motion);
+    assert.equal(renamed.error, undefined, run.output);
+    assert.doesNotMatch(renamed.incomplete.join("\n"), /is another control than/, JSON.stringify(renamed));
   }
 });
 

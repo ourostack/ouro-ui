@@ -2385,6 +2385,17 @@ function PassedInOnePlace() {
   );
 }
 
+/** Pages a Previous button steps back through, where one button stays from the second to the third and only says something else there, and the last has none. */
+function PassedAndRenamed() {
+  const [page, setPage] = useState(0);
+  return (
+    <div>
+      <button type="button" style={{ height: 40 }} onClick={() => setPage(Math.min(page + 1, 3))}>Previous</button>
+      {(page === 1 || page === 2) && <div><button type="button" style={{ height: 40 }}>{page === 1 ? "Edit" : "Save"}</button></div>}
+    </div>
+  );
+}
+
 /**
  * A row of two buttons around a close button that no pointer can hit (`pointer-events: none`, see-through until it takes
  * focus), as a popover's close for screen readers is: a pointer over its box is on the row, which holds the other two.
@@ -3722,6 +3733,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/SlidingCatalogue": SlidingCatalogue,
   "feel-reach-fixture/PassedPages": PassedPages,
   "feel-reach-fixture/PassedInOnePlace": PassedInOnePlace,
+  "feel-reach-fixture/PassedAndRenamed": PassedAndRenamed,
   "feel-reach-fixture/PointerlessClose": PointerlessClose,
   "feel-reach-fixture/GoneUnderCover": GoneUnderCover,
   "feel-reach-fixture/NoFocus": () => <div role="option" aria-selected="false" style={{ width: 120, height: 40 }}>Takes no focus</div>,
