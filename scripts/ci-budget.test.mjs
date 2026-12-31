@@ -8,7 +8,7 @@ import { setTimeout, clearTimeout } from "node:timers";
 import { deflateRawSync } from "node:zlib";
 import { parse } from "yaml";
 import { scratchDir } from "./scratch.mjs";
-import { ApiUnavailable, ceilingSeconds, mergeQueueRunsFrom, mergeQueueRunsUrl, main, reportUnavailable, backoffSeconds, baseline, budget, get, retry, criticalPath, earlierWork, freshAttempt, heldSeconds, jobGraph, judge, judgeLane, laneCriticalPath, laneLine, passedAttempt, percentile, previousFull, previousRuns, previousRunWorkFrom, recordPassed, runnerTime, runWalls, unzipOne, waitSteps, wallTime, workSeconds } from "./ci-budget.mjs";
+import { ApiUnavailable, ceilingSeconds, mergeQueueRunsFrom, mergeQueueRunsUrl, main, reportUnavailable, backoffSeconds, baseline, budget, get, retry, criticalPath, earlierWork, freshAttempt, heldSeconds, jobGraph, judge, judgeLane, laneBarSeconds, laneCriticalPath, laneLine, mainLaneReads, mainLaneRunsUrl, mainLaneWorkFrom, passedAttempt, percentile, previousFull, previousRuns, previousRunWorkFrom, recordPassed, runnerTime, runWalls, unzipOne, waitSteps, wallTime, workSeconds } from "./ci-budget.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -207,11 +207,73 @@ test("a set lane budget judges like the main one: within it passes, work past it
   assert.match(laneLine({ ran: true, seconds: 25 * 60, workSeconds: 25 * 60, yieldSeconds: 0, budgetMinutes: 20, verdict: judgeAt({}) }), /budget 20 min, judged past 24\.0 min \(its 20% margin\): past it\.$/);
 });
 
+/** A VoiceOver lane job whose steps are the setup and tests of a real run, in seconds: `setup` before the tests, which are the job's work with the `rest` around them. */
+const voiceOver = (caller, { setup, tests, rest = 0 }) => {
+  const at = (second) => new Date(Date.UTC(2026, 11, 30, 22, 54, second)).toISOString();
+  const end = setup + tests + rest;
+  return { name: `${caller} / voiceover (macos-26)`, conclusion: "success", created_at: at(0), started_at: at(0), completed_at: at(end), steps: [{ name: "Run pnpm i --frozen-lockfile", started_at: at(0), completed_at: at(setup) }, { name: "Screen-reader tests", started_at: at(setup), completed_at: at(setup + tests) }] };
+};
+
+test("a lane as slow as main's own only warns, and one slower than main's still fails (#7816)", () => {
+  // #7719: 25.3 min of lane work, 1,508 s of it the VoiceOver tests, while main's median test step took 1,408 s.
+  const lane = { event: "pull_request", ran: true, criticalSeconds: 27.4 * 60, workSeconds: 25.3 * 60, budgetMinutes: 20 };
+  const mainWorkSeconds = 1408;
+  assert.deepEqual(judgeLane({ ...lane, mainWorkSeconds }), { report: "over", fail: false, reason: null, warning: "main" });
+  assert.deepEqual(judgeLane({ ...lane, mainWorkSeconds, earlierWorkSeconds: 26 * 60 }), { report: "over", fail: false, reason: null, warning: "main" });
+  // The same lane fails without main's time, and against main's of the day before (1,161 s), which it is well past.
+  assert.equal(judgeLane(lane).reason, "confirm");
+  assert.equal(judgeLane({ ...lane, mainWorkSeconds: 1161, earlierWorkSeconds: 26 * 60 }).reason, "budget");
+  // Slower than main's by more than the allowance: a slow main does not excuse it, and earlier evidence is held to the same bar.
+  const slower = { ...lane, criticalSeconds: 32 * 60, workSeconds: 30 * 60, mainWorkSeconds };
+  assert.equal(judgeLane(slower).reason, "confirm");
+  assert.equal(judgeLane({ ...slower, earlierWorkSeconds: 29 * 60 }).reason, "budget");
+  assert.equal(judgeLane({ ...slower, earlierWorkSeconds: 25.3 * 60 }).warning, "unconfirmed");
+  // A fast main never lowers the bar under the budget and its margin.
+  assert.equal(laneBarSeconds(604), 24 * 60);
+});
+
+/** Main's lane, one job per screen reader, whose test steps took these minutes. */
+const mainLane = (voiceOverMinutes, nvdaMinutes) => [job("lane / voiceover (macos-26)", 0, 0, voiceOverMinutes), job("lane / nvda (windows-2025)", 0, 0, nvdaMinutes)];
+
+test("main's lane time is each job's median work time over its latest passing first-attempt runs that ran the lane", async () => {
+  const lanes = { 1: 1502, 2: 1171, 3: 1408, 5: 1390, 6: 1441, 7: 9999 };
+  const read = [];
+  const run = (id, over = {}) => ({ id, head_sha: `sha${id}`, run_attempt: 1, conclusion: "success", ...over });
+  const found = await mainLaneWorkFrom({
+    commits: async () => ["sha8", "sha0"],
+    runs: async () => [run(8, { conclusion: null }), run(0, { run_attempt: 2 }), run(9, { conclusion: "failure" }), ...[1, 2, 3, 4, 5, 6, 7].map((id) => run(id))],
+    jobsOf: async (id) => {
+      read.push(id);
+      // Run 4 ran no lane. The report job, and the nightly jobs a push skips, are not the lane.
+      const report = job("report", 0, 0, 90);
+      return lanes[id] ? [voiceOver("lane", { setup: 107, tests: lanes[id] }), job("lane / nvda (windows-2025)", 0, 0, 5), job("strict / voiceover (macos-26)", 0, 0, 90, "skipped"), report] : [report];
+    },
+  });
+  assert.deepEqual(found, { current: true, jobs: { "voiceover (macos-26)": { seconds: 1408, values: [1502, 1171, 1408, 1390, 1441] }, "nvda (windows-2025)": { seconds: 300, values: [300, 300, 300, 300, 300] } } });
+  assert.deepEqual(read, [1, 2, 3, 4, 5, 6]);
+  assert.match(mainLaneRunsUrl("o/r"), /workflows\/screen-reader\.yml\/runs\?branch=main&event=push&/);
+  // Every push to main starts the lane, with every spec, so main's latest commits show whether a list is current.
+  const workflowText = readFileSync(join(root, ".github/workflows/screen-reader.yml"), "utf8");
+  assert.match(workflowText, /^on:\n {2}push:\n {4}branches: \[main\]\n {2}\w/m);
+  assert.match(workflowText, /^ {2}lane:\n(?: {4}.*\n)*? {4}uses: \.\/\.github\/workflows\/screen-reader-lane\.yml\n(?: {4}.*\n)*? {6}specs: all$/m);
+});
+
+test("a list of main's lane runs without one of main's latest commits is asked for again, then main's time is unknown", async () => {
+  const waits = [];
+  const old = [{ id: 1, head_sha: "old", run_attempt: 1, conclusion: "success" }];
+  const read = (lists) => mainLaneWorkFrom({ commits: async () => ["new"], runs: async () => (lists.length > 1 ? lists.shift() : lists[0]), jobsOf: async (id) => mainLane(id, 5), sleep: async (seconds) => waits.push(seconds) });
+  const current = [{ id: 24, head_sha: "new", run_attempt: 1, conclusion: "success" }];
+  assert.equal((await read([old, [], current])).jobs["voiceover (macos-26)"].seconds, 24 * 60);
+  assert.equal(waits.length, 2);
+  assert.deepEqual(await read([old]), { current: false, jobs: {} });
+  assert.equal(waits.length, 2 + mainLaneReads - 1);
+});
+
 test("the previous full run's lane work time is read with its own key, beside the main path's", () => {
   const records = [{ full: true, fallback: false, jobs: [{ job: "plan", conclusion: "success" }], workPathSeconds: 900, laneWorkPathSeconds: 600 }];
   assert.equal(previousFull(records), 900);
-  assert.equal(previousFull(records, "laneWorkPathSeconds"), 600);
-  assert.equal(previousFull([{ ...records[0], laneWorkPathSeconds: null }], "laneWorkPathSeconds"), null, "a run without a lane leaves no lane evidence");
+  assert.equal(previousFull(records, (record) => record.laneWorkPathSeconds), 600);
+  assert.equal(previousFull([{ ...records[0], laneWorkPathSeconds: null }], (record) => record.laneWorkPathSeconds), null, "a run without a lane leaves no lane evidence");
 });
 
 test("a skipped job adds nothing, and a job no name matches is reported", () => {
@@ -283,33 +345,35 @@ test("main's baseline is the median of the critical paths its latest passing mer
   assert.equal(budget.baselineRuns, 5);
 });
 
+/** A zip archive of one file, stored (method 0) or deflated (8), as the API gives an artifact. */
+const zip = (name, content, method) => {
+  const data = method === 8 ? deflateRawSync(content) : content;
+  const nameBytes = Buffer.from(name);
+  // A streamed local header: sizes 0, given after the data and in the central directory.
+  const local = Buffer.alloc(30);
+  local.writeUInt32LE(0x04034b50, 0);
+  local.writeUInt16LE(8, 6);
+  local.writeUInt16LE(method, 8);
+  local.writeUInt16LE(nameBytes.length, 26);
+  const central = Buffer.alloc(46);
+  central.writeUInt32LE(0x02014b50, 0);
+  central.writeUInt16LE(method, 10);
+  central.writeUInt32LE(data.length, 20);
+  central.writeUInt32LE(content.length, 24);
+  central.writeUInt16LE(nameBytes.length, 28);
+  central.writeUInt32LE(0, 42);
+  const descriptor = Buffer.alloc(16);
+  const centralAt = local.length + nameBytes.length + data.length + descriptor.length;
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(1, 8);
+  end.writeUInt16LE(1, 10);
+  end.writeUInt32LE(central.length + nameBytes.length, 12);
+  end.writeUInt32LE(centralAt, 16);
+  return Buffer.concat([local, nameBytes, data, descriptor, central, nameBytes, end]);
+};
+
 test("an artifact's one file comes out of its zip, stored or deflated, sizes read from the central directory", () => {
-  const zip = (name, content, method) => {
-    const data = method === 8 ? deflateRawSync(content) : content;
-    const nameBytes = Buffer.from(name);
-    // A streamed local header: sizes 0, given after the data and in the central directory.
-    const local = Buffer.alloc(30);
-    local.writeUInt32LE(0x04034b50, 0);
-    local.writeUInt16LE(8, 6);
-    local.writeUInt16LE(method, 8);
-    local.writeUInt16LE(nameBytes.length, 26);
-    const central = Buffer.alloc(46);
-    central.writeUInt32LE(0x02014b50, 0);
-    central.writeUInt16LE(method, 10);
-    central.writeUInt32LE(data.length, 20);
-    central.writeUInt32LE(content.length, 24);
-    central.writeUInt16LE(nameBytes.length, 28);
-    central.writeUInt32LE(0, 42);
-    const descriptor = Buffer.alloc(16);
-    const centralAt = local.length + nameBytes.length + data.length + descriptor.length;
-    const end = Buffer.alloc(22);
-    end.writeUInt32LE(0x06054b50, 0);
-    end.writeUInt16LE(1, 8);
-    end.writeUInt16LE(1, 10);
-    end.writeUInt32LE(central.length + nameBytes.length, 12);
-    end.writeUInt32LE(centralAt, 16);
-    return Buffer.concat([local, nameBytes, data, descriptor, central, nameBytes, end]);
-  };
   const record = Buffer.from(JSON.stringify({ full: true, criticalPathSeconds: 600 }));
   assert.deepEqual(JSON.parse(unzipOne(zip("ci-timings.json", record, 8)).toString()), { full: true, criticalPathSeconds: 600 });
   assert.equal(unzipOne(zip("ci-timings.json", record, 0)).toString(), record.toString());
@@ -624,7 +688,7 @@ test("work more than 3 minutes over main's fails when the earlier attempt or the
   assert.deepEqual(verdict({ work: 10.5, earlier: 8 }), { fail: false, warning: "unconfirmed" });
   // A pull request pushed once is not let through: it fails until a second run of all its jobs says the same.
   assert.deepEqual(verdict({ work: 10.5 }), { fail: true, reason: "confirm", warning: null });
-  // With no work baseline from main, only the ceiling holds.
+  // Without main's work baseline there is no comparison.
   assert.deepEqual(verdict({ work: 9, main: null }), { fail: false, warning: "no-baseline" });
 });
 
@@ -633,10 +697,10 @@ test("the ceiling is on work time too, 10 minutes or half again main's work, whi
   assert.equal(budget.ceilingFactor, 1.5);
   // Run 39713764485: 38.8 minutes on a slow network; most of it setup, so its work is near main's.
   assert.deepEqual(verdict({ critical: 38.8, work: 9 }), { fail: false, warning: "over" });
-  // No main baseline: past 15 minutes of work twice fails, once asks for a re-run, and once against an earlier run under it warns.
-  assert.deepEqual(verdict({ critical: 20, work: 15.5, main: null, earlier: 16 }), { fail: true, reason: "ceiling", warning: null });
-  assert.deepEqual(verdict({ critical: 20, work: 15.5, main: null }), { fail: true, reason: "confirm", warning: null });
-  assert.deepEqual(verdict({ critical: 20, work: 15.5, main: null, earlier: 9 }), { fail: false, warning: "unconfirmed" });
+  // Without main's work baseline, even a repeated slow run cannot be compared safely.
+  assert.deepEqual(verdict({ critical: 20, work: 15.5, main: null, earlier: 16 }), { fail: false, warning: "no-baseline" });
+  assert.deepEqual(verdict({ critical: 20, work: 15.5, main: null }), { fail: false, warning: "no-baseline" });
+  assert.deepEqual(verdict({ critical: 20, work: 15.5, main: null, earlier: 9 }), { fail: false, warning: "no-baseline" });
   // Main at 12 minutes of work: the ceiling is 18, past main's and 3 minutes it is a regression first.
   assert.deepEqual(verdict({ critical: 25, work: 18.5, main: 12, earlier: 19 }), { fail: true, reason: "ceiling", warning: null });
   assert.deepEqual(verdict({ critical: 25, work: 16, main: 12, earlier: 16 }), { fail: true, reason: "regression", warning: null });
@@ -801,47 +865,130 @@ test("a run GitHub will not answer for reports budget unavailable, failing a pul
   assert.throws(() => reportUnavailable(new Error("x answered 404"), summary), /404/);
 });
 
-test("the run prints the screen-reader lane's line and records it, both when the lane ran and when it did not", async () => {
+/**
+ * Runs ci-budget on a pull request run whose jobs are `jobs`. Main's lane runs are `lists`, one per answer (the last
+ * repeats), each run `{ id, sha, jobs }`; `commits` are main's latest. `earlier` is the previous full run's record.
+ */
+async function budgetRun(jobs, { status = 0, specs = "all", lists = [[]], commits = ["tip"], earlier = null } = {}) {
   const saved = { fetch: globalThis.fetch, log: console.log, base: retry.baseSeconds, env: { ...process.env } };
-  const at = (minutes) => new Date(Date.UTC(2026, 9, 20, 12, minutes)).toISOString();
-  const run = async (jobs, status = 0) => {
-    const logged = [];
-    const out = join(scratchDir("budget-"), "record.json");
-    Object.assign(process.env, { GH_TOKEN: "t", GITHUB_REPOSITORY: "o/r", RUN_ID: "1", RUN_ATTEMPT: "1", EVENT: "pull_request", FALLBACK: "false", HEAD_REF: "" });
-    delete process.env["GITHUB_STEP_SUMMARY"];
-    console.log = (line) => logged.push(line);
-    globalThis.fetch = async (url) => {
-      const text = String(url);
-      const body = text.includes("/jobs?") ? { total_count: jobs.length, jobs } : text.includes("/artifacts") ? { artifacts: [] } : { workflow_runs: [] };
-      return new globalThis.Response(JSON.stringify(body), { status: 200 });
-    };
-    try {
-      assert.equal(await main(["--out", out]), status);
-    } finally {
-      globalThis.fetch = saved.fetch;
-      console.log = saved.log;
+  const logged = [];
+  const asked = [];
+  const out = join(scratchDir("budget-"), "record.json");
+  Object.assign(process.env, { GH_TOKEN: "t", GITHUB_REPOSITORY: "o/r", RUN_ID: "1", RUN_ATTEMPT: "1", EVENT: "pull_request", FALLBACK: "false", HEAD_REF: earlier ? "b" : "", SCREEN_READER_SPECS: specs });
+  delete process.env["GITHUB_STEP_SUMMARY"];
+  retry.baseSeconds = 0;
+  console.log = (line) => logged.push(line);
+  const answers = [...lists];
+  globalThis.fetch = async (url) => {
+    const text = String(url);
+    asked.push(text);
+    const answer = (body) => new globalThis.Response(JSON.stringify(body), { status: 200 });
+    if (text.includes("/commits?")) return answer(commits.map((sha) => ({ sha })));
+    if (text.includes("/screen-reader.yml/")) return answer({ workflow_runs: (answers.length > 1 ? answers.shift() : answers[0]).map((run) => ({ id: run.id, head_sha: run.sha, run_attempt: 1, conclusion: "success" })) });
+    if (text.includes("/jobs?")) {
+      const list = lists.flat().find((run) => text.includes(`/runs/${run.id}/`))?.jobs ?? jobs;
+      return answer({ total_count: list.length, jobs: list });
     }
-    return { logged, record: JSON.parse(readFileSync(out, "utf8")) };
+    if (text.includes("branch=b")) return answer({ workflow_runs: [{ id: 900 }] });
+    if (text.includes("/runs/900/artifacts")) return answer({ artifacts: [{ expired: false, archive_download_url: "https://x/zip" }] });
+    if (text === "https://x/zip") return new globalThis.Response(zip("ci-timings.json", Buffer.from(JSON.stringify(earlier)), 0), { status: 200 });
+    return answer(text.includes("/artifacts") ? { artifacts: [] } : { workflow_runs: [] });
   };
+  try {
+    assert.equal(await main(["--out", out]), status, logged.join("\n"));
+  } finally {
+    globalThis.fetch = saved.fetch;
+    console.log = saved.log;
+    retry.baseSeconds = saved.base;
+    for (const key of Object.keys(process.env)) if (!(key in saved.env)) delete process.env[key];
+    Object.assign(process.env, saved.env);
+  }
+  return { logged, asked, said: logged.filter((line) => /^::(?:warning|error)::The screen-reader lane/.test(line)), record: JSON.parse(readFileSync(out, "utf8")) };
+}
+
+/** A pull request's lane, one job per screen reader, in minutes of work time. */
+const lane = (voiceOverMinutes, nvdaMinutes) => [job("plan", 0, 0, 1), job("screen-reader / voiceover (macos-26)", 1, 1, 1 + voiceOverMinutes), job("screen-reader / nvda (windows-2025)", 1, 1, 1 + nvdaMinutes), job("ci", 30, 30, 31)];
+const mainRun = (id, sha, voiceOverMinutes, nvdaMinutes = 5) => ({ id, sha, jobs: mainLane(voiceOverMinutes, nvdaMinutes) });
+
+test("an old list of main's lane runs neither fails a pull request nor excuses one, and a quiet main's latest run counts", async () => {
+  const slowNow = [mainRun(20, "tip", 24.2)];
+  const fastNow = [mainRun(21, "tip", 17.3)];
+  const oldFast = [mainRun(22, "old", 17.3)];
+  const oldSlow = [mainRun(23, "old", 24.2)];
+  // Main takes 24.2 min now, and the first answer says 17.3: the pull request only warns, against the current time.
+  for (const lists of [[slowNow], [oldFast, slowNow]]) {
+    const { said } = await budgetRun(lane(25.3, 5), { lists });
+    assert.equal(said.length, 1);
+    assert.match(said[0], /^::warning::.*voiceover \(macos-26\) took 25\.3 min.*within 3 min of main's own \(24\.2 min/);
+  }
+  // The other way round, the old list does not excuse a lane main has since made faster.
+  const { said: slower } = await budgetRun(lane(25.3, 5), { lists: [oldSlow, fastNow], status: 1 });
+  assert.match(slower[0], /^::error::.*more than 3 min over main's own \(17\.3 min\)/);
+  // Nothing but old lists, or none at all: main's time is unknown, and the message claims nothing about it.
+  for (const lists of [[oldFast], [oldSlow], [[]]]) {
+    const { said, record } = await budgetRun(lane(25.3, 5), { lists, status: 1 });
+    assert.match(said[0], /^::error::.*Main's own time could not be established/);
+    assert.doesNotMatch(said[0], /17\.3|24\.2/);
+    assert.deepEqual(record.laneBaseline, {});
+  }
+  // Main has not moved for days: its newest commit's run is as old, and is what main takes now.
+  assert.match((await budgetRun(lane(25.3, 5), { commits: ["daysOld"], lists: [[mainRun(24, "daysOld", 24.2)]] })).said[0], /^::warning::.*main's own \(24\.2 min/);
+});
+
+test("each screen reader is held to main's own time for it, and only when the run had every spec", async () => {
+  const lists = [[mainRun(20, "tip", 24.2)]];
+  // VoiceOver's time on main excuses no slow NVDA, whether NVDA is the slowest job or not.
+  const nvda = await budgetRun(lane(20, 26), { lists, status: 1 });
+  assert.equal(nvda.said.length, 1);
+  assert.match(nvda.said[0], /^::error::.*nvda \(windows-2025\) took 26\.0 min.*main's own \(5\.0 min\)/);
+  const both = await budgetRun(lane(26.5, 26), { lists, status: 1 });
+  assert.match(both.said.find((line) => line.includes("voiceover")), /^::warning::/);
+  assert.match(both.said.find((line) => line.includes("nvda")), /^::error::/);
+  // One spec that takes as long as main's every spec is not main's slowness.
+  const partial = await budgetRun(lane(26, 5), { lists, specs: "registry/ouro/e2e/screen-reader/menu.sr.spec.ts", status: 1 });
+  assert.match(partial.said[0], /^::error::.*Main's lane runs every spec and this run did not/);
+  assert.ok(!partial.asked.some((url) => url.includes("/screen-reader.yml/")));
+  // More than the allowance over main's fails, and a lane within its budget is never compared.
+  assert.match((await budgetRun(lane(27.3, 5), { lists, status: 1 })).said[0], /^::error::.*more than 3 min over main's own \(24\.2 min\)/);
+  assert.deepEqual((await budgetRun(lane(24, 24), { lists })).said, []);
+});
+
+test("the previous full run confirms a slow lane only by the same screen reader's time on the same specs", async () => {
+  const lists = [[mainRun(20, "tip", 5)]];
+  const earlier = (laneWork, laneSpecs = "all") => ({ full: true, fallback: false, jobs: [{ job: "plan", conclusion: "success" }], workPathSeconds: 300, laneSpecs, laneWork });
+  const slow = { "voiceover (macos-26)": 26 * 60, "nvda (windows-2025)": 5 * 60 };
+  assert.match((await budgetRun(lane(26, 5), { lists, earlier: earlier(slow), status: 1 })).said[0], /as the pull request's previous full run's was \(26\.0 min\)/);
+  assert.match((await budgetRun(lane(5, 26), { lists, earlier: earlier(slow) })).said[0], /^::warning::.*previous full run's \(5\.0 min\) was not/);
+  // One spec's quick run says nothing about every spec's.
+  assert.match((await budgetRun(lane(26, 5), { lists, earlier: earlier({ "voiceover (macos-26)": 240 }, "one.sr.spec.ts"), status: 1 })).said[0], /with no earlier attempt or full run/);
+});
+
+test("the run prints the screen-reader lane's line and records it, both when the lane ran and when it did not", async () => {
+  const at = (minutes) => new Date(Date.UTC(2026, 9, 20, 12, minutes)).toISOString();
   const laneJobs = [
     { ...job("plan", 0, 0, 1) },
     { ...job("Screen-reader yield", 1, 1, 9), steps: [{ name: "Yield to main's screen-reader lane", started_at: at(1), completed_at: at(9) }] },
     { ...job("screen-reader / voiceover (macos-26)", 9, 9, 30) },
     { ...job("ci", 30, 30, 31) },
   ];
-  retry.baseSeconds = 0;
-  const ran = await run(laneJobs);
+  const ran = await budgetRun(laneJobs);
   assert.ok(ran.logged.includes("Screen-reader lane: critical path **21.0 min** (its jobs; the yield's wait of 8.0 min left out), work time **21.0 min**; budget 20 min, judged past 24.0 min (its 20% margin): within it."), ran.logged.join("\n"));
   assert.deepEqual([ran.record.laneRan, ran.record.laneCriticalPathSeconds, ran.record.laneYieldSeconds, ran.record.laneBudgetMinutes], [true, 21 * 60, 8 * 60, 20]);
   // A lane past the budget and its margin, with nothing earlier to confirm it, fails the pull request's run.
-  const slow = await run([{ ...job("plan", 0, 0, 1) }, { ...job("screen-reader / voiceover (macos-26)", 1, 1, 26) }, { ...job("ci", 26, 26, 27) }], 1);
-  assert.ok(slow.logged.some((line) => line.startsWith("::error::The screen-reader lane's work time (25.0 min) is past its budget of 20 min")), slow.logged.join("\n"));
-  const none = await run([{ ...job("plan", 0, 0, 1) }, { ...job("ci", 1, 1, 2) }]);
+  const slow = await budgetRun([{ ...job("plan", 0, 0, 1) }, { ...job("screen-reader / voiceover (macos-26)", 1, 1, 26) }, { ...job("ci", 26, 26, 27) }], { status: 1 });
+  assert.match(slow.said[0], /^::error::The screen-reader lane's voiceover \(macos-26\) took 25\.0 min of work time, past the lane's budget of 20 min,/);
+  // #7719's own lane passes beside main's of half an hour later (run 52853343978), which took as long.
+  const asMain = await budgetRun([job("plan", 0, 0, 1), voiceOver("screen-reader", { setup: 126, tests: 1508, rest: 10 }), job("ci", 28, 28, 29)], { lists: [[{ id: 2, sha: "tip", jobs: [voiceOver("lane", { setup: 105, tests: 1502, rest: 7 })] }]] });
+  assert.match(asMain.said[0], /^::warning::.*took 25\.3 min of work time, past the lane's budget of 20 min, but within 3 min of main's own \(25\.1 min/);
+  assert.ok(asMain.logged.some((line) => line.endsWith("past it; main's own voiceover (macos-26) takes 25.1 min, so this one fails past 28.1 min.")), asMain.logged.join("\n"));
+  assert.deepEqual(asMain.record.laneBaseline, { "voiceover (macos-26)": { workSeconds: 1509, workRuns: [1509] } });
+  assert.deepEqual([asMain.record.laneSpecs, asMain.record.laneWork], ["all", { "voiceover (macos-26)": 1518 }]);
+  const none = await budgetRun([{ ...job("plan", 0, 0, 1) }, { ...job("ci", 1, 1, 2) }]);
   assert.ok(none.logged.some((line) => line.startsWith("Screen-reader lane: not run in this run")), none.logged.join("\n"));
   assert.deepEqual([none.record.laneRan, none.record.laneCriticalPathSeconds, none.record.laneWorkPathSeconds], [false, null, null]);
 });
 
-test("jobs answer, then the baseline read gets 502s: the pull request run reports budget unavailable and exits 1", async () => {
+test("jobs answer, then the recent runs read gets 502s: the pull request run reports budget unavailable and exits 1", async () => {
   const saved = { fetch: globalThis.fetch, log: console.log, base: retry.baseSeconds, env: { ...process.env } };
   const logged = [];
   Object.assign(process.env, { GH_TOKEN: "t", GITHUB_REPOSITORY: "o/r", RUN_ID: "1", RUN_ATTEMPT: "1", EVENT: "pull_request", FALLBACK: "false" });
@@ -862,6 +1009,74 @@ test("jobs answer, then the baseline read gets 502s: the pull request run report
   assert.ok(logged.some((line) => line.startsWith("::error::Budget unavailable")));
 });
 
+test("an empty merge queue answer is retried and a recorded run list restores the baseline", async () => {
+  // The IDs, attempts and conclusions are from GitHub's merge_group runs answer on 2026-12-31.
+  const recorded = { workflow_runs: [
+    { id: 52867169661, run_attempt: 1, conclusion: "success" },
+    { id: 52866965846, run_attempt: 1, conclusion: "success" },
+    { id: 52864510919, run_attempt: 1, conclusion: "success" },
+    { id: 52862712899, run_attempt: 1, conclusion: "success" },
+    { id: 52850254296, run_attempt: 1, conclusion: "success" },
+  ] };
+  const api = fake([answer(200, '{"total_count":0,"workflow_runs":[]}'), answer(200, JSON.stringify(recorded))]);
+  const logged = [];
+  const record = { criticalPathSeconds: 12.7 * 60, workPathSeconds: 11 * 60, jobs: [{ job: "ci", conclusion: "success" }] };
+  const runs = () => get(mergeQueueRunsUrl("o/r"), "t", api).then((response) => response.workflow_runs);
+  const main = baseline(await mergeQueueRunsFrom({ runs, recordOf: async () => record, sleep: api.sleep, log: (line) => logged.push(line) }, budget.baselineRuns));
+  assert.deepEqual(api.waits, [backoffSeconds(1, null)]);
+  assert.equal(main.workSeconds, 11 * 60);
+  assert.deepEqual(judge({ event: "pull_request", criticalSeconds: 13.7 * 60, workSeconds: 11.7 * 60, baselineWorkSeconds: main.workSeconds }), { fail: false, warning: "over" });
+  assert.equal(judge({ event: "pull_request", criticalSeconds: 20 * 60, workSeconds: 16 * 60, baselineWorkSeconds: main.workSeconds, earlierWorkSeconds: 16 * 60 }).fail, true);
+  assert.ok(logged.some((line) => /returned 0 runs/.test(line)));
+  assert.ok(logged.some((line) => /returned 5 runs/.test(line)));
+  assert.ok(logged.some((line) => /5 .*records/.test(line)));
+});
+
+test("empty or unreadable merge queue records cannot fail a pull request against a missing baseline", async () => {
+  const api = fake([answer(200, '{"total_count":0,"workflow_runs":[]}')]);
+  const logged = [];
+  const runs = () => get(mergeQueueRunsUrl("o/r"), "t", api).then((response) => response.workflow_runs);
+  const main = baseline(await mergeQueueRunsFrom({ runs, recordOf: async () => assert.fail("no runs"), sleep: api.sleep, log: (line) => logged.push(line) }, budget.baselineRuns));
+  assert.equal(api.calls.length, 3);
+  assert.deepEqual(api.waits, [backoffSeconds(1, null), backoffSeconds(2, null)]);
+  assert.equal(main.workSeconds, null);
+  assert.deepEqual(verdict({ critical: 20, work: 15.5, main: null, earlier: 16 }), { fail: false, warning: "no-baseline" });
+  assert.ok(logged.some((line) => /0 .*records/.test(line)));
+
+  const noRecords = [];
+  await mergeQueueRunsFrom({ runs: async () => [{ id: 52867169661, run_attempt: 1 }], recordOf: async () => null, log: (line) => noRecords.push(line) }, budget.baselineRuns);
+  assert.ok(noRecords.some((line) => /returned 1 runs/.test(line)));
+  assert.ok(noRecords.some((line) => /0 .*records/.test(line)));
+});
+
+test("a baseline API outage warns without failing an otherwise passing pull request", async () => {
+  const saved = { fetch: globalThis.fetch, log: console.log, base: retry.baseSeconds, env: { ...process.env } };
+  const logged = [];
+  const out = join(scratchDir("budget-"), "record.json");
+  Object.assign(process.env, { GH_TOKEN: "t", GITHUB_REPOSITORY: "o/r", RUN_ID: "1", RUN_ATTEMPT: "1", EVENT: "pull_request", FALLBACK: "false", HEAD_REF: "branch" });
+  delete process.env["GITHUB_STEP_SUMMARY"];
+  retry.baseSeconds = 0;
+  console.log = (line) => logged.push(line);
+  globalThis.fetch = async (url) => {
+    const text = String(url);
+    if (text.includes("/jobs?")) return answer(200, JSON.stringify({ total_count: 2, jobs: [job("plan", 0, 0, 1), job("ci", 1, 1, 17)] }));
+    if (text.includes("event=merge_group")) return answer(502, "bad gateway");
+    if (text.includes("branch=")) return answer(502, "earlier work should not be read");
+    return answer(200, '{"workflow_runs":[]}');
+  };
+  try {
+    assert.equal(await main(["--out", out]), 0);
+  } finally {
+    globalThis.fetch = saved.fetch;
+    console.log = saved.log;
+    retry.baseSeconds = saved.base;
+    process.env = saved.env;
+  }
+  assert.ok(logged.some((line) => line.startsWith("::warning::Main's baseline")));
+  assert.ok(logged.some((line) => line.includes("with no work time from a passing merge queue run")));
+  assert.equal(JSON.parse(readFileSync(out, "utf8")).ceilingSeconds, null);
+});
+
 test("main's baseline reads the merge queue's passed runs, so a queue that cancels most of its groups still gives a work time and a ceiling above 10 minutes", async () => {
   const record = { criticalPathSeconds: 1464, workPathSeconds: 1373, jobs: [{ job: "plan", conclusion: "success" }] };
   // Of the latest 30 completed runs only two passed, as in ourostack/ouro-ui on 2026-11-26.
@@ -875,7 +1090,7 @@ test("main's baseline reads the merge queue's passed runs, so a queue that cance
   assert.equal(ceilingSeconds(main.workSeconds), 1.5 * 1373);
   // The pull request of 2026-11-26: work time 16.5 minutes, with the install path on its critical path.
   assert.deepEqual(judge({ event: "pull_request", criticalSeconds: 18.2 * 60, workSeconds: 16.5 * 60, baselineWorkSeconds: main.workSeconds, earlierWorkSeconds: 16.5 * 60 }), { fail: false, warning: "over" });
-  assert.equal(judge({ event: "pull_request", criticalSeconds: 18.2 * 60, workSeconds: 16.5 * 60, baselineWorkSeconds: null, earlierWorkSeconds: 16.5 * 60 }).fail, true);
+  assert.equal(judge({ event: "pull_request", criticalSeconds: 18.2 * 60, workSeconds: 16.5 * 60, baselineWorkSeconds: null, earlierWorkSeconds: 16.5 * 60 }).fail, false);
 });
 
 test("main's baseline skips scoped merge_group runs (full: false) and keeps reading until five full-suite runs are found", async () => {
