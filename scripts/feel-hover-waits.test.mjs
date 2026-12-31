@@ -70,6 +70,7 @@ async function onPage(t, run) {
       }
     },
     cut: () => waits.cut(),
+    settled: () => waits.settled(),
     look: () => waits.looked(),
   };
   waits.start();
@@ -159,5 +160,42 @@ test("a pointer that goes straight to a button notes the row's own timer as the 
     await page.wait(100);
     page.hover(undefined);
     assert.deepEqual(page.cut(), ["row", "edit"]);
+  });
+});
+
+test("a comment and the reply it holds, which set the same timer, are each noted, whichever the pointer came into first", async (t) => {
+  await onPage(t, async (page) => {
+    const comment = page.element("comment");
+    const reply = page.element("reply", comment);
+    const enters = () => page.set(nothing, 1000);
+    page.hover(comment, { enter: enters });
+    await page.wait(100);
+    page.hover(undefined);
+    page.hover(reply, { enter: () => { enters(); enters(); } });
+    await page.wait(100);
+    page.hover(undefined);
+    assert.deepEqual(page.cut(), ["comment", "reply"]);
+  });
+});
+
+test("a delayed fade that follows a timer is still to come once the timer ran and the page was looked at", async (t) => {
+  await onPage(t, async (page) => {
+    const row = page.element("row");
+    page.hover(row, { enter: () => page.set(() => page.transition(row, 1200), 200) });
+    await page.wait(400);
+    page.look();
+    page.hover(undefined);
+    assert.deepEqual(page.cut(), ["row"]);
+  });
+});
+
+test("a rest is over once what the hover set has run, though a story's ticking goes on", async (t) => {
+  await onPage(t, async (page) => {
+    const tick = () => page.set(tick, 50);
+    page.hover(page.element("row"), { enter: () => { tick(); page.set(nothing, 1000); } });
+    await page.wait(500);
+    assert.equal(page.settled(), false);
+    await page.wait(600);
+    assert.equal(page.settled(), true);
   });
 });

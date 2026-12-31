@@ -1517,6 +1517,65 @@ function LateRows({ kind, rows }: { kind: "staged" | "fade" | "card" | "inside";
   );
 }
 
+/** A comment that holds a reply, each showing More 1.4 s after the pointer comes into it. */
+function LateNested({ reply = false }: { reply?: boolean }) {
+  const [over, setOver] = useState(false);
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (!over) return;
+    const timer = setTimeout(() => setShown(true), 1400);
+    return () => clearTimeout(timer);
+  }, [over]);
+  return (
+    <div role="group" aria-label={reply ? "Reply" : "Comment"} tabIndex={0} onPointerEnter={() => setOver(true)} onPointerLeave={() => { setOver(false); setShown(false); }} style={{ position: "relative", width: reply ? 200 : 320, height: reply ? 50 : 160 }}>
+      {reply ? "Reply" : "Comment"}
+      {!reply && <div style={{ position: "absolute", insetInlineStart: 40, bottom: 0 }}><LateNested reply /></div>}
+      {shown && <button type="button" style={{ position: "absolute", insetInlineEnd: 0, top: 0 }}>More</button>}
+    </div>
+  );
+}
+
+/**
+ * Rows with a hover that never comes to its end: while the pointer is there, each frame clears the row's timer of 1.4 s and
+ * sets it again. However slow the runner, the pointer leaves each before it runs.
+ */
+function LateNever() {
+  const [over, setOver] = useState<number | null>(null);
+  useEffect(() => {
+    if (over === null) return;
+    let timer: ReturnType<typeof setTimeout>;
+    let frame = 0;
+    const again = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {}, 1400);
+      frame = requestAnimationFrame(again);
+    };
+    again();
+    return () => { clearTimeout(timer); cancelAnimationFrame(frame); };
+  }, [over]);
+  return (
+    <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
+      {[0, 1, 2, 3, 4].map((row) => <li key={row} tabIndex={0} onPointerEnter={() => setOver(row)} onPointerLeave={() => setOver(null)} style={{ height: 40 }}>Row {row}</li>)}
+    </ul>
+  );
+}
+
+/** Ten buttons, no two of a kind to the sweep because each sits one element deeper, beside text that grows every 50 ms. */
+function TickingKinds() {
+  const [ticks, setTicks] = useState(0);
+  useEffect(() => {
+    const timer = setTimeout(() => setTicks((count) => count + 1), 50);
+    return () => clearTimeout(timer);
+  }, [ticks]);
+  const deep = (depth: number, label: number): ReactNode => depth === 0 ? <button type="button">Choice {label}</button> : <div>{deep(depth - 1, label)}</div>;
+  return (
+    <div>
+      {Array.from({ length: 10 }, (_, index) => <div key={index}>{deep(index, index)}</div>)}
+      <p>{ticks}</p>
+    </div>
+  );
+}
+
 /** Three rows that take no focus, each with Open one element down and More beside it, which CSS shows 1.4 s after the pointer comes into the row. */
 function LateCssRows() {
   return (
@@ -3637,6 +3696,9 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/LateCardOne": () => <LateRows kind="card" rows={1} />,
   "feel-reach-fixture/LateInside": () => <LateRows kind="inside" rows={5} />,
   "feel-reach-fixture/LateCssRows": () => <LateCssRows />,
+  "feel-reach-fixture/LateNested": () => <LateNested />,
+  "feel-reach-fixture/LateNever": () => <LateNever />,
+  "feel-reach-fixture/TickingKinds": () => <TickingKinds />,
   "feel-reach-fixture/LateNothing": () => <QuietLateRows by="nothing" rows={5} />,
   "feel-reach-fixture/HoverBarActions": () => <HoverBar delay={1200} actions={3} />,
   "feel-reach-fixture/HoverBarActionsLate": () => <HoverBar delay={150} late actions={3} />,

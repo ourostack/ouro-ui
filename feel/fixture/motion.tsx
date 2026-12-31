@@ -1223,13 +1223,18 @@ const calls = {
   },
   /** The controls the sweep left, or pressed, before what the page set to happen as it hovered them did. */
   hoversCut: () => hoverWaits.cut(),
-  /** Waits as long as a hover may take to show something. The page's own clock: a timer the hover set has run by then, however slow the runner. */
+  /**
+   * Waits as long as a hover may take to show something, on the page's own clock, and as long again at most while something
+   * the hover set is still to come, as a slow runner leaves a second timer. Says whether nothing was.
+   */
   async hoverRest() {
     await frame();
     await frame();
     await new Promise((done) => setTimeoutNative(done, HOVER_MS));
     await frame();
     await frame();
+    for (const until = performance.now() + HOVER_MS; !hoverWaits.settled() && performance.now() < until;) await frame();
+    return hoverWaits.settled();
   },
   /**
    * Takes focus off a control that holds it, so what a resting pointer shows on it is the pointer's alone; focus anywhere

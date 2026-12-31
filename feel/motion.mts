@@ -1755,7 +1755,7 @@ for (const engine of engines) {
              * hovered for it until `ALIKE` show none. `skipped` names, from where the sweep ends, each control left out this way,
              * and says a guess once, naming only what was seen. Returns the last look and the names left out.
              * Where no hover is known to show anything (a list whose bars all come late, or of one row), it goes back to the
-             * controls it left before something the page had set to happen did, `ALIKE` at most of each family.
+             * controls it left before something the page had set to happen did, `ALIKE` at most of each family, until `FRUITLESS` rests showed nothing.
              */
             async function visitLate(): Promise<{ last: Target[]; left: Set<string> }> {
               type Kind = { family: string; shape: string; shown: string; like: string; sure: Map<string, Set<string>>; places: string[]; said: Map<string, number> };
@@ -1905,6 +1905,9 @@ for (const engine of engines) {
                 const known = new Set(kindsShown().filter((kind) => kind.places.length > 0).map(({ family }) => family));
                 return (await call<string[]>(service, "hoversCut")).filter((name) => hoveredAt.has(name) && !restedIn(name) && !known.has(shapeOf(name)));
               };
+              // A story that ticks by itself has every control noted, so what rests that show nothing cost has a limit of its own.
+              const FRUITLESS = 2 * ALIKE;
+              let fruitless = 0;
               const restedAlike = (name: string) => [...hoveredAt.keys()].filter((other) => shapeOf(other) === shapeOf(name) && restedIn(other));
               /** Rests on a control for as long as a hover may take, and visits what that shows, wherever it comes. */
               const restOn = async (holder: string) => {
@@ -1912,22 +1915,25 @@ for (const engine of engines) {
                 await page.mouse.move(0, 0);
                 const at = await locate(holder, hoveredAt.get(holder)!, false);
                 if (!at?.reachable) {
+                  unhoverable.set(holder, why(at));
                   (attempt.skipped ??= []).push(`${holder}: left before something the page had set to happen did, and could not be hovered again to see it: ${why(at)}`);
                   return;
                 }
                 const before = new Set((await look()).map((item) => item.target));
                 await page.mouse.move(at.x, at.y);
-                await call(service, "hoverRest");
+                const settled = await call<boolean>(service, "hoverRest");
+                if (!settled) (attempt.skipped ??= []).push(`${holder}: hovered again for 3 s, and something the page had set to happen was still to come`);
                 const came = unmetIn(await look(), true).filter((item) => !before.has(item.target));
-                if (came.length === 0) attempt.hoverWaits = (attempt.hoverWaits ?? 0) + 1;
-                else await visitIn(holder, came);
+                if (came.length > 0) return visitIn(holder, came);
+                attempt.hoverWaits = (attempt.hoverWaits ?? 0) + 1;
+                fruitless++;
               };
               /** Says which controls were left before what the page had set to happen did, and not gone back to. */
               const sayCut = async () => {
                 const families = new Map<string, string[]>();
                 for (const name of await cutShort()) families.set(shapeOf(name), [...(families.get(shapeOf(name)) ?? []), name]);
                 for (const names of families.values()) {
-                  const reason = seen.size >= 100 ? full : `${ALIKE} alike were hovered again`;
+                  const reason = seen.size >= 100 ? full : restedAlike(names[0]!).length >= ALIKE ? `${ALIKE} alike were hovered again` : `${FRUITLESS} others hovered again showed nothing`;
                   (attempt.skipped ??= []).push(`${names.join(", ")}: left before something the page had set to happen did, and not hovered again to see it: ${reason}`);
                 }
               };
@@ -1984,7 +1990,7 @@ for (const engine of engines) {
                 }
                 const next = owing();
                 if (!next) {
-                  const cut = seen.size >= 100 ? undefined : (await cutShort()).find((name) => restedAlike(name).length < ALIKE);
+                  const cut = seen.size >= 100 || fruitless >= FRUITLESS ? undefined : (await cutShort()).find((name) => restedAlike(name).length < ALIKE);
                   if (cut !== undefined) {
                     await restOn(cut);
                     continue;
