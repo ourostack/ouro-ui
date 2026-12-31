@@ -1354,6 +1354,25 @@ test("a vendored file that imports the shared Ouro AX files as #ouro-ax gets the
   assert.deepEqual(mapped.notes.filter((note) => note.includes("#ouro-ax")), []);
 });
 
+test("a vendored Ouro HX file that now imports another as @/registry/ouro/ brings it, where the copy keeps the registry's folders", async () => {
+  const HOOK = 'import { pane } from "@/registry/ouro/lib/ouro/pane";\nimport { useState } from "react";\nexport const hook = [pane, useState];\n';
+  const tarball = new Map(Object.entries({
+    "registry/ouro/lib/ouro/use-fold.ts": HOOK,
+    "registry/ouro/lib/ouro/pane.ts": 'export { Rail as pane } from "@/registry/ouro/components/ouro/rail/rail";\n',
+    "registry/ouro/components/ouro/rail/rail.tsx": "export const Rail = 1;\n",
+  }).map(([k, v]) => [k, Buffer.from(v)]));
+  const run = async (generatedPath) => {
+    const lock = { schemaVersion: 1, sources: [{ id: "hook", repository: "ourostack/ouro-ui", release: "v1.3.243", commit: "old", files: [{ sourcePath: "registry/ouro/lib/ouro/use-fold.ts", generatedPath, sha256: "a" }] }] };
+    const pin = { kind: "vendor-lock", file: "upstream-sources.lock.json", follows: "web", source: "hook" };
+    const update = await UPDATERS["vendor-lock"](pin, `${JSON.stringify(lock, null, 2)}\n`, RELEASES.web, { tarball: async () => tarball });
+    return { update, listed: JSON.parse(update.files[pin.file].toString()).sources[0].files.map((file) => file.generatedPath) };
+  };
+  const mirrored = await run("web/registry/ouro/lib/ouro/use-fold.ts");
+  assert.deepEqual(mirrored.listed.sort(), ["web/registry/ouro/components/ouro/rail/rail.tsx", "web/registry/ouro/lib/ouro/pane.ts", "web/registry/ouro/lib/ouro/use-fold.ts"]);
+  assert.equal(mirrored.update.files["web/registry/ouro/components/ouro/rail/rail.tsx"]?.toString(), "export const Rail = 1;\n");
+  assert.deepEqual((await run("lib/use-fold.ts")).listed, ["lib/use-fold.ts"], "a copy in a folder of its own can't resolve @/registry/ouro/");
+});
+
 test("a vendored file that now imports a file beside it brings that file, and what it imports, into the lock in the lock's own layout", async () => {
   // As ouro-work-substrate vendors Ouro AX: one file to a line, in the order of source paths, the release as `tag`.
   const entry = (name, sha) => `        { "sourcePath": "registry/ouro/ax/${name}", "generatedPath": "lib/ouro-ui/registry/ouro/ax/${name}", "sha256": "${sha}" }`;
