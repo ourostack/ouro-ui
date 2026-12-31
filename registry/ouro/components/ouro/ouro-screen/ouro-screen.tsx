@@ -94,7 +94,7 @@ interface Drawing {
   catalog: ScreenCatalog;
 }
 
-interface Offset { left: number; top: number }
+interface Offset { left: number; top: number; restored?: { left: number; top: number } }
 
 /** An app's part: its own element, and the scroll offsets to put back once it has moved. */
 interface Kept {
@@ -118,13 +118,12 @@ function keep(host: HTMLElement): Kept {
 type Selected = [Node | null, number, Node | null, number];
 
 /**
- * What a part's own drawing needs to move its children: React draws them again only where the tree changes, so nothing says
- * beforehand that they are about to leave the page. The offsets and the selection are noted as they change instead.
+ * What a part's own drawing needs to move its children: reads before its DOM moves, and offsets noted before it hides a list.
  */
 interface OwnMoves {
   offsets: WeakMap<Element, Offset>;
-  selection: Selected | null;
   observer: MutationObserver | null;
+  parents: Map<Element, () => void>;
 }
 
 /** What one screen keeps by node id. `kept` and `own` last; the others last for one commit: `around` is the scrollers the screen is in, with whether a missing part cut them short, and `saved` the elements read so far. */
@@ -147,6 +146,11 @@ function forgetAfterCommit(parts: Parts): void {
     parts.focus = parts.selection = parts.button = null;
     parts.around.clear();
     parts.saved.clear();
+    for (const [parent, undo] of parts.own.parents) {
+      if (parent.isConnected && [...parts.kept.values()].some(({ host }) => parent.contains(host))) continue;
+      undo();
+      parts.own.parents.delete(parent);
+    }
     // What an element on the page could not reach by now, it is too short for. A hidden one gets its turn when it shows.
     for (const { scrolls, scrolled } of parts.kept.values()) {
       for (const element of scrolls.keys()) {
@@ -160,9 +164,16 @@ function forgetAfterCommit(parts: Parts): void {
 /** The first read of a commit counts: once React has taken things out, the browser may have cut the offset short. */
 function saveScroll(parts: Parts, into: Map<Element, Offset>, element: Element): void {
   const { scrollLeft: left, scrollTop: top } = element;
-  if (parts.saved.has(element) || left === 0 && top === 0) return;
-  into.set(element, { left, top });
+  if (parts.saved.has(element)) return;
   parts.saved.add(element);
+  const drawn = isDrawn(element);
+  if (drawn) parts.own.offsets.set(element, { left, top });
+  const offset = drawn ? { left, top } : parts.own.offsets.get(element);
+  if (!offset || offset.left === 0 && offset.top === 0) {
+    into.delete(element);
+    return;
+  }
+  into.set(element, { left: offset.left, top: offset.top });
 }
 
 /** Setting the page's selection would take the caret out of a focused field, where the browser or React puts it back itself. */
@@ -174,7 +185,7 @@ const readSelection = (): Selected => {
 };
 
 /** Reads where the person is in a part, while it is still in the page. */
-function savePlace(parts: Parts, { host, scrolls }: Kept): void {
+function savePlace(parts: Parts, { host, scrolls }: Kept, clear = true): void {
   if (host.contains(document.activeElement)) parts.focus = document.activeElement as HTMLElement;
   const selected = readSelection();
   if (!caretInField() && (host.contains(selected[0]) || host.contains(selected[2]))) parts.selection ??= selected;
@@ -182,23 +193,75 @@ function savePlace(parts: Parts, { host, scrolls }: Kept): void {
   for (let around = host.parentElement; around; around = around.parentElement) {
     if (!parts.around.has(around)) parts.around.set(around, { left: around.scrollLeft, top: around.scrollTop });
   }
-  forgetAfterCommit(parts);
+  if (clear) forgetAfterCommit(parts);
 }
 
 /** Notes offsets as they change, in a part and in the parts inside it: a scroll event does not bubble, but it can be captured. */
 function noteScrolls({ own }: Parts, host: HTMLElement): void {
   host.addEventListener("scroll", ({ target }) => {
+    if (!isDrawn(target as Element)) return;
     const { scrollLeft: left, scrollTop: top } = target as Element;
     own.offsets.set(target as Element, { left, top });
   }, true);
+  own.observer!.observe(host, { attributes: true, attributeFilter: ["hidden", "style", "class"], childList: true, subtree: true });
+}
+
+const movingParents = new WeakMap<Element, { readers: Set<(node: Node) => void>; undo: () => void }>();
+
+/** React can reorder a reused child without calling its refs or waiting for scroll and selection events. */
+function readBeforeMove(parts: Parts, parent: Element): void {
+  if (parts.own.parents.has(parent)) return;
+  let watched = movingParents.get(parent);
+  if (!watched) {
+    const readers = new Set<(node: Node) => void>();
+    const append = parent.appendChild;
+    const insert = parent.insertBefore;
+    const appendDescriptor = Object.getOwnPropertyDescriptor(parent, "appendChild");
+    const insertDescriptor = Object.getOwnPropertyDescriptor(parent, "insertBefore");
+    const ownAppend = function <T extends Node>(this: Element, node: T): T {
+      readers.forEach((read) => read(node));
+      return append.call(this, node) as T;
+    };
+    const ownInsert = function <T extends Node>(this: Element, node: T, before: Node | null): T {
+      readers.forEach((read) => read(node));
+      return insert.call(this, node, before) as T;
+    };
+    parent.appendChild = ownAppend;
+    parent.insertBefore = ownInsert;
+    watched = { readers, undo: () => {
+      if (parent.appendChild === ownAppend) {
+        if (appendDescriptor) Object.defineProperty(parent, "appendChild", appendDescriptor);
+        else delete (parent as Partial<Element>).appendChild;
+      }
+      if (parent.insertBefore === ownInsert) {
+        if (insertDescriptor) Object.defineProperty(parent, "insertBefore", insertDescriptor);
+        else delete (parent as Partial<Element>).insertBefore;
+      }
+      movingParents.delete(parent);
+    } };
+    movingParents.set(parent, watched);
+  }
+  const read = (node: Node) => {
+    if (!node.isConnected) return;
+    for (const kept of parts.kept.values()) {
+      if (node.contains(kept.host)) savePlace(parts, kept, false);
+    }
+  };
+  watched.readers.add(read);
+  parts.own.parents.set(parent, () => {
+    watched.readers.delete(read);
+    if (!watched.readers.size) watched.undo();
+  });
 }
 
 /** Watches what a part draws around a child part, in the part or in its portal, which can be anywhere in the page. */
-function watchMoves({ own }: Parts, slot: Element): void {
+function watchMoves(parts: Parts, slot: Element): void {
+  const { own } = parts;
   const around = slot.parentElement!.closest(`${screenRoot}, [data-slot="ouro-screen-part"]`) ?? document.body;
   // Stryker disable next-line ConditionalExpression: only the tree moves what the screen itself draws, and those records are thrown away; not watching saves making them.
   if (around.matches(screenRoot)) return;
   own.observer!.observe(around, { childList: true, subtree: true });
+  for (let parent = slot.parentElement; parent; parent = parent === around ? null : parent.parentElement) readBeforeMove(parts, parent);
 }
 
 /** Puts back the place in the child parts that their parent part has moved by itself. */
@@ -207,15 +270,24 @@ function settleMoves(parts: Parts, records: MutationRecord[]): void {
   const added = records.flatMap((record) => [...record.addedNodes]);
   const moved = [...kept.values()].filter(({ host }) => added.some((element) => element.contains(host)));
   // Stryker disable next-line ConditionalExpression: with nothing moved there is nothing to put back; leaving early saves the work.
-  if (!moved.length) return;
+  if (!moved.length) {
+    for (const { host, scrolls } of kept.values()) {
+      if (!records.some(({ target }) => host.contains(target) || target.contains(host))) continue;
+      for (const element of host.querySelectorAll("*")) {
+        const offset = own.offsets.get(element);
+        if (!isDrawn(element) && offset && !scrolls.has(element)) scrolls.set(element, { left: offset.left, top: offset.top });
+      }
+    }
+    restorePlaces(parts);
+    return;
+  }
   for (const { host, scrolls } of moved) {
     for (const element of host.querySelectorAll("*")) {
-      const offset = own.offsets.get(element);
-      // The move left it at the start; anywhere else, an effect of the app's has chosen a place since.
-      if (offset && !element.scrollLeft && !element.scrollTop) scrolls.set(element, offset);
+      const saved = scrolls.get(element);
+      if (saved && !saved.restored && isDrawn(element) && (element.scrollLeft || element.scrollTop) && (element.scrollLeft !== saved.left || element.scrollTop !== saved.top)) scrolls.delete(element);
     }
   }
-  if (!caretInField() && leftBehind(own.selection!, moved)) parts.selection ??= own.selection;
+  if (parts.selection && !leftBehind(parts.selection, moved)) parts.selection = null;
   restorePlaces(parts);
 }
 
@@ -233,15 +305,32 @@ const isDrawn = (element: Element) => element.getClientRects().length > 0;
 const within = (node: Node, offset: number) => Math.min(offset, node.nodeType === Node.TEXT_NODE ? node.nodeValue!.length : node.childNodes.length);
 
 function restoreScrolls(parts: Parts, { scrolls }: Kept): void {
-  for (const [element, { left, top }] of scrolls) {
+  for (const [element, offset] of scrolls) {
+    if (!isDrawn(element)) {
+      offset.restored = { left: element.scrollLeft, top: element.scrollTop };
+      continue;
+    }
+    const { left, top } = offset;
+    if (chosePlace(element, offset)) {
+      scrolls.delete(element);
+      continue;
+    }
     const away = () => Math.trunc(element.scrollLeft - left) || Math.trunc(element.scrollTop - top);
     // Only what the move reset: setting an offset stops a smooth scroll.
     if (away()) element.scrollTo({ left, top, behavior: "instant" });
+    offset.restored = { left: element.scrollLeft, top: element.scrollTop };
     // One that is still too short may be waiting for a part inside it, or be hidden.
     if (away()) continue;
     scrolls.delete(element);
     parts.saved.delete(element);
   }
+}
+
+/** A retry must not undo a place chosen after the previous, possibly clamped restoration. */
+function chosePlace(element: Element, { left, top, restored }: Offset): boolean {
+  if (!restored || element.scrollLeft === restored.left && element.scrollTop === restored.top) return false;
+  const fits = (value: number, maximum: number) => Math.max(-maximum, Math.min(value, maximum));
+  return element.scrollLeft !== fits(left, element.scrollWidth - element.clientWidth) || element.scrollTop !== fits(top, element.scrollHeight - element.clientHeight);
 }
 
 /** Puts focus back in a field that has just been put in the page, and scrolls nothing. */
@@ -259,10 +348,15 @@ function restorePlaces(parts: Parts): void {
   // Only what was cut short: the browser itself moves a scroller on when something is added above. Safari does that
   // to a cut one too, as the part that was missing returns.
   for (const [element, around] of parts.around) {
+    if (chosePlace(element, around)) {
+      parts.around.delete(element);
+      continue;
+    }
     const { left, top } = around;
     const short = () => Math.trunc(Math.abs(left) - Math.abs(element.scrollLeft)) > 0 || Math.trunc(Math.abs(top) - Math.abs(element.scrollTop)) > 0;
     around.cut ||= short();
     if (around.cut) element.scrollTo({ left, top, behavior: "instant" });
+    around.restored = { left: element.scrollLeft, top: element.scrollTop };
     if (!short()) parts.around.delete(element);
   }
   forgetAfterCommit(parts);
@@ -468,7 +562,7 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
   }, [problems, tree, tell]);
 
   const send = (message: ScreenEventMessage, drawn: Drawing) => enqueue({ message, drawn: drawn.tree, refused: false });
-  const [parts] = useState<Parts>(() => ({ kept: new Map(), around: new Map(), saved: new Set(), own: { offsets: new WeakMap(), selection: null, observer: null }, focus: null, selection: null, button: null }));
+  const [parts] = useState<Parts>(() => ({ kept: new Map(), around: new Map(), saved: new Set(), own: { offsets: new WeakMap(), observer: null, parents: new Map() }, focus: null, selection: null, button: null }));
   return <ScreenRoot className={className} tree={drawing?.tree} parts={parts}>{drawing && <ScreenDrawing drawing={drawing} send={send} parts={parts} />}</ScreenRoot>;
 }
 
@@ -549,19 +643,14 @@ function fill(slot: Element, kept: Kept): void {
 class PlaceParts extends Component<{ screen: string; parts: Parts }> {
   private readonly marker = createRef<HTMLDivElement>();
 
-  private readonly noteSelection = () => {
-    this.props.parts.own.selection = readSelection();
-  };
-
   override componentDidMount(): void {
-    document.addEventListener("selectionchange", this.noteSelection);
-    this.noteSelection();
     this.place();
   }
 
   override componentWillUnmount(): void {
-    document.removeEventListener("selectionchange", this.noteSelection);
     this.props.parts.own.observer!.disconnect();
+    this.props.parts.own.parents.forEach((undo) => undo());
+    this.props.parts.own.parents.clear();
   }
 
   override componentDidUpdate(): void {
