@@ -37,7 +37,7 @@ type Hovered = Landing & { moved?: boolean; gone?: boolean };
 type Pressed = Landing & { present: boolean; under: boolean; cover?: string; hiddenBy?: string; movedTo?: { x: number; y: number }; expanded: string | null; haspopup?: boolean; selected: string | null; targets: Target[] };
 // A typing step names where the text went when the sweep found what it revealed: the field itself, or where it handed focus.
 // A step with `presses` is pressed that many times, not the usual three: what it leads to was on the page only between them.
-type Step = { target: string; selected?: string | null; key?: string; type?: string; typedInto?: string; presses?: 1 | 2 };
+type Step = { target: string; selected?: string | null; key?: string; type?: string; typedInto?: string; presses?: 1 | 2; scroll?: true };
 /** A control's structural path without copy suffixes, sibling indices or rows, to match a control shifted by an unplayed sibling on reset. */
 const shapeOf = (name: string) => name.replace(/~\d+(?=⇢|$)/g, "").replace(/(?::\d+|@[^>⇢]*)(?=(?:>|⇢|$))/g, "");
 /** The rows of long lists a control's name says it is in (`@<key>`), so a control in one row never answers for another's. */
@@ -680,6 +680,13 @@ for (const engine of engines) {
             const drawnOut = async () => {
               if (prepared.drew) await call(service, "still");
             };
+            // What was on the page before a control's first hover or press that no step had listed, with the scroll that brought
+            // that control into view as the way back to it (a list's Jump to latest, which shows away from the newest message).
+            const scrollShown = new Map<string, { item: Target; steps: Step[] }>();
+            const noteScrolled = (shown: Target[], target: string, ancestors: Step[]) => {
+              const steps: Step[] = [...ancestors, { target, scroll: true }];
+              for (const item of shown) if (!item.undrawn && !item.plain && !item.tipOf && !seen.has(item.target) && !queued.has(item.target) && !scrollShown.has(item.target)) scrollShown.set(item.target, { item, steps });
+            };
             /**
              * Where to hover to show again a control a hover showed: the row its own name says it is in, when it names a
              * long list's row, since one bar that follows the pointer is that row's only while that row is hovered; what
@@ -847,7 +854,9 @@ for (const engine of engines) {
                     failures.push({ opener: ancestor.target, stage: "opener", reason: why(opener) });
                     continue;
                   }
-                  await page.mouse.click(opener.x, opener.y);
+                  // Locating it scrolled it into view, which is all this step does.
+                  if (ancestor.scroll) await call(service, "appears", ancestors[index + 1]?.target ?? target);
+                  else await page.mouse.click(opener.x, opener.y);
                   await paint(page);
                   await drawnOut();
                   // A popup that holds its own state may show another control under this one's name until the rest of the
@@ -1086,6 +1095,13 @@ for (const engine of engines) {
               for (const [index, step] of ancestors.entries()) {
                 const last = index === ancestors.length - 1;
                 if (last) beforeLast = await look();
+                if (step.scroll) {
+                  const scrolled = await call<Located | undefined>(service, "locate", step.target, false);
+                  if (!scrolled || scrolled.absent) break;
+                  await drawnOut();
+                  await call(service, "appears", ancestors[index + 1]?.target ?? target);
+                  continue;
+                }
                 if (step.type) {
                   // A control typing revealed (a field's clear button, a composer's send) is reached by typing the same text.
                   const typed = await call<Located | undefined>(service, "locate", step.target, true);
@@ -1261,6 +1277,7 @@ for (const engine of engines) {
                       else attempt.incomplete.push(`${target.target}: not reachable by pointer: ${why(position)}`);
                     } else {
                       const shown = await look();
+                      noteScrolled(shown, target.target, ancestors);
                       const at = await call<{ x: number; y: number } | null>(service, "aim", target.target, position.x, position.y);
                       if (!at) {
                         if (alike) unreached = true;
@@ -1350,6 +1367,7 @@ for (const engine of engines) {
                     await page.mouse.move(away.x, away.y);
                     await paint(page);
                     const shown = await look();
+                    noteScrolled(shown, target.target, ancestors);
                     for (let i = 0; i < 2; i++) if (await hover(target.target, position, attempt, i + 1, away, ancestors)) count("hover", target.target);
                     const hovered = await look();
                     const expandedBefore = await call<string | null>(service, "expanded", target.target);
@@ -1719,6 +1737,17 @@ for (const engine of engines) {
               // One whose control the page could not tell may be another's that says the same, so it is visited in any case.
               if (!tip.tipOf.trigger || !tipsDone.some((done) => done.trigger && sameTip(done, tip.tipOf))) await visitTip(tip);
               seen.add(tip.item.target);
+            }
+            // What a scroll showed and nothing else led to is visited by that scroll, when the last look would otherwise name it as
+            // never visited. Controls one scroll showed are one step, so a catalogue of them is capped as any other.
+            for (;;) {
+              const here = new Set((await look()).map((item) => item.target));
+              const met = new Set(catalogues.values());
+              const missed = [...scrollShown.values()].filter(({ item }) => (here.has(item.target) || looked.has(item.target)) && !seen.has(item.target) && !queued.has(item.target) &&
+                !focusTipsLeft.has(item.target) && !(item.catalogue !== undefined && met.has(item.catalogue)));
+              if (missed.length === 0) break;
+              const { steps } = missed[0]!;
+              await visit(missed.filter((other) => other.steps === steps).map(({ item }) => item), steps);
             }
             // A control the sweep never queued showed up after its last look, or between two looks and was gone by its last
             // (an alike one any look before a fresh render found): said, so it is no silent loss.

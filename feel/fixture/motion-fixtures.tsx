@@ -167,6 +167,31 @@ function ReducedTransform() {
 const visuallyHidden = { position: "absolute", width: 1, height: 1, padding: 0, margin: -1, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap", border: 0 } as const;
 
 /**
+ * A list that opens at its end, whose Jump shows only while it is scrolled away from there, so scrolling to Oldest shows it
+ * and no press or key does. With `once`, it shows for the first scroll away alone, on a fresh render too.
+ */
+let scrollShownSpent = false;
+function ScrollShown({ once = false }: { once?: boolean }) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const [shown, setShown] = useState(false);
+  const toEnd = () => scroller.current!.scrollTo({ top: scroller.current!.scrollHeight, behavior: "instant" });
+  useEffect(toEnd, []);
+  return (
+    <div data-ouro="scrollshown">
+      <div ref={scroller} style={{ height: 200, overflowY: "auto" }} onScroll={({ currentTarget: list }) => {
+        const away = list.scrollHeight - list.clientHeight - list.scrollTop > 100;
+        if (shown && !away) scrollShownSpent = once;
+        setShown(away && !scrollShownSpent);
+      }}>
+        <button type="button" data-ouro-control="scrollshown" data-ouro-part="oldest">Oldest</button>
+        <div style={{ height: 1200 }} />
+      </div>
+      {shown ? <button type="button" data-ouro-control="scrollshown" data-ouro-part="jump" onClick={toEnd}>Jump</button> : null}
+    </div>
+  );
+}
+
+/**
  * A part of a component that only a key shows, as a list's Jump to latest shows once a key scrolls it: Space on Scroll shows
  * Jump, a part of the same component, and a press of Jump hides it again. No other Jump is on the page before the key.
  */
@@ -3558,6 +3583,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/KeyShownCatalogue": KeyShownCatalogue,
   "feel-reach-fixture/KeyShownShared": KeyShownShared,
   "feel-reach-fixture/KeyShownUnderMenu": KeyShownUnderMenu,
+  "feel-reach-fixture/ScrollShown": () => <ScrollShown />,
+  "feel-reach-fixture/ScrollShownOnce": () => <ScrollShown once />,
   "feel-reach-fixture/TypedReveal": TypedReveal,
   "feel-reach-fixture/TypedElsewhere": TypedElsewhere,
   "feel-reach-fixture/Covered": Covered,

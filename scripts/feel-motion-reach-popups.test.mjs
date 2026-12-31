@@ -36,6 +36,18 @@ test("the motion sweep goes back to what a key showed through a key that opens n
   }
 });
 
+test("the motion sweep goes back to what its own scroll to a control showed, and names what a second scroll doesn't show", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["ScrollShown", "ScrollShownOnce"]);
+  for (const motion of ["normal", "reduced"]) {
+    const page = attempt("ScrollShown", "exercise", motion);
+    const [jump] = Object.entries(page.controls).filter(([name]) => name.includes("[scrollshown:jump]")).map(([, counts]) => counts);
+    assert.ok(jump?.hover >= 1 && jump?.click >= 1 && jump?.Tab >= 1 && jump?.Enter >= 1 && jump?.Space >= 1, `${JSON.stringify(page.controls)}\n${run.output}`);
+    assert.deepEqual(page.incomplete, [], run.output);
+  }
+  const once = attempt("ScrollShownOnce", "exercise", "normal");
+  assert.ok(once.incomplete.some((entry) => entry.includes("[scrollshown:jump]")), JSON.stringify(once.incomplete));
+});
+
 test("the motion sweep waits for the tooltip a Tab's keyboard focus shows on its trigger, and visits it through that trigger, not the key", { timeout: 300_000 }, async () => {
   const stories = ["FocusTipLate", "FocusTipDisabled", "FocusTipSuppressed", "FocusTipHop", "FocusTipLeaves", "FocusTipSlow", "FocusTipStray", "FocusTipTwo", "FocusTipChanged"];
   const { run, attempt } = await sweep(stories);
