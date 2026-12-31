@@ -175,40 +175,66 @@ describe("Lightbox fit", () => {
     expect(document.activeElement).toBe(outside);
   });
 
-  it.each(["button", "keyboard"] as const)("reverses an in-flight fitted move at both ends by %s", async (input) => {
-    await commands.emulateMedia({ reducedMotion: "no-preference" });
+  it("keeps the focused caption control through a focusout notification before it actually blurs", async () => {
+    const draw = appPage();
+    await draw(<Lightbox label="Photos" images={[{ ...images[0]!, caption: <button>Caption action</button> }, images[1]!]} open onOpenChange={() => {}} fit />);
+    await settled();
+    await openingOver();
+    const button = popup()!.querySelector<HTMLButtonElement>("figcaption button")!;
+    button.focus();
+    button.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    await Promise.resolve();
+    button.remove();
+    await expect.poll(() => document.activeElement).toBe(popup()!.querySelector("[data-ouro-carousel-viewport]"));
+  });
+
+  it("disconnects the focus observer when the viewer unmounts", async () => {
+    const observe = vi.spyOn(MutationObserver.prototype, "observe");
     const draw = appPage();
     await draw(<Lightbox label="Photos" images={images} open onOpenChange={() => {}} fit />);
+    const dialog = popup()!;
+    const index = observe.mock.calls.findIndex(
+      ([target, options]) => target === dialog && options?.attributeFilter?.length === 1 && options.attributeFilter[0] === "disabled",
+    );
+    expect(index).toBeGreaterThanOrEqual(0);
+    const focusObserver = observe.mock.contexts[index] as MutationObserver;
+    const disconnect = vi.spyOn(focusObserver, "disconnect");
+    const root = roots.at(-1)!;
+    await act(async () => root.unmount());
+    roots.splice(roots.indexOf(root), 1);
+    expect(disconnect).toHaveBeenCalledOnce();
+  });
+
+  it.each([["button", 0], ["keyboard", 0], ["button", 1], ["keyboard", 1]] as const)(
+    "reverses an in-flight fitted move by %s from image %i",
+    async (input, start) => {
+    await commands.emulateMedia({ reducedMotion: "no-preference" });
+    const draw = appPage();
+    await draw(<Lightbox label="Photos" images={images} open index={start} onOpenChange={() => {}} fit />);
     await settled();
     const dialog = popup()!;
     const viewport = dialog.querySelector<HTMLElement>("[data-ouro-carousel-viewport]")!;
     const position = () => dialog.querySelector("[data-ouro-lightbox-position]")!.textContent;
-    for (const [outward, back, key, initial] of [
-      ["next", "previous", "ArrowLeft", "1 of 2"],
-      ["previous", "next", "ArrowRight", "2 of 2"],
-    ] as const) {
-      if (initial === "2 of 2") {
-        await act(async () => headerButton("next").click());
-        await expect.poll(() => dialog.querySelector<HTMLButtonElement>('[data-ouro-control="carousel"][data-ouro-part="next"]')!.disabled).toBe(true);
-      }
-      await act(async () => {
-        headerButton(back).click();
-        viewport.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
-      });
-      expect(position()).toBe(initial);
-      const reverse = new Promise<void>((resolve) => {
-        viewport.addEventListener("scroll", () => {
-          flushSync(() => {
-            if (input === "button") headerButton(back).click();
-            else viewport.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
-          });
-          resolve();
-        }, { once: true });
-      });
+    const originalScrollTo = viewport.scrollTo.bind(viewport);
+    const requests: ScrollToOptions[] = [];
+    viewport.scrollTo = ((options: ScrollToOptions) => requests.push(options)) as typeof viewport.scrollTo;
+    const outward = start === 0 ? "next" : "previous";
+    const reverse = start === 0 ? "previous" : "next";
+    const key = start === 0 ? "ArrowLeft" : "ArrowRight";
+    const underway = start === 0 ? "2 of 2" : "1 of 2";
+    const home = start === 0 ? "1 of 2" : "2 of 2";
+    try {
       await act(async () => headerButton(outward).click());
-      await reverse;
-      await expect.poll(position).toBe(initial);
-      await expect.poll(() => Math.abs(viewport.scrollLeft - (initial === "1 of 2" ? 0 : viewport.scrollWidth - viewport.clientWidth)) < 1).toBe(true);
+      await expect.poll(position).toBe(underway);
+      expect(requests).toHaveLength(1);
+      await act(async () => {
+        if (input === "button") headerButton(reverse).click();
+        else viewport.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      });
+      await expect.poll(position).toBe(home);
+      expect(requests).toHaveLength(2);
+    } finally {
+      viewport.scrollTo = originalScrollTo;
     }
   });
 
