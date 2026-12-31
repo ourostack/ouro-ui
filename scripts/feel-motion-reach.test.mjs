@@ -297,15 +297,15 @@ test("the motion sweep exercises or names each row's own late card, whatever els
         said, skipped,
         buttons: Object.entries(list.controls).filter(([name]) => />button:\d+$/.test(name)),
         links: Object.entries(list.controls).filter(([name]) => name.includes(">a:")),
-        // The rows whose card is named as another's, by the late rest or, on a slow runner, by the row's own visit.
-        unlike: [0, 1, 2].filter((row) => skipped.some((entry) => entry.includes(`li:${row} shows late: under the name of one visited`) || new RegExp(`li:${row} showed \\S*>a:\\d+ again`).test(entry))),
+        // The rows whose card is named as another's, by the late rest or, on a slow runner, by the row's own visit. The list's style comes first, so its rows start at li:1.
+        unlike: [1, 2, 3].filter((row) => skipped.some((entry) => entry.includes(`li:${row} shows late: under the name of one visited`) || new RegExp(`li:${row} showed \\S*>a:\\d+ again`).test(entry))),
       };
     };
     for (const [story, buttons] of Object.entries({ LateBoth: 3, LateEither: 1, LateCardMore: 0, LateCardSame: 0 })) {
       const list = check(story);
       assert.ok(list.buttons.length === buttons && list.buttons.every(([, counts]) => full(counts)), list.said);
       assert.ok(list.links.length === (story === "LateCardMore" ? 2 : 1) && list.links.every(([, counts]) => full(counts)), list.said);
-      assert.deepEqual(list.unlike, story === "LateEither" ? [2] : [1, 2], list.said);
+      assert.deepEqual(list.unlike, story === "LateEither" ? [3] : [2, 3], list.said);
     }
     const follow = check("LateFollow");
     assert.ok(follow.buttons.length === 1 && full(follow.buttons[0][1]), follow.said);
