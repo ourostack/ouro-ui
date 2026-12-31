@@ -1174,6 +1174,34 @@ describe("centered dialog", () => {
     }
   });
 
+  it("reveals focused controls in both directions when the popup scrolls", async () => {
+    await page.viewport(800, 320);
+    document.documentElement.style.fontSize = "200%";
+    try {
+      const element = await openUncontrolled({
+        title: "Review this recipe and all of its associated notes, ingredients, instructions, revisions, and shared copies",
+        presentation: "dialog",
+        children: <><Button>Review details</Button><div style={{ height: 800 }}>Recipe details</div></>,
+        footer: <Button>Save changes</Button>,
+      });
+      await expect.poll(() => element.hasAttribute("data-ouro-scroll-all")).toBe(true);
+      expect(getComputedStyle(element).overflowY).toBe("auto");
+      expect(getComputedStyle(element).overscrollBehavior).toBe("contain");
+
+      const review = page.getByRole("button", { name: "Review details" }).element();
+      const save = page.getByRole("button", { name: "Save changes" }).element();
+      save.focus({ preventScroll: true });
+      element.scrollTop = element.scrollHeight;
+      review.focus({ preventScroll: true });
+      expect(review.getBoundingClientRect().top).toBeGreaterThanOrEqual(element.getBoundingClientRect().top);
+      element.scrollTop = 0;
+      save.focus({ preventScroll: true });
+      expect(save.getBoundingClientRect().bottom).toBeLessThanOrEqual(element.getBoundingClientRect().bottom);
+    } finally {
+      document.documentElement.style.fontSize = "";
+    }
+  });
+
   it("leaves a fitting dialog's popup unclipped", async () => {
     const element = await openUncontrolled({ footer: <Button>Save changes</Button> });
     await nextFrame();
