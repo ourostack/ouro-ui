@@ -7,7 +7,8 @@ import { lastInput } from "@/registry/ouro/lib/ouro/last-input";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
 import type { RunResult } from "../probe/probe";
 import { fixtures } from "./motion-fixtures";
-import { holdableSetInterval } from "./timers";
+import { followHoverWaits, HOVER_MS } from "./hover-waits";
+import { holdableSetInterval, type TimerFunction } from "./timers";
 
 setProjectAnnotations([]);
 const modules = import.meta.glob<Parameters<typeof composeStories>[0]>("../../registry/**/*.stories.tsx", { eager: true });
@@ -41,7 +42,14 @@ let holding = false;
 // The story's own timers, so a change a story timed itself that lands as the sweep hovers is not put down to the hover; the
 // sweep's own waits keep the timer taken before.
 const setTimeoutNative = window.setTimeout.bind(window);
+const clearTimeoutNative = window.clearTimeout.bind(window);
 window.ouroFeel?.watchTimers();
+const hoverWaits = followHoverWaits({
+  nameOf: (element) => named.get(element)?.name,
+  setTimer: window.setTimeout.bind(window) as TimerFunction,
+  clearTimer: clearTimeoutNative,
+  frame: () => frame(),
+});
 window.setInterval = holdableSetInterval(window.setInterval.bind(window), () => holding) as typeof window.setInterval;
 const selector = "[data-ouro-control], button, a[href], summary, input:not([type=hidden]), select, textarea, [contenteditable=true], [tabindex], [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option], [role=slider], [role=spinbutton], [role=combobox], [role=separator], [role=treeitem], [role=scrollbar], [role=textbox], [role=searchbox], [data-feel-drag]";
 
@@ -413,6 +421,8 @@ const stateOf = (element: Element) => ownState.map((name) =>
  * close it) is told from what was already there. The elements each press went to are collected as it is made.
  */
 let armed: { element: Element; state: string; box: DOMRect } | undefined;
+/** The control `arm` was asked for when it was not in the page. */
+let armedFor: string | undefined;
 let beforeFirst = new WeakSet<Element>();
 // What each press went to, and whether it reached the control, judged as it is made, before the page answers it (a copy
 // button that swaps its icon removes what the press went to).
@@ -421,7 +431,12 @@ for (const type of ["pointerdown", "click"]) {
   window.addEventListener(type, (event) => {
     const on = event.composedPath()[0];
     const { clientX: x, clientY: y } = event as MouseEvent;
-    if (armed && event.isTrusted && on instanceof Element) pressedOn.push({ on, reached: reaches(armed.element, on) || !beforeFirst.has(on), x, y });
+    if (!event.isTrusted || !(on instanceof Element)) return;
+    if (armed) pressedOn.push({ on, reached: reaches(armed.element, on) || !beforeFirst.has(on), x, y });
+    else if (armedFor !== undefined) {
+      const come = find(armedFor);
+      pressedOn.push({ on, reached: !!come && reaches(come, on), x, y });
+    }
   }, true);
 }
 /**
@@ -433,17 +448,20 @@ function arm(target: string, first: boolean): void {
   if (first) beforeFirst = new WeakSet(document.querySelectorAll("*"));
   pressedOn.length = 0;
   armed = element?.isConnected ? { element, state: stateOf(element), box: element.getBoundingClientRect() } : undefined;
+  armedFor = armed ? undefined : target;
 }
 /**
  * Whether the press since `arm` reached its control: it went to the control, its label, what holds the control and no
  * other control, or what the control's first press brought, or it changed what the control says about itself. Otherwise,
- * where it went.
+ * where it went, and whether the control was already gone when the press was aimed (`absent`) and had not come back for it.
  */
-function received(): { landed: boolean; wentTo?: string } {
+function received(): { landed: boolean; wentTo?: string; absent?: boolean } {
   const was = armed;
+  const wasFor = armedFor;
   armed = undefined;
+  armedFor = undefined;
   const presses = pressedOn.splice(0);
-  if (!was) return { landed: true };
+  if (!was) return wasFor === undefined || presses.some(({ reached }) => reached) ? { landed: true } : { landed: false, wentTo: whereWent(presses[0]?.on), absent: true };
   if (presses.some(({ reached }) => reached) || stateOf(was.element) !== was.state) return { landed: true };
   const first = presses[0];
   return { landed: false, wentTo: `${whereWent(first?.on)}${first ? missed(was.element, first.x, first.y, first.on) : ""}` };
@@ -1217,6 +1235,7 @@ const calls = {
   async prepare(name: string) {
     watching?.stop();
     ownLooks.clear();
+    hoverWaits.start();
     const playError = await mount(name);
     const feel = window.ouroFeel;
     if (!feel) throw new Error("Ouro Feel's probe did not load.");
@@ -1259,14 +1278,33 @@ const calls = {
     const feel = window.ouroFeel;
     if (!feel) throw new Error("Ouro Feel's probe did not load.");
     holding = false;
+    hoverWaits.stop();
     feel.watchMotion({ case: name, frequent: true, allowed: window.ouroFeelLayoutAllowed });
   },
   /**
    * The controls a person can operate now, and those in a panel hidden until found, marked `undrawn`: found now, as the
    * page holds them, they are visited in their turn once what opens their panel has shown them.
    */
-  targets: () => [...document.querySelectorAll(selector)].filter((element): element is Control => operable(element) || (undrawn(element) && (element instanceof HTMLElement || element instanceof SVGElement)))
-    .map((element) => ({ ...targetInfo(element), ...(operable(element) ? {} : { undrawn: true }) })),
+  targets: () => {
+    hoverWaits.looked();
+    return [...document.querySelectorAll(selector)].filter((element): element is Control => operable(element) || (undrawn(element) && (element instanceof HTMLElement || element instanceof SVGElement)))
+      .map((element) => ({ ...targetInfo(element), ...(operable(element) ? {} : { undrawn: true }) }));
+  },
+  /** The controls the sweep left, or pressed, before what the page set to happen as it hovered them did. */
+  hoversCut: () => hoverWaits.cut(),
+  /**
+   * Waits as long as a hover may take to show something, on the page's own clock, and as long again at most while something
+   * the hover set is still to come, as a slow runner leaves a second timer. Says whether nothing was.
+   */
+  async hoverRest() {
+    await frame();
+    await frame();
+    await new Promise((done) => setTimeoutNative(done, HOVER_MS));
+    await frame();
+    await frame();
+    for (const until = performance.now() + HOVER_MS; !hoverWaits.settled() && performance.now() < until;) await frame();
+    return hoverWaits.settled();
+  },
   /**
    * Takes focus off a control that holds it, so what a resting pointer shows on it is the pointer's alone; focus anywhere
    * else (a menu the control is in) stays.
@@ -1290,21 +1328,23 @@ const calls = {
    * lightbox's buttons, which follow the next picture's corner once its carousel settles), is pointed at where it went,
    * once it has come to rest, up to `REST_MS`. One the page carried out of reach (a navbar that hides as a scroll a key
    * started carries the page on down) is scrolled into view again, as `locate` brings a control into view, and pointed at
-   * once it rests there; `null` when nothing reaches it even then. One gone from the page keeps (x, y).
+   * once it rests there; `null` when nothing reaches it even then. One gone from the page keeps (x, y), marked `gone`.
    */
   async aim(target: string, x: number, y: number) {
     let element = find(target);
-    if (!element || (!carried(element) && !slides(element) && (holds(element, x, y) || lands(element, x, y)))) return { x, y };
+    if (!element) return { x, y, gone: true };
+    if (!carried(element) && !slides(element) && (holds(element, x, y) || lands(element, x, y))) return { x, y };
     await rests(element);
     element = find(target);
-    if (!element || holds(element, x, y) || lands(element, x, y)) return { x, y };
+    if (!element) return { x, y, gone: true };
+    if (holds(element, x, y) || lands(element, x, y)) return { x, y };
     const point = reachablePoint(element);
     if (point) return point;
     bringIntoView(element);
     await frame();
     await rests(element);
     element = find(target);
-    return element ? reachablePoint(element) ?? null : { x, y };
+    return element ? reachablePoint(element) ?? null : { x, y, gone: true };
   },
   /**
    * Where to hover a control that moved off the point a hover was aimed at (a lightbox's buttons, which follow the picture's

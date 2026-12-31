@@ -1,0 +1,72 @@
+name: Page pictures
+# Makes one page in the calling repository that shows its shared pages side by side: today's app, then each platform's, in
+# light and dark (scripts/page-pictures.mjs says where it finds them). It is the README.md of the branch pages-side-by-side.
+# The app keeps pages/pages.json and calls this when a workflow has taken new pictures:
+#
+#   on:
+#     workflow_run: { workflows: [Pages drawn natively, Site pictures], types: [completed], branches: [main] }
+#     workflow_dispatch:
+#   permissions: { contents: read }
+#   jobs:
+#     pages:
+#       uses: ourostack/ouro-ui/.github/workflows/page-pictures.yml@main
+#       with: { pressed-by: pages.yml, today: app-pictures, today-by: site-pictures.yml }
+#       permissions: { contents: write, actions: read }
+#
+# It writes with the calling repository's own token, and only for its default branch: on any other it makes the page and keeps
+# it as the artifact `pages-side-by-side`. The script is the one beside this file, at the commit the app calls.
+on:
+  workflow_call:
+    inputs:
+      pressed-by: { description: "The file name of the workflow that takes each platform's pictures", type: string, required: true }
+      today: { description: "The branch with the pictures of today's app", type: string, default: "" }
+      today-by: { description: "The file name of the workflow that takes those, so the page can say when they are old", type: string, default: "" }
+permissions:
+  contents: read
+jobs:
+  pages:
+    name: Show the pages side by side
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      # Two never write the branch at once, and a try on another branch, which writes nothing, never takes a waiting one's place.
+      group: page-pictures-${{ github.ref }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: app
+          ref: ${{ github.ref }} # the branch as it is now, also when an old run is started again
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: ouro-ui
+          sparse-checkout: |
+            /scripts
+            /.gitignore
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq webp
+      - name: Make the page
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRESSED_BY: ${{ inputs.pressed-by }}
+          TODAY: ${{ inputs.today }}
+          TODAY_BY: ${{ inputs.today-by }}
+          PUBLISH: ${{ github.ref_name == github.event.repository.default_branch && 'yes' || '' }}
+        run: |
+          gh auth setup-git
+          node ouro-ui/scripts/page-pictures.mjs app "$RUNNER_TEMP/pages-side-by-side" ${PUBLISH:+--publish}
+      - if: github.ref_name != github.event.repository.default_branch
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pages-side-by-side
+          path: ${{ runner.temp }}/pages-side-by-side
