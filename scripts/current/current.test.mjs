@@ -2896,7 +2896,7 @@ test("an update pull request whose auto-merge somebody turned off stays off, thr
   for (const turnedOff of [{ reasonCode: "manually_disabled", actor: { login: "mona" } }, { reason: "manual", actor: { login: "mona" } }]) {
     const repo = fakeRepo({ "Package.swift": SWIFT });
     await keepRepo(repo.gh, "o/r", RELEASES, {});
-    assert.match(repo.pulls[0].body, /Ouro Current merges this pull request once every one of them has passed/);
+    assert.match(repo.pulls[0].body, /Ouro Current merges this pull request when they pass, including/);
     Object.assign(repo.pulls[0], { auto_merge: null, turnedOff });
     const start = repo.calls.length;
     for (const [releases, pushed] of [[RELEASES, false], [newer, true], [newer, false]]) {
@@ -2908,8 +2908,9 @@ test("an update pull request whose auto-merge somebody turned off stays off, thr
     assert.deepEqual(repo.calls.slice(start).filter((call) => call.startsWith("arm ")), []);
     // Turned back on: the next release goes round as before.
     repo.pulls[0].auto_merge = { merge_method: "squash" };
-    assert.equal((await keepRepo(repo.gh, "o/r", RELEASES, {})).pr.autoMerge, true);
-    assert.match(repo.pulls[0].body, /Ouro Current merges this pull request once every one of them has passed/);
+    const { pr } = await keepRepo(repo.gh, "o/r", RELEASES, {});
+    assert.deepEqual([pr.autoMerge, pr.note, pr.pushed], [false, "it lands once every check has passed", true]);
+    assert.match(repo.pulls[0].body, /Ouro Current merges this pull request when they pass, including/);
   }
 });
 
@@ -3278,7 +3279,7 @@ test("Dependabot's pull requests labelled merge-when-green get auto-merge, and n
   ];
   assert.deepEqual(await armDependabot(gh, "o/r"), expected);
   assert.deepEqual(armed.map(({ id }) => id), ["PR1", "PR8"]);
-  assert.deepEqual(armed[0], { id: "PR1", method: "SQUASH", headline: "Bump 1 (#1)", body: "" });
+  assert.deepEqual(armed[0], { id: "PR1", method: "SQUASH", headline: "Bump 1 (#1)", body: "", head: null });
   rules = { text: JSON.stringify({ review: { team: "design" } }) };
   assert.deepEqual(await armDependabot(gh, "o/r"), [], "a repository that names a review team decides for itself");
   assert.deepEqual(await armDependabot({ graphql: () => assert.fail("ourostack has its own job") }, "ourostack/desk"), []);

@@ -6689,6 +6689,14 @@ test("Release starts the list of fixes to try, which waits for no event GITHUB_T
   assert.doesNotMatch(workflow("see-it-working.yml"), /^ {2}(release|workflow_run):/m);
 });
 
+test("Ouro Current merge starts beside each Ouro Current run, and never makes one wait", () => {
+  const landing = workflow("ouro-current-merge.yml");
+  assert.match(landing, /^ {2}workflow_run:\n {4}workflows: \[Ouro Current\]\n {4}types: \[requested\]$/m, "at the start, so an update lands as soon as its checks pass");
+  assert.match(landing, /^concurrency:\n {2}group: ouro-current-merge\n {2}cancel-in-progress: false$/m, "its own group: Ouro Current's runs go one at a time");
+  assert.match(landing, /ref: main\n/, "it holds the app's key, so it runs main's code only");
+  assert.match(workflow("ouro-current.yml"), /^name: Ouro Current$/m);
+});
+
 test("Release starts Ouro Current once it has tagged, since a release its own token publishes starts no workflow", () => {
   // GITHUB_TOKEN's release event starts no other workflow, so ouro-current.yml's own release trigger never fired;
   // workflow_dispatch is the one event that token may start (https://docs.github.com/en/actions/security-for-github-actions/security-guides/automatic-token-authentication#using-the-github_token-in-a-workflow).
