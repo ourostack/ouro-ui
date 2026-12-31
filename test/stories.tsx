@@ -190,8 +190,51 @@ export function stemSelected(stem: string): boolean {
  */
 export const selectedStories: StoryEntry[] = stories.filter((entry) => storySelected(entry.id));
 
-const roots: Root[] = [];
+const roots = new Set<Root>();
 const mounted: Element[] = [];
+
+/** How many times the stories on the page have been cleared away. */
+let cleared = 0;
+/**
+ * Marks whose turn on the page it is: the function it returns says whether nothing has been cleaned up since. A check
+ * whose test runs out of time keeps running, over the next test's story (#7805, #7836), so a check takes a turn before
+ * it renders its story and, before each step that touches the page, stops once the turn is over.
+ */
+export function storyTurn(): () => boolean {
+  const mine = cleared;
+  return () => cleared === mine;
+}
+
+/** The checks still running, by what each is called. */
+const running = new Map<Promise<void>, string>();
+/** A timer no test fakes: a check that runs out of time during a press leaves the page's own faked. */
+const startTimer: (done: () => void, ms: number) => void = window.setTimeout.bind(window);
+
+/**
+ * Runs a check of one story in a turn of its own. `cleanupStories` waits for it to stop, so a check whose test ran out
+ * of time never meets the next test's story. A check that cleans up between stories itself would wait for itself: wrap
+ * its check of each story instead.
+ */
+export function storyRun<T>(name: string, check: (current: () => boolean) => Promise<T>): Promise<T> {
+  const run = check(storyTurn());
+  const ended = run.then(() => {}, () => {}).then(() => void running.delete(ended));
+  running.set(ended, name);
+  return run;
+}
+
+/** Resolves once no check is running. Throws, naming them, when some still are after `limit` ms, and waits for those no more. */
+export async function runsEnded(limit: number): Promise<void> {
+  const end = performance.now() + limit;
+  while (running.size > 0) {
+    const left = end - performance.now();
+    if (left <= 0) {
+      const names = [...running.values()].join(", ");
+      running.clear();
+      throw new Error(`still running ${limit} ms after its test ended, so it can reach the next test's story: ${names}`);
+    }
+    await Promise.race([Promise.all(running.keys()), new Promise<void>((resolve) => startTimer(resolve, left))]);
+  }
+}
 
 /**
  * Switches the page between light and dark the way an app does with shadcn's
@@ -214,6 +257,25 @@ const pageMain = {
   },
 };
 
+let lastAct: Promise<unknown> | undefined;
+/**
+ * `act`, once the one before it has ended. A page cleared while a check was still rendering would overlap that render's
+ * `act`, and React then draws nothing more in the file. A render still going after 5 s is overlapped all the same, since
+ * only the clearing can end one that never would.
+ */
+async function actInTurn(callback: () => unknown, timer = startTimer): Promise<void> {
+  const before = lastAct;
+  const turn = (async () => {
+    if (before) await Promise.race([before, new Promise<void>((resolve) => timer(resolve, 5_000))]);
+    await act(callback);
+  })();
+  const ended = turn.catch(() => {}).then(() => {
+    if (lastAct === ended) lastAct = undefined;
+  });
+  lastAct = ended;
+  await turn;
+}
+
 /** A story inside the OuroProvider an app wraps its pages in. */
 const inPage = (Story: ComponentType) => (
   <OuroProvider portalContainer={pageMain}>
@@ -228,8 +290,8 @@ export async function renderStory(Story: ComponentType): Promise<HTMLElement> {
   document.body.append(host);
   mounted.push(host);
   const root = createRoot(host);
-  roots.push(root);
-  await act(async () => root.render(inPage(Story)));
+  roots.add(root);
+  await actInTurn(async () => root.render(inPage(Story)));
   // A play function brings the story to the state it shows, as Storybook runs it after rendering.
   await (Story as ComposedStory).play?.({ canvasElement: host });
   return host;
@@ -245,7 +307,7 @@ export function renderStoryFirstCommit(Story: ComponentType): HTMLElement {
   document.body.append(host);
   mounted.push(host);
   const root = createRoot(host);
-  roots.push(root);
+  roots.add(root);
   flushSync(() => root.render(inPage(Story)));
   return host;
 }
@@ -272,12 +334,12 @@ export async function renderStoryPage(Story: ComponentType): Promise<HTMLElement
   host.dataset["storyHost"] = "";
   main.append(host);
   const root = createRoot(host);
-  roots.push(root);
-  await act(async () => root.render(inPage(Story)));
+  roots.add(root);
+  await actInTurn(async () => root.render(inPage(Story)));
   if (host.querySelector('main, [role="main"]')) {
     // A page layout renders the page's own main: render it on its own, as an app's page would.
-    await act(async () => root.unmount());
-    roots.splice(roots.indexOf(root), 1);
+    await actInTurn(async () => root.unmount());
+    roots.delete(root);
     main.remove();
     return renderStory(Story);
   }
@@ -285,12 +347,32 @@ export async function renderStoryPage(Story: ComponentType): Promise<HTMLElement
   return host;
 }
 
-/** Unmounts every rendered story and switches back to light. */
-export async function cleanupStories(): Promise<void> {
-  await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+async function clearPage(timer = startTimer): Promise<void> {
+  const going = [...roots];
+  roots.clear();
+  await actInTurn(async () => going.forEach((root) => root.unmount()), timer);
   for (const node of mounted.splice(0)) node.remove();
   setScheme("light");
 }
+
+/**
+ * Unmounts every rendered story and switches back to light, once each check still running on them (`storyRun`) has
+ * stopped. A check that never stops is named after `limit` ms. `timer` starts the wait for a story still being drawn.
+ */
+export async function endStories(limit = 20_000, timer = startTimer): Promise<void> {
+  cleared++;
+  await clearPage(timer);
+  if (running.size === 0) return;
+  try {
+    await runsEnded(limit);
+  } finally {
+    // A check stopped between rendering its story and its next look at the turn left that story here.
+    await clearPage();
+  }
+}
+
+/** `endStories` as a test hook, with a wait shorter than a hook's 30 seconds. */
+export const cleanupStories = (): Promise<void> => endStories();
 
 /** Whether an element is rendered and visible (not `display: none` or `visibility: hidden`). */
 export function isVisible(element: Element): boolean {
@@ -482,7 +564,7 @@ async function clickExactly(element: HTMLElement): Promise<void> {
         channel.port1.close();
         channel.port2.close();
         try {
-          await act(async () => {
+          await actInTurn(async () => {
             if (vi.isFakeTimers()) vi.advanceTimersByTime(0);
           });
         } finally {
@@ -547,8 +629,40 @@ export function overlayOpeners(
   return [...triggers, ...plain, ...(shortcut ? [{ name: shortcut, open: () => userEvent.keyboard(shortcut) }] : [])];
 }
 
-/** Resolves once every finite animation and transition in the document has finished. */
+/**
+ * Opens an overlay a check listed, and resolves to its popup, or to nothing once the turn is over. The page can replace
+ * an opener between the listing and the press (a rail re-partitions as fonts settle, a list draws its rows again): it
+ * is then found again in a fresh `list`, by name and, among openers that share it, by which of them it was in `listed`.
+ * While there are more or fewer of that name than before, which one it was can't be told, so none is pressed in its
+ * place, and it fails when that lasts as long as `wait` allows, counted from when the opener was first found gone.
+ */
+export async function openListed(opener: Opener, listed: Opener[], list: () => Opener[], current: () => boolean, wait = waitOptions): Promise<HTMLElement | undefined> {
+  const named = (openers: Opener[]) => openers.filter(({ name }) => name === opener.name);
+  const before = named(listed);
+  let until: number | undefined;
+  for (let pressed = opener; current(); ) {
+    try {
+      return await openOverlay(pressed);
+    } catch (error) {
+      if (!current()) return undefined;
+      if (!(error instanceof OpenerGoneError)) throw error;
+      until ??= Date.now() + wait.timeout;
+      if (Date.now() > until) throw error;
+      await vi.waitFor(() => {
+        if (!current()) return;
+        const now = named(list());
+        if (now.length !== before.length) throw new Error(`"${opener.name}" is no longer there to open: ${before.length} had that name, now ${now.length}`);
+        const fresh = now.filter(({ trigger }) => !before.some((known) => known.trigger === trigger));
+        pressed = fresh.length === 1 ? fresh[0]! : now[before.indexOf(opener)]!;
+      }, wait);
+    }
+  }
+  return undefined;
+}
+
+/** Resolves once every finite animation and transition in the document has finished, or the story it began on has gone. */
 export async function settle(): Promise<void> {
+  const current = storyTurn();
   // A Navbar whose menu button shows builds its sheet, hidden, once the page is idle, in a transition no animation waits
   // for: scanned before it lands, the page changed under axe (heading-order undecided, StackedLayout/Reader at 390 px).
   // Only a shown button counts: at a desktop width the button is in the markup too, hidden, and builds no sheet.
@@ -589,6 +703,7 @@ export async function settle(): Promise<void> {
       ? new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
       : new Promise((resolve) => requestAnimationFrame(resolve)));
     // A pending animation has not started yet: it is unfinished too.
+    if (!current()) return;
     const unsettled = document
       .getAnimations()
       .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity && (animation.playState === "running" || animation.pending));
@@ -632,8 +747,12 @@ export async function openOverlay(opener: Opener): Promise<HTMLElement> {
   return popup;
 }
 
-/** Uses an opener and waits for its popup to show, still opening; a failed press carries what it did. */
+/**
+ * Uses an opener and waits for its popup to show, still opening; a failed press carries what it did. Fails at once when
+ * its story is cleaned up meanwhile, since nothing can open then and `cleanupStories` waits for the check to stop.
+ */
 export async function pressOpener(opener: Opener): Promise<HTMLElement> {
+  const current = storyTurn();
   // What the press did, kept quietly and written into the error only when no overlay opens (#5654, a WebKit press that
   // sometimes opens nothing): the events it sent, how the opener, focus and the page stood, and what is drawn as a popup.
   const log: string[] = [];
@@ -683,8 +802,9 @@ export async function pressOpener(opener: Opener): Promise<HTMLElement> {
   try {
     await opener.open();
     await vi.waitFor(() => {
-      if (!openPopup()) throw new Error(`opening "${opener.name}" opened no overlay`);
+      if (current() && !openPopup()) throw new Error(`opening "${opener.name}" opened no overlay`);
     }, waitOptions);
+    if (!current()) throw new Error(`the story was cleaned up while "${opener.name}" was opening`);
   } catch (error) {
     // Any failure of the press carries what it did: Playwright's own timeout too, which its call log alone does not explain.
     if (error instanceof Error) error.message += `\n${dump()}`;
