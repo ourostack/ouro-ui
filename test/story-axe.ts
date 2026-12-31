@@ -3,7 +3,7 @@ import { vi } from "vitest";
 import { commands, userEvent } from "vitest/browser";
 import { audit, axeExclude, describeFindings, type GateFinding } from "@/registry/ouro/lib/ouro/testing/axe";
 import { otherPopups } from "@/registry/ouro/lib/ouro/testing/popups";
-import { accessibleName, closeOverlay, isVisible, OpenerGoneError, openOverlay, overlayOpeners, renderStoryPage, settle } from "./stories.tsx";
+import { accessibleName, closeOverlay, isVisible, OpenerGoneError, openOverlay, overlayOpeners, renderStoryPage, settle, storyTurn } from "./stories.tsx";
 
 // The axe scan every story gets: test/stories.test.tsx under the Ouro theme at two widths, and
 // test/themes/ under each shadcn theme fixture. It is the gate (`audit` in the test kit, registry/ouro/lib/ouro/testing/axe.ts): every rule,
@@ -46,9 +46,11 @@ export interface StoryViolation {
 
 /**
  * Renders a story as a page shows it and scans it closed and with each of its overlays open.
- * Returns each flagged node, the scan as text (empty when there are none) and the phases scanned.
+ * Returns each flagged node, the scan as text (empty when there are none) and the phases scanned, as far as it got
+ * before its story was cleaned up.
  */
 export async function scanStoryViolations(id: string, Story: ComponentType): Promise<{ violations: StoryViolation[]; text: string; phases: string[] }> {
+  const current = storyTurn();
   await parkPointer();
   const host = await renderStoryPage(Story);
   await settle();
@@ -61,6 +63,8 @@ export async function scanStoryViolations(id: string, Story: ComponentType): Pro
     found.push(`${phase}:\n${describeFindings(findings)}`);
     for (const finding of findings) violations.push({ phase, rule: finding.undecided ? `undecided ${finding.rule}` : finding.rule, target: finding.target });
   };
+  const result = () => ({ violations, text: found.join("\n\n"), phases });
+  if (!current()) return result();
   // A story with popups is scanned again with each one open, so its scans keep the passes the page still shows; a story
   // with none is scanned once, and keeping would only cost it the page's paint snapshots.
   const keepPasses = overlayOpeners(id, host).length > 0 || passingOpeners(host).length > 0;
@@ -68,38 +72,45 @@ export async function scanStoryViolations(id: string, Story: ComponentType): Pro
   for (const opener of overlayOpeners(id, host)) {
     // The rail re-partitions as fonts settle, so More can be replaced between the listing and the press: find it again.
     for (let pressed = opener, until = Date.now() + waitOptions.timeout; ; ) {
+      if (!current()) return result();
       try {
         await openOverlay(pressed);
         break;
       } catch (error) {
         if (!(error instanceof OpenerGoneError) || Date.now() > until) throw error;
         await vi.waitFor(() => {
+          if (!current()) return;
           const again = overlayOpeners(id, host).find((candidate) => candidate.name === opener.name);
           if (!again) throw new Error(`"${opener.name}" is no longer there to open`);
           pressed = again;
         }, waitOptions);
       }
     }
+    if (!current()) return result();
     record(`with "${opener.name}" open`, [...(await scan(undefined, { keepPasses })), ...tintsOverLivePage()]);
+    if (!current()) return result();
     await closeOverlay();
   }
   // Found afresh after each one closes: a trigger that mounts only while its row is hovered or focused
   // (MessageList's one action bar) is a new element each time, and an element held from before is gone.
   const opened = new Set<string>();
   for (let opener = nextPassingOpener(host, opened); opener; opener = nextPassingOpener(host, opened)) {
+    if (!current()) return result();
     await opener.open();
     await vi.waitFor(() => {
-      if (!opener.popup()) throw new Error(`${opener.name} opened nothing`);
+      if (current() && !opener.popup()) throw new Error(`${opener.name} opened nothing`);
     }, waitOptions);
     await settle();
+    if (!current()) return result();
     record(`with ${opener.name} open`, await scan(undefined, { keepPasses }));
+    if (!current()) return result();
     await opener.close();
     await vi.waitFor(() => {
-      if (opener.popup()) throw new Error(`${opener.name} did not close`);
+      if (current() && opener.popup()) throw new Error(`${opener.name} did not close`);
     }, waitOptions);
     if (passingOpeners(host).some(({ key }) => !opened.has(key))) await settle();
   }
-  return { violations, text: found.join("\n\n"), phases };
+  return result();
 }
 
 /**

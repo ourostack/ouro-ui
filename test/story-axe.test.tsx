@@ -7,6 +7,7 @@ import { Menu, MenuItem } from "@/registry/ouro/components/ouro/menu/menu";
 import { Select } from "@/registry/ouro/components/ouro/select/select";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import { Toolbar } from "@/registry/ouro/components/ouro/toolbar/toolbar";
+import { doneToNextStory } from "./next-story.tsx";
 import { scanStoryViolations } from "./story-axe";
 import { cleanupStories } from "./stories.tsx";
 
@@ -577,4 +578,8 @@ it("lists the tooltips to open once a closing list has left the page, since a mu
   const { phases, text } = await scanStoryViolations("Combobox/SearchWithChips", Closing);
   expect(phases).toEqual(["closed", 'with "Herbs" open']);
   expect(text).toBe("");
+});
+
+it("leaves the next story alone once its scan's test has ended with an overlay open", async () => {
+  expect(await doneToNextStory((Story) => scanStoryViolations("Menu/Playground", Story))).toEqual([]);
 });

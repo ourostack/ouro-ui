@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { commands, page } from "vitest/browser";
-import { cleanupStories, closeOverlay, openOverlay, overlayOpeners, renderStory, settle } from "../stories.tsx";
+import { cleanupStories, closeOverlay, openOverlay, overlayOpeners, renderStory, settle, storyTurn } from "../stories.tsx";
 import { brokenFor, conformanceStories, describeElement, layOut } from "./harness.ts";
+import { doneToNextStory, nextStory } from "../next-story.tsx";
 import type { StoryEntry } from "../stories.tsx";
 
 // Density. An app sets its density with `--spacing`, and Ouro's fixed sizes (an icon, a thumb, a
@@ -72,28 +73,33 @@ afterEach(async () => {
 
 /** What the check finds for one story: closed, and with each overlay open. */
 async function densityProblems({ id, Story, parameters }: StoryEntry): Promise<string[]> {
+  const current = storyTurn();
   const host = await renderStory(Story);
   layOut(host, parameters);
   await settle();
   const found: string[] = [];
   const read = async (where: string) => {
+    if (!current()) return;
     setSpacing(null);
     const before = sizes();
     const controlHeights = heights();
     setSpacing("0.2rem");
     await settle();
+    if (!current()) return;
     found.push(...resized(before, sizes()).map((line) => `${where}: ${line}`));
     setSpacing("0.15rem");
     await settle();
+    if (!current()) return;
     found.push(...crowded(controlHeights).map((line) => `${where}: ${line}`));
     setSpacing(null);
     await settle();
   };
   await read("closed");
   for (const opener of overlayOpeners(id, host, parameters)) {
+    if (!current()) break;
     await openOverlay(opener);
     await read(`with "${opener.name}" open`);
-    await closeOverlay();
+    if (current()) await closeOverlay();
   }
   return found;
 }
@@ -116,4 +122,26 @@ describe("density proves it can fail", () => {
   it.each(brokenFor({ SpacingSizedIcon: "became" }))("on $id", async (entry) => {
     expect((await densityProblems(entry)).join("\n")).toContain(entry.expected);
   });
+});
+
+it("leaves the next story alone once its test has ended with an overlay open, at every --spacing", async () => {
+  expect(await doneToNextStory((Story) => densityProblems({ id: "Test/EndsDensity", parameters: {}, Story }))).toEqual([]);
+});
+
+it("sets no --spacing on the next story when its test ends between two of them", async () => {
+  let next: ReturnType<typeof nextStory> | undefined;
+  const first = new MutationObserver(() => {
+    first.disconnect();
+    setSpacing(null);
+    next = nextStory();
+  });
+  first.observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
+  try {
+    await densityProblems({ id: "Test/EndsBetweenSpacings", parameters: {}, Story: () => <button type="button">First</button> });
+    expect(next).toBeDefined();
+    expect(await next!.done()).toEqual([]);
+  } finally {
+    first.disconnect();
+    await next?.done();
+  }
 });

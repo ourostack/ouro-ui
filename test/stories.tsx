@@ -193,6 +193,18 @@ export const selectedStories: StoryEntry[] = stories.filter((entry) => storySele
 const roots: Root[] = [];
 const mounted: Element[] = [];
 
+/** How many times the stories on the page have been cleared away. */
+let cleared = 0;
+/**
+ * Marks whose turn on the page it is: the function it returns says whether nothing has been cleaned up since. A check
+ * whose test runs out of time keeps running, over the next test's story (#7805, #7836), so a check takes a turn before
+ * it renders its story and, before each step that touches the page, stops once the turn is over.
+ */
+export function storyTurn(): () => boolean {
+  const mine = cleared;
+  return () => cleared === mine;
+}
+
 /**
  * Switches the page between light and dark the way an app does with shadcn's
  * convention: the `.dark` class on `<html>`. `cleanupStories` switches back to light.
@@ -287,6 +299,7 @@ export async function renderStoryPage(Story: ComponentType): Promise<HTMLElement
 
 /** Unmounts every rendered story and switches back to light. */
 export async function cleanupStories(): Promise<void> {
+  cleared++;
   await act(async () => roots.splice(0).forEach((root) => root.unmount()));
   for (const node of mounted.splice(0)) node.remove();
   setScheme("light");
@@ -547,8 +560,9 @@ export function overlayOpeners(
   return [...triggers, ...plain, ...(shortcut ? [{ name: shortcut, open: () => userEvent.keyboard(shortcut) }] : [])];
 }
 
-/** Resolves once every finite animation and transition in the document has finished. */
+/** Resolves once every finite animation and transition in the document has finished, or the story it began on has gone. */
 export async function settle(): Promise<void> {
+  const current = storyTurn();
   // A Navbar whose menu button shows builds its sheet, hidden, once the page is idle, in a transition no animation waits
   // for: scanned before it lands, the page changed under axe (heading-order undecided, StackedLayout/Reader at 390 px).
   // Only a shown button counts: at a desktop width the button is in the markup too, hidden, and builds no sheet.
@@ -589,6 +603,7 @@ export async function settle(): Promise<void> {
       ? new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
       : new Promise((resolve) => requestAnimationFrame(resolve)));
     // A pending animation has not started yet: it is unfinished too.
+    if (!current()) return;
     const unsettled = document
       .getAnimations()
       .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity && (animation.playState === "running" || animation.pending));

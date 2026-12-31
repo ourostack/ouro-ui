@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { commands, page } from "vitest/browser";
-import { cleanupStories, closeOverlay, openOverlay, overlayOpeners, renderStory, settle } from "../stories.tsx";
+import { cleanupStories, closeOverlay, openOverlay, overlayOpeners, renderStory, settle, storyTurn } from "../stories.tsx";
+import { doneToNextStory } from "../next-story.tsx";
 import { brokenFor, conformanceStories, describeElement, layOut } from "./harness.ts";
 import type { StoryEntry } from "../stories.tsx";
 
@@ -56,12 +57,15 @@ afterEach(async () => {
 
 /** What the check finds for one story: each part that sticks out, closed and with each overlay open. */
 async function overflowProblems({ id, Story, parameters }: StoryEntry): Promise<string[]> {
+  const current = storyTurn();
   const host = await renderStory(Story);
   layOut(host, parameters);
   await settle();
   const found = horizontalOverflow().map((line) => `closed: ${line}`);
   for (const opener of overlayOpeners(id, host, parameters)) {
+    if (!current()) break;
     await openOverlay(opener);
+    if (!current()) break;
     found.push(...horizontalOverflow().map((line) => `with "${opener.name}" open: ${line}`));
     await closeOverlay();
   }
@@ -89,4 +93,8 @@ describe("right to left proves it can fail", () => {
   it.each(brokenFor({ LeftFull: "of 0..390" }))("on $id", async (entry) => {
     expect((await overflowProblems(entry)).join("\n")).toContain(entry.expected);
   });
+});
+
+it("leaves the next story alone once its right-to-left test has ended with an overlay open", async () => {
+  expect(await doneToNextStory((Story) => overflowProblems({ id: "Test/EndsRightToLeft", parameters: {}, Story }))).toEqual([]);
 });

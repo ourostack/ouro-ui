@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { collectControls, controlRole } from "../controls.ts";
-import { cleanupStories, closeOverlay, isVisible, openOverlay, openPopup, overlayOpeners, renderStory, settle, type StoryEntry } from "../stories.tsx";
+import { cleanupStories, closeOverlay, isVisible, openOverlay, openPopup, overlayOpeners, renderStory, settle, storyTurn, type StoryEntry } from "../stories.tsx";
+import { doneToNextStory, nextStory } from "../next-story.tsx";
 import { brokenFor, conformanceStories, describeElement, layOut } from "./harness.ts";
 
 // Forced colours (Windows contrast themes; `forced-colors: active`). The browser replaces every
@@ -220,12 +221,13 @@ function seenControls(root: ParentNode): Element[] {
 /** The identity two controls share when they are the same part in different states. */
 const partOf = (control: Element) => `${control.getAttribute("data-ouro-control")}/${control.getAttribute("data-ouro-part")}/${controlRole(control)}`;
 
-/** The gaps under `root`, each described with the state it was found in. */
-async function gaps(root: ParentNode, state: string): Promise<string[]> {
+/** The gaps under `root`, each described with the state it was found in, as far as it got while `current`. */
+async function gaps(root: ParentNode, state: string, current: () => boolean): Promise<string[]> {
   const found: string[] = [];
   // The check is of keyboard focus: a story that opened by a click leaves the page in pointer modality.
   document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
   await frames();
+  if (!current()) return found;
   const controls = seenControls(root);
   for (const control of controls) {
     // A grid's cells (a calendar's days) are text in a table, like a list's rows.
@@ -252,6 +254,7 @@ async function gaps(root: ParentNode, state: string): Promise<string[]> {
   // away. A control that takes no keyboard focus here is never
   // compared, and fails.
   await userEvent.keyboard("{Shift}");
+  if (!current()) return found;
   // Inert parts (a tab's hidden panel, a row's actions until it is swiped) take no focus; a part
   // with no tab stop of its own is reached by a screen reader's cursor. The options and items of a
   // list or menu show focus by their highlight, which the keyboard and the pointer both move (from
@@ -288,6 +291,7 @@ async function gaps(root: ParentNode, state: string): Promise<string[]> {
     const before = resting ?? look(around, masked, control);
     control.focus();
     await frames();
+    if (!current()) return found;
     let now = document.activeElement;
     let from = prior;
     // Focus that stayed where it was may be a part sending it on to the control that already has
@@ -296,10 +300,12 @@ async function gaps(root: ParentNode, state: string): Promise<string[]> {
     if (now === prior && prior !== control && resting !== undefined && prior instanceof HTMLElement && around.contains(prior)) {
       prior.blur();
       await frames();
+      if (!current()) return found;
       if (!around.contains(document.activeElement)) {
         from = document.activeElement;
         control.focus();
         await frames();
+        if (!current()) return found;
         now = document.activeElement;
       }
     }
@@ -337,6 +343,7 @@ async function gaps(root: ParentNode, state: string): Promise<string[]> {
       await userEvent.hover(control);
       await new Promise((resolve) => setTimeout(resolve, tries * 50));
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      if (!current()) return found;
     }
     if (!control.hasAttribute("data-highlighted")) {
       found.push(`${state}: highlight never compared, the item does not highlight: ${describeElement(control)}`);
@@ -352,8 +359,9 @@ async function gaps(root: ParentNode, state: string): Promise<string[]> {
     // and go on once the submenu has closed.
     if (control.matches(subTrigger)) {
       await commands.parkPointer();
-      await expect.poll(() => control.getAttribute("aria-expanded")).not.toBe("true");
+      await expect.poll(() => current() && control.getAttribute("aria-expanded")).not.toBe("true");
       await settle();
+      if (!current()) return found;
     }
   }
   return found;
@@ -369,14 +377,18 @@ afterEach(async () => {
 
 /** What the check finds for one story: each gap, closed and with each overlay open. */
 async function forcedColourProblems({ id, Story, parameters }: StoryEntry): Promise<string[]> {
+  const current = storyTurn();
   const host = await renderStory(Story);
   layOut(host, parameters);
   await settle();
-  const found = await gaps(document.body, "closed");
+  if (!current()) return [];
+  const found = await gaps(document.body, "closed", current);
   for (const opener of overlayOpeners(id, host, parameters)) {
+    if (!current()) break;
     const popup = await openOverlay(opener);
-    found.push(...(await gaps(popup, `with "${opener.name}" open`)));
-    if (openPopup()) await closeOverlay();
+    if (!current()) break;
+    found.push(...(await gaps(popup, `with "${opener.name}" open`, current)));
+    if (current() && openPopup()) await closeOverlay();
   }
   return [...new Set(found)];
 }
@@ -411,4 +423,20 @@ describe("forced colours proves it can fail", () => {
   )("on $id", async (entry) => {
     expect((await forcedColourProblems(entry)).join("\n")).toContain(entry.expected);
   });
+});
+
+it("leaves the next story alone once its forced-colours test has ended with an overlay open", async () => {
+  expect(await doneToNextStory((Story) => forcedColourProblems({ id: "Test/EndsForcedColours", parameters: {}, Story }))).toEqual([]);
+});
+
+it("moves no focus in the next story when its forced-colours test ends as a control takes focus", async () => {
+  let next: ReturnType<typeof nextStory> | undefined;
+  const Story = () => <button type="button" onFocus={() => queueMicrotask(() => (next ??= nextStory()))}>First</button>;
+  try {
+    await forcedColourProblems({ id: "Test/EndsAsFocusMoves", parameters: {}, Story });
+    expect(next).toBeDefined();
+    expect(await next!.done()).toEqual([]);
+  } finally {
+    await next?.done();
+  }
 });
