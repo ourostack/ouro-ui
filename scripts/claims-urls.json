@@ -247,10 +247,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-core/blob/28f88a521012021f58bd29eba7814e7b846a7c68/parity.json": {
-    "status": 200,
-    "checked": "2026-12-31"
-  },
   "https://github.com/nvaccess/nvda/issues/8971": {
     "status": 200,
     "checked": "2026-12-14"
@@ -322,10 +318,6 @@
   "https://github.com/BuilderIO/agent-native/blob/b4920576a8dc2c6889dde389e9565cba5fe5c996/packages/actions/README.md": {
     "status": 200,
     "checked": "2026-12-28"
-  },
-  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.18.18": {
-    "status": 200,
-    "checked": "2026-12-31"
   },
   "https://github.com/ourostack/ouro-ui-android/blob/e38acea984aa202707f6a0c8ea9c6fd889aabf1f/README.md#L49": {
     "status": 200,
@@ -1051,6 +1043,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-core/blob/869173b9051e1c34e0123c0b7ce418807ab0fe43/parity.json": {
+    "status": 200,
+    "checked": "2026-12-31"
+  },
   "https://github.com/ourostack/ouro-ui/issues/3895": {
     "status": 200,
     "checked": "2026-12-24"
@@ -1274,6 +1270,10 @@
   "https://github.com/ourostack/ouroboros/blob/9969ef6168c6d36eee8473ee91a5dce76e42a568/src/repertoire/tools.ts#L432-L441": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.18.26": {
+    "status": 200,
+    "checked": "2026-12-31"
   },
   "https://github.com/ourostack/ouroboros/commit/9969ef6168c6d36eee8473ee91a5dce76e42a568": {
     "status": 200,
