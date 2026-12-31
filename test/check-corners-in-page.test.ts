@@ -4454,16 +4454,24 @@ it("never passes a surface in a shared round for lying under a bar or being cut 
     captured = ({ x }) => { if (x > 200) root.querySelector("#toast")?.remove(); };
     expect(await scan(`<div id="toast" style="position:fixed;z-index:9;left:0;top:0;width:200px;height:300px;background:#fff"></div>${at("b", 20, 40, leak)}${at("c", 300, 40, "")}<div style="position:absolute;left:390px;top:30px;width:20px;height:20px;background:#07c"></div>`)).toEqual(["div#b"]);
     captured = () => {};
-    // A fixed panel's scroll closes an open menu, so what the menu's scroller hides is read first.
+    // A fixed panel's scroll closes an open menu, so the panel waits for its turn: with the menu in view or half below the window, and
+    // with what is in view in the menu covered until the page scrolls.
+    const panel = `<div id="panel" style="position:fixed;left:200px;top:0;width:140px;height:200px;overflow:auto">${space}${card("p")}</div>`;
     const closeMenu = (event: Event) => { if ((event.target as Element).id === "panel") root.querySelector("#menu")?.remove(); };
+    const uncover = () => { root.querySelector<HTMLElement>("#cover")?.style.setProperty("display", scrollY > 10 ? "none" : "block"); };
     document.addEventListener("scroll", closeMenu, true);
-    expect(await scan(`<div id="menu" style="position:absolute;left:0;top:0;width:140px;height:200px;overflow:auto">${space}${card("i", leak)}</div><div id="panel" style="position:fixed;left:200px;top:0;width:140px;height:200px;overflow:auto">${space}${card("p")}</div>`)).toEqual(["div#i"]);
+    addEventListener("scroll", uncover);
+    for (const top of [0, innerHeight - 100]) {
+      expect(await scan(`<div id="menu" style="position:absolute;left:0;top:${top}px;width:140px;height:200px;overflow:auto">${space}${card("i", leak)}</div>${panel}`)).toEqual(["div#i"]);
+    }
+    expect(await scan(`<div style="position:absolute;left:0;top:${innerHeight * 3}px">${card("z")}</div><div id="menu" style="position:absolute;left:0;top:${innerHeight - 100}px;width:140px">${card("b", leak)}</div>${panel}<div id="cover" style="position:fixed;z-index:9;left:0;bottom:0;width:140px;height:120px;background:#fff"></div>`)).toEqual(["div#b"]);
     document.removeEventListener("scroll", closeMenu, true);
-    // A panel goes back to where it was, so one that the page's scroll uncovers there is read there: the panel's middle is covered.
-    const cover = () => { root.querySelector<HTMLElement>("#cover")!.style.display = scrollY > 10 ? "none" : "block"; };
-    addEventListener("scroll", cover);
-    expect(await scan(`<div style="height:${innerHeight * 2}px"></div>${card("z")}${space}<div id="panel" style="position:fixed;left:200px;top:0;width:140px;height:400px;overflow:auto"><div style="height:20px"></div>${card("b", leak)}${space}${card("p")}</div><div style="position:fixed;z-index:9;left:200px;top:140px;width:140px;height:120px;background:#fff"></div><div id="cover" style="position:fixed;z-index:9;left:200px;top:0;width:140px;height:120px;background:#fff"></div>`)).toEqual(["div#b"]);
-    removeEventListener("scroll", cover);
+    removeEventListener("scroll", uncover);
+    // A popup that follows its trigger off the window is back when the page is, so what its scroller hides is read then.
+    const follow = () => { root.querySelector<HTMLElement>("#popup")!.style.top = `${20 - scrollY}px`; };
+    addEventListener("scroll", follow);
+    expect(await scan(`<div style="position:absolute;left:0;top:${innerHeight * 3}px">${card("z")}</div><div id="popup" style="position:fixed;left:200px;top:20px;width:140px;height:200px;overflow:auto">${space}${card("i", leak)}</div>`)).toEqual(["div#i"]);
+    removeEventListener("scroll", follow);
     // A bar that appears once the page has scrolled.
     const appear = () => { root.querySelector<HTMLElement>("#late")!.style.display = scrollY > 10 ? "block" : "none"; };
     addEventListener("scroll", appear);

@@ -1090,29 +1090,17 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       document.adoptedStyleSheets = document.adoptedStyleSheets.filter((sheet) => sheet !== everythingHit);
     }
   };
-  // Scrolling to one surface can take another away: a popup leaves with its trigger, and a bar shown for the row under the pointer
-  // hides. So when a scroll is coming, what is in view is read early, then what the scroller of an open popup or panel hides. A scroll
-  // can also uncover a surface, so the page then goes back to where it was and every surface is read in the page's order.
+  // Every surface is read in the page's order, each scrolled to in turn. A scroll can take another surface away, as a popup leaves
+  // with its trigger, so what is in view is read before that too, with nothing scrolled. And a popup that follows its trigger off
+  // the window comes back when the page does, so what a fixed one's scroller hides is read again at the end.
   const isFixed = (el: Element | null): boolean => el !== null && (getComputedStyle(el).position === "fixed" || isFixed(el.parentElement));
-  // Whether the page can stay where it is while this one is scrolled to.
-  const inOpenPopup = (el: Element): boolean => {
-    for (let node = el.parentElement; node; node = node.parentElement) {
-      const { overflowX, overflowY } = getComputedStyle(node);
-      if (!/auto|scroll/.test(overflowX + overflowY)) continue;
-      if (isFixed(node)) return true;
-      if (!fullyVisible(node, node.getBoundingClientRect())) return false;
-      for (let box: Element | null = node; box; box = box.parentElement) if (getComputedStyle(box).position === "absolute") return true;
-      return false;
-    }
-    return isFixed(el);
-  };
   const inView = [...mine.keys()].filter((index) => fullyVisible(mine[index]!, mine[index]!.getBoundingClientRect()));
-  const early = inView.length === mine.length && obscured(inView).size === 0 ? [] : mine
-    .map((el, index) => ({ el, turn: inView.includes(index) ? Number(!isFixed(el)) : inOpenPopup(el) ? 2 : 3 }))
-    .filter(({ turn }) => turn < 3)
-    .sort((a, b) => a.turn - b.turn)
-    .map(({ el }) => el);
+  const settled = inView.length === mine.length && obscured(inView).size === 0;
+  const early = settled ? [] : inView.map((index) => mine[index]!);
+  const late = mine.filter((el, index) => !inView.includes(index) && isFixed(el));
+  const lateFrom = early.length + mine.length;
   mine.unshift(...early);
+  mine.push(...late);
   // Kept by position, which has just changed.
   prepared.clear();
   const done = new Uint8Array(mine.length);
@@ -1152,7 +1140,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       await nextFrame(1);
     }
     for (let position = 0; position < mine.length; position++) {
-      if (position === early.length && restoreScroll()) {
+      if (position === lateFrom && restoreScroll()) {
         prepared.clear();
         await nextFrame(2);
       }
@@ -1168,6 +1156,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       const scrollState = () => ancestorScrollers.map((node) => `${node.scrollLeft},${node.scrollTop}`).join(";") + `;${scrollX},${scrollY}`;
       // Batch the plain surfaces in view: every one shares the unmasked shots, and those whose paint could meet, as a card and the box in it, are masked in turns. Any difference or frame drift falls back to a lone check.
       const currentRect = el.getBoundingClientRect();
+      if (position < early.length && !fullyVisible(el, currentRect)) { done[position] = 1; continue; }
       if (currentRect.height <= innerHeight && currentRect.width <= innerWidth) {
         if (!fullyVisible(el, currentRect)) {
           const scrolledFrom = scrollState();
@@ -1184,8 +1173,8 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
           const group = [first];
           const turns: Candidate[][] = [[first]];
           const union: PaintClip = { ...first.clip };
-          // A surface read early is read again later, so a round never reaches past the early ones.
-          const end = position < early.length ? early.length : mine.length;
+          // A surface can be read twice, so a round stays within its own part of the list.
+          const end = [early.length, lateFrom, mine.length].find((part) => position < part)!;
           const hidden = obscured([...mine.keys()].filter((next) => next > position && next < end && !done[next] && !forceSingle[next] && inViewport(mine[next]!.getBoundingClientRect())));
           for (let next = position + 1; next < end; next++) {
             if (done[next] || forceSingle[next]) continue;
@@ -1316,7 +1305,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
           for (const inline of inlines) {
             captures.length = 0;
             const scrolledFrom = scrollState();
-            el.scrollIntoView({ block, inline, behavior: "instant" });
+            if (position >= early.length) el.scrollIntoView({ block, inline, behavior: "instant" });
             // A scroll that moved nothing paints nothing new, so the frames it would wait for are skipped.
             if (scrollState() !== scrolledFrom) {
               prepared.clear();
@@ -2063,7 +2052,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       decoded.clear();
     }
       done[position] = 1;
-      // One reported early is still read in its turn, since a later one can need its scroll.
+      // One reported before is still read in its turn, since a later one can need its scroll.
       if (found && el.isConnected && !reported.has(el)) {
         reported.add(el);
         const corner = ["top left", "top right", "bottom right", "bottom left"][found.corner]!;
