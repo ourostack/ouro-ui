@@ -23,11 +23,11 @@
 //
 // A page is finished when a type in `shared` has a line `/// Draws: LogPage, EarlierSheet` above it, which goes in with
 // the last of what the page does, and when each platform's presses keep a picture of it: `log-light` for a type `Log`,
-// or a file `LogTest` or `LogTests`.
+// or a file `LogTest`, `LogTests` or `log.mjs`.
 import { appendFileSync, existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { BOT, gitHubCalls, trusted } from "./part-needs.mjs";
+import { BOT, gitHubCalls } from "./part-needs.mjs";
 import { treeFiles } from "./tree.mjs";
 
 export const CONFIG = "pages/pages.json";
@@ -80,7 +80,7 @@ export function pagesOf(files) {
 }
 
 /** Whether a platform's presses keep a picture of what a shared type draws, or have a test named after it. */
-const pressed = (text, type) => new RegExp(`(?:["'\`/]${type.toLowerCase()}-|\\b${type}Tests?\\b)`).test(text);
+const pressed = (text, type) => new RegExp(`(?:^|["'\`/])${type.toLowerCase()}(?:-|\\.[cm]?[jt]sx?$)|\\b${type}Tests?\\b`, "m").test(text);
 
 /** Which shared type draws each of today's views. */
 export function drawnBy(files) {
@@ -152,7 +152,9 @@ export function issueFor(need, config, repo) {
 }
 
 const ours = (issue) => issue.user?.login === BOT && issue.labels.some((label) => label.name === LABEL);
-const about = (issue, need) => trusted(issue) && need.all.some((view) => (issue.body ?? "").includes(marker(view)));
+/** Somebody who can change the repository wrote it. The workflow's token sees a member whose membership is private as a contributor, so `fileIssues` asks about those. */
+const trusted = (issue) => issue.user?.login === BOT || issue.canWrite === true || ["OWNER", "MEMBER", "COLLABORATOR"].includes(issue.author_association);
+const about = (issue, need, text) => trusted(issue) && (need.all.some((view) => (issue.body ?? "").includes(marker(view))) || (ours(issue) && issue.title === text.title));
 
 /** The issue's text with this run's part in place of the last one's, and whatever anybody added around it kept. */
 export function withText(old, fresh) {
@@ -172,21 +174,21 @@ export function withText(old, fresh) {
 export function planIssues({ needs, issues, issueOf }) {
   const plan = { create: [], update: [], reopen: [], close: [] };
   const used = new Set();
-  const free = (need, state) => issues.filter((issue) => issue.state === state && !used.has(issue.number) && about(issue, need));
+  const free = (need, text, state) => issues.filter((issue) => issue.state === state && !used.has(issue.number) && about(issue, need, text));
   for (const need of needs) {
     const text = issueOf(need);
-    const open = free(need, "open");
+    const open = free(need, text, "open");
     if (open.length > 0) {
       const keep = open.find((issue) => !ours(issue)) ?? open[0];
       used.add(keep.number);
       const body = ours(keep) ? withText(keep.body, text.body) : keep.body;
-      if (body !== keep.body || (ours(keep) && body.includes(START) && keep.title !== text.title)) plan.update.push({ issue: keep, text: { title: text.title, body } });
+      if (body !== keep.body) plan.update.push({ issue: keep, text: { body } });
       continue;
     }
-    const closed = free(need, "closed").filter(ours).sort((a, b) => b.number - a.number)[0];
+    const closed = free(need, text, "closed").filter(ours).sort((a, b) => b.number - a.number)[0];
     if (closed) {
       used.add(closed.number);
-      plan.reopen.push({ issue: closed, text: { title: text.title, body: withText(closed.body, text.body) } });
+      plan.reopen.push({ issue: closed, text: { body: withText(closed.body, text.body) } });
     } else plan.create.push(text);
   }
   plan.close = issues.filter((issue) => issue.state === "open" && ours(issue) && !used.has(issue.number) && (issue.body ?? "").includes("<!-- ouro-page: "));
@@ -197,6 +199,10 @@ export async function fileIssues({ needs, config, repo, token, request, log = co
   const { call, all } = gitHubCalls(token, request);
   const base = `https://api.github.com/repos/${repo}/issues`;
   const issues = [...(await all(`${base}?state=open`)), ...(await all(`${base}?state=closed&labels=${LABEL}`))].filter((issue) => !issue.pull_request);
+  for (const issue of issues.filter((issue) => issue.author_association === "CONTRIBUTOR" && issue.user?.login !== BOT && /<!-- ouro-page: /.test(issue.body ?? ""))) {
+    const answer = await call(`https://api.github.com/repos/${repo}/collaborators/${issue.user.login}/permission`, { allow404: true });
+    issue.canWrite = ["admin", "write"].includes(answer?.permission);
+  }
   const plan = planIssues({ needs, issues, issueOf: (need) => issueFor(need, config, repo) });
   for (const issue of plan.close) {
     await call(`${base}/${issue.number}`, { method: "PATCH", body: { state: "closed", state_reason: "completed" } });
@@ -254,6 +260,7 @@ async function main([root, flag]) {
     const found = pageNeeds(data);
     if (found.pages.length === 0) throw new Error(`No pages found in ${data.config.app}. Check "app" in ${CONFIG}.`);
     log(report(found, data.config));
+    if (found.wrong.length > 0) throw new Error(`No issue was changed, because a page that was renamed looks like one that is finished. Fix ${CONFIG} or the \`Draws:\` line first.`);
     if (flag) await fileIssues({ needs: found.needs, config: data.config, repo: process.env.GITHUB_REPOSITORY, token: process.env.GH_TOKEN, log });
     return 0;
   } catch (error) {

@@ -45,7 +45,7 @@ test("a page is missing until something shared draws it and every platform press
   const half = pageNeeds({ config, app, shared: shared(drawn), presses: { iPhone: "class LogTests {} picture('me-light')", web: "console.log('a me too for Log in')" } });
   assert.deepEqual(half.needs.map((need) => [need.title, need.views, need.missing]), [["LogPage", [], ["web"]], ["Adder", [], ["web"]], ["Details", [], ["web"]]], "words that only start like a page's name don't count");
 
-  assert.deepEqual(pageNeeds({ config, app, shared: shared(drawn), presses: { iPhone: "LogTests MeTest", web: "'log-dark.png' `me-dark`" } }).needs, []);
+  assert.deepEqual(pageNeeds({ config, app, shared: shared(drawn), presses: { iPhone: "LogTests MeTest", web: "log.mjs\npicture(name)\nme.mjs" } }).needs, []);
 });
 
 test("joined views are one piece, a page with a reason is none, and a name the app has lost is said", () => {
@@ -69,7 +69,7 @@ const plan = (needs, issues) => planIssues({ needs, issues, issueOf: textOf });
 const filed = (number, one, extra = {}) => issue(number, [], { ...textOf(one), labels: [{ name: "page-needed" }], ...extra });
 
 test("every missing page gets an issue at once, and one somebody already has is left alone", () => {
-  const theirs = issue(1, ["A"], { user: { login: "sam" }, author_association: "CONTRIBUTOR", labels: [], body: `Ours.\n${marker("A")}` });
+  const theirs = issue(1, ["A"], { user: { login: "sam" }, author_association: "MEMBER", labels: [], body: `Ours.\n${marker("A")}` });
   const strangers = issue(2, ["B"], { user: { login: "eve" }, labels: [] });
   const made = plan([need("A"), need("B"), need("C"), need("D"), need("E")], [theirs, strangers]);
   assert.deepEqual(made.create.map((text) => text.title.match(/"(.)"/)[1]), ["B", "C", "D", "E"]);
@@ -99,6 +99,9 @@ test("what a person adds to an issue stays, and one they rewrote is theirs", () 
   const rewritten = `${marker("A")}\nOnly the top half.`;
   const theirs = plan([need("A")], [filed(1, need("A"), { body: rewritten })]);
   assert.deepEqual([theirs.create, theirs.update, theirs.close], [[], [], []]);
+  const bare = plan([need("A")], [filed(1, need("A"), { body: "Only the top half." })]);
+  assert.deepEqual([bare.create, bare.update, bare.close], [[], [], []], "also without its hidden name");
+  assert.deepEqual(plan([{ ...need("A"), note: "New." }], [filed(1, need("A"), { title: "The first page" })]).update.map(({ text }) => text.title), [undefined], "and so does their title");
 });
 
 test("a run opens, reopens and closes through GitHub, and a pull request is no issue", async () => {
@@ -111,6 +114,19 @@ test("a run opens, reopens and closes through GitHub, and a pull request is no i
   };
   await fileIssues({ needs: [need("LogPage"), need("Adder")], config, repo: REPO, token: "t", request, log: () => {} });
   assert.deepEqual(sent, [["PATCH", "/1", "closed"], ["POST", "/1/comments", "comment"], ["PATCH", "/3", "open"], ["POST", "/3/comments", "comment"], ["POST", "", "issue"]]);
+});
+
+test("a contributor's issue counts only when they can change the repository", async () => {
+  for (const [permission, opened] of [["write", 0], ["read", 1]]) {
+    const sent = [];
+    const theirs = issue(7, ["LogPage"], { user: { login: "sam" }, author_association: "CONTRIBUTOR", labels: [] });
+    const request = async (url, { method }) => {
+      if (method !== "GET") sent.push(url);
+      return { ok: true, status: 200, json: async () => (url.endsWith("/collaborators/sam/permission") ? { permission } : url.includes("state=open") ? [theirs] : url.includes("state=closed") ? [] : { html_url: "" }) };
+    };
+    await fileIssues({ needs: [need("LogPage")], config, repo: REPO, token: "t", request, log: () => {} });
+    assert.equal(sent.length, opened, permission);
+  }
 });
 
 test("from a checkout it says what is left, and what is wrong with a config that points nowhere", () => {
@@ -128,6 +144,10 @@ test("from a checkout it says what is left, and what is wrong with a config that
   assert.doesNotMatch(good.stdout, /\| LogPage \|/, "a file named after the page counts as pressing it");
   write("pages/pages.json", JSON.stringify({ ...config, platforms: { ...config.platforms, Android: ["a"] } }));
   assert.match(run().stdout, /Nothing presses Android's pages: none of a is in this repository/);
+  write("pages/pages.json", JSON.stringify({ ...config, notPages: { ...config.notPages, OldPage: "gone" } }));
+  const renamed = run();
+  assert.equal(renamed.status, 1);
+  assert.match(renamed.stdout, /OldPage[^]*No issue was changed/);
   write("pages/pages.json", JSON.stringify({ ...config, app: "Nowhere" }));
   const bad = run();
   assert.equal(bad.status, 1);

@@ -89,8 +89,7 @@ export function renderPage(page, data) {
 
 const pascal = (part) => part.split("-").map((word) => word[0].toUpperCase() + word.slice(1)).join("");
 const ouroName = (part) => `Ouro${pascal(part)}`;
-/** One of us wrote it. A workflow's token sees a member whose membership is private as a contributor. */
-export const trusted = (issue) => issue.user?.login === BOT || ["OWNER", "MEMBER", "COLLABORATOR", "CONTRIBUTOR"].includes(issue.author_association);
+const trusted = (issue) => issue.user?.login === BOT || ["OWNER", "MEMBER", "COLLABORATOR"].includes(issue.author_association);
 const mine = (issue) => issue.user?.login === BOT && issue.labels.some((label) => label.name === LABEL);
 /** How a title names a part. A one-word part needs its Ouro prefix, because "Menu" or "Link" in a title can mean anything. */
 const titled = (part) => new RegExp(`\\b(?:${[ouroName(part), ...(part.includes("-") ? [pascal(part), part] : [])].join("|")})\\b`);
