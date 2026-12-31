@@ -144,6 +144,8 @@ export function kitchen(start: IdeasPageInput): IdeasStore {
     saw: async (seen) => {
       for (const { id } of seen) for (const idea of [...page.yours, ...page.others]) if (idea.id === id) idea.unseen = false;
     },
+    // This example's drawings are whole pictures. An app gives the address its own server keeps one at.
+    picture: (name) => name,
   };
 }
 

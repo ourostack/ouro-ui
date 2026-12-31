@@ -98,6 +98,7 @@ class Service {
         this.page.others = this.page.others.filter((idea) => idea.id !== id);
       }),
     saw: async (ideas) => this.#answer("saw", () => void this.seen.push(...ideas)),
+    picture: (name) => name,
   };
 }
 
@@ -226,7 +227,6 @@ describe("an ideas board's page", () => {
   it("asks for each drawing once, and again only after it failed", async () => {
     const service = new Service();
     const ideas = await board(service);
-    expect(await ideas.picture("a.png")).toBe("a.png");
     service.store.picture = vi.fn(async (name) => {
       if (vi.mocked(service.store.picture!).mock.calls.length === 1) throw new Error("offline");
       return `/drawings/${name}`;
@@ -235,6 +235,16 @@ describe("an ideas board's page", () => {
     expect(await ideas.picture("b.png")).toBe("/drawings/b.png");
     expect(await ideas.picture("b.png")).toBe("/drawings/b.png");
     expect(service.store.picture).toHaveBeenCalledTimes(2);
+  });
+
+  it("never takes a picture from an address on the page of ideas", async () => {
+    const drawing = { screen: "https://elsewhere.example/a.png", says: "a hat on it" };
+    const service = new Service({ yours: [hat({ drawing })] });
+    delete service.store.picture;
+    const ideas = await board(service);
+    expect(ideas.drawing(ideas.mine("q")!)).toBeUndefined();
+    expect(ideas.line(ideas.mine("q")!)).toBe("a hat on it");
+    await expect(ideas.picture(drawing.screen)).rejects.toThrow("no picture");
   });
 
   it("offers notifications only while the app can still ask", async () => {
@@ -332,7 +342,7 @@ describe("getting around an ideas board", () => {
     const ideas = await board(service);
     ideas.sawBoard();
     ideas.sawBoard();
-    expect(service.seen).toEqual([{ id: "a", state: "kept" }, { id: "b", state: "deciding" }, { id: "c", state: "building" }]);
+    expect(service.seen).toEqual([{ id: "a", state: "kept" }, { id: "b", state: "deciding" }, { id: "c", state: "building" }, { id: "gold", state: "idea" }]);
     expect(ideas.hasUnseen).toBe(false);
     await ideas.refresh();
     service.down = true;
@@ -340,6 +350,14 @@ describe("getting around an ideas board", () => {
     expect(ideas.hasUnseen).toBe(false);
     expect(ideas.getSnapshot().failure).toBeUndefined();
     make(new Service()).sawBoard();
+  });
+
+  it("shows the dot only for news on what the person sent or wanted", async () => {
+    const of = async (page: ConstructorParameters<typeof Service>[0]) => (await board(new Service(page))).hasUnseen;
+    expect(await of({ others: [{ ...gold, unseen: true }, { ...gold, id: "w", wanted: true }] })).toBe(false);
+    expect(await of({ others: [{ ...gold, wanted: true, unseen: true }] })).toBe(true);
+    expect(await of({ yours: [hat({ unseen: true })] })).toBe(true);
+    expect(make(new Service()).hasUnseen).toBe(false);
   });
 
   it("keeps a new thing's line until the person leaves it", async () => {

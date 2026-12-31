@@ -103,6 +103,7 @@ function kitchen(start: IdeasPageInput = {}, options: Partial<IdeasOptions> = {}
       kept.others = kept.others.filter((idea) => idea.id !== id);
     },
     saw: async (ideas) => void calls.push(`saw ${ideas.map(({ id }) => id).join(" ")}`),
+    picture: (name) => name,
   };
   const ideas = createIdeas({ app: "Weeknights", questions: ["what bugs you?"], readBy: ["Cloudflare"], store, readAfter: 600_000, ...options });
   return { ideas, calls, state };

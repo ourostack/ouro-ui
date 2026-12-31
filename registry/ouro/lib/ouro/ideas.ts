@@ -67,7 +67,7 @@ interface IdeasStore {
   report(id: string): Promise<unknown>;
   /** They have seen the news on these. `state` is the one that was on the screen, as `load` gave it. */
   saw(ideas: readonly { id: string; state: string }[]): Promise<unknown>;
-  /** The address to show a drawing from. Left out, a drawing's own `screen` and `alone` are the addresses. */
+  /** The address to show a drawing from, by its name (`screen` or `alone`). Left out, a drawing's words show instead. */
   picture?: ((name: string) => string | Promise<string>) | undefined;
 }
 
@@ -267,6 +267,8 @@ class Ideas {
   // ---- What the screens show
 
   has(part: keyof IdeasParts): boolean {
+    // Only the app says where a picture comes from, so nothing on the page of ideas can point somewhere else.
+    if (part === "drawings" && !this.options.store.picture) return false;
     return this.options.parts?.[part] !== false;
   }
 
@@ -300,9 +302,9 @@ class Ideas {
     return this.#news()?.says;
   }
 
-  /** Something hasn't been seen, which the row's dot shows. */
+  /** Something they sent or wanted has news they haven't seen, which the row's dot shows. */
   get hasUnseen(): boolean {
-    return this.#unseen().length > 0;
+    return (this.#state.page?.yours ?? []).some((idea) => idea.unseen) || this.others.some((idea) => idea.wanted && idea.unseen);
   }
 
   get sections(): IdeasSections {
@@ -364,7 +366,10 @@ class Ideas {
     const known = this.#pictures.get(name);
     if (known) return known;
     const { store } = this.options;
-    const found = (async () => (store.picture ? store.picture(name) : name))();
+    const found = (async () => {
+      if (!store.picture) throw new Error("The store has no picture.");
+      return store.picture(name);
+    })();
     this.#pictures.set(name, found);
     // One that failed can be tried again.
     found.catch(() => this.#pictures.delete(name));
@@ -502,7 +507,7 @@ class Ideas {
     const yours = this.#state.page?.yours ?? [];
     return [
       ...yours.filter((idea) => idea.unseen).map(({ id, given }) => ({ id, state: given })),
-      ...this.others.filter((idea) => idea.wanted && idea.unseen).map(({ id, place }) => ({ id, state: place })),
+      ...this.others.filter((idea) => idea.unseen).map(({ id, place }) => ({ id, state: place })),
     ];
   }
 

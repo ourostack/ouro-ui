@@ -49,6 +49,8 @@ function store(start: IdeasPageInput, isDown = false): IdeasStore {
       page.others.splice(page.others.indexOf(find(page.others, id)), 1);
     },
     saw: async () => {},
+    // This page's drawings are whole pictures. An app gives the address its own server keeps one at.
+    picture: (name) => name,
   };
 }
 
