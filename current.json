@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-31T03:43:04.083Z",
+  "generatedAt": "2026-12-31T04:03:35.111Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -176,7 +176,7 @@
     },
     {
       "repo": "ourostack/flow-review",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": "upstream-sources.lock.json",
@@ -195,7 +195,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1160,
+        "url": "https://github.com/ourostack/flow-review/pull/1160"
+      }
     },
     {
       "repo": "ourostack/friends",
@@ -368,20 +371,17 @@
     },
     {
       "repo": "ourostack/ouro-ui-apple",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "core-provenance.json",
           "follows": "core",
-          "current": "v1.18.12",
+          "current": "v1.18.13",
           "latest": "v1.18.13",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 914,
-        "url": "https://github.com/ourostack/ouro-ui-apple/pull/914"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-ui-windows",
@@ -402,36 +402,33 @@
     },
     {
       "repo": "ourostack/ouro-work-substrate",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.18.7",
+          "current": "v1.18.13",
           "latest": "v1.18.13",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit d28fc45",
-          "label": "the 30 Dec build",
+          "current": "commit d5fc07c",
+          "label": "the 31 Dec build",
           "latest": "v1.3.1483",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "core",
-          "current": "commit 629c696",
-          "label": "the 30 Dec build",
+          "current": "commit 5972ba6",
+          "label": "the 31 Dec build",
           "latest": "v1.18.13",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1234,
-        "url": "https://github.com/ourostack/ouro-work-substrate/pull/1234"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouroboros",
