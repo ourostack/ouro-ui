@@ -3,6 +3,10 @@ on:
   push:
     branches: [main]
   workflow_call:
+    inputs:
+      tools_ref:
+        type: string
+        required: true
     secrets:
       COPILOT_GITHUB_TOKEN:
         required: false
@@ -28,7 +32,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ourostack/ouro-ui
-          ref: main
+          ref: ${{ inputs.tools_ref || 'main' }}
           path: tools
           persist-credentials: false
       - id: tools
@@ -96,6 +100,7 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: node feel/critic/truth-issues.mjs "$RUNNER_TEMP/feel-truth/truth-report.json" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Report an unfinished review
         if: steps.report.outcome != 'success' || steps.filing.outcome != 'success'

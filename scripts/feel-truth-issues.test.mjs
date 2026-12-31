@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { fileFindings } from '../feel/critic/truth-issues.mjs';
+import { scratchDir } from './scratch.mjs';
 
 const finding = (quote, at, id = 1) => ({
   quote, at, says: 'a message was sent', madeTrue: 'a queue',
@@ -53,13 +58,43 @@ test('truth filing: a merged cause adds its other finding markers to the existin
   const joined = report(one, two);
   joined.causes = [{ cause: 'A shared cause.', cases: joined.causes.flatMap((c) => c.cases) }];
   await fileFindings(joined, api);
+  assert.match(api.issues[0].body, /Arrived\..*offline.*Send offline\./);
   await fileFindings(report(two), api);
   assert.equal(api.issues.length, 1);
 });
 
-test('truth filing: limits new issues and treats model text as data', async () => {
+test('truth filing: groups excess causes into one issue and treats model text as data', async () => {
   const api = fakeIssues();
   const input = report(...Array.from({ length: 4 }, (_, i) => finding(`Sent @everyone ${i}`, `src/${i}.ts:2`, i + 1)));
-  assert.deepEqual(await fileFindings(input, api), { created: 3, existing: 0, deferred: 1 });
+  assert.deepEqual(await fileFindings(input, api), { created: 3, existing: 0, deferred: 0 });
   assert.doesNotMatch(api.issues[0].body, /@everyone/);
+  assert.match(api.issues[2].body, /Sent @\u200beveryone 2[\s\S]*Sent @\u200beveryone 3/);
+  await fileFindings(input, api);
+  assert.equal(api.issues.length, 3);
+});
+
+test('truth filing: the command writes to the app repository and a second invocation files nothing', () => {
+  const dir = scratchDir('truth-filing');
+  const gh = path.join(dir, 'gh');
+  const store = path.join(dir, 'issues.json');
+  const input = path.join(dir, 'report.json');
+  fs.writeFileSync(store, '[]');
+  fs.writeFileSync(input, JSON.stringify(report(finding('Sent.', 'src/send.ts:2'))));
+  fs.writeFileSync(gh, `#!/usr/bin/env node
+const fs = require('node:fs');
+const issues = JSON.parse(fs.readFileSync(process.env.TEST_ISSUES, 'utf8'));
+if (!process.argv.some((arg) => arg.startsWith('repos/example/app/issues'))) process.exit(1);
+if (process.argv.includes('POST')) {
+  const issue = JSON.parse(fs.readFileSync(0, 'utf8'));
+  issue.number = issues.length + 1;
+  issues.push(issue);
+  fs.writeFileSync(process.env.TEST_ISSUES, JSON.stringify(issues));
+  console.log(JSON.stringify(issue));
+} else console.log(JSON.stringify([issues]));
+`, { mode: 0o755 });
+  const command = fileURLToPath(new URL('../feel/critic/truth-issues.mjs', import.meta.url));
+  const env = { ...process.env, PATH: `${dir}${path.delimiter}${process.env.PATH}`, GITHUB_REPOSITORY: 'example/app', TEST_ISSUES: store };
+  assert.match(execFileSync(process.execPath, [command, input], { env, encoding: 'utf8' }), /Created 1 issues/);
+  assert.match(execFileSync(process.execPath, [command, input], { env, encoding: 'utf8' }), /Created 0 issues; 1 already filed/);
+  assert.equal(JSON.parse(fs.readFileSync(store, 'utf8')).length, 1);
 });

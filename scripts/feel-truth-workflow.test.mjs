@@ -8,6 +8,7 @@ test('truth automation: runs on default-branch pushes or a caller, never on a pu
   const triggers = workflow.split(/^permissions:/m)[0];
   assert.match(triggers, /push:\n\s+branches: \[main\]/);
   assert.match(triggers, /workflow_call:/);
+  assert.match(triggers, /tools_ref:\n\s+type: string\n\s+required: true/);
   assert.doesNotMatch(triggers, /pull_request/);
   assert.match(workflow, /github\.event_name == 'push' && github\.ref == format\('refs\/heads\/\{0\}', github\.event\.repository\.default_branch\)/);
   assert.match(workflow, /cancel-in-progress: false/);
@@ -19,11 +20,13 @@ test('truth automation: separates model access from issue writing and reports un
   assert.doesNotMatch(review, /issues: write/);
   assert.match(review, /COPILOT_GITHUB_TOKEN/);
   assert.match(review, /--wait 3600/);
+  assert.match(review, /ref: \$\{\{ inputs\.tools_ref \|\| 'main' \}\}/);
   assert.match(review, /timeout-minutes: 150/);
   assert.match(filing, /issues: write/);
   assert.doesNotMatch(filing, /COPILOT_GITHUB_TOKEN/);
   assert.match(filing, /if: always\(\)/);
   assert.match(filing, /truth-issues\.mjs/);
+  assert.match(filing, /shell: bash/);
   assert.match(filing, /Incomplete/);
   assert.match(review, /truth-report\.json/);
   assert.doesNotMatch(review, /path:.*raw/);
