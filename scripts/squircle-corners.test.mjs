@@ -101,6 +101,15 @@ test("squircle corners: keyframes, nested rules, slash radii, longhands and var 
   assert.doesNotMatch(await run(".h{.i{border-radius:4px}}"), /--sq/);
 });
 
+test("squircle corners: without corner-shape, a notched avatar's corner is masked off on the side its notch is, and only where the clip that cuts the notch is", async () => {
+  const out = await run("@layer utilities{.card{border-radius:12px}}");
+  const fallback = out.slice(out.indexOf("@supports (not (corner-shape: squircle))"));
+  assert.match(fallback, /(?<!\] )\[data-ouro-bite\]\{mask:linear-gradient\(135deg, /);
+  assert.match(fallback, /\[dir="rtl"\] \[data-ouro-bite\]\{mask:linear-gradient\(225deg, /);
+  assert.equal(out.split("mask:").length, 3);
+  assert.doesNotMatch(await run(".x{color:red}"), /data-ouro-bite/);
+});
+
 test("squircle corners: only a host that sets --sq-hold reads it, so every other host keeps the literal factor", async () => {
   const out = await run("@layer utilities{.card{border-radius:12px}.glass{--sq-hold:0.9}}");
   assert.match(out, /\.card\{--sq-tl:12px;--sq-tr:12px;--sq-br:12px;--sq-bl:12px;border-radius:(calc\(0\.55 \* min\(12px, 50%\)\) ?){4}\}/);

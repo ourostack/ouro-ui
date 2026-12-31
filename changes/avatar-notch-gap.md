@@ -1,0 +1,1 @@
+- Fixed: in browsers without `corner-shape`, no thin line of the avatar's fill shows in the gap round its presence dot ([test](test/squircle-notch.test.tsx "verify:testExists(test/squircle-notch.test.tsx::leaves the gap round the presence dot of an avatar with %s clear without corner-shape, %s)")).

@@ -169,6 +169,10 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
             ...(ringed.size ? guarded(lists, "after", ringed.has("") ? "" : `:where(${[...ringed].join(", ")})`, [{ prop: "outline-color", value: "color-mix(in srgb, var(--sq-oc) calc(var(--sq-oi) * 100%), transparent)", important: true }]) : []),
             { name: "container", params: DRAWS_BORDER, nodes: layered(lists, "before", borderLayer()) },
             { name: "container", params: DRAWS_RING, nodes: layered(lists, "after", ringLayer()) },
+            // An avatar's presence notch counts -1 where it reaches past the squircle, so the clip keeps the fill there, a hairline. The
+            // straight line through the two points where the notch crosses the squircle has all of it on its outer side, and nothing
+            // that shows. That line lies 1.005 * (c + r) / sqrt(2) from the box's corner, within 0.03px at every avatar size.
+            ...(selectors.size ? [notchedCorner("[data-ouro-bite]", "135deg"), notchedCorner('[dir="rtl"] [data-ouro-bite]', "225deg")] : []),
             // The hosts' selectors, once, for the runtime that sizes their corners; a state pseudo-class would match a host only while it is in that state.
             ...(selectors.size ? [{ selector: ":root", nodes: [{ prop: "--sq-hosts", value: [...new Set([...selectors].filter(queryable).map((s) => s.replace(/(?<!\\):(?:hover|focus-visible|focus-within|focus|active)(?![\w-])/g, "")))].join(",") }] }] : []),
             ...(selectors.size ? [{ selector: `:is(${[...selectors].join(", ")}):is(${REPLACED}, ${SCROLLER}, ${CLIPPER})`, nodes: replacedHost() }] : []),
@@ -188,6 +192,8 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
     },
   };
 }
+
+const notchedCorner = (selector: string, angle: string) => ({ selector, nodes: [{ prop: "mask", value: `linear-gradient(${angle}, #000 calc(100% - 0.711 * (var(--ouro-bite-c) + var(--ouro-bite-r))), #0000 0)` }] });
 
 // The layers draw from the host's border and outline, which their pseudo-elements cannot read, so every rule that sets one also
 // sets a copy the layers can: widths, offset, colours, and whether the style draws at all (Tailwind's via --tw-*-style).
