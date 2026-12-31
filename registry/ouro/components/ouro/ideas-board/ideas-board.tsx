@@ -117,7 +117,7 @@ export type IdeasBoardProps = Omit<HTMLAttributes<HTMLElement>, keyof IdeasBoard
  * ideas, without names. The app says where ideas are kept with `createIdeas`; the board itself keeps nothing and calls
  * only that. Put it on a page of its own, with the app's way back above it.
  *
- * Use `Composer` instead for a message to somebody, and `Rating` instead to ask how something was.
+ * Use `Composer` instead for a message to somebody.
  *
  * @group Feedback
  * @see https://ui.ouroboros.bot/docs/ideas-board
@@ -265,7 +265,7 @@ export interface IdeasSpotProps {
  * drawing of it colours in and their own words hang under it in a frame, once. Everybody else gets one line under the
  * newest thing in the app, until they've met it.
  *
- * Use `Coachmark` instead to point out a feature nobody asked for.
+ * Use `Badge` instead for a lasting label on something new.
  *
  * @group Feedback
  * @see https://ui.ouroboros.bot/docs/ideas-board

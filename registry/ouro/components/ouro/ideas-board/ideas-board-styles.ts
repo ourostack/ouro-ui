@@ -27,7 +27,7 @@ const paperClass =
 const paperSentClass = "motion-safe:starting:-rotate-7 motion-safe:starting:scale-[1.06]";
 
 /** The pin that holds a paper up. @internal */
-const pinClass = "absolute start-1/2 -top-1 -ms-1.75 size-3.25 bg-[#c8001e] shadow-(--shadow-sm) forced-colors:bg-[CanvasText]";
+const pinClass = "absolute start-1/2 -top-1 -ms-1.75 size-[13px] bg-[#c8001e] shadow-(--shadow-sm) forced-colors:bg-[CanvasText]";
 
 /** The wooden frame around the words of a finished idea. @internal */
 const frameClass = "box-border max-w-full border border-solid border-[#5f3b1f] bg-[#8a5a34] p-2.25 shadow-(--shadow-lg)";
