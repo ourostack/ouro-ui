@@ -543,6 +543,27 @@ describe("Item with content", () => {
     await expect.poll(() => at(item, "actions").bottom < at(item, "content").top).toBe(true);
   });
 
+  it.each([
+    ["no media", {}],
+    ["a picture", { media: picture }],
+    ["a picture above", { media: picture, mediaAbove: "always" }],
+    ["a chevron", { href: "#maya", chevron: true }],
+  ] as const)("keeps actions under the content inside the row, so a wide one scrolls, with %s", async (_, layout) => {
+    const wide = <div data-wide="" style={{ maxWidth: "100%", minWidth: 0, overflowX: "auto" }}><div style={{ width: 600 }}>Every day of the week</div></div>;
+    for (const [viewport, width, stackBelow] of [[600, 358, "sm"], [700, 358, "md"], [1280, 240, undefined]] as const) {
+      await page.viewport(viewport, 844);
+      for (const dir of ["ltr", "rtl"]) {
+        const { host, item } = await render(<div dir={dir}><Item title="Maya" content="Words" actions={wide} stackBelow={stackBelow} {...layout} /></div>);
+        host.style.width = `${width}px`;
+        const [row, box, scroller] = [item.getBoundingClientRect(), at(item, "actions"), item.querySelector("[data-wide]")!];
+        expect(box.top).toBeGreaterThanOrEqual(at(item, "content").bottom);
+        expect(box.left).toBeGreaterThanOrEqual(row.left - 0.5);
+        expect(box.right).toBeLessThanOrEqual(row.right + 0.5);
+        expect(scroller.scrollWidth).toBeGreaterThan(scroller.clientWidth);
+      }
+    }
+  });
+
   it("gives the content the whole row at a large text size, with the actions under it", async () => {
     const { host, item } = await render(<Item title="Maya" description="6 minutes ago" media={picture} content={tall} actions={<Button>React</Button>} />);
     const phone = 358;

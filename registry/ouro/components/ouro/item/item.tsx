@@ -292,10 +292,10 @@ const contentParts = {
   content: "-col-end-1 mt-2 min-w-0 wrap-anywhere @max-[16rem]/item:col-span-full",
   actions:
     "-col-start-2 -col-end-1 ms-4 w-max min-w-min max-w-[calc(100cqi-var(--ouro-item-beside))] " +
-    "@max-[16rem]/item:col-span-full @max-[16rem]/item:ms-0 @max-[16rem]/item:mt-2 @max-[16rem]/item:w-auto @max-[16rem]/item:max-w-none @max-[16rem]/item:justify-start",
+    "@max-[16rem]/item:col-span-full @max-[16rem]/item:ms-0 @max-[16rem]/item:mt-2 @max-[16rem]/item:w-auto @max-[16rem]/item:min-w-0 @max-[16rem]/item:max-w-none @max-[16rem]/item:justify-start",
   stacked: {
-    sm: "max-sm:ms-0 max-sm:mt-2 max-sm:w-auto max-sm:max-w-none",
-    md: "max-md:ms-0 max-md:mt-2 max-md:w-auto max-md:max-w-none",
+    sm: "max-sm:ms-0 max-sm:mt-2 max-sm:w-auto max-sm:min-w-0 max-sm:max-w-none",
+    md: "max-md:ms-0 max-md:mt-2 max-md:w-auto max-md:min-w-0 max-md:max-w-none",
   },
   lifted: { always: "me-0 mb-2", sm: "max-sm:me-0 max-sm:mb-2", md: "max-md:me-0 max-md:mb-2" },
 } as const;
@@ -612,7 +612,7 @@ export function Item(props: ItemProps): JSX.Element {
     showChevron ? (
       <div data-slot="item-trailing" className={trailingClass}>
         {actions && (
-          <div data-item-actions="" data-slot="item-actions" className={cn("flex flex-wrap items-center gap-2", reveal && revealActionsClass)}>
+          <div data-item-actions="" data-slot="item-actions" className={cn("flex min-w-0 flex-wrap items-center gap-2", reveal && revealActionsClass)}>
             {actions}
           </div>
         )}

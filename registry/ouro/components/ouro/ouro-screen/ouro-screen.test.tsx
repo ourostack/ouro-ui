@@ -61,12 +61,11 @@ describe("OuroScreen", () => {
     const { host, root } = await mount(<OuroScreen {...props(row({}))} />);
     expect(page.getByRole("group", { name: "Maya, 6 minutes ago", exact: true }).elements()).toHaveLength(1);
     expect(host.querySelector("button")).toBeNull();
-    const [one, two] = ["One", "Two"].map((text) => page.getByText(text, { exact: true }).element().getBoundingClientRect());
+    const [one, two] = ["One", "Two"].map((text) => page.getByText(text, { exact: true }).element().closest('[data-slot="badge"]')!.getBoundingClientRect());
     expect(Math.round(two!.top - one!.bottom)).toBe(8);
     expect(two!.left).toBe(one!.left);
     // Each badge is as wide as its words, not as the row.
-    const badge = host.querySelector('[data-slot="badge"]')!.getBoundingClientRect();
-    expect(badge.width).toBeLessThan(host.querySelector('[data-slot="item-content"]')!.getBoundingClientRect().width / 2);
+    expect(one!.width).toBeLessThan(host.querySelector('[data-slot="item-content"]')!.getBoundingClientRect().width / 2);
     await act(async () => root.render(<OuroScreen {...props(row({ pressable: true }))} />));
     expect(page.getByRole("button", { name: "Maya, 6 minutes ago", exact: true }).elements()).toHaveLength(1);
   });
