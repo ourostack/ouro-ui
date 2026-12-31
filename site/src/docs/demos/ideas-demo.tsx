@@ -25,7 +25,12 @@ function ForAgents({ ideas }: { ideas: Ideas }): JSX.Element {
 
 function Weeknights({ side }: { side: Side }): JSX.Element {
   const [at, setAt] = useState<"recipe" | "ideas">("recipe");
-  const [ideas] = useState(() => createIdeas({ ...weeknights, store: kitchen(side.page), show: () => setAt("recipe") }));
+  const [went, setWent] = useState(0);
+  const goToTimer = (): void => {
+    setAt("recipe");
+    setWent((times) => times + 1);
+  };
+  const [ideas] = useState(() => createIdeas({ ...weeknights, store: kitchen(side.page), show: goToTimer }));
   const back = useRef<HTMLButtonElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
 
@@ -36,6 +41,12 @@ function Weeknights({ side }: { side: Side }): JSX.Element {
     shown.current = at;
     (at === "ideas" ? back : title).current?.focus();
   }, [at]);
+
+  // Going to a finished idea takes focus to it, even from further down the same page.
+  const timer = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (went > 0) timer.current?.focus();
+  }, [went]);
 
   return (
     <>
@@ -58,9 +69,11 @@ function Weeknights({ side }: { side: Side }): JSX.Element {
               <li>Toss it all together.</li>
             </ol>
             {side.hasTimer && (
-              <IdeasSpot ideas={ideas} spot="recipe.timer">
-                <img src={timerPicture} alt="Kitchen timer, 2 minutes" width={150} height={150} className="block" />
-              </IdeasSpot>
+              <div ref={timer} tabIndex={-1} role="group" aria-label="Timer for step 2" className="outline-none">
+                <IdeasSpot ideas={ideas} spot="recipe.timer">
+                  <img src={timerPicture} alt="Kitchen timer, 2 minutes" width={150} height={150} className="block" />
+                </IdeasSpot>
+              </div>
             )}
             <Separator />
             <IdeasRow ideas={ideas} onOpen={() => setAt("ideas")} />

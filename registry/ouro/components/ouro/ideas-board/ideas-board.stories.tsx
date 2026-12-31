@@ -55,12 +55,12 @@ function store(start: IdeasPageInput, isDown = false): IdeasStore {
 }
 
 const mine = "a timer on each step so i stop burning the garlic";
-const asked: IdeaMineInput = { id: "mine", words: mine, state: "asked", line: "Every step with a time gets a timer. Tap it to start.", drawing, canChange: true };
+const asked: IdeaMineInput = { id: "mine", words: mine, state: "asked", line: "Every step with a time gets its own timer.", drawing, canChange: true };
 const arrived: IdeaMineInput = { id: "mine", words: mine, state: "in", drawing, spot: "recipe.timer", unseen: true };
 const others: IdeaOtherInput[] = [
   { id: "bright", words: "keep the screen on while i'm cooking", place: "in", canReport: true },
   { id: "read", words: "read the steps out loud, my hands are always covered in flour", place: "building", canReport: true },
-  { id: "pantry", words: "tell me what i can cook with what's in", place: "idea", count: 3 },
+  { id: "pantry", words: "tell me what i can cook with what's already in my fridge", place: "idea", count: 3 },
   { id: "grams", words: "cups to grams please", place: "idea", answer: "We like it. It's after the reading out loud.", canReport: true },
 ];
 

@@ -277,6 +277,16 @@ describe("getting around an ideas board", () => {
     expect(ideas.getSnapshot().screen).toEqual({ at: "board" });
   });
 
+  it("asks a question without what went wrong before it", async () => {
+    const service = new Service({ yours: [hat()] });
+    const ideas = await board(service);
+    service.down = true;
+    await ideas.takeDown("q");
+    expect(ideas.problem({ id: "q" })).toBeDefined();
+    ideas.ask("q");
+    expect(ideas.problem({ id: "q" })).toBeUndefined();
+  });
+
   it("stays where the person is when a yes goes through after they moved on", async () => {
     const service = new Service({ yours: [hat(), hat({ id: "q2", words: "a scarf" })] });
     const ideas = await board(service);
@@ -451,6 +461,53 @@ describe("sending an idea", () => {
     expect(yours(ideas)).toEqual(["a red hat"]);
   });
 
+  it("lets go of the paper once the page shows that a send with no answer arrived, and never replaces it", async () => {
+    const service = new Service();
+    const ideas = await board(service);
+    const photo = new Blob(["1"]);
+    service.losesReply = true;
+    ideas.setPhoto(photo);
+    await write(ideas, "a hat");
+    expect(ideas.problem("send")).toBeDefined();
+    await ideas.refresh();
+    const { id } = service.sent[0]!;
+    expect(ideas.getSnapshot()).toMatchObject({ draft: "", photo: undefined, failure: undefined, justSent: id });
+    expect(ideas.answer(ideas.mine(id)!)).toBe("Sent. You'll usually get an answer in a few minutes.");
+    await write(ideas, "a dark theme");
+    expect(yours(ideas)).toEqual(["a dark theme", "a hat"]);
+  });
+
+  it("keeps what they wrote since, when the page shows that a send with no answer arrived", async () => {
+    const service = new Service();
+    const ideas = await board(service);
+    service.losesReply = true;
+    await write(ideas, "a hat");
+    ideas.setDraft("a dark theme");
+    await ideas.refresh();
+    expect(ideas.getSnapshot()).toMatchObject({ draft: "a dark theme", justSent: undefined });
+    await ideas.send();
+    expect(yours(ideas)).toEqual(["a dark theme", "a hat"]);
+    service.losesReply = true;
+    await write(ideas, "a scarf");
+    const photo = new Blob(["1"]);
+    ideas.setPhoto(photo);
+    await ideas.refresh();
+    expect(ideas.getSnapshot()).toMatchObject({ draft: "a scarf", photo });
+  });
+
+  it("lets go of the paper that waits while another idea's words change, when what was on it arrived", async () => {
+    const service = new Service({ yours: [hat()] });
+    const ideas = await board(service);
+    service.losesReply = true;
+    await write(ideas, "a scarf");
+    ideas.changeWords("q");
+    ideas.setDraft("a red hat");
+    await ideas.refresh();
+    expect(ideas.getSnapshot()).toMatchObject({ draft: "a red hat", justSent: undefined });
+    ideas.backToBoard();
+    expect(ideas.getSnapshot().draft).toBe("");
+  });
+
   it("replaces every part when an idea that became two is edited after a lost reply", async () => {
     const service = new Service();
     const ideas = await board(service);
@@ -477,7 +534,7 @@ describe("sending an idea", () => {
     expect(yours(ideas)).toEqual(["a hat"]);
   });
 
-  it("stays one idea when an edit after a lost reply is refused", async () => {
+  it("leaves the first alone when an edit after a lost reply is refused, since the page shows it by then", async () => {
     const service = new Service();
     const ideas = await board(service);
     service.losesReply = true;
@@ -485,8 +542,8 @@ describe("sending an idea", () => {
     await write(ideas, "a very tall hat ".repeat(200));
     expect(ideas.problem("send")).toBe("That's too long.");
     await write(ideas, "a tall hat");
-    expect(yours(ideas)).toEqual(["a tall hat"]);
-    expect(service.page.yours).toHaveLength(1);
+    expect(yours(ideas)).toEqual(["a tall hat", "a hat"]);
+    expect(service.page.yours).toHaveLength(2);
   });
 
   it("makes an edit after a lost reply an idea of its own once the first has its answer", async () => {
@@ -529,7 +586,7 @@ describe("sending an idea", () => {
     const { id } = ideas.getSnapshot().page!.yours[0]!;
     await (what === "it" ? ideas.takeDown(id) : ideas.takeAllBack());
     expect(yours(ideas)).toEqual([]);
-    await ideas.send();
+    await write(ideas, "a hat");
     expect(ideas.problem("send")).toBeUndefined();
     expect(yours(ideas)).toEqual(["a hat"]);
   });
@@ -598,14 +655,27 @@ describe("changing the words of an idea", () => {
     expect(yours(ideas)).toEqual(["a red hat", "a hat"]);
   });
 
-  it("gives back what the person was writing before, when the new words came too late", async () => {
+  it("keeps both the new words and what was being written before, when the new words came too late", async () => {
     const service = new Service({ yours: [hat()] });
     const ideas = await board(service);
     service.refusal = "There's an answer already, so send that as a new idea.";
     ideas.setDraft("something else");
     ideas.changeWords("q");
     await write(ideas, "a red hat");
-    expect(ideas.getSnapshot()).toMatchObject({ screen: { at: "board" }, draft: "something else" });
+    expect(ideas.getSnapshot()).toMatchObject({ screen: { at: "rewording", id: "q" }, draft: "a red hat" });
+    expect(ideas.problem("send")).toBe("There's an answer already, so send that as a new idea.");
+    ideas.backToBoard();
+    expect(ideas.getSnapshot()).toMatchObject({ screen: { at: "board" }, draft: "something else", failure: undefined });
+  });
+
+  it("counts a paper with only spaces as empty, so words that came too late stay on it", async () => {
+    const service = new Service({ yours: [hat()] });
+    const ideas = await board(service);
+    service.refusal = "Too late.";
+    ideas.setDraft(" ");
+    ideas.changeWords("q");
+    await write(ideas, "a red hat");
+    expect(ideas.getSnapshot()).toMatchObject({ screen: { at: "board" }, draft: "a red hat" });
   });
 
   it("starts only on an idea whose words can still change", async () => {
@@ -691,6 +761,25 @@ describe("wanting, reporting and taking back", () => {
     expect(ideas.others.map(({ wanted }) => wanted)).toEqual([false, false]);
   });
 
+  it("sends nothing new while everything is being taken back, and keeps the words", async () => {
+    const service = new Service({ yours: [hat()] });
+    const ideas = await board(service);
+    ideas.setDraft("a scarf");
+    const back = ideas.takeAllBack();
+    expect(ideas.canSend).toBe(false);
+    const meanwhile = await Promise.allSettled([
+      ideas.send(),
+      ideas.agent.run({ action: "take-all-back" }),
+      ideas.agent.run({ action: "send", words: "a coat" }),
+    ]);
+    const refused = { status: "rejected", reason: new Error("Their ideas are being taken back. Try again when that's done.") };
+    expect(meanwhile).toEqual([{ status: "fulfilled", value: undefined }, refused, refused]);
+    await back;
+    expect(service.sent).toEqual([]);
+    expect(ideas.getSnapshot().draft).toBe("a scarf");
+    expect(ideas.canSend).toBe(true);
+  });
+
   it("keeps everything and says so when taking back fails", async () => {
     const service = new Service({ yours: [{ ...brick }] });
     const ideas = await board(service);
@@ -743,6 +832,40 @@ describe("an agent on an ideas board", () => {
     expect(show).toHaveBeenCalledWith("wheel.brick");
     expect((await agent.run({ action: "take-all-back" })).yours).toEqual([]);
     await expect(agent.run({ action: "take-all-back" })).rejects.toThrow("isn't offered now");
+  });
+
+  it("sends the same idea when an agent tries again after a lost reply, and a new one after an answer", async () => {
+    const service = new Service();
+    const ideas = await board(service);
+    const send = (words: string) => ideas.agent.run({ action: "send", words });
+    service.losesReply = true;
+    await expect(send("a hat")).rejects.toThrow("That didn't send.");
+    await send("a hat");
+    expect(service.page.yours).toHaveLength(1);
+    await send("a hat");
+    expect(service.page.yours).toHaveLength(2);
+    const long = "a very tall hat ".repeat(200);
+    const ids: string[] = [];
+    const { store } = ideas.options;
+    const refusing = createIdeas({
+      ...ideas.options,
+      store: { ...store, send: async ({ id }) => {
+        ids.push(id);
+        throw new IdeasRefusal("That's too long.");
+      } },
+    });
+    for (let tries = 0; tries < 2; tries++) await expect(refusing.agent.run({ action: "send", words: long })).rejects.toThrow("too long");
+    expect(new Set(ids).size).toBe(2);
+  });
+
+  it("closes the question when an agent changes that idea or takes it down", async () => {
+    for (const call of [{ action: "change-words", id: "q", words: "a scarf" }, { action: "take-down", id: "q" }] as const) {
+      const ideas = await board(new Service({ yours: [hat()] }));
+      ideas.ask("q");
+      expect(ideas.getSnapshot().screen.at).toBe("question");
+      await ideas.agent.run(call);
+      expect(ideas.getSnapshot().screen).toEqual({ at: "board" });
+    }
   });
 
   it("gives the reason in words when a call can't be done", async () => {

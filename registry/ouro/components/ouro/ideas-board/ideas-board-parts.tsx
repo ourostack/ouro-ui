@@ -57,6 +57,8 @@ const isPaper = { "data-ouro-allow": "dark-miss", "data-ouro-allow-why": "paper 
 
 const takeFocus = (element: HTMLElement | null): void => element?.focus();
 
+// The board object stays the same as what it says changes, so a part that asks it as it draws opts out of React Compiler
+// with "use no memo": the compiler would keep the first answer.
 interface PartProps {
   ideas: Ideas;
   snap: IdeasSnapshot;
@@ -80,6 +82,7 @@ export function Problem({ says }: { says: string | undefined }): JSX.Element | n
  */
 export function Drawing({ ideas, name, says, isSaid = false, className }: { ideas: Ideas; name: string; says: string; isSaid?: boolean; className?: string }): JSX.Element | null {
   const [address, setAddress] = useState<string | null>();
+  const [isAgain, setIsAgain] = useState(false);
   useEffect(() => {
     let isHere = true;
     const show = (found: string | null) => {
@@ -89,10 +92,22 @@ export function Drawing({ ideas, name, says, isSaid = false, className }: { idea
     return () => {
       isHere = false;
     };
-  }, [ideas, name]);
+  }, [ideas, name, isAgain]);
   if (address === null) return isSaid ? null : <p className={quietClass}>{says}</p>;
   if (address === undefined) return <div {...(isSaid ? {} : { role: "img", "aria-label": says })} className="h-20" />;
-  return <img src={address} alt={isSaid ? "" : says} className={cn("block max-w-full object-contain", className)} onError={() => setAddress(null)} />;
+  return (
+    <img
+      src={address}
+      alt={isSaid ? "" : says}
+      className={cn("block max-w-full object-contain", className)}
+      onError={() => {
+        // Its address may have run out, so it's asked for once more.
+        ideas.forgetPicture(name);
+        setAddress(isAgain ? null : undefined);
+        setIsAgain(true);
+      }}
+    />
+  );
 }
 
 /**
@@ -148,6 +163,7 @@ function Questions({ questions, isStill }: { questions: readonly string[]; isSti
  * @internal
  */
 export function Writer({ ideas, snap }: PartProps): JSX.Element {
+  "use no memo";
   const { draft, photo, isSending, isAddingPicture, screen } = snap;
   const isRewording = screen.at === "rewording";
   const [isWriting, setIsWriting] = useState(false);
@@ -245,6 +261,7 @@ export function Writer({ ideas, snap }: PartProps): JSX.Element {
             loadingLabel={ideasWords.sending}
             aria-describedby={isRewording || draft.trim() !== "" ? beforeSendId : undefined}
             {...off(!ideas.canSend)}
+            style={ideas.canSend || isSending ? undefined : { opacity: "var(--ouro-action-disabled-opacity, 0.5)" }}
             onClick={() => void ideas.send()}
           >
             {ideasWords.send}
@@ -273,6 +290,7 @@ export function Writer({ ideas, snap }: PartProps): JSX.Element {
  * @internal
  */
 export function MineRow({ ideas, snap, idea, offersNews }: PartProps & { idea: IdeaMine; offersNews: boolean }): JSX.Element {
+  "use no memo";
   const handoff = useFocusHandoff<HTMLLIElement>();
   const drawing = ideas.drawing(idea);
   const line = ideas.line(idea);
@@ -282,7 +300,7 @@ export function MineRow({ ideas, snap, idea, offersNews }: PartProps & { idea: I
     <li ref={handoff} className="flex min-w-0 flex-col gap-2">
       <Paper isSent={snap.justSent === idea.id} onSettled={() => ideas.settled(idea.id)} className="mb-2">
         <p className={cn(handwritingClass, "m-0")}>{idea.words}</p>
-        {drawing && <Drawing ideas={ideas} name={drawing.alone ?? drawing.screen} says={drawing.says} className="mt-3 max-h-35" />}
+        {drawing?.alone && <Drawing ideas={ideas} name={drawing.alone} says={drawing.says} className="mt-3 max-h-35" />}
       </Paper>
       {line && <p className={quietClass}>{line}</p>}
       {answer && <p className="m-0 text-base wrap-break-word">{answer}</p>}
@@ -335,6 +353,7 @@ export function MineRow({ ideas, snap, idea, offersNews }: PartProps & { idea: I
 }
 
 function ShowMe({ ideas, idea }: { ideas: Ideas; idea: IdeaMine | IdeaOther }): JSX.Element | null {
+  "use no memo";
   if (!ideas.spot(idea.id)) return null;
   return (
     <Button
@@ -357,6 +376,7 @@ function ShowMe({ ideas, idea }: { ideas: Ideas; idea: IdeaMine | IdeaOther }): 
  * @internal
  */
 export function OtherRow({ ideas, snap, idea }: PartProps & { idea: IdeaOther }): JSX.Element {
+  "use no memo";
   const handoff = useFocusHandoff<HTMLLIElement>();
   const [isOpen, setIsOpen] = useState(false);
   const noteId = useId();
@@ -438,9 +458,9 @@ export function OtherRow({ ideas, snap, idea }: PartProps & { idea: IdeaOther })
           </Button>
         )}
       </div>
-      {drawing && (
+      {drawing?.alone && (
         <div {...isPaper} className="box-border max-w-full bg-[#fffdf6] p-2.5 text-[#2c2c2c]">
-          <Drawing ideas={ideas} name={drawing.alone ?? drawing.screen} says={drawing.says} isSaid={isOnlyDrawing} className="max-h-27.5" />
+          <Drawing ideas={ideas} name={drawing.alone} says={drawing.says} isSaid={isOnlyDrawing} className="max-h-27.5" />
         </div>
       )}
       {status && <p className={quietClass}>{status}</p>}
@@ -456,6 +476,7 @@ export function OtherRow({ ideas, snap, idea }: PartProps & { idea: IdeaOther })
  * @internal
  */
 export function Question({ ideas, snap, idea }: PartProps & { idea: IdeaMine }): JSX.Element {
+  "use no memo";
   const drawing = ideas.drawing(idea);
   const line = ideas.line(idea);
   const isOff = off(snap.busy.has(idea.id));
@@ -491,6 +512,7 @@ export function Question({ ideas, snap, idea }: PartProps & { idea: IdeaMine }):
  * @internal
  */
 export function TakeBack({ ideas, snap }: PartProps): JSX.Element {
+  "use no memo";
   const [step, setStep] = useState<"offer" | "asking" | "kept">("offer");
   const handoff = useFocusHandoff<HTMLDivElement>();
   const saysId = useId();
@@ -553,6 +575,7 @@ function usePresence(key: string | undefined, arrive: () => void, leave: () => v
  * @internal
  */
 export function SpotCaption({ ideas, spot }: { ideas: Ideas; spot: string }): JSX.Element | null {
+  "use no memo";
   const { landing } = useIdeas(ideas);
   const here = landing?.spot === spot ? landing : undefined;
   const made = here ? undefined : ideas.newAt(spot);

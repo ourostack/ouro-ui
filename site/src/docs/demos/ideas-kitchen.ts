@@ -27,7 +27,7 @@ export const timerDrawing = {
 const myWords = "a timer on each step so i stop burning the garlic";
 
 const ours = (others = 0): IdeaOtherInput[] => [
-  { id: "pantry", words: "tell me what i can cook with what's in", place: "idea", count: others, canReport: false },
+  { id: "pantry", words: "tell me what i can cook with what's already in my fridge", place: "idea", count: others, canReport: false },
   { id: "halves", words: "halve a recipe", line: "One tap, and every amount changes.", place: "idea", count: others, canReport: false },
 ];
 
@@ -62,7 +62,7 @@ export const sides: Side[] = [
   {
     id: "asked",
     who: "Got an answer",
-    page: { yours: [{ id: "mine", words: myWords, state: "asked", line: "Every step with a time gets a timer. Tap it to start.", drawing: timerDrawing, unseen: true }], others: friends },
+    page: { yours: [{ id: "mine", words: myWords, state: "asked", line: "Every step with a time gets its own timer.", drawing: timerDrawing, unseen: true }], others: friends },
   },
   { id: "arrived", who: "Their idea is in", hasTimer: true, page: { yours: [{ id: "mine", words: myWords, state: "in", drawing: timerDrawing, spot: "recipe.timer", unseen: true }], others: friends } },
   { id: "wants", who: "Wants somebody else's", page: { others: friends.map((idea) => (idea.id === "pantry" ? { ...idea, wanted: true } : idea)) } },
@@ -143,6 +143,7 @@ export function kitchen(start: IdeasPageInput): IdeasStore {
     },
     saw: async (seen) => {
       for (const { id } of seen) for (const idea of [...page.yours, ...page.others]) if (idea.id === id) idea.unseen = false;
+      if (seen.some(({ id }) => id === page.new?.id)) delete page.new;
     },
     // This example's drawings are whole pictures. An app gives the address its own server keeps one at.
     picture: (name) => name,

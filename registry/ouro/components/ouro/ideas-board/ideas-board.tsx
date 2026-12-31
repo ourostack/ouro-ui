@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, type HTMLAttributes, type JSX, type ReactNode, type Ref } from "react";
+import { useEffect, useId, useRef, useState, type HTMLAttributes, type JSX, type ReactNode, type Ref } from "react";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { ChevronEnd, ColouringIn, Lightbulb, MineRow, OtherRow, Problem, Question, SpotCaption, TakeBack, Writer } from "@/registry/ouro/components/ouro/ideas-board/ideas-board-parts";
 import { quietClass } from "@/registry/ouro/components/ouro/ideas-board/ideas-board-styles";
@@ -61,6 +61,7 @@ export function IdeasRow({ ideas, ...rest }: IdeasRowProps): JSX.Element | null 
 }
 
 function Row({ ideas, onOpen, href, onClick, className, ref }: IdeasRowProps & { ideas: Ideas }): JSX.Element {
+  "use no memo";
   useIdeas(ideas);
   useAppearanceClassNameCheck("IdeasRow", className, appearanceHint);
   useDevWarnings(
@@ -134,6 +135,7 @@ export function IdeasBoard({ ideas, ...rest }: IdeasBoardProps): JSX.Element | n
 }
 
 function Board({ ideas, headingLevel: levelProp = 1, className, ref, open, onSend, ...rest }: IdeasBoardProps & { ideas: Ideas }): JSX.Element {
+  "use no memo";
   const headingLevel = levelProp === 2 ? 2 : 1;
   useAppearanceClassNameCheck("IdeasBoard", className, appearanceHint);
   useDevWarnings(
@@ -147,7 +149,7 @@ function Board({ ideas, headingLevel: levelProp = 1, className, ref, open, onSen
       : /* istanbul ignore next @preserve -- production only */ undefined,
   );
   const snap = useIdeas(ideas);
-  const { screen, page, isLoading, justSent } = snap;
+  const { screen, page, isLoading, justSent, draft } = snap;
   const root = useRef<HTMLElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
@@ -157,7 +159,7 @@ function Board({ ideas, headingLevel: levelProp = 1, className, ref, open, onSen
 
   useEffect(() => {
     if (screen.at === "board" && page && !isLoading) ideas.sawBoard();
-  }, [ideas, screen.at, page, isLoading]);
+  }, [ideas, screen.at, page, isLoading, draft]);
 
   // Another screen takes the place of the one that held focus, so its start does, unless the person is elsewhere in the app.
   const shown = useRef(screen.at);
@@ -195,14 +197,21 @@ function Board({ ideas, headingLevel: levelProp = 1, className, ref, open, onSen
 }
 
 function List({ ideas, level }: { ideas: Ideas; level: 2 | 3 }): JSX.Element {
+  "use no memo";
   const snap = useIdeas(ideas);
+  // Shutting never takes away what they've written, nor the paper while they clear it.
+  const [hasWritten, setHasWritten] = useState(false);
+  if (!hasWritten && (snap.draft !== "" || snap.photo)) setHasWritten(true);
+  const hasPaper = ideas.isOpen || hasWritten;
   const { waiting, arrived, isNew, building, ideas: others, isCut } = ideas.sections;
   // One offer to tell them, on the first idea there's still something to hear about.
   const offered = snap.canNotify ? waiting.find((idea) => idea.state !== "no")?.id : undefined;
   return (
     <>
-      {ideas.isOpen ? <Writer ideas={ideas} snap={snap} /> : <p className="m-0 text-base">{ideasWords.shut}</p>}
-      {snap.didNotLoad ? (
+      {!ideas.isOpen && <p className="m-0 text-base">{ideasWords.shut}</p>}
+      {hasPaper && <Writer ideas={ideas} snap={snap} />}
+      {/* A Send that didn't go says so by itself, and sending again loads the page too. */}
+      {snap.didNotLoad && !snap.isSending && snap.failure?.of !== "send" ? (
         <div className="flex flex-col items-start gap-2">
           <Problem says={ideasWords.didNotLoad} />
           <Button variant="soft" data-ouro-control="ideas-board" data-ouro-part="again" loading={snap.isLoading} onClick={() => void ideas.refresh()}>
@@ -227,7 +236,7 @@ function List({ ideas, level }: { ideas: Ideas; level: 2 | 3 }): JSX.Element {
       <Section title={ideasWords.ideas} level={level}>
         {others.map((idea) => <OtherRow key={idea.id} ideas={ideas} snap={snap} idea={idea} />)}
       </Section>
-      {isCut && ideas.isOpen && <p className={quietClass}>{ideasWords.findRest}</p>}
+      {isCut && hasPaper && <p className={quietClass}>{ideasWords.findRest}</p>}
       {waiting.length + arrived.length > 0 && <TakeBack ideas={ideas} snap={snap} />}
     </>
   );

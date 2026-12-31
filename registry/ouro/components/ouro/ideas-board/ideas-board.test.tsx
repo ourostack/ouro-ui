@@ -296,12 +296,73 @@ describe("IdeasBoard", () => {
   });
 });
 
+describe("a board that shuts while the person is writing", () => {
+  it("keeps the paper with their words and the reason, without Send, even while they clear it", async () => {
+    const start: IdeasPageInput = { yours: [mine({ state: "asked", canChange: true })] };
+    const { ideas, state } = kitchen(start);
+    const store = { ...ideas.options.store, load: async () => ({ ...start, open: false }) };
+    const shut = createIdeas({ ...ideas.options, store });
+    const { host } = await render(<IdeasBoard ideas={shut} />);
+    expect(paper(host)).toBeNull();
+    await press(host, "Change my words: a timer on each step");
+    await write(host, "two timers");
+    state.fails = new IdeasRefusal("There's an answer already.");
+    await press(host, "Send");
+    expect(host.textContent).toContain("this is shut for now");
+    expect(host.textContent).toContain("There's an answer already.");
+    expect(paper(host).value).toBe("two timers");
+    expect(button(host, "Send").getAttribute("aria-disabled")).toBe("true");
+    await write(host, "");
+    expect(paper(host)).not.toBeNull();
+  });
+
+  it("keeps the paper when only a picture was on it", async () => {
+    const { ideas } = kitchen({ open: false });
+    ideas.setPhoto(new Blob(["1"]));
+    const { host } = await render(<IdeasBoard ideas={ideas} />);
+    expect(host.textContent).toContain("this is shut for now");
+    expect(paper(host)).not.toBeNull();
+  });
+});
+
+describe("what a busy board says", () => {
+  it("says only that the send failed when the page didn't load either", async () => {
+    const { host, state } = await (async () => {
+      const made = kitchen();
+      made.state.fails = new Error("offline");
+      return { ...made, ...(await render(<IdeasBoard ideas={made.ideas} />)) };
+    })();
+    expect(host.textContent).toContain("This didn't load.");
+    await write(host, "a timer");
+    state.fails = new Error("offline");
+    await press(host, "Send");
+    expect(host.textContent).toContain("That didn't send.");
+    expect(host.textContent).not.toContain("This didn't load.");
+  });
+
+  it("keeps news the person's words are hiding until they've seen it", async () => {
+    const crowd = Array.from({ length: 13 }, (_, i) => other({ id: `n${i}`, words: `noodles number ${i}` }));
+    const no = other({ id: "no", words: "a jukebox", place: "no", answer: "Too loud.", wanted: true, unseen: true });
+    const { ideas, calls } = kitchen({ others: [...crowd, no] });
+    ideas.setDraft("noodles");
+    const { host } = await render(<IdeasBoard ideas={ideas} />);
+    expect(host.textContent).not.toContain("a jukebox");
+    expect(ideas.hasUnseen).toBe(true);
+    expect(calls).toEqual(["load"]);
+    await write(host, "");
+    expect(host.textContent).toContain("Too loud.");
+    expect(ideas.hasUnseen).toBe(false);
+    expect(calls).toEqual(["load", "saw no"]);
+  });
+});
+
 describe("writing an idea", () => {
   it("says who'll see it once there are words, then sends it with one press and says so aloud", async () => {
     const { host, calls } = await board();
     const send = button(host, "Send");
     expect(send.getAttribute("aria-disabled")).toBe("true");
     expect(send.hasAttribute("aria-describedby")).toBe(false);
+    await expect.poll(() => getComputedStyle(send).opacity).toBe("0.5");
     await press(host, "Send");
     expect(calls).toEqual(["load"]);
     expect(host.textContent).not.toContain("without your name");
@@ -309,6 +370,7 @@ describe("writing an idea", () => {
     const note = "Everyone can see your idea, without your name. Cloudflare's AI reads it first.";
     expect(document.getElementById(send.getAttribute("aria-describedby")!)!.textContent).toBe(note);
     expect(send.hasAttribute("aria-disabled")).toBe(false);
+    await expect.poll(() => getComputedStyle(send).opacity).toBe("1");
     await press(host, "Send");
     expect(calls).toEqual(["load", "send"]);
     expect(paper(host).value).toBe("");
@@ -580,9 +642,12 @@ describe("the person's own ideas", () => {
     expect(show).toHaveBeenCalledWith("recipe.half");
   });
 
-  it("shows the whole screen's drawing on the paper when there's none of the thing alone", async () => {
-    const { host } = await board({ yours: [mine({ state: "asked", drawing: { screen: drawing.screen, says: drawing.says } })] });
-    expect(host.querySelector("li img")!.getAttribute("src")).toBe(drawing.screen);
+  it("shows no drawing in the list when there's only the whole screen's, which is for the question", async () => {
+    const only = { screen: drawing.screen, says: drawing.says };
+    const { host } = await board({ yours: [mine({ state: "asked", drawing: only })], others: [other({ drawing: only })] });
+    expect(host.querySelector("li img")).toBeNull();
+    await press(host, "Is this what you meant?: a timer on each step");
+    expect(host.querySelector("img")!.getAttribute("src")).toBe(drawing.screen);
   });
 
   it("says an idea was sent even when the service asks about it at once", async () => {
@@ -686,10 +751,27 @@ describe("other people's ideas", () => {
   });
 
   it("shows a drawing's words when it can't be loaded, unless they're already there", async () => {
-    const { host } = await board({ others: [other({ drawing: { screen: "data:,", says: "A lost drawing" } }), other({ id: "two", words: null, drawing: { screen: "data:,", says: "Another" }, canReport: false })] });
+    const { host } = await board({ others: [other({ drawing: { ...drawing, alone: "data:,", says: "A lost drawing" } }), other({ id: "two", words: null, drawing: { ...drawing, alone: "data:,", says: "Another" }, canReport: false })] });
     await expect.poll(() => host.querySelector("img")).toBeNull();
     expect(host.textContent).toContain("A lost drawing");
     expect(host.textContent.split("Another")).toHaveLength(2);
+  });
+
+  it("asks for a drawing's address once more when it has run out, and again the next time the board opens", async () => {
+    const { options } = kitchen({ others: [other({ drawing })] }).ideas;
+    const addresses = ["data:,", drawing.alone];
+    const picture = vi.fn(() => addresses.shift() ?? "data:,");
+    const ideas = createIdeas({ ...options, store: { ...options.store, picture } });
+    const { host, rerender } = await render(<IdeasBoard ideas={ideas} />);
+    await expect.poll(() => host.querySelector("img")?.getAttribute("src")).toBe(drawing.alone);
+    expect(picture).toHaveBeenCalledTimes(2);
+    await act(async () => host.querySelector("img")!.dispatchEvent(new Event("error")));
+    expect(host.querySelector("img")).toBeNull();
+    await rerender(null);
+    addresses.push(drawing.alone);
+    await rerender(<IdeasBoard ideas={ideas} />);
+    await expect.poll(() => host.querySelector("img")?.getAttribute("src")).toBe(drawing.alone);
+    expect(picture).toHaveBeenCalledTimes(3);
   });
 
   it("stands a named space in for a drawing while its address is on the way, and its words if that fails", async () => {
@@ -804,6 +886,20 @@ describe("IdeasSpot", () => {
     await rerender(<Place ideas={ideas} />);
     expect(host.textContent).toBe("Timer");
     expect(calls).toEqual(["load", "saw timer"]);
+  });
+
+  it("keeps the line until they leave, though the next page no longer has it", async () => {
+    let news: IdeasPageInput["new"] = { id: "timer", spot: "recipe.timer", name: "the timer" };
+    const { options } = kitchen().ideas;
+    const ideas = createIdeas({ ...options, store: { ...options.store, load: async () => ({ new: news }), saw: async () => void (news = undefined) } });
+    const { host, rerender } = await render(<Place ideas={ideas} />);
+    expect(host.textContent).toBe("TimerNew: the timer");
+    await act(() => ideas.refresh());
+    expect(host.textContent).toBe("TimerNew: the timer");
+    expect(ideas.newAt("oven")).toBeUndefined();
+    await rerender(null);
+    await rerender(<Place ideas={ideas} />);
+    expect(host.textContent).toBe("Timer");
   });
 
   it("says nothing under a thing somewhere else in the app", async () => {
