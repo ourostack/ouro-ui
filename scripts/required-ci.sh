@@ -85,6 +85,8 @@ check_context() {
   [ "$passed" = true ] || failed+=("$context: $(IFS=/; echo "${seen[*]}")")
 }
 while IFS= read -r context; do
+  # Needed to merge, not to release (mergeOnly in scripts/required-producers.mjs).
+  [ "$context" != "Feel corners" ] || continue
   check_context "$context" 1
 done <<<"$required"
 while IFS= read -r context; do
