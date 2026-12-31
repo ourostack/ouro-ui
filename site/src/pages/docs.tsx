@@ -351,9 +351,12 @@ export function DocsPageView({ page }: { page: DocsPage }): JSX.Element {
   );
 }
 
-/** The index's way into each page: open rows under hairlines, two across from 640px, never a box. */
-function DoorList({ children }: { children: ReactNode }): JSX.Element {
-  return <ul className="m-0 grid list-none gap-x-10 p-0 sm:grid-cols-2">{children}</ul>;
+/**
+ * The index's way into each page: open rows under hairlines, never a box. Rows of words go two across from 640px. Rows
+ * with a preview go as many across as the list has room for a preview beside the longest name, whatever the screen's width.
+ */
+function DoorList({ previews = false, children }: { previews?: boolean; children: ReactNode }): JSX.Element {
+  return <ul className={`m-0 grid list-none gap-x-10 p-0 ${previews ? "grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))]" : "sm:grid-cols-2"}`}>{children}</ul>;
 }
 
 /**
@@ -366,7 +369,7 @@ function Door({ to, title, preview, children }: { to: string; title: string; pre
     return (
       <li className="relative flex items-center gap-4 border-t border-border/70 py-4">
         {preview}
-        <a data-test-harness="" href={href(to)} className="group grid min-w-0 flex-1 gap-1 rounded-ouro-sm no-underline outline-ring after:absolute after:inset-0 focus-visible:outline-2 focus-visible:outline-offset-4">
+        <a data-test-harness="" href={href(to)} className="group grid min-w-0 flex-1 gap-1 rounded-ouro-sm no-underline [overflow-wrap:anywhere] outline-ring after:absolute after:inset-0 focus-visible:outline-2 focus-visible:outline-offset-4">
           <span className="font-medium text-foreground transition-colors group-hover:text-primary">
             {title}{" "}
             <span aria-hidden="true" className="text-primary opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 pointer-coarse:opacity-100">
@@ -412,7 +415,7 @@ export function DocsIndex(): JSX.Element {
           <Heading level={2} size="md" id={groupId(group)} className="mb-2">
             {group}
           </Heading>
-          <DoorList>
+          <DoorList previews>
             {docsItems
               .filter((item) => item.group === group)
               .map((item) => (
