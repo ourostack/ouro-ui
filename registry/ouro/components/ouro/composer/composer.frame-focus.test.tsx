@@ -1,7 +1,7 @@
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { userEvent } from "vitest/browser";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
 import { lastPress } from "@/registry/ouro/lib/ouro/last-input";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
@@ -129,7 +129,14 @@ describe("Composer frame focus ring", () => {
       expect(getComputedStyle(served).outlineWidth, "before hydration").toBe("2px");
       expect(getComputedStyle(served).outlineColor, "before hydration").toBe("rgb(7, 8, 9)");
       expect(getComputedStyle(frame).outlineStyle, "the frame before hydration").toBe("none");
-      await act(async () => void roots.push(hydrateRoot(host, composer)));
+      // React says once that the press's marks were not in the server's HTML; anything else printed fails the test.
+      const error = input === "press" ? vi.spyOn(console, "error").mockImplementation(() => {}) : undefined;
+      try {
+        await act(async () => void roots.push(hydrateRoot(host, composer)));
+        if (error) expect(error.mock.calls.map(([message]) => message)).toEqual([expect.stringContaining("A tree hydrated but some attributes of the server rendered HTML didn't match the client properties")]);
+      } finally {
+        error?.mockRestore();
+      }
       const box = host.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]")!;
       expect(box.matches("textarea")).toBe(format === "plain");
       await expect.poll(() => document.activeElement === box, { message: "keeps focus" }).toBe(true);
