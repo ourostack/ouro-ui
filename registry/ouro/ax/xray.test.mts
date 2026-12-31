@@ -433,6 +433,55 @@ test("`..` after a link counts as the system follows it, in an --env home and in
   assert.equal(await homeProblem({ home: at("outside") }), "");
 });
 
+test("a stub or a mock file is refused when a link and then two dots lead out of the home, whether the system follows the link or a program collapses it", { skip: process.platform === "win32" && "Windows collapses `..` before it follows links" }, async () => {
+  const outside = realpathSync(mkdtempSync(join(tmpdir(), "ax-dots-")));
+  const isolated = join(realpathSync(scratch), "stub-dots");
+  try {
+    for (const folder of [join(isolated, "deep"), join(isolated, "sub"), join(outside, "sub")]) mkdirSync(folder, { recursive: true });
+    symlinkSync(join(outside, "sub"), join(isolated, "link"));
+    symlinkSync(join(isolated, "sub"), join(outside, "back-in"));
+    symlinkSync(join(isolated, "sub"), join(isolated, "deep", "stays"));
+    for (const folder of [isolated, join(isolated, "deep"), outside]) {
+      writeFileSync(join(folder, "tool"), "#!/bin/sh\n");
+      chmodSync(join(folder, "tool"), 0o755);
+      writeFileSync(join(folder, "test.db"), "synthetic");
+    }
+    for (const folder of [isolated, outside]) {
+      writeFileSync(join(folder, `only-${folder === outside ? "outside" : "home"}`), "#!/bin/sh\n");
+      chmodSync(join(folder, `only-${folder === outside ? "outside" : "home"}`), 0o755);
+    }
+    const stubCheck = async (value: string) => (await checkSafety(base({ mock: undefined, home: isolated, env: { TOOL: value } }), true)).checks.find((c) => c.name === "stub");
+    const refused = (name: string) => ({ name: "stub", ok: false, note: `${join(outside, name)} is outside the X-ray's home and the repository` });
+    // The system follows the link out of the home; collapsed, the path stays inside.
+    assert.deepEqual(await stubCheck(`${isolated}/link/../tool`), refused("tool"));
+    assert.deepEqual(await stubCheck(`${isolated}/link/../only-outside`), refused("only-outside"));
+    assert.deepEqual(await stubCheck(`${isolated}/link/../only-home`), refused("only-home"));
+    // The other way round: the system stays inside, and collapsed it leads out.
+    assert.deepEqual(await stubCheck(`${outside}/back-in/../tool`), refused("tool"));
+    // A link's own target can hold the link and `..`: Node runs the first of these outside, and the system the second.
+    symlinkSync(`${outside}/back-in/../tool`, join(isolated, "node-leaves"));
+    symlinkSync(`${isolated}/link/../tool`, join(isolated, "system-leaves"));
+    for (const alias of ["node-leaves", "system-leaves"]) assert.deepEqual(await stubCheck(join(isolated, alias)), refused("tool"), alias);
+    assert.deepEqual(await stubCheck(join(outside, "tool")), refused("tool"));
+    assert.deepEqual(await stubCheck(`${isolated}/deep/stays/../tool`), { name: "stub", ok: true, note: "1 stub(s) inside the home or the repository" });
+
+    const mockFile = async (value: string, guardPath: string) => (await checkSafety(base({ mcp: fixture("mcp-server.mjs"), guard: "node -e 0", mock: undefined, mockFile: "DB", home: isolated, env: { DB: value } }), true, guardPath)).ok;
+    const db = join(isolated, "test.db");
+    assert.equal(await mockFile(db, db), true);
+    assert.equal(await mockFile(`${isolated}/sub/../test.db`, db), true);
+    for (const value of [`${isolated}/link/../test.db`, `${outside}/back-in/../test.db`]) {
+      for (const guardPath of [db, join(outside, "test.db")]) assert.equal(await mockFile(value, guardPath), false, `${value} ${guardPath}`);
+    }
+    symlinkSync(`${outside}/back-in/../test.db`, join(isolated, "node-leaves.db"));
+    symlinkSync(`${isolated}/link/../test.db`, join(isolated, "system-leaves.db"));
+    for (const alias of ["node-leaves.db", "system-leaves.db"]) assert.equal(await mockFile(join(isolated, alias), db), false, alias);
+    // Both files are inside the home, but the guard confirmed only one of them.
+    assert.equal(await mockFile(`${isolated}/deep/stays/../test.db`, join(isolated, "deep", "test.db")), false);
+  } finally {
+    rmSync(outside, { recursive: true, force: true });
+  }
+});
+
 test("on Windows a home variable counts in any letter case, and HOMEDRIVE with HOMEPATH is one path", () => {
   const isolated = "C:\\xray\\home";
   const given = (env: Record<string, string>) => {
@@ -537,6 +586,7 @@ test("file-backed MCP proof refuses ambiguous targets, unsafe homes and files ou
   const opts = base({ mcp: fixture("mcp-server.mjs"), guard: "node -e 0", mock: undefined, mockFile: "DB", env: { DB: db } });
   const check = (over: Partial<XrayOptions>) => checkSafety({ ...opts, ...over }, true, realpathSync(db));
   assert.equal((await check({})).ok, true);
+  assert.equal((await check({ env: { DB: pathToFileURL(db).href } })).ok, true);
   assert.equal((await check({ mcp: "./test-server" })).ok, true);
   assert.equal((await checkSafety(opts, true)).ok, false);
   for (const over of [
@@ -545,6 +595,7 @@ test("file-backed MCP proof refuses ambiguous targets, unsafe homes and files ou
     { mcp: "node server.mjs --db other.db" }, { mcp: "server --db=other.db" }, { mcp: "node --version" }, { mcp: 'node ""' },
     { home: join(scratch, "absent") }, { mockFile: "not a name" }, { env: {} }, { env: { DB: db, HOME: home } },
     { env: { DB: db, USERPROFILE: home } }, { env: { DB: db, GH_TOKEN: "fixture" } }, { env: { DB: db, API: "https://example.com" } },
+    { env: { DB: `${pathToFileURL(home).href}/../test.db` } }, { env: { DB: `${pathToFileURL(home).href}/%2E./test.db` } },
   ]) assert.equal((await check(over)).ok, false, JSON.stringify(over));
   assert.equal((await checkSafety(opts, false, db)).ok, false);
   const outside = mkdtempSync(join(tmpdir(), "ax-file-"));
@@ -1566,6 +1617,32 @@ test("copy.precise-failure passes a help record that gives its preciseFailure re
   const report = await xray(base({ cli, name: "precise" }));
   const found = report.results.filter((r) => r.claim === "copy.precise-failure").map((r) => [r.verdict, r.surface, r.note]);
   assert.deepEqual(found, [["pass", "Could not reach the room service.", "allowed: names the room service"]]);
+});
+
+test("a CLI that hands the agent a sentence for the person is reported by copy.agents-own-words, and that alone fails nothing", async () => {
+  const says = async (name: string, error: string, options: { prints?: string; failureCopyAllow?: string } = {}) => {
+    const cli = join(scratch, name);
+    const help = { commands: [{ name: "upload", effect: "private", usage: ["upload"], errors: [error] }] };
+    writeFileSync(cli, `#!/usr/bin/env node\nconst a = process.argv.slice(2);\nif (a[0] === "help" && a.includes("--json")) process.stdout.write(${JSON.stringify(JSON.stringify(help))} + "\\n");\nelse process.stderr.write(${JSON.stringify(options.prints ?? "")});\n`, { mode: 0o755 });
+    const report = await xray(base({ cli, name: "files", failureCopyAllow: options.failureCopyAllow }));
+    return report.results.filter((r) => r.claim === "copy.agents-own-words").map((r) => [r.verdict, r.note]);
+  };
+  const [scripted, printed] = await says("scripted-cli.mjs", 'Too large. Tell the user: "Your file is too large to send."', { prints: 'Say to them: "Your file did not arrive today."\n' });
+  assert.equal(scripted![0], "fail");
+  assert.match(String(scripted![1]), /commands\[0\]\.errors\[0\]: .*hands the agent words to repeat/);
+  assert.equal(printed![0], "fail");
+  assert.match(String(printed![1]), / prints: .*hands the agent words to repeat/);
+  assert.equal((await says("facts-cli.mjs", "The mail service refused the file: 30 MB, limit 25 MB."))[0]![0], "pass");
+  // Words that have to be exact pass with their reason, in the help and in what a call prints.
+  const failureCopyAllow = join(scratch, "exact-words-allow.json");
+  writeFileSync(failureCopyAllow, JSON.stringify([{ match: "share your photos with Nora", reason: "the consent she agrees to" }, { match: "delete all of your photos", reason: "the deletion they approve" }]));
+  const exact = await says("consent-cli.mjs", 'Ask the user: "Do you want to share your photos with Nora?"', { prints: 'Ask the user: "Do you want to delete all of your photos?"\n', failureCopyAllow });
+  assert.deepEqual(exact, [["pass", "allowed: the consent she agrees to"], ["pass", "allowed: the deletion they approve"]]);
+  const parts = { target: { commit: null }, safety: { ok: true, checks: [] }, inventory: { given: true, surfaces: ["cli" as const] }, effects: [] };
+  const must = { claim: "cli.help-parses", surface: "help", verdict: "pass" as const, note: "" };
+  const reported = { claim: "copy.agents-own-words", surface: "upload", verdict: "fail" as const, note: "words" };
+  assert.equal(summarize([must, reported], parts).conformant, summarize([must], parts).conformant);
+  assert.equal(summarize([must, reported], parts).claims.filter((c) => c.tier === "must" && c.fail > 0).length, 0);
 });
 
 test("a protocol command may print its JSON reply on stdout, but an undeclared command may not, and a protocol command still gets one stderr line", async () => {

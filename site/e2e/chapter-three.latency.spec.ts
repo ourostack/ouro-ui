@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { CHAPTER_THREE_CONTROLS, ENCOUNTER, ORDERS, SALOON } from "../src/voyage/chapters/chapter-three-copy";
 import { CHAPTER_ONE } from "../src/voyage/chapters/copy";
-import { LATENCY, expectPressesWithinBudget, medianCeiling, type Presses } from "./latency";
+import { LATENCY, expectPressesWithinBudget, medianCeiling, mousePress, type Presses } from "./latency";
 
 // Each Chapter III control answers within budget, click to next paint, on a slower CPU, as
 // chapter-one.latency.spec.ts holds Chapter I's: latency.ts holds the budget and the measurement. A
@@ -75,21 +75,21 @@ const holdLinks = (page: Page) => page.evaluate(() => document.addEventListener(
 type Step = (page: Page, index: number) => Promise<unknown>;
 
 const steps: Record<(typeof CHAPTER_THREE_CONTROLS)[number], { press: Step; before?: Step; after?: Step }> = {
-  "encounter-code": { press: (page) => encounter(page).getByRole("button", { name: CHAPTER_ONE.code }).click(), after: (page) => page.keyboard.press("Escape") },
-  alarm: { press: (page) => alarm(page).click(), after: (page) => page.keyboard.press("Escape") },
-  orders: { press: (page) => encounter(page).getByRole("button", { name: ENCOUNTER.orders, exact: true }).click(), after: (page) => page.keyboard.press("Escape") },
-  palette: { press: (page) => encounter(page).getByRole("button", { name: ENCOUNTER.palette }).click(), after: (page) => page.keyboard.press("Escape") },
+  "encounter-code": { press: (page) => mousePress(encounter(page).getByRole("button", { name: CHAPTER_ONE.code })), after: (page) => page.keyboard.press("Escape") },
+  alarm: { press: (page) => mousePress(alarm(page)), after: (page) => page.keyboard.press("Escape") },
+  orders: { press: (page) => mousePress(encounter(page).getByRole("button", { name: ENCOUNTER.orders, exact: true })), after: (page) => page.keyboard.press("Escape") },
+  palette: { press: (page) => mousePress(encounter(page).getByRole("button", { name: ENCOUNTER.palette })), after: (page) => page.keyboard.press("Escape") },
   // The choices in the dialog: it opens unthrottled, then the choice closes it and gives the order.
-  feathers: { before: (page) => alarm(page).click(), press: (page) => page.getByRole("dialog").getByRole("button", { name: ORDERS.feathers }).click() },
-  surface: { before: (page) => alarm(page).click(), press: (page) => page.getByRole("dialog").getByRole("button", { name: ENCOUNTER.hope }).click() },
-  "saloon-code": { press: (page) => saloon(page).getByRole("button", { name: CHAPTER_ONE.code }).click(), after: (page) => page.keyboard.press("Escape") },
+  feathers: { before: (page) => alarm(page).click(), press: (page) => mousePress(page.getByRole("dialog").getByRole("button", { name: ORDERS.feathers })) },
+  surface: { before: (page) => alarm(page).click(), press: (page) => mousePress(page.getByRole("dialog").getByRole("button", { name: ENCOUNTER.hope })) },
+  "saloon-code": { press: (page) => mousePress(saloon(page).getByRole("button", { name: CHAPTER_ONE.code })), after: (page) => page.keyboard.press("Escape") },
   // The fight is won unthrottled, the organ played, then Sail again (unthrottled) readies the next.
   organ: {
     before: async (page) => {
       await giveOrder(page, ORDERS.surface);
       await giveOrder(page, ORDERS.feathers);
     },
-    press: (page) => saloon(page).getByRole("button", { name: SALOON.play }).click(),
+    press: (page) => mousePress(saloon(page).getByRole("button", { name: SALOON.play })),
     after: async (page) => {
       await saloon(page).getByRole("button", { name: SALOON.again }).click();
       await waitForSailAgain(page);
@@ -98,7 +98,7 @@ const steps: Record<(typeof CHAPTER_THREE_CONTROLS)[number], { press: Step; befo
   // Show me's press turns X-ray on; turning it off again, and X-ray's outlines going, is set-up.
   reveal: {
     before: finish,
-    press: (page) => reveal(page).click(),
+    press: (page) => mousePress(reveal(page)),
     after: async (page) => {
       await reveal(page).click();
       await expect(page.locator("[data-ouro='inspector']")).toHaveCount(0);
@@ -107,10 +107,10 @@ const steps: Record<(typeof CHAPTER_THREE_CONTROLS)[number], { press: Step; befo
   // Copy says Copied on itself for two seconds; it is found by its place, not its name, so a press while it says so counts too.
   handoff: {
     before: async (page) => (await page.context().grantPermissions(["clipboard-read", "clipboard-write"]), finish(page)),
-    press: (page) => saloon(page).locator("[data-chapter-control='handoff'] [data-ouro='copy-button'] button").click(),
+    press: (page) => mousePress(saloon(page).locator("[data-chapter-control='handoff'] [data-ouro='copy-button'] button")),
   },
-  components: { before: async (page) => (await finish(page), holdLinks(page)), press: (page) => saloon(page).getByRole("link", { name: SALOON.components }).click() },
-  again: { before: finish, press: (page) => saloon(page).getByRole("button", { name: SALOON.again }).click(), after: waitForScrollRest },
+  components: { before: async (page) => (await finish(page), holdLinks(page)), press: (page) => mousePress(saloon(page).getByRole("link", { name: SALOON.components })) },
+  again: { before: finish, press: (page) => mousePress(saloon(page).getByRole("button", { name: SALOON.again })), after: waitForScrollRest },
 };
 
 /**
@@ -125,8 +125,8 @@ const BASELINE_MEDIAN: Record<(typeof CHAPTER_THREE_CONTROLS)[number], number> =
   feathers: 40,
   surface: 40,
   "saloon-code": 48,
-  organ: 64,
-  reveal: 64,
+  organ: 56,
+  reveal: 24,
   handoff: 24,
   components: 24,
   again: 56,
@@ -150,7 +150,7 @@ function presses(page: Page, id: (typeof CHAPTER_THREE_CONTROLS)[number]): Press
  */
 const ORDER_PRESSES = {
   "orders, an item": {
-    press: (page: Page) => page.getByRole("menuitemcheckbox", { name: ORDERS.lights }).click(),
+    press: (page: Page) => mousePress(page.getByRole("menuitemcheckbox", { name: ORDERS.lights })),
     before: (page: Page) => encounter(page).getByRole("button", { name: ENCOUNTER.orders, exact: true }).click(),
     after: (page: Page) => page.keyboard.press("Escape"),
   },
@@ -164,7 +164,7 @@ const ORDER_PRESSES = {
 } satisfies Record<string, { press: Step; before?: Step; after?: Step }>;
 
 const ORDER_BASELINE: Record<keyof typeof ORDER_PRESSES, number> = {
-  "orders, an item": 56,
+  "orders, an item": 36,
   "palette, Enter": 64,
 };
 
