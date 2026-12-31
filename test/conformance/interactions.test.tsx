@@ -6,7 +6,7 @@ import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { watchAnnouncements } from "@/registry/ouro/lib/ouro/testing/announcements";
 import { openPopupSelector } from "@/registry/ouro/lib/ouro/testing/popups";
 import { collectControls, controlRole } from "../controls.ts";
-import { accessibleName, cleanupStories, isVisible, renderStory, settle, storyRun, storyTurn, type ConformanceParameters, type StoryEntry } from "../stories.tsx";
+import { accessibleName, endStories, isVisible, renderStory, settle, storyRun, storyTurn, type ConformanceParameters, type StoryEntry } from "../stories.tsx";
 import { handedOverOnPress } from "../next-story.tsx";
 import { brokenFor, conformanceStories, describeElement, layOut } from "./harness.ts";
 
@@ -116,19 +116,24 @@ const sink = "ouro-conformance-navigation";
 
 /** The page's own timers of AFTER_ACTION_MS that have still to run: messages a component holds back until the person pauses. */
 const late = new Set<number>();
+/** The page's own timers as short as the one an announcer writes its message on (`announce.ts`) that have still to run. */
+const soon = new Set<number>();
+const announcerDelayMs = 100;
 const { setTimeout: startTimer, clearTimeout: stopTimer } = window;
 beforeAll(() => {
   window.setTimeout = ((run: TimerHandler, delay?: number, ...rest: unknown[]) => {
-    if (delay !== AFTER_ACTION_MS || typeof run !== "function") return startTimer(run, delay, ...rest);
+    const waiting = delay === AFTER_ACTION_MS ? late : delay === announcerDelayMs ? soon : undefined;
+    if (!waiting || typeof run !== "function") return startTimer(run, delay, ...rest);
     const id = startTimer(() => {
-      late.delete(id);
+      waiting.delete(id);
       run(...rest);
     }, delay);
-    late.add(id);
+    waiting.add(id);
     return id;
   }) as typeof window.setTimeout;
   window.clearTimeout = (id) => {
     late.delete(Number(id));
+    soon.delete(Number(id));
     stopTimer(id);
   };
 });
@@ -151,18 +156,23 @@ beforeEach(async () => {
   await commands.emulateMedia({ reducedMotion: "no-preference" });
 });
 /**
- * Ends a story's turn. The announcer goes with it: a story that closes before its message is written leaves the
- * announcer empty for good, and each later story then waited a full second after every action for a message nobody
- * would write, until its test timed out (#7805). A message still to be written goes too, in a region of its own or not.
- * The next message makes a new announcer.
+ * Ends a story's turn. The announcer goes with it, even when a check never stops, and so does a message still to be
+ * written, in a region of its own or not: no later story waits for it or hears it (#7805). The next message makes a new
+ * announcer.
  */
-async function endTurn(): Promise<void> {
+async function endTurn(limit?: number): Promise<void> {
   vi.restoreAllMocks();
   late.clear();
-  await cleanupStories();
-  for (const region of document.querySelectorAll("[data-ouro-announcer]")) region.remove();
+  soon.clear();
+  try {
+    await endStories(limit);
+  } finally {
+    late.clear();
+    soon.clear();
+    for (const region of document.querySelectorAll("[data-ouro-announcer]")) region.remove();
+  }
 }
-afterEach(endTurn);
+afterEach(() => endTurn());
 
 /**
  * Waits for each message an action asked for once the person pauses (`AFTER_ACTION_MS`), in the shared announcer or a
@@ -179,13 +189,14 @@ async function lateMessagesWritten(): Promise<void> {
 
 /**
  * Waits, up to a second, for the shared announcer, and any announcer a message has to itself, to write what an action
- * asked of it. Each writes about 100 ms after the call, and is empty until then, so an empty announcer means a write
- * still pending (or cancelled). A write that came late, after the next action's watch began, was heard in both (#1431: "Loading" twice).
+ * asked of it. Each is empty until its timer writes, so an announcer that is empty with no such timer left had its
+ * message taken back, or never had one, and is not waited for. A write that came late, after the next action's watch
+ * began, was heard in both (#1431: "Loading" twice).
  */
 async function announcerWritten(): Promise<void> {
   await lateMessagesWritten();
   const end = performance.now() + 1000;
-  while (performance.now() < end) {
+  while (soon.size > 0 && performance.now() < end) {
     if ([...document.querySelectorAll("[data-ouro-announcer]")].every((region) => region.textContent !== "")) return;
     await new Promise((resolve) => requestAnimationFrame(resolve));
   }
@@ -580,6 +591,38 @@ it("leaves no announcer for the next story to wait on when a story closes before
     cancelShared();
     cancelOwn();
   }
+});
+
+it("leaves no announcer for the next story when a check never stops", async () => {
+  void storyRun("the endless actions check", () => new Promise(() => {}));
+  const cancel = announce("1 message queued")!;
+  try {
+    await expect(endTurn(50)).rejects.toThrow("the endless actions check");
+    expect(document.querySelectorAll("[data-ouro-announcer]")).toHaveLength(0);
+  } finally {
+    cancel();
+  }
+});
+
+it("waits for a message still to be written, and for no announcer that nothing will write to", async () => {
+  const regions = () => [...document.querySelectorAll("[data-ouro-announcer]")].map((region) => region.textContent);
+  const frames = vi.spyOn(window, "requestAnimationFrame");
+  announce("Taken back")!();
+  await announcerWritten();
+  expect(regions()).toEqual([""]);
+  expect(frames).not.toHaveBeenCalled();
+
+  announceIndependent("In a region of its own");
+  await announcerWritten();
+  expect(regions()).toEqual(["", "In a region of its own"]);
+
+  frames.mockClear();
+  await announcerWritten();
+  expect(frames).not.toHaveBeenCalled();
+
+  announce("Shared");
+  await announcerWritten();
+  expect(regions()).toEqual(["Shared", "In a region of its own"]);
 });
 
 it.each([

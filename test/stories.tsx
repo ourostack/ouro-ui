@@ -338,19 +338,22 @@ async function clearPage(): Promise<void> {
 
 /**
  * Unmounts every rendered story and switches back to light, once each check still running on them (`storyRun`) has
- * stopped. The wait is shorter than a hook's 30 seconds, so a check that never stops is named.
+ * stopped. A check that never stops is named after `limit` ms.
  */
-export async function cleanupStories(): Promise<void> {
+export async function endStories(limit = 20_000): Promise<void> {
   cleared++;
   await clearPage();
   if (running.size === 0) return;
   try {
-    await runsEnded(20_000);
+    await runsEnded(limit);
   } finally {
     // A check stopped between rendering its story and its next look at the turn left that story here.
     await clearPage();
   }
 }
+
+/** `endStories` as a test hook, with a wait shorter than a hook's 30 seconds. */
+export const cleanupStories = (): Promise<void> => endStories();
 
 /** Whether an element is rendered and visible (not `display: none` or `visibility: hidden`). */
 export function isVisible(element: Element): boolean {

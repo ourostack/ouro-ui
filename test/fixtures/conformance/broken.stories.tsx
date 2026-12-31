@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { AFTER_ACTION_MS, announceIndependent } from "@/registry/ouro/lib/ouro/announce";
+import { AFTER_ACTION_MS, announce, announceIndependent } from "@/registry/ouro/lib/ouro/announce";
 
 // Stories that break the conformance matrix on purpose, one defect each, so each check proves it
 // can fail (test/conformance/*.test.tsx, "proves it can fail"). They are not Ouro components and
@@ -623,13 +623,14 @@ function OwnAnnouncer() {
   };
   return (
     <div>
+      <button type="button" onClick={() => announce("Ready")}>Get ready</button>
       <button type="button" onClick={() => setTimeout(save, AFTER_ACTION_MS)}>Save</button>
       <p role="status">{saved ? "Saved" : ""}</p>
     </div>
   );
 }
 
-/** Announcements: the same text once the person pauses, in a live region and in an announcer of the message's own, written a moment later. */
+/** Announcements: the same text once the person pauses, in a live region and in an announcer of the message's own, written a moment later. The shared announcer already has text by then. */
 export const SameTextOwnAnnouncerLate: Story = { render: () => <OwnAnnouncer /> };
 
 // One formatter per options, made in whatever locale the page had when it was first asked for,
