@@ -7,7 +7,7 @@ import { $createListItemNode, $createListNode, $isListItemNode, $isListNode, Lis
 import { $convertFromMarkdownString, $convertToMarkdownString, registerMarkdownShortcuts, BOLD_STAR, CODE, INLINE_CODE, ITALIC_UNDERSCORE, LINK, ORDERED_LIST, QUOTE, STRIKETHROUGH, UNORDERED_LIST, type ElementTransformer, type TextFormatTransformer, type TextMatchTransformer, type Transformer } from "@lexical/markdown";
 import { $createQuoteNode, $isQuoteNode, QuoteNode, registerRichText } from "@lexical/rich-text";
 import { $findMatchingParent, $splitNode } from "@lexical/utils";
-import { $addUpdateTag, $hasUpdateTag, HISTORY_PUSH_TAG, $copyNode, $getNodeByKey, $createLineBreakNode, $createParagraphNode, $createTextNode, $getRoot, $isLineBreakNode, $isTextNode, $getSelection, $getPreviousSelection, $isRangeSelection, $isElementNode, $createRangeSelection, $createRangeSelectionFromDom, $setSelection, $getState, $setState, createState, CLEAR_HISTORY_COMMAND, COMMAND_PRIORITY_HIGH, COMMAND_PRIORITY_LOW, INDENT_CONTENT_COMMAND, OUTDENT_CONTENT_COMMAND, KEY_DOWN_COMMAND, KEY_TAB_COMMAND, createEditor, FOCUS_COMMAND, INPUT_COMMAND, SKIP_DOM_SELECTION_TAG, SKIP_SCROLL_INTO_VIEW_TAG, FORMAT_TEXT_COMMAND, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND, KEY_ESCAPE_COMMAND, PASTE_COMMAND, type EditorState, type ElementNode, type LexicalEditor, type LexicalNode, type TextFormatType, type TextNode, type RangeSelection, type NodeKey, type SerializedLexicalNode, type Spread, CONTROLLED_TEXT_INSERTION_COMMAND, SELECTION_CHANGE_COMMAND, DecoratorNode, $isDecoratorNode, $isParagraphNode, $createTabNode, $nodesOfType } from "lexical";
+import { $addUpdateTag, $copyNode, $getNodeByKey, $createLineBreakNode, $createParagraphNode, $createTextNode, $getRoot, $isLineBreakNode, $isTextNode, $getSelection, $getPreviousSelection, $isRangeSelection, $isElementNode, $createRangeSelection, $createRangeSelectionFromDom, $setSelection, $getState, $setState, createState, CLEAR_HISTORY_COMMAND, COMMAND_PRIORITY_HIGH, COMMAND_PRIORITY_LOW, INDENT_CONTENT_COMMAND, OUTDENT_CONTENT_COMMAND, KEY_DOWN_COMMAND, KEY_TAB_COMMAND, createEditor, FOCUS_COMMAND, INPUT_COMMAND, SKIP_DOM_SELECTION_TAG, SKIP_SCROLL_INTO_VIEW_TAG, FORMAT_TEXT_COMMAND, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND, KEY_ESCAPE_COMMAND, PASTE_COMMAND, type EditorState, type ElementNode, type LexicalEditor, type LexicalNode, type TextFormatType, type TextNode, type RangeSelection, type NodeKey, type SerializedLexicalNode, type Spread, CONTROLLED_TEXT_INSERTION_COMMAND, SELECTION_CHANGE_COMMAND, DecoratorNode, $isDecoratorNode, $isParagraphNode, $createTabNode, $nodesOfType } from "lexical";
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { JSX, KeyboardEvent, MutableRefObject, Ref, RefObject } from "react";
 import type { ComposerFormat, ComposerPicture } from "@/registry/ouro/components/ouro/composer/composer";
@@ -949,10 +949,10 @@ function endsMarkdownShortcut({ anchor }: RangeSelection, triggers: ReadonlySet<
 
 /**
  * Registers the Markdown shortcuts so a plain letter does not run their second editor update: they run only after a character that can finish one.
- * `onPending` is told true when one is about to run, and false as it does. `onNone` is told, once that update has ended, that it made no shortcut.
+ * `onPending` is told true when one is about to run, and false as it does. `onSettled` is told once that update has reached the update listeners, or has changed nothing and so never will.
  * @internal
  */
-function registerFastMarkdownShortcuts(editor: LexicalEditor, reading: Transformer[], onPending: (pending: boolean) => void, onNone: () => void): () => void {
+function registerFastMarkdownShortcuts(editor: LexicalEditor, reading: Transformer[], onPending: (pending: boolean) => void, onSettled: () => void): () => void {
   // A text-match transformer with no trigger adds undefined, which no typed character is.
   const triggers = new Set<string | undefined>();
   const blockStarts: RegExp[] = [];
@@ -972,9 +972,10 @@ function registerFastMarkdownShortcuts(editor: LexicalEditor, reading: Transform
     editor.update(() => {
       onPending(false);
       run();
-      // Lexical tags the update when a shortcut has run, and drops one that changed nothing without telling its listeners.
-      // Made to commit instead, that empty update would end the undo step the typing is in.
-      if (!$hasUpdateTag(HISTORY_PUSH_TAG)) queueMicrotask(onNone);
+      // Lexical commits this update in a microtask it queues after this one, so the second one here comes after the commit.
+      // It drops an update that changed nothing without telling its listeners. Made to commit instead, that empty update
+      // would end the undo step the typing is in.
+      queueMicrotask(() => queueMicrotask(onSettled));
     });
   };
   const gated = new Proxy(editor, {

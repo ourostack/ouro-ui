@@ -147,6 +147,17 @@ describe("Composer rich shortcuts", () => {
     expect(inputs).toBe(2);
   });
 
+  it("reports and sends the closing colon of a token when there is no emoji catalogue", async () => {
+    const seen: string[] = [];
+    const sent: string[] = [];
+    const editor = await render(rich({ onValueChange: (value: string) => void seen.push(value), onSend: (text: string) => void sent.push(text) }));
+    editor.focus();
+    await userEvent.keyboard(":nope:");
+    await expect.poll(() => seen).toEqual([":", ":n", ":no", ":nop", ":nope", ":nope:"]);
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => sent).toEqual([":nope:"]);
+  });
+
   it("reports nothing when the app's own value ends in a character that can end a shortcut", async () => {
     const seen: string[] = [];
     const props = { onValueChange: (value: string) => void seen.push(value) };

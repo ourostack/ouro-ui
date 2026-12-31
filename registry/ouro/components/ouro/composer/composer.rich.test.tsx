@@ -2037,11 +2037,13 @@ describe("Composer rich mode with a catalogue", () => {
   });
 
   it("leaves a typed token the catalogue does not list as text", async () => {
-    const { editor } = await render(withCatalogue());
+    const onValueChange = vi.fn();
+    const { editor } = await render(withCatalogue({ onValueChange }));
     editor.focus();
     await userEvent.keyboard(":nope:");
     expect(pictures(editor)).toEqual([]);
     expect(field(editor).value).toBe(":nope:");
+    await expect.poll(() => onValueChange.mock.calls.slice(-2)).toEqual([[":nope"], [":nope:"]]);
   });
 
   it("leaves a non-string composition payload to Lexical's own handling", async () => {
