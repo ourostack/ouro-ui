@@ -14,7 +14,7 @@ const TIME_LIMITS: Record<string, number> = {
   "setting-write": 10_000, "key-read": 10_000, "key-write": 10_000, random: 10_000, action: 30_000,
 };
 const APP_JOB_LIMIT = 30_000;
-/** setTimeout reads a longer delay as none. */
+/** The longest delay setTimeout takes: https://developer.mozilla.org/en-US/docs/Web/API/Window/setTimeout#maximum_delay_value */
 export const LONGEST_TIMER = 2_147_483_647;
 const MOST_RANDOM_BYTES = 1_048_576;
 const OPEN_MS = 10_000;
@@ -68,8 +68,6 @@ const ownBytes = (bytes: Uint8Array): Uint8Array => bytes.byteLength === bytes.b
 
 /**
  * One app's saved files, settings, keys and inbox, in one IndexedDB store with its revision.
- *
- * It takes no lock: the host model asks for a save only while it holds one.
  *
  * @internal
  */
@@ -150,7 +148,7 @@ export class BrowserStore {
     return records.sort((a, b) => a.order - b.order);
   }
 
-  /** Adds an entry, unless its id is there. It needs no lock. */
+  /** Adds an entry, unless its id is there. */
   append(entry: InboxEntry): Promise<void> {
     return this.transact("readwrite", async (data) => {
       if (await result(data.getKey(`inbox:${entry.id}`)) !== undefined) return;
@@ -180,7 +178,11 @@ export class BrowserStore {
     await this.changing.get(signal);
   }
 
-  /** Does a job that reads or changes the store. A change and its revision land together or not at all. */
+  /**
+   * Does a job that reads or changes the store. A change and its revision land together or not at all.
+   *
+   * @claim "A change and its revision land together or not at all" registry/ouro/lib/ouro/app-host-browser.test.ts verify:testExists(registry/ouro/lib/ouro/app-host-browser.test.ts::an app's browser store > keeps the old file and the old revision when a save is stopped %s)
+   */
   perform(job: Job, signal: AbortSignal): Promise<unknown> {
     switch (job.kind) {
       case "file-read": return this.get(`file:${job.input.path}`, signal);
@@ -376,7 +378,7 @@ export class BrowserJobs {
     this.running.set(key, { job, generation, stop, timer, over: Promise.race([ended, stopped]) });
   }
 
-  /** Stops a job without an answer. Once this resolves the job can't change the store. An app's own handler may never notice, and isn't waited for. */
+  /** Stops a job without an answer. Once this resolves the job can't change the store. An app's own handler isn't waited for. */
   async cancel(id: string, generation: number): Promise<void> {
     const key = `${generation}:${id}`;
     const running = this.running.get(key);

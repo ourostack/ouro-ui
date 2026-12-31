@@ -31,7 +31,7 @@ const appended = (work: Work): Entry | null => work.type === "inbox" && work.act
  * @internal
  */
 export type BrowserAppHostOptions = {
-  /** Names the app's store and its lock. Two apps on one site need two names. */
+  /** Names the app's store and its lock, so it has to differ from any other app's on the same site. */
   name: string;
   appVersion: string;
   protocol: AppHostProtocol;
@@ -164,7 +164,12 @@ export class BrowserAppHost {
     this.apply({ type: "time-up", now: Date.now() });
   }
 
-  /** Tells the app it is closing and lets it save, then ends it. An app that hasn't finished after ten seconds, such as one that waits for another tab's lock, is ended anyway. */
+  /**
+   * Tells the app it is closing and lets it save, then ends it. An app that hasn't finished after ten seconds, such as
+   * one that waits for another tab's lock, is ended anyway.
+   *
+   * @claim "after ten seconds" registry/ouro/lib/ouro/app-host-runtime.ts verify:fileLine(registry/ouro/lib/ouro/app-host-runtime.ts, /CLOSE_MS = 10_000/)
+   */
   async close(): Promise<void> {
     if (!this.opening) return this.dispose();
     this.apply({ type: "message", message: { v: this.options.protocol.version, now: Date.now(), type: "life", state: "closing" } });
@@ -225,7 +230,11 @@ export class BrowserAppHost {
     this.setClock();
   }
 
-  /** The last tap wins. Two tabs can ask before either hears the other, so the one with the earlier tap gives way. */
+  /**
+   * The last tap wins. Two tabs can ask before either hears the other, so the one with the earlier tap gives way.
+   *
+   * @claim "the one with the earlier tap gives way" registry/ouro/lib/ouro/app-host-runtime.test.ts verify:testExists(registry/ouro/lib/ouro/app-host-runtime.test.ts::an app open in several tabs > goes to the tab with the last tap when two are tapped before either hears the other)
+   */
   private heardAsk(ask: Ask): void {
     this.lastAskAt = Math.max(this.lastAskAt, ask.at);
     if (this.asked && isBefore(ask, this.asked)) return;
@@ -412,7 +421,12 @@ export class BrowserAppHost {
     this.brain = null;
   }
 
-  /** Arranges the next clock the model needs. Each limit counts from its own start, so input that keeps coming can't put one off. */
+  /**
+   * Arranges the next clock the model needs. Each limit counts from its own start, so input that keeps coming can't put one off.
+   *
+   * @claim "input that keeps coming can't put one off" registry/ouro/lib/ouro/app-host-runtime.test.ts verify:testExists(registry/ouro/lib/ouro/app-host-runtime.test.ts::a browser app host with its brain in a Worker > ends a brain that hangs, and starts another, while a person goes on pressing)
+   * @claim "input that keeps coming can't put one off" registry/ouro/lib/ouro/app-host-runtime.test.ts verify:testExists(registry/ouro/lib/ouro/app-host-runtime.test.ts::an app open in several tabs > carries on within its limit when the other tab's brain won't answer)
+   */
   private setClock(): void {
     const { active, wakeAt, startedAt, lock, loadedRevision } = this.model;
     const now = Date.now();

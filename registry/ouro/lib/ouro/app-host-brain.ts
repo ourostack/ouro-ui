@@ -51,8 +51,8 @@ export function serveBrain(brain: Brain): void {
 export type BrainPort = Pick<Worker, "addEventListener" | "postMessage" | "terminate">;
 
 /**
- * Runs a brain in the page itself. It shares the page's thread, so a slow one holds up the screen and one that never
- * returns can't be ended. Use a Worker with `serveBrain` instead for an app that people use.
+ * Runs a brain in the page itself. It shares the page's thread, so a slow one holds up the screen. Use a Worker with
+ * `serveBrain` instead for an app that people use.
  *
  * @internal
  */
