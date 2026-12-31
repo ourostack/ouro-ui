@@ -41,7 +41,7 @@ export interface StackOwnProps {
   gap?: LayoutGap | (string & { 'Use "none", "xs", "sm", "md", "lg" or "xl"': never }) | (number & { 'Use a name: gap="md" is 16px': never }) | undefined;
   /**
    * Where the children sit across the Stack. `stretch` makes each child full width.
-   * @default "start"
+   * @default "stretch"
    * @claim "`stretch` makes each child full width" registry/ouro/components/ouro/stack/stack.tsx verify:fileLine(registry/ouro/components/ouro/stack/stack.tsx, /stretch:\s"items-stretch"/)
    */
   align?: StackAlign | (string & { 'Use "start", "center", "end" or "stretch": left is "start"': never }) | undefined;
@@ -104,7 +104,7 @@ export function Stack(props: StackProps): JSX.Element {
   const [gap, gapWarning] = checkGap("Stack", gapProp, "md");
   const [justify, justifyWarning] = checkJustify("Stack", justifyProp);
   const [element, elementWarning] = checkElement("Stack", asProp);
-  const align = alignProp !== undefined && Object.hasOwn(alignClasses, alignProp) ? (alignProp as StackAlign) : "start";
+  const align = alignProp !== undefined && Object.hasOwn(alignClasses, alignProp) ? (alignProp as StackAlign) : "stretch";
   useAppearanceClassNameCheck(
     "Stack",
     className,
@@ -143,15 +143,7 @@ export function Stack(props: StackProps): JSX.Element {
       "data-slot": "stack",
       ...rest,
       "data-ouro": "stack",
-      className: cn(
-        "flex flex-col",
-        elementReset,
-        gapClasses[gap],
-        alignClasses[align],
-        "[&>[data-ouro=card]]:w-full [&>img]:w-full [&>[data-ouro=alert]]:w-full [&>[data-ouro=field]]:w-full [&>[data-ouro$=-field]]:w-full [&>[data-ouro=separator]]:w-full",
-        justifyClasses[justify],
-        className,
-      ),
+      className: cn("flex flex-col", elementReset, gapClasses[gap], alignClasses[align], justifyClasses[justify], className),
     },
     children,
   );

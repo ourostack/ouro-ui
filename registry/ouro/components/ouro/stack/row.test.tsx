@@ -54,14 +54,6 @@ describe("Row", () => {
     expect(style.flexWrap).toBe("nowrap");
   });
 
-  it("keeps different-width children centered on their shared line", async () => {
-    const { el } = await render(<Row>{boxes}</Row>);
-    const [first, second] = [...el.children].map((child) => child.getBoundingClientRect());
-    expect(first!.width).toBe(40);
-    expect(second!.width).toBe(60);
-    expect(first!.top + first!.height / 2).toBeCloseTo(second!.top + second!.height / 2);
-  });
-
   it.each([
     ["none", "0px"],
     ["xs", "4px"],

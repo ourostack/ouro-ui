@@ -87,6 +87,58 @@ afterEach(async () => {
 });
 
 describe("ComposedSurface", () => {
+  it.each(["Stack", "Card"])("aligns composed %s children without stretching ordinary content", async (component) => {
+    const children = [
+      node("badge", "Badge", { text: "Saved", tone: "neutral" }),
+      node("button", "ActionButton", { ...actionButtonProps(catalog, "add_recipe_to_shopping_list", { recipe: "rcp_1" }), emphasis: "primary" }),
+      node("photo", "Image", { url: "data:image/gif;base64,R0lGODlhAQABAAAAACw=", description: "Photo", aspect: "square" }),
+      node("nested", "Card", {}, [node("inner", "Badge", { text: "Inside", tone: "neutral" })]),
+      node("alert", "Alert", { title: "Notice", tone: "warning" }),
+      node("field", "TextField", { label: "Name", value: "/name", type: "text" }),
+      node("number", "TextField", { label: "Count", value: "/count", type: "number" }),
+      node("area", "TextField", { label: "Note", value: "/note", type: "text", multiline: true }),
+      node("check", "Checkbox", { label: "Agree", value: "/agree" }),
+      node("select", "Select", { label: "Choice", value: "/choice", options: ["One"] }),
+      node("line", "Separator"),
+    ];
+    const host = await render(<ComposedSurface {...props({ tree: node("root", component, {}, children) })} />);
+    host.style.width = "500px";
+    const stack = host.querySelector<HTMLElement>('[data-ouro="stack"]')!;
+    const width = stack.getBoundingClientRect().width;
+    expect(width).toBeGreaterThan(400);
+    const badge = stack.querySelector<HTMLElement>(':scope > [data-ouro="badge"]')!.getBoundingClientRect();
+    expect(badge.width).toBeLessThan(width);
+    expect(badge.left).toBeCloseTo(stack.getBoundingClientRect().left);
+    const button = stack.querySelector<HTMLElement>(':scope > [data-ouro="button"]')!.getBoundingClientRect();
+    expect(button.width).toBeLessThan(width);
+    expect(button.left).toBeCloseTo(stack.getBoundingClientRect().left);
+    for (const child of [...stack.children].slice(2)) {
+      expect(child.getBoundingClientRect().width).toBeCloseTo(width);
+    }
+  });
+
+  it("uses the leading edge for a composed column in right-to-left text", async () => {
+    const host = await render(<ComposedSurface {...props({ tree: node("root", "Stack", {}, [node("badge", "Badge", { text: "Saved", tone: "neutral" })]) })} />);
+    host.dir = "rtl";
+    const stack = host.querySelector<HTMLElement>('[data-ouro="stack"]')!;
+    expect(stack.firstElementChild!.getBoundingClientRect().right).toBeCloseTo(stack.getBoundingClientRect().right);
+  });
+
+  it("keeps a composed row's differently sized children centered", async () => {
+    const host = await render(<ComposedSurface {...props({
+      tree: node("root", "Stack", { direction: "horizontal" }, [node("short", "Short"), node("tall", "Tall")]),
+      components: {
+        Short: () => <div style={{ width: 30, height: 20 }} />,
+        Tall: () => <div style={{ width: 40, height: 60 }} />,
+      },
+    })} />);
+    const row = host.querySelector<HTMLElement>('[data-ouro="row"]')!;
+    const [short, tall] = [...row.children].map((child) => child.getBoundingClientRect());
+    expect(short!.width).toBe(30);
+    expect(tall!.width).toBe(40);
+    expect(short!.top + short!.height / 2).toBeCloseTo(tall!.top + tall!.height / 2);
+  });
+
   it("does not draw a screen part registered in the card renderer map", async () => {
     const draw = vi.fn(() => <button data-test-harness>Screen control</button>);
     const host = await render(<ComposedSurface {...props({ tree: node("screen", "Screen.Button", { label: "Screen control" }), components: { "Screen.Button": draw } })} />);
@@ -234,7 +286,7 @@ describe("ComposedSurface", () => {
     );
     const ref = await render(
       <>
-        <Stack gap="sm" />
+        <Stack gap="sm" align="start" />
         <Row wrap gap="sm" />
         <Text tone="muted">x</Text>
         <Text>x</Text>
@@ -242,7 +294,7 @@ describe("ComposedSurface", () => {
     );
     const column = host.querySelector('[data-ouro="composed-surface"] > *')!;
     const [row, muted, plain, photo, list] = [...column.children];
-    expect(column.className).toBe(ref.children[0]!.className);
+    for (const token of ref.children[0]!.classList) expect(column.classList.contains(token)).toBe(true);
     expect(row!.className).toBe(ref.children[1]!.className);
     expect(muted!.className).toBe(ref.children[2]!.className);
     expect(plain!.className).toBe(ref.children[3]!.className);

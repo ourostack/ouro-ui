@@ -10,8 +10,6 @@ import { Item } from "@/registry/ouro/components/ouro/item/item";
 import { Link } from "@/registry/ouro/components/ouro/link/link";
 import { ScrollArea } from "@/registry/ouro/components/ouro/scroll-area/scroll-area";
 import { Text } from "@/registry/ouro/components/ouro/text/text";
-import { Row } from "@/registry/ouro/components/ouro/stack/row";
-import { Stack } from "@/registry/ouro/components/ouro/stack/stack";
 import { OuroProvider, type OuroLinkComponent } from "@/registry/ouro/lib/ouro/ouro-provider";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { measureTextContrast } from "@/registry/ouro/lib/ouro/testing/axe";
@@ -398,42 +396,11 @@ describe("Card", () => {
     expect(card.querySelectorAll(":scope > *")).toHaveLength(1);
   });
 
-  it("stacks body children at their own width and fills composed full-width children", async () => {
-    const { card } = await render(
-      <Card>
-        <Button data-first-button="">Save</Button>
-        <Button data-second-button="">More</Button>
-        <Row data-full-row="" className="w-full" justify="between">
-          <span>Label</span>
-          <span>Actions</span>
-        </Row>
-        <Stack data-own-stack>
-          <span>Nested layout</span>
-        </Stack>
-        <div data-ouro="card" className="w-auto">Nested card</div>
-        <img className="w-auto" src={pixel} alt="" width={24} height={12} />
-        <div data-ouro="alert" className="w-auto">Alert</div>
-        <div data-ouro="field" className="w-auto">Field</div>
-        <div data-ouro="text-field" className="w-auto">Text field</div>
-        <div data-ouro="separator" className="w-auto" />
-      </Card>,
-    );
-    const content = card.querySelector<HTMLElement>(":scope > [data-slot='card-content']")!;
-    const contentStyle = getComputedStyle(content);
-    const contentWidth =
-      content.getBoundingClientRect().width - Number.parseFloat(contentStyle.paddingLeft) - Number.parseFloat(contentStyle.paddingRight);
-    const first = card.querySelector<HTMLElement>("[data-first-button]")!.getBoundingClientRect();
-    const second = card.querySelector<HTMLElement>("[data-second-button]")!.getBoundingClientRect();
-    expect(first.width).toBeLessThan(contentWidth);
-    expect(first.left).toBeCloseTo(content.getBoundingClientRect().left + Number.parseFloat(contentStyle.paddingLeft));
-    expect(second.top).toBeGreaterThanOrEqual(first.bottom);
-    expect(content.querySelector<HTMLElement>("[data-full-row]")!.getBoundingClientRect().width).toBeCloseTo(contentWidth);
-    expect(content.querySelector<HTMLElement>("[data-own-stack]")!.getBoundingClientRect().width).toBeLessThan(contentWidth);
-    for (const child of content.querySelectorAll<HTMLElement>(
-      '[data-ouro="card"], img, [data-ouro="alert"], [data-ouro="field"], [data-ouro="text-field"], [data-ouro="separator"]',
-    )) {
-      expect(child.getBoundingClientRect().width).toBeCloseTo(contentWidth);
-    }
+  it("keeps ordinary Card body children in their original inline flow", async () => {
+    const { card } = await render(<Card><span>First</span><span>Second</span></Card>);
+    const [first, second] = [...card.querySelectorAll("[data-slot='card-content'] > span")].map((child) => child.getBoundingClientRect());
+    expect(first!.top).toBe(second!.top);
+    expect(first!.right).toBeCloseTo(second!.left);
   });
 
   it("passes attributes and a ref through, and lets layout classes win", async () => {

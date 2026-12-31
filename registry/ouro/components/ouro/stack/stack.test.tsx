@@ -3,7 +3,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Stack } from "@/registry/ouro/components/ouro/stack/stack";
-import { Row } from "@/registry/ouro/components/ouro/stack/row";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { computedValue } from "@/registry/ouro/lib/ouro/testing/computed";
 
@@ -49,61 +48,7 @@ describe("Stack", () => {
     expect(style.display).toBe("flex");
     expect(style.flexDirection).toBe("column");
     expect(style.rowGap).toBe("16px");
-    expect(style.alignItems).toBe(computedValue("align-items", "flex-start"));
-  });
-
-  it("keeps ordinary children at their own width and fills only composed full-width children", async () => {
-    const { el } = await render(
-      <Stack>
-        <span data-own-width="" style={{ display: "block", height: 10 }}>Button</span>
-        <span data-full-width="" className="w-full">Override</span>
-        <Row data-full-row="" className="w-full" justify="between">
-          <span>Label</span>
-          <span>Actions</span>
-        </Row>
-        <Stack data-own-stack>
-          <span>Nested layout</span>
-        </Stack>
-        <div data-ouro="card" className="w-auto">Card</div>
-        <img className="w-auto" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="" width={24} height={12} />
-        <div data-ouro="alert" className="w-auto">Alert</div>
-        <div data-ouro="field" className="w-auto">Field</div>
-        <div data-ouro="text-field" className="w-auto">Text field</div>
-        <div data-ouro="separator" className="w-auto" />
-      </Stack>,
-    );
-    const stack = el.getBoundingClientRect();
-    const ownWidth = el.querySelector<HTMLElement>("[data-own-width]")!.getBoundingClientRect();
-    expect(ownWidth.left).toBe(stack.left);
-    expect(ownWidth.width).toBeLessThan(stack.width);
-    expect(el.querySelector<HTMLElement>("[data-full-width]")!.getBoundingClientRect().width).toBe(stack.width);
-    expect(el.querySelector<HTMLElement>("[data-full-row]")!.getBoundingClientRect().width).toBe(stack.width);
-    expect(el.querySelector<HTMLElement>("[data-own-stack]")!.getBoundingClientRect().width).toBeLessThan(stack.width);
-    for (const child of el.querySelectorAll<HTMLElement>(
-      '[data-ouro="card"], img, [data-ouro="alert"], [data-ouro="field"], [data-ouro="text-field"], [data-ouro="separator"]',
-    )) {
-      expect(child.getBoundingClientRect().width).toBe(stack.width);
-    }
-  });
-
-  it("uses the logical leading edge in a right-to-left Stack", async () => {
-    const { el } = await render(
-      <Stack dir="rtl">
-        <span style={{ display: "block", height: 10, width: 40 }}>a</span>
-      </Stack>,
-    );
-    expect(el.firstElementChild!.getBoundingClientRect().right).toBe(el.getBoundingClientRect().right);
-  });
-
-  it("keeps align=stretch as the explicit all-child behavior", async () => {
-    const { el } = await render(
-      <Stack align="stretch">
-        <span style={{ display: "block", height: 10 }}>a</span>
-        <span style={{ display: "block", height: 20 }}>b</span>
-      </Stack>,
-    );
-    expect(getComputedStyle(el).alignItems).toBe("stretch");
-    for (const child of el.children) expect(child.getBoundingClientRect().width).toBe(el.getBoundingClientRect().width);
+    expect(style.alignItems).toBe("stretch");
   });
 
   it.each([
