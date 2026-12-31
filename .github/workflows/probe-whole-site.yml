@@ -41,8 +41,9 @@ jobs:
         run: |
           t() { node --test --test-name-pattern='right edge|look at a website follows' scripts/feel-critic.test.mjs 2>&1 | grep -E '^(✔|✖|ℹ (pass|fail))|strip of|not ok|^ok|actual|expected' || true; }
           cp feel/critic/site.mts /tmp/new.mts
-          sed -i 's/display:flex;width:max-content/display:inline-flex/; s/div{flex:none;/div{/' feel/critic/site.mts
-          { echo "OLD"; t; cp /tmp/new.mts feel/critic/site.mts; echo "NEW"; t; } | tee -a "$GITHUB_STEP_SUMMARY"
+          { sed -i 's/<!doctype html><style>/<style>/' feel/critic/site.mts; echo "WRONG FIX"; t
+            sed -i 's/display:flex;width:max-content/display:inline-flex/; s/div{flex:none;/div{/' feel/critic/site.mts; echo "OLD"; t
+            git diff --stat; cp /tmp/new.mts feel/critic/site.mts; echo "NEW"; t; } | tee -a "$GITHUB_STEP_SUMMARY"
   review:
     needs: list
     runs-on: ubuntu-latest
