@@ -423,11 +423,11 @@ describe("Lightbox fetching", () => {
     const requests = () => performance.getEntriesByType("resource").filter((entry) => entry.name.startsWith(prefix));
     const { host } = await render(lightbox({ images, layout: "mosaic" }));
     await openAt(host, 0);
-    viewport().scrollTo = (() => {}) as typeof Element.prototype.scrollTo;
+    await expect.poll(() => requests().map((entry) => entry.name)).toEqual([images[0]!.src, images[1]!.src]);
+    vi.spyOn(viewport(), "scrollTo").mockImplementation(() => {});
     await userEvent.keyboard("{End}");
     await expect.poll(position).toBe("40 of 40 (on its way)");
-    await expect.poll(() => requests().length).toBeGreaterThanOrEqual(4);
-    expect(requests().slice(2).map((entry) => entry.name)).toEqual([images[39]!.src, images[38]!.src]);
+    await expect.poll(() => requests().slice(2).map((entry) => entry.name)).toEqual([images[39]!.src, images[38]!.src]);
   });
 
   it("starts fetching the full image as its thumbnail is pressed, before the viewer opens", async () => {
