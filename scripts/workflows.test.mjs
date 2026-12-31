@@ -804,7 +804,7 @@ test("a merge group's jobs ask for a runner label no other run's jobs use, so th
       assert.ok(!runner.includes(queueLabel), `${id} takes the merge queue's label: ${runner}`);
       const condition = block.match(/^ {4}if: (.+)$/m)?.[1] ?? "";
       const topLevel = condition.replace(/\([^()]*\)/g, "").replace(/\([^()]*\)/g, "");
-      const never = /^(?:\$\{\{ (?:!cancelled\(\) && )?github\.event_name == 'pull_request'(?: && | \}\}$)|github\.ref == 'refs\/heads\/main' && )/.test(condition);
+      const never = /^(?:\$\{\{ (?:!cancelled\(\) && )?github\.event_name == 'pull_request'(?: && | \}\}$)|github\.ref == 'refs\/heads\/main' && |failure\(\) && github\.event_name == 'push'$|github\.event_name != 'merge_group'(?: && |$))/.test(condition);
       assert.ok(!inQueue || (never && !topLevel.includes("||")) || /^windows-[\w.-]+$/.test(runner) || fixedHost.includes(id), `${id} waits behind pull requests in a merge group: ${runner}`);
     }
   }
@@ -1644,13 +1644,18 @@ test("the WKWebView sweep's corners step reports gaps without failing on them an
   assert.match(feel, /node feel\/corners\.mts --engine wkwebview --report-only /);
 });
 
-test("Feel corners gates a pull request by impact, stays off the merge queue that does not wait for it, and on a push to main a failure opens or comments on one issue", () => {
+test("Feel corners gates a pull request by impact, reports in the merge queue without measuring again, and on a push to main a failure opens or comments on one issue", () => {
   const corners = workflow("feel-corners.yml");
   const on = corners.split(/^on:\n/m)[1].split(/\n(?=\S)/)[0];
-  assert.deepEqual([...on.matchAll(/^ {2}(\w+):/gm)].map((match) => match[1]), ["pull_request", "push", "workflow_dispatch"]);
+  assert.deepEqual([...on.matchAll(/^ {2}(\w+):/gm)].map((match) => match[1]), ["pull_request", "merge_group", "push", "workflow_dispatch"]);
   assert.match(on, /^ {2}push:\n {4}branches: \[main\]$/m);
   assert.doesNotMatch(corners, /continue-on-error/);
-  assert.doesNotMatch(corners, /Checked on the pull request/);
+  assert.match(corners, /^ {4}name: Feel corners plan\n {4}if: github\.event_name != 'merge_group'$/m);
+  assert.match(corners, /^ {4}if: github\.event_name != 'merge_group' && needs\.plan\.outputs\.run == 'true'$/m);
+  const script = corners.split(/^ {6}- name: Every scale passed, or the plan skipped them\n/m)[1].split(/^ {8}run: \|\n/m)[1].split(/\n(?! {10})/)[0].replace(/^ {10}/gm, "");
+  const gate = (event) => spawnSync("bash", ["-e", "-c", script], { encoding: "utf8", env: { ...process.env, EVENT: event, RUN: "", PLAN: "skipped", CORNERS: "skipped" } }).status;
+  assert.equal(gate("merge_group"), 0);
+  assert.equal(gate("pull_request"), 1);
   assert.match(corners, /- if: github\.event_name != 'workflow_dispatch'\n {8}uses: actions\/checkout/);
   const report = corners.split(/^ {2}report:\n/m)[1];
   assert.match(report, /^ {4}if: failure\(\) && github\.event_name == 'push'$/m);
@@ -4257,6 +4262,18 @@ test("the screen-reader lane tries Guidepup's OS setup once more when it fails, 
   assert.match(lane, /^ {6}- name: Guidepup's OS setup failed; trying it once more \(#2396\)\n {8}if: steps\.os\.outcome == 'failure'\n {8}run: echo "::warning title=Guidepup setup failed::/m);
   assert.match(lane, /^ {6}- if: steps\.os\.outcome == 'failure'\n {8}env:\n {10}GUIDEPUP: \$\{\{ steps\.guidepup\.outputs\.bin \}\}\n {8}run: pnpm exec "\$GUIDEPUP" setup --ci$/m);
   assert.equal(lane.split('run: pnpm exec "$GUIDEPUP" setup --ci').length - 1, 2, "one try and one retry, no more");
+});
+
+test("on macOS the screen-reader lane clears what a failed setup left before it sets up again, and never fails on it (#7594)", () => {
+  const lane = srJobs().lane;
+  const step = lane.match(/^ {6}- name: Clear what the failed setup left, and print macOS's permission records\n {8}if: steps\.os\.outcome == 'failure' && runner\.os == 'macOS'\n {8}continue-on-error: true\n {8}timeout-minutes: 10\n {8}run: node scripts\/sr-permission-prompts\.mjs$/m);
+  assert.ok(step);
+  const setups = [...lane.matchAll(/run: pnpm exec "\$GUIDEPUP" setup --ci$/gm)].map((match) => match.index);
+  assert.ok(setups[0] < step.index && step.index < setups[1], "between the two setups");
+});
+
+test("on macOS the screen-reader lane prints the permission records right after a second failed setup, and ends nothing then (#7594)", () => {
+  assert.match(srJobs().lane, /^ {8}run: pnpm exec "\$GUIDEPUP" setup --ci\n {6}- name: Both setups failed; print macOS's permission records \(#7594\)\n {8}if: failure\(\) && steps\.os\.outcome == 'failure' && runner\.os == 'macOS'\n {8}continue-on-error: true\n {8}timeout-minutes: 5\n {8}run: node scripts\/sr-permission-prompts\.mjs --report$/m);
 });
 
 test("the lane runs the specs its input names before --project, or every spec when there are none, within its own hour", () => {

@@ -4,13 +4,13 @@ name: Feel corners
 # squircleCorners()' fallback compared pixel by pixel with WebKit's own corner-shape. A story whose corners differ by more
 # pixels than its budget in feel/corners-known.json fails it; the report and the crops are in the job summary and the
 # `feel-corners-<scale>x-<n>` artifact. The `Feel corners` job passes when every scale passed, or when the plan found nothing the
-# measure reads in the change. It goes required the way a check goes workflow-first (contributing/ci.md): once main's runs
-# show it quiet, the main ruleset and .github/required-checks.json name `Feel corners`, and it runs on merge_group again. Until
-# then the queue doesn't wait for it, so a merge group's run was cancelled when the group merged and marked main's commit red. The real engine, the system's
+# measure reads in the change. In the merge queue that job alone runs and passes at once, because the pull request's own run
+# measured the change: a required check has to report there, and measuring again would hold the queue. The real engine, the system's
 # WKWebView, runs nightly in feel.yml. On a push to main a failure opens or comments on one "Feel corners failed on main"
 # issue (scripts/scheduled-failure.sh), so a regression that landed between pull requests shows.
 on:
   pull_request:
+  merge_group:
   push:
     branches: [main]
   workflow_dispatch:
@@ -32,6 +32,7 @@ env:
 jobs:
   plan:
     name: Feel corners plan
+    if: github.event_name != 'merge_group'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -110,7 +111,7 @@ jobs:
   corners:
     name: Feel corners (${{ matrix.scale }}x${{ matrix.shard != '1/1' && format(', {0}', matrix.shard) || '' }})
     needs: [plan]
-    if: ${{ needs.plan.outputs.run == 'true' }}
+    if: github.event_name != 'merge_group' && needs.plan.outputs.run == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -192,15 +193,17 @@ jobs:
     name: Feel corners
     needs: [plan, corners]
     if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-26.04' || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - name: Every scale passed, or the plan skipped them
         env:
+          EVENT: ${{ github.event_name }}
           RUN: ${{ needs.plan.outputs.run }}
           PLAN: ${{ needs.plan.result }}
           CORNERS: ${{ needs.corners.result }}
         run: |
+          if [ "$EVENT" = merge_group ]; then echo "The pull request's own run measured its corners."; exit 0; fi
           if [ "$PLAN" != success ]; then echo "::error::The plan did not pass ($PLAN)."; exit 1; fi
           if [ "$RUN" = false ] && [ "$CORNERS" = skipped ]; then echo "Nothing the corner measure reads changed."; exit 0; fi
           if [ "$CORNERS" = cancelled ]; then echo "::error::A scale was stopped before it finished, as its 30-minute limit does, so its corners weren't judged: see which step of the Feel corners (n x) jobs took the time."; exit 1; fi
