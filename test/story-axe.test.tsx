@@ -625,7 +625,7 @@ it("stops hovering a tooltip's trigger once its scan's test has ended, and keeps
 it("stops waiting for a tooltip's trigger that left once its scan's test has ended", async () => {
   const Leaves = () => {
     const [there, setThere] = useState(true);
-    leave = () => flushSync(() => setThere(false));
+    useEffect(() => { leave = () => flushSync(() => setThere(false)); }, []);
     return there ? <Tooltip content="Help"><button type="button">Help</button></Tooltip> : <p>No help</p>;
   };
   let leave = () => {};
