@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-31T05:07:38.317Z",
+  "generatedAt": "2026-12-31T05:42:00.558Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -24,8 +24,8 @@
     },
     "android": {
       "name": "Ouro UI for Android",
-      "tag": "v0.24.4",
-      "url": "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.24.4"
+      "tag": "v0.25.0",
+      "url": "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.25.0"
     }
   },
   "installations": 3,
@@ -47,7 +47,7 @@
     },
     {
       "repo": "ourostack/anyhoo",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -71,7 +71,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1740,
+        "url": "https://github.com/ourostack/anyhoo/pull/1740"
+      }
     },
     {
       "repo": "ourostack/apple-distribution-kit",
@@ -284,14 +287,14 @@
           "file": "app/build.gradle.kts",
           "follows": "android",
           "current": "0.24.1",
-          "latest": "v0.24.4",
+          "latest": "v0.25.0",
           "behind": true
         },
         {
           "file": "gradle/libs.versions.toml",
           "follows": "android",
           "current": "0.24.1",
-          "latest": "v0.24.4",
+          "latest": "v0.25.0",
           "behind": true
         }
       ],
@@ -506,7 +509,7 @@
     },
     {
       "repo": "ourostack/poopalz",
-      "state": "skipped",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -519,8 +522,8 @@
           "file": "pages/android/app/build.gradle.kts",
           "follows": "android",
           "current": "0.24.4",
-          "latest": "v0.24.4",
-          "behind": false
+          "latest": "v0.25.0",
+          "behind": true
         },
         {
           "file": "project.yml",
@@ -530,7 +533,10 @@
           "behind": false
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 549,
+        "url": "https://github.com/ourostack/poopalz/pull/549"
+      }
     },
     {
       "repo": "ourostack/shepherd",
