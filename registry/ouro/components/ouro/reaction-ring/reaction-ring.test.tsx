@@ -142,6 +142,51 @@ describe("ReactionRing", () => {
     expect(host.querySelector("button")!.getBoundingClientRect().width).toBe(44);
   });
 
+  it("places the disc beside or above and below the trigger, with direction breaking a tie", async () => {
+    const previous = document.documentElement.dir;
+    const view = (left: number, top: number) => (
+      <div style={{ position: "fixed", left, top }}>
+        <ReactionRing label="React" reactions={items} open />
+      </div>
+    );
+    try {
+      await page.viewport(900, 700);
+      const rerender = await render(view(20, 300));
+      const move = async (left: number, top: number) => {
+        await rerender(view(left, top));
+        await act(async () => window.dispatchEvent(new Event("resize")));
+      };
+      const bounds = () => ({
+        trigger: host.querySelector("button")!.getBoundingClientRect(),
+        disc: document.querySelector('[data-presentation="disc"]')!.getBoundingClientRect(),
+      });
+      let { trigger, disc } = bounds();
+      expect(disc.left).toBe(trigger.right + 8);
+      await move(836, 300);
+      ({ trigger, disc } = bounds());
+      expect(disc.right).toBe(trigger.left - 8);
+      await move(428, 300);
+      ({ trigger, disc } = bounds());
+      expect(disc.left).toBe(trigger.right + 8);
+      document.documentElement.dir = "rtl";
+      await page.viewport(901, 700);
+      await page.viewport(900, 700);
+      ({ trigger, disc } = bounds());
+      expect(disc.right).toBe(trigger.left - 8);
+
+      document.documentElement.dir = "ltr";
+      await page.viewport(300, 700);
+      await move(128, 10);
+      ({ trigger, disc } = bounds());
+      expect(disc.top).toBe(trigger.bottom + 8);
+      await move(128, 646);
+      ({ trigger, disc } = bounds());
+      expect(disc.bottom).toBe(trigger.top - 8);
+    } finally {
+      document.documentElement.dir = previous;
+    }
+  });
+
   it("centres the artwork and fallback panel in a right-to-left page", async () => {
     const previous = document.documentElement.dir;
     document.documentElement.dir = "rtl";
