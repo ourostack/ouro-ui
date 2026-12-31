@@ -175,7 +175,7 @@ export default defineConfig({
       // scripts/images.test.mjs. Files vendored from core are core's to cover (scripts/vendored.mjs).
       // ouroBuildSource() needs node:child_process, so it runs in no browser project either: its coverage is its own
       // node --test gate instead, scripts/ouro-build-source.test.mjs.
-      exclude: ["registry/ouro/lib/ouro/a2ui-core.ts", "registry/ouro/lib/ouro/squircle-corners.ts", "registry/ouro/lib/ouro/ouro-build-source.ts", "**/*.stories.tsx", "registry/ouro/lib/ouro/testing/**", "registry/ouro/e2e/**", "registry/ouro/ax/**", "registry/ouro/check/check.ts", "registry/ouro/check/run.ts", "registry/ouro/check/watch.ts", "registry/ouro/check/check-register.ts", "registry/ouro/check/ax-hooks.ts", "registry/ouro/check/serve.ts", "registry/ouro/check/fades.ts", "registry/ouro/check/base-check.ts", "registry/ouro/check/repository-check.ts", "registry/ouro/check/first-run.ts", "registry/ouro/check/first-run-{judges,eyes,machine,network,session,detours,system,windows,sso,sso-serve}.ts", "registry/ouro/images/**", "**/*.test.{ts,tsx}", "**/*.test-d.ts", "**/*.d.ts"],
+      exclude: ["registry/ouro/lib/ouro/a2ui-core.ts", "registry/ouro/lib/ouro/app-host-core.ts", "registry/ouro/lib/ouro/squircle-corners.ts", "registry/ouro/lib/ouro/ouro-build-source.ts", "**/*.stories.tsx", "registry/ouro/lib/ouro/testing/**", "registry/ouro/e2e/**", "registry/ouro/ax/**", "registry/ouro/check/check.ts", "registry/ouro/check/run.ts", "registry/ouro/check/watch.ts", "registry/ouro/check/check-register.ts", "registry/ouro/check/ax-hooks.ts", "registry/ouro/check/serve.ts", "registry/ouro/check/fades.ts", "registry/ouro/check/base-check.ts", "registry/ouro/check/repository-check.ts", "registry/ouro/check/first-run.ts", "registry/ouro/check/first-run-{judges,eyes,machine,network,session,detours,system,windows,sso,sso-serve}.ts", "registry/ouro/images/**", "**/*.test.{ts,tsx}", "**/*.test-d.ts", "**/*.d.ts"],
       // A shard writes its share as coverage/coverage-final.json; CI merges the shards' shares and
       // holds them to the same 100% (scripts/coverage-merge.mjs).
       reporter: shard ? ["json"] : ["text", "lcov"],
@@ -275,7 +275,9 @@ export default defineConfig({
               test: {
                 name: "conformance",
                 expect: { poll: { timeout: 10_000 } },
-                setupFiles: [css, "./registry/ouro/lib/ouro/testing/setup.ts"],
+                // The mouse is parked before each test, as in the other mouse projects: left where the last one pressed, it showed the
+                // next story a button that is there only while hovered, gone once the check moved the mouse (Message/ChatTimes).
+                setupFiles: [css, "./registry/ouro/lib/ouro/testing/setup.ts", "./registry/ouro/lib/ouro/testing/pointer-setup.ts"],
                 include: [`${conformanceTests}/*.test.{ts,tsx}`],
                 browser: {
                   enabled: true,

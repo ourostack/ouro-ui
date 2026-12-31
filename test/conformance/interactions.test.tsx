@@ -6,7 +6,8 @@ import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { watchAnnouncements } from "@/registry/ouro/lib/ouro/testing/announcements";
 import { openPopupSelector, popupTriggerSelector } from "@/registry/ouro/lib/ouro/testing/popups";
 import { collectControls, controlRole } from "../controls.ts";
-import { accessibleName, cleanupStories, isVisible, renderStory, settle, type ConformanceParameters, type StoryEntry } from "../stories.tsx";
+import { accessibleName, endStories, isVisible, renderStory, settle, storyRun, storyTurn, type ConformanceParameters, type StoryEntry } from "../stories.tsx";
+import { handedOverOnPress } from "../next-story.tsx";
 import { brokenFor, conformanceStories, describeElement, layOut } from "./harness.ts";
 
 // Focus and announcements after every action. Each story's controls are used one after another
@@ -79,16 +80,13 @@ function selectText(control: HTMLElement): void {
   else getSelection()?.selectAllChildren(control);
 }
 
-/** The story being used. One whose test timed out keeps running, and stops once this has moved on. */
-let turn = 0;
-
 /**
  * Uses a control once, as a person would. Resolves false when the browser could not reach it for `patience` ms
  * (covered by something else). With `over`, a field's text is typed over, not added to: the same text opens the
  * same list again.
  */
 async function operate(control: HTMLElement, over: boolean, patience: number): Promise<boolean> {
-  const mine = turn;
+  const current = storyTurn();
   const role = controlRole(control);
   const editable = control.matches(editableSelector);
   if (clipped(control)) {
@@ -103,7 +101,7 @@ async function operate(control: HTMLElement, over: boolean, patience: number): P
     return false;
   }
   // The keys would go to whatever the next story has focused.
-  if (turn !== mine) return true;
+  if (!current()) return true;
   if (typed.has(role) && editable) {
     // After the click, which puts the caret in the text and so ends any selection.
     if (over) selectText(control);
@@ -130,6 +128,31 @@ function lostFocus(): string | null {
  */
 const sink = "ouro-conformance-navigation";
 
+/** The page's own timers of AFTER_ACTION_MS that have still to run: messages a component holds back until the person pauses. */
+const late = new Set<number>();
+/** The page's own shorter timers that have still to run and may be an announcer's: `announce` writes after 100 ms, or after the longer `delayMs` a caller asks for. */
+const soon = new Set<number>();
+const leastAnnouncerDelayMs = 100;
+const { setTimeout: startTimer, clearTimeout: stopTimer } = window;
+beforeAll(() => {
+  window.setTimeout = ((run: TimerHandler, delay?: number, ...rest: unknown[]) => {
+    const waiting = delay === AFTER_ACTION_MS ? late : delay !== undefined && delay >= leastAnnouncerDelayMs && delay < AFTER_ACTION_MS ? soon : undefined;
+    if (!waiting || typeof run !== "function") return startTimer(run, delay, ...rest);
+    const id = startTimer(() => {
+      waiting.delete(id);
+      run(...rest);
+    }, delay);
+    waiting.add(id);
+    return id;
+  }) as typeof window.setTimeout;
+  window.clearTimeout = (id) => {
+    late.delete(Number(id));
+    soon.delete(Number(id));
+    stopTimer(id);
+  };
+});
+afterAll(() => Object.assign(window, { setTimeout: startTimer, clearTimeout: stopTimer }));
+
 beforeAll(() => {
   const frame = Object.assign(document.createElement("iframe"), { name: sink, hidden: true });
   // Sandboxed, so a page loaded into it (the test page itself, for a form with no action) runs no script.
@@ -147,29 +170,48 @@ beforeEach(async () => {
   await commands.emulateMedia({ reducedMotion: "no-preference" });
 });
 /**
- * Ends a story's turn. The announcer goes with it: a story that closes before its message is written leaves the
- * announcer empty for good, and each later story then waited a full second after every action for a message nobody
- * would write, until its test timed out (#7805). A message still to be written goes too, in a region of its own or not.
- * The next message makes a new announcer.
+ * Ends a story's turn. The announcer goes with it, even when a check never stops, and so does a message still to be
+ * written, in a region of its own or not: no later story waits for it or hears it (#7805). The next message makes a new
+ * announcer.
  */
-async function endTurn(): Promise<void> {
-  turn++;
+async function endTurn(limit?: number): Promise<void> {
   vi.restoreAllMocks();
-  await cleanupStories();
-  for (const region of document.querySelectorAll("[data-ouro-announcer]")) region.remove();
+  late.clear();
+  soon.clear();
+  try {
+    await endStories(limit);
+  } finally {
+    late.clear();
+    soon.clear();
+    for (const region of document.querySelectorAll("[data-ouro-announcer]")) region.remove();
+  }
 }
-afterEach(endTurn);
+afterEach(() => endTurn());
 
 /**
- * Waits, up to a second, for the shared announcer to write what an action asked of it. It writes about 100 ms after
- * the call, and clears its text until then, so an empty announcer means a write still pending (or cancelled). A write
- * that came late, after the next action's watch began, was heard in both (#1431: "Loading" twice).
+ * Waits for each message an action asked for once the person pauses (`AFTER_ACTION_MS`), in the shared announcer or a
+ * region of its own, so one said twice is heard under that action's watch (#7834). An action that asks for none, or
+ * takes it back, waits for nothing.
+ */
+async function lateMessagesWritten(): Promise<void> {
+  if (late.size === 0) return;
+  const end = performance.now() + AFTER_ACTION_MS + 1000;
+  while (late.size > 0 && performance.now() < end) await new Promise((resolve) => requestAnimationFrame(resolve));
+  // The message a component keeps in its state is on the page once React has drawn it.
+  await settle();
+}
+
+/**
+ * Waits, up to a second, for the shared announcer, and any announcer a message has to itself, to write what an action
+ * asked of it. Each is empty until its timer writes, so an announcer that is empty with no timer left had its
+ * message taken back, or never had one, and is not waited for. A write that came late, after the next action's watch
+ * began, was heard in both (#1431: "Loading" twice).
  */
 async function announcerWritten(): Promise<void> {
+  await lateMessagesWritten();
   const end = performance.now() + 1000;
-  while (performance.now() < end) {
-    const region = document.querySelector("[data-ouro-announcer]");
-    if (!region || region.textContent !== "") return;
+  while (soon.size > 0 && performance.now() < end) {
+    if ([...document.querySelectorAll("[data-ouro-announcer]")].every((region) => region.textContent !== "")) return;
     await new Promise((resolve) => requestAnimationFrame(resolve));
   }
 }
@@ -433,9 +475,12 @@ interface StoryRun {
 }
 
 /** Uses a story's controls one after another, and says what is wrong with it. */
-async function useStory({ Story, parameters }: StoryEntry): Promise<StoryRun> {
+function useStory(entry: StoryEntry): Promise<StoryRun> {
+  return storyRun(`the actions check of ${entry.id}`, (current) => useStoryInTurn(entry, current));
+}
+
+async function useStoryInTurn({ Story, parameters }: StoryEntry, current: () => boolean): Promise<StoryRun> {
   const declared: ConformanceParameters = parameters.conformance ?? {};
-  const mine = turn;
   const host = await renderStory(Story);
   layOut(host, parameters);
   await settle();
@@ -521,7 +566,7 @@ async function useStory({ Story, parameters }: StoryEntry): Promise<StoryRun> {
   let step = 0;
   for (; step < maxActions; step++) {
     // Its test has ended, by running out of time: what is on the page now is the next test's to use.
-    if (turn !== mine) return { problems, unshown: [], unused: [] };
+    if (!current()) return { problems, unshown: [], unused: [] };
     for (const late of levels.update()) if (last) recognise(late, last());
     rebind(openers, levels, openedBy);
     noteBeside(openers, levels);
@@ -584,7 +629,7 @@ async function useStory({ Story, parameters }: StoryEntry): Promise<StoryRun> {
         await actionSettled(control, components, wasBusy);
         const fresh = levels.update();
         const listed = () => fresh.some((next) => levels.open.includes(next) && controlsIn(levels.rootOf(next)).some(usable));
-        if (turn === mine && control.isConnected && prefilled(control) && !listed() && !before.some((level) => !levels.open.includes(level))) {
+        if (current() && control.isConnected && prefilled(control) && !listed() && !before.some((level) => !levels.open.includes(level))) {
           // No choice matches what was typed. A field with nothing in it lists them all.
           selectText(control);
           await userEvent.keyboard("{Backspace}");
@@ -824,6 +869,42 @@ it("leaves no announcer for the next story to wait on when a story closes before
   }
 });
 
+it("leaves no announcer for the next story when a check never stops", async () => {
+  void storyRun("the endless actions check", () => new Promise(() => {}));
+  const cancel = announce("1 message queued")!;
+  try {
+    await expect(endTurn(50)).rejects.toThrow("the endless actions check");
+    expect(document.querySelectorAll("[data-ouro-announcer]")).toHaveLength(0);
+  } finally {
+    cancel();
+  }
+});
+
+it("waits for a message still to be written, and for no announcer that nothing will write to", async () => {
+  const regions = () => [...document.querySelectorAll("[data-ouro-announcer]")].map((region) => region.textContent);
+  const frames = vi.spyOn(window, "requestAnimationFrame");
+  announce("Taken back")!();
+  await announcerWritten();
+  expect(regions()).toEqual([""]);
+  expect(frames).not.toHaveBeenCalled();
+
+  announceIndependent("In a region of its own");
+  await announcerWritten();
+  expect(regions()).toEqual(["", "In a region of its own"]);
+
+  frames.mockClear();
+  await announcerWritten();
+  expect(frames).not.toHaveBeenCalled();
+
+  announce("Shared");
+  await announcerWritten();
+  expect(regions()).toEqual(["Shared", "In a region of its own"]);
+
+  announce("Later", { delayMs: 500 });
+  await announcerWritten();
+  expect(regions()).toEqual(["Later", "In a region of its own"]);
+});
+
 it.each([
   { part: "button", first: (end: () => void) => <button type="button" onClick={end}>First</button> },
   { part: "field", first: (end: () => void) => <input aria-label="First" onClick={end} /> },
@@ -939,6 +1020,8 @@ describe("actions prove they can fail", () => {
     NotOfferedAgainStaysOpen: 'notOfferedAgain declares "unmarked/? Open", but no choice closes what it opens',
     NotOfferedAgainMisspelt: 'notOfferedAgain declares "unmarked/? Chose", but no control has that name',
     NotOfferedAgainMisspeltPastDialog: 'notOfferedAgain declares "unmarked/? Chose", but no control the run saw has that name',
+    SameTextTwoRegionsLate: '"Saved" was announced 2 times',
+    SameTextOwnAnnouncerLate: '"Saved" was announced 2 times',
   }))("on $id", async (entry) => {
     expect(await actionProblems(entry)).toContain(entry.expected);
   }, 60_000);
@@ -964,10 +1047,14 @@ describe("actions prove they can fail", () => {
     expect(narrow.problems).toEqual([]);
     expect(narrow.unshown).toHaveLength(1);
     expect(unshownAtEveryWidth(entry.id, 390, narrow.unshown)).toEqual([]);
-    await cleanupStories();
+    await endStories();
     await page.viewport(1280, 800);
     const wide = await useStory(entry);
     expect([...wide.problems, ...unshownAtEveryWidth(entry.id, 1280, wide.unshown)].join("\n")).toContain(entry.expected);
     if (entry.expected === "") expect([...wide.problems, ...wide.unshown]).toEqual([]);
   }, 60_000);
+});
+
+it("gives the page to the next test only once its actions check has stopped", async () => {
+  expect(await handedOverOnPress((Story) => actionProblems({ id: "Test/EndsActions", parameters: {}, Story }))).toEqual([]);
 });
