@@ -2186,6 +2186,24 @@ function SlidingCatalogue() {
 }
 
 /**
+ * Four pages a Previous button steps back through, stopping at the last, as a calendar's months are. The second page and the
+ * third each hold a button the other pages lack, so neither is there once the sweep's three presses are made. Either
+ * button goes to the last page, where Previous leads nowhere, so each is reached again only on a fresh page.
+ */
+function PassedPages() {
+  const [page, setPage] = useState(0);
+  const part = (name: string) => ({ "data-ouro-control": "fixture-pages", "data-ouro-part": name, style: { height: 40 } });
+  return (
+    <div>
+      <button type="button" {...part("previous")} onClick={() => setPage(Math.min(page + 1, 3))}>Previous</button>
+      <p>Page {page + 1}</p>
+      {page === 1 && <div><button type="button" {...part("second")} onClick={() => setPage(3)}>Only on the second page</button></div>}
+      {page === 2 && <section><button type="button" {...part("third")} onClick={() => setPage(3)}>Only on the third page</button></section>}
+    </div>
+  );
+}
+
+/**
  * A row of two buttons around a close button that no pointer can hit (`pointer-events: none`, see-through until it takes
  * focus), as a popover's close for screen readers is: a pointer over its box is on the row, which holds the other two.
  * Beside it, a button no pointer can hit inside a box that holds only it, as a slider's input is in its thumb.
@@ -3361,6 +3379,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ClosedUntilFound": ClosedUntilFound,
   "feel-reach-fixture/MountsClosed": MountsClosed,
   "feel-reach-fixture/SlidingCatalogue": SlidingCatalogue,
+  "feel-reach-fixture/PassedPages": PassedPages,
   "feel-reach-fixture/PointerlessClose": PointerlessClose,
   "feel-reach-fixture/GoneUnderCover": GoneUnderCover,
   "feel-reach-fixture/NoFocus": () => <div role="option" aria-selected="false" style={{ width: 120, height: 40 }}>Takes no focus</div>,

@@ -27,7 +27,8 @@ type Landing = { landed: boolean; wentTo?: string };
 type Hovered = Landing & { moved?: boolean; gone?: boolean };
 type Pressed = Landing & { present: boolean; under: boolean; cover?: string; hiddenBy?: string; movedTo?: { x: number; y: number }; expanded: string | null; haspopup?: boolean; selected: string | null; targets: Target[] };
 // A typing step names where the text went when the sweep found what it revealed: the field itself, or where it handed focus.
-type Step = { target: string; selected?: string | null; key?: string; type?: string; typedInto?: string };
+// A step with `presses` is pressed that many times, not the usual three: what it leads to was on the page only between them.
+type Step = { target: string; selected?: string | null; key?: string; type?: string; typedInto?: string; presses?: 1 | 2 };
 /** A control's structural path without copy suffixes, sibling indices or rows, to match a control shifted by an unplayed sibling on reset. */
 const shapeOf = (name: string) => name.replace(/~\d+(?=⇢|$)/g, "").replace(/(?::\d+|@[^>⇢]*)(?=(?:>|⇢|$))/g, "");
 /** The rows of long lists a control's name says it is in (`@<key>`), so a control in one row never answers for another's. */
@@ -874,15 +875,16 @@ for (const engine of engines) {
              * its label or what the control's first press brought, or it changed what the control says about itself (the
              * fixture's `received`); `skipped` says where any other went. Returns how many presses it made, how many
              * reached the control, whether one that reached it reversed the one before, and the control's state after them.
+             * `times` stops after that many presses. `firstShowed` names what was on the page after the first of them.
              */
-            async function press(target: string, from: { x: number; y: number }, record: Attempt | undefined, pointed = false): Promise<{ presses: number; landed: number; reversed: boolean; after: Pressed; between: Target[]; restingTrigger?: string | undefined }> {
+            async function press(target: string, from: { x: number; y: number }, record: Attempt | undefined, pointed = false, times: 1 | 2 | 3 = 3): Promise<{ presses: number; landed: number; reversed: boolean; after: Pressed; between: Target[]; firstShowed: Set<string>; restingTrigger?: string | undefined }> {
               // Judged with the pointer where the press goes, as a person's is, so what it shows there (a stack of toasts
               // fanned out under it) is as the press finds it.
               if (!pointed) await page.mouse.move(from.x, from.y);
               const at = await call<{ x: number; y: number } | null>(service, "aim", target, from.x, from.y);
               if (!at) {
                 if (record) record.incomplete.push(`${target}: not reachable by pointer: ${outOfReach}`);
-                return { presses: 0, landed: 0, reversed: false, after: await call<Pressed>(service, "pressed", target, from.x, from.y, true), between: [] };
+                return { presses: 0, landed: 0, reversed: false, after: await call<Pressed>(service, "pressed", target, from.x, from.y, true), between: [], firstShowed: new Set() };
               }
               const judged = (n: number, read: Pressed) => {
                 if (!read.landed && record) (record.skipped ??= []).push(`${target}: its press ${n} went to ${read.wentTo}, not to it, so it is not counted`);
@@ -894,12 +896,14 @@ for (const engine of engines) {
               // Read at once, so the reversal follows the press as closely as a person's double press would.
               const first = await call<Pressed>(service, "pressed", target, at.x, at.y, false, true);
               const firstLanded = judged(1, first);
+              const firstShowed = new Set(first.targets.map((item) => item.target));
               if (!first.present) {
                 const why = first.hiddenBy ? `hidden from the rest of the page under ${first.hiddenBy} after its first press` : "gone after its first press";
                 if (record) (record.skipped ??= []).push(`${target}: ${why}, so it was not pressed again`);
                 const restingTrigger = await tipUnderPointer(target, at);
-                return { presses: 1, landed: firstLanded ? 1 : 0, reversed: false, after: await call<Pressed>(service, "pressed", target, at.x, at.y, true), between: first.targets, restingTrigger };
+                return { presses: 1, landed: firstLanded ? 1 : 0, reversed: false, after: await call<Pressed>(service, "pressed", target, at.x, at.y, true), between: first.targets, firstShowed, restingTrigger };
               }
+              if (times === 1) return { presses: 1, landed: firstLanded ? 1 : 0, reversed: false, after: await call<Pressed>(service, "pressed", target, at.x, at.y, true), between: [], firstShowed };
               // Each press follows a control the one before moved from under the pointer.
               // A control still sliding to where it was sent (a toast under a dismissed neighbour) is pressed once it rests.
               const inPopup = target.includes("⇢");
@@ -912,14 +916,15 @@ for (const engine of engines) {
                 const why = moved.hiddenBy ? `hidden from the rest of the page under ${moved.hiddenBy} after its second press` : "gone after its second press";
                 if (record) (record.skipped ??= []).push(`${target}: ${why}, so it was not pressed again`);
                 const restingTrigger = await tipUnderPointer(target, second);
-                return { presses: 2, landed: [firstLanded, secondLanded].filter(Boolean).length, reversed: firstLanded && secondLanded, after: await call<Pressed>(service, "pressed", target, second.x, second.y, true), between: [...first.targets, ...moved.targets], restingTrigger };
+                return { presses: 2, landed: [firstLanded, secondLanded].filter(Boolean).length, reversed: firstLanded && secondLanded, after: await call<Pressed>(service, "pressed", target, second.x, second.y, true), between: [...first.targets, ...moved.targets], firstShowed, restingTrigger };
               }
+              if (times === 2) return { presses: 2, landed: [firstLanded, secondLanded].filter(Boolean).length, reversed: firstLanded && secondLanded, after: await call<Pressed>(service, "pressed", target, second.x, second.y, true), between: first.targets, firstShowed };
               const third = moved.present && moved.movedTo ? ((await call<{ x: number; y: number } | undefined>(service, "restedPoint", target)) ?? moved.movedTo) : second;
               await page.mouse.click(third.x, third.y);
               await paint(page);
               const after = await call<Pressed>(service, "pressed", target, third.x, third.y, true);
               const thirdLanded = judged(3, after);
-              return { presses: 3, landed: [firstLanded, secondLanded, thirdLanded].filter(Boolean).length, reversed: (firstLanded && secondLanded) || (secondLanded && thirdLanded), after, between: [...first.targets, ...moved.targets] };
+              return { presses: 3, landed: [firstLanded, secondLanded, thirdLanded].filter(Boolean).length, reversed: (firstLanded && secondLanded) || (secondLanded && thirdLanded), after, between: [...first.targets, ...moved.targets], firstShowed };
             }
             /**
              * Rests the pointer on a control past the open delay of what a resting pointer shows (a tooltip), with focus
@@ -1056,7 +1061,8 @@ for (const engine of engines) {
               await call(service, "nameAll");
               const failed = `Storybook play function failed on a fresh render: ${playError}`;
               if (playError && !attempt.incomplete.includes(failed)) attempt.incomplete.push(failed);
-              // Each control on the way is pressed as the exercise pressed it when it found what it revealed: three times.
+              // Each control on the way is pressed as the exercise pressed it when it found what it revealed: three times,
+              // or as many as the control it leads to was on the page after (`presses`).
               let shut: string | undefined;
               let beforeLast: Target[] = [];
               for (const [index, step] of ancestors.entries()) {
@@ -1089,13 +1095,13 @@ for (const engine of engines) {
                 }
                 const opener = await call<Located | undefined>(service, "locate", step.target, false);
                 if (!opener?.reachable) break;
-                const { after } = await press(step.target, opener, undefined);
+                const { after } = await press(step.target, opener, undefined, false, step.presses);
                 // What the press draws a frame at a time (the rows of a list it scrolled) is all there before the next look.
                 await drawnOut();
                 // A trigger the three presses left shut (as WebKit's menu is when the third press comes while it is still
                 // closing), or an option whose fresh-render selection state has the opposite parity from the exercise's, is
                 // pressed once more to reach the state that revealed the target.
-                if (after.present && (after.expanded === "false" || (step.selected != null && after.selected !== step.selected))) {
+                if (step.presses === undefined && after.present && (after.expanded === "false" || (step.selected != null && after.selected !== step.selected))) {
                   if (last) beforeLast = await look();
                   const again = await call<Located | undefined>(service, "locate", step.target, false);
                   if (again?.reachable) {
@@ -1144,6 +1150,21 @@ for (const engine of engines) {
               const unique = [...after, ...between.filter((item) => !afterNames.has(item.target))]
                 .filter((item, index, all) => all.findIndex((other) => other.target === item.target) === index);
               return unique.filter((item) => !before.has(item.target) || (hidden.has(item.target) && !item.undrawn) || (item.popup !== undefined && !popupsBefore.has(item.popup)));
+            }
+            /**
+             * Visits what a press revealed. What only its first press showed, or only its second, is gone after all three (a
+             * page a Previous button passed on its way), so that control is reached again with that many. A trigger that
+             * says it is expanded, or a choice that says it is selected, goes back to a state, not a page, so `reset`
+             * replays its usual three.
+             */
+            async function visitRevealed(revealed: Target[], ancestors: Step[], opener: Step, state: Pressed, passed: Set<string>, firstShowed: Set<string>): Promise<void> {
+              const pages = state.expanded === null && state.selected === null;
+              const byPresses = (presses: 1 | 2) => pages ? revealed.filter((item) => passed.has(item.target) && firstShowed.has(item.target) === (presses === 1)) : [];
+              const steps = [byPresses(1), byPresses(2)] as const;
+              const stayed = revealed.filter((item) => !steps.some((step) => step.includes(item)));
+              if (stayed.length > 0) await visit(stayed, [...ancestors, opener]);
+              if (steps[0].length > 0) await visit(steps[0], [...ancestors, { ...opener, presses: 1 }]);
+              if (steps[1].length > 0) await visit(steps[1], [...ancestors, { ...opener, presses: 2 }]);
             }
             async function visit(targets: Target[], ancestors: Step[]): Promise<void> {
               for (const item of targets) {
@@ -1301,7 +1322,7 @@ for (const engine of engines) {
                     for (let i = 0; i < 2; i++) if (await hover(target.target, position, attempt, i + 1, away, ancestors)) count("hover", target.target);
                     const hovered = await look();
                     const expandedBefore = await call<string | null>(service, "expanded", target.target);
-                    const { presses, landed, reversed, after: state, between, restingTrigger } = await press(target.target, position, attempt, true);
+                    const { presses, landed, reversed, after: state, between, firstShowed, restingTrigger } = await press(target.target, position, attempt, true);
                     // What the presses draw a frame at a time (the rows a list draws where they scrolled it) is all there
                     // before the looks that name what they revealed, as it is when a press opens the way to it again.
                     await drawnOut();
@@ -1355,7 +1376,9 @@ for (const engine of engines) {
                     }
                     const opener: Step = { target: target.target };
                     if (state.selected === null) {
-                      await visit(revealed, [...ancestors, opener]);
+                      const still = new Set([...after, ...pressedAwayTargets, ...hovered].map((item) => item.target));
+                      const passed = new Set(between.filter((item) => !still.has(item.target)).map((item) => item.target));
+                      await visitRevealed(revealed, ancestors, opener, state, passed, firstShowed);
                     } else {
                       const afterNames = new Set(after.map((item) => item.target));
                       const stayRevealed = revealed.filter((item) => afterNames.has(item.target));
@@ -1422,15 +1445,18 @@ for (const engine of engines) {
                     await page.mouse.move(away.x, away.y);
                     await paint(page);
                     for (let i = 0; i < 2; i++) if (await hover(target.target, at, attempt, i + 1, away, ancestors)) count("hover", target.target);
-                    const { landed, reversed, between } = await press(target.target, at, attempt, true);
+                    const { landed, reversed, after: state, between, firstShowed } = await press(target.target, at, attempt, true);
                     await drawnOut();
                     for (let i = 0; i < landed; i++) count("click", target.target);
                     if (reversed) count("reversal", target.target);
                     if (now.tooltip && (await restOn(target.target))?.landed) count("hover", target.target);
                     // What its presses showed is visited through them, not credited to a key.
-                    const revealed = revealedBy(shown, await look(), between).filter((item) => !beforeKeys.has(item.target));
+                    const after = await look();
+                    const revealed = revealedBy(shown, after, between).filter((item) => !beforeKeys.has(item.target));
                     for (const item of revealed) beforeKeys.add(item.target);
-                    if (revealed.length > 0) await visit(revealed, [...ancestors, { target: target.target }]);
+                    const still = new Set(after.map((item) => item.target));
+                    const passed = new Set(between.filter((item) => !still.has(item.target)).map((item) => item.target));
+                    await visitRevealed(revealed, ancestors, { target: target.target }, state, passed, firstShowed);
                     return true;
                   };
                   // No key is counted for a control that takes no focus (an option its field's input keeps focus for), so it

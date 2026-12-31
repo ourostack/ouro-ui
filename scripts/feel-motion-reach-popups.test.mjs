@@ -185,3 +185,17 @@ test("the motion sweep opens and closes again only what opens a menu, and only h
     assert.ok(submenu.menu >= 1, JSON.stringify(frequent.controls));
   }
 });
+
+test("the motion sweep reaches what was on the page only between a control's presses with as many presses as showed it", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["PassedPages"]);
+  for (const motion of ["normal", "reduced"]) {
+    const page = attempt("PassedPages", "exercise", motion);
+    // The first press on Previous shows one button, the second another, and the third takes both away.
+    for (const part of ["second", "third"]) {
+      const found = Object.entries(page.controls).filter(([name]) => name.includes(`:${part}]`)).map(([, counts]) => counts);
+      assert.equal(found.length, 1, `${motion} ${part}: ${JSON.stringify(page.controls)}`);
+      for (const action of ["hover", "click", "Tab", "Enter", "Space"]) assert.ok(found[0][action] >= 1, `${motion} ${part} ${action}: ${JSON.stringify(found[0])}`);
+    }
+    assert.deepEqual(page.incomplete, [], run.output);
+  }
+});
