@@ -1,7 +1,7 @@
 "use client";
 
 import { glideTiming, moveFrames, widthFrames } from "@/registry/ouro/lib/ouro/glide-timing";
-import { useCallback, useId, useLayoutEffect, useRef, type HTMLAttributes, type JSX, type MouseEvent, type ReactNode, type Ref, type RefObject, type SVGProps } from "react";
+import { useCallback, useId, useLayoutEffect, useRef, useState, type HTMLAttributes, type JSX, type MouseEvent, type ReactNode, type Ref, type RefObject, type SVGProps } from "react";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
 import { Emoji, type EmojiCatalogue } from "@/registry/ouro/components/ouro/emoji/emoji";
 import { catalogueIndex } from "@/registry/ouro/components/ouro/emoji/emoji-styles";
@@ -232,7 +232,7 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
         const focused = element.contains(document.activeElement);
         leave();
         if (!focused) return;
-        const left: Gone = { slot: element.dataset.glide!, to: undefined, refused: false };
+        const left: Gone = { slot: element.dataset.glide!, to: undefined };
         gone.current = left;
         forgetOnInput(gone);
         // After the hand-off's own microtask, so this reads where it put focus.
@@ -241,6 +241,7 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
         });
       };
     },
+    // Stryker disable next-line ArrayDeclaration: equivalent; the hand-off's callback keeps one identity
     [handoff],
   );
   const reduced = useReducedMotion();
@@ -249,13 +250,14 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
   const base = (catalogue ? given.map((reaction) => fromCatalogue(reaction, catalogue)) : given) as readonly Reaction[];
   const settled = useOptimisticAction<readonly Reaction[]>(base, { describe: describeError });
   const shown = optimistic ? settled.value : base;
-  // After every draw, since the reaction may be drawn again before or after its refusal is known here.
-  useLayoutEffect(() => giveFocusBack(bar, gone));
+  // State rather than a ref, so it is drawn with the refused change undone, and moves focus on that draw alone.
+  const [refused, setRefused] = useState<Gone | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (refused && gone.current === refused) giveFocusBack(bar, refused);
+  }, [refused]);
   const show = async (reaction: Partial<Reaction> & ReactionOption, slot: string, event: MouseEvent<HTMLElement>) => {
     const kept = await settled.run((list) => toggled(list, reaction, !reaction.mine), () => Promise.resolve(onReact!(reaction.key, event)));
-    if (kept || gone.current?.slot !== slot) return;
-    gone.current.refused = true;
-    giveFocusBack(bar, gone);
+    if (!kept && gone.current?.slot === slot) setRefused(gone.current);
   };
   const quickOptions = (quick ?? []).flatMap((option) =>
     typeof option !== "string" ? [option] : catalogue && catalogueIndex(catalogue).byId.has(option) ? [fromCatalogue({ key: option }, catalogue)] : [],
@@ -407,11 +409,10 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
   );
 }
 
-/** A reaction that left while it had focus: its `data-glide` name, what has focus since (`undefined` until the hand-off has run), and whether the app refused to remove it. */
+/** A reaction that left while it had focus: its `data-glide` name, and what has had focus since (`undefined` until the hand-off has run). */
 interface Gone {
   slot: string;
   to: Element | null | undefined;
-  refused: boolean;
 }
 
 /** Forgets a reaction that left with focus at the person's next press, key or input: they have gone on, so focus stays with them. */
@@ -424,10 +425,9 @@ function forgetOnInput(gone: RefObject<Gone | undefined>): void {
   for (const type of ["keydown", "pointerdown", "click", "input"]) document.addEventListener(type, forget, { capture: true, signal: heard.signal });
 }
 
-/** Gives focus back to a reaction that left with it, once the app has refused to remove it and it is drawn again, if focus is still where the hand-off put it. */
-function giveFocusBack(bar: RefObject<HTMLDivElement | null>, gone: RefObject<Gone | undefined>): void {
-  const left = gone.current;
-  if (!left?.refused || document.activeElement !== left.to) return;
+/** Gives focus back to a reaction that left with it and is drawn again, if focus is still where the hand-off put it. */
+function giveFocusBack(bar: RefObject<HTMLDivElement | null>, left: Gone): void {
+  if (document.activeElement !== left.to) return;
   const back = [...(bar.current?.children ?? [])].find((item): item is HTMLElement => (item as HTMLElement).dataset.glide === left.slot);
   // The person may have scrolled on while the app was answering.
   back?.focus({ preventScroll: true });
@@ -453,6 +453,7 @@ function useGlide(bar: RefObject<HTMLDivElement | null>, reduced: boolean, gone:
   const drawn = useRef(false);
   const land = useCallback((event: FocusEvent) => {
     if (lastPress() === "keyboard") endGlides(glideItems(event.currentTarget as Element), ours.current);
+    // Stryker disable next-line ArrayDeclaration: equivalent; any constant dependency list keeps one listener
   }, []);
   const readBoxes = (items: HTMLElement[]) => new Map(items.map((item) => [item.dataset.glide!, { left: item.offsetLeft, top: item.offsetTop, width: Number.parseFloat(getComputedStyle(item).width), part: item.dataset.ouroPart }] as [string, Box]));
   useLayoutEffect(() => {

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ReactionBar, type Reaction } from "@/registry/ouro/components/ouro/reaction-bar/reaction-bar";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { watchAnnouncements } from "@/registry/ouro/lib/ouro/testing/announcements";
@@ -151,6 +151,68 @@ describe("ReactionBar optimistic with a refused removal", () => {
     await act(async () => answers[0]!.refuse());
     expect(named("Laugh")).toBeDefined();
     expect(document.activeElement).toBe(named("Heart"));
+  });
+
+  it("leaves focus alone after a press whose handler stops it from bubbling", async () => {
+    const { host, named, press, answers } = await refusing();
+    await press("Laugh");
+    host.addEventListener("pointerdown", (event) => event.stopPropagation());
+    host.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    await act(async () => answers[0]!.refuse());
+    expect(document.activeElement).toBe(named("Heart"));
+  });
+
+  it("stops listening to the page at the person's next press", async () => {
+    const listening = vi.spyOn(document, "addEventListener");
+    try {
+      const { host, press } = await refusing();
+      listening.mockClear();
+      await press("Laugh");
+      const signals = listening.mock.calls.flatMap(([type, , options]) => (type === "input" ? [(options as AddEventListenerOptions).signal!] : []));
+      expect(signals.map((signal) => signal.aborted)).toEqual([false]);
+      host.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      expect(signals.map((signal) => signal.aborted)).toEqual([true]);
+    } finally {
+      listening.mockRestore();
+    }
+  });
+
+  it("moves focus once for a refusal, so a later redraw leaves it where it has gone", async () => {
+    const { named, press, answers, change } = await refusing();
+    await press("Laugh");
+    await act(async () => answers[0]!.refuse());
+    expect(document.activeElement).toBe(named("Laugh"));
+    named("Heart")!.focus();
+    await act(async () => change(three.map((reaction) => ({ ...reaction, count: 2 }))));
+    expect(document.activeElement).toBe(named("Heart"));
+  });
+
+  it("leaves focus alone when a reaction the app had dropped before refusing is added later", async () => {
+    const { named, press, answers, change } = await refusing();
+    await press("Laugh");
+    await act(async () => {
+      change(three.filter((reaction) => reaction.key !== "Laugh"));
+      answers[0]!.refuse();
+    });
+    expect(named("Laugh")).toBeUndefined();
+    await act(async () => change(three));
+    expect(named("Laugh")).toBeDefined();
+    expect(document.activeElement).toBe(named("Heart"));
+  });
+
+  it("gives focus back without scrolling the page to it", async () => {
+    const { host, named, press, answers } = await refusing();
+    const space = document.createElement("div");
+    space.style.height = "5000px";
+    host.after(space);
+    nodes.push(space);
+    await press("Laugh");
+    window.scrollTo({ top: 3000, behavior: "instant" });
+    const before = window.scrollY;
+    expect(before).toBeGreaterThan(1000);
+    await act(async () => answers[0]!.refuse());
+    expect(document.activeElement).toBe(named("Laugh"));
+    expect(window.scrollY).toBe(before);
   });
 
   it("waits for the app's own answer when someone else adds the reaction first", async () => {
