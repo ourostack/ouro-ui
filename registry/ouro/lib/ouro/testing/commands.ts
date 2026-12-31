@@ -1459,6 +1459,8 @@ export const touchDrag: BrowserCommand<[TouchDragOptions]> = async (ctx, { from,
     refused = true;
     throw error;
   }
+  // The page can still be handling the touch when the test ends, after Chromium has answered for it.
+  await input(async () => {});
 };
 
 export interface DoubleTapOptions {
@@ -1521,6 +1523,8 @@ export const doubleTap: BrowserCommand<[DoubleTapOptions]> = async (ctx, { at, g
       throw error;
     }
   }
+  // The page can still be handling the touch when the test ends, after Chromium has answered for it.
+  await input(async () => {});
 };
 
 export interface PointerPressOptions {
@@ -1573,18 +1577,19 @@ export const parkPointer: BrowserCommand<[]> = async (ctx) => {
 };
 
 /**
- * Ends whatever an earlier test left the mouse doing: a button still down, or a native drag. While a drag is open, Chromium
+ * Ends whatever an earlier test left the mouse doing: a button still down, or a native drag. It lifts a finger left down too. While a drag is open, Chromium
  * drops the moves and clicks Playwright sends, and Playwright still reports each click as done. The mouse projects call this before each test
  * (testing/pointer-setup.ts), and so does `ouro-touch` (testing/touch-setup.ts). It would end a press or drag a test is
  * holding, so a test that only wants the mouse out of the way calls `parkPointer`.
  * When nothing was left, the page gets no press, release, click or drag event; a hover ends, as with `parkPointer`.
  * It also stops the kit's mouse and touch commands that a timed-out test left waiting or running: each throws instead of sending
- * its next input, and what it had already sent gets up to 5 seconds to arrive before the buttons are released. A `touchDrag` or `doubleTap`
+ * its next input, and what it had already sent gets up to 5 seconds to arrive before the buttons are released. A `touchDrag`, or a tap of `doubleTap`,
  * that has touched down finishes within those seconds, so its finger lifts, and then throws. Vitest's own clicks
  * end with their test (testing/command-deadline.ts). A command that a timed-out test's code sends later still runs.
  * @claim "It also stops the kit's mouse and touch commands that a timed-out test left waiting or running" registry/ouro/lib/ouro/testing/commands.test.ts verify:testExists(registry/ouro/lib/ouro/testing/commands.test.ts::a press left waiting by a timed-out test never lands in the next one) verify:testExists(registry/ouro/lib/ouro/testing/commands.test.ts::a drag left running by a timed-out test sends the next one nothing, and holds no button) verify:testExists(scripts/touch-kit-frames.test.mjs::a touch drag still waiting for its frame when its test ends sends no touch)
  * @claim "what it had already sent gets up to 5 seconds to arrive before the buttons are released" scripts/reset-pointer-page.test.mjs verify:testExists(scripts/reset-pointer-page.test.mjs::resetPointer releases the button only once a press still on its way has arrived, and the drag sends nothing more) verify:testExists(scripts/reset-pointer-page.test.mjs::resetPointer goes on after 5 seconds when the browser never answers a drag's move)
- * @claim "A `touchDrag` or `doubleTap` that has touched down finishes within those seconds" scripts/touch-kit-frames.test.mjs verify:testExists(scripts/touch-kit-frames.test.mjs::a touch drag under way when its test ends lifts its finger before the next test, then throws)
+ * @claim "It lifts a finger left down too." scripts/touch-kit-frames.test.mjs verify:testExists(scripts/touch-kit-frames.test.mjs::a lift still waiting when its test ends is sent once by resetPointer, and never into the next test's gesture)
+ * @claim "that has touched down finishes within those seconds" scripts/touch-kit-frames.test.mjs verify:testExists(scripts/touch-kit-frames.test.mjs::a touch drag under way when its test ends lifts its finger before the next test, then throws)
  * @claim "Vitest's own clicks end with their test" registry/ouro/lib/ouro/testing/commands.test.ts verify:testExists(registry/ouro/lib/ouro/testing/commands.test.ts::a click left waiting by a timed-out test never lands in the next one)
  * @claim "Ends whatever an earlier test left the mouse doing: a button still down, or a native drag." registry/ouro/lib/ouro/testing/commands.test.ts verify:testExists(registry/ouro/lib/ouro/testing/commands.test.ts::resetPointer releases a button left down on a draggable, and no drag opens after it) verify:testExists(registry/ouro/lib/ouro/testing/commands.test.ts::resetPointer releases the right and middle buttons too, alone or with another) verify:testExists(registry/ouro/lib/ouro/testing/commands.test.ts::resetPointer ends a drag the mouse still holds, with no drop, so the next presses arrive)
  * @claim "While a drag is open, Chromium drops the moves and clicks Playwright sends" registry/ouro/lib/ouro/testing/commands.test.ts verify:testExists(registry/ouro/lib/ouro/testing/commands.test.ts::resetPointer ends a native drag Playwright does not know of, so the next presses arrive)
@@ -1611,6 +1616,12 @@ export const resetPointer: BrowserCommand<[]> = async (ctx) => {
   const cancel = () => session?.send("Input.dispatchDragEvent", { type: "dragCancel", x: -1, y: -1, data: { items: [], dragOperationsMask: 65535 } });
   // A press that arrived after the release would stay down for the whole of the next test.
   if (turn) await atMost(POINTER_IN_FLIGHT_MS, Promise.allSettled(turn.inFlight));
+  // Lifted here, with nothing waiting to see it: the element it touched may have gone with its test.
+  const finger = fingersDown.get(ctx.page);
+  if (session && finger) {
+    fingersDown.delete(ctx.page);
+    await atMost(POINTER_IN_FLIGHT_MS, session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }).catch(() => {}));
+  }
   await release();
   // Chromium crashes, and takes every open page with it, when the cancel arrives after a page has started a drag and before the
   // browser has registered it. With the buttons up no new drag opens, and two frames let one already on its way arrive.
@@ -1828,7 +1839,7 @@ function noFingerDown(error: unknown): boolean {
 async function releaseFinger(command: string, page: Page, session: CDPSession, input: ReturnType<typeof pointerInput>) {
   const finger = fingersDown.get(page);
   if (!finger) return;
-  // Forgotten only as its lift is sent: a lift stopped with its test leaves the finger for the next gesture to lift.
+  // Forgotten only as its lift is sent: a lift stopped with its test leaves the finger for `resetPointer` to lift.
   const send = () =>
     input(() => {
       fingersDown.delete(page);
@@ -1881,8 +1892,11 @@ export const touchStep: BrowserCommand<[TouchStepOptions]> = async (ctx, step) =
   const input = pointerInput("touchStep", page);
   const session = await chromiumSession(ctx);
   if (!session) throw new Error("touchStep: CDP input is Chromium only");
-  if (step.type === "touchEnd") return releaseFinger("touchStep", page, session, input);
-  if (step.type === "touchStart") await releaseFinger("touchStep", page, session, input);
+  if (step.type !== "touchMove") await releaseFinger("touchStep", page, session, input);
+  if (step.type === "touchEnd") {
+    await input(async () => {});
+    return;
+  }
   const { type, x, y } = step;
   const last = fingersDown.get(page);
   const startX = type === "touchMove" && last ? last.startX : x;
@@ -1917,6 +1931,8 @@ export const touchStep: BrowserCommand<[TouchStepOptions]> = async (ctx, step) =
     const handler = await sendTouch("touchStep", page, session, { type, x, y, ...(slop ? { slop: true } : {}) }, finger.frame ? { frame: finger.frame } : { point: { x, y } }, send);
     if (type === "touchStart") finger.frame = handler;
   }
+  // The page can still be handling the touch when the test ends, after Chromium has answered for it.
+  await input(async () => {});
 };
 
 /** Slows the page's CPU by a factor, and a factor of one puts it back (Chromium only; another browser ignores it). */

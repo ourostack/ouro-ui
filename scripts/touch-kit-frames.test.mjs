@@ -778,7 +778,7 @@ test("a touch drag under way when its test ends lifts its finger before the next
   }
 });
 
-test("a lift still waiting when its test ends leaves the next test's finger down, and that test lifts the old one", async () => {
+test("a lift still waiting when its test ends is sent once by resetPointer, and never into the next test's gesture", async () => {
   const { ctx, sent, stop } = stage({ onPage: true, listAfter: 60_000, holds: true });
   Object.assign(ctx.page, { evaluate: async () => {}, mouse: { move: async () => {}, up: async () => {} } });
   try {
@@ -786,11 +786,34 @@ test("a lift still waiting when its test ends leaves the next test's finger down
     const lifted = assert.rejects(touchStep(ctx, { type: "touchEnd" }), /^Error: touchStep: the test that ran this has ended, so it stops here\./);
     await resetPointer(ctx);
     await lifted;
+    assert.deepEqual(sentTypes(sent), ["touchStart", "touchEnd"]);
     await touchStep(ctx, { type: "touchStart", x: 100, y: 50 });
-    assert.deepEqual(sentTypes(sent), ["touchStart", "touchEnd", "touchStart"]);
     await touchStep(ctx, { type: "touchMove", x: 100, y: 60 });
     await touchStep(ctx, { type: "touchEnd" });
     assert.deepEqual(sentTypes(sent), ["touchStart", "touchEnd", "touchStart", "touchMove", "touchEnd"]);
+  } finally {
+    stop();
+  }
+});
+
+test("a touch step the page is still handling when its test ends throws, though Chromium had answered", async () => {
+  const { ctx, tests, sent, stop } = stage({ onPage: true, listAfter: 60_000, holds: true });
+  const evaluate = tests.evaluate.bind(tests);
+  const [waiting, handled] = [Promise.withResolvers(), Promise.withResolvers()];
+  tests.evaluate = async (call) => {
+    if (!call.includes(')("wait"')) return evaluate(call);
+    waiting.resolve();
+    await handled.promise;
+    return evaluate(call);
+  };
+  Object.assign(ctx.page, { evaluate: async () => {}, mouse: { move: async () => {}, up: async () => {} } });
+  try {
+    const step = assert.rejects(touchStep(ctx, { type: "touchStart", x: 100, y: 50 }), /^Error: touchStep: the test that ran this has ended, so it stops here\./);
+    await waiting.promise;
+    await resetPointer(ctx);
+    handled.resolve();
+    await step;
+    assert.deepEqual(sentTypes(sent), ["touchStart", "touchEnd"]);
   } finally {
     stop();
   }

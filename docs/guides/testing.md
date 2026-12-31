@@ -44,7 +44,7 @@ export default mergeConfig(
 );
 ```
 
-`ouroTestProjects` returns three projects: `ouro-chromium`, `ouro-webkit` and `ouro-touch` (Chromium as a 390x844 touch phone, for files named `*.touch.test.tsx`).[^projects] In the two mouse projects, the mouse moves off the test frame before each test, so no test starts over an element an earlier test left hovered.[^pointer-park] A button or a native drag that an earlier test left held ends then too, because Chromium drops the clicks Playwright sends while a drag is open.[^open-drag] A click, press or drag that a timed-out test left waiting or running stops too, so it can't act in the next test.[^left-running] What that test's own code sends later can still arrive, so fix the test that timed out first. Run them with `npx vitest run`, and the specs with `npx playwright test e2e/ouro`.
+`ouroTestProjects` returns three projects: `ouro-chromium`, `ouro-webkit` and `ouro-touch` (Chromium as a 390x844 touch phone, for files named `*.touch.test.tsx`).[^projects] In the two mouse projects, the mouse moves off the test frame before each test, so no test starts over an element an earlier test left hovered.[^pointer-park] A button or a native drag that an earlier test left held ends then too, because Chromium drops the clicks Playwright sends while a drag is open.[^open-drag] A click, press or drag that a timed-out test left waiting or running stops too, so it can't act in the next test.[^left-running] What that test's own code sends later can still arrive, and on Vitest 4 so can a click it left waiting, so fix the test that timed out first. Run them with `npx vitest run`, and the specs with `npx playwright test e2e/ouro`.
 
 To measure coverage of the installed files, use the same settings as Ouro UI's repository:
 
