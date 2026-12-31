@@ -63,10 +63,10 @@ These tests run in every conformance run, whatever stories it selects, on the fi
 
 - **Escape** goes back one popup at a time. When it closes none but changes what the page offers, as a question before a dialog closes does, or a search box it only clears, the run goes on and uses that too.[^escape]
 - **A field that starts with text** is typed over, so its list opens, and is emptied when no choice matches.[^prefilled]
-- **A popup that opens late** is waited for, for up to a second, when its button has `aria-haspopup`.[^late-popup] Give a button that loads its menu that attribute. A choice added to a list that loads each time it opens is waited for as well.[^late-popup]
-- **A button the page builds again** is found again under the same name, or under a new one when it alone was added.[^rebuilt] A button that was on the page all along is not taken for it.[^rebuilt] In a list that builds every row again as it removes one, the button of the last menu a choice closed is taken as the one that left.[^rebuilt]
-- **A button that shows only while its row is hovered** is looked for by pointing at the row again.[^hovered]
-- **What a run did not use**, as when it reached its limit on actions, is listed at the end of the log, by story and width.[^unused] The list fails nothing by itself.
+- **A popup that opens late** is waited for when its button has `aria-haspopup`, and a first press that opens nothing within three seconds fails.[^late-popup] Give a button that loads its menu that attribute: without it, a late popup is found only when it opens within half a second or before the next action, and can be put down to the next button.[^late-popup] A choice added to a list that loads each time it opens is waited for as well.[^late-popup]
+- **A button the page builds again** is found again under the same name, or under a new one when it alone was added, it has `aria-haspopup`, and what it opens holds something the first one did.[^rebuilt] A button that was on the page all along is not taken for it.[^rebuilt] In a list that builds every row again as it removes one, the button of the last menu a choice closed is taken as the one that left.[^rebuilt]
+- **A button that shows only while its row is hovered** is looked for by pointing at the row again, unless the row has gone.[^hovered]
+- **What a run did not use**, as when it reached its limit on actions, is listed at the end of the log, by story and width.[^unused] The list fails nothing by itself, and leaves out what is past the third control of one part.[^unused]
 
 ## Declaring an exception
 

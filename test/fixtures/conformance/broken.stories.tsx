@@ -19,8 +19,8 @@ function SelfRemoving() {
 /** Focus: a button that removes itself when pressed, and hands focus nowhere. */
 export const SelfRemovingButton: Story = { render: () => <SelfRemoving /> };
 
-/** A menu that every choice closes, handing focus back to its button except after `drops`; `brings` joins it and `takes` leaves it once "First" is chosen, with `once` it opens a single time, with `slow` its choices load each time it opens again, with `late` it takes 400 ms to open again (every time, with "always"), with `trails` what was brought is listed 400 ms after the rest, with `covers` a choice lays a sheet over its button (for four seconds, with "a moment"), and `ends` calls `onEnd`, for the button to be turned off, or taken away with `goes`, with `ended`. With `counts`, each choice builds the button again under another name. */
-function ChoiceMenu({ label = "Choose", choices, brings = [], takes, drops, once = false, slow = false, late = false, trails = false, covers = false, ends, ended = false, goes = false, counts = false, onEnd }: { label?: string; choices: string[]; brings?: string[]; takes?: string; drops?: string; once?: boolean; slow?: boolean; late?: boolean | "always"; trails?: boolean; covers?: boolean | "a moment"; ends?: string; ended?: boolean; goes?: boolean; counts?: boolean; onEnd?: () => void }) {
+/** A menu that every choice closes, handing focus back to its button except after `drops`; `brings` joins it and `takes` leaves it once "First" is chosen, with `once` it opens a single time, with `slow` its choices load each time it opens again, with `late` it takes 400 ms to open again (every time, with "always"), with `trails` what was brought is listed 400 ms after the rest, with `covers` a choice lays a sheet over its button (for four seconds, with "a moment"), and `ends` calls `onEnd`, for the button to be turned off, or taken away with `goes`, with `ended`. With `counts`, each choice builds the button again under another name; with `plain` the button doesn't say it opens a menu. */
+function ChoiceMenu({ label = "Choose", choices, brings = [], takes, drops, once = false, slow = false, late = false, trails = false, covers = false, ends, ended = false, goes = false, counts = false, plain = false, onEnd }: { label?: string; choices: string[]; brings?: string[]; takes?: string; drops?: string; once?: boolean; slow?: boolean; late?: boolean | "always"; trails?: boolean; covers?: boolean | "a moment"; ends?: string; ended?: boolean; goes?: boolean; counts?: boolean; plain?: boolean; onEnd?: () => void }) {
   const [open, setOpen] = useState(false);
   const [shown, setShown] = useState(choices);
   const [loaded, setLoaded] = useState(true);
@@ -83,7 +83,7 @@ function ChoiceMenu({ label = "Choose", choices, brings = [], takes, drops, once
   return (
     <div>
       {ended && goes ? null : (
-        <button key={counts ? chosen : 0} type="button" ref={opener} aria-haspopup="menu" aria-expanded={open} disabled={ended} onClick={press}>
+        <button key={counts ? chosen : 0} type="button" ref={opener} aria-haspopup={plain ? undefined : "menu"} aria-expanded={open} disabled={ended} onClick={press}>
           {counts ? `${label} ${chosen}` : label}
         </button>
       )}
@@ -141,6 +141,12 @@ export const LateMenuDropsFocus: Story = { render: () => <ChoiceMenu choices={["
 /** Focus: a menu that takes a moment to open every time, the first too, and whose second choice alone hands focus nowhere. */
 export const FirstLateMenuDropsFocus: Story = { render: () => <ChoiceMenu choices={["First", "Second"]} drops="Second" late="always" /> };
 
+/** Focus: the same menu, whose button doesn't say it opens one. */
+export const PlainLateMenuDropsFocus: Story = { render: () => <ChoiceMenu choices={["First", "Second"]} drops="Second" late="always" plain /> };
+
+/** Focus: a button that says it opens a menu, and opens none. */
+export const MenuNeverOpens: Story = { render: () => <button type="button" aria-haspopup="menu" aria-expanded={false}>Choose</button> };
+
 /** Focus: a menu whose choices load each time it opens again, and whose first brings another, which alone hands focus nowhere. */
 export const SlowListBringsFocusDrop: Story = { render: () => <ChoiceMenu choices={["First"]} brings={["Brought"]} drops="Brought" slow /> };
 
@@ -152,6 +158,48 @@ export const CoveredForAMomentDropsFocus: Story = { render: () => <ChoiceMenu ch
 
 /** Focus: a menu whose button is built again under another name after each choice, and whose second choice alone hands focus nowhere. */
 export const RenamedMenuDropsFocus: Story = { render: () => <ChoiceMenu choices={["First", "Second"]} drops="Second" counts /> };
+
+/** A menu whose first choice puts the button of another menu in its button's place. */
+function AnotherMenu() {
+  const [ended, setEnded] = useState(false);
+  return (
+    <>
+      <ChoiceMenu choices={["First", "Second"]} ends="First" ended={ended} goes onEnd={() => setEnded(true)} />
+      {ended ? <ChoiceMenu label="Paint" choices={["Red", "Blue"]} /> : null}
+    </>
+  );
+}
+
+/** Focus: such a menu, whose second choice is never offered again. The other menu offers all of its own. */
+export const AnotherMenuInItsPlace: Story = { render: () => <AnotherMenu /> };
+
+/** Focus: such a menu that says why. */
+export const NotOfferedAgainAnotherInItsPlace: Story = {
+  parameters: { conformance: { notOfferedAgain: { "unmarked/? Choose": "the first choice is final" } } },
+  render: () => <AnotherMenu />,
+};
+
+/** Rows that each go when their button is pressed, the first with a menu button after it. */
+function RemovableRow() {
+  const [gone, setGone] = useState(false);
+  const after = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (gone) after.current?.focus();
+  }, [gone]);
+  return gone ? <p ref={after} tabIndex={-1}>Archived.</p> : <div><button type="button" onClick={() => setGone(true)}>Archive</button><ChoiceMenu choices={["First", "Second"]} once /></div>;
+}
+
+/** Focus: a menu that opens once and says why, after a button that takes the menu's button away. */
+export const NotOfferedAgainAfterOneThatRemovesIt: Story = {
+  parameters: { conformance: { notOfferedAgain: { "unmarked/? Choose": "asked once" } } },
+  render: () => <RemovableRow />,
+};
+
+/** Focus: a menu's button that something covers from the start, though its story says the menu isn't offered again. */
+export const CoveredFromTheStartForAReason: Story = {
+  parameters: { conformance: { notOfferedAgain: { "unmarked/? Choose": "asked once" } } },
+  render: () => <><ChoiceMenu choices={["First", "Second"]} /><div style={{ position: "fixed", inset: 0 }} /></>,
+};
 
 /** Focus: a button that something covers from the start, so the run never presses it. */
 export const CoveredFromTheStart: Story = {
@@ -169,9 +217,9 @@ export const NotOfferedAgainMisspelt: Story = {
   render: () => <ChoiceMenu choices={["First", "Second"]} />,
 };
 
-/** A row whose menu button shows only while the pointer is over the row, as a message's actions do. */
-function HoveredRow() {
-  const [over, setOver] = useState(true);
+/** A row whose menu button shows only while the pointer is over the row, as a message's actions do, or from the start with `starts`. `onFirst` takes the place of what the first choice does. */
+function HoveredRow({ starts = true, onFirst }: { starts?: boolean; onFirst?: () => void }) {
+  const [over, setOver] = useState(starts);
   const [open, setOpen] = useState(false);
   const row = useRef<HTMLDivElement>(null);
   const close = () => {
@@ -185,7 +233,7 @@ function HoveredRow() {
       </div>
       {open ? (
         <div role="menu" aria-label="Choices" data-open="" style={{ position: "fixed", insetInlineStart: 0, bottom: 0 }}>
-          <button type="button" role="menuitem" autoFocus onClick={close}>First</button>
+          <button type="button" role="menuitem" autoFocus onClick={onFirst ?? close}>First</button>
           <button type="button" role="menuitem" onClick={() => setOpen(false)}>Second</button>
         </div>
       ) : null}
@@ -195,6 +243,25 @@ function HoveredRow() {
 
 /** Focus: such a menu, whose second choice hands focus nowhere. */
 export const MenuWhileHoveredDropsFocus: Story = { render: () => <HoveredRow /> };
+
+function HoveredRows() {
+  const [removed, setRemoved] = useState(false);
+  const status = useRef<HTMLParagraphElement>(null);
+  const remove = () => {
+    setRemoved(true);
+    status.current?.focus();
+  };
+  return (
+    <div>
+      {removed ? null : <HoveredRow key="first" onFirst={remove} />}
+      <HoveredRow key="second" starts={false} />
+      <p ref={status} tabIndex={-1} style={{ margin: 0 }}>Rows</p>
+    </div>
+  );
+}
+
+/** Focus: two such rows, the first of which goes with its menu's first choice. The second's button has the same name, and is not the first's. */
+export const HoveredRowRemoved: Story = { render: () => <HoveredRows /> };
 
 function WhenWide({ children }: { children: ReactNode }) {
   return window.innerWidth >= 640 ? children : <button type="button">More</button>;
@@ -306,13 +373,13 @@ export const ThirdNotOfferedAgainOutlived: Story = {
   render: () => <>{["Size", "Colour", "Shape"].map((label) => <ChoiceMenu key={label} label={label} choices={["First", "Second"]} slow={label === "Shape"} />)}</>,
 };
 
-/** Focus: a menu that opens once and says why, after as many buttons as one run uses, so the run can't show whether that is so. */
+/** Focus: a menu that opens once and says why, before as many buttons as one run uses, so the run ends with some unused and can't show whether that is so. */
 export const NotOfferedAgainPastTheRun: Story = {
   parameters: { conformance: { notOfferedAgain: { "unmarked/? Choose": "asked once" } } },
   render: () => (
     <>
-      {Array.from({ length: 60 }, (_, index) => <button key={index} type="button">Button {index + 1}</button>)}
       <ChoiceMenu choices={["First", "Second"]} once />
+      {Array.from({ length: 60 }, (_, index) => <button key={index} type="button">Button {index + 1}</button>)}
     </>
   ),
 };
@@ -426,9 +493,9 @@ export const NotOfferedAgainBesideItsNamesake: Story = {
   ),
 };
 
-/** A dialog with a checkbox and no button. Escape closes it, except with `stays`. */
-function CheckboxDialog({ stays = false }: { stays?: boolean }) {
-  const [open, setOpen] = useState(false);
+/** A dialog with a checkbox and no button, open from the start with `starts`. Escape closes it, except with `stays`. */
+function CheckboxDialog({ stays = false, starts = false }: { stays?: boolean; starts?: boolean }) {
+  const [open, setOpen] = useState(starts);
   const opener = useRef<HTMLButtonElement>(null);
   const escape = (event: KeyboardEvent) => {
     if (event.key !== "Escape" || stays) return;
@@ -458,12 +525,12 @@ export const NotOfferedAgainBehindDialog: Story = {
   ),
 };
 
-/** Focus: a menu that opens once and says why, after a dialog that Escape doesn't close, where the run ends before it reaches the menu. */
+/** Focus: a menu that opens once and says why, behind a dialog that is open from the start and that Escape doesn't close, so the run never reaches the menu. */
 export const NotOfferedAgainPastDialog: Story = {
   parameters: { conformance: { notOfferedAgain: { "unmarked/? Choose": "asked once" } } },
   render: () => (
     <>
-      <CheckboxDialog stays />
+      <CheckboxDialog stays starts />
       <ChoiceMenu choices={["First", "Second"]} once />
     </>
   ),
@@ -486,8 +553,9 @@ export const NotOfferedAgainMisspeltPastDialog: Story = {
   ),
 };
 
-/** A dialog that Escape doesn't close at once: it asks first, or with `clears` empties the dialog's search box. */
-function ReluctantDialog({ clears = false }: { clears?: boolean }) {
+/** A dialog that Escape doesn't close at once: it asks first, a single time with `once`, or with `clears` empties the dialog's search box. */
+function ReluctantDialog({ clears = false, once = false }: { clears?: boolean; once?: boolean }) {
+  const asked = useRef(false);
   const [open, setOpen] = useState(false);
   const [asks, setAsks] = useState(false);
   const [text, setText] = useState("");
@@ -499,8 +567,10 @@ function ReluctantDialog({ clears = false }: { clears?: boolean }) {
   }, [open, asks]);
   const escape = (event: KeyboardEvent) => {
     if (event.key !== "Escape") return;
-    if (!clears) setAsks(!asks);
-    else if (text !== "") setText("");
+    if (!clears && !(once && asked.current)) {
+      asked.current = true;
+      setAsks(!asks);
+    } else if (clears && text !== "") setText("");
     else {
       opener.current?.focus();
       setOpen(false);
@@ -526,6 +596,9 @@ function ReluctantDialog({ clears = false }: { clears?: boolean }) {
 
 /** Focus: a dialog that asks before Escape closes it, and whose question's second button hands focus nowhere. */
 export const EscapeAsksFirstDropsFocus: Story = { render: () => <ReluctantDialog /> };
+
+/** Focus: such a dialog that asks a single time, so its question's second button is never offered again. */
+export const EscapeAsksOnce: Story = { render: () => <ReluctantDialog once /> };
 
 /** Focus: a dialog whose first Escape only clears its search box, before a button on the page that hands focus nowhere. */
 export const EscapeClearsFirstDropsFocus: Story = { render: () => <><ReluctantDialog clears /><SelfRemoving /></> };
