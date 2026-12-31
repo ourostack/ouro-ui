@@ -395,9 +395,6 @@ test("the next test's presses arrive after a drag was left open", async () => {
 // Each pair below is one test that ends with a command still going, and the test after it.
 let leftover: { command: Promise<unknown>; page: ReturnType<typeof dragPage> } | undefined;
 
-/** The kit's own commands stay pending once stopped, so their tests watch the page for longer than the command would take to act. */
-const actsWithin = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
 /** Keeps a command its test doesn't wait for, so the next test can see how it ended. */
 function leave(command: Promise<unknown>, page: ReturnType<typeof dragPage>) {
   // Vitest starts a click only when something asks for its result, which the catch does.
@@ -420,12 +417,11 @@ test("a test ends while a press still waits for its button", async () => {
 });
 
 test("a press left waiting by a timed-out test never lands in the next one", async () => {
-  const { page: pressed } = leftover!;
+  const { command, page: pressed } = leftover!;
   const button = lateButton();
   try {
     pressed.events.length = 0;
-    // Playwright looks for the button again at least every half second.
-    await actsWithin(1500);
+    await expect(command).rejects.toThrow("pointerPress: the test that ran this has ended, so it stops here.");
     expect(pressed.events).toEqual([]);
     await pressed.expectPresses();
   } finally {
@@ -442,10 +438,10 @@ test("a test ends while a drag still runs", async () => {
 });
 
 test("a drag left running by a timed-out test sends the next one nothing, and holds no button", async () => {
-  const { page: dragged } = leftover!;
+  const { command, page: dragged } = leftover!;
   try {
     dragged.events.length = 0;
-    await actsWithin(2500);
+    await expect(command).rejects.toThrow("drag: the test that ran this has ended, so it stops here.");
     expect(dragged.events).toEqual([]);
     await dragged.expectPresses();
   } finally {

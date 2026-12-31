@@ -120,19 +120,19 @@ describe("trackUserEventCommands", () => {
     expect(track).not.toHaveBeenCalled();
   });
 
-  it("leaves a stopped command pending, so nothing of its test runs on and nothing is left unhandled", async () => {
+  it("rejects a stopped command, so its test's cleanup runs, and one that nobody awaits doesn't fail the run", async () => {
     const stopped = new Error("drag: the test that ran this has ended, so it stops here.");
     const state: { runner: object; commands: Commands } = { runner: {}, commands: { triggerCommand: () => Promise.reject(stopped) } };
     trackUserEventCommands(state);
-    const ranOn = vi.fn();
+    const cleanUp = vi.fn();
     const unhandled = vi.fn((event: PromiseRejectionEvent) => event.preventDefault());
     window.addEventListener("unhandledrejection", unhandled);
     try {
-      void state.commands.triggerCommand("drag", [{}]).then(ranOn);
-      void state.commands.triggerCommand("drag", [{}]).finally(ranOn);
+      void state.commands.triggerCommand("drag", [{}]);
+      await expect(state.commands.triggerCommand("drag", [{}]).finally(cleanUp)).rejects.toBe(stopped);
       // The browser reports an unhandled rejection in a task of its own, after this one.
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      expect(ranOn).not.toHaveBeenCalled();
+      expect(cleanUp).toHaveBeenCalledOnce();
       expect(unhandled).not.toHaveBeenCalled();
     } finally {
       window.removeEventListener("unhandledrejection", unhandled);
