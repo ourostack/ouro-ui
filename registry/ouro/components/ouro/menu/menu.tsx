@@ -490,9 +490,9 @@ function hideGuards(element: HTMLElement | null): () => void {
  * its popup, the pair around its trigger, and the pair around the element that owns its portal. The last two sit in the
  * app's own markup. Tab still stops on them.
  */
-function hideOwnGuards(positioner: HTMLElement, trigger: RefObject<HTMLElement | null> | undefined): () => void {
+function hideOwnGuards(positioner: HTMLElement, trigger: RefObject<HTMLElement | null>): () => void {
   const { id } = positioner.closest('[data-ouro="menu-portal"]')!;
-  const guards = (sibling: Element | null) => sibling !== null && (sibling === trigger?.current || sibling.getAttribute("aria-owns") === id);
+  const guards = (sibling: Element | null) => sibling !== null && (sibling === trigger.current || sibling.getAttribute("aria-owns") === id);
   const hide = (element: Element) => {
     if (!element.matches("[data-base-ui-focus-guard][role]")) return;
     if (!positioner.contains(element) && !guards(element.previousElementSibling) && !guards(element.nextElementSibling)) return;
@@ -548,7 +548,7 @@ function MenuSurface({
   open?: boolean | undefined;
   /** An anchored menu's focus on closing. */
   finalFocus?: (() => HTMLElement | boolean) | undefined;
-  /** A dropdown's trigger, which has focus guards of its own. */
+  /** The trigger of a menu that is no submenu: a dropdown's has focus guards of its own. */
   trigger?: RefObject<HTMLElement | null> | undefined;
   /** See {@link MenuBaseProps.collisionBoundary} and {@link MenuBaseProps.collisionPadding}. */
   collisionBoundary?: MenuBaseProps["collisionBoundary"];
@@ -582,7 +582,12 @@ function MenuSurface({
   const inMenu = useContext(MenuContext) !== null;
   const inBar = useContext(MenuBarContext);
   const inside = inMenu || inBar;
-  const hidePositionerGuards = useCallback((element: HTMLElement | null) => (inside ? hideGuards(element) : hideOwnGuards(element!, trigger)), [inside, trigger]);
+  // A dropdown in a dialog that a menu holds is inside that menu, but has a trigger with guards of its own.
+  const hidePositionerGuards = useCallback(
+    (element: HTMLElement | null) => (trigger === undefined || inBar ? hideGuards(element) : hideOwnGuards(element!, trigger)),
+    // Stryker disable next-line ArrayDeclaration: a mounted menu keeps its trigger's ref and its place in or out of a bar.
+    [trigger, inBar],
+  );
   const surface = (
     <BaseMenu.Portal data-slot="menu-portal" {...portal} data-ouro="menu-portal" className={floatingPortalClass}>
       <PortalScope>

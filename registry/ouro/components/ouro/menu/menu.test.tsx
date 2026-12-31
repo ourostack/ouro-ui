@@ -1108,14 +1108,36 @@ describe("Menu items", () => {
     // Opened again at once, while it closes, and then after it has closed: the trigger's guards are new ones each time.
     for (const closed of [false, true]) {
       const before = trigger().previousElementSibling;
+      const positioner = document.querySelector('[data-ouro="menu-positioner"]');
       await r.rerender(menu(false));
       if (closed) await expect.poll(() => document.querySelector('[data-ouro="menu-positioner"]')).toBeNull();
       await r.rerender(menu(true));
+      if (!closed) expect(document.querySelector('[data-ouro="menu-positioner"]')).toBe(positioner);
       await expect.poll(own).toHaveLength(6);
       expect(trigger().previousElementSibling).not.toBe(before);
       guardsAsOnApple();
       await expectHidden();
     }
+  });
+
+  it("hides the focus guards beside a dropdown's trigger in a dialog that another menu holds", async () => {
+    triggerGuardsAsOnApple();
+    await render(
+      <Menu trigger={<Button>Recipe</Button>} open onOpenChange={() => {}}>
+        <Dialog open onOpenChange={() => {}} title="Share">
+          <Menu trigger={<Button>Actions</Button>} open onOpenChange={() => {}}>
+            <MenuItem>Edit</MenuItem>
+          </Menu>
+        </Dialog>
+      </Menu>,
+    );
+    const inner = [...document.querySelectorAll('[data-ouro="button"]')].find((button) => button.textContent === "Actions")!;
+    const beside = () => [inner.previousElementSibling!, inner.nextElementSibling!];
+    await expect.poll(() => beside().map((guard) => guard?.hasAttribute("data-base-ui-focus-guard"))).toEqual([true, true]);
+    await expect.poll(() => beside().map((guard) => [guard.getAttribute("role"), guard.getAttribute("aria-hidden"), guard.getAttribute("tabindex")])).toEqual([
+      [null, "true", "0"],
+      [null, "true", "0"],
+    ]);
   });
 
   it("renders every entry type from items", async () => {
