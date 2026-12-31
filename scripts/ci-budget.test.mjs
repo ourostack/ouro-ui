@@ -841,7 +841,7 @@ test("the run prints the screen-reader lane's line and records it, both when the
   assert.deepEqual([none.record.laneRan, none.record.laneCriticalPathSeconds, none.record.laneWorkPathSeconds], [false, null, null]);
 });
 
-test("jobs answer, then the baseline read gets 502s: the pull request run reports budget unavailable and exits 1", async () => {
+test("jobs answer, then the recent runs read gets 502s: the pull request run reports budget unavailable and exits 1", async () => {
   const saved = { fetch: globalThis.fetch, log: console.log, base: retry.baseSeconds, env: { ...process.env } };
   const logged = [];
   Object.assign(process.env, { GH_TOKEN: "t", GITHUB_REPOSITORY: "o/r", RUN_ID: "1", RUN_ATTEMPT: "1", EVENT: "pull_request", FALLBACK: "false" });
@@ -905,18 +905,20 @@ test("empty or unreadable merge queue records cannot fail a pull request against
 test("a baseline API outage warns without failing an otherwise passing pull request", async () => {
   const saved = { fetch: globalThis.fetch, log: console.log, base: retry.baseSeconds, env: { ...process.env } };
   const logged = [];
-  Object.assign(process.env, { GH_TOKEN: "t", GITHUB_REPOSITORY: "o/r", RUN_ID: "1", RUN_ATTEMPT: "1", EVENT: "pull_request", FALLBACK: "false", HEAD_REF: "" });
+  const out = join(scratchDir("budget-"), "record.json");
+  Object.assign(process.env, { GH_TOKEN: "t", GITHUB_REPOSITORY: "o/r", RUN_ID: "1", RUN_ATTEMPT: "1", EVENT: "pull_request", FALLBACK: "false", HEAD_REF: "branch" });
   delete process.env["GITHUB_STEP_SUMMARY"];
   retry.baseSeconds = 0;
   console.log = (line) => logged.push(line);
   globalThis.fetch = async (url) => {
     const text = String(url);
-    if (text.includes("/jobs?")) return answer(200, JSON.stringify({ total_count: 2, jobs: [job("plan", 0, 0, 1), job("ci", 1, 1, 2)] }));
+    if (text.includes("/jobs?")) return answer(200, JSON.stringify({ total_count: 2, jobs: [job("plan", 0, 0, 1), job("ci", 1, 1, 17)] }));
     if (text.includes("event=merge_group")) return answer(502, "bad gateway");
+    if (text.includes("branch=")) return answer(502, "earlier work should not be read");
     return answer(200, '{"workflow_runs":[]}');
   };
   try {
-    assert.equal(await main(["--out", join(scratchDir("budget-"), "record.json")]), 0);
+    assert.equal(await main(["--out", out]), 0);
   } finally {
     globalThis.fetch = saved.fetch;
     console.log = saved.log;
@@ -924,6 +926,8 @@ test("a baseline API outage warns without failing an otherwise passing pull requ
     process.env = saved.env;
   }
   assert.ok(logged.some((line) => line.startsWith("::warning::Main's baseline")));
+  assert.ok(logged.some((line) => line.includes("with no work time from a passing merge queue run")));
+  assert.equal(JSON.parse(readFileSync(out, "utf8")).ceilingSeconds, null);
 });
 
 test("main's baseline reads the merge queue's passed runs, so a queue that cancels most of its groups still gives a work time and a ceiling above 10 minutes", async () => {

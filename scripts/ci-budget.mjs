@@ -566,7 +566,7 @@ async function judgeRun(argv) {
     } catch (error) {
       console.log(`::warning::Main's baseline, from its latest merge queue runs, could not be read: ${error.message}`);
     }
-    if (path.seconds > limit) {
+    if (path.seconds > limit && mainBaseline.workSeconds !== null) {
       try {
         earlier = await earlierWork({
           attempt,
@@ -635,7 +635,7 @@ async function judgeRun(argv) {
     `## CI time`,
     ``,
     `Critical path **${minutes(path.seconds)}**, work time (setup steps left out) **${minutes(work.seconds)}** (budget for a pull request: ${budget.targetMinutes} min; ${ceiling === null ? "work time cannot be compared without main's baseline" : `over ${minutes(limit)}, a work time more than ${budget.regressionMinutes} min over main's, or past ${minutes(ceiling)}, fails when the earlier attempt or the pull request's previous full run was past it too`}${fallback ? "; a full-suite fallback run is not judged" : ""}).`,
-    mainBaseline.seconds === null ? `Main's baseline: none (no passing merge queue run read).` : `Main's baseline, the median of its latest ${mainBaseline.values.length} passing merge queue runs: ${minutes(mainBaseline.seconds)}, work time ${mainBaseline.workSeconds === null ? "not recorded" : minutes(mainBaseline.workSeconds)}.`,
+    mainBaseline.seconds === null ? `Main's baseline: none (no passing full-suite timing record read).` : `Main's baseline, the median of its latest ${mainBaseline.values.length} passing merge queue runs: ${minutes(mainBaseline.seconds)}, work time ${mainBaseline.workSeconds === null ? "not available" : minutes(mainBaseline.workSeconds)}.`,
     ``,
     laneText,
     ``,

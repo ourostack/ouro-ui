@@ -4,6 +4,10 @@ How Ouro UI's CI decides a pull request: the required `ci` check and its jobs, t
 
 ## CI gates
 
+The CI budget reads an empty merge queue run list up to three times and logs the number of runs returned and timing records read.[^ci-budget-missing-baseline] Without main's work baseline, it warns instead of applying the fixed ceiling; an unmatched job or the screen-reader lane can still fail independently.[^ci-budget-missing-baseline]
+
+[^ci-budget-missing-baseline]: scripts/ci-budget.mjs verify:testExists(scripts/ci-budget.test.mjs::an empty merge queue answer is retried and a recorded run list restores the baseline) verify:testExists(scripts/ci-budget.test.mjs::empty or unreadable merge queue records cannot fail a pull request against a missing baseline) verify:testExists(scripts/ci-budget.test.mjs::a baseline API outage warns without failing an otherwise passing pull request)
+
 - Each app's install checks can start when its own preparation finishes.[^install-checks] The shipped-test shards wait for both Nova apps and for Vega only when the run includes Vega shards.[^install-checks] The required install gates still check the results across apps and count their own shard markers.[^install-checks]
 
 [^install-checks]: .github/workflows/ci.yml verify:testExists(scripts/workflows.test.mjs::each install check waits only for its own prepared app, and the gate waits for all checks and shards) verify:testExists(scripts/workflows.test.mjs::Nova shards wait for Vega only when the run includes Vega shards) verify:testExists(scripts/workflows.test.mjs::an install shard runs its share of the shipped tests by measured time, or a reduced run's, and its variant's check counts every shard's marker)
