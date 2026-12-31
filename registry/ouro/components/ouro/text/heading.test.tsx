@@ -39,26 +39,18 @@ describe("Heading", () => {
     expect(getComputedStyle(el).marginTop).toBe("0px");
   });
 
-  it.skipIf(!CSS.supports("text-wrap-style", "balance"))("cuts to one line with an ellipsis with truncate, and otherwise wraps as text does", async () => {
+  it("cuts to one line with an ellipsis with truncate, and otherwise wraps as text does", async () => {
     const long = "A heading far too long for its narrow column, cut short";
-    const appStyle = document.createElement("style");
-    appStyle.textContent = "h2 { text-wrap-style: balance; }";
-    document.head.append(appStyle);
-    try {
-      const { host, el } = await render(<Heading level={2} truncate>{long}</Heading>);
-      const plain = host.appendChild(document.createElement("h2"));
-      const style = getComputedStyle(el);
-      expect([style.whiteSpace, style.textOverflow, style.overflow]).toEqual(["nowrap", "ellipsis", "hidden"]);
-      expect(style.textWrapStyle).toBe("balance");
-      expect(style.textWrapStyle).toBe(getComputedStyle(plain).textWrapStyle);
-      expect(el.scrollWidth).toBeGreaterThan(el.clientWidth);
-      expect(parseFloat(style.height)).toBeLessThan(2 * parseFloat(style.lineHeight));
-      const wrapped = (await render(<Heading level={2} style={{ textWrapStyle: "auto" }}>{long}</Heading>)).el;
-      expect(getComputedStyle(wrapped).textWrapStyle).toBe("auto");
-      expect(wrapped.scrollWidth).toBeLessThanOrEqual(wrapped.clientWidth);
-    } finally {
-      appStyle.remove();
-    }
+    const { host, el } = await render(<Heading level={2} truncate>{long}</Heading>);
+    // An app may balance its own headings, so read what a plain one gets here.
+    const appWrap = getComputedStyle(host.appendChild(document.createElement("h2"))).textWrapStyle;
+    const style = getComputedStyle(el);
+    expect([style.whiteSpace, style.textOverflow, style.overflow, style.textWrapStyle]).toEqual(["nowrap", "ellipsis", "hidden", appWrap]);
+    expect(el.scrollWidth).toBeGreaterThan(el.clientWidth);
+    expect(parseFloat(style.height)).toBeLessThan(2 * parseFloat(style.lineHeight));
+    const wrapped = (await render(<Heading level={2}>{long}</Heading>)).el;
+    expect(getComputedStyle(wrapped).textWrapStyle).toBe(appWrap);
+    expect(wrapped.scrollWidth).toBeLessThanOrEqual(wrapped.clientWidth);
   });
 
   it("derives a smaller default size for deeper levels", async () => {

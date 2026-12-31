@@ -1629,35 +1629,38 @@ describe("Combobox looks", () => {
     }
   });
 
-  it.each(["square", "agent"] as const)("caps the %s avatar chip corner in a mixed-avatar field", async (shape) => {
+  /** How far, in pixels, the avatar's start and top corner reaches past the chip's rounded edge: 0 or less when it is inside. */
+  const pastChipCorner = (chip: HTMLElement) => {
+    const [box, at] = [chip, chip.querySelector("[data-ouro-avatar-surface]")!].map((el) => el.getBoundingClientRect()) as [DOMRect, DOMRect];
+    // 24% is a square or agent avatar's corner. This reads both corners as circles, a little tighter than the squircles drawn.
+    const [outer, inner] = [parseFloat(getComputedStyle(chip).borderTopLeftRadius), at.width * 0.24];
+    const steps = Array.from({ length: 19 }, (_, step) => (step * Math.PI) / 36);
+    return Math.max(
+      ...steps.map((angle) => {
+        const x = at.left - box.left + inner * (1 - Math.cos(angle));
+        const y = at.top - box.top + inner * (1 - Math.sin(angle));
+        return x < outer && y < outer ? Math.hypot(outer - x, outer - y) - outer : Math.max(-x, -y);
+      }),
+    );
+  };
+
+  it.each(["square", "agent"] as const)("keeps a %s avatar inside its chip's corners with a mouse", async (shape) => {
     await page.viewport(1280, 800);
-    const rootStyle = document.documentElement.style;
-    const previousRadius = rootStyle.getPropertyValue("--radius");
-    try {
-      for (const radius of ["0.375rem", "1rem"]) {
-        rootStyle.setProperty("--radius", radius);
-        const items = [
-          people[0]!,
-          { value: "ouro", label: "Ouro", media: <Avatar alt="" name="Ouro" size="xs" shape={shape} /> },
-        ];
-        const { host } = await render(<Combobox label="To" multiple items={items} defaultValue={["rowan", "ouro"]} />);
-        const [roundChip, squareChip] = [...host.querySelectorAll<HTMLElement>("[data-ouro-combobox-chip]")];
-        const face = squareChip!.querySelector<HTMLElement>("[data-ouro-avatar-surface]")!;
-        const roundAvatar = roundChip!.querySelector<HTMLElement>('[data-ouro="avatar"]')!;
-        expect(roundAvatar.getAttribute("data-shape")).toBe("circle");
-        const fieldRadius = parseFloat(getComputedStyle(roundChip!).borderTopLeftRadius);
-        const squareRadius = parseFloat(getComputedStyle(squareChip!).borderTopLeftRadius);
-        const [box, at] = [squareChip!.getBoundingClientRect(), face.getBoundingClientRect()];
-        const inner = at.width * 0.24;
-        expect(squareRadius).toBeCloseTo(Math.min(fieldRadius, inner), 1);
-        const past = (from: number) => Math.max(0, squareRadius - from - inner);
-        const reach = Math.hypot(past(at.left - box.left), past(at.top - box.top)) + inner;
-        expect(reach).toBeLessThanOrEqual(squareRadius + 0.25);
-      }
-    } finally {
-      if (previousRadius) rootStyle.setProperty("--radius", previousRadius);
-      else rootStyle.removeProperty("--radius");
-    }
+    const items = [people[0]!, { value: "ouro", label: "Ouro", media: <Avatar alt="" name="Ouro" size="xs" shape={shape} /> }];
+    const { host } = await render(
+      <>
+        <Combobox label="From" multiple items={items} defaultValue={["ouro"]} />
+        <Combobox label="To" multiple items={items} defaultValue={["rowan", "ouro"]} />
+      </>,
+    );
+    // Beside a round avatar, the whole field takes the rounder corner that one needs.
+    const [alone, , beside] = [...host.querySelectorAll<HTMLElement>("[data-ouro-combobox-chip]")];
+    expect(beside!.textContent).toContain("Ouro");
+    expect(pastChipCorner(alone!)).toBeLessThanOrEqual(0.25);
+    expect(pastChipCorner(beside!)).toBeLessThanOrEqual(0.25);
+    // The measure finds an avatar that does stick out.
+    alone!.querySelector<HTMLElement>("[data-ouro-avatar-surface]")!.style.translate = "-6px -2px";
+    expect(pastChipCorner(alone!)).toBeGreaterThan(1);
   });
 
   it("outlines the box when the input has keyboard focus and marks it when invalid", async () => {

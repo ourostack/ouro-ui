@@ -41,7 +41,7 @@ export interface HeadingProps extends Omit<HTMLAttributes<HTMLHeadingElement>, "
    * Cuts the heading to one line with an ellipsis, as a list row or a title bar needs. A heading
    * otherwise wraps as text does.
    * @default false
-   * @claim "Cuts the heading to one line" registry/ouro/components/ouro/text/heading.test.tsx verify:fileLine(registry/ouro/components/ouro/text/heading.test.tsx, /cuts to one line with an ellipsis with truncate/)
+   * @claim "Cuts the heading to one line" registry/ouro/components/ouro/text/heading.test.tsx verify:testExists(registry/ouro/components/ouro/text/heading.test.tsx::Heading > cuts to one line with an ellipsis with truncate, and otherwise wraps as text does)
    */
   truncate?: boolean | undefined;
   /** Alignment in writing direction. @default inherited */
