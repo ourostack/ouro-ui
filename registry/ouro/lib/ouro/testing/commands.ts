@@ -366,6 +366,16 @@ const SETTLE_TRANSITIONS = `Promise.all(document.getAnimations().filter((animati
 /** How much longer than its `durationMs` a mouse drag runs before it logs where it is waiting. */
 export const DRAG_SLOW_MS = 3000;
 
+const pointerCommandGenerations = new WeakMap<object, number>();
+
+function pointerCommandGeneration(page: object): number {
+  return pointerCommandGenerations.get(page) ?? 0;
+}
+
+function isPointerCommandCurrent(page: object, generation: number): boolean {
+  return pointerCommandGeneration(page) === generation;
+}
+
 /**
  * Prints a mouse drag's trace as information, and only when `OURO_TOUCH_TRACE=1` is set: the same
  * switch as the touch commands' trace, so an app has one switch for the kit's pointer traces.
@@ -392,6 +402,8 @@ function dragTrace(message: string) {
  */
 export const drag: BrowserCommand<[DragOptions]> = async (ctx, { from, to, steps, durationMs, hold }) => {
   const { page } = ctx;
+  const generation = pointerCommandGeneration(page);
+  const current = () => isPointerCommandCurrent(page, generation);
   const pause = steps > 0 ? durationMs / steps : 0;
   const slow = durationMs + DRAG_SLOW_MS;
   const start = performance.now();
@@ -413,18 +425,24 @@ export const drag: BrowserCommand<[DragOptions]> = async (ctx, { from, to, steps
     times.push(`${name} ${since(begun)}ms`);
   };
   try {
+    if (!current()) return;
     await timed("the move to the start", () => page.mouse.move(from[0], from[1]));
+    if (!current()) return;
     await timed("the press", () => page.mouse.down());
+    if (!current()) return;
     for (let step = 1; step <= steps; step++) {
+      if (!current()) return;
       const t = step / steps;
       await timed(`move ${step}`, () => page.mouse.move(from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t));
+      if (!current()) return;
       if (pause > 0) {
         waiting = `the pause after move ${step}`;
         begun = performance.now();
         await page.waitForTimeout(pause);
+        if (!current()) return;
       }
     }
-    if (!hold) await timed("the release", () => page.mouse.up());
+    if (!hold && current()) await timed("the release", () => page.mouse.up());
   } finally {
     cancel();
   }
@@ -455,6 +473,8 @@ const cdpSessions = new WeakMap<object, CDPSession>();
  */
 export const flick: BrowserCommand<[FlickOptions]> = async (ctx, { from, to, steps, durationMs }) => {
   const { page } = ctx;
+  const generation = pointerCommandGeneration(page);
+  const current = () => isPointerCommandCurrent(page, generation);
   if (ctx.provider.name !== "playwright" || page.context().browser()?.browserType().name() !== "chromium") {
     throw new Error("flick: CDP input is Chromium only; use drag elsewhere");
   }
@@ -463,17 +483,22 @@ export const flick: BrowserCommand<[FlickOptions]> = async (ctx, { from, to, ste
     session = await page.context().newCDPSession(page);
     cdpSessions.set(page, session);
   }
+  if (!current()) return;
   const start = Date.now() / 1000;
   const send = (type: "mouseMoved" | "mousePressed" | "mouseReleased", [x, y]: [number, number], atMs: number, buttons: number) =>
     session.send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons, clickCount: 1, timestamp: start + atMs / 1000 });
   await send("mouseMoved", from, 0, 0);
+  if (!current()) return;
   await send("mousePressed", from, 0, 1);
+  if (!current()) return;
   for (let step = 1; step <= steps; step++) {
+    if (!current()) return;
     const t = step / steps;
     const point: [number, number] = [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t];
     await send("mouseMoved", point, durationMs * t, 1);
+    if (!current()) return;
   }
-  await send("mouseReleased", to, durationMs, 0);
+  if (current()) await send("mouseReleased", to, durationMs, 0);
 };
 
 /** How long a touch command waits for the page to handle an event before it throws. */
@@ -1504,16 +1529,29 @@ export interface PointerPressOptions {
  */
 export const pointerPress: BrowserCommand<[PointerPressOptions]> = async (ctx, { selector, action, button = "left" }) => {
   const { page } = ctx;
+  const generation = pointerCommandGeneration(page);
+  const current = () => isPointerCommandCurrent(page, generation);
+  if (!current()) return;
   if (action === "up") {
     await page.mouse.up({ button });
     return;
   }
   if (!selector) throw new Error(`pointerPress: ${action} needs a selector`);
   const box = await ctx.iframe.locator(selector).boundingBox();
+  if (!current()) return;
   if (!box) throw new Error(`pointerPress: ${selector} is not visible`);
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  if (!current()) return;
   await page.mouse.down({ button });
-  if (action === "click") await page.mouse.up({ button });
+  if (action === "click" && current()) await page.mouse.up({ button });
+};
+
+/**
+ * Invalidates pointer commands from an earlier test so they cannot send later input.
+ * @claim "Invalidates pointer commands from an earlier test so they cannot send later input." registry/ouro/lib/ouro/testing/commands.test.ts verify:testExists(registry/ouro/lib/ouro/testing/commands.test.ts::a late target is not pressed by the previous test's command) verify:testExists(registry/ouro/lib/ouro/testing/commands.test.ts::a drag left running by the previous test sends no more mouse input)
+ */
+export const invalidatePointerCommands: BrowserCommand<[]> = async ({ page }) => {
+  pointerCommandGenerations.set(page, pointerCommandGeneration(page) + 1);
 };
 
 /**
@@ -1860,6 +1898,7 @@ export const commands = {
   pageZoom,
   parkPointer,
   pointerPress,
+  invalidatePointerCommands,
   resetPageZoom,
   restoreTouch,
   setPageZoom,
@@ -1885,6 +1924,7 @@ declare module "vitest/browser" {
     restoreEnvironment: (state: EnvironmentState, end?: TraceEnd) => Promise<void>;
     resetEnvironment: () => Promise<void>;
     parkPointer: () => Promise<void>;
+    invalidatePointerCommands: () => Promise<void>;
     drag: (options: DragOptions) => Promise<void>;
     flick: (options: FlickOptions) => Promise<void>;
     tap: (selector: string) => Promise<void>;

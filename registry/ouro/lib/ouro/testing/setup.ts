@@ -66,6 +66,7 @@ let environmentBeforeTest: Awaited<ReturnType<typeof commands.snapshotEnvironmen
 let testStartedAt = 0;
 beforeEach(async (context) => {
   testStartedAt = performance.now();
+  await commands.invalidatePointerCommands();
   // One round trip reads both snapshots, rather than doubling this hook's dispatch per test.
   environmentBeforeTest = await commands.snapshotEnvironment({ ...testIdentity(context.task), timeout: context.task.timeout });
   await leaveEvent();

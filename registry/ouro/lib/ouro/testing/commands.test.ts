@@ -166,6 +166,62 @@ test("pointerPress click presses and releases in one command, leaving the page's
   }
 });
 
+const pendingPointerEvents: string[] = [];
+const recordPendingPointerEvent = (event: Event) => pendingPointerEvents.push(event.type);
+const pendingPointerEventTypes = ["mousemove", "mousedown", "mouseup", "click"];
+let pendingPointerPress: Promise<void> | undefined;
+let pendingDrag: Promise<void> | undefined;
+
+test("a pointer press can still be waiting when its test ends", async () => {
+  pendingPointerEvents.length = 0;
+  for (const type of pendingPointerEventTypes) window.addEventListener(type, recordPendingPointerEvent, true);
+  pendingPointerPress = commands.pointerPress({ selector: "[data-late-pointer-target]", action: "click" });
+  let settled = false;
+  void pendingPointerPress.then(
+    () => (settled = true),
+    () => (settled = true),
+  );
+  await commands.viewportState();
+  expect(settled).toBe(false);
+});
+
+test("a late target is not pressed by the previous test's command", async () => {
+  pendingPointerEvents.length = 0;
+  expect(pendingPointerPress).toBeDefined();
+  const target = document.createElement("button");
+  target.dataset.latePointerTarget = "";
+  target.textContent = "Late target";
+  document.body.append(target);
+  try {
+    await pendingPointerPress;
+    expect(pendingPointerEvents).toEqual([]);
+  } finally {
+    target.remove();
+    for (const type of pendingPointerEventTypes) window.removeEventListener(type, recordPendingPointerEvent, true);
+    pendingPointerPress = undefined;
+  }
+});
+
+test("a drag can still be running when its test ends", async () => {
+  pendingPointerEvents.length = 0;
+  for (const type of pendingPointerEventTypes) window.addEventListener(type, recordPendingPointerEvent, true);
+  pendingDrag = commands.drag({ from: [20, 20], to: [80, 20], steps: 2, durationMs: 2000 });
+  await expect.poll(() => pendingPointerEvents.filter((type) => type === "mousedown").length).toBe(1);
+  await expect.poll(() => pendingPointerEvents.filter((type) => type === "mousemove").length).toBeGreaterThanOrEqual(2);
+});
+
+test("a drag left running by the previous test sends no more mouse input", async () => {
+  pendingPointerEvents.length = 0;
+  expect(pendingDrag).toBeDefined();
+  try {
+    await pendingDrag;
+    expect(pendingPointerEvents).toEqual([]);
+  } finally {
+    for (const type of pendingPointerEventTypes) window.removeEventListener(type, recordPendingPointerEvent, true);
+    pendingDrag = undefined;
+  }
+});
+
 test.skipIf(server.browser !== "chromium")("compositedLayers lists a layer for an element only while it has will-change: transform", async () => {
   const box = document.createElement("div");
   box.dataset.ouro = "layer-probe";
