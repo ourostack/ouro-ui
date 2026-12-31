@@ -1,0 +1,114 @@
+name: Probe 7743
+on:
+  push:
+    branches: ["probe/ouro700-7743-ring-3"]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  measure:
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199 # v1.66.1-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [before, after]
+    env:
+      VARIANT: ${{ matrix.variant }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: mkdir -p probe-out && pnpm i --frozen-lockfile
+      - if: matrix.variant == 'before'
+        run: |
+          git config --global --add safe.directory "$PWD"
+          git checkout 32926d7709f888bc007eeae64a5aaf7b880e40df -- registry/ouro/components/ouro/composer/composer.tsx
+      - name: Composer tests
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          pnpm exec vitest run registry/ouro/components/ouro/composer/composer.frame-focus.test.tsx registry/ouro/components/ouro/composer/composer.test.tsx 2>&1 | tee probe-out/$VARIANT-vitest.log | tail -80
+      - name: Site build
+        run: pnpm site:build 2>&1 | tail -5
+      - name: Held island
+        continue-on-error: true
+        run: node scripts/probe-7743.mjs 2>&1 | tee probe-out/$VARIANT-held.log
+      - name: Ouro check at 4K, with chapter two never hydrating
+        continue-on-error: true
+        run: |
+          set +e
+          cp -r site/dist site/dist-held
+          for f in $(find site/dist-held -name 'chapter-two-*.js'); do echo "held $f"; echo 'await new Promise(() => {});' > "$f"; done
+          node registry/ouro/check/check.ts site/dist-held --pages /nautilus/ --sizes 3840x2160 --config .github/ouro-check.json --out held-check > probe-out/$VARIANT-heldcheck.log 2>&1
+          echo "HELD CHECK exit=$?" | tee probe-out/$VARIANT-check.txt
+          grep focus-ring probe-out/$VARIANT-heldcheck.log | head -4 | tee -a probe-out/$VARIANT-check.txt
+          rm -rf site/dist-held
+      - name: Ouro check at 4K, five times
+        continue-on-error: true
+        run: |
+          for i in 1 2 3 4 5; do
+            node registry/ouro/check/check.ts site/dist --pages /nautilus/ --sizes 3840x2160 --config .github/ouro-check.json > probe-out/$VARIANT-check-$i.log 2>&1
+            echo "CHECK $i exit=$? focus-ring lines=$(grep -c focus-ring probe-out/$VARIANT-check-$i.log)" | tee -a probe-out/$VARIANT-check.txt
+          done
+          tail -30 probe-out/$VARIANT-check-1.log
+      - name: Verdict
+        if: always()
+        run: |
+          { echo "## $VARIANT"; echo '```'; grep RESULT probe-out/$VARIANT-held.log; cat probe-out/$VARIANT-check.txt; grep -E "FAIL|Tests |Test Files|AssertionError" probe-out/$VARIANT-vitest.log | sort | uniq -c | tail -20; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY" || true
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: probe-7743-${{ matrix.variant }}
+          path: probe-out/
+          retention-days: 7
+  lint:
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - continue-on-error: true
+        run: |
+          set +e
+          {
+            node scripts/changes.mjs check changes; echo "changes=$?"
+            pnpm typecheck 2>&1 | tail -30; echo "typecheck=${PIPESTATUS[0]}"
+            node --test scripts/source-rules.test.mjs scripts/comment-utilities.test.mjs 2>&1 | grep -E "^not ok|^# (pass|fail)|✖|ℹ (pass|fail)"
+            pnpm claims:lint --pr --title "$(cat probe-title.txt)" --body-file probe-body.md 2>&1 | tail -40; echo "claims=${PIPESTATUS[0]}"
+            BASE_REF=origin/main PR_BODY="$(cat probe-body.md)" node scripts/ceiling-ratchet.mjs 2>&1 | tail -20; echo "ceilings=$?"
+            git status --short | head
+          } 2>&1 | tee lint.log | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: probe-7743-lint
+          path: lint.log
+          retention-days: 7
