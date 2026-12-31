@@ -19,9 +19,11 @@ for (const [file, { isCliEntry }] of Object.entries({
     "census/census-update.mjs": update,
     "source-rules/source-rules.mjs": rules,
 })) {
-    it(`${file} knows itself through a linked folder, and no other file there`, () => {
+    it(`${file} knows itself through a linked folder, and nothing else`, () => {
         const url = new URL(file, registry).href;
         expect(isCliEntry(url, join(linked, file))).toBe(true);
         expect(isCliEntry(url, join(linked, "check/check.ts"))).toBe(false);
+        // As in `node --eval`, where there is no script. undefined would fall back to this test's own path.
+        expect(isCliEntry(url, null)).toBe(false);
     });
 }
