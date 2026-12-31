@@ -510,10 +510,13 @@ describe("Composer pictures", () => {
     ["an empty line", ""],
     ["a line of words", "words"],
     ["a picture with words after it", "![](https://example.com/z.png) words"],
+    ["words with another picture under them", "words\n![](https://example.com/z.png)"],
+    ["an empty code block with a picture of its own", "```\n```\n![](https://example.com/z.png)"],
   ])("gives a picture added to code a line of its own above %s", async (_, next) => {
     const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} defaultValue={next.includes("!") ? `\`\`\`\none\n\`\`\`\n${next}` : "```\none\n```"} onValueChange={() => {}} />);
     const editor = screen.container.querySelector<HTMLElement & { __lexicalEditor: LexicalEditor; setSelectionRange: (start: number, end: number) => void }>("[data-ouro-composer-editor]")!;
-    editor.focus();
+    // Focus puts the caret at the end once it settles, so wait for that before placing it.
+    await act(async () => editor.focus());
     if (!next.includes("!"))
       await act(async () => editor.__lexicalEditor.update(() => {
         $getRoot().append($createParagraphNode().append(...(next ? [$createTextNode(next)] : [])));
@@ -527,5 +530,43 @@ describe("Composer pictures", () => {
     expect(editor.children[1]!.querySelectorAll("[data-ouro-picture]")).toHaveLength(1);
     expect(editor.children[1]!.textContent).toBe("");
     expect(editor.lastElementChild!.textContent).toBe(last);
+  });
+
+  const addresses = (editor: Element) => [...editor.querySelectorAll("[data-ouro-picture] img")].map((image) => image.getAttribute("src")?.match(/\w\.png/)?.[0]);
+
+  it.each([
+    ["one picture", "```\none\n```\n\n![](https://example.com/a.png)", ["a.png", "z.png"]],
+    ["pictures on two lines", "```\none\n```\n\n![](https://example.com/a.png)\n![](https://example.com/b.png)", ["a.png", "b.png", "z.png"]],
+  ])("adds a picture to code after %s of a draft that was read back in", async (_, value, order) => {
+    const onChange = vi.fn();
+    const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} defaultValue={value} onValueChange={onChange} acceptPicture={async () => "https://example.com/z.png"} />);
+    const editor = screen.container.querySelector<HTMLElement & { setSelectionRange: (start: number, end: number) => void }>("[data-ouro-composer-editor]")!;
+    await act(async () => editor.focus());
+    await act(async () => editor.setSelectionRange(3, 3));
+    await act(async () => pasteFile(editor, png()));
+    await expect.poll(() => addresses(editor)).toEqual(order);
+    expect((onChange.mock.lastCall![0] as string).match(/\w\.png/g)).toEqual(order);
+  });
+
+  it.each([
+    ["typing its opening backticks", "one ![](https://example.com/a.png)\n![](https://example.com/b.png)", 0, "``` "],
+    ["Backspace at the start of the picture's line", "```\none\n```\n![](https://example.com/a.png)\n![](https://example.com/b.png)", 1, "{Backspace}"],
+    ["Delete at the end of the code", "```\none\n```\n![](https://example.com/a.png)\n![](https://example.com/b.png)", -1, "{Delete}"],
+  ] as const)("keeps the order of a draft's pictures when one is taken into code by %s", async (_, value, line, keys) => {
+    const onChange = vi.fn();
+    const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} defaultValue={value} onValueChange={onChange} />);
+    const editor = screen.container.querySelector<HTMLElement & { __lexicalEditor: LexicalEditor }>("[data-ouro-composer-editor]")!;
+    await act(async () => editor.focus());
+    await act(async () => editor.__lexicalEditor.update(() => {
+      const block = $getRoot().getChildAtIndex<ElementNode>(Math.max(line, 0))!;
+      if (line < 0) block.selectEnd();
+      else block.select(0, 0);
+    }, { discrete: true }));
+    await userEvent.keyboard(keys);
+    // The caret is in the code, so a letter typed there shows the key before it is done.
+    await userEvent.keyboard("X");
+    await expect.poll(() => editor.querySelector("code")?.textContent).toContain("X");
+    expect(addresses(editor)).toEqual(["a.png", "b.png"]);
+    expect((onChange.mock.lastCall![0] as string).match(/\w\.png/g)).toEqual(["a.png", "b.png"]);
   });
 });

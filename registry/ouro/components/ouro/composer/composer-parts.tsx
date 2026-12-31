@@ -441,7 +441,17 @@ const MENTION: TextMatchTransformer = {
   type: "text-match",
 };
 
-const transformers: Transformer[] = [keepItemLines(UNORDERED_LIST), keepItemLines(ORDERED_LIST), QUOTE, CODE, BOLD_STAR, ITALIC_UNDERSCORE, UNDERLINE, STRIKETHROUGH, INLINE_CODE, MENTION, PICTURE, LINK, ITALIC_STAR_MARK, BOLD_UNDERSCORE_MARK];
+// A private-use character put in front of a code block as it is written, so its first line is told from a line of words that starts with backticks. `separateBlocks` takes it off.
+const CODE_MARKER = "\uE002";
+const MARKED_CODE: typeof CODE = {
+  ...CODE,
+  export: (node, children) => {
+    const written = CODE.export!(node, children);
+    return written && `${CODE_MARKER}${written}`;
+  },
+};
+
+const transformers: Transformer[] = [keepItemLines(UNORDERED_LIST), keepItemLines(ORDERED_LIST), QUOTE, MARKED_CODE, BOLD_STAR, ITALIC_UNDERSCORE, UNDERLINE, STRIKETHROUGH, INLINE_CODE, MENTION, PICTURE, LINK, ITALIC_STAR_MARK, BOLD_UNDERSCORE_MARK];
 
 const markCommands: Record<Exclude<ComposerFormat, "bullets" | "numbers" | "quote" | "codeBlock" | "link">, TextFormatType> = { bold: "bold", italic: "italic", underline: "underline", strike: "strikethrough", code: "code" };
 
@@ -605,30 +615,30 @@ const CARET = "\uE000";
 
 // Stryker disable next-line StringLiteral: Lexical already writes a blank line where a text line meets a block, so naming a text line "" leaves the output as it was.
 const textKind = "text";
+const codeOpening = new RegExp(`^${CODE_MARKER}(\`+)`);
 const lineKind = (line: string) => (/^\s*(?:[-*+]|\d+\.) /.test(line) ? "list" : line.startsWith(">") ? "quote" : textKind);
 
 // Lexical writes the line after a block with no blank line between, which a reader of Markdown takes to be part of the block: a line after a list item belongs to the item. A blank line keeps each block its own.
 function separateBlocks(markdown: string): string {
   const out: string[] = [];
   // The backticks that opened the code block the line is in, if it is in one.
-  let opened = "";
+  let opened: string | undefined;
   let before = "";
   for (const marked of markdown.split("\n")) {
     // A caret mark on a line is no text of it, so it takes the place of nothing in what kind the line is.
     const line = marked.replaceAll(CARET, "");
-    // A line that has backticks again after its first ones holds inline code, and opens no block.
-    const ticks = /^`{3,}(?=[^`]*$)/.exec(line)?.[0] ?? "";
-    // Code that has a fence of its own is written in a longer one, so only the line that closes it has as many.
-    const fence = ticks !== "" && (opened === "" || ticks.length >= opened.length);
+    const opening = codeOpening.exec(line)?.[1];
+    // Code that has a fence of its own is written in a longer one, so only the line that closes it is the one that opened it again.
+    const fence = opening !== undefined || line === opened;
     // Stryker disable next-line StringLiteral: a fence line is told apart by `fence`, not by its kind, so the kind's name is never compared.
     // A line indented under a list item is the item's own next line.
     const kind = fence ? "fence" : before === "list" && /^\s/.test(line) ? "list" : lineKind(line);
     // Nothing goes in before a line of code or the line that closes it: `before` is empty until then.
     if (line !== "" && before !== "" && (kind !== before || fence)) out.push("");
-    if (fence) opened = opened === "" ? ticks : "";
-    out.push(marked);
+    if (fence) opened = opening;
+    out.push(opening ? marked.slice(CODE_MARKER.length) : marked);
     // Stryker disable next-line StringLiteral: only that it is not empty matters, since a fence line is separated by `fence` whatever it follows.
-    before = opened !== "" ? "" : fence ? "fence" : line === "" ? "" : kind;
+    before = opened ? "" : fence ? "fence" : line === "" ? "" : kind;
   }
   return out.join("\n");
 }
@@ -1079,17 +1089,24 @@ function $toLiteral(node: LexicalNode) {
 }
 
 const $isPicture = (node: LexicalNode): node is PictureNode => node instanceof PictureNode;
-const $isPictureLine = (node: LexicalNode | null): node is ElementNode => $isParagraphNode(node) && !node.isEmpty() && node.getChildren().every($isPicture);
+const $isPictureLine = (block: ElementNode) => !block.isEmpty() && block.getChildren().every($isPicture);
 
-// Code is sent as its text alone, so the pictures in it move to a line below. Those of a line that became code go straight
-// under it, before what followed the line. One added to code later goes after the pictures already there.
-function $movePicturesOut(code: ElementNode, added: boolean) {
+// Code is sent as its text alone, so the pictures in it move to a line below. Those that were in the draft before go straight
+// under it, ahead of what followed them. One added to the code goes after the pictures already below it.
+function $movePicturesOut(code: ElementNode, isAdded: (picture: PictureNode) => boolean) {
   const pictures = $inlines(code).filter($isPicture);
-  if (pictures.length === 0) return;
+  const added = pictures.filter(isAdded);
+  const moved = pictures.filter((picture) => !added.includes(picture));
   pictures.forEach((picture) => picture.remove());
-  const below = code.getNextSibling();
-  if (added && $isPictureLine(below)) below.append(...pictures);
-  else code.insertAfter($createParagraphNode().append(...pictures));
+  if (moved.length > 0) code.insertAfter($createParagraphNode().append(...moved));
+  if (added.length === 0) return;
+  // A draft that is read back in has a blank line between the code and its pictures.
+  let line: ElementNode | undefined;
+  for (let next = code.getNextSibling<ElementNode>(); next && $isParagraphNode(next) && ($isBlank(next) || $isPictureLine(next)); next = next.getNextSibling<ElementNode>()) {
+    if ($isPictureLine(next)) line = next;
+  }
+  if (line) line.append(...added);
+  else code.insertAfter($createParagraphNode().append(...added));
 }
 
 function $joinBlocks(block: ElementNode, next: ElementNode): ElementNode {
@@ -1159,7 +1176,7 @@ function $toggleBlock(selection: RangeSelection, format: "quote" | "codeBlock") 
   }
   const after = whole?.getNextSibling();
   if (quoting && whole && isBlock(after)) $joinBlocks(whole, after);
-  coded.forEach((code) => $movePicturesOut(code, false));
+  coded.forEach((code) => $movePicturesOut(code, () => false));
 
   const [anchor, focus] = backward ? [end, start] : [start, end];
   selection.anchor.set(anchor.getKey(), 0, "text");
@@ -1713,7 +1730,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
     let attaching = false;
     const stops = [
       registerRichText(editor),
-      editor.registerNodeTransform(CodeNode, (code) => $movePicturesOut(code, true)),
+      editor.registerNodeTransform(CodeNode, (code) => $movePicturesOut(code, (picture) => $getNodeByKey(picture.getKey(), editor.getEditorState()) === null)),
       registerHistory(editor, createEmptyHistoryState(), 300),
       registerList(editor),
       registerFastMarkdownShortcuts(editor, reading),
