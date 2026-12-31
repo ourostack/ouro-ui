@@ -165,12 +165,12 @@ function AnotherMenu() {
   return (
     <>
       <ChoiceMenu choices={["First", "Second"]} ends="First" ended={ended} goes onEnd={() => setEnded(true)} />
-      {ended ? <ChoiceMenu label="Paint" choices={["Red", "Blue"]} /> : null}
+      {ended ? <ChoiceMenu label="Paint" choices={["Red"]} /> : null}
     </>
   );
 }
 
-/** Focus: such a menu, whose second choice is never offered again. The other menu offers all of its own. */
+/** Focus: such a menu, whose second choice is never offered again. The other menu has one, as a run uses three menu items of a story. */
 export const AnotherMenuInItsPlace: Story = { render: () => <AnotherMenu /> };
 
 /** Focus: such a menu that says why. */
