@@ -389,6 +389,27 @@ describe("Lightbox opening and closing", () => {
 describe("Lightbox fetching", () => {
   const priorities = () => [...popup()!.querySelectorAll("[data-ouro-lightbox-image]")].map((image) => image.getAttribute("fetchpriority"));
 
+  it("requests only the selected image and its neighbours in a large album", async () => {
+    const prefix = `${location.origin}/?lightbox-fetch=`;
+    const images = Array.from({ length: 40 }, (_, index) => ({
+      src: `${prefix}${index}`,
+      thumbnail: picture(10, 10, "#123"),
+      alt: `Photo ${index + 1}`,
+    }));
+    const requests = () => performance.getEntriesByType("resource").filter((entry) => entry.name.startsWith(prefix));
+    const requestedImages = () => [...new Set(requests().map((entry) => entry.name))];
+    const { host } = await render(lightbox({ images, layout: "mosaic" }));
+    await openAt(host, 3);
+    await expect.poll(() => requestedImages().length).toBeGreaterThanOrEqual(3);
+    expect(requests()[0]!.name).toBe(images[3]!.src);
+    expect(requestedImages().sort()).toEqual([images[2]!.src, images[3]!.src, images[4]!.src].sort());
+    expect(position()).toBe("4 of 40");
+    await userEvent.click(button("Next image"));
+    await expect.poll(position).toBe("5 of 40");
+    await expect.poll(() => requests().some((entry) => entry.name === images[5]!.src)).toBe(true);
+    expect(requestedImages()).toHaveLength(4);
+  });
+
   it("starts fetching the full image as its thumbnail is pressed, before the viewer opens", async () => {
     const { host } = await render(lightbox());
     const sources = vi.spyOn(HTMLImageElement.prototype, "src", "set");
@@ -419,7 +440,7 @@ describe("Lightbox fetching", () => {
     sources.mockRestore();
   });
 
-  it("fetches the image shown first, then the ones a step either side, then the rest", async () => {
+  it("assigns the shown image high priority and its neighbours default priority", async () => {
     const { host } = await render(lightbox());
     await openAt(host, 1);
     expect(priorities()).toEqual([null, "high", null, "low"]);
@@ -435,6 +456,19 @@ describe("Lightbox fetching", () => {
     const { host } = await render(lightbox({ loop: true }));
     await openAt(host, 0);
     expect(priorities()).toEqual(["high", null, "low", null]);
+  });
+
+  it("prefetches around the ends only with loop and follows an app-driven jump", async () => {
+    const sources = () => slides().map((slide) => slide.querySelector("img")!.getAttribute("src"));
+    const viewer = (index: number, loop: boolean) => <Lightbox label="Photos" images={eight} open index={index} loop={loop} onOpenChange={() => {}} />;
+    const { rerender } = await render(viewer(0, false));
+    await settled();
+    expect(sources()).toEqual(eight.map((image, index) => index <= 1 ? image.src : null));
+    await rerender(viewer(0, true));
+    expect(sources()).toEqual(eight.map((image, index) => index <= 1 || index === 7 ? image.src : null));
+    await rerender(viewer(5, true));
+    await expect.poll(() => sources()).toEqual(eight.map((image, index) => index >= 4 && index <= 6 ? image.src : null));
+    expect(position()).toBe("6 of 8");
   });
 });
 
