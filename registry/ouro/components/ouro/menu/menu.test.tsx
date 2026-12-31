@@ -1100,8 +1100,12 @@ describe("Menu items", () => {
     const r = await render(menu(true));
     await expectHidden();
     early.mockRestore();
+    // An item given its role in the same moment keeps it.
+    const item = menus()[0]!.querySelector('[role="menuitem"]')!;
+    item.setAttribute("role", "menuitem");
     guardsAsOnApple();
     await expectHidden();
+    expect([item.getAttribute("role"), item.getAttribute("aria-hidden")]).toEqual(["menuitem", null]);
     expect(document.querySelector('[data-testid="other"]')!.getAttribute("role")).toBe("button");
     // Nothing is added around the trigger, so an app's layout still reaches it.
     expect(document.querySelector("[data-ouro-menu-guards]")).toBeNull();
