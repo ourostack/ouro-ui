@@ -4550,6 +4550,7 @@ test("the workflows beside CI cancel only a pull request's superseded run: never
     "stale-pages.yml": "  group: stale-pages-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
     "ax-xray.yml": "  group: ax-xray-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
     "ax-xray-systems.yml": "  group: ax-xray-systems-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
+    "linked-folder.yml": "  group: linked-folder-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
     "first-run-windows.yml": "  group: first-run-windows-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
     "census-platforms.yml": "  group: census-platforms-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
     "incumbent.yml": "  group: incumbent-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
@@ -6749,6 +6750,14 @@ test("Release starts Docs pin once it has tagged, and no job waits for it", () =
 test("Release starts the list of fixes to try, which waits for no event GITHUB_TOKEN can't send", () => {
   assert.match(releaseJobs()["docs-pin"], /gh workflow run see-it-working\.yml --ref main/);
   assert.doesNotMatch(workflow("see-it-working.yml"), /^ {2}(release|workflow_run):/m);
+});
+
+test("Ouro Current merge starts beside each Ouro Current run, and never makes one wait", () => {
+  const landing = workflow("ouro-current-merge.yml");
+  assert.match(landing, /^ {2}workflow_run:\n {4}workflows: \[Ouro Current\]\n {4}types: \[requested\]$/m, "at the start, so an update lands as soon as its checks pass");
+  assert.match(landing, /^concurrency:\n {2}group: ouro-current-merge\n {2}cancel-in-progress: false$/m, "its own group: Ouro Current's runs go one at a time");
+  assert.match(landing, /ref: main\n/, "it holds the app's key, so it runs main's code only");
+  assert.match(workflow("ouro-current.yml"), /^name: Ouro Current$/m);
 });
 
 test("Release starts Ouro Current once it has tagged, since a release its own token publishes starts no workflow", () => {

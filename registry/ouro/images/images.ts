@@ -2,7 +2,7 @@ export { FORMATS, HERO_FLOOR, main, makeImages, planWidths, shortfall, WIDTHS };
 export type { Format, ImageEntry, ImagesOptions, ImagesResult, Manifest };
 
 import { createHash } from "node:crypto";
-import { realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -278,7 +278,7 @@ async function main(argv: readonly string[], { cwd, ...io }: CliIo & { cwd: stri
 }
 
 /* node:coverage disable */
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   quietPipes(process);
   process.exitCode = await main(process.argv.slice(2), { cwd: process.cwd(), stdout: process.stdout, stderr: process.stderr });
 }
