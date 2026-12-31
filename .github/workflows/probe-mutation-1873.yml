@@ -1,0 +1,83 @@
+name: Probe mutation runner 1873
+on:
+  push:
+    branches: [probe/mutation-1873]
+permissions:
+  contents: read
+  packages: read
+  issues: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [main, fixed]
+    name: probe (${{ matrix.runner }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    continue-on-error: true
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - if: matrix.runner == 'main'
+        name: Put main's runner back
+        run: |
+          git fetch --depth 1 https://github.com/ourostack/ouro-ui main
+          git rm -rq --cached scripts/mutation scripts/mutation.mjs
+          git checkout FETCH_HEAD -- scripts/mutation scripts/mutation.mjs vitest.config.ts
+      - if: matrix.runner == 'fixed'
+        name: Note each page handed to the runner and each loss
+        run: |
+          sed -i 's|^  give(file, page) {|  give(file, page) {\n    process.getBuiltinModule("fs").appendFileSync(process.env.PAGES_LOG, `given ${file} page=${typeof page?.on}\\n`);|; s|^        this.#lost = true;|        this.#lost = true;\n        process.getBuiltinModule("fs").appendFileSync(process.env.PAGES_LOG, `lost ${file}\\n`);|' scripts/mutation/plugins.mjs
+          grep -n PAGES_LOG scripts/mutation/plugins.mjs
+      - name: Mutation testing
+        shell: bash
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PAGES_LOG: ${{ github.workspace }}/pages.log
+        run: |
+          set -o pipefail
+          code=0
+          pnpm mutation HEAD^1 2>&1 | tee mutation.log || code=$?
+          echo "exit code $code" | tee -a mutation.log
+      - if: always()
+        shell: bash
+        run: |
+          {
+            echo '```'
+            node -e '
+              const { files } = JSON.parse(require("fs").readFileSync(".tmp/stryker-incremental.json", "utf8"));
+              for (const [file, { mutants }] of Object.entries(files)) for (const m of mutants)
+                console.log(file.split("/").pop(), m.location.start.line, m.mutatorName, JSON.stringify(m.replacement), m.status, m.statusReason ?? "");
+            ' || echo "no report kept"
+            sort pages.log | uniq -c || echo 'no pages log'
+            tail -n 80 mutation.log
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: probe-${{ matrix.runner }}
+          include-hidden-files: true
+          path: |
+            mutation.log
+            pages.log
+            .tmp/stryker-*.json*
+            .tmp/stryker-attempts.txt
