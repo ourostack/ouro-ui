@@ -1,7 +1,7 @@
 import type { BrainPort } from "@/registry/ouro/lib/ouro/app-host-brain";
 import { BrowserJobs, BrowserStore, LockTicket, LONGEST_TIMER, type JobHandler } from "@/registry/ouro/lib/ouro/app-host-browser";
 import { packAppHost, unpackAppHostReply, type AppHostPacket, type DeviceState, type Job, type Message } from "@/registry/ouro/lib/ouro/app-host-core";
-import { newAppHostModel, stepAppHostModel, type AppHostProtocol } from "@/registry/ouro/lib/ouro/app-host-model";
+import { newAppHostModel, stepAppHostModel, unansweredCalls, type AppHostProtocol } from "@/registry/ouro/lib/ouro/app-host-model";
 
 type Input = Parameters<typeof stepAppHostModel>[1];
 type Effect = ReturnType<typeof stepAppHostModel>["effects"][number];
@@ -18,7 +18,12 @@ const CLOSE_MS = 10_000;
 const TAKEOVER_MS = 2_000;
 const KEEP_AGAIN_MS = 5_000;
 
-/** What the host does itself, each after the one before it has ended. The app's page shows everything else. */
+/**
+ * What the host does itself, each after the one before it has ended. The app's page shows everything else.
+ *
+ * @claim "each after the one before it has ended" registry/ouro/lib/ouro/app-host-runtime.ts verify:fileLine(registry/ouro/lib/ouro/app-host-runtime.ts, /if \(this\.doing\) await this\.doing;/)
+ * @claim "The app's page shows everything else" registry/ouro/lib/ouro/app-host-runtime.ts verify:fileLine(registry/ouro/lib/ouro/app-host-runtime.ts, /default: return this\.show\(work as Effect\);/)
+ */
 const IN_TURN: readonly string[] = [
   "lock", "lock-came", "look-in-inbox", "keep-again", "inbox", "start-job", "cancel-job", "drop-brain", "send", "ask-takeover",
 ];
@@ -65,6 +70,8 @@ export class BrowserAppHost {
   private readonly jobs: BrowserJobs;
   private readonly tabs: BroadcastChannel;
   private readonly queue: Work[] = [];
+  /** What the page is still to be shown. More than one only while it shows one that calls the host. */
+  private readonly toShow: Effect[] = [];
   private model: ReturnType<typeof newAppHostModel>;
   private working = false;
   private ended: Promise<void> | null = null;
@@ -190,13 +197,14 @@ export class BrowserAppHost {
     await this.dispose();
   }
 
-  /** Ends the app without telling it. A save or a `finish` job that is running goes on until it ends or is late, and a link that waits for the inbox is kept there. */
+  /** Ends the app without telling it. A save or a `finish` job that is running goes on until it ends or is late, and a link the brain hasn't answered is kept in the inbox. */
   dispose(): Promise<void> {
     this.ended ??= (async () => {
       clearTimeout(this.busyTimer);
       clearTimeout(this.clockTimer);
       clearTimeout(this.keepTimer);
       const waiting = this.queue.splice(0).flatMap((work) => appended(work) ?? []);
+      waiting.push(...unansweredCalls(this.model));
       this.dropBrain();
       await this.jobs.end();
       await this.underLock;
@@ -261,17 +269,31 @@ export class BrowserAppHost {
 
   private add(...work: Work[]): void {
     if (this.ended) return;
-    this.queue.push(...work.filter((one) => IN_TURN.includes(one.type)));
+    const now: Effect[] = [];
+    // What follows a release waits for it: "open in another tab" is only true once that tab can have the lock.
+    let waits = this.queue.some((one) => !IN_TURN.includes(one.type));
+    for (const one of work) {
+      if (waits || IN_TURN.includes(one.type)) this.queue.push(one);
+      else now.push(one as Effect);
+      waits ||= one.type === "lock" && one.action === "release";
+    }
     // The rest is shown now, or a person would look at an empty page for as long as the store takes to answer.
-    for (const one of work) if (!IN_TURN.includes(one.type)) this.show(one as Effect);
+    this.show(...now);
     void this.work();
   }
 
-  private show(effect: Effect): void {
-    try {
-      this.options.present(effect);
-    } catch (error) {
-      this.report(`${effect.type}: ${String(error)}`);
+  /** Shows these in order. If the page calls the host while it shows one, what comes of that is shown after them. */
+  private show(...effects: Effect[]): void {
+    const showing = this.toShow.length > 0;
+    this.toShow.push(...effects);
+    if (showing) return;
+    for (let effect = this.toShow[0]; effect; effect = this.toShow[0]) {
+      try {
+        this.options.present(effect);
+      } catch (error) {
+        this.report(`${effect.type}: ${String(error)}`);
+      }
+      this.toShow.shift();
     }
   }
 
@@ -322,6 +344,7 @@ export class BrowserAppHost {
       case "send": return this.send(work as unknown as { message: Message; generation: number });
       // No request of its own is left when a later one came first, and then that one stands.
       case "ask-takeover": return this.asked ? this.tabs.postMessage(this.asked) : undefined;
+      default: return this.show(work as Effect);
     }
   }
 

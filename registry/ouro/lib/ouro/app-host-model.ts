@@ -359,6 +359,23 @@ function clearWaitingEvents(host: AppHostModel, effects: Effect[]): void {
   host.queue = host.queue.filter((item) => !isQueuedEvent(item));
 }
 
+/**
+ * What the app was opened for, and the links and pushes its brain hasn't answered. A web host that ends with the lock
+ * puts these in the inbox.
+ *
+ * Use the `closing` message instead when the brain should hear of it.
+ *
+ * @internal
+ */
+export function unansweredCalls(host: AppHostModel): InboxEntry[] {
+  const { openedWith, activeCall, queue } = host;
+  const calls = [...(activeCall ? [activeCall] : []), ...queue.filter(isQueuedCall)];
+  return [
+    ...(openedWith ? [callEntry({ change: "link", value: openedWith.link }, openedWith.keepAs, openedWith.tries)] : []),
+    ...calls.map((call) => callEntry(call.message, call.keepAs)),
+  ];
+}
+
 function preserveWaitingCalls(host: AppHostModel, effects: Effect[]): void {
   if (host.platform === "web" && host.openedWith) {
     effects.push({ type: "inbox", action: "append", entry: callEntry({ change: "link", value: host.openedWith.link }, host.openedWith.keepAs, host.openedWith.tries) });

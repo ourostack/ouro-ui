@@ -76,7 +76,11 @@ export class BrowserStore {
   private readonly name: string;
   private opened: Promise<IDBDatabase> | null = null;
   private closed = false;
-  /** Each stoppable job's last transaction, by the signal that stops it. */
+  /**
+   * Each stoppable job's last transaction, by the signal that stops it.
+   *
+   * @claim "Each stoppable job's last transaction" registry/ouro/lib/ouro/app-host-browser.test.ts verify:testExists(registry/ouro/lib/ouro/app-host-browser.test.ts::an app's jobs > changes nothing once a save's cancel has ended, even one with its transaction open)
+   */
   private readonly changing = new WeakMap<AbortSignal, Promise<void>>();
   // Keys are encrypted before they are stored, so without a queue a later write could land first.
   private keys: Promise<void> = Promise.resolve();
@@ -361,7 +365,10 @@ export class BrowserJobs {
     const stopped = new Promise<void>((resolve) => {
       stop.signal.addEventListener("abort", () => { void this.options.store.stopped(stop.signal).then(resolve); });
     });
-    const ended = Promise.resolve().then(() => this.run(job, stop.signal)).then(
+    const ended = Promise.resolve().then(() => {
+      stop.signal.throwIfAborted();
+      return this.run(job, stop.signal);
+    }).then(
       (value) => end({ ok: true, value }),
       (error: unknown) => {
         // An app's own code failed in a way it didn't name, which its brain can't be told.

@@ -171,7 +171,7 @@ describe("a browser app host", () => {
 
   it("goes on after the page fails to show something", async () => {
     const shown: unknown[] = [];
-    const { host, got } = tab(appName(), () => ({ v: 2, say: "hello" }), false, { present: (effect) => {
+    const { host, got } = tab(appName(), () => ({ v: 2 as const, say: "hello" }), false, { present: (effect) => {
       shown.push(effect);
       if (effect.type === "say") throw new Error("the page broke");
     } });
@@ -353,9 +353,12 @@ describe("an app open in several tabs", () => {
     const held = new Promise<void>((resolve) => { goOn = resolve; });
     vi.spyOn(BrowserStore.prototype, "append").mockImplementation(async function (this: BrowserStore, entry) { await held; return append.call(this, entry); });
     const second = tab(name, nothing);
-    await second.host.open({ link: "https://example.test/slow" });
-    expect(second.pages()).toEqual(["store-in-use"]);
-    goOn();
+    try {
+      await second.host.open({ link: "https://example.test/slow" });
+      expect(second.pages()).toEqual(["store-in-use"]);
+    } finally {
+      goOn();
+    }
     await expect.poll(() => first.got.at(-1)).toMatchObject({ type: "errand", value: { link: "https://example.test/slow" } });
   });
 
@@ -370,9 +373,77 @@ describe("an app open in several tabs", () => {
     await expect.poll(second.reports).toHaveLength(1);
     refusing.mockImplementationOnce(function (this: BrowserStore, entry) { return append.call(this, entry); });
     second.host.device({ change: "link", value: "https://example.test/refused" });
-    await expect.poll(() => first.got.at(-1)).toMatchObject({ type: "errand", value: { link: "https://example.test/kept" } });
+    // Both links are tried now, one after the other.
     await second.host.dispose();
+    await expect.poll(() => first.got.at(-1)).toMatchObject({ type: "errand", value: { link: "https://example.test/kept" } });
     expect(second.reports().at(-1)).toMatch(/couldn't be kept/);
+  });
+
+  it("says the app is open in another tab only once that tab can have the lock", async () => {
+    const name = appName();
+    const first = tab(name, (message) => message.type === "device" ? new Promise(() => {}) : { v: 2 });
+    await first.host.open();
+    await expect.poll(() => first.got).toHaveLength(1);
+    first.host.device({ change: "link", value: "https://example.test/busy" });
+    await expect.poll(() => first.got).toHaveLength(2);
+    const second = tab(name, nothing);
+    await second.host.open();
+    const append = BrowserStore.prototype.append;
+    let goOn!: () => void;
+    const held = new Promise<void>((resolve) => { goOn = resolve; });
+    const keeping = vi.spyOn(BrowserStore.prototype, "append").mockImplementation(async function (this: BrowserStore, entry) { await held; return append.call(this, entry); });
+    try {
+      second.host.carryOn();
+      await expect.poll(() => keeping.mock.calls).toHaveLength(1);
+      expect(first.pages()).toEqual([]);
+    } finally {
+      goOn();
+    }
+    await expect.poll(first.pages).toEqual(["store-in-use"]);
+    await expect.poll(() => second.got.at(-1)).toMatchObject({ type: "errand", value: { link: "https://example.test/busy" } });
+  });
+
+  it.each([
+    ["the link it was opened for", { link: "https://example.test/one" }, []],
+    ["a link its brain was busy with", {}, ["https://example.test/one"]],
+  ])("keeps %s and one that waits behind it, when it is ended before an answer", async (_, opened, links) => {
+    const name = appName();
+    const first = tab(name, (message) => message.type === "start" && !("link" in opened) ? { v: 2 } : new Promise(() => {}));
+    await first.host.open(opened);
+    for (const value of links) first.host.device({ change: "link", value });
+    await expect.poll(() => first.got).toHaveLength(1 + links.length);
+    first.host.device({ change: "push", value: "two" });
+    await first.host.dispose();
+    const next = tab(name, nothing);
+    await next.host.open();
+    await expect.poll(() => next.got.map((message) => message.type)).toEqual(["start", "errand", "errand"]);
+    expect(next.got.slice(1)).toMatchObject([{ value: { link: "https://example.test/one" } }, { value: { push: "two" } }]);
+  });
+
+  it("keeps a link that came to a tab still waiting, when that tab is ended", async () => {
+    const name = appName();
+    const first = tab(name, nothing);
+    await first.host.open();
+    const second = tab(name, nothing);
+    await second.host.open();
+    second.host.device({ change: "link", value: "https://example.test/later" });
+    await second.host.dispose();
+    await expect.poll(() => first.got.at(-1)).toMatchObject({ type: "errand", value: { link: "https://example.test/later" } });
+  });
+
+  it("shows what comes of a call the page makes while it is shown something after the rest", async () => {
+    const back: unknown[] = [];
+    let closing: Promise<void> | undefined;
+    const { host } = tab(appName(), () => ({ v: 2 as const, say: "hello", canBack: true }), false, {
+      present: (effect) => {
+        if (effect.type === "back-goes-to") back.push(effect.to);
+        if (effect.type === "say") closing ??= host.close();
+      },
+    });
+    await host.open();
+    await expect.poll(() => closing).toBeDefined();
+    await closing;
+    expect(back).toEqual(["brain", "platform"]);
   });
 
   it("leaves the store alone once it has let go of the lock, when it is ended as the lock comes", async () => {
@@ -441,7 +512,7 @@ describe("an app open in several tabs", () => {
     asked.host.carryOn();
     // The first tab's save landed before the asked one read it.
     await expect.poll(() => asked.got[1]).toMatchObject({ type: "answer", result: { ok: true, value: 9 } });
-    expect(first.pages()).toEqual(["store-in-use"]);
+    await expect.poll(first.pages).toEqual(["store-in-use"]);
     expect(waiting.got).toEqual([]);
     // The first tab is in the back, so it asks for nothing until somebody returns to it, and then it waits its turn.
     expect(await locksOf(name)).toEqual([1, 1]);

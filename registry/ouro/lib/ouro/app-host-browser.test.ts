@@ -387,6 +387,8 @@ describe("an app's jobs", () => {
       timeLimits: { action: 5 },
     });
     jobs.start(job("action", { name: "stuck", input: null }), 1);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(signals).toHaveLength(1);
     await jobs.cancel("a", 1);
     await vi.advanceTimersByTimeAsync(10);
     expect(late).toEqual([]);
@@ -400,6 +402,18 @@ describe("an app's jobs", () => {
     await jobs.end();
     expect(abort).not.toHaveBeenCalled();
     expect(signals.map((signal) => signal.aborted)).toEqual([true, false]);
+  });
+
+  it("never begins a job that was stopped before its turn", async () => {
+    const go = vi.fn(() => null);
+    const { jobs, store, answers, reports } = setUp({ actions: { go } });
+    jobs.start(job("action", { name: "go", input: null }), 1);
+    await jobs.cancel("a", 1);
+    // By the time the store has answered, the job would have run.
+    await store.read("1");
+    expect(go).not.toHaveBeenCalled();
+    expect(answers).toEqual([]);
+    expect(reports).toEqual([]);
   });
 
   it("can stop a new job that took an id while the old one was still being stopped", async () => {
