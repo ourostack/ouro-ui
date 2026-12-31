@@ -5,14 +5,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 import { fileURLToPath, URL } from 'node:url';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import sharp from 'sharp';
 import { collectFrames, batchFrames, parseItems, toFindings, recall, settle, mergeGroups, critique, principles, promptFor, sitePrompt, splitReference, groupByPlace, whereInRun, CLASSES as RUBRIC, main } from '../feel/critic/critic.mts';
-import { lookAtSite } from '../feel/critic/site.mts';
+import { main as pagesMain } from '../feel/critic/pages.mts';
+import { lookAtSite, readSite } from '../feel/critic/site.mts';
 import { scratchDir } from './scratch.mjs';
 
 const haveFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
 const frame = (id, source = 's1') => ({ id, source, input: 'in', file: `${id}.jpg`, atMs: 0 });
+const noWords = async () => ({ pages: [], left: [] });
+const sitePage = (n, words) => ({ id: `w${n}`, address: `http://made.up/${n}`, title: `Page ${n}`, words, file: `w${n}.txt` });
 const readerReply = JSON.stringify([{ happened: 'A person used the app.', confusing: [], unnecessary: [], questions: [], for_now: [] }]);
 
 test('a fresh reader sees each whole flow in order without the design context and its answers reach the report', async () => {
@@ -854,7 +858,7 @@ test("a website's addresses are judged whole, in one look, by who arrives, and i
     seen.push({ prompt, images: images.length });
     return JSON.stringify([{ visitors: [{ who: 'A swimmer', came_for: 'today\'s hours', leaves_with: 'a guess' }], whole: { starts_from: 'the regulars', laptop: 'half the width' } }, fault('No hours on the home page', 'p2-phone', 0.7), fault('No price on the home page', 'p2-phone', 0.9), fault('No way back', 'p1-laptop', 0.35), fault('A hunch', 'p1-phone', 0.2)]);
   };
-  const { report, findings } = await critique({ inputs: ['http://made.up/'], out, models, look, batchSize: 2 });
+  const { report, findings } = await critique({ inputs: ['http://made.up/'], out, models, look, read: noWords, batchSize: 2 });
   assert.equal(seen.length, 1, 'one look at the whole site, never a part of it');
   assert.equal(seen[0].images, 3);
   assert.ok(seen[0].prompt.includes(principles(undefined, 'Judge a website')));
@@ -882,12 +886,82 @@ test('a website whose review never answers is incomplete, never clean, and an ad
   const out = scratchDir('critic-site-none-');
   const look = async () => ({ pictures: ['p1-phone', 'p2-phone'].map((id) => ({ id, address: 'http://made.up/', device: 'phone', dark: false, file: 'x.png', title: '', links: [] })), left: [], dark: true });
   let asked = 0;
-  const { report } = await critique({ inputs: ['http://made.up/'], out, look, attempts: 1, models: async () => (asked++, 'no') });
+  const { report } = await critique({ inputs: ['http://made.up/'], out, look, read: noWords, attempts: 1, models: async () => (asked++, 'no') });
   assert.equal(report.incomplete, true);
   assert.equal(asked, 1, 'half a website is never judged as if it were the whole');
   await assert.rejects(critique({ inputs: ['http://made.up/', out], out, look }), /separate runs/);
   await assert.rejects(critique({ inputs: ['http://made.up/'], out, look, reference: { images: ['x.png'] } }), /leave --reference out/);
   await assert.rejects(critique({ inputs: ['http://made.up/'], out, look, purpose: 'share pictures' }), /put what they can't show in --note/);
+});
+
+test("a website's words are read against each other, a report stands only when a second look can't prove it wrong, and a quote no page has is dropped", async () => {
+  const out = scratchDir('critic-pages-');
+  const pages = [sitePage(1, 'Everybody swims free.\nWe’re open every day.'), sitePage(2, 'Adults pay 4 a swim.\nClosed on Mondays.'), sitePage(3, 'Bring a towel.')];
+  const report = (title, quotes, kind = 'disagree') => ({ kind, title, quotes, believes: 'They turn up with no money', fix: 'Say who swims free' });
+  const asked = [];
+  const models = async ({ prompt, images }) => {
+    asked.push(prompt);
+    if (images.length) return '[]';
+    if (!prompt.includes('Try to prove each one wrong')) return JSON.stringify([{ facts: [{ fact: 'price', said: [] }] }, report('The price', [{ page: 1, quote: 'Everybody  swims free.' }, { page: 2, quote: 'Adults pay 4 a swim.' }]), report('The days', [{ page: 1, quote: "We're open every day." }, { page: 2, quote: 'Closed on Mondays.' }], 'left-out'), report('Made up', [{ page: 1, quote: 'Children only.' }, { page: 3, quote: 'Bring a towel.' }]), report('One page', [{ page: 3, quote: 'Bring a towel.' }])]);
+    return JSON.stringify([{ report: 1, stands: true, why: 'Both are about a swim.' }, { report: 2, stands: false, why: 'The second is about the cafe.' }]);
+  };
+  const look = async () => ({ pictures: [{ id: 'p1-phone', address: 'http://made.up/1', device: 'phone', dark: false, file: 'x.png', title: '', links: [] }], left: [], dark: true });
+  const { report: whole, findings } = await critique({ inputs: ['http://made.up/1'], out, models, look, read: async () => ({ pages, left: ['http://made.up/lost'] }) });
+  assert.equal(asked.length, 3);
+  assert.match(asked[1], /===== Page 2: http:\/\/made\.up\/2, "Page 2" =====\nAdults pay/);
+  assert.match(asked[1], /an empty list of them is a good answer/);
+  assert.doesNotMatch(asked[2], /Made up|One page/, 'a report whose words are on no page never reaches the second look');
+  assert.deepEqual(findings.map((f) => [f.class, f.title, f.frames]), [['pages-disagree', 'The price', ['w1', 'w2']]]);
+  assert.deepEqual(whole.setAside, [{ title: 'The days', why: 'The second is about the cafe.' }]);
+  assert.equal(whole.incomplete, false);
+  const summary = fs.readFileSync(path.join(out, 'critic-summary.md'), 'utf8');
+  assert.match(summary, /on http:\/\/made\.up\/1 and http:\/\/made\.up\/2: The price\. They turn up with no money\. http:\/\/made\.up\/1: “Everybody swims free\.”/);
+  assert.match(summary, /Words not read: http:\/\/made\.up\/lost/);
+});
+
+test("the command that reads only a website's words says what it found, and never calls a run clean that skipped the reading, lost its second look or left a page out", async () => {
+  const run = async (answers, words = ['Free.', 'It costs 4.']) => {
+    const out = scratchDir('critic-pages-cli-');
+    const code = await pagesMain(['http://made.up/', '--out', out, '--tries', '1'], async () => JSON.stringify(answers.shift() ?? 'no'), async () => ({ pages: words.map((w, i) => sitePage(i + 1, w)), left: [] }));
+    return { code, summary: fs.readFileSync(path.join(out, 'pages-summary.md'), 'utf8') };
+  };
+  const facts = { facts: [] };
+  const fault = { kind: 'disagree', title: 'The price', quotes: [{ page: 1, quote: 'Free.' }, { page: 2, quote: 'It costs 4.' }], believes: 'It is free', fix: 'Say 4' };
+  assert.equal((await run([[facts]])).code, 0);
+  const found = await run([[facts, fault], [{ report: 1, stands: true, why: 'w' }]]);
+  assert.equal(found.code, 1);
+  assert.match(found.summary, /\*\*The price\.\*\* It is free\. .*Fix: Say 4/);
+  for (const answers of [[[]], [[facts, fault], []], [[facts, { ...fault, quotes: [{ page: 1, quote: 'Never said' }, { page: 2, quote: 'Free.' }] }]]]) {
+    const { code, summary } = await run(answers);
+    assert.equal(code, 3);
+    assert.match(summary, /not a clean review/);
+  }
+  const long = await run([[facts]], ['Free.', 'It costs 4.', 'x'.repeat(100_001)]);
+  assert.equal(long.code, 3);
+  assert.match(long.summary, /Not read: http:\/\/made\.up\/3/);
+  assert.equal(await pagesMain(['recording.mov']), 2);
+});
+
+test("the critic run as a command reads a website's words too, with folded answers opened and hidden ones left out", async () => {
+  const pages = { '/': '<title>Home</title><a href="/two">Two</a><a href="/three">Three</a><details><summary>Price?</summary>It is free.</details><p hidden>Secret</p>', '/two': '<title>Two</title>It costs 4.', '/three': '<title>Three</title>Three' };
+  const server = http.createServer((req, res) => res.writeHead(pages[req.url] ? 200 : 404, { 'content-type': 'text/html' }).end(pages[req.url] ?? 'x'));
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  try {
+    const at = `http://127.0.0.1:${server.address().port}`;
+    const read = await readSite([`${at}/`], path.join(scratchDir('critic-words-'), 'words'), { most: 2 });
+    assert.deepEqual(read.pages.map((p) => [p.id, p.address, p.title]), [['w1', `${at}/`, 'Home'], ['w2', `${at}/two`, 'Two']]);
+    assert.match(read.pages[0].words, /It is free\./);
+    assert.doesNotMatch(read.pages[0].words, /Secret/);
+    assert.deepEqual(read.left, [`${at}/three`]);
+    await assert.rejects(readSite(['http://127.0.0.1:1/'], path.join(scratchDir('critic-words-none-'), 'words')), /could not open/);
+    const out = scratchDir('critic-command-');
+    const child = spawn(process.execPath, [fileURLToPath(new URL('../feel/critic/critic.mts', import.meta.url)), `${at}/`, '--out', out, '--cmd', `echo '[{"visitors": [], "whole": {}, "facts": []}]'`, '--tries', '1'], { stdio: 'ignore' });
+    const [code] = await once(child, 'exit');
+    assert.equal(code, 0);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(out, 'critic-report.json'), 'utf8')).words.map((w) => w.file), ['words/w1.txt', 'words/w2.txt', 'words/w3.txt']);
+  } finally {
+    server.close();
+  }
 });
 
 test("an app's recording is reviewed where no browser package is installed", () => {

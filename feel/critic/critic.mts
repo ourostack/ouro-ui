@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameS
 import { basename, join, relative, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import type { lookAtSite, SiteLook } from "./site.mts";
+import type { lookAtSite, readSite, SiteLook } from "./site.mts";
 
 export interface DefectClass {
   id: string;
@@ -481,12 +481,15 @@ export interface CritiqueOptions {
   only?: "reader";
   /** Takes a website's pictures; tests replace it. */
   look?: typeof lookAtSite;
+  /** Reads a website's words; tests replace it. */
+  read?: typeof readSite;
 }
 
 const isAddress = (input: string) => /^https?:\/\//.test(input);
 
 /** Loaded only for a website, because it needs a browser installed and an app's recording doesn't. */
 const openSite: typeof lookAtSite = async (...args) => (await import("./site.mts")).lookAtSite(...args);
+const openPages: typeof readSite = async (...args) => (await import("./site.mts")).readSite(...args);
 
 /** A batch whose every item was rejected got no usable answer, so it can't read as clean. */
 function answered(r: { findings: Finding[]; rejected: number }, batch: number) {
@@ -561,8 +564,43 @@ export function dedupePrompt(findings: Finding[]): string {
   return `Below are numbered findings from a UI critic. Group the ones that report the same defect (the same thing wrong in the same place), even if worded differently, on different frames or filed under different classes. Do not group findings that are merely related. Answer only with a JSON array of groups, each an array of numbers, for example [[0,4],[2,7,9]]. Leave out findings that have no duplicate.\n\n${findings.map((f, i) => `${i}. [${f.class}] ${f.title}`).join("\n")}`;
 }
 
+/** Asks a model, trying again when it fails or its answer can't be read. */
+export function caller({ out, models, cmd, model, timeoutS, attempts, pauseMs = 15000 }: { out: string; models: Model; cmd?: string | undefined; model?: string | undefined; timeoutS: number; attempts: number; pauseMs?: number }) {
+  // A command that failed, at sign-in for one, often fails again at once. An answer that can't be read needs no wait.
+  // Once a request has used all its tries, the next ones don't wait either, until the model answers again.
+  let gaveUp = false;
+  const ask: Model = async (request) => {
+    const text = await models(request);
+    gaveUp = false;
+    return text;
+  };
+  const pause = async (attempt: number) => {
+    if (attempt >= attempts) gaveUp = true;
+    else if (!gaveUp) await sleep(pauseMs * 2 ** (attempt - 1));
+  };
+  const call = async (prompt: string, images: string[], file: string, whole: (items: unknown[]) => boolean = () => true) => {
+    let last = "the model did not answer with a JSON array";
+    for (let attempt = 1; attempt <= attempts; attempt++) {
+      try {
+        const text = await ask({ prompt, images, cmd, model, timeoutMs: timeoutS * 1000 });
+        mkdirSync(join(out, "raw"), { recursive: true });
+        writeFileSync(join(out, "raw", file), text);
+        const items = parseItems(text);
+        if (items && whole(items)) return { items };
+        if (items) last = "the model left out part of what it was asked for";
+      } catch (e) {
+        last = (e as Error).message;
+        await pause(attempt);
+      }
+    }
+    return { error: `${last} (after ${attempts} tries)` };
+  };
+  return { ask, pause, call };
+}
+export type Caller = ReturnType<typeof caller>;
+
 /** Reviews inputs end to end and writes the critic's files to `out`. */
-export async function critique({ inputs, out = "critic", everyMs, scene, batchSize = 8, minConfidence, cmd, model, note, app, purpose, readerContext, reference, expect, concurrency = 6, timeoutS = 240, attempts = 3, pauseMs = 15000, flow, only, models = runModel, look = openSite }: CritiqueOptions) {
+export async function critique({ inputs, out = "critic", everyMs, scene, batchSize = 8, minConfidence, cmd, model, note, app, purpose, readerContext, reference, expect, concurrency = 6, timeoutS = 240, attempts = 3, pauseMs = 15000, flow, only, models = runModel, look = openSite, read: readPages = openPages }: CritiqueOptions) {
   mkdirSync(out, { recursive: true });
   const clear = () => { for (const file of ["critic-findings.jsonl", "critic-report.json", "critic-summary.md", "reader-report.json", "reader-summary.md"]) rmSync(join(out, file), { force: true }); };
   // Before it reads anything, so a reader-only run that can't finish leaves no older clean result to be taken for its own.
@@ -576,34 +614,7 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
   const craft = only ? "" : principles();
   const split = splitReference(reference);
   const placeNames = [...split.places.keys()];
-  // A command that failed, at sign-in for one, often fails again at once. An answer that can't be read needs no wait.
-  // Once a request has used all its tries, the next ones don't wait either, until the model answers again.
-  let gaveUp = false;
-  const ask: Model = async (request) => {
-    const text = await models(request);
-    gaveUp = false;
-    return text;
-  };
-  const pause = async (attempt: number) => {
-    if (attempt >= attempts) gaveUp = true;
-    else if (!gaveUp) await sleep(pauseMs * 2 ** (attempt - 1));
-  };
-  const call = async (prompt: string, images: string[], file: string) => {
-    let last = "the model did not answer with a JSON array";
-    for (let attempt = 1; attempt <= attempts; attempt++) {
-      try {
-        const text = await ask({ prompt, images, cmd, model, timeoutMs: timeoutS * 1000 });
-        mkdirSync(join(out, "raw"), { recursive: true });
-        writeFileSync(join(out, "raw", file), text);
-        const items = parseItems(text);
-        if (items) return { items };
-      } catch (e) {
-        last = (e as Error).message;
-        await pause(attempt);
-      }
-    }
-    return { error: `${last} (after ${attempts} tries)` };
-  };
+  const { ask, pause, call } = caller({ out, models, cmd, model, timeoutS, attempts, pauseMs });
   const placeErrors: { batch: number | null; frames: string[]; error: string }[] = [];
   let jobs: { batch: Frame[]; reference: Reference | undefined; place?: string | undefined }[];
   if (only) jobs = [];
@@ -683,6 +694,24 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
     }
   }
   const errors: { batch: number | null; frames: string[]; error: string }[] = [...placeErrors, ...results.flatMap((r) => (r.error ? [{ batch: r.batch, frames: (batches[r.batch] ?? []).map((f) => f.id), error: r.error }] : []))];
+  // The pictures are judged visitor by visitor, which misses a fact two pages state differently, so the words are read once more, side by side.
+  let words: { id: string; address: string; file: string }[] | undefined;
+  let unread: string[] = [];
+  let setAside: { title: string; why: string }[] = [];
+  if (site) {
+    try {
+      const { comparePages } = await import("./pages.mts");
+      const { pages, left } = await readPages(inputs, join(out, "words"));
+      const compared = await comparePages(pages, { call, note });
+      words = pages.map(({ id, address, file }) => ({ id, address, file: relative(out, file) }));
+      unread = [...left, ...compared.unread];
+      ({ setAside } = compared);
+      findings = [...findings, ...compared.findings];
+      if (compared.error) errors.push({ batch: null, frames: [], error: compared.error });
+    } catch (e) {
+      errors.push({ batch: null, frames: [], error: `reading the pages' words: ${(e as Error).message}` });
+    }
+  }
   const reader: ReaderAnswer[] = [];
   const readerErrors: typeof errors = [];
   // Read whole, because words make sense or not in order; a flow the model can't answer for is halved, like a batch.
@@ -752,7 +781,7 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
     // made it. The model never sees these: its prompts name frames by id only.
     sources: site ? { site: inputs.join(", ") } : Object.fromEntries([...new Map(frames.map((f) => [f.source, basename(f.input)]))]),
     frames: frames.map((f) => ({ id: f.id, source: f.source, file: rel(f.file), atMs: f.atMs, ...(site ? { address: f.input, cut: site.pictures.find((p) => p.id === f.id)?.cut } : {}) })),
-    ...(site ? { visitors, whole, left: site.left } : {}),
+    ...(site ? { visitors, whole, left: site.left, words, unread, setAside } : {}),
     batches: batches.length,
     findings: findings.length,
     merged: settled.merged,
@@ -782,7 +811,7 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
   return { report, findings };
 }
 
-function summary(report: { only?: "reader"; findings: number; frames: { id: string; source: string; address?: string }[]; visitors?: unknown[] | undefined; whole?: Record<string, string> | undefined; left?: string[]; sources: Record<string, string>; incomplete: boolean; errors: { error: string }[]; batches: number; reader: ReaderAnswer[]; recall?: ReturnType<typeof recall>; readerRecall?: ReturnType<typeof recall>; unguarded: string[] }, findings: Finding[]): string {
+function summary(report: { only?: "reader"; findings: number; frames: { id: string; source: string; address?: string }[]; visitors?: unknown[] | undefined; whole?: Record<string, string> | undefined; left?: string[]; words?: { id: string; address: string }[] | undefined; unread?: string[]; sources: Record<string, string>; incomplete: boolean; errors: { error: string }[]; batches: number; reader: ReaderAnswer[]; recall?: ReturnType<typeof recall>; readerRecall?: ReturnType<typeof recall>; unguarded: string[] }, findings: Finding[]): string {
   const lines = [report.only ? `# Fresh reader only: ${report.frames.length} frames, not reviewed for design` : `# Critic: ${report.findings} findings from ${report.frames.length} frames`, ""];
   if (report.incomplete) lines.push(`**Incomplete:** ${report.errors.length} review errors (${report.errors.map((e) => e.error).join("; ")}). This is not a clean review.`, "");
   if (report.recall) lines.push(`Recall against the expectation list: ${report.recall.found} of ${report.recall.expected} (${(report.recall.recall * 100).toFixed(0)}%); ${report.recall.unmatchedFindings} findings matched no expectation. Missed: ${report.recall.missed.map((m) => m.id).join(", ") || "none"}.`, "");
@@ -791,8 +820,9 @@ function summary(report: { only?: "reader"; findings: number; frames: { id: stri
   for (const v of (report.visitors ?? []) as { who?: string; came_for?: string; leaves_with?: string }[]) lines.push(`- ${v.who} came for ${v.came_for} and leaves with ${v.leaves_with}`);
   for (const [what, seen] of Object.entries(report.whole ?? {})) lines.push(`- ${what.replaceAll("_", " ")}: ${seen}`);
   if (report.left?.length) lines.push(`- Not looked at: ${report.left.join(", ")}`);
+  if (report.unread?.length) lines.push(`- Words not read: ${report.unread.join(", ")}`);
   if (report.visitors) lines.push("");
-  const page = (f: Finding) => (report.visitors ? ` on ${[...new Set(f.frames.map((id) => report.frames.find((x) => x.id === id)?.address))].join(" and ")}` : "");
+  const page = (f: Finding) => (report.visitors ? ` on ${[...new Set(f.frames.map((id) => [...report.frames, ...(report.words ?? [])].find((x) => x.id === id)?.address))].join(" and ")}` : "");
   for (const f of findings) lines.push(`- **${f.class}**${report.visitors && (f.confidence ?? 1) < 0.5 ? " (less sure)" : ""}, ${f.step}${page(f)}${f.frameAtMs === undefined ? "" : ` (${(f.frameAtMs / 1000).toFixed(1)} s)`}: ${f.title}. ${f.measured}${f.fix ? ` Fix: ${f.fix}` : ""}`);
   for (const answer of report.reader) {
     lines.push("", `## Fresh reader: ${report.sources[answer.source] ?? answer.source}${answer.frames.length < report.frames.filter((f) => f.source === answer.source).length ? `, ${answer.frames[0]} to ${answer.frames.at(-1)}` : ""}`, "", answer.happened, "", "### Stopped the reader", "");
@@ -898,4 +928,5 @@ export async function main(argv: string[], models: Model = runModel): Promise<nu
   }
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) process.exitCode = await main(process.argv.slice(2));
+// Not awaited here: a website's look loads pages.mts, which imports this file and would wait for it to end.
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) void main(process.argv.slice(2)).then((code) => (process.exitCode = code));
