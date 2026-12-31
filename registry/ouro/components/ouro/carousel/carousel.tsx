@@ -440,6 +440,7 @@ export function Carousel(props: CarouselProps): JSX.Element {
   const shown = controlled ?? current;
 
   const go = (step: 1 | -1) => {
+    if (lastIndex === 0) return;
     // scrollend updates the ref before React commits the rendered index.
     const from = heading.current ?? Math.min(settled.current, lastIndex);
     // A native scrollend press can precede React disabling the boundary button.

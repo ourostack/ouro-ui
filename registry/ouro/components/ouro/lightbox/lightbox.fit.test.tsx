@@ -212,6 +212,18 @@ describe("Lightbox fit", () => {
     }
   });
 
+  it.each([0, 1])("ignores arrow keys in a looping fitted viewer with %s images", async (count) => {
+    const changed = vi.fn();
+    const draw = appPage();
+    await draw(<Lightbox label="Photos" images={images.slice(0, count)} open onOpenChange={() => {}} onIndexChange={changed} fit loop />);
+    await settled();
+    const viewport = popup()!.querySelector<HTMLElement>("[data-ouro-carousel-viewport]")!;
+    viewport.focus();
+    await userEvent.keyboard("{ArrowLeft}{ArrowRight}");
+    expect(changed).not.toHaveBeenCalled();
+    expect(viewport.scrollLeft).toBe(0);
+  });
+
   it("draws no panel, and a press beside the image dismisses it, but not one on the image, the caption or a button", async () => {
     const host = await render(true);
     await userEvent.click(thumbnail(host));
