@@ -82,6 +82,8 @@ export class BrowserAppHost {
   private unkept: Entry[] = [];
   private keepTimer: ReturnType<typeof setTimeout> | undefined;
   private doing: Promise<void> | void = undefined;
+  /** The last thing done to the store that needs the lock. */
+  private underLock: Promise<unknown> = Promise.resolve();
   /** When the message in flight was sent, or the last clock after that. Null until it has gone. */
   private countedFrom: number | null = null;
   private idle: (() => void)[] = [];
@@ -118,7 +120,8 @@ export class BrowserAppHost {
       const keepAs = crypto.randomUUID();
       const common = { type: "open", platform: "web", start, inBack } as const;
       if (await ticket.granted) {
-        const store = await this.store.read(this.options.appVersion);
+        if (this.ended) return;
+        const store = await this.holding(this.store.read(this.options.appVersion));
         this.opened({ ...common, now: Date.now(), lock: "acquired", store, ...(link === null ? {} : { keepAs }) });
       } else {
         this.ticket = null;
@@ -191,16 +194,25 @@ export class BrowserAppHost {
       const waiting = this.queue.splice(0).flatMap((work) => appended(work) ?? []);
       this.dropBrain();
       await this.jobs.end();
+      await this.underLock;
       await this.ticket?.release();
       // An inbox needs no lock, so another tab doesn't wait for this.
       await Promise.resolve(this.doing).catch(() => {});
       this.unkept.push(...waiting);
-      await this.keepAgain().catch(() => {});
+      await this.keepAgain().catch((error: unknown) => {
+        this.options.present({ type: "report", reason: `what the app was opened for couldn't be kept: ${String(error)}` });
+      });
       this.tabs.close();
       this.store.close();
       this.idle.forEach((tell) => tell());
     })();
     return this.ended;
+  }
+
+  /** Marks work that needs the lock, so the lock isn't let go before it ends. */
+  private holding<T>(work: Promise<T>): Promise<T> {
+    this.underLock = work.catch(() => {});
+    return work;
   }
 
   private start(link: string | null = null): Start {
@@ -233,7 +245,7 @@ export class BrowserAppHost {
   /**
    * The last tap wins. Two tabs can ask before either hears the other, so the one with the earlier tap gives way.
    *
-   * @claim "the one with the earlier tap gives way" registry/ouro/lib/ouro/app-host-runtime.test.ts verify:testExists(registry/ouro/lib/ouro/app-host-runtime.test.ts::an app open in several tabs > goes to the tab with the last tap when two are tapped before either hears the other)
+   * @claim "the one with the earlier tap gives way" registry/ouro/lib/ouro/app-host-runtime.test.ts verify:testExists(registry/ouro/lib/ouro/app-host-runtime.test.ts::an app open in several tabs > goes to the tab with the last tap, even if it hears of the earlier tap afterwards)
    */
   private heardAsk(ask: Ask): void {
     this.lastAskAt = Math.max(this.lastAskAt, ask.at);
@@ -326,7 +338,8 @@ export class BrowserAppHost {
     this.busyTimer = undefined;
     // Before the read, so the brain gets it with the rest. If it still can't be kept, the app stops instead of losing it.
     await this.keepAgain();
-    const store = await this.store.read(this.options.appVersion);
+    if (this.ended) return;
+    const store = await this.holding(this.store.read(this.options.appVersion));
     // While it was reading, the model may have taken its request back: that waits in the queue, and this lock goes with it.
     if (this.queue.some((next) => next.type === "lock" && next.action === "release")) return;
     this.apply({ type: "lock-acquired", now: Date.now(), store, start: this.start() });
@@ -344,8 +357,8 @@ export class BrowserAppHost {
   }
 
   private async changeInbox({ action, entry }: { action: string; entry: Entry }): Promise<void> {
-    if (action === "count") return this.store.count(entry);
-    if (action === "delete") return this.store.remove(entry.id);
+    if (action === "count") return this.holding(this.store.count(entry));
+    if (action === "delete") return this.holding(this.store.remove(entry.id));
     this.unkept.push(entry);
     try {
       await this.keepAgain();
@@ -354,14 +367,18 @@ export class BrowserAppHost {
     }
   }
 
-  /** Puts in the inbox what it hasn't taken yet, oldest first. */
+  /** Puts in the inbox what it hasn't taken yet, oldest first. The other tabs hear of what was kept, even if the next one is refused. */
   private async keepAgain(): Promise<void> {
-    if (!this.unkept.length) return;
-    while (this.unkept.length) {
-      await this.store.append(this.unkept[0]!);
-      this.unkept.shift();
+    let kept = false;
+    try {
+      while (this.unkept.length) {
+        await this.store.append(this.unkept[0]!);
+        this.unkept.shift();
+        kept = true;
+      }
+    } finally {
+      if (kept) this.tabs.postMessage("inbox");
     }
-    this.tabs.postMessage("inbox");
   }
 
   private keepLater(): void {

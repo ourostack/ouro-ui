@@ -310,18 +310,28 @@ describe("an app's jobs", () => {
     await jobs.end();
   });
 
-  it("keeps a new job's answer when a cancelled one with its id ends late", async () => {
-    const waiting: ((value: string) => void)[] = [];
-    const { jobs, answers } = setUp({ actions: { ask: () => new Promise<string>((resolve) => { waiting.push(resolve); }) } });
+  it("ends without a finish job whose time was up before, even if nobody has stopped it yet", async () => {
+    const { jobs, late } = setUp({ actions: { stuck: () => new Promise(() => {}) }, timeLimits: { action: 5 } });
+    jobs.start({ ...job("action", { name: "stuck", input: null }), finish: true }, 1);
+    await expect.poll(() => late).toEqual(["a"]);
+    await jobs.end();
+  });
+
+  it("can still stop a new job after a cancelled one with its id ended late", async () => {
+    const asked: { signal: AbortSignal; end: (value: string) => void }[] = [];
+    const { jobs, store, answers } = setUp({ actions: { ask: (_input, signal) => new Promise<string>((end) => { asked.push({ signal, end }); }) } });
     const ask = job("action", { name: "ask", input: null });
     jobs.start(ask, 1);
-    await expect.poll(() => waiting).toHaveLength(1);
+    await expect.poll(() => asked).toHaveLength(1);
     await jobs.cancel("a", 1);
     jobs.start(ask, 1);
-    await expect.poll(() => waiting).toHaveLength(2);
-    waiting[0]!("old");
-    waiting[1]!("new");
-    await expect.poll(() => answers).toEqual([["a", 1, { ok: true, value: "new" }]]);
+    await expect.poll(() => asked).toHaveLength(2);
+    asked[0]!.end("old");
+    // By the time the store has answered, the old job's end has been dealt with.
+    await store.read("1");
+    expect(answers).toEqual([]);
+    await jobs.cancel("a", 1);
+    expect(asked[1]!.signal.aborted).toBe(true);
   });
 
   it("lets a save and a finish job end, and stops the rest", async () => {

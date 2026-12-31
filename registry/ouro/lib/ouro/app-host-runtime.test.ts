@@ -227,8 +227,7 @@ describe("a browser app host", () => {
     await host.open();
     await host.close();
     expect(await locksOf(name)).toEqual([0, 0]);
-    const again = tab(name, (message) => message.type === "start"
-      ? { v: 2, jobs: [{ id: "read", kind: "setting-read", input: { key: "k" } }] } : { v: 2 });
+    const again = tab(name, readBack);
     await again.host.open();
     await expect.poll(() => again.got[1]).toMatchObject({ result: { ok: true, value: 5 } });
   });
@@ -241,8 +240,7 @@ describe("a browser app host", () => {
     await expect.poll(() => saving).toBe(true);
     // The reply is handled before this poll resolves, so the save has started.
     await host.dispose();
-    const again = tab(name, (message) => message.type === "start"
-      ? { v: 2, jobs: [{ id: "read", kind: "setting-read", input: { key: "k" } }] } : { v: 2 });
+    const again = tab(name, readBack);
     await again.host.open();
     await expect.poll(() => again.got[1]).toMatchObject({ result: { ok: true, value: 6 } });
   });
@@ -333,20 +331,71 @@ describe("an app open in several tabs", () => {
     expect(second.got[1]).toMatchObject({ value: { link: "https://example.test/d" } });
   });
 
-  it("goes to the tab with the last tap when two are tapped before either hears the other", async () => {
+  it("tells the running tab about a link that was kept, though the next one was refused", async () => {
     const name = appName();
     const first = tab(name, nothing);
+    await first.host.open();
+    const append = BrowserStore.prototype.append;
+    const refusing = vi.spyOn(BrowserStore.prototype, "append").mockRejectedValue(new DOMException("full", "QuotaExceededError"));
+    const second = tab(name, nothing);
+    await second.host.open({ link: "https://example.test/kept" });
+    await expect.poll(second.reports).toHaveLength(1);
+    refusing.mockImplementationOnce(function (this: BrowserStore, entry) { return append.call(this, entry); });
+    second.host.device({ change: "link", value: "https://example.test/refused" });
+    await expect.poll(() => first.got.at(-1)).toMatchObject({ type: "errand", value: { link: "https://example.test/kept" } });
+    await second.host.dispose();
+    expect(second.reports().at(-1)).toMatch(/couldn't be kept/);
+  });
+
+  it("leaves the store alone once it has let go of the lock, when it is ended as the lock comes", async () => {
+    const name = appName();
+    const first = tab(name, nothing);
+    await first.host.open();
+    const keeping = vi.spyOn(BrowserStore.prototype, "append").mockRejectedValue(new DOMException("full", "QuotaExceededError"));
+    const second = tab(name, nothing);
+    await second.host.open({ link: "https://example.test/e" });
+    await expect.poll(second.reports).toHaveLength(1);
+    const keep: (() => void)[] = [];
+    keeping.mockImplementation(() => new Promise((resolve) => { keep.push(resolve); }));
+    await first.host.close();
+    await expect.poll(() => keep).toHaveLength(1);
+    const read = vi.spyOn(BrowserStore.prototype, "read");
+    const ending = second.host.dispose();
+    await expect.poll(() => locksOf(name)).toEqual([0, 0]);
+    keep[0]!();
+    await ending;
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("goes to the tab with the last tap, even if it hears of the earlier tap afterwards", async () => {
+    const name = appName();
+    let letGo!: (reply: NormalReply) => void;
+    const lettingGo = new Promise<NormalReply>((resolve) => { letGo = resolve; });
+    const first = tab(name, (message) => message.type === "life" ? lettingGo : { v: 2 });
     await first.host.open();
     await expect.poll(() => first.got).toHaveLength(1);
     const early = tab(name, nothing);
     await early.host.open();
     const last = tab(name, nothing);
     await last.host.open();
-    // Both in one task, so neither has heard the other.
+    // Made after the tabs' own channels, so it hears a message after they do.
+    const ear = new BroadcastChannel(`ouro-app:${name}`);
+    const heard: unknown[] = [];
+    ear.onmessage = (event) => { heard.push(event.data); };
+    const post = BroadcastChannel.prototype.postMessage;
+    let sendEarly!: () => void;
+    vi.spyOn(BroadcastChannel.prototype, "postMessage").mockImplementationOnce(function (this: BroadcastChannel, data: unknown) {
+      sendEarly = () => post.call(this, data);
+    });
     early.host.carryOn();
     const tapped = Date.now();
     while (Date.now() === tapped);
     last.host.carryOn();
+    await expect.poll(() => heard).toHaveLength(1);
+    sendEarly();
+    await expect.poll(() => heard).toHaveLength(2);
+    ear.close();
+    letGo({ v: 2 });
     await expect.poll(() => last.got.map((message) => message.type)).toContain("start");
     expect(early.got).toEqual([]);
   });

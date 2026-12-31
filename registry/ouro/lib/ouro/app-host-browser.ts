@@ -326,8 +326,8 @@ function failure(job: Job, error: unknown): JobError {
  * @internal
  */
 export class BrowserJobs {
-  /** `over` resolves when the job has ended, or has been stopped and can't change the store. */
-  private readonly running = new Map<string, { job: Job; generation: number; stop: AbortController; timer: ReturnType<typeof setTimeout>; over: Promise<void> }>();
+  /** `over` resolves when the job has ended, or has been stopped and can't change the store. `late` is true once its time is up. */
+  private readonly running = new Map<string, { job: Job; generation: number; stop: AbortController; timer: ReturnType<typeof setTimeout>; late: boolean; over: Promise<void> }>();
   private readonly options: {
     store: BrowserStore;
     actions?: Record<string, JobHandler>;
@@ -374,8 +374,12 @@ export class BrowserJobs {
       },
     );
     const limit = this.options.timeLimits?.[job.kind] ?? TIME_LIMITS[job.kind] ?? APP_JOB_LIMIT;
-    const timer = setTimeout(() => this.options.timeUp(job.id, generation), limit);
-    this.running.set(key, { job, generation, stop, timer, over: Promise.race([ended, stopped]) });
+    const timer = setTimeout(() => {
+      running.late = true;
+      this.options.timeUp(job.id, generation);
+    }, limit);
+    const running = { job, generation, stop, timer, late: false, over: Promise.race([ended, stopped]) };
+    this.running.set(key, running);
   }
 
   /** Stops a job without an answer. Once this resolves the job can't change the store. An app's own handler isn't waited for. */
@@ -389,10 +393,10 @@ export class BrowserJobs {
     if (this.running.get(key) === running) this.running.delete(key);
   }
 
-  /** Lets saves and `finish` jobs end, and stops the others. The owner stops listening first, and still cancels one that is late. */
+  /** Lets saves and `finish` jobs end, and stops the others and what is already late. The owner still cancels one whose time is up after this. */
   async end(): Promise<void> {
-    await Promise.all([...this.running.values()].map(({ job, generation, over }) =>
-      job.finish || changesStore(job) ? over : this.cancel(job.id, generation)));
+    await Promise.all([...this.running.values()].map(({ job, generation, late, over }) =>
+      !late && (job.finish || changesStore(job)) ? over : this.cancel(job.id, generation)));
   }
 
   private async run(job: Job, signal: AbortSignal): Promise<unknown> {
