@@ -1,6 +1,7 @@
 // AX Feel's scorer: what an agent's calls say about the tool it used. It calls no model and keeps no opinion of its own.
 // Trials run on made-up data, so calls and replies are kept word for word.
 import crypto from "node:crypto";
+import { wordsForPersonIn, wordsForPersonsIn } from "../../registry/ouro/ax/precise-copy.ts";
 
 /** The same trip in this many trials of one run is a finding; one alone can be a model's slip (issue #7309, 27 December 2026). */
 export const TRIALS_FOR_A_FINDING = 2;
@@ -72,9 +73,15 @@ export function readRun({ args = [], out, err, exit, stopped }, { command, named
   return { outcome: "refused", code: wordsOf(withoutValues(words, args, named), named) || `exit code ${exit}` };
 }
 
+/** The ready-made sentence for the person that a reply hands the agent, in what the tool says and not in the data it returns; plain text can't be told apart. */
+const handedWords = (text) => {
+  const json = parsed(text);
+  return json ? wordsForPersonsIn(json, { messagesOnly: true })[0]?.match : wordsForPersonIn(text);
+};
+
 /**
- * Where an agent tripped: each `refused` or `empty` call, and a call that worked but was `repeated` word for word straight
- * after. Trying a refused call again is the same trip, not a second one.
+ * Where an agent tripped: each `refused` or `empty` call, one whose reply `handed words` to repeat to the person, and a
+ * call that worked but was `repeated` word for word straight after. Trying a refused call again is the same trip, not a second one.
  *
  * A shell call comes as each `run` of the tool in it, then what the agent saw, which is `aside`. It repeats itself as a
  * whole: one script that runs the tool twice, to send its answer to two places, doesn't. When the agent first sees
@@ -101,6 +108,8 @@ export function tripsOf(calls, around) {
       return;
     }
     if (call.outcome !== "worked") trips.push({ tool: call.name, kind: call.outcome, code: call.code, index });
+    const words = (call.said ?? [call.text ?? ""]).map(handedWords).find(Boolean);
+    if (words) trips.push({ tool: call.name, kind: "handed words", code: "a sentence for the person", index, words });
     if (call.run) {
       runs.push(call);
       given ||= Boolean(around?.answer.test(call.text));
@@ -137,7 +146,7 @@ export function findingsOf(suite, trials) {
   for (const trial of trials) {
     for (const trip of trial.trips) {
       const call = trial.calls[trip.index];
-      add(`${trip.tool}\n${trip.kind}\n${trip.code}`, { tool: trip.tool, kind: trip.kind, code: trip.code }, trial, { job: trial.job, sent: clip(JSON.stringify(call.args), 400), got: clip(call.text, 600) });
+      add(`${trip.tool}\n${trip.kind}\n${trip.code}`, { tool: trip.tool, kind: trip.kind, code: trip.code }, trial, { job: trial.job, sent: clip(JSON.stringify(call.args), 400), got: clip(trip.words ?? call.text, 600) });
     }
     if (!trial.done) add(`${trial.job}\nnot done`, { tool: null, kind: "not done", code: trial.job }, trial, { job: trial.job, sent: "", got: clip(`${trial.problems.join("; ")}. The agent said: ${trial.answer}`, 600) });
   }
