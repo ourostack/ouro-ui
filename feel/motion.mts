@@ -1960,6 +1960,12 @@ for (const engine of engines) {
                       await visitIn(holder, came);
                     } else if (showed.length > 0) {
                       setIn(restedKnown, family).add(holder);
+                      // The pointer came in through a button in a row, and what showed is what the row's own hover shows: the wait is the row's,
+                      // which `owing` looks for in each.
+                      if (showed.every((item) => {
+                        const row = hoverShownBy.get(item.target);
+                        return row !== undefined && holder.startsWith(`${row}>`) && item.target.startsWith(`${row}>`);
+                      })) await settle(holder, waits);
                       // Another row's card in the same place has the name of the one visited, though what is in it may be this row's own.
                       const unlike = showed.filter((item) => looks.has(item.target) && looks.get(item.target) !== item.look);
                       if (unlike.length > 0) (attempt.skipped ??= []).push(`${unlike.map((item) => item.target).join(", ")}, as ${holder} shows late: under the name of one visited, but it says something else, so it was not exercised`);
