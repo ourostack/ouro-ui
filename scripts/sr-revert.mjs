@@ -74,8 +74,8 @@ export function stateOf(runs) {
   );
 }
 
-/** The steps that failed on an accessibility finding, in the newest report of each reader that has one. */
-const findingsOf = (run) => (run.reports ?? []).filter((report) => report.attempt === run.run_attempt).flatMap((report) => report.failed);
+/** The steps that failed on an accessibility finding in any attempt: a runner's failure after one doesn't answer it. */
+const findingsOf = (run) => (run.reports ?? []).flatMap((report) => report.failed);
 
 /**
  * What the lane says about one step on a commit: the commit's state, but `passed` when the step ran and passed in a run
@@ -165,7 +165,17 @@ export function reportsIn(folder) {
       const verdict = /^SR_CLASS=(.*)$/m.exec(text)?.[1].trim();
       // One finding makes the whole log `accessibility`, so a step the runner failed beside it is told apart by its own error.
       const starts = lines.flatMap((line, index) => (stepIn(line, "\\d+\\) ") ? [index] : []));
-      const runners = new Set(starts.flatMap((start, n) => (classify([...lines.slice(start, starts[n + 1] ?? lines.findIndex((line, at) => at > start && /^ {2}\d+ failed$/.test(line))), "[sr] first utterance:"].join("\n"), 1) === "infrastructure" ? named("\\d+\\) ", [lines[start]]) : [])));
+      // A step's own output, with its first utterance, comes between the result line before it and its own.
+      const spoke = (step) => {
+        const at = lines.findIndex((line) => stepIn(line, "(?:✘|x)\\s+\\d+ ") === step);
+        const before = lines.slice(0, at).findLastIndex((line) => stepIn(line, "\\S+\\s+\\d+ "));
+        return at === -1 || lines.slice(before + 1, at).some((line) => line.includes("[sr] first utterance:"));
+      };
+      const byRunner = (start, next) => {
+        const block = lines.slice(start, next ?? lines.findIndex((line, at) => at > start && /^ {2}\d+ failed$/.test(line)));
+        return classify([...block, ...(spoke(stepIn(lines[start], "\\d+\\) ")) ? ["[sr] first utterance:"] : [])].join("\n"), 1) === "infrastructure";
+      };
+      const runners = new Set(starts.flatMap((start, n) => (byRunner(start, starts[n + 1]) ? named("\\d+\\) ", [lines[start]]) : [])));
       const findings = all.filter((step) => !runners.has(step));
       return {
         reader,
@@ -182,19 +192,18 @@ export function reportsIn(folder) {
 /**
  * Opens one issue for a person when the runs can't name the commit, or brings the open one up to date in place, so a
  * main that keeps failing adds no comment for each push. Once the lane has passed since that issue, the failure is a new
- * one and gets an issue of its own. With no pass in view, the open issue still names the older suspects, so it stays as it is.
+ * one and gets an issue of its own. With no pass in view, the open issue still names the older suspects, so it keeps its
+ * text and gains only the steps it doesn't list.
  * Returns its URL.
  */
 async function tellPerson({ gh, read, repo, trigger, passed, stuck }) {
   const since = `The last commit it passed on: ${passed ?? "none that this looks back to"}`;
   const title = "Screen-reader lane: main is failing and no commit could be named";
+  const section = ({ step, commits, why }) =>
+    [`### ${step}`, `Why: ${why}.`, `It is one of these commits, oldest first:\n${commits.map((commit) => `- ${commit.sha}${commit.run ? ` (${commit.state}: ${commit.run.html_url})` : ""}`).join("\n")}`].join("\n\n");
   const body = [
     "The screen-reader lane fails on main, and its runs can't say which commit broke it. Nothing was reverted for what is listed here.",
-    ...stuck.flatMap(({ step, commits, why }) => [
-      `### ${step}`,
-      `Why: ${why}.`,
-      `It is one of these commits, oldest first:\n${commits.map((commit) => `- ${commit.sha}${commit.run ? ` (${commit.state}: ${commit.run.html_url})` : ""}`).join("\n")}`,
-    ]),
+    ...stuck.map(section),
     since,
     `The newest run judged: ${trigger.html_url}`,
     "Find the commit from the runs' reports and revert or fix it (docs/guides/screen-reader-lane.md), then close this issue once the lane passes on main.",
@@ -204,16 +213,23 @@ async function tellPerson({ gh, read, repo, trigger, passed, stuck }) {
   const [open] = await read(["issue", "list", "--repo", repo, "--state", "open", "--label", stuckLabel, "--json", "url,number,body"]);
   const create = () => gh(["issue", "create", "--repo", repo, "--title", title, "--label", stuckLabel, "--body", body]).trim();
   if (!open) return create();
-  if (!passed) return open.url;
+  const update = (text) => {
+    gh(["issue", "edit", String(open.number), "--repo", repo, "--body", text]);
+    // An edit notifies no one, so a change in what fails says so.
+    if (headings(open.body.replaceAll("\r", "")) !== headings(text)) gh(["issue", "comment", String(open.number), "--repo", repo, "--body", `What fails has changed, and the description is up to date:\n\n${headings(text).replaceAll("### ", "- ")}`]);
+    return open.url;
+  };
+  if (!passed) {
+    const listed = headings(open.body.replaceAll("\r", "")).split("\n");
+    const added = stuck.filter(({ step }) => !listed.includes(`### ${step}`));
+    return added.length ? update([open.body, ...added.map(section)].join("\n\n")) : open.url;
+  }
   if (!open.body.includes(since)) {
     const url = create();
     gh(["issue", "close", String(open.number), "--repo", repo, "--comment", `The lane has passed on main since. What fails now is ${url}.`]);
     return url;
   }
-  gh(["issue", "edit", String(open.number), "--repo", repo, "--body", body]);
-  // An edit notifies no one, so a change in what fails says so.
-  if (headings(open.body.replaceAll("\r", "")) !== headings(body)) gh(["issue", "comment", String(open.number), "--repo", repo, "--body", `What fails has changed, and the description is up to date:\n\n${headings(body).replaceAll("### ", "- ")}`]);
-  return open.url;
+  return update(body);
 }
 
 /**
@@ -278,7 +294,7 @@ export async function run({ gh, git, repo, runId, sleep = (seconds) => delay(sec
       const reports = artifacts.some((artifact) => artifact.name.startsWith("sr-attempt-") && !artifact.expired);
       if (reports) gh(["run", "download", String(found.id), "--repo", repo, "--pattern", "sr-attempt-*", "--dir", folder]);
       const read = reportsIn(folder);
-      return { ...found, failures, reports: read, finding: read.some((report) => report.class === "accessibility" && report.attempt === found.run_attempt) };
+      return { ...found, failures, reports: read, finding: read.some((report) => report.class === "accessibility") };
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }

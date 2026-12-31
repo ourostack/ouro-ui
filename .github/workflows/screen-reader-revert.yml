@@ -5,7 +5,8 @@ name: Screen-reader revert
 # fails, this finds the commit that did and reverts the pull request behind it, and Release auto releases the revert like
 # any other commit. scripts/sr-revert.mjs decides, one step at a time:
 # - A first failure reruns the failed jobs, whatever its cause, and only a step that fails twice on the same commit, each
-#   time on an accessibility finding, can lead to a revert. When the second attempt fails on another step, there is a third.
+#   time on an accessibility finding, can lead to a revert. When the second attempt doesn't settle a step
+#   with a finding, there is a third.
 # - A commit is reverted only once the lane has passed on the commit right before it, and only while the step it
 #   broke still fails on a run that covers everything landed up to an hour after the break was certain. The lane runs on
 #   each skipped commit that has to be known for that, one at a time, and each run's end starts this again.

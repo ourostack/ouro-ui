@@ -9,11 +9,22 @@ import { decide, dispatchTitle, reportsIn, revertsOf, run, stateOf, stateOfStep 
 const shaOf = (name) => Buffer.from(name).toString("hex").padStart(40, "0");
 const REPO = "o/r";
 
-/** A lane's log whose `titles` failed and `passes` passed, on lines that differ from one commit to the next. A title that starts with "runner" failed for the runner's own reason. */
+/**
+ * A lane's log whose `titles` failed and `passes` passed, on lines that differ from one commit to the next. A title that
+ * starts with "runner" failed for the runner's own reason, "silent" timed out before the screen reader spoke, and "slow" after.
+ */
 const logOf = (titles, passes = ["Tabs"], more = "") => {
   const at = (title) => `[voiceover] › registry/ouro/e2e/screen-reader/menu.sr.spec.ts:${(logOf.line = (logOf.line ?? 0) + 1)}:1 › ${title}`;
-  const blocks = titles.map((title, index) => `\n  ${index + 1}) ${at(title)} ─────────\n\n    Error: ${title.startsWith("runner") ? "VoiceOver is not running" : `[sr] no utterance matched "${title}"`}\n`);
-  return `${passes.map((title, index) => `  ✓  ${index + 1} ${at(title)} (2.1s)\n`).join("")}${titles.map((title, index) => `  ✘  ${passes.length + index + 1} ${at(title)} (47.1s)\n`).join("")}${blocks.join("")}\n  ${titles.length} failed\n${titles.map((title) => `    ${at(title)} \n`).join("")}${more}  ${passes.length} passed (18.3m)\n`;
+  const spoke = (title) => (title.startsWith("silent") ? "" : '[sr] first utterance: "Edit recipe, button"\n');
+  const error = (title) => (title.startsWith("runner") ? "Error: VoiceOver is not running" : /^s(ilent|low) /.test(title) ? "Test timeout of 120000ms exceeded." : `Error: [sr] no utterance matched "${title}"`);
+  return [
+    ...passes.map((title, index) => `${spoke(title)}  ✓  ${index + 1} ${at(title)} (2.1s)\n`),
+    ...titles.map((title, index) => `${spoke(title)}  ✘  ${passes.length + index + 1} ${at(title)} (47.1s)\n`),
+    ...titles.map((title, index) => `\n  ${index + 1}) ${at(title)} ─────────\n\n    ${error(title)}\n`),
+    `\n  ${titles.length} failed\n`,
+    ...titles.map((title) => `    ${at(title)} \n`),
+    `${more}  ${passes.length} passed (18.3m)\n`,
+  ].join("");
 };
 
 /**
@@ -150,8 +161,33 @@ test("sr-revert: a first failure is rerun once whatever its cause, and a retry t
 test("sr-revert: a second failure with no accessibility finding of its own reverts nothing, whatever the first attempt found", async () => {
   const main = world(["a", "b"], { breaks: (name) => name === "b", finding: () => false });
   main.add("a", "push", ["success"]);
-  const infra = main.add("b", "push", ["failure", "failure"], { findings: [["Menu opens"], false] });
+  const infra = main.add("b", "push", ["failure", "failure"]);
   assert.equal((await main.once(infra.id)).action, "none");
+  assert.deepEqual([main.reruns, main.issues], [[], []]);
+});
+
+test("sr-revert: a finding beside the runner's failures still ends in a pass, a revert or an issue, with no later push", async () => {
+  for (const [found, reruns] of [[["S1", false], ["b"]], [[false, "S1"], ["b"]], [["S1", "S2"], ["b"]], [[false, "S1", false], []], [["S1", "S2", false], []]]) {
+    for (const third of found.length === 2 ? ["passes", "S1", "runner"] : ["runner"]) {
+      const step = (attempt) => (attempt > found.length ? third === "S1" && "S1" : found[attempt - 1]);
+      const main = world(["a", "b"], { breaks: () => third !== "passes", finding: (name, attempt) => step(attempt) && [step(attempt)] });
+      main.add("a", "push", ["success"]);
+      const result = await main.settle(main.add("b", "push", found.map(() => "failure")).id);
+      assert.deepEqual([result.action, main.reruns], [third === "passes" ? "none" : third === "S1" ? "revert" : "stuck", reruns], `${found} then ${third}`);
+      if (result.action === "stuck") assert.ok(main.issues[0].includes(`› ${found.findLast(Boolean)}`) && main.issues[0].includes(`- ${shaOf("b")}`));
+    }
+  }
+});
+
+test("sr-revert: a step that timed out before the screen reader spoke is the runner's failure, beside another step's finding too", async () => {
+  for (const [title, action] of [["silent step", "none"], ["slow step", "revert"]]) {
+    const pulls = [{ number: 50, state: "OPEN", body: "Reverts o/r#2", labelled: true }];
+    const main = world(["a", "b", "c"], { breaks: (name) => name !== "a", finding: (name) => ["one step", ...(name === "c" ? [title] : [])], pulls });
+    main.add("a", "push", ["success"]);
+    main.add("b", "push", ["failure", "failure"]);
+    const result = await main.settle(main.add("c", "push", ["failure", "failure"]).id);
+    assert.deepEqual([result.action, result.sha], [action, action === "revert" ? shaOf("c") : undefined], title);
+  }
 });
 
 test("sr-revert: a failure a later commit fixed is left alone", async () => {
@@ -386,11 +422,28 @@ test("sr-revert: decide waits for a run that is still going before the failure, 
   assert.equal(decide(commits("passed", "untested", "failed-once", "untested", "broken")).commit.sha, "3", "it goes back from the failure");
 });
 
-test("sr-revert: with the last pass out of view, an open issue keeps its suspects and nothing says the lane passed", async () => {
+test("sr-revert: with the last pass out of view, an open issue keeps its suspects and gains only a step it doesn't list", async () => {
   const main = world(["x", "y"], { breaks: () => true });
   main.issues.push("The last commit it passed on: a. It is b.");
   assert.equal((await main.settle(main.add("y", "push", ["failure"]).id)).action, "stuck");
-  assert.deepEqual([main.issues, main.closed], [["The last commit it passed on: a. It is b."], []]);
+  const [text] = main.issues;
+  assert.ok(text.startsWith("The last commit it passed on: a. It is b.\n\n### [voiceover] menu.sr.spec.ts › Menu opens\n"));
+  assert.deepEqual([main.issues.length, main.closed, main.comments.length], [1, [], 1]);
+  await main.once(1);
+  assert.deepEqual([main.issues, main.comments.length], [[text], 1], "the same failure again adds nothing");
+
+  const names = ["b", "c", "d", "e"];
+  const steps = { b: false, c: ["one"], d: false, e: ["one", "two"] };
+  const two = world(names, { breaks: () => true, finding: (name) => steps[name], tests: () => ["one", "two"] });
+  for (const name of "bc") two.add(name, "push", ["failure", "failure"]);
+  await two.once(2);
+  for (const name of "de") two.add(name, "push", ["failure", "failure"]);
+  await two.once(4);
+  await two.once(4);
+  const [before, after] = two.issues[0].split("› two");
+  assert.ok(before.includes(`- ${shaOf("b")}`) && before.includes(`- ${shaOf("c")}`), "the older suspects stay");
+  assert.ok(after.includes(`- ${shaOf("d")}`) && after.includes(`- ${shaOf("e")}`));
+  assert.deepEqual([two.issues.length, two.comments.length], [1, 1]);
 });
 
 test("sr-revert: an open or merged revert counts before a closed one", async () => {
