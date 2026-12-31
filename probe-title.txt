@@ -1,0 +1,1 @@
+Composer: show a focus ring on a server-rendered text box before its scripts load
