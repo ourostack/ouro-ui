@@ -249,7 +249,7 @@ interface WordsForPerson {
 const PERSON_NOUN = String.raw`(?:(?:the |your |this |an? )?(?:person|people|users?|owner|human|operator|customer|caller|sender)\b)`;
 const PERSON = String.raw`(?:${PERSON_NOUN}|(?:them|him|her)\b)`;
 const QUOTED = String.raw`(?:["“]([^"”\n]+)["”]|'((?:[^'\n]|'(?=\w))+)'(?!\w))`;
-/** Where an order can start: a line, a sentence or a clause. "The page will tell the user …" and "You can't tell them …" are no orders. */
+/** Where an order can start: a line, a sentence or a clause, which leaves out "The page will tell the user …" and "You can't tell them …". */
 const ORDER = String.raw`(?:(?<=^\s*|[.!?;:,]\s+)|(?<=\b(?:[Ss]o|[Tt]hen|[Aa]nd|[Oo]r|[Pp]lease)\s))`;
 /** What may stand between the order and the sentence. Anything else names something: "Tell them the note "Dinner on Friday" is gone". */
 const LEAD_IN = String.raw`(?:[\s:,]+(?:exactly|that|this|the following|something like|verbatim|word for word)\b)*(?:[\s:,]+|[^."“”\n]{0,40}\bsuch as:\s*)`;

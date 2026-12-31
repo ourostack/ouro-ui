@@ -179,7 +179,7 @@ A fresh agent asked "what's new for me?" by a consuming app often reaches for se
 
 **An agent relays a warning stated as a warning, first, and treats a timestamp as metadata.** When the answer is current, say nothing extra: a plain freshness timestamp changes nothing for the person reading it. When the app could not refresh its view, lead the answer with that warning, its cause and its age, before anything else. Don't put an instruction to the agent inside the answer ("Tell the person…"): it is copy that earns no place when nothing is wrong.
 
-**The agent does its own talking.** Everything your tool answers is for the agent: what happened, what was tried and what it can do next. The agent then tells the person in its own words, because it knows what they asked and how the two of them talk. So a result, an error or a notice never holds a sentence for the agent to repeat, and your tool adds no notice, label or status line of its own to their conversation. Fixed words are right in two places: when no model can or may run for that person (then tell the agent afterwards what was said), and to show the exact action somebody approves.
+**Let the agent do its own talking.** Write your tool's answers for the agent: what happened, what was tried and what it can do next. Then let it tell the person in its own words, because it knows what they asked and how they talk. Keep sentences for it to repeat out of results, errors and notices, and don't add a notice, label or status line of your own to their conversation. Use fixed words when a model can't or may not run for that person (then tell the agent afterwards what was said), and to show the exact action somebody approves.
 
 | Before | After |
 | --- | --- |
