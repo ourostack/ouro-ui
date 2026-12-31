@@ -903,18 +903,22 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       return [...range.getClientRects()];
     });
     const sourceRects = sources.flatMap((source) => [source.getBoundingClientRect(), ...textRects(source)]);
+    // A custom element's text can sit in a shadow root this can't read, and a lone check owns all a list item draws outside it.
+    if (sources.some((source) => source.shadowRoot || source.localName.includes("-")) && sources.some((source) => getComputedStyle(source).display === "list-item")) return null;
+    // A surface that clips its contents on every side keeps in whatever they draw round themselves.
+    const clipsAll = prep.clippedContents && prep.style.display !== "inline" && prep.style.overflowX !== "visible" && prep.style.overflowY !== "visible";
+    const reachesLate = (computed: CSSStyleDeclaration) => !["", "none"].includes(computed.filter) || !["", "none"].includes(computed.backdropFilter);
     let filtered = false;
     for (const source of sources) {
       const computed = getComputedStyle(source);
-      // A surface that clips its contents keeps in whatever they draw round themselves.
-      const contained = source !== prep.el && prep.clippedContents;
+      const contained = source !== prep.el && clipsAll;
       if ((hasMarker(source, computed) || hasOutwardEffect(computed)) && !contained) return null;
-      filtered ||= !["", "none"].includes(computed.filter);
+      filtered ||= reachesLate(computed);
       for (const pseudo of ["::before", "::after"]) {
         const pseudoStyle = getComputedStyle(source, pseudo);
         if (pseudoStyle.content === "none" || pseudoStyle.content === "normal") continue;
-        if (!prep.clipped || (hasOutwardEffect(pseudoStyle) && !prep.clippedContents)) return null;
-        filtered ||= !["", "none"].includes(pseudoStyle.filter);
+        if (!prep.clipped || (hasOutwardEffect(pseudoStyle) && !clipsAll)) return null;
+        filtered ||= reachesLate(pseudoStyle);
       }
     }
     const paintBounds: Box = {
@@ -929,11 +933,14 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     return { index, prep, rect, clip, sourceRects, paintBounds, corners, mask, filtered };
   };
   type Candidate = NonNullable<ReturnType<typeof batchCandidate>>;
-  // Whatever stays put while the page scrolls can cover a surface brought to the window's edge.
-  const pinned = [...document.querySelectorAll<HTMLElement>("body *")].filter((el) => ["fixed", "sticky"].includes(getComputedStyle(el).position) && visible(el));
+  // Paint placed over the page, such as a header that stays put, can cover a surface at one scroll position and not at another.
+  const placed = (el: Element, style = getComputedStyle(el)) => ["fixed", "sticky", "absolute"].includes(style.position) || (style.position === "relative" && style.zIndex !== "auto");
+  const over = new Set<Element>();
+  for (const el of document.querySelectorAll("body *")) if (placed(el) || over.has(el.parentElement!)) over.add(el);
+  const overlays = [...over].filter((el) => visible(el) && hasPaint(el));
   const covered = (el: HTMLElement) => {
     const rect = el.getBoundingClientRect();
-    return pinned.some((other) => !other.contains(el) && !el.contains(other) && overlaps(other.getBoundingClientRect(), rect));
+    return overlays.some((other) => !other.contains(el) && !el.contains(other) && overlaps(other.getBoundingClientRect(), rect));
   };
   const done = new Uint8Array(mine.length);
   const forceSingle = new Uint8Array(mine.length);
@@ -981,11 +988,18 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       if (!forceSingle[position]) {
         const currentRect = el.getBoundingClientRect();
         if (currentRect.height <= innerHeight && currentRect.width <= innerWidth) {
-          if (!fullyVisible(el, currentRect)) {
+          if (!fullyVisible(el, currentRect) || covered(el)) {
             const scrolledFrom = scrollState();
-            // Near the top, so the surfaces after it come into view with it.
-            el.scrollIntoView({ block: "start", inline: "center", behavior: "instant" });
-            scrollBy({ top: -margin, behavior: "instant" });
+            if (!fullyVisible(el, currentRect)) {
+              // Near the top, so the surfaces after it come into view with it, and clear of whatever clips there.
+              const original = el.getAttribute("style");
+              const normalized = el.style.cssText;
+              const scrollMargin = save(el, "scroll-margin-top");
+              el.style.setProperty("scroll-margin-top", `${margin}px`, "important");
+              el.scrollIntoView({ block: "start", inline: "center", behavior: "instant" });
+              restore(el, "scroll-margin-top", scrollMargin);
+              restoreStyle(el, original, normalized);
+            }
             if (!fullyVisible(el, el.getBoundingClientRect()) || covered(el)) el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
             if (scrollState() !== scrolledFrom) {
               prepared.clear();
@@ -1003,7 +1017,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
               if (done[next] || forceSingle[next]) continue;
               const otherEl = mine[next]!;
               const br = otherEl.getBoundingClientRect();
-              if (!inViewport(br)) continue;
+              if (!inViewport(br) || covered(otherEl)) continue;
               const otherPrep = getPrepared(next);
               if (!otherPrep) { done[next] = 1; continue; }
               const candidate = batchCandidate(next, otherPrep);
