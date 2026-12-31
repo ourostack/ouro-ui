@@ -681,23 +681,34 @@ it("presses no key in the next story when a scan's test ends as the pointer leav
   }
 });
 
-it("clears away a story whose render never ends, and draws the next one", async () => {
+it("clears away a story whose render never ends after 5 s, and draws the next one", async () => {
   let stop = false;
+  let commits = 0;
   // Each commit asks for another before React's `act` can end, so only clearing it away ends it.
   const Endless = () => {
     const [, again] = useState(0);
-    useEffect(() => queueMicrotask(() => {
-      if (!stop) again((count) => count + 1);
-    }));
+    useEffect(() => {
+      commits++;
+      queueMicrotask(() => {
+        if (!stop) again((count) => count + 1);
+      });
+    });
     return <p>Endless</p>;
   };
-  let drawn = false;
-  const drawing = renderStory(Endless).then(() => (drawn = true));
+  const drawing = renderStory(Endless);
   await expect.poll(() => document.body.textContent).toContain("Endless");
   try {
-    const clearing = endStories().then(() => "cleared");
-    expect(drawn).toBe(false);
-    expect(await Promise.race([clearing, new Promise((resolve) => setTimeout(() => resolve("stuck"), 12_000))])).toBe("cleared");
+    // The wait's own clock, held, so the test sees the page before and after the 5 s without waiting them out.
+    const waits: { ms: number; end: () => void }[] = [];
+    let ended = false;
+    const clearing = endStories(undefined, (end, ms) => void waits.push({ ms, end })).then(() => (ended = true));
+    await expect.poll(() => waits.map(({ ms }) => ms)).toEqual([5_000]);
+    const before = commits;
+    await expect.poll(() => commits).toBeGreaterThan(before + 20);
+    expect(document.body.textContent).toContain("Endless");
+    waits[0]!.end();
+    await expect.poll(() => ended).toBe(true);
+    await clearing;
     expect(document.body.textContent).not.toContain("Endless");
   } finally {
     stop = true;
@@ -705,7 +716,7 @@ it("clears away a story whose render never ends, and draws the next one", async 
   await drawing;
   const next = await renderStory(() => <button type="button">Drawn</button>);
   expect(next.textContent).toBe("Drawn");
-}, 30_000);
+});
 
 it("names a check that never stops, and waits for it no more", async () => {
   void storyRun("the endless check", () => new Promise(() => {}));

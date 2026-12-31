@@ -208,7 +208,7 @@ export function storyTurn(): () => boolean {
 /** The checks still running, by what each is called. */
 const running = new Map<Promise<void>, string>();
 /** A timer no test fakes: a check that runs out of time during a press leaves the page's own faked. */
-const startTimer = window.setTimeout.bind(window);
+const startTimer: (done: () => void, ms: number) => void = window.setTimeout.bind(window);
 
 /**
  * Runs a check of one story in a turn of its own. `cleanupStories` waits for it to stop, so a check whose test ran out
@@ -232,7 +232,7 @@ export async function runsEnded(limit: number): Promise<void> {
       running.clear();
       throw new Error(`still running ${limit} ms after its test ended, so it can reach the next test's story: ${names}`);
     }
-    await Promise.race([Promise.all(running.keys()), new Promise((resolve) => startTimer(resolve, left))]);
+    await Promise.race([Promise.all(running.keys()), new Promise<void>((resolve) => startTimer(resolve, left))]);
   }
 }
 
@@ -263,10 +263,10 @@ let lastAct: Promise<unknown> | undefined;
  * `act`, and React then draws nothing more in the file. A render still going after 5 s is overlapped all the same, since
  * only the clearing can end one that never would.
  */
-async function actInTurn(callback: () => unknown): Promise<void> {
+async function actInTurn(callback: () => unknown, timer = startTimer): Promise<void> {
   const before = lastAct;
   const turn = (async () => {
-    if (before) await Promise.race([before, new Promise((resolve) => startTimer(resolve, 5_000))]);
+    if (before) await Promise.race([before, new Promise<void>((resolve) => timer(resolve, 5_000))]);
     await act(callback);
   })();
   const ended = turn.catch(() => {}).then(() => {
@@ -347,21 +347,21 @@ export async function renderStoryPage(Story: ComponentType): Promise<HTMLElement
   return host;
 }
 
-async function clearPage(): Promise<void> {
+async function clearPage(timer = startTimer): Promise<void> {
   const going = [...roots];
   roots.clear();
-  await actInTurn(async () => going.forEach((root) => root.unmount()));
+  await actInTurn(async () => going.forEach((root) => root.unmount()), timer);
   for (const node of mounted.splice(0)) node.remove();
   setScheme("light");
 }
 
 /**
  * Unmounts every rendered story and switches back to light, once each check still running on them (`storyRun`) has
- * stopped. A check that never stops is named after `limit` ms.
+ * stopped. A check that never stops is named after `limit` ms. `timer` starts the wait for a story still being drawn.
  */
-export async function endStories(limit = 20_000): Promise<void> {
+export async function endStories(limit = 20_000, timer = startTimer): Promise<void> {
   cleared++;
-  await clearPage();
+  await clearPage(timer);
   if (running.size === 0) return;
   try {
     await runsEnded(limit);
