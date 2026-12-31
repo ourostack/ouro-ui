@@ -1269,21 +1269,23 @@ const calls = {
    * lightbox's buttons, which follow the next picture's corner once its carousel settles), is pointed at where it went,
    * once it has come to rest, up to `REST_MS`. One the page carried out of reach (a navbar that hides as a scroll a key
    * started carries the page on down) is scrolled into view again, as `locate` brings a control into view, and pointed at
-   * once it rests there; `null` when nothing reaches it even then. One gone from the page keeps (x, y).
+   * once it rests there; `null` when nothing reaches it even then. One gone from the page keeps (x, y), marked `gone`.
    */
   async aim(target: string, x: number, y: number) {
     let element = find(target);
-    if (!element || (!carried(element) && !slides(element) && (holds(element, x, y) || lands(element, x, y)))) return { x, y };
+    if (!element) return { x, y, gone: true };
+    if (!carried(element) && !slides(element) && (holds(element, x, y) || lands(element, x, y))) return { x, y };
     await rests(element);
     element = find(target);
-    if (!element || holds(element, x, y) || lands(element, x, y)) return { x, y };
+    if (!element) return { x, y, gone: true };
+    if (holds(element, x, y) || lands(element, x, y)) return { x, y };
     const point = reachablePoint(element);
     if (point) return point;
     bringIntoView(element);
     await frame();
     await rests(element);
     element = find(target);
-    return element ? reachablePoint(element) ?? null : { x, y };
+    return element ? reachablePoint(element) ?? null : { x, y, gone: true };
   },
   /**
    * Where to hover a control that moved off the point a hover was aimed at (a lightbox's buttons, which follow the picture's

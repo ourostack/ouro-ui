@@ -1519,7 +1519,7 @@ function LateRows({ kind, rows }: { kind: "staged" | "fade" | "card" | "inside";
 
 /**
  * One row whose More comes in two stages: after a delayed animation of 300 ms, by CSS 800 ms later (`animated`), or by the same
- * timer of `every` ms twice, with a first stage that keeps the page busy for 150 ms. Two of 900 ms pass the 1.5 s a hover may take.
+ * timer of `every` ms twice, with a first stage that keeps the page busy for 150 ms. Two of 900 ms pass the 1.5 s a hover may take, and its More says it opens a menu.
  */
 function LateTwoStages({ animated = false, every = 500 }: { animated?: boolean; every?: number }) {
   const [over, setOver] = useState(false);
@@ -1538,7 +1538,7 @@ function LateTwoStages({ animated = false, every = 500 }: { animated?: boolean; 
       <style>{"@keyframes late-first{to{outline-color:red}}@keyframes late-second{from{visibility:hidden}to{visibility:visible}}.late-first{animation:late-first 1ms .3s}.late-second{animation:late-second 1ms .8s both}"}</style>
       <li tabIndex={0} className={animated && over ? "late-first" : undefined} onAnimationEnd={(event) => { if (event.animationName === "late-first") setStage(2); }} onPointerEnter={() => setOver(true)} onPointerLeave={() => { setOver(false); setStage(0); }} style={{ height: 60, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         Row
-        {stage === 2 && <button type="button" className={animated ? "late-second" : undefined}>More</button>}
+        {stage === 2 && <button type="button" aria-haspopup={every > 800 ? "menu" : undefined} className={animated ? "late-second" : undefined}>More</button>}
       </li>
     </ul>
   );

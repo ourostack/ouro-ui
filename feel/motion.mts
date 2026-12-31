@@ -985,7 +985,7 @@ for (const engine of engines) {
              * fixture's `received`); `skipped` says where any other went. Returns how many presses it made, how many
              * reached the control, whether one that reached it reversed the one before, and the control's state after them.
              */
-            async function press(target: string, from: { x: number; y: number }, record: Attempt | undefined, pointed = false): Promise<{ presses: number; landed: number; reversed: boolean; after: Pressed; between: Target[]; restingTrigger?: string | undefined }> {
+            async function press(target: string, from: { x: number; y: number }, record: Attempt | undefined, pointed = false): Promise<{ presses: number; landed: number; reversed: boolean; after: Pressed; between: Target[]; restingTrigger?: string | undefined; absent?: boolean | undefined }> {
               // Judged with the pointer where the press goes, as a person's is, so what it shows there (a stack of toasts
               // fanned out under it) is as the press finds it.
               if (!pointed) await page.mouse.move(from.x, from.y);
@@ -1008,7 +1008,7 @@ for (const engine of engines) {
                 const why = first.hiddenBy ? `hidden from the rest of the page under ${first.hiddenBy} after its first press` : first.absent ? "gone by its first press" : "gone after its first press";
                 if (record) (record.skipped ??= []).push(`${target}: ${why}, so it was not pressed again`);
                 const restingTrigger = await tipUnderPointer(target, at);
-                return { presses: 1, landed: firstLanded ? 1 : 0, reversed: false, after: await call<Pressed>(service, "pressed", target, at.x, at.y, true), between: first.targets, restingTrigger };
+                return { presses: 1, landed: firstLanded ? 1 : 0, reversed: false, after: await call<Pressed>(service, "pressed", target, at.x, at.y, true), between: first.targets, restingTrigger, absent: first.absent };
               }
               // Each press follows a control the one before moved from under the pointer.
               // A control still sliding to where it was sent (a toast under a dismissed neighbour) is pressed once it rests.
@@ -1387,8 +1387,8 @@ for (const engine of engines) {
                         // again once, where the row now rests, even when that is the same point (something that covered it for
                         // that press has gone); the miss itself is never counted.
                         if (!got.landed) {
-                          const again = await call<{ x: number; y: number } | null>(service, "aim", target.target, at.x, at.y);
-                          if (again) {
+                          const again = await call<{ x: number; y: number; gone?: boolean } | null>(service, "aim", target.target, at.x, at.y);
+                          if (again && !again.gone) {
                             await call(service, "arm", target.target, true);
                             await page.mouse.click(again.x, again.y);
                             got = await call<Landing>(service, "received");
@@ -1465,14 +1465,14 @@ for (const engine of engines) {
                     }
                     const hovered = await look();
                     const expandedBefore = await call<string | null>(service, "expanded", target.target);
-                    const { presses, landed, reversed, after: state, between, restingTrigger } = await press(target.target, position, attempt, true);
+                    const { presses, landed, reversed, after: state, between, restingTrigger, absent } = await press(target.target, position, attempt, true);
                     // What the presses draw a frame at a time (the rows a list draws where they scrolled it) is all there
                     // before the looks that name what they revealed, as it is when a press opens the way to it again.
                     await drawnOut();
                     if (presses === 1 && target.catalogue !== undefined) alikeGone.set(target.catalogue, (alikeGone.get(target.catalogue) ?? 0) + 1);
                     // A popup's trigger whose only press went elsewhere and took it away (a select under a closing sheet)
                     // never opened its popup, so what the popup holds was not visited: said, so its loss is not silent.
-                    if (target.haspopup && presses === 1 && landed === 0) attempt.incomplete.push(`${target.target}: its press went elsewhere and took it away, so the popup it opens was not visited`);
+                    if (target.haspopup && presses === 1 && landed === 0) attempt.incomplete.push(`${target.target}: ${absent ? "gone by its first press" : "its press went elsewhere and took it away"}, so the popup it opens was not visited`);
                     for (let i = 0; i < landed; i++) count("click", target.target);
                     if (reversed) count("reversal", target.target);
                     // A popup the hovers showed that the presses took away, and that holds no control of an Ouro component (a

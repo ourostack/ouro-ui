@@ -263,7 +263,10 @@ test("the motion sweep goes back to rows whose bars all come after its last look
     // No press takes this button away, so one said to be gone after a press was never there for it.
     assert.equal(missed("gone after "), 0, pastSaid);
     for (const key of ["Tab", "Enter", "Space"]) assert.ok(counts[key] === 1 || past.incomplete.includes(`${button}: gone before ${key}`), pastSaid);
-    assert.ok(past.incomplete.every((entry) => entry.startsWith(`${button}: gone before `)), pastSaid);
+    // Gone when it was pressed, so no press is blamed for taking it away, and its menu is said to be unvisited.
+    const unopened = `${button}: gone by its first press, so the popup it opens was not visited`;
+    assert.equal(past.incomplete.includes(unopened), !counts.click, pastSaid);
+    assert.ok(past.incomplete.every((entry) => entry === unopened || entry.startsWith(`${button}: gone before `)), pastSaid);
     const never = check("LateNever");
     const said = (part) => (never.list.skipped ?? []).filter((entry) => entry.includes(part));
     assert.equal(never.list.hoverWaits, 3, never.said);
