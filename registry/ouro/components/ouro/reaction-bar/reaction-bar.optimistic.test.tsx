@@ -162,6 +162,20 @@ describe("ReactionBar optimistic with a refused removal", () => {
     expect(document.activeElement).toBe(named("Heart"));
   });
 
+  it("leaves focus alone after a press between the refusal and the draw that shows it", async () => {
+    const { host, named, press, answers } = await refusing();
+    await press("Laugh");
+    await act(async () => {
+      answers[0]!.refuse();
+      // The bar hears the refusal in microtasks, and act holds the draw until this callback ends.
+      for (let turn = 0; turn < 10; turn++) await Promise.resolve();
+      expect(named("Laugh")).toBeUndefined();
+      host.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    });
+    expect(named("Laugh")).toBeDefined();
+    expect(document.activeElement).toBe(named("Heart"));
+  });
+
   it("stops listening to the page at the person's next press", async () => {
     const listening = vi.spyOn(document, "addEventListener");
     try {

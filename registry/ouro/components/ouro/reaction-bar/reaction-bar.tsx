@@ -451,10 +451,13 @@ function useGlide(bar: RefObject<HTMLDivElement | null>, reduced: boolean, gone:
   const last = useRef(new Map<string, Box>());
   const ours = useRef(new WeakSet<Animation>());
   const drawn = useRef(false);
-  const land = useCallback((event: FocusEvent) => {
-    if (lastPress() === "keyboard") endGlides(glideItems(event.currentTarget as Element), ours.current);
+  const land = useCallback(
+    (event: FocusEvent) => {
+      if (lastPress() === "keyboard") endGlides(glideItems(event.currentTarget as Element), ours.current);
+    },
     // Stryker disable next-line ArrayDeclaration: equivalent; any constant dependency list keeps one listener
-  }, []);
+    [],
+  );
   const readBoxes = (items: HTMLElement[]) => new Map(items.map((item) => [item.dataset.glide!, { left: item.offsetLeft, top: item.offsetTop, width: Number.parseFloat(getComputedStyle(item).width), part: item.dataset.ouroPart }] as [string, Box]));
   useLayoutEffect(() => {
     const own = bar.current;
