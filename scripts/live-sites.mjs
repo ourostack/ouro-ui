@@ -19,6 +19,8 @@ import { askCloudflare, countRequests, daysBefore, requestsPart, TOKEN, toldIn, 
 
 /** The label Slugger and the site's own lane watch. */
 export const LABEL = "ouro-check";
+/** Labels that keep an issue from being offered as work. They were put on for what it said before, not for what is new. */
+export const HOLDS = ["waiting", "blocked", "on-hold"];
 /** Pages with the same folder (recipes, posts) that are checked: they are the same layout with other words. */
 export const ALIKE = 8;
 /** An address no site has, so the page a person sees at a wrong address is checked too. */
@@ -153,7 +155,7 @@ export function report(site, findings, run, gh, days = []) {
   const stuck = `${nameOf(site)}: the check could not run, so its issue stays as it is: ${run}`;
   if (findings === null && days.every((one) => one.findings.length === 0)) return stuck + noted(days.slice(0, 1));
   const title = titleOf(site);
-  const issue = JSON.parse(gh("issue", "list", "--label", LABEL, "--state", "all", "--limit", "200", "--json", "number,title,state,body")).find((item) => item.title === title);
+  const issue = JSON.parse(gh("issue", "list", "--label", LABEL, "--state", "all", "--limit", "200", "--json", "number,title,state,body,labels")).find((item) => item.title === title);
   const told = toldIn(issue?.body);
   const counted = untold(days, told);
   const note = noted(counted);
@@ -161,8 +163,15 @@ export function report(site, findings, run, gh, days = []) {
   const news = findings === null ? counted.filter(({ day }) => !told.includes(day)) : counted;
   const all = [...(findings ?? []), ...news.flatMap((one) => one.findings)];
   const seen = seenIn(issue?.body);
+  const isNew = keysOf(all).some((key) => !seen.has(key));
+  // Before the news goes out: if a later step fails, the next run may find nothing new and would leave the hold on for good.
+  const offer = () => {
+    const holds = (issue.labels ?? []).map(({ name }) => name).filter((name) => HOLDS.includes(name));
+    if (holds.length > 0) gh("issue", "edit", String(issue.number), "--remove-label", holds.join(","));
+  };
   if (findings === null && (issue?.state === "OPEN" || all.length === 0)) {
-    if (all.some(({ rule }) => rule === "request-flood") || keysOf(all).some((key) => !seen.has(key))) {
+    if (all.some(({ rule }) => rule === "request-flood") || isNew) {
+      if (isNew) offer();
       gh("issue", "comment", String(issue.number), "--body", `${requestsPart(site, news, run)}\n\n${COULD_NOT_RUN}`);
       gh("issue", "edit", String(issue.number), "--body", withLists(issue.body, new Set([...seen, ...keysOf(all)]), toldMark(news, told)));
     }
@@ -184,6 +193,7 @@ export function report(site, findings, run, gh, days = []) {
   }
   const number = String(issue.number);
   const fresh = issue.state === "OPEN" ? keysOf(all).filter((key) => !seen.has(key)) : [];
+  if (issue.state !== "OPEN" || isNew) offer();
   if (issue.state !== "OPEN") gh("issue", "reopen", number, "--comment", `Found again: ${run}`);
   else if (fresh.length > 0) gh("issue", "comment", number, "--body", `New since the last run (${run}):\n\n${fresh.slice(0, 20).map((key) => `- \`${key}\``).join("\n")}`);
   // Last, so a flood whose news failed to go out is still untold on the next run.

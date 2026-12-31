@@ -3,7 +3,7 @@ import { vi } from "vitest";
 import { commands, userEvent } from "vitest/browser";
 import { audit, axeExclude, describeFindings, type GateFinding } from "@/registry/ouro/lib/ouro/testing/axe";
 import { openPopupSelector, otherPopups } from "@/registry/ouro/lib/ouro/testing/popups";
-import { accessibleName, closeOverlay, isVisible, OpenerGoneError, openOverlay, overlayOpeners, renderStoryPage, settle } from "./stories.tsx";
+import { accessibleName, closeOverlay, isVisible, openListed, overlayOpeners, renderStoryPage, settle, storyRun } from "./stories.tsx";
 
 // The axe scan every story gets: test/stories.test.tsx under the Ouro theme at two widths, and
 // test/themes/ under each shadcn theme fixture. It is the gate (`audit` in the test kit, registry/ouro/lib/ouro/testing/axe.ts): every rule,
@@ -46,12 +46,20 @@ export interface StoryViolation {
 
 /**
  * Renders a story as a page shows it and scans it closed and with each of its overlays open.
- * Returns each flagged node, the scan as text (empty when there are none) and the phases scanned.
+ * Returns each flagged node, the scan as text (empty when there are none) and the phases scanned, as far as it got
+ * before its story was cleaned up.
  */
-export async function scanStoryViolations(id: string, Story: ComponentType): Promise<{ violations: StoryViolation[]; text: string; phases: string[] }> {
-  await parkPointer();
-  const host = await renderStoryPage(Story);
-  await settle();
+export function scanStoryViolations(id: string, Story: ComponentType): Promise<StoryScan> {
+  return storyRun(`the axe scan of ${id}`, (current) => scanInTurn(id, Story, current));
+}
+
+interface StoryScan {
+  violations: StoryViolation[];
+  text: string;
+  phases: string[];
+}
+
+async function scanInTurn(id: string, Story: ComponentType, current: () => boolean): Promise<StoryScan> {
   const violations: StoryViolation[] = [];
   const found: string[] = [];
   const phases: string[] = [];
@@ -61,60 +69,61 @@ export async function scanStoryViolations(id: string, Story: ComponentType): Pro
     found.push(`${phase}:\n${describeFindings(findings)}`);
     for (const finding of findings) violations.push({ phase, rule: finding.undecided ? `undecided ${finding.rule}` : finding.rule, target: finding.target });
   };
+  const result = () => ({ violations, text: found.join("\n\n"), phases });
+  await parkPointer();
+  if (!current()) return result();
+  const host = await renderStoryPage(Story);
+  await settle();
+  if (!current()) return result();
   // A story with popups is scanned again with each one open, so its scans keep the passes the page still shows; a story
   // with none is scanned once, and keeping would only cost it the page's paint snapshots.
-  const keepPasses = overlayOpeners(id, host).length > 0 || passingOpeners(host).length > 0;
+  const keepPasses = overlayOpeners(id, host).length > 0 || passingOpeners(host, current).length > 0;
   record("closed", await scan(undefined, { keepPasses }));
   await visitStoryOverlays(id, host, async (phase, openedBy) => {
     record(phase, [...(await scan(undefined, { keepPasses })), ...(openedBy === "trigger" ? tintsOverLivePage() : [])]);
-  });
-  return { violations, text: found.join("\n\n"), phases };
+  }, current);
+  return result();
 }
 
 /**
  * Opens each overlay of a rendered story in turn, calls `visit` while it shows, and closes it: the overlays a trigger with
  * `aria-haspopup` (or a story's `plainOpeners`) opens, then those that open in passing (a tooltip, a hover card). `visit` gets
  * this opener's popups, without any other the story already showed: none when they closed again before it was called.
+ * It stops once `current` says the story was cleaned up.
  */
-export async function visitStoryOverlays(id: string, host: HTMLElement, visit: (phase: string, openedBy: "trigger" | "passing", popups: Element[]) => Promise<void>): Promise<void> {
+export async function visitStoryOverlays(id: string, host: HTMLElement, visit: (phase: string, openedBy: "trigger" | "passing", popups: Element[]) => Promise<void>, current: () => boolean = () => true): Promise<void> {
   const open = () => [...document.querySelectorAll([openPopupSelector, ...otherPopups.map(({ popup }) => popup)].join(", "))];
-  for (const opener of overlayOpeners(id, host)) {
+  const openers = overlayOpeners(id, host);
+  for (const opener of openers) {
+    if (!current()) return;
     const before = open();
-    // The rail re-partitions as fonts settle, so More can be replaced between the listing and the press: find it again.
-    for (let pressed = opener, until = Date.now() + waitOptions.timeout; ; ) {
-      try {
-        await openOverlay(pressed);
-        break;
-      } catch (error) {
-        if (!(error instanceof OpenerGoneError) || Date.now() > until) throw error;
-        await vi.waitFor(() => {
-          const again = overlayOpeners(id, host).find((candidate) => candidate.name === opener.name);
-          if (!again) throw new Error(`"${opener.name}" is no longer there to open`);
-          pressed = again;
-        }, waitOptions);
-      }
-    }
+    await openListed(opener, openers, () => overlayOpeners(id, host), current);
+    if (!current()) return;
     await visit(`with "${opener.name}" open`, "trigger", open().filter((popup) => !before.includes(popup)));
+    if (!current()) return;
     await closeOverlay();
   }
   // Found afresh after each one closes: a trigger that mounts only while its row is hovered or focused
   // (MessageList's one action bar) is a new element each time, and an element held from before is gone.
   const opened = new Set<string>();
-  for (let opener = nextPassingOpener(host, opened); opener; opener = nextPassingOpener(host, opened)) {
+  for (let opener = nextPassingOpener(host, opened, current); opener; opener = nextPassingOpener(host, opened, current)) {
+    if (!current()) return;
     const before = open();
     await opener.open();
     await vi.waitFor(() => {
-      if (!opener.popup()) throw new Error(`${opener.name} opened nothing`);
+      if (current() && !opener.popup()) throw new Error(`${opener.name} opened nothing`);
     }, waitOptions);
     await settle();
+    if (!current()) return;
     const own = open().filter((popup) => !before.includes(popup));
     // The pointer can come to rest on this trigger when the last popup closes, so its own is open before its turn.
     await visit(`with ${opener.name} open`, "passing", own.length === 0 && opener.isOpen() ? opener.popups() : own);
+    if (!current()) return;
     await opener.close();
     await vi.waitFor(() => {
-      if (opener.popup()) throw new Error(`${opener.name} did not close`);
+      if (current() && opener.popup()) throw new Error(`${opener.name} did not close`);
     }, waitOptions);
-    if (passingOpeners(host).some(({ key }) => !opened.has(key))) await settle();
+    if (passingOpeners(host, current).some(({ key }) => !opened.has(key))) await settle();
   }
 }
 
@@ -179,7 +188,7 @@ interface PassingOpener {
  * them out: each of `otherPopups` in the test kit, which apps' story checks open the same way. The
  * scan opens them too, so a popup of theirs outside every landmark fails like a menu's would.
  */
-function passingOpeners(host: HTMLElement): (PassingOpener & { key: string })[] {
+function passingOpeners(host: HTMLElement, current: () => boolean): (PassingOpener & { key: string })[] {
   const usable = (element: HTMLElement) => isVisible(element) && !element.matches(':disabled, [aria-disabled="true"], [data-disabled]');
   const seen = new Map<string, number>();
   return otherPopups.flatMap(({ kind, trigger, opensOn, popup }) =>
@@ -278,6 +287,7 @@ function passingOpeners(host: HTMLElement): (PassingOpener & { key: string })[] 
             // the whole scan's remaining time does not, since a failing actionability wait never itself moves the pointer.
             const deadline = Date.now() + waitOptions.timeout;
             for (;;) {
+              if (!current()) return;
               // Never pass a detached element to userEvent.hover: Playwright's selector generator throws
               // TypeError (evaluating 'e.includes') synchronously and would spin until deadline without yielding (#6565).
               if (!target.isConnected) {
@@ -293,6 +303,7 @@ function passingOpeners(host: HTMLElement): (PassingOpener & { key: string })[] 
                 break;
               }
               catch (error) {
+                if (!current()) return;
                 if (Date.now() >= deadline) throw error;
                 await nudgeIfCovered();
               }
@@ -309,7 +320,8 @@ function passingOpeners(host: HTMLElement): (PassingOpener & { key: string })[] 
           // A trigger that mounts only while its row is hovered (MessageList's one bar) may be gone by now: park instead.
           if (opensOn === "hover") await (target.isConnected ? userEvent.unhover(target) : parkPointer());
           if (opensOn === "keyboard focus") element.blur();
-          await userEvent.keyboard("{Escape}");
+          // The key would go to whatever the next story has open.
+          if (current()) await userEvent.keyboard("{Escape}");
         },
         popup: () => document.querySelector(popup),
         isOpen: () => (target.isConnected ? target : element).hasAttribute("data-popup-open"),
@@ -320,8 +332,8 @@ function passingOpeners(host: HTMLElement): (PassingOpener & { key: string })[] 
 }
 
 /** The first of {@link passingOpeners} on the page now that `opened` does not hold, which it then holds. */
-function nextPassingOpener(host: HTMLElement, opened: Set<string>): PassingOpener | undefined {
-  const opener = passingOpeners(host).find(({ key }) => !opened.has(key));
+function nextPassingOpener(host: HTMLElement, opened: Set<string>, current: () => boolean): PassingOpener | undefined {
+  const opener = passingOpeners(host, current).find(({ key }) => !opened.has(key));
   if (opener) opened.add(opener.key);
   return opener;
 }

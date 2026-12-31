@@ -12,6 +12,12 @@ import { fileURLToPath } from "node:url";
 import { jobGraph } from "./ci-budget.mjs";
 import { readStdin } from "./read-stdin.mjs";
 
+/**
+ * Checks a pull request needs to merge that Release does not wait for: main's own Feel corners sweep takes about three
+ * times as long as its CI, and a failure there opens an issue. scripts/required-ci.sh leaves out the same names.
+ */
+export const mergeOnly = ["Feel corners"];
+
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** The workflows of `dir` (file names and text) that can report on a pull request or in the merge queue. */
@@ -27,6 +33,7 @@ export function requiredProducers(contexts, workflows) {
   const producers = new Set();
   const problems = [];
   for (const context of contexts) {
+    if (mergeOnly.includes(context)) continue;
     const found = workflows.filter(({ text }) => jobGraph(text).some((node) => node.pattern.test(context)));
     if (found.length === 0) problems.push(`no workflow reports the required check "${context}"`);
     for (const { file, text } of found) {

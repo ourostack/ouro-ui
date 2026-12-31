@@ -1,0 +1,20 @@
+diff --git a/lib/macOS/VoiceOver/terminateVoiceOverProcess.js b/lib/macOS/VoiceOver/terminateVoiceOverProcess.js
+index 60b686bb61e7fbc85ef2182efa2c95f384d9d66a..a348361a1bb21741c18078d99017c8d980fcadc6 100644
+--- a/lib/macOS/VoiceOver/terminateVoiceOverProcess.js
++++ b/lib/macOS/VoiceOver/terminateVoiceOverProcess.js
+@@ -7,8 +7,15 @@ const keyCodeCommands_1 = require("./keyCodeCommands");
+ const __1 = require("..");
+ const quit_1 = require("../quit");
+ const sendKeys_1 = require("../sendKeys");
++const isRunning_1 = require("./isRunning");
+ const debug = debug_1.base.extend("terminate");
+ async function terminateVoiceOverProcess(options) {
++    // The quit command is Command-F5, which turns VoiceOver on when it is off: a start with nothing
++    // to quit would open VoiceOver and wait for it to close again (ourostack/ouro-ui#7816).
++    if (!(await (0, isRunning_1.isRunning)(options, true))) {
++        debug("VoiceOver is not running, nothing to terminate");
++        return;
++    }
+     // Most reliable way (counter-intuitively) is via the keyboard command to
+     // quit VoiceOver.
+     try {

@@ -14,7 +14,7 @@ An empty component cell is one of three things.[^gaps] "Not built yet" is work t
 
 - **Apple:** [ourostack/ouro-ui-apple v1.27.0](https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.27.0 "verify:equals(scripts/parity-data/platforms.json#apple.tag)=v1.27.0")
 
-- **Android:** [ourostack/ouro-ui-android v0.24.0](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.24.0 "verify:equals(scripts/parity-data/platforms.json#android.tag)=v0.24.0")
+- **Android:** [ourostack/ouro-ui-android v0.25.1](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.25.1 "verify:equals(scripts/parity-data/platforms.json#android.tag)=v0.25.1")
 
 - **Windows:** [ourostack/ouro-ui-windows v0.24.0](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.24.0 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.24.0")
 
@@ -22,7 +22,7 @@ Component names: Web has 156 of 163, Apple has 39 of 163, Android has 31 of 163,
 
 Claim mappings: Web 12 of 20, Apple 17 of 20, Android 12 of 20, Windows 12 of 20.[^matrix]
 
-Components with no name there: Web 3 not built yet, 4 covered, 0 not needed; Apple 111 not built yet, 9 covered, 4 not needed; Android 117 not built yet, 11 covered, 4 not needed; Windows 119 not built yet, 5 covered, 4 not needed.[^matrix]
+Components with no name there: Web 3 not built yet, 4 covered, 0 not needed; Apple 101 not built yet, 14 covered, 9 not needed; Android 109 not built yet, 14 covered, 9 not needed; Windows 110 not built yet, 9 covered, 9 not needed.[^matrix]
 
 ### Component implementations (source names only)
 
@@ -35,8 +35,8 @@ Components with no name there: Web 3 not built yet, 4 covered, 0 not needed; App
 | [dialog](https://ui.ouroboros.bot/docs/dialog/) | `dialog` | `OuroDialog` | `OuroDialog` | `OuroDialog` |
 | [confirm-dialog](https://ui.ouroboros.bot/docs/confirm-dialog/) | `confirm-dialog` | `OuroConfirmDialog` | `OuroConfirmDialog` | `OuroConfirmDialog` |
 | [field](https://ui.ouroboros.bot/docs/field/) | `field` | `OuroField` | `OuroField` | `OuroField` |
-| [fieldset](https://ui.ouroboros.bot/docs/fieldset/) | `fieldset` | Not built yet | Not built yet | Not built yet |
-| [link](https://ui.ouroboros.bot/docs/link/) | `link` | Not built yet | Not built yet | Not built yet |
+| [fieldset](https://ui.ouroboros.bot/docs/fieldset/) | `fieldset` | Covered by SwiftUI's Section | Not built yet | Not built yet |
+| [link](https://ui.ouroboros.bot/docs/link/) | `link` | Covered by SwiftUI's Link | Covered by Compose's LinkAnnotation | Covered by WinUI's HyperlinkButton |
 | [text-field](https://ui.ouroboros.bot/docs/text-field/) | `text-field` | `OuroTextField` | `OuroTextField` | `OuroTextField` |
 | [text-area](https://ui.ouroboros.bot/docs/text-area/) | `text-area` | Not built yet | Not built yet | Not built yet |
 | [checkbox](https://ui.ouroboros.bot/docs/checkbox/) | `checkbox` | `OuroCheckbox` | `OuroCheckbox` | `OuroCheckbox` |
@@ -60,7 +60,7 @@ Components with no name there: Web 3 not built yet, 4 covered, 0 not needed; App
 | [separator](https://ui.ouroboros.bot/docs/separator/) | `separator` | `OuroSeparator` | `OuroSeparator` | `OuroSeparator` |
 | [kbd](https://ui.ouroboros.bot/docs/kbd/) | `kbd` | Not built yet | Not built yet | Not built yet |
 | [popover](https://ui.ouroboros.bot/docs/popover/) | `popover` | Not built yet | Not built yet | Not built yet |
-| [tooltip](https://ui.ouroboros.bot/docs/tooltip/) | `tooltip` | Not built yet | Not built yet | Not built yet |
+| [tooltip](https://ui.ouroboros.bot/docs/tooltip/) | `tooltip` | Covered by SwiftUI's help modifier | Covered by Compose's TooltipBox | Covered by WinUI's ToolTip |
 | [hover-card](https://ui.ouroboros.bot/docs/hover-card/) | `hover-card` | Not built yet | Not built yet | Not built yet |
 | [menu](https://ui.ouroboros.bot/docs/menu/) | `menu` | Not built yet | Not built yet | Not built yet |
 | [command](https://ui.ouroboros.bot/docs/command/) | `command` | Not built yet | Not built yet | Not built yet |
@@ -77,14 +77,14 @@ Components with no name there: Web 3 not built yet, 4 covered, 0 not needed; App
 | [aspect-ratio](https://ui.ouroboros.bot/docs/aspect-ratio/) | `aspect-ratio` | Covered by SwiftUI's aspectRatio | Covered by Compose's aspectRatio | Not built yet |
 | [stack](https://ui.ouroboros.bot/docs/stack/) | `stack` | Covered by SwiftUI's VStack | Covered by Compose's Column | Covered by WinUI's StackPanel |
 | [row](https://ui.ouroboros.bot/docs/row/) | `row` | Not built yet | Covered by Compose's Row and FlowRow | Not built yet |
-| [navbar](https://ui.ouroboros.bot/docs/navbar/) | `navbar` | Not built yet | Not built yet | Not built yet |
+| [navbar](https://ui.ouroboros.bot/docs/navbar/) | `navbar` | Covered by SwiftUI's navigation bar and toolbar | Covered by Compose's TopAppBar | Covered by WinUI's NavigationView with its pane on top |
 | [sidebar](https://ui.ouroboros.bot/docs/sidebar/) | `sidebar` | `OuroSidebar` | `OuroSidebar` | `OuroSidebar` |
 | [sidebar-layout](https://ui.ouroboros.bot/docs/sidebar-layout/) | `sidebar-layout` | Not built yet | Not built yet | Not built yet |
 | [stacked-layout](https://ui.ouroboros.bot/docs/stacked-layout/) | `stacked-layout` | Not built yet | Not built yet | Not built yet |
 | [auth-layout](https://ui.ouroboros.bot/docs/auth-layout/) | `auth-layout` | Not built yet | Not built yet | Not built yet |
-| [breadcrumb](https://ui.ouroboros.bot/docs/breadcrumb/) | `breadcrumb` | Not built yet | Not built yet | Not built yet |
+| [breadcrumb](https://ui.ouroboros.bot/docs/breadcrumb/) | `breadcrumb` | Not built yet | Not built yet | Covered by WinUI's BreadcrumbBar |
 | [pagination](https://ui.ouroboros.bot/docs/pagination/) | `pagination` | Not built yet | Not built yet | Not built yet |
-| [navigation-menu](https://ui.ouroboros.bot/docs/navigation-menu/) | `navigation-menu` | Not built yet | Not built yet | Not built yet |
+| [navigation-menu](https://ui.ouroboros.bot/docs/navigation-menu/) | `navigation-menu` | Doesn't apply: it opens panels of links from a website's header | Doesn't apply: it opens panels of links from a website's header | Doesn't apply: it opens panels of links from a website's header |
 | [table](https://ui.ouroboros.bot/docs/table/) | `table` | `OuroTable` | `OuroTable` | `OuroTable` |
 | [description-list](https://ui.ouroboros.bot/docs/description-list/) | `description-list` | `OuroDescriptionList` | `OuroDescriptionList` | `OuroDescriptionList` |
 | [toggle](https://ui.ouroboros.bot/docs/toggle/) | `toggle` | Not built yet | Not built yet | Not built yet |
@@ -109,7 +109,7 @@ Components with no name there: Web 3 not built yet, 4 covered, 0 not needed; App
 | [inspector](https://ui.ouroboros.bot/docs/inspector/) | `inspector` | Not built yet | Not built yet | Not built yet |
 | [skip-link](https://ui.ouroboros.bot/docs/skip-link/) | `skip-link` | Doesn't apply: it jumps past a web page's repeated links | Doesn't apply: it jumps past a web page's repeated links | Doesn't apply: it jumps past a web page's repeated links |
 | [tab-bar](https://ui.ouroboros.bot/docs/tab-bar/) | `tab-bar` | Not built yet | `OuroTabBar` | `OuroTabBar` |
-| [route-progress](https://ui.ouroboros.bot/docs/route-progress/) | `route-progress` | Not built yet | Not built yet | Not built yet |
+| [route-progress](https://ui.ouroboros.bot/docs/route-progress/) | `route-progress` | Doesn't apply: it shows that the next web page is loading | Doesn't apply: it shows that the next web page is loading | Doesn't apply: it shows that the next web page is loading |
 | [color-scheme-toggle](https://ui.ouroboros.bot/docs/color-scheme-toggle/) | `color-scheme-toggle` | Not built yet | Not built yet | Not built yet |
 | [page-header](https://ui.ouroboros.bot/docs/page-header/) | `page-header` | `OuroPageHeader` | `OuroPageHeader` | `OuroPageHeader` |
 | [copy-button](https://ui.ouroboros.bot/docs/copy-button/) | `copy-button` | Not built yet | Not built yet | Not built yet |
@@ -122,7 +122,7 @@ Components with no name there: Web 3 not built yet, 4 covered, 0 not needed; App
 | [image-field](https://ui.ouroboros.bot/docs/image-field/) | `image-field` | Not built yet | Not built yet | Not built yet |
 | [share-button](https://ui.ouroboros.bot/docs/share-button/) | `share-button` | Covered by SwiftUI's ShareLink | Not built yet | Not built yet |
 | [sync-status](https://ui.ouroboros.bot/docs/sync-status/) | `sync-status` | `OuroSyncStatus` | Not built yet | Not built yet |
-| [local-date](https://ui.ouroboros.bot/docs/local-date/) | `local-date` | Not built yet | Not built yet | Not built yet |
+| [local-date](https://ui.ouroboros.bot/docs/local-date/) | `local-date` | Covered by SwiftUI's Text with a date format | Not built yet | Not built yet |
 | [relative-time](https://ui.ouroboros.bot/docs/relative-time/) | `relative-time` | Not built yet | Not built yet | Not built yet |
 | [install-prompt](https://ui.ouroboros.bot/docs/install-prompt/) | `install-prompt` | Doesn't apply: it installs a web app | Doesn't apply: it installs a web app | Doesn't apply: it installs a web app |
 | [conversation-list](https://ui.ouroboros.bot/docs/conversation-list/) | `conversation-list` | `OuroConversationList` | `OuroConversationList` | `OuroConversationList` |
@@ -142,8 +142,8 @@ Components with no name there: Web 3 not built yet, 4 covered, 0 not needed; App
 | [media-tile](https://ui.ouroboros.bot/docs/media-tile/) | `media-tile` | Not built yet | Not built yet | Not built yet |
 | [moment](https://ui.ouroboros.bot/docs/moment/) | `moment` | Not built yet | Not built yet | Not built yet |
 | [snap-pip](https://ui.ouroboros.bot/docs/snap-pip/) | `snap-pip` | Not built yet | Not built yet | Not built yet |
-| [family-bar](https://ui.ouroboros.bot/docs/family-bar/) | `family-bar` | Not built yet | Not built yet | Not built yet |
-| [family-footer](https://ui.ouroboros.bot/docs/family-footer/) | `family-footer` | Not built yet | Not built yet | Not built yet |
+| [family-bar](https://ui.ouroboros.bot/docs/family-bar/) | `family-bar` | Doesn't apply: it is the strip of links above a website's header | Doesn't apply: it is the strip of links above a website's header | Doesn't apply: it is the strip of links above a website's header |
+| [family-footer](https://ui.ouroboros.bot/docs/family-footer/) | `family-footer` | Doesn't apply: it is a website's footer | Doesn't apply: it is a website's footer | Doesn't apply: it is a website's footer |
 | [hero](https://ui.ouroboros.bot/docs/hero/) | `hero` | Not built yet | Not built yet | Not built yet |
 | [porthole](https://ui.ouroboros.bot/docs/porthole/) | `porthole` | Not built yet | Not built yet | Not built yet |
 | [ring-card](https://ui.ouroboros.bot/docs/ring-card/) | `ring-card` | Not built yet | Not built yet | Not built yet |
@@ -162,7 +162,7 @@ Components with no name there: Web 3 not built yet, 4 covered, 0 not needed; App
 | [typing-indicator](https://ui.ouroboros.bot/docs/typing-indicator/) | `typing-indicator` | Not built yet | Not built yet | Not built yet |
 | [read-receipt](https://ui.ouroboros.bot/docs/read-receipt/) | `read-receipt` | Not built yet | Not built yet | Not built yet |
 | [theme-picker](https://ui.ouroboros.bot/docs/theme-picker/) | `theme-picker` | Not built yet | Not built yet | Not built yet |
-| [page-shell](https://ui.ouroboros.bot/docs/page-shell/) | `page-shell` | Not built yet | Not built yet | Not built yet |
+| [page-shell](https://ui.ouroboros.bot/docs/page-shell/) | `page-shell` | Doesn't apply: it is a website's page column | Doesn't apply: it is a website's page column | Doesn't apply: it is a website's page column |
 | [conversation-find](https://ui.ouroboros.bot/docs/conversation-find/) | `conversation-find` | Not built yet | Not built yet | Not built yet |
 | [freshness](https://ui.ouroboros.bot/docs/freshness/) | `freshness` | Not built yet | Not built yet | Not built yet |
 | [preview-bar](https://ui.ouroboros.bot/docs/preview-bar/) | `preview-bar` | Not built yet | Not built yet | Not built yet |
@@ -219,6 +219,16 @@ Components with no name there: Web 3 not built yet, 4 covered, 0 not needed; App
 
 <!-- parity-matrix:end -->
 
+## What to build next
+
+The parts web has that another platform hasn't built yet, in the order to build them: first a part one of our products uses on web and needs on a platform it also has an app on, then the parts more of our products use.[^needs] The list below is filled in when the site is built.[^needs-pages]
+
+<!-- part-needs:start (filled in by node scripts/part-needs.mjs --render when the site is built) -->
+
+[See the list on the site](https://ui.ouroboros.bot/docs/platforms/parity/#what-to-build-next).
+
+<!-- part-needs:end -->
+
 ## How it is made
 
 The names and claims come from the kits' own sources. The reason a gap isn't work to do is the one part written by hand, in `scripts/parity-data/gaps.json`.[^generated][^gaps] Web's components are the ones its registry lists. Apple's are the SwiftUI views in `Sources/OuroHX/Components` and the composed surface in `Sources/OuroA2UI` of the ouro-ui-apple release the [Platforms page](README.md) names, under web's name where Apple's differs. Windows's are the WinUI controls `Ouro<Name>` in `src/Ouro.UI.Windows` of the ouro-ui-windows release the table names, under web's name in kebab case.[^windows] The claims are core's component and action claims, the same copies the [Apple page's parity tables](https://ui.ouroboros.bot/apple/#parity) use. A component claim counts as a named check where core gives that platform a check. An action claim counts as applicable where it names a surface that runs there. Android's are the composables `Ouro<Name>` in `ouro-hx` of the ouro-ui-android release the table names, under web's name in kebab case.[^matrix]
@@ -256,5 +266,7 @@ The [remaining web files and regeneration steps](../../AGENTS.md#adding-a-compon
 [^hourly]: .github/workflows/apple-release.yml verify:fileLine(.github/workflows/apple-release.yml, /node scripts\/parity-matrix\.mjs --live/)
 [^pages-matrix]: .github/workflows/pages.yml verify:testExists(scripts/workflows.test.mjs::Pages writes the other kits' newest releases into the parity matrix before it builds, and keeps main's copy when GitHub cannot be read)
 [^foundations]: scripts/parity-matrix.mjs; scripts/parity-matrix.test.mjs verify:fileLine(scripts/parity-matrix.mjs, /export function renderMatrix/) verify:testExists(scripts/parity-matrix.test.mjs::the parity page separates implementation names and claim mappings from case-pass results)
+[^needs]: scripts/part-needs.mjs verify:testExists(scripts/part-needs.test.mjs::a part an app needs now comes first, then the parts more products use, then the later in web's order)
+[^needs-pages]: .github/workflows/pages.yml verify:testExists(scripts/workflows.test.mjs::Pages fills in what to build next from the newest adoption ledger, before the site builds)
 [^exports]: scripts/gen-docs.test.mjs verify:testExists(scripts/gen-docs.test.mjs::an export with no @group, or an unknown one, fails the generator with the fix) verify:testExists(scripts/gen-docs.test.mjs::a component doc has purpose, import, example, props, and use-instead guidance)
 [^windows]: scripts/parity-matrix.test.mjs verify:testExists(scripts/parity-matrix.test.mjs::Windows's components are the Ouro<Name> controls that derive from a XAML control, under web's name)
