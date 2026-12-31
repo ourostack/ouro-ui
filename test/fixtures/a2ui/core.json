@@ -169,6 +169,24 @@
     "registry/ouro/lib/ouro/ouro-composed.mts": {
       "from": "dist/composed/ouro-composed.mts",
       "sha256": "315c53fdb338cb3807152dae5d94cb45fe06616016f6297a6891e3792f8e5d80"
+    },
+    "test/fixtures/a2ui/app-host.cases.json": {
+      "from": "dist/hx/app-host.cases.json",
+      "sha256": "0ddaed334f68d0442697d6c7481790350072701f6e4beaec8c83266622089385"
+    },
+    "registry/ouro/lib/ouro/app-host-core.ts": {
+      "from": "dist/hx/ouro-app-host.mts",
+      "bundled": {
+        "dist/hx/ouro-app-host.mts": "edae3cd73e5f47094674347c4a95b9a00a8800915ef038f0458e99564d1b05be"
+      },
+      "sha256": "58b9ea717c24179b6837984b4bc0ef56b7f69d5ff558a74f16a1cd626574e991"
+    },
+    "test/fixtures/a2ui/app-host-reference.ts": {
+      "from": "src/app-host-reference.mts",
+      "bundled": {
+        "src/app-host-reference.mts": "ce574dab5c68970d0dc13a1c950ede3f9d1186b62bc29516eba4c312a1ea27f8"
+      },
+      "sha256": "9c57f13ad6091e6a4de2e2573f023a045e14915d8203d303e6ef948e293bb365"
     }
   }
 }

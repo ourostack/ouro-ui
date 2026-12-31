@@ -15,7 +15,8 @@ import firstCard from "./fixtures/a2ui/first-card.tsx?raw";
 // case to what core says it must: the same check Apple's OuroA2UI runs, which is the web and Apple parity check.
 
 const raw: Record<string, string> = {
-  ...import.meta.glob("/registry/ouro/lib/ouro/a2ui-core.ts", { query: "?raw", import: "default", eager: true }),
+  ...import.meta.glob("/registry/ouro/lib/ouro/{a2ui,app-host}-core.ts", { query: "?raw", import: "default", eager: true }),
+  ...import.meta.glob("/test/fixtures/a2ui/app-host-reference.ts", { query: "?raw", import: "default", eager: true }),
   ...import.meta.glob("/test/fixtures/a2ui/**/*.json", { query: "?raw", import: "default", eager: true }),
   ...import.meta.glob("/registry/ouro/lib/ouro/ouro-{screen,composed}.mts", { query: "?raw", import: "default", eager: true }),
 };

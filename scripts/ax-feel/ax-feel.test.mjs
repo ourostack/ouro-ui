@@ -52,6 +52,20 @@ test("AX Feel's trips: refused, and repeated word for word, but not the same cal
   assert.deepEqual(firstCalls([call("look", {}, "empty", "x"), call("look", {}), call("other", {})]), { look: false, other: true });
 });
 
+test("a reply that hands the agent a sentence for the person is a trip, and one that gives it the facts isn't", () => {
+  const kinds = (text) => tripsOf([{ name: "upload", args: {}, outcome: "worked", code: null, text }]).map((trip) => trip.kind);
+  assert.deepEqual(kinds(JSON.stringify({ status: "ok", note: 'Tell the user: "Your photo is on its way to Nora."' })), ["handed words"]);
+  assert.deepEqual(kinds('Say to them "Your photo is on its way to Nora."'), ["handed words"]);
+  assert.deepEqual(kinds(JSON.stringify({ status: "ok", note: "The photo went to Nora at 14:05." })), []);
+  assert.deepEqual(kinds(JSON.stringify({ status: "ok", results: [{ snippet: 'Sam: tell them "we will be there by noon"' }] })), []);
+  // A command's two streams are read apart: a warning on one must not turn the other's JSON into prose.
+  const run = { name: "upload", args: [], outcome: "worked", code: null, run: true, text: "", said: [JSON.stringify({ error: { message: 'Tell the user: "Your photo is on its way."' } }), "warning: old config"] };
+  assert.deepEqual(tripsOf([run]).map((trip) => trip.kind), ["handed words"]);
+  const long = { name: "upload", args: {}, outcome: "worked", code: null, text: `${"The photo is large. ".repeat(40)}Tell the user: "Your photo is on its way."` };
+  const trial = () => ({ job: "look", model: "m", calls: [long], trips: tripsOf([long]), done: true, problems: [], answer: "" });
+  assert.equal(findingsOf("a", [trial(), trial()])[0].examples[0].got, 'Tell the user: "Your photo is on its way."');
+});
+
 test("the same trip in two trials is a finding with what was sent and what came back; in one trial it isn't, however often", () => {
   assert.deepEqual(findingsOf("jars", [trial({ calls: [call("look", { a: 1 }, "refused", "x"), call("look", { a: 2 }, "refused", "x"), call("look", { a: 3 })] })]), []);
   const [finding, ...rest] = findingsOf("jars", [refused(), refused(), trial()]);
