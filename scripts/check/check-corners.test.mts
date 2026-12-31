@@ -6,7 +6,7 @@ import { chromium, webkit, type Page } from "playwright";
 import postcss from "postcss";
 import { findCornerIssues, type CornerOptions } from "../../registry/ouro/check/corner-check.ts";
 import { findDesignIssues } from "../../registry/ouro/check/design-check.ts";
-import { cdpPaintCapture, check, cpuUntilClosed, diagnoseFreeze, handoff, readSchedulerTrace, RendererFroze, summary, watchFreeze, type FreezeCdp, type Gate, type PaintCdp } from "../../registry/ouro/check/run.ts";
+import { cdpPaintCapture, check, ownCpu, diagnoseFreeze, handoff, readSchedulerTrace, RendererFroze, summary, watchFreeze, type FreezeCdp, type Gate, type PaintCdp } from "../../registry/ouro/check/run.ts";
 import { findSquirclePaint, type PaintClip } from "../../registry/ouro/check/squircle-paint.ts";
 import { squircleCorners } from "../../registry/ouro/lib/ouro/squircle-corners.ts";
 import { dir, fixtures, page, quiet, site } from "./kit.mts";
@@ -2232,26 +2232,44 @@ test("a page painted in one scan is watched too: its frozen tab is run again, th
   assert.equal(lines.filter((line) => /froze at .+ \(eval=unanswered.+; running it again in a new tab/.test(line)).length, 1);
 });
 
-test("cpuUntilClosed reads the renderer that goes when its tab is closed, and calls it idle only when it's known to be", async () => {
+test("ownCpu reads the process Chromium names for the tab, and calls it idle only when it's known to be while the tab answers nothing", async () => {
   type Sample = Record<number, number> | null;
-  const renderers = (cpu: Sample) => (cpu ? { processInfo: [{ type: "GPU", id: 99, cpuTime: 5 }, ...Object.entries(cpu).map(([id, cpuTime]) => ({ type: "renderer", id: Number(id), cpuTime }))] } : {});
-  const read = async (before: Sample, after: Sample, ...left: Sample[]) => {
-    const samples = [before, after, ...left];
-    let closed = 0;
-    const cdp = { send: async () => renderers(samples.length > 1 ? samples.shift()! : samples[0]!), detach: async () => {} } as unknown as FreezeCdp;
-    const used = await cpuUntilClosed({ newBrowserCDPSession: async () => cdp }, async () => void closed++);
-    assert.equal(closed, 1);
-    return used;
+  const read = async (before: Sample, after: Sample, { names = 1 as number | null, busyTries = 0, answers = false } = {}) => {
+    const samples = [before, after];
+    const listeners = new Map<string, (payload: unknown) => void>();
+    const page = {
+      on: (event: string, listener: (payload: unknown) => void) => void listeners.set(event, listener),
+      off: () => {},
+      detach: async () => {},
+      send: async (method: string) => {
+        if (method === "Tracing.start" && busyTries-- > 0) throw new Error("Tracing has already been started (possibly in another tab).");
+        if (method !== "Tracing.end") return;
+        const frames = names === null ? [] : [{ processId: 2 }, { isInPrimaryMainFrame: true, processId: names }];
+        listeners.get("Tracing.dataCollected")!({ value: [{ name: "other" }, { name: "TracingStartedInBrowser", args: { data: { frames } } }] });
+        listeners.get("Tracing.tracingComplete")!({});
+      },
+    };
+    const cdp = {
+      detach: async () => {},
+      send: async () => {
+        const cpu = samples.shift();
+        return cpu ? { processInfo: Object.entries(cpu).map(([id, cpuTime]) => ({ type: "renderer", id: Number(id), cpuTime })) } : {};
+      },
+    } as unknown as FreezeCdp;
+    const tab = { evaluate: () => (answers ? Promise.resolve(1) : new Promise(() => {})), context: () => ({ newCDPSession: async () => page }) };
+    return ownCpu(tab, { newBrowserCDPSession: async () => cdp });
   };
   const unknown = { idle: false, said: "its own process's CPU is unknown" };
-  assert.deepEqual(await read({ 1: 1, 2: 3 }, { 1: 1.01, 2: 3.5 }, { 1: 1.01, 2: 3.5 }, null, { 2: 3.5 }), { idle: true, said: "its own process used 0.01 s of CPU in 0.5 s" });
-  assert.deepEqual(await read({ 1: 1, 2: 3 }, { 1: 1, 2: 3.5 }, { 1: 1 }), { idle: false, said: "its own process used 0.50 s of CPU in 0.5 s" });
-  assert.deepEqual(await read({ 1: 1, 2: 3 }, { 1: 1, 2: 3.5 }, {}), { idle: false, said: "its own process used 0.50 s of CPU in 0.5 s" }, "two went at once: the busier counts");
-  assert.deepEqual(await read({ 1: 1, 2: 3 }, { 1: 1, 2: 3.5 }, { 2: 3.5 }, {}), { idle: false, said: "its own process used 0.50 s of CPU in 0.5 s" }, "an idle one went just before: the busier still counts");
-  assert.deepEqual(await read(null, { 1: 1 }, {}), unknown);
-  assert.deepEqual(await read({ 1: 1 }, null, {}), unknown);
-  assert.deepEqual(await read({ 1: 1 }, { 1: 1 }, { 1: 1 }), unknown, "the process never went");
-  assert.deepEqual(await cpuUntilClosed({}, async () => {}), unknown);
+  const idle = { idle: true, said: "its own process used 0.01 s of CPU in 0.5 s" };
+  assert.deepEqual(await read({ 1: 1, 2: 3 }, { 1: 1.01, 2: 3.5 }), idle, "another tab's process is busy");
+  assert.deepEqual(await read({ 1: 1, 2: 3 }, { 1: 1.5, 2: 3 }), { idle: false, said: "its own process used 0.50 s of CPU in 0.5 s" }, "another tab's process is idle");
+  assert.deepEqual(await read({ 1: 1 }, { 1: 1.01 }, { busyTries: 2 }), idle, "another diagnosis held the trace");
+  assert.deepEqual(await read({ 1: 1 }, { 1: 1.01 }, { answers: true }), { idle: false, said: `${idle.said}, and it answered again` }, "its script ended after it was found silent");
+  assert.deepEqual(await read(null, { 1: 1 }), unknown);
+  assert.deepEqual(await read({ 1: 1 }, null), unknown);
+  assert.deepEqual(await read({ 1: 1 }, { 2: 1 }), unknown, "its process went");
+  assert.deepEqual(await read({ 1: 1 }, { 1: 1 }, { names: null }), unknown, "Chromium named no process");
+  assert.deepEqual(await ownCpu({ evaluate: async () => 1, context: () => ({}) }, {}), unknown);
 });
 
 test("diagnoseFreeze gives up on a trace the browser never hands over", async () => {
