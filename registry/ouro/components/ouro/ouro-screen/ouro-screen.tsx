@@ -695,27 +695,25 @@ function loseButton(parts: Parts, id: string): void {
   forgetAfterCommit(parts);
 }
 
-/** A row: its media and actions are the children those props name, and every other child is its content, in the tree's order. */
+/** A row: its media and actions are the children those props name, and the rest are its content, in the tree's order. */
 function ScreenItem({ node: { id, props: p, children }, label, pen }: { node: ComposedNode; label: string | undefined; pen: Pen }): JSX.Element {
   const keepFocus = useKeptFocus(id, pen.parts);
   const actions = (p.actions ?? []) as string[];
   const show = (child: ComposedNode) => draw(child, pen);
   const content = children.filter((child) => child.id !== p.media && !actions.includes(child.id));
   const press = (event: MouseEvent) => pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing);
-  return (
-    <Item
-      title={label === undefined ? p.title as string : <><span aria-hidden="true">{p.title as string}</span><span data-slot="ouro-screen-item-label" className="sr-only">{label}</span></>}
-      description={p.description as string | undefined}
-      variant={p.variant as ItemProps["variant"]}
-      fill={p.fill as string | undefined}
-      size={p.size as ItemProps["size"]}
-      mediaSize={p.mediaSize as ItemProps["mediaSize"]}
-      media={children.filter((child) => child.id === p.media).map(show)[0]}
-      content={content.length > 0 && <Stack gap="sm" className="*:data-[slot=badge]:w-fit">{content.map(show)}</Stack>}
-      actions={actions.length > 0 && actions.map((action) => show(children.find((child) => child.id === action)!))}
-      {...(p.pressable === true && { onSelect: press, buttonRef: keepFocus })}
-    />
-  );
+  const row = {
+    title: label === undefined ? p.title as string : <><span aria-hidden="true">{p.title as string}</span><span data-slot="ouro-screen-item-label" className="sr-only">{label}</span></>,
+    description: p.description as string | undefined,
+    fill: p.fill as string | undefined,
+    variant: p.variant as ItemProps["variant"],
+    size: p.size as ItemProps["size"],
+    mediaSize: p.mediaSize as ItemProps["mediaSize"],
+    media: children.filter((child) => child.id === p.media).map(show)[0],
+    content: content.length > 0 && <Stack gap="sm" className="*:data-[slot=badge]:w-fit">{content.map(show)}</Stack>,
+    actions: actions.length > 0 && actions.map((action) => show(children.find((child) => child.id === action)!)),
+  };
+  return p.pressable === true ? <Item {...row} onSelect={press} buttonRef={keepFocus} /> : <Item {...row} />;
 }
 
 function drawPart(node: ComposedNode, pen: Pen): ReactNode {

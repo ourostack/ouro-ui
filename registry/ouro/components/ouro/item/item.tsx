@@ -52,7 +52,7 @@ export interface ItemOwnProps {
    * `mediaSize`. `always` keeps it above at every width.
    * @claim "Below this breakpoint the media leaves" registry/ouro/components/ouro/item/item.test.tsx verify:testExists(registry/ouro/components/ouro/item/item.test.tsx::Item > always puts the media above the text with mediaAbove=always, with the actions beside the title)
    * @claim "Below this breakpoint the media leaves" registry/ouro/components/ouro/item/item.test.tsx verify:testExists(registry/ouro/components/ouro/item/item.test.tsx::Item > stacks the actions beside media below md and the media above below sm)
-   * @claim "Below this breakpoint the media leaves" registry/ouro/components/ouro/item/item.tsx verify:fileLine(registry/ouro/components/ouro/item/item.tsx, /media:\s"col-span-full\sw-full\sh-auto\saspect-\[4\/3\]\srounded-ouro-lg"/)
+   * @claim "Below this breakpoint the media leaves" registry/ouro/components/ouro/item/item.tsx verify:fileLine(registry/ouro/components/ouro/item/item.tsx, /media:\s"col-span-full\srow-span-1\sw-full\sh-auto\saspect-\[4\/3\]\srounded-ouro-lg"/)
    * @claim "`always` keeps it above at every" registry/ouro/components/ouro/item/item.test.tsx verify:testExists(registry/ouro/components/ouro/item/item.test.tsx::Item > always puts the media above the text with mediaAbove=always, with the actions beside the title)
    */
   mediaAbove?: "always" | "sm" | "md" | (string & { 'Use "always", "sm" (640px) or "md" (768px)': never }) | undefined;
@@ -341,7 +341,7 @@ const selectedRoot = "bg-accent text-accent-foreground [&_[data-ouro-text]]:text
 // A row in a colour of the app's own (ouro-fill, ouro-base.css). The one shown rests at the pressed shade. In a swiped row, the
 // actions button sits over its end, so it keeps that button's room.
 const filledRoot =
-  "ouro-fill px-4 pointer-fine:[:has(+[data-ouro-swipe-actions-menu])>&]:pe-[calc(var(--ouro-size-8)+--spacing(6))] " +
+  "not-forced-colors:ouro-fill not-forced-colors:[@media(hover:hover)]:pointer-fine:ouro-fill-hover px-4 pointer-fine:[:has(+[data-ouro-swipe-actions-menu])>&]:pe-[calc(var(--ouro-size-8)+--spacing(6))] " +
   "[:has(+[data-ouro-swipe-actions-menu]_:focus-visible)>&]:pe-[calc(var(--ouro-size-11)+--spacing(4))]";
 const filledVariants = { plain: "rounded-none", outline: "border-0 forced-colors:border" } as const;
 const filledSelected = "[--ouro-fill-row:var(--ouro-fill-pressed)]!";
@@ -559,7 +559,7 @@ export function Item(props: ItemProps): JSX.Element {
       "data-linked": interactive ? "" : undefined,
       "data-follows-link": interactive ? "" : undefined,
       "data-choosable": choosable ? "" : undefined,
-      ...(filled && { "data-ouro-fill": fillColors(fill!)!.words === "#ffffff" ? "white" : "black", style: { ...filled, ...rest.style } }),
+      ...(filled && { "data-ouro-item-fill": fillColors(fill!)!.words === "#ffffff" ? "white" : "black", style: { ...filled, ...rest.style } }),
       className: cn(
         "relative isolate grid min-w-0 list-none items-center gap-x-4 gap-y-2",
         content ? [contentRoot, media ? beside[mediaSize] : besideNothing, lifted && mediaAbove && besideLifted[mediaAbove]] : wordsColumn,

@@ -100,13 +100,13 @@ function roomOf(row: ReactNode, wrapped = false): number {
 }
 
 const plain =
-  "[&_[data-ouro=item]]:rounded-none [&_[data-ouro=item]]:border-0 [&_[data-ouro=item][data-choosable]:not([data-ouro-fill])]:rounded-ouro-lg";
+  "[&_[data-ouro=item]]:rounded-none [&_[data-ouro=item]]:border-0 [&_[data-ouro=item][data-choosable]:not([data-ouro-item-fill])]:rounded-ouro-lg";
 // By roomOf's answer. With no such row found, one an app's own component renders still keeps its own room.
 const rowRoom = [
-  "[&_[data-ouro=item]:not([data-linked],[data-ouro-fill])]:px-0",
-  "[&_[data-ouro=item]:not([data-ouro-fill])]:px-2",
-  "[&_[data-ouro=item]:not([data-ouro-fill])]:px-3",
-  "[&_[data-ouro=item]:not([data-ouro-fill])]:px-4",
+  "[&_[data-ouro=item]:not([data-linked],[data-ouro-item-fill])]:px-0",
+  "[&_[data-ouro=item]:not([data-ouro-item-fill])]:px-2",
+  "[&_[data-ouro=item]:not([data-ouro-item-fill])]:px-3",
+  "[&_[data-ouro=item]:not([data-ouro-item-fill])]:px-4",
 ];
 const labelRoom = [undefined, "px-2", "px-3", "px-4"];
 // The outlined group doesn't clip what is in it: clipping a whole live list to a squircle repaints all of it on each change (#2349).
@@ -117,9 +117,9 @@ const outlineEnds =
 // A filled row's own edge is its line, so none is drawn above or below it. In columns the line is above each row: the filled
 // one drops its own and covers the one below it.
 const filledLines =
-  "[&>li:not(:last-child):has([data-ouro-fill])]:border-b-0 [&>li:not(:last-child):has(+li_[data-ouro-fill])]:border-b-0 ";
-const filledCell = "has-[[data-ouro-fill]]:grid";
-const filledCellLines = "has-[[data-ouro-fill]]:relative has-[[data-ouro-fill]]:z-1 has-[[data-ouro-fill]]:-mb-px has-[[data-ouro-fill]]:border-t-0!";
+  "[&>li:not(:last-child):has([data-ouro-item-fill])]:border-b-0 [&>li:not(:last-child):has(+li_[data-ouro-item-fill])]:border-b-0 ";
+const filledCell = "has-[[data-ouro-item-fill]]:grid";
+const filledCellLines = "has-[[data-ouro-item-fill]]:relative has-[[data-ouro-item-fill]]:z-1 has-[[data-ouro-item-fill]]:-mb-px has-[[data-ouro-item-fill]]:border-t-0!";
 const outlineSurfaceClass =
   "rounded-ouro-xl border border-border bg-card [--ouro-scroller-surface:var(--card)] [--ouro-message-list-bubble-default:var(--muted)] text-card-foreground ";
 const variants = {
@@ -128,7 +128,7 @@ const variants = {
     outlineSurfaceClass +
     "[&>li:not(:last-child)]:border-b [&>li]:border-border " +
     outlineEnds +
-    " [&_[data-ouro=item]]:rounded-none [&_[data-ouro=item]]:border-0 [&_[data-ouro=item]:not([data-ouro-fill])]:px-4",
+    " [&_[data-ouro=item]]:rounded-none [&_[data-ouro=item]]:border-0 [&_[data-ouro=item]:not([data-ouro-item-fill])]:px-4",
   plain,
 } as const;
 

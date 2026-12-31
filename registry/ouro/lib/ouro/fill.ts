@@ -51,7 +51,7 @@ function fillColors(fill: string, moreContrast = false): FillColors | undefined 
  *
  * @internal
  * @example
- * <div className="ouro-fill" style={fillStyle("#4eac63")}>…</div>
+ * <div className="not-forced-colors:ouro-fill" style={fillStyle("#4eac63")}>…</div>
  */
 function fillStyle(fill: string): CSSProperties | undefined {
   const colors = fillColors(fill);

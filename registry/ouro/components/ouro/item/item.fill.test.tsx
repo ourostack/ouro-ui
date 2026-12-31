@@ -173,7 +173,7 @@ describe("Item with a fill", () => {
 
   it("draws no fill for a colour it cannot read, and says so in development", async () => {
     const { item } = await render(<Item fill="green" title="Maya" />);
-    expect(item.hasAttribute("data-ouro-fill")).toBe(false);
+    expect(item.hasAttribute("data-ouro-item-fill")).toBe(false);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('fill="green" is not a colour Item can read'));
   });
 
