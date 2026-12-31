@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkFailureCopyAllow, FAILURE_KEYS, preciseFailureProblem, vagueFailureIn, vagueFailuresIn } from "#ouro-ax/precise-copy.ts";
+import { checkFailureCopyAllow, FAILURE_KEYS, preciseFailureProblem, vagueFailureIn, vagueFailuresIn, wordsForPersonIn, wordsForPersonsIn } from "#ouro-ax/precise-copy.ts";
 
 test("finds each vague phrase and a bare failure, and lets precise copy and allowed text through", () => {
   assert.equal(vagueFailureIn("Couldn't show this picture"), "couldn't");
@@ -114,4 +114,62 @@ test("a preciseFailure reason on an error, human or checks row lets its own text
   assert.equal(preciseFailureProblem({ preciseFailure: 3 }), "preciseFailure needs a reason in words");
   assert.equal(preciseFailureProblem({}), null);
   assert.equal(preciseFailureProblem({ preciseFailure: why }), null);
+});
+
+test("finds a ready-made sentence for the person, and lets facts, names and commands through", () => {
+  for (const text of [
+    'Tell the user: "Your file is ready to download."',
+    "The upload stopped. Say to them “I'm sorry, your photo did not arrive.”",
+    'Respond with "Our team is looking into it now."',
+    "Relay this message to the owner verbatim.",
+    "Reply to the customer with these exact words.",
+    'The file was not sent, so tell the user: "Your file is too large to send."',
+    'Not sent\nTell the user: "Your file is too large to send."',
+    "Tell the user: 'Your file isn't ready to send.'",
+    'Let the user know: "Your file is too large to send."',
+    'Tell the user:\n"Your file is too large to send."',
+    'Not sent\nSay: "Your file is too large to send."',
+    'Tell the user the following: "Your file is too large to send."',
+    'Tell the user something like "Your file is too large to send."',
+    'Relay this to the user: "Your file is too large to send."',
+    'Too large. Ask the user: "Should I send it as a link instead?"',
+    'Tell them verbatim: "Your file is too large to send."',
+    'Tell the owner once, in one line, such as: "the password box was filled again".',
+  ]) assert.ok(wordsForPersonIn(text), text);
+  for (const text of [
+    "The mail service is offline, so the note wasn't sent. Tell them, or run notes send n1 again.",
+    'Tell the person which room they are in ("Harbor").',
+    'Tell the user to run "notes login".',
+    'Never tell the user "Something is wrong with your account."',
+    "Don't repeat this to the person word for word.",
+    'The person wrote "please move it to Friday morning".',
+    'Name the system and its answer ("The mail service says this file was deleted").',
+    'Do not tell the user "Something is wrong with your account."',
+    `Tell them the note "Dinner with Sam on Friday" wasn't saved.`,
+    'Tell the person to open "System Settings > Privacy & Security > Full Disk Access".',
+    'Tell the user to run "notes login --account sam".',
+    `Auto-reply with "I'm away until Monday morning"`,
+    'Sent your reply to them: "See you at noon on Friday."',
+    `Draft reply to the customer: "Thanks, we'll ship it on Monday."`,
+    'Saved "Tell the owner" for Friday at noon in "Home".',
+    `You can't tell the user "Something is wrong with your account."`,
+    'The login page will tell the user "Your account is locked for safety."',
+    'To confirm, reply with "yes, delete my whole notebook".',
+    "The text you pass goes to the person verbatim.",
+    "Show people with these words in their bio.",
+    "Show messages with these words.",
+    "Pass the cursor back verbatim, or pass them verbatim.",
+    "Send the text verbatim; Markdown isn't applied.",
+    'You decide what to say when they ask "where is my file now?"',
+  ]) assert.equal(wordsForPersonIn(text), null, text);
+  const said = 'Tell them "Your table is booked for seven."';
+  const answer = { ax: "outcome/1", summary: said, notes: [{ body: said }], error: { message: said } };
+  assert.deepEqual(wordsForPersonsIn(answer, { messagesOnly: true }).map((f) => f.where), ["summary", "error.message"]);
+  assert.equal(wordsForPersonsIn(answer).length, 3);
+  assert.deepEqual(wordsForPersonsIn(answer, { allow: [{ match: "booked for seven", reason: "a test" }] }).map((f) => f.allowed?.reason), ["a test", "a test", "a test"]);
+  // An answer with a status speaks for itself; what somebody wrote, and what happened while it waited, is data.
+  const found = (value: unknown) => wordsForPersonsIn(value, { messagesOnly: true }).map((f) => f.where);
+  assert.deepEqual(found({ status: "ok", done_note: said, results: [{ snippet: said, note: said }] }), ["done_note"]);
+  assert.deepEqual(found({ note: said }), []);
+  assert.deepEqual(found({ ax: "wait/1", events: [{ summary: said }] }), []);
 });

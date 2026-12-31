@@ -62,12 +62,12 @@ test("Menu's submenu opens from the keyboard on its first item, and the left arr
   await expect(share).toBeFocused();
 });
 
-/** Moves VoiceOver's cursor on until `name` has the focus: how many stops lie between depends on where the cursor rests as a submenu opens. */
-async function moveOnTo(page: Page, sr: ScreenReader, step: WalkStep, name: string, limit: number): Promise<void> {
+/** Moves VoiceOver's cursor on until `name` has the focus, with a menu open at every step: VoiceOver can stop on the menu or a group on the way. */
+async function moveOnTo(page: Page, sr: ScreenReader, step: WalkStep, name: RegExp, limit: number): Promise<void> {
   const item = page.getByRole("menuitem", { name });
   for (let move = 1; move <= limit; move++) {
-    await step(() => sr.next({ capture: false }), `as the cursor moves on towards ${name}, step ${move}`);
-    expect(await page.getByRole("menu").count(), `open menus on the way to ${name}`).toBeGreaterThan(0);
+    await step(() => sr.next({ capture: false }), `as the cursor moves on towards ${name.source}, step ${move}`);
+    expect(await page.getByRole("menu").count(), `open menus on the way to ${name.source}`).toBeGreaterThan(0);
     if (await item.evaluate((element) => element === document.activeElement)) return;
   }
   await expect(item).toBeFocused();
@@ -90,10 +90,9 @@ test("VoiceOver's cursor goes through Menu's items and past a submenu's last one
       await menu.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)));
     };
     await open();
-    for (const name of [/^Duplicate/, /^Print/]) {
-      await step(() => sr.next({ capture: false }), `as the cursor moves on to ${name.source.slice(1)}`);
-      await expect(page.getByRole("menuitem", { name })).toBeFocused();
-    }
+    // On macOS 15 the cursor can start from the trigger and come in at the top, so it passes the menu, the group, Edit and Duplicate first.
+    await moveOnTo(page, sr, step, /^Duplicate/, 5);
+    await moveOnTo(page, sr, step, /^Print/, 5);
     await step(() => page.keyboard.press("Escape"), "as Escape closes the menu");
     await expect(page.getByRole("menu")).toBeHidden();
     await expect(trigger).toBeFocused();
@@ -104,10 +103,10 @@ test("VoiceOver's cursor goes through Menu's items and past a submenu's last one
     await expect(share).toBeFocused();
     await step(() => page.keyboard.press("ArrowRight"), "as Share opens");
     await expect(page.getByRole("menuitem", { name: "Copy link" })).toBeFocused();
-    // The cursor is still outside the submenu as it opens: moving back takes it to Share.
-    await step(() => sr.previous({ capture: false }), "as the cursor goes into Share");
-    await moveOnTo(page, sr, step, "Email", 6);
-    // From here VoiceOver goes on to Delete in the parent menu, or round to Copy link again: both are items, and it varies by run.
+    // By the arrow key, as VoiceOver's cursor can still be outside a submenu that has just opened on macOS 15 (ourostack/ouro-ui#7825).
+    await step(() => page.keyboard.press("ArrowDown"), "as the arrow key moves to Email");
+    await expect(page.getByRole("menuitem", { name: "Email" })).toBeFocused();
+    // From here VoiceOver goes round to Copy link again, on to Delete in the parent menu, or in at the parent menu's top: it varies by run.
     for (let move = 1; move <= 4; move++) {
       await step(() => sr.next({ capture: false }), `as the cursor moves on past Email, step ${move}`);
       expect(await page.evaluate(() => document.activeElement?.closest("[role=menu]") !== null), `the focus is in an open menu, step ${move}`).toBe(true);

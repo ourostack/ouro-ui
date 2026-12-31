@@ -2,6 +2,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { playwright } from "@vitest/browser-playwright";
 import { configDefaults, defineConfig } from "vitest/config";
+import type { BrowserCommand } from "vitest/node";
 import { fileURLToPath } from "node:url";
 import { writeMatrices } from "./scripts/control-matrix.mts";
 import { MotionReporter } from "./scripts/motion-reporter.mts";
@@ -41,7 +42,9 @@ const conformanceTests = "test/conformance/**";
 // browser by scripts/mutation/setup.ts, from the mutant the runner in scripts/mutation/plugins.mjs
 // is running, which the `ouroMutant` command reads in this process.
 const mutation = process.env["OURO_MUTATION"] === "1";
-const mutationCommands = { ouroMutant: () => (globalThis as { __ouroMutant?: string }).__ouroMutant ?? null };
+// Each of its runners has a Vite cache of its own (scripts/mutation/vite-cache.mjs).
+const mutationCache = mutation ? process.env["OURO_MUTATION_VITE_CACHE"] : undefined;
+const ouroMutant: BrowserCommand<[]> = ({ testPath, page }) => (globalThis as { __ouroMutant?: (file?: string, page?: unknown) => string }).__ouroMutant?.(testPath, page) ?? null;
 // CI's browser test shards (`vitest run --shard=<index>/<count>`, scripts/vitest-shards.mts): each
 // measures part of the coverage, so the thresholds apply where CI merges them
 // (scripts/coverage-merge.mjs), and the sliced suites read the shard (test/slice.ts).
@@ -72,6 +75,7 @@ declare module "vitest" {
 const headroom = new HeadroomReporter();
 
 export default defineConfig({
+  ...(mutationCache ? { cacheDir: mutationCache } : {}),
   plugins: [react(), tailwindcss()],
   css: { postcss: { plugins: [squircleCorners()] } },
   resolve: { alias: { "@": fileURLToPath(new URL(".", import.meta.url)) } },
@@ -186,7 +190,7 @@ export default defineConfig({
         ...project,
         test: {
           ...project.test,
-          browser: { ...project.test?.browser, commands: { ...project.test?.browser?.commands, ...squircleCommands, ...behaviourCommands, ...(mutation ? mutationCommands : {}) } },
+          browser: { ...project.test?.browser, commands: { ...project.test?.browser?.commands, ...squircleCommands, ...behaviourCommands, ...(mutation ? { ouroMutant } : {}) } },
           // A whole-file quarantine entry's file runs only in the one non-blocking job (OURO_QUARANTINED_ONLY=1).
           ...(quarantinedOnly ? { include: quarantinedList } : {}),
           exclude: [...(project.test?.exclude ?? configDefaults.exclude), themeTests, conformanceTests, ...(quarantinedOnly ? [] : quarantinedList)],

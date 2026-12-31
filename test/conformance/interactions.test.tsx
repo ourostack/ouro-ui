@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { ReactionBar } from "@/registry/ouro/components/ouro/reaction-bar/reaction-bar";
+import { AFTER_ACTION_MS, announce, announceIndependent } from "@/registry/ouro/lib/ouro/announce";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { watchAnnouncements } from "@/registry/ouro/lib/ouro/testing/announcements";
 import { openPopupSelector, popupTriggerSelector } from "@/registry/ouro/lib/ouro/testing/popups";
@@ -78,12 +79,16 @@ function selectText(control: HTMLElement): void {
   else getSelection()?.selectAllChildren(control);
 }
 
+/** The story being used. One whose test timed out keeps running, and stops once this has moved on. */
+let turn = 0;
+
 /**
  * Uses a control once, as a person would. Resolves false when the browser could not reach it for `patience` ms
  * (covered by something else). With `over`, a field's text is typed over, not added to: the same text opens the
  * same list again.
  */
 async function operate(control: HTMLElement, over: boolean, patience: number): Promise<boolean> {
+  const mine = turn;
   const role = controlRole(control);
   const editable = control.matches(editableSelector);
   if (clipped(control)) {
@@ -97,6 +102,8 @@ async function operate(control: HTMLElement, over: boolean, patience: number): P
   } catch {
     return false;
   }
+  // The keys would go to whatever the next story has focused.
+  if (turn !== mine) return true;
   if (typed.has(role) && editable) {
     // After the click, which puts the caret in the text and so ends any selection.
     if (over) selectText(control);
@@ -139,10 +146,19 @@ afterAll(() => {
 beforeEach(async () => {
   await commands.emulateMedia({ reducedMotion: "no-preference" });
 });
-afterEach(async () => {
+/**
+ * Ends a story's turn. The announcer goes with it: a story that closes before its message is written leaves the
+ * announcer empty for good, and each later story then waited a full second after every action for a message nobody
+ * would write, until its test timed out (#7805). A message still to be written goes too, in a region of its own or not.
+ * The next message makes a new announcer.
+ */
+async function endTurn(): Promise<void> {
+  turn++;
   vi.restoreAllMocks();
   await cleanupStories();
-});
+  for (const region of document.querySelectorAll("[data-ouro-announcer]")) region.remove();
+}
+afterEach(endTurn);
 
 /**
  * Waits, up to a second, for the shared announcer to write what an action asked of it. It writes about 100 ms after
@@ -419,6 +435,7 @@ interface StoryRun {
 /** Uses a story's controls one after another, and says what is wrong with it. */
 async function useStory({ Story, parameters }: StoryEntry): Promise<StoryRun> {
   const declared: ConformanceParameters = parameters.conformance ?? {};
+  const mine = turn;
   const host = await renderStory(Story);
   layOut(host, parameters);
   await settle();
@@ -503,6 +520,8 @@ async function useStory({ Story, parameters }: StoryEntry): Promise<StoryRun> {
   const offers = new Set<string>();
   let step = 0;
   for (; step < maxActions; step++) {
+    // Its test has ended, by running out of time: what is on the page now is the next test's to use.
+    if (turn !== mine) return { problems, unshown: [], unused: [] };
     for (const late of levels.update()) if (last) recognise(late, last());
     rebind(openers, levels, openedBy);
     noteBeside(openers, levels);
@@ -565,7 +584,7 @@ async function useStory({ Story, parameters }: StoryEntry): Promise<StoryRun> {
         await actionSettled(control, components, wasBusy);
         const fresh = levels.update();
         const listed = () => fresh.some((next) => levels.open.includes(next) && controlsIn(levels.rootOf(next)).some(usable));
-        if (control.isConnected && prefilled(control) && !listed() && !before.some((level) => !levels.open.includes(level))) {
+        if (turn === mine && control.isConnected && prefilled(control) && !listed() && !before.some((level) => !levels.open.includes(level))) {
           // No choice matches what was typed. A field with nothing in it lists them all.
           selectText(control);
           await userEvent.keyboard("{Backspace}");
@@ -788,6 +807,48 @@ it("keeps the refusal of a reaction that left as it was pressed inside its own a
     expect(heard.count(reason)).toBe(1);
   } finally {
     heard.stop();
+  }
+});
+
+it("leaves no announcer for the next story to wait on when a story closes before its message is written", async () => {
+  await renderStory(() => <button type="button">Queue</button>);
+  const cancelShared = announce("1 message queued", { delayMs: AFTER_ACTION_MS })!;
+  const cancelOwn = announceIndependent("Queue changed")!;
+  try {
+    expect(document.querySelectorAll("[data-ouro-announcer]")).toHaveLength(2);
+    await endTurn();
+    expect(document.querySelectorAll("[data-ouro-announcer]")).toHaveLength(0);
+  } finally {
+    cancelShared();
+    cancelOwn();
+  }
+});
+
+it.each([
+  { part: "button", first: (end: () => void) => <button type="button" onClick={end}>First</button> },
+  { part: "field", first: (end: () => void) => <input aria-label="First" onClick={end} /> },
+])("stops using a story whose test ends during a press on its $part, so the next story is left alone", async ({ first }) => {
+  const next = Object.assign(document.createElement("input"), { ariaLabel: "Next" });
+  const pressed = vi.fn();
+  next.addEventListener("click", pressed);
+  let ended: Promise<void> | undefined;
+  // In the press itself, so the next story is on the page and focused before the run can go on.
+  const end = () => {
+    ended = Promise.resolve().then(async () => {
+      const closed = endTurn();
+      document.body.append(next);
+      next.focus();
+      await closed;
+    });
+  };
+  try {
+    await actionProblems({ id: "Test/EndsDuringAPress", parameters: {}, Story: () => first(end) });
+    expect(ended).toBeDefined();
+    await ended;
+    expect(pressed).not.toHaveBeenCalled();
+    expect(next.value).toBe("");
+  } finally {
+    next.remove();
   }
 });
 
