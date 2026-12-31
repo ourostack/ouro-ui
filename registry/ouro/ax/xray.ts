@@ -8,7 +8,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { accessSync, constants, existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { userInfo } from "node:os";
-import nodePath, { basename, isAbsolute, resolve, type PlatformPath } from "node:path";
+import nodePath, { basename, isAbsolute, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { CLAIM_SET, claimSetText, type Claim, type ClaimSurface, isChecksReport, type ChecksReport, isReservedPersonOnly, type UiEntry, devCommandIn, devCommandsIn, sourceCheckoutTexts, checkFailureCopyAllow, vagueFailureIn, vagueFailuresIn, type FailureCopyAllow, isGenericAudience, isOutcome, OUTCOME_STATES, validateOutcome, hasAnsi, stripAnsi, isWait, validateWait, checkWorkEvent, quietPipes, runCli, defineCli, defineCommand, parse, type FlagSpec, type Input, defineExitCodes, AxError, isAxError, shellWord as typedWord } from "./xray.kit.mts";
 import { isGateSource } from "./xray.kit.mts";
@@ -586,7 +586,7 @@ const isLoopback = (url: string) => {
  *
  * @claim "An --env home that leads out of the isolated home is left out" registry/ouro/ax/xray.test.mts verify:testExists(registry/ouro/ax/xray.test.mts::an --env home that leads out of the isolated home is refused and never reaches the program)
  */
-function childEnv(opts: XrayOptions, paths: PlatformPath = nodePath): Record<string, string> {
+function childEnv(opts: XrayOptions, paths: typeof nodePath = nodePath): Record<string, string> {
   const windows = paths.sep === "\\";
   const env: Record<string, string> = {};
   for (const k of PASSED_ENV) {
@@ -611,7 +611,7 @@ function childEnv(opts: XrayOptions, paths: PlatformPath = nodePath): Record<str
 }
 
 /** A Windows path as its HOMEDRIVE and HOMEPATH. */
-const splitDrive = (path: string, paths: PlatformPath): [string, string] => {
+const splitDrive = (path: string, paths: typeof nodePath): [string, string] => {
   const drive = paths.parse(path).root.replace(/\\$/, "");
   return [drive, path.slice(drive.length)];
 };
@@ -621,7 +621,7 @@ const HOME_NAME = /^(?:HOME|USERPROFILE|XDG_.*_HOME|CFFIXED_USER_HOME|APPDATA|LO
 const HOME_PAIR = /^HOME(?:DRIVE|PATH)$/;
 
 /** The --env names that would give the program a home outside the isolated one. */
-function strayHomes(home: string, env: Record<string, string>, paths: PlatformPath = nodePath): string[] {
+function strayHomes(home: string, env: Record<string, string>, paths: typeof nodePath = nodePath): string[] {
   const windows = paths.sep === "\\";
   const isolated = resolvedPath(paths.resolve(home), paths);
   const named = (key: string) => (windows ? key.toUpperCase() : key);
@@ -680,7 +680,7 @@ const realOrNull = (path: string): string | null => {
  *
  * @claim "`relative` returns that path whole" registry/ouro/ax/xray.test.mts verify:testExists(registry/ouro/ax/xray.test.mts::an isolated home on another Windows drive is not the real home, and one that is or holds it still is)
  */
-function contains(folder: string, path: string, paths: PlatformPath = nodePath): boolean {
+function contains(folder: string, path: string, paths: typeof nodePath = nodePath): boolean {
   const rel = paths.relative(folder, path);
   return rel !== ".." && !rel.startsWith(`..${paths.sep}`) && !paths.isAbsolute(rel);
 }
@@ -732,7 +732,7 @@ const linkOrNull = (path: string): string | null => {
  *
  * @claim "A link to something that does not exist yet is followed too" registry/ouro/ax/xray.test.mts verify:testExists(registry/ouro/ax/xray.test.mts::a real home that does not exist yet is refused under another name, and a different missing folder is not)
  */
-function leadsTo(path: string, paths: PlatformPath, links = { left: 40 }): { folder: string; rest: string } {
+function leadsTo(path: string, paths: typeof nodePath, links = { left: 40 }): { folder: string; rest: string } {
   let folder = path;
   let found = systemPathOrNull(folder);
   // Linux follows at most this many too, so links that lead to each other end.
@@ -748,13 +748,13 @@ function leadsTo(path: string, paths: PlatformPath, links = { left: 40 }): { fol
   return leadsTo(paths.join(followed(link, paths, resolvedPath(paths.dirname(folder), paths, links), links), rest), paths, links);
 }
 
-const resolvedPath = (path: string, paths: PlatformPath, links?: { left: number }): string => {
+const resolvedPath = (path: string, paths: typeof nodePath, links?: { left: number }): string => {
   const { folder, rest } = leadsTo(path, paths, links);
   return paths.join(folder, rest);
 };
 
 /** `typed` from `base` as the system follows it: `..` is the folder above where a link leads. Windows drops `link\..` before it looks at links. */
-function followed(typed: string, paths: PlatformPath, base = process.cwd(), links?: { left: number }): string {
+function followed(typed: string, paths: typeof nodePath, base = process.cwd(), links?: { left: number }): string {
   if (paths.sep === "\\") return paths.resolve(base, typed);
   let at = paths.isAbsolute(typed) ? paths.sep : base;
   for (const part of typed.split(paths.sep)) at = part === ".." ? paths.dirname(resolvedPath(at, paths, links)) : paths.join(at, part);
@@ -762,12 +762,12 @@ function followed(typed: string, paths: PlatformPath, base = process.cwd(), link
 }
 
 /** The folders a program may take `typed` for: where the system follows it, and where it leads once `..` is collapsed, as Node's `path.join` does. */
-const readings = (typed: string, paths: PlatformPath = nodePath): string[] => [paths.resolve(typed), followed(typed, paths)];
+const readings = (typed: string, paths: typeof nodePath = nodePath): string[] => [paths.resolve(typed), followed(typed, paths)];
 
 const flipCase = (name: string) => name.replace(/[a-z]/gi, (c) => (c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase()));
 
 /** Whether `folder` takes a name in another letter case as the same one, or undefined when it can't tell: the folder can't be read, or holds nothing to try. */
-const takesEitherCase = (folder: string, paths: PlatformPath): boolean | undefined => {
+const takesEitherCase = (folder: string, paths: typeof nodePath): boolean | undefined => {
   try {
     const names = readdirSync(folder);
     const name = names.find((n) => /[a-z]/i.test(n) && !names.includes(flipCase(n)));
@@ -785,7 +785,7 @@ const takesEitherCase = (folder: string, paths: PlatformPath): boolean | undefin
  * @claim "With no answer at all it does" registry/ouro/ax/xray.test.mts verify:testExists(registry/ouro/ax/xray.test.mts::an isolated home on another Windows drive is not the real home, and one that is or holds it still is)
  * @claim "A folder that can't answer asks the one above it" registry/ouro/ax/xray.test.mts verify:testExists(registry/ouro/ax/xray.test.mts::a real home that does not exist yet is refused under another name, and a different missing folder is not)
  */
-function ignoresCase(folder: string, paths: PlatformPath): boolean {
+function ignoresCase(folder: string, paths: typeof nodePath): boolean {
   let at = folder;
   let answer = takesEitherCase(at, paths);
   while (answer === undefined && paths.dirname(at) !== at) {
@@ -804,7 +804,7 @@ const DATA_VOLUME = "/System/Volumes/Data";
  *
  * @claim "whether or not either exists" registry/ouro/ax/xray.test.mts verify:testExists(registry/ouro/ax/xray.test.mts::a real home that does not exist yet is refused under another name, and a different missing folder is not)
  */
-function holdsHome(home: string, real: string, paths: PlatformPath = nodePath): boolean {
+function holdsHome(home: string, real: string, paths: typeof nodePath = nodePath): boolean {
   const to = leadsTo(home, paths);
   const from = leadsTo(real, paths);
   const realResolved = paths.join(from.folder, from.rest);

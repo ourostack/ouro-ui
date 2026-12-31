@@ -1,0 +1,1 @@
+- Fixed: Ouro AX's X-ray no longer depends on a `node:path` type removed from newer `@types/node` releases.
