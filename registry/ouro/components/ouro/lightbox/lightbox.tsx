@@ -778,6 +778,14 @@ function LightboxViewer({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setPrefetchCenter(chosen);
   }, [chosen]);
+  const shouldLoad = (position: number): boolean => {
+    // Stryker disable next-line ConditionalExpression: shown is always chosen before the first center is set; afterwards the prefetch center covers shown.
+    const isShown = position === shown;
+    const isChosen = position === chosen;
+    // Stryker disable next-line ConditionalExpression: the opening commit's effect sets the center before image requests start, so a null center is unobservable.
+    const isNearPrefetch = prefetchCenter !== null && priorityOf(position, prefetchCenter, total, loop) !== "low";
+    return isShown || isChosen || isNearPrefetch;
+  };
   const href = images[shown]?.href;
   // Only the image in view is zoomed, and moving to another image draws it fitted again.
   const [zoom, setZoom] = useState<{ index: number; scale: number } | null>(null);
@@ -947,7 +955,7 @@ function LightboxViewer({
             onMaxScale={(max) => setMaxima((list) => ({ ...list, [position]: max }))}
             zoomLabel={zoomLabel}
             priority={priorityOf(position, shown, total, loop)}
-            load={position === shown || position === chosen || (prefetchCenter !== null && priorityOf(position, prefetchCenter, total, loop) !== "low")}
+            load={shouldLoad(position)}
             fit={fit}
           />
         ))}

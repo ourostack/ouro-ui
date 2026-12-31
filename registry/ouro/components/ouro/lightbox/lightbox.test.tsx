@@ -400,6 +400,9 @@ describe("Lightbox fetching", () => {
     const requestedImages = () => [...new Set(requests().map((entry) => entry.name))];
     const { host } = await render(lightbox({ images, layout: "mosaic" }));
     await openAt(host, 3);
+    expect(slides().map((slide) => slide.querySelector("img")!.getAttribute("src"))).toEqual(
+      images.map((image, index) => (index >= 2 && index <= 4 ? image.src : null)),
+    );
     await expect.poll(() => requestedImages().length).toBeGreaterThanOrEqual(3);
     expect(requests()[0]!.name).toBe(images[3]!.src);
     expect(requestedImages().sort()).toEqual([images[2]!.src, images[3]!.src, images[4]!.src].sort());
@@ -408,6 +411,23 @@ describe("Lightbox fetching", () => {
     await expect.poll(position).toBe("5 of 40");
     await expect.poll(() => requests().some((entry) => entry.name === images[5]!.src)).toBe(true);
     expect(requestedImages()).toHaveLength(4);
+  });
+
+  it("starts a distant target's request before adding that target's neighbours", async () => {
+    const prefix = `${location.origin}/?lightbox-prefetch=`;
+    const images = Array.from({ length: 40 }, (_, index) => ({
+      src: `${prefix}${index}`,
+      thumbnail: picture(10, 10, "#123"),
+      alt: `Photo ${index + 1}`,
+    }));
+    const requests = () => performance.getEntriesByType("resource").filter((entry) => entry.name.startsWith(prefix));
+    const { host } = await render(lightbox({ images, layout: "mosaic" }));
+    await openAt(host, 0);
+    viewport().scrollTo = (() => {}) as typeof Element.prototype.scrollTo;
+    await userEvent.keyboard("{End}");
+    await expect.poll(position).toBe("40 of 40 (on its way)");
+    await expect.poll(() => requests().length).toBeGreaterThanOrEqual(4);
+    expect(requests().slice(2).map((entry) => entry.name)).toEqual([images[39]!.src, images[38]!.src]);
   });
 
   it("starts fetching the full image as its thumbnail is pressed, before the viewer opens", async () => {
