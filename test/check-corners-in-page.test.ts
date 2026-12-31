@@ -4501,14 +4501,32 @@ it("never passes a surface in a shared round for lying under a bar or being cut 
       expect(await scan(`${below}<div id="tray" style="position:fixed;left:200px;top:20px;width:140px;height:${property === "opacity" ? 200 : 100}px;overflow:auto${back === "0s" && gone === away ? ";animation:ouro-test-countdown 60s linear" : ""}">${space}${property === "opacity" ? card("h") : ""}${card("i", top)}</div><style>@keyframes ouro-test-countdown { to { --left: 0 } }</style>`)).toEqual(found);
       removeEventListener("scroll", slide);
     }
-    // A bar that hides at a scroll and fades back over seconds passes: it is settled while it is hidden.
-    let fading: Animation | undefined;
-    const fade = () => {
-      if (scrollY > 10) fading ??= root.querySelector("#b")!.animate([{ opacity: 0 }, { opacity: 0, offset: 0.1 }, { opacity: 1 }], 3000);
+    // Two that fade back at different times are each read once they show, so the first's round doesn't settle the second.
+    const stagger = () => {
+      for (const [id, back] of [["h", "100ms"], ["i", "1200ms"]] as const) {
+        const popup = root.querySelector<HTMLElement>(`#${id}`)!.parentElement!;
+        popup.style.transition = scrollY > 10 ? "none" : `opacity 0s ${back}`;
+        popup.style.opacity = scrollY > 10 ? "0" : "1";
+        if (scrollY > 10) popup.querySelector<HTMLElement>("[hidden]")?.removeAttribute("hidden");
+      }
     };
-    addEventListener("scroll", fade);
-    expect(await scan(`<div style="position:absolute;left:0;top:${innerHeight * 3}px">${card("a")}</div><div id="b" style="position:fixed;left:200px;top:20px;width:100px;height:60px;background:#07c8;${shape};backdrop-filter:blur(4px)"></div>`)).toEqual([]);
-    removeEventListener("scroll", fade);
+    addEventListener("scroll", stagger);
+    const faded = (id: string, left: number) => `<div style="position:fixed;left:${left}px;top:20px">${card(id, leak.replace("<div", "<div hidden"))}</div>`;
+    expect(await scan(`${below}${faded("h", 130)}${faded("i", 260)}`)).toEqual(["div#h", "div#i"]);
+    removeEventListener("scroll", stagger);
+    // A bar that is hidden after a scroll is settled in the round before it. Its own shots, the only ones that start at it, would never match.
+    let turns = 0;
+    const hide = () => { if (scrollY > 10) root.classList.add("scrolled"); };
+    addEventListener("scroll", hide);
+    captured = ({ x }) => {
+      const surface = root.querySelector<HTMLElement>("#b")!;
+      const masked = surface.style.clipPath || surface.style.opacity === "0" || surface.hasAttribute("data-ouro-paint-solo");
+      if (root.classList.contains("scrolled") && x > 110 && !masked) root.classList.toggle("showing", ++turns % 2 === 1);
+    };
+    expect(await scan(`${below}<div id="b" style="position:fixed;left:200px;top:20px;width:100px;height:60px;background:#07c8;${shape};backdrop-filter:blur(4px)"></div><style>.scrolled:not(.showing) #b { opacity: 0 }</style>`)).toEqual([]);
+    root.classList.remove("scrolled", "showing");
+    captured = () => {};
+    removeEventListener("scroll", hide);
     // One that won't hold still before or after the page's own order, and is off the window in its turn, doesn't fail the scan.
     let shots = 0;
     addEventListener("scroll", follow);
