@@ -72,7 +72,7 @@ A pin file named there stays where it is.[^ignore]
 
 ## Updates that wait for a person
 
-Ouro Current opens its update pull request with auto-merge on. For a repository whose governance wants a person to approve a change, name a review team in `.github/ouro-current.json`:
+Ouro Current merges its update pull request once its checks pass.[^lands] For a repository whose governance wants a person to approve a change, name a review team in `.github/ouro-current.json`:
 
 ```json
 { "review": { "team": "design-system" } }
@@ -98,6 +98,7 @@ The report uses what an install leaves in an app: the install record, which Ouro
 [^mirror-check]: test:scripts/mirror/mirror.test.mjs::the command writes the mirror from a checkout of the tag, and --check says whether a folder still is it verify:testExists(scripts/mirror/mirror.test.mjs::the command writes the mirror from a checkout of the tag, and --check says whether a folder still is it)
 [^mirror-refuses]: test:scripts/mirror/mirror.test.mjs::the command will not write into a folder that has an r/ folder and no mirror.json verify:testExists(scripts/mirror/mirror.test.mjs::the command will not write into a folder that has an r/ folder and no mirror.json) verify:testExists(scripts/mirror/mirror.test.mjs::a registry that is not a release's, a missing file, a path outside registry/, a bad tag and a bad namespace each fail with the fix)
 [^ignore]: test:scripts/current/current.test.mjs::a core manifest a lock vendors is the lock's, a repository never follows itself, and its rules can leave a pin alone verify:testExists(scripts/current/current.test.mjs::a core manifest a lock vendors is the lock's, a repository never follows itself, and its rules can leave a pin alone)
+[^lands]: test:scripts/current/land.test.mjs::an update lands at the first look after its last check passes, once verify:testExists(scripts/current/land.test.mjs::an update lands at the first look after its last check passes, once) verify:testExists(scripts/current/land.test.mjs::an update whose own check failed stays open though nothing requires that check, and one still running holds it (#7772))
 [^review]: test:scripts/current/current.test.mjs::a repository that names a review team gets its update with auto-merge off and that team asked to review (#2296) verify:testExists(scripts/current/current.test.mjs::a repository that names a review team gets its update with auto-merge off and that team asked to review (#2296))
 [^review-bad]: test:scripts/current/current.test.mjs::a review setting that is not a team in the repository's own organisation fails the repository with the fix (#2296) verify:testExists(scripts/current/current.test.mjs::a review setting that is not a team in the repository's own organisation fails the repository with the fix (#2296))
 [^drift-states]: test:scripts/drift/drift.test.mjs::a file the app changed is edited, a file it deleted is missing, and each is named under its item verify:testExists(scripts/drift/drift.test.mjs::a file the app changed is edited, a file it deleted is missing, and each is named under its item) verify:testExists(scripts/drift/drift.test.mjs::a file the release's registry no longer lists is unlisted, since there is nothing to compare it with)
