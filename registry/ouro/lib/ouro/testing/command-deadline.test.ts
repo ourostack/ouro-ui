@@ -34,12 +34,14 @@ describe("trackUserEventCommands", () => {
     await trigger("__vitest_hover", ["a", { timeout: 0 }]);
     await trigger("__vitest_dblClick", ["a", { timeout: 300 }]);
     await trigger("__vitest_dragAndDrop", ["a", "b", { timeout: 60_000 }]);
+    for (const command of ["__vitest_fill", "__vitest_upload", "__vitest_selectOptions"]) await trigger(command, ["a", "b", undefined]);
     await trigger("tap", ["a"]);
     expect(sent).toEqual([
       ["__vitest_click", ["a", { position: { x: 1, y: 2 }, timeout: 14_000 }]],
       ["__vitest_hover", ["a", { timeout: 14_000 }]],
       ["__vitest_dblClick", ["a", { timeout: 300 }]],
       ["__vitest_dragAndDrop", ["a", "b", { timeout: 14_000 }]],
+      ...["__vitest_fill", "__vitest_upload", "__vitest_selectOptions"].map((command) => [command, ["a", "b", { timeout: 14_000 }]]),
       ["tap", ["a", { timeout: 14_000 }]],
     ]);
     expect(long.timeout).toBe(60_000);

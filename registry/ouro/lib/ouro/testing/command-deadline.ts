@@ -12,13 +12,16 @@ interface RunnerState {
 /** The commands `userEvent` sends (`ensureAwaited` in @vitest/browser), which Vitest does not register with the deadline. */
 const USER_EVENT_COMMANDS = new Set(["__vitest_keyboard", "__vitest_type", "__vitest_tab", "__vitest_cleanup"]);
 
-/** The commands that wait for an element before they use the mouse or a finger on it, and where each takes its options. */
+/** The commands that wait for an element before they act on it, and where each takes its options. Vitest's `type` and `clear` wait too, but take no timeout. */
 const WAITING_COMMANDS = new Map([
   ["__vitest_click", 1],
   ["__vitest_dblClick", 1],
   ["__vitest_tripleClick", 1],
   ["__vitest_hover", 1],
   ["__vitest_dragAndDrop", 2],
+  ["__vitest_fill", 2],
+  ["__vitest_upload", 2],
+  ["__vitest_selectOptions", 2],
   ["tap", 1],
 ]);
 
@@ -63,7 +66,7 @@ export function describeCommand(command: string, args: unknown[]): string {
  * @claim "Wraps the browser runner's command entry point, which Vitest reads on every call, so a `userEvent` command made while a deadline runs is tracked with it." registry/ouro/lib/ouro/testing/command-deadline.test.ts verify:testExists(registry/ouro/lib/ouro/testing/command-deadline.test.ts::trackUserEventCommands > registers a userEvent command with the running test's deadline, named with its text)
  * @claim "Where no test deadline is running, it does nothing." registry/ouro/lib/ouro/testing/command-deadline.test.ts verify:testExists(registry/ouro/lib/ouro/testing/command-deadline.test.ts::trackUserEventCommands > does nothing when no test deadline is running)
  *
- * It also ends an action that waits for its element (a click, a hover, a wheel, a drag and drop, `commands.tap`) before its
+ * It also ends an action that waits for its element (a click, a hover, a wheel, a drag and drop, a fill, an upload, a selection, `commands.tap`) before its
  * test times out, whatever `timeout` it was given: Playwright would otherwise go on waiting, and act in the next test.
  * @claim "It also ends an action that waits for its element" registry/ouro/lib/ouro/testing/command-deadline.test.ts verify:testExists(registry/ouro/lib/ouro/testing/command-deadline.test.ts::trackUserEventCommands > gives a waiting action no longer than its test has left) verify:testExists(registry/ouro/lib/ouro/testing/command-deadline.test.ts::trackUserEventCommands > sends a wheel only once a hover that ends with the test has found the element) verify:testExists(registry/ouro/lib/ouro/testing/command-deadline.test.ts::trackUserEventCommands > works out the time left from the test's start on Vitest 4)
  * @claim "Playwright would otherwise go on waiting" registry/ouro/lib/ouro/testing/commands.test.ts verify:testExists(registry/ouro/lib/ouro/testing/commands.test.ts::a click left waiting by a timed-out test never lands in the next one)
