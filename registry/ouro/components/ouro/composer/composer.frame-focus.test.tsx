@@ -3,6 +3,7 @@ import { renderToString } from "react-dom/server";
 import { userEvent } from "vitest/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
+import { TextArea } from "@/registry/ouro/components/ouro/text-field/text-area";
 import { lastPress } from "@/registry/ouro/lib/ouro/last-input";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { pageCss } from "@/registry/ouro/lib/ouro/testing/page-css";
@@ -158,6 +159,29 @@ describe("Composer frame focus ring", () => {
       if (input === "press") document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" }));
       root.toggleAttribute("data-ouro-input-seen", was);
     }
+  });
+
+  it("leaves a text area an app puts in its frame looking as it does alone, at rest and with focus", async () => {
+    const host = document.createElement("div");
+    host.innerHTML = renderToString(
+      <>
+        <TextArea label="Alone" />
+        <Composer label="Message" context={<TextArea label="Note" />} onSend={() => {}} />
+      </>,
+    );
+    document.body.append(host);
+    hosts.push(host);
+    const [alone, note] = host.querySelectorAll("textarea");
+    const look = (box: HTMLElement) => {
+      const { borderRadius, outlineStyle, outlineWidth, outlineOffset, outlineColor } = getComputedStyle(box);
+      return { borderRadius, outlineStyle, outlineWidth, outlineOffset, outlineColor };
+    };
+    expect(look(note!), "at rest").toEqual(look(alone!));
+    alone!.focus();
+    const focused = look(alone!);
+    note!.focus();
+    expect(document.activeElement).toBe(note);
+    expect(look(note!), "with focus").toEqual(focused);
   });
 
   it("names the focused box on its frame, and hides the rich frame's ring after a press by that name, with no :has() on the editor", async () => {
