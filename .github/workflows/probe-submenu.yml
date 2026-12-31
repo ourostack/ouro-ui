@@ -1,0 +1,90 @@
+name: "Probe: submenu under VoiceOver"
+on:
+  push:
+    branches: ["probe/submenu-vo15-r75503"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, rounds: 5, variants: "base late50 late400 noanim" }
+          - { os: macos-15, rounds: 5, variants: "base refocus300 viamenu300 noowns noexpanded" }
+          - { os: macos-26, rounds: 2, variants: "base late400 refocus300 viamenu300 noowns" }
+    name: "probe (${{ matrix.os }}: ${{ matrix.variants }})"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    env:
+      PROJECT: voiceover
+      ROUNDS: ${{ matrix.rounds }}
+      VARIANTS: ${{ matrix.variants }}
+      SPECS: registry/ouro/e2e/screen-reader/zz-probe.sr.spec.ts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        continue-on-error: true
+      - name: pnpm setup failed; trying it once more (#1911)
+        if: steps.pnpm.outcome == 'failure'
+        run: echo "::warning title=pnpm setup failed::pnpm/action-setup could not install pnpm (ourostack/ouro-ui#1911); setting it up once more."
+      - if: steps.pnpm.outcome == 'failure'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - id: install
+        run: pnpm i --frozen-lockfile
+        continue-on-error: true
+      - name: pnpm install failed; trying it once more (#1914)
+        if: steps.install.outcome == 'failure'
+        run: echo "::warning title=pnpm install failed::pnpm i failed, which the 1ES feed's HTTP 429s can cause (ourostack/ouro-ui#1914); installing once more."
+      - if: steps.install.outcome == 'failure'
+        run: pnpm i --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps webkit chromium
+      # @guidepup/setup's command, by the bin name its installed package.json declares.
+      - id: guidepup
+        name: Find Guidepup's setup command
+        run: echo "bin=$(node -p 'Object.keys(JSON.parse(require("fs").readFileSync("node_modules/@guidepup/setup/package.json", "utf8")).bin)[0]')" >> "$GITHUB_OUTPUT"
+      # Two phases, in this order: `setup --ci` configures the OS (macOS: VoiceOver's AppleScript
+      # control and TCC automation; Windows: the registry keys NVDA needs), then `install`
+      # downloads the screen reader assets this @guidepup/guidepup version needs (portable NVDA).
+      # A setup retry, never a timing one: macOS at times refuses the keystrokes Guidepup's setup sends to turn on Do Not
+      # Disturb ("osascript is not allowed to send keystrokes", ourostack/ouro-ui#2396), and the lane then never runs a test.
+      - id: os
+        name: Set up the OS for screen reader automation
+        continue-on-error: true
+        env:
+          GUIDEPUP: ${{ steps.guidepup.outputs.bin }}
+        run: pnpm exec "$GUIDEPUP" setup --ci
+      - name: Guidepup's OS setup failed; trying it once more (#2396)
+        if: steps.os.outcome == 'failure'
+        run: echo "::warning title=Guidepup setup failed::Guidepup's OS setup failed, as when macOS refuses osascript's keystrokes for Do Not Disturb (ourostack/ouro-ui#2396); setting up once more."
+      - if: steps.os.outcome == 'failure'
+        env:
+          GUIDEPUP: ${{ steps.guidepup.outputs.bin }}
+        run: pnpm exec "$GUIDEPUP" setup --ci
+      - name: Install the screen reader assets
+        env:
+          GUIDEPUP: ${{ steps.guidepup.outputs.bin }}
+        run: pnpm exec "$GUIDEPUP" install
+      - id: sr
+        name: Screen-reader tests
+        run: |
+          set +e
+          # The specs the change reaches (or every spec). Spec paths come before --project, which takes several names.
+          specs=()
+          if [ "$SPECS" != all ]; then read -r -a specs <<< "$SPECS"; fi
+          pnpm test:sr "${specs[@]}" --project "$PROJECT" 2>&1 | tee "$RUNNER_TEMP/sr.log"
+          echo "exit=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+      - if: always()
+        run: |
+          { echo '### ${{ matrix.os }}'; echo '```'; grep -aE '\[probe\]|passed|failed|✓|✘|Error:' "$RUNNER_TEMP/sr.log" | tail -200; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
