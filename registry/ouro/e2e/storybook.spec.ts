@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./ouro-fixtures";
 
 test("Storybook opens and operates the glass SegmentedControl story", async ({ page }) => {
   const base = process.env["OURO_E2E_URL"] ?? "http://localhost:6006";
