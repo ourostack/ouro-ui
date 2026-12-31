@@ -397,7 +397,7 @@ describe("Ouro check", () => {
     const long = result.findings.filter((f) => f.rule === "long-lines");
     assert.deepEqual(long.map((f) => [f.width, !!f.closeUp]), [[1440, true], [1280, false]]);
     // The 1280 visit ends first and photographs it too: only the first in the report's order stays, under its own name.
-    assert.match(long[0]!.closeUp!, /^findings\/index-\d+\.png$/);
+    assert.match(long[0]!.closeUp!, /^findings\/home-\d+\.png$/);
     assert.deepEqual(readdirSync(join(out, "findings")).filter((file) => file.startsWith(".")), []);
   });
 
