@@ -23,7 +23,7 @@ jobs:
   look:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # Holds CLOUDFLARE_ANALYTICS_TOKEN (zone analytics read, ouroboros.bot only), and gives it to main alone.
+    # Holds CLOUDFLARE_ANALYTICS_TOKEN (zone and zone analytics read, for the zones in .github/live-sites.json), and gives it to main alone.
     environment: live-sites
     permissions:
       contents: read
