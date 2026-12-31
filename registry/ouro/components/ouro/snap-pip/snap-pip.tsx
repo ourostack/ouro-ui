@@ -30,6 +30,7 @@ import {
   hintTextClass,
   nearestCorner,
   pipClass,
+  showClass,
   RESPONSE,
   sizes,
   widthFor,
@@ -766,7 +767,7 @@ export function SnapPiP(props: SnapPiPProps): JSX.Element {
           variant={collapsed ? "soft" : "plain"}
           aria-label={collapseName}
           aria-expanded={!collapsed}
-          className={collapsed ? "size-full" : "absolute end-1 top-1 z-10"}
+          className={collapsed ? showClass : "absolute end-1 top-1 z-10"}
           onPointerDown={(event) => event.stopPropagation()}
           onDoubleClick={(event) => event.stopPropagation()}
           onClick={() => setCollapsed(!collapsed)}

@@ -127,6 +127,7 @@ export const LABELS: Record<string, string> = {
   motionGesture: "Sampled pointer movements not followed 1:1",
   motionInterruption: "Sampled interruptions that did not stop in place",
   motionSettleJumps: "Settles that jumped instead of moving: most of the way in one frame, or a jump onto the release",
+  motionHardCuts: "Pictures that hard cut to another in one frame, with no fade or movement between them",
   frameStripAspectMismatches: "Square vertical frame-strip playback viewports rendered at a rectangular aspect ratio",
   frameStripFrameBleeds: "Vertical frame-strip playback viewports exposing multiple frames, wrong frame scale, or an inter-frame seam",
   hoverBridgeGaps: "Hover-revealed triggers that dismiss along the pointer corridor from their painted target or block hits on arrival",
