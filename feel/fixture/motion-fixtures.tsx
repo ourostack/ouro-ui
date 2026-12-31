@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { StrictMode, useEffect, useId, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { Menu as BaseUiMenu } from "@base-ui/react/menu";
 import { createPortal, flushSync } from "react-dom";
 import { spring, type SpringHandle } from "@/registry/ouro/lib/ouro/spring";
@@ -1415,32 +1415,501 @@ function ClosesItself() {
 
 /**
  * Three items sharing one action bar, drawn in the item the pointer last came into, as a message list's is. Its Done
- * takes the bar away, and the bar comes back only when the pointer comes into an item again, 600ms later, as on a slow
- * runner; the first time, it shows at once.
+ * takes the bar away, and the bar comes back only when the pointer comes into an item again, `delay` ms later; the first
+ * time, it shows at once, unless `late`. Which of the sweep's looks sees a bar first depends on the delay and the
+ * runner's speed, so the stories below spread the delay from a hover's own time to past an item's whole visit. With
+ * `actions`, the bar holds that many alike buttons of one Ouro part, each bar a component of its own or, when `shared`, all
+ * of them the list's; the item at `barless` has no bar.
  */
-function HoverBar() {
+function HoverBar({ delay = 600, late = false, items = 3, actions, shared = false, barless }: { delay?: number; late?: boolean; items?: number; actions?: number; shared?: boolean; barless?: number }) {
   const [shown, setShown] = useState<number | null>(null);
-  const first = useRef(true);
+  const first = useRef(!late);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   const enter = (item: number) => {
     clearTimeout(timer.current);
+    if (item === barless) return;
     if (first.current) {
       first.current = false;
       setShown(item);
       return;
     }
-    timer.current = setTimeout(() => setShown(item), 600);
+    timer.current = setTimeout(() => setShown(item), delay);
   };
   return (
-    <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
-      {[0, 1, 2].map((item) => (
+    <ul data-ouro={shared ? "fixture-bar" : undefined} style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
+      {Array.from({ length: items }, (_, item) => (
         <li key={item} tabIndex={0} onPointerEnter={() => enter(item)} style={{ height: 80, position: "relative" }}>
           Item {item}
-          {shown === item && <button type="button" style={{ position: "absolute", insetInlineEnd: 8, top: 8 }} onClick={() => setShown(null)}>Done</button>}
+          {shown === item && actions && (
+            <div data-ouro={shared ? undefined : "fixture-bar"} style={{ position: "absolute", insetInlineEnd: 8, top: 8 }}>
+              {Array.from({ length: actions }, (_, action) => (
+                <button key={action} type="button" data-ouro-control="fixture-bar" data-ouro-part="action" onClick={() => setShown(null)}>Act {action}</button>
+              ))}
+            </div>
+          )}
+          {shown === item && !actions && <button type="button" style={{ position: "absolute", insetInlineEnd: 8, top: 8 }} onClick={() => setShown(null)}>Done</button>}
         </li>
       ))}
     </ul>
+  );
+}
+
+/**
+ * Rows whose bar shows late with no timer set in the hover's own events: by an effect that follows the hover (`effect`), or
+ * by CSS alone. With `nothing`, each row's timer shows no control, as a row that only counts how long it was read. With
+ * `ticks`, the story also sets a timer of its own every 300 ms.
+ */
+function QuietLateRows({ by, rows = 3, ticks = false }: { by: "effect" | "css" | "nothing"; rows?: number; ticks?: boolean }) {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!ticks) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const next = () => { timer = setTimeout(() => { setTick((tick) => tick + 1); next(); }, 300); };
+    next();
+    return () => clearTimeout(timer);
+  }, [ticks]);
+  const [over, setOver] = useState<number | null>(null);
+  const [shown, setShown] = useState<number | null>(null);
+  useEffect(() => {
+    if (over === null || by === "css") return;
+    const timer = setTimeout(() => setShown(over), 1400);
+    return () => clearTimeout(timer);
+  }, [over, by]);
+  return (
+    <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
+      <style>{".quiet-late>button{visibility:hidden}.quiet-late:hover>button{visibility:visible;transition:visibility 0s 1.4s}"}</style>
+      {Array.from({ length: rows }, (_, row) => (
+        <li key={row} tabIndex={0} className={by === "css" ? "quiet-late" : undefined} onPointerEnter={() => setOver(row)} onPointerLeave={() => { setOver(null); setShown(null); }} style={{ height: 60, position: "relative" }}>
+          Row {row}
+          {(by === "css" || (by === "effect" && shown === row)) && <button type="button" style={{ position: "absolute", insetInlineEnd: 8, top: 8 }}>Done</button>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * Rows whose hover shows More late: by a 200 ms timer whose change an effect follows with one of 1.2 s (`staged`), or by
+ * CSS that also fades it in (`fade`). With `card`, each row shows a link in the body instead, there while the pointer is on the row or the link; with `inside`, each row holds
+ * a button the pointer may come in through, and only the row sets a timer.
+ */
+function LateRows({ kind, rows }: { kind: "staged" | "fade" | "card" | "inside"; rows: number }) {
+  const [over, setOver] = useState<number | null>(null);
+  const [meant, setMeant] = useState<number | null>(null);
+  const [shown, setShown] = useState<number | null>(null);
+  useEffect(() => {
+    if (over === null || kind === "fade") return;
+    const timer = setTimeout(() => (kind === "staged" ? setMeant : setShown)(over), kind === "staged" ? 200 : 1400);
+    return () => clearTimeout(timer);
+  }, [over, kind]);
+  useEffect(() => {
+    if (meant === null) return;
+    const timer = setTimeout(() => setShown(meant), 1200);
+    return () => clearTimeout(timer);
+  }, [meant]);
+  const leave = () => { setOver(null); setMeant(null); setShown(null); };
+  return (
+    <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
+      <style>{".late-fade>button{visibility:hidden;opacity:0}.late-fade:hover>button{visibility:visible;opacity:1;transition:visibility .3s 1.3s,opacity .3s 1.3s}"}</style>
+      {Array.from({ length: rows }, (_, row) => (
+        <li key={row} tabIndex={0} className={kind === "fade" ? "late-fade" : undefined} onPointerEnter={() => setOver(row)} onPointerLeave={leave} style={{ height: 60, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          Row {row}
+          {kind === "inside" && <button type="button">Open {row}</button>}
+          {(kind === "fade" || (shown === row && kind !== "card")) && <button type="button">More</button>}
+          {shown === row && kind === "card" && createPortal(<div id="late-card" style={{ position: "fixed", insetInlineEnd: 0, bottom: 0 }}><a href="#late">About {row}</a></div>, document.body)}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * One row whose More comes in two stages: after a delayed animation of 300 ms, by CSS 800 ms later (`animated`), or by the same
+ * timer of `every` ms twice, with a first stage that keeps the page busy for 150 ms. Two of 900 ms pass the 1.5 s a hover may take, and its More says it opens a menu.
+ */
+function LateTwoStages({ animated = false, every = 500 }: { animated?: boolean; every?: number }) {
+  const [over, setOver] = useState(false);
+  const [stage, setStage] = useState(0);
+  useEffect(() => {
+    if (!over || animated || stage === 2) return;
+    const timer = setTimeout(() => setStage((now) => now + 1), every);
+    return () => clearTimeout(timer);
+  }, [over, stage, animated, every]);
+  useLayoutEffect(() => {
+    if (animated || stage !== 1) return;
+    for (const start = performance.now(); performance.now() - start < 150;);
+  }, [animated, stage]);
+  return (
+    <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
+      <style>{"@keyframes late-first{to{outline-color:red}}@keyframes late-second{from{visibility:hidden}to{visibility:visible}}.late-first{animation:late-first 1ms .3s}.late-second{animation:late-second 1ms .8s both}"}</style>
+      <li tabIndex={0} className={animated && over ? "late-first" : undefined} onAnimationEnd={(event) => { if (event.animationName === "late-first") setStage(2); }} onPointerEnter={() => setOver(true)} onPointerLeave={() => { setOver(false); setStage(0); }} style={{ height: 60, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        Row
+        {stage === 2 && <button type="button" aria-haspopup={every > 800 ? "menu" : undefined} className={animated ? "late-second" : undefined}>More</button>}
+      </li>
+    </ul>
+  );
+}
+
+/** A comment that holds a reply, each showing More 1.4 s after the pointer comes into it. */
+function LateNested({ reply = false }: { reply?: boolean }) {
+  const [over, setOver] = useState(false);
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (!over) return;
+    const timer = setTimeout(() => setShown(true), 1400);
+    return () => clearTimeout(timer);
+  }, [over]);
+  return (
+    <div role="group" aria-label={reply ? "Reply" : "Comment"} tabIndex={0} onPointerEnter={() => setOver(true)} onPointerLeave={() => { setOver(false); setShown(false); }} style={{ position: "relative", width: reply ? 200 : 320, height: reply ? 50 : 160 }}>
+      {reply ? "Reply" : "Comment"}
+      {!reply && <div style={{ position: "absolute", insetInlineStart: 40, bottom: 0 }}><LateNested reply /></div>}
+      {shown && <button type="button" style={{ position: "absolute", insetInlineEnd: 0, top: 0 }}>More</button>}
+    </div>
+  );
+}
+
+/**
+ * Rows with a hover that never comes to its end: while the pointer is there, each frame clears the row's timer of 1.4 s and
+ * sets it again. However slow the runner, the pointer leaves each before it runs.
+ */
+function LateNever() {
+  const [over, setOver] = useState<number | null>(null);
+  useEffect(() => {
+    if (over === null) return;
+    let timer: ReturnType<typeof setTimeout>;
+    let frame = 0;
+    const again = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {}, 1400);
+      frame = requestAnimationFrame(again);
+    };
+    again();
+    return () => { clearTimeout(timer); cancelAnimationFrame(frame); };
+  }, [over]);
+  return (
+    <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
+      {[0, 1, 2, 3, 4].map((row) => <li key={row} tabIndex={0} onPointerEnter={() => setOver(row)} onPointerLeave={() => setOver(null)} style={{ height: 40 }}>Row {row}</li>)}
+    </ul>
+  );
+}
+
+/** Ten buttons, no two of a kind to the sweep because each sits one element deeper, beside text that grows every 50 ms. */
+function TickingKinds() {
+  const [ticks, setTicks] = useState(0);
+  useEffect(() => {
+    const timer = setTimeout(() => setTicks((count) => count + 1), 50);
+    return () => clearTimeout(timer);
+  }, [ticks]);
+  const deep = (depth: number, label: number): ReactNode => depth === 0 ? <button type="button">Choice {label}</button> : <div>{deep(depth - 1, label)}</div>;
+  return (
+    <div>
+      {Array.from({ length: 10 }, (_, index) => <div key={index}>{deep(index, index)}</div>)}
+      <p>{ticks}</p>
+    </div>
+  );
+}
+
+/** Three rows that take no focus, each with Open one element down and More beside it, which CSS shows 1.4 s after the pointer comes into the row. */
+function LateCssRows() {
+  return (
+    <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
+      <style>{".late-row>.late-more{visibility:hidden}.late-row:hover>.late-more{visibility:visible;transition:visibility 0s 1.4s}"}</style>
+      {[0, 1, 2].map((row) => (
+        <li key={row} className="late-row" style={{ height: 60, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <div><button type="button">Open {row}</button></div>
+          <span className="late-more"><button type="button">More</button></span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * Three items whose bar shows `delay` ms after the pointer comes in, unless it comes into another item first. With `leaves`,
+ * the bar has Mark read, which leaves for good on its press, and Reply, which hides the bar until the pointer comes in
+ * again. Otherwise it has Done, which hides nothing, and the list ends with Load more. `crowd` adds that many alike buttons;
+ * the item at `barless` has no bar.
+ */
+function LateBar({ delay, leaves = false, pressed = false, crowd = 0, barless }: { delay: number; leaves?: boolean; pressed?: boolean; crowd?: number; barless?: number }) {
+  const [shown, setShown] = useState<number | null>(null);
+  const [read, setRead] = useState<number[]>([]);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const enter = (item: number) => {
+    clearTimeout(timer.current);
+    if (pressed && item === 0) setShown(item);
+    else if (item !== barless) timer.current = setTimeout(() => setShown(item), delay);
+  };
+  return (
+    <div>
+      <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
+        {[0, 1, 2].map((item) => (
+          <li key={item} tabIndex={0} onPointerEnter={() => enter(item)} onPointerDown={(event) => pressed && event.target === event.currentTarget && setShown(item)} style={{ height: 60, position: "relative" }}>
+            Item {item}
+            {shown === item && (
+              <div style={{ position: "absolute", insetInlineEnd: 8, top: 8 }}>
+                {leaves && <span>{!read.includes(item) && <button type="button" onClick={() => setRead((all) => [...all, item])}>Mark read</button>}</span>}
+                <span><button type="button" onClick={() => leaves && setShown(null)}>{leaves ? "Reply" : "Done"}</button></span>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+      {!leaves && <button type="button">Load more</button>}
+      {crowd > 0 && (
+        <div data-ouro="fixture-crowd" style={{ width: 600 }}>
+          {Array.from({ length: crowd }, (_, index) => <button key={index} type="button" data-ouro-control="fixture-crowd" data-ouro-part="one">{index}</button>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Rows whose bar shows as the pointer comes in, until another row's does: Reply and Edit in the first row, Reply in the
+ * others. With `reply`, the others' Reply shows only once the pointer has rested there that many ms with no press, so the
+ * sweep, which presses each row it visits, first sees it when it comes back to wait. With `edit`, the others have Edit too,
+ * shown in that way. `held` lets a press leave the timers running, so a runner may first see a Reply after its row's own press.
+ */
+function UnevenBars({ rows, reply = 0, edit, held = false }: { rows: number; reply?: number; edit?: number; held?: boolean }) {
+  const [shown, setShown] = useState<{ row: number; edit: boolean } | null>(null);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const stop = () => {
+    for (const timer of timers.current) clearTimeout(timer);
+    timers.current = [];
+  };
+  useEffect(() => stop, []);
+  const enter = (row: number) => {
+    stop();
+    const show = () => setShown((now) => (now?.row === row ? now : { row, edit: row === 0 }));
+    if (row === 0 || reply === 0) show();
+    else timers.current.push(setTimeout(show, reply));
+    if (row > 0 && edit !== undefined) timers.current.push(setTimeout(() => setShown({ row, edit: true }), edit));
+  };
+  return (
+    <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
+      {Array.from({ length: rows }, (_, row) => (
+        <li key={row} tabIndex={0} onPointerEnter={() => enter(row)} onPointerLeave={stop} onPointerDown={held ? undefined : stop} style={{ height: 32, position: "relative" }}>
+          Message {row}
+          {shown?.row === row && (
+            <div style={{ position: "absolute", insetInlineEnd: 8, top: 4 }}>
+              <span><button type="button">Reply</button></span>
+              {shown.edit && <span><button type="button">Edit</button></span>}
+            </div>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Rows that take focus, each with a Mark read button that leaves for good on its press. */
+function NoticeRows({ rows }: { rows: number }) {
+  const [read, setRead] = useState<number[]>([]);
+  return (
+    <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
+      {Array.from({ length: rows }, (_, row) => (
+        <li key={row} tabIndex={0} style={{ height: 48 }}>
+          Notice {row}
+          {!read.includes(row) && <button type="button" onClick={() => setRead((all) => [...all, row])}>Mark read</button>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * Six cards that take focus, then `adds` buttons, each putting Undo in a card of its own when pressed: no hover shows one.
+ * The first of them is for card `from`. With `bar`, a card also shows Pin that many ms after the pointer comes in: after Undo, or with
+ * `fixed` always in the card's first place, with Undo in its second. With `slow`, the first card shows Pin at once, those from
+ * `from` on after `bar` ms, and the others after 300 ms or on their own press, whichever is first. With `own`, every card but the
+ * first gets Undo for good on its own press, and Pin only once the pointer rests there `bar` ms after that. With `soon`, a card that has
+ * Undo shows Pin as soon as the pointer comes in, so the hover that goes to Undo shows Pin. Card `pinned` says Unpin instead. `crowd` adds that many alike buttons.
+ */
+function PressShowsInCard({ adds = 1, from = 0, bar, fixed = false, slow = false, own = false, soon = false, pinned, crowd = 0 }: { adds?: number; from?: number; bar?: number; fixed?: boolean; slow?: boolean; own?: boolean; soon?: boolean; pinned?: number; crowd?: number }) {
+  const [undo, setUndo] = useState<number[]>([]);
+  const [shown, setShown] = useState<number | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const enter = (card: number) => {
+    clearTimeout(timer.current);
+    if (((slow || own) && card === 0) || (soon && undo.includes(card))) setShown(card);
+    else if (bar !== undefined) timer.current = setTimeout(() => setShown(card), slow && card < from ? 300 : bar);
+  };
+  const leave = () => (slow || own) && clearTimeout(timer.current);
+  const press = (card: number) => {
+    if (slow && card < from) setShown(card);
+    if (!own || card === 0) return;
+    clearTimeout(timer.current);
+    setUndo((all) => all.includes(card) ? all : [...all, card]);
+  };
+  return (
+    <div>
+      <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
+        {[0, 1, 2, 3, 4, 5].map((card) => (
+          <li key={card} tabIndex={0} onPointerEnter={() => enter(card)} onPointerLeave={leave} onPointerDown={() => press(card)} style={{ height: 48, position: "relative" }}>
+            Card {card}
+            {fixed && <><span>{shown === card && <button type="button">{card === pinned ? "Unpin" : "Pin"}</button>}</span><span>{undo.includes(card) && <button type="button">Undo</button>}</span></>}
+            {!fixed && undo.includes(card) && (own ? <span><button type="button">Undo</button></span> : from > 0 ? <span><b><button type="button">Undo</button></b></span> : <button type="button">Undo</button>)}
+            {!fixed && shown === card && <span style={{ position: "absolute", insetInlineEnd: 8, top: 8 }}><button type="button">{card === pinned ? "Unpin" : "Pin"}</button></span>}
+          </li>
+        ))}
+      </ul>
+      {Array.from({ length: adds }, (_, card) => <button key={card} type="button" onClick={() => setUndo((all) => [...all, from + card])}>Add {from + card}</button>)}
+      {crowd > 0 && (
+        <div data-ouro="fixture-crowd" style={{ width: 600 }}>
+          {Array.from({ length: crowd }, (_, index) => <button key={index} type="button" data-ouro-control="fixture-crowd" data-ouro-part="one">{index}</button>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Four rows, then Load more. The first three each have Mark read, which leaves for good on its press. The last shows Reply
+ * `delay` ms after the pointer comes in, and pressing it hides it until the pointer comes in again.
+ */
+function NoticesThenBar({ delay }: { delay: number }) {
+  const [read, setRead] = useState<number[]>([]);
+  const [shown, setShown] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return (
+    <div>
+      <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
+        {[0, 1, 2].map((row) => (
+          <li key={row} tabIndex={0} style={{ height: 48 }}>
+            Notice {row}
+            {!read.includes(row) && <button type="button" onClick={() => setRead((all) => [...all, row])}>Mark read</button>}
+          </li>
+        ))}
+        <li tabIndex={0} onPointerEnter={() => { clearTimeout(timer.current); timer.current = setTimeout(() => setShown(true), delay); }} style={{ height: 48 }}>
+          Message
+          {shown && <button type="button" onClick={() => setShown(false)}>Reply</button>}
+        </li>
+      </ul>
+      <button type="button">Load more</button>
+    </div>
+  );
+}
+
+/**
+ * A panel that shows Pin while the pointer is in it and holds one chip, then Add A and Add B, which each add a chip and leave.
+ * A chip leaves on its press, so on a fresh render the second lands where the first was, and Pin is alike to it.
+ */
+function ChipsBesideHover() {
+  const [over, setOver] = useState(false);
+  const [chips, setChips] = useState(["Chip"]);
+  const [added, setAdded] = useState<string[]>([]);
+  return (
+    <div>
+      <div tabIndex={0} onPointerEnter={() => setOver(true)} onPointerLeave={() => setOver(false)} style={{ height: 120, width: 320 }}>
+        <div style={{ height: 40 }}>{over && <button type="button">Pin</button>}</div>
+        <div style={{ height: 40 }}>
+          {chips.map((chip) => <button key={chip} type="button" onClick={() => chip !== "Chip" && setChips((all) => all.filter((other) => other !== chip))}>{chip}</button>)}
+        </div>
+      </div>
+      {["A", "B"].filter((name) => !added.includes(name)).map((name) => (
+        <button key={name} type="button" onClick={() => { setAdded((all) => [...all, name]); setChips((all) => [...all, name]); }}>Add {name}</button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Two rows a hover shows nothing in, then Add A and Add B. Each leaves on its press and puts a row after the ones
+ * added before it and above the two, whose Mark read leaves on its press too: B's row is second, and first on a fresh render
+ * without A's.
+ */
+function RowsAddedAbove() {
+  const [added, setAdded] = useState<string[]>([]);
+  const [read, setRead] = useState<string[]>([]);
+  return (
+    <div>
+      <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
+        {[...added, "Done 1", "Done 2"].map((row) => (
+          <li key={row} tabIndex={0} style={{ height: 48 }}>
+            {row}
+            {added.includes(row) && !read.includes(row) && <button type="button" onClick={() => setRead((all) => [...all, row])}>Mark read</button>}
+          </li>
+        ))}
+      </ul>
+      {["A", "B"].filter((name) => !added.includes(name)).map((name) => (
+        <button key={name} type="button" onClick={() => setAdded((all) => [...all, name])}>Add {name}</button>
+      ))}
+    </div>
+  );
+}
+
+/** Twelve cards a hover shows nothing in, then Finish, whose press shows three kinds of button in the first card. */
+function PressShowsKinds() {
+  const [finished, setFinished] = useState(false);
+  return (
+    <div>
+      <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
+        {Array.from({ length: 12 }, (_, card) => (
+          <li key={card} tabIndex={0} style={{ height: 40 }}>
+            Card {card}
+            {finished && card === 0 && <><button type="button">Undo</button><span><button type="button">Share</button></span><b><button type="button">Rate</button></b></>}
+          </li>
+        ))}
+      </ul>
+      <button type="button" onClick={() => setFinished(true)}>Finish</button>
+    </div>
+  );
+}
+
+/** A pane before a list: an item's hover fills it with eight buttons that each leave for good on their press. */
+function HoverPaneFull() {
+  const [open, setOpen] = useState(false);
+  const [left, setLeft] = useState([0, 1, 2, 3, 4, 5, 6, 7]);
+  return (
+    <div>
+      <div tabIndex={0} style={{ height: 340, width: 320 }}>
+        Details
+        {[0, 1, 2, 3, 4, 5, 6, 7].map((entry) => (
+          <div key={entry} style={{ height: 36 }}>
+            {open && left.includes(entry) && <button type="button" onClick={() => setLeft((all) => all.filter((other) => other !== entry))}>Dismiss {entry}</button>}
+          </div>
+        ))}
+      </div>
+      <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
+        <li tabIndex={0} onPointerEnter={() => setOpen(true)} style={{ height: 60 }}>Item</li>
+      </ul>
+    </div>
+  );
+}
+
+/** A pane before a list: an item's hover shows Open in the pane, and pressing the item hides it until the pointer comes into an item again. */
+function HoverPane() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div>
+      <div tabIndex={0} style={{ height: 80, width: 320, position: "relative" }}>
+        Details
+        {open && <button type="button" style={{ position: "absolute", insetInlineEnd: 8, top: 8 }}>Open</button>}
+      </div>
+      <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
+        {[0, 1].map((item) => (
+          <li key={item} tabIndex={0} onPointerEnter={() => setOpen(true)} onClick={() => setOpen(false)} style={{ height: 80 }}>Item {item}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Eight notices that each leave on their press, in a region that takes focus or, for comparison, one that does not. */
+function Notices({ focusable = false }: { focusable?: boolean }) {
+  const [left, setLeft] = useState([0, 1, 2, 3, 4, 5, 6, 7]);
+  return (
+    <div tabIndex={focusable ? 0 : undefined} style={{ width: 320, padding: 16 }}>
+      {[0, 1, 2, 3, 4, 5, 6, 7].map((notice) => (
+        <div key={notice} style={{ height: 40 }}>
+          {left.includes(notice) && <button type="button" onClick={() => setLeft((all) => all.filter((other) => other !== notice))}>Dismiss {notice}</button>}
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -3595,7 +4064,96 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ModalJump": () => <Modal jump />,
   "feel-reach-fixture/ModalHides": () => <Modal jump={false} hides />,
   "feel-reach-fixture/ModalEscape": ModalEscape,
-  "feel-reach-fixture/HoverBar": HoverBar,
+  "feel-reach-fixture/HoverBar": () => <HoverBar />,
+  "feel-reach-fixture/HoverBar100": () => <HoverBar delay={100} />,
+  "feel-reach-fixture/HoverBar200": () => <HoverBar delay={200} />,
+  "feel-reach-fixture/HoverBar300": () => <HoverBar delay={300} />,
+  "feel-reach-fixture/HoverBar1200": () => <HoverBar delay={1200} />,
+  "feel-reach-fixture/HoverBarLate": () => <HoverBar delay={150} late />,
+  "feel-reach-fixture/HoverBarLate1400": () => <HoverBar delay={1400} late />,
+  "feel-reach-fixture/HoverBarOne1400": () => <HoverBar delay={1400} late items={1} />,
+  "feel-reach-fixture/LateByEffect": () => <QuietLateRows by="effect" />,
+  "feel-reach-fixture/LateByEffectOne": () => <QuietLateRows by="effect" rows={1} />,
+  "feel-reach-fixture/LateTicking": () => <QuietLateRows by="effect" ticks />,
+  "feel-reach-fixture/LateByCss": () => <QuietLateRows by="css" />,
+  "feel-reach-fixture/LateStaged": () => <LateRows kind="staged" rows={3} />,
+  "feel-reach-fixture/LateStagedStrict": () => <StrictMode><LateRows kind="staged" rows={1} /></StrictMode>,
+  "feel-reach-fixture/LateFade": () => <LateRows kind="fade" rows={3} />,
+  "feel-reach-fixture/LateCardOne": () => <LateRows kind="card" rows={1} />,
+  "feel-reach-fixture/LateInside": () => <LateRows kind="inside" rows={5} />,
+  "feel-reach-fixture/LateCssRows": () => <LateCssRows />,
+  "feel-reach-fixture/LateAnimated": () => <LateTwoStages animated />,
+  "feel-reach-fixture/LatePastLimit": () => <LateTwoStages every={900} />,
+  "feel-reach-fixture/LateAlikeStages": () => <LateTwoStages />,
+  "feel-reach-fixture/LateNested": () => <LateNested />,
+  "feel-reach-fixture/LateNever": () => <LateNever />,
+  "feel-reach-fixture/TickingKinds": () => <TickingKinds />,
+  "feel-reach-fixture/LateNothing": () => <QuietLateRows by="nothing" rows={5} />,
+  "feel-reach-fixture/HoverBarActions": () => <HoverBar delay={1200} actions={3} />,
+  "feel-reach-fixture/HoverBarActionsLate": () => <HoverBar delay={150} late actions={3} />,
+  "feel-reach-fixture/HoverBarActionsShared": () => <HoverBar delay={1200} actions={3} shared />,
+  "feel-reach-fixture/HoverBarGap": () => <HoverBar delay={1200} barless={1} />,
+  "feel-reach-fixture/HoverBarFive": () => <HoverBar delay={1200} items={5} />,
+  "feel-reach-fixture/LateBarLeaves200": () => <LateBar delay={200} leaves />,
+  "feel-reach-fixture/LateBarLeavesPressed": () => <LateBar delay={300} leaves pressed />,
+  "feel-reach-fixture/LateBarLeaves275": () => <LateBar delay={275} leaves />,
+  "feel-reach-fixture/LateBarLeaves300": () => <LateBar delay={300} leaves />,
+  "feel-reach-fixture/LateBarLeaves350": () => <LateBar delay={350} leaves />,
+  "feel-reach-fixture/LateBarLeaves500": () => <LateBar delay={500} leaves />,
+  "feel-reach-fixture/LateBarMore600": () => <LateBar delay={600} />,
+  "feel-reach-fixture/LateBarMore1000": () => <LateBar delay={1000} />,
+  "feel-reach-fixture/LateBarMore1400": () => <LateBar delay={1400} />,
+  "feel-reach-fixture/LateBarCrowd": () => <LateBar delay={600} crowd={98} />,
+  "feel-reach-fixture/UnevenBars8": () => <UnevenBars rows={8} />,
+  "feel-reach-fixture/UnevenBars16": () => <UnevenBars rows={16} />,
+  "feel-reach-fixture/UnevenBarsRested8": () => <UnevenBars rows={8} reply={1000} />,
+  "feel-reach-fixture/UnevenBarsRested16": () => <UnevenBars rows={16} reply={1000} />,
+  "feel-reach-fixture/UnevenBarsHeld300": () => <UnevenBars rows={5} reply={300} held />,
+  "feel-reach-fixture/UnevenBarsHeld300Edit1000": () => <UnevenBars rows={5} reply={300} edit={1000} held />,
+  "feel-reach-fixture/UnevenBarsHeld500": () => <UnevenBars rows={5} reply={500} held />,
+  "feel-reach-fixture/UnevenBarsHeld500Edit1000": () => <UnevenBars rows={5} reply={500} edit={1000} held />,
+  "feel-reach-fixture/UnevenBarsEdit600": () => <UnevenBars rows={5} edit={600} />,
+  "feel-reach-fixture/UnevenBarsEdit1000": () => <UnevenBars rows={5} edit={1000} />,
+  "feel-reach-fixture/UnevenBarsEdit1400": () => <UnevenBars rows={5} edit={1400} />,
+  "feel-reach-fixture/HoverPane": () => <HoverPane />,
+  "feel-reach-fixture/HoverPaneFull": () => <HoverPaneFull />,
+  "feel-reach-fixture/NoticeRows4": () => <NoticeRows rows={4} />,
+  "feel-reach-fixture/NoticeRows8": () => <NoticeRows rows={8} />,
+  "feel-reach-fixture/PressShowsInCard": () => <PressShowsInCard />,
+  "feel-reach-fixture/PressShowsInCards": () => <PressShowsInCard adds={3} />,
+  "feel-reach-fixture/PressInLastCard600": () => <PressShowsInCard from={5} bar={600} />,
+  "feel-reach-fixture/PressInLastCard1000": () => <PressShowsInCard from={5} bar={1000} />,
+  "feel-reach-fixture/PressInLastCard1400": () => <PressShowsInCard from={5} bar={1400} />,
+  "feel-reach-fixture/PressInLastCardSoon": () => <PressShowsInCard from={5} bar={1000} soon />,
+  "feel-reach-fixture/PressFixedFirst600": () => <PressShowsInCard bar={600} fixed />,
+  "feel-reach-fixture/PressFixedFirst1000": () => <PressShowsInCard bar={1000} fixed />,
+  "feel-reach-fixture/PressFixedFirst1400": () => <PressShowsInCard bar={1400} fixed />,
+  "feel-reach-fixture/PressFixedLast600": () => <PressShowsInCard from={5} bar={600} fixed />,
+  "feel-reach-fixture/PressFixedLast1000": () => <PressShowsInCard from={5} bar={1000} fixed />,
+  "feel-reach-fixture/PressFixedLast1400": () => <PressShowsInCard from={5} bar={1400} fixed />,
+  "feel-reach-fixture/PressSlowLast1": () => <PressShowsInCard from={5} bar={1400} fixed slow />,
+  "feel-reach-fixture/PressSlowLast2": () => <PressShowsInCard adds={2} from={4} bar={1400} fixed slow />,
+  "feel-reach-fixture/PressSlowNone": () => <PressShowsInCard adds={0} from={6} bar={1400} fixed slow />,
+  "feel-reach-fixture/PressSlowUnpin0": () => <PressShowsInCard adds={0} from={6} bar={1400} fixed slow pinned={0} />,
+  "feel-reach-fixture/PressSlowUnpin1": () => <PressShowsInCard adds={0} from={6} bar={1400} fixed slow pinned={1} />,
+  "feel-reach-fixture/OwnPressFixed": () => <PressShowsInCard adds={0} bar={1000} fixed own />,
+  "feel-reach-fixture/OwnPressFirst": () => <PressShowsInCard adds={0} bar={1000} own />,
+  "feel-reach-fixture/PressShowsInCrowd": () => <PressShowsInCard crowd={98} />,
+  "feel-reach-fixture/PressAndHoverShow600": () => <PressShowsInCard bar={600} />,
+  "feel-reach-fixture/PressAndHoverShow1000": () => <PressShowsInCard bar={1000} />,
+  "feel-reach-fixture/PressAndHoverShow1400": () => <PressShowsInCard bar={1400} />,
+  "feel-reach-fixture/LateBarBarless600": () => <LateBar delay={600} barless={0} />,
+  "feel-reach-fixture/LateBarBarless1000": () => <LateBar delay={1000} barless={0} />,
+  "feel-reach-fixture/LateBarBarless1400": () => <LateBar delay={1400} barless={0} />,
+  "feel-reach-fixture/NoticesThenBar300": () => <NoticesThenBar delay={300} />,
+  "feel-reach-fixture/NoticesThenBar700": () => <NoticesThenBar delay={700} />,
+  "feel-reach-fixture/NoticesThenBar1100": () => <NoticesThenBar delay={1100} />,
+  "feel-reach-fixture/NoticesThenBar1400": () => <NoticesThenBar delay={1400} />,
+  "feel-reach-fixture/ChipsBesideHover": () => <ChipsBesideHover />,
+  "feel-reach-fixture/RowsAddedAbove": () => <RowsAddedAbove />,
+  "feel-reach-fixture/PressShowsKinds": () => <PressShowsKinds />,
+  "feel-reach-fixture/Notices": () => <Notices />,
+  "feel-reach-fixture/NoticesFocusable": () => <Notices focusable />,
   "feel-reach-fixture/BarMenu": BarMenu,
   "feel-reach-fixture/ClosingChoices": () => <ClosingChoices />,
   "feel-reach-fixture/ReplayCoveredOpener": () => <ReplayFailure cover />,

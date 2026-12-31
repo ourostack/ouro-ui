@@ -85,6 +85,7 @@ export const scoped = [
   { pattern: /^scripts\/ouro-census\//, tiers: [], components: false, reason: "the Ouro AX census, which only its Node script test (scripts/ouro-census.test.mjs) runs" },
   { pattern: /^scripts\/ax-claim-sets\.(json|mjs)$/, tiers: [], components: false, reason: "the Ouro AX claim-set history, which only its Node script test and the adoption ledger read" },
   { pattern: /^\.github\/agents-md-budget\.json$/, tiers: [], components: false, reason: "AGENTS.md's byte budget, which only its Node script test reads (scripts/agents-md-budget.test.mjs)" },
+  { pattern: /^scripts\/page-pictures\.mjs$/, tiers: [], components: false, reason: "the page of an app's shared pages side by side, which only the page-pictures.yml workflow that apps call and its Node script test run" },
   { pattern: /^scripts\/page-needs\.mjs$/, tiers: [], components: false, reason: "the list of pages an app still has to draw, which only the page-needs.yml workflow that apps call and its Node script test run" },
   { pattern: /^scripts\/claims-urls\.json$/, tiers: [], components: false, reason: "the claim URL list, which only the Node script tests read" },
   { pattern: /^scripts\/fixtures\/interactive-components\.json$/, tiers: [], components: false, reason: "the list of interactive components, which only its Node script test (scripts/control-matrix.test.mjs) reads" },
