@@ -118,4 +118,4 @@ const fadeClass = "group-data-full/swipe:opacity-0";
  * @claim "On a touch screen it is" registry/ouro/components/ouro/swipe-actions/swipe-actions.touch.test.tsx verify:testExists(registry/ouro/components/ouro/swipe-actions/swipe-actions.touch.test.tsx::SwipeActions on a phone > keeps the actions button for screen readers without showing it, and shows it for keyboard focus)
  */
 const menuClass =
-  "flex shrink-0 justify-center pointer-fine:pe-2 pointer-coarse:[&:not(:has(:focus-visible))]:sr-only pointer-coarse:has-[:focus-visible]:min-w-ouro-11";
+  "ouro-fill-menu flex shrink-0 justify-center pointer-fine:pe-2 pointer-coarse:[&:not(:has(:focus-visible))]:sr-only pointer-coarse:has-[:focus-visible]:min-w-ouro-11";

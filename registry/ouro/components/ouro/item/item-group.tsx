@@ -84,14 +84,15 @@ export type ItemGroupProps = Omit<HTMLAttributes<HTMLDivElement>, keyof ItemGrou
 
 // The group sets its Items' frame: no outline of their own, and padding in an outlined group.
 // In a divided or plain group a row a person opens or chooses keeps room for its highlight, and every row takes the
-// most room any of them needs, so titles, media and actions line up.
+// most room any of them needs (a filled one needs 16px), so titles, media and actions line up.
 // Mirrors Item's own tests for a linked row and a row a person chooses from, on the row's props. It looks inside a
 // wrapper (SwipeActions, a fragment) for Items, which have a title, so a plain link in there doesn't count.
 function roomOf(row: ReactNode, wrapped = false): number {
   if (Array.isArray(row)) return Math.max(0, ...row.map((each: ReactNode) => roomOf(each, wrapped)));
-  if (!isValidElement<{ children?: ReactNode; href?: unknown; onSelect?: unknown; selected?: unknown; title?: unknown }>(row)) return 0;
-  const { children, href, onSelect, selected, title } = row.props;
+  if (!isValidElement<{ children?: ReactNode; href?: unknown; onSelect?: unknown; selected?: unknown; title?: unknown; fill?: unknown }>(row)) return 0;
+  const { children, fill, href, onSelect, selected, title } = row.props;
   if (!wrapped || title !== undefined) {
+    if (fill !== undefined) return 3;
     if (onSelect !== undefined && href === undefined) return 2;
     if (href !== undefined) return selected === undefined ? 1 : 2;
   }
@@ -99,28 +100,35 @@ function roomOf(row: ReactNode, wrapped = false): number {
 }
 
 const plain =
-  "[&_[data-ouro=item]]:rounded-none [&_[data-ouro=item]]:border-0 [&_[data-ouro=item][data-choosable]]:rounded-ouro-lg";
+  "[&_[data-ouro=item]]:rounded-none [&_[data-ouro=item]]:border-0 [&_[data-ouro=item][data-choosable]:not([data-ouro-fill])]:rounded-ouro-lg";
 // By roomOf's answer. With no such row found, one an app's own component renders still keeps its own room.
 const rowRoom = [
-  "[&_[data-ouro=item]:not([data-linked])]:px-0",
-  "[&_[data-ouro=item]]:px-2",
-  "[&_[data-ouro=item]]:px-3",
+  "[&_[data-ouro=item]:not([data-linked],[data-ouro-fill])]:px-0",
+  "[&_[data-ouro=item]:not([data-ouro-fill])]:px-2",
+  "[&_[data-ouro=item]:not([data-ouro-fill])]:px-3",
+  "[&_[data-ouro=item]:not([data-ouro-fill])]:px-4",
 ];
-const labelRoom = [undefined, "px-2", "px-3"];
+const labelRoom = [undefined, "px-2", "px-3", "px-4"];
 // The outlined group doesn't clip what is in it: clipping a whole live list to a squircle repaints all of it on each change (#2349).
 // Its first and last rows round their own outer corners to its radius less its border, and clip only their own highlight.
 const outlineEnds =
   "[&>li:first-child]:overflow-clip [&>li:first-child]:rounded-t-[calc(var(--radius-ouro-xl)-1px)] " +
   "[&>li:last-child]:overflow-clip [&>li:last-child]:rounded-b-[calc(var(--radius-ouro-xl)-1px)]";
+// A filled row's own edge is its line, so none is drawn above or below it. In columns the line is above each row: the filled
+// one drops its own and covers the one below it.
+const filledLines =
+  "[&>li:not(:last-child):has([data-ouro-fill])]:border-b-0 [&>li:not(:last-child):has(+li_[data-ouro-fill])]:border-b-0 ";
+const filledCell = "has-[[data-ouro-fill]]:grid";
+const filledCellLines = "has-[[data-ouro-fill]]:relative has-[[data-ouro-fill]]:z-1 has-[[data-ouro-fill]]:-mb-px has-[[data-ouro-fill]]:border-t-0!";
 const outlineSurfaceClass =
   "rounded-ouro-xl border border-border bg-card [--ouro-scroller-surface:var(--card)] [--ouro-message-list-bubble-default:var(--muted)] text-card-foreground ";
 const variants = {
-  divided: "[&>li:not(:last-child)]:border-b [&>li]:border-border " + plain,
+  divided: "[&>li:not(:last-child)]:border-b [&>li]:border-border " + filledLines + plain,
   outline:
     outlineSurfaceClass +
     "[&>li:not(:last-child)]:border-b [&>li]:border-border " +
     outlineEnds +
-    " [&_[data-ouro=item]]:rounded-none [&_[data-ouro=item]]:border-0 [&_[data-ouro=item]]:px-4",
+    " [&_[data-ouro=item]]:rounded-none [&_[data-ouro=item]]:border-0 [&_[data-ouro=item]:not([data-ouro-fill])]:px-4",
   plain,
 } as const;
 
@@ -278,7 +286,7 @@ export function ItemGroup(props: ItemGroupProps): JSX.Element {
             <li
               data-slot="item-group-item"
               key={isValidElement(row) ? row.key : index}
-              className={gridHairlines ? "m-0 min-w-0 border-t border-border p-0" : "m-0 min-w-0 p-0"}
+              className={cn("m-0 min-w-0 p-0", counts && filledCell, gridHairlines && ["border-t border-border", variant === "divided" && filledCellLines])}
               style={gridHairlines ? { borderTopWidth: `clamp(0px,calc((${index + 1} - var(--ouro-ig-c,var(--ouro-ig-b))) * 1px),1px)` } : undefined}
             >
               {row}

@@ -348,6 +348,7 @@ What an app on v0.1.0 has to know beyond these steps.[^upgrade-test] The release
 - **After v1.3.570 (Avatar colours):** Avatar reads its tint and its letters' colour from `--ouro-avatar-tint-*` and `--ouro-avatar-ink-*`, mixed once from the `--avatar-*` hues, which only a fresh `ouro-base` adds (step 1 adds it again); until then an avatar's initials show untinted.[^upgrade-avatar-tokens] Avatar's surface, `[data-ouro-avatar-surface]`, now draws the letters and carries `data-ouro-avatar-initials` itself, with no element inside it, so a test that read the letters' box from that element reads the surface's.[^upgrade-avatar-tokens]
 
 - **After v1.3.1457 (text flows):** Ouro's text, headings and base styles set no `text-wrap: pretty` or `balance` and hold no last words together, so each line fills before the next starts.[^upgrade-text-flow] Ouro check's `early-break` takes the place of `lone-word`: take `lone-word` out of `ouro-check.json` and `data-ouro-allow`, and `hold-words`, which now changes nothing,[^upgrade-text-flow] out of your build with the `&nbsp;` it wrote. Give a page a column wider than a reading width, or `narrow-text` reports it.
+- **After v1.3.1476 (Item's fill):** `Item` takes `fill`, a colour of the app's own.[^upgrade-item-fill] Add `ouro-base` again (step 1) to get the `ouro-fill` utility it uses; until then the row shows no colour.
 - **After v1.3.1417 (hover and press wash):** a Button, Badge, Toggle or ModelPicker with no border paints its hover and press wash in one piece.[^upgrade-one-piece-wash] Add `ouro-base` again (step 1) to get the `bdt` utility it uses; until then the wash is painted as before.
 
 #### 0. Commit first
@@ -502,6 +503,7 @@ Then type check and build your app. CI runs steps 1 to 3 on a v0.1.0 app, with t
 [^upgrade-conversation-clearance]: registry/ouro/components/ouro/conversation-list/conversation-list.test.tsx; registry/ouro/components/ouro/conversation-list/conversation-list.hover.test.tsx; registry/ouro/components/ouro/conversation-list/conversation-list.windowing.test.tsx verify:testExists(registry/ouro/components/ouro/conversation-list/conversation-list.test.tsx::ConversationList > keeps a title's picture clear of the following line at the theme's spacing) verify:testExists(registry/ouro/components/ouro/conversation-list/conversation-list.hover.test.tsx::ConversationList hover > keeps hovered %s clear of the selected row) verify:testExists(registry/ouro/components/ouro/conversation-list/conversation-list.windowing.test.tsx::ConversationList windowing > keeps the themed gap between scrolled windowed %s rows)
 [^upgrade-sticky-contrast]: registry/ouro/lib/ouro/testing/axe.test.ts verify:testExists(registry/ouro/lib/ouro/testing/axe.test.ts::audit > measures a tall paragraph below a sticky header where its text can be read) verify:testExists(registry/ouro/lib/ouro/testing/axe.test.ts::audit > still fails a line drawn over a tall paragraph below a sticky header)
 [^upgrade-message-clearance]: registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message chat > keeps adjacent rich blocks apart in a %s message) verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message actions > keeps neighboring actions clear of each focused ring in %s)
+[^upgrade-item-fill]: registry/ouro/components/ouro/item/item.fill.test.tsx; registry/ouro/theme/ouro-base.css verify:testExists(registry/ouro/components/ouro/item/item.fill.test.tsx::Item with a fill > swaps the two colours on a surface, and swaps them back on a surface inside one) verify:fileLine(registry/ouro/theme/ouro-base.css, /@utility ouro-fill \{/)
 [^upgrade-one-piece-wash]: test/state-hovers.test.tsx verify:testExists(test/state-hovers.test.tsx::Button's hover exit > drops the wash and the ring together, leaving no outline behind a plain button's fill) verify:fileLine(registry/ouro/theme/ouro-base.css, /@utility bdt/)
 [^upgrade-code-clearance]: registry/ouro/components/ouro/code-block/code-block.test.tsx verify:testExists(registry/ouro/components/ouro/code-block/code-block.test.tsx::CodeBlock > keeps a message's code clear of the floating copy button and its focus ring in %s)
 [^upgrade-message-utilities]: registry/ouro/theme/ouro-base.css verify:fileLine(registry/ouro/theme/ouro-base.css, /@utility ouro-rich-gap/) verify:fileLine(registry/ouro/theme/ouro-base.css, /@utility ouro-code-gap/) verify:fileLine(registry/ouro/theme/ouro-base.css, /@utility ouro-code-text/)
@@ -752,6 +754,7 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-env`,
 `lib-exit-handoff`,
 `lib-feedback`,
+`lib-fill`,
 `lib-find-messages`,
 `lib-find-text`,
 `lib-first-character`,

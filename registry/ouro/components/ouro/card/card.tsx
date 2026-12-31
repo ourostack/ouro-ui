@@ -429,6 +429,7 @@ export function Card(props: CardProps): JSX.Element {
         onPointerLeave: (event: PointerEvent<HTMLElement>) => (rest.onPointerLeave?.(event), setTint("none")),
       }),
       "data-ouro": "card",
+      "data-ouro-surface": variant === "outline" ? "" : undefined,
       "data-linked": linked ? "" : undefined,
       "data-follows-link": linked ? "" : undefined,
       className: cn(

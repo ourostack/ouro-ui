@@ -1,7 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState, type ReactNode } from "react";
+import { Alert } from "@/registry/ouro/components/ouro/alert/alert";
+import { Avatar } from "@/registry/ouro/components/ouro/avatar/avatar";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
+import { Card } from "@/registry/ouro/components/ouro/card/card";
 import { Item } from "@/registry/ouro/components/ouro/item/item";
 import { ItemGroup } from "@/registry/ouro/components/ouro/item/item-group";
 import { Text } from "@/registry/ouro/components/ouro/text/text";
@@ -272,5 +275,89 @@ export const WithContent: Story = {
         />
       </ItemGroup>
     </Page>
+  ),
+};
+
+const filledContent = (
+  <div style={{ display: "grid", gap: 8 }}>
+    <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+      <Badge>Lakeside</Badge>
+      <Badge tone="success" variant="soft">First visit</Badge>
+      <Badge variant="outline">Quiet</Badge>
+    </div>
+    <Card variant="outline" size="sm">
+      <div style={{ display: "grid", justifyItems: "start", gap: 8 }}>
+        <Text>The water was still.</Text>
+        <Button size="sm">Read more</Button>
+      </div>
+    </Card>
+    <Alert tone="warning" title="The gate shuts at dusk" />
+  </div>
+);
+
+/** Rows in the app's own colours: black words on a light one, white on a dark one, and every surface with the two swapped. */
+export const Filled: Story = {
+  parameters: { mode: "select", screenshot: { name: "item-filled" } },
+  render: () => (
+    <Page>
+      <ItemGroup label="Sightings">
+        <Item
+          fill="#4eac63"
+          title="Maya"
+          description="6 minutes ago"
+          media={<BellIcon />}
+          mediaSize="icon"
+          onSelect={() => {}}
+          content={filledContent}
+          actions={<Button variant="soft" size="sm">React</Button>}
+        />
+        <Item
+          fill="#51554d"
+          title="Leo"
+          description="2 hours ago"
+          media={<Avatar name="Leo Park" />}
+          onSelect={() => {}}
+          content={filledContent}
+          actions={<Button variant="outline" size="sm">Reply</Button>}
+        />
+        <Item title="Ana" description="Yesterday" onSelect={() => {}} />
+      </ItemGroup>
+      <ItemGroup variant="divided" label="Divided">
+        <Item title="Pond" description="No colour" />
+        <Item fill="#f7d154" title="Meadow" description="The one shown" selected onSelect={() => {}} />
+        <Item title="Ridge" description="No colour" />
+      </ItemGroup>
+      <ItemGroup variant="outline" label="Outlined">
+        <Item fill="#1d4ed8" title="Harbour" description="Two boats" chevron href="#harbour" />
+        <Item title="Mill" description="No colour" />
+      </ItemGroup>
+      <Item variant="outline" fill="#61afae" title="Alone in its box" description="Outline" />
+    </Page>
+  ),
+};
+
+/** The same rows with the text at twice its size. */
+export const FilledLargeText: Story = {
+  parameters: { mode: "select", screenshot: { name: "item-filled-large-text" } },
+  render: () => (
+    <div style={{ zoom: 2 }}>
+      <Page>
+        <ItemGroup label="Sightings">
+          {["#4eac63", "#51554d"].map((fill) => (
+            <Item
+              key={fill}
+              fill={fill}
+              title="Maya"
+              description="6 minutes ago"
+              media={<BellIcon />}
+              mediaSize="icon"
+              onSelect={() => {}}
+              content={<Badge>Lakeside</Badge>}
+              actions={<Button variant="soft" size="sm">React</Button>}
+            />
+          ))}
+        </ItemGroup>
+      </Page>
+    </div>
   ),
 };

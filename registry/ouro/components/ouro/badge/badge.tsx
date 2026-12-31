@@ -289,6 +289,8 @@ export function Badge(props: BadgeProps): JSX.Element {
       : /* istanbul ignore next @preserve -- production only */ undefined,
   );
 
+  // On a row with a fill, a badge that is no outline swaps the row's two colours.
+  const surface = variant === "outline" ? undefined : "";
   const look = cn(looks[variant][tone], count && countClass, count && overlay && countOverlayClass);
   // The icon and the label go in as siblings of the surface, not in a fragment, which would be a component of its own.
   // The icon tucks toward its edge to balance a label after it; with no label to see (a name only
@@ -312,7 +314,7 @@ export function Badge(props: BadgeProps): JSX.Element {
   if (rest.href !== undefined) {
     const { type: _type, disabled: _disabled, ...anchorProps } = rest as Omit<BadgeLinkProps, keyof BadgeBaseProps>;
     return (
-      <RouterLink data-ouro-control="badge" data-ouro-part="root" data-slot="badge" {...anchorProps} onClick={onClick} data-ouro="badge" className={cn(base, interactive, look, className)}>
+      <RouterLink data-ouro-control="badge" data-ouro-part="root" data-slot="badge" {...anchorProps} onClick={onClick} data-ouro="badge" data-ouro-surface={surface} className={cn(base, interactive, look, className)}>
         <TouchTarget />
         {statusDot}
         {icon}
@@ -323,7 +325,7 @@ export function Badge(props: BadgeProps): JSX.Element {
   const { ref, type = "button", disabled, ...buttonProps } = rest as Omit<BadgeButtonProps, keyof BadgeBaseProps>;
   if (onClick !== undefined) {
     return (
-      <NativeButton data-ouro-control="badge" data-ouro-part="root" data-slot="badge" {...buttonProps} onClick={onClick} disabled={disabled} ref={ref as Ref<HTMLButtonElement> | undefined} type={type} data-ouro="badge" className={cn(base, interactive, look, className)}>
+      <NativeButton data-ouro-control="badge" data-ouro-part="root" data-slot="badge" {...buttonProps} onClick={onClick} disabled={disabled} ref={ref as Ref<HTMLButtonElement> | undefined} type={type} data-ouro="badge" data-ouro-surface={surface} className={cn(base, interactive, look, className)}>
         <TouchTarget />
         {statusDot}
         {icon}
@@ -334,7 +336,7 @@ export function Badge(props: BadgeProps): JSX.Element {
   // A static Badge is a <span>, not a button: the button's own attributes are dropped.
   const { name: _name, value: _value, form: _form, ...spanProps } = buttonProps;
   return (
-    <span data-slot="badge" {...(spanProps as HTMLAttributes<HTMLSpanElement>)} ref={ref} data-ouro="badge" className={cn(base, look, className)}>
+    <span data-slot="badge" {...(spanProps as HTMLAttributes<HTMLSpanElement>)} ref={ref} data-ouro="badge" data-ouro-surface={surface} className={cn(base, look, className)}>
       {statusDot}
       {icon}
       {label}

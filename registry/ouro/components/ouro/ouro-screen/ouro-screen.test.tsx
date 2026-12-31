@@ -70,6 +70,15 @@ describe("OuroScreen", () => {
     expect(page.getByRole("button", { name: "Maya, 6 minutes ago", exact: true }).elements()).toHaveLength(1);
   });
 
+  it("draws a row in the app's own colour, with the card in it in the two colours swapped", async () => {
+    const tree = node("row", "Screen.Item", { title: "Leo", fill: "#51554D" }, [node("card", "Card", { variant: "outline" }, [node("words", "Text", { text: "Still water" })])]);
+    const { host } = await mount(<OuroScreen {...props(tree)} />);
+    const row = getComputedStyle(host.querySelector('[data-ouro="item"]')!);
+    const card = getComputedStyle(host.querySelector('[data-ouro="card"]')!);
+    expect([row.backgroundColor, row.color]).toEqual(["rgb(81, 85, 77)", "rgb(255, 255, 255)"]);
+    expect([card.backgroundColor, card.color]).toEqual(["rgb(255, 255, 255)", "rgb(81, 85, 77)"]);
+  });
+
   it("draws a row of words alone with no empty places", async () => {
     const { host } = await mount(<OuroScreen {...props(node("row", "Screen.Item", { title: "Maya", variant: "outline", size: "sm" }))} />);
     expect([...host.querySelectorAll('[data-slot^="item"]')].map((part) => part.getAttribute("data-slot"))).toEqual(["item", "item-body", "item-title"]);

@@ -1,0 +1,184 @@
+import { type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { commands, page, userEvent } from "vitest/browser";
+import { Alert } from "@/registry/ouro/components/ouro/alert/alert";
+import { Avatar } from "@/registry/ouro/components/ouro/avatar/avatar";
+import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
+import { Button } from "@/registry/ouro/components/ouro/button/button";
+import { Card } from "@/registry/ouro/components/ouro/card/card";
+import { Item } from "@/registry/ouro/components/ouro/item/item";
+import { ItemGroup } from "@/registry/ouro/components/ouro/item/item-group";
+import { SwipeActions } from "@/registry/ouro/components/ouro/swipe-actions/swipe-actions";
+import { fillColors } from "@/registry/ouro/lib/ouro/fill";
+import { act } from "@/registry/ouro/lib/ouro/testing/act";
+
+const roots: Root[] = [];
+let mounted: Element[] = [];
+
+async function render(node: ReactNode) {
+  const host = document.createElement("div");
+  host.style.width = "480px";
+  document.body.append(host);
+  mounted.push(host);
+  const root = createRoot(host);
+  roots.push(root);
+  await act(async () => root.render(node));
+  return { host, item: host.querySelector<HTMLElement>('[data-ouro="item"]')! };
+}
+
+let warn: ReturnType<typeof vi.spyOn>;
+beforeEach(() => {
+  warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+});
+afterEach(async () => {
+  await commands.emulateMedia({ forcedColors: "none", contrast: "no-preference" });
+  vi.restoreAllMocks();
+  await page.viewport(1280, 800);
+  await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+  for (const node of mounted) node.remove();
+  mounted = [];
+});
+
+const green = "rgb(78, 172, 99)";
+const black = "rgb(0, 0, 0)";
+const slate = "rgb(81, 85, 77)";
+const white = "rgb(255, 255, 255)";
+const style = (element: Element) => getComputedStyle(element);
+const named = (host: Element, name: string) => host.querySelector<HTMLElement>(`[data-testid="${name}"]`)!;
+
+describe("Item with a fill", () => {
+  it.each([["#4eac63", green, black], ["#51554d", slate, white]])("draws its words, symbols and lines in black or white, whatever their tone", async (fill, under, on) => {
+    const { host, item } = await render(
+      <Item fill={fill} title="Maya" description="6 minutes ago" chevron onSelect={() => {}}
+        content={<><Badge variant="outline" tone="success" data-testid="badge">Quiet</Badge><Button variant="plain" tone="destructive" data-testid="plain">Hide</Button></>}
+        actions={<Button variant="outline" data-testid="outline">Reply</Button>} />,
+    );
+    expect(style(item).backgroundColor).toBe(under);
+    for (const words of [item.querySelector('[data-slot="item-title"]')!, item.querySelector('[data-slot="item-description"]')!, named(host, "badge"), named(host, "plain"), named(host, "outline")]) {
+      expect(style(words).color, words.outerHTML).toBe(on);
+    }
+    expect(style(named(host, "badge")).borderTopColor).toBe(on);
+    expect(style(named(host, "outline")).borderTopColor).toBe(on);
+  });
+
+  it("swaps the two colours on a surface, and swaps them back on a surface inside one", async () => {
+    const { host, item } = await render(
+      <Item fill="#4eac63" title="Maya" media="M" mediaSize="icon"
+        content={
+          <>
+            <Badge tone="success" data-testid="s1">Solid</Badge>
+            <Badge variant="soft" tone="warning" data-testid="s2">Soft</Badge>
+            <Alert tone="destructive" title="Shut" data-testid="s3" />
+            <Card variant="outline" data-testid="s4">
+              <Button data-testid="b1">Read</Button>
+              <Card variant="outline" data-testid="b2"><Badge data-testid="s5">Deep</Badge></Card>
+            </Card>
+            <Button data-testid="s6">Go</Button>
+            <Button variant="soft" tone="destructive" data-testid="s7">Drop</Button>
+            <Avatar name="Leo Park" data-testid="avatar" />
+          </>
+        } />,
+    );
+    for (const id of ["s1", "s2", "s3", "s4", "s5", "s6", "s7"]) {
+      expect([style(named(host, id)).backgroundColor, style(named(host, id)).color], id).toEqual([black, green]);
+    }
+    for (const id of ["b1", "b2"]) expect([style(named(host, id)).backgroundColor, style(named(host, id)).color], id).toEqual([green, black]);
+    const tile = item.querySelector('[data-slot="item-media"]')!;
+    expect([style(tile).backgroundColor, style(tile).color]).toEqual([black, green]);
+  });
+
+  it("takes its own shades under a pointer and rests at the pressed one when it is the one shown", async () => {
+    const { item } = await render(<Item fill="#4eac63" title="Maya" onSelect={() => {}} />);
+    const button = item.querySelector("button")!;
+    await userEvent.hover(button);
+    await expect.poll(() => style(item).backgroundColor).toBe("rgb(72, 158, 91)");
+    expect(style(button).color).toBe(black);
+    expect(getComputedStyle(button, "::after").backgroundColor).toBe("rgba(0, 0, 0, 0)");
+    await userEvent.unhover(button);
+    await expect.poll(() => style(item).backgroundColor).toBe(green);
+    const { item: shown } = await render(<Item fill="#4eac63" title="Leo" selected onSelect={() => {}} />);
+    expect(style(shown).backgroundColor).toBe("rgb(66, 144, 83)");
+  });
+
+  it("draws an edge in its words' colour on a control under the pointer, and leaves the row and the control's fill as they are", async () => {
+    const { host, item } = await render(<Item fill="#4eac63" title="Maya" onSelect={() => {}} actions={<Button data-testid="act">React</Button>} />);
+    await userEvent.hover(named(host, "act"));
+    await expect.poll(() => style(named(host, "act")).boxShadow).toMatch(/0px 0px 0px 1px inset$/);
+    // The mix that keeps the border opaque writes the same green as color(srgb …).
+    expect(style(named(host, "act")).borderTopColor).toMatch(/^(rgb\(78, 172, 99\)|color\(srgb 0\.305\d* 0\.674\d* 0\.388\d*\))$/);
+    expect(style(named(host, "act")).backgroundColor).toBe(black);
+    expect(style(item).backgroundColor).toBe(green);
+  });
+
+  it("fills a plain row edge to edge with square corners, and an outline one's box, with 16px beside the words", async () => {
+    const { item: plain } = await render(<Item fill="#4eac63" title="Maya" selected onSelect={() => {}} />);
+    expect([style(plain).borderTopLeftRadius, style(plain).paddingLeft, plain.getBoundingClientRect().width]).toEqual(["0px", "16px", 480]);
+    const { item: outline } = await render(<Item fill="#4eac63" variant="outline" title="Maya" />);
+    expect([style(outline).borderTopWidth, style(outline).paddingLeft]).toEqual(["0px", "16px"]);
+    expect(style(outline).borderTopLeftRadius).not.toBe("0px");
+  });
+
+  it("lines up every row's words and the label with a filled row's in a group", async () => {
+    const { host } = await render(
+      <ItemGroup label="Rows"><Item fill="#4eac63" title="Maya" onSelect={() => {}} /><Item title="Leo" /><Item title="Ana" onSelect={() => {}} /></ItemGroup>,
+    );
+    const lefts = [...host.querySelectorAll('[data-slot="item-title"]')].map((title) => title.getBoundingClientRect().left);
+    expect(new Set(lefts).size).toBe(1);
+    expect(lefts[0]! - host.getBoundingClientRect().left).toBe(16);
+  });
+
+  it("has no line above or below it in a divided group", async () => {
+    const { host } = await render(
+      <ItemGroup variant="divided"><Item title="A" /><Item title="B" /><Item fill="#4eac63" title="C" /><Item title="D" /><Item title="E" /></ItemGroup>,
+    );
+    expect([...host.querySelectorAll("li")].map((row) => style(row).borderBottomWidth)).toEqual(["1px", "0px", "0px", "1px", "0px"]);
+  });
+
+  it("covers the lines around it, and fills its cell, in a divided group with columns", async () => {
+    const { host } = await render(
+      <ItemGroup variant="divided" columns={2}><Item title="A" /><Item title="B" /><Item fill="#4eac63" title="C" /><Item title="D" description="Two lines" /><Item title="E" /></ItemGroup>,
+    );
+    const cells = [...host.querySelectorAll("li")];
+    expect(cells.map((cell) => style(cell).borderTopWidth)).toEqual(["0px", "0px", "0px", "1px", "1px"]);
+    const row = cells[2]!.firstElementChild!.getBoundingClientRect();
+    expect(row.top).toBe(cells[3]!.getBoundingClientRect().top);
+    expect(row.bottom).toBe(cells[4]!.getBoundingClientRect().top + 1);
+  });
+
+  it("uses the shades with more contrast when a person asks for it", async () => {
+    await commands.emulateMedia({ contrast: "more" });
+    const { item } = await render(<Item fill="#1d8a99" title="Maya" />);
+    const more = fillColors("#1d8a99", true)!;
+    expect(more.fill).not.toBe("#1d8a99");
+    expect(style(item).getPropertyValue("--ouro-fill").trim()).toBe(more.fill);
+  });
+
+  it("has no fill under forced colours", async () => {
+    await commands.emulateMedia({ forcedColors: "active" });
+    const { item } = await render(<Item fill="#4eac63" title="Maya" />);
+    expect(style(item).getPropertyValue("--ouro-on")).toBe("");
+    expect(style(item).backgroundColor).not.toBe(green);
+  });
+
+  it("runs under a swiped row's actions button, which takes the words' colour", async () => {
+    const { host, item } = await render(
+      <SwipeActions label="Maya" trailing={[{ label: "Delete", tone: "destructive", onAction: () => {} }]}><Item fill="#51554d" title="Maya" onSelect={() => {}} actions={<Button size="sm" data-testid="act">React</Button>} /></SwipeActions>,
+    );
+    const menu = host.querySelector('[data-ouro-swipe-actions-menu] button')!;
+    expect(item.getBoundingClientRect().width).toBe(480);
+    expect(style(menu).color).toBe(white);
+    expect(named(host, "act").getBoundingClientRect().right).toBeLessThanOrEqual(menu.getBoundingClientRect().left);
+  });
+
+  it("draws no fill for a colour it cannot read, and says so in development", async () => {
+    const { item } = await render(<Item fill="green" title="Maya" />);
+    expect(item.hasAttribute("data-ouro-fill")).toBe(false);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('fill="green" is not a colour Item can read'));
+  });
+
+  it("keeps the app's own style beside the fill's", async () => {
+    const { item } = await render(<Item fill="#4eac63" title="Maya" style={{ order: 3 }} />);
+    expect([style(item).order, style(item).backgroundColor]).toEqual(["3", green]);
+  });
+});
