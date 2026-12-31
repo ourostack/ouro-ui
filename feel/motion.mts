@@ -1962,6 +1962,7 @@ for (const engine of engines) {
                   // The row before what is in it: the pointer comes into both at once, so either may hold the wait.
                   .sort((a, b) => a.name.length - b.name.length);
                 cutLeft.clear();
+                (await import("node:fs")).appendFileSync("/tmp/late-trace.txt", JSON.stringify({ story: attempt.story, motion: attempt.motion, all: await cutNow(), cut, hovered: [...hoveredAt.keys()], settled: [...settled].map(([k, v]) => [k, [...v]]) }) + "\n");
                 for (const { name: holder, waits } of cut) {
                   const family = shapeOf(holder);
                   const vain = setIn(restedNone, family);
@@ -1983,6 +1984,7 @@ for (const engine of engines) {
                     const deadline = performance.now() + 4000;
                     do await paint(page);
                     while (await call<boolean>(service, "hoverWaiting") && performance.now() < deadline);
+                    (await import("node:fs")).appendFileSync("/tmp/late-trace.txt", JSON.stringify({ rested: holder, waited: 4000 - (deadline - performance.now()) }) + "\n");
                     const showed = (await look()).filter((item) => !item.undrawn && !before.has(item.target));
                     const came = unmetIn(showed, true);
                     await sayUnlike(holder, showed.filter((item) => !came.includes(item)));
