@@ -2655,6 +2655,58 @@ test("a NuGet or Gradle update opens one pull request, and names a lock file hol
   assert.equal(android.fileAt(BRANCH, "app/build.gradle.kts"), kts.replaceAll("0.11.0", "0.13.0"));
 });
 
+test("a Windows or Android pin waits until the registry an app's build downloads from serves the release", async () => {
+  const csproj = '<Project>\n  <PackageReference Include="Ouro.UI.Windows" Version="0.11.0" />\n</Project>\n';
+  const kts = 'dependencies {\n    implementation("bot.ouro.ui:ouro-hx:0.11.0")\n}\n';
+  const packages = {
+    "https://api.nuget.org/v3-flatcontainer/ouro.ui.windows/index.json": "windows",
+    "https://api.nuget.org/v3-flatcontainer/ouro.actions/index.json": "windowsActions",
+    "https://repo1.maven.org/maven2/bot/ouro/ui/ouro-hx/VERSION/ouro-hx-VERSION.pom": "android",
+    "https://repo1.maven.org/maven2/bot/ouro/ui/ouro-actions/VERSION/ouro-actions-VERSION.pom": "androidActions",
+  };
+  const served = { windows: ["0.11.0"], windowsActions: ["0.11.0"], android: ["0.11.0"], androidActions: ["0.11.0"] };
+  let down = false;
+  const fetchImpl = async (url) => {
+    if (down) throw new Error("synthetic outage");
+    const version = /\/(\d+\.\d+\.\d+)\//.exec(url)?.[1];
+    const versions = served[packages[version ? url.replaceAll(version, "VERSION") : url]];
+    assert.ok(versions, `asked ${url}`);
+    return { ok: version ? versions.includes(version) : true, json: async () => ({ versions }) };
+  };
+  const keep = (repo, tag = "v0.12.0") => keepRepo(repo.gh, "o/r", { ...RELEASES, windows: { ...RELEASES.windows, tag }, android: { ...RELEASES.android, tag } }, createSources({}, { fetchImpl }));
+
+  for (const [kit, registry, file, text] of [["windows", "nuget.org", "App/App.csproj", csproj], ["android", "Maven Central", "app/build.gradle.kts", kts]]) {
+    const repo = fakeRepo({ [file]: text });
+    const name = RELEASES[kit].name;
+    const waits = async (tag, why) => {
+      const kept = await keep(repo, tag);
+      assert.deepEqual([kept.state, kept.reason], ["skipped", `${name} ${tag} isn't on ${registry} yet, so its pins wait for the next run.`], why);
+    };
+    await waits("v0.12.0", "neither package is there");
+    served[kit].push("0.12.0");
+    await waits("v0.12.0", "one of the two is there");
+    served[`${kit}Actions`].push("0.12.0");
+    down = true;
+    await waits("v0.12.0", "a registry that can't be read");
+    down = false;
+    assert.equal(repo.pulls.length, 0);
+    assert.equal((await keep(repo)).state, "pr");
+    assert.equal(repo.fileAt(BRANCH, file), text.replace("0.11.0", "0.12.0"));
+
+    await waits("v0.13.0", "the next release");
+    assert.equal(repo.pulls[0].state, "open", "the pull request for the last release stays open");
+    assert.equal(repo.fileAt(BRANCH, file), text.replace("0.11.0", "0.12.0"));
+  }
+
+  served.android.push("0.13.0");
+  served.androidActions.push("0.13.0");
+  const both = fakeRepo({ "App/App.csproj": csproj, "app/build.gradle.kts": kts });
+  await keep(both, "v0.13.0");
+  assert.equal(both.pulls[0].title, "Update to Ouro UI for Android v0.13.0", "what doesn't wait still moves");
+  assert.match(both.pulls[0].body, /Ouro UI for Windows v0\.13\.0 isn't on nuget\.org yet/);
+  assert.equal(both.fileAt(BRANCH, "App/App.csproj"), csproj);
+});
+
 test("the title names each release a pull request moves to", () => {
   assert.equal(title([{ follows: "apple" }], RELEASES), "Update to Ouro UI for Apple v0.9.0");
   assert.equal(title([{ follows: "web" }, { follows: "core" }, { follows: "web" }], RELEASES), "Update to Ouro UI core v0.15.0 and Ouro UI v1.3.187");

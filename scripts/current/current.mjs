@@ -251,8 +251,26 @@ function newestChecks(nodes) {
   return new Map([...newest].map(([key, { check }]) => [key, check]));
 }
 
+/**
+ * Where an app's build downloads each native kit from. A kit's release is on GitHub before these serve its packages, and
+ * an app moved to it in between can't build.
+ */
+const REGISTRIES = {
+  nuget: {
+    name: "nuget.org",
+    packages: ["ouro.ui.windows", "ouro.actions"],
+    has: async (get, id, version) => (await (await get(`https://api.nuget.org/v3-flatcontainer/${id}/index.json`)).json()).versions.includes(version),
+  },
+  gradle: {
+    name: "Maven Central",
+    packages: ["ouro-hx", "ouro-actions"],
+    has: async (get, id, version) => (await get(`https://repo1.maven.org/maven2/bot/ouro/ui/${id}/${version}/${id}-${version}.pom`)).ok,
+  },
+};
+
 /** Downloads and caches what the updaters read: release tarballs, release assets, and the consumer's own files. */
-export function createSources(publicGh, { unzip = defaultUnzip } = {}) {
+export function createSources(publicGh, { unzip = defaultUnzip, fetchImpl = globalThis.fetch } = {}) {
+  const registries = new Map();
   const tarballs = new Map();
   const zips = new Map();
   const histories = {};
@@ -289,6 +307,15 @@ export function createSources(publicGh, { unzip = defaultUnzip } = {}) {
     return zips.get(key);
   };
   return {
+    /** Whether the registry a pin of this kind downloads from serves the release. One that can't be read doesn't. */
+    onRegistry(kind, tag) {
+      const { packages, has } = REGISTRIES[kind];
+      const key = `${kind}@${tag}`;
+      if (!registries.has(key)) {
+        registries.set(key, Promise.all(packages.map((id) => has(fetchImpl, id, tag.replace(/^v/, "")))).then((found) => found.every(Boolean), () => false));
+      }
+      return registries.get(key);
+    },
     webReleaseHistory,
     webRelease,
     coreReleaseHistory: () => releaseHistory("core"),
@@ -900,9 +927,13 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
   const swiftHolds = !unreleased.length && behind.some((pin) => pin.follows === "apple") ? await appleHolds(gh, pins, texts, releases.apple) : [];
   const appleNote = unreleased.length ? commitNote(unreleased, releases.apple) : swiftHolds.length ? holdNote(swiftHolds, releases.apple) : null;
   if (appleNote) behind = behind.filter((pin) => pin.follows !== "apple");
+  const unserved = new Set();
+  for (const pin of behind) if (REGISTRIES[pin.kind] && sources.onRegistry && !(await sources.onRegistry(pin.kind, releases[pin.follows].tag))) unserved.add(pin);
+  behind = behind.filter((pin) => !unserved.has(pin));
+  const unservedNotes = [...new Set([...unserved].map((pin) => `${NAMES[pin.follows]} ${releases[pin.follows].tag} isn't on ${REGISTRIES[pin.kind].name} yet, so its pins wait for the next run.`))];
   for (const pin of pins) if (pin.kind === "vendor-lock" || isAppleCommit(pin)) pin.label = (await sources.buildName?.(pin.follows, pin.commit)) ?? "an earlier build";
   const result = { repo, private: Boolean(info.private), pins: pins.map((pin) => ({ kind: pin.kind, file: pin.file, follows: pin.follows, current: pin.current, label: pin.label, latest: releases[pin.follows].tag, behind: Boolean(pin.stylesheet || pin.squircles || isBehind(pin, releases[pin.follows])), ...(unreleased.includes(pin.commit) ? { waiting: true } : {}) })) };
-  if (swiftHolds.length && behind.length === 0) return { ...result, state: "skipped", reason: appleNote, pr: null };
+  if ((swiftHolds.length || unserved.size) && behind.length === 0) return { ...result, state: "skipped", reason: [appleNote, ...unservedNotes].filter(Boolean).join(" "), pr: null };
   if (pins.length === 0 || behind.length === 0) {
     const waiting = ["web", "core"].filter((follows) => (follows === "web" ? webWindowed : coreWindowed) && pins.some((pin) =>
       pin.follows === follows &&
@@ -923,7 +954,7 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
   }
   // Each file's pins apply in turn to its text, so two pins in one file (two vendored sources) both land.
   const files = {};
-  const notes = appleNote ? [appleNote] : [];
+  const notes = [appleNote, ...unservedNotes].filter(Boolean);
   // The Ouro check rules the release adds to a check the app vendors, which the body lists under their own heading, after the notes.
   const checkRules = [];
   const heldPins = new Set();
