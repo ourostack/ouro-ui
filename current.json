@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-31T00:51:02.511Z",
+  "generatedAt": "2026-12-31T01:11:01.914Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -24,8 +24,8 @@
     },
     "android": {
       "name": "Ouro UI for Android",
-      "tag": "v0.24.1",
-      "url": "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.24.1"
+      "tag": "v0.24.2",
+      "url": "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.24.2"
     }
   },
   "installations": 3,
@@ -272,24 +272,27 @@
     },
     {
       "repo": "ourostack/ouro-current-fixture-android",
-      "state": "current",
+      "state": "pr",
       "pins": [
         {
           "file": "app/build.gradle.kts",
           "follows": "android",
           "current": "0.24.1",
-          "latest": "v0.24.1",
-          "behind": false
+          "latest": "v0.24.2",
+          "behind": true
         },
         {
           "file": "gradle/libs.versions.toml",
           "follows": "android",
           "current": "0.24.1",
-          "latest": "v0.24.1",
-          "behind": false
+          "latest": "v0.24.2",
+          "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 25,
+        "url": "https://github.com/ourostack/ouro-current-fixture-android/pull/25"
+      }
     },
     {
       "repo": "ourostack/ouro-current-fixture-windows",
@@ -345,37 +348,31 @@
     },
     {
       "repo": "ourostack/ouro-ui-android",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "core-provenance.json",
           "follows": "core",
-          "current": "v1.18.9",
+          "current": "v1.18.10",
           "latest": "v1.18.10",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 245,
-        "url": "https://github.com/ourostack/ouro-ui-android/pull/245"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-ui-apple",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "core-provenance.json",
           "follows": "core",
-          "current": "v1.18.9",
+          "current": "v1.18.10",
           "latest": "v1.18.10",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 904,
-        "url": "https://github.com/ourostack/ouro-ui-apple/pull/904"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-ui-windows",
@@ -503,7 +500,7 @@
     },
     {
       "repo": "ourostack/poopalz",
-      "state": "skipped",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -516,8 +513,8 @@
           "file": "pages/android/app/build.gradle.kts",
           "follows": "android",
           "current": "0.24.1",
-          "latest": "v0.24.1",
-          "behind": false
+          "latest": "v0.24.2",
+          "behind": true
         },
         {
           "file": "project.yml",
@@ -527,7 +524,10 @@
           "behind": false
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 524,
+        "url": "https://github.com/ourostack/poopalz/pull/524"
+      }
     },
     {
       "repo": "ourostack/shepherd",
