@@ -1,26 +1,26 @@
 {
   "repository": "ourostack/ouro-ui-core",
-  "coreTag": "v1.18.3",
+  "coreTag": "v1.18.10",
   "note": "Copied from ouro-ui-core at coreTag, byte for byte. Never edit them: take a new release and update this file.",
   "files": {
     "registry/ouro/lib/ouro/a2ui-core.ts": {
       "from": "src/a2ui.mts",
       "bundled": {
-        "src/composed.mts": "0de7ee4ffba7f358056fa07e24b06d000bb26eb8bebb4ce6b022cbacb9795c42",
+        "src/composed.mts": "4bcb47edd0a8f3ab9c6f087856520301aa07b238f396fbfea9c771cc22f65941",
         "src/mcp-app.mts": "b2ed9a335a2f231e7983e94764ae669f70fd1b4049b4e50370bb7bb8da624edd",
         "src/a2ui.mts": "ab4395390454311e13a47ac60d2361a5179f3e909366e1ed7cc576b07a730eee",
         "src/fluid.mts": "acb13275a362e4697d9c4673e23c59135847fd772951d28f241402f403572398",
-        "dist/composed/ouro-screen.mts": "038666de9f26e9d504d0aaf6dfc1123cc01a56652dbf62557886489d9e3f4a83"
+        "dist/composed/ouro-screen.mts": "fa328681b86cad9e4b7d558e093e8e0a110a0a214f3b9472a7d386369f693f4b"
       },
-      "sha256": "cd06a52c9dd06053cae290d443ad6e7d59e769e3244f19699ae4f095399e68d7"
+      "sha256": "45ee1530fe4ce9c3245a6b5d120f8f36ba267ccba4d8ac6680692eba45b767d1"
     },
     "test/fixtures/a2ui/catalog.json": {
       "from": "standard/hx/a2ui/catalog.json",
-      "sha256": "baed4fb0515a12dc02c4dea37722ab776532d02d14eca4f752303d284c4fa33d"
+      "sha256": "433380e049405a16c66648ec814336e28ce9df62a2b16406f2ebb0020fd32dbf"
     },
     "test/fixtures/a2ui/recipe.catalog.json": {
       "from": "standard/hx/a2ui/conformance/recipe.catalog.json",
-      "sha256": "2a71362890ec933ba1a882362388610a62b210416a8321cdd7c5a49c7b59198d"
+      "sha256": "2d529269a84e2224e1dc64a53dbc1e0ab1a8e1b01189b6c19f469670ed219558"
     },
     "test/fixtures/a2ui/cases/action-buttons.json": {
       "from": "standard/hx/a2ui/conformance/cases/action-buttons.json",
@@ -160,15 +160,15 @@
     },
     "test/fixtures/a2ui/screen/screens.cases.json": {
       "from": "dist/hx/screens.cases.json",
-      "sha256": "42d29a330df1ef8a86fd1f202a6f2a975c571fee0b9143aa9234348a0dc1738c"
+      "sha256": "0bbc83f6d59bad5d5b2ccf7aab0825cacdd0dd10d50ad0fd6c8657b48cef86ac"
     },
     "registry/ouro/lib/ouro/ouro-screen.mts": {
       "from": "dist/composed/ouro-screen.mts",
-      "sha256": "038666de9f26e9d504d0aaf6dfc1123cc01a56652dbf62557886489d9e3f4a83"
+      "sha256": "fa328681b86cad9e4b7d558e093e8e0a110a0a214f3b9472a7d386369f693f4b"
     },
     "registry/ouro/lib/ouro/ouro-composed.mts": {
       "from": "dist/composed/ouro-composed.mts",
-      "sha256": "0de7ee4ffba7f358056fa07e24b06d000bb26eb8bebb4ce6b022cbacb9795c42"
+      "sha256": "4bcb47edd0a8f3ab9c6f087856520301aa07b238f396fbfea9c771cc22f65941"
     }
   }
 }
