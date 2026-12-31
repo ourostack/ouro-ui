@@ -32,7 +32,7 @@ const frames = async (count = 8) => {
 describe("early-input", () => {
   it("replays each press in order in FIFO mode and never answers one twice", async () => {
     const { host, heard } = page('<button data-name="first">First</button><button data-name="second">Second</button>');
-    const [first, second] = [...host.querySelectorAll("button")];
+    const [first, second] = [...host.querySelectorAll<HTMLButtonElement>("button")];
     first.click();
     second.click();
     hydrate(first);
@@ -46,7 +46,7 @@ describe("early-input", () => {
 
   it("keeps only the last press in last mode", async () => {
     const { host, heard } = page('<button data-name="first">First</button><button data-name="second">Second</button>', "#root", "last");
-    const [first, second] = [...host.querySelectorAll("button")];
+    const [first, second] = [...host.querySelectorAll<HTMLButtonElement>("button")];
     first.click();
     second.click();
     hydrate(first);
@@ -72,8 +72,8 @@ describe("early-input", () => {
       '<form id="two" method="post"><button role="checkbox" data-name="outside-choice">Other choice</button></form>',
     );
     host.querySelectorAll("form").forEach((form) => form.addEventListener("submit", (event) => event.preventDefault()));
-    const choice = host.querySelector('[data-name="choice"]')!;
-    const send = host.querySelector('[data-name="send"]')!;
+    const choice = host.querySelector<HTMLButtonElement>('[data-name="choice"]')!;
+    const send = host.querySelector<HTMLButtonElement>('[data-name="send"]')!;
     choice.click();
     send.click();
     hydrate(choice);
