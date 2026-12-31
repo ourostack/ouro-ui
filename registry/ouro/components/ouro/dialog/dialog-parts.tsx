@@ -288,7 +288,7 @@ export function DialogPopupUnchecked({
       {...props}
       finalFocus={handoff.finalFocus as DialogPopupProps["finalFocus"]}
       ref={holdRef}
-      className={cn(popupClass, popupSizes[size], scrollFallback && "data-[ouro-scroll-all]:overflow-y-auto data-[ouro-scroll-all]:overscroll-contain [&[data-ouro-scroll-all]>[data-slot=dialog-body]]:flex-none", className)}
+      className={cn(popupClass, popupSizes[size], className)}
       aria-modal="true"
       data-ouro="dialog"
       data-ouro-presentation="dialog"
@@ -303,8 +303,12 @@ function useDialogScrollFallback(enabled: boolean): (popup: HTMLElement) => void
   return useCallback((popup: HTMLElement) => {
     if (!enabled) return;
     let frame = 0;
+    const overflowY = popup.style.overflowY;
+    const overscrollBehavior = popup.style.overscrollBehavior;
+    const bodyFlex = new WeakMap<HTMLElement, string>();
+    let scrolling = false;
     const revealFocus = () => {
-      if (!popup.hasAttribute("data-ouro-scroll-all")) return;
+      if (!scrolling) return;
       const focused = popup.ownerDocument.activeElement;
       if (!(focused instanceof HTMLElement) || focused === popup || !popup.contains(focused)) return;
       const bounds = popup.getBoundingClientRect();
@@ -316,10 +320,21 @@ function useDialogScrollFallback(enabled: boolean): (popup: HTMLElement) => void
       frame = 0;
       const header = popup.querySelector<HTMLElement>(":scope > [data-ouro-dialog-header]");
       const footer = popup.querySelector<HTMLElement>(":scope > [data-slot=dialog-footer]");
-      const body = popup.querySelector<HTMLElement>(":scope > [data-slot=dialog-body] [data-slot=dialog-scroller]");
+      const body = popup.querySelector<HTMLElement>(":scope > [data-slot=dialog-body]");
+      const scroller = body?.querySelector<HTMLElement>("[data-slot=dialog-scroller]");
       const available = popup.clientHeight - (header?.offsetHeight ?? 0) - (footer?.offsetHeight ?? 0);
       // Keep the usual pinned header and footer until the body has less than 96px or its natural height.
-      popup.toggleAttribute("data-ouro-scroll-all", body ? available + 1 < Math.min(96, body.scrollHeight) : available < -1);
+      const next = scroller ? available + 1 < Math.min(96, scroller.scrollHeight) : available < -1;
+      if (next !== scrolling) {
+        scrolling = next;
+        popup.toggleAttribute("data-ouro-scroll-all", scrolling);
+        popup.style.overflowY = scrolling ? "auto" : overflowY;
+        popup.style.overscrollBehavior = scrolling ? "contain" : overscrollBehavior;
+        if (body) {
+          if (!bodyFlex.has(body)) bodyFlex.set(body, body.style.flex);
+          body.style.flex = scrolling ? "none" : bodyFlex.get(body)!;
+        }
+      }
       revealFocus();
     };
     const schedule = () => { frame ||= requestAnimationFrame(update); };
@@ -344,6 +359,11 @@ function useDialogScrollFallback(enabled: boolean): (popup: HTMLElement) => void
       resize.disconnect();
       mutations.disconnect();
       popup.removeEventListener("focusin", revealFocus, true);
+      popup.removeAttribute("data-ouro-scroll-all");
+      popup.style.overflowY = overflowY;
+      popup.style.overscrollBehavior = overscrollBehavior;
+      const body = popup.querySelector<HTMLElement>(":scope > [data-slot=dialog-body]");
+      if (body && bodyFlex.has(body)) body.style.flex = bodyFlex.get(body)!;
     };
   }, [enabled]);
 }
