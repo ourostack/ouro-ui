@@ -165,8 +165,8 @@
   },
   "android": {
     "repo": "ourostack/ouro-ui-android",
-    "tag": "v0.24.0",
-    "commit": "a9cdb90e9df5588b47310a25cf9328355938022a",
+    "tag": "v0.24.1",
+    "commit": "2ca28e5ab65115965f473082205b20478fd00af1",
     "components": [
       {
         "name": "OuroBadge",
