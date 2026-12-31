@@ -569,7 +569,7 @@ const ungatedHover = (text) =>
       text.split(/[\s"'`]+/).filter((token) => {
         const parts = token.split(":");
         const at = parts.findIndex((part) => /^(group-|peer-)?hover(\/.+)?$/.test(part));
-        return at !== -1 && at < parts.length - 1 && !parts.slice(0, at).includes("pointer-fine");
+        return at !== -1 && !!parts[at + 1] && !parts.slice(0, at).includes("pointer-fine");
       }),
     ),
   ];
@@ -581,7 +581,12 @@ test("ungatedHover finds a hover variant with no pointer-fine before it", () => 
     "group-hover/tab:underline",
   ]);
   assert.deepEqual(ungatedHover("'hover:bg-accent' `peer-hover/x:flex` 'pointer-fine:hover:flex'"), ["hover:bg-accent", "peer-hover/x:flex"]);
+  assert.deepEqual(ungatedHover('"hover:[color:var(--accent)] hover:bg-[color:var(--accent)]"'), [
+    "hover:[color:var(--accent)]",
+    "hover:bg-[color:var(--accent)]",
+  ]);
   assert.deepEqual(ungatedHover('"not-data-disabled:pointer-fine:hover:before:opacity-8 data-hovering:opacity-100 hover"'), []);
+  assert.deepEqual(ungatedHover("interface Colors { hover: string; } const colors = { hover: value };"), []);
 });
 
 test("every hover style is gated on a fine pointer (pointer-fine:hover:), so a tap on a phone leaves no hover state behind", () => {
