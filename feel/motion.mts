@@ -1923,6 +1923,7 @@ for (const engine of engines) {
                 await page.mouse.move(at.x, at.y);
                 const settled = await call<boolean>(service, "hoverRest");
                 if (!settled) (attempt.skipped ??= []).push(`${holder}: hovered again for 3 s, and something the page had set to happen was still to come`);
+                (attempt.skipped ??= []).push("DIAG " + JSON.stringify({ holder, settled, before: [...before], seen: [...seen], queued: [...queued], tried: [...tried], now: await look(), page: await page.evaluate(() => ({ html: document.querySelector("#root ul")?.outerHTML, buttons: [...document.querySelectorAll("#root button")].map((b) => [getComputedStyle(b).visibility, JSON.stringify(b.getBoundingClientRect())]), hover: [...document.querySelectorAll("#root :hover")].length, anims: document.getAnimations().map((n) => [n.playState, n.currentTime, n.startTime, (n as CSSAnimation).animationName]), now: performance.now() })) }));
                 const came = unmetIn(await look(), true).filter((item) => !before.has(item.target));
                 if (came.length > 0) return visitIn(holder, came);
                 attempt.hoverWaits = (attempt.hoverWaits ?? 0) + 1;
