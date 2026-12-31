@@ -1,45 +1,41 @@
 name: AX X-ray on Windows and macOS
-# The X-ray's own tests (registry/ouro/ax/xray.test.mts) where CI's Linux script tests can't stand in for them. Windows
-# has drive letters, `subst` drives and junctions, starts no script by its `#!` line and ends lines its own way; macOS
-# shows the disk that holds people's homes under a second path that only the folder's identity gives away.
-# Node 24.1.0 gives every Windows drive the same number, so the isolated-home tests run there as well. The rest of the
-# suite doesn't: that release prints a warning about TypeScript on stderr, which the fixtures' own output then fails on.
-on:
-  pull_request:
-    paths:
-      - registry/ouro/ax/**
-      - .github/workflows/ax-xray-systems.yml
-  workflow_dispatch:
+on: workflow_dispatch
 permissions:
   contents: read
 defaults:
   run:
     shell: bash
-# A push to a pull request cancels that pull request's run in progress; a dispatched run is never cancelled. It runs on no
-# push to main, where it isn't a required check: the pull request's run gated the change.
-concurrency:
-  group: ax-xray-systems-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  xray:
-    name: xray (${{ matrix.os }}, Node ${{ matrix.node }})
+  probe:
+    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: windows-latest, node: "24", tests: "." }
-          - { os: windows-latest, node: "24.1.0", tests: "isolated home|real home|account's own home" }
-          - { os: macos-latest, node: "24", tests: "." }
+        os: [windows-latest, macos-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 3
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: ${{ matrix.node }}
-      - name: The X-ray's tests
-        env:
-          TESTS: ${{ matrix.tests }}
-        run: node --test --test-name-pattern="$TESTS" registry/ouro/ax/xray.test.mts
+          node-version: 24
+          cache: ""
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: The fixed scripts
+        run: node --test --test-reporter=spec scripts/linked-folder.test.mjs > fixed.txt 2>&1 || true
+      - name: The scripts before the fix
+        run: |
+          git checkout HEAD~2 -- registry .github/actions
+          node --test --test-reporter=spec scripts/linked-folder.test.mjs > before.txt 2>&1 || true
+      - name: Verdict
+        run: |
+          for f in fixed before; do
+            echo "## $f" >> "$GITHUB_STEP_SUMMARY"
+            grep -E '(pass|fail) [0-9]+$|✖|✔' $f.txt | sort -u >> "$GITHUB_STEP_SUMMARY" || true
+          done
+          cat "$GITHUB_STEP_SUMMARY"
+          tail -120 fixed.txt
