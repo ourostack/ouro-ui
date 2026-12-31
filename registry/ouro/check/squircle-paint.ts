@@ -1092,19 +1092,16 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
   };
   // Every surface is read in the page's order, each scrolled to in turn. A scroll can take another surface away, as a popup leaves
   // with its trigger, so what is in view is read before that too, with nothing scrolled. And a popup that follows its trigger off
-  // the window comes back when the page does, so what a fixed one's scroller hides is read again at the end.
-  const isFixed = (el: Element | null): boolean => el !== null && (getComputedStyle(el).position === "fixed" || isFixed(el.parentElement));
+  // the window comes back when the page does, so what was off the window in its turn is read once more at the end.
   const inView = [...mine.keys()].filter((index) => fullyVisible(mine[index]!, mine[index]!.getBoundingClientRect()));
   const settled = inView.length === mine.length && obscured(inView).size === 0;
   const early = settled ? [] : inView.map((index) => mine[index]!);
-  const late = mine.filter((el, index) => !inView.includes(index) && isFixed(el));
   const lateFrom = early.length + mine.length;
   mine.unshift(...early);
-  mine.push(...late);
   // Kept by position, which has just changed.
   prepared.clear();
-  const done = new Uint8Array(mine.length);
-  const forceSingle = new Uint8Array(mine.length);
+  const done = new Uint8Array(lateFrom + mine.length);
+  const forceSingle = new Uint8Array(lateFrom + mine.length);
   const reported = new Set<HTMLElement>();
   // Only this signal unwinds a removed surface's probes without failing the scan.
   const surfaceDetached = new Error("The surface left the page");
@@ -1129,6 +1126,17 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     if (moved) window.scrollTo({ left: initialWindowScroll.x, top: initialWindowScroll.y, behavior: "instant" });
     return moved;
   };
+  // Waits for a surface the way back may have set moving, for at most 3 s over all of them.
+  let restBy = 0;
+  const atRest = async (el: HTMLElement) => {
+    for (;;) {
+      const before = el.getBoundingClientRect();
+      await nextFrame(2);
+      const now = el.getBoundingClientRect();
+      if (now.x === before.x && now.y === before.y && now.width === before.width && now.height === before.height) return true;
+      if (Date.now() > restBy) return false;
+    }
+  };
   let threw = true;
   try {
     if (mine.length > 0) {
@@ -1140,9 +1148,12 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       await nextFrame(1);
     }
     for (let position = 0; position < mine.length; position++) {
-      if (position === lateFrom && restoreScroll()) {
-        prepared.clear();
-        await nextFrame(2);
+      if (position === lateFrom) {
+        restBy = Date.now() + 3000;
+        if (restoreScroll()) {
+          prepared.clear();
+          await nextFrame(2);
+        }
       }
       if (done[position]) continue;
       const el = mine[position]!;
@@ -1150,8 +1161,15 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       surfaceStart = Date.now();
       steps = 0;
       mark(surfaceAt);
+      if (position >= lateFrom && !(await atRest(el))) continue;
+      const inTurn = position >= early.length && position < lateFrom;
       let single = getPrepared(position);
-      if (!single) { done[position] = 1; continue; }
+      if (!single) {
+        done[position] = 1;
+        // Hidden for now, as a popup can be while its trigger is off the window.
+        if (inTurn && el.isConnected) mine.push(el);
+        continue;
+      }
       const ancestorScrollers = recordScrollers(el);
       const scrollState = () => ancestorScrollers.map((node) => `${node.scrollLeft},${node.scrollTop}`).join(";") + `;${scrollX},${scrollY}`;
       // Batch the plain surfaces in view: every one shares the unmasked shots, and those whose paint could meet, as a card and the box in it, are masked in turns. Any difference or frame drift falls back to a lone check.
@@ -1291,6 +1309,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       };
       let showNested: (() => void) | undefined;
       let found: { corner: number; x: number; y: number } | null = null;
+      let onWindow = false;
       const checkConnected = () => {
         if (!el.isConnected) throw surfaceDetached;
       };
@@ -1313,6 +1332,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
               checkConnected();
             }
             const r = el.getBoundingClientRect();
+            if (r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight) onWindow = true;
             const clip = clipOf(r);
             if (clip.width < 1 || clip.height < 1) continue;
             const active = layers.filter((layer) => layer.el === el || !(layer.el instanceof HTMLElement) || !covers(layer.el, r));
@@ -2023,6 +2043,8 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
             if (differs) { found = differs; break; }
             if (!changed) break;
             checkConnected();
+            // The page's own order has judged the page, so one that won't hold still on the way back is left at that.
+            if (attempt === 1 && position >= lateFrom) throw surfaceDetached;
             if (attempt === 1) throw new Error(`squircle-paint could not capture a stable corner on ${describe(el)}`);
           }
           if (found) break;
@@ -2052,6 +2074,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       decoded.clear();
     }
       done[position] = 1;
+      if (inTurn && !onWindow && el.isConnected) mine.push(el);
       // One reported before is still read in its turn, since a later one can need its scroll.
       if (found && el.isConnected && !reported.has(el)) {
         reported.add(el);

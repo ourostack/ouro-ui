@@ -4472,6 +4472,23 @@ it("never passes a surface in a shared round for lying under a bar or being cut 
     addEventListener("scroll", follow);
     expect(await scan(`<div style="position:absolute;left:0;top:${innerHeight * 3}px">${card("z")}</div><div id="popup" style="position:fixed;left:200px;top:20px;width:140px;height:200px;overflow:auto">${space}${card("i", leak)}</div>`)).toEqual(["div#i"]);
     removeEventListener("scroll", follow);
+    // So is one placed on the page, whose trigger is in a pane that scrolls.
+    const followPane = () => { root.querySelector<HTMLElement>("#popup")!.style.top = `${20 - root.querySelector("#pane")!.scrollTop}px`; };
+    document.addEventListener("scroll", followPane, true);
+    const hidden = `width:140px;height:200px;overflow:auto">${space}${card("i", leak)}</div>`;
+    expect(await scan(`<div id="pane" style="width:180px;height:300px;overflow:auto">${space}${space}${card("x")}</div><div id="popup" style="position:absolute;left:200px;top:20px;${hidden}`)).toEqual(["div#i"]);
+    document.removeEventListener("scroll", followPane, true);
+    // One that slides back is read once it is there, and one still sliding after 3 s is left out.
+    for (const [ms, found] of [[600, ["div#i"]], [90_000, []]] as const) {
+      const slide = () => {
+        const tray = root.querySelector<HTMLElement>("#tray")!;
+        tray.style.transition = `transform ${scrollY > 10 ? 0 : ms}ms linear`;
+        tray.style.transform = scrollY > 10 ? `translateY(${innerHeight}px)` : "none";
+      };
+      addEventListener("scroll", slide);
+      expect(await scan(`<div style="position:absolute;left:0;top:${innerHeight * 3}px">${card("z")}</div><div id="tray" style="position:fixed;left:200px;top:20px;${hidden}`)).toEqual(found);
+      removeEventListener("scroll", slide);
+    }
     // A bar that appears once the page has scrolled.
     const appear = () => { root.querySelector<HTMLElement>("#late")!.style.display = scrollY > 10 ? "block" : "none"; };
     addEventListener("scroll", appear);
