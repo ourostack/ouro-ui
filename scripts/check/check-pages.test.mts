@@ -121,6 +121,13 @@ describe("Ouro check", () => {
     const result = await check({ targets: [folder], out: dir("large-text-fixed-root"), sizes: [[390, 844]], themes: ["light"], largeText: true, measured: false, executablePath: browser, chromium, log: quiet });
     assert.ok(result.findings.some(({ defaultFontSize, detail }) => defaultFontSize === 32 && detail.includes('visible content "Lost content" disappeared')));
   });
+  test("reports the measured root size when enlarged text only partly reaches it", async () => {
+    const folder = site("large-text-partial-root", {
+      "index.html": page("<h1>Partial</h1>", "<style>html{font-size:calc(10px + .5rem)}</style>"),
+    });
+    const result = await check({ targets: [folder], out: dir("large-text-partial-root"), sizes: [[390, 844]], themes: ["light"], largeText: true, measured: false, executablePath: browser, chromium, log: quiet });
+    assert.ok(result.findings.some(({ rule, detail }) => rule === "text-size-unapplied" && detail.includes("26px root, not twice the normal 18px root")));
+  });
   test("names a page by site and path across several sites, a URL by its host and path, and the home page home", async () => {
     const server = await serve(fixtures);
     try {
