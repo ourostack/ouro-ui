@@ -2156,6 +2156,22 @@ test("each check main's rules require comes from a workflow Release can start by
   assert.deepEqual(requiredProducers(["nobody"], all).problems, ['no workflow reports the required check "nobody"']);
 });
 
+test("Feel corners measures a pull request into another branch whatever it changes, since pointing it at main later starts no run", () => {
+  const script = workflow("feel-corners.yml").split(/^ {8}name: Can the change reach a corner\?\n/m)[1].split(/^ {8}run: \|\n/m)[1].split(/\n(?! {10})/)[0].replace(/^ {10}/gm, "");
+  const bin = scratchDir("ouro-corners-plan-");
+  writeFileSync(join(bin, "git"), '#!/bin/sh\necho "$CHANGED"\n', { mode: 0o755 });
+  const plan = (base, changed) => {
+    const output = join(bin, "output");
+    writeFileSync(output, "");
+    const result = spawnSync("bash", ["-e", "-c", script], { encoding: "utf8", env: sandboxEnv({ EVENT: "pull_request", BASE: base, CHANGED: changed, GITHUB_OUTPUT: output }, [bin]) });
+    assert.equal(result.status, 0, result.stderr);
+    return readFileSync(output, "utf8").trim();
+  };
+  assert.equal(plan("a-branch-below", "README.md"), "run=true");
+  assert.equal(plan("main", "README.md"), "run=false");
+  assert.equal(plan("main", "registry/ouro/theme/ouro-base.css"), "run=true");
+});
+
 test("Feel corners holds a merge and not a release: Release neither looks for its run nor judges it", async () => {
   const { mergeOnly, readWorkflows, requiredProducers } = await import("./required-producers.mjs");
   assert.ok(requiredChecks.includes("Feel corners"));

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Waits for workflow runs (CI, and the other workflows that report main's required checks,
-# scripts/required-producers.mjs), then passes when each check main's rules require, and each
+# scripts/required-producers.mjs), then passes when each check main's rules require except Feel corners, and each
 # check named with --also, passed in at least one of them: a job of that name that succeeded, one
 # of the jobs that skip by design (install-latest, install-github), or one of ci.yml's six
 # plan-scoped optional checks (install-current, install-upgrade, latency, lighthouse,
