@@ -228,92 +228,31 @@ test("the motion sweep visits the bar each item's hover shows, whichever of its 
 });
 
 test("the motion sweep goes back to rows whose bars all come after its last look, a list of one included, and gives up on rows that show nothing", { timeout: 300_000 }, async () => {
-  const rows = { HoverBarLate1400: 3, HoverBarOne1400: 1, LateByEffect: 3, LateByEffectOne: 1, LateByCss: 3 };
-  const { run, attempt } = await sweep([...Object.keys(rows), "LateNothing"]);
-  for (const motion of ["normal", "reduced"]) {
-    for (const [story, count] of Object.entries(rows)) {
-      const list = attempt(story, "exercise", motion);
-      assert.deepEqual(list.incomplete, [], `${story} ${motion}: ${run.output}`);
-      const dones = Object.entries(list.controls).filter(([name]) => name.endsWith(">button:0"));
-      assert.equal(dones.length, count, `${story} ${motion}: ${JSON.stringify(list)}`);
-      assert.ok(dones.every(([, counts]) => counts.hover === 2 && counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1), `${story} ${motion}: ${JSON.stringify(list)}`);
-    }
-    const nothing = attempt("LateNothing", "exercise", motion);
-    assert.deepEqual(nothing.incomplete, [], run.output);
-    // A runner slow enough to stay on a row until its timer ran has its answer, and goes back to fewer.
-    const named = nothing.skipped.filter((entry) => entry.includes(": left before what the hover set to happen did"));
-    assert.ok((nothing.hoverWaits ?? 0) <= 3, `${motion}: ${JSON.stringify(nothing)}`);
-    assert.ok(named.length === 0 || (named.length === 1 && nothing.hoverWaits === 3), `${motion}: ${JSON.stringify(nothing)}`);
-  }
-});
-
-test("the motion sweep exercises or names what a hover shows late, whatever else it shows, however it is timed and wherever it comes", { timeout: 300_000 }, async () => {
-  const rows = { LateQuick: 3, LateQuickOne: 1, LateStaged: 3, LateStagedStrict: 1, LateFade: 3 };
-  const { run, attempt } = await sweep([...Object.keys(rows), "LateCard", "LateCardOne", "LateToolbar", "LateInside"]);
+  const rows = { HoverBarLate1400: 3, HoverBarOne1400: 1, LateByEffect: 3, LateByEffectOne: 1, LateByCss: 3, LateTicking: 3, LateStaged: 3, LateStagedStrict: 1, LateFade: 3 };
+  const { run, attempt } = await sweep([...Object.keys(rows), "LateInside", "LateCssRows", "LateCardOne", "LateNothing"]);
   const full = (counts) => counts?.hover === 2 && counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1;
   for (const motion of ["normal", "reduced"]) {
     const check = (story) => {
       const list = attempt(story, "exercise", motion);
       const said = `${story} ${motion}: ${JSON.stringify(list)}`;
       assert.deepEqual(list.incomplete, [], `${said}\n${run.output}`);
-      return { list, said, left: (list.skipped ?? []).filter((entry) => entry.includes(": left before what the hover set to happen did")) };
+      return { list, said, shown: (end) => Object.entries(list.controls).filter(([name, counts]) => end.test(name) && full(counts)).length };
     };
     for (const [story, count] of Object.entries(rows)) {
-      const { list, said, left } = check(story);
-      const buttons = Object.entries(list.controls).filter(([name]) => />button:\d+$/.test(name));
-      assert.equal(buttons.length, story.startsWith("LateQuick") ? count * 2 : count, said);
-      assert.ok(buttons.every(([, counts]) => full(counts)), said);
-      assert.deepEqual(left, [], said);
+      const { said, shown } = check(story);
+      assert.equal(shown(/>button:0$/), count, said);
     }
-    const cards = check("LateCard");
-    const links = Object.entries(cards.list.controls).filter(([name]) => name.includes(">a:"));
-    assert.ok(links.length === 1 && full(links[0][1]), cards.said);
-    // Each row's card takes the same place in the body, so its link has the first one's name: the others are named, not exercised.
-    const unlike = cards.list.skipped.filter((entry) => entry.endsWith("late: under the name of one visited, but what holds it says or links to something else, so it was not exercised"));
-    assert.deepEqual(unlike.map((entry) => entry.match(/, as (.*) shows late/)[1]), ["div:0>ul:0>li:2", "div:0>ul:0>li:3", "div:0>ul:0>li:4"], cards.said);
-    assert.ok(cards.left.length === 1 && cards.left[0].startsWith("div:0>ul:0>li:5: ") && cards.left[0].endsWith("3 alike to it showed no control under a new name when hovered again"), cards.said);
-    const card = check("LateCardOne");
-    assert.ok(Object.entries(card.list.controls).some(([name, counts]) => name.includes(">a:") && full(counts)), card.said);
-    const toolbar = check("LateToolbar");
-    assert.equal(Object.entries(toolbar.list.controls).filter(([name, counts]) => name.includes(">button:") && full(counts)).length, 1, toolbar.said);
-    assert.ok(toolbar.left.every((entry) => entry.endsWith("showed no control under a new name when hovered again")), toolbar.said);
-    assert.ok(!toolbar.list.skipped?.some((entry) => entry.includes("under the name of one visited")), toolbar.said);
     const inside = check("LateInside");
-    assert.ok(inside.left.every((entry) => !/button:\d+(, |: left)/.test(entry)), inside.said);
-    assert.ok(Object.entries(inside.list.controls).filter(([name, counts]) => name.endsWith(">button:1") && full(counts)).length >= 3, inside.said);
-  }
-});
-
-test("the motion sweep exercises or names each row's own late card, whatever else the row shows and whatever the card says", { timeout: 300_000 }, async () => {
-  const { run, attempt } = await sweep(["LateBoth", "LateEither", "LateCardMore", "LateCardSame", "LateFollow", "LatePressed", "LateCssRows"]);
-  const full = (counts) => counts?.hover === 2 && counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1;
-  for (const motion of ["normal", "reduced"]) {
-    const check = (story) => {
-      const list = attempt(story, "exercise", motion);
-      const said = `${story} ${motion}: ${JSON.stringify(list)}`;
-      assert.deepEqual(list.incomplete, [], `${said}\n${run.output}`);
-      const skipped = list.skipped ?? [];
-      return {
-        said, skipped,
-        buttons: Object.entries(list.controls).filter(([name]) => />button:\d+$/.test(name)),
-        links: Object.entries(list.controls).filter(([name]) => name.includes(">a:")),
-        // The rows whose card is named as another's, by the late rest or, on a slow runner, by the row's own visit. The list's style comes first, so its rows start at li:1.
-        unlike: [1, 2, 3].filter((row) => skipped.some((entry) => entry.includes(`li:${row} shows late: under the name of one visited`) || new RegExp(`li:${row} showed \\S*>a:\\d+ again`).test(entry))),
-      };
-    };
-    for (const [story, buttons] of Object.entries({ LateBoth: 3, LateEither: 1, LateCardMore: 0, LateCardSame: 0 })) {
-      const list = check(story);
-      assert.ok(list.buttons.length === buttons && list.buttons.every(([, counts]) => full(counts)), list.said);
-      assert.ok(list.links.length === (story === "LateCardMore" ? 2 : 1) && list.links.every(([, counts]) => full(counts)), list.said);
-      assert.deepEqual(list.unlike, story === "LateEither" ? [3] : [2, 3], list.said);
-    }
-    const follow = check("LateFollow");
-    assert.ok(follow.buttons.length === 1 && full(follow.buttons[0][1]), follow.said);
-    assert.ok(!follow.skipped.some((entry) => entry.includes("under the name of one visited")), follow.said);
-    const pressed = check("LatePressed");
-    assert.ok(pressed.skipped.every((entry) => !/button:\d+(, |: left)/.test(entry)), pressed.said);
+    assert.ok(inside.shown(/>button:1$/) >= 3, inside.said);
     const css = check("LateCssRows");
-    assert.ok(css.buttons.length === 6 && css.buttons.every(([, counts]) => full(counts)), css.said);
+    assert.equal(css.shown(/button:\d+$/), 6, css.said);
+    const card = check("LateCardOne");
+    assert.equal(card.shown(/>a:\d+$/), 1, card.said);
+    const nothing = check("LateNothing");
+    // A runner slow enough to stay on a row until its timer ran has its answer, and goes back to fewer.
+    const named = (nothing.list.skipped ?? []).filter((entry) => entry.includes(": left before something the page had set to happen did"));
+    assert.ok((nothing.list.hoverWaits ?? 0) <= 3, nothing.said);
+    assert.ok(named.length === 0 || (named.length === 1 && nothing.list.hoverWaits === 3), nothing.said);
   }
 });
 

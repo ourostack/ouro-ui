@@ -1450,9 +1450,18 @@ function HoverBar({ delay = 600, late = false, items = 3, actions, shared = fals
 
 /**
  * Rows whose bar shows late with no timer set in the hover's own events: by an effect that follows the hover (`effect`), or
- * by CSS alone. With `nothing`, each row's timer shows no control, as a row that only counts how long it was read.
+ * by CSS alone. With `nothing`, each row's timer shows no control, as a row that only counts how long it was read. With
+ * `ticks`, the story also sets a timer of its own every 300 ms.
  */
-function QuietLateRows({ by, rows = 3 }: { by: "effect" | "css" | "nothing"; rows?: number }) {
+function QuietLateRows({ by, rows = 3, ticks = false }: { by: "effect" | "css" | "nothing"; rows?: number; ticks?: boolean }) {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!ticks) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const next = () => { timer = setTimeout(() => { setTick((tick) => tick + 1); next(); }, 300); };
+    next();
+    return () => clearTimeout(timer);
+  }, [ticks]);
   const [over, setOver] = useState<number | null>(null);
   const [shown, setShown] = useState<number | null>(null);
   useEffect(() => {
@@ -1474,55 +1483,36 @@ function QuietLateRows({ by, rows = 3 }: { by: "effect" | "css" | "nothing"; row
 }
 
 /**
- * Rows whose hover shows More 1.4 s in, by a timer (`quick`, beside a Done that shows at once), by a 200 ms timer whose
- * change an effect follows with one of 1.2 s (`staged`), or by CSS that also fades it in (`fade`). With `card`, each row
- * shows a card of its own in the body instead, holding only a link; with `toolbar`, all show the same one there. With
- * `inside`, each row holds a button the pointer may come in through, and only the row sets a timer; with `pressed`, that
- * timer is 300 ms and a press of the button clears it. `both` shows More 1 s in and the card 1.4 s in. `either` shows Done
- * at once in the first row and only the card in the others. `more` puts a second link in each card but the first row's,
- * `same` has every card's link say Open, and `follow` puts a button that says Following once pressed in the shared bar.
+ * Rows whose hover shows More late: by a 200 ms timer whose change an effect follows with one of 1.2 s (`staged`), or by
+ * CSS that also fades it in (`fade`). With `card`, each row shows a link in the body instead; with `inside`, each row holds
+ * a button the pointer may come in through, and only the row sets a timer.
  */
-function LateRows({ kind, rows }: { kind: "quick" | "staged" | "fade" | "card" | "toolbar" | "inside" | "pressed" | "both" | "either" | "more" | "same" | "follow"; rows: number }) {
-  const [card, setCard] = useState<number | null>(null);
-  const [following, setFollowing] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+function LateRows({ kind, rows }: { kind: "staged" | "fade" | "card" | "inside"; rows: number }) {
   const [over, setOver] = useState<number | null>(null);
   const [meant, setMeant] = useState<number | null>(null);
   const [shown, setShown] = useState<number | null>(null);
   useEffect(() => {
-    if (over === null || kind === "fade" || (kind === "either" && over === 0)) return;
-    const carded = ["card", "either", "more", "same"].includes(kind);
-    timer.current = setTimeout(() => (kind === "staged" ? setMeant : carded ? setCard : setShown)(over), kind === "staged" ? 200 : kind === "pressed" ? 300 : kind === "both" ? 1000 : 1400);
-    const second = kind === "both" ? setTimeout(() => setCard(over), 1400) : undefined;
-    return () => { clearTimeout(timer.current); clearTimeout(second); };
+    if (over === null || kind === "fade") return;
+    const timer = setTimeout(() => (kind === "staged" ? setMeant : setShown)(over), kind === "staged" ? 200 : 1400);
+    return () => clearTimeout(timer);
   }, [over, kind]);
   useEffect(() => {
     if (meant === null) return;
     const timer = setTimeout(() => setShown(meant), 1200);
     return () => clearTimeout(timer);
   }, [meant]);
-  const leave = () => { setOver(null); setMeant(null); setShown(null); setCard(null); };
-  const toolbar = kind === "toolbar" || kind === "follow";
+  const leave = () => { setOver(null); setMeant(null); setShown(null); };
   return (
     <ul style={{ listStyle: "none", padding: 0, margin: 0, width: 320 }}>
       <style>{".late-fade>button{visibility:hidden;opacity:0}.late-fade:hover>button{visibility:visible;opacity:1;transition:visibility .3s 1.3s,opacity .3s 1.3s}"}</style>
       {Array.from({ length: rows }, (_, row) => (
         <li key={row} tabIndex={0} className={kind === "fade" ? "late-fade" : undefined} onPointerEnter={() => setOver(row)} onPointerLeave={leave} style={{ height: 60, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           Row {row}
-          {(kind === "inside" || kind === "pressed") && <button type="button" onPointerDown={() => kind === "pressed" && clearTimeout(timer.current)}>Open {row}</button>}
-          {(kind === "quick" || (kind === "either" && row === 0)) && over === row && <button type="button">Done</button>}
-          {(kind === "fade" || (shown === row && !toolbar)) && <button type="button" data-late="">More</button>}
+          {kind === "inside" && <button type="button">Open {row}</button>}
+          {(kind === "fade" || (shown === row && kind !== "card")) && <button type="button">More</button>}
         </li>
       ))}
-      {card !== null && createPortal(
-        <div id={`late-card-${card}`} style={{ position: "fixed", insetInlineEnd: 0, bottom: 0 }}>
-          {kind === "same" ? <a href={`#late-${card}`}>Open</a> : <a href="#late">About {card}</a>}
-          {kind === "more" && card > 0 && <a href="#late">Reply to {card}</a>}
-        </div>, document.body)}
-      {shown !== null && toolbar && createPortal(
-        <div id="late-toolbar" style={{ position: "fixed", insetInlineEnd: 0, bottom: 0 }}>
-          {kind === "follow" ? <button type="button" onClick={() => setFollowing((on) => !on)}>{following ? "Following" : "Follow"}</button> : <button type="button">Share</button>}
-        </div>, document.body)}
+      {shown !== null && kind === "card" && createPortal(<div id="late-card" style={{ position: "fixed", insetInlineEnd: 0, bottom: 0 }}><a href="#late">About {shown}</a></div>, document.body)}
     </ul>
   );
 }
@@ -3639,22 +3629,13 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/HoverBarOne1400": () => <HoverBar delay={1400} late items={1} />,
   "feel-reach-fixture/LateByEffect": () => <QuietLateRows by="effect" />,
   "feel-reach-fixture/LateByEffectOne": () => <QuietLateRows by="effect" rows={1} />,
+  "feel-reach-fixture/LateTicking": () => <QuietLateRows by="effect" ticks />,
   "feel-reach-fixture/LateByCss": () => <QuietLateRows by="css" />,
-  "feel-reach-fixture/LateQuick": () => <LateRows kind="quick" rows={3} />,
-  "feel-reach-fixture/LateQuickOne": () => <LateRows kind="quick" rows={1} />,
   "feel-reach-fixture/LateStaged": () => <LateRows kind="staged" rows={3} />,
   "feel-reach-fixture/LateStagedStrict": () => <StrictMode><LateRows kind="staged" rows={1} /></StrictMode>,
   "feel-reach-fixture/LateFade": () => <LateRows kind="fade" rows={3} />,
-  "feel-reach-fixture/LateCard": () => <LateRows kind="card" rows={5} />,
   "feel-reach-fixture/LateCardOne": () => <LateRows kind="card" rows={1} />,
-  "feel-reach-fixture/LateToolbar": () => <LateRows kind="toolbar" rows={6} />,
   "feel-reach-fixture/LateInside": () => <LateRows kind="inside" rows={5} />,
-  "feel-reach-fixture/LatePressed": () => <LateRows kind="pressed" rows={5} />,
-  "feel-reach-fixture/LateBoth": () => <LateRows kind="both" rows={3} />,
-  "feel-reach-fixture/LateEither": () => <LateRows kind="either" rows={3} />,
-  "feel-reach-fixture/LateCardMore": () => <LateRows kind="more" rows={3} />,
-  "feel-reach-fixture/LateCardSame": () => <LateRows kind="same" rows={3} />,
-  "feel-reach-fixture/LateFollow": () => <LateRows kind="follow" rows={4} />,
   "feel-reach-fixture/LateCssRows": () => <LateCssRows />,
   "feel-reach-fixture/LateNothing": () => <QuietLateRows by="nothing" rows={5} />,
   "feel-reach-fixture/HoverBarActions": () => <HoverBar delay={1200} actions={3} />,

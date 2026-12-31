@@ -7,7 +7,7 @@ import { lastInput } from "@/registry/ouro/lib/ouro/last-input";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
 import type { RunResult } from "../probe/probe";
 import { fixtures } from "./motion-fixtures";
-import { followHoverWaits } from "./hover-waits";
+import { followHoverWaits, HOVER_MS } from "./hover-waits";
 import { holdableSetInterval, type TimerFunction } from "./timers";
 
 setProjectAnnotations([]);
@@ -1221,24 +1221,16 @@ const calls = {
     return [...document.querySelectorAll(selector)].filter((element): element is Control => operable(element) || (undrawn(element) && (element instanceof HTMLElement || element instanceof SVGElement)))
       .map((element) => ({ ...targetInfo(element), ...(operable(element) ? {} : { undrawn: true }) }));
   },
-  /** The controls whose hover set something to happen within 1.5 s that the sweep left, or pressed, before it did, each with what tells its waits apart. */
+  /** The controls the sweep left, or pressed, before what the page set to happen as it hovered them did. */
   hoversCut: () => hoverWaits.cut(),
-  /** The controls whose hover set something the sweep saw happen, each with what tells those waits apart. */
-  hoversAnswered: () => hoverWaits.answered(),
-  /**
-   * What the card each control is in says and links to: the largest element that holds it and not the control whose hover
-   * shows it. Another row's card in the same place gives its controls the same names, and may even say the same on them.
-   */
-  cards: (pairs: [target: string, holder: string][]) => Object.fromEntries(pairs.map(([target, holder]) => {
-    const row = find(holder);
-    let card: Element | null | undefined = find(target);
-    while (card?.parentElement && card.parentElement !== document.body && !(row && card.parentElement.contains(row))) card = card.parentElement;
-    if (!card) return [target, ""];
-    const says = [card, ...card.querySelectorAll("[href], [src], [aria-label], [alt]")].map((element) => ["href", "src", "aria-label", "alt"].map((name) => element.getAttribute(name) ?? "").join("\0"));
-    return [target, hashOf([card.textContent ?? "", ...says].join("\0"))];
-  })),
-  /** Whether something the pointer's hover set is still to happen. */
-  hoverWaiting: () => hoverWaits.waiting(),
+  /** Waits as long as a hover may take to show something. The page's own clock: a timer the hover set has run by then, however slow the runner. */
+  async hoverRest() {
+    await frame();
+    await frame();
+    await new Promise((done) => setTimeoutNative(done, HOVER_MS));
+    await frame();
+    await frame();
+  },
   /**
    * Takes focus off a control that holds it, so what a resting pointer shows on it is the pointer's alone; focus anywhere
    * else (a menu the control is in) stays.
