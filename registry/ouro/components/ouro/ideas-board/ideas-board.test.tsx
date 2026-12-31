@@ -573,6 +573,29 @@ describe("the person's own ideas", () => {
     expect(show).toHaveBeenCalledWith("recipe.timer");
   });
 
+  it("goes to where another person's finished idea is, from its row", async () => {
+    const show = vi.fn();
+    const { host } = await board({ others: [other({ place: "in", spot: "recipe.half" })] }, { show });
+    await press(host, "Show me: halve a recipe");
+    expect(show).toHaveBeenCalledWith("recipe.half");
+  });
+
+  it("shows the whole screen's drawing on the paper when there's none of the thing alone", async () => {
+    const { host } = await board({ yours: [mine({ state: "asked", drawing: { screen: drawing.screen, says: drawing.says } })] });
+    expect(host.querySelector("li img")!.getAttribute("src")).toBe(drawing.screen);
+  });
+
+  it("says an idea was sent even when the service asks about it at once", async () => {
+    const made = kitchen();
+    const { store } = made.ideas.options;
+    const ideas = createIdeas({ ...made.ideas.options, store: { ...store, send: async ({ id, words }) => ({ id, words, state: "asked" }) } });
+    const { host } = await render(<IdeasBoard ideas={ideas} />);
+    await write(host, "a timer");
+    await press(host, "Send");
+    await expect.poll(() => said.filter((each) => each.startsWith("Sent.")).length).toBe(1);
+    expect(button(host, "Is this what you meant?: a timer")).toBeDefined();
+  });
+
   it("settles the paper just sent when its swing ends, and at once under reduced motion", async () => {
     const { host, ideas } = await board();
     await write(host, "a timer");
@@ -677,6 +700,20 @@ describe("other people's ideas", () => {
     expect(host.querySelector('[role="img"]')!.getAttribute("aria-label")).toBe(drawing.says);
     await act(async () => refuse(new Error("offline")));
     expect(host.querySelector('[role="img"]')).toBeNull();
+    expect(host.textContent).toContain(drawing.says);
+  });
+
+  it("drops a drawing's address that comes after the board has gone, or that is empty", async () => {
+    let answer!: (address: string) => void;
+    const { options } = kitchen({ others: [other({ drawing })] }).ideas;
+    const ideas = createIdeas({ ...options, store: { ...options.store, picture: () => new Promise((resolve) => (answer = resolve)) } });
+    const { host, rerender } = await render(<IdeasBoard ideas={ideas} />);
+    await rerender(null);
+    await act(async () => answer(drawing.alone));
+    expect(host.textContent).toBe("");
+    await rerender(<IdeasBoard ideas={createIdeas({ ...options, store: { ...options.store, picture: () => "" } })} />);
+    await act(async () => {});
+    expect(host.querySelector('img, [role="img"]')).toBeNull();
     expect(host.textContent).toContain(drawing.says);
   });
 });
@@ -809,6 +846,22 @@ describe("IdeasSpot", () => {
     lost.ideas.show("mine");
     const { host } = await render(<Place ideas={lost.ideas} />);
     await expect.poll(() => asked.mock.calls.length).toBe(1);
+    expect(host.querySelector("img")).toBeNull();
+    expect(host.querySelector('[data-slot="ideas-thing"]')!.classList.contains("opacity-0")).toBe(false);
+  });
+
+  it("never covers the real thing with a drawing that comes after they've left", async () => {
+    let answer!: (address: string) => void;
+    const made = kitchen({ yours: [{ ...finished, drawing }] }, { show: () => {} });
+    const ideas = createIdeas({ ...made.ideas.options, store: { ...made.ideas.options.store, picture: () => new Promise((resolve) => (answer = resolve)) } });
+    await act(() => ideas.refresh());
+    const decoded = vi.spyOn(HTMLImageElement.prototype, "decode");
+    const { host } = await render(<Place ideas={ideas} />);
+    await act(async () => ideas.show("mine"));
+    await act(async () => ideas.left("recipe.timer"));
+    await act(async () => answer(drawing.alone));
+    await expect.poll(() => decoded.mock.results.length).toBe(1);
+    await act(async () => void (await decoded.mock.results[0]!.value));
     expect(host.querySelector("img")).toBeNull();
     expect(host.querySelector('[data-slot="ideas-thing"]')!.classList.contains("opacity-0")).toBe(false);
   });
