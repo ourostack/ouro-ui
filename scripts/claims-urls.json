@@ -7,10 +7,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-android/blob/cbc3277ca9d4456bce776381adffc6d2eb43a015/core-provenance.json": {
-    "status": 200,
-    "checked": "2026-12-31"
-  },
   "https://base-ui.com/react/components/menu": {
     "status": 200,
     "checked": "2026-12-14"
@@ -298,6 +294,10 @@
   "https://github.com/ourostack/ouro-ui-android/blob/78e4e5fd72aac5235ed9bff4653a68516728a5ca/ouro-hx/src/test/kotlin/bot/ouro/ui/hx/composed/A2UITest.kt": {
     "status": 200,
     "checked": "2026-12-28"
+  },
+  "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.26.0": {
+    "status": 200,
+    "checked": "2026-12-31"
   },
   "https://github.com/ourostack/ouro-ui-android/blob/8ba5196a9e9062e495dde8c23f136913094cbdf4/.github/workflows/ci.yml": {
     "status": 200,
@@ -1023,10 +1023,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.25.1": {
-    "status": 200,
-    "checked": "2026-12-31"
-  },
   "https://github.com/ourostack/ouro-ui/issues/1778": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1167,6 +1163,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-android/blob/e3c536017acdb93cfb08f40b5663823598d358e0/.github/workflows/ci.yml#L37-L48": {
+    "status": 200,
+    "checked": "2026-12-31"
+  },
   "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.244": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1226,10 +1226,6 @@
   "https://github.com/ourostack/ouroboros/blob/9969ef6168c6d36eee8473ee91a5dce76e42a568/src/heart/tool-friction.ts#L36-L55": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-android/blob/cbc3277ca9d4456bce776381adffc6d2eb43a015/.github/workflows/ci.yml#L37-L48": {
-    "status": 200,
-    "checked": "2026-12-31"
   },
   "https://github.com/ourostack/ouroboros/blob/9969ef6168c6d36eee8473ee91a5dce76e42a568/src/heart/tool-output-budget.ts#L3-L6": {
     "status": 200,
@@ -1382,6 +1378,10 @@
   "https://ui.shadcn.com/docs/components/resizable": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-android/blob/e3c536017acdb93cfb08f40b5663823598d358e0/core-provenance.json": {
+    "status": 200,
+    "checked": "2026-12-31"
   },
   "https://ui.shadcn.com/docs/components/toggle": {
     "status": 200,
