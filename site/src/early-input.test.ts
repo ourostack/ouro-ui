@@ -368,18 +368,19 @@ describe("keepEarlyInput", () => {
     expect(clicks).toEqual([]);
   });
 
-  it("answers the rest when a field will not take its text back", async () => {
+  it("restores a subclassed field with the browser's value setter and answers the rest", async () => {
     const { document, clicks } = page('<input id="odd" /><button data-name="menu">Menu</button>');
     const odd = document.querySelector<HTMLInputElement>("#odd")!;
     odd.value = "x";
     odd.dispatchEvent(new Event("input", { bubbles: true }));
-    // A field whose own prototype has no value setter, as a subclassed element's.
+    // A subclassed element's immediate prototype has no value setter.
     Object.setPrototypeOf(odd, Object.create(HTMLInputElement.prototype));
     const menu = document.querySelector("button")!;
     menu.click();
     hydrate(odd);
     hydrate(menu);
     await frames3();
+    expect(odd.value).toBe("x");
     expect(clicks).toEqual(["menu"]);
   });
 

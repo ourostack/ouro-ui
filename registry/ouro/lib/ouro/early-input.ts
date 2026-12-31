@@ -37,7 +37,7 @@ export interface EarlyInputOptions {
 }
 
 /** What the head script keeps on the window: a count of what waits (the page hurries hydration for it), and a trace hook. */
-export type EarlyInputWindow = Window & { __ouroEarlyInput?: number; __ouroEarlyTrace?: (line: string) => void };
+export type EarlyInputWindow = Window & { __ouroEarlyInput?: number; __ouroEarlyTrace?: (line: string) => void; __ouroEarlyStop?: () => void };
 
 /**
  * Keeps a server-rendered press, field text or pointer drag until its exact control hydrates, then answers it once.
@@ -56,6 +56,7 @@ export function keepEarlyInput(
   answerWithin: number,
   options: EarlyInputOptions = {},
 ): () => void {
+  if (page.__ouroEarlyStop) return page.__ouroEarlyStop;
   const document = page.document;
   const mode = options.mode ?? "fifo";
   const keepText = options.keepText ?? true;
@@ -89,7 +90,7 @@ export function keepEarlyInput(
     return key ? (node as unknown as Record<string, { value?: unknown } | undefined>)[key]?.value : undefined;
   };
   // Seen hydrated on a frame before this one: its effects have had a frame to run.
-  const seen = new Set<Element>();
+  const seen = new WeakSet<Element>();
   const ready = (node: Element) => {
     if (!fiber(node)) return false;
     if (seen.has(node)) return true;
@@ -99,7 +100,7 @@ export function keepEarlyInput(
   // Where a press on a control in `points` left it, and on what, and when: how long the finger moved and how long it then
   // rested before it lifted. And whether the finger is still down.
   type Point = { from: [number, number]; x: number; y: number; type: string; id: number; at: number; moved: number; rest: number };
-  type Press = { control: HTMLElement; parent: Element | null; animation: Animation; point: Point | null; checked?: boolean };
+  type Press = { control: HTMLElement; parent: Element | null; animation: Animation; point: Point | null; at: number; checked?: boolean };
   let pending: Press[] = [];
   const scheduled = new Set<Press>();
   const blocked = new Set<Element>();
@@ -129,6 +130,7 @@ export function keepEarlyInput(
       scheduled.clear();
       dragging = null;
       lastPoint = null;
+      sends.length = 0;
       return null;
     }
     if (mode === "last") {
@@ -145,12 +147,22 @@ export function keepEarlyInput(
       ? { scale: "var(--ouro-press-scale, 0.97)", opacity: "0.8" }
       : { opacity: "0.8" };
     const animation = control.animate([effect, effect], { duration: patience, fill: "both" });
-    const press: Press = { control, parent: control.parentElement, animation, point: null };
+    const press: Press = { control, parent: control.parentElement, animation, point: null, at: Date.now() };
     pending.push(press);
     shown = press;
     return press;
   };
-  const texts: Array<{ field: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement; parent: Element | null; value: string; replays: number }> = [];
+  const texts: Array<{ field: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement; parent: Element | null; value: string; replays: number; at: number }> = [];
+  const stale = new WeakSet<object>();
+  const usable = (press: Press) => !stale.has(press) && valid(press.control) && press.control.parentElement === press.parent && Date.now() - press.at <= patience;
+  const identity = new MutationObserver((records) => {
+    for (const record of records) for (const removed of record.removedNodes) {
+      for (const press of [...pending, ...scheduled]) if (removed.contains(press.control)) stale.add(press);
+      for (const kept of texts) if (removed.contains(kept.field)) stale.add(kept);
+      for (const send of sends) if (removed.contains(send.form) || (send.submitter && removed.contains(send.submitter))) stale.add(send);
+    }
+  });
+  identity.observe(document, { subtree: true, childList: true });
   // Set while the script puts text back, so the input event it sends is not the reader's typing.
   let replaying = false;
   let replayingPress = false;
@@ -164,13 +176,13 @@ export function keepEarlyInput(
       // React may have set the field back to its own value, or, hydrating, left the reader's text in the field with
       // its own state still empty. Either way the page hears the text as typed: the field's own setter clears what
       // React last knew of it, the element's sets the text, and an input event follows, which React reads as a change.
-      const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(kept.field), "value")!.set!;
+      const prototype = kept.field.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype :
+        kept.field.tagName === "SELECT" ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+      const setter = Object.getOwnPropertyDescriptor(prototype, "value")!.set!;
       kept.field.value = "";
       setter.call(kept.field, kept.value);
       kept.field.dispatchEvent(new Event("input", { bubbles: true }));
       kept.field.dispatchEvent(new Event("change", { bubbles: true }));
-    } catch (error) {
-      page.__ouroEarlyTrace?.(`Could not restore text in ${label(kept.field)}: ${String(error)}`);
     } finally {
       replaying = false;
     }
@@ -186,7 +198,7 @@ export function keepEarlyInput(
     }
     for (let index = texts.length - 1; index >= 0; index--) {
       const kept = texts[index]!;
-      if (!valid(kept.field) || kept.field.parentElement !== kept.parent) texts.splice(index, 1);
+      if (stale.has(kept) || !valid(kept.field) || kept.field.parentElement !== kept.parent || Date.now() - kept.at > patience) texts.splice(index, 1);
       else if (ready(kept.field)) {
         // A replay can land before React commits the field's hydration, and that commit writes React's own value back
         // over the text. So the text is put back again once the field shows React's value, and it is let go only once
@@ -200,7 +212,7 @@ export function keepEarlyInput(
       }
     }
     pending = pending.filter((one) => {
-      const keep = valid(one.control) && one.control.parentElement === one.parent;
+      const keep = usable(one);
       if (!keep) restore(one);
       return keep;
     });
@@ -212,7 +224,7 @@ export function keepEarlyInput(
       pending.shift();
       scheduled.add(press);
       later(() => {
-        if (scheduled.has(press) && valid(press.control) && press.control.parentElement === press.parent) answerControl(press);
+        if (scheduled.has(press) && usable(press)) answerControl(press);
         else {
           restore(press);
           scheduled.delete(press);
@@ -221,7 +233,7 @@ export function keepEarlyInput(
     }
     for (let index = sends.length - 1; index >= 0; index--) {
       const send = sends[index]!;
-      if (!valid(send.form) || (send.submitter && (!valid(send.submitter) || formOf(send.submitter) !== send.form))) sends.splice(index, 1);
+      if (stale.has(send) || !valid(send.form) || Date.now() - send.at > patience || (send.submitter && (!valid(send.submitter) || formOf(send.submitter) !== send.form))) sends.splice(index, 1);
       else if (!unmade(send.form)) {
         sends.splice(index, 1);
         replayingPress = true;
@@ -243,25 +255,23 @@ export function keepEarlyInput(
     const { control: pressed, point: at } = press;
     const started = generation;
     let done = false;
-    let observer: MutationObserver | null = null;
     const finish = () => {
       if (done) return;
       done = true;
       finishes.delete(finish);
-      if (observer) observer.disconnect();
+      observer.disconnect();
       document.removeEventListener("input", finish, true);
       document.removeEventListener("change", finish, true);
       clearTimeout(limit);
+      timers.delete(limit);
       restore(press);
     };
-    if (typeof MutationObserver === "function") {
-      observer = new MutationObserver((records) => {
-        // Not the press's own look, and not the page's <head>, where a preload for what the press opens lands first.
-        const head = (document as unknown as Document).head;
-        if (records.some((record) => !(record.target === pressed && record.attributeName === "style") && !(head && head.contains(record.target)))) finish();
-      });
-      observer.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-    }
+    const observer = new MutationObserver((records) => {
+      // Not the press's own look, and not the page's <head>, where a preload for what the press opens lands first.
+      const head = (document as unknown as Document).head;
+      if (records.some((record) => !(record.target === pressed && record.attributeName === "style") && !(head && head.contains(record.target)))) finish();
+    });
+    observer.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
     document.addEventListener("input", finish, true);
     document.addEventListener("change", finish, true);
     const limit = later(finish, answerWithin);
@@ -286,7 +296,7 @@ export function keepEarlyInput(
       // fling, and a whole swipe in one instant would fling it far past where the finger left it.
       const took = Math.min(at.moved - at.at, 400);
       const dispatch = (type: string, x: number, y: number, buttons: number) => {
-        if (generation !== started || !valid(pressed) || pressed.parentElement !== press.parent) {
+        if (generation !== started || !usable(press)) {
           finish();
           scheduled.delete(press);
           return false;
@@ -320,7 +330,7 @@ export function keepEarlyInput(
     page.__ouroEarlyInput = waiting();
     if (!frame) frame = requestAnimationFrame(answer);
   };
-  const sends: Array<{ form: HTMLFormElement; submitter: HTMLButtonElement | HTMLInputElement | null }> = [];
+  const sends: Array<{ form: HTMLFormElement; submitter: HTMLButtonElement | HTMLInputElement | null; at: number }> = [];
   const unmade = (form: HTMLFormElement, before?: Press) => [...(before ? pending.slice(0, pending.indexOf(before)) : pending), ...scheduled].some((one) => formOf(one.control) === form && one.control.matches(choice)) ||
     texts.some((kept) => formOf(kept.field) === form);
   const nativeSend = (control: HTMLElement) => {
@@ -341,10 +351,10 @@ export function keepEarlyInput(
         lastPoint = null;
         return;
       }
+      generation += 1;
       const owned = control && blocked.delete(control);
       if (!control || (!owned && fiber(control)) || !valid(control) || nativeSend(control as HTMLElement)) {
         // A press the page answers itself makes a kept tap stale: the reader has moved on, so it is let go, not made late.
-        generation += 1;
         hold(null);
         return;
       }
@@ -372,8 +382,11 @@ export function keepEarlyInput(
       for (let index = texts.length - 1; index >= 0; index--) if (texts[index]!.field === kept) texts.splice(index, 1);
       return;
     }
-    for (const entry of texts) if (entry.field === kept) entry.value = kept.value;
-    if (!texts.some((entry) => entry.field === kept)) texts.push({ field: kept, parent: kept.parentElement, value: kept.value, replays: 0 });
+    for (const entry of texts) if (entry.field === kept) {
+      entry.value = kept.value;
+      entry.at = Date.now();
+    }
+    if (!texts.some((entry) => entry.field === kept)) texts.push({ field: kept, parent: kept.parentElement, value: kept.value, replays: 0, at: Date.now() });
     soon();
   };
   const parts = ["pointerdown", "mousedown", "touchstart", "pointerup", "mouseup", "touchend"];
@@ -382,6 +395,7 @@ export function keepEarlyInput(
     const target = event.target as Element | null;
     const control = target?.closest?.(controls);
     if (!control || !valid(control) || nativeSend(control as HTMLElement)) return;
+    if (type === "pointerdown") generation += 1;
     if (blocked.has(control) || !fiber(control)) {
       blocked.add(control);
       event.stopImmediatePropagation();
@@ -399,7 +413,7 @@ export function keepEarlyInput(
       if (!control || fiber(control) || !valid(control)) return;
       // A press on a button inside a row is the button's: kept by its click.
       const inner = target!.closest(controls);
-      if (inner && control.contains(inner) && inner !== control) return;
+      if (inner && inner !== control) return;
       // Kept, not also taken by React, should it hydrate the control within this press: the replay is the press.
       event.stopImmediatePropagation();
       const press = hold(control as HTMLElement)!;
@@ -452,12 +466,25 @@ export function keepEarlyInput(
     event.preventDefault();
     event.stopImmediatePropagation();
     const submitter = event.submitter as HTMLButtonElement | HTMLInputElement | null;
-    if (!sends.some((one) => one.form === form)) sends.push({ form, submitter });
+    if (!sends.some((one) => one.form === form)) sends.push({ form, submitter, at: Date.now() });
     soon();
+  });
+  listen("keydown", (raw) => {
+    const event = raw as KeyboardEvent;
+    if (event.key !== "Enter") return;
+    const target = event.target as Element | null;
+    const box = target?.closest?.('button[role="checkbox"]');
+    if (!box || !valid(box) || fiber(box)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const form = formOf(box as HTMLElement);
+    const submitter = form?.querySelector<HTMLElement>('button:not([type="button"]):not([type="reset"]):not([role="checkbox"]),input[type="submit"]');
+    submitter?.click();
   });
   listen("input", typed);
   listen("change", typed);
-  return () => {
+  const stop = () => {
+    identity.disconnect();
     for (const remove of listeners) remove();
     for (const timer of timers) clearTimeout(timer);
     for (const finish of finishes) finish();
@@ -466,7 +493,10 @@ export function keepEarlyInput(
     texts.length = 0;
     sends.length = 0;
     page.__ouroEarlyInput = 0;
+    delete page.__ouroEarlyStop;
   };
+  page.__ouroEarlyStop = stop;
+  return stop;
 }
 
 /**
@@ -500,7 +530,7 @@ export function makeEarlyInputScript(options: EarlyInputOptions & { scope?: stri
     nativeChoices: options.nativeChoices ?? false,
   };
   const quote = (value: unknown) => JSON.stringify(value).replace(/</g, "\\u003c");
-  return `try{(${keepEarlyInput.toString()})(window,${[EARLY_CONTROLS, EARLY_POINTS, EARLY_FIELDS, scope].map(quote).join(",")},${patience},${answerWithin},${quote(kept)})}catch(e){console.error("[ouro-ui] EarlyInput: could not start. Fix: check the inline script and its scope.",e)}`;
+  return `try{(${keepEarlyInput.toString()})(window,${[EARLY_CONTROLS, EARLY_POINTS, EARLY_FIELDS, scope].map(quote).join(",")},${quote(patience)},${quote(answerWithin)},${quote(kept)})}catch(e){console.error("[ouro-ui] EarlyInput: could not start. Fix: check the inline script and its scope.",e)}`;
 }
 
 /** The default inline script: FIFO presses, text and drags, for React rendering the whole document. */
