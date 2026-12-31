@@ -203,6 +203,10 @@ interface PopupOpener {
   /** How many controls beside it, itself included, had its key then, and which of them it was. */
   peers: number;
   position: number;
+  /** What it was in, innermost first: a button can show only while the pointer is over its row. */
+  around: Element[];
+  /** The `closedAt` the run last pointed at its row for. */
+  pointedFor: number;
   /** Whether the page took it away for good, and built none in its place. */
   gone: boolean;
   /** What it was called when first pressed, and how a declaration names it. */
@@ -229,6 +233,13 @@ interface PopupOpener {
 }
 
 const controlKey = (control: HTMLElement) => `${identity(control)} ${accessibleName(control)}`;
+
+/** What holds a control, innermost first, short of the page itself. */
+function ancestorsOf(control: Element): Element[] {
+  const around: Element[] = [];
+  for (let at = control.parentElement; at && at !== document.body; at = at.parentElement) around.push(at);
+  return around;
+}
 
 const controlsIn = (scope: ParentNode) => collectControls(scope).filter((control): control is HTMLElement => control instanceof HTMLElement);
 
@@ -311,7 +322,7 @@ function noteBeside(openers: PopupOpener[], levels: PopupLevels): void {
     const { control } = opener;
     const key = controlKey(control);
     const peers = controls.filter((part) => identity(part) === identity(control) && levels.holding(part) === levels.holding(control) && controlKey(part) === key);
-    Object.assign(opener, { key, page, peers: peers.length, position: peers.indexOf(control) });
+    Object.assign(opener, { key, page, peers: peers.length, position: peers.indexOf(control), around: ancestorsOf(control) });
   }
 }
 
@@ -352,6 +363,34 @@ function rebind(openers: PopupOpener[], levels: PopupLevels, openedBy: WeakMap<P
     const found = there && free.includes(there) ? there : same.find((part) => free.includes(part));
     if (found) opener.control = found;
   }
+}
+
+/**
+ * Points at what an opener was in, for one that shows only while the pointer is over its row, and waits up to a second
+ * for it. Returns whether there was one still to look for this way.
+ */
+async function pointAtRow(openers: PopupOpener[], levels: PopupLevels, openedBy: WeakMap<Popup, PopupOpener>): Promise<boolean> {
+  const hidden = (opener: PopupOpener) => !(opener.control.isConnected && shown(opener.control));
+  const opener = openers.find((each) => !each.gone && !each.parent && hidden(each) && each.pointedFor !== each.closedAt && wantedPast(each, openers).length > 0);
+  if (!opener) return false;
+  opener.pointedFor = opener.closedAt;
+  const row = opener.around.find((element) => element.isConnected && drawn(element));
+  if (!row) return true;
+  try {
+    // Two moves: one that ends where the pointer already is would be no move at all.
+    await userEvent.hover(row, { position: { x: 1, y: 1 }, timeout: 2000 });
+    await userEvent.hover(row, { timeout: 2000 });
+  } catch {
+    // Something covers the row, so the button stays hidden, and the run says so.
+    return true;
+  }
+  const end = performance.now() + 1000;
+  while (hidden(opener) && performance.now() < end) {
+    await frame();
+    rebind(openers, levels, openedBy);
+  }
+  await settle();
+  return true;
 }
 
 /** What the page offers, to tell whether an Escape that closed no popup changed it. */
@@ -404,7 +443,7 @@ async function useStory({ Story, parameters }: StoryEntry): Promise<StoryRun> {
       seen.add(exitKey(control, name)).add(name);
     }
   };
-  const newOpener = (control: HTMLElement, key: string, name: string, parent: PopupOpener | undefined, page: ReadonlySet<Element>, peers: HTMLElement[]): PopupOpener => ({ control, key, page, peers: peers.length, position: peers.indexOf(control), gone: false, name, exit: exitKey(control, name), parent, done: new Map(), left: new Map(), closed: false, closedAt: -1, withheld: false, offered: false, everOffered: false, outcomes: new Map() });
+  const newOpener = (control: HTMLElement, key: string, name: string, parent: PopupOpener | undefined, page: ReadonlySet<Element>, peers: HTMLElement[], around: Element[]): PopupOpener => ({ control, key, page, peers: peers.length, position: peers.indexOf(control), around, pointedFor: -1, gone: false, name, exit: exitKey(control, name), parent, done: new Map(), left: new Map(), closed: false, closedAt: -1, withheld: false, offered: false, everOffered: false, outcomes: new Map() });
   const openerOf = (...[control, ...rest]: Parameters<typeof newOpener>): PopupOpener => {
     const known = openers.find((opener) => opener.control === control);
     if (known) return known;
@@ -413,7 +452,7 @@ async function useStory({ Story, parameters }: StoryEntry): Promise<StoryRun> {
     return opener;
   };
   // What Escape opens, as a question before a dialog closes. Nothing presses it again but another Escape.
-  const escaped = newOpener(document.body, "Escape", "Escape", undefined, new Set(), []);
+  const escaped = newOpener(document.body, "Escape", "Escape", undefined, new Set(), [], []);
   // A popup is often built again each time it opens: what was used in it before counts as used in this one.
   const recognise = (popup: Popup, opener: PopupOpener) => {
     openedBy.set(popup, opener);
@@ -448,7 +487,10 @@ async function useStory({ Story, parameters }: StoryEntry): Promise<StoryRun> {
     const control = pool[0] ?? again?.control;
     const name = control ? accessibleName(control) : "Escape";
     const action = control ? `using "${name}" (${identity(control)})${again ? " again" : ""}` : "pressing Escape";
-    if (!control && !popup) break;
+    if (!control && !popup) {
+      if (await pointAtRow(openers, levels, openedBy)) continue;
+      break;
+    }
     const key = control ? controlKey(control) : "";
     const before = [...levels.open];
     const offeredBefore = control ? "" : offering(levels);
@@ -469,7 +511,8 @@ async function useStory({ Story, parameters }: StoryEntry): Promise<StoryRun> {
         const leaves = new Map(before.map((level) => [level, new Map(untouched(levels.rootOf(level)).map((part) => [controlKey(part), identity(part)]))]));
         const page = controlsIn(document.body);
         const peers = page.filter((part) => identity(part) === identity(control) && levels.holding(part) === popup && controlKey(part) === key);
-        const opener = () => again ?? openerOf(control, key, name, inside, new Set(page), peers);
+        const around = ancestorsOf(control);
+        const opener = () => again ?? openerOf(control, key, name, inside, new Set(page), peers, around);
         const opens = again !== undefined || control.matches(popupTriggerSelector);
         // A toast can lie over a button for a few seconds. Only a cover that stays is a fault.
         const reached = await operate(control, again !== undefined || prefilled(control), again ? 12_000 : 2000);
@@ -771,6 +814,7 @@ describe("actions prove they can fail", () => {
     SlowlyJoinedListDropsFocus: 'after using "Brought" (unmarked/?/menuitem): focus fell to <body>',
     TurnedOffAfterChoice: 'using "Choose" again was not possible: it is turned off, so what a choice left unused there was never used: unmarked/?/menuitem Third',
     RemovedAfterChoice: 'using "Choose" again was not possible: it is no longer on the page, so what a choice left unused there was never used: unmarked/?/menuitem Third',
+    MenuWhileHoveredDropsFocus: 'after using "Second" (unmarked/?/menuitem): focus fell to <body>',
     RenamedMenuDropsFocus: 'after using "Second" (unmarked/?/menuitem): focus fell to <body>',
     CoveredForAMomentDropsFocus: 'after using "Second" (unmarked/?/menuitem): focus fell to <body>',
     WayBackTurnedOff: 'using "Actions" again offered "unmarked/?/menuitem Delete" turned off, so what a choice left unused there was never used',

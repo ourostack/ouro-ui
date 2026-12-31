@@ -169,6 +169,33 @@ export const NotOfferedAgainMisspelt: Story = {
   render: () => <ChoiceMenu choices={["First", "Second"]} />,
 };
 
+/** A row whose menu button shows only while the pointer is over the row, as a message's actions do. */
+function HoveredRow() {
+  const [over, setOver] = useState(true);
+  const [open, setOpen] = useState(false);
+  const row = useRef<HTMLDivElement>(null);
+  const close = () => {
+    row.current?.focus();
+    setOpen(false);
+  };
+  return (
+    <div onKeyDown={(event) => event.key === "Escape" && close()}>
+      <div ref={row} tabIndex={-1} style={{ height: 60 }} onMouseEnter={() => setOver(true)} onMouseLeave={() => setOver(false)}>
+        Row {over || open ? <button type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(true)}>Choose</button> : null}
+      </div>
+      {open ? (
+        <div role="menu" aria-label="Choices" data-open="" style={{ position: "fixed", insetInlineStart: 0, bottom: 0 }}>
+          <button type="button" role="menuitem" autoFocus onClick={close}>First</button>
+          <button type="button" role="menuitem" onClick={() => setOpen(false)}>Second</button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Focus: such a menu, whose second choice hands focus nowhere. */
+export const MenuWhileHoveredDropsFocus: Story = { render: () => <HoveredRow /> };
+
 function WhenWide({ children }: { children: ReactNode }) {
   return window.innerWidth >= 640 ? children : <button type="button">More</button>;
 }
@@ -624,7 +651,7 @@ export const WayBackTurnedOff: Story = { render: () => <MenuOfDialogs spent="off
 export const WayBackAtTheLimit: Story = {
   render: () => (
     <>
-      {Array.from({ length: 50 }, (_, index) => <button key={index} type="button" data-ouro-control="broken" data-ouro-part={`part-${index}`}>Button {index + 1}</button>)}
+      {Array.from({ length: 47 }, (_, index) => <button key={index} type="button" data-ouro-control="broken" data-ouro-part={`part-${index}`}>Button {index + 1}</button>)}
       <MenuOfDialogs />
     </>
   ),
