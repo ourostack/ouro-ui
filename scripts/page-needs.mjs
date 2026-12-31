@@ -12,6 +12,7 @@
 //     "shared": "Packages/Pages/Sources",   the shared description, in Swift
 //     "platforms": { "web": ["pages/web/press"], "Android": ["pages/android/press"] },   what presses each platform's pages
 //     "guide": "pages/README.md",           how to add a page, linked from each issue
+//     "why": "Sam asked for the web app.",  who wants it, first in each issue; optional
 //     "pages": { "The log": { "views": ["LogPage", "EarlierSheet"], "file": "Log.swift", "note": "It stays on the phone." } },
 //     "notPages": { "RootView": "chooses between the pages" }
 //   }
@@ -131,6 +132,7 @@ export function issueFor(need, config, repo) {
     labels: [LABEL],
     body: [
       `${need.all.map(marker).join("")}\n${START}`,
+      ...(config.why ? [config.why] : []),
       need.views.length > 0
         ? `Today's app has ${need.views.length === 1 ? "this page" : "these"}, and the shared pages don't have all of ${need.views.length === 1 ? "it" : "them"} yet:\n\n${need.views.map(({ view, path }) => `- [\`${view}\`](${link(path)})`).join("\n")}`
         : `The shared pages have this one, as ${list(need.types.map((type) => `\`${type}\``))}.`,
