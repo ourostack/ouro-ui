@@ -51,10 +51,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-android/blob/a645172c08f739b5770bbe011f358051c0e48aea/core-provenance.json": {
-    "status": 200,
-    "checked": "2026-12-30"
-  },
   "https://chromium.googlesource.com/chromium/src/+/main/third_party/blink/renderer/platform/widget/input/main_thread_event_queue.cc": {
     "status": 200,
     "checked": "2026-12-14"
@@ -227,6 +223,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-android/blob/c8241dbb28a1a73b85bf7fe2224f160cdcc34a1c/core-provenance.json": {
+    "status": 200,
+    "checked": "2026-12-31"
+  },
   "https://github.com/WebKit/WebKit/blob/5b391e6d3b14d549908dad2c6695999291313f30/Source/WebCore/platform/graphics/CornerShapeUtilities.cpp": {
     "status": 200,
     "checked": "2026-12-14"
@@ -239,10 +239,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-android/blob/a645172c08f739b5770bbe011f358051c0e48aea/.github/workflows/ci.yml#L37-L48": {
-    "status": 200,
-    "checked": "2026-12-30"
-  },
   "https://github.com/mui/base-ui/blob/47b40521eab921c2756bf9bdb0b0f07fbfdb8c8c/packages/react/src/drawer/virtual-keyboard-provider/DrawerVirtualKeyboardProvider.tsx#L41": {
     "status": 200,
     "checked": "2026-12-14"
@@ -250,6 +246,10 @@
   "https://github.com/mui/base-ui/blob/47b40521eab921c2756bf9bdb0b0f07fbfdb8c8c/packages/react/src/select/trigger/SelectTrigger.tsx": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-android/blob/c8241dbb28a1a73b85bf7fe2224f160cdcc34a1c/.github/workflows/ci.yml#L37-L48": {
+    "status": 200,
+    "checked": "2026-12-31"
   },
   "https://github.com/nvaccess/nvda/issues/8971": {
     "status": 200,
@@ -371,17 +371,9 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-core/blob/629c69651492bd949c7693d2971cd6ce6f394e77/parity.json": {
-    "status": 200,
-    "checked": "2026-12-30"
-  },
   "https://github.com/ourostack/ouro-ui-android/pull/94": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.18.7": {
-    "status": 200,
-    "checked": "2026-12-30"
   },
   "https://github.com/ourostack/ouro-ui-android/releases/latest": {
     "status": 200,
@@ -418,6 +410,10 @@
   "https://github.com/ourostack/ouro-ui-apple/blob/178bce5d5854d0e896fba34c4a241cabc8416dbb/docs/ouro-reins/README.md": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.25.0": {
+    "status": 200,
+    "checked": "2026-12-31"
   },
   "https://github.com/ourostack/ouro-ui-windows/blob/65eb72f5a57c6aa97486e12ea8c4d9b4ab3ccc40/.github/workflows/ci.yml#L37-L48": {
     "status": 200,
@@ -987,6 +983,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui/actions/runs/52611574222": {
+    "status": 200,
+    "checked": "2026-12-30"
+  },
   "https://github.com/ourostack/ouro-ui/actions/runs/52720553301/job/163168925261": {
     "status": 200,
     "checked": "2026-12-30"
@@ -1102,10 +1102,6 @@
   "https://github.com/ourostack/ouro-ui/releases/tag/v0.1.0": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.23.6": {
-    "status": 200,
-    "checked": "2026-12-30"
   },
   "https://github.com/ourostack/ouro-ui/releases/tag/v0.2.0": {
     "status": 200,
@@ -1246,6 +1242,10 @@
   "https://github.com/ourostack/ouroboros/blob/9969ef6168c6d36eee8473ee91a5dce76e42a568/src/repertoire/deferred-tools.ts#L13": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.18.13": {
+    "status": 200,
+    "checked": "2026-12-31"
   },
   "https://github.com/ourostack/ouroboros/blob/9969ef6168c6d36eee8473ee91a5dce76e42a568/src/repertoire/deferred-tools.ts#L20-L27": {
     "status": 200,
@@ -1534,6 +1534,10 @@
   "https://www.w3.org/WAI/WCAG22/Understanding/label-in-name": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-core/blob/5972ba6defc4ca122b0d1f24d4b8332bc44753fe/parity.json": {
+    "status": 200,
+    "checked": "2026-12-31"
   },
   "https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html": {
     "status": 200,

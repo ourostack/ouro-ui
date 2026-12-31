@@ -11,6 +11,7 @@ export {
   rootClass,
   segmentClass,
   thumbClass,
+  thumbClip,
   rowsGroupStyle,
   wrapGroupClass,
   wrapSegmentClass,
@@ -60,7 +61,7 @@ const labelClass = "m-0 block text-sm leading-5 font-medium text-foreground sele
 const groupClass =
   "relative isolate m-0 box-border inline-grid max-w-full grid-flow-col auto-cols-[minmax(max-content,1fr)] p-0.5 [anchor-scope:--ouro-segment] " +
   "min-h-(--ouro-segmented-h) [--ouro-segmented-h:calc(var(--spacing)*11)] sm:pointer-fine:[--ouro-segmented-h:calc(var(--spacing)*9)] " +
-  "rounded-ouro-control bg-muted forced-colors:border forced-colors:border-solid";
+  "rounded-ouro-control [--ouro-fi:calc(var(--spacing)*0.5)] bg-muted forced-colors:border forced-colors:border-solid";
 
 /**
  * The track while its segments may take more rows (see the component's `wraps`). One row stretches to the
@@ -84,7 +85,7 @@ const rowsGroupStyle = { "--ouro-control-h": "calc(var(--ouro-segmented-h) - var
 const wrapSegmentClass = "min-h-9 pointer-coarse:min-w-max sm:pointer-fine:min-h-7";
 
 /**
- * The raised thumb behind the pressed segment. Server HTML places it by CSS anchor positioning
+ * The raised thumb behind the pressed segment. Its corner, like the segment's, is the track's less the inset. Server HTML places it by CSS anchor positioning
  * (the pressed segment is the anchor, Baseline since January 2026), so it is right before any
  * script runs. When the choice changes it slides as a transform from the old segment's layout box
  * to the new one's, on the ease-out token, and only transform and opacity animate; with reduced motion, or on an arrow key, it moves at once.
@@ -107,6 +108,15 @@ const thumbClass =
   "motion-reduce:[transition:opacity_var(--ouro-duration-fast)_ease] in-data-ouro-keyboard:[transition:none]";
 
 /**
+ * Ends the thumb's shadow `2px` out, the track's inset, so it stays off the page beside the track. clip-path rounds by a circle,
+ * and `0.55` of a squircle's radius is the circle that holds it. It also replaces the clip squircleCorners() writes, which would
+ * cut the shadow away between the thumb's curve and its box. A style, because a class would add a rule to the page's CSS too.
+ *
+ * @internal
+ */
+const thumbClip = "inset(calc(var(--spacing)*-.5) round calc(var(--ouro-control-r)*var(--sq-hold,.55)))";
+
+/**
  * A segment: muted text, the foreground when pressed. The muted text is mixed 20% toward the
  * foreground, for more contrast on the muted track than plain `text-muted-foreground` has.
  * Under forced colours the pressed segment is lettered in HighlightText on the thumb's Highlight.
@@ -124,7 +134,7 @@ const segmentClass =
   "press relative m-0 box-border flex cursor-pointer items-center justify-center px-3 pointer-coarse:min-w-ouro-11 " +
   // Where the track wraps: a new row when the label doesn't fit on this one, and a row's segments share it. A grid ignores these.
   "grow basis-0 pointer-coarse:basis-ouro-11 " +
-  "rounded-ouro-control-md border-0 bg-transparent text-base font-medium whitespace-nowrap text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] sm:pointer-fine:text-sm " +
+  "rounded-ouro-inner border-0 bg-transparent text-base font-medium whitespace-nowrap text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] sm:pointer-fine:text-sm " +
   "select-none touch-manipulation [-webkit-tap-highlight-color:transparent] " +
   "not-data-disabled:not-data-pressed:pointer-fine:hover:text-foreground data-pressed:text-foreground " +
   "forced-colors:data-pressed:forced-color-adjust-none forced-colors:data-pressed:text-[HighlightText] " +

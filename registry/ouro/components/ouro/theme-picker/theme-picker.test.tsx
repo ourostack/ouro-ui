@@ -578,6 +578,18 @@ describe("ThemePicker popover", () => {
     );
   });
 
+  it.each(["0.2rem", "0.25rem", "0.3rem"])("leaves the trigger wordmark the same space above, below and before it at a %s --spacing", async (spacing) => {
+    const el = await render(<ThemePicker presets={presets} defaultPreset="pearl" presentation="popover" />);
+    el.style.setProperty("--spacing", spacing);
+    const outer = el.querySelector<HTMLElement>('[data-ouro-part="trigger"]')!.getBoundingClientRect();
+    const inner = el.querySelector<HTMLElement>('[data-ouro-part="trigger"] [data-shows="pearl"] [data-slot="theme-picker-wordmark"]')!.getBoundingClientRect();
+    const before = inner.left - outer.left;
+    expect(before).toBeGreaterThan(0);
+    // WebKit rounds a box's place to a 64th of a pixel at each step, so the three spaces can differ by a few of those.
+    expect(Math.abs(inner.top - outer.top - before)).toBeLessThan(0.15);
+    expect(Math.abs(outer.bottom - inner.bottom - before)).toBeLessThan(0.15);
+  });
+
   it("keeps an inline wordmark rounded with its option", async () => {
     const el = await render(<ThemePicker presets={presets} defaultPreset="pearl" />);
     const button = option(el, "pearl");

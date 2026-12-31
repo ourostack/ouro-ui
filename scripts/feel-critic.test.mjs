@@ -503,6 +503,17 @@ test('findings that cite a frame not shown, or an unknown class, are dropped and
   assert.equal(findings[1].suggestedClass, 'new-thing');
 });
 
+test("a class its detector guards in part stays unguarded for the rest: a picture's cut names the check, a dialog's doesn't", () => {
+  const known = RUBRIC.classes.find((c) => c.id === 'missing-motion');
+  assert.equal(known?.detector, 'motionHardCuts');
+  assert.ok(promptFor([frame('s1-f001')]).includes(`When ${known.detects}, add "detected": true`));
+  const { findings } = toFindings([
+    { class: 'missing-motion', frames: ['s1-f001'], observation: 'the cover becomes another', detected: true },
+    { class: 'missing-motion', frames: ['s1-f001'], observation: 'the dialog opens at once' },
+  ], [frame('s1-f001')]);
+  assert.deepEqual(findings.map((f) => f.detector), ['motionHardCuts', undefined]);
+});
+
 test('recall counts expectations a finding matches and says which it missed', () => {
   const findings = [{ class: 'missing-separator', title: 'no divider', measured: 'the panes share one surface', step: 's1-f001' }, { class: 'clipping', title: 'c', measured: 'z', step: 's1-f002' }];
   const r = recall(findings, [{ id: 'sep', text: 'separator' }, { id: 'boot', text: 'boot' }], [{ id: 'sep', findings: [1, 9], note: 'same' }, { id: 'boot', findings: [] }]);

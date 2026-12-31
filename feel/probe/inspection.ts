@@ -327,7 +327,9 @@ export function inspect(options: InspectionOptions = {}): FeelInspection {
       }
       const ellipsis = style.textOverflow.includes("ellipsis") && sameLineContainer &&
         style.display !== "inline";
-      const clamp = Number.parseInt(style.getPropertyValue("line-clamp"), 10) > 0 ||
+      // Newer WebKit also computes line-clamp from -webkit-line-clamp, with this value for continue, even on a block it does not clamp.
+      const legacyClamp = style.getPropertyValue("continue") === "-webkit-legacy";
+      const clamp = (!legacyClamp && Number.parseInt(style.getPropertyValue("line-clamp"), 10) > 0) ||
         (Number.parseInt(style.getPropertyValue("-webkit-line-clamp"), 10) > 0 &&
           (style.display.includes("box") || style.display === "flow-root") && style.getPropertyValue("-webkit-box-orient") === "vertical");
       const intentionallyHandled = (axis: "x" | "y") =>

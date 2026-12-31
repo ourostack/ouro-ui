@@ -80,11 +80,12 @@ function EndSlot({ show, children }: { show: boolean; children: ReactNode }): JS
       onTransitionEnd={(event) => {
         if (event.target === event.currentTarget && event.propertyName === "opacity" && !show) setMounted(false);
       }}
+      // minmax(0, …): with a bare 0fr, newer WebKit keeps the slot as wide as its content until it leaves, and the title jumps.
       className={
-        "grid min-w-0 shrink-0 grid-cols-[0fr] -ms-2 opacity-0 data-open:ms-0 data-open:grid-cols-[1fr] data-open:opacity-100 " +
+        "grid min-w-0 shrink-0 grid-cols-[minmax(0,0fr)] -ms-2 opacity-0 data-open:ms-0 data-open:grid-cols-[minmax(0,1fr)] data-open:opacity-100 " +
         "transition-[grid-template-columns,margin-inline-start,opacity] duration-(--ouro-duration-base) ease-(--ouro-ease-out) " +
         "motion-reduce:transition-[opacity] motion-reduce:duration-(--ouro-duration-fast) " +
-        (entering ? "data-open:starting:ms-[-0.5rem] data-open:starting:grid-cols-[0fr] data-open:starting:opacity-0" : "")
+        (entering ? "data-open:starting:ms-[-0.5rem] data-open:starting:grid-cols-[minmax(0,0fr)] data-open:starting:opacity-0" : "")
       }
     >
       <span data-slot="conversation-list-end-slot-content" className="flex min-w-0 items-center [overflow:clip_visible]">{show ? children : held}</span>
