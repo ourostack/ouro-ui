@@ -957,7 +957,12 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
         if (!prep) return false;
         const rect = el.getBoundingClientRect();
         const shape = prep.initial;
-        const hits = (x: number, y: number) => el.contains(document.elementFromPoint(x, y));
+        // An empty layer above, such as a toast container with nothing in it, covers nothing.
+        const hits = (x: number, y: number) => {
+          const topmost = document.elementsFromPoint(x, y).find((hit) => el.contains(hit) || (visible(hit) &&
+            (hasPaint(hit) || hit.localName === "iframe" || hit.shadowRoot || hit.localName.includes("-") || textRects(hit).length > 0)));
+          return topmost !== undefined && el.contains(topmost);
+        };
         const middleX = (rect.left + rect.right) / 2;
         const middleY = (rect.top + rect.bottom) / 2;
         // Just inside each corner's curve and each edge's middle.

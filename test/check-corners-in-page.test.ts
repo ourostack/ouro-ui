@@ -4207,6 +4207,12 @@ it("never passes a surface in a shared round for lying under a bar or being cut 
     const title = '<div style="overflow:hidden;white-space:nowrap">A long title that runs past the card</div>';
     expect(await scan(`${space}${card("a", title)}<div style="height:20px"></div>${card("b", title)}${space}`)).toEqual([]);
     expect(captures).toBe(3);
+    // Neither does an empty layer over the window, as a toast library leaves. A painted one keeps the card under it out of the round.
+    const pair = `<div style="display:flex;gap:12px;padding:40px">${card("a")}${card("b")}</div>`;
+    expect(await scan(`<div style="position:fixed;z-index:9;inset:0;pointer-events:none"></div>${pair}`)).toEqual([]);
+    expect(captures).toBe(3);
+    expect(await scan(`<div style="position:fixed;z-index:9;left:152px;top:0;width:100px;height:200px;background:#fff"></div>${pair}`)).toEqual([]);
+    expect(captures).toBeGreaterThan(3);
     expect(await scan(`<div style="position:fixed;inset:0 0 auto;${bar}"></div>${space}${card("a", leak)}${space}`)).toEqual(["div#a"]);
     expect(await scan(`<div style="position:fixed;inset:auto 0 0;${bar}"></div>${space}${card("a")}${gap}${card("b", leak)}${space}`)).toEqual(["div#b"]);
     expect(await scan(`<div style="position:relative;height:400px"><div style="position:absolute;inset:0 0 auto;${bar}"></div><div style="height:400px;overflow:auto">${space}${card("a", leak)}${space}</div></div>`)).toEqual(["div#a"]);
