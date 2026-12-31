@@ -314,7 +314,7 @@ describe("a board that shuts while the person is writing", () => {
     expect(button(host, "Send").getAttribute("aria-disabled")).toBe("true");
     await write(host, "");
     expect(paper(host)).toBeNull();
-    expect(document.activeElement).toBe(button(host, "Change my words: a timer on each step"));
+    expect(document.activeElement).toBe(button(host, "Is this what you meant?: a timer on each step"));
   });
 
   it("keeps focus on the board when nothing else there takes it", async () => {
@@ -411,6 +411,36 @@ describe("writing an idea", () => {
     await press(host, "Send");
     expect(paper(host).value).toBe("a timer");
     expect(host.textContent).toContain("That didn't send. Check your connection and send it again.");
+  });
+
+  it("keeps a cleared paper clear while the person is on it, and brings back the one that waits when they leave", async () => {
+    const { host, ideas, state } = await board({ yours: [mine({ state: "asked", canChange: true })] });
+    const refuse = async () => {
+      await press(host, "Change my words: a timer on each step");
+      await write(host, "two timers");
+      state.fails = new IdeasRefusal("Too late.");
+      await press(host, "Send");
+      expect(paper(host).value).toBe("two timers");
+      await write(host, "");
+    };
+    await write(host, "something else");
+    await refuse();
+    expect(host.textContent).not.toContain("Too late.");
+    await act(() => userEvent.type(paper(host), "a bell"));
+    expect(paper(host).value).toBe("a bell");
+    await write(host, "");
+    await act(async () => (heading(host) as HTMLElement).click());
+    expect(paper(host).value).toBe("something else");
+    await refuse();
+    await act(pressTab);
+    expect(paper(host).value).toBe("");
+    const past = button(host, "Is this what you meant?: a timer on each step");
+    for (let presses = 0; presses < 5 && document.activeElement !== past; presses++) await act(pressTab);
+    expect(document.activeElement).toBe(past);
+    expect(paper(host).value).toBe("something else");
+    await refuse();
+    await press(host, "Is this what you meant?: a timer on each step");
+    expect(ideas.getSnapshot().draft).toBe("something else");
   });
 
   it("holds the paper still while the idea is on its way", async () => {

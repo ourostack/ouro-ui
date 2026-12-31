@@ -200,7 +200,7 @@ function List({ ideas, level }: { ideas: Ideas; level: 2 | 3 }): JSX.Element {
   "use no memo";
   const snap = useIdeas(ideas);
   // Shutting never takes away what they've written.
-  const hasPaper = ideas.isOpen || snap.draft !== "" || snap.photo !== undefined;
+  const hasPaper = ideas.isOpen || !ideas.isClear;
   const { waiting, arrived, isNew, building, ideas: others, isCut } = ideas.sections;
   // One offer to tell them, on the first idea there's still something to hear about.
   const offered = snap.canNotify ? waiting.find((idea) => idea.state !== "no")?.id : undefined;
@@ -209,7 +209,7 @@ function List({ ideas, level }: { ideas: Ideas; level: 2 | 3 }): JSX.Element {
       {!ideas.isOpen && <p className="m-0 text-base">{ideasWords.shut}</p>}
       {hasPaper && <Writer ideas={ideas} snap={snap} />}
       {/* A Send that didn't go says so by itself, and sending again loads the page too. */}
-      {snap.didNotLoad && !snap.isSending && snap.failure?.of !== "send" ? (
+      {snap.didNotLoad && !snap.isSending && !snap.sendFailure ? (
         <div className="flex flex-col items-start gap-2">
           <Problem says={ideasWords.didNotLoad} />
           <Button variant="soft" data-ouro-control="ideas-board" data-ouro-part="again" loading={snap.isLoading} onClick={() => void ideas.refresh()}>
@@ -217,7 +217,7 @@ function List({ ideas, level }: { ideas: Ideas; level: 2 | 3 }): JSX.Element {
           </Button>
         </div>
       ) : (
-        ideas.needsLoad && !snap.isSending && snap.failure?.of !== "send" && <Spinner label="Loading ideas" className="self-center" />
+        ideas.needsLoad && !snap.isSending && !snap.sendFailure && <Spinner label="Loading ideas" className="self-center" />
       )}
       <Section title={ideasWords.yours} level={level}>
         {waiting.map((idea) => <MineRow key={idea.id} ideas={ideas} snap={snap} idea={idea} offersNews={idea.id === offered} />)}

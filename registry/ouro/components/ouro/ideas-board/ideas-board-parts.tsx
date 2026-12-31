@@ -11,6 +11,7 @@ import { ideaPhoto } from "@/registry/ouro/lib/ouro/idea-photo";
 import type { Ideas, IdeasSnapshot } from "@/registry/ouro/lib/ouro/ideas";
 import { ideasWords, nameFor, statusFor, wantedCount, type IdeaMine, type IdeaOther } from "@/registry/ouro/lib/ouro/ideas-page";
 import { NativeButton } from "@/registry/ouro/lib/ouro/native-button";
+import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { useIdeas } from "@/registry/ouro/lib/ouro/use-ideas";
 import { useReducedMotion } from "@/registry/ouro/lib/ouro/use-reduced-motion";
 
@@ -171,30 +172,36 @@ function inTheBoard(paper: HTMLElement): { within: HTMLElement; fallback: HTMLEl
  */
 export function Writer({ ideas, snap }: PartProps): JSX.Element {
   "use no memo";
-  const { draft, photo, isSending, isAddingPicture, screen } = snap;
+  const { draft, photo, isSending, isAddingPicture, pictureFailed, screen } = snap;
   const isRewording = screen.at === "rewording";
   const [isWriting, setIsWriting] = useState(false);
-  const [pictureFailed, setPictureFailed] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const handoff = useFocusHandoff<HTMLDivElement>(inTheBoard);
   const beforeSendId = useId();
   const reduced = useReducedMotion();
   const { questions } = ideas.options;
 
-  async function addPicture({ currentTarget }: ChangeEvent<HTMLInputElement>): Promise<void> {
+  function addPicture({ currentTarget }: ChangeEvent<HTMLInputElement>): void {
     const picked = currentTarget.files?.[0];
     // Emptied, so picking the same file again is a change.
     currentTarget.value = "";
-    if (!picked) return;
-    setPictureFailed(false);
-    ideas.setAddingPicture(true);
-    try {
-      ideas.setPhoto(await ideaPhoto(picked));
-    } catch {
-      setPictureFailed(true);
-    }
-    ideas.setAddingPicture(false);
+    if (picked) void ideas.addPhoto(ideaPhoto(picked));
   }
+
+  // After the press, so nothing moves from under it. A screen that takes this one's place is somewhere else too.
+  const paper = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const elsewhere = ({ target }: Event) => {
+      if (!paper.current!.contains(target as Node)) ideas.leavePaper();
+    };
+    document.addEventListener("click", elsewhere);
+    document.addEventListener("keyup", elsewhere);
+    return () => {
+      document.removeEventListener("click", elsewhere);
+      document.removeEventListener("keyup", elsewhere);
+      ideas.leavePaper();
+    };
+  }, [ideas]);
 
   function sendByKey(event: KeyboardEvent): void {
     if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
@@ -203,7 +210,7 @@ export function Writer({ ideas, snap }: PartProps): JSX.Element {
   }
 
   return (
-    <div ref={handoff} className="flex flex-col gap-4">
+    <div ref={useMergedRef(handoff, paper)} className="flex flex-col gap-4">
       <Paper>
         <div
           className={cn(
@@ -256,7 +263,7 @@ export function Writer({ ideas, snap }: PartProps): JSX.Element {
                 aria-label={ideasWords.addPicture}
                 tabIndex={-1}
                 hidden
-                onChange={(event) => void addPicture(event)}
+                onChange={addPicture}
               />
             </>
           )}
