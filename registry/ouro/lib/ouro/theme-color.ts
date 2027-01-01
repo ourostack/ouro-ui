@@ -2,7 +2,6 @@ export { pageThemeColor, scheduleThemeColor, syncThemeColor };
 
 const THEME_META = 'meta[name="theme-color"]';
 const MANAGED_ATTR = "data-ouro-theme-color";
-const PAGE_ATTR = "data-ouro-page-color";
 
 function toHex(r: number, g: number, b: number): string {
   return `#${[r, g, b].map((v) => Math.min(255, Math.round(v)).toString(16).padStart(2, "0")).join("")}`;
@@ -75,16 +74,14 @@ function syncThemeColor(): string | null {
   if (!head || typeof getComputedStyle !== "function") return null;
   const color = readBackground();
   if (!color) return null;
-  let managed = head.querySelector<HTMLMetaElement>(`${THEME_META}[${MANAGED_ATTR}]`);
+  let managed = head.querySelector<HTMLMetaElement>(`[${MANAGED_ATTR}=""]`);
   if (!managed) {
     managed = document.createElement("meta");
     managed.name = "theme-color";
     managed.setAttribute(MANAGED_ATTR, "");
     head.append(managed);
   }
-  for (const existing of head.querySelectorAll<HTMLMetaElement>(THEME_META)) {
-    if (existing !== managed && !existing.hasAttribute(PAGE_ATTR)) existing.setAttribute("media", "not all");
-  }
+  for (const existing of head.querySelectorAll(`${THEME_META}:not([${MANAGED_ATTR}])`)) existing.setAttribute("media", "not all");
   managed.content = color;
   return color;
 }
@@ -105,7 +102,7 @@ function scheduleThemeColor(): () => void {
 function pageThemeColor(bar: Element, fill: string | undefined): () => void {
   const meta = document.createElement("meta");
   meta.name = "theme-color";
-  meta.setAttribute(PAGE_ATTR, "");
+  meta.setAttribute(MANAGED_ATTR, "page");
   const sync = () => { meta.content = fill ?? resolveColor(getComputedStyle(bar).backgroundColor)!; };
   sync();
   document.head.prepend(meta);

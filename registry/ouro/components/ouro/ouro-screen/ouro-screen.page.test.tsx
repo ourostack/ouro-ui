@@ -1,6 +1,6 @@
 import { StrictMode, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, server, userEvent } from "vitest/browser";
 import { OuroScreen, type OuroScreenPartProps, type OuroScreenProps } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen";
 import { fillColors, screenCatalog, type ComposedNode } from "@/registry/ouro/lib/ouro/a2ui-core";
@@ -38,7 +38,11 @@ function slowApp(tree: ComposedNode) {
   return { onEvent, answer: () => act(async () => answers.shift()!()) };
 }
 
+// Chromium keeps what is in view in place by itself, and WebKit doesn't: without it, what keeps the place is the page.
+beforeEach(() => document.documentElement.style.setProperty("overflow-anchor", "none"));
+
 afterEach(async () => {
+  document.documentElement.style.removeProperty("overflow-anchor");
   await act(async () => roots.splice(0).forEach((root) => root.unmount()));
   hosts.splice(0).forEach((host) => host.remove());
   await commands.emulateMedia({ forcedColors: "none", contrast: "no-preference" });
@@ -126,7 +130,7 @@ describe("OuroScreen's page", () => {
     document.head.append(theirs);
     document.documentElement.style.setProperty("overscroll-behavior-y", "none");
     try {
-      const { host, root, show } = await mount(<StrictMode><OuroScreen {...props(screen({ fill: "#6b3f1d", refreshable: true }))} /></StrictMode>);
+      const { root, show } = await mount(<StrictMode><OuroScreen {...props(screen({ fill: "#6b3f1d", refreshable: true }))} /></StrictMode>);
       expect(document.title).toBe("Orders");
       expect(themeColor()!.content).toBe("#6b3f1d");
       expect(rootStyle("overscroll-behavior-y")).toBe("contain");
@@ -140,7 +144,12 @@ describe("OuroScreen's page", () => {
       await expect.poll(() => themeColor()!.content).not.toBe(light);
       document.documentElement.classList.remove("dark");
       await expect.poll(() => themeColor()!.content).toBe(light);
-      expect(host.isConnected).toBe(true);
+      await show(screen({ title: "Later", fill: "#6b3f1d", refreshable: true }));
+      expect(document.title).toBe("Later");
+      expect(themeColor()!.content).toBe("#6b3f1d");
+      expect(rootStyle("overscroll-behavior-y")).toBe("contain");
+      await show(screen({ title: "Later", fill: "#ffe14d", refreshable: true }));
+      expect(themeColor()!.content).toBe("#ffe14d");
       await act(async () => root.render(null));
       expect(document.title).toBe(before.title);
       expect(themeColor()).toBe(before.color ?? theirs);
@@ -157,7 +166,7 @@ describe("OuroScreen's page", () => {
     try {
       const first = await mount(<OuroScreen {...props(screen({ title: "Two  words", refreshable: true }))} />);
       const next = await mount(<OuroScreen {...props(screen({ title: "Newest", refreshable: true }))} />);
-      await expect.poll(() => rootStyle("scroll-padding-top")).toBe("44px");
+      await expect.poll(() => part(next.host, "bar").style.getPropertyValue("--ouro-screen-bar-height")).toBe("44px");
       await act(async () => first.root.render(null));
       expect(document.title).toBe("Newest");
       expect(rootStyle("overscroll-behavior-y")).toBe("contain");
@@ -221,6 +230,7 @@ describe("OuroScreen's page", () => {
       probe.remove();
       return color;
     };
+    expect(getComputedStyle(part(host, "bar")).backgroundColor).toBe(colour(fillColors(fill, false).fill));
     await commands.emulateMedia({ contrast: "more" });
     await expect.poll(() => getComputedStyle(part(host, "bar")).backgroundColor).toBe(colour(fillColors(fill, true).fill));
     // Only Chromium draws forced colours.
@@ -238,6 +248,8 @@ describe("OuroScreen's page", () => {
     const button = refreshButton(host);
     expect(button.getAttribute("aria-label")).toBe("Refresh");
     expect(status.element().textContent).toBe("");
+    expect(button.getAttribute("aria-busy")).toBeNull();
+    expect(button.querySelector("svg")).not.toBeNull();
     await pressTab();
     expect(document.activeElement).toBe(button);
     await userEvent.keyboard("{Enter}");
@@ -325,6 +337,44 @@ describe("OuroScreen's page", () => {
     const before = at("Row 10");
     await show(screen({ layout: "edge" }, parts(false)));
     expect(at("Row 10")).toBeCloseTo(before, 0);
+  });
+
+  it("keeps a row whose parts stand side by side in place when those are others", async () => {
+    await page.viewport(390, 600);
+    const held = (from: number, photo: string) => [...rows(from, 30), node("across", "Stack", { direction: "horizontal" }, [node(photo, "App.Photo", { tall: "900px" })]), ...rows(30, 60)];
+    const { host, show } = await mount(<OuroScreen {...props(screen({ layout: "edge" }, held(10, "old")))} />);
+    const at = (photo: string) => host.querySelector(`[data-photo="${photo}"]`)!.getBoundingClientRect().top;
+    window.scrollBy(0, at("old") + 100);
+    expect(at("old")).toBeCloseTo(-100, 0);
+    await show(screen({ layout: "edge" }, held(0, "new")));
+    expect(at("new")).toBeCloseTo(-100, 0);
+  });
+
+  it("stays where it is scrolled to when no row in view is left, also with the next row right under the window", async () => {
+    await page.viewport(390, 600);
+    const photo = (id: string, tall: string) => node(id, "App.Photo", { tall });
+    const below = [photo("below", "100px"), photo("last", "2000px")];
+    const { host, show } = await mount(<OuroScreen {...props(screen({ layout: "edge" }, [photo("old", "1000px"), ...below]))} />);
+    const at = () => host.querySelector('[data-photo="below"]')!.getBoundingClientRect().top;
+    window.scrollTo(0, 444);
+    expect(at()).toBe(600);
+    await show(screen({ layout: "edge" }, [photo("new", "1200px"), ...below]));
+    expect(window.scrollY).toBe(444);
+    expect(at()).toBe(800);
+  });
+
+  it("gives way to a tree that isn't a page, and back, while the window is scrolled", async () => {
+    await page.viewport(390, 600);
+    const list = (from: number) => node("list", "Stack", {}, rows(from, 60));
+    const { host, show } = await mount(<OuroScreen {...props(screen({}, rows(0, 60)))} />);
+    window.scrollTo(0, 700);
+    await show(list(0));
+    expect(part(host, "bar")).toBeNull();
+    window.scrollTo(0, 700);
+    await show(list(1));
+    expect(host.querySelectorAll('[data-slot="item"]')).toHaveLength(59);
+    await show(screen({}, rows(0, 60)));
+    expect(window.scrollY).toBe(0);
   });
 
   it("shows new rows to somebody at the very top, and starts another page at its top", async () => {

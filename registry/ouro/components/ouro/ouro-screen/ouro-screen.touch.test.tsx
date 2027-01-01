@@ -43,7 +43,8 @@ describe("pulling a page down", () => {
     };
     await act(async () => root.render(<OuroScreen catalog={screenCatalog()} tree={tree} onEvent={onEvent} onProblems={() => {}} />));
     const symbol = host.querySelector<HTMLElement>('[data-slot="ouro-screen-page-pull"]')!;
-    return { host, onEvent, symbol, answer: () => act(async () => answers.shift()!()), busy: () => host.querySelector('[data-ouro-part="refresh"]')!.getAttribute("aria-disabled") === "true" };
+    const show = (next: ComposedNode) => act(async () => root.render(<OuroScreen catalog={screenCatalog()} tree={next} onEvent={onEvent} onProblems={() => {}} />));
+    return { host, onEvent, symbol, show, answer: () => act(async () => answers.shift()!()), busy: () => host.querySelector('[data-ouro-part="refresh"]')!.getAttribute("aria-disabled") === "true" };
   }
 
   it("refreshes once, also when everything fits, and not again until the app has answered", async () => {
@@ -53,6 +54,7 @@ describe("pulling a page down", () => {
     await commands.touchStep({ type: "touchMove", x: 200, y: 320 });
     await commands.touchStep({ type: "touchMove", x: 200, y: 380 });
     expect(symbol.style.visibility).toBe("visible");
+    expect(new DOMMatrix(getComputedStyle(symbol).transform).f).toBeGreaterThan(20);
     expect(symbol.hasAttribute("data-armed")).toBe(false);
     await commands.touchStep({ type: "touchMove", x: 200, y: 420 });
     expect(symbol.hasAttribute("data-armed")).toBe(true);
@@ -86,6 +88,8 @@ describe("pulling a page down", () => {
       expect(symbol.style.visibility).toBe("visible");
       expect(symbol.hasAttribute("data-armed")).toBe(true);
       ending();
+      expect(symbol.hasAttribute("data-armed")).toBe(false);
+      send("touchmove", [finger(1, 640), finger(2, 400)]);
       expect(symbol.hasAttribute("data-armed")).toBe(false);
       send("touchend", []);
       await expect.poll(() => symbol.style.visibility).toBe("hidden");
@@ -166,6 +170,32 @@ describe("pulling a page down", () => {
       await expect.poll(() => symbol.style.visibility).toBe("hidden");
       expect(onEvent).toHaveBeenCalledTimes(refreshes);
     }
+  });
+
+  it("follows a page that starts or stops being refreshable, also under a finger", async () => {
+    const { host, onEvent, show, answer } = await open(pageOf({ refreshable: false }));
+    await show(pageOf());
+    const target = host.querySelector('[data-slot="item"]')!;
+    const send = (type: string, clientY: number) => target.dispatchEvent(new TouchEvent(type, { touches: type === "touchend" ? [] : [new Touch({ identifier: 1, target, clientX: 200, clientY })], bubbles: true, cancelable: true }));
+    const pull = () => {
+      send("touchstart", 300);
+      send("touchmove", 440);
+    };
+    pull();
+    expect(host.querySelector('[data-slot="ouro-screen-page-pull"]')!.hasAttribute("data-armed")).toBe(true);
+    send("touchend", 440);
+    await expect.poll(() => onEvent.mock.calls.length).toBe(1);
+    await answer();
+    pull();
+    await show(pageOf({ refreshable: false }));
+    const said: string[] = [];
+    const status = host.querySelector('[role="status"]')!;
+    const heard = new MutationObserver(() => said.push(status.textContent!));
+    heard.observe(status, { childList: true, characterData: true, subtree: true });
+    await act(async () => send("touchend", 440));
+    heard.disconnect();
+    expect(said).toEqual([]);
+    expect(onEvent).toHaveBeenCalledTimes(1);
   });
 
   it("sends nothing on a page that can't be refreshed", async () => {

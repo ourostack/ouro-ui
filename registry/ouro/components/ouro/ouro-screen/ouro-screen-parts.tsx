@@ -32,7 +32,7 @@ const edgeClass =
 
 function RefreshSymbol(): JSX.Element {
   return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="size-ouro-5">
+    <svg data-slot="ouro-screen-page-refresh-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="size-ouro-5">
       <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
       <path d="M21 3v5h-5" />
     </svg>
@@ -62,7 +62,7 @@ function BusySymbol(): JSX.Element {
  */
 function holder(read: () => string, write: (value: string) => void): (value: string) => () => void {
   const holding: { value: string }[] = [];
-  let before = "";
+  let before: string;
   return (value) => {
     if (holding.length === 0) before = read();
     const own = { value };
@@ -71,9 +71,8 @@ function holder(read: () => string, write: (value: string) => void): (value: str
     // Read back, as the document can keep it in another form.
     const kept = read();
     return () => {
-      const newest = holding.at(-1) === own;
       holding.splice(holding.indexOf(own), 1);
-      if (newest && read() === kept) write(holding.at(-1)?.value ?? before);
+      if (read() === kept) write(holding.at(-1)?.value ?? before);
     };
   };
 }
@@ -103,7 +102,9 @@ function useDocument(bar: RefObject<HTMLElement | null>, { title, fill, refresha
       sized.disconnect();
       release?.();
     };
-  }, [bar]);
+  },
+  // Stryker disable next-line ArrayDeclaration: the ref stays the same for good.
+  [bar]);
 }
 
 /** Whether a downward touch is for something in the page: a scroller that is scrolled down, or what a finger drags. */
@@ -116,6 +117,7 @@ function takesTouch(target: Element, page: Element): boolean {
 
 /** Touch pulls the page down to refresh it: one finger, downward, from the very top. */
 function usePull(page: RefObject<HTMLElement | null>, symbol: RefObject<HTMLElement | null>, { on, busy, reduced, refresh }: { on: boolean; busy: boolean; reduced: boolean; refresh: () => void }): void {
+  // Stryker disable next-line ObjectLiteral: the layout effect below sets it before a touch can read it.
   const live = useRef({ busy, reduced, refresh });
   useLayoutEffect(() => { live.current = { busy, reduced, refresh }; });
   useEffect(() => {
@@ -140,16 +142,14 @@ function usePull(page: RefObject<HTMLElement | null>, symbol: RefObject<HTMLElem
       settling = spring({ from: shown, to: 0, onUpdate: show, element: moved, reduced: live.current.reduced });
       if (asked) live.current.refresh();
     };
-    const lost = ({ type, target }: Event) => {
-      if (!(target as Element).isConnected) finish(type === "touchend");
-    };
+    const end = ({ type }: Event) => finish(type === "touchend");
     const start = ({ touches, target }: TouchEvent) => {
       finish(false);
       // Zoomed in, a finger moves what the window shows of the page, also at its top.
       if (touches.length > 1 || live.current.busy || window.scrollY > 0 || window.visualViewport!.scale > 1 || takesTouch(target as Element, root)) return;
       from = { x: touches[0]!.clientX, y: touches[0]!.clientY };
-      // A touch stays with what it started on, and doesn't reach the page any more once an update has removed that.
-      for (const type of ["touchend", "touchcancel"]) target!.addEventListener(type, lost);
+      // A touch ends on what it started on, and doesn't reach the page once an update has removed that.
+      for (const type of ["touchend", "touchcancel"]) target!.addEventListener(type, end);
     };
     const move = (event: TouchEvent) => {
       if (!from) return;
@@ -170,17 +170,13 @@ function usePull(page: RefObject<HTMLElement | null>, symbol: RefObject<HTMLElem
       moved.toggleAttribute("data-armed", pulled >= PULL);
       show(rubberband(pulled, PULL_ROOM));
     };
-    const end = () => finish(true);
-    const cancel = () => finish(false);
+    // Stryker disable next-line BooleanLiteral: it only tells the browser that the listener never stops a scroll.
     root.addEventListener("touchstart", start, { passive: true });
     root.addEventListener("touchmove", move, { passive: false });
-    root.addEventListener("touchend", end);
-    root.addEventListener("touchcancel", cancel);
     return () => {
       root.removeEventListener("touchstart", start);
       root.removeEventListener("touchmove", move);
-      root.removeEventListener("touchend", end);
-      root.removeEventListener("touchcancel", cancel);
+      pulled = null;
       settling?.stop();
     };
   }, [on, page, symbol]);
@@ -209,6 +205,7 @@ export function ScreenPage({ props: p, label, onRefresh, buttonRef, children }: 
   const bar = useRef<HTMLElement>(null);
   const symbol = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion();
+  // Stryker disable next-line BooleanLiteral: the server's guess lasts only until hydration.
   const moreContrast = useMediaQuery("(prefers-contrast: more)", false);
   const [asked, setAsked] = useState(false);
   const waiting = useRef(false);
@@ -231,7 +228,7 @@ export function ScreenPage({ props: p, label, onRefresh, buttonRef, children }: 
       <div data-slot="ouro-screen-page-top" className="sticky top-0 isolate z-10">
         {refreshable && (
           <div ref={symbol} data-slot="ouro-screen-page-pull" aria-hidden="true" className="group pointer-events-none invisible absolute inset-x-0 bottom-0 flex justify-center">
-            <div className="box-border flex size-ouro-9 items-center justify-center rounded-full border border-solid border-border bg-background text-muted-foreground shadow-(--shadow-sm) group-data-armed:text-primary">
+            <div data-slot="ouro-screen-page-pull-badge" className="box-border flex size-ouro-9 items-center justify-center rounded-full border border-solid border-border bg-background text-muted-foreground shadow-(--shadow-sm) group-data-armed:text-primary">
               <RefreshSymbol />
             </div>
           </div>
@@ -256,6 +253,7 @@ export function ScreenPage({ props: p, label, onRefresh, buttonRef, children }: 
             <button
               ref={buttonRef}
               type="button"
+              data-slot="ouro-screen-page-refresh"
               data-ouro-control="ouro-screen"
               data-ouro-part="refresh"
               aria-label={(p.refreshLabel ?? "Refresh") as string}
@@ -284,46 +282,4 @@ export function ScreenPage({ props: p, label, onRefresh, buttonRef, children }: 
       </main>
     </div>
   );
-}
-
-interface Row { id: string; top: number }
-
-const pageOf = (tree: ComposedNode | undefined) => tree?.component === "Screen.Page" ? tree : undefined;
-
-/** What draws nothing itself, as an app part's slot, stands where the first thing in it does. */
-function boxOf(element: Element): DOMRect {
-  let drawn = element;
-  while (!drawn.getClientRects().length && drawn.firstElementChild) drawn = drawn.firstElementChild;
-  return drawn.getBoundingClientRect();
-}
-
-/** The page's rows from the top down. The column's elements stand in the tree's order, so they pair up by index; a nested column counts as its rows. */
-function rowsIn(node: ComposedNode, column: Element): [string, Element][] {
-  return node.children.flatMap((child, index): [string, Element][] => {
-    const element = column.children[index]!;
-    return child.component === "Stack" && child.props.direction !== "horizontal" ? rowsIn(child, element) : [[child.id, element]];
-  });
-}
-
-const columnIn = (screen: Element) => screen.querySelector("[data-ouro-screen-column]")!;
-
-/** Where the rows a person can see stand, before the screen changes; null at the very top, where new rows are to show. @internal */
-export function readPlace(screen: Element, before: ComposedNode | undefined, after: ComposedNode | undefined): Row[] | null {
-  const page = pageOf(before);
-  if (!page || pageOf(after)?.id !== page.id || window.scrollY <= 0) return null;
-  const under = screen.querySelector('[data-slot="ouro-screen-page-bar"]')!.getBoundingClientRect().bottom;
-  return rowsIn(page, columnIn(screen)).flatMap(([id, element]) => {
-    const { top, bottom } = boxOf(element);
-    return bottom > under && top < window.innerHeight ? [{ id, top }] : [];
-  });
-}
-
-/** Puts the first of those rows that is still there back where it stood. @internal */
-export function keepPlace(screen: Element, tree: ComposedNode, place: Row[]): void {
-  const rows = new Map(rowsIn(tree, columnIn(screen)));
-  for (const { id, top } of place) {
-    const box = rows.has(id) && boxOf(rows.get(id)!);
-    // A part can be there and draw nothing, and then it stands nowhere.
-    if (box && box.height > 0) return window.scrollBy({ top: box.top - top, behavior: "instant" });
-  }
 }
