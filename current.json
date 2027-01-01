@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2027-01-01T13:33:49.588Z",
+  "generatedAt": "2027-01-01T13:48:48.590Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -320,7 +320,7 @@
     },
     {
       "repo": "ourostack/ouro-md",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": "Package.resolved",
@@ -344,7 +344,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 595,
+        "url": "https://github.com/ourostack/ouro-md/pull/595"
+      }
     },
     {
       "repo": "ourostack/ouro-ui-android",
@@ -511,7 +514,7 @@
     },
     {
       "repo": "ourostack/poopalz",
-      "state": "pr",
+      "state": "scheduled",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -523,9 +526,9 @@
         {
           "file": "pages/android/app/build.gradle.kts",
           "follows": "android",
-          "current": "0.27.0",
+          "current": "0.28.1",
           "latest": "v0.28.1",
-          "behind": true
+          "behind": false
         },
         {
           "file": "pages/iphone/project.yml",
@@ -544,39 +547,33 @@
           "behind": false
         }
       ],
-      "pr": {
-        "number": 711,
-        "url": "https://github.com/ourostack/poopalz/pull/711"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/shepherd",
-      "state": "pr",
+      "state": "scheduled",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.18.33",
+          "current": "v1.18.38",
           "latest": "v1.18.38",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit f0f3369",
+          "current": "commit 40c6885",
           "label": "the 1 Jan build",
           "latest": "v1.3.1506",
           "behind": true
         }
       ],
-      "pr": {
-        "number": 1504,
-        "url": "https://github.com/ourostack/shepherd/pull/1504"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/theonlywaytocook",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -586,7 +583,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 75,
+        "url": "https://github.com/ourostack/theonlywaytocook/pull/75"
+      }
     },
     {
       "repo": "spoonjoy/spoonjoy-apple",
