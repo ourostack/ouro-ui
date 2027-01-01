@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { longestFirst, runScriptTests } from "./run-script-tests.mjs";
 import { scratchDir } from "./scratch.mjs";
@@ -114,7 +115,8 @@ test("a failing file is named while a longer one before it still runs, and an in
   writeFileSync(hanging, `import { writeFileSync } from "node:fs";\nimport { test } from "node:test";\nwriteFileSync(${JSON.stringify(pidFile)}, String(process.pid));\ntest("hangs", () => new Promise(() => setInterval(() => {}, 1000)));\n`);
   // It fails once the other file is running, so the interruption always finds that one started.
   writeFileSync(failing, `import { existsSync } from "node:fs";\nimport { test } from "node:test";\ntest("fails", async () => {\n  while (!existsSync(${JSON.stringify(pidFile)})) await new Promise((done) => setTimeout(done, 20));\n  throw new Error("on purpose");\n});\n`);
-  const { NODE_TEST_CONTEXT: _, ...env } = process.env;
+  const env = { ...process.env };
+  delete env["NODE_TEST_CONTEXT"];
   const child = spawn(process.execPath, ["scripts/run-tests-in-order.mjs", "--test-concurrency=2", hanging, failing], { cwd: root, stdio: ["ignore", "ignore", "pipe"], env });
   let said = "";
   child.stderr.setEncoding("utf8").on("data", (text) => {
@@ -132,6 +134,6 @@ test("a failing file is named while a longer one before it still runs, and an in
       return false;
     }
   };
-  for (let i = 0; i < 100 && alive(); i++) await new Promise((done) => setTimeout(done, 50));
+  for (let i = 0; i < 100 && alive(); i++) await delay(50);
   assert.equal(alive(), false);
 });

@@ -1,3 +1,4 @@
+/* global AbortController */
 // Runs the test files it is given, starting them in the order given. `node --test` sorts them by name
 // first, so a long file whose name comes late starts late and ends long after the others.
 //
