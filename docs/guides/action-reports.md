@@ -53,7 +53,8 @@ When your function returns an [Ouro Action](agent-native.md)'s outcome, its stat
 | --- | --- |
 | `done` | `worked` |
 | `failed`, `refused`, `uncertain` | `failed` |
-| `queued`, `planned`, `needs-human` | No report yet, because the result is still to come.[^states] |
+| `queued`, `needs-human` | No report yet, because the result is still to come.[^states] |
+| `planned` | No report, because a dry run tries nothing.[^states] |
 | `cancelled`, `declined` | `cancelled`. Outcomes from other Ouro UI kits can say this. |
 
 `failed` means "not known to have worked". An `uncertain` action may have happened, so read the outcome itself before you try again. To report a queued action once it ends, [start it in the press and finish it later](#when-the-result-arrives-somewhere-else). If you pass `worked`, it decides instead.[^states-worked]

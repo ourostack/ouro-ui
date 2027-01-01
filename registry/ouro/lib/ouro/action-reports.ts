@@ -131,7 +131,7 @@ function begin(name: string, saw: ActionTry): (outcome: ActionOutcome) => void {
 type Reported<Result> = Result extends PromiseLike<infer Value> ? Promise<Value> : Result;
 
 /**
- * How a result is reported, or null while an Ouro Action is still waiting for one. Only the `ax` field marks an Ouro
+ * How a result is reported, or null for an Ouro Action that is still waiting or was a dry run. Only the `ax` field marks an Ouro
  * Action's outcome: an app's own answer can have a `state` too.
  * @claim "Only the `ax` field marks" registry/ouro/lib/ouro/action-reports.test.ts verify:testExists(registry/ouro/lib/ouro/action-reports.test.ts::action reports > takes only an Ouro Action's outcome for one, not an app's own answer with a state)
  */
@@ -159,7 +159,8 @@ const isPromise = (value: unknown): value is PromiseLike<unknown> => typeof (val
  * instead. When your result says it another way, pass `worked`.
  *
  * An Ouro Action's outcome is read by its state: `done` worked; `failed`, `refused` and `uncertain`
- * failed; `queued`, `planned` and `needs-human` send no report, because there is no result yet.
+ * failed; `queued` and `needs-human` send no report, because they are still waiting, and nor does
+ * `planned`, a dry run.
  *
  * Call it once the action really starts, after any check that turns a second press away. Name
  * only the few actions you want to know about. Use `startActionReport` instead when the result arrives
