@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="640" viewBox="0 0 390 640">
+  <rect width="390" height="640" fill="#f3f4f6"/>
+  <rect x="24" y="100" width="342" height="200" rx="18" fill="white"/>
+  <g font-family="sans-serif">
+    <text x="24" y="74" font-size="26" fill="#20242c" font-weight="bold">Join your school run</text>
+    <text x="44" y="140" font-size="17" fill="#20242c">Your name</text>
+    <text x="200" y="140" font-size="17" fill="#5c6370">Priya</text>
+    <text x="44" y="200" font-size="17" fill="#20242c">Your stop</text>
+    <text x="200" y="200" font-size="17" fill="#5c6370">Mill Lane</text>
+    <text x="44" y="260" font-size="17" fill="#20242c">Tell me when my ride changes</text>
+    <text x="44" y="282" font-size="13" fill="#5c6370">A new time, driver or stop.</text>
+    <rect x="306" y="246" width="46" height="28" rx="14" fill="#1f7a5c"/><circle cx="338" cy="260" r="11" fill="white"/>
+    <rect x="24" y="330" width="342" height="50" rx="25" fill="#1f7a5c"/>
+    <text x="195" y="361" font-size="17" fill="white" font-weight="bold" text-anchor="middle">Join</text>
+  </g>
+</svg>

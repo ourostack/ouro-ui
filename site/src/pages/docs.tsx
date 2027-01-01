@@ -1,7 +1,7 @@
 // The presets the shared header's theme picker switches between, as on the voyage pages.
 import "../themes/presets.generated.css";
 import "../themes/by-preset.css";
-import { lazy, Suspense, type JSX, type ReactNode } from "react";
+import { Fragment, lazy, Suspense, type JSX, type ReactNode } from "react";
 import { claim } from "@/registry/ouro/lib/ouro/claims";
 import { Collapsible } from "@/registry/ouro/components/ouro/collapsible/collapsible";
 import { Link } from "@/registry/ouro/components/ouro/link/link";
@@ -318,10 +318,13 @@ export function DocsPageView({ page }: { page: DocsPage }): JSX.Element {
   if (lead?.kind !== "paragraph") throw new Error(`${page.file} must start with a title and a one-paragraph summary`);
   const link = (target: string) => siteLink(target, page.file);
   const prompt = page.kind === "guide" ? guidePrompt(page.name) : undefined;
+  const title = page.kind === "export"
+    ? page.title.split(/(?=[A-Z][a-z])/).map((word, index) => <Fragment key={index}>{index > 0 && <wbr />}{word}</Fragment>)
+    : page.title;
   return (
     <DocsShell
       current={`/docs/${page.name}/`}
-      opener={{ ...(page.name === "reader-place" ? {} : { scene: sceneFor(page) }), eyebrow: page.group, title: page.kind === "platform" ? <PlatformTitle title={page.title} /> : page.title, tall: page.kind === "platform" }}
+      opener={{ ...(page.name === "reader-place" ? {} : { scene: sceneFor(page) }), eyebrow: page.group, title: page.kind === "platform" ? <PlatformTitle title={page.title} /> : title, tall: page.kind === "platform" }}
     >
       <Lead>{inline(lead.text, link)}</Lead>
       {/* A guide an agent can act on hands it the task first, as a component page does under Install. */}

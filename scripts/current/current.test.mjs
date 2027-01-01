@@ -1727,6 +1727,138 @@ test("a kit's core-provenance.json and its files stay, and are named, when one w
   assert.match(gone.notes[0], /the release no longer ships `vendor\/b\.mts`/);
 });
 
+test("host cases with their own provenance stay with the host while the other core files move", async () => {
+  const cases = "Tests/Host/app-host.cases.json";
+  const other = "Resources/engine.mts";
+  const record = {
+    coreTag: "v0.13.0",
+    files: {},
+    assets: {
+      [cases]: { coreTag: "v0.13.0", asset: "app-host.cases.json", sha256: sha256("old cases") },
+      [other]: { coreTag: "v0.13.0", asset: "engine.mts", sha256: sha256("old engine") },
+    },
+  };
+  const files = { [cases]: "old cases", [other]: "old engine" };
+  const core = kitCore({ "hx/app-host.cases.json": "new cases", "hx/engine.mts": "new engine" }, {});
+  const update = await moveKit(record, files, core);
+  assert.equal(update.files[cases], undefined);
+  assert.deepEqual(update.record.assets[cases], record.assets[cases]);
+  assert.equal(update.files[other].toString(), "new engine");
+  assert.equal(update.record.assets[other].coreTag, RELEASES.core.tag);
+  assert.match(update.notes.join(" "), /Leaves `Tests\/Host\/app-host\.cases\.json` at `v0\.13\.0`.*`v0\.15\.0`.*Update the host/);
+  assert.equal(isBehind(findPins("core-provenance.json", json(update.record))[0], RELEASES.core), false);
+
+  const again = await moveKit(update.record, { ...files, [other]: "new engine" }, core);
+  assert.equal(again.files[cases], undefined);
+  assert.deepEqual(again.record.assets[cases], record.assets[cases]);
+  assert.match(again.notes.join(" "), /newer app host cases/);
+
+  const laterRelease = { ...RELEASES.core, tag: "v0.16.0" };
+  const laterCore = kitCore({ "hx/app-host.cases.json": "later cases", "hx/engine.mts": "later engine" }, {});
+  const [laterPin] = findPins("core-provenance.json", json(update.record));
+  const later = await UPDATERS[laterPin.kind](laterPin, json(update.record), laterRelease, { ...laterCore, ...kitFiles({ ...files, [other]: "new engine" }) });
+  assert.equal(later.files[cases], undefined);
+  assert.equal(later.files[other].toString(), "later engine");
+  assert.deepEqual(JSON.parse(later.files["core-provenance.json"]).assets[cases], record.assets[cases]);
+  assert.match(later.notes.join(" "), /`v0\.16\.0`.*Update the host/);
+
+  const same = await moveKit(record, files, kitCore({ "hx/app-host.cases.json": "old cases", "hx/engine.mts": "new engine" }, {}));
+  assert.equal(same.record.assets[cases].coreTag, RELEASES.core.tag);
+  assert.equal(same.files[cases], undefined);
+  assert.ok(!same.notes.some((note) => note.includes("newer app host cases")));
+
+  const edited = await moveKit(record, { ...files, [cases]: "edited" }, core);
+  assert.equal(edited.held, true);
+  assert.deepEqual(edited.files, {});
+});
+
+test("host cases in a single-tag provenance record retain the kit's existing update behavior", async () => {
+  const path = "vendor/core/app-host.cases.json";
+  const record = { coreTag: "v0.13.0", files: { [path]: pinned("dist/hx/app-host.cases.json", "old cases") } };
+  const update = await moveKit(record, { [path]: "old cases" }, kitCore({ "hx/app-host.cases.json": "new cases" }, {}));
+  assert.equal(update.files[path].toString(), "new cases");
+  assert.equal(update.record.files[path].sha256, sha256("new cases"));
+});
+
+test("host cases with an explicit file tag can stay behind in a files section", async () => {
+  const path = "vendor/core/app-host.cases.json";
+  const record = { coreTag: "v0.13.0", files: { [path]: pinned("dist/hx/app-host.cases.json", "old cases", { coreTag: "v0.13.0" }) } };
+  const update = await moveKit(record, { [path]: "old cases" }, kitCore({ "hx/app-host.cases.json": "new cases" }, {}));
+  assert.equal(update.files[path], undefined);
+  assert.deepEqual(update.record.files[path], record.files[path]);
+
+  // Unchanged cases move with their own tag, so a later change can still stay behind.
+  const same = await moveKit(record, { [path]: "old cases" }, kitCore({ "hx/app-host.cases.json": "old cases" }, {}));
+  assert.equal(same.record.files[path].coreTag, RELEASES.core.tag);
+  const later = await moveKit(same.record, { [path]: "old cases" }, kitCore({ "hx/app-host.cases.json": "new cases" }, {}));
+  assert.equal(later.files[path], undefined);
+  assert.deepEqual(later.record.files[path], same.record.files[path]);
+});
+
+test("Current's pull request names deferred host cases and still updates the other core files", async () => {
+  const cases = "Tests/Host/app-host.cases.json";
+  const engine = "Resources/engine.mts";
+  const record = {
+    coreTag: "v0.13.0",
+    files: {},
+    assets: {
+      [cases]: { coreTag: "v0.13.0", asset: "app-host.cases.json", sha256: sha256("old cases") },
+      [engine]: { coreTag: "v0.13.0", asset: "engine.mts", sha256: sha256("old engine") },
+    },
+  };
+  const repo = fakeRepo({ "core-provenance.json": json(record), [cases]: "old cases", [engine]: "old engine" }, { name: "ourostack/ouro-ui-apple" });
+  const result = await keepRepo(repo.gh, "ourostack/ouro-ui-apple", RELEASES, kitCore({ "hx/app-host.cases.json": "new cases", "hx/engine.mts": "new engine" }, {}));
+  assert.equal(result.state, "pr");
+  assert.equal(repo.fileAt(BRANCH, cases), "old cases");
+  assert.equal(repo.fileAt(BRANCH, engine), "new engine");
+  assert.deepEqual(JSON.parse(repo.fileAt(BRANCH, "core-provenance.json")).assets[cases], record.assets[cases]);
+  assert.match(repo.pulls[0].body, /Leaves `Tests\/Host\/app-host\.cases\.json` at `v0\.13\.0`.*Update the host/);
+});
+
+test("once the update merges, a run still says which host cases are behind, and opens no pull request for them", async () => {
+  const cases = "Tests/Host/app-host.cases.json";
+  const record = (tag) => ({ coreTag: "v0.15.0", files: {}, assets: { [cases]: { coreTag: tag, asset: "app-host.cases.json", sha256: sha256("old cases") } } });
+  const run = async (tag) => {
+    const repo = fakeRepo({ "core-provenance.json": json(record(tag)), [cases]: "old cases" }, { name: "ourostack/ouro-ui-apple" });
+    const result = await keepRepo(repo.gh, "ourostack/ouro-ui-apple", RELEASES, kitCore({ "hx/app-host.cases.json": "new cases" }, {}));
+    assert.equal(result.state, "current");
+    assert.equal(repo.pulls.length, 0);
+    return { result, pin: publicView({ generatedAt: "", releases: {}, installations: 1, repos: [result] }).repos[0].pins[0] };
+  };
+  const lagging = await run("v0.13.0");
+  assert.match(lagging.result.reason, /`Tests\/Host\/app-host\.cases\.json` is still at `v0\.13\.0` while the rest is at `v0\.15\.0`/);
+  assert.deepEqual(lagging.pin.hostCases, [{ file: cases, tag: "v0.13.0" }]);
+  assert.equal(lagging.pin.behind, false);
+  const level = await run("v0.15.0");
+  assert.equal(level.result.reason, undefined);
+  assert.equal("hostCases" in level.pin, false);
+});
+
+test("host cases pinned at a core commit are named by their build only once the release has that commit, and move to a real release tag", async () => {
+  const cases = "Tests/Host/app-host.cases.json";
+  const record = (coreTag) => ({ coreTag, files: {}, assets: { [cases]: { coreTag: COMMIT, asset: "app-host.cases.json", sha256: sha256("old cases") } } });
+  const run = async (holds) => {
+    const repo = fakeRepo({ "core-provenance.json": json(record("v0.15.0")), [cases]: "old cases" }, { name: "ourostack/ouro-ui-apple" });
+    const result = await keepRepo(repo.gh, "ourostack/ouro-ui-apple", RELEASES, { ...kitCore({ "hx/app-host.cases.json": "new cases" }, {}), releaseHolds: holds, buildName: async () => "the 4 Dec build" });
+    assert.equal(result.state, "current");
+    return result;
+  };
+  const held = await run(async () => true);
+  assert.match(held.reason, /app-host\.cases\.json` is still at the 4 Dec build while the rest is at `v0\.15\.0`/);
+  assert.deepEqual(held.pins[0].hostCases, [{ file: cases, tag: "the 4 Dec build" }]);
+  const gone = async () => {
+    throw Object.assign(new Error("Not Found"), { status: 404 });
+  };
+  for (const lacks of [async () => false, gone]) {
+    const ahead = await run(lacks);
+    assert.equal(ahead.reason, undefined);
+    assert.equal("hostCases" in ahead.pins[0], false);
+  }
+
+  const same = await moveKit(record("v0.13.0"), { [cases]: "old cases" }, kitCore({ "hx/app-host.cases.json": "old cases" }, {}));
+  assert.equal(same.record.assets[cases].coreTag, RELEASES.core.tag);
+});
+
 test("a file a kit pins at a core commit moves to a release only once the release has that commit", async () => {
   const from = "standard/hx/same-tree.cases.json";
   const record = { coreTag: "v0.13.0", files: {}, tree: { coreTag: "v0.13.0", files: { "Specs/same-tree.cases.json": pinned(from, "unreleased", { coreTag: COMMIT }) } } };
@@ -2107,6 +2239,13 @@ test("a core provenance record with a file ahead of the window waits rather than
   const result = await keepRepo(repo.gh, "o/r", RELEASES, sources, { now: () => new Date(boundary.getTime() + 60 * 60_000) });
   assert.equal(result.state, "scheduled");
   assert.equal(repo.pulls.length, 0);
+
+  const cases = "Resources/app-host.cases.json";
+  const hostRecord = { coreTag: "v0.13.1", files: {}, assets: { [cases]: { coreTag: "v0.15.0", asset: "app-host.cases.json", sha256: sha256("new cases") } } };
+  const hostRepo = fakeRepo({ "core-provenance.json": json(hostRecord), [cases]: "new cases" });
+  const hostResult = await keepRepo(hostRepo.gh, "o/r", RELEASES, sources, { now: () => new Date(boundary.getTime() + 60 * 60_000) });
+  assert.equal(hostResult.state, "scheduled");
+  assert.equal(hostRepo.pulls.length, 0);
 });
 
 test("web pins coalesce stable releases at staggered windows, preserve an early update, and bypass a failed check", async () => {
@@ -2897,6 +3036,18 @@ test("an open update is closed only when it brings nothing the default branch la
   const note = "Ouro UI for Windows `v0.13.0` isn't on nuget.org yet, so its pins wait for the next run.";
   assert.deepEqual([kept.state, kept.reason], ["scheduled", `Ouro UI core v0.15.0 will be picked up at the next 12-hour window. ${note}`]);
   assert.deepEqual(repo.comments, [`${everything} Ouro UI core v0.15.0 comes in a new one at the next update window. ${note}`]);
+});
+
+test("a run that waits for a registry still names the host cases that are behind", async () => {
+  const cases = "Tests/Host/app-host.cases.json";
+  const { file, text } = NATIVE.windows;
+  const record = { coreTag: "v0.15.0", files: {}, assets: { [cases]: { coreTag: "v0.13.0", asset: "app-host.cases.json", sha256: sha256("old cases") } } };
+  const repo = fakeRepo({ [file]: text("0.12.0"), "core-provenance.json": json(record), [cases]: "old cases" });
+  const { served } = createSources({}, { fetchImpl: fakeRegistries(servedAt("0.12.0")).fetchImpl });
+  const result = await keepRepo(repo.gh, "o/r", nativeReleases("v0.13.0"), { ...kitCore({ "hx/app-host.cases.json": "new cases" }, {}), served });
+  assert.equal(result.state, "skipped");
+  assert.match(result.reason, /isn't on nuget\.org yet, so its pins wait for the next run\. `Tests\/Host\/app-host\.cases\.json` is still at `v0\.13\.0`/);
+  assert.equal(repo.pulls.length, 0);
 });
 
 const appleDependency = (requirement) => `.package(url: "https://github.com/ourostack/ouro-ui-apple.git", ${requirement}),`;

@@ -62,15 +62,15 @@ describe("keepEarlyInput", () => {
     const { document, clicks } = page('<button data-name="menu" style="opacity: 0.5">Menu</button><button data-name="other">Other</button>');
     const [menu, other] = [...document.querySelectorAll("button")] as [HTMLButtonElement, HTMLButtonElement];
     menu.click();
-    expect([menu.style.scale, menu.style.opacity]).toEqual(["var(--ouro-press-scale, 0.97)", "0.8"]);
+    expect([getComputedStyle(menu).scale, getComputedStyle(menu).opacity]).toEqual([getComputedStyle(menu).getPropertyValue("--ouro-press-scale").trim() || "0.97", "0.8"]);
     // A tap on another lets the first go.
     other.click();
-    expect([menu.style.scale, menu.style.opacity]).toEqual(["", "0.5"]);
-    expect(other.style.opacity).toBe("0.8");
+    expect([getComputedStyle(menu).scale, getComputedStyle(menu).opacity]).toEqual(["none", "0.5"]);
+    expect(getComputedStyle(other).opacity).toBe("0.8");
     hydrate(other);
     await frames3();
     expect(clicks).toEqual(["other"]);
-    expect([other.style.scale, other.style.opacity]).toEqual(["", ""]);
+    expect([getComputedStyle(other).scale, getComputedStyle(other).opacity]).toEqual(["none", "1"]);
   });
 
   it("keeps the pressed look until the page answers the press, or for at most its limit", async () => {
@@ -84,15 +84,15 @@ describe("keepEarlyInput", () => {
     await frames3();
     // Pressed, but the page has not answered yet (its palette's code is loading): still pressed.
     expect(clicks).toEqual(["search"]);
-    expect(search.style.opacity).toBe("0.8");
+    expect(getComputedStyle(search).opacity).toBe("0.8");
     // A preload for the palette's code lands in the <head> first: not an answer.
     head.append(globalThis.document.createElement("link"));
     await nextFrame();
-    expect(search.style.opacity).toBe("0.8");
+    expect(getComputedStyle(search).opacity).toBe("0.8");
     const palette = globalThis.document.createElement("div");
     document.append(palette);
     await nextFrame();
-    expect(search.style.opacity).toBe("");
+    expect(getComputedStyle(search).opacity).toBe("1");
     // A press the page never answers lets go at the limit.
     search.style.opacity = "";
     const { document: other } = page('<button data-name="quiet" data-quiet>Quiet</button>', EARLY_PATIENCE, 120);
@@ -100,9 +100,9 @@ describe("keepEarlyInput", () => {
     quiet.click();
     hydrate(quiet);
     await frames3();
-    expect(quiet.style.opacity).toBe("0.8");
+    expect(getComputedStyle(quiet).opacity).toBe("0.8");
     await new Promise((resolve) => setTimeout(resolve, 150));
-    expect(quiet.style.opacity).toBe("");
+    expect(getComputedStyle(quiet).opacity).toBe("1");
   });
 
   it("keeps a press on a slider's track as where the finger left it, and presses there again once it has hydrated", async () => {
@@ -117,7 +117,7 @@ describe("keepEarlyInput", () => {
     control.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX: 150, clientY: 5, pointerId: 7 }));
     control.click();
     expect(window.__ouroEarlyInput).toBe(1);
-    expect(control.style.opacity).toBe("0.8");
+    expect(getComputedStyle(control).opacity).toBe("0.8");
     heard.length = 0;
     hydrate(control);
     // On the control, from where it came down to where it lifted, with the button held along the way. Each step of the
@@ -174,9 +174,9 @@ describe("keepEarlyInput", () => {
     const { window, document } = page('<div data-ouro-slider-control style="width: 200px; height: 20px"></div>');
     const control = document.querySelector<HTMLElement>("[data-ouro-slider-control]")!;
     control.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: 20, clientY: 5, pointerId: 7, pointerType: "touch" }));
-    expect(control.style.opacity).toBe("0.8");
+    expect(getComputedStyle(control).opacity).toBe("0.8");
     control.dispatchEvent(new PointerEvent("pointercancel", { bubbles: true, pointerId: 7 }));
-    expect(control.style.opacity).toBe("");
+    expect(getComputedStyle(control).opacity).toBe("1");
     expect(window.__ouroEarlyInput ?? 0).toBe(0);
     let heard = 0;
     control.addEventListener("pointerdown", () => (heard += 1));
@@ -204,7 +204,7 @@ describe("keepEarlyInput", () => {
     keepEarlyInput(still, EARLY_CONTROLS, EARLY_POINTS, EARLY_FIELDS, EARLY_SCOPE, EARLY_PATIENCE, EARLY_ANSWER);
     const menu = root.querySelector("button")!;
     menu.click();
-    expect([menu.style.scale, menu.style.opacity]).toEqual(["", "0.8"]);
+    expect([getComputedStyle(menu).scale, getComputedStyle(menu).opacity]).toEqual(["none", "0.8"]);
   });
 
   it("presses only the last control tapped", async () => {
@@ -339,7 +339,7 @@ describe("keepEarlyInput", () => {
     // Hydrated, the reader's next press goes to the page: the first, kept from before, is now stale.
     control.click();
     expect(clicks).toEqual(["switch"]);
-    expect([control.style.scale, control.style.opacity]).toEqual(["", ""]);
+    expect([getComputedStyle(control).scale, getComputedStyle(control).opacity]).toEqual(["none", "1"]);
     await frames3();
     expect(clicks).toEqual(["switch"]);
     expect(window.__ouroEarlyInput).toBe(0);
@@ -358,28 +358,29 @@ describe("keepEarlyInput", () => {
     const { window, document, clicks } = page('<button data-name="never">Never</button>', 30);
     const never = document.querySelector("button")!;
     never.click();
-    expect(never.style.opacity).toBe("0.8");
+    expect(getComputedStyle(never).opacity).toBe("0.8");
     await new Promise((resolve) => setTimeout(resolve, 60));
     await frames3();
-    expect([never.style.scale, never.style.opacity]).toEqual(["", ""]);
+    expect([getComputedStyle(never).scale, getComputedStyle(never).opacity]).toEqual(["none", "1"]);
     expect(window.__ouroEarlyInput).toBe(0);
     hydrate(never);
     await frames3();
     expect(clicks).toEqual([]);
   });
 
-  it("answers the rest when a field will not take its text back", async () => {
+  it("restores a subclassed field with the browser's value setter and answers the rest", async () => {
     const { document, clicks } = page('<input id="odd" /><button data-name="menu">Menu</button>');
     const odd = document.querySelector<HTMLInputElement>("#odd")!;
     odd.value = "x";
     odd.dispatchEvent(new Event("input", { bubbles: true }));
-    // A field whose own prototype has no value setter, as a subclassed element's.
+    // A subclassed element's immediate prototype has no value setter.
     Object.setPrototypeOf(odd, Object.create(HTMLInputElement.prototype));
     const menu = document.querySelector("button")!;
     menu.click();
     hydrate(odd);
     hydrate(menu);
     await frames3();
+    expect(odd.value).toBe("x");
     expect(clicks).toEqual(["menu"]);
   });
 
@@ -397,7 +398,7 @@ describe("keepEarlyInput", () => {
     expect(earlyInputScript).toContain(JSON.stringify(EARLY_FIELDS));
     expect(earlyInputScript).toContain(JSON.stringify(EARLY_SCOPE));
     expect(earlyInputScript).toContain(JSON.stringify(EARLY_POINTS));
-    expect(earlyInputScript).toContain(`,${EARLY_PATIENCE},${EARLY_ANSWER})`);
+    expect(earlyInputScript).toContain(`,${EARLY_PATIENCE},${EARLY_ANSWER},`);
     expect(earlyInputScript.startsWith("try{(function")).toBe(true);
   });
 });

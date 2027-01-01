@@ -1362,6 +1362,25 @@ describe("docs", () => {
     for (const name of names) expect(routes.map((route) => route.path)).toContain(`/docs/${name}/`);
   });
 
+  it.each([320, 720])("keeps export identifiers whole at their word boundaries at %i px", async (width) => {
+    await page.viewport(width, 900);
+    try {
+      await renderPage("/docs/early-input-script/");
+      const heading = page.getByRole("heading", { level: 1, name: "earlyInputScript" });
+      await expect.element(heading).toBeVisible();
+      const title = heading.element().querySelector("#page-title")!;
+      expect(title.textContent).toBe("earlyInputScript");
+      for (const word of title.childNodes) {
+        if (word.nodeType !== Node.TEXT_NODE || !word.textContent) continue;
+        const range = document.createRange();
+        range.selectNodeContents(word);
+        expect(range.getClientRects().length, word.textContent).toBe(1);
+      }
+    } finally {
+      await page.viewport(1280, 800);
+    }
+  });
+
   it.each(sliced(docsItems, "site: docs items"))("docs/$name shows a live demo, the init step, the add commands, the tests item in a closed More ways, and the guard props", async ({ name }) => {
     await renderPage(`/docs/${name}/`);
     await expect.element(page.getByRole("main").getByText(INIT, { exact: true })).toBeVisible();

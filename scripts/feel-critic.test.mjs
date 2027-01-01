@@ -482,6 +482,13 @@ test("a part of a long run says where it sits, and a folder's pictures are read 
   assert.ok(prompts.some((p) => p.includes('These are frames 1 to 2 of 3 in one run. It goes on')));
 });
 
+test('the critic asks for a switch the app needs that is off and never mentioned, and leaves alone one that is on, asked about, a taste or a side feature', () => {
+  const entry = RUBRIC.classes.find((c) => c.id === 'needed-switch-off-unsaid');
+  assert.equal(entry?.detector, null);
+  for (const left of [/a switch that is on/, /a screen before it asks about/, /one of taste/, /a side feature/, /shares more about somebody than the purpose needs/]) assert.match(entry.ask, left);
+  assert.ok(promptFor([frame('s1-f001')]).includes(entry.ask));
+});
+
 test('batches overlap by one frame and never mix recordings', () => {
   const frames = [...Array.from({ length: 10 }, (_, i) => frame(`s1-f${i + 1}`)), frame('s2-f1', 's2')];
   const b = batchFrames(frames, 4).map((x) => x.map((f) => f.id));
