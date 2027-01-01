@@ -504,7 +504,7 @@ export class BrowserAppHost {
     for (const entry of await this.store.inbox()) {
       // It was read before what waits in the queue, which may be about to delete it.
       const leaving = this.queue.some((next) => next.type === "inbox" && next.action === "delete" && (next.entry as Entry).id === entry.id);
-      if (!leaving && !this.model.inbox.some((known) => known.id === entry.id)) this.apply({ type: "inbox-arrived", entry, now: Date.now() });
+      if (!leaving) this.apply({ type: "inbox-arrived", entry, now: Date.now() });
     }
   }
 
