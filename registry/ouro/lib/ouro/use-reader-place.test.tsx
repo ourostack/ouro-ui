@@ -401,7 +401,7 @@ describe("reader place shared views", () => {
     await check({ single: "row-30" }, new Map(), "single", false);
   });
 
-  it("does not interrupt a reader for a resize or content mutation during input", async () => {
+  it.each(["text", "rows"] as const)("does not interrupt a reader for a resize or content mutation during input in the %s pane", async (pane) => {
     host = undefined!;
     const NativeResizeObserver = window.ResizeObserver;
     let observedView: HTMLElement | undefined = undefined;
@@ -412,27 +412,37 @@ describe("reader place shared views", () => {
         callback(entries, instance);
         if (entries.some((entry) => entry.target === observedView)) resizes++;
       });
-      notification.run = () => callback([], observer);
+      const observe = observer.observe.bind(observer);
+      vi.spyOn(observer, "observe").mockImplementation((target, options) => {
+        if (target.getAttribute("data-view") === pane) notification.run = () => callback([], observer);
+        observe(target, options);
+      });
       return observer;
     });
     await render("split");
-    const view = viewport("rows");
+    const view = viewport(pane);
+    const content = element("[data-text]");
+    const character = lineStart(2400);
     observedView = view;
-    await scrollTo(view, rowTop("row-20", view));
+    await scrollTo(view, pane === "rows" ? rowTop("row-20", view) : readerLineRect(content, lineStart(1600))!.top - top(view));
     view.dispatchEvent(new PointerEvent("pointerdown"));
-    view.scrollTop = rowTop("row-30", view);
+    view.scrollTop = pane === "rows" ? rowTop("row-30", view) : view.scrollTop + readerLineRect(content, character)!.top - top(view);
     view.dispatchEvent(new Event("scroll"));
     const beforeResize = resizes;
-    view.style.width = "150px";
+    view.style.height = `${view.offsetHeight + 16}px`;
     element('[data-reader-row="row-30"]').append(" Updated");
+    const offset = () => pane === "rows"
+      ? element('[data-reader-row="row-30"]').getBoundingClientRect().top - top(view)
+      : readerLineRect(content, character)!.top - top(view);
     if (!notification.run) throw new Error("Missing reader resize callback");
     notification.run();
+    expect(Math.abs(offset())).toBeLessThanOrEqual(1);
     await expect.poll(() => resizes).toBeGreaterThan(beforeResize);
-    expect(Math.abs(element('[data-reader-row="row-30"]').getBoundingClientRect().top - top(view))).toBeLessThanOrEqual(1);
+    expect(Math.abs(offset())).toBeLessThanOrEqual(1);
     document.dispatchEvent(new PointerEvent("pointerup"));
     view.dispatchEvent(new Event("scrollend"));
     await render("single");
-    await check({ single: "row-30" }, new Map(), "single", false);
+    await check(pane === "rows" ? { single: "row-30" } : { text: "moved" }, new Map([["moved", character]]), "single", false);
   });
 
   it("leaves pending views alone before the reader mounts", async () => {
