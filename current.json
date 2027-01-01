@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2027-01-01T15:00:49.710Z",
+  "generatedAt": "2027-01-01T15:31:49.040Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -162,7 +162,7 @@
     },
     {
       "repo": "ourostack/factory",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -172,7 +172,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 2181,
+        "url": "https://github.com/ourostack/factory/pull/2181"
+      }
     },
     {
       "repo": "ourostack/flow-review",
@@ -243,7 +246,7 @@
     },
     {
       "repo": "ourostack/housesitter",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "app/project.yml",
@@ -255,23 +258,20 @@
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.18.35",
+          "current": "v1.18.38",
           "latest": "v1.18.38",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 8e38585",
+          "current": "commit 999ba50",
           "label": "the 1 Jan build",
           "latest": "v1.3.1506",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 2113,
-        "url": "https://github.com/ourostack/housesitter/pull/2113"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-current-fixture-android",
@@ -462,7 +462,7 @@
         {
           "file": "engine/crates/ouro-daemon/desk.lock.json",
           "follows": "desk",
-          "current": "v3.2.1663",
+          "current": "v3.2.1661",
           "latest": "v3.2.1661",
           "behind": true
         },
@@ -483,8 +483,8 @@
         }
       ],
       "pr": {
-        "number": 6374,
-        "url": "https://github.com/ourostack/ouroboros/pull/6374"
+        "number": 6394,
+        "url": "https://github.com/ourostack/ouroboros/pull/6394"
       }
     },
     {
