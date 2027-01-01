@@ -309,7 +309,7 @@ const changesStore = (job: Job): boolean => (STORE_JOBS as readonly string[]).in
 const DAMAGE = ["DataError", "EncodingError", "NotReadableError", "OperationError", "UnknownError"];
 
 /**
- * What was thrown, in words. An app's own code can throw something that has none.
+ * What was thrown, in words, whatever an app's own code throws.
  *
  * @internal
  */
@@ -413,7 +413,7 @@ export class BrowserJobs {
       !late && (job.finish || changesStore(job)) ? over : this.cancel(job.id, generation)));
   }
 
-  /** Ends once no job that is running can change the store. */
+  /** Ends once the running jobs that change the store have ended. */
   async saved(): Promise<void> {
     await Promise.all(this.saving().map(({ over }) => over));
   }
