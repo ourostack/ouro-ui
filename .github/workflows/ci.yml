@@ -3781,6 +3781,7 @@ jobs:
       - *pnpm-install-stalled
       - *pnpm-install-retry
       - run: pnpm site:build
+      - run: node site/scripts/home-document.mjs
       - *npm-day-old
       - run: npx --yes @lhci/cli@0.15.1 autorun --config=site/lighthouserc.json
       - if: always()
