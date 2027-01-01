@@ -751,6 +751,35 @@ describe("an app open in several tabs", () => {
     expect(first.pages()).toEqual(["store-in-use"]);
   });
 
+  it("lets go again in the back when another tab did the errand it asked for the lock for", async () => {
+    const name = appName();
+    const { host, pages, got } = tab(name, nothing);
+    await host.open();
+    host.life("background");
+    await expect.poll(() => locksOf(name)).toEqual([0, 0]);
+    let letGo!: () => void;
+    const other = navigator.locks.request(`ouro-app:${name}`, () => new Promise<void>((resolve) => { letGo = resolve; }));
+    await expect.poll(() => locksOf(name)).toEqual([1, 0]);
+    const store = new BrowserStore(name);
+    const tabs = new BroadcastChannel(`ouro-app:${name}`);
+    try {
+      await store.append({ id: "errand", value: { link: "https://example.test/a" } } as Parameters<typeof store.append>[0]);
+      tabs.postMessage("inbox");
+      await expect.poll(() => locksOf(name)).toEqual([1, 1]);
+      await store.remove("errand");
+    } finally {
+      store.close();
+      tabs.close();
+      letGo();
+      await other;
+    }
+    await expect.poll(() => locksOf(name)).toEqual([0, 0]);
+    const before = got.length;
+    host.life("foreground");
+    await expect.poll(() => got.length).toBeGreaterThan(before);
+    expect(pages()).toEqual([]);
+  });
+
   it("opens in a waiting tab when the first one closes", async () => {
     const name = appName();
     const first = tab(name, nothing);

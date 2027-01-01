@@ -450,7 +450,8 @@ export class BrowserAppHost {
     // While it was reading, the model may have taken its request back: that waits in the queue, and this lock goes with it.
     if (this.queue.some((next) => next.type === "lock" && next.action === "release")) return;
     this.apply({ type: "lock-acquired", now: Date.now(), store, start: this.start() });
-    if (this.model.lock !== "held" && !this.ended) this.fail("the app couldn't start");
+    // Still waiting means it refused this. One that had nothing to do may have let go again already.
+    if (this.model.lock === "waiting" && !this.ended) this.fail("the app couldn't start");
   }
 
   private async release(): Promise<void> {
