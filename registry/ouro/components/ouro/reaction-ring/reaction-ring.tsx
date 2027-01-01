@@ -41,13 +41,20 @@ export interface ReactionRingProps {
 
 type Placement = { panel: boolean; left: number; top: number; triggerLeft: number; triggerTop: number; fontSize: number };
 
-function nextControl(trigger: HTMLButtonElement): HTMLElement | null {
+function nextControl(trigger: HTMLButtonElement): HTMLElement | undefined {
   const controls = [...document.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea, [tabindex]")].filter(
     (element) => !element.closest('[data-ouro="reaction-ring-portal"]') && element.tabIndex >= 0 &&
       (!element.hasAttribute("disabled") || element === trigger) && element.getClientRects().length > 0,
   );
   const index = controls.indexOf(trigger);
-  return controls[index + 1] ?? controls[index - 1] ?? null;
+  return controls[index + 1] ?? controls[index - 1];
+}
+
+/** The person's own reaction, else the first they can press, else the close button, which is always there. */
+function firstControl(popup: HTMLElement): HTMLButtonElement {
+  return (popup.querySelector<HTMLButtonElement>('[data-reaction-mine] button:not(:disabled)') ??
+    popup.querySelector<HTMLButtonElement>("[data-reaction-id] button:not(:disabled)") ??
+    popup.querySelector<HTMLButtonElement>("[data-ring-close]"))!;
 }
 
 /**
@@ -60,9 +67,10 @@ function nextControl(trigger: HTMLButtonElement): HTMLElement | null {
  * <ReactionRing label="React" reactions={[{ id: "fire", label: "Fire", emoji: "🔥" }]} onPress={(id) => console.log(id)} />
  */
 export function ReactionRing({ label, closeLabel = "Close", open = false, disabled = false, centre, reactions, onPress }: ReactionRingProps): JSX.Element {
+  // Stryker disable next-line StringLiteral: the name goes before this component's own messages, and it has none.
   useDevWarnings("ReactionRing", undefined);
   const [shown, setShown] = useState(() => open && !disabled);
-  // Stryker disable next-line BooleanLiteral: an open ring is measured before it is painted.
+  // Stryker disable next-line BooleanLiteral,ObjectLiteral: an open ring is measured before it is painted.
   const [placement, setPlacement] = useState<Placement>({ panel: true, left: 0, top: 0, triggerLeft: 0, triggerTop: 0, fontSize: 16 });
   const trigger = useRef<HTMLButtonElement>(null);
   const popup = useRef<HTMLDivElement>(null);
@@ -70,9 +78,9 @@ export function ReactionRing({ label, closeLabel = "Close", open = false, disabl
   const active = shown && !disabled;
   if (disabled && shown) setShown(false);
 
+  // Made anew for new reactions, so the ring measures again: the screen that drew them may have moved the button.
   const measure = useCallback(() => {
-    const button = trigger.current;
-    if (!button) return;
+    const button = trigger.current!;
     const rect = button.getBoundingClientRect();
     const size = Math.max(16, parseFloat(getComputedStyle(button).fontSize) || 16);
     const disc = 14 * size;
@@ -98,40 +106,31 @@ export function ReactionRing({ label, closeLabel = "Close", open = false, disabl
       panel = true;
     }
     setPlacement({ panel, left, top, triggerLeft: rect.left, triggerTop: rect.top, fontSize: size });
-  }, [reactions.length]);
+  }, [reactions]);
 
   useLayoutEffect(() => {
     if (!active) return;
     measure();
     window.addEventListener("resize", measure);
     window.addEventListener("scroll", measure, true);
-    const observer = new ResizeObserver(measure);
-    if (trigger.current) observer.observe(trigger.current);
     return () => {
       window.removeEventListener("resize", measure);
       window.removeEventListener("scroll", measure, true);
-      observer.disconnect();
     };
   }, [active, measure]);
 
-  const focusFirst = useCallback(() => {
-    const root = popup.current;
-    return root?.querySelector<HTMLButtonElement>('[data-reaction-mine="true"] button:not(:disabled)') ??
-      root?.querySelector<HTMLButtonElement>('[data-reaction-id] button:not(:disabled)') ??
-      root?.querySelector<HTMLButtonElement>("[data-ring-close]") ?? null;
-  }, []);
-
   useLayoutEffect(() => {
-    if (!active || lastFocused.current === null) return;
-    const focused = reactions.find((reaction) => reaction.id === lastFocused.current);
-    if (!focused || focused.disabled) {
+    if (!active) {
       lastFocused.current = null;
-      focusFirst()?.focus();
+      return;
     }
-  }, [active, reactions, focusFirst]);
+    if (lastFocused.current === null) return;
+    const focused = reactions.find((reaction) => reaction.id === lastFocused.current);
+    if (!focused || focused.disabled) firstControl(popup.current!).focus();
+  }, [active, reactions]);
 
   return (
-    <Dialog.Root open={active} onOpenChange={(next) => { if (!disabled) setShown(next); }}>
+    <Dialog.Root open={active} onOpenChange={(next) => setShown(next)}>
       <Dialog.Trigger
         ref={trigger}
         type="button"
@@ -152,8 +151,8 @@ export function ReactionRing({ label, closeLabel = "Close", open = false, disabl
           ref={popup}
           data-slot="reaction-ring-popup"
           aria-label={label}
-          initialFocus={() => focusFirst()}
-          finalFocus={() => disabled && trigger.current ? nextControl(trigger.current) : trigger.current}
+          initialFocus={() => firstControl(popup.current!)}
+          finalFocus={() => disabled ? nextControl(trigger.current!) : trigger.current}
           style={{ fontSize: placement.fontSize }}
           onFocusCapture={(event) => {
             lastFocused.current = (event.target as HTMLElement).closest("[data-reaction-id]")?.getAttribute("data-reaction-id") ?? null;
@@ -176,7 +175,7 @@ export function ReactionRing({ label, closeLabel = "Close", open = false, disabl
                   key={reaction.id}
                   data-slot="reaction-ring-reaction"
                   data-reaction-id={reaction.id}
-                  data-reaction-mine={reaction.mine ? "true" : "false"}
+                  data-reaction-mine={reaction.mine || undefined}
                   className={placement.panel ? undefined : "absolute -translate-1/2"}
                   style={placement.panel ? undefined : { left: `calc(50% + ${point.x * 5.125}em)`, top: `calc(50% + ${point.y * 5.125}em)` }}
                 >

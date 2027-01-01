@@ -242,6 +242,133 @@ describe("ReactionRing", () => {
     await expect.element(page.getByRole("button", { name: "Previous" })).toHaveFocus();
   });
 
+  it("skips controls no one can focus when it hands focus on", async () => {
+    const view = (disabled: boolean) => <>
+      <button>First</button>
+      <button>Previous</button>
+      <ReactionRing label="React" reactions={items} disabled={disabled} open />
+      <button tabIndex={-1}>Out of the tab order</button>
+      <button disabled>Disabled</button>
+      <button style={{ display: "none" }}>Hidden</button>
+      <button>Next</button>
+      <button>Last</button>
+    </>;
+    const rerender = await render(view(false));
+    await expect.element(page.getByRole("button", { name: "Fire" })).toHaveFocus();
+    await rerender(view(true));
+    await expect.element(page.getByRole("button", { name: "Next" })).toHaveFocus();
+  });
+
+  it("goes back to the nearest control before it when none follows", async () => {
+    const view = (disabled: boolean) => <><button>First</button><button>Previous</button><ReactionRing label="React" reactions={items} disabled={disabled} open /></>;
+    const rerender = await render(view(false));
+    await expect.element(page.getByRole("button", { name: "Fire" })).toHaveFocus();
+    await rerender(view(true));
+    await expect.element(page.getByRole("button", { name: "Previous" })).toHaveFocus();
+  });
+
+  it("leaves focus where it is when the reactions change and the focused one stays", async () => {
+    const rerender = await render(<ReactionRing label="React" reactions={items} open />);
+    await expect.element(page.getByRole("button", { name: "Fire" })).toHaveFocus();
+    await pressTab();
+    await expect.element(page.getByRole("button", { name: "Heart" })).toHaveFocus();
+    await rerender(<ReactionRing label="React" reactions={items.map((item) => ({ ...item }))} />);
+    await expect.element(page.getByRole("button", { name: "Heart" })).toHaveFocus();
+    await pressTab();
+    await expect.element(page.getByRole("button", { name: "Close" })).toHaveFocus();
+    await rerender(<ReactionRing label="React" reactions={items.slice(0, 2)} />);
+    await expect.element(page.getByRole("button", { name: "Close" })).toHaveFocus();
+  });
+
+  it("opens again on the first reaction after the one last focused is gone", async () => {
+    const rerender = await render(<ReactionRing label="React" reactions={items} />);
+    const trigger = page.getByRole("button", { name: "React" });
+    await trigger.click();
+    await expect.element(page.getByRole("button", { name: "Fire" })).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(trigger).toHaveFocus();
+    await rerender(<ReactionRing label="React" reactions={[items[0]!, items[2]!]} />);
+    await expect.element(trigger).toHaveFocus();
+    await trigger.click();
+    await expect.element(page.getByRole("button", { name: "Hands" })).toHaveFocus();
+  });
+
+  it("follows its button when a part of the page scrolls or the screen draws again, and stops reading it once shut", async () => {
+    await page.viewport(900, 700);
+    const view = (above: number) => <>
+      <div style={{ height: above }} />
+      <div data-testid="scroller" style={{ height: 400, overflow: "auto" }}>
+        <div style={{ height: 1000, paddingTop: 200 }}><ReactionRing label="React" reactions={[...items]} open /></div>
+      </div>
+    </>;
+    const rerender = await render(view(0));
+    const trigger = host.querySelector<HTMLButtonElement>("button")!;
+    const scroller = host.querySelector('[data-testid="scroller"]')!;
+    const offset = () => document.querySelector('[data-presentation="disc"]')!.getBoundingClientRect().top - trigger.getBoundingClientRect().top;
+    const level = offset();
+    const top = trigger.getBoundingClientRect().top;
+    await act(async () => { scroller.scrollTop = 60; });
+    await expect.poll(() => trigger.getBoundingClientRect().top).toBe(top - 60);
+    await expect.poll(offset).toBe(level);
+    await rerender(view(50));
+    expect(trigger.getBoundingClientRect().top).toBe(top - 10);
+    await expect.poll(offset).toBe(level);
+    const close = page.getByRole("button", { name: "Close" }).element().getBoundingClientRect();
+    expect([close.left, close.top]).toEqual([trigger.getBoundingClientRect().left, trigger.getBoundingClientRect().top]);
+
+    await userEvent.keyboard("{Escape}");
+    await expect.element(page.getByRole("button", { name: "React" })).toHaveFocus();
+    const read = vi.spyOn(trigger, "getBoundingClientRect");
+    await act(async () => {
+      window.dispatchEvent(new Event("resize"));
+      window.dispatchEvent(new Event("scroll"));
+    });
+    await rerender(view(90));
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("sets the reactions evenly round the disc, clockwise from the top", async () => {
+    await page.viewport(900, 700);
+    const four = ["Top", "Right", "Bottom", "Left"].map((label) => ({ id: label, label, emoji: "🔥" }));
+    await render(<ReactionRing label="React" reactions={four} open />);
+    const middle = (element: Element) => {
+      const rect = element.getBoundingClientRect();
+      return [rect.left + rect.width / 2, rect.top + rect.height / 2] as const;
+    };
+    const [x, y] = middle(document.querySelector('[data-presentation="disc"]')!);
+    const at = four.map(({ label }) => middle(page.getByRole("button", { name: label }).element()).map((value, axis) => Math.round(value - (axis === 0 ? x : y))));
+    expect(at.map((point) => point.map((value) => value + 0))).toEqual([[0, -82], [82, 0], [0, 82], [-82, 0]]);
+  });
+
+  it("keeps ten reactions on the disc, and wraps eleven in rows on a panel with its own close button and no art", async () => {
+    await page.viewport(414, 896);
+    const some = (count: number) => Array.from({ length: count }, (_, i) => ({ id: String(i), label: `Choice ${i}`, emoji: "🔥" }));
+    const rerender = await render(<ReactionRing label="React" centre="Art" reactions={some(10)} open />);
+    expect(document.querySelector('[data-presentation="disc"]')).not.toBeNull();
+    expect(document.querySelectorAll('[data-slot="reaction-ring-centre"]')).toHaveLength(1);
+    expect(document.querySelectorAll("[data-ring-close]")).toHaveLength(1);
+    await rerender(<ReactionRing label="React" centre="Art" reactions={some(11)} />);
+    const panel = document.querySelector('[data-presentation="panel"]')!;
+    expect(document.querySelector('[data-slot="reaction-ring-centre"]')).toBeNull();
+    expect(document.querySelectorAll("[data-ring-close]")).toHaveLength(1);
+    expect(panel.querySelectorAll("[data-ring-close]")).toHaveLength(1);
+    const cells = [...panel.querySelectorAll<HTMLElement>("[data-reaction-id]")];
+    expect(cells.map((cell) => [getComputedStyle(cell).position, cell.style.length])).toEqual(cells.map(() => ["static", 0]));
+    expect(cells[1]!.getBoundingClientRect().left).toBeGreaterThanOrEqual(cells[0]!.getBoundingClientRect().right);
+    expect(cells[10]!.getBoundingClientRect().top).toBeGreaterThanOrEqual(cells[0]!.getBoundingClientRect().bottom);
+    await page.getByRole("button", { name: "Close" }).click();
+    await expect.poll(() => document.querySelector('[role="dialog"]')).toBeNull();
+    await expect.element(page.getByRole("button", { name: "React" })).toHaveFocus();
+  });
+
+  it("draws a face on the button and a cross on the close button", async () => {
+    await render(<ReactionRing label="React" reactions={items} open />);
+    for (const button of [host.querySelector("button")!, document.querySelector("[data-ring-close]")!]) {
+      expect(button.querySelector("svg")?.getBoundingClientRect().width).toBe(20);
+    }
+  });
+
   it("leaves the controls still under reduced motion", async () => {
     await commands.emulateMedia({ reducedMotion: "reduce" });
     await render(<ReactionRing label="React" reactions={items} open />);
@@ -258,5 +385,18 @@ describe("ReactionRing", () => {
     const button = page.getByRole("button", { name: "Fire", pressed: true });
     await expect.element(button).toBeDisabled();
     expect(press).not.toHaveBeenCalled();
+  });
+
+  it("fills only the person's own reaction, and is nobody's until told", async () => {
+    await render(<><Reaction label="Fire" emoji="🔥" mine /><Reaction label="Heart" emoji="❤️" /></>);
+    const fire = page.getByRole("button", { name: "Fire" }).element();
+    const heart = page.getByRole("button", { name: "Heart" }).element();
+    expect([fire, heart].map((button) => button.getAttribute("aria-pressed"))).toEqual(["true", "false"]);
+    const accent = document.createElement("div");
+    accent.style.backgroundColor = "var(--accent)";
+    host.append(accent);
+    expect(getComputedStyle(fire).backgroundColor).toBe(getComputedStyle(accent).backgroundColor);
+    expect(getComputedStyle(heart).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+    expect(getComputedStyle(fire).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
   });
 });

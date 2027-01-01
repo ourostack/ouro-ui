@@ -45,6 +45,21 @@ describe("OuroScreen reactions", () => {
     expect(report).not.toHaveBeenCalled();
   });
 
+  it("draws a standalone reaction as not theirs and unavailable when the tree says so, by the name the tree gives it", async () => {
+    const tree = node("root", "Stack", {}, [
+      reaction("like", "Like", { "@label": "Like Maya's photo" }),
+      reaction("love", "Love", { disabled: true }),
+      node("ring", "Screen.ReactionRing", { label: "React", "@label": "React to Maya", open: true }, [reaction("wow", "Wow", { "@label": "Wow, Maya" })]),
+    ]);
+    const report = vi.fn();
+    const events = vi.fn(() => tree);
+    const { host } = await mount(<OuroScreen catalog={screenCatalog()} tree={tree} onProblems={report} onEvent={events} />);
+    const drawn = [...host.querySelectorAll<HTMLButtonElement>("button")].map((button) => [button.getAttribute("aria-label"), button.getAttribute("aria-pressed"), button.disabled]);
+    expect(drawn).toEqual([["Like Maya's photo", "false", false], ["Love", "false", true], ["React to Maya", null, false]]);
+    await expect.element(page.getByRole("button", { name: "Wow, Maya" })).toHaveFocus();
+    expect(report).not.toHaveBeenCalled();
+  });
+
   it("keeps focus on a standalone reaction when the tree moves it", async () => {
     const tree = (move: boolean) => node("root", "Stack", {}, [
       node("left", "Stack", {}, move ? [] : [reaction("like", "Like")]),

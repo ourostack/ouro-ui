@@ -30,6 +30,7 @@ export interface ReactionProps {
  * <Reaction label="Fire" emoji="🔥" mine onPress={() => {}} />
  */
 export function Reaction({ label, emoji, mine = false, disabled, onPress, ref }: ReactionProps): JSX.Element {
+  // Stryker disable next-line StringLiteral: the name goes before this component's own messages, and it has none.
   useDevWarnings("Reaction", undefined);
   return (
     <button
