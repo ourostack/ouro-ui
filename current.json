@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2027-01-01T08:32:22.304Z",
+  "generatedAt": "2027-01-01T08:58:31.618Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -296,7 +296,7 @@
     },
     {
       "repo": "ourostack/ouro-current-fixture-windows",
-      "state": "skipped",
+      "state": "pr",
       "pins": [
         {
           "file": "src/FixtureApp/FixtureApp.csproj",
@@ -480,7 +480,7 @@
     },
     {
       "repo": "ourostack/ouroboros-website",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -490,7 +490,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1145,
+        "url": "https://github.com/ourostack/ouroboros-website/pull/1145"
+      }
     },
     {
       "repo": "ourostack/ourostack.github.io",
