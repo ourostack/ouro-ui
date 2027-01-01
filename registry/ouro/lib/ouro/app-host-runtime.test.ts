@@ -74,6 +74,8 @@ const locksOf = async (name: string) => {
 function timers() {
   const live = new Map<unknown, { delay: number; go: () => void }>();
   const delays: number[] = [];
+  // Vitest sets a timer of its own the first time it's asked this, as `expect.poll` does.
+  vi.isFakeTimers();
   const set = globalThis.setTimeout, clear = globalThis.clearTimeout;
   vi.spyOn(globalThis, "setTimeout").mockImplementation(((call: () => void, delay = 0) => {
     const go = () => { live.delete(id); call(); };
@@ -276,6 +278,16 @@ describe("a browser app host", () => {
     await expect.poll(pages).toEqual(["version"]);
   });
 
+  it("closes at once when it shows its own page", async () => {
+    const { host, pages } = tab(appName(), () => ({ v: 1 }) as unknown as NormalReply);
+    await host.open();
+    await expect.poll(pages).toEqual(["version"]);
+    let over = false;
+    void host.close().then(() => { over = true; });
+    // short poll: a close that waits for a brain would end only after ten seconds.
+    await expect.poll(() => over, { timeout: 5_000 }).toBe(true);
+  });
+
   it("shows its own page when the store can't be read", async () => {
     const name = appName();
     vi.spyOn(indexedDB, "open").mockImplementation(() => { throw new DOMException("no", "UnknownError"); });
@@ -406,6 +418,7 @@ describe("a browser app host that is ended early", () => {
     textSize = 0;
     await first.host.close();
     await expect.poll(second.pages).toEqual(["store-in-use", "brain-stopped"]);
+    expect(second.reports()).toContain("the app couldn't start");
     await expect.poll(() => locksOf(name)).toEqual([0, 0]);
   });
 
@@ -891,6 +904,18 @@ describe("an app open in several tabs", () => {
 describe("a browser app host, in detail", () => {
   const button = { id: "root", component: "Stack", props: {}, children: [{ id: "add", component: "Screen.Button", props: { label: "Add" }, children: [] }] };
   const types = (got: Message[]) => got.map((message) => message.type);
+  /** An app that has answered its start, with both of its clocks stopped: `now` is the device's and `ran` the running time. */
+  async function started() {
+    const clocks = timers();
+    const app = tab(appName(), nothing);
+    await app.host.open();
+    await expect.poll(() => app.got).toHaveLength(1);
+    await expect.poll(() => clocks.waiting().map((delay) => delay > 50_000)).toEqual([true]);
+    const time = { now: Date.now(), ran: Math.ceil(performance.now()) };
+    vi.spyOn(Date, "now").mockImplementation(() => time.now);
+    vi.spyOn(performance, "now").mockImplementation(() => time.ran);
+    return { app, time, ...clocks };
+  }
 
   it("gives the brain a press with the button's name, and back", async () => {
     const { host, got, reports } = tab(appName(), (message) => message.type === "start" ? { v: 2, tree: button, canBack: true } as NormalReply : { v: 2 });
@@ -1022,8 +1047,56 @@ describe("a browser app host, in detail", () => {
     const { host, got } = tab(appName(), nothing);
     await host.open();
     await expect.poll(() => got).toHaveLength(1);
-    await expect.poll(() => waiting().map((delay) => delay > 50_000)).toEqual([true]);
+    await expect.poll(() => waiting().map((delay) => delay > 50_000 && delay <= 60_001)).toEqual([true]);
     expect(delays.filter((delay) => !(delay > 0))).toEqual([]);
+  });
+
+  it("arranges nothing more once a start has proved good", async () => {
+    const { app, waiting, fire, time } = await started();
+    time.now += 60_000;
+    time.ran += 60_000;
+    fire(waiting()[0]!);
+    expect(app.host["model"].startedAt).toBeNull();
+    expect(waiting()).toEqual([]);
+  });
+
+  it("arranges nothing for a start that was answered after the app let go of its lock", async () => {
+    const { waiting } = timers();
+    let answer!: (reply: NormalReply) => void;
+    const { host } = tab(appName(), () => new Promise<NormalReply>((resolve) => { answer = resolve; }));
+    await host.open();
+    await expect.poll(() => answer).toBeDefined();
+    host.life("background");
+    host.timeUp();
+    expect(host["model"].lock).toBe("released");
+    expect(waiting()).toEqual([1_000]);
+    answer({ v: 2 });
+    await expect.poll(() => host["model"].active).toBeNull();
+    expect(host["model"].startedAt).not.toBeNull();
+    expect(waiting()).toEqual([]);
+  });
+
+  it("only checks a brain that is still at its start, though a minute passed while the page slept", async () => {
+    const { waiting } = timers();
+    const { host, got } = tab(appName(), () => new Promise<NormalReply>(() => {}));
+    await host.open();
+    await expect.poll(() => got).toHaveLength(1);
+    expect(waiting()).toEqual([1_000]);
+    const late = Date.now() + 61_000;
+    vi.spyOn(Date, "now").mockReturnValue(late);
+    host.back();
+    expect(waiting()).toEqual([1_000]);
+  });
+
+  it("keeps the clock it has until it would be more than a millisecond late", async () => {
+    const { app, delays, time } = await started();
+    const arranged = (later: number) => {
+      delays.length = 0;
+      time.now += later;
+      app.host.back();
+      return delays.length;
+    };
+    expect([arranged(10), arranged(0), arranged(1), arranged(1)]).toEqual([1, 0, 0, 1]);
   });
 
   it("wakes the brain when it asked, not when it next checks it", async () => {
@@ -1114,6 +1187,106 @@ describe("a browser app host, in detail", () => {
     expect(types(got).filter((type) => type === "errand")).toHaveLength(1);
     // One that came back here would be given to the next brain.
     expect(host["model"].inbox).toEqual([]);
+  });
+
+  /** An app that looks in its inbox, which has these errands, while its brain still works on the first. */
+  async function looksWhileItWorks(ids: string[]) {
+    const name = appName();
+    const errands = ids.map((id) => ({ id, value: { link: `https://example.test/${id}` } }));
+    const store = new BrowserStore(name);
+    await store.append(errands[0]!);
+    store.close();
+    let answer!: (reply: NormalReply) => void;
+    const app = tab(name, (message) => message.type === "errand" && message.id === ids[0]
+      ? new Promise<NormalReply>((resolve) => { answer = resolve; }) : { v: 2 });
+    await app.host.open();
+    await expect.poll(() => types(app.got)).toEqual(["start", "errand"]);
+    let found!: () => void;
+    const looking = vi.spyOn(BrowserStore.prototype, "inbox").mockImplementation(() => new Promise((resolve) => { found = () => resolve(errands); }));
+    otherTab(name).post("inbox");
+    await expect.poll(() => looking.mock.calls).toHaveLength(1);
+    answer({ v: 2, errandsDone: [ids[0]!] });
+    await expect.poll(() => app.host["model"].inbox).toEqual([]);
+    return { name, ...app, looking, found };
+  }
+
+  it("gives the next errand it found in the inbox while the one before it is being taken out", async () => {
+    const { got, found } = await looksWhileItWorks(["one", "two"]);
+    found();
+    await expect.poll(() => got.flatMap((message) => message.type === "errand" ? message.id : [])).toEqual(["one", "two"]);
+  });
+
+  it("doesn't keep an errand again that was done just before it ended", async () => {
+    const { name, host, looking, found } = await looksWhileItWorks(["one"]);
+    const ending = host.dispose();
+    found();
+    await ending;
+    looking.mockRestore();
+    const store = new BrowserStore(name);
+    expect(await store.inbox()).toEqual([]);
+    store.close();
+  });
+
+  it("stops a finish job its brain cancelled just before it ended", async () => {
+    const name = appName();
+    const signals: AbortSignal[] = [];
+    let answer!: (reply: NormalReply) => void;
+    const job = { id: "long", kind: "action", finish: true, input: { name: "long", input: null } };
+    const { host } = tab(name, (message) => {
+      if (message.type === "start") return { v: 2, jobs: [job] } as NormalReply;
+      return new Promise<NormalReply>((resolve) => { answer = resolve; });
+    }, false, { actions: { long: (_, signal) => new Promise(() => { signals.push(signal); }) } });
+    await host.open();
+    await expect.poll(() => signals).toHaveLength(1);
+    host.device({ change: "network", value: "offline" });
+    await expect.poll(() => answer).toBeDefined();
+    const looking = holdStore("inbox");
+    otherTab(name).post("inbox");
+    await expect.poll(() => looking.wait).toHaveLength(1);
+    answer({ v: 2, cancel: ["long"] });
+    await expect.poll(() => host["queue"].map((work) => work.type)).toContain("cancel-job");
+    expect(signals[0]!.aborted).toBe(false);
+    void host.dispose();
+    expect(signals[0]!.aborted).toBe(true);
+  });
+
+  it("starts though another tab put something in the inbox while it was reading the store", async () => {
+    const name = appName();
+    const first = tab(name, nothing);
+    await first.host.open();
+    const { host, got } = tab(name, nothing);
+    await host.open();
+    const read = holdStore("read");
+    await first.host.close();
+    await expect.poll(() => read.wait).toHaveLength(1);
+    otherTab(name).post("inbox");
+    await allHeard(name);
+    expect(host["queue"]).not.toHaveLength(0);
+    read.goOn();
+    await expect.poll(() => got).toMatchObject([{ type: "start" }]);
+  });
+
+  it("lets another tab in when its time is up by the running time, in the back and with the device's clock stopped", async () => {
+    const name = appName();
+    vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    const { waiting, fire } = timers();
+    const { host, got } = tab(name, (message) => message.type === "start" ? { v: 2 } : new Promise(() => {}));
+    await host.open();
+    await expect.poll(() => got).toHaveLength(1);
+    await expect.poll(() => waiting().map((delay) => delay > 50_000)).toEqual([true]);
+    let time = Math.ceil(performance.now());
+    vi.spyOn(performance, "now").mockImplementation(() => time);
+    vi.spyOn(Date, "now").mockReturnValue(Date.now());
+    host.device({ change: "network", value: "offline" });
+    time += 400;
+    otherTab(name).post({ at: Date.now(), by: "z" });
+    await allHeard(name);
+    time += 600;
+    fire(1_000);
+    expect(host["model"].lock).toBe("held");
+    time += 400;
+    fire(400);
+    expect(host["model"].lock).toBe("released");
   });
 
   it("gives its lock only to a tab that asks for it in the right words", async () => {
