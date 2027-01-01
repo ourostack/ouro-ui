@@ -1560,21 +1560,24 @@ export const resetPointer: BrowserCommand<[]> = async (ctx) => {
   };
   const drag = (type: "dragOver" | "dragCancel") =>
     session?.send("Input.dispatchDragEvent", { type, x: -1, y: -1, data: { items: [], dragOperationsMask: 65535 } });
-  await release();
   // Chromium 158 crashes, and takes every open page with it, when the cancel arrives before the page has answered the first drag-over
-  // of a drag the browser has just opened. With the buttons up no new drag opens, and two frames let the page start one already on its way.
-  // The page answers in order: by its first answer here the browser has opened that drag, and by the second it has the drag's own.
-  if (session) {
-    await atMost(5000, ctx.page.evaluate(TWO_FRAMES).catch(() => {}));
+  // of a drag the browser has just opened. The page answers in order: by its first answer here the browser has opened a drag that was
+  // on its way, and by the second it has that drag's own.
+  const cancel = async () => {
+    if (!session) return;
     await atMost(5000, (async () => {
       await drag("dragOver");
       await drag("dragOver");
     })().catch(() => {}));
-  }
-  await drag("dragCancel");
+    await drag("dragCancel");
+  };
+  await release();
+  // With the buttons up no new drag opens, and two frames let the page start one already on its way.
+  if (session) await atMost(5000, ctx.page.evaluate(TWO_FRAMES).catch(() => {}));
+  await cancel();
   // The open drag may have swallowed the first release, or a WebKit drag kept its button down.
   await release();
-  await drag("dragCancel");
+  await cancel();
 };
 
 /**

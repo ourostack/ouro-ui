@@ -37,7 +37,7 @@ async function sentTo(t, { moves, draws, answers = true }) {
   };
   let done = false;
   const reset = resetPointer({ page, provider: { name: "playwright" } }).finally(() => (done = true));
-  while (!done && now < 20_000) {
+  while (!done && now < 30_000) {
     await new Promise((resolve) => timers.setImmediate(resolve));
     if (done) break;
     t.mock.timers.tick(100);
@@ -53,14 +53,14 @@ const answered = ["dragOver", "answered", "dragOver", "answered"];
 // Chromium 158 can crash on a cancel sent before this.
 test("resetPointer sends Chromium no cancel until the buttons are up, the page has drawn two frames and it has answered two drag-overs", async (t) => {
   const sent = await sentTo(t, { moves: true, draws: true });
-  assert.deepEqual(sent.map(({ what }) => what), [...release, "frame", "frame", ...answered, "dragCancel", ...release, "dragCancel"]);
+  assert.deepEqual(sent.map(({ what }) => what), [...release, "frame", "frame", ...answered, "dragCancel", ...release, ...answered, "dragCancel"]);
 });
 
 // By its code, Playwright's move waits for good when the page reports a drag that the browser never hands over, which two
 // moves at once could cause. No recorded run shows it (moves that overlapped returned), so this page never answers a move.
 test("resetPointer still releases every button and cancels the drag when Playwright's moves never return and no frame or answer comes", async (t) => {
   const sent = await sentTo(t, { moves: false, draws: false, answers: false });
-  assert.deepEqual(sent.map(({ what }) => what), [...release, "dragOver", "dragCancel", ...release, "dragCancel"]);
+  assert.deepEqual(sent.map(({ what }) => what), [...release, "dragOver", "dragCancel", ...release, "dragOver", "dragCancel"]);
   const [released, cancelled] = ["middle", "dragCancel"].map((first) => sent.find(({ what }) => what === first).now);
   assert.ok(cancelled - released >= 10_000, `the cancel waited ${cancelled - released} ms for a frame and an answer`);
 });
