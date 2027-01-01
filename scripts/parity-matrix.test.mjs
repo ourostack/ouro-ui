@@ -35,10 +35,10 @@ test("a platform has a piece when its own test loads the shared cases, and a sou
   assert.deepEqual(readData().webPieces, ["turn"]);
 });
 
-test("the pieces table says which platforms run a piece's shared cases, and which pieces have none", () => {
+test("the pieces table says which platforms run a piece's shared cases", () => {
   const rows = renderMatrix({ ...readData(), platforms: { apple: {}, android: { pieces: ["turn"] }, windows: { pieces: [] } } }).split("\n");
   assert.match(rows.find((row) => row.startsWith("| Rotation |")), /turn\.cases\.json\) \| Runs them \| Not yet \| Runs them \| Not yet \|$/);
-  assert.match(rows.find((row) => row.startsWith("| Haptics |")), /\[None yet\]\(.+\) \| Needs cases \| Needs cases \| Needs cases \| Needs cases \|$/);
+  assert.match(rows.find((row) => row.startsWith("| Haptics |")), /haptics\.cases\.json\) \| Not yet \| Not yet \| Not yet \| Not yet \|$/);
 });
 
 test("the Android and Windows guides direct missing parts to their native kits and core cases", () => {
@@ -53,7 +53,7 @@ test("the Android and Windows guides direct missing parts to their native kits a
 test("the hourly Apple release check reads GitHub again for the parity matrix, and a change to it runs that check", () => {
   const workflow = real(".github/workflows/apple-release.yml");
   assert.match(workflow, /node scripts\/parity-matrix\.mjs --live/);
-  const pieceTests = PIECES.flatMap(({ cases }) => (cases ? [`test/${cases}.test.ts`] : []));
+  const pieceTests = PIECES.map(({ cases }) => `test/${cases}.test.ts`);
   for (const path of ["docs/platforms/parity.md", "scripts/parity-matrix.mjs", ...pieceTests]) {
     assert.equal(workflow.split(`\n      - ${path}\n`).length - 1, 2, `${path} in the push and pull_request paths`);
     assert.ok(workflow.includes(`\n            ${path}\n`), `${path} in the sparse checkout`);

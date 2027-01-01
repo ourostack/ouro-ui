@@ -47,19 +47,17 @@ export const KIT_SOURCES = {
   windows: { files: /^src\/Ouro\.UI\.Windows\/[^/]+\.cs$/, components: windowsComponents, specs: /^vendor\/core\/components\/[^/]+\.spec\.json$/ },
 };
 /**
- * The pieces parts are made from. `cases` names a piece's shared cases in core (standard/hx/<cases>.cases.json); one with
- * none waits for them. A platform has a piece when its own tests load those cases, since a source name proves nothing
- * (Android's OuroPress records where a press came from).
+ * The pieces parts are made from. `cases` names a piece's shared cases in core (standard/hx/<cases>.cases.json). A platform
+ * has a piece when its own tests load those cases, since a source name proves nothing (Android's OuroPress records where a
+ * press came from).
  */
 export const PIECES = [
-  { name: "Press feedback" },
-  { name: "Spring settling" },
-  { name: "Haptics" },
-  { name: "Gestures" },
+  { name: "Press feedback", cases: "press" },
+  { name: "Spring settling", cases: "spring" },
+  { name: "Haptics", cases: "haptics" },
+  { name: "Gestures", cases: "gestures" },
   { name: "Rotation", cases: "turn" },
 ];
-/** The core issue for the pieces with no shared cases. */
-const PIECE_CASES_ISSUE = "https://github.com/ourostack/ouro-ui-core/issues/404";
 /** Where each platform's test of a piece's cases is, given the cases' name with a capital (Turn). */
 const PIECE_TESTS = {
   web: (name) => new RegExp(`^test/${name.toLowerCase()}\\.test\\.tsx?$`),
@@ -166,11 +164,11 @@ export function kitClaims(specs) {
 const pieceTest = (id, cases) => PIECE_TESTS[id](cases[0].toUpperCase() + cases.slice(1));
 
 /** Matches a path that is a platform's test of some piece's cases. */
-const pieceTests = (id) => ({ test: (path) => PIECES.some(({ cases }) => cases && pieceTest(id, cases).test(path)) });
+const pieceTests = (id) => ({ test: (path) => PIECES.some(({ cases }) => pieceTest(id, cases).test(path)) });
 
 /** The pieces whose shared cases a platform's tests load, by the cases' name. `files` maps each test's path to its text. */
 export function pieceNames(id, files) {
-  return PIECES.filter(({ cases }) => cases && Object.entries(files).some(([path, text]) => pieceTest(id, cases).test(path) && new RegExp(`["/]${cases}\\.cases\\.json"`).test(text))).map(({ cases }) => cases);
+  return PIECES.filter(({ cases }) => Object.entries(files).some(([path, text]) => pieceTest(id, cases).test(path) && new RegExp(`["/]${cases}\\.cases\\.json"`).test(text))).map(({ cases }) => cases);
 }
 
 /** The four platforms' rows: one per web component, then any component only another platform has. */
@@ -244,10 +242,7 @@ export function renderMatrix({ web, platforms, componentClaims, actionClaims, ga
     return platform.tag ? `[${platform.repo} ${platform.tag}](https://github.com/${platform.repo}/releases/tag/${platform.tag} "verify:equals(${PLATFORMS}#${id}.tag)=${platform.tag}")` : `Not yet: [${platform.repo}](https://github.com/${platform.repo}) is waiting for a builder`;
   };
   const loads = (id, cases) => (id === "web" ? webPieces : (platforms[id]?.pieces ?? [])).includes(cases);
-  const pieceRow = ({ name, cases }) =>
-    cases
-      ? `| ${name} | [\`${cases}.cases.json\`](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/${cases}.cases.json) | ${ids.map((id) => (loads(id, cases) ? "Runs them" : "Not yet")).join(" | ")} |`
-      : `| ${name} | [None yet](${PIECE_CASES_ISSUE}) | ${ids.map(() => "Needs cases").join(" | ")} |`;
+  const pieceRow = ({ name, cases }) => `| ${name} | [\`${cases}.cases.json\`](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/${cases}.cases.json) | ${ids.map((id) => (loads(id, cases) ? "Runs them" : "Not yet")).join(" | ")} |`;
   const lines = [
     START,
     "",

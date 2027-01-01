@@ -14,9 +14,9 @@ An empty component cell is one of three things.[^gaps] "Not built yet" is work t
 
 - **Apple:** [ourostack/ouro-ui-apple v1.27.0](https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.27.0 "verify:equals(scripts/parity-data/platforms.json#apple.tag)=v1.27.0")
 
-- **Android:** [ourostack/ouro-ui-android v0.27.0](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.27.0 "verify:equals(scripts/parity-data/platforms.json#android.tag)=v0.27.0")
+- **Android:** [ourostack/ouro-ui-android v0.28.1](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.28.1 "verify:equals(scripts/parity-data/platforms.json#android.tag)=v0.28.1")
 
-- **Windows:** [ourostack/ouro-ui-windows v0.27.1](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.27.1 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.27.1")
+- **Windows:** [ourostack/ouro-ui-windows v0.28.0](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.28.0 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.28.0")
 
 Component names: Web has 156 of 165, Apple has 39 of 165, Android has 32 of 165, Windows has 36 of 165.[^matrix]
 
@@ -225,10 +225,10 @@ The pieces parts are made from. A platform has a piece when its own tests run co
 
 | Piece | Shared cases | Web | Apple | Android | Windows |
 |---|---|---|---|---|---|
-| Press feedback | [None yet](https://github.com/ourostack/ouro-ui-core/issues/404) | Needs cases | Needs cases | Needs cases | Needs cases |
-| Spring settling | [None yet](https://github.com/ourostack/ouro-ui-core/issues/404) | Needs cases | Needs cases | Needs cases | Needs cases |
-| Haptics | [None yet](https://github.com/ourostack/ouro-ui-core/issues/404) | Needs cases | Needs cases | Needs cases | Needs cases |
-| Gestures | [None yet](https://github.com/ourostack/ouro-ui-core/issues/404) | Needs cases | Needs cases | Needs cases | Needs cases |
+| Press feedback | [`press.cases.json`](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/press.cases.json) | Not yet | Not yet | Not yet | Not yet |
+| Spring settling | [`spring.cases.json`](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/spring.cases.json) | Not yet | Not yet | Not yet | Not yet |
+| Haptics | [`haptics.cases.json`](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/haptics.cases.json) | Not yet | Not yet | Not yet | Not yet |
+| Gestures | [`gestures.cases.json`](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/gestures.cases.json) | Not yet | Not yet | Not yet | Not yet |
 | Rotation | [`turn.cases.json`](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/turn.cases.json) | Runs them | Not yet | Runs them | Runs them |
 
 <!-- parity-matrix:end -->
@@ -268,7 +268,7 @@ The [remaining web files and regeneration steps](../../AGENTS.md#adding-a-compon
 [^hourly]: .github/workflows/apple-release.yml verify:fileLine(.github/workflows/apple-release.yml, /node scripts\/parity-matrix\.mjs --live/)
 [^pages-matrix]: .github/workflows/pages.yml verify:testExists(scripts/workflows.test.mjs::Pages writes the other kits' newest releases into the parity matrix before it builds, and keeps main's copy when GitHub cannot be read)
 [^no-results]: scripts/parity-matrix.mjs; scripts/parity-matrix.test.mjs verify:testExists(scripts/parity-matrix.test.mjs::the parity page separates implementation names and claim mappings from case-pass results)
-[^foundations]: scripts/parity-matrix.test.mjs verify:testExists(scripts/parity-matrix.test.mjs::a platform has a piece when its own test loads the shared cases, and a source name is no proof) verify:testExists(scripts/parity-matrix.test.mjs::the pieces table says which platforms run a piece's shared cases, and which pieces have none)
+[^foundations]: scripts/parity-matrix.test.mjs verify:testExists(scripts/parity-matrix.test.mjs::a platform has a piece when its own test loads the shared cases, and a source name is no proof) verify:testExists(scripts/parity-matrix.test.mjs::the pieces table says which platforms run a piece's shared cases)
 [^needs]: scripts/part-needs.mjs verify:testExists(scripts/part-needs.test.mjs::a part an app needs now comes first, then the parts more products use, then the later in web's order)
 [^needs-pages]: .github/workflows/pages.yml verify:testExists(scripts/workflows.test.mjs::Pages fills in what to build next from the newest adoption ledger, before the site builds)
 [^exports]: scripts/gen-docs.test.mjs verify:testExists(scripts/gen-docs.test.mjs::an export with no @group, or an unknown one, fails the generator with the fix) verify:testExists(scripts/gen-docs.test.mjs::a component doc has purpose, import, example, props, and use-instead guidance)
