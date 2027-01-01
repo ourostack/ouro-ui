@@ -1238,6 +1238,42 @@ describe("centered dialog", () => {
     expect(getComputedStyle(element).overflowY).toBe("visible");
   });
 
+  it("rechecks chrome-only scrolling when the popup or its header and footer resize", async () => {
+    await page.viewport(800, 320);
+    await render(
+      <DialogRoot open>
+        <DialogPortal>
+          <DialogBackdrop />
+          <DialogViewport>
+            <DialogPopupUnchecked size="md" scrollFallback style={{ height: 200 }}>
+              <div data-ouro-dialog-header="" style={{ height: 60, flexShrink: 0 }}>
+                <DialogTitle>Review recipe</DialogTitle>
+              </div>
+              <DialogFooter style={{ height: 40, flexShrink: 0 }}><Button>Save changes</Button></DialogFooter>
+            </DialogPopupUnchecked>
+          </DialogViewport>
+        </DialogPortal>
+      </DialogRoot>,
+    );
+    await settled();
+    const element = popup()!;
+    const header = element.querySelector<HTMLElement>("[data-ouro-dialog-header]")!;
+    const footer = element.querySelector<HTMLElement>("[data-slot=dialog-footer]")!;
+    expect(element.hasAttribute("data-ouro-scroll-all")).toBe(false);
+    header.style.height = `${element.clientHeight - footer.offsetHeight + 1}px`;
+    await nextFrame();
+    await nextFrame();
+    expect(element.hasAttribute("data-ouro-scroll-all")).toBe(false);
+    header.style.height = `${header.offsetHeight + 10}px`;
+    await expect.poll(() => element.hasAttribute("data-ouro-scroll-all")).toBe(true);
+    element.style.height = `${element.clientHeight + 40}px`;
+    await expect.poll(() => element.hasAttribute("data-ouro-scroll-all")).toBe(false);
+    footer.style.height = `${footer.offsetHeight + 100}px`;
+    await expect.poll(() => element.hasAttribute("data-ouro-scroll-all")).toBe(true);
+    footer.style.height = "40px";
+    await expect.poll(() => element.hasAttribute("data-ouro-scroll-all")).toBe(false);
+  });
+
   it("rechecks scrolling after an existing body child changes size without changing its text", async () => {
     await page.viewport(800, 320);
     const element = await openUncontrolled({
