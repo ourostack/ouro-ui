@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2027-01-01T03:37:54.774Z",
+  "generatedAt": "2027-01-01T04:01:58.203Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -179,7 +179,7 @@
     },
     {
       "repo": "ourostack/flow-review",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": "upstream-sources.lock.json",
@@ -198,7 +198,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1162,
+        "url": "https://github.com/ourostack/flow-review/pull/1162"
+      }
     },
     {
       "repo": "ourostack/friends",
@@ -410,36 +413,33 @@
     },
     {
       "repo": "ourostack/ouro-work-substrate",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.18.29",
+          "current": "v1.18.35",
           "latest": "v1.18.35",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 8a33a1c",
-          "label": "the 31 Dec build",
+          "current": "commit 8e38585",
+          "label": "the 1 Jan build",
           "latest": "v1.3.1501",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "core",
-          "current": "commit e558d49",
-          "label": "the 31 Dec build",
+          "current": "commit 45a72e8",
+          "label": "the 1 Jan build",
           "latest": "v1.18.35",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1241,
-        "url": "https://github.com/ourostack/ouro-work-substrate/pull/1241"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouroboros",
@@ -462,29 +462,29 @@
         {
           "file": "engine/crates/ouro-daemon/desk.lock.json",
           "follows": "desk",
-          "current": "v3.2.1646",
+          "current": "v3.2.1653",
           "latest": "v3.2.1653",
-          "behind": true
+          "behind": false
         },
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.18.28",
+          "current": "v1.18.34",
           "latest": "v1.18.35",
           "behind": true
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit f0cc902",
-          "label": "the 31 Dec build",
+          "current": "commit f0f3369",
+          "label": "the 1 Jan build",
           "latest": "v1.3.1501",
           "behind": true
         }
       ],
       "pr": {
-        "number": 6115,
-        "url": "https://github.com/ourostack/ouroboros/pull/6115"
+        "number": 6163,
+        "url": "https://github.com/ourostack/ouroboros/pull/6163"
       }
     },
     {
@@ -611,7 +611,7 @@
     },
     {
       "repo": "spoonjoy/spoonjoy-v2",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -628,7 +628,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1901,
+        "url": "https://github.com/spoonjoy/spoonjoy-v2/pull/1901"
+      }
     }
   ]
 }
