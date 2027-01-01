@@ -211,6 +211,8 @@ export function ScreenPage({ props: p, label, onRefresh, buttonRef, children }: 
         <header
           ref={bar}
           data-slot="ouro-screen-page-bar"
+          data-ouro-allow="opaque-scroll-shelf"
+          data-ouro-allow-why="The page's bar is solid, so its title reads at full contrast on the app's colour whatever scrolls under it."
           style={barStyle}
           className={cn(
             "relative box-border grid min-h-11 items-center border-0 border-b border-solid pt-[env(safe-area-inset-top,0px)]",
@@ -230,6 +232,7 @@ export function ScreenPage({ props: p, label, onRefresh, buttonRef, children }: 
               data-ouro-part="refresh"
               aria-label={(p.refreshLabel ?? "Refresh") as string}
               aria-disabled={busy || undefined}
+              aria-busy={busy || undefined}
               onClick={(event) => void refresh(pressOrigin(event))}
               className={cn(
                 "press relative m-0 box-border inline-flex size-9 cursor-pointer touch-manipulation appearance-none items-center justify-center justify-self-center rounded-ouro-control border-2 border-solid border-transparent bg-transparent p-0 text-inherit [-webkit-tap-highlight-color:transparent]",

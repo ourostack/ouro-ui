@@ -63,7 +63,7 @@ const people = ["Maya", "Leo", "Ana", "Sam", "Noor", "Kai", "Ines", "Theo", "Uma
 function visits(count: number, props: ComposedNode["props"]) {
   return node("visits", "Screen.Page", { title: "Market", refreshable: true, ...props }, Array.from({ length: count }, (_, index) => count - index).flatMap((number) => [
     node(`visit-${number}`, "Screen.Item", { title: people[number % people.length]!, description: `Basket ${number}` }),
-    node(`line-${number}`, "Separator"),
+    ...(number > 1 ? [node(`line-${number}`, "Separator")] : []),
   ]));
 }
 
@@ -79,7 +79,7 @@ function VisitsScreen({ rows = 24, ...props }: { rows?: number; fill?: string; l
 
 const settings = node("settings", "Screen.Page", { title: "Settings" }, [
   node("words", "Text", { text: "Dark at night" }),
-  node("note", "Alert", { title: "Saved", text: "Your choice is on every device.", tone: "success" }),
+  node("note", "Card", {}, [node("note-words", "Text", { text: "What you choose here follows you to every device.", tone: "muted" })]),
   node("share", "Screen.Button", { label: "Share", variant: "soft" }),
 ]);
 

@@ -196,6 +196,7 @@ describe("OuroScreen's page", () => {
     await userEvent.keyboard("{Enter}");
     await userEvent.keyboard("{Enter} ");
     expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(button.getAttribute("aria-busy")).toBe("true");
     expect(part(host, "spinner")).not.toBeNull();
     expect(status.element().textContent).toBe("Refreshing");
     expect(onEvent.mock.calls.map(([event]) => event)).toEqual([{ id: "page", event: "refresh", origin: "keyboard" }]);
