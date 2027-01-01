@@ -7,12 +7,14 @@
 //   node feel/corners.mts --story button --scale 2   (one component; --story button/Playground for one story)
 //   node feel/corners.mts --engine wkwebview       (the system's own WebKit, at its screen's scale)
 //   node feel/corners.mts --scale 3 --shard 2/3    (the second of three even shares of the stories)
+//   node feel/corners.mts --pages 1                (one story at a time, instead of one for each core, up to four)
 //
 // It takes each component's first story, or every story with --all. It writes corners-report.json, corners-report.md and a
 // picture of each corner with a gap (reference, fallback, difference) to --out (.tmp/feel/corners), and exits 1 when a
 // story's corners have more gap pixels than its budget in --known (feel/corners-known.json; a story it does not list has
 // none), or none was measured. --write-known writes this run's totals into that file.
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import sharp from "sharp";
@@ -43,6 +45,7 @@ const { values } = parseArgs({
     out: { type: "string", default: join(work, "corners") },
     all: { type: "boolean", default: false },
     shard: { type: "string", default: "1/1" },
+    pages: { type: "string" },
     // Pictures the engine's own corners twice instead of against the fallback: the two must match, so the measure sees no noise.
     "noise-check": { type: "boolean", default: false },
     // Opens the page with the measure's own test fixtures, which no real run pictures.
@@ -60,6 +63,10 @@ if (!engineNames.includes(engine)) throw new Error(`--engine must be ${engineNam
 const scales = (values.scale ?? (engine === "wkwebview" ? ["0"] : ["1", "2", "3"])).map(Number);
 const [shardIndex, shardCount] = values.shard.split("/").map(Number) as [number, number];
 if (!(shardCount >= 1 && shardIndex >= 1 && shardIndex <= shardCount)) throw new Error(`--shard takes <index>/<count>, such as 2/3, not "${values.shard}".`);
+// Most of a picture's time is the page waiting for frames, so several pages wait at once, each with its own stories. The WKWebView
+// host is one window that writes one info file, so it stays alone.
+const pageCount = engine === "wkwebview" ? 1 : Number(values.pages ?? Math.min(4, availableParallelism()));
+if (!(Number.isInteger(pageCount) && pageCount >= 1)) throw new Error(`--pages takes a whole number of at least 1, not "${values.pages}".`);
 const out = resolve(values.out);
 const size = { width: Number(values.width), height: Number(values.height) };
 rmSync(out, { recursive: true, force: true });
@@ -175,44 +182,90 @@ interface Shot {
   corners: Corner[];
 }
 
-/**
- * Opens the corner page in `name` and pictures each chosen story in each state and scheme, once per mode. A state other than
- * rest is pictured only for a story with controls, which is where it is drawn.
- */
-async function sweep(name: EngineName, requested: number, modes: CornerMode[], only?: Set<string>) {
-  const hello = service.hello();
-  const opened: Opened = await open({ engine: name, url: `${service.url}corners.html${values.fixtures ? "?fixtures" : ""}`, service, size, ...(requested ? { scale: requested } : {}) });
-  const shots = new Map<string, Shot>();
+/** The corner page open in an engine, with the service that drives it. */
+interface CornerPage {
+  opened: Opened;
+  service: ProbeService;
+  info: { stories: string[]; native: boolean; dpr: number };
+  close(): Promise<void>;
+}
+
+/** Opens the corner page in `name` behind a service of its own, since a service drives one page. */
+async function openPage(name: EngineName, requested: number): Promise<CornerPage> {
+  const service = await serveWithProbe(join(work, "page"), probe);
+  let opened: Opened | undefined;
+  const close = async () => {
+    service.close();
+    await opened?.close();
+  };
   try {
+    const hello = service.hello();
+    // An engine that fails to open closes the service, which rejects this too; the engine's own error is the one to report.
+    hello.catch(() => undefined);
+    opened = await open({ engine: name, url: `${service.url}corners.html${values.fixtures ? "?fixtures" : ""}`, service, size, ...(requested ? { scale: requested } : {}) });
     await hello;
-    const info = await call<{ stories: string[]; native: boolean; dpr: number }>(service, "info");
-    const firsts = storiesToMeasure(info.stories, readKnown(resolve(values.known)), name, alsoMeasured, !!values.all);
-    // --story takes a story (`button/Playground`) or a component's stories file (`button`).
-    const named = values.story?.length ? info.stories.filter((story) => values.story!.some((part) => story === part || (firsts.includes(story) && story.split("/")[0] === part))) : firsts;
-    const chosen = named.filter((_, i) => i % shardCount === shardIndex - 1);
-    mkdirSync(join(work, "shots"), { recursive: true });
-    const used = info.native ? modes : modes.filter((mode) => mode !== "fallback");
-    for (const story of chosen) {
-      await call(service, "mount", story);
-      for (const scheme of schemes) {
-        for (const state of states) {
-          for (const mode of used) {
-            const key = `${story} ${state} ${scheme} ${mode}`;
-            if (only && !only.has(`${story} ${state} ${scheme}`)) continue;
-            const { corners, controls } = await call<{ corners: Corner[]; controls: number }>(service, "set", state, scheme, mode);
-            if (corners.length === 0 || (state !== "rest" && controls === 0)) break;
-            const path = join(work, "shots", `${slug(`${name}-${story}-${scheme}-${state}-${info.dpr}x-${mode}`)}.png`);
-            await opened.shoot(path);
-            shots.set(key, { story, state, scheme, path, corners });
-          }
-        }
-      }
-      console.log(`${story} in ${name} at ${info.dpr}x: pictured`);
-    }
-    return { shots, native: info.native, scale: info.dpr, engineVersion: opened.engineVersion, os: opened.os };
-  } finally {
-    await opened.close();
+    return { opened, service, info: await call(service, "info"), close };
+  } catch (error) {
+    await close();
+    throw error;
   }
+}
+
+/** Pictures `story` in each state and scheme, once per mode. A state other than rest is pictured only for a story with controls. */
+async function picture({ opened, service, info }: CornerPage, name: EngineName, story: string, modes: CornerMode[], only?: Set<string>): Promise<[string, Shot][]> {
+  const shots: [string, Shot][] = [];
+  await call(service, "mount", story);
+  for (const scheme of schemes) {
+    for (const state of states) {
+      for (const mode of modes) {
+        if (only && !only.has(`${story} ${state} ${scheme}`)) continue;
+        const { corners, controls } = await call<{ corners: Corner[]; controls: number }>(service, "set", state, scheme, mode);
+        if (corners.length === 0 || (state !== "rest" && controls === 0)) break;
+        const path = join(work, "shots", `${slug(`${name}-${story}-${scheme}-${state}-${info.dpr}x-${mode}`)}.png`);
+        await opened.shoot(path);
+        shots.push([`${story} ${state} ${scheme} ${mode}`, { story, state, scheme, path, corners }]);
+      }
+    }
+  }
+  console.log(`${story} in ${name} at ${info.dpr}x: pictured`);
+  return shots;
+}
+
+/** Pictures each chosen story in `name`, sharing the stories out among up to `pageCount` pages as each comes free. */
+async function sweep(name: EngineName, requested: number, modes: CornerMode[], only?: Set<string>) {
+  const first = await openPage(name, requested);
+  const { info, opened } = first;
+  const firsts = storiesToMeasure(info.stories, budgets, name, alsoMeasured, !!values.all);
+  // --story takes a story (`button/Playground`) or a component's stories file (`button`).
+  const named = values.story?.length ? info.stories.filter((story) => values.story!.some((part) => story === part || (firsts.includes(story) && story.split("/")[0] === part))) : firsts;
+  const chosen = named.filter((_, i) => i % shardCount === shardIndex - 1);
+  const used = info.native ? modes : modes.filter((mode) => mode !== "fallback");
+  // Kept by the story's place, so the report reads the same however the pages shared the stories.
+  const pictured: [string, Shot][][] = [];
+  const pages: CornerPage[] = [];
+  let next = 0, failure: { error: unknown } | undefined;
+  const takeStories = async (opening: CornerPage | Promise<CornerPage>) => {
+    try {
+      const page = await opening;
+      pages.push(page);
+      try {
+        while (next < chosen.length && !failure) {
+          const at = next++;
+          pictured[at] = await picture(page, name, chosen[at]!, used, only);
+        }
+      } finally {
+        await page.close();
+      }
+    } catch (error) {
+      // The first failure ends the run: closing the services rejects what the other pages wait for, so they close too.
+      failure ??= { error };
+      for (const page of pages) page.service.close();
+    }
+  };
+  const others = Math.max(0, Math.min(pageCount, chosen.length) - 1);
+  await Promise.all([takeStories(first), ...Array.from({ length: others }, () => takeStories(openPage(name, requested)))]);
+  if (failure) throw (failure as { error: unknown }).error;
+  return { shots: new Map(pictured.flat()), native: info.native, scale: info.dpr, engineVersion: opened.engineVersion, os: opened.os };
 }
 
 /** Compares each corner of `test` with the same element's corner in `reference`, each cropped at its own box, and pictures the worst. */
@@ -242,8 +295,9 @@ async function judgeShot(reference: Shot, test: Shot, scale: number): Promise<vo
   }
 }
 
+const budgets = readKnown(resolve(values.known));
+mkdirSync(join(work, "shots"), { recursive: true });
 const probe = await buildAll();
-const service = await serveWithProbe(join(work, "page"), probe);
 const findings: CornerFinding[] = [];
 /** The stories whose corners were compared, by scale. */
 const judged = new Map<number, Set<string>>();
@@ -251,33 +305,29 @@ let measured = 0;
 /** Corners that differ from the reference by any pixel, most of them by antialiasing a person cannot see. */
 let differing = 0;
 let engineVersion = "", os = "", against = "";
-try {
-  for (const requested of scales) {
-    // The engine's own corner-shape is the reference where it has one; the fallback is then forced in the same engine.
-    const own = await sweep(engine, requested, ["own", values["noise-check"] ? "again" : "fallback"]);
-    ({ engineVersion, os } = own);
-    if (own.native) {
-      against = "its own corner-shape";
-      for (const [key, shot] of own.shots) if (key.endsWith(" own")) {
-        const fallback = own.shots.get(key.replace(/ own$/, values["noise-check"] ? " again" : " fallback"));
-        // One engine lays the page out the same both times, so both pictures are cropped at the reference's boxes.
-        if (fallback) await judgeShot(shot, { ...fallback, corners: shot.corners }, own.scale);
-      }
-      continue;
+for (const requested of scales) {
+  // The engine's own corner-shape is the reference where it has one; the fallback is then forced in the same engine.
+  const own = await sweep(engine, requested, ["own", values["noise-check"] ? "again" : "fallback"]);
+  ({ engineVersion, os } = own);
+  if (own.native) {
+    against = "its own corner-shape";
+    for (const [key, shot] of own.shots) if (key.endsWith(" own")) {
+      const fallback = own.shots.get(key.replace(/ own$/, values["noise-check"] ? " again" : " fallback"));
+      // One engine lays the page out the same both times, so both pictures are cropped at the reference's boxes.
+      if (fallback) await judgeShot(shot, { ...fallback, corners: shot.corners }, own.scale);
     }
-    // An engine without corner-shape, such as an older system WKWebView, draws the fallback itself. Playwright's WebKit,
-    // which has corner-shape, draws the reference at the same scale.
-    against = "Playwright's WebKit's corner-shape";
-    const pictured = new Set([...own.shots.values()].map((shot) => `${shot.story} ${shot.state} ${shot.scheme}`));
-    const reference = await sweep("webkit", own.scale, ["own"], pictured);
-    if (!reference.native) throw new Error(`Neither ${engine} nor Playwright's WebKit ${reference.engineVersion} draws corner-shape, so there is no reference.`);
-    for (const [key, shot] of reference.shots) {
-      const test = own.shots.get(key);
-      if (test) await judgeShot(shot, test, own.scale);
-    }
+    continue;
   }
-} finally {
-  service.close();
+  // An engine without corner-shape, such as an older system WKWebView, draws the fallback itself. Playwright's WebKit,
+  // which has corner-shape, draws the reference at the same scale.
+  against = "Playwright's WebKit's corner-shape";
+  const pictured = new Set([...own.shots.values()].map((shot) => `${shot.story} ${shot.state} ${shot.scheme}`));
+  const reference = await sweep("webkit", own.scale, ["own"], pictured);
+  if (!reference.native) throw new Error(`Neither ${engine} nor Playwright's WebKit ${reference.engineVersion} draws corner-shape, so there is no reference.`);
+  for (const [key, shot] of reference.shots) {
+    const test = own.shots.get(key);
+    if (test) await judgeShot(shot, test, own.scale);
+  }
 }
 
 const line = (f: CornerFinding) => `| ${f.story} | \`${f.element}\` | ${f.corner} | ${f.state} | ${f.scheme} | ${f.scale}x | ${f.gaps} | ${f.pixels} | ${f.most} | ${f.crop ? `[crop](${f.crop})` : ""} |`;
