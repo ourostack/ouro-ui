@@ -2,18 +2,23 @@ import { describe, expect, it, vi } from "vitest";
 import { ideaPhoto } from "@/registry/ouro/lib/ouro/idea-photo";
 
 async function picture(width: number, height: number, color?: string): Promise<Blob> {
-  const canvas = new OffscreenCanvas(width, height);
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
   const context = canvas.getContext("2d")!;
   if (color) {
     context.fillStyle = color;
     context.fillRect(0, 0, width, height);
   }
-  return canvas.convertToBlob({ type: "image/png" });
+  return new Promise<Blob>((resolve) => canvas.toBlob((result) => resolve(result!), "image/png"));
 }
 
 async function look(photo: Blob) {
   const image = await createImageBitmap(photo);
-  const context = new OffscreenCanvas(image.width, image.height).getContext("2d")!;
+  const canvas = document.createElement("canvas");
+  canvas.width = image.width;
+  canvas.height = image.height;
+  const context = canvas.getContext("2d")!;
   context.drawImage(image, 0, 0);
   return { size: [image.width, image.height], middle: [...context.getImageData(image.width >> 1, image.height >> 1, 1, 1).data] };
 }

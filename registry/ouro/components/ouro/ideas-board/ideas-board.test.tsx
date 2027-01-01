@@ -721,9 +721,11 @@ describe("a picture with an idea", () => {
     return input;
   }
   async function photo() {
-    const canvas = new OffscreenCanvas(4, 4);
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 4;
     canvas.getContext("2d")!.fillRect(0, 0, 4, 4);
-    return new File([await canvas.convertToBlob()], "kitchen.png", { type: "image/png" });
+    const blob = await new Promise<Blob>((resolve) => canvas.toBlob((result) => resolve(result!), "image/png"));
+    return new File([blob], "kitchen.png", { type: "image/png" });
   }
 
   it("goes with the words as a plain JPEG, and can come off again", async () => {
