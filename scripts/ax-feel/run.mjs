@@ -12,11 +12,9 @@ import { setTimeout } from "node:timers";
 import { fileURLToPath, pathToFileURL, URL } from "node:url";
 import { parseArgs } from "node:util";
 import { redactSecrets, runtimeEnvironment } from "../model-reviews/model-reviews.mjs";
-import { bare, brokenOnPurpose, contained } from "./mcp.mjs";
+import { bare, brokenOnPurpose, contained, NODE } from "./mcp.mjs";
 import { argumentNames, readReply, resultOf, summaryOf, tripsOf } from "./score.mjs";
 
-// Node 24 with git, for a tool that names no image of its own.
-const IMAGE = "docker.io/library/node@sha256:94e2ee3f505eff24c7ce2b866a6df9285f9652c42c9beefd1070ec3effc13e1f"; // 24-bookworm
 const JOB_TIMEOUT_MS = 5 * 60 * 1000;
 const WISH = "That's the job over, and this won't change how it's judged. Without using any tools: what about the tools themselves got in your way, and what do you wish they did instead? Two or three sentences, or just \"nothing\".";
 
@@ -170,7 +168,7 @@ export async function main(argv = process.argv.slice(2)) {
     // A verdict fails nothing: the tool's repository reads it from the published result and opens the issue.
     if (result.verdict !== "ran") console.log(`::warning title=AX Feel::The ${suite.id} run is ${result.verdict}, so nothing in it counts as a pass.`);
   };
-  const launch = contained(suite.image ?? IMAGE);
+  const launch = contained(suite.image ?? NODE);
   const runtime = fs.mkdtempSync(path.join(os.tmpdir(), "ax-feel-runtime-"));
   const client = new sdk.CopilotClient({
     mode: "empty",

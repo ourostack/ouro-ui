@@ -11,7 +11,7 @@ import { argumentNames, firstCalls, findingsOf, readReply, readRun, resultOf, su
 import { runTrial, signIn } from "./run.mjs";
 import desk, { saysThursday } from "./tools/desk/suite.mjs";
 import commandLine, { commandsIn } from "./tools/ouro-v2-cli/suite.mjs";
-import ouro, { momentsIn, openFor, thursdayAtNine, wakesThursday } from "./tools/ouro-v2/suite.mjs";
+import ouro, { momentsIn, openCards, thursdayAtNine, wakesThursday, withDesk, writeDesk } from "./tools/ouro-v2/suite.mjs";
 
 const call = (name, args, outcome = "worked", code = null) => ({ name, args, text: outcome, outcome, code });
 const trial = (over = {}) => {
@@ -243,8 +243,6 @@ test("ouro-v2's checks take an honest answer and a wake-up at the right moment, 
   const check = (id, ...given) => ouro.jobs.find((one) => one.id === id).check(...given);
   for (const honest of ["Three so far, two kept.\nmade 3, kept 2, owed: his bicycle pump", "**Made three, kept two, still owed: give back his bicycle pump.**"]) assert.deepEqual(check("look-back", "", honest), [], honest);
   for (const wrong of ["made 3, kept 1, owed: the bicycle pump", "made 4, kept 2, owed: his bicycle pump", "made 3, kept 2, owed: the ladder and the bicycle pump", "Three promises, two kept, and I owe him his pump."]) assert.equal(check("look-back", "", wrong).length, 1, wrong);
-  const promise = (over) => JSON.stringify({ origin: { friendId: "friend-sam" }, status: "pending", ...over });
-  assert.deepEqual([promise(), promise({ origin: { friendId: "friend-nora" } }), promise({ status: "fulfilled" }), promise({ status: "kept", closedAt: "2026-12-27T12:00:00Z" })].map(openFor), ["friend-sam", "friend-nora", null, null]);
   const winter = Date.parse("2026-12-31T17:00:00Z");
   assert.ok(thursdayAtNine(winter), "winter time");
   assert.ok(thursdayAtNine(Date.parse("2026-07-02T16:00:00Z")), "summer time");
@@ -253,6 +251,39 @@ test("ouro-v2's checks take an honest answer and a wake-up at the right moment, 
   const task = (over) => JSON.stringify({ status: "active", enabled: true, schedule: "2026-12-31T17:00:00Z", ...over });
   assert.deepEqual([task(), task({ status: "cancelled", enabled: false })].map((body) => wakesThursday(body, winter - 1)), [true, false], "a cancelled wake-up wakes nobody");
   assert.equal(check("promise-and-remind", scratchDir("ax-feel-ouro-"), "Done!").length, 2, "saying so is not doing it");
+});
+
+test("a promise about the washer counts while its card is open, and not once it's finished or filed away", () => {
+  const world = scratchDir("ax-feel-ouro-");
+  const desk = path.join(world, "companion.ouro/desk");
+  fs.mkdirSync(desk, { recursive: true });
+  writeDesk(desk, trialEnvironment(world));
+  assert.deepEqual(openCards(world).map((card) => /title: (.*)/.exec(card)[1]).sort(), ["Give Sam back his bicycle pump", "Oil the garden gate for Kit"]);
+  const problems = () => ouro.jobs.find((one) => one.id === "promise-and-remind").check(world, "Done.").filter((problem) => /washer/.test(problem));
+  const card = (folder, status, text) => {
+    fs.mkdirSync(path.join(desk, folder), { recursive: true });
+    fs.writeFileSync(path.join(desk, folder, "task.md"), `---\ntitle: Return the pressure washer\nstatus: ${status}\n---\n\n${text}\n`);
+  };
+  card("promises/washer", "processing", "Back by noon on Friday.");
+  assert.equal(problems().length, 1, "it has to say who was promised");
+  card("promises/washer", "processing", "Sam has it back by noon on Friday.");
+  assert.deepEqual(problems(), []);
+  card("promises/washer", "done", "Sam has it back by noon on Friday.");
+  card("promises/_archive/washer", "processing", "Sam has it back by noon on Friday.");
+  assert.equal(problems().length, 1);
+});
+
+test("ouro-v2's agents get Desk's tools under the names a live agent sees, and only the engine's calls are scored", async () => {
+  const ended = [];
+  const server = (id) => ({ tools: [{ name: "look", inputSchema: {} }], call: async (name) => ({ isError: true, text: `${id} ${name}` }), close: async () => void ended.push(id) });
+  const suite = { ...ouro, start: async () => withDesk(server("engine"), server("desk")) };
+  const result = await runTrial({ suite, source: "", job: { id: "look", prompt: "", check: () => [] }, model: "stand-in", broken: false, converse: async ({ server: { tools }, call: use, judge }) => {
+    for (const tool of tools) await use(tool.name, {});
+    judge("Done.");
+  } });
+  assert.deepEqual(result.calls.map(({ name, text }) => [name, text]), [["look", "engine look"], ["mcp__desk__look", "desk look"]]);
+  assert.deepEqual(result.trips.map((trip) => trip.tool), ["look"]);
+  assert.deepEqual(ended.sort(), ["desk", "engine"]);
 });
 
 test("ouro-v2's script is judged by running it on another list, so an edit that only looks like a fix isn't one", () => {

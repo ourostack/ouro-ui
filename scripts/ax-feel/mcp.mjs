@@ -11,12 +11,16 @@ export const trialEnvironment = (home) => ({ PATH: process.env["PATH"], HOME: ho
 /** Runs a command as it is. For tests and for trying a suite by hand: only for code you trust, since it can read what you can. */
 export const bare = ({ command, args }) => ({ command, args });
 
+/** Node 24 with git, for a tool that names no image of its own. */
+export const NODE = "docker.io/library/node@sha256:94e2ee3f505eff24c7ce2b866a6df9285f9652c42c9beefd1070ec3effc13e1f"; // 24-bookworm
+
 /**
  * Runs a command in a container that sees only the folders it is given. The tool under trial may be anybody's branch, and
  * run by itself it could read the Copilot login out of this process. The network is off unless a command needs it.
- * `stop` ends the container itself: killing the docker client leaves one that's stuck running.
+ * `stop` ends the container itself: killing the docker client leaves one that's stuck running. A command can name another
+ * `image`, for a part of the tool that runs on something else.
  */
-export const contained = (image) => ({ command, args, cwd, env = {}, folders, readOnly = [], network = false }, name = `ax-feel-${crypto.randomUUID()}`) => ({
+export const contained = (usual) => ({ command, args, cwd, env = {}, folders, readOnly = [], network = false, image = usual }, name = `ax-feel-${crypto.randomUUID()}`) => ({
   command: "docker",
   stop() {
     try {
