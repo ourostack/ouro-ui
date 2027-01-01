@@ -1,0 +1,16 @@
+{
+  "about": "How many runs of three reported the switch nobody was told about, counted on January 1, 2027. The critic was told only the app's name and purpose; what to look for went only to the step that scores. The real app is an app for friends whose \"Let pals find me\" was off and only in Settings, as its own tests photographed it on December 27, 2026, and as they did once that was fixed on December 28. The made-up app is in fixtures/switch-cases.",
+  "criticBefore": {
+    "realHidden": 0
+  },
+  "critic": {
+    "realHidden": 3,
+    "realFixed": 0,
+    "madeUpHidden": 3,
+    "madeUpAsked": 0
+  },
+  "reader": {
+    "realHidden": 0,
+    "madeUpHidden": 0
+  }
+}
