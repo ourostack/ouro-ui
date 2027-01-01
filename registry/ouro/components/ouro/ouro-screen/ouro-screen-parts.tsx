@@ -58,7 +58,7 @@ function BusySymbol(): JSX.Element {
 
 /**
  * Holds something of the document's own for as long as a page shows, and then puts back what was there. While one page replaces
- * another both can hold it: the newest has its way, whichever leaves first. What somebody else has set since stays.
+ * another both can hold it: the one that came last has its way, whichever leaves first. What somebody else has set since stays.
  */
 function holder(read: () => string, write: (value: string) => void): (value: string) => () => void {
   const holding: { value: string }[] = [];
