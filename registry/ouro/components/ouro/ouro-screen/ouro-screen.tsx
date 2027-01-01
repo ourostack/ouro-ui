@@ -492,6 +492,7 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
     renew(drawing.tree);
     tell(found);
   });
+  // Stryker disable next-line UnaryOperator: `box` is read only once a control has lost focus, which sets it.
   const [parts] = useState<Parts>(() => ({ kept: new Map(), around: new Map(), saved: new Set(), own: { offsets: new WeakMap(), selection: null, observer: null }, focus: null, selection: null, button: null, caret: null, box: -1, typing: new Map() }));
   const sendTyped = useCallback((field: Typing) => {
     const { id, text, edit, tree: drawn } = field;
@@ -923,8 +924,8 @@ function ScreenTextField({ node, label, pen }: { node: ComposedNode; label: stri
 }
 
 const isFullCode = (text: string) => text.length === 6;
-/** A phone may put the whole code in the first box. */
-const codeIn = (boxes: HTMLElement) => boxesIn(boxes).map((box) => box.value).join("").replace(/\D/g, "").slice(0, 6);
+/** A phone may put the whole code in the first box. The commas `join` adds go with everything else that is no digit. */
+const codeIn = (boxes: HTMLElement) => boxesIn(boxes).map((box) => box.value).join().replace(/\D/g, "").slice(0, 6);
 
 function ScreenOtpField({ node, label, pen }: { node: ComposedNode; label: string | undefined; pen: Pen }): JSX.Element {
   const { id, props: p } = node;

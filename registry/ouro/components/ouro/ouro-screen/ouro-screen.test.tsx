@@ -2828,28 +2828,29 @@ describe("OuroScreen's code field", () => {
     expect(document.activeElement).toBe(boxes(host)[2]);
   });
 
-  it("takes focus from a text field whose id it takes over", async () => {
+  it.each([["", 0], ["123", 3], ["123456", 5]])("takes focus from a text field whose id it takes over, in the box to type in next: code %j", async (text, box) => {
     const { host, root } = await mount(<OuroScreen {...props(node("root", "Stack", {}, [node("code", "Screen.TextField", { label: "Phone number", text: "555" })]))} />);
     await act(async () => host.querySelector<HTMLInputElement>("input[data-ouro-screen-node=code]")!.focus());
-    await act(async () => root.render(<OuroScreen {...props(form())} />));
-    expect(document.activeElement).toBe(boxes(host)[0]);
+    await act(async () => root.render(<OuroScreen {...props(form({ text }))} />));
+    expect(document.activeElement).toBe(boxes(host)[box]);
   });
 
   it("keeps Return from sending a form around the screen", async () => {
     const onSubmit = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
-    const { host } = await mount(<form onSubmit={onSubmit}><OuroScreen {...props(form())} /><button>Save</button></form>);
-    await act(async () => boxes(host)[0]!.focus());
-    await userEvent.keyboard("1{Enter}");
+    const { host } = await mount(<form onSubmit={onSubmit}><OuroScreen {...props(form({ text: "123456" }))} /><button>Save</button></form>);
+    await act(async () => boxes(host)[5]!.focus());
+    // With a full code, because the browser doesn't submit a form while its code is unfinished.
+    await userEvent.keyboard("{Enter}");
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  it("keeps a code put in the server's page before it started", async () => {
+  it.each(["123456", "123 456 7"])("keeps a code put in the server's page before it started: %s", async (put) => {
     const onEvent = vi.fn<OuroScreenProps["onEvent"]>(() => form());
     const host = document.createElement("div");
     host.innerHTML = renderToString(<OuroScreen {...props(form(), onEvent)} />);
     document.body.append(host);
     hosts.push(host);
-    boxes(host)[0]!.value = "123456";
+    boxes(host)[0]!.value = put;
     await act(async () => { roots.push(hydrateRoot(host, <OuroScreen {...props(form(), onEvent)} />)); });
     await settle();
     expect(codeOf(host)).toBe("123456");

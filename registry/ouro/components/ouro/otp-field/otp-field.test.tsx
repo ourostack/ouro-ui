@@ -39,13 +39,15 @@ async function render(node: ReactNode) {
 const describedBy = (element: Element) => (element.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean);
 const valueOf = (slots: HTMLInputElement[]) => slots.map((slot) => slot.value).join("");
 
-/** Pastes text into an element, as the system paste does. */
+/** Pastes text into an element, as the system paste does. False when the page handled it, so the browser adds nothing. */
 async function paste(target: HTMLElement, text: string) {
+  let unhandled = true;
   const data = new DataTransfer();
   data.setData("text/plain", text);
   await act(async () => {
-    target.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    unhandled = target.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
   });
+  return unhandled;
 }
 
 let warn: ReturnType<typeof vi.spyOn>;
@@ -148,6 +150,36 @@ describe("OtpField", () => {
     slots[4]!.focus();
     await paste(slots[4]!, "98");
     expect(valueOf(slots)).toBe("654398");
+    slots[2]!.focus();
+    await paste(slots[2]!, "ends in 77");
+    expect(valueOf(slots)).toBe("657798");
+  });
+
+  it.each([["alpha", "ab-cd-ef", "abcdef"], ["alphanumeric", "a1-b2-c3", "a1b2c3"]] as const)("puts a whole %s code pasted into the last slot in place of the old one", async (validationType, text, code) => {
+    const { slots } = await render(<OtpField label="Code" validationType={validationType} defaultValue="zzzzzz" />);
+    slots[5]!.focus();
+    await paste(slots[5]!, text);
+    expect(valueOf(slots)).toBe(code);
+  });
+
+  it("lets the page around it hear one paste, already handled, for a whole code pasted into any slot", async () => {
+    const heard = vi.fn();
+    const { slots } = await render(<div onPaste={(event) => heard(event.nativeEvent.defaultPrevented)}><OtpField label="Code" /></div>);
+    slots[3]!.focus();
+    expect(await paste(slots[3]!, "654321")).toBe(false);
+    expect(heard.mock.calls).toEqual([[true]]);
+  });
+
+  it("leaves a word that is still being composed alone, however long", async () => {
+    const onValueChange = vi.fn();
+    const { slots } = await render(<OtpField label="Code" onValueChange={onValueChange} />);
+    await act(async () => slots[2]!.focus());
+    await act(async () => { slots[2]!.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true })); });
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(slots[2], "654321");
+      slots[2]!.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertCompositionText", data: "654321", isComposing: true }));
+    });
+    expect(onValueChange).not.toHaveBeenCalled();
   });
 
   it("takes a whole code that iOS autofill writes into the first slot", async () => {
