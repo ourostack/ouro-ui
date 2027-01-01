@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { runScriptTests } from "./run-script-tests.mjs";
+import { longestFirst, runScriptTests } from "./run-script-tests.mjs";
 import { scratchDir } from "./scratch.mjs";
 import { treeFiles } from "./tree.mjs";
 
@@ -85,4 +85,23 @@ test("pnpm test:scripts and the script test shards warn about anything a run lea
   assert.equal(clean.logged, "");
   assert.deepEqual(temps(), before, "each run removes its temp folder");
   assert.equal(JSON.parse(readFileSync(join(root, "package.json"), "utf8")).scripts["test:scripts"], "node scripts/run-script-tests.mjs");
+});
+
+test("the runner starts the longest files first, and one with no recorded time before them", () => {
+  assert.deepEqual(longestFirst(["a", "b", "new", "c"], { a: 1, b: 3, c: 2 }), ["new", "b", "c", "a"]);
+  const dir = scratchDir("ouro-order-");
+  const started = join(dir, "started.txt");
+  const [short, long, failing] = ["a-short", "b-long", "c-failing"].map((name) => {
+    const file = join(dir, `${name}.test.mjs`);
+    writeFileSync(file, `import { appendFileSync } from "node:fs";\nimport { test } from "node:test";\nappendFileSync(${JSON.stringify(started)}, "${name} ");\ntest("${name}", () => { if (${name === "c-failing"}) throw new Error("on purpose"); });\n`);
+    return file;
+  });
+  const run = (...files) => {
+    writeFileSync(started, "");
+    const reports = ["spec", "./scripts/timings-node-reporter.mjs"].flatMap((reporter, i) => [`--test-reporter=${reporter}`, `--test-reporter-destination=${join(dir, `report-${i}`)}`]);
+    const status = runScriptTests(["--test-concurrency=1", ...reports, ...files], { timings: { [short]: 1, [long]: 3, [failing]: 2 } });
+    return { status, started: readFileSync(started, "utf8"), times: Object.keys(JSON.parse(readFileSync(join(dir, "report-1"), "utf8"))).length };
+  };
+  assert.deepEqual(run(short, long), { status: 0, started: "b-long a-short ", times: 2 });
+  assert.deepEqual(run(short, long, failing), { status: 1, started: "b-long c-failing a-short ", times: 3 });
 });
