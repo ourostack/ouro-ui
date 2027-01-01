@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2027-01-01T13:48:48.590Z",
+  "generatedAt": "2027-01-01T14:03:32.079Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -459,7 +459,7 @@
         {
           "file": "engine/crates/ouro-daemon/desk.lock.json",
           "follows": "desk",
-          "current": "v3.2.1660",
+          "current": "v3.2.1663",
           "latest": "v3.2.1661",
           "behind": true
         },
@@ -480,8 +480,8 @@
         }
       ],
       "pr": {
-        "number": 6349,
-        "url": "https://github.com/ourostack/ouroboros/pull/6349"
+        "number": 6374,
+        "url": "https://github.com/ourostack/ouroboros/pull/6374"
       }
     },
     {
@@ -573,20 +573,17 @@
     },
     {
       "repo": "ourostack/theonlywaytocook",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1499",
+          "current": "v1.3.1506",
           "latest": "v1.3.1506",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 75,
-        "url": "https://github.com/ourostack/theonlywaytocook/pull/75"
-      }
+      "pr": null
     },
     {
       "repo": "spoonjoy/spoonjoy-apple",
