@@ -58,3 +58,14 @@ test("the motion sweep goes back to rows whose bars all come after its last look
     assert.ok(named.length === 0 || (named.length === 1 && nothing.list.hoverWaits === 3), nothing.said);
   }
 });
+
+test("the motion sweep still follows a pending hover when that row or an alike row already showed a quick bar", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["LateMixed"]);
+  for (const motion of ["normal", "reduced"]) {
+    const mixed = attempt("LateMixed", "exercise", motion);
+    assert.deepEqual(mixed.incomplete, [], run.output);
+    const late = Object.entries(mixed.controls).filter(([name, counts]) => /li:\d+>button:1$/.test(name) &&
+      counts.hover === 2 && counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1);
+    assert.equal(late.length, 3, JSON.stringify(mixed));
+  }
+});
