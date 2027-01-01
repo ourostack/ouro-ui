@@ -453,6 +453,26 @@ describe("early-input", () => {
     expect(heard).toEqual(["send"]);
   });
 
+  it("keeps a recent native send when an older choice expires", () => {
+    const clock = heldClock();
+    const { host, heard, window } = page('<form method="post"><button type="button" role="checkbox" data-name="choice">Choice</button><button type="submit">Send</button></form>');
+    const form = host.querySelector("form")!;
+    const choice = host.querySelector("button")!;
+    const submitter = host.querySelectorAll("button")[1]!;
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      heard.push(`send:${event.submitter === submitter}`);
+    });
+    choice.click();
+    clock.advance(EARLY_PATIENCE - 1);
+    form.requestSubmit(submitter);
+    expect(heard).toEqual([]);
+    clock.advance(2);
+    hydrate(choice);
+    clock.drain(window);
+    expect(heard).toEqual(["send:true"]);
+  });
+
   it.each(["button", "reset", "choice", "outside"])("does not delay a %s action behind unrelated retained text", (kind) => {
     const clock = heldClock();
     const button = kind === "choice" ? '<button role="checkbox" data-name="press">Choice</button>' : `<button type="${kind === "reset" ? "reset" : "button"}" data-name="press">Press</button>`;
