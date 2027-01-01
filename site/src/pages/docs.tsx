@@ -321,7 +321,7 @@ export function DocsPageView({ page }: { page: DocsPage }): JSX.Element {
   return (
     <DocsShell
       current={`/docs/${page.name}/`}
-      opener={{ scene: sceneFor(page), eyebrow: page.group, title: page.kind === "platform" ? <PlatformTitle title={page.title} /> : page.title, tall: page.kind === "platform" }}
+      opener={{ ...(page.name === "reader-place" ? {} : { scene: sceneFor(page) }), eyebrow: page.group, title: page.kind === "platform" ? <PlatformTitle title={page.title} /> : page.title, tall: page.kind === "platform" }}
     >
       <Lead>{inline(lead.text, link)}</Lead>
       {/* A guide an agent can act on hands it the task first, as a component page does under Install. */}

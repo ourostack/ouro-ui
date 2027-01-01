@@ -1,0 +1,163 @@
+"use client";
+
+import { useLayoutEffect, useRef, type RefObject } from "react";
+import { readerLine, readerLineRect, readerRow, restoreReaderRow } from "@/registry/ouro/lib/ouro/reader-place";
+
+export type { ReaderPlaceOptions };
+
+/**
+ * The page and step identities, current layout, and the app's scrolling views.
+ * Keep the hook mounted across layout changes; unmount it when leaving the page.
+ * Mark each row with a stable `data-reader-row` value. `text` contains continuous
+ * flowing text, including inline markup, not columns or independently positioned blocks.
+ */
+type ReaderPlaceOptions = {
+  page: string;
+  step: string;
+  layout: "single" | "split";
+  singleViewport: RefObject<HTMLElement | null>;
+  textViewport: RefObject<HTMLElement | null>;
+  rowsViewport: RefObject<HTMLElement | null>;
+  text: RefObject<HTMLElement | null>;
+  rows: RefObject<HTMLElement | null>;
+};
+
+type Place = {
+  character: number;
+  row?: { id: string; inset: number };
+  last: "text" | "rows";
+};
+type Session = { viewport: HTMLElement; start: number; end: number; moved: boolean; line?: number | undefined; row?: Place["row"] };
+
+/**
+ * Keeps a reader's line and row when one page becomes independently scrolling panes.
+ * Use this with an app's own layout; use MessageList instead for a conversation.
+ *
+ * @example
+ * useReaderPlace({ page: "recipe", step: step.id, layout, singleViewport, textViewport, rowsViewport, text, rows });
+ * // <div ref={rows}><div data-reader-row="ingredient-1">...</div></div>
+ *
+ * @claim "Keeps a reader's line and row" registry/ouro/lib/ouro/use-reader-place.test.tsx verify:testExists(registry/ouro/lib/ouro/use-reader-place.test.tsx::reader place shared views > $id)
+ */
+export function useReaderPlace(options: ReaderPlaceOptions): void {
+  const { page, step, layout, singleViewport, textViewport, rowsViewport, text, rows } = options;
+  const saved = useRef<Place>({ character: 0, last: "text" });
+  const identity = useRef({ page, step });
+  const session = useRef<Session | undefined>(undefined);
+
+  useLayoutEffect(() => {
+    if (identity.current.page !== page || identity.current.step !== step) {
+      saved.current = { character: 0, last: "text" };
+      session.current = undefined;
+      identity.current = { page, step };
+    } else if (session.current?.moved && Math.abs(session.current.end - session.current.start) >= 0.5) {
+      if (session.current.line !== undefined) {
+        saved.current.character = session.current.line;
+        saved.current.last = "text";
+      }
+      if (session.current.row) {
+        saved.current.row = session.current.row;
+        saved.current.last = "rows";
+      }
+    }
+    session.current = undefined;
+    const single = singleViewport.current;
+    const textView = textViewport.current;
+    const rowsView = rowsViewport.current;
+    const content = text.current;
+    const rowContent = rows.current;
+    if (!content || !rowContent) return;
+    const views = layout === "single" ? [single] : [textView, rowsView];
+    const viewports = views.filter((view): view is HTMLElement => view !== null);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let frame = 0;
+
+    const restoreText = (view: HTMLElement) => {
+      if (view.scrollHeight <= view.clientHeight) return;
+      const rect = readerLineRect(content, saved.current.character);
+      if (rect) view.scrollTop += rect.top - view.getBoundingClientRect().top - view.clientTop;
+    };
+    const restoreRows = (view: HTMLElement) => {
+      if (saved.current.row) restoreReaderRow(rowContent, view, saved.current.row);
+      else view.scrollTop = 0;
+    };
+    const restore = () => {
+      if (layout === "single" && single) {
+        if (saved.current.last === "rows") restoreRows(single);
+        else restoreText(single);
+      } else {
+        if (textView) restoreText(textView);
+        if (rowsView) restoreRows(rowsView);
+      }
+    };
+    restore();
+
+    const finish = (event?: Event) => {
+      if (event && session.current?.viewport !== event.currentTarget) return;
+      clearTimeout(timer);
+      const active = session.current;
+      session.current = undefined;
+      if (!active || !active.moved || Math.abs(active.viewport.scrollTop - active.start) < 0.5) return;
+      const view = active.viewport;
+      const line = view === rowsView && layout === "split" ? undefined : readerLine(content, view);
+      const row = view === textView && layout === "split" ? undefined : readerRow(rowContent, view);
+      if (line !== undefined && view.scrollHeight > view.clientHeight) {
+        saved.current.character = line;
+        saved.current.last = "text";
+      }
+      if (row) {
+        saved.current.row = row;
+        saved.current.last = "rows";
+      }
+    };
+    const arm = (event: Event) => {
+      if (event instanceof KeyboardEvent && !["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) return;
+      const view = event.currentTarget as HTMLElement;
+      if (session.current?.viewport !== view) {
+        finish();
+        session.current = { viewport: view, start: view.scrollTop, end: view.scrollTop, moved: false };
+      }
+      clearTimeout(timer);
+      timer = setTimeout(finish, 160);
+    };
+    const scroll = (event: Event) => {
+      const active = session.current;
+      if (!active || active.viewport !== event.currentTarget) return;
+      active.moved = true;
+      active.end = active.viewport.scrollTop;
+      active.line = layout === "split" && active.viewport === rowsView ? undefined : readerLine(content, active.viewport);
+      active.row = layout === "split" && active.viewport === textView ? undefined : readerRow(rowContent, active.viewport);
+      clearTimeout(timer);
+      // scrollend is immediate where supported; the quiet interval covers older web views.
+      timer = setTimeout(finish, 160);
+    };
+    for (const view of viewports) {
+      for (const event of ["wheel", "touchstart", "touchmove", "pointerdown", "keydown"]) view.addEventListener(event, arm, { passive: true });
+      view.addEventListener("scroll", scroll);
+      view.addEventListener("scrollend", finish);
+    }
+    const resize = new ResizeObserver(() => {
+      if (!session.current) restore();
+    });
+    for (const view of new Set([content, rowContent, ...viewports])) resize.observe(view);
+    const mutation = new MutationObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (!session.current) restore();
+      });
+    });
+    mutation.observe(rowContent, { childList: true, subtree: true });
+    mutation.observe(content, { childList: true, subtree: true, characterData: true });
+    return () => {
+      clearTimeout(timer);
+      cancelAnimationFrame(frame);
+      resize.disconnect();
+      mutation.disconnect();
+      for (const view of viewports) {
+        for (const event of ["wheel", "touchstart", "touchmove", "pointerdown", "keydown"]) view.removeEventListener(event, arm);
+        view.removeEventListener("scroll", scroll);
+        view.removeEventListener("scrollend", finish);
+      }
+    };
+  }, [page, step, layout, singleViewport, textViewport, rowsViewport, text, rows]);
+}

@@ -50,6 +50,7 @@
 @source not "../../../registry/ouro/lib/ouro/ouro-build-source.ts";
 @source not "../../../registry/ouro/lib/ouro/ouro-provider.tsx";
 @source not "../../../registry/ouro/lib/ouro/people-cache.ts";
+@source not "../../../registry/ouro/lib/ouro/reader-place.ts";
 @source not "../../../registry/ouro/lib/ouro/squircle-corners.ts";
 @source not "../../../registry/ouro/lib/ouro/testing";
 @source not "../../../registry/ouro/lib/ouro/use-counts.ts";
@@ -57,6 +58,7 @@
 @source not "../../../registry/ouro/lib/ouro/use-loading-visible.ts";
 @source not "../../../registry/ouro/lib/ouro/use-person.ts";
 @source not "../../../registry/ouro/lib/ouro/use-prefetch-intent.ts";
+@source not "../../../registry/ouro/lib/ouro/use-reader-place.ts";
 @source not "../../../registry/ouro/lib/ouro/use-view-transition.ts";
 @source not "../../../registry/ouro/patterns";
 @source not "../../../registry/ouro/source-rules";

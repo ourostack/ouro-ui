@@ -44,7 +44,8 @@ const COLUMN_SIZES = "(min-width: 200rem) 1120px, (min-width: 150rem) 1008px, (m
 
 /** A docs page's arrival: its eyebrow and title, over the storybook scene it opens on. */
 export interface DocsOpener {
-  scene: SceneName;
+  /** Omit the scene when a practical guide needs its instructions on the first screen. */
+  scene?: SceneName;
   eyebrow: ReactNode;
   title: ReactNode;
   /** The docs' front door and the platform pages show their whole scene; the rest a band of it, so their words come soon. */
@@ -114,7 +115,7 @@ export function DocsShell({ current, opener, children }: { current: string; open
                     {opener.title}
                   </span>
                 }
-                picture={docsPictures(opener.scene, opener.tall)}
+                picture={opener.scene === undefined ? undefined : docsPictures(opener.scene, opener.tall)}
               />
             </section>
           )}

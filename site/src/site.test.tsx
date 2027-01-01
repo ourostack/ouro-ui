@@ -615,6 +615,15 @@ describe("home page", () => {
 });
 
 describe("docs", () => {
+  it("puts the reader-place guide's round trip and instructions before decoration", async () => {
+    await page.viewport(390, 844);
+    const host = await renderPage("/docs/reader-place/");
+    expect(host.querySelector('section[aria-labelledby="page-title"] [data-slot="hero-media"]')).toBeNull();
+    const lead = [...host.querySelectorAll("p")].find((paragraph) => paragraph.textContent!.startsWith("Use useReaderPlace"))!;
+    expect(lead.textContent).toContain("switches between one scrolling page and two independently scrolling panes");
+    expect(lead.getBoundingClientRect().bottom).toBeLessThanOrEqual(844);
+  });
+
   it("tells an existing app to skip init, not a flag absent from the component install command", async () => {
     const host = await renderPage("/docs/button/");
     const install = host.querySelector("#install")!.parentElement!;
