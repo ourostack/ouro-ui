@@ -11,13 +11,13 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const FOUND = "Ouro check found what the job's summary lists: fix it, or waive it with a reason in ouro-check.json.";
-const where = (finding) => `${finding.page} at ${finding.width}×${finding.height} ${finding.theme}`;
+const late = (findings) => findings.map((finding) => `${finding.page} at ${finding.width}×${finding.height} ${finding.theme} ${finding.detail}`).join("; ");
 
 /** The action's one error line for a check that ended on findings (exit 3). */
 export function findingsLine(report) {
   const gated = report?.findings.filter((finding) => finding.gated) ?? [];
   if (gated.length === 0 || gated.some((finding) => !finding.timedOut)) return FOUND;
-  return `Ouro check could not judge every page: ${gated.map((finding) => `${where(finding)} ${finding.detail}`).join("; ")}. Run this job again on another runner. A page that runs out of time there too is too slow for the check.`;
+  return `Ouro check could not judge every page: ${late(gated)}. Run this job again on another runner. A page that runs out of time there too is too slow for the check.`;
 }
 
 /** The action's one error line for a check that could not go on (exit 1), from its report, or from none (it stopped before it wrote one). */
@@ -25,8 +25,7 @@ export function unjudgedLine(report) {
   if (!report?.unjudged) return "Ouro check could not run: its log says why. This is no finding about your pages.";
   const gated = report.findings.filter((finding) => finding.gated);
   if (gated.some((finding) => !finding.timedOut)) return `${FOUND} It also could not judge every page: ${report.unjudged}.`;
-  const late = gated.map(where);
-  return `Ouro check could not judge every page: ${report.unjudged}.${late.length > 0 ? ` Out of time: ${late.join(", ")}.` : ""} Run this job again on another runner.`;
+  return `Ouro check could not judge every page: ${report.unjudged}.${gated.length > 0 ? ` Out of time: ${late(gated)}.` : ""} Run this job again on another runner.`;
 }
 
 if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {

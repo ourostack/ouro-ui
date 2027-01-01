@@ -34,7 +34,7 @@ const plan = (jobs, attempt) => retryPlan({ runs: runs(jobs, attempt), contexts:
 
 test("the action says a slow runner could not judge, names a page out of time beside it, and calls any other finding a finding", () => {
   assert.equal(unjudgedLine(report([])), `Ouro check could not judge every page: ${slow}. Run this job again on another runner.`);
-  assert.equal(unjudgedLine(report([late])), `Ouro check could not judge every page: ${slow}. Out of time: /docs/guardrails/ at 390×844 dark. Run this job again on another runner.`);
+  assert.equal(unjudgedLine(report([late])), `Ouro check could not judge every page: ${slow}. Out of time: /docs/guardrails/ at 390×844 dark ${late.detail}. Run this job again on another runner.`);
   for (const findings of [[overlap], [late, overlap]]) {
     assert.match(unjudgedLine(report(findings)), /^Ouro check found what the job's summary lists: .* It also could not judge every page: runner slow/);
     assert.doesNotMatch(unjudgedLine(report(findings)), UNJUDGED);
@@ -61,10 +61,14 @@ test("#7197's shard, whose slow runner also ran a page out of time, is run again
 test("a shard whose only findings are pages out of time is run again once, with each page named, and not beside any other finding", () => {
   // #7882's `design (3/28)`, whose runner took three times as long as the others and was quick again when it was measured.
   const docs = { page: "/docs/", width: 1440, height: 900, theme: "light", rule: "not-ready", detail: "did not finish its checks in 175 s, in findSquirclePaint (slice 1: surface 455 of 899 (div.w-[50%]))", gated: true, timedOut: true };
+  const action = join(root, ".github/actions/check");
+  // The action's own last step, so the line is the one a job gets.
+  const step = readFileSync(join(action, "action.yml"), "utf8").split("run: |\n").at(-1);
   const dir = scratchDir("ouro-check-out-of-time-");
   const said = (findings) => {
     writeFileSync(join(dir, "report.json"), JSON.stringify(report(findings, null)));
-    const { stdout } = spawnSync(process.execPath, [join(root, ".github/actions/check/unjudged.mjs"), join(dir, "report.json"), "3"], { encoding: "utf8" });
+    const { stdout, status } = spawnSync("bash", ["-eo", "pipefail", "-c", step], { encoding: "utf8", env: { ...process.env, CODE: "3", ISSUE: "", REPORT: join(dir, "report.json"), GITHUB_ACTION_PATH: action } });
+    assert.equal(status, 3);
     return stdout.trimEnd().replace(/^::error::/, "").replaceAll("%25", "%");
   };
   try {
@@ -228,7 +232,7 @@ esac
     const result = retry();
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.equal(readFileSync(calls, "utf8").match(/^run rerun 5 --repo o\/r --failed$/gm)?.length, 1);
-    assert.match(readFileSync(summary, "utf8"), /^- Retried once, as it could not judge everything: design \(13\/28\) .*Out of time: \/docs\/guardrails\/ at 390×844 dark\..* By https:\/\/github\.com\/o\/r\/actions\/runs\/9\.\n$/);
+    assert.match(readFileSync(summary, "utf8"), /^- Retried once, as it could not judge everything: design \(13\/28\) .*Out of time: \/docs\/guardrails\/ at 390×844 dark did not finish .* By https:\/\/github\.com\/o\/r\/actions\/runs\/9\.\n$/);
     const planned = retry("plan");
     assert.match(planned.stdout, /^Would retry unjudged job: design \(13\/28\)/m);
     assert.doesNotMatch(readFileSync(calls, "utf8"), /run rerun/);
