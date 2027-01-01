@@ -18,11 +18,11 @@ An empty component cell is one of three things.[^gaps] "Not built yet" is work t
 
 - **Windows:** [ourostack/ouro-ui-windows v0.28.1](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.28.1 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.28.1")
 
-Component names: Web has 156 of 165, Apple has 39 of 165, Android has 32 of 165, Windows has 36 of 165.[^matrix]
+Component names: Web has 157 of 165, Apple has 39 of 165, Android has 32 of 165, Windows has 36 of 165.[^matrix]
 
 Claim mappings: Web 12 of 20, Apple 17 of 20, Android 12 of 20, Windows 12 of 20.[^matrix]
 
-Components with no name there: Web 5 not built yet, 4 covered, 0 not needed; Apple 103 not built yet, 14 covered, 9 not needed; Android 110 not built yet, 14 covered, 9 not needed; Windows 111 not built yet, 9 covered, 9 not needed.[^matrix]
+Components with no name there: Web 4 not built yet, 4 covered, 0 not needed; Apple 103 not built yet, 14 covered, 9 not needed; Android 110 not built yet, 14 covered, 9 not needed; Windows 111 not built yet, 9 covered, 9 not needed.[^matrix]
 
 ### Component implementations (source names only)
 
@@ -183,8 +183,8 @@ Components with no name there: Web 5 not built yet, 4 covered, 0 not needed; App
 | [tree-row](https://ui.ouroboros.bot/docs/tree-row/) | `tree-row` | Not built yet | Not built yet | Not built yet |
 | [update-surface](https://ui.ouroboros.bot/docs/update-surface/) | `update-surface` | Not built yet | `OuroUpdateSurface` | `OuroUpdateSurface` |
 | [fluid-surface](https://ui.ouroboros.bot/docs/fluid-surface/) | `fluid-surface` | Not built yet | Not built yet | Not built yet |
+| [immersive-controls](https://ui.ouroboros.bot/docs/immersive-controls/) | `immersive-controls` | `OuroImmersiveControls` | Not built yet | Not built yet |
 | [ring](https://ui.ouroboros.bot/docs/ring/) | `ring` | Not built yet | `OuroRing` | `OuroRing` |
-| immersive-controls | Not built yet | `OuroImmersiveControls` | Not built yet | Not built yet |
 | pushed-page | Not built yet | `OuroPushedPage` | Not built yet | Not built yet |
 | reaction-ring | Not built yet | Not built yet | `OuroReactionRing` | Not built yet |
 | screen | Not built yet | Not built yet | `OuroScreen` | `OuroScreen` |

@@ -1,0 +1,1 @@
+- ImmersiveControls [respects a control's own pointer-events override](registry/ouro/components/ouro/immersive-controls/immersive-controls.test.tsx "verify:testExists(registry/ouro/components/ouro/immersive-controls/immersive-controls.test.tsx::ImmersiveControls > lets a control turn off its own pointer events)").

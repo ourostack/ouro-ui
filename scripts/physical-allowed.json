@@ -22,6 +22,10 @@
     "pr-[max(1rem,env(safe-area-inset-right,0px))]": "keeps the dialog clear of the screen's right-hand cut-out, which is physical",
     "pl-[max(1rem,env(safe-area-inset-left,0px))]": "keeps the dialog clear of the screen's left-hand cut-out, which is physical"
   },
+  "registry/ouro/components/ouro/immersive-controls/immersive-controls-styles.ts": {
+    "pl-[max(1rem,env(safe-area-inset-left,0px))]": "keeps the controls clear of the screen's left-hand cut-out, which is physical in either text direction",
+    "pr-[max(1rem,env(safe-area-inset-right,0px))]": "keeps the controls clear of the screen's right-hand cut-out, which is physical in either text direction"
+  },
   "registry/ouro/components/ouro/sheet/sheet-parts.tsx": {
     "pl-[env(safe-area-inset-left,0px)]": "a sheet from side=\"left\" stays clear of the screen's left-hand cut-out",
     "after:right-[calc(100%-1px)]": "the overscroll fill behind a sheet from side=\"left\" sits off its left edge",

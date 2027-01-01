@@ -1,0 +1,26 @@
+{
+  "order": 2862,
+  "components": ["immersive-controls"],
+  "motion": {
+    "immersive-controls": {
+      "states": {
+        "data-closed": {
+          "kind": "motion",
+          "parts": {
+            "top": {"properties": ["opacity", "translate"], "reduced": ["opacity"]},
+            "bottom": {"properties": ["opacity", "translate"], "reduced": ["opacity"]}
+          },
+          "tests": ["registry/ouro/components/ouro/immersive-controls/immersive-controls.test.tsx::ImmersiveControls motion > slides each bar out past its own edge and back; with reduced motion it only fades"]
+        },
+        "data-open": {
+          "kind": "motion",
+          "parts": {
+            "top": {"properties": ["opacity", "translate"], "reduced": ["opacity"]},
+            "bottom": {"properties": ["opacity", "translate"], "reduced": ["opacity"]}
+          },
+          "tests": ["registry/ouro/components/ouro/immersive-controls/immersive-controls.test.tsx::ImmersiveControls motion > slides each bar out past its own edge and back; with reduced motion it only fades"]
+        }
+      }
+    }
+  }
+}
