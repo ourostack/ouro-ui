@@ -23,6 +23,8 @@ type ReaderPlaceOptions = {
 };
 
 type Place = {
+  page: string;
+  step: string;
   character: number;
   row?: { id: string; inset: number };
   last?: "rows";
@@ -41,23 +43,23 @@ type Session = { viewport: HTMLElement; start: number; end: number; line?: numbe
  */
 export function useReaderPlace(options: ReaderPlaceOptions): void {
   const { page, step, layout, singleViewport, textViewport, rowsViewport, text, rows } = options;
-  const saved = useRef<Place>({ character: 0 });
-  const identity = useRef<{ page: string; step: string } | undefined>(undefined);
+  const saved = useRef<Place | undefined>(undefined);
   const session = useRef<Session | undefined>(undefined);
 
   useLayoutEffect(() => {
-    if (identity.current?.page !== page || identity.current?.step !== step) {
-      saved.current = { character: 0 };
+    if (!saved.current || saved.current.page !== page || saved.current.step !== step) {
+      saved.current = { page, step, character: 0 };
       session.current = undefined;
-      identity.current = { page, step };
-    } else if (session.current && session.current.end !== session.current.start) {
+    }
+    const place = saved.current;
+    if (session.current && session.current.end !== session.current.start) {
       if (session.current.line !== undefined) {
-        saved.current.character = session.current.line;
-        delete saved.current.last;
+        place.character = session.current.line;
+        delete place.last;
       }
       if (session.current.row) {
-        saved.current.row = session.current.row;
-        saved.current.last = "rows";
+        place.row = session.current.row;
+        place.last = "rows";
       }
     }
     session.current = undefined;
@@ -74,17 +76,17 @@ export function useReaderPlace(options: ReaderPlaceOptions): void {
     const held = new Set<string>();
 
     const restoreText = (view: HTMLElement) => {
-      const rect = readerLineRect(content, saved.current.character);
+      const rect = readerLineRect(content, place.character);
       if (rect) view.scrollTo({ top: view.scrollTop + rect.top - view.getBoundingClientRect().top - view.clientTop, behavior: "instant" });
     };
     const restoreRows = (view: HTMLElement) => {
-      if (saved.current.row) restoreReaderRow(rowContent, view, saved.current.row);
+      if (place.row) restoreReaderRow(rowContent, view, place.row);
       else view.scrollTo({ top: 0, behavior: "instant" });
     };
     const restore = () => {
       if (layout === "single" && single) {
         if (session.current?.viewport === single) return;
-        if (saved.current.last === "rows") restoreRows(single);
+        if (place.last === "rows") restoreRows(single);
         else restoreText(single);
       } else {
         if (textView && session.current?.viewport !== textView) restoreText(textView);
@@ -104,12 +106,12 @@ export function useReaderPlace(options: ReaderPlaceOptions): void {
       const line = view === rowsView && layout === "split" ? undefined : readerLine(content, view);
       const row = view === textView && layout === "split" ? undefined : readerRow(rowContent, view);
       if (line !== undefined && view.scrollHeight > view.clientHeight) {
-        saved.current.character = line;
-        delete saved.current.last;
+        place.character = line;
+        delete place.last;
       }
       if (row) {
-        saved.current.row = row;
-        saved.current.last = "rows";
+        place.row = row;
+        place.last = "rows";
       }
     };
     const arm = (event: Event) => {

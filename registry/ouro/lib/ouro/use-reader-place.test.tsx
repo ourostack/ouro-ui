@@ -371,6 +371,24 @@ describe("reader place shared views", () => {
     await check({ text: "middle" }, new Map([["middle", character]]), "split", false);
   });
 
+  it("keeps the text line when an offset rows pane is interrupted", async () => {
+    host = undefined!;
+    await render("single");
+    const character = lineStart(1600);
+    await scrollTo(viewport("text"), readerLineRect(element("[data-text]"), character)!.top - top(viewport("text")));
+    await render("split");
+    const view = viewport("rows");
+    view.style.marginTop = "72px";
+    view.dispatchEvent(new PointerEvent("pointerdown"));
+    view.scrollTop = rowTop("row-30", view);
+    view.dispatchEvent(new Event("scroll"));
+    await render("single");
+    await check({ single: "row-30" }, new Map(), "single", false);
+    document.dispatchEvent(new PointerEvent("pointerup"));
+    await render("split");
+    await check({ text: "middle", rows: "row-30" }, new Map([["middle", character]]), "split", false);
+  });
+
   it("captures rows when a layout interrupts their scroll", async () => {
     host = undefined!;
     await render("split");
@@ -388,13 +406,14 @@ describe("reader place shared views", () => {
     await render("split");
     const view = viewport("rows");
     await scrollTo(view, rowTop("row-20", view));
-    view.dispatchEvent(new WheelEvent("wheel", { deltaY: 1 }));
+    view.dispatchEvent(new PointerEvent("pointerdown"));
     view.scrollTop = rowTop("row-30", view);
     view.dispatchEvent(new Event("scroll"));
     view.style.width = "150px";
     element('[data-reader-row="row-30"]').append(" Updated");
     await frames();
     expect(Math.abs(element('[data-reader-row="row-30"]').getBoundingClientRect().top - top(view))).toBeLessThanOrEqual(1);
+    document.dispatchEvent(new PointerEvent("pointerup"));
     view.dispatchEvent(new Event("scrollend"));
     await render("single");
     await check({ single: "row-30" }, new Map(), "single", false);
@@ -629,13 +648,14 @@ describe("reader place shared views", () => {
     await render("single");
     const view = viewport("rows");
     await scrollTo(view, rowTop("row-20", view));
-    view.dispatchEvent(new WheelEvent("wheel", { deltaY: 500 }));
+    view.dispatchEvent(new PointerEvent("pointerdown"));
     view.scrollTop = rowTop("row-30", view);
     view.dispatchEvent(new Event("scroll"));
     view.style.height = "176px";
     element('[data-reader-row="row-30"]').append(" Updated");
     await frames();
     expect(Math.abs(element('[data-reader-row="row-30"]').getBoundingClientRect().top - top(view))).toBeLessThanOrEqual(1);
+    document.dispatchEvent(new PointerEvent("pointerup"));
     view.dispatchEvent(new Event("scrollend"));
     await render("split");
     await check({ rows: "row-30" }, new Map(), "split", false);
