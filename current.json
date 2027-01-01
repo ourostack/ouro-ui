@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2027-01-01T20:00:34.722Z",
+  "generatedAt": "2027-01-01T20:32:33.375Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -24,8 +24,8 @@
     },
     "android": {
       "name": "Ouro UI for Android",
-      "tag": "v0.28.2",
-      "url": "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.28.2"
+      "tag": "v0.29.0",
+      "url": "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.29.0"
     }
   },
   "installations": 3,
@@ -281,14 +281,14 @@
           "file": "app/build.gradle.kts",
           "follows": "android",
           "current": "0.25.1",
-          "latest": "v0.28.2",
+          "latest": "v0.29.0",
           "behind": true
         },
         {
           "file": "gradle/libs.versions.toml",
           "follows": "android",
           "current": "0.25.1",
-          "latest": "v0.28.2",
+          "latest": "v0.29.0",
           "behind": true
         }
       ],
@@ -511,7 +511,7 @@
     },
     {
       "repo": "ourostack/poopalz",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -524,8 +524,8 @@
           "file": "pages/android/app/build.gradle.kts",
           "follows": "android",
           "current": "0.28.2",
-          "latest": "v0.28.2",
-          "behind": false
+          "latest": "v0.29.0",
+          "behind": true
         },
         {
           "file": "pages/iphone/project.yml",
@@ -544,7 +544,10 @@
           "behind": false
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 777,
+        "url": "https://github.com/ourostack/poopalz/pull/777"
+      }
     },
     {
       "repo": "ourostack/shepherd",
