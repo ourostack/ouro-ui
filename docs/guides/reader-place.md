@@ -1,6 +1,6 @@
 # Keep a reader's place
 
-Use `useReaderPlace` when long, continuously wrapping text followed by rows switches between one scrolling page and two independently scrolling panes. It keeps a character on the top visible text line, the rows' own position, and the last pane the reader actually scrolled.[^views] Use MessageList instead for conversations.
+Use `useReaderPlace` when an app switches between one scrolling page and two independently scrolling panes. It keeps a character on the top visible text line, the rows' own position, and the last pane the reader actually scrolled.[^views] Use MessageList instead for conversations.
 
 ## Connect the app's views
 
