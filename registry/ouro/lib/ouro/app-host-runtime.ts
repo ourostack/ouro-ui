@@ -86,6 +86,7 @@ export class BrowserAppHost {
   private opening = false;
   private ticket: LockTicket | null = null;
   private brain: { port: BrainPort; generation: number } | null = null;
+  private releasing: Promise<void> | undefined;
   private busyTimer: ReturnType<typeof setTimeout> | undefined;
   private clockTimer: ReturnType<typeof setTimeout> | undefined;
   private letGoTimer: ReturnType<typeof setTimeout> | undefined;
@@ -146,7 +147,7 @@ export class BrowserAppHost {
   async open({ link = null, inBack = false }: { link?: string | null; inBack?: boolean } = {}): Promise<void> {
     this.opening = true;
     const keepAs = crypto.randomUUID();
-    if (link !== null) this.openedFor = callEntry({ change: "link", value: link }, keepAs);
+    if (link) this.openedFor = callEntry({ change: "link", value: link }, keepAs);
     try {
       const ticket = this.ticket = new LockTicket(this.options.name, true);
       const start = this.start(link);
@@ -168,10 +169,13 @@ export class BrowserAppHost {
     if (this.ended) return;
     const early = this.early ?? [];
     this.early = null;
-    this.openedFor = null;
     this.apply(input);
-    // It reports what is wrong with the link or the device, and holds a lock it would never let go.
-    if (this.model.phase === "new") return this.fail("the app couldn't open");
+    // It has reported what is wrong with the link or the device, and would never let go of the lock.
+    if (this.model.phase === "new") {
+      this.early = early;
+      return this.fail("the app couldn't open");
+    }
+    this.openedFor = null;
     for (const next of early) this.apply(next);
   }
 
@@ -230,11 +234,7 @@ export class BrowserAppHost {
       clearTimeout(this.keepTimer);
       const left = this.queue.splice(0);
       const waiting = left.flatMap((work) => appended(work) ?? []);
-      if (this.openedFor) waiting.push(this.openedFor);
-      for (const input of this.early ?? []) {
-        if (input.type === "message" && input.keepAs) waiting.push(callEntry(input.message as Parameters<typeof callEntry>[0], input.keepAs));
-      }
-      waiting.push(...unansweredCalls(this.model));
+      waiting.push(...this.unopened(), ...unansweredCalls(this.model));
       this.dropBrain();
       // Only these still change the store. `end` stops a job that isn't to go on.
       for (const work of left) {
@@ -248,7 +248,7 @@ export class BrowserAppHost {
       for (const work of [...left.filter(isDeletion), ...this.done]) {
         await Promise.resolve(this.perform(work)).catch((error: unknown) => { this.tell({ type: "report", reason: inWords(error) }); });
       }
-      await this.ticket?.release();
+      await this.release();
       this.tellLetGo();
       // What is left needs no lock, so another tab doesn't wait for this.
       await Promise.resolve(this.doing).catch(() => {});
@@ -262,6 +262,13 @@ export class BrowserAppHost {
       this.idle.forEach((tell) => tell());
     })();
     return this.ended;
+  }
+
+  /** The links and pushes the model never had. One that isn't valid would make the whole store unreadable. */
+  private unopened(): Entry[] {
+    const calls = (this.early ?? []).flatMap((input) => input.type === "message" && input.keepAs && !this.options.protocol.checkMessage(input.message).length
+      ? callEntry(input.message as Parameters<typeof callEntry>[0], input.keepAs) : []);
+    return this.openedFor ? [this.openedFor, ...calls] : calls;
   }
 
   /** Once this app has ended, stops a save that still holds the lock when another tab has waited long enough for it. */
@@ -443,6 +450,7 @@ export class BrowserAppHost {
     // While it was reading, the model may have taken its request back: that waits in the queue, and this lock goes with it.
     if (this.queue.some((next) => next.type === "lock" && next.action === "release")) return;
     this.apply({ type: "lock-acquired", now: Date.now(), store, start: this.start() });
+    if (this.model.lock !== "held" && !this.ended) this.fail("the app couldn't start");
   }
 
   private async release(): Promise<void> {
@@ -453,7 +461,8 @@ export class BrowserAppHost {
       clearTimeout(this.busyTimer);
       this.busyTimer = undefined;
     }
-    await ticket?.release();
+    if (ticket) this.releasing = ticket.release();
+    await this.releasing;
   }
 
   private async changeInbox({ action, entry }: { action: string; entry: Entry }): Promise<void> {
@@ -476,8 +485,10 @@ export class BrowserAppHost {
     let kept = false;
     try {
       while (this.unkept.length) {
-        await this.store.append(this.unkept[0]!);
-        this.unkept.shift();
+        const entry = this.unkept[0]!;
+        await this.store.append(entry);
+        // Another may have been taken out meanwhile.
+        this.unkept = this.unkept.filter((one) => one !== entry);
         kept = true;
       }
     } finally {

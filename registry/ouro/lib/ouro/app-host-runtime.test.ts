@@ -330,6 +330,31 @@ describe("a browser app host that is ended early", () => {
     await expect.poll(() => locksOf(name)).toEqual([0, 0]);
   });
 
+  it("keeps the good links when the device is described wrong, and not a push that isn't JSON", async () => {
+    const name = appName();
+    const { host } = tab(name, nothing, false, { device: () => ({ ...device(), textSize: 0 }) });
+    const opening = host.open({ link: LINK });
+    host.device({ change: "push", value: new Date() });
+    host.device({ change: "push", value: "two" });
+    await opening;
+    await host.dispose();
+    const next = await startsAgain(name);
+    await expect.poll(() => next.got.slice(1)).toMatchObject([{ value: { link: LINK } }, { value: { push: "two" } }]);
+  });
+
+  it("shows its own page when the device is described wrong as the lock comes", async () => {
+    const name = appName();
+    const first = tab(name, nothing);
+    await first.host.open();
+    let textSize = 1;
+    const second = tab(name, nothing, false, { device: () => ({ ...device(), textSize }) });
+    await second.host.open();
+    textSize = 0;
+    await first.host.close();
+    await expect.poll(second.pages).toEqual(["store-in-use", "brain-stopped"]);
+    await expect.poll(() => locksOf(name)).toEqual([0, 0]);
+  });
+
   it("doesn't give an errand again when its save lands after the end", async () => {
     const name = appName();
     const store = new BrowserStore(name);
