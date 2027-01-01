@@ -303,6 +303,50 @@ const CSS_MARGIN = 512;
  */
 const PREVIEWS_CEILING = 24 * 1024;
 
+test("the components index fits the screen and keeps row text clear of previews", async ({ page }) => {
+  await page.goto("/docs/");
+  await expect(page.locator("html[data-site-ready]")).toBeAttached();
+  for (const [width, height] of [
+    [320, 640], [360, 780], [390, 844], [480, 900], [600, 960], [720, 1000], [768, 1024], [900, 1000], [1024, 768], [1180, 820],
+    [1279, 800], [1280, 800], [1440, 900], [1680, 1050], [1920, 1080], [2560, 1440], [3200, 1800], [3840, 2160],
+    [640, 360], [720, 420], [900, 500], [1000, 600],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    const result = await page.evaluate(() => {
+      const previews = [...document.querySelectorAll<HTMLElement>("[data-site-preview]")];
+      const boxes = previews.map((preview) => ({ name: preview.dataset.sitePreview, rect: preview.getBoundingClientRect() }));
+      const overlaps: string[] = [];
+      for (const preview of previews) {
+        const link = preview.parentElement!.querySelector("a")!;
+        const walker = document.createTreeWalker(link, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) {
+          if (!walker.currentNode.textContent?.trim()) continue;
+          const range = document.createRange();
+          range.selectNodeContents(walker.currentNode);
+          for (const text of range.getClientRects()) {
+            for (const box of boxes) {
+              if (text.width > 0 && text.height > 0 && text.left < box.rect.right - 0.5 && text.right > box.rect.left + 0.5 && text.top < box.rect.bottom - 0.5 && text.bottom > box.rect.top + 0.5) {
+                overlaps.push(`${preview.dataset.sitePreview} text overlaps ${box.name} preview`);
+              }
+            }
+          }
+        }
+      }
+      return { overflow: document.documentElement.scrollWidth - innerWidth, overlaps };
+    });
+    expect(result, `${width}×${height}`).toEqual({ overflow: 0, overlaps: [] });
+    if (width === 1024 || width === 1280) {
+      const lines = await page.locator('[data-site-preview="color-scheme-toggle"]').evaluate((preview) => {
+        const title = preview.parentElement!.querySelector("a > span")!.firstChild!;
+        const range = document.createRange();
+        range.selectNodeContents(title);
+        return range.getClientRects().length;
+      });
+      expect(lines, `ColorSchemeToggle at ${width}px`).toBe(1);
+    }
+  }
+});
+
 test("every built docs demo has resolved static content, and native example content is visible without JS", async ({ browser, request, baseURL }) => {
   const names = Object.keys(buildManifest())
     .map((name) => /\/docs\/demos\/(.+)\.demo\.tsx$/.exec(name)?.[1])
