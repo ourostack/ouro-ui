@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2027-01-01T21:32:28.710Z",
+  "generatedAt": "2027-01-01T22:01:17.726Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -24,8 +24,8 @@
     },
     "android": {
       "name": "Ouro UI for Android",
-      "tag": "v0.30.0",
-      "url": "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.30.0"
+      "tag": "v0.31.0",
+      "url": "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.31.0"
     }
   },
   "installations": 3,
@@ -287,14 +287,14 @@
           "file": "app/build.gradle.kts",
           "follows": "android",
           "current": "0.25.1",
-          "latest": "v0.30.0",
+          "latest": "v0.31.0",
           "behind": true
         },
         {
           "file": "gradle/libs.versions.toml",
           "follows": "android",
           "current": "0.25.1",
-          "latest": "v0.30.0",
+          "latest": "v0.31.0",
           "behind": true
         }
       ],
@@ -536,7 +536,7 @@
           "file": "pages/android/app/build.gradle.kts",
           "follows": "android",
           "current": "0.29.0",
-          "latest": "v0.30.0",
+          "latest": "v0.31.0",
           "behind": true
         },
         {
@@ -623,7 +623,7 @@
     },
     {
       "repo": "spoonjoy/spoonjoy-v2",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -640,7 +640,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1914,
+        "url": "https://github.com/spoonjoy/spoonjoy-v2/pull/1914"
+      }
     }
   ]
 }
