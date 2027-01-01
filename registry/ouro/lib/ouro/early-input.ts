@@ -58,7 +58,7 @@ function keepEarlyInput(
 ): () => void {
   if (page.__ouroEarlyStop) return page.__ouroEarlyStop;
   const document = page.document;
-  const mode = options.mode ?? "fifo";
+  const lastMode = options.mode === "last";
   const keepText = options.keepText ?? true;
   const keepPoints = options.keepPoints ?? true;
   const holdFormSends = options.holdFormSends ?? true;
@@ -81,6 +81,10 @@ function keepEarlyInput(
   };
   const valid = (node: Element) => node.isConnected && !!node.closest(scope) &&
     !node.closest('[inert],[aria-hidden="true"],[hidden],[disabled],[data-disabled],[aria-disabled="true"]');
+  const targetOf = (event: Event) => {
+    const target = event.target as Element | null;
+    return target && typeof target.closest === "function" ? target : null;
+  };
   let since = 0;
   const fiber = (node: Element) => Object.keys(node).some((key) => key.indexOf("__reactFiber$") === 0);
   // What React holds for a field: the `value` it last rendered, under the key it keeps the node's props on. Undefined
@@ -133,7 +137,7 @@ function keepEarlyInput(
       sends.length = 0;
       return null;
     }
-    if (mode === "last") {
+    if (lastMode) {
       // A native send still needs an earlier choice in its own form, even in last-press mode.
       const form = formOf(control);
       const dependency = (one: Press) => !!(holdFormSends && control.matches('button:not([type="button"]):not([type="reset"]),input[type="submit"]') &&
@@ -253,7 +257,7 @@ function keepEarlyInput(
   // Presses the kept control, which stays pressed until the page answers: its first change to the page, or a field's
   // input, since a control whose answer loads first (Search's palette) would otherwise look let go while it loads.
   const finishes = new Set<() => void>();
-  let generation = 0;
+  let generation = Symbol();
   const answerControl = (press: Press) => {
     const { control: pressed, point: at } = press;
     const started = generation;
@@ -311,9 +315,9 @@ function keepEarlyInput(
           replayingPress = false;
         }
         if (type === "pointerup") scheduled.delete(press);
-        return true;
+        return scheduled.has(press);
       };
-      dispatch("pointerdown", at.from[0], at.from[1], 1);
+      if (!dispatch("pointerdown", at.from[0], at.from[1], 1)) return;
       // Each step waits from the one before, and the lift from the last move: on a busy page a late move would otherwise
       // be followed at once by the lift, a short rest that reads as a fling (#792).
       const move = (step: number) => {
@@ -345,16 +349,17 @@ function keepEarlyInput(
     "click",
     (event) => {
       if (replayingPress) return;
-      const target = event.target as Element | null;
-      const control = target && target.closest ? target.closest(controls) : null;
+      const target = targetOf(event);
+      const control = target?.closest(controls);
       // The click that ends a kept press on a slider is that press's own.
       if (lastPoint && target && lastPoint.control.contains(target)) {
         event.preventDefault();
         event.stopImmediatePropagation();
+        blocked.delete(lastPoint.control);
         lastPoint = null;
         return;
       }
-      generation += 1;
+      generation = Symbol();
       const owned = control && blocked.delete(control);
       if (!control || (!owned && fiber(control)) || !valid(control) || nativeSend(control as HTMLElement)) {
         // A press the page answers itself makes a kept tap stale: the reader has moved on, so it is let go, not made late.
@@ -371,14 +376,14 @@ function keepEarlyInput(
   );
   const typed = (event: Event) => {
     if (replaying) return;
-    const field = event.target as Element | null;
-    if (nativeChoices && field?.matches?.('input[type="checkbox"],input[type="radio"]') &&
+    const field = targetOf(event);
+    if (nativeChoices && field?.matches('input[type="checkbox"],input[type="radio"]') &&
       pending.some((one) => one.control === field)) {
       event.stopImmediatePropagation();
       return;
     }
     if (!keepText) return;
-    if (!field || !field.matches || !field.matches(fields) || !field.closest(scope)) return;
+    if (!field || !field.matches(fields) || !field.closest(scope)) return;
     const kept = field as HTMLInputElement;
     // Typed once the field has hydrated: React has it, and any text kept from before is now older than the field's.
     if (fiber(field)) {
@@ -395,11 +400,12 @@ function keepEarlyInput(
   const parts = ["pointerdown", "mousedown", "touchstart", "pointerup", "mouseup", "touchend"];
   for (const type of parts) listen(type, (event) => {
     if (replayingPress) return;
-    const target = event.target as Element | null;
-    const control = target?.closest?.(controls);
+    const target = targetOf(event);
+    const control = target?.closest(controls);
     if (!control || !valid(control) || nativeSend(control as HTMLElement)) return;
-    if (type === "pointerdown") generation += 1;
-    if (blocked.has(control) || !fiber(control)) {
+    if (keepPoints && control.matches(points) && (type === "pointerdown" || type === "pointerup")) return;
+    if (type === "pointerdown") generation = Symbol();
+    if (blocked.has(control) || !fiber(control) || dragging?.control === control) {
       blocked.add(control);
       event.stopImmediatePropagation();
     }
@@ -408,11 +414,11 @@ function keepEarlyInput(
     "pointerdown",
     (raw) => {
       if (replayingPress) return;
-      generation += 1;
+      generation = Symbol();
       if (!keepPoints) return;
       const event = raw as PointerEvent;
-      const target = event.target as Element | null;
-      const control = target && target.closest ? target.closest(points) : null;
+      const target = targetOf(event);
+      const control = target?.closest(points);
       if (!control || fiber(control) || !valid(control)) return;
       // A press on a button inside a row is the button's: kept by its click.
       const inner = target!.closest(controls);
@@ -436,6 +442,7 @@ function keepEarlyInput(
         event.stopImmediatePropagation();
       }
     },
+    // Stryker disable next-line BooleanLiteral: this handler never prevents the default; the flag reserves that promise.
     true,
   );
   listen(
@@ -454,7 +461,7 @@ function keepEarlyInput(
   listen(
     "pointercancel",
     (event) => {
-      if (dragging && dragging.point?.id === (event as PointerEvent).pointerId) {
+      if (dragging && dragging.point!.id === (event as PointerEvent).pointerId) {
         hold(null);
         page.__ouroEarlyInput = waiting();
       }
@@ -464,8 +471,8 @@ function keepEarlyInput(
   listen("submit", (raw) => {
     if (replayingPress || !holdFormSends) return;
     const event = raw as SubmitEvent;
-    const form = event.target as HTMLFormElement;
-    if (!form.matches?.("form") || !valid(form) || !unmade(form)) return;
+    const form = targetOf(event) as HTMLFormElement | null;
+    if (!form || !form.matches("form") || !valid(form) || !unmade(form)) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     const submitter = event.submitter as HTMLButtonElement | HTMLInputElement | null;
@@ -475,8 +482,8 @@ function keepEarlyInput(
   listen("keydown", (raw) => {
     const event = raw as KeyboardEvent;
     if (event.key !== "Enter") return;
-    const target = event.target as Element | null;
-    const box = target?.closest?.('button[role="checkbox"]');
+    const target = targetOf(event);
+    const box = target?.closest('button[role="checkbox"]');
     if (!box || !valid(box) || fiber(box)) return;
     event.preventDefault();
     event.stopImmediatePropagation();

@@ -192,9 +192,360 @@ describe("early-input", () => {
     expect(moves).toBe(1);
     for (let index = 0; index < clicks; index++) button.click();
     pointer(button, "pointerdown", 8, 0, 0, 500);
-    clock.advance(600);
+    clock.advance(100);
+    expect(clock.timers.size).toBe(0);
+    clock.advance(500);
     expect(moves).toBe(1);
     expect(slider.getAnimations()).toHaveLength(0);
+  });
+
+  it.each(["div", "button"])("keeps every part of a %s point control's gesture through mid-gesture hydration", (tag) => {
+    const clock = heldClock();
+    const { host, window } = page(`<${tag} data-ouro-slider-control></${tag}>`);
+    const control = host.querySelector<HTMLElement>("[data-ouro-slider-control]")!;
+    const delivered: string[] = [];
+    for (const type of ["pointerdown", "pointermove", "pointerup", "mousedown", "mouseup", "click"]) {
+      control.addEventListener(type, () => delivered.push(type));
+    }
+    pointer(control, "pointerdown", 7, 10, 20, 0);
+    hydrate(control);
+    control.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    pointer(control, "pointermove", 7, 110, 220, 100);
+    pointer(control, "pointerup", 7, 110, 220, 150);
+    control.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    control.click();
+    expect(delivered.filter((type) => type.startsWith("pointer") || tag === "button")).toEqual([]);
+    clock.frame(); clock.frame(); clock.advance(0);
+    clock.advance(150);
+    clock.drain(window);
+    expect(delivered.filter((type) => type.startsWith("pointer"))).toEqual([
+      "pointerdown", "pointermove", "pointermove", "pointermove", "pointermove", "pointerup",
+    ]);
+    if (tag === "button") {
+      delivered.length = 0;
+      control.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      control.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+      control.click();
+      expect(delivered).toEqual(["mousedown", "mouseup", "click"]);
+    }
+  });
+
+  it("treats a point-marked button as an ordinary press when point retention is disabled", () => {
+    const clock = heldClock();
+    const { host, heard, window } = page('<button data-ouro-slider-control data-name="press">Press</button>', "#root", "fifo", { keepPoints: false });
+    const control = host.querySelector("button")!;
+    const delivered: string[] = [];
+    control.addEventListener("pointerup", () => delivered.push("up"));
+    pointer(control, "pointerdown", 7, 10, 20, 0);
+    hydrate(control);
+    pointer(control, "pointerup", 7, 10, 20, 100);
+    control.click();
+    expect(delivered).toEqual([]);
+    expect(heard).toEqual([]);
+    clock.drain(window);
+    expect(heard).toEqual(["press"]);
+  });
+
+  it.each(["outside", "stop", "down-handler", "move-handler"])("ends a replaying gesture when interrupted by %s", (where) => {
+    const clock = heldClock();
+    const { host, window } = page("<div data-ouro-slider-control></div><p>Elsewhere</p>");
+    const control = host.querySelector<HTMLElement>("[data-ouro-slider-control]")!;
+    pointer(control, "pointerdown", 7, 10, 20, 0);
+    pointer(control, "pointermove", 7, 110, 220, 400);
+    pointer(control, "pointerup", 7, 110, 220, 400);
+    const delivered: string[] = [];
+    for (const type of ["pointerdown", "pointermove", "pointerup"]) control.addEventListener(type, () => {
+      delivered.push(type);
+      if ((where === "down-handler" && type === "pointerdown") || (where === "move-handler" && type === "pointermove")) window.__ouroEarlyStop!();
+    });
+    hydrate(control);
+    clock.frame(); clock.frame(); clock.advance(0);
+    if (where === "outside") {
+      host.querySelector("p")!.click();
+      clock.frame();
+      expect(window.__ouroEarlyInput).toBe(0);
+    } else if (where === "stop") window.__ouroEarlyStop!();
+    else if (where === "move-handler") clock.advance(100);
+    if (where !== "outside") {
+      expect(clock.timers.size).toBe(0);
+      expect(clock.frames.size).toBe(0);
+    }
+    clock.advance(600);
+    expect(delivered).toEqual(where === "move-handler" ? ["pointerdown", "pointermove"] : ["pointerdown"]);
+  });
+
+  it("lets a gesture expire without continuing to swallow that finger's native events", () => {
+    const clock = heldClock();
+    const { host, window } = page("<div data-ouro-slider-control></div>");
+    const control = host.querySelector<HTMLElement>("[data-ouro-slider-control]")!;
+    pointer(control, "pointerdown", 7, 10, 20, 0);
+    clock.advance(EARLY_PATIENCE + 1);
+    clock.frame();
+    expect(window.__ouroEarlyInput).toBe(0);
+    hydrate(control);
+    let moves = 0;
+    control.addEventListener("pointermove", () => { moves += 1; });
+    pointer(control, "pointermove", 7, 20, 30, 10_001);
+    expect(moves).toBe(1);
+    expect(control.getAnimations()).toHaveLength(0);
+  });
+
+  it("replays input at its exact patience boundary without needing a newer interaction", () => {
+    const clock = heldClock();
+    const { host, heard, window } = page('<button data-name="press">Press</button>');
+    const control = host.querySelector("button")!;
+    control.click();
+    clock.advance(EARLY_PATIENCE);
+    hydrate(control);
+    clock.drain(window);
+    expect(heard).toEqual(["press"]);
+  });
+
+  it.each(["disabled", "detached", "expired"])("drops a %s unhydrated FIFO head without delaying the next ready action", (why) => {
+    const clock = heldClock();
+    const { host, heard, window } = page('<button data-name="old">Old</button><button data-name="new">New</button>');
+    const [old, fresh] = [...host.querySelectorAll("button")] as [HTMLButtonElement, HTMLButtonElement];
+    old.click();
+    if (why === "disabled") old.disabled = true;
+    else if (why === "detached") old.remove();
+    else clock.advance(EARLY_PATIENCE + 1);
+    fresh.click();
+    hydrate(fresh);
+    clock.drain(window);
+    expect(heard).toEqual(["new"]);
+  });
+
+  it.each(["pending", "scheduled"])("restores a %s control that becomes unavailable without a newer press", (when) => {
+    const clock = heldClock();
+    const { host, heard, window } = page('<button data-name="press">Press</button>');
+    const control = host.querySelector("button")!;
+    control.click();
+    if (when === "scheduled") {
+      hydrate(control);
+      clock.frame(); clock.frame();
+    }
+    control.disabled = true;
+    clock.advance(0);
+    clock.drain(window);
+    expect(heard).toEqual([]);
+    expect(control.getAnimations()).toHaveLength(0);
+  });
+
+  it("gives hydration effects a frame even when several inputs arrive before that frame", () => {
+    const clock = heldClock();
+    const { host, heard, window } = page('<button data-name="a">A</button><button data-name="b">B</button>');
+    for (const control of host.querySelectorAll("button")) { control.click(); hydrate(control); }
+    clock.frame(); clock.advance(0);
+    expect(heard).toEqual([]);
+    clock.drain(window);
+    expect(heard).toEqual(["a", "b"]);
+  });
+
+  it.each(["press", "text"])("invalidates moved %s synchronously during another field's replay", (kind) => {
+    const clock = heldClock();
+    const { host, heard, window } = page(`<section>${kind === "press" ? '<button data-name="old">Old</button>' : '<input data-old />'}</section><input data-new /><section data-destination></section>`);
+    const old = host.querySelector<HTMLElement>("[data-name],[data-old]")!;
+    const fresh = host.querySelector<HTMLInputElement>("[data-new]")!;
+    if (kind === "press") old.click();
+    else {
+      (old as HTMLInputElement).value = "old";
+      old.dispatchEvent(new Event("input", { bubbles: true }));
+      old.addEventListener("input", () => heard.push("old"));
+      (old as HTMLInputElement).value = "server";
+    }
+    fresh.value = "fresh"; fresh.dispatchEvent(new Event("input", { bubbles: true }));
+    fresh.addEventListener("input", () => host.querySelector("[data-destination]")!.append(old));
+    hydrate(old); hydrate(fresh);
+    clock.frame(); clock.frame();
+    expect(heard).toEqual([]);
+    expect(old.getAnimations()).toHaveLength(0);
+    clock.drain(window);
+  });
+
+  it("can reapply controlled text without an optional trace hook", () => {
+    const clock = heldClock();
+    const { host, window } = page("<input/>");
+    const field = host.querySelector("input")!;
+    const props = { value: "server" };
+    Object.assign(field, { "__reactProps$test": props });
+    field.value = "early"; field.dispatchEvent(new Event("input", { bubbles: true }));
+    hydrate(field);
+    clock.frame(); clock.frame();
+    field.value = "server";
+    clock.frame();
+    expect(field.value).toBe("early");
+    props.value = "early";
+    clock.drain(window);
+  });
+
+  it.each([true, false])("respects held native-submit text dependencies with holdFormSends %s", (holdFormSends) => {
+    const clock = heldClock();
+    const { host, heard, window } = page("<form><input/><button>Send</button></form>", "#root", "fifo", { holdFormSends });
+    const field = host.querySelector("input")!;
+    const button = host.querySelector("button")!;
+    host.querySelector("form")!.addEventListener("submit", (event) => { event.preventDefault(); heard.push(`send:${field.value}`); });
+    field.value = "early"; field.dispatchEvent(new Event("input", { bubbles: true }));
+    button.click();
+    expect(heard).toEqual([]);
+    field.value = "server"; hydrate(button);
+    for (let index = 0; index < 4; index++) { clock.frame(); clock.advance(0); }
+    expect(heard).toEqual(holdFormSends ? [] : ["send:server"]);
+    hydrate(field);
+    clock.drain(window);
+    expect(heard).toEqual(holdFormSends ? ["send:early"] : ["send:server"]);
+    expect(field.value).toBe("early");
+  });
+
+  it.each(["button", "reset", "choice", "outside"])("does not delay a %s action behind unrelated retained text", (kind) => {
+    const clock = heldClock();
+    const button = kind === "choice" ? '<button role="checkbox" data-name="press">Choice</button>' : `<button type="${kind === "reset" ? "reset" : "button"}" data-name="press">Press</button>`;
+    const { host, heard, window } = page(kind === "outside" ? `<input/>${button}` : `<form><input/>${button}</form>`);
+    host.querySelector("form")?.addEventListener("submit", (event) => event.preventDefault());
+    const field = host.querySelector("input")!;
+    field.value = "early"; field.dispatchEvent(new Event("input", { bubbles: true }));
+    const control = host.querySelector("button")!;
+    control.click(); hydrate(control);
+    for (let index = 0; index < 4; index++) { clock.frame(); clock.advance(0); }
+    expect(heard).toEqual(["press"]);
+    hydrate(field);
+    clock.drain(window);
+  });
+
+  it.each(["ordinary", "disabled-holding"])("discards earlier last-mode choices for an %s action", (kind) => {
+    const clock = heldClock();
+    const { host, heard, window } = page(`<form><button type="button" role="checkbox" data-name="choice">Choice</button><button type="${kind === "ordinary" ? "button" : "submit"}" data-name="next">Next</button></form>`, "#root", "last", { holdFormSends: kind !== "disabled-holding" });
+    host.querySelector("form")!.addEventListener("submit", (event) => event.preventDefault());
+    for (const control of host.querySelectorAll("button")) { control.click(); hydrate(control); }
+    clock.drain(window);
+    expect(heard).toEqual(["next"]);
+  });
+
+  it("does not swallow a native choice's change merely because another choice is pending", () => {
+    const clock = heldClock();
+    const { host, window } = page('<input type="checkbox"/><input type="checkbox"/>', "#root", "fifo", { nativeChoices: true });
+    const [first, other] = [...host.querySelectorAll("input")] as [HTMLInputElement, HTMLInputElement];
+    first.click();
+    let changes = 0;
+    other.addEventListener("change", () => { changes += 1; });
+    other.checked = true;
+    other.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(changes).toBe(1);
+    hydrate(first);
+    clock.drain(window);
+    expect(other.checked).toBe(true);
+  });
+
+  it("replays the default native choice as a click against its hydrated state, not a checked snapshot", () => {
+    const clock = heldClock();
+    const { host, heard, window } = page('<input type="checkbox" data-name="choice"/>');
+    const control = host.querySelector("input")!;
+    control.click();
+    expect(control.checked).toBe(false);
+    control.checked = true;
+    hydrate(control);
+    clock.drain(window);
+    expect(heard).toEqual(["choice"]);
+    expect(control.checked).toBe(false);
+  });
+
+  it("keeps one send per form with its first submitter without losing another form's send", () => {
+    const clock = heldClock();
+    const { host, heard, window } = page('<form><button type="button" role="checkbox" data-name="a">A</button><button id="first">First</button><button id="second">Second</button></form><form><button type="button" role="checkbox" data-name="b">B</button><button id="other">Other</button></form>');
+    const [a, b] = [...host.querySelectorAll("form")] as [HTMLFormElement, HTMLFormElement];
+    for (const form of [a, b]) form.addEventListener("submit", (event) => { event.preventDefault(); heard.push(event.submitter!.id); });
+    const choices = [...host.querySelectorAll<HTMLElement>("[data-name]")];
+    for (const choice of choices) choice.click();
+    a.requestSubmit(host.querySelector<HTMLButtonElement>("#first")!);
+    a.requestSubmit(host.querySelector<HTMLButtonElement>("#second")!);
+    b.requestSubmit(host.querySelector<HTMLButtonElement>("#other")!);
+    hydrate(choices[0]!);
+    for (let index = 0; index < 4; index++) { clock.frame(); clock.advance(0); }
+    expect(heard).toEqual(["a", "first"]);
+    hydrate(choices[1]!);
+    clock.drain(window);
+    expect(heard).toEqual(["a", "first", "b", "other"]);
+  });
+
+  it("leaves a native form outside the capture scope alone even with a pending choice inside it", () => {
+    const clock = heldClock();
+    const { host, heard, window } = page('<form><input type="checkbox" data-inside/><button>Send</button></form>', "[data-inside]");
+    const form = host.querySelector("form")!;
+    form.addEventListener("submit", (event) => { event.preventDefault(); heard.push("send"); });
+    host.querySelector("input")!.click();
+    form.requestSubmit();
+    expect(heard).toEqual(["send"]);
+    hydrate(host.querySelector("input")!);
+    clock.drain(window);
+    expect(heard).toEqual(["send"]);
+  });
+
+  it("lets a replayed form handler deliver its own mouse and click effects without recapturing them", () => {
+    const clock = heldClock();
+    const { host, heard, window } = page('<form><button type="button" role="checkbox" data-name="choice">Choice</button></form><button data-name="effect">Effect</button>');
+    const [choice, effect] = [...host.querySelectorAll("button")] as [HTMLButtonElement, HTMLButtonElement];
+    effect.addEventListener("mousedown", () => heard.push("down"));
+    const form = host.querySelector("form")!;
+    form.addEventListener("submit", (event) => {
+      event.preventDefault(); heard.push("send");
+      effect.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      effect.click();
+    });
+    choice.click(); form.requestSubmit();
+    hydrate(choice);
+    clock.drain(window);
+    expect(heard).toEqual(["choice", "send", "down", "effect"]);
+  });
+
+  it("releases completed gesture feedback and its retained finish callback exactly once", async () => {
+    const clock = heldClock();
+    const { host } = page("<div data-ouro-slider-control></div><p>Waiting</p><button>Other</button>");
+    const control = host.querySelector<HTMLElement>("[data-ouro-slider-control]")!;
+    pointer(control, "pointerdown", 7, 10, 20, 0);
+    pointer(control, "pointermove", 7, 110, 220, 400);
+    pointer(control, "pointerup", 7, 110, 220, 400);
+    hydrate(control);
+    const added = vi.spyOn(Set.prototype, "add");
+    const begin = added.mock.calls.length;
+    clock.frame(); clock.frame(); clock.advance(0);
+    const finishes = added.mock.calls.slice(begin).flatMap(([value], index) => {
+      const store = added.mock.contexts[begin + index];
+      return store instanceof Set && typeof value === "function" ? [{ store, value }] : [];
+    });
+    expect(finishes.length).toBeGreaterThan(0);
+    const cancelled = vi.spyOn(control.getAnimations()[0]!, "cancel");
+    host.querySelector("p")!.textContent = "Ready";
+    await Promise.resolve();
+    for (const { store, value } of finishes) expect(store.has(value)).toBe(false);
+    pointer(host.querySelector("button")!, "pointerdown", 8, 0, 0, 100);
+    clock.advance(100);
+    expect(cancelled).toHaveBeenCalledTimes(1);
+    expect(clock.timers.size).toBe(0);
+  });
+
+  it("ignores non-element targets at the window, document and text node without runtime errors", () => {
+    const clock = heldClock();
+    const frame = document.createElement("iframe");
+    document.body.append(frame); roots.push(frame);
+    const owner = frame.contentWindow! as EarlyInputWindow;
+    const doc = owner.document;
+    doc.body.innerHTML = "<p>Text</p>";
+    const errors: string[] = [];
+    const error = (event: ErrorEvent) => { errors.push(event.message); event.preventDefault(); };
+    owner.addEventListener("error", error);
+    window.addEventListener("error", error, true);
+    cleanups.push(() => {
+      owner.removeEventListener("error", error);
+      window.removeEventListener("error", error, true);
+    });
+    cleanups.push(keepEarlyInput(owner, EARLY_CONTROLS, EARLY_POINTS, EARLY_FIELDS, "html", EARLY_PATIENCE, EARLY_ANSWER, { nativeChoices: true }));
+    for (const target of [owner, doc, doc.querySelector("p")!.firstChild!]) {
+      for (const type of ["click", "input", "change", "pointerdown", "pointermove", "pointerup", "pointercancel", "submit", "keydown"]) {
+        target.dispatchEvent(type === "keydown" ? new KeyboardEvent(type, { key: "Enter", bubbles: true }) : new Event(type, { bubbles: true }));
+      }
+    }
+    expect(errors).toEqual([]);
+    expect(owner.__ouroEarlyInput ?? 0).toBe(0);
+    expect(clock.timers.size).toBe(0);
   });
 
   it("tracks only the held finger, ignores another cancellation and clears cancelled click ownership", () => {
@@ -203,9 +554,12 @@ describe("early-input", () => {
     const slider = host.querySelector<HTMLElement>("[data-ouro-slider-control]")!;
     pointer(slider, "pointerdown", 7, 10, 20, 0);
     const replayed: number[] = [];
+    const otherMoves: number[] = [];
     slider.addEventListener("pointerdown", (event) => { replayed.push(event.pointerId); });
+    slider.addEventListener("pointermove", (event) => { otherMoves.push(event.pointerId); });
     hydrate(slider);
     pointer(slider, "pointermove", 8, 999, 999, 100);
+    expect(otherMoves).toEqual([8]);
     pointer(slider, "pointerup", 8, 999, 999, 100);
     pointer(slider, "pointercancel", 8, 999, 999, 100);
     clock.frame(); clock.frame(); clock.advance(0);
@@ -367,6 +721,7 @@ describe("early-input", () => {
     ['<input type="radio" data-name="a"/><input type="radio" data-name="b"/>', ["a", "b"]],
     ['<div role="radiogroup"><input type="radio" name="a" data-name="a"/><button type="button" data-name="b">B</button></div>', ["a", "b"]],
     ['<div role="radiogroup"><input type="radio" name="a" data-name="a"/><button type="button" role="radio" data-name="b">B</button></div>', ["b"]],
+    ['<div role="radiogroup"><button type="button" role="radio" name="a" data-name="a">A</button><input type="radio" name="b" data-name="b"/></div>', ["b"]],
   ] as const)("coalesces only actual radio peers in %s", (markup, expected) => {
     const clock = heldClock();
     const { host, heard, window } = page(`<form>${markup}</form>`);
@@ -487,7 +842,7 @@ describe("early-input", () => {
     expect(clock.timers.size).toBe(0);
   });
 
-  it.each(["characterData", "attributes"])("releases replay feedback when the page answers through %s", async (kind) => {
+  it.each(["characterData", "attributes", "elsewhere-style", "pressed-state"])("releases replay feedback when the page answers through %s", async (kind) => {
     const clock = heldClock();
     const { host, window } = page("<button>Load</button><p>Waiting</p>");
     const button = host.querySelector("button")!;
@@ -496,7 +851,9 @@ describe("early-input", () => {
     clock.drain(window);
     expect(button.getAnimations()).toHaveLength(1);
     if (kind === "characterData") message.firstChild!.nodeValue = "Ready";
-    else message.setAttribute("data-state", "ready");
+    else if (kind === "attributes") message.setAttribute("data-state", "ready");
+    else if (kind === "elsewhere-style") message.style.color = "red";
+    else button.setAttribute("aria-expanded", "true");
     await Promise.resolve();
     expect(button.getAnimations()).toHaveLength(0);
     expect(clock.timers.size).toBe(0);
