@@ -819,6 +819,19 @@ describe("an app open in several tabs", () => {
     expect(first.pages()).toEqual(["store-in-use"]);
   });
 
+  it("says the app is open in another tab when that tab took the lock while this one was in the back", async () => {
+    const name = appName();
+    const { host, pages } = tab(name, nothing);
+    await host.open();
+    host.life("background");
+    await expect.poll(() => locksOf(name)).toEqual([0, 0]);
+    void navigator.locks.request(`ouro-app:${name}`, () => new Promise<void>((resolve) => { holds.push(resolve); }));
+    await expect.poll(() => locksOf(name)).toEqual([1, 0]);
+    host.life("foreground");
+    expect(pages()).toEqual([]);
+    await expect.poll(pages).toEqual(["store-in-use"]);
+  });
+
   it("lets go again in the back when another tab did the errand it asked for the lock for", async () => {
     const name = appName();
     const { host, pages, got } = tab(name, nothing);
@@ -1056,6 +1069,24 @@ describe("a browser app host, in detail", () => {
     expect(host["model"].activeMilliseconds).toBe(0);
     expect(waiting().map((delay) => delay > 20_000)).toEqual([true]);
     expect(types(got)).toEqual(["start"]);
+  });
+
+  it("counts the time a brain had, and not the time the page slept", async () => {
+    const { waiting, fire } = timers();
+    const { host, got } = tab(appName(), (message) => message.type === "start" ? { v: 2 } : new Promise(() => {}));
+    await host.open();
+    await expect.poll(() => got).toHaveLength(1);
+    await expect.poll(() => waiting().map((delay) => delay > 50_000)).toEqual([true]);
+    let time = performance.now();
+    vi.spyOn(performance, "now").mockImplementation(() => time);
+    host.device({ change: "network", value: "offline" });
+    expect(waiting()).toEqual([1_000]);
+    time += 400;
+    fire(1_000);
+    expect(host["model"].activeMilliseconds).toBe(400);
+    time += 60_000;
+    fire(1_000);
+    expect(host["model"].activeMilliseconds).toBe(2_400);
   });
 
   it("doesn't give an errand again that was done while it looked in the inbox", async () => {
