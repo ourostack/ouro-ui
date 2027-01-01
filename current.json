@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2027-01-01T12:13:43.395Z",
+  "generatedAt": "2027-01-01T12:45:29.626Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -452,9 +452,9 @@
         {
           "file": "engine/apps/windows/OuroCompanion.WinUI/OuroCompanion.WinUI.csproj",
           "follows": "windows",
-          "current": "0.28.0",
+          "current": "0.28.1",
           "latest": "v0.28.1",
-          "behind": true
+          "behind": false
         },
         {
           "file": "engine/crates/ouro-daemon/desk.lock.json",
@@ -480,8 +480,8 @@
         }
       ],
       "pr": {
-        "number": 6326,
-        "url": "https://github.com/ourostack/ouroboros/pull/6326"
+        "number": 6349,
+        "url": "https://github.com/ourostack/ouroboros/pull/6349"
       }
     },
     {
