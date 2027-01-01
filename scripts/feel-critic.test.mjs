@@ -482,6 +482,13 @@ test("a part of a long run says where it sits, and a folder's pictures are read 
   assert.ok(prompts.some((p) => p.includes('These are frames 1 to 2 of 3 in one run. It goes on')));
 });
 
+test('the critic asks for a switch the app needs that is off and never mentioned, and leaves alone one that is on, asked about, a taste or a side feature', () => {
+  const entry = RUBRIC.classes.find((c) => c.id === 'needed-switch-off-unsaid');
+  assert.equal(entry?.detector, null);
+  for (const left of [/a switch that is on/, /a screen before it asks about/, /one of taste/, /a side feature/, /shares more about somebody than the purpose needs/]) assert.match(entry.ask, left);
+  assert.ok(promptFor([frame('s1-f001')]).includes(entry.ask));
+});
+
 test('batches overlap by one frame and never mix recordings', () => {
   const frames = [...Array.from({ length: 10 }, (_, i) => frame(`s1-f${i + 1}`)), frame('s2-f1', 's2')];
   const b = batchFrames(frames, 4).map((x) => x.map((f) => f.id));
@@ -918,6 +925,20 @@ test("a website's words are read against each other, a report stands only when a
   const summary = fs.readFileSync(path.join(out, 'critic-summary.md'), 'utf8');
   assert.match(summary, /on http:\/\/made\.up\/1 and http:\/\/made\.up\/2: The price\. They turn up with no money\. http:\/\/made\.up\/1: “Everybody swims free\.”/);
   assert.match(summary, /Words not read: http:\/\/made\.up\/lost/);
+});
+
+test("the command that reads only a website's words waits as long as it's told before trying a failed model again", async () => {
+  let calls = 0;
+  const at = [];
+  const models = async () => {
+    at.push(performance.now());
+    if (++calls < 3) throw new Error('API rate limit exceeded');
+    return '[{"facts": []}]';
+  };
+  const run = (wait) => pagesMain(['http://made.up/', '--out', scratchDir('critic-pages-wait-'), '--wait', wait], models, async () => ({ pages: [sitePage(1, 'Free.'), sitePage(2, 'It costs 4.')], left: [] }));
+  assert.equal(await run('0.1'), 0);
+  assert.ok(at[1] - at[0] >= 95 && at[2] - at[1] >= 190, `${at}`);
+  assert.equal(await run('soon'), 2);
 });
 
 test("the command that reads only a website's words says what it found, and never calls a run clean that skipped the reading, lost its second look or left a page out, from the site or from its saved words", async () => {

@@ -7,9 +7,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { sandboxEnv } from "./sandbox.mjs";
 import { scratchDir } from "./scratch.mjs";
 
-// The workflow files a release pushes must already be main's tip's (ourostack/ouro-ui#1951): release.yml's guard
-// before its push, and release-auto.yml's choice of the commit to release and its waits. Both run here as written,
-// against a local bare repository as origin, with no network and a stand-in gh.
+// The workflow files a release pushes must be main's tip's (ourostack/ouro-ui#1951): release.yml's push step takes them
+// when main has moved on, and release-auto.yml waits only for CI or a running release. Both run here as written, against
+// a local bare repository as origin, with no network and a stand-in gh.
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const dedent = (block) => block.split("\n").map((line) => line.slice(10)).join("\n");
@@ -25,16 +25,16 @@ const stepRun = (file, name) => {
   return lines.slice(0, end === -1 ? undefined : end).map((line) => line.slice(10)).join("\n");
 };
 
-/** Release auto's retry_fetch and wait_for functions, then its check of the workflow files, as the step runs them. */
+/** Release auto's retry_fetch and wait_for functions, then its two waits, for CI and for a running release, as the step runs them. */
 const autoCheck = () => {
   const text = readFileSync(join(root, ".github/workflows/release-auto.yml"), "utf8");
   const retryStart = text.indexOf("          retry_fetch() {\n");
   const retryEnd = text.indexOf("\n          }\n", retryStart);
   const fnStart = text.indexOf("          wait_for() {\n");
   const fnEnd = text.indexOf("\n          }\n", fnStart);
-  const start = text.indexOf("          # The workflow files Release pushes");
-  const end = text.indexOf("          for status in queued in_progress; do");
-  assert.ok(retryStart !== -1 && retryEnd > retryStart && fnStart > retryEnd && fnEnd > fnStart && start > fnEnd && end > start, "release-auto.yml has no retry_fetch, wait_for and workflow-file check before the release loop");
+  const start = text.indexOf("          ci=$(gh run list --workflow ci.yml");
+  const end = text.indexOf("          latest=$(gh api");
+  assert.ok(retryStart !== -1 && retryEnd > retryStart && fnStart > retryEnd && fnEnd > fnStart && start > fnEnd && end > start, "release-auto.yml has no retry_fetch, wait_for and waits before it picks the version");
   return [
     dedent(text.slice(retryStart, retryEnd + "\n          }".length)),
     dedent(text.slice(fnStart, fnEnd + "\n          }".length)),
@@ -104,8 +104,7 @@ function fixture({ mainWorkflowsMoved = false } = {}) {
 
 /**
  * A release v1.0.0 whose release commit sits on R0, and main past R0: optionally a pin-only commit `pinAgeMinutes` ago,
- * then a commit `ageMinutes` ago that changes the workflows and brings a change fragment. Release auto's wait for R0 is
- * then a wait for main's workflows, and the pending change has waited `ageMinutes`.
+ * then a commit `ageMinutes` ago that changes the workflows and brings a change fragment, which has waited `ageMinutes`.
  */
 function ageFixture({ ageMinutes, pinAgeMinutes }) {
   const { dir, origin, work } = repos();
@@ -149,11 +148,11 @@ function runPush(f, extra = {}) {
 }
 
 /**
- * Runs Release auto's wait_for and workflow-file check for `sha` in the work folder, with `last` as the newest release's
+ * Runs Release auto's waits for `sha` in the work folder, with `last` as the newest release's
  * tag. It prints "proceeds" when it lets the release on. The release's scripts are copied in, and `bin` holds a stand-in
  * gh that logs its calls to bin/calls.log.
  */
-function runAutoCheck(f, sha, { last = "", bin, extra = {} } = {}) {
+function runAutoCheck(f, sha, { last = "", bin = [], extra = {} } = {}) {
   for (const script of ["scheduled-failure.sh", "release-wait.mjs", "changes.mjs"]) {
     mkdirSync(join(f.work, "scripts"), { recursive: true });
     copyFileSync(join(root, "scripts", script), join(f.work, "scripts", script));
@@ -171,18 +170,29 @@ function runAutoCheck(f, sha, { last = "", bin, extra = {} } = {}) {
       GITHUB_RUN_ID: "42",
       GH_REPO: "ourostack/ouro-ui",
       ...extra,
-    }, bin ? [bin] : []),
+    }, [bin].flat()),
   });
   return { ...result, summary: () => (existsSync(summary) ? readFileSync(summary, "utf8") : "") };
 }
 
-/** A stand-in gh: logs each call, and answers `issue list` with nothing, so the issue is opened. */
-function stubGh() {
+/**
+ * A stand-in gh: logs each call, and answers `issue list` with nothing, so the issue is opened. `ci` is how many of the
+ * commit's CI runs have finished; no release is running. `cases` adds answers, as lines of a shell case.
+ */
+function stubGh({ ci = 0, cases = "" } = {}) {
   const bin = scratchDir("ouro-release-wait-bin-");
-  writeFileSync(join(bin, "gh"), `#!/usr/bin/env bash\necho "$*" >> "${join(bin, "calls.log")}"\n`);
+  writeFileSync(join(bin, "gh"), `#!/usr/bin/env bash
+echo "$*" >> "${join(bin, "calls.log")}"
+case "$*" in
+  ${cases}
+  "run list --workflow ci.yml --commit"*"| length") echo ${ci} ;;
+  "run list --workflow release.yml --status"*"| length") echo 0 ;;
+esac
+`);
   chmodSync(join(bin, "gh"), 0o755);
   return bin;
 }
+const issueOpened = (bin) => /^issue create/m.test(readFileSync(join(bin, "calls.log"), "utf8"));
 
 /** Whether origin has the release branch. */
 const branchPushed = (f) => spawnSync("git", ["-c", "safe.bareRepository=all", "-C", f.origin, "rev-parse", "--verify", "-q", "refs/heads/release/v9.9.9"], { encoding: "utf8" }).status === 0;
@@ -218,67 +228,49 @@ test("a release commit that changes a workflow file pushes nothing", () => {
   const f = fixture();
   const result = runPush(f, { TOUCH_WORKFLOW: "1" });
   assert.equal(result.status, 1);
-  assert.match(result.stdout, /^::error::The workflow files of \S+ and the release commit do not match main's: \.github\/workflows\/ci\.yml\. GitHub/m);
-  assert.match(result.summary(), /^The release commit changes these workflow files, which release-commit\.sh must never do:\n- \.github\/workflows\/ci\.yml$/m);
+  assert.match(result.stdout, /^::error::The release commit changes workflow files, which release-commit\.sh must never do: \.github\/workflows\/ci\.yml\. Nothing was pushed\.$/m);
+  assert.match(result.summary(), /^release-commit\.sh must never change these:\n- \.github\/workflows\/ci\.yml$/m);
   assert.equal(branchPushed(f), false);
 });
 
-test("a release of a commit whose workflows main has moved past pushes nothing", () => {
+test("a release of a commit whose workflows main has moved past goes out with main's workflow files and its own content (#7950)", () => {
   const f = fixture({ mainWorkflowsMoved: true });
   const result = runPush(f);
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.match(result.stdout, /^::notice title=Release superseded::main moved its workflows past \S+ to \S+; nothing was pushed/m);
-  assert.match(result.summary(), /^- \.github\/workflows\/new\.yml$/m);
-  assert.match(result.summary(), /ourostack\/ouro-ui#1951/);
-  assert.equal(result.output(), "superseded=true\n");
-  assert.equal(branchPushed(f), false);
+  const branch = "refs/heads/release/v9.9.9";
+  assert.equal(git(f.origin, "rev-parse", `${branch}^`), f.released, "one release commit, on the tested commit");
+  assert.equal(git(f.origin, "rev-parse", `${branch}:.github/workflows`), git(f.origin, "rev-parse", "main:.github/workflows"));
+  assert.equal(git(f.origin, "show", `${branch}:app.txt`), "released content");
+  assert.equal(git(f.origin, "show", `${branch}:CHANGES.md`), "released 9.9.9");
+  assert.equal(result.output(), `owned=true\nrelease_sha=${git(f.origin, "rev-parse", branch)}\n`);
+  for (const file of ["ci", "lane", "new"]) assert.ok(result.summary().includes(`- .github/workflows/${file}.yml\n`), result.summary());
 });
 
-test("a superseded release leaves its output new false, and pages, attest and the jobs that follow the tag skip", () => {
-  const text = readFileSync(join(root, ".github/workflows/release.yml"), "utf8");
-  assert.match(text, /new: \$\{\{ steps\.push\.outputs\.superseded == 'true' && 'false' \|\| steps\.check\.outputs\.new \}\}/);
-  const job = (name) => text.split(new RegExp(`^ {2}${name}:$`, "m"))[1]?.split(/^ {2}[a-z-]+:$/m)[0] ?? "";
-  // The jobs that follow the tag run only once a job has published it: the release job's tag step, which a superseded
-  // release skips, or the proven job's after a recorded incompatibility (#6855; scripts/release-proof-workflow.test.mjs).
-  assert.match(text, /^ {6}published: \$\{\{ steps\.tag\.outcome == 'success' \}\}$/m);
-  assert.match(job("release"), /- id: tag\n {8}if: \$\{\{ success\(\) && steps\.check\.outputs\.new == 'true' && steps\.push\.outputs\.superseded != 'true' && env\.PINNED_RED == '' \}\}\n {8}name: Tag and publish the release\n/);
-  for (const name of ["pages", "docs-pin", "attest"]) assert.match(job(name), /if: \$\{\{ !cancelled\(\) && \(needs\.release\.outputs\.published == 'true' \|\| needs\.proven\.outputs\.published == 'true'\) \}\}/, `${name} runs for a release that published no tag`);
-  assert.match(job("finish"), /needs: \[release, proven, pages\]/, "finish reports a release whose pages did not follow");
-});
-
-test("a workflow change main makes while the release commit is made ends superseded, with nothing pushed", () => {
+test("a workflow change main makes while the release commit is made goes out with the release", () => {
   const f = fixture();
   write(f.mover, ".github/workflows/ci.yml", "ci: moved\n");
   git(f.mover, "commit", "-q", "-am", "main moves its workflows again");
   const result = runPush(f, { MOVER: f.mover });
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.equal(result.output(), "superseded=true\n");
-  assert.equal(branchPushed(f), false);
+  assert.equal(git(f.origin, "show", "refs/heads/release/v9.9.9:.github/workflows/ci.yml"), "ci: moved");
 });
 
 test("a release commit that changes a workflow file fails even when main has also moved its workflows", () => {
   const f = fixture({ mainWorkflowsMoved: true });
   const result = runPush(f, { TOUCH_WORKFLOW: "1" });
   assert.equal(result.status, 1);
-  assert.match(result.stdout, /^::error::.* main's: /m);
+  assert.match(result.stdout, /^::error::The release commit changes workflow files/m);
   assert.equal(result.output(), "");
   assert.equal(branchPushed(f), false);
 });
 
-test("release auto waits for a commit whose workflows main has moved past", () => {
-  const f = fixture({ mainWorkflowsMoved: true });
-  const result = runAutoCheck(f, f.released);
-  assert.equal(result.status, 0, result.stderr);
-  assert.ok(result.stdout.includes(`::notice::main's .github/workflows changed after ${f.released}, so the release waits`), result.stdout);
-  assert.match(result.summary(), /^- main's \.github\/workflows changed after \S+, so the release waits/m);
-  assert.doesNotMatch(result.stdout, /proceeds/);
-});
-
-test("release auto goes on with a commit whose workflows equal main's tip", () => {
-  const f = fixture();
-  const result = runAutoCheck(f, f.released);
+test("release auto goes on with a commit whose CI has finished, though main has moved its workflows past it (#7950)", () => {
+  const f = ageFixture({ ageMinutes: 120 });
+  const bin = stubGh({ ci: 1 });
+  const result = runAutoCheck(f, f.released, { last: "v1.0.0", bin });
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout, "proceeds\n");
+  assert.equal(issueOpened(bin), false);
 });
 
 test("a wait under an hour says why in the step summary, and opens no issue", () => {
@@ -286,8 +278,8 @@ test("a wait under an hour says why in the step summary, and opens no issue", ()
   const bin = stubGh();
   const result = runAutoCheck(f, f.released, { last: "v1.0.0", bin });
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.match(result.summary(), /^- main's \.github\/workflows changed after \S+, so the release waits/m);
-  assert.equal(existsSync(join(bin, "calls.log")), false);
+  assert.match(result.summary(), /^- CI has not finished on \S+ yet; its end starts this again\.$/m);
+  assert.equal(issueOpened(bin), false);
 });
 
 test("a wait runs from the pending change, not from a pin-only commit that came before it", () => {
@@ -295,8 +287,8 @@ test("a wait runs from the pending change, not from a pin-only commit that came 
   const bin = stubGh();
   const result = runAutoCheck(f, f.released, { last: "v1.0.0", bin });
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.match(result.summary(), /^- main's \.github\/workflows changed after \S+, so the release waits/m);
-  assert.equal(existsSync(join(bin, "calls.log")), false);
+  assert.match(result.summary(), /^- CI has not finished on \S+ yet; its end starts this again\.$/m);
+  assert.equal(issueOpened(bin), false);
 });
 
 test("a release that has waited over an hour opens the Release waiting issue and fails release auto", () => {
@@ -304,7 +296,7 @@ test("a release that has waited over an hour opens the Release waiting issue and
   const bin = stubGh();
   const result = runAutoCheck(f, f.released, { last: "v1.0.0", bin });
   assert.equal(result.status, 1, result.stdout + result.stderr);
-  assert.match(result.stdout, /^::error::main's \.github\/workflows changed after \S+, so the release waits .* has waited 120 minutes, over an hour\. Release waiting: https:\/\/github\.com\/ourostack\/ouro-ui\/actions\/runs\/42$/m);
+  assert.match(result.stdout, /^::error::CI has not finished on \S+ yet; its end starts this again\. .* has waited 120 minutes, over an hour\. Release waiting: https:\/\/github\.com\/ourostack\/ouro-ui\/actions\/runs\/42$/m);
   assert.match(result.summary(), /has waited 120 minutes, over an hour/);
   const calls = readFileSync(join(bin, "calls.log"), "utf8");
   assert.match(calls, /^issue create --title Release waiting --body .*has waited 120 minutes, over an hour/m);
@@ -316,43 +308,21 @@ test("a batched commit whose CommitDate predates the last release uses its PR me
   const f = ageFixture({ ageMinutes: 360 });
   const tip = git(f.origin, "rev-parse", "main");
   const mergedAt = new Date(Date.now() - 10 * 60_000).toISOString();
-  const bin = scratchDir("ouro-release-wait-bin-");
-  writeFileSync(
-    join(bin, "gh"),
-    `#!/usr/bin/env bash
-echo "$*" >> "${join(bin, "calls.log")}"
-case "$*" in
-  "api repos/ourostack/ouro-ui/commits/${tip}/pulls")
-    printf '[{"base":{"ref":"main"},"merged_at":"%s","merge_commit_sha":"%s"}]\n' "${mergedAt}" "${tip}" ;;
-esac
-`,
-  );
-  chmodSync(join(bin, "gh"), 0o755);
+  const bin = stubGh({ cases: `"api repos/ourostack/ouro-ui/commits/${tip}/pulls")
+    printf '[{"base":{"ref":"main"},"merged_at":"%s","merge_commit_sha":"%s"}]\n' "${mergedAt}" "${tip}" ;;` });
   const result = runAutoCheck(f, f.released, { last: "v1.0.0", bin });
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  const calls = readFileSync(join(bin, "calls.log"), "utf8");
-  assert.doesNotMatch(calls, /^issue create/m);
+  assert.equal(issueOpened(bin), false);
 });
 
 test("release auto does not alert when an in-progress Release run is already releasing the pending commit", () => {
   const f = ageFixture({ ageMinutes: 120 });
   const tip = git(f.origin, "rev-parse", "main");
-  const bin = scratchDir("ouro-release-wait-bin-");
-  writeFileSync(
-    join(bin, "gh"),
-    `#!/usr/bin/env bash
-echo "$*" >> "${join(bin, "calls.log")}"
-case "$*" in
-  "run list --workflow release.yml --status in_progress"*)
-    printf '[{"databaseId":999,"displayTitle":"Release v1.0.1 (%s)","headSha":"%s"}]\n' "${tip}" "${tip}" ;;
-esac
-`,
-  );
-  chmodSync(join(bin, "gh"), 0o755);
+  const bin = stubGh({ cases: `"run list --workflow release.yml --status in_progress"*databaseId,displayTitle*)
+    printf '[{"databaseId":999,"displayTitle":"Release v1.0.1 (%s)","headSha":"%s"}]\n' "${tip}" "${tip}" ;;` });
   const result = runAutoCheck(f, f.released, { last: "v1.0.0", bin });
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  const calls = readFileSync(join(bin, "calls.log"), "utf8");
-  assert.doesNotMatch(calls, /^issue create/m);
+  assert.equal(issueOpened(bin), false);
 });
 
 test("every shallow fetch in release-auto.yml goes through retry_fetch", () => {
@@ -360,7 +330,7 @@ test("every shallow fetch in release-auto.yml goes through retry_fetch", () => {
   const rawFetches = step.match(/\bgit fetch\b/g) ?? [];
   assert.equal(rawFetches.length, 1, "only retry_fetch itself may call git fetch directly");
   const retryCalls = step.match(/\bretry_fetch\s+-q\b/g) ?? [];
-  assert.equal(retryCalls.length, 6, "every shallow fetch in release-auto.yml uses retry_fetch");
+  assert.equal(retryCalls.length, 5, "every shallow fetch in release-auto.yml uses retry_fetch");
 });
 
 test("release auto retries a shallow fetch that fails twice with a transient git error, and stops after three", () => {
@@ -387,16 +357,16 @@ exec "${realGit}" "$@"
     return { bin, countFile };
   };
 
-  const f1 = fixture();
+  const f1 = ageFixture({ ageMinutes: 30 });
   const g1 = makeFailingGit(2);
-  const ok = runAutoCheck(f1, f1.released, { bin: g1.bin, extra: { RETRY_FETCH_SLEEP: "0" } });
+  const ok = runAutoCheck(f1, f1.released, { last: "v1.0.0", bin: [g1.bin, stubGh()], extra: { RETRY_FETCH_SLEEP: "0" } });
   assert.equal(ok.status, 0, ok.stdout + ok.stderr);
-  assert.equal(ok.stdout, "proceeds\n");
-  assert.equal(readFileSync(g1.countFile, "utf8").trim(), "3");
+  assert.match(ok.stdout, /^::notice::CI has not finished/);
+  assert.equal(readFileSync(g1.countFile, "utf8").trim(), "4", "the tag's fetch on its third try, then main's");
 
-  const f2 = fixture();
+  const f2 = ageFixture({ ageMinutes: 30 });
   const g2 = makeFailingGit(3);
-  const fail = runAutoCheck(f2, f2.released, { bin: g2.bin, extra: { RETRY_FETCH_SLEEP: "0" } });
+  const fail = runAutoCheck(f2, f2.released, { last: "v1.0.0", bin: [g2.bin, stubGh()], extra: { RETRY_FETCH_SLEEP: "0" } });
   assert.equal(fail.status, 1, fail.stdout + fail.stderr);
   assert.equal(readFileSync(g2.countFile, "utf8").trim(), "3");
 });

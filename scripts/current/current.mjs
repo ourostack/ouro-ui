@@ -19,7 +19,7 @@ import { appJwt, createGitHub } from "./github.mjs";
 import { AGENTS_PATH, agentsBar } from "./agents.mjs";
 import { lowerBaseline } from "./baseline.mjs";
 import { GENERATOR, regenerate } from "./generate.mjs";
-import { DESK, NAMES, REPOS, UPDATERS, WORKFLOWS_PERMISSION, appleRequirement, asBytes, findPins, hxSquircleBehind, hxStylesheetBehind, isAppleCommit, isBefore, isBehind, isCandidate, isPackageFile, ouroPackages, ourostackPackages, takes } from "./pins.mjs";
+import { DESK, NAMES, REPOS, UPDATERS, WORKFLOWS_PERMISSION, appleRequirement, asBytes, findPins, hxSquircleBehind, hxStylesheetBehind, isAppleCommit, isBefore, isBehind, isCandidate, isPackageFile, laggingHostCases, ouroPackages, ourostackPackages, takes } from "./pins.mjs";
 import { bringsCheck, checkConfigs, checkRulesSection, seedKnown } from "./known.mjs";
 import { CENSUS_ARTIFACT, CENSUS_BASELINE, CENSUS_FILE, carryCensus } from "./census.mjs";
 import { RULES_PATH, applyRules, isIgnored, isUnder, reviewTeam } from "./rules.mjs";
@@ -842,19 +842,27 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
     releases = { ...releases, desk: await sources.deskRelease(instant) };
     for (const pin of pins) if (pin.kind === "desk-lock") pin.behind = await sources.deskLacks(pin.commit, releases.desk.sha);
   }
-  // A release without a commit an app pins would take that commit's change back out. One such commit holds every pin of
-  // Ouro UI for Apple here, since the pins of one app must agree and several can share a file.
-  const appleHas = async (tag, commit) => {
+  const releaseHolds = async (follows, tag, commit) => {
     try {
-      return await sources.releaseHolds("apple", tag, commit);
+      return await sources.releaseHolds(follows, tag, commit);
     } catch (error) {
       if (error.status !== 404) throw error;
       return false; // GitHub has no such commit, so no release has it either
     }
   };
+  // A release without a commit an app pins would take that commit's change back out. One such commit holds every pin of
+  // Ouro UI for Apple here, since the pins of one app must agree and several can share a file.
+  const appleHas = (tag, commit) => releaseHolds("apple", tag, commit);
   const unreleased = [];
   for (const commit of new Set(pins.filter(isAppleCommit).map((pin) => pin.commit))) if (!(await appleHas(releases.apple.tag, commit))) unreleased.push(commit);
   for (const pin of pins) if (isAppleCommit(pin)) pin.behind = !unreleased.includes(pin.commit);
+  // Host cases at a commit the release lacks are ahead of it, so they wait for no app host.
+  for (const pin of pins) {
+    for (const held of laggingHostCases(pin, releases[pin.follows]).filter(({ commit }) => commit)) {
+      if (await releaseHolds("core", releases.core.tag, held.commit)) held.tag = (await sources.buildName?.("core", held.commit)) ?? "an earlier build";
+      else pin.hostCases = pin.hostCases.filter((entry) => entry !== held);
+    }
+  }
   let consumer = null;
   const ctx = {
     ...sources,
@@ -972,7 +980,7 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
       }
     }
     for (const pin of pins.filter((item) => item.follows === "core")) {
-      const newerProvenance = pin.kind === "core-provenance" && (await Promise.all(pin.tags.map((tag) =>
+      const newerProvenance = pin.kind === "core-provenance" && (await Promise.all(pin.allTags.map((tag) =>
         pinAtOrAhead({ current: targetReleases.core.tag }, { kind: "core-pin", current: tag }, coreHistory, sources, "core"),
       ))).some((atOrAhead) => !atOrAhead);
       if ((!coreEligible && coreWindowed && targetReleases.core.tag === releases.core.tag) || newerProvenance || await pinAtOrAhead(pin, targetReleases.core, coreHistory, sources, "core", coreWindowed ? 1 : 0)) windowedAhead.add(pin);
@@ -998,7 +1006,7 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
   const appleNote = unreleased.length ? commitNote(unreleased, releases.apple) : swiftHolds.length ? holdNote(swiftHolds, releases.apple) : null;
   if (appleNote) behind = behind.filter((pin) => pin.follows !== "apple");
   for (const pin of pins) if (pin.kind === "vendor-lock" || isAppleCommit(pin)) pin.label = (await sources.buildName?.(pin.follows, pin.commit)) ?? "an earlier build";
-  const result = { repo, private: Boolean(info.private), pins: pins.map((pin) => ({ kind: pin.kind, file: pin.file, follows: pin.follows, current: pin.current, label: pin.label, latest: releases[pin.follows].tag, behind: Boolean(pin.stylesheet || pin.squircles || isBehind(pin, releases[pin.follows])), ...(unreleased.includes(pin.commit) ? { waiting: true } : {}) })) };
+  const result = { repo, private: Boolean(info.private), pins: pins.map((pin) => ({ kind: pin.kind, file: pin.file, follows: pin.follows, current: pin.current, label: pin.label, latest: releases[pin.follows].tag, behind: Boolean(pin.stylesheet || pin.squircles || isBehind(pin, releases[pin.follows])), ...(unreleased.includes(pin.commit) ? { waiting: true } : {}), ...(laggingHostCases(pin, releases[pin.follows]).length ? { hostCases: laggingHostCases(pin, releases[pin.follows]).map(({ file, tag }) => ({ file, tag })) } : {}) })) };
   const leftOpen = existingPr ? { number: existingPr.number, url: existingPr.html_url, title: existingPr.title, autoMerge: Boolean(existingPr.auto_merge), note: "left as it is", pushed: false } : null;
   const waitNotes = appleNote ? [appleNote] : [];
   for (const [kind, { name: registry }] of Object.entries(REGISTRIES)) {
@@ -1025,18 +1033,19 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
       isBehind(pin, releases[follows]) &&
       !behind.includes(pin),
     ));
+    const hosts = result.pins.flatMap((pin) => (pin.hostCases ?? []).map(({ file, tag }) => `\`${file}\` is still at ${/^v?\d/.test(tag) ? `\`${tag}\`` : tag} while the rest is at \`${pin.latest}\`: update the app host to pass the newer cases, then move them together.`));
     // The pull request itself may be what brought the base up to date. Close it even while releases wait for their window.
     if (existingPr && (await gh.get(`repos/${repo}/pulls/${existingPr.number}`)).state === "open") {
       const waits = pins.filter((pin) => (pin.follows === "apple" ? appleNote : REGISTRIES[pin.kind]) && isBehind(pin, releases[pin.follows]));
-      if (waits.length && (await bringsMore(waits, pins, (await readPins(gh, repo, existingPr.head.sha)).pins, appleHas))) return { ...result, state: "skipped", reason: waitNotes.join(" "), pr: leftOpen };
+      if (waits.length && (await bringsMore(waits, pins, (await readPins(gh, repo, existingPr.head.sha)).pins, appleHas))) return { ...result, state: "skipped", reason: [...waitNotes, ...hosts].join(" "), pr: leftOpen };
       const why = unreleased.length ? "This pull request is no longer needed." : waiting.length || waitNotes.length ? "This repository already has everything this pull request brings, so it is no longer needed." : "This repository is already on the newest releases, so this pull request is no longer needed.";
       const later = waiting.length ? [`${waiting.map((follows) => `${NAMES[follows]} ${releases[follows].tag}`).join(" and ")} ${waiting.length > 1 ? "come" : "comes"} in a new one at the next update window.`] : [];
       await gh.post(`repos/${repo}/issues/${existingPr.number}/comments`, { body: [why, ...later, ...waitNotes].join(" ") });
       await gh.patch(`repos/${repo}/pulls/${existingPr.number}`, { state: "closed" });
     }
-    if (waiting.length) return { ...result, state: "scheduled", reason: [`${waiting.map((follows) => `${NAMES[follows]} ${releases[follows].tag}`).join(" and ")} will be picked up at the next 12-hour window.`, ...waitNotes].join(" "), pr: null };
-    if (waitNotes.length) return { ...result, state: "skipped", reason: waitNotes.join(" "), pr: null };
-    return { ...result, state: pins.length === 0 ? "no-pins" : "current", pr: null };
+    if (waiting.length) return { ...result, state: "scheduled", reason: [`${waiting.map((follows) => `${NAMES[follows]} ${releases[follows].tag}`).join(" and ")} will be picked up at the next 12-hour window.`, ...waitNotes, ...hosts].join(" "), pr: null };
+    if (waitNotes.length) return { ...result, state: "skipped", reason: [...waitNotes, ...hosts].join(" "), pr: null };
+    return { ...result, state: pins.length === 0 ? "no-pins" : "current", ...(hosts.length ? { reason: hosts.join(" ") } : {}), pr: null };
   }
   // Each file's pins apply in turn to its text, so two pins in one file (two vendored sources) both land.
   const files = {};
@@ -1381,7 +1390,7 @@ export function publicView(report) {
     privateRepos: report.repos.length - shown.length,
     repos: shown
       .filter((repo) => repo.state !== "no-pins")
-      .map((repo) => ({ repo: repo.repo, state: repo.state, pins: repo.pins.map(({ file, follows, current, label, latest, behind, waiting }) => ({ file, follows, current, ...(label ? { label } : {}), latest, behind, ...(waiting ? { waiting } : {}) })), pr: repo.pr ? { number: repo.pr.number, url: repo.pr.url } : null }))
+      .map((repo) => ({ repo: repo.repo, state: repo.state, pins: repo.pins.map(({ file, follows, current, label, latest, behind, waiting, hostCases }) => ({ file, follows, current, ...(label ? { label } : {}), latest, behind, ...(waiting ? { waiting } : {}), ...(hostCases ? { hostCases } : {}) })), pr: repo.pr ? { number: repo.pr.number, url: repo.pr.url } : null }))
       .sort((a, b) => a.repo.localeCompare(b.repo)),
   };
 }
