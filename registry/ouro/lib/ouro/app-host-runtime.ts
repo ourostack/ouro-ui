@@ -34,13 +34,15 @@ const isAsk = (data: unknown): data is Ask => {
   const { at, by } = (data ?? {}) as Partial<Ask>;
   return Number.isFinite(at) && typeof by === "string";
 };
-const isBefore = (one: Ask, other: Ask): boolean => one.at < other.at || (one.at === other.at
+const isBefore = (one: Ask, other: Ask): boolean => {
   // Stryker disable next-line EqualityOperator: two tabs never have the same id
-  && one.by < other.by);
-const appended = (work: Work): Entry | null => work.type === "inbox" && work.action === "append" ? work.entry as Entry : null;
+  const hasSmallerId = one.by < other.by;
+  return one.at < other.at || (one.at === other.at && hasSmallerId);
+};
 
-/** Only the inbox's work deletes anything. */
-const isDeletion = (work: Work): boolean => "action" in work && work.action === "delete";
+/** Only the inbox's work appends or deletes anything. */
+const appended = (work: Work): Entry | null => "action" in work && work.action === "append" ? work.entry as Entry : null;
+const isDeletion = <W extends Work>(work: W): work is W & { entry: Entry } => "action" in work && work.action === "delete";
 
 /**
  * What a `BrowserAppHost` needs from its app.
@@ -447,8 +449,8 @@ export class BrowserAppHost {
     await this.keepAgain();
     if (this.ended) return;
     const store = await this.holding(this.store.read(this.options.appVersion));
-    // While it was reading, the model may have taken its request back: that waits in the queue, and this lock goes with it.
-    if (this.queue.some((next) => next.type === "lock" && next.action === "release")) return;
+    // While it was reading, the model may have taken its request back: a release waits in the queue, and this lock goes with it.
+    if (this.queue.some((next) => next.type === "lock")) return;
     this.apply({ type: "lock-acquired", now: Date.now(), store, start: this.start() });
     // Still waiting means it refused this. One that had nothing to do may have let go again already.
     if (this.model.lock === "waiting" && !this.ended) this.fail("the app couldn't start");
@@ -503,7 +505,7 @@ export class BrowserAppHost {
   private async lookInInbox(): Promise<void> {
     for (const entry of await this.store.inbox()) {
       // It was read before what waits in the queue, which may be about to delete it.
-      const leaving = this.queue.some((next) => next.type === "inbox" && next.action === "delete" && (next.entry as Entry).id === entry.id);
+      const leaving = this.queue.some((next) => isDeletion(next) && next.entry.id === entry.id);
       if (!leaving) this.apply({ type: "inbox-arrived", entry, now: Date.now() });
     }
   }
@@ -558,7 +560,7 @@ export class BrowserAppHost {
    * @claim "input that keeps coming can't put one off" registry/ouro/lib/ouro/app-host-runtime.test.ts verify:testExists(registry/ouro/lib/ouro/app-host-runtime.test.ts::an app open in several tabs > carries on within its limit when the other tab's brain won't answer)
    */
   private setClock(): void {
-    const { active, wakeAt, startedAt, lock, loadedRevision } = this.model;
+    const { active, wakeAt, startedAt, lock } = this.model;
     const now = Date.now();
     const time = performance.now();
     const dues: number[] = [];
@@ -566,7 +568,7 @@ export class BrowserAppHost {
     if (this.takeoverDue !== null) dues.push(this.takeoverDue);
     if (wakeAt !== null) dues.push(time + Number(wakeAt) - now);
     // At other times a clock can't prove a start, so arranging one would only repeat it.
-    if (startedAt !== null && lock === "held" && loadedRevision !== null && active?.type !== "start") dues.push(time + Number(startedAt) + 60_000 - now);
+    if (startedAt !== null && lock === "held" && active?.type !== "start") dues.push(time + Number(startedAt) + 60_000 - now);
     const due = this.ended ? Infinity : Math.min(Infinity, ...dues);
     // One that goes off in time stays, even when it's early: input could otherwise keep a clock that is due from ever going off.
     if (this.clockTimer !== undefined && due !== Infinity && this.clockAt <= due + 1) return;
@@ -585,8 +587,7 @@ export class BrowserAppHost {
     if (this.countedFrom !== null) this.countedFrom = time;
     const { takeoverAskedAt } = this.model;
     // If the device's clock was set back meanwhile, the time it would have shown without that.
-    const now = this.takeoverDue !== null && time >= this.takeoverDue ? Math.max(Date.now(), Number(takeoverAskedAt) + TAKEOVER_MS) : Date.now();
+    const now = time >= (this.takeoverDue ?? Infinity) ? Math.max(Date.now(), Number(takeoverAskedAt) + TAKEOVER_MS) : Date.now();
     this.apply({ type: "clock", now, ran, start: this.start() });
-    this.setClock();
   }
 }

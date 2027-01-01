@@ -346,7 +346,7 @@ function RunningApp(props: OuroAppProps): JSX.Element {
   useLayoutEffect(() => {
     if (!focus) return;
     const at = root.current!.querySelector<HTMLElement>(`[data-ouro-screen-id="${CSS.escape(focus.id)}"]`);
-    if (at) focusOn(at.hasAttribute("data-ouro-screen-slot") ? [...at.querySelectorAll<HTMLElement>(tabbable)].find(reachable) ?? at.querySelector<HTMLElement>('[data-slot="ouro-screen-part"] > *') : at);
+    if (at) focusOn(at.hasAttribute("data-ouro-screen-slot") ? [...at.querySelectorAll<HTMLElement>(tabbable)].find(reachable) ?? at.querySelector<HTMLElement>('[data-slot="ouro-screen-part"] > *') : at.querySelector<HTMLElement>(':scope > [data-slot="item-body"] [data-slot="item-select"]') ?? at);
   }, [focus]);
 
   const carryOn = () => {

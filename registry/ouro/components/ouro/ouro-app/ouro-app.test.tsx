@@ -297,8 +297,9 @@ describe("OuroApp keeps focus where a person is", () => {
     ["a button", "two", "[data-ouro-screen-node=two]"],
     ["a heading, which takes no focus by itself", "title", "h2"],
     ["the first control in a part", "note", "[data-send]"],
+    ["the button of a row", "maya", "[data-slot=item-select]"],
   ])("moves it to %s when the app asks", async (_, focus, selector) => {
-    const { brain } = brainOf((message) => message.type === "start" ? { tree: stack(node("title", "Heading", { text: "List" }), button("one", "One"), button("two", "Two"), note) } : message.type === "event" ? { focus } : undefined);
+    const { brain } = brainOf((message) => message.type === "start" ? { tree: stack(node("title", "Heading", { text: "List" }), button("one", "One"), button("two", "Two"), note, node("maya", "Screen.Item", { title: "Maya", pressable: true })) } : message.type === "event" ? { focus } : undefined);
     const { host } = await mount(app(appName(), brain, own));
     await until(() => at(host, "one"));
     await press(at(host, "one"));
