@@ -27,8 +27,8 @@ function View({ layout, step, page = "reader", width = 520, rowsReady = true, te
   const textContent = <div ref={text} data-text style={{ font: "16px/24px monospace" }}>{textReady ? <>{story.slice(0, 500)}<em>{story.slice(500, 1100)}</em>{story.slice(1100)}</> : story.slice(0, 600)}</div>;
   const rowContent = <div ref={rows} data-rows>{rowsReady && Array.from({ length: 60 }, (_, index) => <div key={index} data-reader-row={`row-${index + 1}`} style={{ height: 40 }}>Step {step}, row {index + 1}</div>)}</div>;
   const scroller = { overflow: "auto", overflowAnchor: "none", scrollBehavior: behavior, height: 192, border: "2px solid transparent" } as const;
-  const single = <div ref={singleViewport} data-view="single" hidden={layout !== "single"} tabIndex={0} style={{ ...scroller, width }}>{layout === "single" && <>{textContent}{rowContent}</>}</div>;
-  const split = <div style={{ display: layout === "single" ? "none" : "flex", alignItems: "start" }}>
+  const single = <div key="single" ref={singleViewport} data-view="single" hidden={layout !== "single"} tabIndex={0} style={{ ...scroller, width }}>{layout === "single" && <>{textContent}{rowContent}</>}</div>;
+  const split = <div key="split" style={{ display: layout === "single" ? "none" : "flex", alignItems: "start" }}>
       <div ref={textViewport} data-view="text" tabIndex={0} style={{ ...scroller, width: width - 170, height: layout === "fit" ? "auto" : 64 }}>{layout !== "single" && textContent}</div>
       <div ref={rowsViewport} data-view="rows" tabIndex={0} style={{ ...scroller, width: 160 }}>{layout !== "single" && rowContent}</div>
     </div>;
@@ -403,15 +403,26 @@ describe("reader place shared views", () => {
 
   it("does not interrupt a reader for a resize or content mutation during input", async () => {
     host = undefined!;
+    const NativeResizeObserver = window.ResizeObserver;
+    let observedView: HTMLElement | undefined = undefined;
+    let resizes = 0;
+    vi.spyOn(window, "ResizeObserver").mockImplementation(function (callback) {
+      return new NativeResizeObserver((entries, observer) => {
+        callback(entries, observer);
+        if (entries.some((entry) => entry.target === observedView)) resizes++;
+      });
+    });
     await render("split");
     const view = viewport("rows");
+    observedView = view;
     await scrollTo(view, rowTop("row-20", view));
     view.dispatchEvent(new PointerEvent("pointerdown"));
     view.scrollTop = rowTop("row-30", view);
     view.dispatchEvent(new Event("scroll"));
+    const beforeResize = resizes;
     view.style.width = "150px";
     element('[data-reader-row="row-30"]').append(" Updated");
-    await frames();
+    await expect.poll(() => resizes).toBeGreaterThan(beforeResize);
     expect(Math.abs(element('[data-reader-row="row-30"]').getBoundingClientRect().top - top(view))).toBeLessThanOrEqual(1);
     document.dispatchEvent(new PointerEvent("pointerup"));
     view.dispatchEvent(new Event("scrollend"));
